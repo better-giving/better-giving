@@ -293,8 +293,107 @@ describe('the rail toggle', () => {
 	});
 });
 
+describe('the rail’s tooltip', () => {
+	const toggle = (root: HTMLElement) => button(root, '.ds-shell-toggle');
+	/** the shell's one tip, and what a sighted reader sees in it: its text, or nothing. */
+	const tip = (root: HTMLElement) => {
+		const tips = [...root.querySelectorAll<HTMLElement>('.ds-shell-tip')];
+		const only = tips[0];
+		if (only === undefined || tips.length > 1) throw new Error(`the shell drew ${tips.length} tips`);
+		return only.hidden ? null : only.textContent;
+	};
+	const hover = (target: Element) =>
+		act(() => {
+			target.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+		});
+	const leave = (target: Element) =>
+		act(() => {
+			target.dispatchEvent(
+				new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })
+			);
+		});
+	const pressEscape = () =>
+		act(() => {
+			document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		});
+	const rail = () => render(Shell, props({ initialCollapsed: true }));
+
+	it('names a row hovered on the rail', () => {
+		const root = rail();
+		const gifts = row(sidebar(root), 'Gifts');
+		if (gifts === undefined) throw new Error('the sidebar drew no Gifts row');
+
+		hover(gifts);
+
+		expect(tip(root)).toBe('Gifts');
+	});
+
+	it('names the toggle hovered on the rail, in the same tip, and clears as the pointer leaves', () => {
+		const root = rail();
+
+		hover(toggle(root));
+		expect(tip(root)).toBe('Expand sidebar');
+
+		leave(toggle(root));
+		expect(tip(root)).toBeNull();
+	});
+
+	it('names the toggle focused on the rail, and clears as focus leaves', () => {
+		const root = rail();
+
+		act(() => toggle(root).focus());
+		expect(tip(root)).toBe('Expand sidebar');
+
+		act(() => toggle(root).blur());
+		expect(tip(root)).toBeNull();
+	});
+
+	it('moves from the toggle to a row as focus does', () => {
+		const root = rail();
+		const gifts = row(sidebar(root), 'Gifts');
+		if (gifts === undefined) throw new Error('the sidebar drew no Gifts row');
+
+		act(() => toggle(root).focus());
+		act(() => gifts.focus());
+
+		expect(tip(root)).toBe('Gifts');
+	});
+
+	it('clears on a press of the toggle, and stays clear when a second press makes the rail again', () => {
+		const root = rail();
+		hover(toggle(root));
+
+		act(() => toggle(root).click());
+		expect(tip(root)).toBeNull();
+
+		act(() => toggle(root).click());
+		expect(root.querySelector('.ds-shell')?.hasAttribute('data-collapsed')).toBe(true);
+		expect(tip(root)).toBeNull();
+	});
+
+	it('clears the toggle’s tip on Escape, focus left where it was', () => {
+		const root = rail();
+		act(() => toggle(root).focus());
+
+		pressEscape();
+
+		expect(tip(root)).toBeNull();
+		expect(document.activeElement).toBe(toggle(root));
+	});
+
+	it('shows nothing for the toggle while the sidebar is open', () => {
+		const root = render(Shell, props());
+
+		hover(toggle(root));
+		expect(tip(root)).toBeNull();
+
+		act(() => toggle(root).focus());
+		expect(tip(root)).toBeNull();
+	});
+});
+
 describe('the phone’s drawer', () => {
-	const menu = (root: HTMLElement) => button(root, '.ds-shell-menu');
+	const menu =(root: HTMLElement) => button(root, '.ds-shell-menu');
 
 	function opened() {
 		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'page' } }));
