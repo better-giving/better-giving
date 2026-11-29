@@ -2709,9 +2709,9 @@ body {
 	font-size: var(--_t-sm);
 }
 
-/* `hidden` is a UA declaration and every `display` above outranks it, as the form's own rule says
-   (packages/form/src/styles/layout.css); that sheet's rules stop at the card's shadow root, so
-   this page's own nodes need the rule too. this rule is last in the file on purpose. */
+/* the form's `[hidden]` rule (packages/form/src/styles/layout.css) reaches this page's nodes, but
+   this sheet links after it (`donorPageLinks` in ./plain-page.tsx), so every `display` here
+   outranks it on source order. that is why the rule is restated last in this file. */
 [hidden] {
 	display: none;
 }

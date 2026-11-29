@@ -273,10 +273,10 @@ export function AmountStep({
 	// so the input is a flex item beside its marks and scrolls a value too long for it under them
 	// rather than reporting it. what is measured instead is the value's width on one line, as the
 	// box draws it, against the box's own content box: with `inside` set the marks already hold
-	// their room beside it, so `clientWidth` less the box's inline padding is exactly the value's
-	// room. placed before paint, again on every resize, and once the document's faces have loaded —
-	// an unloaded face's string reads as loaded and its width is the fallback face's — read and
-	// written in one pass so no frame paints the trial.
+	// their room beside it, so `contentRoom` below is the value's room. placed before paint, again
+	// on every resize, and once the document's faces have loaded — an unloaded face's string reads
+	// as loaded and its width is the fallback face's — read and written in one pass so no frame
+	// paints the trial.
 	const textWidth = (box: HTMLInputElement): number | null => {
 		if (box.value === '') return 0;
 		if (document.fonts?.status === 'loading') return null;
@@ -298,11 +298,10 @@ export function AmountStep({
 		mirror.remove();
 		return width;
 	};
-	// the track the box is laid in, less its own inline padding, and never its border box: the
-	// trailing strip the unit stands over is part of the box's end padding (`--_adorn-trail` in
-	// packages/form/src/styles/tokens.css), and a flex item in a tile too narrow for its marks is
-	// laid in what is left rather than its content's width, which makes `clientWidth` the whole
-	// strip. `contentRoom` in packages/form/src/views.ts measures the same box the same way.
+	// the box's laid inline size (its computed `inline-size`, the used border-box width of this
+	// border-box box) less its inline border and padding; with `inside` set, the room the value has
+	// beside the marks. not `clientWidth`, which rounds to a whole pixel. `contentRoom` in
+	// packages/form/src/views.ts measures the same box the same way.
 	const contentRoom = (box: HTMLInputElement): number => {
 		const face = window.getComputedStyle(box);
 		const length = (name: string) => Number.parseFloat(face.getPropertyValue(name)) || 0;
