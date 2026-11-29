@@ -381,7 +381,7 @@ export async function readRaisedByMonth(db: Db): Promise<RaisedMonth[]> {
 			from ${ledgerEntry}
 			join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
 			where ${ledgerEntry.accountId} in (select id from donations)
-			group by month, raisedMinor
+			group by month
 			union all
 			select
 				strftime('%Y-%m', ${giftForm.receivedAt} / 1000, 'unixepoch') as month,
@@ -457,10 +457,13 @@ const asDisputed = sql`${dispute} ${disputed}`;
 function sponsoredNet(column: SQLWrapper): SQL<number> {
 	const earned =
 		sql<number>`(case when ${first.status} = 'succeeded' then ${first.amountMinor} else 0 end)`;
+	// a `filter` and not a `case when not exists`: sqlite answers the nested `case` with the
+	// dispute left out of the sum (`gift-net-raised.db.spec.ts`, "leaves the month it settled
+	// once a dispute on it is open").
 	const owed = sql<number>`coalesce((
-		select sum(case when not exists (select 1 from ${asDisputed}
-			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} is null)
-			then ${returned.amountMinor} else 0 end) from ${asReturned}
+		select sum(${returned.amountMinor}) filter (where not exists (select 1 from ${asDisputed}
+			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} is null))
+		from ${asReturned}
 		where ${returned.parentPaymentId} = ${first.id}
 			and ${returned.direction} = 'refund'
 			and ${returned.status} = 'succeeded'
@@ -559,8 +562,9 @@ export function readRaisedThroughFundraisers(
 				union all
 				select ${supporterPage.id} as page_id, ${sponsoredNet(giftForm.id)} as net
 				from ${supporterPage}
-				join ${giftForm} on ${giftForm.supporterPageId} = ${supporterPage.id}
-				join ${payment}
+				cross join ${donation} as ${giftForm}
+					on ${giftForm.supporterPageId} = ${supporterPage.id}
+				cross join ${payment}
 					on ${payment.donationId} = ${giftForm.id}
 					and ${inArray(payment.provider, SPONSORED_PROVIDERS)}
 					and ${payment.direction} = 'inbound'

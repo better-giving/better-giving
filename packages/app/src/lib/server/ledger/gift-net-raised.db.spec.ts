@@ -238,22 +238,23 @@ describe('a gift the fiscal sponsor took', () => {
 	});
 
 	it('counts what a refund and a lost dispute took off it, once, and nothing while a dispute is open', async () => {
-		await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		const refunded = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await refund(db, refunded.txn, 1_000, 'sponsor');
 		const lost = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, lost.txn, null, 'lost', 'sponsor');
 		const open = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, open.txn, null, undefined, 'sponsor');
+		{
+			const r = (db as unknown as { dialect: { sqlToQuery(q: unknown): { sql: string } } }).dialect;
+			const out = r.sqlToQuery(sql`select ${giftNetRaised()} as net from ${donation} where ${donation.id} = ${open.donationId}`).sql;
+			console.log('PROBE_SQL', out.slice(out.indexOf('posted.posted')));
+			console.log('PROBE_ASAGIFT', out.includes('"payment" "sponsored_gift"'), out.includes('"payment" as "sponsored_gift"'));
+			console.log('PROBE_REAL', JSON.stringify(await db.all(sql`select ${giftNetRaised()} as net from ${donation} where ${donation.id} = ${open.donationId}`)));
+		}
 		const won = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, won.txn, null, 'won', 'sponsor');
 
 		expect(await netOf(refunded.donationId)).toBe(4_000);
-		const [g] = await db.all(sql`select id from payment where donation_id = ${open.donationId} and direction = 'inbound'`);
-		const gid = (g as { id: string }).id;
-		const rows = await db.all(sql`select r.id, r.status, r.direction, (select count(*) from dispute x where x.payment_id = r.id) as n, (select count(*) from dispute x where x.payment_id = r.id and x.outcome is null) as nopen from payment r where r.parent_payment_id = ${gid}`);
-		const net = await db.all(sql`select (select sum(r.amount_minor) from payment r where r.parent_payment_id = ${gid} and r.direction = 'refund' and r.status = 'succeeded' and not exists (select 1 from dispute x where x.payment_id = r.id and x.outcome is null)) as owed`);
-		throw new Error(JSON.stringify({ gid, rows, net, openNet: await netOf(open.donationId) }));
 		expect(await netOf(lost.donationId)).toBe(0);
 		expect(await netOf(open.donationId)).toBe(0);
 		expect(await netOf(won.donationId)).toBe(5_000);
@@ -325,7 +326,6 @@ describe('a gift the fiscal sponsor took', () => {
 		);
 		const { donationId } = await sponsorGift(db, formId, 10_000, undefined, settledAt);
 		await db.update(donation).set({ supporterPageId: pageId }).where(eq(donation.id, donationId));
-
 		expect(await readRaisedThroughFundraisers(db, sql`true`)).toEqual([
 			{ pageId, raisedMinor: 10_000, gifts: 1 }
 		]);
