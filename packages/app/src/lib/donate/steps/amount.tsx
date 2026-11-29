@@ -449,8 +449,9 @@ export function AmountStep({
 									aria-invalid={quantityRefused ? true : undefined}
 									aria-describedby={quantityDescribed}
 								/>
-								{/* hidden as the code is; the box's name (`UnitEntry.name`) says what it
-								    counts, and `#amount-estimate` says its estimate in words. */}
+								{/* hidden from a screen reader, as the code is; the box's name
+								    (`UnitEntry.name`) says what it counts, and `#amount-estimate`
+								    says its estimate in words. */}
 								<span className="adorn-trail" aria-hidden="true">
 									<span className="adorn-figure" hidden={unitEntry.estimate === null}>
 										{unitEntry.estimate ?? ''}

@@ -1847,19 +1847,18 @@ export function createCard(
 	 * the estimate inside the box before the unit, or under the box where the typed amount would not
 	 * fit beside it, so the amount a donor typed is not cut short or covered.
 	 *
-	 * the reading is what this takes, and it re-reads on a keystroke, on the window changing size
-	 * and on the faces loading. a card the host page resizes without resizing the window can clip the
-	 * typed amount until the next keystroke, and no `ResizeObserver` watches it for the reason below.
+	 * placed on every patch, on the window changing size and once the document's faces have loaded,
+	 * and not by a `ResizeObserver`, for the reason the cadence chip is not (`placeThumb` below). a
+	 * card the host page resizes without resizing the window can clip the typed amount until the
+	 * next patch.
 	 *
 	 * measured rather than declared: no CSS selector reads the width of a value in a box. the box's
 	 * own `scrollWidth` answers nothing here — a text box laid in a row beside its marks reports its
 	 * own width in both states, and scrolls the value that does not fit under the marks rather than
 	 * past them. with the estimate inside, the box is the flex item beside the marks, so the room
-	 * left to the value is the track it is laid in less its own padding (`contentRoom` below), and the
-	 * value's width on one line as the box draws it (`inputTextWidth` above) is what is laid against
-	 * it. placed on every patch, on the window changing size and once the document's faces have
-	 * loaded, and not by a `ResizeObserver`, for the reason the cadence chip is not (`placeThumb`
-	 * below).
+	 * left to the value is the box's laid inline size less its border and padding (`contentRoom`
+	 * above), and the value's width on one line as the box draws it (`inputTextWidth` above) is what
+	 * is laid against it.
 	 */
 	function placeFigure(): void {
 		if (quantityFigure.hidden) {

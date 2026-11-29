@@ -3006,8 +3006,8 @@ describe('what the donor gives, on the first step', () => {
 	};
 
 	it('moves the dollar value under the box where the typed amount and it cannot share it', async () => {
-		// the box is 100 wide with no padding, which leaves a ten-character amount (120)
-		// no room and a five-character one (60) room.
+		// the box is 100 wide with no padding, which leaves a ten-character amount (120) no room
+		// and a five-character one (60) room.
 		const proto = HTMLElement.prototype;
 		const row = Object.getOwnPropertyDescriptors(proto);
 		Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 100 });
