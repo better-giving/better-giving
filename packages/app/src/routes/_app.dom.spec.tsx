@@ -137,7 +137,7 @@ it.each([
 	expect(root.querySelector('.ds-shell')?.getAttribute('data-collapsed')).toBe(marked);
 });
 
-// the top bar is its title and the menu controls, as the registry's app-shell-css 5 gives it, with
+// the top bar is its title and the menu controls, as the registry's app-shell-css (3.0.0, pinned in bg-design.json) gives it, with
 // no press of its own: the home page is opened from the rail's head (the specs below) and from the
 // banner of its own editor, where the draft is worked on.
 it.each([
@@ -162,19 +162,26 @@ it.each([
 // dashboard, named for it. the layout reads that question once (`homePage` on its own loader,
 // held against the same profile in ./_app.db.spec.ts), so the rows below are its answers.
 it.each([
-	['homePage true', 'Open home page', { orgName: 'Riverbank Trust', homePage: true }, '/'],
+	[
+		'homePage true',
+		'/',
+		'Open home page',
+		{ orgName: 'Riverbank Trust', homePage: true, orgLogo: '/logo.png' }
+	],
 	[
 		'homePage false',
+		'/admin',
 		'Dashboard',
-		{ orgName: 'Riverbank Trust', homePage: false, orgLogo: '/logo.png' },
-		'/admin'
+		{ orgName: 'Riverbank Trust', homePage: false, orgLogo: '/logo.png' }
 	]
-])('opens the rail head under %1$s to %3$s', async (_, _label, over, href) => {
+])('opens the rail head under %s to %s', async (_, href, label, over) => {
 	const root = await frameAt('/admin/forms', true, { ...drawnFor(true), ...over });
-	expect(root.querySelector('.ds-shell-mark > a')?.getAttribute('href')).toBe(href);
-	expect(root.querySelector('.ds-shell-drawer .ds-shell-mark > a')?.getAttribute('href')).toBe(
-		href
-	);
+	// a logo is the head's whole content, so the anchor's name is the label for where it goes.
+	for (const selector of ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a']) {
+		const link = root.querySelector(selector);
+		expect(link?.getAttribute('href')).toBe(href);
+		expect(link?.getAttribute('aria-label')).toBe(label);
+	}
 });
 it.each([
 	['the logo', '/logo.png'],
@@ -207,8 +214,8 @@ it.each([
 		expect(link, 'a head anchor is drawn').not.toBeNull();
 		expect(link?.getAttribute('href')).toBe('/');
 		if (orgLogo === null) expect(link?.textContent).toBe('Riverbank Trust');
-		// the head anchors, as the PR drew it: a press here is the browser's to follow, not the
-		// router's own move (`home.href` is a donor's page outside this shell).
+		// a plain anchor: a press here is the browser's to follow, not the router's move
+		// (`home.href` is a donor's page outside this shell).
 		expect(link?.getAttribute('data-discover')).toBeNull();
 		prevented = undefined;
 		await act(async () => {

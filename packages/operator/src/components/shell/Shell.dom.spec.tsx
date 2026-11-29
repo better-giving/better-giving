@@ -207,8 +207,8 @@ describe('the rail toggle', () => {
 		expect(root.querySelector('.ds-topbar .ds-shell-menu')).not.toBeNull();
 	});
 
-	// the registry's CSS hides the mark on the rail; happy-dom applies no stylesheet, so this holds
-	// the order the CSS relies on: the mark first in the head, the toggle last.
+	// the registry's CSS hides the head's mark on the rail and draws no second copy of it; happy-dom
+	// applies no stylesheet, so this holds the order the CSS relies on: the mark first, the toggle last.
 	it('keeps the mark first and the toggle last in the sidebar’s head as the rail', () => {
 		const root = render(Shell, props({ initialCollapsed: true }));
 
@@ -472,6 +472,8 @@ describe('the phone’s drawer', () => {
 				(item) => item.textContent
 			);
 			expect(labels).toEqual(['Sign out']);
+			expect(drawer(root).querySelector('a[role="menuitem"], [role="menuitem"] a')).toBeNull();
+			expect(labels.join(' ')).not.toMatch(/donation page/i);
 		});
 	});
 
@@ -604,8 +606,13 @@ describe('the shell around the page', () => {
 		const root = render(Shell, props());
 
 		expect(root.querySelector('.ds-topbar-title')?.textContent).toBe('Greenfield Food Bank');
-		expect(root.querySelector('.ds-topbar a')).toBeNull();
-		expect(root.querySelector('.ds-topbar')?.textContent).not.toContain('donation page');
+		// the title and the menu button are all it holds: no link, no menu row, no other control.
+		expect(
+			root.querySelector(
+				'.ds-topbar a, .ds-topbar [role="menuitem"], .ds-topbar button:not(.ds-shell-menu)'
+			)
+		).toBeNull();
+		expect(root.querySelector('.ds-topbar')?.textContent).not.toMatch(/donation page/i);
 	});
 
 	it('draws no trail of its own in the top bar, which the page header owns', () => {
@@ -634,14 +641,14 @@ describe('the shell around the page', () => {
 		);
 
 		const without = render(Shell, props({ orgLogo: undefined }));
-		expect(sidebar(without).querySelector('.ds-shell-mark a')?.textContent).toBe(
-			'Greenfield Food Bank'
-		);
+		const anchor = sidebar(without).querySelector('.ds-shell-mark a');
+		expect(anchor?.textContent).toBe('Greenfield Food Bank');
+		expect(anchor?.hasAttribute('aria-label')).toBe(false);
 	});
 
 	// base.css's `img { height: auto }` would draw the logo at its file's own height; the hook is
-	// what ../../styles/adm.css sizes it by (../../styles/org-logo.spec.ts). the rail draws no
-	// mark at all, so neither head has a second copy of it.
+	// what ../../styles/adm.css sizes it by (../../styles/org-logo.spec.ts). the registry's CSS hides
+	// the head's mark on the rail and draws no second copy of it.
 	it('draws the logo alone in the heads, the organisation in words where there is none', () => {
 		const withLogo = render(Shell, props());
 		expect(sidebar(withLogo).querySelector('.ds-shell-mark a')?.textContent).toBe('');
@@ -667,6 +674,8 @@ describe('the shell around the page', () => {
 				for (const selector of ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a']) {
 					const link = root.querySelector(selector);
 					expect(link?.getAttribute('href')).toBe(home.href);
+					// a logo draws no words, so the anchor is named by where it goes; a name needs no label.
+					expect(link?.getAttribute('aria-label')).toBe(orgLogo ? home.label : null);
 				}
 				expect(sidebar(root).querySelector('.ds-shell-mark-rail')).toBeNull();
 			}
