@@ -1422,8 +1422,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * exception — `.floating` above moves the label and says nothing about this sentence.
  *
  * the weight is regular, and declared so rather than left to inherit whichever box it stands under.
- * the registry's in-flow refusal (`.ds-field-err` in ../registry/styles/field-css.css) states no
- * weight of its own.
  */
 .message {
 	margin: 0;

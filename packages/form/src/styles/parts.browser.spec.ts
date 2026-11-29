@@ -1871,8 +1871,7 @@ describe('the labels on the pair under the name', () => {
 
 	// the refusal is drawn at the regular weight under every box on the details step: the pair's,
 	// whose labels stand inside them, and the email's, whose label stands over it at a label's
-	// weight. the registry's in-flow refusal (`.ds-field-err` in `../registry/styles/field-css.css`)
-	// states no weight of its own.
+	// weight.
 	it('draws the details step\u2019s refusals at the regular weight, under a label over the box and one inside it', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);

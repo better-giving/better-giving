@@ -12,9 +12,8 @@ import { giftCount, longDay, shortDay } from './copy';
 //
 // the server reads them a batch at a time ($lib/server/supporters/pages.ts) and counts all of them;
 // the table shows `GIFTS_AT_FIRST` and Show more gifts, under the table beside the count, shows the
-// rest of what was read a step at a time, then asks `onShowMore` for the batch after it. registry
-// gap: table-css's tfoot load-more row stands under the pinned first column, which clips its button
-// at phone width, so the press is a secondary sm one below the frame. a press out is `aria-disabled`
+// rest of what was read a step at a time, then asks `onShowMore` for the batch after it. the press
+// is a secondary sm one below the frame. a press out is `aria-disabled`
 // and refuses itself rather than `disabled`, so it keeps the keyboard (./sign-in.tsx). when the last
 // step takes the press away, focus goes to the first gift it added rather than to the page.
 //
