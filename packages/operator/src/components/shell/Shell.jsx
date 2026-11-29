@@ -49,11 +49,14 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @property {string | undefined} [child]
  *
  * @typedef {object} ShellProps
- * @property {string} orgName drawn as the top bar's title and under the staff name in the account.
+ * @property {string} orgName drawn as the top bar's title, under the staff name in the account, and
+ *   as the head's mark when `orgLogo` is absent.
  * @property {string | undefined} [orgLogo] the organisation's logo image, the sidebar's mark. absent,
  *   the head names the organisation in words. on the rail the head holds the toggle alone, either
  *   way.
- * @property {{ href: string; label: string }} home where the mark goes, and the name it is read by.
+ * @property {{ href: string; label: string }} home where the mark goes, as a document load: the home
+ *   page, or the dashboard while that page cannot show. `label` names the link only when the mark is
+ *   a logo.
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
  * @property {{ name: string; email: string }} staff who is signed in.
@@ -131,7 +134,7 @@ function useRailTip(rail) {
 
 /* the operator shell, drawn with app-shell-css 3.0.0 and the sheets it reads: the sidebar (mark,
    rail toggle, destinations, account), the top bar (menu button on a phone, the
-   organisation's name, the donation page), the page, and on a phone the same destinations in a
+   organisation's name), the page, and on a phone the same destinations in a
    modal `<dialog>` drawer. no script ships with the registry item; what its note asks the page to
    wire is here: the toggle and its storage, the drawer, the account menu, the rail's tooltip and a
    parent's flyout.
@@ -154,7 +157,6 @@ export function Shell({
 	link,
 	children
 }) {
-	const Link = link ?? 'a';
 	const sidebarId = useId();
 	const drawerId = useId();
 	const mainId = useId();
@@ -226,8 +228,9 @@ export function Shell({
 
 	const mark = (
 		<div className="ds-shell-mark">
-			{/* a plain anchor, never the surface's router link: `home.href` is the home page, a
-			    donor's page outside this shell, so a press follows it as a document load. */}
+			{/* a plain anchor, never the surface's router link: `home.href` is the home page, or
+			    the dashboard while that page cannot show; the shell is not told which, so both load
+			    as a document. */}
 			<a href={home.href} aria-label={orgLogo ? home.label : undefined}>
 				{/* app-shell-css's contract draws the mark 36px tall. */}
 				{orgLogo ? <img className="adm-logo" src={orgLogo} alt="" height={36} /> : orgName}
@@ -318,7 +321,7 @@ export function Shell({
 					if (event.target === event.currentTarget) closeDrawer();
 				}}
 				onClickCapture={(event) => {
-					// any link in it, a row or the account menu's, closes it as it is followed
+					// any link in it, the head's or a row's, closes it as it is followed
 					// (app-shell-css's note). heard in capture, so no handler inside that stops the
 					// click keeps it open; a click that opens a new tab leaves the page, and the
 					// drawer, where they are.
