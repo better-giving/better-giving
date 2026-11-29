@@ -195,7 +195,8 @@ describe('the Settings parent', () => {
 });
 
 describe('the rail toggle', () => {
-	const toggle = (root: HTMLElement) => button(root, '.ds-shell-toggle');
+	// scoped to the sidebar, so a second toggle drawn in the drawer can't stand in for it.
+	const toggle = (root: HTMLElement) => button(sidebar(root), '.ds-shell-toggle');
 	const head = (root: HTMLElement) => sidebar(root).querySelector('.ds-shell-head');
 
 	it('stands at the end of the sidebar’s head, after the mark, and not in the bar', () => {
@@ -208,16 +209,25 @@ describe('the rail toggle', () => {
 		expect(root.querySelector('.ds-topbar .ds-shell-menu')).not.toBeNull();
 	});
 
-	it('stays in the sidebar’s head as the rail, which then holds it alone', () => {
+	// the registry's CSS hides the mark on the rail; happy-dom applies no stylesheet, so this holds
+	// the order the CSS relies on: the mark first in the head, the toggle last.
+	it('keeps the mark first and the toggle last in the sidebar’s head as the rail', () => {
 		const root = render(Shell, props({ initialCollapsed: true }));
 
 		expect(root.querySelector('.ds-shell')?.hasAttribute('data-collapsed')).toBe(true);
-		expect(head(root)?.querySelector('.ds-shell-toggle')).toBe(toggle(root));
 		expect(head(root)?.firstElementChild?.className).toBe('ds-shell-mark');
-		expect(toggle(root).previousElementSibling?.className).toBe('ds-shell-mark');
+		expect(head(root)?.lastElementChild).toBe(toggle(root));
 		expect(root.querySelector('.ds-topbar .ds-shell-toggle')).toBeNull();
 		expect(toggle(root).getAttribute('aria-label')).toBe('Expand sidebar');
 		expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
+	});
+
+	it('names the organisation in words in the rail’s head when there is no logo, the toggle still last', () => {
+		const root = render(Shell, props({ initialCollapsed: true, orgLogo: undefined }));
+
+		expect(head(root)?.querySelector('.ds-shell-mark')?.textContent).toBe('Greenfield Food Bank');
+		expect(head(root)?.querySelector('img')).toBeNull();
+		expect(head(root)?.lastElementChild).toBe(toggle(root));
 	});
 
 	it('controls the sidebar and says it would collapse it while it is open', () => {
@@ -666,12 +676,33 @@ describe('the shell around the page', () => {
 		expect(logo(render(Shell, props()))?.getAttribute('class')).toBe(hook);
 	});
 
-	it('draws no rail mark in either head, open or as the rail', () => {
-		expect(sidebar(render(Shell, props())).querySelector('.ds-shell-mark-rail')).toBeNull();
-		expect(drawer(render(Shell, props())).querySelector('.ds-shell-mark-rail')).toBeNull();
-		expect(
-			sidebar(render(Shell, props({ initialCollapsed: true }))).querySelector('.ds-shell-mark-rail')
-		).toBeNull();
+	describe.each([
+		['open', false],
+		['collapsed', true]
+	])('with the sidebar %s', (_, initialCollapsed) => {
+		it.each([
+			['a logo', '/logo.png', 1],
+			['no logo', undefined, 0]
+		])('draws one mark in the sidebar’s head, with %s', (__, orgLogo, logos) => {
+			const root = render(Shell, props({ initialCollapsed, orgLogo }));
+			const head = sidebar(root).querySelector('.ds-shell-head');
+
+			expect(head?.querySelectorAll('.ds-shell-mark')).toHaveLength(1);
+			expect(head?.querySelectorAll('img.adm-logo')).toHaveLength(logos);
+		});
+
+		it('holds the mark and the close button in the drawer’s head, and no toggle', () => {
+			const root = render(Shell, props({ initialCollapsed }));
+			const head = drawer(root).querySelector('.ds-shell-head');
+
+			expect(head?.querySelectorAll('.ds-shell-mark')).toHaveLength(1);
+			expect(head?.querySelectorAll('img.adm-logo')).toHaveLength(1);
+			expect(head?.querySelector('.ds-shell-toggle')).toBeNull();
+			expect([...(head?.children ?? [])].map((child) => child.getAttribute('aria-label') ?? child.className)).toEqual([
+				'ds-shell-mark',
+				'Close menu'
+			]);
+		});
 	});
 });
 

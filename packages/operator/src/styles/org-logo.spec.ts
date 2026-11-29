@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ruleOf, sheet } from './sheet-rule.testing';
+import { ruleOf, rulesIn, sheet } from './sheet-rule.testing';
 
 // the organisation's logo in the shell's head (../components/shell/Shell.jsx). ./base.css gives
 // every image `height: auto`, which beats the `height` the markup states, so a 72px file draws
@@ -25,5 +25,11 @@ describe('the logo in the shell’s head', () => {
 
 	it('fits a file the head cannot hold whole, rather than cropping or stretching it', () => {
 		expect(logo.get('object-fit')).toBe('contain');
+	});
+
+	it('has no rail variant to size, the rail drawing no mark', () => {
+		const railRules = rulesIn(css).filter(({ selector }) => selector.includes('adm-logo--rail'));
+
+		expect(railRules).toEqual([]);
 	});
 });
