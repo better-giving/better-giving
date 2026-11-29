@@ -1725,7 +1725,12 @@ describe('the first step’s unit pill and Continue', () => {
 	});
 
 	it('moves the estimate under the box, against its end, where a long amount needs the room', async () => {
-		const over = await amountWiderThan(320, '0');
+		const { box: beside, room: insideRoom } = await roomsBesideEstimateAt(320);
+		// the shortest run of `0`s drawn wider than the room it had beside the estimate: the `0` is
+		// the widest digit in most faces, so a run of them reads no narrower than a run of others.
+		let over = '0';
+		while (drawnIn(beside, over) <= insideRoom) over += '0';
+		removeCard(beside);
 		const root = await pricedAt(320, over, 123_456_789);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
 		const tile = (box.closest('[part~="amount-input"]') as HTMLElement).getBoundingClientRect();
@@ -1736,8 +1741,10 @@ describe('the first step’s unit pill and Continue', () => {
 		const unit = (root.querySelector('.adorn-unit') as HTMLElement).getBoundingClientRect();
 
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('below');
-		// the amount is drawn wider than the room the box leaves it, which is why the estimate moved out.
-		expect(drawnIn(box, over)).toBeGreaterThan(roomOf(box));
+		// the amount outgrew the room it had beside the estimate, which is why the estimate moved out,
+		// and fits the room the box has once it stands alone, which is why it is drawn whole.
+		expect(drawnIn(box, over)).toBeGreaterThan(insideRoom);
+		expect(drawnIn(box, over)).toBeLessThanOrEqual(roomOf(box));
 		// the amount typed is drawn whole: the box's value takes no more than the box's own width.
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(false);
@@ -1800,19 +1807,23 @@ describe('the first step’s unit pill and Continue', () => {
 	}
 
 	/**
-	 * one digit longer than the longest amount of `digit`s drawn within the box's room at `width`, so
-	 * an amount too wide to sit beside the estimate in the face this browser sets the page in. the
-	 * box draws tabular digits, so a run of one digit is as wide as that many of another where the
-	 * face gives them one width, and `0` and `1` are the widest and narrowest a face usually gives.
-	 * the card it measured on is taken off the page, so the next one lays out alone.
+	 * the box of a card at `width` with a short nonzero coin amount priced, the wide estimate inside
+	 * it, and the room that box then leaves the value. a priced estimate is drawn for a nonzero
+	 * amount alone, and `1` is priced like any other short one. the card stays on the page so the
+	 * amount can be measured in its face; `removeCard` takes it off once there is no more to read.
 	 */
-	async function amountWiderThan(width: number, digit: string): Promise<string> {
-		const root = await pricedAt(width, digit, WIDE_ESTIMATE);
+	async function roomsBesideEstimateAt(
+		width: number
+	): Promise<{ readonly box: HTMLInputElement; readonly room: number }> {
+		const root = await pricedAt(width, '1', WIDE_ESTIMATE);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
-		let over = digit;
-		while (drawnIn(box, over) <= roomOf(box)) over += digit;
-		root.host.remove();
-		return over;
+		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('inside');
+		return { box, room: roomOf(box) };
+	}
+
+	/** takes a measured card off the page, so the next one lays out alone. */
+	function removeCard(box: HTMLInputElement): void {
+		(box.getRootNode() as ShadowRoot).host.remove();
 	}
 
 	/**
