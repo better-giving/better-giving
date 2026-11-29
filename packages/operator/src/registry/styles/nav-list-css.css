@@ -75,6 +75,24 @@
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ds-ease-out);
 }
+/* a row on a <button>, for a command beside the links (the app shell's New):
+   the row's look over the button's own margin, fill, font and centring */
+button.ds-nav-link {
+  inline-size: 100%;
+  margin: 0;
+  background-color: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+/* the button's font and tracking inherited, as tailwind's preflight has them
+   for the React row; at zero specificity, so .ds-nav-link's size,
+   line-height and weight still win over the shorthand */
+:where(button.ds-nav-link) {
+  font: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+}
 /* 16px, centred on the label's first line, in the label's ink. an img (a
    colour mark) takes the same box: contained, on the row's corner, and no
    tint, since the row's fill shows around it */

@@ -50,14 +50,16 @@ import { RouteProgress } from './RouteProgress.jsx';
  *
  * @typedef {object} ShellProps
  * @property {string} orgName drawn as the top bar's title and under the staff name in the account.
- * @property {string | undefined} [orgLogo] the organisation's logo image, drawn alone in the
- *   sidebar's head, its rail and the drawer's head. absent, the head draws the organisation's
- *   initials (`initials` below) in the registry's avatar instead, so the name is never a text link.
- * @property {{ href: string; label: string }} home where the mark goes as a document load, and the
- *   name it is read by: the home page, or the dashboard while the home page cannot show.
+ * @property {string | undefined} [orgLogo] the organisation's logo image, the sidebar's mark. absent,
+ *   the head names the organisation in words. on the rail the head holds the toggle alone, either
+ *   way.
+ * @property {{ href: string; label: string }} home where the mark goes, and the name it is read by.
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
  * @property {{ name: string; email: string }} staff who is signed in.
+ * @property {string} donationPage the public donation page, opened as a document load: it is a
+ *   donor's page and outside this shell.
+ * @property {string} editDonationPage the donation page editor, on this surface.
  * @property {() => void} onSignOut
  * @property {boolean | undefined} [navigating] a navigation is running; draws the route-progress
  *   line across the top bar.
@@ -82,11 +84,60 @@ function keepRail(collapsed) {
 /* app-shell-css's breakpoint, where the menu button and the drawer give way to the sidebar. */
 const WIDE = '(width >= 48rem)';
 
-/* the operator shell, drawn with app-shell-css 2.0.0 and the sheets it reads: the sidebar (mark,
-   destinations, account), the top bar (menu button on a phone, rail toggle from 48rem, the
-   organisation's name), the page, and on a phone the same destinations in a modal `<dialog>`
-   drawer. no script ships with the registry item; what its note asks the page to wire is here: the
-   toggle and its storage, the drawer, the account menu, the rail's tooltip and a parent's flyout.
+/**
+ * @typedef {object} RailTip
+ * @property {(at: HTMLElement, label: string) => void} show names `at` in the tip, while the
+ *   sidebar is the rail.
+ * @property {() => void} hide
+ */
+
+/* the rail's tooltip (app-shell-css → `ds-shell-tip`): the hovered or focused control's name, a
+   row's or the toggle's, 8px past the rail's edge and centred on the control. one tip serves the
+   whole sidebar; the sidebar opened out of the rail drops a tip it was showing. */
+/** @param {boolean} rail */
+function useRailTip(rail) {
+	const box = useRef(/** @type {HTMLDivElement | null} */ (null));
+	const [pointed, setPointed] = useState(
+		/** @type {{ at: HTMLElement; label: string } | null} */ (null)
+	);
+	const shown = rail ? pointed : null;
+
+	useLayoutEffect(() => {
+		const tip = box.current;
+		if (shown === null || tip === null) return;
+		const row = shown.at.getBoundingClientRect();
+		const edge = shown.at.closest('.ds-shell-sidebar')?.getBoundingClientRect() ?? row;
+		const rtl = getComputedStyle(shown.at).direction === 'rtl';
+		tip.style.insetBlockStart = `${row.top + row.height / 2 - tip.offsetHeight / 2}px`;
+		tip.style.insetInlineStart = `${rtl ? innerWidth - edge.left + 8 : edge.right + 8}px`;
+	}, [shown]);
+
+	useEffect(() => {
+		if (shown === null) return;
+		/** @param {KeyboardEvent} event */
+		const hideOnEscape = (event) => {
+			if (event.key === 'Escape') setPointed(null);
+		};
+		document.addEventListener('keydown', hideOnEscape);
+		return () => document.removeEventListener('keydown', hideOnEscape);
+	}, [shown]);
+
+	/** @type {RailTip} */
+	const tip = {
+		show(at, label) {
+			if (rail) setPointed({ at, label });
+		},
+		hide: () => setPointed(null)
+	};
+	return { box, shown, tip };
+}
+
+/* the operator shell, drawn with app-shell-css 3.0.0 and the sheets it reads: the sidebar (mark,
+   rail toggle, destinations, account), the top bar (menu button on a phone, the
+   organisation's name, the donation page), the page, and on a phone the same destinations in a
+   modal `<dialog>` drawer. no script ships with the registry item; what its note asks the page to
+   wire is here: the toggle and its storage, the drawer, the account menu, the rail's tooltip and a
+   parent's flyout.
 
    the first render, on the server and in the browser alike, draws the rail as `initialCollapsed`
    says, which the surface reads from the request's cookie with ../../rail-preference.ts: a first
@@ -101,11 +152,14 @@ export function Shell({
 	groups,
 	current,
 	staff,
+	donationPage,
+	editDonationPage,
 	onSignOut,
 	navigating,
 	link,
 	children
 }) {
+	const Link = link ?? 'a';
 	const sidebarId = useId();
 	const drawerId = useId();
 	const mainId = useId();
@@ -135,6 +189,8 @@ export function Shell({
 		}
 		setCollapsed(next);
 	}
+	const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+	const railTip = useRailTip(collapsed);
 
 	const main = useRef(/** @type {HTMLElement | null} */ (null));
 	const drawer = useRef(/** @type {HTMLDialogElement | null} */ (null));
@@ -171,15 +227,24 @@ export function Shell({
 		return () => wide.removeEventListener('change', widened);
 	}, [drawerOpen]);
 
-	const account = <Account orgName={orgName} staff={staff} onSignOut={onSignOut} />;
+	const account = (
+		<Account
+			orgName={orgName}
+			staff={staff}
+			donationPage={donationPage}
+			editDonationPage={editDonationPage}
+			onSignOut={onSignOut}
+			link={link}
+		/>
+	);
 
 	const mark = (
 		<div className="ds-shell-mark">
-			{/* a plain anchor, never the surface's router link: `home.href` is the home page, a donor's
-			    page outside this shell that follows as a document load, or the dashboard while that
-			    page cannot show. the shell is not told which it holds, so both load as a document. */}
-			<a href={home.href} aria-label={home.label}>
-				<HeadMark orgLogo={orgLogo} orgName={orgName} rail={false} />
+			{/* a plain anchor, never the surface's router link: `home.href` is the home page, a
+			    donor's page outside this shell, so a press follows it as a document load. */}
+			<a href={home.href} aria-label={orgLogo ? home.label : undefined}>
+				{/* app-shell-css's contract draws the mark 36px tall. */}
+				{orgLogo ? <img className="adm-logo" src={orgLogo} alt="" height={36} /> : orgName}
 			</a>
 		</div>
 	);
@@ -202,14 +267,36 @@ export function Shell({
 			<aside className="ds-shell-sidebar" id={sidebarId}>
 				<div className="ds-shell-head">
 					{mark}
-					<div className="ds-shell-mark-rail">
-						<a href={home.href} aria-label={home.label}>
-							<HeadMark orgLogo={orgLogo} orgName={orgName} rail />
-						</a>
-					</div>
+					<button
+						type="button"
+						className="ds-icon-bare ds-shell-toggle"
+						aria-label={toggleLabel}
+						aria-expanded={!collapsed}
+						aria-controls={sidebarId}
+						onClick={() => {
+							railTip.tip.hide();
+							toggle();
+						}}
+						onPointerOver={(event) => railTip.tip.show(event.currentTarget, toggleLabel)}
+						onPointerLeave={railTip.tip.hide}
+						onFocus={(event) => railTip.tip.show(event.currentTarget, toggleLabel)}
+						onBlur={railTip.tip.hide}
+					>
+						<Mark name="panel-left" />
+					</button>
 				</div>
-				<Nav groups={groups} current={current} link={link} rail={collapsed} />
+				<Nav groups={groups} current={current} link={link} tip={railTip.tip} />
 				{account}
+				{/* the controls already carry their names, so the tip is out of the tree. it stands at
+				    the end of the sidebar, `position: fixed`, where nothing clips it. */}
+				<div
+					ref={railTip.box}
+					className="ds-shell-tip"
+					aria-hidden="true"
+					hidden={railTip.shown === null}
+				>
+					{railTip.shown?.label}
+				</div>
 			</aside>
 			<header className="ds-topbar">
 				{navigating === undefined ? null : <RouteProgress busy={navigating} />}
@@ -225,17 +312,15 @@ export function Shell({
 					>
 						<Mark name="menu" />
 					</button>
-					<button
-						type="button"
-						className="ds-icon-bare ds-shell-toggle"
-						aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-						aria-expanded={!collapsed}
-						aria-controls={sidebarId}
-						onClick={toggle}
-					>
-						<Mark name="panel-left" />
-					</button>
 					<p className="ds-topbar-title">{orgName}</p>
+				</div>
+				<div className="ds-topbar-actions">
+					<div className="ds-topbar-secondary">
+						<a className="ds-btn ds-btn-secondary" href={donationPage}>
+							<Mark name="eye" />
+							Open donation page
+						</a>
+					</div>
 				</div>
 			</header>
 			<main ref={main} className="ds-shell-main" id={mainId} tabIndex={-1}>
@@ -255,7 +340,7 @@ export function Shell({
 					if (event.target === event.currentTarget) closeDrawer();
 				}}
 				onClickCapture={(event) => {
-					// any link in it, the head's or a row's, closes it as it is followed
+					// any link in it, a row or the account menu's, closes it as it is followed
 					// (app-shell-css's note). heard in capture, so no handler inside that stops the
 					// click keeps it open; a click that opens a new tab leaves the page, and the
 					// drawer, where they are.
@@ -287,85 +372,44 @@ export function Shell({
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} current
  * @property {ComponentType<ShellLinkProps> | undefined} link
- * @property {boolean | undefined} [rail] the sidebar's copy, drawn as the rail. the sidebar's
- *   copy alone carries the rail's parts (a parent's flyout, the tooltip); the drawer's never
+ * @property {RailTip | undefined} [tip] the shell's tooltip, handed to the sidebar's copy alone.
+ *   that copy alone carries the rail's parts (a parent's flyout, the tooltip); the drawer's never
  *   becomes a rail.
  */
 
 /** @param {NavProps} props */
-function Nav({ groups, current, link, rail }) {
-	const sidebar = rail !== undefined;
-	const tip = useRef(/** @type {HTMLDivElement | null} */ (null));
-	const [pointed, setPointed] = useState(
-		/** @type {{ link: HTMLElement; label: string } | null} */ (null)
-	);
-	/* the sidebar opened out of the rail drops a tip it was showing. */
-	const tipFor = rail ? pointed : null;
-
-	/* the rail's tooltip: the hovered or focused link's name, 8px past the rail's edge and centred
-	   on the link (app-shell-css → `ds-shell-tip`). a parent's link has its flyout instead. */
+function Nav({ groups, current, link, tip }) {
+	/* a row names itself in the rail's tip; a parent's link has its flyout instead. */
 	/** @param {PointerEvent<HTMLElement> | FocusEvent<HTMLElement>} event */
 	function point(event) {
-		if (!rail) return;
 		const at = /** @type {HTMLElement} */ (event.target).closest('a.ds-nav-link');
 		const named =
 			at instanceof HTMLElement &&
 			!at.classList.contains('ds-shell-rail-parent') &&
 			at.closest('.ds-shell-flyout') === null;
-		setPointed(
-			named ? { link: at, label: at.querySelector('.ds-nav-label')?.textContent ?? '' } : null
-		);
+		if (named) tip?.show(at, at.querySelector('.ds-nav-label')?.textContent ?? '');
+		else tip?.hide();
 	}
-	const unpoint = () => setPointed(null);
-
-	useLayoutEffect(() => {
-		const box = tip.current;
-		if (tipFor === null || box === null) return;
-		const row = tipFor.link.getBoundingClientRect();
-		const edge = tipFor.link.closest('.ds-shell-sidebar')?.getBoundingClientRect() ?? row;
-		const rtl = getComputedStyle(tipFor.link).direction === 'rtl';
-		box.style.insetBlockStart = `${row.top + row.height / 2 - box.offsetHeight / 2}px`;
-		box.style.insetInlineStart = `${rtl ? innerWidth - edge.left + 8 : edge.right + 8}px`;
-	}, [tipFor]);
-
-	useEffect(() => {
-		if (tipFor === null) return;
-		/** @param {KeyboardEvent} event */
-		const hideOnEscape = (event) => {
-			if (event.key === 'Escape') setPointed(null);
-		};
-		document.addEventListener('keydown', hideOnEscape);
-		return () => document.removeEventListener('keydown', hideOnEscape);
-	}, [tipFor]);
 
 	return (
-		<>
-			<nav
-				className="ds-nav-list ds-shell-nav"
-				aria-label="Sidebar"
-				onPointerOver={sidebar ? point : undefined}
-				onPointerLeave={sidebar ? unpoint : undefined}
-				onFocus={sidebar ? point : undefined}
-				onBlur={sidebar ? unpoint : undefined}
-			>
-				{groups.map((group, at) => (
-					<Group
-						key={group.heading ?? at}
-						group={group}
-						current={current}
-						link={link}
-						sidebar={sidebar}
-					/>
-				))}
-			</nav>
-			{sidebar ? (
-				/* the link already carries its name, so the tip is out of the tree. it stands at the
-				   end of the sidebar, `position: fixed`, where nothing clips it. */
-				<div ref={tip} className="ds-shell-tip" aria-hidden="true" hidden={tipFor === null}>
-					{tipFor?.label}
-				</div>
-			) : null}
-		</>
+		<nav
+			className="ds-nav-list ds-shell-nav"
+			aria-label="Sidebar"
+			onPointerOver={tip ? point : undefined}
+			onPointerLeave={tip?.hide}
+			onFocus={tip ? point : undefined}
+			onBlur={tip?.hide}
+		>
+			{groups.map((group, at) => (
+				<Group
+					key={group.heading ?? at}
+					group={group}
+					current={current}
+					link={link}
+					sidebar={tip !== undefined}
+				/>
+			))}
+		</nav>
 	);
 }
 
@@ -629,54 +673,31 @@ function ParentRow({ destination, items, current, link, sidebar }) {
 }
 
 /**
- * what the head's link (`home`) draws, in the sidebar, the rail and the drawer's head: the
- * organisation's logo, or its initials in the registry's avatar (avatar-css) where it has none.
- * `rail` draws the logo in the rail's box, 28px: ../../styles/adm.css's `.adm-logo--rail`.
- *
- * @param {{ orgLogo: string | undefined; orgName: string; rail: boolean }} props
- */
-function HeadMark({ orgLogo, orgName, rail }) {
-	const letters = initials(orgName);
-	return (
-		<>
-			{/* app-shell-css's contract draws the mark 36px tall, the rail's box 28px:
-			    ../../styles/adm.css sizes each on its hook. */}
-			{orgLogo === undefined ? null : rail ? (
-				<img className="adm-logo adm-logo--rail" src={orgLogo} alt="" height={28} />
-			) : (
-				<img className="adm-logo" src={orgLogo} alt="" height={36} />
-			)}
-			{/* with no logo, a name with no word in it draws no initials, and the link shows nothing
-			    but keeps its name. the rail's box is 1.75rem wide (app-shell-css.usage.md), so the
-			    32px avatar would clip there: avatar-css's `ds-avatar-sm` is 24px. */}
-			{orgLogo === undefined && letters !== '' ? (
-				<span
-					className={`ds-avatar${rail ? ' ds-avatar-sm' : ''} ds-avatar-square ds-avatar-logo`}
-					aria-hidden="true"
-				>
-					<span aria-hidden="true">{letters}</span>
-				</span>
-			) : null}
-		</>
-	);
-}
-
-/**
  * @typedef {object} AccountProps
  * @property {string} orgName
  * @property {{ name: string; email: string }} staff
+ * @property {string} donationPage
+ * @property {string} editDonationPage
  * @property {() => void} onSignOut
+ * @property {ComponentType<ShellLinkProps> | undefined} link
  */
 
 /* the sidebar's foot: who is signed in, opening the account menu above it, starts aligned. */
 /** @param {AccountProps} props */
-function Account({ orgName, staff, onSignOut }) {
+function Account({ orgName, staff, donationPage, editDonationPage, onSignOut, link }) {
 	return (
 		<div className="ds-shell-account">
 			<ActionMenu
 				placement="above-start"
+				link={link}
 				header={{ title: staff.name, meta: staff.email }}
-				runs={[[{ label: 'Sign out', mark: 'log-out', onSelect: onSignOut }]]}
+				runs={[
+					[
+						{ label: 'Edit donation page', mark: 'globe', href: editDonationPage, internal: true },
+						{ label: 'Open donation page', mark: 'eye', href: donationPage }
+					],
+					[{ label: 'Sign out', mark: 'log-out', onSelect: onSignOut }]
+				]}
 				trigger={
 					<button type="button" className="ds-shell-account-btn">
 						<span className="ds-avatar" aria-hidden="true">
@@ -694,11 +715,12 @@ function Account({ orgName, staff, onSignOut }) {
 	);
 }
 
-/** the first character of a name's first and last word, which the avatar draws uppercase
- *   (avatar-css.usage.md); one word gives one, and a name with no word gives none. */
+/** the first letters of a name's first two words, which the avatar draws uppercase. */
 export function initials(/** @type {string} */ name) {
-	const words = name.trim().split(/\s+/).filter(Boolean);
-	const first = words[0] ?? '';
-	const last = words[words.length - 1] ?? '';
-	return first.charAt(0) + (words.length > 1 ? last.charAt(0) : '');
+	return name
+		.trim()
+		.split(/\s+/)
+		.slice(0, 2)
+		.map((word) => word.charAt(0))
+		.join('');
 }

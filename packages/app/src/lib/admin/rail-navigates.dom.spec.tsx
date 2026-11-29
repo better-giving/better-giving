@@ -55,6 +55,8 @@ function stub() {
 						groups={DESTINATION_GROUPS}
 						current={here}
 						staff={{ name: 'Nadia Hart', email: 'nadia@riverside.example' }}
+						donationPage="/"
+						editDonationPage="/admin/donation-page"
 						onSignOut={() => {}}
 						link={RouterLink}
 					>

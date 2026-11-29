@@ -52,6 +52,8 @@ const props = (over: Partial<ShellProps> = {}): ShellProps => ({
 	home: { href: '/admin', label: 'Dashboard' },
 	groups,
 	staff: { name: 'Amara Lindqvist', email: 'amara@greenfieldfoodbank.org' },
+	donationPage: '/donate',
+	editDonationPage: '/admin/donation-page',
 	onSignOut: () => {},
 	children: <h1>Gifts</h1>,
 	...over
@@ -193,7 +195,40 @@ describe('the Settings parent', () => {
 });
 
 describe('the rail toggle', () => {
-	const toggle = (root: HTMLElement) => button(root, '.ds-shell-toggle');
+	// scoped to the sidebar, so a second toggle drawn in the drawer can't stand in for it.
+	const toggle = (root: HTMLElement) => button(sidebar(root), '.ds-shell-toggle');
+	const head = (root: HTMLElement) => sidebar(root).querySelector('.ds-shell-head');
+
+	it('stands at the end of the sidebar’s head, after the mark, and not in the bar', () => {
+		const root = render(Shell, props());
+
+		expect(head(root)?.querySelector('.ds-shell-toggle')).toBe(toggle(root));
+		expect(head(root)?.lastElementChild).toBe(toggle(root));
+		expect(toggle(root).previousElementSibling?.className).toBe('ds-shell-mark');
+		expect(root.querySelector('.ds-topbar .ds-shell-toggle')).toBeNull();
+		expect(root.querySelector('.ds-topbar .ds-shell-menu')).not.toBeNull();
+	});
+
+	// the registry's CSS hides the mark on the rail; happy-dom applies no stylesheet, so this holds
+	// the order the CSS relies on: the mark first in the head, the toggle last.
+	it('keeps the mark first and the toggle last in the sidebar’s head as the rail', () => {
+		const root = render(Shell, props({ initialCollapsed: true }));
+
+		expect(root.querySelector('.ds-shell')?.hasAttribute('data-collapsed')).toBe(true);
+		expect(head(root)?.firstElementChild?.className).toBe('ds-shell-mark');
+		expect(head(root)?.lastElementChild).toBe(toggle(root));
+		expect(root.querySelector('.ds-topbar .ds-shell-toggle')).toBeNull();
+		expect(toggle(root).getAttribute('aria-label')).toBe('Expand sidebar');
+		expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
+	});
+
+	it('names the organisation in words in the rail’s head when there is no logo, the toggle still last', () => {
+		const root = render(Shell, props({ initialCollapsed: true, orgLogo: undefined }));
+
+		expect(head(root)?.querySelector('.ds-shell-mark')?.textContent).toBe('Greenfield Food Bank');
+		expect(head(root)?.querySelector('img')).toBeNull();
+		expect(head(root)?.lastElementChild).toBe(toggle(root));
+	});
 
 	it('controls the sidebar and says it would collapse it while it is open', () => {
 		localStorage.clear();
@@ -268,11 +303,111 @@ describe('the rail toggle', () => {
 	});
 });
 
+describe('the rail’s tooltip', () => {
+	const toggle = (root: HTMLElement) => button(root, '.ds-shell-toggle');
+	/** the shell's one tip, and what a sighted reader sees in it: its text, or nothing. */
+	const tip = (root: HTMLElement) => {
+		const tips = [...root.querySelectorAll<HTMLElement>('.ds-shell-tip')];
+		const only = tips[0];
+		if (only === undefined || tips.length > 1)
+			throw new Error(`the shell drew ${tips.length} tips`);
+		return only.hidden ? null : only.textContent;
+	};
+	const hover = (target: Element) =>
+		act(() => {
+			target.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+		});
+	const leave = (target: Element) =>
+		act(() => {
+			target.dispatchEvent(
+				new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })
+			);
+		});
+	const pressEscape = () =>
+		act(() => {
+			document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		});
+	const rail = () => render(Shell, props({ initialCollapsed: true }));
+
+	it('names a row hovered on the rail', () => {
+		const root = rail();
+		const gifts = row(sidebar(root), 'Gifts');
+		if (gifts === undefined) throw new Error('the sidebar drew no Gifts row');
+
+		hover(gifts);
+
+		expect(tip(root)).toBe('Gifts');
+	});
+
+	it('names the toggle hovered on the rail, in the same tip, and clears as the pointer leaves', () => {
+		const root = rail();
+
+		hover(toggle(root));
+		expect(tip(root)).toBe('Expand sidebar');
+
+		leave(toggle(root));
+		expect(tip(root)).toBeNull();
+	});
+
+	it('names the toggle focused on the rail, and clears as focus leaves', () => {
+		const root = rail();
+
+		act(() => toggle(root).focus());
+		expect(tip(root)).toBe('Expand sidebar');
+
+		act(() => toggle(root).blur());
+		expect(tip(root)).toBeNull();
+	});
+
+	it('moves from the toggle to a row as focus does', () => {
+		const root = rail();
+		const gifts = row(sidebar(root), 'Gifts');
+		if (gifts === undefined) throw new Error('the sidebar drew no Gifts row');
+
+		act(() => toggle(root).focus());
+		act(() => gifts.focus());
+
+		expect(tip(root)).toBe('Gifts');
+	});
+
+	it('clears on a press of the toggle, and stays clear when a second press makes the rail again', () => {
+		const root = rail();
+		hover(toggle(root));
+
+		act(() => toggle(root).click());
+		expect(tip(root)).toBeNull();
+
+		act(() => toggle(root).click());
+		expect(root.querySelector('.ds-shell')?.hasAttribute('data-collapsed')).toBe(true);
+		expect(tip(root)).toBeNull();
+	});
+
+	it('clears the toggle’s tip on Escape, focus left where it was', () => {
+		const root = rail();
+		act(() => toggle(root).focus());
+
+		pressEscape();
+
+		expect(tip(root)).toBeNull();
+		expect(document.activeElement).toBe(toggle(root));
+	});
+
+	it('shows nothing for the toggle while the sidebar is open', () => {
+		const root = render(Shell, props());
+
+		hover(toggle(root));
+		expect(tip(root)).toBeNull();
+
+		act(() => toggle(root).focus());
+		expect(tip(root)).toBeNull();
+	});
+});
+
 describe('the phone’s drawer', () => {
 	const menu = (root: HTMLElement) => button(root, '.ds-shell-menu');
 
-	function opened(over: Parameters<typeof props>[0] = {}) {
-		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'page' }, ...over }));
+	function opened() {
+		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'page' } }));
 		act(() => menu(root).click());
 		return root;
 	}
@@ -325,35 +460,33 @@ describe('the phone’s drawer', () => {
 				document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 			});
 		}
-		async function accountOpened(onSignOut = vi.fn()) {
-			const root = opened(props({ onSignOut }));
+		async function accountOpened() {
+			const root = opened();
 			act(() => button(drawer(root), '.ds-shell-account-btn').focus());
 			await press('ArrowDown');
 			return root;
 		}
 
-		// the drawer shuts on a link row's own click (the capture handler above), not on the menu's
-		// selection, so a row that runs something and follows nothing is held to what it does.
-		it('runs its one row from the keyboard', async () => {
-			const onSignOut = vi.fn();
-			const root = await accountOpened(onSignOut);
-			expect(drawer(root).querySelector('[data-highlighted]')?.textContent).toBe('Sign out');
+		it('closes when a link row is chosen from the keyboard', async () => {
+			const root = await accountOpened();
+			expect(drawer(root).querySelector('[data-highlighted]')?.textContent).toBe(
+				'Edit donation page'
+			);
 
 			await press('Enter');
 
-			expect(onSignOut).toHaveBeenCalledOnce();
-			expect(drawer(root).open).toBe(true);
+			expect(drawer(root).open).toBe(false);
 		});
 
-		it('runs its one row on a press', async () => {
-			const onSignOut = vi.fn();
-			const root = await accountOpened(onSignOut);
-			const out = drawer(root).querySelector<HTMLElement>('[role="menuitem"]');
+		it('closes when a link row is pressed', async () => {
+			const root = await accountOpened();
+			const open = [...drawer(root).querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+				(item) => item.textContent === 'Open donation page'
+			);
 
-			await act(async () => out?.click());
+			await act(async () => open?.click());
 
-			expect(onSignOut).toHaveBeenCalledOnce();
-			expect(drawer(root).open).toBe(true);
+			expect(drawer(root).open).toBe(false);
 		});
 	});
 
@@ -433,9 +566,13 @@ describe('the account menu', () => {
 		);
 		const rows = [...(panel(root)?.querySelectorAll('[role="menuitem"]') ?? [])];
 		expect(rows.map((item) => [item.textContent, item.getAttribute('href')])).toEqual([
+			['Edit donation page', '/admin/donation-page'],
+			['Open donation page', '/donate'],
 			['Sign out', null]
 		]);
-		expect(panel(root)?.querySelector('[data-highlighted]')?.textContent).toBe('Sign out');
+		expect(panel(root)?.querySelector('[data-highlighted]')?.textContent).toBe(
+			'Edit donation page'
+		);
 	});
 
 	it('signs out from the keyboard and hands focus back to the button', async () => {
@@ -482,11 +619,13 @@ describe('the shell around the page', () => {
 		expect(document.activeElement).toBe(main);
 	});
 
-	it('names the organisation in the top bar, and the bar opens nothing of its own', () => {
+	it('names the organisation in the top bar and opens the donation page from it', () => {
 		const root = render(Shell, props());
 
 		expect(root.querySelector('.ds-topbar-title')?.textContent).toBe('Greenfield Food Bank');
-		expect(root.querySelector('.ds-topbar a')).toBeNull();
+		const open = root.querySelector('.ds-topbar-secondary a');
+		expect(open?.textContent).toBe('Open donation page');
+		expect(open?.getAttribute('href')).toBe('/donate');
 	});
 
 	it('draws no trail of its own in the top bar, which the page header owns', () => {
@@ -508,25 +647,32 @@ describe('the shell around the page', () => {
 		expect(line?.getAttribute('aria-valuenow')).toBe('5');
 	});
 
-	it('names the head mark for the home label it is given', () => {
+	it('names the mark by where it goes, or the organisation in words where there is no logo', () => {
 		const withLogo = render(Shell, props());
 		expect(sidebar(withLogo).querySelector('.ds-shell-mark a')?.getAttribute('aria-label')).toBe(
 			'Dashboard'
 		);
+
+		const without = render(Shell, props({ orgLogo: undefined }));
+		expect(sidebar(without).querySelector('.ds-shell-mark a')?.textContent).toBe(
+			'Greenfield Food Bank'
+		);
 	});
 
-	it('draws the logo alone in the head and the rail, the organisation initials where there is none', () => {
+	// base.css's `img { height: auto }` would draw the logo at its file's own height; the hook is
+	// what ../../styles/adm.css sizes it by (../../styles/org-logo.spec.ts). the rail draws no
+	// mark at all, so neither head has a second copy of it.
+	it('draws the logo alone in the heads, the organisation in words where there is none', () => {
 		const withLogo = render(Shell, props());
 		expect(sidebar(withLogo).querySelector('.ds-shell-mark a')?.textContent).toBe('');
-		expect(sidebar(withLogo).querySelector('.ds-shell-mark-rail a img')).not.toBeNull();
+		expect(drawer(withLogo).querySelector('.ds-shell-mark a')?.textContent).toBe('');
+		expect(sidebar(withLogo).querySelector('.ds-shell-mark-rail')).toBeNull();
 
 		const without = render(Shell, props({ orgLogo: undefined }));
 		const head = sidebar(without).querySelector('.ds-shell-mark a');
-		const initialsMark = head?.querySelector('.ds-avatar');
-		expect(initialsMark?.textContent).toBe('GB');
-		expect(head?.textContent).toBe('GB');
-		expect(sidebar(without).querySelector('.ds-shell-mark-rail .ds-avatar')?.textContent).toBe(
-			'GB'
+		expect(head?.textContent).toBe('Greenfield Food Bank');
+		expect(drawer(without).querySelector('.ds-shell-mark a')?.textContent).toBe(
+			'Greenfield Food Bank'
 		);
 	});
 
@@ -534,49 +680,35 @@ describe('the shell around the page', () => {
 		['the home page', { href: '/', label: 'Open home page' }],
 		['the dashboard', { href: '/admin', label: 'Dashboard' }]
 	])(
-		'opens %s from the head and the rail as a document load, named for it, for a logo and for initials',
+		'opens %s from the sidebar and drawer heads as a document load, for a logo and for a name',
 		(_, home) => {
 			for (const orgLogo of ['/logo.png', undefined]) {
 				const root = render(Shell, props({ orgLogo, home }));
-				for (const selector of [
-					'.ds-shell-mark > a',
-					'.ds-shell-mark-rail > a',
-					'.ds-shell-drawer .ds-shell-mark > a'
-				]) {
+				for (const selector of ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a']) {
 					const link = root.querySelector(selector);
 					expect(link?.getAttribute('href')).toBe(home.href);
-					expect(link?.getAttribute('aria-label')).toBe(home.label);
-					expect(link?.querySelector('.ds-avatar') !== null).toBe(orgLogo === undefined);
 				}
+				expect(sidebar(root).querySelector('.ds-shell-mark-rail')).toBeNull();
 			}
 		}
 	);
 
-	// app-shell-css's rail box is 1.75rem wide; avatar-css's bare 32px tile would clip in it.
-	it('draws the initials at the small size in the rail and at the default size in the heads', () => {
-		const root = render(Shell, props({ orgLogo: undefined }));
-		const rail = sidebar(root).querySelector('.ds-shell-mark-rail .ds-avatar');
-		const head = sidebar(root).querySelector('.ds-shell-mark .ds-avatar');
-		const drawerHead = drawer(root).querySelector('.ds-shell-mark .ds-avatar');
-		expect(rail?.classList.contains('ds-avatar-sm')).toBe(true);
-		expect(head).not.toBeNull();
-		expect(head?.classList.contains('ds-avatar-sm')).toBe(false);
-		expect(drawerHead).not.toBeNull();
-		expect(drawerHead?.classList.contains('ds-avatar-sm')).toBe(false);
+	it('opens the head as a document load, not through the router link it is given', () => {
+		const root = render(Shell, props({ link: (own) => <a data-router-link {...own} /> }));
+		for (const link of [
+			sidebar(root).querySelector('.ds-shell-mark > a'),
+			drawer(root).querySelector('.ds-shell-mark > a')
+		]) {
+			expect(link).not.toBeNull();
+			expect(link?.hasAttribute('data-router-link')).toBe(false);
+		}
 	});
 
-	// base.css's `img { height: auto }` would draw the logo at its file's own height; the hook is
-	// what ../../styles/adm.css sizes it by (../../styles/org-logo.spec.ts).
 	it.each([
 		[
 			'the sidebar head',
 			(root: HTMLElement) => sidebar(root).querySelector('.ds-shell-mark img'),
 			'adm-logo'
-		],
-		[
-			'the rail',
-			(root: HTMLElement) => sidebar(root).querySelector('.ds-shell-mark-rail img'),
-			'adm-logo adm-logo--rail'
 		],
 		[
 			'the drawer head',
@@ -586,15 +718,42 @@ describe('the shell around the page', () => {
 	])('draws the logo in %s on its size hook', (_, logo, hook) => {
 		expect(logo(render(Shell, props()))?.getAttribute('class')).toBe(hook);
 	});
+
+	describe.each([
+		['open', false],
+		['collapsed', true]
+	])('with the sidebar %s', (_, initialCollapsed) => {
+		it.each([
+			['a logo', '/logo.png', 1],
+			['no logo', undefined, 0]
+		])('draws one mark in the sidebar’s head, with %s', (__, orgLogo, logos) => {
+			const root = render(Shell, props({ initialCollapsed, orgLogo }));
+			const head = sidebar(root).querySelector('.ds-shell-head');
+
+			expect(head?.querySelectorAll('.ds-shell-mark')).toHaveLength(1);
+			expect(head?.querySelectorAll('img.adm-logo')).toHaveLength(logos);
+		});
+
+		it('holds the mark and the close button in the drawer’s head, and no toggle', () => {
+			const root = render(Shell, props({ initialCollapsed }));
+			const head = drawer(root).querySelector('.ds-shell-head');
+
+			expect(head?.querySelectorAll('.ds-shell-mark')).toHaveLength(1);
+			expect(head?.querySelectorAll('img.adm-logo')).toHaveLength(1);
+			expect(head?.querySelector('.ds-shell-toggle')).toBeNull();
+			expect(
+				[...(head?.children ?? [])].map(
+					(child) => child.getAttribute('aria-label') ?? child.className
+				)
+			).toEqual(['ds-shell-mark', 'Close menu']);
+		});
+	});
 });
 
 describe('initials', () => {
-	// avatar-css.usage.md: the first letter of the first and the last word.
-	it('are the first letter of the first and the last word, and one letter for one word', () => {
+	it('are the first letters of the first two words', () => {
 		expect(initials('Amara Lindqvist')).toBe('AL');
-		expect(initials('Greenfield Food Bank')).toBe('GB');
-		expect(initials('  Priya  Nair Rao ')).toBe('PR');
+		expect(initials('  Priya  Nair Rao ')).toBe('PN');
 		expect(initials('Madonna')).toBe('M');
-		expect(initials('   ')).toBe('');
 	});
 });

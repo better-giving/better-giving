@@ -137,47 +137,53 @@ it.each([
 	expect(root.querySelector('.ds-shell')?.getAttribute('data-collapsed')).toBe(marked);
 });
 
-// the top bar is its title and the menu controls. the home page is opened from the rail's head (the
-// specs below) and from the banner of its own editor, where the draft is worked on.
+// the top bar is its title, the menu controls and the donation page's opener, as the registry's
+// app-shell-css 5 gives it; the home page is opened from the rail's head (the specs below) and
+// from the banner of its own editor, where the draft is worked on.
 it.each([
 	['the deployer', true],
 	['a member', false]
-])('draws %s a top bar that opens nothing', async (_, deployer) => {
-	const root = await frameAt('/admin/forms', deployer);
+])(
+	'draws %s a top bar naming the organisation and opening the donation page',
+	async (_, deployer) => {
+		const root = await frameAt('/admin/forms', deployer);
 
-	expect(root.querySelector('.ds-topbar')?.textContent).toContain('Riverbank Trust');
-	expect([...root.querySelectorAll('.ds-topbar a')].map((a) => a.textContent)).toEqual([]);
-});
+		expect(root.querySelector('.ds-topbar')?.textContent).toContain('Riverbank Trust');
+		expect(
+			[...root.querySelectorAll('.ds-topbar a')].map((a) => [a.textContent, a.getAttribute('href')])
+		).toEqual([['Open donation page', '/']]);
+	}
+);
 
 // the rail's deployer rows: every page behind them answers a member with not-found, and
 // ./_app.admin.integrations.api.db.spec.ts and ./_app.admin.integrations.zapier.db.spec.ts hold
 // the loaders' half.
 
-// the head of the rail opens the home page, for the logo and for the organisation's initials alike,
-// as a document load: / is a donor's page and outside this shell ($lib/admin/destinations.ts).
+// the head of the rail opens the home page, for the logo and for the organisation's name alike, as
+// a document load: / is a donor's page and outside this shell ($lib/admin/destinations.ts).
 //
 // until the organisation's registered name and EIN are saved, / redirects to the dashboard
 // (./_index.tsx, through `identityMissing`), so the head goes where a press can arrive: the
 // dashboard, named for it. the layout reads that question once (`homePage` on its own loader,
 // held against the same profile in ./_app.db.spec.ts), so the rows below are its answers.
 it.each([
-	['homePage true', { orgName: 'Riverbank Trust', homePage: true }, '/', 'Open home page'],
-	['homePage false', { orgName: 'Riverbank Trust', homePage: false }, '/admin', 'Dashboard']
-])('opens the rail head under %s to %s, named %s', async (_, over, href, label) => {
+	['homePage true', 'Open home page', { orgName: 'Riverbank Trust', homePage: true }, '/'],
+	[
+		'homePage false',
+		'Dashboard',
+		{ orgName: 'Riverbank Trust', homePage: false, orgLogo: '/logo.png' },
+		'/admin'
+	]
+])('opens the rail head under %1$s to %3$s', async (_, _label, over, href) => {
 	const root = await frameAt('/admin/forms', true, { ...drawnFor(true), ...over });
-	for (const selector of [
-		'.ds-shell-mark > a',
-		'.ds-shell-mark-rail > a',
-		'.ds-shell-drawer .ds-shell-mark > a'
-	]) {
-		const link = root.querySelector(selector);
-		expect(link?.getAttribute('href')).toBe(href);
-		expect(link?.getAttribute('aria-label')).toBe(label);
-	}
+	expect(root.querySelector('.ds-shell-mark > a')?.getAttribute('href')).toBe(href);
+	expect(root.querySelector('.ds-shell-drawer .ds-shell-mark > a')?.getAttribute('href')).toBe(
+		href
+	);
 });
 it.each([
 	['the logo', '/logo.png'],
-	['the initials', null]
+	['the name', null]
 ])('opens / from the rail head drawing %s, named for the home page', async (_, logo) => {
 	const orgLogo = logo as string | null;
 	const Stub = createRoutesStub([
@@ -186,11 +192,10 @@ it.each([
 		]) as never
 	]);
 	const root = await mount(<Stub initialEntries={['/admin/forms']} />);
-	const links = [
-		'.ds-shell-mark > a',
-		'.ds-shell-mark-rail > a',
-		'.ds-shell-drawer .ds-shell-mark > a'
-	].map((selector) => root.querySelector(selector));
+	const links = ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a'].map((selector) =>
+		root.querySelector(selector)
+	);
+	expect(root.querySelector('.ds-shell-mark-rail')).toBeNull();
 
 	// the router's link prevents the default of a plain press to move in-app; a document load leaves
 	// it alone. read at the document, after the router's handler has run, then prevented here so
@@ -206,8 +211,9 @@ it.each([
 	for (const link of links) {
 		expect(link, 'a head anchor is drawn').not.toBeNull();
 		expect(link?.getAttribute('href')).toBe('/');
-		expect(link?.getAttribute('aria-label')).toBe('Open home page');
-		// a document load, not the router's own move: a press here is the browser's to follow.
+		if (orgLogo === null) expect(link?.textContent).toBe('Riverbank Trust');
+		// the head anchors, as the PR drew it: a press here is the browser's to follow, not the
+		// router's own move (`home.href` is a donor's page outside this shell).
 		expect(link?.getAttribute('data-discover')).toBeNull();
 		prevented = undefined;
 		await act(async () => {
@@ -215,7 +221,8 @@ it.each([
 		});
 		expect(prevented).toBe(false);
 	}
-	expect(links[0]?.querySelector('.ds-avatar') !== null).toBe(orgLogo === null);
+	expect(links[0]?.querySelectorAll('img.adm-logo')).toHaveLength(orgLogo === null ? 0 : 1);
+	expect(links[1]?.querySelectorAll('img.adm-logo')).toHaveLength(orgLogo === null ? 0 : 1);
 });
 
 it.each([
