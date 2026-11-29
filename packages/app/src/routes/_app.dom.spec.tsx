@@ -174,7 +174,7 @@ it.each([
 		'Dashboard',
 		{ orgName: 'Riverbank Trust', homePage: false, orgLogo: '/logo.png' }
 	]
-])('opens the sidebar head under %s to %s',async (_, href, label, over) => {
+])('opens the sidebar head under %s to %s', async (_, href, label, over) => {
 	const root = await frameAt('/admin/forms', true, { ...drawnFor(true), ...over });
 	// a logo is the head's whole content, so the anchor's name is the label for where it goes.
 	for (const selector of ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a']) {
@@ -186,7 +186,7 @@ it.each([
 it.each([
 	['the logo', '/logo.png'],
 	['the name', null]
-])('opens / from the sidebar head drawing %s, as a document load',async (_, logo) => {
+])('opens / from the sidebar head drawing %s, as a document load', async (_, logo) => {
 	const orgLogo = logo as string | null;
 	const Stub = createRoutesStub([
 		layoutRoute({ ...drawnFor(true, false, orgLogo), homePage: true }, [
