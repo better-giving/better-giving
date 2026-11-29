@@ -309,7 +309,8 @@ describe('the rail’s tooltip', () => {
 	const tip = (root: HTMLElement) => {
 		const tips = [...root.querySelectorAll<HTMLElement>('.ds-shell-tip')];
 		const only = tips[0];
-		if (only === undefined || tips.length > 1) throw new Error(`the shell drew ${tips.length} tips`);
+		if (only === undefined || tips.length > 1)
+			throw new Error(`the shell drew ${tips.length} tips`);
 		return only.hidden ? null : only.textContent;
 	};
 	const hover = (target: Element) =>
@@ -403,7 +404,7 @@ describe('the rail’s tooltip', () => {
 });
 
 describe('the phone’s drawer', () => {
-	const menu =(root: HTMLElement) => button(root, '.ds-shell-menu');
+	const menu = (root: HTMLElement) => button(root, '.ds-shell-menu');
 
 	function opened() {
 		const root = render(Shell, props({ current: { label: 'Gifts', kind: 'page' } }));
@@ -698,10 +699,11 @@ describe('the shell around the page', () => {
 			expect(head?.querySelectorAll('.ds-shell-mark')).toHaveLength(1);
 			expect(head?.querySelectorAll('img.adm-logo')).toHaveLength(1);
 			expect(head?.querySelector('.ds-shell-toggle')).toBeNull();
-			expect([...(head?.children ?? [])].map((child) => child.getAttribute('aria-label') ?? child.className)).toEqual([
-				'ds-shell-mark',
-				'Close menu'
-			]);
+			expect(
+				[...(head?.children ?? [])].map(
+					(child) => child.getAttribute('aria-label') ?? child.className
+				)
+			).toEqual(['ds-shell-mark', 'Close menu']);
 		});
 	});
 });
