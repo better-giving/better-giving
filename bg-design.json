@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "5.0.0",
+  "registryVersion": "5.0.1",
   "items": {
     "app-shell-css": {
       "version": "3.0.0",
@@ -25,9 +25,9 @@
       }
     },
     "bare-icon-button-css": {
-      "version": "1.1.0",
+      "version": "1.1.1",
       "files": {
-        "styles/bare-icon-button-css.css": "1e60df0373e5d4b90359e2ae7aa156af54a6dbf1bedf51416a8936c3869b4e8d",
+        "styles/bare-icon-button-css.css": "6261d3e856b954521b4df960c15b60528ccf77715d08adf48c6ec2caea63b329",
         "styles/bare-icon-button-css.usage.md": "de3563579178c97e240d9c33e81c8178703a869c22bba871d26c662801a65736"
       }
     },
@@ -60,10 +60,10 @@
       }
     },
     "field-css": {
-      "version": "1.5.0",
+      "version": "1.5.1",
       "files": {
-        "styles/field-css.css": "ccb5d115dc50a628004ad87391d2ff49d45b55edc72ca04ab2e870a779d43a7c",
-        "styles/field-css.usage.md": "e39eab6d54ac65b63e576c94f77d982b211253bd1158b5065b2534b1bdf06b64"
+        "styles/field-css.css": "af9caf48e5c315d6ba2f065a3c7b7491bc3b3af005ea40a485691ea5fa5f77d2",
+        "styles/field-css.usage.md": "bb5d448ae308bc5acd6d53f35691667856ff82167964f5d8e4028084c8d61d13"
       }
     },
     "file-dropzone-css": {
@@ -81,10 +81,10 @@
       }
     },
     "menu-css": {
-      "version": "1.1.0",
+      "version": "1.1.1",
       "files": {
         "styles/menu-css.css": "3143aedc955e431c9e778ffd5ee37cf83b965f977b4a4bfb73329e684b32385d",
-        "styles/menu-css.usage.md": "e49de0be0c2d7c5992a3ff983d9b86f2d100db6b2c4c923411c824650898c18e"
+        "styles/menu-css.usage.md": "3ab64927f9f6d1fbd8ea841de01ead7bbaa29c65f99f70b13c1aff72e0ceeef6"
       }
     },
     "nav-list-css": {
@@ -179,10 +179,10 @@
       }
     },
     "table-css": {
-      "version": "1.2.0",
+      "version": "1.2.1",
       "files": {
-        "styles/table-css.css": "045208f0f4cc83707168443173fd78aa04cdf4ff08b89c92c1970afab6cf35b5",
-        "styles/table-css.usage.md": "da45e43042134bc0f924534e7cdcb38ee327b2c06ca063e7bfec32508e1387c2"
+        "styles/table-css.css": "b3a365ea458bf238eaca9404ce4d90c287d99bf3760cd8675ccbf7a917ff5739",
+        "styles/table-css.usage.md": "5ab69c88fb2a64c9a501f0ee1b4a29a1181536d72946489f85981623075dd5d4"
       }
     },
     "text-button-css": {
