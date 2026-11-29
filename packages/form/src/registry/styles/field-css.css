@@ -256,6 +256,7 @@
   margin: calc(var(--ds-spacing) * 1) 0 0;
   text-align: start;
   font-size: var(--ds-text-xs);
+  font-weight: normal;
   color: var(--destructive-subtle-fg);
 }
 .ds-field-err:empty {
@@ -286,6 +287,7 @@
   flex: none;
   font-size: var(--ds-text-xs);
   line-height: var(--ds-text-xs-lh);
+  font-weight: normal;
   color: var(--gray-11);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -309,6 +311,7 @@
   margin: calc(var(--ds-spacing) * 1) 0 0;
   text-align: start;
   font-size: var(--ds-text-xs);
+  font-weight: normal;
   color: var(--warning-subtle-fg);
 }
 /* empty, it takes no room but stays rendered: display: none would drop the
@@ -332,6 +335,7 @@
   margin: calc(var(--ds-spacing) * 1) 0 0;
   text-align: start;
   font-size: var(--ds-text-xs);
+  font-weight: normal;
   color: var(--gray-11);
   overflow-wrap: break-word;
 }
@@ -424,6 +428,7 @@
   inset-inline-start: 0;
   font-size: var(--ds-text-xs);
   line-height: var(--ds-text-xs-lh);
+  font-weight: normal;
   text-align: start;
   color: var(--destructive-subtle-fg);
 }

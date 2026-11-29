@@ -1,8 +1,8 @@
 /* the registry's bare icon button as plain css, no tailwind: the glyph alone,
-   no container or padding, 20px, 16px with -sm or 12px with -xs. reads only the variables the
-   `variables` item declares. bare-icon-button-css.test.tsx renders the React
-   `BareIconButton` beside it and asserts the same computed look in light and
-   dark, for the default and example themes.
+   no container or padding, 20px, 16px with -sm or 12px with -xs. reads only
+   the variables the `variables` item declares. bare-icon-button-css.test.tsx
+   renders the React `BareIconButton` beside it and asserts the same computed
+   look in light and dark, for the default and example themes.
 
    the easing lives only in tailwind's theme; it is declared here under a ds-
    name with the same value, and the test holds them equal. the busy glyph's
