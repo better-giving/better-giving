@@ -1726,9 +1726,9 @@ describe('the first step’s unit pill and Continue', () => {
 
 	it('moves the estimate under the box, against its end, where a long amount needs the room', async () => {
 		const { box: beside, room: insideRoom } = await roomsBesideEstimateAt(320);
-		// the shortest run of `0`s drawn wider than the room it had beside the estimate: the `0` is
-		// the widest digit in most faces, so a run of them reads no narrower than a run of others.
-		let over = '0';
+		// the shortest `1` followed by `0`s drawn wider than the room it had beside the estimate. it
+		// opens on a `1` because a run of `0`s alone is a zero amount, which is never priced.
+		let over = '1';
 		while (drawnIn(beside, over) <= insideRoom) over += '0';
 		removeCard(beside);
 		const root = await pricedAt(320, over, 123_456_789);
