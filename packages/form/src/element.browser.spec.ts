@@ -1725,7 +1725,8 @@ describe('the first step’s unit pill and Continue', () => {
 	});
 
 	it('moves the estimate under the box, against its end, where a long amount needs the room', async () => {
-		const root = await pricedAt(320, '12345.67890123', 123_456_789);
+		const over = await amountWiderThan(320, '0');
+		const root = await pricedAt(320, over, 123_456_789);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
 		const tile = (box.closest('[part~="amount-input"]') as HTMLElement).getBoundingClientRect();
 		const under = root.querySelector('.unit-figure') as HTMLElement;
@@ -1735,6 +1736,8 @@ describe('the first step’s unit pill and Continue', () => {
 		const unit = (root.querySelector('.adorn-unit') as HTMLElement).getBoundingClientRect();
 
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('below');
+		// the amount is drawn wider than the room the box leaves it, which is why the estimate moved out.
+		expect(drawnIn(box, over)).toBeGreaterThan(roomOf(box));
 		// the amount typed is drawn whole: the box's value takes no more than the box's own width.
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(false);
@@ -1794,6 +1797,22 @@ describe('the first step’s unit pill and Continue', () => {
 		const width = line.getBoundingClientRect().width;
 		line.remove();
 		return width;
+	}
+
+	/**
+	 * one digit longer than the longest amount of `digit`s drawn within the box's room at `width`, so
+	 * an amount too wide to sit beside the estimate in the face this browser sets the page in. the
+	 * box draws tabular digits, so a run of one digit is as wide as that many of another where the
+	 * face gives them one width, and `0` and `1` are the widest and narrowest a face usually gives.
+	 * the card it measured on is taken off the page, so the next one lays out alone.
+	 */
+	async function amountWiderThan(width: number, digit: string): Promise<string> {
+		const root = await pricedAt(width, digit, WIDE_ESTIMATE);
+		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
+		let over = digit;
+		while (drawnIn(box, over) <= roomOf(box)) over += digit;
+		root.host.remove();
+		return over;
 	}
 
 	/**
