@@ -1,6 +1,7 @@
 /* the registry's app shell as plain css, no tailwind: the grid of the
-   sidebar, the top bar over the page and <main>; the sidebar's head, links
-   and account; the icon-only rail under data-collapsed; and under 48rem the
+   sidebar, the top bar over the page and <main>; the sidebar's head (the
+   mark and the collapse toggle), search and new, links and account; the
+   icon-only rail under data-collapsed; and under 48rem the
    drawer, a native <dialog> opened with showModal(), behind the bar's menu
    button. reads only the variables the `variables` item declares; the links
    are nav-list-css's, the bar top-bar-css's, the skip link site-nav-css's
@@ -22,13 +23,19 @@
   --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
   --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-medium: 500;
   --ds-font-weight-semibold: 600;
   --ds-leading-tight: 1.25;
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ds-bar-h: calc(var(--ds-spacing) * 16);
   --ds-sidebar-w: calc(var(--ds-spacing) * 64);
   --ds-sidebar-w-collapsed: calc(var(--ds-spacing) * 14);
 }
 
+/* the sidebar's track is the one layout that animates: it eases between the
+   two widths over --duration-slow, and the toggle, anchored to the edge,
+   rides it */
 .ds-shell {
   --ds-z-index-sticky: 30;
   box-sizing: border-box;
@@ -38,6 +45,9 @@
   min-block-size: 100dvh;
   background-color: var(--background);
   color: var(--gray-12);
+  transition-property: grid-template-columns;
+  transition-duration: var(--duration-slow);
+  transition-timing-function: var(--ds-ease-in-out);
 }
 .ds-shell[data-collapsed] {
   --ds-sidebar-w: var(--ds-sidebar-w-collapsed);
@@ -63,13 +73,12 @@
   }
 }
 
-/* the sidebar's toggle (a bare-icon-button-css ds-icon-bare) is the bar's
-   first control from 48rem, 12px before the title (the lead's 8px gap and
-   4px of its own); under 48rem the menu button takes its place. scoped, so
-   ds-icon-bare's display loses whichever sheet loads last */
-.ds-shell .ds-shell-toggle {
-  margin-inline-end: var(--ds-spacing);
-}
+/* the sidebar's toggle (a bare-icon-button-css ds-icon-bare) sits at the end
+   of the sidebar's head, after the mark; it leaves with the sidebar under
+   48rem, where the menu button takes the bar's start. the rule is the toggle's
+   own, not the sidebar's, so a 2.x page that still has it in the bar loses it
+   there too. scoped, so ds-icon-bare's display loses whichever sheet loads
+   last */
 @media (width < 48rem) {
   .ds-shell .ds-shell-toggle {
     display: none;
@@ -119,42 +128,158 @@
   }
 }
 
-/* the head: the product mark and the collapse toggle, the bar's height. the
-   rail swaps .ds-shell-mark for .ds-shell-mark-rail, the symbol alone */
+/* the head, the bar's height: the product mark at the start, 16px in, and
+   the toggle at the end, 17px in, 12px past the mark at least, so on the
+   56px rail (55px inside its edge) the toggle's centre is the glyphs' 28px
+   line. the drawer's head: 16px each side, the close button 8px past the
+   mark */
 .ds-shell-head {
   display: flex;
   flex-shrink: 0;
   align-items: safe center;
-  justify-content: space-between;
-  gap: calc(var(--ds-spacing) * 2);
+  gap: calc(var(--ds-spacing) * 3);
   block-size: var(--ds-bar-h);
-  padding-inline: calc(var(--ds-spacing) * 4);
+  padding-inline: calc(var(--ds-spacing) * 4) calc(var(--ds-spacing) * 4.25);
 }
-.ds-shell-mark,
-.ds-shell-mark-rail {
+.ds-shell-drawer .ds-shell-head {
+  gap: calc(var(--ds-spacing) * 2);
+  padding-inline-end: calc(var(--ds-spacing) * 4);
+}
+.ds-shell-head > .ds-icon-bare {
+  margin-inline-start: auto;
+}
+/* the mark's box: as wide as the mark, and narrower when the head has less
+   room, never pushing the button off the end. an img scales down in it (on
+   its start edge), a word ends in an ellipsis. hidden, not clip: engines
+   before chrome 150 and safari 27 draw no ellipsis on clipped text */
+.ds-shell-mark {
+  flex: 0 1 auto;
   min-inline-size: 0;
-  overflow: clip;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: var(--radius);
 }
+.ds-shell-mark > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-shell-mark img {
+  max-inline-size: 100%;
+  object-fit: contain;
+  object-position: left;
+}
+.ds-shell-mark img:dir(rtl) {
+  object-position: right;
+}
+/* the rail draws no mark: a ds-shell-mark-rail left in older markup stays
+   hidden */
 .ds-shell-mark-rail {
   display: none;
 }
+/* in the sidebar the mark fades out over the first half of the width's
+   ease, from the press, and back in over its second half on expand */
+.ds-shell-sidebar .ds-shell-mark {
+  transition-property: opacity, visibility;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+  transition-delay: var(--duration-fast);
+}
 
-/* the links: a nav-list-css ds-nav-list that scrolls its own height */
+/* search and new, under the head: 8px in and over, 12px under. each has a
+   twin for the rail, its glyph alone in a .ds-shell-rail-tool, shown only
+   there */
+.ds-shell-tools {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-spacing);
+  padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 2)
+    calc(var(--ds-spacing) * 3);
+}
+/* search: a 36px field-like button on --surface with the --input edge, its
+   glyph on the rows' glyph line (8px + 1px + 11px in) */
+.ds-shell-search {
+  box-sizing: border-box;
+  display: flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 2);
+  inline-size: 100%;
+  min-block-size: calc(var(--ds-spacing) * 9);
+  margin: 0;
+  padding: 0 calc(var(--ds-spacing) * 2.75);
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  color: var(--gray-11);
+  font: inherit;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  text-align: start;
+  cursor: pointer;
+  transition-property:
+    color, background-color, border-color, outline-color, text-decoration-color,
+    fill, stroke;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-shell-search:hover {
+    border-color: var(--input-hover);
+  }
+}
+.ds-shell-search:active {
+  background-color: var(--gray-3);
+}
+.ds-shell-search:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ds-shell-search > svg {
+  flex-shrink: 0;
+  inline-size: calc(var(--ds-spacing) * 4);
+  block-size: calc(var(--ds-spacing) * 4);
+}
+.ds-shell-search > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* new: a nav-list-css row on a <button>, held at --gray-5 while its menu is
+   open (past nav-list-css's hover, whichever sheet loads last); forced colors
+   drop that fill for a Highlight ring 2px inside */
+.ds-shell .ds-shell-tools .ds-shell-create[aria-expanded="true"] {
+  background-color: var(--gray-5);
+}
+@media (forced-colors: active) {
+  .ds-shell-create[aria-expanded="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+.ds-shell-rail-tool {
+  display: none;
+}
+
+/* the links: a nav-list-css ds-nav-list that scrolls its own height, 8px
+   over and in, 16px under */
 .ds-shell-nav {
   flex: 1 1 0%;
   min-block-size: 0;
   overflow-y: auto;
-  padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 3)
+  padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 2)
     calc(var(--ds-spacing) * 4);
   scrollbar-width: thin;
   scrollbar-color: var(--ring) var(--gray-6);
 }
 
-/* the account at the foot: a button opening the account menu upward */
+/* the account at the foot, 12px over and under and 8px in: a button opening
+   the account menu upward */
 .ds-shell-account {
   flex-shrink: 0;
-  padding: calc(var(--ds-spacing) * 3);
+  padding: calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 2);
   padding-block-end: calc(
     var(--ds-spacing) *
     3 +
@@ -169,7 +294,7 @@
   gap: calc(var(--ds-spacing) * 3);
   inline-size: 100%;
   margin: 0;
-  padding: calc(var(--ds-spacing) * 2);
+  padding: calc(var(--ds-spacing) * 2) var(--ds-spacing);
   border: 0;
   border-radius: var(--radius);
   background-color: transparent;
@@ -239,6 +364,7 @@
    none reaches into a parent's flyout, whose rows keep their labels */
 .ds-shell[data-collapsed]
   .ds-shell-sidebar
+  .ds-shell-nav
   :is(.ds-nav-label, .ds-nav-title):not(.ds-shell-flyout *),
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-account-text {
   position: absolute;
@@ -251,37 +377,79 @@
   white-space: nowrap;
   border-width: 0;
 }
-/* the rail's head: the bar's height, the symbol's 28px by 36px box centred
-   in it, 14px above and below, so its middle is level with the bar's title
-   and it shares the glyphs' centre line */
+/* the rail's head holds the toggle alone: the mark fades out from the press
+   and leaves sight and the accessible names, and the gap goes with it, so the
+   same end-anchored toggle lands on the 28px line */
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-head {
-  justify-content: safe center;
-  padding: 0;
+  gap: 0;
 }
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-mark {
-  display: none;
+  visibility: hidden;
+  opacity: 0;
+  transition-delay: 0s;
 }
-.ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-mark-rail {
-  display: grid;
-  place-items: safe center;
-  inline-size: calc(var(--ds-spacing) * 7);
-  block-size: calc(var(--ds-spacing) * 9);
-}
-/* 14px in from each side: 27px rows, every glyph on the rail's centre line */
-.ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-nav {
-  padding-inline: calc(var(--ds-spacing) * 3.5);
+/* the tools as glyphs: on 36px rows like the links', 14px in and 8px over
+   and under, on a hairline over the links. search and new leave; their
+   glyphs fade in over the second half of the width's ease */
+.ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-tools {
+  justify-items: safe center;
+  padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 3.5);
+  border-block-end: 1px solid var(--hairline);
 }
 .ds-shell[data-collapsed]
   .ds-shell-sidebar
+  :is(.ds-shell-search, .ds-shell-create) {
+  display: none;
+}
+.ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-rail-tool {
+  display: grid;
+  margin-block: calc(var(--ds-spacing) * 2.5);
+}
+/* the fade is the rail's alone: outside it, the dot's delayed display
+   transition would hold it beside the full rows on expand. the tool glyphs
+   fade opacity only, so they take their rows the moment search and new leave:
+   a delayed display would hold them out and lift the links for the delay */
+.ds-shell[data-collapsed]
+  .ds-shell-sidebar
+  :is(.ds-shell-rail-tool, .ds-nav-dot) {
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+  transition-delay: var(--duration-fast);
+}
+.ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-rail-tool {
+  transition-property: opacity;
+}
+.ds-shell[data-collapsed] .ds-shell-sidebar .ds-nav-dot {
+  transition-property: opacity, display;
+  transition-behavior: allow-discrete;
+}
+@starting-style {
+  .ds-shell[data-collapsed]
+    .ds-shell-sidebar
+    :is(.ds-shell-rail-tool, .ds-nav-dot) {
+    opacity: 0;
+  }
+}
+/* 14px in from each side: 27px rows, every glyph on the rail's centre line;
+   11px under the tools' hairline */
+.ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-nav {
+  padding-inline: calc(var(--ds-spacing) * 3.5);
+}
+.ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-tools + .ds-shell-nav {
+  padding-block-start: calc(var(--ds-spacing) * 2.75);
+}
+.ds-shell[data-collapsed]
+  .ds-shell-sidebar
+  .ds-shell-nav
   .ds-nav-link:not(.ds-shell-flyout *) {
   justify-content: safe center;
   padding-inline: 0;
 }
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-nav > * + * {
-  padding-block-start: calc(var(--ds-spacing) * 3);
+  padding-block-start: calc(var(--ds-spacing) * 5.25);
   border-block-start: 1px solid var(--hairline);
 }
-/* the 32px avatar is wider than the 12px insets leave: the rail drops them,
+/* the 32px avatar is wider than the 8px insets leave: the rail drops them,
    so it centres on the glyphs' line */
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-account {
   padding-inline: 0;
@@ -424,7 +592,6 @@
    slides in from its own edge at --duration-base and back; the browser's own
    display: none keeps it off the page while closed. */
 .ds-shell-drawer {
-  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ds-drawer-from: -100%;
   box-sizing: border-box;
   position: fixed;
