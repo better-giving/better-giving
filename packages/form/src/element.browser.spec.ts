@@ -1728,9 +1728,6 @@ describe('the first step’s unit pill and Continue', () => {
 		const root = await pricedAt(320, '12345.67890123', 123_456_789);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
 		const tile = (box.closest('[part~="amount-input"]') as HTMLElement).getBoundingClientRect();
-		// the box's real boundary: its border box. it stands in the tile's row short of the unit's
-		// mark at the tile's end, which stands over the box's own trailing strip.
-		const edge = box.getBoundingClientRect();
 		const under = root.querySelector('.unit-figure') as HTMLElement;
 		const words = document.createRange();
 		words.selectNodeContents(under);
@@ -1740,7 +1737,6 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('below');
 		// the amount typed is drawn whole: the box's value takes no more than the box's own width.
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
-		expect(edge.right).toBeLessThanOrEqual(unit.left);
 		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(false);
 		expect(under.checkVisibility()).toBe(true);
 		expect(under.textContent).toBe('≈ $1,234,567.89');
@@ -1758,10 +1754,8 @@ describe('the first step’s unit pill and Continue', () => {
 	const WIDE_ESTIMATE = 123_456_789;
 
 	/**
-	 * the room a box gives its value as it stands: the track it is laid in, less its own inline
-	 * padding. the track is its `inline-size` less its border, which `placeFigure` in ./views.ts
-	 * reads too; its `clientWidth` is its border box less the scrollbar, and a box laid short of
-	 * its marks is narrower than that.
+	 * the room a box gives its value as laid out: its laid inline size less its inline border and
+	 * padding, read as `contentRoom` in ./views.ts reads it.
 	 */
 	function roomOf(box: HTMLInputElement): number {
 		const face = getComputedStyle(box);

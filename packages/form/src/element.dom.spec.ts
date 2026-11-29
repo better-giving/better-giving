@@ -7132,10 +7132,10 @@ describe('what the donor gives, on the first step', () => {
 	});
 
 	it('moves the estimate under the box where the typed amount and it cannot share the box', async () => {
-		// happy-dom lays nothing out: the box is laid in a 200 track here with no inline padding,
-		// which `placeFigure` in ./views.ts reads as its `inline-size`, and a character set in the
-		// span the value is read in is 10, so a 24-character amount is wider than the track and a
-		// five-character one leaves room beside the estimate.
+		// happy-dom lays nothing out: the box is laid in a 200 track here, which `placeFigure` in
+		// ./views.ts reads as its `inline-size`, with whatever inline padding happy-dom computes for
+		// it, and a character set in the span the value is read in is 10, so a 24-character amount
+		// is wider than the track and a five-character one leaves room beside the estimate.
 		const proto = HTMLElement.prototype;
 		const own = {
 			clientWidth: Object.getOwnPropertyDescriptor(proto, 'clientWidth'),

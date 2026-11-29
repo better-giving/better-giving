@@ -262,15 +262,12 @@ function inputTextWidth(box: HTMLInputElement, mirror: HTMLElement): number | nu
 }
 
 /**
- * the inline room a box gives its value: the track it is laid in, less its own inline padding.
+ * the inline room a box gives its value: its laid inline size, less its inline border and padding.
  *
- * the track is the box's own inline size less its border, and never its border box: a text box
- * carries the whole trailing strip (`--_adorn-trail` in ./tokens.css) as its end padding, which the
- * unit's mark stands over from outside the row, and as a flex item in a tile too narrow for its
- * marks it is laid in whatever room is left rather than its content's width — so `clientWidth`,
- * the border box less the scrollbar, reads here as the whole strip when the tile has not the room
- * for it. with the estimate inside, everything the marks hold inside the row is already out of the
- * track the layout gave the box.
+ * the laid inline size is the computed `inline-size`, which for a `border-box` box (the `*` rule in
+ * ./styles/layout.css) is its used border-box width. read with the estimate inside, where the box's
+ * end padding is `--_sp2` and the marks stand in the row beside it, this is the room the value has
+ * beside them. it is not `clientWidth`, which is rounded to a whole pixel.
  */
 function contentRoom(box: HTMLElement): number {
 	const view = box.ownerDocument.defaultView;
@@ -1858,8 +1855,7 @@ export function createCard(
 	 * own `scrollWidth` answers nothing here — a text box laid in a row beside its marks reports its
 	 * own width in both states, and scrolls the value that does not fit under the marks rather than
 	 * past them. with the estimate inside, the box is the flex item beside the marks, so the room
-	 * left to the value is the track it is laid in less its own padding, never its border box, which
-	 * carries the whole trailing strip the unit's mark stands over (`contentRoom` below), and the
+	 * left to the value is the track it is laid in less its own padding (`contentRoom` below), and the
 	 * value's width on one line as the box draws it (`inputTextWidth` above) is what is laid against
 	 * it. placed on every patch, on the window changing size and once the document's faces have
 	 * loaded, and not by a `ResizeObserver`, for the reason the cadence chip is not (`placeThumb`
