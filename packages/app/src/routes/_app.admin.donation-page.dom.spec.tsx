@@ -149,19 +149,22 @@ describe('the Home page edit page', () => {
 	it.each([
 		['public', 'public', false, 'Your Home page is public'],
 		['waiting on saved changes', 'changed', true, 'Changes not public yet']
-	])('offers only Open donation page in its banner while it is %s', async (_, state, hasEdits, word) => {
-		drawn = fixture(state as BannerState, hasEdits);
-		await screen();
+	])(
+		'offers only Open donation page in its banner while it is %s',
+		async (_, state, hasEdits, word) => {
+			drawn = fixture(state as BannerState, hasEdits);
+			await screen();
 
-		const banner = document.querySelector('.adm-banner') as HTMLElement;
-		expect(banner.textContent).toContain(word);
-		const links = [...banner.querySelectorAll('a')].map((one) => [
-			one.textContent?.trim(),
-			one.getAttribute('href'),
-			one.getAttribute('target')
-		]);
-		expect(links).toEqual([['Open donation page', '/', '_blank']]);
-	});
+			const banner = document.querySelector('.adm-banner') as HTMLElement;
+			expect(banner.textContent).toContain(word);
+			const links = [...banner.querySelectorAll('a')].map((one) => [
+				one.textContent?.trim(),
+				one.getAttribute('href'),
+				one.getAttribute('target')
+			]);
+			expect(links).toEqual([['Open donation page', '/', '_blank']]);
+		}
+	);
 
 	it('is titled Home page, heading and tab alike', async () => {
 		await screen();
