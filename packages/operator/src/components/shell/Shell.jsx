@@ -133,11 +133,10 @@ function useRailTip(rail) {
 }
 
 /* the operator shell, drawn with app-shell-css 3.0.0 and the sheets it reads: the sidebar (mark,
-   rail toggle, destinations, account), the top bar (menu button on a phone, the
-   organisation's name), the page, and on a phone the same destinations in a
-   modal `<dialog>` drawer. no script ships with the registry item; what its note asks the page to
-   wire is here: the toggle and its storage, the drawer, the account menu, the rail's tooltip and a
-   parent's flyout.
+   rail toggle, destinations, account), the top bar (menu button on a phone, the organisation's
+   name), the page, and on a phone the same destinations in a modal `<dialog>` drawer. no script
+   ships with the registry item; what its note asks the page to wire is here: the toggle and its
+   storage, the drawer, the account menu, the rail's tooltip and a parent's flyout.
 
    the first render, on the server and in the browser alike, draws the rail as `initialCollapsed`
    says, which the surface reads from the request's cookie with ../../rail-preference.ts: a first

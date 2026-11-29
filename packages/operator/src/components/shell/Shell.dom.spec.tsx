@@ -220,7 +220,7 @@ describe('the rail toggle', () => {
 		expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
 	});
 
-	it('names the organisation in words in the rail’s head when there is no logo, the toggle still last', () => {
+	it('keeps the organisation’s name as the head’s mark on the rail when there is no logo, the toggle still last', () => {
 		const root = render(Shell, props({ initialCollapsed: true, orgLogo: undefined }));
 
 		expect(head(root)?.querySelector('.ds-shell-mark')?.textContent).toBe('Greenfield Food Bank');

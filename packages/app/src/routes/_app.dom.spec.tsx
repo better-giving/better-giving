@@ -137,9 +137,9 @@ it.each([
 	expect(root.querySelector('.ds-shell')?.getAttribute('data-collapsed')).toBe(marked);
 });
 
-// the top bar is its title and the menu controls, as the registry's app-shell-css (3.0.0, pinned in bg-design.json) gives it, with
-// no press of its own: the home page is opened from the rail's head (the specs below) and from the
-// banner of its own editor, where the draft is worked on.
+// the top bar is its title and the phone's menu button, as app-shell-css 3.0.0 (bg-design.json)
+// gives it, with no press of its own: the home page is opened from the sidebar's head (the specs
+// below) and from the banner of its own editor, where the draft is worked on.
 it.each([
 	['the deployer', true],
 	['a member', false]
@@ -154,7 +154,7 @@ it.each([
 // ./_app.admin.integrations.api.db.spec.ts and ./_app.admin.integrations.zapier.db.spec.ts hold
 // the loaders' half.
 
-// the head of the rail opens the home page, for the logo and for the organisation's name alike, as
+// the sidebar's head opens the home page, for the logo and for the organisation's name alike, as
 // a document load: / is a donor's page and outside this shell ($lib/admin/destinations.ts).
 //
 // until the organisation's registered name and EIN are saved, / redirects to the dashboard
@@ -174,7 +174,7 @@ it.each([
 		'Dashboard',
 		{ orgName: 'Riverbank Trust', homePage: false, orgLogo: '/logo.png' }
 	]
-])('opens the rail head under %s to %s', async (_, href, label, over) => {
+])('opens the sidebar head under %s to %s',async (_, href, label, over) => {
 	const root = await frameAt('/admin/forms', true, { ...drawnFor(true), ...over });
 	// a logo is the head's whole content, so the anchor's name is the label for where it goes.
 	for (const selector of ['.ds-shell-mark > a', '.ds-shell-drawer .ds-shell-mark > a']) {
@@ -186,7 +186,7 @@ it.each([
 it.each([
 	['the logo', '/logo.png'],
 	['the name', null]
-])('opens / from the rail head drawing %s, named for the home page', async (_, logo) => {
+])('opens / from the sidebar head drawing %s, as a document load',async (_, logo) => {
 	const orgLogo = logo as string | null;
 	const Stub = createRoutesStub([
 		layoutRoute({ ...drawnFor(true, false, orgLogo), homePage: true }, [
