@@ -57,9 +57,6 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
  * @property {{ name: string; email: string }} staff who is signed in.
- * @property {string} donationPage the public donation page, opened as a document load: it is a
- *   donor's page and outside this shell.
- * @property {string} editDonationPage the donation page editor, on this surface.
  * @property {() => void} onSignOut
  * @property {boolean | undefined} [navigating] a navigation is running; draws the route-progress
  *   line across the top bar.
@@ -152,8 +149,6 @@ export function Shell({
 	groups,
 	current,
 	staff,
-	donationPage,
-	editDonationPage,
 	onSignOut,
 	navigating,
 	link,
@@ -227,16 +222,7 @@ export function Shell({
 		return () => wide.removeEventListener('change', widened);
 	}, [drawerOpen]);
 
-	const account = (
-		<Account
-			orgName={orgName}
-			staff={staff}
-			donationPage={donationPage}
-			editDonationPage={editDonationPage}
-			onSignOut={onSignOut}
-			link={link}
-		/>
-	);
+	const account = <Account orgName={orgName} staff={staff} onSignOut={onSignOut} />;
 
 	const mark = (
 		<div className="ds-shell-mark">
@@ -313,14 +299,6 @@ export function Shell({
 						<Mark name="menu" />
 					</button>
 					<p className="ds-topbar-title">{orgName}</p>
-				</div>
-				<div className="ds-topbar-actions">
-					<div className="ds-topbar-secondary">
-						<a className="ds-btn ds-btn-secondary" href={donationPage}>
-							<Mark name="eye" />
-							Open donation page
-						</a>
-					</div>
 				</div>
 			</header>
 			<main ref={main} className="ds-shell-main" id={mainId} tabIndex={-1}>
@@ -676,28 +654,18 @@ function ParentRow({ destination, items, current, link, sidebar }) {
  * @typedef {object} AccountProps
  * @property {string} orgName
  * @property {{ name: string; email: string }} staff
- * @property {string} donationPage
- * @property {string} editDonationPage
  * @property {() => void} onSignOut
- * @property {ComponentType<ShellLinkProps> | undefined} link
  */
 
 /* the sidebar's foot: who is signed in, opening the account menu above it, starts aligned. */
 /** @param {AccountProps} props */
-function Account({ orgName, staff, donationPage, editDonationPage, onSignOut, link }) {
+function Account({ orgName, staff, onSignOut }) {
 	return (
 		<div className="ds-shell-account">
 			<ActionMenu
 				placement="above-start"
-				link={link}
 				header={{ title: staff.name, meta: staff.email }}
-				runs={[
-					[
-						{ label: 'Edit donation page', mark: 'globe', href: editDonationPage, internal: true },
-						{ label: 'Open donation page', mark: 'eye', href: donationPage }
-					],
-					[{ label: 'Sign out', mark: 'log-out', onSelect: onSignOut }]
-				]}
+				runs={[[{ label: 'Sign out', mark: 'log-out', onSelect: onSignOut }]]}
 				trigger={
 					<button type="button" className="ds-shell-account-btn">
 						<span className="ds-avatar" aria-hidden="true">

@@ -137,23 +137,18 @@ it.each([
 	expect(root.querySelector('.ds-shell')?.getAttribute('data-collapsed')).toBe(marked);
 });
 
-// the top bar is its title, the menu controls and the donation page's opener, as the registry's
-// app-shell-css 5 gives it; the home page is opened from the rail's head (the specs below) and
-// from the banner of its own editor, where the draft is worked on.
+// the top bar is its title and the menu controls, as the registry's app-shell-css 5 gives it, with
+// no press of its own: the home page is opened from the rail's head (the specs below) and from the
+// banner of its own editor, where the draft is worked on.
 it.each([
 	['the deployer', true],
 	['a member', false]
-])(
-	'draws %s a top bar naming the organisation and opening the donation page',
-	async (_, deployer) => {
-		const root = await frameAt('/admin/forms', deployer);
+])('draws %s a top bar naming the organisation and opening nothing', async (_, deployer) => {
+	const root = await frameAt('/admin/forms', deployer);
 
-		expect(root.querySelector('.ds-topbar')?.textContent).toContain('Riverbank Trust');
-		expect(
-			[...root.querySelectorAll('.ds-topbar a')].map((a) => [a.textContent, a.getAttribute('href')])
-		).toEqual([['Open donation page', '/']]);
-	}
-);
+	expect(root.querySelector('.ds-topbar')?.textContent).toContain('Riverbank Trust');
+	expect([...root.querySelectorAll('.ds-topbar a')].map((a) => a.textContent)).toEqual([]);
+});
 
 // the rail's deployer rows: every page behind them answers a member with not-found, and
 // ./_app.admin.integrations.api.db.spec.ts and ./_app.admin.integrations.zapier.db.spec.ts hold

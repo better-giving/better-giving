@@ -52,8 +52,6 @@ const props = (over: Partial<ShellProps> = {}): ShellProps => ({
 	home: { href: '/admin', label: 'Dashboard' },
 	groups,
 	staff: { name: 'Amara Lindqvist', email: 'amara@greenfieldfoodbank.org' },
-	donationPage: '/donate',
-	editDonationPage: '/admin/donation-page',
 	onSignOut: () => {},
 	children: <h1>Gifts</h1>,
 	...over
@@ -467,26 +465,13 @@ describe('the phone’s drawer', () => {
 			return root;
 		}
 
-		it('closes when a link row is chosen from the keyboard', async () => {
+		it('offers no donation page row, only Sign out', async () => {
 			const root = await accountOpened();
-			expect(drawer(root).querySelector('[data-highlighted]')?.textContent).toBe(
-				'Edit donation page'
+			expect(drawer(root).querySelector('[data-highlighted]')?.textContent).toBe('Sign out');
+			const labels = [...drawer(root).querySelectorAll('[role="menuitem"]')].map(
+				(item) => item.textContent
 			);
-
-			await press('Enter');
-
-			expect(drawer(root).open).toBe(false);
-		});
-
-		it('closes when a link row is pressed', async () => {
-			const root = await accountOpened();
-			const open = [...drawer(root).querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-				(item) => item.textContent === 'Open donation page'
-			);
-
-			await act(async () => open?.click());
-
-			expect(drawer(root).open).toBe(false);
+			expect(labels).toEqual(['Sign out']);
 		});
 	});
 
@@ -566,13 +551,9 @@ describe('the account menu', () => {
 		);
 		const rows = [...(panel(root)?.querySelectorAll('[role="menuitem"]') ?? [])];
 		expect(rows.map((item) => [item.textContent, item.getAttribute('href')])).toEqual([
-			['Edit donation page', '/admin/donation-page'],
-			['Open donation page', '/donate'],
 			['Sign out', null]
 		]);
-		expect(panel(root)?.querySelector('[data-highlighted]')?.textContent).toBe(
-			'Edit donation page'
-		);
+		expect(panel(root)?.querySelector('[data-highlighted]')?.textContent).toBe('Sign out');
 	});
 
 	it('signs out from the keyboard and hands focus back to the button', async () => {
@@ -619,13 +600,12 @@ describe('the shell around the page', () => {
 		expect(document.activeElement).toBe(main);
 	});
 
-	it('names the organisation in the top bar and opens the donation page from it', () => {
+	it('names the organisation in the top bar, which offers no donation page link', () => {
 		const root = render(Shell, props());
 
 		expect(root.querySelector('.ds-topbar-title')?.textContent).toBe('Greenfield Food Bank');
-		const open = root.querySelector('.ds-topbar-secondary a');
-		expect(open?.textContent).toBe('Open donation page');
-		expect(open?.getAttribute('href')).toBe('/donate');
+		expect(root.querySelector('.ds-topbar a')).toBeNull();
+		expect(root.querySelector('.ds-topbar')?.textContent).not.toContain('donation page');
 	});
 
 	it('draws no trail of its own in the top bar, which the page header owns', () => {
