@@ -53,12 +53,12 @@ export const middleware: Route.MiddlewareFunction[] = [staffGate];
 /** the way out, a route of its own (./_app.admin.sign-out.ts). */
 const SIGN_OUT_PATH = '/admin/sign-out';
 
-/** the published home page at the deployment's own address (./_index.tsx), opened from the rail's
- *   head as a document load, since it is a donor's page outside this frame
+/** the published home page at the deployment's own address (./_index.tsx), opened from the
+ *   sidebar's head as a document load, since it is a donor's page outside this frame
  *   ($lib/server/pages/view.ts). */
 const HOME_PAGE = '/' as const;
 
-/** where the mark at the head of the rail goes, and the name it is read by. */
+/** where the mark at the sidebar's head goes, and the name it is read by. */
 const HOME = { href: HOME_PAGE, label: 'Open home page' } as const;
 
 /** the same mark while `/` cannot show the page: the dashboard, where `/` itself sends a press
@@ -98,8 +98,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 	// (`LocalTime`).
 	//
 	// `homePage` is false while `/` sends a visitor to the dashboard (`identityMissing`, the question
-	// ./_index.tsx asks), so the rail's head goes where a press can arrive. no row is the dashboard,
-	// as `/` answers; a read that did not land is too, since it is no proof the page can show.
+	// ./_index.tsx asks), so the sidebar's mark goes where a press can arrive. no row is the
+	// dashboard, as `/` answers; a read that did not land is too, since it is no proof the page can
+	// show.
 	//
 	// `railCollapsed` is the rail as the shell's own cookie left it (@better-giving/operator's
 	// rail-preference.ts), so the server draws it that way and the first client render matches.
@@ -199,7 +200,7 @@ export function ErrorBoundary() {
 				message={message}
 				arrival={arrival}
 				way={
-					<Button as={Link} to="/admin" variant="primary">
+					<Button as={Link} to={DASHBOARD.href} variant="primary">
 						Go to dashboard
 					</Button>
 				}
