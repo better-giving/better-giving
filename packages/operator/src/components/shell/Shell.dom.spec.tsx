@@ -196,6 +196,29 @@ describe('the Settings parent', () => {
 
 describe('the rail toggle', () => {
 	const toggle = (root: HTMLElement) => button(root, '.ds-shell-toggle');
+	const head = (root: HTMLElement) => sidebar(root).querySelector('.ds-shell-head');
+
+	it('stands at the end of the sidebar’s head, after the mark, and not in the bar', () => {
+		const root = render(Shell, props());
+
+		expect(head(root)?.querySelector('.ds-shell-toggle')).toBe(toggle(root));
+		expect(head(root)?.lastElementChild).toBe(toggle(root));
+		expect(toggle(root).previousElementSibling?.className).toBe('ds-shell-mark');
+		expect(root.querySelector('.ds-topbar .ds-shell-toggle')).toBeNull();
+		expect(root.querySelector('.ds-topbar .ds-shell-menu')).not.toBeNull();
+	});
+
+	it('stays in the sidebar’s head as the rail, which then holds it alone', () => {
+		const root = render(Shell, props({ initialCollapsed: true }));
+
+		expect(root.querySelector('.ds-shell')?.hasAttribute('data-collapsed')).toBe(true);
+		expect(head(root)?.querySelector('.ds-shell-toggle')).toBe(toggle(root));
+		expect(head(root)?.firstElementChild?.className).toBe('ds-shell-mark');
+		expect(toggle(root).previousElementSibling?.className).toBe('ds-shell-mark');
+		expect(root.querySelector('.ds-topbar .ds-shell-toggle')).toBeNull();
+		expect(toggle(root).getAttribute('aria-label')).toBe('Expand sidebar');
+		expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
+	});
 
 	it('controls the sidebar and says it would collapse it while it is open', () => {
 		localStorage.clear();
@@ -524,21 +547,16 @@ describe('the shell around the page', () => {
 		expect(sidebar(without).querySelector('.ds-shell-mark a')?.textContent).toBe(
 			'Greenfield Food Bank'
 		);
-		expect(sidebar(without).querySelector('.ds-shell-mark-rail')).toBeNull();
 	});
 
 	// base.css's `img { height: auto }` would draw the logo at its file's own height; the hook is
-	// what ../../styles/adm.css sizes it by (../../styles/org-logo.spec.ts).
+	// what ../../styles/adm.css sizes it by (../../styles/org-logo.spec.ts). the rail draws no
+	// mark at all, so neither head has a second copy of it.
 	it.each([
 		[
 			'the sidebar head',
 			(root: HTMLElement) => sidebar(root).querySelector('.ds-shell-mark img'),
 			'adm-logo'
-		],
-		[
-			'the rail',
-			(root: HTMLElement) => sidebar(root).querySelector('.ds-shell-mark-rail img'),
-			'adm-logo adm-logo--rail'
 		],
 		[
 			'the drawer head',
@@ -547,6 +565,14 @@ describe('the shell around the page', () => {
 		]
 	])('draws the logo in %s on its size hook', (_, logo, hook) => {
 		expect(logo(render(Shell, props()))?.getAttribute('class')).toBe(hook);
+	});
+
+	it('draws no rail mark in either head, open or as the rail', () => {
+		expect(sidebar(render(Shell, props())).querySelector('.ds-shell-mark-rail')).toBeNull();
+		expect(drawer(render(Shell, props())).querySelector('.ds-shell-mark-rail')).toBeNull();
+		expect(
+			sidebar(render(Shell, props({ initialCollapsed: true }))).querySelector('.ds-shell-mark-rail')
+		).toBeNull();
 	});
 });
 

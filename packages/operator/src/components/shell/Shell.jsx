@@ -51,7 +51,7 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @typedef {object} ShellProps
  * @property {string} orgName drawn as the top bar's title and under the staff name in the account.
  * @property {string | undefined} [orgLogo] the organisation's logo image, the sidebar's mark. absent,
- *   the head names the organisation in words and the rail's head is empty.
+ *   the head names the organisation in words. the rail draws no mark in either case.
  * @property {{ href: string; label: string }} home where the mark goes, and the name it is read by.
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
@@ -83,8 +83,8 @@ function keepRail(collapsed) {
 /* app-shell-css's breakpoint, where the menu button and the drawer give way to the sidebar. */
 const WIDE = '(width >= 48rem)';
 
-/* the operator shell, drawn with app-shell-css 2.0.0 and the sheets it reads: the sidebar (mark,
-   destinations, account), the top bar (menu button on a phone, rail toggle from 48rem, the
+/* the operator shell, drawn with app-shell-css 3.0.0 and the sheets it reads: the sidebar (mark,
+   rail toggle, destinations, account), the top bar (menu button on a phone, the
    organisation's name, the donation page), the page, and on a phone the same destinations in a
    modal `<dialog>` drawer. no script ships with the registry item; what its note asks the page to
    wire is here: the toggle and its storage, the drawer, the account menu, the rail's tooltip and a
@@ -214,14 +214,16 @@ export function Shell({
 			<aside className="ds-shell-sidebar" id={sidebarId}>
 				<div className="ds-shell-head">
 					{mark}
-					{orgLogo ? (
-						<div className="ds-shell-mark-rail">
-							<Link href={home.href} aria-label={home.label}>
-								{/* the rail's box is 1.75rem wide; the canvas draws the symbol 28px. */}
-								<img className="adm-logo adm-logo--rail" src={orgLogo} alt="" height={28} />
-							</Link>
-						</div>
-					) : null}
+					<button
+						type="button"
+						className="ds-icon-bare ds-shell-toggle"
+						aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+						aria-expanded={!collapsed}
+						aria-controls={sidebarId}
+						onClick={toggle}
+					>
+						<Mark name="panel-left" />
+					</button>
 				</div>
 				<Nav groups={groups} current={current} link={link} rail={collapsed} />
 				{account}
@@ -239,16 +241,6 @@ export function Shell({
 						onClick={openDrawer}
 					>
 						<Mark name="menu" />
-					</button>
-					<button
-						type="button"
-						className="ds-icon-bare ds-shell-toggle"
-						aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-						aria-expanded={!collapsed}
-						aria-controls={sidebarId}
-						onClick={toggle}
-					>
-						<Mark name="panel-left" />
 					</button>
 					<p className="ds-topbar-title">{orgName}</p>
 				</div>
