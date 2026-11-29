@@ -52,9 +52,9 @@ export function aboutEstimate(minor: number, config: Pick<FormConfig, 'locale' |
 
 /**
  * a coin amount the estimate priced, twice: `figure` as drawn in the box before the unit
- * (`≈ $482.10`), and `description` as the box is described to a screen reader, which reads no
- * `≈` the same way twice (`About $482.10 in US dollars`). the currency is named on a deployment in
- * US dollars alone, the one currency these words are written for.
+ * (`≈ $482.10`), and `description` as the box is described to a screen reader, which states the
+ * approximate figure in words instead of the sign (`About $482.10 in US dollars`). the currency is
+ * named on a deployment in US dollars alone, the one currency these words are written for.
  */
 export function estimateWords(
 	minor: number,

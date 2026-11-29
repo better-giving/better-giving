@@ -262,16 +262,24 @@ function inputTextWidth(box: HTMLInputElement, mirror: HTMLElement): number | nu
 }
 
 /**
- * the inline room a box gives its value: its padding box less its own inline padding. a text box
- * laid as a flex item beside its marks is as wide as they leave it, so this is the room the value
- * has beside them, with every gap and inset between already taken out by the layout.
+ * the inline room a box gives its value: the track it is laid in, less its own inline padding.
+ *
+ * the track is the box's own inline size less its border, and never its border box: a text box
+ * carries the whole trailing strip (`--_adorn-trail` in ./tokens.css) as its end padding, which the
+ * unit's mark stands over from outside the row, and as a flex item in a tile too narrow for its
+ * marks it is laid in whatever room is left rather than its content's width — so `clientWidth`,
+ * the border box less the scrollbar, reads here as the whole strip when the tile has not the room
+ * for it. with the estimate inside, everything the marks hold inside the row is already out of the
+ * track the layout gave the box.
  */
-function contentWidth(box: HTMLElement): number {
+function contentRoom(box: HTMLElement): number {
 	const view = box.ownerDocument.defaultView;
 	if (view === null) return box.clientWidth;
 	const face = view.getComputedStyle(box);
 	return (
-		box.clientWidth -
+		(Number.parseFloat(face.getPropertyValue('inline-size')) || 0) -
+		(Number.parseFloat(face.getPropertyValue('border-inline-start-width')) || 0) -
+		(Number.parseFloat(face.getPropertyValue('border-inline-end-width')) || 0) -
 		(Number.parseFloat(face.getPropertyValue('padding-inline-start')) || 0) -
 		(Number.parseFloat(face.getPropertyValue('padding-inline-end')) || 0)
 	);
@@ -1840,16 +1848,22 @@ export function createCard(
 
 	/**
 	 * the estimate inside the box before the unit, or under the box where the typed amount would not
-	 * fit beside it — the amount a donor typed is never cut short or covered.
+	 * fit beside it, so the amount a donor typed is not cut short or covered.
+	 *
+	 * the reading is what this takes, and it re-reads on a keystroke, on the window changing size
+	 * and on the faces loading. a card the host page resizes without resizing the window can clip the
+	 * typed amount until the next keystroke, and no `ResizeObserver` watches it for the reason below.
 	 *
 	 * measured rather than declared: no CSS selector reads the width of a value in a box. the box's
 	 * own `scrollWidth` answers nothing here — a text box laid in a row beside its marks reports its
 	 * own width in both states, and scrolls the value that does not fit under the marks rather than
 	 * past them. with the estimate inside, the box is the flex item beside the marks, so the room
-	 * left to the value is the box's own content width (`contentWidth` above), and the value's width
-	 * on one line as the box draws it (`inputTextWidth` above) is what is laid against it. placed on
-	 * every patch, on the window changing size and once the document's faces have loaded, and not by
-	 * a `ResizeObserver`, for the reason the cadence chip is not (`placeThumb` below).
+	 * left to the value is the track it is laid in less its own padding, never its border box, which
+	 * carries the whole trailing strip the unit's mark stands over (`contentRoom` below), and the
+	 * value's width on one line as the box draws it (`inputTextWidth` above) is what is laid against
+	 * it. placed on every patch, on the window changing size and once the
+	 * document's faces have loaded, and not by a `ResizeObserver`, for the reason the cadence chip
+	 * is not (`placeThumb` below).
 	 */
 	function placeFigure(): void {
 		if (quantityFigure.hidden) {
@@ -1863,7 +1877,7 @@ export function createCard(
 			doc.fonts?.ready.then(() => placeFigure());
 			return;
 		}
-		if (amount > contentWidth(quantityInput)) quantityTray.setAttribute('data-figure', 'below');
+		if (amount > contentRoom(quantityInput)) quantityTray.setAttribute('data-figure', 'below');
 	}
 
 	function updateUnitEntry(api: DomApi): void {

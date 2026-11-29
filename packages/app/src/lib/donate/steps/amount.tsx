@@ -298,12 +298,20 @@ export function AmountStep({
 		mirror.remove();
 		return width;
 	};
+	// the track the box is laid in, less its own inline padding, and never its border box: the
+	// trailing strip the unit stands over is part of the box's end padding (`--_adorn-trail` in
+	// packages/form/src/styles/tokens.css), and a flex item in a tile too narrow for its marks is
+	// laid in what is left rather than its content's width, which makes `clientWidth` the whole
+	// strip. `contentRoom` in packages/form/src/views.ts measures the same box the same way.
 	const contentRoom = (box: HTMLInputElement): number => {
 		const face = window.getComputedStyle(box);
+		const length = (name: string) => Number.parseFloat(face.getPropertyValue(name)) || 0;
 		return (
-			box.clientWidth -
-			(Number.parseFloat(face.getPropertyValue('padding-inline-start')) || 0) -
-			(Number.parseFloat(face.getPropertyValue('padding-inline-end')) || 0)
+			length('inline-size') -
+			length('border-inline-start-width') -
+			length('border-inline-end-width') -
+			length('padding-inline-start') -
+			length('padding-inline-end')
 		);
 	};
 	useMeasure(() => {
@@ -442,6 +450,8 @@ export function AmountStep({
 									aria-invalid={quantityRefused ? true : undefined}
 									aria-describedby={quantityDescribed}
 								/>
+								{/* hidden as the code is; the box's name (`UnitEntry.name`) says what it
+								    counts, and `#amount-estimate` says its estimate in words. */}
 								<span className="adorn-trail" aria-hidden="true">
 									<span className="adorn-figure" hidden={unitEntry.estimate === null}>
 										{unitEntry.estimate ?? ''}

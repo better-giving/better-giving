@@ -223,17 +223,17 @@ body {
    entry are the form's own (packages/form/src/styles/parts.css), drawn at the form's 44px row
    floor, and take the registry's height here as a floor over that one. the exceptions are the
    frequency options, which stay at that floor, and the unit panel's search, whose box is in its own
-   shadow root (packages/form/src/unit-panel.ts) and which no sheet here reaches. the embed links no
-   page sheet and keeps the form's. */
+   shadow root (packages/form/src/unit-panel.ts) and which none of these reaches. the
+   embed links no page sheet and keeps the form's. */
 .page :is([part~='amount-option'], [part~='amount-input']) {
 	min-block-size: var(--page-field-block);
 }
 
 /* the amount tray's flow here, and the estimate under a coin amount's box where the typed amount
-   and it cannot share it. the tray is no shadow root, so `.tiles` in
-   packages/form/src/styles/layout.css, which makes it a grid, does not reach it; this states the
-   grid, and the line the fallback stands on — a row of the tray's own, and its trailing edge, as
-   `placeFigure` in ./steps/amount.tsx places it. */
+   and it cannot share it. the tray is no shadow root, and every donor page links the form's sheets
+   (donorPageLinks in ./plain-page.tsx), so `.tiles` in packages/form/src/styles/layout.css makes it
+   a grid already; this restates the flow, and puts the figure below the box across the whole tray
+   at its trailing edge, as `placeFigure` in ./steps/amount.tsx places it. */
 .tiles.bare {
 	display: grid;
 	gap: var(--_sp2);
@@ -2710,8 +2710,8 @@ body {
 }
 
 /* `hidden` is a UA declaration and every `display` above outranks it, as the form's own rule says
-   (packages/form/src/styles/layout.css); that rule is scoped to `:host, :root` and reaches no
-   node of this page. this rule is last in the file on purpose. */
+   (packages/form/src/styles/layout.css); that sheet's rules stop at the card's shadow root, so
+   this page's own nodes need the rule too. this rule is last in the file on purpose. */
 [hidden] {
 	display: none;
 }
