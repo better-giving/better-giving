@@ -7132,16 +7132,31 @@ describe('what the donor gives, on the first step', () => {
 	});
 
 	it('moves the estimate under the box where the typed amount and it cannot share the box', async () => {
-		// happy-dom lays nothing out: the box is 200 wide here and a character set in the span the
-		// value is read in 10, so a 24-character amount is wider than the box with whatever inline
-		// padding happy-dom computes for it, and a five-character one leaves room beside the estimate.
+		// happy-dom lays nothing out: the box is laid in a 200 track here with no inline padding,
+		// which `placeFigure` in ./views.ts reads as its `inline-size`, and a character set in the
+		// span the value is read in is 10, so a 24-character amount is wider than the track and a
+		// five-character one leaves room beside the estimate.
 		const proto = HTMLElement.prototype;
 		const own = {
 			clientWidth: Object.getOwnPropertyDescriptor(proto, 'clientWidth'),
 			getBoundingClientRect: Object.getOwnPropertyDescriptor(proto, 'getBoundingClientRect')
 		};
 		const laid = proto.getBoundingClientRect;
-		Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 200 });
+		const drawn = window.getComputedStyle;
+		const padding = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+			const face = drawn(element, pseudo);
+			if (!(element instanceof HTMLInputElement)) return face;
+			return new Proxy(face, {
+				get(target, key) {
+					if (key === 'getPropertyValue') {
+						return (name: string) =>
+							name === 'inline-size' ? '200px' : target.getPropertyValue(name);
+					}
+					const value: unknown = Reflect.get(target, key);
+					return typeof value === 'function' ? value.bind(target) : value;
+				}
+			});
+		});
 		Object.defineProperty(proto, 'getBoundingClientRect', {
 			configurable: true,
 			writable: true,
@@ -7170,6 +7185,7 @@ describe('what the donor gives, on the first step', () => {
 			await priced();
 			expect(tray.getAttribute('data-figure')).toBe('inside');
 		} finally {
+			padding.mockRestore();
 			for (const [name, descriptor] of Object.entries(own)) {
 				if (descriptor === undefined) Reflect.deleteProperty(proto, name);
 				else Object.defineProperty(proto, name, descriptor);

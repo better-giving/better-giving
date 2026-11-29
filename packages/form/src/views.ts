@@ -1861,9 +1861,9 @@ export function createCard(
 	 * left to the value is the track it is laid in less its own padding, never its border box, which
 	 * carries the whole trailing strip the unit's mark stands over (`contentRoom` below), and the
 	 * value's width on one line as the box draws it (`inputTextWidth` above) is what is laid against
-	 * it. placed on every patch, on the window changing size and once the
-	 * document's faces have loaded, and not by a `ResizeObserver`, for the reason the cadence chip
-	 * is not (`placeThumb` below).
+	 * it. placed on every patch, on the window changing size and once the document's faces have
+	 * loaded, and not by a `ResizeObserver`, for the reason the cadence chip is not (`placeThumb`
+	 * below).
 	 */
 	function placeFigure(): void {
 		if (quantityFigure.hidden) {

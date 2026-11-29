@@ -3006,11 +3006,26 @@ describe('what the donor gives, on the first step', () => {
 	};
 
 	it('moves the dollar value under the box where the typed amount and it cannot share it', async () => {
-		// the box is given 100 wide with no padding, which leaves a ten-character amount (120) no
-		// room and a five-character one (60) room.
+		// the box is laid in a 100 track with no padding, which leaves a ten-character amount (120)
+		// no room and a five-character one (60) room.
 		const proto = HTMLElement.prototype;
 		const row = Object.getOwnPropertyDescriptors(proto);
 		Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 100 });
+		const computed = window.getComputedStyle.bind(window);
+		const track = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+			const face = computed(element, pseudo);
+			if (!(element instanceof HTMLInputElement)) return face;
+			return new Proxy(face, {
+				get(target, key) {
+					if (key === 'getPropertyValue') {
+						return (name: string) =>
+							name === 'inline-size' ? '100px' : target.getPropertyValue(name);
+					}
+					const value: unknown = Reflect.get(target, key);
+					return typeof value === 'function' ? value.bind(target) : value;
+				}
+			});
+		});
 		drawsTwelveEach();
 		try {
 			deployment();
@@ -3034,15 +3049,17 @@ describe('what the donor gives, on the first step', () => {
 			await priced();
 			expect(tray.getAttribute('data-figure')).toBe('inside');
 		} finally {
+			track.mockRestore();
 			if (row.clientWidth === undefined) Reflect.deleteProperty(proto, 'clientWidth');
 			else Object.defineProperty(proto, 'clientWidth', row.clientWidth);
 		}
 	});
 
 	// a laid-out row, given since happy-dom lays nothing out: every line is 12 per character, so the
-	// figure `≈ $482.10` is 108 and `BTC` 36; the tile is 300 and the box beside its marks 136, with
-	// 12 and 8 of inline padding, which leaves the value 116 of room.
-	const laidOut = async (amount: string): Promise<HTMLElement> => {
+	// figure `≈ $482.10` is 108 and `BTC` 36; the tile is 300, the box beside its marks is laid in a
+	// 136 track (`inline-size`, which `contentRoom` in ./steps/amount.tsx reads) of which the border
+	// box is 136 (`clientWidth`) and the inline padding 12 and 8, so the value has 116 of room.
+	const laidOut = async (amount: string, track = 136): Promise<HTMLElement> => {
 		const proto = HTMLElement.prototype;
 		const canvas = HTMLCanvasElement.prototype;
 		const row = Object.getOwnPropertyDescriptor(proto, 'clientWidth');
@@ -3068,6 +3085,9 @@ describe('what the donor gives, on the first step', () => {
 		drawsTwelveEach();
 		const computed = window.getComputedStyle.bind(window);
 		const padding: Readonly<Record<string, string>> = {
+			'inline-size': `${track}px`,
+			'border-inline-start-width': '0px',
+			'border-inline-end-width': '0px',
 			'padding-inline-start': '12px',
 			'padding-inline-end': '8px'
 		};
@@ -3101,6 +3121,14 @@ describe('what the donor gives, on the first step', () => {
 	it('moves the dollar value under the box once the typed amount outgrows the box’s content', async () => {
 		// ten characters, 120, past 116 though within the box's 136 before its padding.
 		const tray = await laidOut('0.00512345');
+		expect(tray.getAttribute('data-figure')).toBe('below');
+	});
+
+	it('places the dollar value by the track the amount box is laid in, not its border box', async () => {
+		// the box's border box is 136, which the nine characters of 108 fit in its 116 of content,
+		// and the track it is laid in is 100, which leaves 80: a box laid short of its marks by a
+		// tile too narrow for both is laid in what is left, and the amount is measured against that.
+		const tray = await laidOut('0.0051234', 100);
 		expect(tray.getAttribute('data-figure')).toBe('below');
 	});
 

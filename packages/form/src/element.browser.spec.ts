@@ -1728,6 +1728,9 @@ describe('the first step’s unit pill and Continue', () => {
 		const root = await pricedAt(320, '12345.67890123', 123_456_789);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
 		const tile = (box.closest('[part~="amount-input"]') as HTMLElement).getBoundingClientRect();
+		// the box's real boundary: its border box. it stands in the tile's row short of the unit's
+		// mark at the tile's end, which stands over the box's own trailing strip.
+		const edge = box.getBoundingClientRect();
 		const under = root.querySelector('.unit-figure') as HTMLElement;
 		const words = document.createRange();
 		words.selectNodeContents(under);
@@ -1735,7 +1738,9 @@ describe('the first step’s unit pill and Continue', () => {
 		const unit = (root.querySelector('.adorn-unit') as HTMLElement).getBoundingClientRect();
 
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('below');
+		// the amount typed is drawn whole: the box's value takes no more than the box's own width.
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+		expect(edge.right).toBeLessThanOrEqual(unit.left);
 		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(false);
 		expect(under.checkVisibility()).toBe(true);
 		expect(under.textContent).toBe('≈ $1,234,567.89');
@@ -1752,13 +1757,21 @@ describe('the first step’s unit pill and Continue', () => {
 	/** a fourteen-character estimate, `≈ $1,234,567.89`, far wider than the box's own spacing. */
 	const WIDE_ESTIMATE = 123_456_789;
 
-	/** the room a box gives its value as it stands: its padding box less its own inline padding. */
+	/**
+	 * the room a box gives its value as it stands: the track it is laid in, less its own inline
+	 * padding. the track is its `inline-size` less its border, which `placeFigure` in ./views.ts
+	 * reads too; its `clientWidth` is its border box less the scrollbar, and a box laid short of
+	 * its marks is narrower than that.
+	 */
 	function roomOf(box: HTMLInputElement): number {
 		const face = getComputedStyle(box);
+		const length = (name: string) => Number.parseFloat(face.getPropertyValue(name)) || 0;
 		return (
-			box.clientWidth -
-			Number.parseFloat(face.paddingInlineStart) -
-			Number.parseFloat(face.paddingInlineEnd)
+			length('inline-size') -
+			length('border-inline-start-width') -
+			length('border-inline-end-width') -
+			length('padding-inline-start') -
+			length('padding-inline-end')
 		);
 	}
 
@@ -1825,6 +1838,7 @@ describe('the first step’s unit pill and Continue', () => {
 		const root = await pricedAt(375, fits, WIDE_ESTIMATE);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('inside');
+		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect(drawnIn(box, fits)).toBeLessThanOrEqual(roomOf(box));
 		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(true);
 	});
@@ -1837,6 +1851,7 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(drawnIn(box, over)).toBeGreaterThan(room);
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('below');
 		expect(drawnIn(box, over)).toBeLessThanOrEqual(roomOf(box));
+		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 	});
 
 	// a `1` is where a face's proportional and tabular digits part furthest, and the box draws
