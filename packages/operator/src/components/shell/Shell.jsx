@@ -51,7 +51,8 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @typedef {object} ShellProps
  * @property {string} orgName drawn as the top bar's title and under the staff name in the account.
  * @property {string | undefined} [orgLogo] the organisation's logo image, the sidebar's mark. absent,
- *   the head names the organisation in words and the rail's head is empty.
+ *   the head names the organisation in words. on the rail the head holds the toggle alone, either
+ *   way.
  * @property {{ href: string; label: string }} home where the mark goes, and the name it is read by.
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
@@ -83,8 +84,56 @@ function keepRail(collapsed) {
 /* app-shell-css's breakpoint, where the menu button and the drawer give way to the sidebar. */
 const WIDE = '(width >= 48rem)';
 
-/* the operator shell, drawn with app-shell-css 2.0.0 and the sheets it reads: the sidebar (mark,
-   destinations, account), the top bar (menu button on a phone, rail toggle from 48rem, the
+/**
+ * @typedef {object} RailTip
+ * @property {(at: HTMLElement, label: string) => void} show names `at` in the tip, while the
+ *   sidebar is the rail.
+ * @property {() => void} hide
+ */
+
+/* the rail's tooltip (app-shell-css → `ds-shell-tip`): the hovered or focused control's name, a
+   row's or the toggle's, 8px past the rail's edge and centred on the control. one tip serves the
+   whole sidebar; the sidebar opened out of the rail drops a tip it was showing. */
+/** @param {boolean} rail */
+function useRailTip(rail) {
+	const box = useRef(/** @type {HTMLDivElement | null} */ (null));
+	const [pointed, setPointed] = useState(
+		/** @type {{ at: HTMLElement; label: string } | null} */ (null)
+	);
+	const shown = rail ? pointed : null;
+
+	useLayoutEffect(() => {
+		const tip = box.current;
+		if (shown === null || tip === null) return;
+		const row = shown.at.getBoundingClientRect();
+		const edge = shown.at.closest('.ds-shell-sidebar')?.getBoundingClientRect() ?? row;
+		const rtl = getComputedStyle(shown.at).direction === 'rtl';
+		tip.style.insetBlockStart = `${row.top + row.height / 2 - tip.offsetHeight / 2}px`;
+		tip.style.insetInlineStart = `${rtl ? innerWidth - edge.left + 8 : edge.right + 8}px`;
+	}, [shown]);
+
+	useEffect(() => {
+		if (shown === null) return;
+		/** @param {KeyboardEvent} event */
+		const hideOnEscape = (event) => {
+			if (event.key === 'Escape') setPointed(null);
+		};
+		document.addEventListener('keydown', hideOnEscape);
+		return () => document.removeEventListener('keydown', hideOnEscape);
+	}, [shown]);
+
+	/** @type {RailTip} */
+	const tip = {
+		show(at, label) {
+			if (rail) setPointed({ at, label });
+		},
+		hide: () => setPointed(null)
+	};
+	return { box, shown, tip };
+}
+
+/* the operator shell, drawn with app-shell-css 3.0.0 and the sheets it reads: the sidebar (mark,
+   rail toggle, destinations, account), the top bar (menu button on a phone, the
    organisation's name, the donation page), the page, and on a phone the same destinations in a
    modal `<dialog>` drawer. no script ships with the registry item; what its note asks the page to
    wire is here: the toggle and its storage, the drawer, the account menu, the rail's tooltip and a
@@ -140,6 +189,8 @@ export function Shell({
 		}
 		setCollapsed(next);
 	}
+	const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+	const railTip = useRailTip(collapsed);
 
 	const main = useRef(/** @type {HTMLElement | null} */ (null));
 	const drawer = useRef(/** @type {HTMLDialogElement | null} */ (null));
@@ -214,17 +265,36 @@ export function Shell({
 			<aside className="ds-shell-sidebar" id={sidebarId}>
 				<div className="ds-shell-head">
 					{mark}
-					{orgLogo ? (
-						<div className="ds-shell-mark-rail">
-							<Link href={home.href} aria-label={home.label}>
-								{/* the rail's box is 1.75rem wide; the canvas draws the symbol 28px. */}
-								<img className="adm-logo adm-logo--rail" src={orgLogo} alt="" height={28} />
-							</Link>
-						</div>
-					) : null}
+					<button
+						type="button"
+						className="ds-icon-bare ds-shell-toggle"
+						aria-label={toggleLabel}
+						aria-expanded={!collapsed}
+						aria-controls={sidebarId}
+						onClick={() => {
+							railTip.tip.hide();
+							toggle();
+						}}
+						onPointerOver={(event) => railTip.tip.show(event.currentTarget, toggleLabel)}
+						onPointerLeave={railTip.tip.hide}
+						onFocus={(event) => railTip.tip.show(event.currentTarget, toggleLabel)}
+						onBlur={railTip.tip.hide}
+					>
+						<Mark name="panel-left" />
+					</button>
 				</div>
-				<Nav groups={groups} current={current} link={link} rail={collapsed} />
+				<Nav groups={groups} current={current} link={link} tip={railTip.tip} />
 				{account}
+				{/* the controls already carry their names, so the tip is out of the tree. it stands at
+				    the end of the sidebar, `position: fixed`, where nothing clips it. */}
+				<div
+					ref={railTip.box}
+					className="ds-shell-tip"
+					aria-hidden="true"
+					hidden={railTip.shown === null}
+				>
+					{railTip.shown?.label}
+				</div>
 			</aside>
 			<header className="ds-topbar">
 				{navigating === undefined ? null : <RouteProgress busy={navigating} />}
@@ -239,16 +309,6 @@ export function Shell({
 						onClick={openDrawer}
 					>
 						<Mark name="menu" />
-					</button>
-					<button
-						type="button"
-						className="ds-icon-bare ds-shell-toggle"
-						aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-						aria-expanded={!collapsed}
-						aria-controls={sidebarId}
-						onClick={toggle}
-					>
-						<Mark name="panel-left" />
 					</button>
 					<p className="ds-topbar-title">{orgName}</p>
 				</div>
@@ -310,85 +370,44 @@ export function Shell({
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} current
  * @property {ComponentType<ShellLinkProps> | undefined} link
- * @property {boolean | undefined} [rail] the sidebar's copy, drawn as the rail. the sidebar's
- *   copy alone carries the rail's parts (a parent's flyout, the tooltip); the drawer's never
+ * @property {RailTip | undefined} [tip] the shell's tooltip, handed to the sidebar's copy alone.
+ *   that copy alone carries the rail's parts (a parent's flyout, the tooltip); the drawer's never
  *   becomes a rail.
  */
 
 /** @param {NavProps} props */
-function Nav({ groups, current, link, rail }) {
-	const sidebar = rail !== undefined;
-	const tip = useRef(/** @type {HTMLDivElement | null} */ (null));
-	const [pointed, setPointed] = useState(
-		/** @type {{ link: HTMLElement; label: string } | null} */ (null)
-	);
-	/* the sidebar opened out of the rail drops a tip it was showing. */
-	const tipFor = rail ? pointed : null;
-
-	/* the rail's tooltip: the hovered or focused link's name, 8px past the rail's edge and centred
-	   on the link (app-shell-css → `ds-shell-tip`). a parent's link has its flyout instead. */
+function Nav({ groups, current, link, tip }) {
+	/* a row names itself in the rail's tip; a parent's link has its flyout instead. */
 	/** @param {PointerEvent<HTMLElement> | FocusEvent<HTMLElement>} event */
 	function point(event) {
-		if (!rail) return;
 		const at = /** @type {HTMLElement} */ (event.target).closest('a.ds-nav-link');
 		const named =
 			at instanceof HTMLElement &&
 			!at.classList.contains('ds-shell-rail-parent') &&
 			at.closest('.ds-shell-flyout') === null;
-		setPointed(
-			named ? { link: at, label: at.querySelector('.ds-nav-label')?.textContent ?? '' } : null
-		);
+		if (named) tip?.show(at, at.querySelector('.ds-nav-label')?.textContent ?? '');
+		else tip?.hide();
 	}
-	const unpoint = () => setPointed(null);
-
-	useLayoutEffect(() => {
-		const box = tip.current;
-		if (tipFor === null || box === null) return;
-		const row = tipFor.link.getBoundingClientRect();
-		const edge = tipFor.link.closest('.ds-shell-sidebar')?.getBoundingClientRect() ?? row;
-		const rtl = getComputedStyle(tipFor.link).direction === 'rtl';
-		box.style.insetBlockStart = `${row.top + row.height / 2 - box.offsetHeight / 2}px`;
-		box.style.insetInlineStart = `${rtl ? innerWidth - edge.left + 8 : edge.right + 8}px`;
-	}, [tipFor]);
-
-	useEffect(() => {
-		if (tipFor === null) return;
-		/** @param {KeyboardEvent} event */
-		const hideOnEscape = (event) => {
-			if (event.key === 'Escape') setPointed(null);
-		};
-		document.addEventListener('keydown', hideOnEscape);
-		return () => document.removeEventListener('keydown', hideOnEscape);
-	}, [tipFor]);
 
 	return (
-		<>
-			<nav
-				className="ds-nav-list ds-shell-nav"
-				aria-label="Sidebar"
-				onPointerOver={sidebar ? point : undefined}
-				onPointerLeave={sidebar ? unpoint : undefined}
-				onFocus={sidebar ? point : undefined}
-				onBlur={sidebar ? unpoint : undefined}
-			>
-				{groups.map((group, at) => (
-					<Group
-						key={group.heading ?? at}
-						group={group}
-						current={current}
-						link={link}
-						sidebar={sidebar}
-					/>
-				))}
-			</nav>
-			{sidebar ? (
-				/* the link already carries its name, so the tip is out of the tree. it stands at the
-				   end of the sidebar, `position: fixed`, where nothing clips it. */
-				<div ref={tip} className="ds-shell-tip" aria-hidden="true" hidden={tipFor === null}>
-					{tipFor?.label}
-				</div>
-			) : null}
-		</>
+		<nav
+			className="ds-nav-list ds-shell-nav"
+			aria-label="Sidebar"
+			onPointerOver={tip ? point : undefined}
+			onPointerLeave={tip?.hide}
+			onFocus={tip ? point : undefined}
+			onBlur={tip?.hide}
+		>
+			{groups.map((group, at) => (
+				<Group
+					key={group.heading ?? at}
+					group={group}
+					current={current}
+					link={link}
+					sidebar={tip !== undefined}
+				/>
+			))}
+		</nav>
 	);
 }
 
