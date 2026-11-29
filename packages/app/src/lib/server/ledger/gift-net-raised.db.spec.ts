@@ -1,15 +1,24 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseContact } from '../contacts/contact-input';
+import { listContacts, readDonorGiving } from '../contacts/queries';
 import { postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import { donation } from '../db/schema';
+import { readGiftsByMonth } from '../donations/queries';
 import { postCorrection } from '../books/correct';
 import { recordGiftInHand } from '../donations/record-in-hand';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from '../pages/donation-page';
-import { dispute, noteGift, refund, repeatingGift } from '../pages/settled-gifts.testing';
-import { giftNetRaised } from './queries';
+import { dispute, noteGift, refund, repeatingGift, sponsorGift } from '../pages/settled-gifts.testing';
+import {
+	giftNetRaised,
+	readRaisedByFormWithin,
+	readRaisedByMonth,
+	readRaisedThroughForm,
+	readRaisedThroughFundraisers,
+	type TimeWindow
+} from './queries';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 
 // what one gift still stands at in the books, read through the scalar subquery the donate page's
@@ -205,5 +214,120 @@ describe('giftNetRaised()', () => {
 		});
 		expect(recorded.ok).toBe(true);
 		expect(await netOf(handId)).toBe(3_000);
+	});
+});
+
+/**
+ * a gift the site's fiscal sponsor took: recorded and settled here, net of its refunds, and posted
+ * nowhere — so every read that sums posted income misses it unless it counts the gift itself.
+ */
+describe('a gift the fiscal sponsor took', () => {
+	const settledAt = new Date('2026-09-11T12:00:00.000Z');
+	const window: TimeWindow = {
+		from: new Date('2026-09-01T00:00:00.000Z'),
+		before: new Date('2026-10-01T00:00:00.000Z')
+	};
+
+	it('is its face amount in a gift’s net raised, and nothing once refunded in full', async () => {
+		const { txn, donationId } = await sponsorGift(db, formId, 10_000, undefined, settledAt);
+
+		expect(await netOf(donationId)).toBe(10_000);
+
+		await refund(db, txn, 10_000, 'sponsor');
+		expect(await netOf(donationId)).toBe(0);
+	});
+
+	it('counts what a refund and a lost dispute took off it, once, and nothing while a dispute is open', async () => {
+		await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		const refunded = await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		await refund(db, refunded.txn, 1_000, 'sponsor');
+		const lost = await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		await dispute(db, lost.txn, null, 'lost', 'sponsor');
+		const open = await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		await dispute(db, open.txn, null, undefined, 'sponsor');
+		const won = await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		await dispute(db, won.txn, null, 'won', 'sponsor');
+
+		expect(await netOf(refunded.donationId)).toBe(4_000);
+		const [g] = await db.all(sql`select id from payment where donation_id = ${open.donationId} and direction = 'inbound'`);
+		const gid = (g as { id: string }).id;
+		const rows = await db.all(sql`select r.id, r.status, r.direction, (select count(*) from dispute x where x.payment_id = r.id) as n, (select count(*) from dispute x where x.payment_id = r.id and x.outcome is null) as nopen from payment r where r.parent_payment_id = ${gid}`);
+		const net = await db.all(sql`select (select sum(r.amount_minor) from payment r where r.parent_payment_id = ${gid} and r.direction = 'refund' and r.status = 'succeeded' and not exists (select 1 from dispute x where x.payment_id = r.id and x.outcome is null)) as owed`);
+		throw new Error(JSON.stringify({ gid, rows, net, openNet: await netOf(open.donationId) }));
+		expect(await netOf(lost.donationId)).toBe(0);
+		expect(await netOf(open.donationId)).toBe(0);
+		expect(await netOf(won.donationId)).toBe(5_000);
+	});
+
+	it('counts in the month it settled, and in raised by form, beside a self-hosted gift', async () => {
+		await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		await noteGift(db, formId, { amountMinor: 2_500, receivedAt: settledAt });
+
+		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 12_500 }]);
+		expect(await readRaisedThroughForm(db, formId)).toEqual({ raisedMinor: 12_500 });
+		expect(await readRaisedByFormWithin(db, { from: null, before: null })).toEqual([
+			{ formId, raisedMinor: 12_500 }
+		]);
+		expect(await readRaisedByFormWithin(db, window)).toEqual([
+			{ formId, raisedMinor: 12_500 }
+		]);
+		expect(await readGiftsByMonth(db)).toEqual([{ month: '2026-09', gifts: 2 }]);
+	});
+
+	it('leaves the month it settled once a dispute on it is open, and is back in it once won', async () => {
+		const { txn } = await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		await dispute(db, txn, null, undefined, 'sponsor');
+
+		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 0 }]);
+
+		const wonAt = new Date('2026-09-25T12:00:00.000Z');
+		const another = await sponsorGift(db, formId, 4_000, undefined, wonAt);
+		await dispute(db, another.txn, null, 'won', 'sponsor');
+
+		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 4_000 }]);
+	});
+
+	it('counts in what a donor has given and in the number of gifts they gave', async () => {
+		const { donationId } = await sponsorGift(db, formId, 10_000, 'sponsor@example.org', settledAt);
+		const [gift] = await db.all<{ contact_id: string }>(
+			sql`select contact_id from donation where id = ${donationId}`
+		);
+		if (!gift) throw new Error('the sponsored gift has no donor');
+
+		expect((await readDonorGiving(db, [gift.contact_id])).get(gift.contact_id)).toEqual({
+			gifts: 1,
+			given: 10_000
+		});
+		const donor = (await listContacts(db, { order: 'given' })).contacts.find(
+			(contact) => contact.id === gift.contact_id
+		);
+		expect(donor).toMatchObject({ gifts: 1, given: 10_000 });
+	});
+
+	it('counts in what a fundraiser raised, as one gift', async () => {
+		const pageId = '019fb600-0000-7000-8000-0000000000aa';
+		const supporterId = '019fb600-0000-7000-8000-0000000000f1';
+		await run(
+			stmt(
+				`insert into supporter (id, email, name, created_at)
+				 values ('019fb600-0000-7000-8000-0000000000f1', 'maya@example.org', 'Maya Rivera', 0)`
+			)
+		);
+		await run(
+			stmt(
+				`insert into supporter_page (id, supporter_id, slug, title, story, goal_minor, currency,
+				                            form_id, status, published_at, created_at, updated_at)
+				 values (?, ?, 'run-for-the-shelter', 'Run for the shelter', 'I am running.', 50000, 'USD', ?, 'live', 0, 0, 0)`,
+				pageId,
+				supporterId,
+				formId
+			)
+		);
+		const { donationId } = await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		await db.update(donation).set({ supporterPageId: pageId }).where(eq(donation.id, donationId));
+
+		expect(await readRaisedThroughFundraisers(db, sql`true`)).toEqual([
+			{ pageId, raisedMinor: 10_000, gifts: 1 }
+		]);
 	});
 });

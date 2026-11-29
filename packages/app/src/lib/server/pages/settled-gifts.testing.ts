@@ -17,6 +17,7 @@ import {
 	INTERVAL_METADATA_KEY,
 	type PaymentProvider,
 	refusing,
+	type Reversal,
 	type Settlement
 } from '../payments/provider';
 import { soleProcessor } from '../payments/processors.testing';
@@ -44,6 +45,28 @@ function settling(db: Db, settlement: Settlement): SettleDeps {
 		...refusing('stripe', 'unsupported', 'not part of the settlement path'),
 		readSettlement: async () => ({ ok: true, value: settlement })
 	});
+}
+
+/**
+ * the sponsor as a settlement read: the same figure back, under the processor whose gifts the
+ * sponsor takes and pays the organisation out for (`paidOutByDonee` in ../payments/provider.ts).
+ */
+function sponsorReads(txn: string, settlement: Settlement): PaymentProvider {
+	return {
+		...refusing('sponsor', 'unsupported', 'not part of the settlement path'),
+		readSettlement: async () => ({ ok: true, value: { ...settlement, providerTxnId: txn } })
+	};
+}
+
+/** a gift the site's fiscal sponsor settled through `formId`, the way production settles one. */
+export async function sponsorGift(
+	db: Db,
+	formId: string,
+	amountMinor: number,
+	email?: string,
+	receivedAt?: Date
+): Promise<{ txn: string; donationId: string }> {
+	return noteGift(db, formId, { amountMinor, email, receivedAt, processor: 'sponsor' });
 }
 
 let sequence = 0;
@@ -77,6 +100,8 @@ export type NoteGiftOver = {
 	/** a fixed address makes the gifts one donor; left out, each gift is its own donor. */
 	readonly email?: string;
 	readonly receivedAt?: Date;
+	/** the processor that settles it; `'sponsor'` for a gift the site's fiscal sponsor takes. */
+	readonly processor?: 'stripe' | 'sponsor';
 };
 
 /**
@@ -95,7 +120,8 @@ export async function noteGift(
 		firstName = 'Ada',
 		lastName = 'Okafor',
 		email,
-		receivedAt = new Date('2026-09-10T11:00:00.000Z')
+		receivedAt = new Date('2026-09-10T11:00:00.000Z'),
+		processor = 'stripe'
 	}: NoteGiftOver = {}
 ): Promise<{ txn: string; donationId: string }> {
 	sequence += 1;
@@ -117,7 +143,7 @@ export async function noteGift(
 		formId,
 		origin: null,
 		currency,
-		processor: 'stripe',
+		processor,
 		totalMinor: amountMinor,
 		feeMinor: 0,
 		lines: [
@@ -134,21 +160,23 @@ export async function noteGift(
 	});
 	if (!recorded.ok) throw new Error(`the fixture gift was not recorded: ${recorded.detail}`);
 	if (!settles) return { txn, donationId };
+	const settlement: Settlement = {
+		providerTxnId: txn,
+		status: 'succeeded',
+		method: 'card',
+		amountMinor,
+		currency,
+		feeMinor: 150,
+		metadata: { donation_id: donationId },
+		occurredAt: SETTLED_AT,
+		arrival: null
+	};
 	const settled = await settleTransaction(
-		settling(db, {
-			providerTxnId: txn,
-			status: 'succeeded',
-			method: 'card',
-			amountMinor,
-			currency,
-			feeMinor: 150,
-			metadata: { donation_id: donationId },
-			occurredAt: SETTLED_AT,
-			arrival: null
-		}),
+		processor === 'sponsor' ? through(db, sponsorReads(txn, settlement)) : settling(db, settlement),
 		{ providerTxnId: txn, eventId: `evt_${txn}` }
 	);
-	if (!settled.ok || settled.outcome !== 'posted') {
+	const settledIt = settled.ok && (settled.outcome === 'posted' || processor === 'sponsor');
+	if (!settled.ok || !settledIt) {
 		throw new Error(`the fixture gift did not settle: ${settled.detail}`);
 	}
 	return { txn, donationId };
@@ -224,10 +252,15 @@ export async function receivedPledge(
 }
 
 /** part or all of the charge on `txn` refunded, as the processor reads the refund back. */
-export async function refund(db: Db, txn: string, amountMinor: number): Promise<void> {
+export async function refund(
+	db: Db,
+	txn: string,
+	amountMinor: number,
+	processor = 'stripe'
+): Promise<void> {
 	sequence += 1;
 	const refunded = await recordReversal(
-		through(db, refusing('stripe', 'unsupported', 'not part of the refund path')),
+		through(db, refusing(processor, 'unsupported', 'not part of the refund path')),
 		{
 			kind: 'refund',
 			reversedTxnId: txn,
@@ -240,7 +273,8 @@ export async function refund(db: Db, txn: string, amountMinor: number): Promise<
 		},
 		`evt_re_goal_${sequence}`
 	);
-	if (!refunded.ok || refunded.outcome !== 'posted') {
+	const stood = refunded.ok && (refunded.outcome === 'posted' || processor === 'sponsor');
+	if (!refunded.ok || !stood) {
 		throw new Error(`the fixture refund was not posted: ${refunded.detail}`);
 	}
 }
@@ -254,11 +288,12 @@ export async function dispute(
 	db: Db,
 	txn: string,
 	amountMinor: number | null = null,
-	closes?: 'won' | 'lost'
+	closes?: 'won' | 'lost',
+	processor = 'stripe'
 ): Promise<void> {
 	sequence += 1;
 	const providerReversalId = `dp_goal_${sequence}`;
-	const deps = through(db, refusing('stripe', 'unsupported', 'not part of the dispute path'));
+	const deps = through(db, refusing(processor, 'unsupported', 'not part of the dispute path'));
 	const facts = {
 		reversedTxnId: txn,
 		providerReversalId,
@@ -279,8 +314,9 @@ export async function dispute(
 		},
 		`evt_dp_goal_${sequence}`
 	);
-	if (!opened.ok || opened.outcome !== 'posted') {
-		throw new Error(`the fixture dispute was not posted: ${opened.detail}`);
+	const withdrew = opened.outcome === 'posted' || processor === 'sponsor';
+	if (!opened.ok || !withdrew) {
+		throw new Error(`the fixture dispute was not recorded: ${opened.detail}`);
 	}
 	if (closes === undefined) return;
 	const closedAt = new Date('2026-09-25T12:00:00.000Z');

@@ -2,12 +2,12 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SUPPORTER_EDIT_INPUT } from '../../supporters/input';
 import { createDb, type Db } from '$lib/server/db/client';
-import { client } from '$lib/server/db/database.testing';
+import { client, run, stmt } from '$lib/server/db/database.testing';
 import { supporter, supporterPage } from '$lib/server/db/schema';
 import { createImage, stored } from '$lib/server/images/image.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { setNoteHidden } from '$lib/server/pages/messages';
-import { gift, noteGift, refund } from '$lib/server/pages/settled-gifts.testing';
+import { gift, noteGift, refund, sponsorGift } from '$lib/server/pages/settled-gifts.testing';
 import { hideFundraiser } from './admin';
 import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { signInWithLink } from './links';
@@ -172,6 +172,27 @@ describe('one page, as its supporter manages it', () => {
 		const txn = await gift(db, page.formId, 4_000);
 		await refund(db, txn, 4_000);
 		expect((await readOwnFundraiser(db, page.supporterId, page.pageId))?.giftList).toEqual([]);
+	});
+
+	it('counts a gift the fiscal sponsor took, in the total and in the manage view’s gift list', async () => {
+		const page = await livePage();
+		const sponsored = await sponsorGift(db, page.formId, 4_000);
+		const { txn } = await noteGift(db, page.formId, { amountMinor: 2_500 });
+		await refund(db, txn, 1_000);
+
+		await run(
+			stmt(`update donation set supporter_page_id = ? where id = ?`, page.pageId, sponsored.donationId)
+		);
+
+		const read = await readOwnFundraiser(db, page.supporterId, page.pageId);
+		expect(read).toMatchObject({ raisedMinor: 5_500, gifts: 2 });
+		expect(read?.giftList).toContainEqual(
+			expect.objectContaining({
+				amountMinor: 4_000,
+				receivedAt: new Date('2026-09-10T11:00:00.000Z')
+			})
+		);
+		expect(read?.giftList).toHaveLength(2);
 	});
 
 	it('carries no donor email, address or payment method anywhere', async () => {

@@ -2090,6 +2090,32 @@ export const dispute = sqliteTable(
 );
 
 /**
+ * when a settled gift last changed, for the gifts whose changes no posting records.
+ *
+ * the read API's `updated_at` on a gift is the latest of its postings, its own row and its
+ * disputes (`changedAt` in ../integrations/gift.ts), and every write it counts lands in the same
+ * `batch()` as a journal entry. a gift the sponsor took posts nothing (`paidOutByDonee` in
+ * ../payments/provider.ts), so its settling, its refund and its dispute would otherwise be
+ * changes no walk from `updated_since` ever delivers. this row is that time: one per change, written
+ * by ../donations/settle.ts and ../donations/reverse.ts in the batch that makes it, and read by the
+ * walk as one more stream of changes.
+ *
+ * keyed on `payment_id`, the gift's own inbound row, so the gift's change time is the latest row
+ * here for it. `at` is the clock the write read, which the other streams' own times share. no
+ * foreign key: a row about a gift nothing serves is never read, and the gift rows are written in
+ * the same batch, before this one.
+ */
+export const giftChange = sqliteTable(
+	'gift_change',
+	{
+		paymentId: text('payment_id').notNull(),
+		at: at('at').notNull(),
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [index('gift_change_payment_at_idx').on(t.paymentId, t.at)]
+);
+
+/**
  * how often a commitment repeats.
  *
  * the wire's `FREQUENCIES` (packages/form/src/v1.ts) minus `one_time`: a gift that does not repeat

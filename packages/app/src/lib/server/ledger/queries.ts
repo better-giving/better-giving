@@ -1,9 +1,20 @@
-import { and, between, desc, eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
-import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import {
+	and,
+	between,
+	desc,
+	eq,
+	inArray,
+	type SQL,
+	type SQLWrapper,
+	sql
+} from 'drizzle-orm';
+import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { ROLLUPS } from '../db/accounts';
 import type { Db } from '../db/client';
+import { paidOutByDonee } from '../payments/provider';
 import {
 	account,
+	dispute,
 	donation,
 	entryGroup,
 	form,
@@ -361,11 +372,24 @@ export async function readRaisedByMonth(db: Db): Promise<RaisedMonth[]> {
 	return db.all<RaisedMonth>(sql`
 		${DONATIONS_SUBTREE}
 		select
-			strftime('%Y-%m', ${entryGroup.occurredAt} / 1000, 'unixepoch') as "month",
-			-sum(${ledgerEntry.amountMinor}) as "raisedMinor"
-		from ${ledgerEntry}
-		join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
-		where ${ledgerEntry.accountId} in (select id from donations)
+			month,
+			sum(raisedMinor) as "raisedMinor"
+		from (
+			select
+				strftime('%Y-%m', ${entryGroup.occurredAt} / 1000, 'unixepoch') as month,
+				-sum(${ledgerEntry.amountMinor}) as raisedMinor
+			from ${ledgerEntry}
+			join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
+			where ${ledgerEntry.accountId} in (select id from donations)
+			group by month, raisedMinor
+			union all
+			select
+				strftime('%Y-%m', ${giftForm.receivedAt} / 1000, 'unixepoch') as month,
+				${sponsoredNet(giftForm.id)} as raisedMinor
+			from ${payment}
+			join ${donation} as ${giftForm} on ${giftForm.id} = ${payment.donationId}
+			where ${sponsored(payment)}
+		)
 		group by "month"
 	`);
 }
@@ -383,6 +407,68 @@ export type RaisedThroughForm = {
  * `'adjustment'` too, keyed on an id minted for it, so it matches no payment and names no form.
  */
 const PAYMENT_KEYED: readonly EntrySourceType[] = ['payment', 'refund', 'fee', 'adjustment'];
+
+/**
+ * every processor whose gifts are the donee's (`paidOutByDonee` in ../payments/provider.ts): the
+ * sponsored gifts a sum of posted income has to count for itself.
+ */
+const SPONSORED_PROVIDERS = ['stripe', 'paypal', 'chariot', 'nowpayments', 'sponsor'].filter(
+	paidOutByDonee
+);
+
+/** a `payment` row that is a sponsored gift's own inbound row, as a `where` or a join takes it. */
+function sponsored(row: typeof payment): SQL {
+	return and(eq(row.direction, 'inbound'), inArray(row.provider, SPONSORED_PROVIDERS)) as SQL;
+}
+
+/** the `payment` rows whose names a sponsored read gives to the gift and to what took off it. */
+const first = alias(payment, 'sponsored_gift');
+const returned = alias(payment, 'sponsored_returned');
+const disputed = alias(dispute, 'sponsored_disputed');
+
+/** the `donation` row of the gift `first` names, in a statement that also names `donation`. */
+const giftForm = alias(donation, 'sponsored_donation');
+
+/**
+ * a table and an alias written as one `from` clause, so every column the alias names is qualified
+ * in the statement that reads it.
+ *
+ * drizzle qualifies only that spelling. `from ${first}` or `${payment} as ${first}` leaves every
+ * `${first.column}` bare, and a bare `status` or `outcome` binds the nearest table of that shape in
+ * scope — the caller's `payment`, or the first `dispute` it joins — so a read of a sponsored gift's
+ * own rows takes its clause from here (`sponsoredNet`).
+ */
+const asGift = sql`${payment} ${first}`;
+const asReturned = sql`${payment} ${returned}`;
+const asDisputed = sql`${dispute} ${disputed}`;
+
+/**
+ * what the sponsored gift on `column` stands at, in its own currency: its face amount once it
+ * settled, less each refund and lost dispute on it, and nothing while it is pending or a dispute on
+ * it is open. the gift's own rows are the whole of it, since the site's books hold none of it: the
+ * row is `succeeded` when the money moved, and each refund-direction row is `succeeded` unless it
+ * was given back (`refundStands` in ../donations/queries.ts writes this rule in TypeScript). it is
+ * priced once per gift, so a refund of a repeating charge lands on that charge alone.
+ *
+ * a scalar subquery on `column`, the `donation.id` of the row whose gift this is, which binds the
+ * caller's `donation` without naming it: the caller's statement names `donation` unaliased, as
+ * `giftNetRaised` requires.
+ */
+function sponsoredNet(column: SQLWrapper): SQL<number> {
+	const earned =
+		sql<number>`(case when ${first.status} = 'succeeded' then ${first.amountMinor} else 0 end)`;
+	const owed = sql<number>`coalesce((
+		select sum(case when not exists (select 1 from ${asDisputed}
+			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} is null)
+			then ${returned.amountMinor} else 0 end) from ${asReturned}
+		where ${returned.parentPaymentId} = ${first.id}
+			and ${returned.direction} = 'refund'
+			and ${returned.status} = 'succeeded'
+	), 0)`;
+	return sql<number>`(select coalesce(sum(${earned} - ${owed}), 0)
+		from ${asGift}
+		where ${first.donationId} = ${column} and ${sponsored(first)})`;
+}
 
 /**
  * what has been raised through one form: `readRaisedByMonth`'s figure — the credit side of the
@@ -409,7 +495,10 @@ export async function readRaisedThroughForm(
 ): Promise<RaisedThroughForm | null> {
 	const [row] = await db.all<RaisedThroughForm>(sql`
 		${DONATIONS_SUBTREE}
-		select coalesce(-sum(${ledgerEntry.amountMinor}), 0) as "raisedMinor"
+		select coalesce(-sum(${ledgerEntry.amountMinor}), 0)
+			+ (select coalesce(sum(${sponsoredNet(giftForm.id)}), 0)
+				from ${donation} as ${giftForm}
+				where ${giftForm.formId} = ${form.id}) as "raisedMinor"
 		from ${form}
 		left join ${donation} on ${donation.formId} = ${form.id}
 		left join ${payment} on ${payment.donationId} = ${donation.id}
@@ -452,19 +541,33 @@ export function readRaisedThroughFundraisers(
 	return db.all<RaisedThroughFundraiser>(sql`
 		${DONATIONS_SUBTREE},
 		per_gift(page_id, net) as (
-			select ${supporterPage.id}, -sum(${ledgerEntry.amountMinor})
-			from ${supporterPage}
-			cross join ${donation} on ${donation.supporterPageId} = ${supporterPage.id}
-			cross join ${payment} on ${payment.donationId} = ${donation.id}
-			cross join ${entryGroup}
-				on ${entryGroup.sourceId} = ${payment.id}
-				and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
-				and ${entryGroup.currency} = ${supporterPage.currency}
-			cross join ${ledgerEntry}
-				on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
-				and ${ledgerEntry.accountId} in (select id from donations)
-			where ${where}
-			group by ${donation.id}
+			select page_id, sum(net)
+			from (
+				select ${supporterPage.id} as page_id, -sum(${ledgerEntry.amountMinor}) as net
+				from ${supporterPage}
+				cross join ${donation} on ${donation.supporterPageId} = ${supporterPage.id}
+				cross join ${payment} on ${payment.donationId} = ${donation.id}
+				cross join ${entryGroup}
+					on ${entryGroup.sourceId} = ${payment.id}
+					and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
+					and ${entryGroup.currency} = ${supporterPage.currency}
+				cross join ${ledgerEntry}
+					on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
+					and ${ledgerEntry.accountId} in (select id from donations)
+				where ${where}
+				group by ${donation.id}
+				union all
+				select ${supporterPage.id} as page_id, ${sponsoredNet(giftForm.id)} as net
+				from ${supporterPage}
+				join ${giftForm} on ${giftForm.supporterPageId} = ${supporterPage.id}
+				join ${payment}
+					on ${payment.donationId} = ${giftForm.id}
+					and ${inArray(payment.provider, SPONSORED_PROVIDERS)}
+					and ${payment.direction} = 'inbound'
+				where ${where}
+					and ${payment.currency} = ${supporterPage.currency}
+			)
+			group by page_id
 		)
 		select
 			page_id as "pageId",
@@ -477,28 +580,36 @@ export function readRaisedThroughFundraisers(
 
 /**
  * what one gift still stands at in the books, in its own currency: its payments' entries into the
- * donations subtree, net, as a scalar subquery on the outer row's `donation`. 0 for a gift still
- * pending, given back in full, or withdrawn by a dispute that has not been won; above 0 for one
- * partly given back.
+ * donations subtree, net, as a scalar subquery on the outer row's `donation`, plus what a sponsored
+ * gift stands at in its own rows (`sponsoredNet` above), since the books hold none of that. 0 for a
+ * gift still pending, given back in full, or withdrawn by a dispute that has not been won; above 0
+ * for one partly given back.
  *
  * the caller's statement must name `donation` unaliased in its FROM, which the fragment's
  * `donation.id` and `donation.currency` bind to, and must qualify its own columns: unqualified,
  * `amount_minor` is ambiguous between `donation` and the `ledger_entry` read here
  * (`readOwnGifts` in ../supporters/pages.ts).
+ *
+ * the walk is wrapped in a derived table of its own: a scalar operand's subquery may not open with
+ * `with`, and a walk opened inside it binds to the subquery's first select instead of the one
+ * below — sqlite has no keyword to say which, so the parentheses are the whole of it. `posted` is
+ * read once, never per row of anything the caller sums.
  */
 export function giftNetRaised(): SQL<number> {
 	return sql<number>`(
-		${DONATIONS_SUBTREE}
-		select coalesce(-sum(${ledgerEntry.amountMinor}), 0)
-		from ${payment}
-		join ${entryGroup}
-			on ${entryGroup.sourceId} = ${payment.id}
-			and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
-			and ${entryGroup.currency} = ${donation.currency}
-		join ${ledgerEntry}
-			on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
-			and ${ledgerEntry.accountId} in (select id from donations)
-		where ${payment.donationId} = ${donation.id}
+		select posted.posted + ${sponsoredNet(donation.id)} as net
+		from (${DONATIONS_SUBTREE}
+			select coalesce(-sum(${ledgerEntry.amountMinor}), 0) as posted
+			from ${payment}
+			join ${entryGroup}
+				on ${entryGroup.sourceId} = ${payment.id}
+				and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
+				and ${entryGroup.currency} = ${donation.currency}
+			join ${ledgerEntry}
+				on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
+				and ${ledgerEntry.accountId} in (select id from donations)
+			where ${payment.donationId} = ${donation.id}
+		) as posted
 	)`;
 }
 
@@ -528,11 +639,15 @@ export type RaisedByForm = { formId: string | null; raisedMinor: number };
  */
 export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promise<RaisedByForm[]> {
 	const inside = withinWindow(entryGroup.occurredAt, window);
+	const settled = withinWindow(giftForm.receivedAt, window);
 	return db.all<RaisedByForm>(sql`
 		${DONATIONS_SUBTREE}
 		select
 			${donation.formId} as "formId",
-			-sum(${ledgerEntry.amountMinor}) as "raisedMinor"
+			-sum(${ledgerEntry.amountMinor}) + (select coalesce(sum(${sponsoredNet(giftForm.id)}), 0)
+				from ${donation} as ${giftForm}
+				where ${giftForm.formId} is ${donation.formId}
+					${settled === undefined ? sql`` : sql`and ${settled}`}) as "raisedMinor"
 		from ${ledgerEntry}
 		join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
 		left join ${payment}

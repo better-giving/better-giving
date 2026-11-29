@@ -8,6 +8,7 @@ import {
 	contact,
 	donation,
 	form,
+	giftChange,
 	lineItem,
 	payment,
 	program,
@@ -969,8 +970,7 @@ async function write(
 		settlement.status === 'succeeded' && credits !== null
 			? eq(payment.id, row.id)
 			: and(eq(payment.id, row.id), ne(payment.status, 'succeeded'));
-	const writes: Writes = [
-		db
+	const correction = db
 			.update(payment)
 			.set({
 				status: settlement.status,
@@ -996,8 +996,15 @@ async function write(
 						})
 			})
 			.where(correcting)
-			.returning({ id: payment.id })
-	];
+			.returning({ id: payment.id });
+	// the correction's own row, as the statement after it reads it: a separate builder off the same
+	// SELECT, so the two are planned apart and `writes` owns only the first.
+	const changed = db
+		.select({ matched: payment.id })
+		.from(payment)
+		.where(correcting)
+		.as('changed');
+	const writes: Writes = [correction];
 
 	if (credits !== null) {
 		if (settlement.arrival !== null) writes.push(...restatement(db, target, settlement));
@@ -1008,6 +1015,20 @@ async function write(
 				fee: feeEntry(gift, settlement),
 				contactId: target.donation.contactId
 			})
+		);
+	} else {
+		// a gift the sponsor took posts no income, so no other statement in this batch records it as
+		// changed: the read API's `updated_since` reads this row (`giftChange` in ../db/schema.ts).
+		// the insert is skipped on the delivery whose correction matched nothing, which is the one
+		// that answers `unchanged` below, so a repeat of it writes no second row.
+		writes.push(
+			db
+				.insert(giftChange)
+				.select(
+					db
+						.select({ paymentId: changed.matched, at: sql`${settlement.occurredAt.getTime()}` })
+						.from(changed)
+				)
 		);
 	}
 
