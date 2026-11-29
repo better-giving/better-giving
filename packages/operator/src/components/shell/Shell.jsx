@@ -51,7 +51,8 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @typedef {object} ShellProps
  * @property {string} orgName drawn as the top bar's title and under the staff name in the account.
  * @property {string | undefined} [orgLogo] the organisation's logo image, the sidebar's mark. absent,
- *   the head names the organisation in words. the rail draws no mark in either case.
+ *   the head names the organisation in words. on the rail the head holds the toggle alone, either
+ *   way.
  * @property {{ href: string; label: string }} home where the mark goes, and the name it is read by.
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
@@ -85,7 +86,8 @@ const WIDE = '(width >= 48rem)';
 
 /**
  * @typedef {object} RailTip
- * @property {(at: HTMLElement, label: string) => void} show names `at` in the tip, while a rail.
+ * @property {(at: HTMLElement, label: string) => void} show names `at` in the tip, while the
+ *   sidebar is the rail.
  * @property {() => void} hide
  */
 

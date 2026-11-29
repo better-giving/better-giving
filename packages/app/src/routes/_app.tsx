@@ -69,8 +69,8 @@ export const links = operatorLinks;
 // here with no loader of its own would be entered without the gate having run for it. one loader
 // on this route makes every navigation into the protected surface a request the gate sees.
 export async function loader({ request, context }: Route.LoaderArgs) {
-	// the top bar names the organisation and the rail's head draws its logo: `null` where there is
-	// no row or the read did not land, and the bar then says what the software is instead. a read
+	// the top bar names the organisation and the sidebar's head draws its logo: `null` where there
+	// is no row or the read did not land, and the bar then says what the software is instead. a read
 	// that throws is swallowed ($lib/server/config/setup-state.ts), because this layout covers the
 	// screens that explain a database which is not answering, on exactly the deployment that needs
 	// them.

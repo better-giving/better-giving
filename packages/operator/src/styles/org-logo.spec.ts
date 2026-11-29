@@ -3,11 +3,10 @@ import { ruleOf, rulesIn, sheet } from './sheet-rule.testing';
 
 // the organisation's logo in the shell's head (../components/shell/Shell.jsx). ./base.css gives
 // every image `height: auto`, which beats the `height` the markup states, so a 72px file draws
-// 72px tall and a 480x320 one spills over the nav. the logo takes the block size of the box
-// app-shell-css draws for it — nine of its spacing steps in the head, the same `calc` that sheet
-// states — its width follows from the file's own ratio, and a file wider than the head is fitted
-// inside it rather than cropped or stretched. app-shell-css 3.0.0 draws no mark on the rail, so
-// there is one box to size, in the sidebar and the drawer alike.
+// 72px tall and a 480x320 one spills over the nav. the logo takes the 36px app-shell-css's usage
+// note gives the mark's image, nine of that sheet's spacing steps, in the sidebar and the drawer
+// alike; its width follows from the file's own ratio, and a file wider than the head is fitted
+// inside it rather than cropped or stretched.
 
 const css = sheet('adm.css');
 

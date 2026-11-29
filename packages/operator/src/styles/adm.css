@@ -4770,11 +4770,10 @@
 	}
 
 	/* the organisation's logo in the shell's head (../components/shell/Shell.jsx).
-	   ./base.css's `height: auto` would draw it at its file's own height, so it takes the box
-	   app-shell-css draws for it instead, in that sheet's own spacing step: nine steps in the
-	   sidebar and drawer head. its width follows the file's ratio, and a file wider than the head
-	   is fitted inside it rather than cropped or stretched. app-shell-css 3.0.0 draws no mark on
-	   the rail, so there is no rail box to size. ./org-logo.spec.ts pins it. */
+	   ./base.css's `height: auto` would draw it at its file's own height, so it takes the 36px
+	   app-shell-css's usage note gives the mark's image, nine of that sheet's spacing steps, in the
+	   sidebar and drawer head alike. its width follows the file's ratio, and a file wider than the
+	   head is fitted inside it rather than cropped or stretched. ./org-logo.spec.ts pins it. */
 	.adm-logo {
 		block-size: calc(var(--ds-spacing) * 9);
 		inline-size: auto;
