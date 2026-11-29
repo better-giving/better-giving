@@ -35,13 +35,13 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/checkbox-css.css` 
 
 <div class="ds-menu" role="menu" tabindex="-1" aria-labelledby="status-filter" popover>
   <div class="ds-menu-item ds-menu-check" role="menuitemcheckbox" aria-checked="mixed" tabindex="-1">
-    <span class="ds-lead-1lh"><input type="checkbox" class="ds-checkbox" tabindex="-1" aria-hidden="true" readonly></span>
+    <span class="ds-lead-1lh"><input type="checkbox" class="ds-checkbox" tabindex="-1" aria-hidden="true"></span>
     <span>All statuses</span>
   </div>
   <hr class="ds-menu-separator">
   <div class="ds-menu-scroller" role="presentation">
     <div class="ds-menu-item ds-menu-check" role="menuitemcheckbox" aria-checked="true" tabindex="-1">
-      <span class="ds-lead-1lh"><input type="checkbox" class="ds-checkbox" tabindex="-1" aria-hidden="true" readonly checked></span>
+      <span class="ds-lead-1lh"><input type="checkbox" class="ds-checkbox" tabindex="-1" aria-hidden="true" checked></span>
       <span>Active</span>
     </div>
     …
@@ -49,11 +49,12 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/checkbox-css.css` 
 </div>
 ```
 
+- The trigger's `ds-icon-bare` classes are the `bare-icon-button-css` item's; any button does as a trigger.
 - `ds-menu`: the panel. `--popover`, a 1px `--hairline` edge, `--shadow-floating`, the `--radius-card` corner, 8px inside, rows 2px apart; at least 12rem wide, at most 20rem and the viewport less 16px; at most 24rem tall and the viewport less 16px, past which a `ds-menu-scroller` in it scrolls, or, without one, the panel itself does. It scales and fades in over `--duration-fast` (`ds-popup-in`) each time it is shown; it leaves at once. Hidden by the `hidden` attribute or, as a `popover`, while it is not open.
-- `ds-menu-item`: a row, a `<button>` or an `<a>`, 36px tall at least (44px on a coarse pointer), 8px inside, 14px at weight 500 in `--gray-12`. Put its glyph (lucide's, as an `<svg aria-hidden="true">`) in a `ds-lead-1lh` box first, so it stays on the label's first line when the label wraps, and the label last. The glyph is 16px in `--gray-11`.
+- `ds-menu-item`: a row, a `<button>` or an `<a>` (a checkbox row, below, is a `<div role="menuitemcheckbox">`), 36px tall at least (44px on a coarse pointer), 8px inside, 14px at weight 500 in `--gray-12`. Put its glyph (lucide's, as an `<svg aria-hidden="true">`) in a `ds-lead-1lh` box first, so it stays on the label's first line when the label wraps, and the label last. The glyph is 16px in `--gray-11`.
 - `ds-menu-item-destructive`: a delete or a removal, `--destructive-subtle-fg` for the label and the glyph, highlighted on `--destructive-subtle`.
-- `ds-menu-check`: with `ds-menu-item`, a row with a checkbox, `role="menuitemcheckbox"` with `aria-checked` `true`, `false` or `mixed`. Its box is a checkbox-css `ds-checkbox` in a `ds-lead-1lh` box, 12px before the label, `aria-hidden="true"`, `readonly` and `tabindex="-1"`: the row takes the click and is the control. For `mixed`, set the box's `indeterminate` from script. A ticked row is not tinted; the box carries the state.
-- `ds-menu-scroller`: the rows of a long list, last in the panel: they scroll inside it (a grid, rows 2px apart, a thin scrollbar, its scroll kept from the page) while the rows before it, such as an All row and a separator, stay put. A list longer than about 30 values is no menu: use a multi-select.
+- `ds-menu-check`: with `ds-menu-item`, a row with a checkbox, `role="menuitemcheckbox"` with `aria-checked` `true`, `false` or `mixed`. Its box is a checkbox-css `ds-checkbox` in a `ds-lead-1lh` box, 12px before the label, `aria-hidden="true"` and `tabindex="-1"`: the stylesheet turns off its pointer events, so the row takes the click and is the control. For `mixed`, set the box's `indeterminate` from script. A ticked row is not tinted; the box carries the state.
+- `ds-menu-scroller`: the rows of a long list, last in the panel: they scroll inside it (a grid, rows 2px apart, a thin scrollbar, its scroll kept from the page) while the rows before it, such as an All row and a separator, stay put. A list longer than about 30 values is no menu: use a multi-select (the `multi-select-css` item).
 - `ds-menu-separator`: an `<hr>`, a 1px `--hairline` line with 4px clear above and below.
 - `ds-menu-group` and `ds-menu-label`: rows under a label (xs, bold, uppercase on the label tracking, `--gray-11`); name the `role="group"` with the label's id.
 - `ds-menu-header`, `ds-menu-header-title` and `ds-menu-header-meta`: text at the top that is not a row (who is signed in), `role="presentation"`: the title sm and semibold, the meta xs in `--gray-11`, each cut to one line.
@@ -75,7 +76,7 @@ Render the panel where no ancestor's `overflow: hidden` can clip it: in the top 
 - `role="menu"` on the panel, named by the trigger (`aria-labelledby`); `role="menuitem"` (or `menuitemcheckbox`) on each row, `tabindex="-1"`; the scroller is `role="presentation"`.
 - The trigger carries `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`.
 - A glyph is `aria-hidden="true"`; the label is the name. A trigger that repeats per row names its row: "More actions for <name>".
-- Under forced colors a highlighted, focused or hovered row draws a 2px `CanvasText` ring 2px inside in place of its fill, as `select-css`'s options do.
+- Under forced colors a highlighted, focused or hovered row draws a 2px `CanvasText` ring 2px inside in place of its fill, as the options of the `select-css` item do.
 
 ## Theming
 

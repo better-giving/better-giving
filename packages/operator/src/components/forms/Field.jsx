@@ -410,8 +410,8 @@ export function Field({
    rows under the box itself.
 
    two shapes rather than one element with the class, the mark and the role written as expressions:
-   what separates the tones is every part of the row. the refusal draws no mark — its ink, its
-   weight and the box it stands under already say what it is, and a glyph beside every refused box
+   what separates the tones is every part of the row. the refusal draws no mark — its ink and the
+   box it stands under already say what it is, and a glyph beside every refused box
    is a row of glyphs on a card that came back with several.
 
    whether there is a message at all stays with the caller — `{error ? <FieldMessage>{error}</FieldMessage> : null}`
