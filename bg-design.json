@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "4.9.0",
+  "registryVersion": "5.0.0",
   "items": {
     "app-shell-css": {
-      "version": "2.0.0",
+      "version": "3.0.0",
       "files": {
-        "styles/app-shell-css.css": "dddff6b74f205745345f0da2f18612a291b1eac16f11df51009497d131a69be9",
-        "styles/app-shell-css.usage.md": "058d32e21b1adfcb0e4f4a94f99871e0154cec5b0f702af9c850b07ff118a8fe"
+        "styles/app-shell-css.css": "338afadd572f70ef17148caaa40a07ac5c0058e07c07abc754c12e7fd91ccce5",
+        "styles/app-shell-css.usage.md": "5e85d54d5fd3051a2add1178a85d47a142b4867b36cb2065b22981575a4d77ce"
       }
     },
     "avatar-css": {
@@ -88,10 +88,10 @@
       }
     },
     "nav-list-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/nav-list-css.css": "9003bbef94eccf450ed28f102cf05b5863a19e46004553acd48ddd4f0ad72ec7",
-        "styles/nav-list-css.usage.md": "32f2850746b695b0e5343a3d5711058b483692e0545429e86a57e78307aafda0"
+        "styles/nav-list-css.css": "f1055ce5d774ec2537b34d26942c745c844b0b495eb5feaeba057a2c19227541",
+        "styles/nav-list-css.usage.md": "45331ce1838fea7f5608a31dbc4f506258bc90243149ab90a3e96e1903960013"
       }
     },
     "notice-card-css": {

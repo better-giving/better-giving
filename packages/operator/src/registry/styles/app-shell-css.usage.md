@@ -4,7 +4,7 @@ Registry item `app-shell-css` (files: `styles/app-shell-css.css`; depends on `va
 
 ## Markup contract
 
-Import `styles/variables.css`, `styles/lead-css.css`, `styles/badge-css.css`, `styles/nav-list-css.css` (the links), `styles/button-css.css` and `styles/top-bar-css.css` (the bar), `styles/site-nav-css.css` (the skip link's chip), `styles/bare-icon-button-css.css`, `styles/avatar-css.css` and `styles/menu-css.css` (the toggle, the drawer's close, the account and its menu) and `styles/app-shell-css.css`.
+Import `styles/variables.css`, `styles/lead-css.css`, `styles/badge-css.css`, `styles/nav-list-css.css` (the links and New's row), `styles/button-css.css` and `styles/top-bar-css.css` (the bar), `styles/site-nav-css.css` (the skip link's chip), `styles/bare-icon-button-css.css`, `styles/avatar-css.css` and `styles/menu-css.css` (the toggle, the rail's search and New, the drawer's close, the account and its menu, New's menu) and `styles/app-shell-css.css`.
 
 ```html
 <div class="ds-shell">                       <!-- data-collapsed: the rail -->
@@ -12,7 +12,20 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/badge-css.css`, `s
   <aside class="ds-shell-sidebar" id="sidebar">
     <div class="ds-shell-head">
       <div class="ds-shell-mark"><a href="/" aria-label="Home"><img src="…" alt="" height="36"></a></div>
-      <div class="ds-shell-mark-rail"><a href="/" aria-label="Home"><img src="…" alt="" height="36"></a></div>
+      <button type="button" class="ds-icon-bare ds-shell-toggle" aria-label="Collapse sidebar"
+              aria-expanded="true" aria-controls="sidebar"><svg aria-hidden="true">…</svg></button>
+    </div>
+    <div class="ds-shell-tools">                <!-- optional: search, New, or both -->
+      <button type="button" class="ds-shell-search"><svg aria-hidden="true">…</svg><span>Search supporters, gifts…</span></button>
+      <span class="ds-shell-rail-tool">
+        <button type="button" class="ds-icon-bare ds-icon-bare-sm" aria-label="Search supporters, gifts…"><svg aria-hidden="true">…</svg></button>
+      </span>
+      <button type="button" class="ds-nav-link ds-shell-create" aria-haspopup="menu" aria-expanded="false">
+        <svg aria-hidden="true">…</svg><span class="ds-nav-label">New…</span>
+      </button>
+      <span class="ds-shell-rail-tool">
+        <button type="button" class="ds-icon-bare ds-icon-bare-sm" aria-label="New…" aria-haspopup="menu" aria-expanded="false"><svg aria-hidden="true">…</svg></button>
+      </span>
     </div>
     <nav class="ds-nav-list ds-shell-nav" aria-label="Sidebar">…</nav>
     <div class="ds-shell-account">
@@ -30,8 +43,6 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/badge-css.css`, `s
     <div class="ds-topbar-lead">
       <button type="button" class="ds-btn ds-btn-ghost ds-btn-icon ds-shell-menu" aria-label="Menu"
               aria-expanded="false" aria-controls="drawer"><svg aria-hidden="true">…</svg></button>
-      <button type="button" class="ds-icon-bare ds-shell-toggle" aria-label="Collapse sidebar"
-              aria-expanded="true" aria-controls="sidebar"><svg aria-hidden="true">…</svg></button>
       <p class="ds-topbar-title">Greenfield Food Bank</p>
     </div>
     <div class="ds-topbar-actions">…</div>
@@ -42,22 +53,29 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/badge-css.css`, `s
       <div class="ds-shell-mark">…</div>
       <button type="button" class="ds-icon-bare" aria-label="Close menu" autofocus>…</button>
     </div>
+    <div class="ds-shell-tools">…</div>       <!-- search and New in full: no ds-shell-rail-tool -->
     <nav class="ds-nav-list ds-shell-nav" aria-label="Sidebar">…</nav>
     <div class="ds-shell-account">…</div>
   </dialog>
 </div>
 ```
 
-- `ds-shell`: the root, a grid at least the viewport tall on `--background`. It declares `--ds-sidebar-w` (16rem), `--ds-sidebar-w-collapsed` (3.5rem) and `--ds-bar-h` (4rem). `data-collapsed` on it is the icon-only rail. Under 48rem it is one column.
+- `ds-shell`: the root, a grid at least the viewport tall on `--background`. It declares `--ds-sidebar-w` (16rem), `--ds-sidebar-w-collapsed` (3.5rem) and `--ds-bar-h` (4rem). `data-collapsed` on it is the icon-only rail; the sidebar's column eases between the two widths over `--duration-slow` on `--ds-ease-in-out` (the theme's `--ease-in-out`). Under 48rem it is one column.
 - `ds-site-nav-skip` (`site-nav-css`): the skip link, first, hidden until focused, then a chip at the top start; it moves focus to `<main>`.
 - `ds-shell-sidebar`: the sidebar, the first column across both rows, the viewport's height and pinned, on `--card` with a 1px `--hairline` end edge. Not drawn under 48rem.
-- `ds-shell-head`: the bar's height, 16px in, in the sidebar and in the drawer alike (the drawer declares `--ds-bar-h` too): `ds-shell-mark` (the app's mark, linking home; the registry ships no logo), `ds-shell-mark-rail` (the symbol alone, at most 1.75rem wide and 2.25rem tall, linking home; drawn only in the rail, so the sidebar's copy is never read twice; leave it out when the app has no symbol). The sidebar's head holds nothing else; the drawer's adds its close button.
-- `ds-shell-nav`, on the `ds-nav-list` (`nav-list-css`): the links, scrolling their own height, 8px over, 16px under, 12px in.
-- `ds-shell-account`: the foot, on a hairline, 12px in. `ds-shell-account-btn` holds a 32px `ds-avatar`, `ds-shell-account-text` (`ds-shell-account-name` 14px semibold, `ds-shell-account-org` 12px `--gray-11`, each on one line) and lucide's `chevrons-up-down`; `--gray-4` hovered where the pointer can hover, `--gray-5` with `aria-expanded="true"`, the ring 2px inside. It opens a `ds-menu` (`menu-css`) above it, starts aligned.
-- `ds-shell-toggle` on a 20px `ds-icon-bare` (`bare-icon-button-css`, lucide's `panel-left`) in the bar's `ds-topbar-lead`, after the menu button and before the title: the sidebar's collapse toggle, the bar's first control from 48rem, 12px before the title (the lead's 8px and 4px of its own), in the bell's inks whether the sidebar is open or a rail (`--gray-11`, `--gray-12` hovered): `app-shell-css` outranks `bare-icon-button-css`'s held-open accent and forced-colors ring on `.ds-shell .ds-shell-toggle` alone, so every other `ds-icon-bare` keeps them. Hidden under 48rem, where the menu button takes the bar's start; the hide is scoped to `.ds-shell` like the menu button's.
+- `ds-shell-head`: the bar's height, in the sidebar and in the drawer alike (the drawer declares `--ds-bar-h` too). `ds-shell-mark` at the start, 16px in (the app's mark, linking home; the registry ships no logo), then the `ds-icon-bare` at the end (`margin-inline-start: auto`): in the sidebar the collapse toggle, 17px in and at least 12px past the mark; in the drawer the close button, 16px in and at least 8px past the mark.
+- `ds-shell-mark`: as wide as the mark (`flex: 0 1 auto`, `min-inline-size: 0`), and narrower when the head has less room (about 190px in the sidebar, 227px in the drawer), so the button never leaves the end or covers it: an `img` in it scales down, whole, on its start edge (`max-inline-size: 100%`, `object-fit: contain`), and a word ends in an ellipsis. In the sidebar it fades out over `--duration-fast` from the collapse and back in after one `--duration-fast` on expand.
+- `ds-shell-toggle` on a 20px `ds-icon-bare` (`bare-icon-button-css`, lucide's `panel-left`) last in the sidebar's head: the collapse toggle, its centre 28px from the sidebar's end while open and on the rail's 28px line as a rail (the same button, anchored to the same end), in the bell's inks whether the sidebar is open or a rail (`--gray-11`, `--gray-12` hovered): `app-shell-css` outranks `bare-icon-button-css`'s held-open accent and forced-colors ring on `.ds-shell .ds-shell-toggle` alone, so every other `ds-icon-bare` keeps them. It leaves with the sidebar under 48rem, where the menu button takes the bar's start.
+- `ds-shell-tools` (optional): under the head, 8px in and over and 12px under, its controls 4px apart. Leave it out when the app has neither search nor New: no block, no hairline. Each control may come alone.
+  - `ds-shell-search` on a `<button>`: 36px, on `--surface` with a 1px `--input` edge and the control corner, lucide's `search` at 16px and its text at 14px in `--gray-11` cut with an ellipsis, its glyph 20px in, on the links' glyph line; the edge `--input-hover` hovered where the pointer can hover, the fill `--gray-3` pressed, the 2px ring 2px out on focus. It opens the app's own search.
+  - `ds-shell-create` on a `nav-list-css` `ds-nav-link` `<button>` (lucide's `plus` and a `ds-nav-label`): New, the row's look; with a menu it announces `aria-haspopup="menu"` and keeps `aria-expanded`, `--gray-5` while that is `true` (a `Highlight` ring 2px inside under forced colors).
+  - `ds-shell-rail-tool`, after each one in the sidebar (not in the drawer): its glyph alone on a 16px `ds-icon-bare ds-icon-bare-sm`, named like it, shown only in the rail.
+- `ds-shell-nav`, on the `ds-nav-list` (`nav-list-css`): the links, scrolling their own height, 8px over and in, 16px under.
+- `ds-shell-account`: the foot, on a hairline, 12px over and under and 8px in. `ds-shell-account-btn`, 8px by 4px inside, holds a 32px `ds-avatar`, `ds-shell-account-text` (`ds-shell-account-name` 14px semibold, `ds-shell-account-org` 12px `--gray-11`, each on one line) and lucide's `chevrons-up-down`; `--gray-4` hovered where the pointer can hover, `--gray-5` with `aria-expanded="true"`, the ring 2px inside. It opens a `ds-menu` (`menu-css`) above it, starts aligned.
+- `ds-shell-mark-rail`: not drawn since 3.0 (`display: none`), so a 2.x page that still has one shows nothing there; delete it.
 - `ds-topbar` (`top-bar-css`) as a child of the shell pins at the top. `ds-shell-menu` on a 36px `ds-btn ds-btn-ghost ds-btn-icon` (lucide's `menu`) at the start of its lead: shown under 48rem only. The hide is scoped to `.ds-shell`, so it holds whichever stylesheet loads last; keep the button inside the shell.
 - `ds-shell-main`: `<main>`, 24px by 20px, 32px by 40px from 48rem, its blocks 20px apart. It sets `--ds-page-min: 0px` and `--ds-view-h` (`100dvh` less the bar), so a page state in it fills the rest of the page instead of the viewport less the bar.
-- `ds-shell-drawer`: a native `<dialog>` holding a second copy of the head (with a close button, lucide's `x`), the links and the account: 18rem or 85% of the viewport, the full height at the inline start, on `--card` with a hairline end edge and `--shadow-floating`, over the `--overlay` scrim. It slides in from its own edge over `--duration-base` and back; closed, the browser keeps it off the page. Open, it carries no translate, so a `position: fixed` panel inside, such as a `menu-css` panel without `popover`, is placed against the viewport and not moved with the drawer.
+- `ds-shell-drawer`: a native `<dialog>` holding a second copy of the head (with a close button, lucide's `x`), the tools, the links and the account: 18rem or 85% of the viewport, the full height at the inline start, on `--card` with a hairline end edge and `--shadow-floating`, over the `--overlay` scrim. It slides in from its own edge over `--duration-base` and back; closed, the browser keeps it off the page. Open, it carries no translate, so a `position: fixed` panel inside, such as a `menu-css` panel without `popover`, is placed against the viewport and not moved with the drawer.
 - A parent row (`nav-list-css`'s `ds-nav-parent` over its `ds-nav-sub`) is a link over its list in the open sidebar and in the drawer. For the rail, its `<li>` also holds, after the list, the two parts the rail draws in its place, both hidden everywhere else:
 
   ```html
@@ -81,7 +99,16 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/badge-css.css`, `s
   ```
 
   `ds-shell-rail-parent`: a link to the first child, `aria-current="true"` (and filled) while one of the children is the page, a disclosure of the flyout: `aria-controls` naming it and `aria-expanded` that the page keeps equal to it being shown, and no `aria-haspopup`, whose values name a menu, listbox, tree, grid or dialog and never a `nav`. `ds-shell-flyout`: the children as a `nav` named like the list, the floating shell (`--popover`, a hairline edge, `--shadow-floating`, the card corner) 8px in and at least 12rem wide, `position: fixed`; `ds-shell-flyout-title`, the parent's label at 14px 600 on the rows' 8px by 12px, so its text starts on their glyphs' edge. The rail's rules for its labels and rows stop at the flyout, so its labels and counts show; a row with a count carries its `ds-nav-dot` as on the open sidebar, hidden there too. It shows while its `<li>` is hovered (where the pointer can hover and is fine) or holds keyboard focus, on its link or in the flyout, but not for the focus a tap or a click leaves on either (not `:focus-visible`): that press only follows the link it was on. Tab from the link moves into its links, and a strip back over the gap keeps the pointer in the `<li>` on its way across.
-- `ds-shell-tip`: the rail's tooltip, the floating shell (`--popover`, a hairline edge, `--shadow-floating`, the card corner, 16px in, 14px text) for a script to place, 8px past the rail's edge and centred on the hovered or focused link. Its text is the link's name, its count after a middle dot ("Gifts · 12"). Render the tip where no ancestor's `overflow: hidden` can clip it: in the top layer as a `popover` (shown with `showPopover()`, so it also clears a `z-index` stack), or at the end of `<body>`.
+- `ds-shell-tip`: the rail's tooltip, the floating shell (`--popover`, a hairline edge, `--shadow-floating`, the card corner, 16px in, 14px text) for a script to place, 8px past the rail's edge and centred on the hovered or focused link, search or New glyph, or the toggle. Its text is the control's name, a link's count after a middle dot ("Gifts · 12"). Render the tip where no ancestor's `overflow: hidden` can clip it: in the top layer as a `popover` (shown with `showPopover()`, so it also clears a `z-index` stack), or at the end of `<body>`.
+
+## Migrating from 2.x
+
+3.0 moves the collapse toggle back from the top bar into the sidebar's head, at its end, and draws no mark in the rail. A 2.x page still renders, its toggle still in the bar and hidden there under 48rem as before, but from 48rem the rail's head is empty and the bar's toggle sits beside the title instead of the sidebar's end: move it.
+
+- The toggle: move the `ds-shell-toggle` button from the bar's `ds-topbar-lead` into the sidebar's `ds-shell-head`, after `ds-shell-mark`. Keep its classes, `aria-controls`, `aria-expanded` and label, so a toggle script that finds it by class keeps working. Leave the menu button in the bar.
+- The rail's mark: delete each `ds-shell-mark-rail` (the sidebar's and the drawer's). It is hidden now and the rail's head holds the toggle alone.
+- Optional: add a `ds-shell-tools` block after each `ds-shell-head` for search and New, as above, with a `ds-shell-rail-tool` after each control in the sidebar's copy; wire the presses as under Behavior.
+- The open sidebar's links and the account sit 8px in now (12px before), with no markup change: a link's glyph sits 20px from the edge (24px before) and the account's avatar 12px (20px before).
 
 ## Migrating from 1.x
 
@@ -93,16 +120,20 @@ Import `styles/variables.css`, `styles/lead-css.css`, `styles/badge-css.css`, `s
 
 ## The rail
 
-With `data-collapsed` on `ds-shell` the sidebar is 3.5rem: each `ds-nav-label` (and the count in it), each `ds-nav-title` and `ds-shell-account-text` leave sight but stay in the accessible names; each `ds-nav-link` centres its glyph, the links 14px in from each side, so the mark and every glyph share the rail's centre line; `nav-list-css` shows each `ds-nav-dot`; groups part on a hairline 12px above the next; the head stays the bar's height and holds `ds-shell-mark-rail` alone, a 1.75rem by 2.25rem box centred in it (14px above and below, its middle level with the bar's title), and `ds-shell-mark` leaves (`display: none`), so a word mark never shows cut to the rail's width; without a `ds-shell-mark-rail` the head is empty; the account shows its avatar. The toggle's label becomes "Expand sidebar" and its `aria-expanded` `false`. A parent row shows as its `ds-shell-rail-parent` link with its flyout. The rail's rules reach only `ds-shell-sidebar`, and stop at a `ds-shell-flyout`: a drawer opened while `data-collapsed` is set keeps the full head, labels and counts, and draws no `ds-nav-dot`.
+With `data-collapsed` on `ds-shell` the sidebar is 3.5rem: each link's `ds-nav-label` (and the count in it), each `ds-nav-title` and `ds-shell-account-text` leave sight but stay in the accessible names; each `ds-nav-link` in the nav centres its glyph, the links 14px in from each side, so every glyph shares the rail's centre line; `nav-list-css` shows each `ds-nav-dot`; groups part on a hairline 21px above the next; the head stays the bar's height and holds the toggle alone: `ds-shell-mark` leaves sight and the accessible names (`visibility: hidden`) and the gap goes with it, so the same end-anchored toggle lands on the rail's 28px line, its middle level with the bar's title; `ds-shell-search` and `ds-shell-create` leave (`display: none`) and each `ds-shell-rail-tool` shows its glyph on a 36px row, 14px in and 8px over and under the block, which gets a hairline under it, the links 11px under that (8px under the head without tools); the account shows its avatar. The toggle's label becomes "Expand sidebar" and its `aria-expanded` `false`. A parent row shows as its `ds-shell-rail-parent` link with its flyout. The rail's rules reach only `ds-shell-sidebar`, and stop at a `ds-shell-flyout`: a drawer opened while `data-collapsed` is set keeps the full head, tools, labels and counts, and draws no `ds-nav-dot`.
+
+The collapse eases one length: the sidebar's column, over `--duration-slow`, and the toggle, at the head's end, rides its edge. The rail's layout lands at the press and the column narrows around it, so its centred glyphs travel with the shrinking width and the mark fades while the column squeezes it. The links land on their rail rows at the press and stay there: each `ds-shell-rail-tool` takes its row (transparent until its fade) the moment `ds-shell-search` and `ds-shell-create` leave. The mark fades out over `--duration-fast` from the press as the edge passes it; the `ds-shell-rail-tool` glyphs and the `ds-nav-dot`s fade in over `--duration-fast` after one `--duration-fast` (from `@starting-style`, so also when a page loads as a rail). Expanding is the same way back, the mark fading in last, after one `--duration-fast`; the glyphs and dots leave at once, so they never show beside the full rows. The `variables` item's reduced-motion guard drops `--duration-fast` and `--duration-slow` to 0.01ms, so under `prefers-reduced-motion` everything lands at once.
 
 ## Behavior
 
 No script ships with the item. The page wires:
 
-- The toggle: flip `data-collapsed`, its label and `aria-expanded`, and keep the choice in the app's own storage.
+- The toggle: flip `data-collapsed`, its label and `aria-expanded`, and keep the choice in the app's own storage. Focus stays on it: it is the same button open and as a rail.
+- Search: open the app's own search from `ds-shell-search` and its rail glyph. In the drawer, `close()` the drawer first and open the search once it has closed and focus is back on the menu button, so the search keeps the focus it takes.
+- New: open a `menu-css` menu from `ds-shell-create` and its rail glyph (keeping each one's `aria-expanded`), or run the app's one action.
 - The drawer: `showModal()` from the menu button (set its `aria-expanded`), which moves focus to the close button (`autofocus`); give that button no tooltip, as focus lands on it while the drawer opens; Escape is the browser's. Close it (`close()`) from the close button, a press on the scrim (a click whose target is the dialog itself) and a press on any of its links; the browser returns focus to the menu button. Close it when the window widens past 48rem.
 - The account button's menu, as the `menu-css` note says; inside the drawer, render the menu inside the `<dialog>`, which keeps the rest of the page inert.
-- The tooltip on the rail's links, as above.
+- The tooltip on the rail's links, its search and New glyphs and the toggle, as above.
 - A parent's link: `aria-expanded="true"` while one of its children is the page, `"false"` otherwise, from the route alone.
 - A parent's flyout in the rail: place it, keep its link's `aria-expanded` equal to it being shown, and close it on Escape, whether the pointer or focus opened it, unless something else already handled that Escape, and on Enter on one of its links, focus back on the link where the page stays. Focus moves back to the link only from inside the flyout; with focus elsewhere (the pointer opened it) it stays where it is. The `<li>` takes `data-dismissed` to keep it shut until focus arrives from outside it, focus leaves it, or the pointer comes back:
 
@@ -153,10 +184,11 @@ No script ships with the item. The page wires:
 ## Accessibility
 
 - Landmarks: the `<nav aria-label="Sidebar">`, the bar's `<header>`, `<main>`; in the rail a parent's flyout is a `nav` of its own, its list in the open sidebar a named list. The drawer is a modal `<dialog>` named "Menu"; the page under it is inert and does not scroll.
-- The toggle and the menu button carry `aria-expanded` and `aria-controls`.
-- What leaves under 48rem is `display: none`, so it is not read or tabbed to.
+- The toggle and the menu button carry `aria-expanded` and `aria-controls`. The toggle sits in the sidebar, so from 48rem the keyboard reaches the mark, the toggle, search, New and the links before the bar; in the rail the mark is hidden and out of the order.
+- Search, New and their rail glyphs are buttons named by their text or `aria-label`; New with a menu carries `aria-haspopup="menu"` and `aria-expanded`. Only one of each pair is shown at a time; the other is `display: none`.
+- What leaves under 48rem is `display: none`, and the rail's mark `visibility: hidden`, so neither is read or tabbed to.
 - Under forced colors `ds-shell-account-btn` with `aria-expanded="true"` draws a 2px `Highlight` ring 2px inside in place of its fill.
 
 ## Theming
 
-Reads only roles and scale steps from `variables`, so `data-theme`, `.dark` and `.light` recolor it. The spacing step, the type sizes, the weight, the line-height, the z rungs and the easings Tailwind owns are declared on `ds-shell`, `ds-shell-drawer`, `ds-shell-tip` and `ds-shell-flyout` as `--ds-*` with the same values; the sizes are in rem, so the shell follows the reader's browser font size. Each is `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset; an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root (see the `variables` note). The 48rem breakpoint stays in rem: in a media query rem is the browser's default font size. A test holds the look equal to the React `AppShell` in light and dark, in the default and the example themes, wide, as a rail, at 375 and with the drawer open.
+Reads only roles and scale steps from `variables`, so `data-theme`, `.dark` and `.light` recolor it. The spacing step, the type sizes, the weight, the line-height, the z rungs and the easings Tailwind owns are declared on `ds-shell`, `ds-shell-drawer`, `ds-shell-tip` and `ds-shell-flyout` as `--ds-*` with the same values; the sizes are in rem, so the shell follows the reader's browser font size. Each is `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset; an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root (see the `variables` note). The 48rem breakpoint stays in rem: in a media query rem is the browser's default font size. `--ds-ease-out` and `--ds-ease-in-out` are the theme's `--ease-out` and `--ease-in-out`. A test holds the look equal to the React `AppShell` in light and dark, in the default and the example themes, wide, as a rail, with and without search and New, with a wide mark, at 375 and with the drawer open, and the motion of the width, the mark and the rail's parts equal too.
