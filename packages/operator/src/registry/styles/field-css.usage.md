@@ -24,6 +24,7 @@ Import `styles/variables.css` and `styles/field-css.css`:
 - `ds-field-affix` with `ds-field-prefix` or `ds-field-suffix`: a sign or unit inside a `ds-field-input-container`, before or after its input (see below).
 - `ds-field-meta` and `ds-field-counter`: the message slot of a field with a character limit, the message at the start and the counter at the end (see below).
 - `ds-field-err`: the message under the control, 4px below it, starting at the control's start edge (`text-align: start`). When it is empty it takes no room.
+- Every message line (`ds-field-err`, `ds-field-error`, `ds-field-warn`, `ds-field-help`, `ds-block-note` and `ds-field-counter`) sets its own weight, 400 (the counter's over state stays 600, on purpose), so one placed inside bold text (a label, a heading, a bold cell) is not bold; the `field-err`, `field-error`, `field-warn` and `field-help` classes of the `tokens` item do the same.
 - `ds-field-warn`: a message that does not block, in the same slot as the error: warning ink and a 12px mark, the edge unchanged, never `aria-invalid`. Show one message at a time; when there is an error, leave the warning out. When it is empty it takes no room but stays rendered, so it stays a live region.
 - `ds-field-help`: the hint under the control, 4px below the message (or the input), small and muted. When it is empty it takes no room.
 - `ds-block-note`, with `ds-block-note-error` for an error: a line for a whole block or card (see below).

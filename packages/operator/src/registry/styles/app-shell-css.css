@@ -151,10 +151,14 @@
 /* the mark's box: as wide as the mark, and narrower when the head has less
    room, never pushing the button off the end. an img scales down in it (on
    its start edge), a word ends in an ellipsis. hidden, not clip: engines
-   before chrome 150 and safari 27 draw no ellipsis on clipped text */
+   before chrome 150 and safari 27 draw no ellipsis on clipped text. its 6px
+   padding, taken back by the margin, is room inside the clip for the link's
+   focus ring (2px, 2px off) */
 .ds-shell-mark {
   flex: 0 1 auto;
   min-inline-size: 0;
+  margin: calc(var(--ds-spacing) * -1.5);
+  padding: calc(var(--ds-spacing) * 1.5);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -179,12 +183,13 @@
   display: none;
 }
 /* in the sidebar the mark fades out over the first half of the width's
-   ease, from the press, and back in over its second half on expand */
+   ease, from the press, and back in once the width is done on expand: a wide
+   mark would be cut by a head still growing */
 .ds-shell-sidebar .ds-shell-mark {
   transition-property: opacity, visibility;
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ds-ease-out);
-  transition-delay: var(--duration-fast);
+  transition-delay: var(--duration-slow);
 }
 
 /* search and new, under the head: 8px in and over, 12px under. each has a
@@ -273,6 +278,19 @@
     calc(var(--ds-spacing) * 4);
   scrollbar-width: thin;
   scrollbar-color: var(--ring) var(--gray-6);
+  overflow-x: hidden;
+}
+/* the rail's labels are nowrap, inherited from the nav, which holds it for
+   --duration-slow after an expand: a label never wraps in a width still
+   growing. the flyout's rows wrap as they did */
+.ds-shell-sidebar .ds-shell-nav {
+  transition: white-space 0s var(--duration-slow) allow-discrete;
+}
+.ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-nav {
+  white-space: nowrap;
+}
+.ds-shell-flyout {
+  white-space: normal;
 }
 
 /* the account at the foot, 12px over and under and 8px in: a button opening
@@ -358,10 +376,11 @@
 }
 
 /* the rail: labels, group titles, counts and the account's text leave sight
-   but stay in the accessible names; rows centre their glyph; groups part on
-   a hairline; the account shows its avatar. nav-list-css draws the dot. the
-   drawer sits in .ds-shell too, so every rule is the sidebar's alone, and
-   none reaches into a parent's flyout, whose rows keep their labels */
+   but stay in the accessible names; rows hold their glyph at the start;
+   groups part on a hairline; the account shows its avatar. nav-list-css
+   draws the dot. the drawer sits in .ds-shell too, so every rule is the
+   sidebar's alone, and none reaches into a parent's flyout, whose rows keep
+   their labels */
 .ds-shell[data-collapsed]
   .ds-shell-sidebar
   .ds-shell-nav
@@ -390,9 +409,10 @@
 }
 /* the tools as glyphs: on 36px rows like the links', 14px in and 8px over
    and under, on a hairline over the links. search and new leave; their
-   glyphs fade in over the second half of the width's ease */
+   glyphs fade in over the second half of the width's ease. a glyph sits at
+   the start, 5.5px past the 14px, never centred in a width still moving */
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-tools {
-  justify-items: safe center;
+  justify-items: start;
   padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 3.5);
   border-block-end: 1px solid var(--hairline);
 }
@@ -404,6 +424,7 @@
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-rail-tool {
   display: grid;
   margin-block: calc(var(--ds-spacing) * 2.5);
+  margin-inline-start: calc(var(--ds-spacing) * 1.375);
 }
 /* the fade is the rail's alone: outside it, the dot's delayed display
    transition would hold it beside the full rows on expand. the tool glyphs
@@ -442,8 +463,7 @@
   .ds-shell-sidebar
   .ds-shell-nav
   .ds-nav-link:not(.ds-shell-flyout *) {
-  justify-content: safe center;
-  padding-inline: 0;
+  padding-inline: calc(var(--ds-spacing) * 1.375);
 }
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-nav > * + * {
   padding-block-start: calc(var(--ds-spacing) * 5.25);
@@ -455,8 +475,8 @@
   padding-inline: 0;
 }
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-account-btn {
-  justify-content: safe center;
   padding: var(--ds-spacing);
+  padding-inline-start: calc(var(--ds-spacing) * 2.875);
 }
 .ds-shell[data-collapsed] .ds-shell-sidebar .ds-shell-account-btn > svg {
   display: none;
