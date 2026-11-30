@@ -444,11 +444,12 @@ const asDisputed = sql`${dispute} ${disputed}`;
 
 /**
  * what the sponsored gift on `column` stands at, in its own currency: its face amount once it
- * settled, less each refund and lost dispute on it, and nothing while it is pending or a dispute on
- * it is open. the gift's own rows are the whole of it, since the site's books hold none of it: the
- * row is `succeeded` when the money moved, and each refund-direction row is `succeeded` unless it
- * was given back (`refundStands` in ../donations/queries.ts writes this rule in TypeScript). it is
- * priced once per gift, so a refund of a repeating charge lands on that charge alone.
+ * settled, less each refund and lost dispute on it, and nothing while it is pending. the gift's own
+ * rows are the whole of it, since the site's books hold none of it: the
+ * row is `succeeded` when the money moved, and each refund-direction row takes the amount on that
+ * row (`amount_minor` in ../db/schema.ts, ../donations/reverse.ts) unless a dispute on it is open
+ * or was won, whose withdrawal is the gift's whole face amount. it is priced once per gift, so a
+ * refund of a repeating charge lands on that charge alone.
  *
  * a scalar subquery on `column`, the `donation.id` of the row whose gift this is, which binds the
  * caller's `donation` without naming it: the caller's statement names `donation` unaliased, as
@@ -457,9 +458,12 @@ const asDisputed = sql`${dispute} ${disputed}`;
 function sponsoredNet(column: SQLWrapper): SQL<number> {
 	const earned =
 		sql<number>`(case when ${first.status} = 'succeeded' then ${first.amountMinor} else 0 end)`;
+	// a withdrawal with no decision yet, open or won, takes nothing: the processor reported it, and
+	// its row (../donations/reverse.ts) is the gift's whole face amount with no `outcome` written.
+	// lost or refunded, it takes the amount on its row.
 	const owed = sql<number>`coalesce((
 		select sum(${returned.amountMinor}) filter (where not exists (select 1 from ${asDisputed}
-			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} is null))
+			where ${disputed.paymentId} = ${returned.id} and (${disputed.outcome} is null or ${disputed.outcome} = 'won')))
 		from ${asReturned}
 		where ${returned.parentPaymentId} = ${first.id}
 			and ${returned.direction} = 'refund'

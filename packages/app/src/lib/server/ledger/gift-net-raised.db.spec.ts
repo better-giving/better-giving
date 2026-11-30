@@ -63,6 +63,17 @@ async function netOf(donationId: string): Promise<number> {
 	return row.net;
 }
 
+async function owedProbe(label: string): Promise<number> {
+	const rows = await db.all<{ a: number; b: number; c: number }>(
+		sql`select
+			(select coalesce(sum(r.amount_minor), 0) from payment r where r.parent_payment_id = p.id and r.direction = 'refund') as a,
+			(select coalesce(sum(r.amount_minor), 0) from payment r where r.parent_payment_id = p.id) as b,
+			(select count(*) from payment r where r.parent_payment_id = p.id) as c
+			from payment p where p.donation_id = ${label} and p.direction = 'inbound'`
+	);
+	throw new Error(`OWEDPROBE ${JSON.stringify(rows)}`);
+}
+
 describe('giftNetRaised()', () => {
 	it('is a settled USD gift at its face amount, not net of the processor fee', async () => {
 		const { donationId } = await noteGift(db, formId, { amountMinor: 10_000 });
@@ -244,6 +255,7 @@ describe('a gift the fiscal sponsor took', () => {
 		await dispute(db, lost.txn, null, 'lost', 'sponsor');
 		const open = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, open.txn, null, undefined, 'sponsor');
+		await owedProbe(open.donationId);
 		const won = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, won.txn, null, 'won', 'sponsor');
 
