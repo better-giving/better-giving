@@ -14,7 +14,6 @@ import {
 	dispute,
 	donation,
 	entryGroup,
-	giftChange,
 	ledgerEntry,
 	payment,
 	type Payment
@@ -389,6 +388,13 @@ async function withdraw(
 						)
 					)
 				);
+	// a gift the sponsor took posts nothing, so the rows a posted withdrawal owes its destinations and
+	// Zaps are the only ones its batch queues. it owes no `gift_change` row: the refund row's own
+	// `created_at` and its dispute's `updated_at` are streams the read API's `updated_since` walks
+	// (`changedWithin` in ../integrations/gift.ts).
+	const unposted = paidOut
+		? unpostedReversalWrites(deps.db, { kind: reversal.kind, refundPaymentId: refundId })
+		: [];
 
 	const committed = await commit(deps.db, [
 		deps.db.insert(payment).values({
@@ -424,32 +430,7 @@ async function withdraw(
 						? [disputeLostVoidStatement(deps.db, reversed.donationId, refundId, new Date())]
 						: [])
 				]),
-		...(posting === null || typeof posting === 'string'
-			? paidOut
-				? [
-						// a gift the sponsor took posts nothing, so the rows a posted withdrawal owes its
-						// destinations and Zaps are the only ones this batch queues
-						// (`unpostedReversalWrites` in ../books/writes.ts).
-						...unpostedReversalWrites(deps.db, {
-							kind: reversal.kind,
-							refundPaymentId: refundId,
-							dispute: reversal.kind === 'dispute_opened'
-						}),
-						// the read API's `updated_since` reads this row, and nothing else in this batch
-						// moves the gift's change time (`giftChange` in ../db/schema.ts). a repeat of the
-						// delivery returns above, its refund row already written, so no second row lands.
-						deps.db.insert(giftChange).select(
-							deps.db
-								.select({
-									paymentId: sql<string>`${reversed.id}`.as('payment_id'),
-									at: sql<number>`${reversal.occurredAt.getTime()}`.as('at')
-								})
-								.from(payment)
-								.where(eq(payment.id, refundId))
-						)
-					]
-				: []
-			: posting)
+		...(posting === null || typeof posting === 'string' ? unposted : posting)
 	]);
 	// the row appeared between the read above and this batch: another delivery of the same reversal.
 	// a loss answers it `incomplete`, so its next delivery closes the dispute that delivery opened.

@@ -199,6 +199,28 @@ describe('one page, as its supporter manages it', () => {
 		expect(read?.giftList).toHaveLength(2);
 	});
 
+	it('counts a refunded gift the fiscal sponsor took at what remains of it', async () => {
+		const page = await livePage();
+		const partly = await sponsorGift(db, page.formId, 4_000);
+		await refund(db, partly.txn, 1_000, 'sponsor');
+		await run(
+			stmt(`update donation set supporter_page_id = ? where id = ?`, page.pageId, partly.donationId)
+		);
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId)).toMatchObject({
+			raisedMinor: 3_000,
+			gifts: 1
+		});
+
+		const whole = await sponsorGift(db, page.formId, 2_000);
+		await run(
+			stmt(`update donation set supporter_page_id = ? where id = ?`, page.pageId, whole.donationId)
+		);
+		await refund(db, whole.txn, 2_000, 'sponsor');
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId)).toMatchObject({
+			raisedMinor: 3_000
+		});
+	});
+
 	it('carries no donor email, address or payment method anywhere', async () => {
 		const page = await livePage();
 		await noteGift(db, page.formId, { note: 'Go!', noteOnPage: 'named', email: 'ada@example.org' });

@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, type SQL, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
 import { projectTribute } from '../../donations/tributes';
@@ -580,18 +580,20 @@ async function settleTarget(
 
 /**
  * a settled gift whose donee is the sponsor (`paidOutByDonee` in ../payments/provider.ts): the row is
- * corrected to `succeeded`, which is what counts it as raised, and nothing is posted or queued. the
- * sponsor mails the receipt and the tribute notice, so staff's new-gift notice is the one mail.
+ * corrected to `succeeded`, which is what counts it as raised, and nothing is posted or queued for
+ * QuickBooks; its change row and its destinations' and Zaps' rows ride the same batch (`write`
+ * below). the sponsor mails the receipt and the tribute notice, so staff's new-gift notice is the
+ * one mail.
  *
  * the correction is guarded on the row not being settled already, so a repeat matches no row,
- * answers `already_posted` and tells nobody.
+ * writes no change row, answers `already_posted` and tells nobody.
  */
 async function settleForDonee(
 	deps: SettleDeps,
 	target: Target,
 	settlement: Settlement
 ): Promise<SettleResult> {
-	const written = await write(deps.db, target, settlement, null);
+	const written = await write(deps.db, target, settlement, 'sponsored');
 	if (written === 'failed') {
 		return {
 			ok: false,
@@ -606,16 +608,6 @@ async function settleForDonee(
 			detail: `payment ${target.payment.id} is already settled; this event changed nothing.`
 		};
 	}
-	// the sponsored gift settled: its change row above, and the rows a posted gift owes its
-	// destinations and Zaps, in a batch of their own once the settle has committed. a repeat of this
-	// delivery writes none of either.
-	await commit(
-		deps.db,
-		settledGiftEvents(deps.db, {
-			paymentId: target.payment.id,
-			contactId: target.donation.contactId
-		})
-	);
 	if (settlement.alsoRefunded === undefined) {
 		try {
 			await sendSettledNotice(deps, {
@@ -964,20 +956,25 @@ async function recognitionOf(
  * correction runs on exactly what was reported, though, which is why every column below but the
  * status is conditional: a column the processor said nothing usable about is left standing rather
  * than written with a guess or with a value the table will not hold.
+ *
+ * `credits` is `'sponsored'` for a settled gift the sponsor took (`settleForDonee` above): the
+ * correction is guarded the same way, and it carries the gift's change row and the rows its
+ * destinations and Zaps are owed (`settledGiftEvents` in ../books/writes.ts) instead of postings.
  */
 async function write(
 	db: Db,
 	target: Target,
 	settlement: Settlement,
-	credits: GiftRevenue | null
+	credits: GiftRevenue | 'sponsored' | null
 ): Promise<'written' | 'unchanged' | 'already_posted' | 'failed'> {
 	const row = target.payment;
+	const posts = credits !== null && credits !== 'sponsored';
 	// a `succeeded` payment is never walked back, on any rail (the header says why), and one settled
 	// with nothing to post is corrected once: the delivery whose correction moved it is the one that
 	// tells an operator the books could not take it. the guard is in the statement, so no read taken
 	// beforehand decides it.
 	const correcting =
-		settlement.status === 'succeeded' && credits !== null
+		settlement.status === 'succeeded' && posts
 			? eq(payment.id, row.id)
 			: and(eq(payment.id, row.id), ne(payment.status, 'succeeded'));
 	const correction = db
@@ -1007,12 +1004,10 @@ async function write(
 		})
 		.where(correcting)
 		.returning({ id: payment.id });
-	// the correction's own row, as the statement after it reads it: a separate builder off the same
-	// SELECT, so the two are planned apart and `writes` owns only the first.
-	const changed = db.select({ matched: payment.id }).from(payment).where(correcting).as('changed');
-	const writes: Writes = [correction];
+	const changing = credits === 'sponsored' ? sponsoredChange(db, correcting) : null;
+	const writes: Writes = changing === null ? [correction] : [changing, correction];
 
-	if (credits !== null) {
+	if (posts) {
 		if (settlement.arrival !== null) writes.push(...restatement(db, target, settlement));
 		const gift = { paymentId: row.id, donationId: row.donationId, revenue: credits };
 		writes.push(
@@ -1022,29 +1017,41 @@ async function write(
 				contactId: target.donation.contactId
 			})
 		);
-	} else if (Number.isFinite(settlement.occurredAt.getTime())) {
-		// a settlement with no usable time writes no row, since `at` takes no NaN.
-		// a gift the sponsor took posts no income, so no other statement in this batch records it as
-		// changed: the read API's `updated_since` reads this row (`giftChange` in ../db/schema.ts).
-		// the insert is skipped on the delivery whose correction matched nothing, which is the one
-		// that answers `unchanged` below, so a repeat of it writes no second row.
+	} else if (credits === 'sponsored' && row.status !== 'succeeded') {
+		// the correction's guard decides it and the change row, but these rows carry no guard of their
+		// own, so a delivery that read the row settled leaves them out. two deliveries racing from a
+		// pending read both queue them, and each delivery table's conflict key drops the second's.
 		writes.push(
-			db.insert(giftChange).select(
-				db
-					.select({
-						paymentId: changed.matched,
-						at: sql<number>`${settlement.occurredAt.getTime()}`.as('at')
-					})
-					.from(changed)
-			)
+			...settledGiftEvents(db, { paymentId: row.id, contactId: target.donation.contactId })
 		);
 	}
 
 	const committed = await commit(db, writes);
 	if (typeof committed === 'string') return committed;
 	// the correction's own rows: none is a guarded row that was already settled.
-	const [corrected] = committed;
+	const corrected = committed[changing === null ? 0 : 1];
 	return Array.isArray(corrected) && corrected.length === 0 ? 'unchanged' : 'written';
+}
+
+/**
+ * the `gift_change` row for a settling the sponsor took (`giftChange` in ../db/schema.ts): such a
+ * gift posts no income, so nothing else in the batch moves its change time for the read API's
+ * `updated_since`. it runs before the correction and reads the row through the correction's own
+ * guard, so it lands exactly when the correction will move the row, and a repeat of the delivery,
+ * which `write` answers `unchanged`, writes no second one. after the correction the guard would
+ * match nothing, since the row is `succeeded` by then. `at` is the server's clock, as the other
+ * streams the walk reads are.
+ */
+function sponsoredChange(db: Db, correcting: SQL | undefined): BatchItem<'sqlite'> {
+	return db.insert(giftChange).select(
+		db
+			.select({
+				paymentId: payment.id,
+				at: sql<number>`${Date.now()}`.as('at')
+			})
+			.from(payment)
+			.where(correcting)
+	);
 }
 
 /**

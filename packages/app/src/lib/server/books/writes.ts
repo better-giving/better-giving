@@ -190,22 +190,19 @@ export function settledGiftEvents(db: Db, gift: MadeGift): Writes {
 /**
  * a withdrawal from a gift whose books hold no group for it — the sponsor took the gift, or it
  * settled with nothing posted — owes the rows a posted withdrawal does, as `reversalWrites` above
- * reads them off the reversal's kind, and nothing QuickBooks. `refundPaymentId` is the row just
- * written, `parentPaymentId` and `dispute` the ones it reverses and opens. splice it after the
- * batch that writes those rows.
+ * reads them off the reversal's kind, and nothing QuickBooks. `refundPaymentId` is the
+ * refund-direction row the caller's batch writes, so splice it after that row.
  */
 export function unpostedReversalWrites(
 	db: Db,
-	reversal: {
-		readonly kind: ReversalKind;
-		readonly refundPaymentId: string;
-		readonly dispute: boolean;
-	}
+	reversal: { readonly kind: ReversalKind; readonly refundPaymentId: string }
 ): BatchItem<'sqlite'>[] {
 	if (reversal.kind === 'refund' || reversal.kind === 'dispute_lost') {
 		return refundedWrites(db, reversal.refundPaymentId);
 	}
-	return reversal.dispute ? [disputeOpenedWebhookStatements(db, reversal.refundPaymentId)] : [];
+	return reversal.kind === 'dispute_opened'
+		? [disputeOpenedWebhookStatements(db, reversal.refundPaymentId)]
+		: [];
 }
 
 function inSlot(

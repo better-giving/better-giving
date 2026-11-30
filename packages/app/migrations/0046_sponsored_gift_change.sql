@@ -1,6 +1,6 @@
--- when a settled gift last changed, for a gift whose changes no posting records: one row per
--- settling, refund or dispute of a gift the sponsor took, which posts nothing. the read API's
--- `updated_since` walk reads it as one more stream of changes. `src/lib/server/db/schema.ts` states
+-- when a settled gift last changed, for a gift whose settling no posting records: one row per
+-- settling of a gift the sponsor took, which posts nothing. the read API's `updated_since` walk
+-- reads it as one more stream of changes. `src/lib/server/db/schema.ts` states
 -- the rule beside `giftChange`.
 --
 -- `STRICT` is hand-written onto the table.
@@ -11,4 +11,4 @@ CREATE TABLE `gift_change` (
 --> statement-breakpoint
 CREATE INDEX `gift_change_payment_at_idx` ON `gift_change` (`payment_id`,`at`);
 --> statement-breakpoint
-CREATE INDEX `gift_change_at_idx` ON `gift_change` (`at`);
+CREATE INDEX `gift_change_at_idx` ON `gift_change` (`at`,`payment_id`);

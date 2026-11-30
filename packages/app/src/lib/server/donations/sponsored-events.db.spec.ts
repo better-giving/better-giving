@@ -4,7 +4,14 @@ import type { ZapierTrigger } from '../db/schema';
 import { readGiftPage } from '../integrations/gift';
 import { readRaisedByMonth } from '../ledger/queries';
 import { createDestination } from '../webhooks/destinations';
-import { dispute, refund, sponsorGift } from './../pages/settled-gifts.testing';
+import {
+	closeDispute,
+	dispute,
+	noteGift,
+	refund,
+	settleGift,
+	sponsorGift
+} from './../pages/settled-gifts.testing';
 import { all, client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // a gift the site's fiscal sponsor took, as the feeds outside this deployment hear of it: a
@@ -108,30 +115,29 @@ describe('a gift the fiscal sponsor took', () => {
 	it('queues gift, new-donor, refund and dispute events with no posting, and repeating either changes nothing', async () => {
 		await listen();
 		const { txn, paymentId } = await sponsorGift(db, FORM_ID, 10_000, 'ada@example.org');
+		const donor = await onlyContact();
 
 		expect(await queued()).toEqual([
-			`donor.added ${await onlyContact()}`,
+			`donor.added ${donor}`,
 			`gift.made ${paymentId}`,
-			`new_donor ${await onlyContact()}`,
+			`new_donor ${donor}`,
 			`new_gift ${paymentId}`
 		]);
 
 		await refund(db, txn, 4_000, 'sponsor', 're_goal_replay');
-		await dispute(db, txn, 1_000, undefined, 'sponsor');
-		const refunded = await first<{ id: string }>(
-			stmt(`select id from payment where provider_txn_id like 're_goal_%'`)
-		);
-		expect(await queued()).toHaveLength(7);
-		expect(await queued()).toEqual(
-			expect.arrayContaining([`gift.refunded ${refunded?.id}`, `gift_refunded ${refunded?.id}`])
-		);
-		const disputeQueued = await all<{ subject_id: string }>(
-			stmt(`select subject_id from webhook_delivery where event = 'gift.dispute_opened'`)
-		);
-		expect(disputeQueued).toHaveLength(1);
-		expect(disputeQueued[0]?.subject_id).toBe(
-			(await first<{ id: string }>(stmt(`select payment_id as id from dispute`)))?.id
-		);
+		const refundId = await paymentIdOf('re_goal_replay');
+		const opened = await dispute(db, txn, 1_000, undefined, 'sponsor');
+		const disputeId = await paymentIdOf(opened);
+		const wanted = [
+			`donor.added ${donor}`,
+			`gift.made ${paymentId}`,
+			`new_donor ${donor}`,
+			`new_gift ${paymentId}`,
+			`gift.refunded ${refundId}`,
+			`gift_refunded ${refundId}`,
+			`gift.dispute_opened ${disputeId}`
+		];
+		expect((await queued()).sort()).toEqual(wanted.sort());
 
 		const before = await queued();
 		const totals = await readRaisedByMonth(db);
@@ -141,8 +147,9 @@ describe('a gift the fiscal sponsor took', () => {
 			after: null,
 			since: new Date(0)
 		});
-		// the same refund delivered again, not a second one of the same size
+		// the same refund and the same opening delivered again, not a second of each
 		await refund(db, txn, 4_000, 'sponsor', 're_goal_replay');
+		await dispute(db, txn, 1_000, undefined, 'sponsor', opened);
 		expect(await queued()).toEqual(before);
 		expect(await readRaisedByMonth(db)).toEqual(totals);
 		expect(
@@ -150,7 +157,44 @@ describe('a gift the fiscal sponsor took', () => {
 		).toEqual(feed);
 	});
 
-	it('queues no QuickBooks row, and no receipt, refund notice or operator alert for a refund', async () => {
+	it('queues the same events once for a settle delivered twice, and writes one change row', async () => {
+		await listen();
+		const quoted = await noteGift(db, FORM_ID, {
+			amountMinor: 10_000,
+			settles: false,
+			processor: 'sponsor',
+			email: 'ada@example.org'
+		});
+		await settleGift(db, quoted, { amountMinor: 10_000, processor: 'sponsor' });
+		const before = await queued();
+		expect(before).toHaveLength(4);
+
+		await settleGift(db, quoted, { amountMinor: 10_000, processor: 'sponsor', again: true });
+
+		expect(await queued()).toEqual(before);
+		expect(await first<{ n: number }>(stmt('select count(*) as n from gift_change'))).toEqual({
+			n: 1
+		});
+	});
+
+	it('queues nothing more for a dispute won, and no QuickBooks row for it', async () => {
+		await listen();
+		const { txn } = await sponsorGift(db, FORM_ID, 10_000, 'ada@example.org');
+		const opened = await dispute(db, txn, null, undefined, 'sponsor');
+		const disputeId = await paymentIdOf(opened);
+		const open = await queued();
+		expect(open).toContain(`gift.dispute_opened ${disputeId}`);
+		expect(open).toHaveLength(5);
+
+		await closeDispute(db, txn, opened, 'won', null, 'sponsor');
+
+		expect(await queued()).toEqual(open);
+		expect(await first<{ n: number }>(stmt('select count(*) as n from quickbooks_sync'))).toEqual({
+			n: 0
+		});
+	});
+
+	it('queues no QuickBooks row, and no receipt or refund notice, for a refund', async () => {
 		await listen();
 		const { donationId, txn } = await sponsorGift(db, FORM_ID, 10_000);
 		await refund(db, txn, 10_000, 'sponsor');
@@ -165,7 +209,24 @@ describe('a gift the fiscal sponsor took', () => {
 		);
 		expect(counts).toEqual({ owed: 0, notices: 0, receipt: null });
 	});
+
+	it('queues a QuickBooks row for the same gift through a card processor, so the sponsor’s none is the rule', async () => {
+		await listen();
+		await noteGift(db, FORM_ID, { amountMinor: 10_000 });
+
+		const owed = await first<{ n: number }>(stmt('select count(*) as n from quickbooks_sync'));
+		expect(owed?.n).toBeGreaterThan(0);
+	});
 });
+
+/** the payment row a reversal's own id names, which is the subject its events are queued under. */
+async function paymentIdOf(providerTxnId: string): Promise<string> {
+	const row = await first<{ id: string }>(
+		stmt('select id from payment where provider_txn_id = ?', providerTxnId)
+	);
+	if (!row) throw new Error(`no payment row for ${providerTxnId}`);
+	return row.id;
+}
 
 async function onlyContact(): Promise<string> {
 	const [row] = await all<{ id: string }>(stmt('select id from contact'));

@@ -11,6 +11,7 @@ import { recordGiftInHand } from '../donations/record-in-hand';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from '../pages/donation-page';
 import {
+	closeDispute,
 	dispute,
 	noteGift,
 	refund,
@@ -272,17 +273,66 @@ describe('a gift the fiscal sponsor took', () => {
 		expect(await readGiftsByMonth(db)).toEqual([{ month: '2026-09', gifts: 2 }]);
 	});
 
-	it('leaves the month it settled once a dispute on it is open, and is back in it once won', async () => {
-		const { txn } = await sponsorGift(db, formId, 10_000, undefined, settledAt);
-		await dispute(db, txn, null, undefined, 'sponsor');
+	it('leaves the month it settled once a dispute on it is open, and is back in it once the same gift’s dispute is won', async () => {
+		const { txn, donationId } = await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		const opened = await dispute(db, txn, null, undefined, 'sponsor');
 
+		expect(await netOf(donationId)).toBe(0);
 		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 0 }]);
 
-		const wonAt = new Date('2026-09-25T12:00:00.000Z');
-		const another = await sponsorGift(db, formId, 4_000, undefined, wonAt);
-		await dispute(db, another.txn, null, 'won', 'sponsor');
+		await closeDispute(db, txn, opened, 'won', null, 'sponsor');
 
-		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 4_000 }]);
+		expect(await netOf(donationId)).toBe(10_000);
+		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 10_000 }]);
+	});
+
+	it('takes a refund of what an open dispute holds as that dispute’s loss, and never below nothing', async () => {
+		const { txn, donationId } = await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		await dispute(db, txn, null, undefined, 'sponsor');
+		expect(await netOf(donationId)).toBe(0);
+
+		await refund(db, txn, 1_000, 'sponsor');
+
+		expect(await netOf(donationId)).toBe(4_000);
+	});
+
+	it('counts what a dispute opened after a refund can still take, and nothing past the gift', async () => {
+		const { txn, donationId } = await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		await refund(db, txn, 4_000, 'sponsor');
+		const opened = await dispute(db, txn, null, undefined, 'sponsor');
+		expect(await netOf(donationId)).toBe(0);
+
+		await closeDispute(db, txn, opened, 'lost', null, 'sponsor');
+
+		expect(await netOf(donationId)).toBe(0);
+	});
+
+	it('is a form’s raised figure when its only gifts are sponsored, and leaves out one received outside the window', async () => {
+		await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		await sponsorGift(db, formId, 3_000, undefined, new Date('2026-08-20T12:00:00.000Z'));
+
+		expect(await readRaisedByFormWithin(db, { from: null, before: null })).toEqual([
+			{ formId, raisedMinor: 13_000 }
+		]);
+		expect(await readRaisedByFormWithin(db, window)).toEqual([{ formId, raisedMinor: 10_000 }]);
+		expect(
+			await readRaisedByFormWithin(db, {
+				from: new Date('2026-10-01T00:00:00.000Z'),
+				before: new Date('2026-11-01T00:00:00.000Z')
+			})
+		).toEqual([]);
+	});
+
+	it('leaves a sponsored gift in another currency out of what a form raised in its own', async () => {
+		await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		await noteGift(db, formId, {
+			amountMinor: 7_000,
+			currency: 'EUR',
+			receivedAt: settledAt,
+			processor: 'sponsor'
+		});
+
+		expect(await readRaisedThroughForm(db, formId)).toEqual({ raisedMinor: 10_000 });
 	});
 
 	it('counts in what a donor has given and in the number of gifts they gave', async () => {

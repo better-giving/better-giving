@@ -470,8 +470,9 @@ function sponsoredNet(column: SQLWrapper): SQL<number> {
  * `donation` row of its own on the commitment's form, so each counts here as it settles.
  *
  * a gift reaches the books when its money settles (../donations/record.ts), so a gift still pending
- * has no entry and adds nothing. only entries in the form's own currency are summed, since two
- * currencies do not add.
+ * has no entry and adds nothing. a sponsored gift, which the books hold none of, adds what it stands
+ * at (`sponsoredNet`). only entries and sponsored gifts in the form's own currency are summed, since
+ * two currencies do not add.
  *
  * one statement from `form` through `donation` and `payment` to the entries, which is why
  * `form`, `donation` and `payment` are named here: the gifts of a form are unbounded, and reading
@@ -491,7 +492,8 @@ export async function readRaisedThroughForm(
 		select coalesce(-sum(${ledgerEntry.amountMinor}), 0)
 			+ (select coalesce(sum(${sponsoredNet(giftForm.id)}), 0)
 				from ${donation} as ${giftForm}
-				where ${giftForm.formId} = ${form.id}) as "raisedMinor"
+				where ${giftForm.formId} = ${form.id}
+					and ${giftForm.currency} = ${form.currency}) as "raisedMinor"
 		from ${form}
 		left join ${donation} on ${donation.formId} = ${form.id}
 		left join ${payment} on ${payment.donationId} = ${donation.id}
@@ -629,7 +631,9 @@ export type RaisedByForm = { formId: string | null; raisedMinor: number };
  * the form each entry's gift was made through — `readRaisedThroughForm`'s join, from the entries
  * out. the rows sum to the whole deployment's figure: a gift in hand names no form, and a hand
  * correction matches no payment, so both land on the `null` row. a refund counts in the window its
- * own entry is dated in, as it does in the dashboard's month.
+ * own entry is dated in, as it does in the dashboard's month. a sponsored gift, which the books hold
+ * none of, counts at what it stands at (`sponsoredNet`) in the window its `received_at` falls in, as
+ * `readRaisedByMonth` counts it, so a form whose only gifts are sponsored still has its row.
  */
 export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promise<RaisedByForm[]> {
 	const inside = withinWindow(entryGroup.occurredAt, window);
@@ -637,19 +641,30 @@ export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promis
 	return db.all<RaisedByForm>(sql`
 		${DONATIONS_SUBTREE}
 		select
-			${donation.formId} as "formId",
-			-sum(${ledgerEntry.amountMinor}) + (select coalesce(sum(${sponsoredNet(giftForm.id)}), 0)
-				from ${donation} as ${giftForm}
-				where ${giftForm.formId} is ${donation.formId}
-					${settled === undefined ? sql`` : sql`and ${settled}`}) as "raisedMinor"
-		from ${ledgerEntry}
-		join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
-		left join ${payment}
-			on ${payment.id} = ${entryGroup.sourceId}
-			and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
-		left join ${donation} on ${donation.id} = ${payment.donationId}
-		where ${ledgerEntry.accountId} in (select id from donations)
-			${inside === undefined ? sql`` : sql`and ${inside}`}
-		group by ${donation.formId}
+			form_id as "formId",
+			sum(raisedMinor) as "raisedMinor"
+		from (
+			select
+				${donation.formId} as form_id,
+				-sum(${ledgerEntry.amountMinor}) as raisedMinor
+			from ${ledgerEntry}
+			join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
+			left join ${payment}
+				on ${payment.id} = ${entryGroup.sourceId}
+				and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
+			left join ${donation} on ${donation.id} = ${payment.donationId}
+			where ${ledgerEntry.accountId} in (select id from donations)
+				${inside === undefined ? sql`` : sql`and ${inside}`}
+			group by ${donation.formId}
+			union all
+			select
+				${giftForm.formId} as form_id,
+				${sponsoredNet(giftForm.id)} as raisedMinor
+			from ${payment}
+			join ${donation} as ${giftForm} on ${giftForm.id} = ${payment.donationId}
+			where ${sponsored(payment)}
+				${settled === undefined ? sql`` : sql`and ${settled}`}
+		)
+		group by form_id
 	`);
 }

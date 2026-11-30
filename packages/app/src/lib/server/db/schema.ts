@@ -2095,15 +2095,18 @@ export const dispute = sqliteTable(
  * the read API's `updated_at` on a gift is the latest of its postings, its own row and its
  * disputes (`changedAt` in ../integrations/gift.ts), and every write it counts lands in the same
  * `batch()` as a journal entry. a gift the sponsor took posts nothing (`paidOutByDonee` in
- * ../payments/provider.ts), so its settling, its refund and its dispute would otherwise be
- * changes no walk from `updated_since` ever delivers. this row is that time: one per change, written
- * by ../donations/settle.ts and ../donations/reverse.ts in the batch that makes it, and read by the
- * walk as one more stream of changes.
+ * ../payments/provider.ts), so its settling would otherwise be a change no walk from
+ * `updated_since` ever delivers. this row is that time: one per sponsored settling, written by
+ * ../donations/settle.ts in the batch that makes it, and read by the walk as one more stream of
+ * changes. a refund or dispute of the gift already moves the refund row's `created_at` and the
+ * dispute's `updated_at`, which the walk reads.
  *
  * keyed on `payment_id`, the gift's own inbound row, so the gift's change time is the latest row
- * here for it. `at` is the clock the write read, which the other streams' own times share. no
- * foreign key: a row about a gift nothing serves is never read, and the gift rows are written in
- * the same batch, before this one.
+ * here for it. that row predates the batch: settle.ts updates it and does not insert it. `at` is
+ * the server's clock when the write runs, never the processor's time for the change, so a change
+ * applied late still lands after a cursor a client already holds; the other streams' times are that
+ * clock too. no foreign key: the walk joins this row to its gift, so a row about a payment that is
+ * no gift is never read.
  */
 export const giftChange = sqliteTable(
 	'gift_change',
@@ -2113,9 +2116,10 @@ export const giftChange = sqliteTable(
 		// append new columns below this line — see rule 1 at the top of this file.
 	},
 	(t) => [
+		// one gift's latest change (`changedAt` in ../integrations/gift.ts).
 		index('gift_change_payment_at_idx').on(t.paymentId, t.at),
-		// the walk's window reads `at` alone (`nthWriteAt`, `changedWithin` in ../integrations/gift.ts).
-		index('gift_change_at_idx').on(t.at)
+		// the read API's walk of changed gifts: `payment_settled_gift_created_at_idx` says how.
+		index('gift_change_at_idx').on(t.at, t.paymentId)
 	]
 );
 
