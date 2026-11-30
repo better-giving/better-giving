@@ -22,6 +22,7 @@ import {
 	ENTRY_SOURCE_TYPES,
 	entryGroup,
 	form,
+	giftChange,
 	payment,
 	program,
 	recurringPlan,
@@ -289,7 +290,7 @@ async function changedKeys(db: Db, query: PageQuery & { order: 'changed' }): Pro
 /**
  * when the `n`-th write at or after `from` landed, of every write the streams in `changedWithin`
  * read, or null where there are fewer. each posting is counted once however many streams read it.
- * read off the same four indexes, and off nothing else, so it reads about `n` index entries and no
+ * read off the same five indexes, and off nothing else, so it reads about `n` index entries and no
  * table row.
  */
 async function nthWriteAt(db: Db, from: number, n: number): Promise<number | null> {
@@ -306,7 +307,11 @@ async function nthWriteAt(db: Db, from: number, n: number): Promise<number | nul
 			.select({ at: entryGroup.createdAt })
 			.from(entryGroup)
 			.where(sql`${entryGroup.createdAt} >= ${from}`),
-		db.select({ at: dispute.updatedAt }).from(dispute).where(sql`${dispute.updatedAt} >= ${from}`)
+		db.select({ at: dispute.updatedAt }).from(dispute).where(sql`${dispute.updatedAt} >= ${from}`),
+		db
+			.select({ at: giftChange.at })
+			.from(giftChange)
+			.where(sql`${giftChange.at} >= ${from}`)
 	)
 		.orderBy(asc(gift.createdAt))
 		.limit(1)
@@ -370,8 +375,15 @@ async function changedWithin(
 		.innerJoin(reversal, eq(reversal.id, disputed.paymentId))
 		.innerJoin(gift, eq(gift.id, reversal.parentPaymentId))
 		.where(and(isGift(gift), latestInPage(disputed.updatedAt, gift.id)));
+	// a gift the sponsor took writes one row here for its settling and one for each refund or
+	// dispute on it, since none of those posts (`gift_change` in ../db/schema.ts).
+	const announced = db
+		.select({ at: giftChange.at, id: gift.id })
+		.from(giftChange)
+		.innerJoin(gift, sql`${gift.id} = ${giftChange.paymentId}`)
+		.where(and(isGift(gift), latestInPage(giftChange.at, gift.id)));
 
-	const rows = await union(settled, reversed, posted, reversalPosted, disputeMoved)
+	const rows = await union(settled, reversed, posted, reversalPosted, disputeMoved, announced)
 		// a compound orders by its first select's column names: `created_at`, then `id`.
 		.orderBy(asc(gift.createdAt), asc(gift.id))
 		.limit(query.limit + 1);
@@ -416,14 +428,15 @@ function selectStanding(db: Db, ids: readonly string[]) {
 function changedAt(db: Db): SQL<number> {
 	const returned = alias(payment, 'changed_returned');
 	const disputed = alias(dispute, 'changed_disputed');
+	const changed = alias(giftChange, 'changed_gift');
 	const refundChanged = db
 		.select({
-			at: sql`max(max(${returned.createdAt}, coalesce(${disputed.updatedAt}, 0), coalesce(${postedAt(db, returned.id, 'refund_posted')}, 0)))`
+			at: sql`max(max(${returned.createdAt}, coalesce(${disputed.updatedAt}, 0), coalesce(${postedAt(db, returned.id, 'refund_posted')}, 0), coalesce((select max(${changed.at}) from ${giftChange} ${changed} where ${changed.paymentId} = ${returned.id}), 0)))`
 		})
 		.from(returned)
 		.leftJoin(disputed, eq(disputed.paymentId, returned.id))
 		.where(and(eq(returned.parentPaymentId, gift.id), eq(returned.direction, 'refund')));
-	return sql<number>`max(${gift.createdAt}, coalesce(${postedAt(db, gift.id, 'gift_posted')}, 0), coalesce(${refundChanged}, 0))`;
+	return sql<number>`max(${gift.createdAt}, coalesce(${postedAt(db, gift.id, 'gift_posted')}, 0), coalesce((select max(${changed.at}) from ${giftChange} ${changed} where ${changed.paymentId} = ${gift.id}), 0), coalesce(${refundChanged}, 0))`;
 }
 
 /**

@@ -1,7 +1,8 @@
+import { and, eq } from 'drizzle-orm';
 import { parseContact } from '../contacts/contact-input';
 import { postableId } from '../db/accounts';
 import type { Db } from '../db/client';
-import type { PledgeMethod } from '../db/schema';
+import { type PledgeMethod, payment } from '../db/schema';
 import type { SettleDeps } from '../donations/delivery';
 import { savePledge } from '../donations/pledges';
 import type { NoteOnPage } from '../donations/quote-input';
@@ -30,7 +31,8 @@ import { run, stmt } from '$lib/server/db/database.testing';
 // one-off's `currency` says otherwise, and every one needs an `org_profile` row, which its receipt
 // reads. not a spec itself: no project's `include` matches this name.
 
-const SETTLED_AT = new Date('2026-09-10T12:00:00.000Z');
+/** the time every fixture gift settles at, and so the change time its settlement is written with. */
+export const SETTLED_AT = new Date('2026-09-10T12:00:00.000Z');
 
 const quiet: EmailProvider = { send: async () => ({ ok: true }) };
 
@@ -65,8 +67,14 @@ export async function sponsorGift(
 	amountMinor: number,
 	email?: string,
 	receivedAt?: Date
-): Promise<{ txn: string; donationId: string }> {
-	return noteGift(db, formId, { amountMinor, email, receivedAt, processor: 'sponsor' });
+): Promise<{ txn: string; donationId: string; paymentId: string }> {
+	const gift = await noteGift(db, formId, { amountMinor, email, receivedAt, processor: 'sponsor' });
+	const [row] = await db
+		.select({ id: payment.id })
+		.from(payment)
+		.where(and(eq(payment.donationId, gift.donationId), eq(payment.direction, 'inbound')));
+	if (row === undefined) throw new Error('the fixture gift has no inbound row');
+	return { ...gift, paymentId: row.id };
 }
 
 let sequence = 0;
@@ -256,22 +264,25 @@ export async function refund(
 	db: Db,
 	txn: string,
 	amountMinor: number,
-	processor = 'stripe'
+	processor = 'stripe',
+	/** the reversal's own id, so a case can send the same refund twice; a new one by default. */
+	providerReversalId?: string
 ): Promise<void> {
 	sequence += 1;
+	const reversalId = providerReversalId ?? `re_goal_${sequence}`;
 	const refunded = await recordReversal(
 		through(db, refusing(processor, 'unsupported', 'not part of the refund path')),
 		{
 			kind: 'refund',
 			reversedTxnId: txn,
-			providerReversalId: `re_goal_${sequence}`,
+			providerReversalId: reversalId,
 			amountMinor,
 			currency: 'USD',
 			occurredAt: new Date('2026-09-20T12:00:00.000Z'),
 			reversedMetadata: {},
 			feeReturnedMinor: null
 		},
-		`evt_re_goal_${sequence}`
+		`evt_${reversalId}`
 	);
 	const stood = refunded.ok && (refunded.outcome === 'posted' || processor === 'sponsor');
 	if (!refunded.ok || !stood) {

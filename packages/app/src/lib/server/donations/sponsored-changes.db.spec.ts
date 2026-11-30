@@ -20,6 +20,7 @@ beforeEach(async () => {
 	vi.useRealTimers();
 	for (const table of [
 		'dispute',
+		'gift_change',
 		'zapier_delivery',
 		'quickbooks_sync',
 		'quickbooks_connection',
@@ -72,27 +73,27 @@ describe('a gift the fiscal sponsor took, in the change feed', () => {
 	it('is served once it settled, and again by its refund, with a change time no posting gives it', async () => {
 		const since = new Date('2026-09-01T00:00:00.000Z');
 		clock('2026-09-10T12:00:00.000Z');
-		const { txn } = await sponsorGift(db, FORM_ID, 10_000);
+		const { txn, paymentId } = await sponsorGift(db, FORM_ID, 10_000);
 		const settledAt = '2026-09-10T12:00:00.000Z';
 
-		expect(await changedSince(since)).toEqual([{ id: txn, updated_at: settledAt }]);
+		expect(await changedSince(since)).toEqual([{ id: paymentId, updated_at: settledAt }]);
 		const resumed = new Date('2026-09-10T12:30:00.000Z');
 
 		clock('2026-09-20T12:00:00.000Z');
 		await refund(db, txn, 4_000, 'sponsor');
 		expect(await changedSince(resumed)).toEqual([
-			{ id: txn, updated_at: '2026-09-20T12:00:00.000Z' }
+			{ id: paymentId, updated_at: '2026-09-20T12:00:00.000Z' }
 		]);
 	});
 
 	it('moves its change time for a dispute opened, and steps nothing on a replay', async () => {
 		clock('2026-09-10T12:00:00.000Z');
-		const { txn } = await sponsorGift(db, FORM_ID, 10_000);
+		const { txn, paymentId } = await sponsorGift(db, FORM_ID, 10_000);
 
 		clock('2026-09-20T12:00:00.000Z');
 		await dispute(db, txn, null, undefined, 'sponsor');
 		expect(await changedSince(new Date('2026-09-10T12:30:00.000Z'))).toEqual([
-			{ id: txn, updated_at: '2026-09-20T12:00:00.000Z' }
+			{ id: paymentId, updated_at: '2026-09-20T12:00:00.000Z' }
 		]);
 
 		const again = await changedSince(new Date(0));

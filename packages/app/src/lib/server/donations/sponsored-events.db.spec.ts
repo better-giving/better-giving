@@ -25,13 +25,13 @@ beforeAll(() => {
 beforeEach(async () => {
 	for (const table of [
 		'dispute',
+		'gift_change',
 		'zapier_delivery',
 		'zapier_subscription',
 		'webhook_delivery',
-		'webhook_destination',
 		'webhook_destination_event',
+		'webhook_destination',
 		'quickbooks_sync',
-		'quickbooks_connection',
 		'ledger_entry',
 		'entry_group',
 		'payment',
@@ -40,7 +40,8 @@ beforeEach(async () => {
 		'donation',
 		'contact',
 		'form',
-		'org_profile'
+		'org_profile',
+		'quickbooks_connection'
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
@@ -92,7 +93,9 @@ async function queued(): Promise<string[]> {
 		stmt('select event, subject_id from webhook_delivery order by created_at, event')
 	);
 	const zaps = await all<{ trigger: string; event_id: string }>(
-		stmt('select trigger, event_id from zapier_delivery order by created_at, trigger')
+		stmt(
+			'select s.trigger, d.event_id from zapier_delivery d join zapier_subscription s on s.id = d.subscription_id order by d.created_at, s.trigger'
+		)
 	);
 	return [
 		...webhooks.map((row) => `${row.event} ${row.subject_id}`),
@@ -103,16 +106,16 @@ async function queued(): Promise<string[]> {
 describe('a gift the fiscal sponsor took', () => {
 	it('queues gift, new-donor, refund and dispute events with no posting, and repeating either changes nothing', async () => {
 		await listen();
-		const { txn } = await sponsorGift(db, FORM_ID, 10_000, 'ada@example.org');
+		const { txn, paymentId } = await sponsorGift(db, FORM_ID, 10_000, 'ada@example.org');
 
 		expect(await queued()).toEqual([
-			`gift.made ${txn}`,
 			`donor.added ${(await onlyContact())}`,
-			`new_gift ${txn}`,
-			`new_donor ${txn}`
+			`gift.made ${paymentId}`,
+			`new_donor ${(await onlyContact())}`,
+			`new_gift ${paymentId}`,
 		]);
 
-		await refund(db, txn, 4_000, 'sponsor');
+		await refund(db, txn, 4_000, 'sponsor', 're_goal_replay');
 		await dispute(db, txn, 1_000, undefined, 'sponsor');
 		const refunded = await first<{ id: string }>(
 			stmt(`select id from payment where provider_txn_id like 're_goal_%'`),
@@ -141,7 +144,8 @@ describe('a gift the fiscal sponsor took', () => {
 			after: null,
 			since: new Date(0)
 		});
-		await refund(db, txn, 4_000, 'sponsor');
+		// the same refund delivered again, not a second one of the same size
+		await refund(db, txn, 4_000, 'sponsor', 're_goal_replay');
 		expect(await queued()).toEqual(before);
 		expect(await readRaisedByMonth(db)).toEqual(totals);
 		expect(

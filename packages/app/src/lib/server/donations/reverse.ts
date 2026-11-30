@@ -1,7 +1,12 @@
 import { formatDateTime } from '@better-giving/emails';
 import { and, eq, exists, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
-import { type ReversalEntry, reversalWrites, type Writes } from '../books/writes';
+import {
+	type ReversalEntry,
+	reversalWrites,
+	unpostedReversalWrites,
+	type Writes
+} from '../books/writes';
 import type { Db } from '../db/client';
 import { postableId } from '../db/accounts';
 import {
@@ -9,6 +14,7 @@ import {
 	dispute,
 	donation,
 	entryGroup,
+	giftChange,
 	ledgerEntry,
 	payment,
 	type Payment
@@ -418,7 +424,34 @@ async function withdraw(
 						? [disputeLostVoidStatement(deps.db, reversed.donationId, refundId, new Date())]
 						: [])
 				]),
-		...(posting === null || typeof posting === 'string' ? [] : posting)
+		...(posting === null || typeof posting === 'string'
+			? paidOut
+				? [
+						// a gift the sponsor took posts nothing, so the rows a posted withdrawal owes its
+						// destinations and Zaps are the only ones this batch queues
+						// (`unpostedReversalWrites` in ../books/writes.ts).
+						...unpostedReversalWrites(deps.db, {
+							kind: reversal.kind,
+							refundPaymentId: refundId,
+							dispute: reversal.kind === 'dispute_opened'
+						}),
+						// the read API's `updated_since` reads this row, and nothing else in this batch
+						// moves the gift's change time (`giftChange` in ../db/schema.ts). a repeat of the
+						// delivery returns above, its refund row already written, so no second row lands.
+						deps.db
+							.insert(giftChange)
+							.select(
+								deps.db
+									.select({
+										paymentId: sql<string>`${reversed.id}`,
+										at: sql<number>`${reversal.occurredAt.getTime()}`
+									})
+									.from(payment)
+									.where(eq(payment.id, refundId))
+							)
+					]
+				: []
+			: posting)
 	]);
 	// the row appeared between the read above and this batch: another delivery of the same reversal.
 	// a loss answers it `incomplete`, so its next delivery closes the dispute that delivery opened.
@@ -442,13 +475,18 @@ async function withdraw(
 	if (reversal.kind !== 'refund') {
 		const stop = await stopPlanOf(deps, reversed.donationId);
 		const problem = typeof posting === 'string' ? posting : null;
-		await disputeWithdrew(
-			deps,
-			reversal,
-			{ refundId, donationId: reversed.donationId, amountMinor, reportedMinor },
-			stop,
-			problem
-		);
+		// a gift the sponsor took is recorded here and nothing of it is missing from the books, so
+		// there is nothing for an operator to answer: the alert is for a gift this deployment posts
+		// and could not. the gift's destinations and Zaps hear of the dispute either way.
+		if (!paidOut) {
+			await disputeWithdrew(
+				deps,
+				reversal,
+				{ refundId, donationId: reversed.donationId, amountMinor, reportedMinor },
+				stop,
+				problem
+			);
+		}
 		return (
 			stopHeldOpen(stop, reversal) ??
 			(paidOut

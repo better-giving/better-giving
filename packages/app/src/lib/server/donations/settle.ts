@@ -2,7 +2,7 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
 import { projectTribute } from '../../donations/tributes';
-import { settledGiftWrites, type Writes } from '../books/writes';
+import { settledGiftEvents, settledGiftWrites, type Writes } from '../books/writes';
 import type { Db } from '../db/client';
 import {
 	contact,
@@ -606,6 +606,16 @@ async function settleForDonee(
 			detail: `payment ${target.payment.id} is already settled; this event changed nothing.`
 		};
 	}
+	// the sponsored gift settled: its change row above, and the rows a posted gift owes its
+	// destinations and Zaps, in a batch of their own once the settle has committed. a repeat of this
+	// delivery writes none of either.
+	await commit(
+		deps.db,
+		settledGiftEvents(deps.db, {
+			paymentId: target.payment.id,
+			contactId: target.donation.contactId
+		})
+	);
 	if (settlement.alsoRefunded === undefined) {
 		try {
 			await sendSettledNotice(deps, {

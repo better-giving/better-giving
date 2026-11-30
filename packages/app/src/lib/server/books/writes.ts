@@ -7,6 +7,7 @@ import type { ReversalKind } from '../payments/provider';
 import {
 	disputeOpenedWebhookStatements,
 	giftRefundedWebhookStatements,
+	type MadeGift,
 	webhookStatements
 } from '../webhooks/events';
 import { giftRefundedStatements, zapierStatements } from '../zapier/events';
@@ -171,6 +172,40 @@ function refundedWrites(db: Db, refundPaymentId: string): Writes {
 		giftRefundedStatements(db, refundPaymentId),
 		giftRefundedWebhookStatements(db, refundPaymentId)
 	];
+}
+
+/**
+ * a gift that settled with nothing to post — one the site's fiscal sponsor took (`paidOutByDonee` in
+ * ../payments/provider.ts) — owes the same rows a posted gift does for `new_gift` and `new_donor`,
+ * `gift.made` and `donor.added`, and nothing QuickBooks: with no group there is no queue row. splice
+ * it after the statement that settles the payment, which every one of these rows points at.
+ */
+export function settledGiftEvents(db: Db, gift: MadeGift): Writes {
+	return [
+		...zapierStatements(db, { paymentId: gift.paymentId, contactId: gift.contactId }),
+		...webhookStatements(db, { paymentId: gift.paymentId, contactId: gift.contactId })
+	];
+}
+
+/**
+ * a withdrawal from a gift whose books hold no group for it — the sponsor took the gift, or it
+ * settled with nothing posted — owes the rows a posted withdrawal does, as `reversalWrites` above
+ * reads them off the reversal's kind, and nothing QuickBooks. `refundPaymentId` is the row just
+ * written, `parentPaymentId` and `dispute` the ones it reverses and opens. splice it after the
+ * batch that writes those rows.
+ */
+export function unpostedReversalWrites(
+	db: Db,
+	reversal: {
+		readonly kind: ReversalKind;
+		readonly refundPaymentId: string;
+		readonly dispute: boolean;
+	}
+): BatchItem<'sqlite'>[] {
+	if (reversal.kind === 'refund' || reversal.kind === 'dispute_lost') {
+		return refundedWrites(db, reversal.refundPaymentId);
+	}
+	return reversal.dispute ? [disputeOpenedWebhookStatements(db, reversal.refundPaymentId)] : [];
 }
 
 function inSlot(
