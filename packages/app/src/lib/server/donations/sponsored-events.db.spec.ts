@@ -77,7 +77,8 @@ async function listen(): Promise<void> {
 	if (!created.ok) throw new Error(created.box);
 	for (const trigger of ['new_gift', 'new_donor', 'gift_refunded'] satisfies ZapierTrigger[]) {
 		await run(
-			stmt(`insert into zapier_subscription (id, trigger, hook_url, created_at, updated_at)
+			stmt(
+				`insert into zapier_subscription (id, trigger, hook_url, created_at, updated_at)
 			      values (?, ?, ?, 0, 0)`,
 				crypto.randomUUID(),
 				trigger,
@@ -109,31 +110,27 @@ describe('a gift the fiscal sponsor took', () => {
 		const { txn, paymentId } = await sponsorGift(db, FORM_ID, 10_000, 'ada@example.org');
 
 		expect(await queued()).toEqual([
-			`donor.added ${(await onlyContact())}`,
+			`donor.added ${await onlyContact()}`,
 			`gift.made ${paymentId}`,
-			`new_donor ${(await onlyContact())}`,
-			`new_gift ${paymentId}`,
+			`new_donor ${await onlyContact()}`,
+			`new_gift ${paymentId}`
 		]);
 
 		await refund(db, txn, 4_000, 'sponsor', 're_goal_replay');
 		await dispute(db, txn, 1_000, undefined, 'sponsor');
 		const refunded = await first<{ id: string }>(
-			stmt(`select id from payment where provider_txn_id like 're_goal_%'`),
-			[]
+			stmt(`select id from payment where provider_txn_id like 're_goal_%'`)
 		);
 		expect(await queued()).toHaveLength(7);
 		expect(await queued()).toEqual(
-			expect.arrayContaining([
-				`gift.refunded ${refunded?.id}`,
-				`gift_refunded ${refunded?.id}`
-			])
+			expect.arrayContaining([`gift.refunded ${refunded?.id}`, `gift_refunded ${refunded?.id}`])
 		);
 		const disputeQueued = await all<{ subject_id: string }>(
 			stmt(`select subject_id from webhook_delivery where event = 'gift.dispute_opened'`)
 		);
 		expect(disputeQueued).toHaveLength(1);
 		expect(disputeQueued[0]?.subject_id).toBe(
-			(await first<{ id: string }>(stmt(`select payment_id as id from dispute`), []))?.id
+			(await first<{ id: string }>(stmt(`select payment_id as id from dispute`)))?.id
 		);
 
 		const before = await queued();
@@ -159,7 +156,8 @@ describe('a gift the fiscal sponsor took', () => {
 		await refund(db, txn, 10_000, 'sponsor');
 
 		const [counts] = await all<{ owed: number; notices: number; receipt: number | null }>(
-			stmt(`select (select count(*) from quickbooks_sync) as owed,
+			stmt(
+				`select (select count(*) from quickbooks_sync) as owed,
 			             (select count(*) from payment where notice_owed_since is not null) as notices,
 			             (select receipt_sent_at from donation where id = ?) as receipt`,
 				donationId

@@ -1417,6 +1417,13 @@
             "at"
           ],
           "isUnique": false
+        },
+        "gift_change_at_idx": {
+          "name": "gift_change_at_idx",
+          "columns": [
+            "at"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},

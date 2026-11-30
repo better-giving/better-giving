@@ -10,7 +10,13 @@ import { postCorrection } from '../books/correct';
 import { recordGiftInHand } from '../donations/record-in-hand';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from '../pages/donation-page';
-import { dispute, noteGift, refund, repeatingGift, sponsorGift } from '../pages/settled-gifts.testing';
+import {
+	dispute,
+	noteGift,
+	refund,
+	repeatingGift,
+	sponsorGift
+} from '../pages/settled-gifts.testing';
 import {
 	giftNetRaised,
 	readRaisedByFormWithin,
@@ -61,17 +67,6 @@ async function netOf(donationId: string): Promise<number> {
 	);
 	if (!row) throw new Error(`donation ${donationId} was not written`);
 	return row.net;
-}
-
-async function owedProbe(label: string): Promise<number> {
-	const rows = await db.all<{ a: number; b: number; c: number }>(
-		sql`select
-			(select coalesce(sum(r.amount_minor), 0) from payment r where r.parent_payment_id = p.id and r.direction = 'refund') as a,
-			(select coalesce(sum(r.amount_minor), 0) from payment r where r.parent_payment_id = p.id) as b,
-			(select count(*) from payment r where r.parent_payment_id = p.id) as c
-			from payment p where p.donation_id = ${label} and p.direction = 'inbound'`
-	);
-	throw new Error(`OWEDPROBE ${JSON.stringify(rows)}`);
 }
 
 describe('giftNetRaised()', () => {
@@ -255,7 +250,6 @@ describe('a gift the fiscal sponsor took', () => {
 		await dispute(db, lost.txn, null, 'lost', 'sponsor');
 		const open = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, open.txn, null, undefined, 'sponsor');
-		await owedProbe(open.donationId);
 		const won = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, won.txn, null, 'won', 'sponsor');
 
@@ -274,9 +268,7 @@ describe('a gift the fiscal sponsor took', () => {
 		expect(await readRaisedByFormWithin(db, { from: null, before: null })).toEqual([
 			{ formId, raisedMinor: 12_500 }
 		]);
-		expect(await readRaisedByFormWithin(db, window)).toEqual([
-			{ formId, raisedMinor: 12_500 }
-		]);
+		expect(await readRaisedByFormWithin(db, window)).toEqual([{ formId, raisedMinor: 12_500 }]);
 		expect(await readGiftsByMonth(db)).toEqual([{ month: '2026-09', gifts: 2 }]);
 	});
 
@@ -304,9 +296,9 @@ describe('a gift the fiscal sponsor took', () => {
 			gifts: 1,
 			given: 10_000
 		});
-		const donor = (await listContacts(db, { order: 'given' })).contacts.find(
-			(contact) => contact.id === gift.contact_id
-		);
+		const donor = (
+			await listContacts(db, { sort: 'given', dir: 'desc', page: 1, view: 'all' })
+		).contacts.find((contact) => contact.id === gift.contact_id);
 		expect(donor).toMatchObject({ gifts: 1, given: 10_000 });
 	});
 

@@ -10,3 +10,5 @@ CREATE TABLE `gift_change` (
 ) STRICT;
 --> statement-breakpoint
 CREATE INDEX `gift_change_payment_at_idx` ON `gift_change` (`payment_id`,`at`);
+--> statement-breakpoint
+CREATE INDEX `gift_change_at_idx` ON `gift_change` (`at`);

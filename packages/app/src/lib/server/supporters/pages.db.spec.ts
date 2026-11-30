@@ -181,7 +181,11 @@ describe('one page, as its supporter manages it', () => {
 		await refund(db, txn, 1_000);
 
 		await run(
-			stmt(`update donation set supporter_page_id = ? where id = ?`, page.pageId, sponsored.donationId)
+			stmt(
+				`update donation set supporter_page_id = ? where id = ?`,
+				page.pageId,
+				sponsored.donationId
+			)
 		);
 
 		const read = await readOwnFundraiser(db, page.supporterId, page.pageId);

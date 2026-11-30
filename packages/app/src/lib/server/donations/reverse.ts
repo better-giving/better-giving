@@ -438,17 +438,15 @@ async function withdraw(
 						// the read API's `updated_since` reads this row, and nothing else in this batch
 						// moves the gift's change time (`giftChange` in ../db/schema.ts). a repeat of the
 						// delivery returns above, its refund row already written, so no second row lands.
-						deps.db
-							.insert(giftChange)
-							.select(
-								deps.db
-									.select({
-										paymentId: sql<string>`${reversed.id}`,
-										at: sql<number>`${reversal.occurredAt.getTime()}`
-									})
-									.from(payment)
-									.where(eq(payment.id, refundId))
-							)
+						deps.db.insert(giftChange).select(
+							deps.db
+								.select({
+									paymentId: sql<string>`${reversed.id}`.as('payment_id'),
+									at: sql<number>`${reversal.occurredAt.getTime()}`.as('at')
+								})
+								.from(payment)
+								.where(eq(payment.id, refundId))
+						)
 					]
 				: []
 			: posting)

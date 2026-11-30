@@ -2109,10 +2109,14 @@ export const giftChange = sqliteTable(
 	'gift_change',
 	{
 		paymentId: text('payment_id').notNull(),
-		at: at('at').notNull(),
+		at: at('at').notNull()
 		// append new columns below this line — see rule 1 at the top of this file.
 	},
-	(t) => [index('gift_change_payment_at_idx').on(t.paymentId, t.at)]
+	(t) => [
+		index('gift_change_payment_at_idx').on(t.paymentId, t.at),
+		// the walk's window reads `at` alone (`nthWriteAt`, `changedWithin` in ../integrations/gift.ts).
+		index('gift_change_at_idx').on(t.at)
+	]
 );
 
 /**

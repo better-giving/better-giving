@@ -1,13 +1,4 @@
-import {
-	and,
-	between,
-	desc,
-	eq,
-	inArray,
-	type SQL,
-	type SQLWrapper,
-	sql
-} from 'drizzle-orm';
+import { and, between, desc, eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { ROLLUPS } from '../db/accounts';
 import type { Db } from '../db/client';
@@ -412,12 +403,12 @@ const PAYMENT_KEYED: readonly EntrySourceType[] = ['payment', 'refund', 'fee', '
  * every processor whose gifts are the donee's (`paidOutByDonee` in ../payments/provider.ts): the
  * sponsored gifts a sum of posted income has to count for itself.
  */
-const SPONSORED_PROVIDERS = ['stripe', 'paypal', 'chariot', 'nowpayments', 'sponsor'].filter(
-	paidOutByDonee
-);
+const SPONSORED_PROVIDERS = (
+	['stripe', 'paypal', 'chariot', 'nowpayments', 'sponsor'] as const
+).filter(paidOutByDonee);
 
 /** a `payment` row that is a sponsored gift's own inbound row, as a `where` or a join takes it. */
-function sponsored(row: typeof payment): SQL {
+function sponsored(row: typeof payment | typeof first): SQL {
 	return and(eq(row.direction, 'inbound'), inArray(row.provider, SPONSORED_PROVIDERS)) as SQL;
 }
 
@@ -447,8 +438,8 @@ const asDisputed = sql`${dispute} ${disputed}`;
  * settled, less each refund and lost dispute on it, and nothing while it is pending. the gift's own
  * rows are the whole of it, since the site's books hold none of it: the
  * row is `succeeded` when the money moved, and each refund-direction row takes the amount on that
- * row (`amount_minor` in ../db/schema.ts, ../donations/reverse.ts) unless a dispute on it is open
- * or was won, whose withdrawal is the gift's whole face amount. it is priced once per gift, so a
+ * row (`amount_minor` in ../db/schema.ts, ../donations/reverse.ts), a dispute's being the gift's
+ * whole face amount while it is open or lost and nothing once it was won. it is priced once per gift, so a
  * refund of a repeating charge lands on that charge alone.
  *
  * a scalar subquery on `column`, the `donation.id` of the row whose gift this is, which binds the
@@ -456,14 +447,12 @@ const asDisputed = sql`${dispute} ${disputed}`;
  * `giftNetRaised` requires.
  */
 function sponsoredNet(column: SQLWrapper): SQL<number> {
-	const earned =
-		sql<number>`(case when ${first.status} = 'succeeded' then ${first.amountMinor} else 0 end)`;
-	// a withdrawal with no decision yet, open or won, takes nothing: the processor reported it, and
-	// its row (../donations/reverse.ts) is the gift's whole face amount with no `outcome` written.
-	// lost or refunded, it takes the amount on its row.
+	const earned = sql<number>`(case when ${first.status} = 'succeeded' then ${first.amountMinor} else 0 end)`;
+	// a withdrawal takes the amount on its row (../donations/reverse.ts: the gift's whole face amount
+	// for a dispute) while the dispute is open or lost, and nothing once it was won.
 	const owed = sql<number>`coalesce((
 		select sum(${returned.amountMinor}) filter (where not exists (select 1 from ${asDisputed}
-			where ${disputed.paymentId} = ${returned.id} and (${disputed.outcome} is null or ${disputed.outcome} = 'won')))
+			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} = 'won'))
 		from ${asReturned}
 		where ${returned.parentPaymentId} = ${first.id}
 			and ${returned.direction} = 'refund'
@@ -547,7 +536,7 @@ export function readRaisedThroughFundraisers(
 		per_gift(page_id, net) as (
 			select page_id, sum(net)
 			from (
-				select ${supporterPage.id} as page_id, -sum(${ledgerEntry.amountMinor}) as net
+				select ${supporterPage.id} as page_id, ${donation.id} as gift_id, -sum(${ledgerEntry.amountMinor}) as net
 				from ${supporterPage}
 				cross join ${donation} on ${donation.supporterPageId} = ${supporterPage.id}
 				cross join ${payment} on ${payment.donationId} = ${donation.id}
@@ -561,7 +550,7 @@ export function readRaisedThroughFundraisers(
 				where ${where}
 				group by ${donation.id}
 				union all
-				select ${supporterPage.id} as page_id, ${sponsoredNet(giftForm.id)} as net
+				select ${supporterPage.id} as page_id, ${giftForm.id} as gift_id, ${sponsoredNet(giftForm.id)} as net
 				from ${supporterPage}
 				cross join ${donation} as ${giftForm}
 					on ${giftForm.supporterPageId} = ${supporterPage.id}
@@ -572,7 +561,7 @@ export function readRaisedThroughFundraisers(
 				where ${where}
 					and ${payment.currency} = ${supporterPage.currency}
 			)
-			group by page_id
+			group by page_id, gift_id
 		)
 		select
 			page_id as "pageId",

@@ -308,10 +308,7 @@ async function nthWriteAt(db: Db, from: number, n: number): Promise<number | nul
 			.from(entryGroup)
 			.where(sql`${entryGroup.createdAt} >= ${from}`),
 		db.select({ at: dispute.updatedAt }).from(dispute).where(sql`${dispute.updatedAt} >= ${from}`),
-		db
-			.select({ at: giftChange.at })
-			.from(giftChange)
-			.where(sql`${giftChange.at} >= ${from}`)
+		db.select({ at: giftChange.at }).from(giftChange).where(sql`${giftChange.at} >= ${from}`)
 	)
 		.orderBy(asc(gift.createdAt))
 		.limit(1)

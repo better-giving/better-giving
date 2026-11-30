@@ -981,39 +981,35 @@ async function write(
 			? eq(payment.id, row.id)
 			: and(eq(payment.id, row.id), ne(payment.status, 'succeeded'));
 	const correction = db
-			.update(payment)
-			.set({
-				status: settlement.status,
-				// only where the processor named a rail. `payment.method` is NOT NULL, and a settled
-				// rail this schema does not model reads null on the port rather than being coerced —
-				// so the quoted rail is left standing rather than overwritten with a guess.
-				...(settlement.method === null ? {} : { method: settlement.method }),
-				// and only where the time it reported is one. `payment.occurred_at` is NOT NULL and
-				// the column is `timestamp_ms`, so an Invalid Date is written as `getTime()`'s NaN,
-				// binds NULL and D1 refuses the whole batch with SQLITE_CONSTRAINT_NOTNULL — which
-				// would fail the one answer such a settlement has left and hold the delivery open for
-				// three days. `unpostable` in ./entries.ts is what tells an operator there is no time
-				// to post it under; here the quoted one is simply left standing.
-				...(Number.isNaN(settlement.occurredAt.getTime())
-					? {}
-					: { occurredAt: settlement.occurredAt }),
-				// fills a row written without one and never replaces one: the first a gift showed is the
-				// one staff may already have matched it by.
-				...(settlement.reference === undefined
-					? {}
-					: {
-							providerReference: sql`coalesce(${payment.providerReference}, ${settlement.reference})`
-						})
-			})
-			.where(correcting)
-			.returning({ id: payment.id });
+		.update(payment)
+		.set({
+			status: settlement.status,
+			// only where the processor named a rail. `payment.method` is NOT NULL, and a settled
+			// rail this schema does not model reads null on the port rather than being coerced —
+			// so the quoted rail is left standing rather than overwritten with a guess.
+			...(settlement.method === null ? {} : { method: settlement.method }),
+			// and only where the time it reported is one. `payment.occurred_at` is NOT NULL and
+			// the column is `timestamp_ms`, so an Invalid Date is written as `getTime()`'s NaN,
+			// binds NULL and D1 refuses the whole batch with SQLITE_CONSTRAINT_NOTNULL — which
+			// would fail the one answer such a settlement has left and hold the delivery open for
+			// three days. `unpostable` in ./entries.ts is what tells an operator there is no time
+			// to post it under; here the quoted one is simply left standing.
+			...(Number.isNaN(settlement.occurredAt.getTime())
+				? {}
+				: { occurredAt: settlement.occurredAt }),
+			// fills a row written without one and never replaces one: the first a gift showed is the
+			// one staff may already have matched it by.
+			...(settlement.reference === undefined
+				? {}
+				: {
+						providerReference: sql`coalesce(${payment.providerReference}, ${settlement.reference})`
+					})
+		})
+		.where(correcting)
+		.returning({ id: payment.id });
 	// the correction's own row, as the statement after it reads it: a separate builder off the same
 	// SELECT, so the two are planned apart and `writes` owns only the first.
-	const changed = db
-		.select({ matched: payment.id })
-		.from(payment)
-		.where(correcting)
-		.as('changed');
+	const changed = db.select({ matched: payment.id }).from(payment).where(correcting).as('changed');
 	const writes: Writes = [correction];
 
 	if (credits !== null) {
@@ -1026,19 +1022,21 @@ async function write(
 				contactId: target.donation.contactId
 			})
 		);
-	} else {
+	} else if (Number.isFinite(settlement.occurredAt.getTime())) {
+		// a settlement with no usable time writes no row, since `at` takes no NaN.
 		// a gift the sponsor took posts no income, so no other statement in this batch records it as
 		// changed: the read API's `updated_since` reads this row (`giftChange` in ../db/schema.ts).
 		// the insert is skipped on the delivery whose correction matched nothing, which is the one
 		// that answers `unchanged` below, so a repeat of it writes no second row.
 		writes.push(
-			db
-				.insert(giftChange)
-				.select(
-					db
-						.select({ paymentId: changed.matched, at: sql`${settlement.occurredAt.getTime()}` })
-						.from(changed)
-				)
+			db.insert(giftChange).select(
+				db
+					.select({
+						paymentId: changed.matched,
+						at: sql<number>`${settlement.occurredAt.getTime()}`.as('at')
+					})
+					.from(changed)
+			)
 		);
 	}
 

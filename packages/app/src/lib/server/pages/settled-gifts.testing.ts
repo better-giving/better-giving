@@ -68,7 +68,12 @@ export async function sponsorGift(
 	email?: string,
 	receivedAt?: Date
 ): Promise<{ txn: string; donationId: string; paymentId: string }> {
-	const gift = await noteGift(db, formId, { amountMinor, email, receivedAt, processor: 'sponsor' });
+	const gift = await noteGift(db, formId, {
+		amountMinor,
+		...(email === undefined ? {} : { email }),
+		...(receivedAt === undefined ? {} : { receivedAt }),
+		processor: 'sponsor'
+	});
 	const [row] = await db
 		.select({ id: payment.id })
 		.from(payment)
@@ -264,7 +269,7 @@ export async function refund(
 	db: Db,
 	txn: string,
 	amountMinor: number,
-	processor = 'stripe',
+	processor: 'stripe' | 'sponsor' = 'stripe',
 	/** the reversal's own id, so a case can send the same refund twice; a new one by default. */
 	providerReversalId?: string
 ): Promise<void> {
@@ -300,7 +305,7 @@ export async function dispute(
 	txn: string,
 	amountMinor: number | null = null,
 	closes?: 'won' | 'lost',
-	processor = 'stripe'
+	processor: 'stripe' | 'sponsor' = 'stripe'
 ): Promise<void> {
 	sequence += 1;
 	const providerReversalId = `dp_goal_${sequence}`;
@@ -325,9 +330,11 @@ export async function dispute(
 		},
 		`evt_dp_goal_${sequence}`
 	);
-	const withdrew = opened.outcome === 'posted' || processor === 'sponsor';
-	if (!opened.ok || !withdrew) {
+	if (!opened.ok) {
 		throw new Error(`the fixture dispute was not recorded: ${opened.detail}`);
+	}
+	if (opened.outcome !== 'posted' && processor !== 'sponsor') {
+		throw new Error(`the fixture dispute was not recorded: ${opened.outcome}`);
 	}
 	if (closes === undefined) return;
 	const closedAt = new Date('2026-09-25T12:00:00.000Z');
