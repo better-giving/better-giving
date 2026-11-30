@@ -244,13 +244,6 @@ describe('a gift the fiscal sponsor took', () => {
 		await dispute(db, lost.txn, null, 'lost', 'sponsor');
 		const open = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, open.txn, null, undefined, 'sponsor');
-		{
-			const r = (db as unknown as { dialect: { sqlToQuery(q: unknown): { sql: string } } }).dialect;
-			const out = r.sqlToQuery(sql`select ${giftNetRaised()} as net from ${donation} where ${donation.id} = ${open.donationId}`).sql;
-			console.log('PROBE_SQL', out.slice(out.indexOf('posted.posted')));
-			console.log('PROBE_ASAGIFT', out.includes('"payment" "sponsored_gift"'), out.includes('"payment" as "sponsored_gift"'));
-			console.log('PROBE_REAL', JSON.stringify(await db.all(sql`select ${giftNetRaised()} as net from ${donation} where ${donation.id} = ${open.donationId}`)));
-		}
 		const won = await sponsorGift(db, formId, 5_000, undefined, settledAt);
 		await dispute(db, won.txn, null, 'won', 'sponsor');
 

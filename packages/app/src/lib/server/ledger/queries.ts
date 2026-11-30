@@ -457,9 +457,6 @@ const asDisputed = sql`${dispute} ${disputed}`;
 function sponsoredNet(column: SQLWrapper): SQL<number> {
 	const earned =
 		sql<number>`(case when ${first.status} = 'succeeded' then ${first.amountMinor} else 0 end)`;
-	// a `filter` and not a `case when not exists`: sqlite answers the nested `case` with the
-	// dispute left out of the sum (`gift-net-raised.db.spec.ts`, "leaves the month it settled
-	// once a dispute on it is open").
 	const owed = sql<number>`coalesce((
 		select sum(${returned.amountMinor}) filter (where not exists (select 1 from ${asDisputed}
 			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} is null))
