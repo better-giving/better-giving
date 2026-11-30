@@ -49,17 +49,17 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @property {string | undefined} [child]
  *
  * @typedef {object} ShellProps
- * @property {string} orgName drawn as the top bar's title and under the staff name in the account.
+ * @property {string} orgName drawn as the top bar's title, under the staff name in the account, and
+ *   as the head's mark when `orgLogo` is absent.
  * @property {string | undefined} [orgLogo] the organisation's logo image, the sidebar's mark. absent,
  *   the head names the organisation in words. on the rail the head holds the toggle alone, either
  *   way.
- * @property {{ href: string; label: string }} home where the mark goes, and the name it is read by.
+ * @property {{ href: string; label: string }} home where the mark goes, as a document load: the home
+ *   page, or the dashboard while that page cannot show. `label` names the link only when the mark is
+ *   a logo.
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
  * @property {{ name: string; email: string }} staff who is signed in.
- * @property {string} donationPage the public donation page, opened as a document load: it is a
- *   donor's page and outside this shell.
- * @property {string} editDonationPage the donation page editor, on this surface.
  * @property {() => void} onSignOut
  * @property {boolean | undefined} [navigating] a navigation is running; draws the route-progress
  *   line across the top bar.
@@ -133,11 +133,10 @@ function useRailTip(rail) {
 }
 
 /* the operator shell, drawn with app-shell-css and the sheets it reads: the sidebar (mark,
-   rail toggle, destinations, account), the top bar (menu button on a phone, the
-   organisation's name, the donation page), the page, and on a phone the same destinations in a
-   modal `<dialog>` drawer. no script ships with the registry item; what its note asks the page to
-   wire is here: the toggle and its storage, the drawer, the account menu, the rail's tooltip and a
-   parent's flyout.
+   rail toggle, destinations, account), the top bar (menu button on a phone, the organisation's
+   name), the page, and on a phone the same destinations in a modal `<dialog>` drawer. no script
+   ships with the registry item; what its note asks the page to wire is here: the toggle and its
+   storage, the drawer, the account menu, the rail's tooltip and a parent's flyout.
 
    the first render, on the server and in the browser alike, draws the rail as `initialCollapsed`
    says, which the surface reads from the request's cookie with ../../rail-preference.ts: a first
@@ -152,14 +151,11 @@ export function Shell({
 	groups,
 	current,
 	staff,
-	donationPage,
-	editDonationPage,
 	onSignOut,
 	navigating,
 	link,
 	children
 }) {
-	const Link = link ?? 'a';
 	const sidebarId = useId();
 	const drawerId = useId();
 	const mainId = useId();
@@ -227,23 +223,17 @@ export function Shell({
 		return () => wide.removeEventListener('change', widened);
 	}, [drawerOpen]);
 
-	const account = (
-		<Account
-			orgName={orgName}
-			staff={staff}
-			donationPage={donationPage}
-			editDonationPage={editDonationPage}
-			onSignOut={onSignOut}
-			link={link}
-		/>
-	);
+	const account = <Account orgName={orgName} staff={staff} onSignOut={onSignOut} />;
 
 	const mark = (
 		<div className="ds-shell-mark">
-			<Link href={home.href} aria-label={orgLogo ? home.label : undefined}>
+			{/* a plain anchor, never the surface's router link: `home.href` is the home page, or
+			    the dashboard while that page cannot show; the shell is not told which, so both load
+			    as a document. */}
+			<a href={home.href} aria-label={orgLogo ? home.label : undefined}>
 				{/* app-shell-css's contract draws the mark 36px tall. */}
 				{orgLogo ? <img className="adm-logo" src={orgLogo} alt="" height={36} /> : orgName}
-			</Link>
+			</a>
 		</div>
 	);
 
@@ -312,14 +302,6 @@ export function Shell({
 					</button>
 					<p className="ds-topbar-title">{orgName}</p>
 				</div>
-				<div className="ds-topbar-actions">
-					<div className="ds-topbar-secondary">
-						<a className="ds-btn ds-btn-secondary" href={donationPage}>
-							<Mark name="eye" />
-							Open donation page
-						</a>
-					</div>
-				</div>
 			</header>
 			<main ref={main} className="ds-shell-main" id={mainId} tabIndex={-1}>
 				{children}
@@ -338,7 +320,7 @@ export function Shell({
 					if (event.target === event.currentTarget) closeDrawer();
 				}}
 				onClickCapture={(event) => {
-					// any link in it, a row or the account menu's, closes it as it is followed
+					// any link in it, the head's or a row's, closes it as it is followed
 					// (app-shell-css's note). heard in capture, so no handler inside that stops the
 					// click keeps it open; a click that opens a new tab leaves the page, and the
 					// drawer, where they are.
@@ -674,28 +656,18 @@ function ParentRow({ destination, items, current, link, sidebar }) {
  * @typedef {object} AccountProps
  * @property {string} orgName
  * @property {{ name: string; email: string }} staff
- * @property {string} donationPage
- * @property {string} editDonationPage
  * @property {() => void} onSignOut
- * @property {ComponentType<ShellLinkProps> | undefined} link
  */
 
 /* the sidebar's foot: who is signed in, opening the account menu above it, starts aligned. */
 /** @param {AccountProps} props */
-function Account({ orgName, staff, donationPage, editDonationPage, onSignOut, link }) {
+function Account({ orgName, staff, onSignOut }) {
 	return (
 		<div className="ds-shell-account">
 			<ActionMenu
 				placement="above-start"
-				link={link}
 				header={{ title: staff.name, meta: staff.email }}
-				runs={[
-					[
-						{ label: 'Edit donation page', mark: 'globe', href: editDonationPage, internal: true },
-						{ label: 'Open donation page', mark: 'eye', href: donationPage }
-					],
-					[{ label: 'Sign out', mark: 'log-out', onSelect: onSignOut }]
-				]}
+				runs={[[{ label: 'Sign out', mark: 'log-out', onSelect: onSignOut }]]}
 				trigger={
 					<button type="button" className="ds-shell-account-btn">
 						<span className="ds-avatar" aria-hidden="true">
