@@ -194,6 +194,29 @@ describe('a gift the fiscal sponsor took', () => {
 		});
 	});
 
+	it('queues gift.refunded and gift_refunded for a dispute lost, whether or not it was opened first', async () => {
+		await listen();
+		const opened = await sponsorGift(db, FORM_ID, 10_000);
+		const disputeOpened = await dispute(db, opened.txn, null, undefined, 'sponsor');
+		const openedId = await paymentIdOf(disputeOpened);
+		expect(await queued()).not.toContain(`gift.refunded ${openedId}`);
+
+		await closeDispute(db, opened.txn, disputeOpened, 'lost', null, 'sponsor');
+		expect(await queued()).toEqual(
+			expect.arrayContaining([`gift.refunded ${openedId}`, `gift_refunded ${openedId}`])
+		);
+
+		const direct = await sponsorGift(db, FORM_ID, 5_000);
+		const directId = await dispute(db, direct.txn, null, 'lost', 'sponsor');
+		const directRow = await paymentIdOf(directId);
+		expect(await queued()).toEqual(
+			expect.arrayContaining([`gift.refunded ${directRow}`, `gift_refunded ${directRow}`])
+		);
+		expect(await first<{ n: number }>(stmt('select count(*) as n from quickbooks_sync'))).toEqual({
+			n: 0
+		});
+	});
+
 	it('queues no QuickBooks row, and no receipt or refund notice, for a refund', async () => {
 		await listen();
 		const { donationId, txn } = await sponsorGift(db, FORM_ID, 10_000);

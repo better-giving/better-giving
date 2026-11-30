@@ -775,10 +775,13 @@ async function closeLost(
 					)
 			: null;
 	// an opening the books never held is a gift no Zap or destination heard of, and its close is heard
-	// of by none.
+	// of by none. a gift the sponsor took holds no group either, yet its destinations and Zaps heard of
+	// the gift, so its loss is told as a refund's is (`unpostedReversalWrites`).
 	const settled =
 		withdrawal === null
-			? []
+			? paidOutByDonee(deps.provider.processor)
+				? unpostedReversalWrites(deps.db, { kind: 'dispute_lost', refundPaymentId: recorded.id })
+				: []
 			: reversalWrites(deps.db, {
 					kind: 'settle_up',
 					entry: settleUp,

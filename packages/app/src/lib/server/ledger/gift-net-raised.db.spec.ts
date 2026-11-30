@@ -7,6 +7,8 @@ import { createDb, type Db } from '../db/client';
 import { donation } from '../db/schema';
 import { readGiftsByMonth } from '../donations/queries';
 import { postCorrection } from '../books/correct';
+import { payoutReturnedPosting, payoutSettledPosting } from './payouts';
+import { postingStatements } from './posting';
 import { recordGiftInHand } from '../donations/record-in-hand';
 import { writeOrgRow } from '../org/org-row.testing';
 import { ensureDonationPage } from '../pages/donation-page';
@@ -271,6 +273,44 @@ describe('a gift the fiscal sponsor took', () => {
 		]);
 		expect(await readRaisedByFormWithin(db, window)).toEqual([{ formId, raisedMinor: 12_500 }]);
 		expect(await readGiftsByMonth(db)).toEqual([{ month: '2026-09', gifts: 2 }]);
+	});
+
+	it('counts a gift once after the sponsor pays it out, and the payout’s return takes nothing more off', async () => {
+		await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		await noteGift(db, formId, { amountMinor: 2_500, receivedAt: settledAt });
+		const payout = {
+			payout_id: 'po_raised_once',
+			amount: 10_000,
+			currency: 'USD',
+			settled_at: '2026-09-28T12:00:00.000Z',
+			payment_ids: []
+		};
+		await db.batch(postingStatements(db, payoutSettledPosting(payout)));
+
+		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 12_500 }]);
+		expect(await readRaisedThroughForm(db, formId)).toEqual({ raisedMinor: 12_500 });
+		expect(await readRaisedByFormWithin(db, { from: null, before: null })).toEqual([
+			{ formId, raisedMinor: 12_500 }
+		]);
+		expect(await readRaisedByFormWithin(db, window)).toEqual([{ formId, raisedMinor: 12_500 }]);
+
+		await db.batch(
+			postingStatements(
+				db,
+				payoutReturnedPosting({
+					return_id: 'rt_raised_once',
+					payout_id: payout.payout_id,
+					amount: 4_000,
+					currency: 'USD',
+					returned_at: '2026-09-29T12:00:00.000Z'
+				})
+			)
+		);
+
+		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 12_500 }]);
+		expect(await readRaisedByFormWithin(db, { from: null, before: null })).toEqual([
+			{ formId, raisedMinor: 12_500 }
+		]);
 	});
 
 	it('leaves the month it settled once a dispute on it is open, and is back in it once the same gift’s dispute is won', async () => {

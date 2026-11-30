@@ -348,6 +348,11 @@ export type RaisedMonth = {
  * the rollup itself is inside the walk and contributes nothing: `is_postable = 0` on it, and
  * `ledger_entry`'s composite foreign key is what makes a line naming it unwritable.
  *
+ * **a sponsor's payout is not raised.** a `payout` entry group credits grant income, which sits under
+ * the donations subtree, and the gift it pays out is already counted at its own `received_at` by
+ * `sponsoredNet`; summing the entry too would count the gift twice. the walk therefore skips groups
+ * of that source type, here and in `readRaisedByFormWithin`.
+ *
  * **the month is business time.** `entry_group.occurred_at` is when the money moved, and
  * `created_at` is when the row was written — a settlement that lands in October against a gift made
  * in September belongs in September's figure, which is the whole reason the column exists.
@@ -372,6 +377,7 @@ export async function readRaisedByMonth(db: Db): Promise<RaisedMonth[]> {
 			from ${ledgerEntry}
 			join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
 			where ${ledgerEntry.accountId} in (select id from donations)
+				and ${entryGroup.sourceType} <> 'payout'
 			group by month
 			union all
 			select
@@ -633,7 +639,8 @@ export type RaisedByForm = { formId: string | null; raisedMinor: number };
  * correction matches no payment, so both land on the `null` row. a refund counts in the window its
  * own entry is dated in, as it does in the dashboard's month. a sponsored gift, which the books hold
  * none of, counts at what it stands at (`sponsoredNet`) in the window its `received_at` falls in, as
- * `readRaisedByMonth` counts it, so a form whose only gifts are sponsored still has its row.
+ * `readRaisedByMonth` counts it, so a form whose only gifts are sponsored still has its row. the
+ * sponsor's payout is left out, as in `readRaisedByMonth`.
  */
 export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promise<RaisedByForm[]> {
 	const inside = withinWindow(entryGroup.occurredAt, window);
@@ -654,6 +661,7 @@ export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promis
 				and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
 			left join ${donation} on ${donation.id} = ${payment.donationId}
 			where ${ledgerEntry.accountId} in (select id from donations)
+				and ${entryGroup.sourceType} <> 'payout'
 				${inside === undefined ? sql`` : sql`and ${inside}`}
 			group by ${donation.formId}
 			union all
