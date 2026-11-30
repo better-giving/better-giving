@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "5.0.1",
+  "registryVersion": "5.1.0",
   "items": {
     "app-shell-css": {
-      "version": "3.0.0",
+      "version": "3.0.1",
       "files": {
-        "styles/app-shell-css.css": "338afadd572f70ef17148caaa40a07ac5c0058e07c07abc754c12e7fd91ccce5",
-        "styles/app-shell-css.usage.md": "5e85d54d5fd3051a2add1178a85d47a142b4867b36cb2065b22981575a4d77ce"
+        "styles/app-shell-css.css": "6da82fbb216902b3b745fd2b43ec273f29f3c817951da41020bb3823ef66bf14",
+        "styles/app-shell-css.usage.md": "784b2c6f68fe87a0d6e2db024942158f66e9ab38934fbe294deebb54b2bf6833"
       }
     },
     "avatar-css": {

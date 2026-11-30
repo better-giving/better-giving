@@ -132,7 +132,7 @@ function useRailTip(rail) {
 	return { box, shown, tip };
 }
 
-/* the operator shell, drawn with app-shell-css 3.0.0 and the sheets it reads: the sidebar (mark,
+/* the operator shell, drawn with app-shell-css and the sheets it reads: the sidebar (mark,
    rail toggle, destinations, account), the top bar (menu button on a phone, the
    organisation's name, the donation page), the page, and on a phone the same destinations in a
    modal `<dialog>` drawer. no script ships with the registry item; what its note asks the page to
