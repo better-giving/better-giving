@@ -216,9 +216,9 @@ describe('one page, as its supporter manages it', () => {
 			stmt(`update donation set supporter_page_id = ? where id = ?`, page.pageId, whole.donationId)
 		);
 		await refund(db, whole.txn, 2_000, 'sponsor');
-		expect(await readOwnFundraiser(db, page.supporterId, page.pageId)).toMatchObject({
-			raisedMinor: 3_000
-		});
+		const read = await readOwnFundraiser(db, page.supporterId, page.pageId);
+		expect(read).toMatchObject({ raisedMinor: 3_000, gifts: 1 });
+		expect(read?.giftList.map((row) => row.amountMinor)).toEqual([3_000]);
 	});
 
 	it('carries no donor email, address or payment method anywhere', async () => {

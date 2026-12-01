@@ -4,7 +4,7 @@ import { parseContact } from '../contacts/contact-input';
 import { listContacts, readDonorGiving } from '../contacts/queries';
 import { postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
-import { donation } from '../db/schema';
+import { donation, entryGroup, ledgerEntry } from '../db/schema';
 import { readGiftsByMonth } from '../donations/queries';
 import { postCorrection } from '../books/correct';
 import { payoutReturnedPosting, payoutSettledPosting } from './payouts';
@@ -63,6 +63,21 @@ beforeEach(async () => {
 	await writeOrgRow(client, { tax_id: '12-3456789' });
 	({ formId } = await ensureDonationPage(db));
 });
+
+/** the payout entry groups posted, and what they leave credited to grant income. */
+async function grantIncome(): Promise<{ groups: number; credit: number }> {
+	const [row] = await db.all<{ groups: number; credit: number }>(sql`
+		select
+			(select count(*) from ${entryGroup} where ${entryGroup.sourceType} = 'payout') as "groups",
+			coalesce(-sum(${ledgerEntry.amountMinor}), 0) as "credit"
+		from ${ledgerEntry}
+		join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
+		where ${entryGroup.sourceType} = 'payout'
+			and ${ledgerEntry.accountId} = ${postableId('grantIncome')}
+	`);
+	if (!row) throw new Error('the grant income read returned no row');
+	return row;
+}
 
 async function netOf(donationId: string): Promise<number> {
 	const [row] = await db.all<{ net: number }>(
@@ -286,6 +301,7 @@ describe('a gift the fiscal sponsor took', () => {
 			payment_ids: []
 		};
 		await db.batch(postingStatements(db, payoutSettledPosting(payout)));
+		expect(await grantIncome()).toEqual({ groups: 1, credit: 10_000 });
 
 		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 12_500 }]);
 		expect(await readRaisedThroughForm(db, formId)).toEqual({ raisedMinor: 12_500 });
@@ -307,23 +323,67 @@ describe('a gift the fiscal sponsor took', () => {
 			)
 		);
 
+		expect(await grantIncome()).toEqual({ groups: 2, credit: 6_000 });
 		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 12_500 }]);
 		expect(await readRaisedByFormWithin(db, { from: null, before: null })).toEqual([
 			{ formId, raisedMinor: 12_500 }
 		]);
 	});
 
-	it('leaves the month it settled once a dispute on it is open, and is back in it once the same gift’s dispute is won', async () => {
+	const october = new Date('2026-10-05T12:00:00.000Z');
+
+	it('takes an open dispute off the month it was opened in and not the month the gift settled in, and puts it back once the dispute is won', async () => {
 		const { txn, donationId } = await sponsorGift(db, formId, 10_000, undefined, settledAt);
-		const opened = await dispute(db, txn, null, undefined, 'sponsor');
+		const opened = await dispute(db, txn, null, undefined, 'sponsor', undefined, october);
 
 		expect(await netOf(donationId)).toBe(0);
-		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 0 }]);
+		expect(await readRaisedByMonth(db)).toEqual([
+			{ month: '2026-09', raisedMinor: 10_000 },
+			{ month: '2026-10', raisedMinor: -10_000 }
+		]);
 
 		await closeDispute(db, txn, opened, 'won', null, 'sponsor');
 
 		expect(await netOf(donationId)).toBe(10_000);
 		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 10_000 }]);
+	});
+
+	it('takes a refund off the month it was made in, as it takes one off a gift the books hold', async () => {
+		await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		const sponsored = await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		await refund(db, sponsored.txn, 4_000, 'sponsor', undefined, october);
+		const sponsoredMonths = await readRaisedByMonth(db);
+
+		await run(stmt('delete from payment'));
+		const posted = await noteGift(db, formId, { amountMinor: 10_000, receivedAt: settledAt });
+		await refund(db, posted.txn, 4_000, 'stripe', undefined, october);
+
+		expect(sponsoredMonths).toEqual([
+			{ month: '2026-09', raisedMinor: 20_000 },
+			{ month: '2026-10', raisedMinor: -4_000 }
+		]);
+		expect(await readRaisedByMonth(db)).toEqual([
+			{ month: '2026-09', raisedMinor: 10_000 },
+			{ month: '2026-10', raisedMinor: -4_000 }
+		]);
+	});
+
+	it('takes a refund and a lost dispute off the window each was made in, in raised by form', async () => {
+		const refunded = await sponsorGift(db, formId, 10_000, undefined, settledAt);
+		await refund(db, refunded.txn, 4_000, 'sponsor', undefined, october);
+		const lost = await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		await dispute(db, lost.txn, null, 'lost', 'sponsor', undefined, october);
+		const next: TimeWindow = {
+			from: new Date('2026-10-01T00:00:00.000Z'),
+			before: new Date('2026-11-01T00:00:00.000Z')
+		};
+
+		expect(await readRaisedByFormWithin(db, window)).toEqual([{ formId, raisedMinor: 15_000 }]);
+		expect(await readRaisedByFormWithin(db, next)).toEqual([{ formId, raisedMinor: -9_000 }]);
+		expect(await readRaisedByFormWithin(db, { from: null, before: null })).toEqual([
+			{ formId, raisedMinor: 6_000 }
+		]);
+		expect(await readRaisedThroughForm(db, formId)).toEqual({ raisedMinor: 6_000 });
 	});
 
 	it('takes a refund of what an open dispute holds as that dispute’s loss, and never below nothing', async () => {
@@ -345,6 +405,17 @@ describe('a gift the fiscal sponsor took', () => {
 		await closeDispute(db, txn, opened, 'lost', null, 'sponsor');
 
 		expect(await netOf(donationId)).toBe(0);
+	});
+
+	it('gives back what a won dispute held, past a refund taken before it, and no more', async () => {
+		const { txn, donationId } = await sponsorGift(db, formId, 5_000, undefined, settledAt);
+		await refund(db, txn, 4_000, 'sponsor');
+		const opened = await dispute(db, txn, null, undefined, 'sponsor');
+		expect(await netOf(donationId)).toBe(0);
+
+		await closeDispute(db, txn, opened, 'won', null, 'sponsor');
+
+		expect(await netOf(donationId)).toBe(1_000);
 	});
 
 	it('is a form’s raised figure when its only gifts are sponsored, and leaves out one received outside the window', async () => {

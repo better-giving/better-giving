@@ -349,9 +349,14 @@ export type RaisedMonth = {
  * `ledger_entry`'s composite foreign key is what makes a line naming it unwritable.
  *
  * **a sponsor's payout is not raised.** a `payout` entry group credits grant income, which sits under
- * the donations subtree, and the gift it pays out is already counted at its own `received_at` by
- * `sponsoredNet`; summing the entry too would count the gift twice. the walk therefore skips groups
+ * the donations subtree, and the gift it pays out is already counted in the month it settled by the
+ * sponsored half of this read; summing the entry too would count the gift twice. the walk therefore skips groups
  * of that source type, here and in `readRaisedByFormWithin`.
+ *
+ * **a sponsored gift holds no entry, so its two halves are read from its rows.** its face amount
+ * counts in the month it settled, and each refund or lost dispute on it takes its amount off in the
+ * month of that row's own `occurred_at` (`SPONSORED_TAKEN_BACK`) — the month a posted gift's refund
+ * entry is dated in, so the two kinds of gift move the same way.
  *
  * **the month is business time.** `entry_group.occurred_at` is when the money moved, and
  * `created_at` is when the row was written — a settlement that lands in October against a gift made
@@ -382,10 +387,15 @@ export async function readRaisedByMonth(db: Db): Promise<RaisedMonth[]> {
 			union all
 			select
 				strftime('%Y-%m', ${giftForm.receivedAt} / 1000, 'unixepoch') as month,
-				${sponsoredNet(giftForm.id)} as raisedMinor
+				${payment.amountMinor} as raisedMinor
 			from ${payment}
 			join ${donation} as ${giftForm} on ${giftForm.id} = ${payment.donationId}
-			where ${sponsored(payment)}
+			where ${sponsored(payment)} and ${payment.status} = 'succeeded'
+			union all
+			select
+				strftime('%Y-%m', ${returned.occurredAt} / 1000, 'unixepoch') as month,
+				-${returned.amountMinor} as raisedMinor
+			from ${SPONSORED_TAKEN_BACK}
 		)
 		group by "month"
 	`);
@@ -468,6 +478,23 @@ function sponsoredNet(column: SQLWrapper): SQL<number> {
 		from ${asGift}
 		where ${first.donationId} = ${column} and ${sponsored(first)})`;
 }
+
+/**
+ * a `from` and `where` over what took money back off a sponsored gift that settled: each refund-direction
+ * row that stands, a lost or open dispute's withdrawal among them and a won one not, beside the gift
+ * and its `donation` row (`giftForm`). it is the `owed` half of `sponsoredNet` one row at a time, so
+ * a read that buckets by time can date each take-back by the row's own `occurred_at`, which is the
+ * month a posted refund's entry is dated in, and not by the month the gift settled in.
+ */
+const SPONSORED_TAKEN_BACK = sql`${asReturned}
+	join ${asGift} on ${first.id} = ${returned.parentPaymentId}
+	join ${donation} as ${giftForm} on ${giftForm.id} = ${first.donationId}
+	where ${returned.direction} = 'refund'
+		and ${returned.status} = 'succeeded'
+		and ${first.status} = 'succeeded'
+		and ${sponsored(first)}
+		and not exists (select 1 from ${asDisputed}
+			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} = 'won')`;
 
 /**
  * what has been raised through one form: `readRaisedByMonth`'s figure — the credit side of the
@@ -638,13 +665,16 @@ export type RaisedByForm = { formId: string | null; raisedMinor: number };
  * out. the rows sum to the whole deployment's figure: a gift in hand names no form, and a hand
  * correction matches no payment, so both land on the `null` row. a refund counts in the window its
  * own entry is dated in, as it does in the dashboard's month. a sponsored gift, which the books hold
- * none of, counts at what it stands at (`sponsoredNet`) in the window its `received_at` falls in, as
- * `readRaisedByMonth` counts it, so a form whose only gifts are sponsored still has its row. the
- * sponsor's payout is left out, as in `readRaisedByMonth`.
+ * none of, counts at its face amount in the window its `received_at` falls in, and each refund or
+ * lost dispute on it takes its amount off in the window that row's own `occurred_at` falls in
+ * (`SPONSORED_TAKEN_BACK`), as `readRaisedByMonth` counts them, so a form whose only gifts are
+ * sponsored still has its row. the sponsor's payout is left out, as in `readRaisedByMonth`. like the
+ * posted entries here, and unlike `readRaisedThroughForm`, it does not narrow to one currency.
  */
 export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promise<RaisedByForm[]> {
 	const inside = withinWindow(entryGroup.occurredAt, window);
 	const settled = withinWindow(giftForm.receivedAt, window);
+	const takenBack = withinWindow(returned.occurredAt, window);
 	return db.all<RaisedByForm>(sql`
 		${DONATIONS_SUBTREE}
 		select
@@ -667,11 +697,17 @@ export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promis
 			union all
 			select
 				${giftForm.formId} as form_id,
-				${sponsoredNet(giftForm.id)} as raisedMinor
+				${payment.amountMinor} as raisedMinor
 			from ${payment}
 			join ${donation} as ${giftForm} on ${giftForm.id} = ${payment.donationId}
-			where ${sponsored(payment)}
+			where ${sponsored(payment)} and ${payment.status} = 'succeeded'
 				${settled === undefined ? sql`` : sql`and ${settled}`}
+			union all
+			select
+				${giftForm.formId} as form_id,
+				-${returned.amountMinor} as raisedMinor
+			from ${SPONSORED_TAKEN_BACK}
+				${takenBack === undefined ? sql`` : sql`and ${takenBack}`}
 		)
 		group by form_id
 	`);

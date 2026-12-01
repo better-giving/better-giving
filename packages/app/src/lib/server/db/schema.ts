@@ -1723,7 +1723,9 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
  * the corollary, for anyone writing a read: `select ... from payment` does not mean
  * "money that moved". every aggregate over this table needs `where status = 'succeeded'`,
  * and the reason that is a tolerable cost here — where a running balance is banned
- * outright — is that no total in this app is derived from this table at all.
+ * outright — is that the only totals derived from this table are a sponsored gift's, which the
+ * books hold none of (`sponsoredNet` in ../ledger/queries.ts), and that read filters on `status`
+ * itself; the status projection and the gift counts read `payment` too, and each filters it.
  */
 export const payment = sqliteTable(
 	'payment',

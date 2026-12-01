@@ -188,10 +188,12 @@ export function settledGiftEvents(db: Db, gift: MadeGift): Writes {
 }
 
 /**
- * a withdrawal from a gift whose books hold no group for it — the sponsor took the gift, or it
- * settled with nothing posted — owes the rows a posted withdrawal does, as `reversalWrites` above
+ * a withdrawal from a gift whose books hold no group for it, because the sponsor took the gift and
+ * its settling posts nothing, owes the rows a posted withdrawal does, as `reversalWrites` above
  * reads them off the reversal's kind, and nothing QuickBooks. `refundPaymentId` is the
- * refund-direction row the caller's batch writes, so splice it after that row.
+ * refund-direction row the caller's batch writes, or one an earlier batch wrote where a dispute
+ * opened is closed lost (`closeLost` in ../donations/reverse.ts); splice it after that row where
+ * the batch writes it.
  */
 export function unpostedReversalWrites(
 	db: Db,

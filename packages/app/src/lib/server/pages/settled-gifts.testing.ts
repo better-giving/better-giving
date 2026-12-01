@@ -329,7 +329,9 @@ export async function refund(
 	amountMinor: number,
 	processor: 'stripe' | 'sponsor' = 'stripe',
 	/** the reversal's own id, so a case can send the same refund twice; a new one by default. */
-	providerReversalId?: string
+	providerReversalId?: string,
+	/** when the refund moved the money, which is the month it comes off raised in. */
+	occurredAt: Date = new Date('2026-09-20T12:00:00.000Z')
 ): Promise<string> {
 	sequence += 1;
 	const reversalId = providerReversalId ?? `re_goal_${sequence}`;
@@ -341,7 +343,7 @@ export async function refund(
 			providerReversalId: reversalId,
 			amountMinor,
 			currency: 'USD',
-			occurredAt: new Date('2026-09-20T12:00:00.000Z'),
+			occurredAt,
 			reversedMetadata: {},
 			feeReturnedMinor: null
 		},
@@ -366,7 +368,9 @@ export async function dispute(
 	amountMinor: number | null = null,
 	closes?: 'won' | 'lost',
 	processor: 'stripe' | 'sponsor' = 'stripe',
-	providerReversalId?: string
+	providerReversalId?: string,
+	/** when the dispute withdrew the money, which is the month it comes off raised in. */
+	occurredAt: Date = new Date('2026-09-20T12:00:00.000Z')
 ): Promise<string> {
 	sequence += 1;
 	const reversalId = providerReversalId ?? `dp_goal_${sequence}`;
@@ -379,7 +383,7 @@ export async function dispute(
 			reversedMetadata: {},
 			kind: 'dispute_opened',
 			amountMinor,
-			occurredAt: new Date('2026-09-20T12:00:00.000Z'),
+			occurredAt,
 			feeMinor: null,
 			respondBy: null,
 			reason: 'fraudulent',
@@ -433,9 +437,11 @@ export async function closeDispute(
 		`evt_dp_close_goal_${sequence}`
 	);
 	if (!closed.ok) throw new Error(`the fixture dispute was not closed: ${closed.detail}`);
-	if (processor === 'sponsor')
-		return stood('the fixture dispute was not closed', closed, ['updated']);
-	return closed.outcome;
+	return stood(
+		'the fixture dispute was not closed',
+		closed,
+		processor === 'sponsor' ? ['updated'] : ['posted', 'updated']
+	);
 }
 
 /**

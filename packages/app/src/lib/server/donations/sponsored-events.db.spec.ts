@@ -7,6 +7,7 @@ import { createDestination } from '../webhooks/destinations';
 import {
 	closeDispute,
 	dispute,
+	inboundPaymentId,
 	noteGift,
 	refund,
 	settleGift,
@@ -167,7 +168,14 @@ describe('a gift the fiscal sponsor took', () => {
 		});
 		await settleGift(db, quoted, { amountMinor: 10_000, processor: 'sponsor' });
 		const before = await queued();
-		expect(before).toHaveLength(4);
+		const paymentId = await inboundPaymentId(db, quoted.donationId);
+		const donor = await onlyContact();
+		expect(before).toEqual([
+			`donor.added ${donor}`,
+			`gift.made ${paymentId}`,
+			`new_donor ${donor}`,
+			`new_gift ${paymentId}`
+		]);
 
 		await settleGift(db, quoted, { amountMinor: 10_000, processor: 'sponsor', again: true });
 
@@ -179,12 +187,20 @@ describe('a gift the fiscal sponsor took', () => {
 
 	it('queues nothing more for a dispute won, and no QuickBooks row for it', async () => {
 		await listen();
-		const { txn } = await sponsorGift(db, FORM_ID, 10_000, 'ada@example.org');
+		const { txn, paymentId } = await sponsorGift(db, FORM_ID, 10_000, 'ada@example.org');
+		const donor = await onlyContact();
 		const opened = await dispute(db, txn, null, undefined, 'sponsor');
 		const disputeId = await paymentIdOf(opened);
 		const open = await queued();
-		expect(open).toContain(`gift.dispute_opened ${disputeId}`);
-		expect(open).toHaveLength(5);
+		expect([...open].sort()).toEqual(
+			[
+				`donor.added ${donor}`,
+				`gift.made ${paymentId}`,
+				`new_donor ${donor}`,
+				`new_gift ${paymentId}`,
+				`gift.dispute_opened ${disputeId}`
+			].sort()
+		);
 
 		await closeDispute(db, txn, opened, 'won', null, 'sponsor');
 
@@ -235,10 +251,18 @@ describe('a gift the fiscal sponsor took', () => {
 
 	it('queues a QuickBooks row for the same gift through a card processor, so the sponsor’s none is the rule', async () => {
 		await listen();
-		await noteGift(db, FORM_ID, { amountMinor: 10_000 });
+		const { donationId } = await noteGift(db, FORM_ID, { amountMinor: 10_000 });
+		const paymentId = await inboundPaymentId(db, donationId);
 
-		const owed = await first<{ n: number }>(stmt('select count(*) as n from quickbooks_sync'));
-		expect(owed?.n).toBeGreaterThan(0);
+		const owed = await first<{ n: number }>(
+			stmt(
+				`select count(*) as n from quickbooks_sync q
+				 join entry_group g on g.id = q.entry_group_id
+				 where g.source_type = 'payment' and g.source_id = ?`,
+				paymentId
+			)
+		);
+		expect(owed).toEqual({ n: 1 });
 	});
 });
 

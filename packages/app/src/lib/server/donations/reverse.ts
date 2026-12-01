@@ -158,8 +158,10 @@ import { sendRefundNotice } from './refund-notice';
 // changes the answer.
 //
 // a withdrawal of a gift whose donee is the sponsor (`paidOutByDonee` in ../payments/provider.ts)
-// is its row alone: no group, no notice owed and none sent, since the sponsor mails the notice and
-// books the money at the payout. the row is what reads the gift as refunded. a dispute of one won
+// is its row and the destination and Zap rows a posted withdrawal queues (`unpostedReversalWrites`
+// in ../books/writes.ts): no group, no QuickBooks row, no notice owed and none sent, since the
+// sponsor mails the notice and books the money at the payout. the row is what reads the gift as
+// refunded. a dispute of one won
 // with no opening recorded writes nothing and tells nobody, answered `ignored`
 // (`wonUnheardForDonee`): the sponsor bears the fee, and the books hold nothing to correct.
 //
@@ -169,8 +171,8 @@ import { sendRefundNotice } from './refund-notice';
 // is keyed on no refund row, so the outbox queues it by its date as it queues a hand correction. a
 // Zap on `gift_refunded` and a webhook destination on `gift.refunded` hear of a refund and of a
 // dispute lost, keyed on the refund row, in the batch that makes its money final (`ReversalEntry`
-// in ../books/writes.ts); never of a dispute opened or won, a refund that did not stand, or a gift
-// the books never held. a destination on `gift.dispute_opened` hears of a dispute's opening, keyed
+// in ../books/writes.ts, or `unpostedReversalWrites` there for a gift the sponsor took); never of a
+// dispute opened or won, a refund that did not stand, or a card gift the books never held. a destination on `gift.dispute_opened` hears of a dispute's opening, keyed
 // on its withdrawal row, in the batch that withdraws the money, and of nothing else here. a refund
 // of one collection under a repeating gift leaves the commitment collecting: stopping it is its
 // own act.
@@ -304,9 +306,10 @@ function withUsableDetails(reversal: DisputeWithdrawalRead): DisputeWithdrawalRe
  * the refund row and the group reversing the gift's own lines, in one `batch()` — and for a
  * dispute, its `dispute` row between the two.
  *
- * where the gift was never posted, the row is written alone and an operator is told, once: the row
+ * where a card gift was never posted, the row is written alone and an operator is told, once: the row
  * existing is what answers every later delivery of the same refund as `already_posted`. `posting`
- * is the group's statements, or the sentence saying why there are none.
+ * is the group's statements, or the sentence saying why there are none. a gift the sponsor took has
+ * no group by design: its row is written with its destination and Zap rows, and nobody is told.
  *
  * a refund naming no figure is whatever of the charge earlier refunds and disputes have not already
  * taken, and no withdrawal takes more than that, whatever figure it names.
@@ -456,7 +459,8 @@ async function withdraw(
 		const problem = typeof posting === 'string' ? posting : null;
 		// a gift the sponsor took is recorded here and nothing of it is missing from the books, so
 		// there is nothing for an operator to answer: the alert is for a gift this deployment posts
-		// and could not. the gift's destinations and Zaps hear of the dispute either way.
+		// and could not. the gift's destinations and Zaps hear of the dispute through
+		// `unpostedReversalWrites` above.
 		if (!paidOut) {
 			await disputeWithdrew(
 				deps,
@@ -509,7 +513,7 @@ async function withdraw(
 	return { ok: true, outcome: 'posted', detail: `refund ${refundId} posted.` };
 }
 
-/** a withdrawal of a gift whose donee is the sponsor, written as its row alone. */
+/** a withdrawal of a gift whose donee is the sponsor, written as its row and its destination and Zap rows. */
 function recordedForDonee(reversal: WithdrawalRead, refundId: string): SettleResult {
 	return {
 		ok: true,
