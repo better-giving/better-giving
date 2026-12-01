@@ -2030,10 +2030,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * fold, never scale: the discs stay 30px at every width, and as the room narrows the stack drops
  * discs from its end and counts them in the chip. each step is the room that many discs and the
- * chip need (138, 111, 84 and 57px for 4, 3, 2 and 1 discs, in rem so they follow the reader's
- * size), then the chip alone down to 30px, then no stack. the chip's text is the whole remainder
- * of the rails the deployment takes, which CSS cannot count, so the view renders one chip per
- * drawn count (`data-after`, ../views.ts) and exactly one shows for the room there is; none shows
+ * chip occupy (138, 111, 84 and 57px for 4, 3, 2 and 1 discs: k discs and the chip are k + 1 discs
+ * less k overlaps), then the chip alone down to 30px, then no stack. they are px, not rem, because
+ * the discs are fixed pixels and do not follow the root font size, and they are literals because a
+ * container condition takes no `var()`, so they repeat `--_disc-size` and `--_disc-overlap` above.
+ * the chip's text is the whole remainder of the rails the deployment takes, which CSS cannot count,
+ * so the view renders one chip per drawn count (`data-after`, ../views.ts) and exactly one shows for the room there is; none shows
  * once every rail is a disc. the description still names every rail.
  */
 .method-marks > [data-after] {
@@ -2041,63 +2043,63 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /* raw-length-ok: 138px, the room four discs and the chip need. */
-@container (inline-size < 8.625rem) {
+@container (inline-size < 138px) {
 	.method-marks > [data-n='4'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: 111px, three discs and the chip. */
-@container (inline-size < 6.9375rem) {
+@container (inline-size < 111px) {
 	.method-marks > [data-n='3'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: 84px, two discs and the chip. */
-@container (inline-size < 5.25rem) {
+@container (inline-size < 84px) {
 	.method-marks > [data-n='2'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: 57px, one disc and the chip. */
-@container (inline-size < 3.5625rem) {
+@container (inline-size < 57px) {
 	.method-marks > [data-n='1'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: 138px. */
-@container (inline-size >= 8.625rem) {
+@container (inline-size >= 138px) {
 	.method-marks > [data-after='4'] {
 		display: inline-grid;
 	}
 }
 
 /* raw-length-ok: 111px and 138px. */
-@container (6.9375rem <= inline-size < 8.625rem) {
+@container (111px <= inline-size < 138px) {
 	.method-marks > [data-after='3'] {
 		display: inline-grid;
 	}
 }
 
 /* raw-length-ok: 84px and 111px. */
-@container (5.25rem <= inline-size < 6.9375rem) {
+@container (84px <= inline-size < 111px) {
 	.method-marks > [data-after='2'] {
 		display: inline-grid;
 	}
 }
 
 /* raw-length-ok: 57px and 84px. */
-@container (3.5625rem <= inline-size < 5.25rem) {
+@container (57px <= inline-size < 84px) {
 	.method-marks > [data-after='1'] {
 		display: inline-grid;
 	}
 }
 
 /* raw-length-ok: 30px and 57px. the chip alone is the stack's first disc, so it takes no overlap. */
-@container (1.875rem <= inline-size < 3.5625rem) {
+@container (30px <= inline-size < 57px) {
 	.method-marks.ds-avatar-group > .ds-avatar[data-after='0'] {
 		display: inline-grid;
 		margin-inline-start: 0;
@@ -2105,7 +2107,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /* raw-length-ok: under 30px there is no stack. */
-@container (inline-size < 1.875rem) {
+@container (inline-size < 30px) {
 	.method-marks > * {
 		display: none;
 	}

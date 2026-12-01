@@ -1694,7 +1694,11 @@ describe('the first step’s unit pill and Continue', () => {
 			const box = button.getBoundingClientRect();
 			const inset = Number.parseFloat(getComputedStyle(button).paddingInlineEnd);
 			const last = drawn.at(-1)?.getBoundingClientRect();
+			const first = drawn.at(0)?.getBoundingClientRect();
+			const label = (button.querySelector('.action-label') as HTMLElement).getBoundingClientRect();
 			return {
+				// the stack starts where the label ends or after, so it never draws over the words.
+				clear: first === undefined ? true : first.left >= label.right,
 				discs: drawn.filter((node) => node.hasAttribute('data-method')).length,
 				chip: chip?.textContent ?? null,
 				height: box.height,
@@ -1712,12 +1716,28 @@ describe('the first step’s unit pill and Continue', () => {
 			onTestFinished(() => page.viewport(414, 896));
 			const stack = await seen([...EIGHT]);
 
-			expect(stack.discs).toBeLessThan(8);
 			expect(stack.chip).toBe(`+${8 - stack.discs}`);
 			expect(stack.size.every((width) => width === 30)).toBe(true);
-			expect(stack).toMatchObject({ height: 52, inside: true });
+			expect(stack).toMatchObject({ height: 52, inside: true, clear: true });
 			expect(stack.described).toBe(ALL);
 		});
+
+		// the folds are the discs' own px geometry, so a host's root font size moves none of them.
+		for (const root of ['14px', '22px']) {
+			it(`folds what fits beside the label at 320px under a ${root} root font size`, async () => {
+				await page.viewport(320, 812);
+				document.documentElement.style.fontSize = root;
+				onTestFinished(() => {
+					document.documentElement.style.fontSize = '';
+					return page.viewport(414, 896);
+				});
+				const stack = await seen([...EIGHT]);
+
+				expect(stack.chip).toBe(`+${8 - stack.discs}`);
+				expect(stack.size.every((width) => width === 30)).toBe(true);
+				expect(stack).toMatchObject({ height: 52, inside: true, clear: true });
+			});
+		}
 
 		for (const width of [375, 1440]) {
 			it(`keeps four discs and "+4" for eight rails at ${width}px`, async () => {
