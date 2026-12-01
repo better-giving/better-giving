@@ -116,6 +116,6 @@ export const shortDay = (iso: string): string => DAY_IN_YEAR.format(new Date(iso
 export const giftCount = (gifts: number): string =>
 	gifts === 1 ? '1 gift' : `${gifts.toLocaleString('en-US')} gifts`;
 
-/** the line beside a total: `of $5,000 goal · 41 gifts`, or `· no gifts yet`. */
+/** the line beside a total: `raised of $5,000 goal · 41 gifts`, or `· no gifts yet`. */
 export const ofGoal = (goal: string, gifts: number): string =>
-	`of ${goal} goal · ${gifts === 0 ? 'no gifts yet' : giftCount(gifts)}`;
+	`raised of ${goal} goal · ${gifts === 0 ? 'no gifts yet' : giftCount(gifts)}`;

@@ -72,8 +72,7 @@
 	outline: none;
 }
 
-.sa-h2,
-.sa-dialog-title {
+.sa-h2 {
 	font-family: var(--page-font-display);
 	font-size: var(--_t-xl);
 	line-height: var(--_lh-tight);
@@ -409,38 +408,11 @@
 
 /* ── the dialog ── */
 
-/* registry gap: the registry's dialog is React-only. the card is `--popover` on the card corner with
-   the one floating shadow, over the registry's overlay. */
-.sa-dialog {
-	box-sizing: border-box;
-	inline-size: min(var(--page-measure), 100% - 2 * var(--page-gutter));
-	max-block-size: calc(100dvh - 2 * var(--page-gutter));
-	padding: var(--page-card-inset);
-	border: 0;
-	border-radius: var(--radius-card);
-	background: var(--popover);
-	color: var(--_n12);
-	box-shadow: var(--shadow-floating);
-}
-
-.sa-dialog[open] {
+/* the registry's surface (dialog-css, linked by `supporterAreaLinks` in ./links.ts) holds the
+   card's content; this spaces it. */
+.sa-dialog-body {
 	display: grid;
 	gap: var(--page-gap-item);
-}
-
-.sa-dialog::backdrop {
-	background: var(--overlay);
-}
-
-.sa-dialog:focus-visible {
-	outline: var(--_focus-width) solid var(--page-ring);
-}
-
-.sa-dialog-actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: var(--_sp3);
 }
 
 /* the page an end is asked about, quoted: its title over what it raised. */

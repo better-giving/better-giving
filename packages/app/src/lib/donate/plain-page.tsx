@@ -8,6 +8,7 @@ import formParts from '@better-giving/form/styles/parts.css?url';
 import formTokens from '@better-giving/form/styles/tokens.css?url';
 import registryLead from '@better-giving/operator/registry/styles/lead-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
+import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import registrySiteFooter from '@better-giving/operator/registry/styles/site-footer-css.css?url';
 import registrySiteNav from '@better-giving/operator/registry/styles/site-nav-css.css?url';
 import registrySpinner from '@better-giving/operator/registry/styles/spinner-css.css?url';
@@ -77,6 +78,12 @@ export function donorPageLinks(registry: readonly string[] = []) {
  * page links already, for the nav's menu button.
  */
 export const SITE_CHROME_SHEETS: readonly string[] = [registrySiteNav, registrySiteFooter];
+
+/**
+ * `SITE_CHROME_SHEETS` and the registry's progress-css, for a page the stored-page renderer draws:
+ * its goal bar (./sections/goal-bar.tsx) wears `ds-progress`.
+ */
+export const STORED_PAGE_SHEETS: readonly string[] = [...SITE_CHROME_SHEETS, registryProgress];
 
 /** the registry's default accent, for a page with no brand colour to read. */
 export const FORM_LOOK: PageLook = { brandColour: null };

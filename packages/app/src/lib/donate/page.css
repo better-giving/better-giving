@@ -160,9 +160,8 @@
  * inside the panel's edge and takes the panel's corner less that edge at its top two at every
  * width, so it runs to the panel's corners without the panel clipping it: wide, the panel is an
  * ancestor of the box, which no rule clips. a mark round by nature is a circle and no preset moves
- * it: the initials badge, a platform's mark and a share press, at `50%`, and the goal track and its
- * fill, at half of `--page-track-block`, the track's thickness, which is a `--page-*` name because
- * the card draws no bar.
+ * it: the initials badge, a platform's mark and a share press, at `50%`. the goal bar's ends are
+ * the registry's (progress-css).
  *
  * the steps held. `./page.spec.ts` reads every colour this sheet writes down to its step and holds
  * it to the job radix names for that step
@@ -298,8 +297,6 @@ body {
 	--page-plane-radius: 0.75rem;
 	--page-band: var(--_n1);
 	--page-quiet: var(--_n11);
-	--page-track: var(--_n3);
-	--page-track-block: 0.625rem;
 	--page-accent: var(--_a11);
 	--page-ring: var(--_focus-ring);
 	/* the Donation page's profile head, at a phone's sizes; the wide ones are under 60rem below. the
@@ -1121,14 +1118,15 @@ body {
 		max-inline-size: var(--page-measure);
 	}
 
-	/* the track is a ground, but on the scrim the grounds, 1 to 3, are the fill's own near-white and
-	   the fill would vanish into them; slate 8 is the one step that reads as unfilled between the
-	   scrim's dark and the slate-1 fill, so the scrim's job (./page.spec.ts) allows it here alone. */
-	.page[data-layout='feature'] .page-hero-words .page-goal-track {
+	/* the registry's track is a ground, but on the scrim the grounds, 1 to 3, are the fill's own
+	   near-white and the fill would vanish into them; slate 8 is the one step that reads as unfilled
+	   between the scrim's dark and the slate-1 fill, so the scrim's job (./page.spec.ts) allows it
+	   here alone. */
+	.page[data-layout='feature'] .page-hero-words .ds-progress-track {
 		background: var(--_n8);
 	}
 
-	.page[data-layout='feature'] .page-hero-words .page-goal-fill {
+	.page[data-layout='feature'] .page-hero-words .ds-progress-fill {
 		background: var(--_n1);
 	}
 
@@ -2403,19 +2401,9 @@ body {
 	font-variant-numeric: tabular-nums;
 }
 
-.page-goal-track {
-	block-size: var(--page-track-block);
+/* the registry's bar (progress-css), spaced as the track was between the figures and the meta line. */
+.page-goal .ds-progress {
 	margin-block: var(--_sp2);
-	overflow: hidden;
-	background: var(--page-track);
-	border-radius: calc(var(--page-track-block) / 2);
-}
-
-/* the fill's own leading end is round too, so a part-way bar ends in the track's shape. */
-.page-goal-fill {
-	block-size: 100%;
-	background: var(--_p);
-	border-radius: calc(var(--page-track-block) / 2);
 }
 
 .page-goal-meta {

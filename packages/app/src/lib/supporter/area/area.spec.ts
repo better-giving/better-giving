@@ -87,6 +87,7 @@ describe('the registry classes the screens wear', () => {
 				'table-css.css',
 				'file-dropzone-css.css',
 				'spam-check-css.css',
+				'dialog-css.css',
 				'area.css'
 			])
 		);
