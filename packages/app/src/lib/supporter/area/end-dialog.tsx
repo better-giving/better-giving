@@ -47,6 +47,7 @@ export function EndDialog({
 			onDismiss={onCancel}
 			initialFocus={cancel}
 			fallbackFocus={fallbackFocus}
+			className="ds-dialog-panel"
 		>
 			<h2 className="ds-dialog-title" id={`${id}-title`}>
 				End this fundraiser?

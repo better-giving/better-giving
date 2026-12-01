@@ -87,7 +87,7 @@ describe('a live page', () => {
 		const { root } = manage();
 		const total = one(root, '.sa-raised');
 		expect(total.textContent).toContain('$3,240');
-		expect(total.textContent).toContain('of $5,000 goal · 41 gifts');
+		expect(total.textContent).toContain('raised of $5,000 goal · 41 gifts');
 		expect(one(total, '.ds-progress-track').dataset.state).toBeUndefined();
 	});
 
@@ -407,7 +407,7 @@ describe('nothing raised yet', () => {
 			{ raisedMinor: 0, gifts: 0, giftList: [], giftTotal: 0, giftNext: null }
 		);
 		expect(one(root, '.ds-progress-track').dataset.state).toBe('empty');
-		expect(one(root, '.sa-raised').textContent).toContain('of $5,000 goal · no gifts yet');
+		expect(one(root, '.sa-raised').textContent).toContain('raised of $5,000 goal · no gifts yet');
 		expect(root.querySelector('table')).toBeNull();
 		expect(one(root, '.sa-gifts .ds-state-card-title').textContent).toBe('No gifts yet');
 	});

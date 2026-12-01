@@ -89,7 +89,7 @@ describe('your fundraisers', () => {
 		expect(one(card, '.ds-badge').className).toBe('ds-badge ds-badge-success');
 		expect(one(card, '.ds-badge').textContent).toBe('Live');
 		expect(card.textContent).toContain('$3,240');
-		expect(card.textContent).toContain('of $5,000 goal · 41 gifts');
+		expect(card.textContent).toContain('raised of $5,000 goal · 41 gifts');
 		const bar = one(card, '[role="progressbar"]');
 		expect(bar.getAttribute('aria-valuenow')).toBe('64');
 		expect(bar.getAttribute('aria-valuetext')).toBe('64% of goal');
@@ -110,7 +110,7 @@ describe('your fundraisers', () => {
 		const card = cards(list().root)[2] as HTMLElement;
 		expect(one(card, '.ds-badge').className).toBe('ds-badge ds-badge-neutral');
 		expect(one(card, '.ds-badge').textContent).toBe('Ended');
-		expect(card.textContent).toContain('of $1,000 goal · 23 gifts · ended Jan 6, 2026');
+		expect(card.textContent).toContain('raised of $1,000 goal · 23 gifts · ended Jan 6, 2026');
 		expect(card.querySelector('a.ds-btn-primary')).toBeNull();
 		expect(one(card, 'a.ds-btn-secondary').textContent).toBe('Manage');
 		expect(one(card, 'a.ds-btn-ghost').textContent).toBe('View page');
