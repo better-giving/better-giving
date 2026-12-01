@@ -67,7 +67,9 @@
 .ds-avatar-square:is(.ds-avatar-xl, .ds-avatar-2xl) {
   border-radius: var(--radius-card);
 }
-/* a logo tile: the page fill with a hairline, the image contained */
+/* a logo tile: the page fill with a hairline, the image contained and filled
+   as the tile is, so a logo with transparency hides the initials once it is
+   drawn */
 .ds-avatar-logo {
   border-width: 1px;
   border-color: var(--hairline);
@@ -90,7 +92,8 @@
   block-size: 55%;
 }
 /* the photo or logo over the initials, which show while it loads and if it
-   fails (remove the img on its error event) */
+   fails (remove the img on its error event); a logo tile's filled image
+   covers them from the start */
 .ds-avatar-img {
   position: absolute;
   inset: 0;
@@ -102,6 +105,12 @@
 .ds-avatar-logo .ds-avatar-img,
 .ds-avatar-xs .ds-avatar-img {
   object-fit: contain;
+}
+/* inherit is the tile's own fill: --gray-1 at rest, and the hover and press
+   fill of a button or link tile, which the image would otherwise hide */
+.ds-avatar-logo .ds-avatar-img,
+.ds-avatar-xs .ds-avatar-img {
+  background-color: inherit;
 }
 
 /* a button or a link: secondary hovered, active pressed and held open, the

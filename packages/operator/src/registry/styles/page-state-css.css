@@ -82,6 +82,7 @@
 .ds-page-state-body {
   margin: 0;
   max-inline-size: calc(var(--ds-spacing) * 112);
+  overflow-wrap: anywhere;
   font-size: var(--ds-text-base);
   line-height: var(--ds-text-base-lh);
   text-wrap: pretty;
