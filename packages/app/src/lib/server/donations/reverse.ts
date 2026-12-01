@@ -172,7 +172,7 @@ import { sendRefundNotice } from './refund-notice';
 // Zap on `gift_refunded` and a webhook destination on `gift.refunded` hear of a refund and of a
 // dispute lost, keyed on the refund row, in the batch that makes its money final (`ReversalEntry`
 // in ../books/writes.ts, or `unpostedReversalWrites` there for a gift the sponsor took); never of a
-// dispute opened or won, a refund that did not stand, or a card gift the books never held. a destination on `gift.dispute_opened` hears of a dispute's opening, keyed
+// dispute opened or won, a refund that did not stand, or a gift the books never held that the sponsor did not take. a destination on `gift.dispute_opened` hears of a dispute's opening, keyed
 // on its withdrawal row, in the batch that withdraws the money, and of nothing else here. a refund
 // of one collection under a repeating gift leaves the commitment collecting: stopping it is its
 // own act.
@@ -306,7 +306,7 @@ function withUsableDetails(reversal: DisputeWithdrawalRead): DisputeWithdrawalRe
  * the refund row and the group reversing the gift's own lines, in one `batch()` — and for a
  * dispute, its `dispute` row between the two.
  *
- * where a card gift was never posted, the row is written alone and an operator is told, once: the row
+ * where a gift the sponsor did not take was never posted, the row is written alone and an operator is told, once: the row
  * existing is what answers every later delivery of the same refund as `already_posted`. `posting`
  * is the group's statements, or the sentence saying why there are none. a gift the sponsor took has
  * no group by design: its row is written with its destination and Zap rows, and nobody is told.

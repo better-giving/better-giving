@@ -349,14 +349,16 @@ export type RaisedMonth = {
  * `ledger_entry`'s composite foreign key is what makes a line naming it unwritable.
  *
  * **a sponsor's payout is not raised.** a `payout` entry group credits grant income, which sits under
- * the donations subtree, and the gift it pays out is already counted in the month it settled by the
+ * the donations subtree, and the gift it pays out is already counted in its `received_at` month by the
  * sponsored half of this read; summing the entry too would count the gift twice. the walk therefore skips groups
  * of that source type, here and in `readRaisedByFormWithin`.
  *
  * **a sponsored gift holds no entry, so its two halves are read from its rows.** its face amount
- * counts in the month it settled, and each refund or lost dispute on it takes its amount off in the
+ * counts in the month of its `received_at`, and each refund or lost dispute on it takes its amount off in the
  * month of that row's own `occurred_at` (`SPONSORED_TAKEN_BACK`) — the month a posted gift's refund
- * entry is dated in, so the two kinds of gift move the same way.
+ * entry is dated in. a refund that is later cancelled (a dispute won) or a dispute closed lost for
+ * less changes that row in place, so the month it was taken back in moves, where a posted gift
+ * posts a reinstatement or settle-up in the month of the close.
  *
  * **the month is business time.** `entry_group.occurred_at` is when the money moved, and
  * `created_at` is when the row was written — a settlement that lands in October against a gift made
