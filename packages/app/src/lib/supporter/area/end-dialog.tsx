@@ -48,7 +48,7 @@ export function EndDialog({
 			initialFocus={cancel}
 			fallbackFocus={fallbackFocus}
 		>
-			<h2 className="sa-dialog-title" id={`${id}-title`}>
+			<h2 className="ds-dialog-title" id={`${id}-title`}>
 				End this fundraiser?
 			</h2>
 			<p className="sa-quote">
@@ -64,7 +64,7 @@ export function EndDialog({
 			) : null}
 			<Form
 				method="post"
-				className="sa-dialog-actions"
+				className="ds-dialog-actions"
 				onSubmit={(event) => {
 					if (!press.claim()) event.preventDefault();
 				}}

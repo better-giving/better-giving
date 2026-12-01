@@ -359,7 +359,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page > .page-ground | background': 'brand-2 brand-3 slate-2',
 				'.page > .page-ground | --page-plane': 'slate-1',
 				'.page > .page-ground | --page-band': 'slate-1',
-				'.page > .page-ground | --page-track': 'slate-3',
 				".page[data-layout='card'] .page-layout::before | background": 'slate-1',
 				[`${WIDE} » .page[data-layout='card'] .page-layout | background`]: 'slate-1',
 				".page[data-layout='letter'] [data-area='cover'] | background": 'slate-1',
@@ -368,7 +367,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-cover | background': 'slate-3',
 				'.page-cover-logo | background': 'slate-1',
 				".page-tiers[data-shape='cards'] .page-tier | background": 'slate-1',
-				'.page-goal-track | background': 'slate-3',
 				'.page-share-button | background': 'slate-1',
 				'.page-choose .page-choose-option:has(:checked) | background': 'slate-1',
 				'.page-profile-banner | background': 'slate-3',
@@ -450,7 +448,6 @@ describe('every colour lands on the radix step for its job', () => {
 			at: {
 				[`${FEATURE} .page-cover-area:empty | background`]: 'brand-9',
 				".page-cover[data-source='logo'] | background": 'brand-9',
-				'.page-goal-fill | background': 'brand-9',
 				'.page-profile-badge | background': 'brand-9',
 				".page-profile-cover[data-cover='none'] | background": 'brand-9'
 			}
@@ -531,8 +528,8 @@ describe('every colour lands on the radix step for its job', () => {
 				[`${WIDE} » ${FEATURE} .page-hero-words | --page-ring`]: 'slate-1',
 				[`${WIDE} » ${FEATURE} .page-hero-words | --page-quiet`]: 'slate-1',
 				[`${WIDE} » ${FEATURE} .page-hero-words | color`]: 'slate-1',
-				[`${WIDE} » ${FEATURE} .page-hero-words .page-goal-track | background`]: 'slate-8',
-				[`${WIDE} » ${FEATURE} .page-hero-words .page-goal-fill | background`]: 'slate-1',
+				[`${WIDE} » ${FEATURE} .page-hero-words .ds-progress-track | background`]: 'slate-8',
+				[`${WIDE} » ${FEATURE} .page-hero-words .ds-progress-fill | background`]: 'slate-1',
 				".page-video-box[data-face='poster']::after | background": 'scrim',
 				[`${WIDE} » .page-profile-cover[data-cover='photo']::after | background`]: 'scrim',
 				[`${WIDE} » ${HERO} | --page-quiet`]: 'slate-1',

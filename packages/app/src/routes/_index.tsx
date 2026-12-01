@@ -7,7 +7,7 @@ import {
 	FORM_LOOK,
 	PlainDonationPage,
 	PlainPage,
-	SITE_CHROME_SHEETS
+	STORED_PAGE_SHEETS
 } from '$lib/donate/plain-page';
 import { useShowMoreMessages } from '$lib/donate/show-more';
 import { NAMELESS_FOOTER, SiteFooter } from '$lib/donate/site-footer';
@@ -146,7 +146,7 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(SITE_CHROME_SHEETS);
+	return donorPageLinks(STORED_PAGE_SHEETS);
 }
 
 export default function DonationPage({ loaderData }: Route.ComponentProps) {

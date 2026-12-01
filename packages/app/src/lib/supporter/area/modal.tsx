@@ -15,9 +15,9 @@ import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } fro
 // after an await was opened by none, so focus is then on the body or a box around it, and goes to
 // `fallbackFocus` instead.
 //
-// registry gap: the registry's dialog is React-only (its `dialog` item) and draws no plain-CSS
-// surface, so `.sa-dialog` in ./area.css is the card: `--popover` on the card corner, the one
-// floating shadow, over the registry's `--overlay`.
+// the card is the registry's `dialog-css` (packages/operator/src/registry/styles/dialog-css.css,
+// imported in src/app.css): `ds-dialog` is the box and its scrim, `ds-dialog-surface` the one child
+// that holds the content. `.sa-dialog-body` in ./area.css only spaces what the surface holds.
 
 export type ModalProps = {
 	readonly role: 'dialog' | 'alertdialog';
@@ -72,14 +72,14 @@ export function Modal({
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
 			tabIndex={-1}
-			className={className === undefined ? 'sa-dialog' : `sa-dialog ${className}`}
+			className={className === undefined ? 'ds-dialog' : `ds-dialog ${className}`}
 			onCancel={(event) => {
 				if (event.target !== element.current) return;
 				event.preventDefault();
 				onDismiss();
 			}}
 		>
-			{children}
+			<div className="ds-dialog-surface sa-dialog-body">{children}</div>
 		</dialog>
 	);
 }

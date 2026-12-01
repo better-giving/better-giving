@@ -76,14 +76,14 @@ export function PhotoCropDialog({
 			initialFocus={cancel}
 			fallbackFocus={[fallbackFocus]}
 		>
-			<h2 className="sa-dialog-title" id={title}>
+			<h2 className="ds-dialog-title" id={title}>
 				{TITLE}
 			</h2>
 			<p className="sa-quiet">{HINT}</p>
 			{src === null ? null : (
 				<PhotoCropper key={id} src={src} onRead={(rect) => setFrame({ id, rect })} />
 			)}
-			<div className="sa-dialog-actions">
+			<div className="ds-dialog-actions">
 				<button ref={cancel} type="button" className="ds-btn ds-btn-secondary" onClick={onCancel}>
 					Cancel
 				</button>

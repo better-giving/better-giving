@@ -6,7 +6,7 @@ import {
 	FORM_LOOK,
 	PlainDonationPage,
 	PlainPage,
-	SITE_CHROME_SHEETS
+	STORED_PAGE_SHEETS
 } from '$lib/donate/plain-page';
 import { useShowMoreMessages } from '$lib/donate/show-more';
 import { StaffMarkerContext } from '$lib/donate/staff-marker-context';
@@ -80,7 +80,7 @@ export function headers(): Headers {
 export const handle: DonorPolicyHandle = { documentPolicy: 'donor' };
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(SITE_CHROME_SHEETS);
+	return donorPageLinks(STORED_PAGE_SHEETS);
 }
 
 // the preview is what a donor sees, and a donor carries no returning-staff marker: the footer is
