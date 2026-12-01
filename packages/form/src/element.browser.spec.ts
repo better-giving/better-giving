@@ -1631,8 +1631,8 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(label.left - box.left).toBeLessThan(box.right - label.right);
 	});
 
-	// the method discs are 30px on the button's 28px line, and the button is 52px with them, with one
-	// method that draws none, and with eight that draw four and a "+4".
+	// the discs are 30px on the button's 28px line, so the button stays 52px with one method (no
+	// discs), two, or eight (four discs and a "+4").
 	for (const [width, height] of [
 		[1440, 900],
 		[375, 812]
@@ -1666,7 +1666,7 @@ describe('the first step’s unit pill and Continue', () => {
 
 	// the stack folds from its end as its own room narrows (`@container` in ./styles/parts.css) and
 	// never scales: the room is the row after the label inside the button's 32px inline padding, so
-	// about 58px at 320px in the dev harness, and more in a host with a wider card.
+	// it follows the host's card width and not the viewport.
 	describe('the method discs in a narrow host', () => {
 		const EIGHT = [
 			'card',
