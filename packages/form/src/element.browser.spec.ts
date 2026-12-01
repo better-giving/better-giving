@@ -1631,6 +1631,39 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(label.left - box.left).toBeLessThan(box.right - label.right);
 	});
 
+	// the method discs are 30px on the button's 28px line, and the button is 52px with them, with one
+	// method that draws none, and with eight that draw four and a "+4".
+	for (const [width, height] of [
+		[1440, 900],
+		[375, 812]
+	] as const) {
+		it(`holds Continue at 52px with the method discs and without them at ${width}px`, async () => {
+			await page.viewport(width, height);
+			onTestFinished(() => page.viewport(414, 896));
+			const heightWith = async (paymentMethods: FormConfig['paymentMethods']) => {
+				const root = shadow(await mount({ ...WITH_STOCK, paymentMethods }, { ports: PLEDGES }));
+				const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
+				const marks = button.querySelector('.method-marks') as HTMLElement;
+				return { drawn: !marks.hidden, height: button.getBoundingClientRect().height };
+			};
+
+			expect(await heightWith(['card'])).toEqual({ drawn: false, height: 52 });
+			expect(await heightWith(['card', 'ach'])).toEqual({ drawn: true, height: 52 });
+			expect(
+				await heightWith([
+					'card',
+					'ach',
+					'apple_pay',
+					'google_pay',
+					'paypal',
+					'venmo',
+					'daf',
+					'ira_qcd'
+				])
+			).toEqual({ drawn: true, height: 52 });
+		});
+	}
+
 	// a coin gift's review step is the receipt, its fee switch and one Continue (`coinReview` in
 	// ./connect.ts): the switch row and the press stand inside the card at both frame widths, and no
 	// payment method is drawn between them.

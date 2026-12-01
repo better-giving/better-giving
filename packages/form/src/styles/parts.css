@@ -1970,37 +1970,52 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the discs: the registry's avatar stack (`ds-avatar-group`, ../registry/styles/avatar-css.css) on
- * the primary fill, so its ring is the button's own fill in each state (avatar-css.usage.md). the
- * design's discs are 30px, gray-1, a 2px ring, overlapping by 3px, where the registry's bare avatar is
- * 32px on `--secondary` and overlaps by a quarter of its size: those three are the form's own, a
- * registry gap. the overlap is declared once, so the `+N` disc takes it too. `hidden` loses to the
- * group's `display`, so it is restated; the busy ring stands where the discs do, so busy hides them.
+ * the discs: the form's own payment-method disc stack, drawn on the registry's avatar classes
+ * (`ds-avatar-group`, ../registry/styles/avatar-css.css) for their ring and overlap plumbing. it is
+ * not an `AvatarGroup` variant (that piece is people: 14 to 96px, the host surface for a ring, a
+ * gray-3 chip), so the numbers below are this stack's own and live in one place, for the discs and
+ * the `+N` disc alike, written to be lifted into the registry as a disc stack.
+ *
+ * the ring is the host's to set: `--ds-payment-disc-ring`, defaulting to the primary fill the discs
+ * stand on, which the registry's avatar reads as `--ds-avatar-ring-on` (avatar-css.usage.md). the
+ * Continue sets it for hover and press so the ring follows the fill.
+ *
+ * `hidden` loses to the group's `display`, so it is restated; the busy ring stands where the discs
+ * do, so busy hides them. the discs are 30px on a 28px line: the margin box is held to the line, so
+ * the stack never grows the button's 52px, with one method or eight.
  */
 .method-marks[hidden],
 [part~='action'][aria-busy='true'] .method-marks {
 	display: none;
 }
 
-[part~='action'] .method-marks {
-	--ds-avatar-ring-on: var(--primary);
+.method-marks {
+	/* raw-length-ok: the design's 30px disc. */
+	--_disc-size: 30px;
+	/* raw-length-ok: the design's 3px overlap. */
+	--_disc-overlap: 3px;
+	/* raw-length-ok: the design's 2px ring. */
+	--_disc-ring: 2px;
+	/* raw-length-ok: the Continue's own 28px line, which the 30px discs paint over. */
+	--_disc-line: 28px;
+	--ds-avatar-ring-on: var(--ds-payment-disc-ring, var(--primary));
+	margin-block: calc((var(--_disc-line) - var(--_disc-size)) / 2);
 }
 
-[part~='action']:hover .method-marks,
-[part~='action']:active .method-marks {
-	--ds-avatar-ring-on: var(--primary-hover);
+[part~='action']:hover,
+[part~='action']:active {
+	--ds-payment-disc-ring: var(--primary-hover);
 }
 
 .method-marks > .ds-avatar {
-	/* raw-length-ok: the design's 30px disc. */
-	--ds-avatar: 30px;
+	--ds-avatar: var(--_disc-size);
+	--ds-avatar-ring-w: var(--_disc-ring);
 	background-color: var(--_n1);
 	color: var(--_n12);
 }
 
 .method-marks.ds-avatar-group > .ds-avatar:not(:first-child) {
-	/* raw-length-ok: the design's 3px overlap. */
-	margin-inline-start: -3px;
+	margin-inline-start: calc(-1 * var(--_disc-overlap));
 }
 
 .method-mark {
