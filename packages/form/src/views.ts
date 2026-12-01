@@ -2483,7 +2483,7 @@ export function createCard(
 	/** the methods the stack last drew, so a patch that changes none rebuilds none. */
 	let drawnMethods = '';
 
-	function methodDisc(method: PaymentMethod): HTMLElement {
+	function methodDisc(method: PaymentMethod, n: number): HTMLElement {
 		const mark = METHOD_MARK[method];
 		const art =
 			mark === undefined
@@ -2491,25 +2491,33 @@ export function createCard(
 				: 'filled' in mark
 					? filledMark(doc, mark.filled, 'method-mark')
 					: glyph(doc, mark.stroke, 'method-mark');
-		return make(doc, 'span', { class: 'ds-avatar', 'data-method': method }, art ? [art] : []);
+		return make(
+			doc,
+			'span',
+			{ class: 'ds-avatar', 'data-method': method, 'data-n': String(n) },
+			art ? [art] : []
+		);
 	}
 
-	/** the discs for a `methods` Continue: up to four, then `+N`; none where one method or in kind. */
+	/**
+	 * the stack for a `methods` Continue: the first four rails as discs, then one chip for each count
+	 * of discs the room might draw (0 to 4, never more than the rails there are), each reading the
+	 * whole remainder. the chip's text depends on how many discs the stack's own width lets it draw,
+	 * which CSS cannot count, so every candidate is rendered and ./styles/parts.css shows exactly one
+	 * for the room there is, and none once every rail is a disc. nothing for one method or in kind.
+	 */
 	function updateMethodMarks(next: ContinueCase): void {
 		const methods = next.case === 'methods' ? next.methods.map((entry) => entry.method) : [];
 		const key = methods.join(',');
 		if (key !== drawnMethods) {
 			drawnMethods = key;
-			const rest = methods.length - MARKS_SHOWN;
-			const discs = (rest > 0 ? methods.slice(0, MARKS_SHOWN) : methods).map(methodDisc);
-			if (rest > 0) {
-				discs.push(
-					make(doc, 'span', { class: 'ds-avatar ds-avatar-more', 'data-more': String(rest) }, [
-						`+${rest}`
-					])
-				);
-			}
-			methodMarks.replaceChildren(...discs);
+			const discs = methods.slice(0, MARKS_SHOWN).map((method, at) => methodDisc(method, at + 1));
+			const chips = Array.from({ length: Math.min(methods.length, MARKS_SHOWN + 1) }, (_, drawn) =>
+				make(doc, 'span', { class: 'ds-avatar ds-avatar-more', 'data-after': String(drawn) }, [
+					`+${methods.length - drawn}`
+				])
+			);
+			methodMarks.replaceChildren(...discs, ...chips);
 		}
 		setHidden(methodMarks, methods.length === 0);
 	}

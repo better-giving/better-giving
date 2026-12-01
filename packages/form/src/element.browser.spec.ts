@@ -1664,6 +1664,93 @@ describe('the first step’s unit pill and Continue', () => {
 		});
 	}
 
+	// the stack folds from its end as its own room narrows (`@container` in ./styles/parts.css) and
+	// never scales: the room is the row after the label, 100px at 320px, 155px at 375px.
+	describe('the method discs in a narrow host', () => {
+		const EIGHT = [
+			'card',
+			'ach',
+			'apple_pay',
+			'google_pay',
+			'paypal',
+			'venmo',
+			'daf',
+			'ira_qcd'
+		] as const;
+		const shown = (node: Element) => getComputedStyle(node).display !== 'none';
+		/** what the donor sees in the stack, and where it stands against the button. */
+		const seen = async (paymentMethods: FormConfig['paymentMethods'], room?: number) => {
+			const root = shadow(await mount({ ...WITH_STOCK, paymentMethods }, { ports: PLEDGES }));
+			const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
+			const marks = button.querySelector('.method-marks') as HTMLElement;
+			// pins the stack's own room, which is the whole of the row a host's width decides.
+			if (room !== undefined) {
+				marks.style.flex = 'none';
+				marks.style.inlineSize = `${room}px`;
+			}
+			const drawn = [...marks.children].filter(shown);
+			const chip = drawn.find((node) => node.hasAttribute('data-after'));
+			const box = button.getBoundingClientRect();
+			const inset = Number.parseFloat(getComputedStyle(button).paddingInlineEnd);
+			const last = drawn.at(-1)?.getBoundingClientRect();
+			return {
+				discs: drawn.filter((node) => node.hasAttribute('data-method')).length,
+				chip: chip?.textContent ?? null,
+				height: box.height,
+				inside: last === undefined ? true : last.right <= box.right - inset,
+				size: drawn.map((node) => Math.round(node.getBoundingClientRect().width)),
+				described: root.getElementById('continue-methods')?.textContent
+			};
+		};
+		const ALL = `Payment methods on the next step: Card, Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, IRA (QCD)`;
+
+		it('folds eight rails to two discs and "+6" at 320px, inside the button and 52px tall', async () => {
+			await page.viewport(320, 812);
+			onTestFinished(() => page.viewport(414, 896));
+			const stack = await seen([...EIGHT]);
+
+			expect(stack).toMatchObject({ discs: 2, chip: '+6', height: 52, inside: true });
+			expect(stack.size).toEqual([30, 30, 30]);
+			expect(stack.described).toBe(ALL);
+		});
+
+		for (const width of [375, 1440]) {
+			it(`keeps four discs and "+4" for eight rails at ${width}px`, async () => {
+				await page.viewport(width, 812);
+				onTestFinished(() => page.viewport(414, 896));
+
+				expect(await seen([...EIGHT])).toMatchObject({ discs: 4, chip: '+4', height: 52 });
+			});
+
+			it(`draws exactly four rails as four discs and no chip at ${width}px`, async () => {
+				await page.viewport(width, 812);
+				onTestFinished(() => page.viewport(414, 896));
+
+				expect(await seen(['card', 'ach', 'paypal', 'venmo'])).toMatchObject({
+					discs: 4,
+					chip: null
+				});
+			});
+		}
+
+		it('draws three rails as three discs and no chip in a room that holds three discs', async () => {
+			expect(await seen(['card', 'ach', 'paypal'], 120)).toMatchObject({ discs: 3, chip: null });
+		});
+
+		it('counts the whole remainder at each step of the fold', async () => {
+			for (const [room, discs, chip] of [
+				[150, 4, '+4'],
+				[120, 3, '+5'],
+				[90, 2, '+6'],
+				[60, 1, '+7'],
+				[40, 0, '+8']
+			] as const) {
+				expect(await seen([...EIGHT], room)).toMatchObject({ discs, chip });
+			}
+			expect(await seen([...EIGHT], 20)).toMatchObject({ discs: 0, chip: null });
+		});
+	});
+
 	// a coin gift's review step is the receipt, its fee switch and one Continue (`coinReview` in
 	// ./connect.ts): the switch row and the press stand inside the card at both frame widths, and no
 	// payment method is drawn between them.

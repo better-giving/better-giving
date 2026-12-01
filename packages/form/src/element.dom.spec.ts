@@ -7284,26 +7284,47 @@ describe('what the donor gives, on the first step', () => {
 	// for the rest. they are decoration, so the description above stays the only thing naming them.
 	const marks = (card: Mounted) => next(card).querySelector('.method-marks') as HTMLElement;
 	const methodDiscs = (card: Mounted) =>
-		[...marks(card).children].map((disc) => disc.getAttribute('data-method') ?? disc.textContent);
+		[...marks(card).querySelectorAll('[data-method]')].map((disc) =>
+			disc.getAttribute('data-method')
+		);
+	// one chip per count of discs the room might draw, by that count: the stack's width picks which
+	// shows (./styles/parts.css, which element.browser.spec.ts measures).
+	const chips = (card: Mounted) =>
+		[...marks(card).querySelectorAll('[data-after]')].map((chip) => [
+			chip.getAttribute('data-after'),
+			chip.textContent
+		]);
 
 	it('draws a disc per method in order, aria-hidden, where up to four are offered', async () => {
 		const two = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
 		expect(marks(two).hidden).toBe(false);
 		expect(marks(two).getAttribute('aria-hidden')).toBe('true');
 		expect(methodDiscs(two)).toEqual(['card', 'ach']);
+		expect(chips(two)).toEqual([
+			['0', '+2'],
+			['1', '+1']
+		]);
 		expect(described(two)).toBe('Payment methods on the next step: Card, Bank account');
 
 		const four = await mount({
 			config: { ...CONFIG, paymentMethods: ['venmo', 'card', 'paypal', 'ach'] }
 		});
 		expect(methodDiscs(four)).toEqual(['card', 'ach', 'paypal', 'venmo']);
-		expect(marks(four).querySelector('.ds-avatar-more')).toBeNull();
+		// no chip for the count that draws all four: nothing is hidden there.
+		expect(chips(four).map(([drawn]) => drawn)).toEqual(['0', '1', '2', '3']);
 	});
 
-	it('draws four discs and a "+N" for the rest where more than four are offered', async () => {
+	it('draws four discs and a chip per count, each the whole remainder, for more than four', async () => {
 		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
 
-		expect(methodDiscs(card)).toEqual(['card', 'ach', 'apple_pay', 'google_pay', '+4']);
+		expect(methodDiscs(card)).toEqual(['card', 'ach', 'apple_pay', 'google_pay']);
+		expect(chips(card)).toEqual([
+			['0', '+8'],
+			['1', '+7'],
+			['2', '+6'],
+			['3', '+5'],
+			['4', '+4']
+		]);
 		expect(marks(card).querySelector('svg')).not.toBeNull();
 		expect(described(card)).toBe(
 			'Payment methods on the next step: Card, Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, IRA (QCD)'
