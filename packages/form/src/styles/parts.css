@@ -1996,8 +1996,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	--_disc-overlap: 3px;
 	/* raw-length-ok: the design's 2px ring. */
 	--_disc-ring: 2px;
-	/* raw-length-ok: the Continue's own 28px line, which the 30px discs paint over. */
-	--_disc-line: 28px;
+	/* the Continue's own line, which the 30px discs paint over: 28px at the design's 16px root, and the line rather than that length, so the stack adds no height at any root. */
+	--_disc-line: 1lh;
 	--ds-avatar-ring-on: var(--ds-payment-disc-ring, var(--primary));
 	margin-block: calc((var(--_disc-line) - var(--_disc-size)) / 2);
 	/*
