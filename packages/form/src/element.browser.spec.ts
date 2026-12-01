@@ -1701,6 +1701,7 @@ describe('the first step’s unit pill and Continue', () => {
 				clear: first === undefined ? true : first.left >= label.right,
 				discs: drawn.filter((node) => node.hasAttribute('data-method')).length,
 				chip: chip?.textContent ?? null,
+				chips: drawn.filter((node) => node.hasAttribute('data-after')).length,
 				height: box.height,
 				inside: last === undefined ? true : last.right <= box.right - inset,
 				size: drawn.map((node) => Math.round(node.getBoundingClientRect().width)),
@@ -1777,6 +1778,25 @@ describe('the first step’s unit pill and Continue', () => {
 				expect(await seen([...EIGHT], room)).toMatchObject({ discs, chip });
 			}
 			expect(await seen([...EIGHT], 20)).toMatchObject({ discs: 0, chip: null });
+
+			// the rooms either side of each threshold, where a band pair once drew two chips: exactly one
+			// chip shows, it is the whole remainder, and the discs are the count that room holds.
+			for (const [room, discs] of [
+				[56, 0],
+				[57, 1],
+				[83, 1],
+				[84, 2],
+				[110, 2],
+				[111, 3],
+				[137, 3],
+				[138, 4],
+				[139, 4]
+			] as const) {
+				const stack = await seen([...EIGHT], room);
+
+				expect([room, stack.chips, stack.discs]).toEqual([room, 1, discs]);
+				expect(stack.discs + Number(stack.chip?.slice(1))).toBe(8);
+			}
 		});
 	});
 
