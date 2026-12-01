@@ -47,8 +47,9 @@ export function EndDialog({
 			onDismiss={onCancel}
 			initialFocus={cancel}
 			fallbackFocus={fallbackFocus}
+			className="ds-dialog-panel"
 		>
-			<h2 className="sa-dialog-title" id={`${id}-title`}>
+			<h2 className="ds-dialog-title" id={`${id}-title`}>
 				End this fundraiser?
 			</h2>
 			<p className="sa-quote">
@@ -62,25 +63,27 @@ export function EndDialog({
 					Couldn’t end it. Try again.
 				</p>
 			) : null}
-			<Form
-				method="post"
-				className="sa-dialog-actions"
-				onSubmit={(event) => {
-					if (!press.claim()) event.preventDefault();
-				}}
-			>
-				<input type="hidden" name={INTENT} value={INTENTS.end} />
-				<button ref={cancel} type="button" className="ds-btn ds-btn-secondary" onClick={onCancel}>
-					Cancel
-				</button>
-				<button
-					type="submit"
-					className="ds-btn ds-btn-destructive"
-					aria-busy={sending || undefined}
+			<div className="ds-dialog-foot">
+				<Form
+					method="post"
+					className="ds-dialog-actions"
+					onSubmit={(event) => {
+						if (!press.claim()) event.preventDefault();
+					}}
 				>
-					End fundraiser
-				</button>
-			</Form>
+					<input type="hidden" name={INTENT} value={INTENTS.end} />
+					<button ref={cancel} type="button" className="ds-btn ds-btn-secondary" onClick={onCancel}>
+						Cancel
+					</button>
+					<button
+						type="submit"
+						className="ds-btn ds-btn-destructive"
+						aria-busy={sending || undefined}
+					>
+						End fundraiser
+					</button>
+				</Form>
+			</div>
 		</Modal>
 	);
 }
