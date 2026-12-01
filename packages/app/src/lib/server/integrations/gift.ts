@@ -64,8 +64,8 @@ import { type Keyset, type PageOf, type PageQuery, pageOf, pastKeyset } from './
 // **those writes move it, and nothing else does.** any other settlement ../donations/settle.ts
 // writes with nothing to post — the row turned `succeeded`, its rail, time or reference corrected,
 // and no entry — moves nothing, so the gift is served at its row's first writing, likely behind
-// where a copy resumes. neither does a change to what a gift names rather than holds: the donor's name or
-// address, and the form's or the program's name. those are read fresh on every page, and a copy
+// where a copy resumes. neither does a change to what a gift names rather than holds: the donor's
+// name or address, and the form's or the program's name. those are read fresh on every page, and a copy
 // keeps the value it last read until the gift next moves; the donors list announces a donor's
 // changes, and `donor_id` and `form_id` are what a copy joins on.
 //

@@ -452,11 +452,11 @@ const asDisputed = sql`${dispute} ${disputed}`;
 /**
  * what the sponsored gift on `column` stands at, in its own currency: its face amount once it
  * settled, less each refund and lost dispute on it, and nothing while it is pending. the gift's own
- * rows are the whole of it, since the site's books hold none of it: the
- * row is `succeeded` when the money moved, and each refund-direction row takes the amount on that
- * row (`amount_minor` in ../db/schema.ts, ../donations/reverse.ts), a dispute's being the gift's
- * whole face amount while it is open or lost and nothing once it was won. it is priced once per gift, so a
- * refund of a repeating charge lands on that charge alone.
+ * rows are the whole of it, since the site's books hold none of it: the inbound row is `succeeded`
+ * when the money moved, and each refund-direction row takes the amount on that row (`amount_minor`
+ * in ../db/schema.ts, ../donations/reverse.ts), a dispute's being the gift's whole face amount while
+ * it is open or lost and nothing once it was won. it is priced once per gift, so a refund of a
+ * repeating charge lands on that charge alone.
  *
  * a scalar subquery on `column`, the `donation.id` of the row whose gift this is, which binds the
  * caller's `donation` without naming it: the caller's statement names `donation` unaliased, as

@@ -987,7 +987,7 @@ async function write(
 			...(settlement.method === null ? {} : { method: settlement.method }),
 			// and only where the time it reported is one. `payment.occurred_at` is NOT NULL and
 			// the column is `timestamp_ms`, so an Invalid Date is written as `getTime()`'s NaN,
-			// binds NULL and D1 refuses the whole batch with SQLITE_CONSTRAINT_NOTNULL — which
+			// binds NULL and the database refuses the whole batch with SQLITE_CONSTRAINT_NOTNULL — which
 			// would fail the one answer such a settlement has left and hold the delivery open for
 			// three days. `unpostable` in ./entries.ts is what tells an operator there is no time
 			// to post it under; here the quoted one is simply left standing.
