@@ -60,28 +60,19 @@ function sponsorReads(txn: string, settlement: Settlement): PaymentProvider {
 	};
 }
 
-/**
- * a gift the site's fiscal sponsor settled through `formId`, the way production settles one: quoted
- * and settled at `at`, or quoted as `noteGift` quotes and settled at `SETTLED_AT` where it is left out.
- */
+/** a gift the site's fiscal sponsor settled through `formId`, the way production settles one. */
 export async function sponsorGift(
 	db: Db,
 	formId: string,
 	amountMinor: number,
 	email?: string,
-	at?: Date
+	receivedAt?: Date
 ): Promise<{ txn: string; donationId: string; paymentId: string }> {
 	const gift = await noteGift(db, formId, {
 		amountMinor,
 		...(email === undefined ? {} : { email }),
-		...(at === undefined ? {} : { receivedAt: at }),
-		processor: 'sponsor',
-		settles: false
-	});
-	await settleGift(db, gift, {
-		amountMinor,
-		processor: 'sponsor',
-		...(at === undefined ? {} : { occurredAt: at })
+		...(receivedAt === undefined ? {} : { receivedAt }),
+		processor: 'sponsor'
 	});
 	return { ...gift, paymentId: await inboundPaymentId(db, gift.donationId) };
 }
@@ -220,8 +211,6 @@ export type SettleGiftOver = {
 	readonly occurredAt?: Date;
 	/** the same delivery sent again, which answers `already_posted` and changes nothing. */
 	readonly again?: boolean;
-	/** one of two deliveries in flight together: whichever lands second answers `already_posted`. */
-	readonly raced?: boolean;
 };
 
 /**
@@ -236,8 +225,7 @@ export async function settleGift(
 		currency = 'USD',
 		processor = 'stripe',
 		occurredAt = SETTLED_AT,
-		again = false,
-		raced = false
+		again = false
 	}: SettleGiftOver
 ): Promise<string> {
 	const settlement: Settlement = {
@@ -256,8 +244,7 @@ export async function settleGift(
 		{ providerTxnId: txn, eventId: `evt_${txn}` }
 	);
 	return stood('the fixture gift did not settle', settled, [
-		...(again ? [] : [firstOutcome(processor)]),
-		...(again || raced ? ['already_posted'] : [])
+		again ? 'already_posted' : firstOutcome(processor)
 	]);
 }
 
@@ -342,9 +329,7 @@ export async function refund(
 	amountMinor: number,
 	processor: 'stripe' | 'sponsor' = 'stripe',
 	/** the reversal's own id, so a case can send the same refund twice; a new one by default. */
-	providerReversalId?: string,
-	/** the id was recorded already: the delivery must answer `already_posted`, and nothing else. */
-	repeat = false
+	providerReversalId?: string
 ): Promise<string> {
 	sequence += 1;
 	const reversalId = providerReversalId ?? `re_goal_${sequence}`;
@@ -362,39 +347,9 @@ export async function refund(
 		},
 		`evt_${reversalId}`
 	);
-	return stood(
-		'the fixture refund was not recorded',
-		refunded,
-		repeat ? ['already_posted'] : [firstOutcome(processor)]
-	);
-}
-
-/**
- * the refund `providerReversalId` that `refund` recorded on `txn`, reported as not having stood:
- * the money is the organisation's again. the outcome it answered.
- */
-export async function failRefund(
-	db: Db,
-	txn: string,
-	providerReversalId: string,
-	processor: 'stripe' | 'sponsor' = 'stripe'
-): Promise<string> {
-	sequence += 1;
-	const failed = await recordReversal(
-		through(db, refusing(processor, 'unsupported', 'not part of the refund path')),
-		{
-			kind: 'refund_failed',
-			reversedTxnId: txn,
-			providerReversalId,
-			occurredAt: new Date('2026-09-22T12:00:00.000Z'),
-			reversedMetadata: {}
-		},
-		`evt_failed_${providerReversalId}_${sequence}`
-	);
-	return stood('the fixture refund was not put back', failed, [
-		'posted',
-		'updated',
-		'already_posted'
+	return stood('the fixture refund was not recorded', refunded, [
+		firstOutcome(processor),
+		...(providerReversalId === undefined ? [] : ['already_posted'])
 	]);
 }
 
@@ -411,9 +366,7 @@ export async function dispute(
 	amountMinor: number | null = null,
 	closes?: 'won' | 'lost',
 	processor: 'stripe' | 'sponsor' = 'stripe',
-	providerReversalId?: string,
-	/** the id was opened already: the delivery must answer `already_posted`, and nothing else. */
-	repeat = false
+	providerReversalId?: string
 ): Promise<string> {
 	sequence += 1;
 	const reversalId = providerReversalId ?? `dp_goal_${sequence}`;
@@ -434,11 +387,10 @@ export async function dispute(
 		},
 		`evt_dp_goal_${sequence}`
 	);
-	stood(
-		'the fixture dispute was not recorded',
-		opened,
-		repeat ? ['already_posted'] : [firstOutcome(processor)]
-	);
+	stood('the fixture dispute was not recorded', opened, [
+		firstOutcome(processor),
+		...(providerReversalId === undefined ? [] : ['already_posted'])
+	]);
 	if (closes !== undefined) await closeDispute(db, txn, reversalId, closes, amountMinor, processor);
 	return reversalId;
 }

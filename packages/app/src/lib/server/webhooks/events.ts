@@ -70,8 +70,7 @@ export function webhookStatements(
 /**
  * the `gift.refunded` rows for `refundPaymentId`, the refund-direction row whose money is now
  * final: each refund of a gift, and each dispute lost on one, is its own event. outside the specs
- * its one caller is `refundedWrites` in ../books/writes.ts, reached through `reversalWrites` and
- * `unpostedReversalWrites`.
+ * its one caller is `refundedWrites` in ../books/writes.ts, reached only through `reversalWrites`.
  *
  * gated on `refundStands` (../donations/queries.ts) as the batch left that row, the rule
  * `giftRefundedStatements` in ../zapier/events.ts holds for a Zap: a lost close racing a win that
@@ -90,8 +89,8 @@ export function giftRefundedWebhookStatements(
 
 /**
  * the `gift.dispute_opened` rows for `withdrawalPaymentId`, the refund-direction row a dispute's
- * opening wrote when it withdrew the money. outside the specs its callers are `reversalWrites` and
- * `unpostedReversalWrites` in ../books/writes.ts.
+ * opening wrote when it withdrew the money. outside the specs its one caller is `reversalWrites` in
+ * ../books/writes.ts.
  */
 export function disputeOpenedWebhookStatements(
 	db: Db,

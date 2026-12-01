@@ -18,7 +18,6 @@ import {
 	noteGift,
 	refund,
 	repeatingGift,
-	settleGift,
 	sponsorGift
 } from '../pages/settled-gifts.testing';
 import {
@@ -55,8 +54,6 @@ beforeEach(async () => {
 		'donation',
 		'recurring_plan',
 		'contact',
-		'supporter_page',
-		'supporter',
 		'page',
 		'form',
 		'org_profile'
@@ -278,29 +275,6 @@ describe('a gift the fiscal sponsor took', () => {
 		expect(await readGiftsByMonth(db)).toEqual([{ month: '2026-09', gifts: 2 }]);
 	});
 
-	it('counts in the month and window it settled, not the one it was quoted in, as its gift count does', async () => {
-		const quoted = await noteGift(db, formId, {
-			amountMinor: 10_000,
-			settles: false,
-			processor: 'sponsor',
-			receivedAt: new Date('2026-09-28T12:00:00.000Z')
-		});
-		await settleGift(db, quoted, {
-			amountMinor: 10_000,
-			processor: 'sponsor',
-			occurredAt: new Date('2026-10-02T12:00:00.000Z')
-		});
-		const october: TimeWindow = {
-			from: new Date('2026-10-01T00:00:00.000Z'),
-			before: new Date('2026-11-01T00:00:00.000Z')
-		};
-
-		expect(await readGiftsByMonth(db)).toEqual([{ month: '2026-10', gifts: 1 }]);
-		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-10', raisedMinor: 10_000 }]);
-		expect(await readRaisedByFormWithin(db, october)).toEqual([{ formId, raisedMinor: 10_000 }]);
-		expect(await readRaisedByFormWithin(db, window)).toEqual([]);
-	});
-
 	it('counts a gift once after the sponsor pays it out, and the payout’s return takes nothing more off', async () => {
 		await sponsorGift(db, formId, 10_000, undefined, settledAt);
 		await noteGift(db, formId, { amountMinor: 2_500, receivedAt: settledAt });
@@ -399,21 +373,6 @@ describe('a gift the fiscal sponsor took', () => {
 		});
 
 		expect(await readRaisedThroughForm(db, formId)).toEqual({ raisedMinor: 10_000 });
-	});
-
-	it('sums a sponsored gift in another currency into the month and form rows, as readRaisedThroughForm does not (today)', async () => {
-		await sponsorGift(db, formId, 10_000, undefined, settledAt);
-		await noteGift(db, formId, {
-			amountMinor: 7_000,
-			currency: 'EUR',
-			receivedAt: settledAt,
-			processor: 'sponsor'
-		});
-
-		expect(await readRaisedByMonth(db)).toEqual([{ month: '2026-09', raisedMinor: 17_000 }]);
-		expect(await readRaisedByFormWithin(db, { from: null, before: null })).toEqual([
-			{ formId, raisedMinor: 17_000 }
-		]);
 	});
 
 	it('counts in what a donor has given and in the number of gifts they gave', async () => {

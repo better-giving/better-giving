@@ -76,8 +76,7 @@ import type { PostableAccountId } from './postable';
 //             `quickbooks_sync` and `image_bytes` are keyed by their parent row's id; and
 //             `webhook_delivery`, `supporter_link`, `supporter_session`, `pledge_rail` and
 //             `ticker` are keyed by a value of their own (a `msg_` id, a token hash, a
-//             method, a symbol); `gift_change` has no key, since one payment may have
-//             several rows there, read through its indexes on `payment_id` and `at`.
+//             method, a symbol).
 //             sqlite has no gen_random_uuid(), so generation is ours either way; v7 is
 //             time-ordered, which keeps index locality on the append-only tables.
 //             text(36), not blob(16) — legibility beats index size at nonprofit scale.
@@ -1724,9 +1723,7 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
  * the corollary, for anyone writing a read: `select ... from payment` does not mean
  * "money that moved". every aggregate over this table needs `where status = 'succeeded'`,
  * and the reason that is a tolerable cost here — where a running balance is banned
- * outright — is that the only totals derived from this table are a sponsored gift's,
- * which the books hold none of (`sponsoredNet` in ../ledger/queries.ts), and that read
- * filters on `status` itself.
+ * outright — is that no total in this app is derived from this table at all.
  */
 export const payment = sqliteTable(
 	'payment',
@@ -2099,16 +2096,13 @@ export const dispute = sqliteTable(
  * disputes (`changedAt` in ../integrations/gift.ts), and every write it counts lands in the same
  * `batch()` as a journal entry. a gift the sponsor took posts nothing (`paidOutByDonee` in
  * ../payments/provider.ts), so its settling would otherwise be a change no walk from
- * `updated_since` ever delivers. a row here is the time of one such change, a sponsored settling
- * among them, written by ../donations/settle.ts in the batch that makes it, and read by the walk as
- * one more stream of changes. a refund or dispute of the gift already moves the refund row's
- * `created_at` and the dispute's `updated_at`, which the walk reads; a sponsored refund that
- * fails writes a row here too (`unheldChange` in ../donations/reverse.ts), since the cancelled
- * refund row moves nothing the walk reads.
+ * `updated_since` ever delivers. this row is that time: one per sponsored settling, written by
+ * ../donations/settle.ts in the batch that makes it, and read by the walk as one more stream of
+ * changes. a refund or dispute of the gift already moves the refund row's `created_at` and the
+ * dispute's `updated_at`, which the walk reads.
  *
- * found by `payment_id`, the gift's own inbound row, and not unique: a payment may have several
- * rows here, and the gift's change time is the latest of them. the payment row predates the batch:
- * settle.ts updates it and does not insert it. `at` is
+ * keyed on `payment_id`, the gift's own inbound row, so the gift's change time is the latest row
+ * here for it. that row predates the batch: settle.ts updates it and does not insert it. `at` is
  * the server's clock when the write runs, never the processor's time for the change, so a change
  * applied late still lands after a cursor a client already holds; the other streams' times are that
  * clock too. no foreign key: the walk joins this row to its gift, so a row about a payment that is

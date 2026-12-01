@@ -197,7 +197,7 @@ async function giftRow(donationId: string) {
 }
 
 describe('settleEvent() — a gift the sponsor took', () => {
-	it('settles the payment, posts nothing, owes QuickBooks nothing, and tells staff alone', async () => {
+	it('settles the payment, posts and queues nothing, and tells staff alone', async () => {
 		const giftId = await pendingGift();
 		const mail = mailer();
 

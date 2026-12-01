@@ -6,7 +6,6 @@ import type { Keyset } from '../integrations/paging';
 import {
 	closeDispute,
 	dispute,
-	failRefund,
 	inboundPaymentId,
 	noteGift,
 	refund,
@@ -202,38 +201,6 @@ describe('a gift the fiscal sponsor took, in the change feed', () => {
 		expect(await changeRows()).toEqual([Date.parse('2026-09-10T12:00:00.000Z')]);
 	});
 
-	it('is served again by a refund that did not stand, with the refund no longer counted, and once for the same failure sent twice', async () => {
-		const { txn, paymentId } = await sponsoredAt('2026-09-10T12:00:00.000Z');
-		clock('2026-09-20T12:00:00.000Z');
-		await refund(db, txn, 4_000, 'sponsor', 're_sponsored_failing');
-
-		clock('2026-09-22T12:00:00.000Z');
-		await failRefund(db, txn, 're_sponsored_failing', 'sponsor');
-
-		const page = await readGiftPage(db, {
-			order: 'changed',
-			limit: 100,
-			after: null,
-			since: new Date('2026-09-21T00:00:00.000Z')
-		});
-		expect(
-			page.rows.map((gift) => ({
-				id: gift.id,
-				updated_at: gift.updated_at,
-				refunded: gift.amount_refunded_minor
-			}))
-		).toEqual([{ id: paymentId, updated_at: '2026-09-22T12:00:00.000Z', refunded: 0 }]);
-
-		const served = await changedSince(EPOCH);
-		clock('2026-09-23T12:00:00.000Z');
-		await failRefund(db, txn, 're_sponsored_failing', 'sponsor');
-		expect(await changedSince(EPOCH)).toEqual(served);
-		expect(await changeRows()).toEqual([
-			Date.parse('2026-09-10T12:00:00.000Z'),
-			Date.parse('2026-09-22T12:00:00.000Z')
-		]);
-	});
-
 	it('is served once, at its latest change, after two refunds', async () => {
 		const { txn, paymentId } = await sponsoredAt('2026-09-10T12:00:00.000Z');
 		clock('2026-09-20T12:00:00.000Z');
@@ -258,7 +225,7 @@ describe('a gift the fiscal sponsor took, in the change feed', () => {
 
 		const again = await changedSince(EPOCH);
 		clock('2026-09-25T12:00:00.000Z');
-		expect(await dispute(db, txn, null, undefined, 'sponsor', opened, true)).toBe(opened);
+		expect(await dispute(db, txn, null, undefined, 'sponsor', opened)).toBe(opened);
 		expect(await changedSince(EPOCH)).toEqual(again);
 		expect(
 			await all<{ n: number }>(

@@ -69,7 +69,7 @@ export function zapierStatements(
  * the `gift_refunded` rows for `refundPaymentId`, the refund-direction row whose money is now
  * final, for splicing into a caller's single `batch()`. the row is the event: `event_id` and
  * `payment_id` both name it. outside the specs its one caller is `refundedWrites` in
- * ../books/writes.ts, reached through `reversalWrites` and `unpostedReversalWrites`.
+ * ../books/writes.ts, reached only through `reversalWrites`.
  *
  * **after the statement that inserts or closes that row**, for the foreign key as above, and gated
  * on {@link refundStands} as that statement left it: a lost close racing a win that committed first
