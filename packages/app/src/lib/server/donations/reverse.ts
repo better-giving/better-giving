@@ -14,6 +14,7 @@ import {
 	dispute,
 	donation,
 	entryGroup,
+	giftChange,
 	ledgerEntry,
 	payment,
 	type Payment
@@ -158,10 +159,13 @@ import { sendRefundNotice } from './refund-notice';
 // changes the answer.
 //
 // a withdrawal of a gift whose donee is the sponsor (`paidOutByDonee` in ../payments/provider.ts)
-// is its row alone: no group, no notice owed and none sent, since the sponsor mails the notice and
-// books the money at the payout. the row is what reads the gift as refunded. a dispute of one won
-// with no opening recorded writes nothing and tells nobody, answered `ignored`
-// (`wonUnheardForDonee`): the sponsor bears the fee, and the books hold nothing to correct.
+// is its row and the destination and Zap rows a posted one would queue (`unpostedReversalWrites` in
+// ../books/writes.ts): no group, no notice owed and none sent, since the sponsor mails the notice
+// and books the money at the payout. the row is what reads the gift as refunded. a refund of one
+// that did not stand flips that row and writes the gift a `gift_change` row, since it moves nothing
+// else the read API's `updated_since` walks. a dispute of one won with no opening recorded writes
+// nothing and tells nobody, answered `ignored` (`wonUnheardForDonee`): the sponsor bears the fee,
+// and the books hold nothing to correct.
 //
 // ---------------------------------------------------------------------------
 // a reversal, its settle-up included, owes QuickBooks a row only where the group it answers holds
@@ -169,11 +173,11 @@ import { sendRefundNotice } from './refund-notice';
 // is keyed on no refund row, so the outbox queues it by its date as it queues a hand correction. a
 // Zap on `gift_refunded` and a webhook destination on `gift.refunded` hear of a refund and of a
 // dispute lost, keyed on the refund row, in the batch that makes its money final (`ReversalEntry`
-// in ../books/writes.ts); never of a dispute opened or won, a refund that did not stand, or a gift
-// the books never held. a destination on `gift.dispute_opened` hears of a dispute's opening, keyed
-// on its withdrawal row, in the batch that withdraws the money, and of nothing else here. a refund
-// of one collection under a repeating gift leaves the commitment collecting: stopping it is its
-// own act.
+// in ../books/writes.ts, or `unpostedReversalWrites` there for a gift the sponsor took); never of a
+// dispute opened or won, or a refund that did not stand. a destination on `gift.dispute_opened`
+// hears of a dispute's opening, keyed on its withdrawal row, in the batch that withdraws the money,
+// and of nothing else here. a refund of one collection under a repeating gift leaves the commitment
+// collecting: stopping it is its own act.
 //
 // ---------------------------------------------------------------------------
 // nothing here throws, for the reason ./settle.ts's header gives: a throw is a 500, read by the
@@ -1282,8 +1286,17 @@ async function reinstate(
 		)
 		.returning({ id: payment.id });
 	const reopen = reopenStatement(deps.db, refundRow.donationId, new Date());
+	// a failed refund of a gift the sponsor took moves no posting and no dispute, so a change row is
+	// what moves the gift for `updated_since` (`giftChange` in ../db/schema.ts). it reads the flip's
+	// own guard before the flip, so a redelivery the flip matches nothing on writes none.
+	const flipping: Writes =
+		reversal.kind === 'refund_failed' &&
+		withdrawal === null &&
+		paidOutByDonee(deps.provider.processor)
+			? [unheldChange(deps.db, reversed.id, refundRow.id), flip]
+			: [flip];
 	const batch: Writes = [
-		flip,
+		...flipping,
 		...(reversal.kind === 'dispute_won'
 			? [
 					deps.db
@@ -1351,6 +1364,28 @@ async function reinstate(
 				outcome: 'posted',
 				detail: `refund ${refundRow.id} did not stand and was put back.`
 			};
+}
+
+/**
+ * a `gift_change` row for the gift on `giftPaymentId`, written only while the refund row
+ * `refundId` still stands, which is the reinstating flip's guard.
+ */
+function unheldChange(db: Db, giftPaymentId: string, refundId: string) {
+	return db.insert(giftChange).select(
+		db
+			.select({
+				paymentId: sql<string>`${giftPaymentId}`.as('payment_id'),
+				at: sql<number>`${Date.now()}`.as('at')
+			})
+			.from(payment)
+			.where(
+				and(
+					eq(payment.id, refundId),
+					eq(payment.direction, 'refund'),
+					eq(payment.status, 'succeeded')
+				)
+			)
+	);
 }
 
 /**

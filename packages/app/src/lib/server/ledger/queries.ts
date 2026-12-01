@@ -2,7 +2,7 @@ import { and, between, desc, eq, inArray, type SQL, type SQLWrapper, sql } from 
 import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { ROLLUPS } from '../db/accounts';
 import type { Db } from '../db/client';
-import { paidOutByDonee } from '../payments/provider';
+import { PROCESSOR_NAMES, paidOutByDonee } from '../payments/provider';
 import {
 	account,
 	dispute,
@@ -349,7 +349,7 @@ export type RaisedMonth = {
  * `ledger_entry`'s composite foreign key is what makes a line naming it unwritable.
  *
  * **a sponsor's payout is not raised.** a `payout` entry group credits grant income, which sits under
- * the donations subtree, and the gift it pays out is already counted at its own `received_at` by
+ * the donations subtree, and the gift it pays out is already counted in the month it settled by
  * `sponsoredNet`; summing the entry too would count the gift twice. the walk therefore skips groups
  * of that source type, here and in `readRaisedByFormWithin`.
  *
@@ -381,11 +381,11 @@ export async function readRaisedByMonth(db: Db): Promise<RaisedMonth[]> {
 			group by month
 			union all
 			select
-				strftime('%Y-%m', ${giftForm.receivedAt} / 1000, 'unixepoch') as month,
+				strftime('%Y-%m', ${payment.occurredAt} / 1000, 'unixepoch') as month,
 				${sponsoredNet(giftForm.id)} as raisedMinor
 			from ${payment}
 			join ${donation} as ${giftForm} on ${giftForm.id} = ${payment.donationId}
-			where ${sponsored(payment)}
+			where ${sponsored(payment)} and ${payment.status} = 'succeeded'
 		)
 		group by "month"
 	`);
@@ -409,9 +409,7 @@ const PAYMENT_KEYED: readonly EntrySourceType[] = ['payment', 'refund', 'fee', '
  * every processor whose gifts are the donee's (`paidOutByDonee` in ../payments/provider.ts): the
  * sponsored gifts a sum of posted income has to count for itself.
  */
-const SPONSORED_PROVIDERS = (
-	['stripe', 'paypal', 'chariot', 'nowpayments', 'sponsor'] as const
-).filter(paidOutByDonee);
+const SPONSORED_PROVIDERS = PROCESSOR_NAMES.filter(paidOutByDonee);
 
 /** a `payment` row that is a sponsored gift's own inbound row, as a `where` or a join takes it. */
 function sponsored(row: typeof payment | typeof first): SQL {
@@ -564,8 +562,7 @@ export function readRaisedThroughFundraisers(
 					on ${giftForm.supporterPageId} = ${supporterPage.id}
 				cross join ${payment}
 					on ${payment.donationId} = ${giftForm.id}
-					and ${inArray(payment.provider, SPONSORED_PROVIDERS)}
-					and ${payment.direction} = 'inbound'
+					and ${sponsored(payment)}
 				where ${where}
 					and ${payment.currency} = ${supporterPage.currency}
 			)
@@ -638,13 +635,14 @@ export type RaisedByForm = { formId: string | null; raisedMinor: number };
  * out. the rows sum to the whole deployment's figure: a gift in hand names no form, and a hand
  * correction matches no payment, so both land on the `null` row. a refund counts in the window its
  * own entry is dated in, as it does in the dashboard's month. a sponsored gift, which the books hold
- * none of, counts at what it stands at (`sponsoredNet`) in the window its `received_at` falls in, as
- * `readRaisedByMonth` counts it, so a form whose only gifts are sponsored still has its row. the
+ * none of, counts at what it stands at (`sponsoredNet`) in the window its settled inbound row's
+ * `occurred_at` falls in, as `readRaisedByMonth` and `readGiftsByFormWithin` in
+ * ../donations/queries.ts count it, so a form whose only gifts are sponsored still has its row. the
  * sponsor's payout is left out, as in `readRaisedByMonth`.
  */
 export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promise<RaisedByForm[]> {
 	const inside = withinWindow(entryGroup.occurredAt, window);
-	const settled = withinWindow(giftForm.receivedAt, window);
+	const settled = withinWindow(payment.occurredAt, window);
 	return db.all<RaisedByForm>(sql`
 		${DONATIONS_SUBTREE}
 		select
@@ -670,7 +668,7 @@ export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promis
 				${sponsoredNet(giftForm.id)} as raisedMinor
 			from ${payment}
 			join ${donation} as ${giftForm} on ${giftForm.id} = ${payment.donationId}
-			where ${sponsored(payment)}
+			where ${sponsored(payment)} and ${payment.status} = 'succeeded'
 				${settled === undefined ? sql`` : sql`and ${settled}`}
 		)
 		group by form_id

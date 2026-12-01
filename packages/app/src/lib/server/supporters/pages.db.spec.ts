@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SUPPORTER_EDIT_INPUT } from '../../supporters/input';
 import { createDb, type Db } from '$lib/server/db/client';
-import { client, run, stmt } from '$lib/server/db/database.testing';
+import { client } from '$lib/server/db/database.testing';
 import { supporter, supporterPage } from '$lib/server/db/schema';
 import { createImage, stored } from '$lib/server/images/image.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
@@ -176,17 +176,9 @@ describe('one page, as its supporter manages it', () => {
 
 	it('counts a gift the fiscal sponsor took, in the total and in the manage view’s gift list', async () => {
 		const page = await livePage();
-		const sponsored = await sponsorGift(db, page.formId, 4_000);
+		await sponsorGift(db, page.formId, 4_000);
 		const { txn } = await noteGift(db, page.formId, { amountMinor: 2_500 });
 		await refund(db, txn, 1_000);
-
-		await run(
-			stmt(
-				`update donation set supporter_page_id = ? where id = ?`,
-				page.pageId,
-				sponsored.donationId
-			)
-		);
 
 		const read = await readOwnFundraiser(db, page.supporterId, page.pageId);
 		expect(read).toMatchObject({ raisedMinor: 5_500, gifts: 2 });
@@ -203,21 +195,16 @@ describe('one page, as its supporter manages it', () => {
 		const page = await livePage();
 		const partly = await sponsorGift(db, page.formId, 4_000);
 		await refund(db, partly.txn, 1_000, 'sponsor');
-		await run(
-			stmt(`update donation set supporter_page_id = ? where id = ?`, page.pageId, partly.donationId)
-		);
 		expect(await readOwnFundraiser(db, page.supporterId, page.pageId)).toMatchObject({
 			raisedMinor: 3_000,
 			gifts: 1
 		});
 
 		const whole = await sponsorGift(db, page.formId, 2_000);
-		await run(
-			stmt(`update donation set supporter_page_id = ? where id = ?`, page.pageId, whole.donationId)
-		);
 		await refund(db, whole.txn, 2_000, 'sponsor');
 		expect(await readOwnFundraiser(db, page.supporterId, page.pageId)).toMatchObject({
-			raisedMinor: 3_000
+			raisedMinor: 3_000,
+			gifts: 1
 		});
 	});
 

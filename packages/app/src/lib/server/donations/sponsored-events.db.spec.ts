@@ -95,20 +95,20 @@ async function listen(): Promise<void> {
 	}
 }
 
-/** each delivery queued, as `event subject`, oldest first. */
+/** each delivery queued, as `event subject`, sorted: one batch's rows can straddle a millisecond. */
 async function queued(): Promise<string[]> {
 	const webhooks = await all<{ event: string; subject_id: string }>(
-		stmt('select event, subject_id from webhook_delivery order by created_at, event')
+		stmt('select event, subject_id from webhook_delivery')
 	);
 	const zaps = await all<{ trigger: string; event_id: string }>(
 		stmt(
-			'select s.trigger, d.event_id from zapier_delivery d join zapier_subscription s on s.id = d.subscription_id order by d.created_at, s.trigger'
+			'select s.trigger, d.event_id from zapier_delivery d join zapier_subscription s on s.id = d.subscription_id'
 		)
 	);
 	return [
 		...webhooks.map((row) => `${row.event} ${row.subject_id}`),
 		...zaps.map((row) => `${row.trigger} ${row.event_id}`)
-	];
+	].sort();
 }
 
 describe('a gift the fiscal sponsor took', () => {
@@ -117,12 +117,14 @@ describe('a gift the fiscal sponsor took', () => {
 		const { txn, paymentId } = await sponsorGift(db, FORM_ID, 10_000, 'ada@example.org');
 		const donor = await onlyContact();
 
-		expect(await queued()).toEqual([
-			`donor.added ${donor}`,
-			`gift.made ${paymentId}`,
-			`new_donor ${donor}`,
-			`new_gift ${paymentId}`
-		]);
+		expect(await queued()).toEqual(
+			[
+				`donor.added ${donor}`,
+				`gift.made ${paymentId}`,
+				`new_donor ${donor}`,
+				`new_gift ${paymentId}`
+			].sort()
+		);
 
 		await refund(db, txn, 4_000, 'sponsor', 're_goal_replay');
 		const refundId = await paymentIdOf('re_goal_replay');
@@ -137,7 +139,7 @@ describe('a gift the fiscal sponsor took', () => {
 			`gift_refunded ${refundId}`,
 			`gift.dispute_opened ${disputeId}`
 		];
-		expect((await queued()).sort()).toEqual(wanted.sort());
+		expect(await queued()).toEqual(wanted.sort());
 
 		const before = await queued();
 		const totals = await readRaisedByMonth(db);
@@ -148,8 +150,8 @@ describe('a gift the fiscal sponsor took', () => {
 			since: new Date(0)
 		});
 		// the same refund and the same opening delivered again, not a second of each
-		await refund(db, txn, 4_000, 'sponsor', 're_goal_replay');
-		await dispute(db, txn, 1_000, undefined, 'sponsor', opened);
+		await refund(db, txn, 4_000, 'sponsor', 're_goal_replay', true);
+		await dispute(db, txn, 1_000, undefined, 'sponsor', opened, true);
 		expect(await queued()).toEqual(before);
 		expect(await readRaisedByMonth(db)).toEqual(totals);
 		expect(
@@ -172,6 +174,28 @@ describe('a gift the fiscal sponsor took', () => {
 		await settleGift(db, quoted, { amountMinor: 10_000, processor: 'sponsor', again: true });
 
 		expect(await queued()).toEqual(before);
+		expect(await first<{ n: number }>(stmt('select count(*) as n from gift_change'))).toEqual({
+			n: 1
+		});
+	});
+
+	it('queues the same events once for two settle deliveries in flight together, and writes one change row', async () => {
+		await listen();
+		const quoted = await noteGift(db, FORM_ID, {
+			amountMinor: 10_000,
+			settles: false,
+			processor: 'sponsor',
+			email: 'ada@example.org'
+		});
+		const delivery = { amountMinor: 10_000, processor: 'sponsor', raced: true } as const;
+
+		const outcomes = await Promise.all([
+			settleGift(db, quoted, delivery),
+			settleGift(db, quoted, delivery)
+		]);
+
+		expect(outcomes.sort()).toEqual(['already_posted', 'updated']);
+		expect(await queued()).toHaveLength(4);
 		expect(await first<{ n: number }>(stmt('select count(*) as n from gift_change'))).toEqual({
 			n: 1
 		});
