@@ -1959,13 +1959,56 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * toward the payment step the label leads at the start of the action, where its method marks will
- * stand at the end (`methodMarks` in ../views.ts); a gift in kind's plain Continue keeps the
- * registry's centre.
+ * the Continue that draws the payment methods' discs (`methodMarks` in ../views.ts) leads with its
+ * label at the start and stands the discs at the end; any Continue without them (one method, a gift
+ * in kind) keeps the registry's centre. the discs' own `hidden` is what tells the two apart, not
+ * `data-next`, which the one-method Continue carries too.
  */
-[part~='action'][data-next='payment'] {
+[part~='action']:has(> .method-marks:not([hidden])) {
 	justify-content: space-between;
 	text-align: start;
+}
+
+/*
+ * the discs: the registry's avatar stack (`ds-avatar-group`, ../registry/styles/avatar-css.css) on
+ * the primary fill, so its ring is the button's own fill in each state (avatar-css.usage.md). the
+ * design's discs are 30px, gray-1, a 2px ring, overlapping by 3px, where the registry's bare avatar is
+ * 32px on `--secondary` and overlaps by a quarter of its size: those three are the form's own, a
+ * registry gap. the overlap is declared once, so the `+N` disc takes it too. `hidden` loses to the
+ * group's `display`, so it is restated; the busy ring stands where the discs do, so busy hides them.
+ */
+.method-marks[hidden],
+[part~='action'][aria-busy='true'] .method-marks {
+	display: none;
+}
+
+[part~='action'] .method-marks {
+	--ds-avatar-ring-on: var(--primary);
+}
+
+[part~='action']:hover .method-marks,
+[part~='action']:active .method-marks {
+	--ds-avatar-ring-on: var(--primary-hover);
+}
+
+.method-marks > .ds-avatar {
+	/* raw-length-ok: the design's 30px disc. */
+	--ds-avatar: 30px;
+	background-color: var(--_n1);
+	color: var(--_n12);
+}
+
+.method-marks.ds-avatar-group > .ds-avatar:not(:first-child) {
+	/* raw-length-ok: the design's 3px overlap. */
+	margin-inline-start: -3px;
+}
+
+.method-mark {
+	/* raw-length-ok: the design's 18px glyph at 80%, centred in its disc. */
+	inline-size: 18px;
+	/* raw-length-ok: the same 18px, square. */
+	block-size: 18px;
+	transform: scale(0.8);
 }
 
 /* the line over Continue naming the step it goes to. */

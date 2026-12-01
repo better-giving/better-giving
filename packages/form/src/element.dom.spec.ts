@@ -7280,14 +7280,45 @@ describe('what the donor gives, on the first step', () => {
 		expect(next(card).querySelector('.action-label')?.textContent).toBe('Continue');
 	});
 
-	// the slot the payment methods' circles mount in stands empty and draws nothing.
-	it('holds an empty, hidden slot for the method circles inside Continue', async () => {
-		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
-		const slot = next(card).querySelector('.method-marks') as HTMLElement;
+	// the payment methods' discs inside Continue: the first four in the design's order, then a "+N"
+	// for the rest. they are decoration, so the description above stays the only thing naming them.
+	const marks = (card: Mounted) => next(card).querySelector('.method-marks') as HTMLElement;
+	const methodDiscs = (card: Mounted) =>
+		[...marks(card).children].map((disc) => disc.getAttribute('data-method') ?? disc.textContent);
 
-		expect(slot.hidden).toBe(true);
-		expect(slot.getAttribute('aria-hidden')).toBe('true');
-		expect(slot.childNodes).toHaveLength(0);
+	it('draws a disc per method in order, aria-hidden, where up to four are offered', async () => {
+		const two = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
+		expect(marks(two).hidden).toBe(false);
+		expect(marks(two).getAttribute('aria-hidden')).toBe('true');
+		expect(methodDiscs(two)).toEqual(['card', 'ach']);
+		expect(described(two)).toBe('Payment methods on the next step: Card, Bank account');
+
+		const four = await mount({
+			config: { ...CONFIG, paymentMethods: ['venmo', 'card', 'paypal', 'ach'] }
+		});
+		expect(methodDiscs(four)).toEqual(['card', 'ach', 'paypal', 'venmo']);
+		expect(marks(four).querySelector('.ds-avatar-more')).toBeNull();
+	});
+
+	it('draws four discs and a "+N" for the rest where more than four are offered', async () => {
+		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
+
+		expect(methodDiscs(card)).toEqual(['card', 'ach', 'apple_pay', 'google_pay', '+4']);
+		expect(marks(card).querySelector('svg')).not.toBeNull();
+		expect(described(card)).toBe(
+			'Payment methods on the next step: Card, Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, IRA (QCD)'
+		);
+	});
+
+	it('draws no discs for one method, and none once a coin is picked', async () => {
+		const one = await mount({ config: { ...CONFIG, paymentMethods: ['card'] } });
+		expect(marks(one).hidden).toBe(true);
+		expect(marks(one).childNodes).toHaveLength(0);
+
+		const coin = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
+		await give(coin, 'coin:btc');
+		expect(marks(coin).hidden).toBe(true);
+		expect(marks(coin).childNodes).toHaveLength(0);
 	});
 
 	const BTC_QUOTE: Quote = {

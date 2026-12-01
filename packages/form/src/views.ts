@@ -18,6 +18,7 @@
 
 import type { CheckoutApi, EmployerAsk, PropTypes, State } from './connect';
 import { createSelect } from './select';
+import { filledMark, glyph, type FilledMarkName, type GlyphName } from './glyph';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
 import {
 	coinDifference,
@@ -2439,10 +2440,12 @@ export function createCard(
 
 	// ── the amount step ────────────────────────────────────────────────────────────────────────
 
-	// where the payment methods' circles stand inside the button, after its label. empty and hidden:
-	// nothing mounts in it, and the button keeps the registry's own inset.
+	// where the payment methods' discs stand inside the button, after its label: the registry's
+	// avatar stack (`ds-avatar-group`, avatar-css.usage.md) on the primary fill, aria-hidden because
+	// the methods are named once in `nextMethods` below. empty and hidden unless the Continue is the
+	// `methods` case, so the button keeps the registry's own inset and centre everywhere else.
 	const methodMarks = make(doc, 'span', {
-		class: 'method-marks',
+		class: 'method-marks ds-avatar-group',
 		'aria-hidden': 'true',
 		hidden: true
 	});
@@ -2463,6 +2466,54 @@ export function createCard(
 		nextMethods
 	]);
 
+	/** how many discs the stack draws before it counts the rest, at every width. */
+	const MARKS_SHOWN = 4;
+	const METHOD_MARK: Partial<
+		Record<PaymentMethod, { readonly filled: FilledMarkName } | { readonly stroke: GlyphName }>
+	> = {
+		card: { stroke: 'card' },
+		ach: { stroke: 'bank' },
+		apple_pay: { filled: 'apple' },
+		google_pay: { filled: 'google' },
+		paypal: { filled: 'paypal' },
+		venmo: { filled: 'venmo' },
+		daf: { stroke: 'fund' },
+		ira_qcd: { stroke: 'qcd' }
+	};
+	/** the methods the stack last drew, so a patch that changes none rebuilds none. */
+	let drawnMethods = '';
+
+	function methodDisc(method: PaymentMethod): HTMLElement {
+		const mark = METHOD_MARK[method];
+		const art =
+			mark === undefined
+				? null
+				: 'filled' in mark
+					? filledMark(doc, mark.filled, 'method-mark')
+					: glyph(doc, mark.stroke, 'method-mark');
+		return make(doc, 'span', { class: 'ds-avatar', 'data-method': method }, art ? [art] : []);
+	}
+
+	/** the discs for a `methods` Continue: up to four, then `+N`; none where one method or in kind. */
+	function updateMethodMarks(next: ContinueCase): void {
+		const methods = next.case === 'methods' ? next.methods.map((entry) => entry.method) : [];
+		const key = methods.join(',');
+		if (key !== drawnMethods) {
+			drawnMethods = key;
+			const rest = methods.length - MARKS_SHOWN;
+			const discs = (rest > 0 ? methods.slice(0, MARKS_SHOWN) : methods).map(methodDisc);
+			if (rest > 0) {
+				discs.push(
+					make(doc, 'span', { class: 'ds-avatar ds-avatar-more', 'data-more': String(rest) }, [
+						`+${rest}`
+					])
+				);
+			}
+			methodMarks.replaceChildren(...discs);
+		}
+		setHidden(methodMarks, methods.length === 0);
+	}
+
 	function updateContinue(next: ContinueCase): void {
 		const toPayment = next.case !== 'in-kind';
 		setText(nextEyebrow, toPayment ? next.eyebrow : '');
@@ -2471,6 +2522,7 @@ export function createCard(
 		toggleAttribute(continueButton, 'aria-label', toPayment ? next.name : null);
 		toggleAttribute(continueButton, 'aria-describedby', toPayment ? 'continue-methods' : null);
 		toggleAttribute(continueButton, 'data-next', toPayment ? 'payment' : null);
+		updateMethodMarks(next);
 	}
 	continueButton.addEventListener('click', () => {
 		const pressedOn = now().state.step;
