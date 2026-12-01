@@ -349,16 +349,16 @@ export type RaisedMonth = {
  * `ledger_entry`'s composite foreign key is what makes a line naming it unwritable.
  *
  * **a sponsor's payout is not raised.** a `payout` entry group credits grant income, which sits under
- * the donations subtree, and the gift it pays out is already counted in its `received_at` month by the
- * sponsored half of this read; summing the entry too would count the gift twice. the walk therefore skips groups
- * of that source type, here and in `readRaisedByFormWithin`.
+ * the donations subtree, and the gift it pays out is already counted in its `received_at` month by
+ * the sponsored half of this read; summing the entry too would count the gift twice. the walk
+ * therefore skips groups of that source type, here and in `readRaisedByFormWithin`.
  *
  * **a sponsored gift holds no entry, so its two halves are read from its rows.** its face amount
- * counts in the month of its `received_at`, and each refund or lost dispute on it takes its amount off in the
- * month of that row's own `occurred_at` (`SPONSORED_TAKEN_BACK`) — the month a posted gift's refund
- * entry is dated in. a refund that is later cancelled (a dispute won) or a dispute closed lost for
- * less changes that row in place, so the month it was taken back in moves, where a posted gift
- * posts a reinstatement or settle-up in the month of the close.
+ * counts in the month of its `received_at`, and each refund or lost dispute on it takes its amount
+ * off in the month of that row's own `occurred_at` (`SPONSORED_TAKEN_BACK`), the month a posted
+ * gift's refund entry is dated in. a refund that is later cancelled (a dispute won) or a dispute
+ * closed lost for less changes that row in place, so the month it was taken back in moves, where a
+ * posted gift posts a reinstatement or settle-up in the month of the close.
  *
  * **the month is business time.** `entry_group.occurred_at` is when the money moved, and
  * `created_at` is when the row was written — a settlement that lands in October against a gift made
@@ -482,11 +482,12 @@ function sponsoredNet(column: SQLWrapper): SQL<number> {
 }
 
 /**
- * a `from` and `where` over what took money back off a sponsored gift that settled: each refund-direction
- * row that stands, a lost or open dispute's withdrawal among them and a won one not, beside the gift
- * and its `donation` row (`giftForm`). it is the `owed` half of `sponsoredNet` one row at a time, so
- * a read that buckets by time can date each take-back by the row's own `occurred_at`, which is the
- * month a posted refund's entry is dated in, and not by the month the gift settled in.
+ * a `from` and `where` over what took money back off a sponsored gift that settled: each
+ * refund-direction row that stands, a lost or open dispute's withdrawal among them and a won one
+ * not, beside the gift and its `donation` row (`giftForm`). it is the `owed` half of `sponsoredNet`
+ * one row at a time, so a read that buckets by time can date each take-back by the row's own
+ * `occurred_at`, the month a posted refund's entry is dated in, and not by the month the gift
+ * settled in.
  */
 const SPONSORED_TAKEN_BACK = sql`${asReturned}
 	join ${asGift} on ${first.id} = ${returned.parentPaymentId}

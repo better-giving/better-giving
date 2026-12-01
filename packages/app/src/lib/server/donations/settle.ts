@@ -1036,12 +1036,12 @@ async function write(
 /**
  * the `gift_change` row for a settling the sponsor took (`giftChange` in ../db/schema.ts): such a
  * gift posts no income, so nothing else in the batch moves its change time for the read API's
- * `updated_since`. it runs before the correction and names the payment `paymentId` under the
- * correction's own guard for a settling that posts nothing, `write`'s `correcting` (the row is not
- * yet `succeeded`), so it lands exactly when the correction will move the row, and a repeat of the
- * delivery, which `write` answers `unchanged`, writes no second one. after the correction the
- * guard would match nothing, since the row is `succeeded` by then. `at` is the server's clock, as
- * the other streams the walk reads are.
+ * `updated_since`. it runs before the correction and matches `paymentId` while the row is not yet
+ * `succeeded`, the guard `write`'s `correcting` holds for a settling that posts nothing, so it lands
+ * exactly when the correction will move the row, and a repeat of the delivery, which `write`
+ * answers `unchanged`, writes no second one. after the correction the guard would match nothing,
+ * since the row is `succeeded` by then. `at` is the server's clock, as the other streams the walk
+ * reads are.
  */
 function sponsoredChange(db: Db, paymentId: string): BatchItem<'sqlite'> {
 	return db.insert(giftChange).select(

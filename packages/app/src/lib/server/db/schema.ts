@@ -1725,7 +1725,8 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
  * and the reason that is a tolerable cost here — where a running balance is banned
  * outright — is that the only totals derived from this table are a sponsored gift's, which the
  * books hold none of (`sponsoredNet` and the sponsored arms of `readRaisedByMonth` in
- * ../ledger/queries.ts), and those reads filter on `status` themselves; the status projection and the gift counts read `payment` too, and each filters it.
+ * ../ledger/queries.ts). those reads filter on `status` themselves, as do the status projection
+ * and the gift counts, which also read `payment`.
  */
 export const payment = sqliteTable(
 	'payment',
