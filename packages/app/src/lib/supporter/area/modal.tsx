@@ -16,8 +16,9 @@ import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } fro
 // `fallbackFocus` instead.
 //
 // the card is the registry's `dialog-css` (packages/operator/src/registry/styles/dialog-css.css,
-// imported in src/app.css): `ds-dialog` is the box and its scrim, `ds-dialog-surface` the one child
-// that holds the content. `.sa-dialog-body` in ./area.css only spaces what the surface holds.
+// linked by `supporterAreaLinks` in ./links.ts): `ds-dialog` is the box and its scrim,
+// `ds-dialog-surface` the one child that holds the content. `.sa-dialog-body` in ./area.css only
+// spaces what the surface holds.
 
 export type ModalProps = {
 	readonly role: 'dialog' | 'alertdialog';

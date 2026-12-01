@@ -1,28 +1,86 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { GoalBar } from './goal-bar';
 
 // the goal bar wears the registry's progress-css (packages/operator/src/registry/styles): a
-// progressbar named and valued in percent, the fill sized inline, the state on the track.
+// progressbar named and valued in percent, the fill sized inline, the state on the track. the rule
+// for the percent is in ./goal-bar.tsx.
 
 const money = { locale: 'en-US', currency: 'USD' };
-const html = (raisedMinor: number, goalMinor = 100_000) =>
-	renderToStaticMarkup(<GoalBar goal={{ raisedMinor, goalMinor, endsAt: null }} money={money} />);
 
-it('draws a part-way bar with its percent and no state', () => {
-	const out = html(25_000);
-	expect(out).toContain('class="ds-progress-track"');
-	expect(out).toContain('role="progressbar"');
-	expect(out).toContain('aria-valuenow="25"');
-	expect(out).toContain('style="width:25.0%"');
-	expect(out).not.toContain('data-state');
-	expect(out).not.toContain('ds-progress-label');
+function bar(raisedMinor: number, endsAt: string | null = null) {
+	const host = document.createElement('div');
+	host.innerHTML = renderToStaticMarkup(
+		<GoalBar goal={{ raisedMinor, goalMinor: 100_000, endsAt }} money={money} />
+	);
+	const track = host.querySelector<HTMLElement>('[role="progressbar"]');
+	const fill = track?.querySelector<HTMLElement>('.ds-progress-fill');
+	if (!track || !fill) throw new Error('no progressbar drawn');
+	return {
+		state: track.getAttribute('data-state'),
+		label: track.getAttribute('aria-label'),
+		now: track.getAttribute('aria-valuenow'),
+		text: track.getAttribute('aria-valuetext'),
+		width: fill.style.width,
+		meta: host.querySelector('.page-goal-meta')?.textContent ?? null,
+		hasLabel: host.querySelector('.ds-progress-label') !== null
+	};
+}
+
+describe('the whole percent, rounded down', () => {
+	it('draws a part-way bar with no state and no percentage label', () => {
+		expect(bar(25_000)).toMatchObject({
+			state: null,
+			now: '25',
+			text: '25% of the goal',
+			width: '25%',
+			hasLabel: false
+		});
+	});
+
+	it('sizes a fractional share by the same whole percent it announces', () => {
+		expect(bar(33_300)).toMatchObject({ state: null, now: '33', width: '33%' });
+	});
+
+	it('leaves a bar just under the goal short of full and not met', () => {
+		expect(bar(99_960)).toMatchObject({
+			state: null,
+			now: '99',
+			text: '99% of the goal',
+			width: '99%',
+			meta: null
+		});
+	});
+
+	it('marks a tiny nonzero total empty, as nothing yet', () => {
+		expect(bar(40)).toMatchObject({ state: 'empty', now: '0', width: '0%' });
+		expect(bar(0)).toMatchObject({ state: 'empty', now: '0', width: '0%' });
+	});
+
+	it('marks a bar exactly at the goal met', () => {
+		expect(bar(100_000)).toMatchObject({
+			state: 'met',
+			now: '100',
+			text: '100% of the goal',
+			width: '100%',
+			meta: 'Goal reached'
+		});
+	});
+
+	it('keeps a bar past the goal full and says the real figure', () => {
+		expect(bar(150_000)).toMatchObject({
+			state: 'met',
+			now: '100',
+			text: '150% of the goal',
+			width: '100%'
+		});
+	});
 });
 
-it('marks an empty bar and a met one', () => {
-	expect(html(0)).toContain('data-state="empty"');
-	const met = html(150_000);
-	expect(met).toContain('data-state="met"');
-	expect(met).toContain('aria-valuenow="100"');
-	expect(met).toContain('Goal reached');
+it('names the bar and joins the end date after the goal reached', () => {
+	expect(bar(150_000, 'December 31')).toMatchObject({
+		label: 'Progress toward the goal',
+		text: '150% of the goal',
+		meta: 'Goal reached · Ends December 31'
+	});
 });

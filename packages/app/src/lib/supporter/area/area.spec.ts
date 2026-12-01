@@ -87,21 +87,15 @@ describe('the registry classes the screens wear', () => {
 				'table-css.css',
 				'file-dropzone-css.css',
 				'spam-check-css.css',
+				'dialog-css.css',
 				'area.css'
 			])
 		);
 	});
 
 	it('are each drawn by a sheet the screens link', () => {
-		// the registry sheets src/app.css imports for every route (its `dialog-css` draws the card)
-		// are as read as the linked ones.
-		const imported = [
-			...readFileSync(join(HERE, '../../../app.css'), 'utf8').matchAll(
-				/@import '@better-giving\/operator\/(registry\/styles\/[\w-]+-css\.css)'/g
-			)
-		].map((m) => join(HERE, '../../../../../operator/src', m[1] ?? ''));
 		const drawn = new Set(
-			[...LINKED, ...imported].flatMap((file) =>
+			LINKED.flatMap((file) =>
 				[...uncommented(readFileSync(file, 'utf8')).matchAll(/\.(ds-[\w-]+)/g)].map(
 					(m) => m[1] ?? ''
 				)

@@ -408,7 +408,8 @@
 
 /* ── the dialog ── */
 
-/* the registry's surface (src/app.css, dialog-css) holds the card's content; this spaces it. */
+/* the registry's surface (dialog-css, linked by `supporterAreaLinks` in ./links.ts) holds the
+   card's content; this spaces it. */
 .sa-dialog-body {
 	display: grid;
 	gap: var(--page-gap-item);

@@ -5,13 +5,18 @@ import type { PageGoal, PageMoney } from './types';
 // the words carry the reading; the bar is the registry's `progress-css`
 // (packages/operator/src/registry/styles/progress-css.css), a progressbar named for what it
 // measures and valued in percent. the registry's percentage label is not drawn: the words beside
-// the bar already say the figures.
+// the bar already say the figures. the percent is worked out as the item's usage note says
+// (packages/operator/src/registry/styles/progress-css.usage.md), whole and rounded down, and drives
+// the fill, `aria-valuenow` and the state alike; past the goal the bar stays full and
+// `aria-valuetext` says the real figure. `goalMinor` is positive: `parsePage` in
+// ../../page/catalog.ts refuses any other goal.
 
 export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly money: PageMoney }) {
 	const raised = formatOffer(goal.raisedMinor, money.locale, money.currency);
 	const total = formatOffer(goal.goalMinor, money.locale, money.currency);
-	const share = Math.min(100, (goal.raisedMinor * 100) / goal.goalMinor);
-	const reached = goal.raisedMinor >= goal.goalMinor;
+	const percent = Math.floor((goal.raisedMinor * 100) / goal.goalMinor);
+	const capped = Math.min(percent, 100);
+	const reached = percent >= 100;
 	const meta = [
 		reached ? 'Goal reached' : null,
 		goal.endsAt === null ? null : `Ends ${goal.endsAt}`
@@ -20,15 +25,15 @@ export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly mon
 		<div className="ds-progress">
 			<div
 				className="ds-progress-track"
-				data-state={reached ? 'met' : share === 0 ? 'empty' : undefined}
+				data-state={reached ? 'met' : percent === 0 ? 'empty' : undefined}
 				role="progressbar"
 				aria-label="Progress toward the goal"
 				aria-valuemin={0}
 				aria-valuemax={100}
-				aria-valuenow={Math.floor(share)}
-				aria-valuetext={`${Math.floor(share)}% of the goal`}
+				aria-valuenow={capped}
+				aria-valuetext={`${percent}% of the goal`}
 			>
-				<div className="ds-progress-fill" style={{ width: `${share.toFixed(1)}%` }} />
+				<div className="ds-progress-fill" style={{ width: `${capped}%` }} />
 			</div>
 		</div>
 	);

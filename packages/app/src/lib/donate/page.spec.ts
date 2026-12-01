@@ -1348,12 +1348,23 @@ describe('the sections ./page.css draws', () => {
 	const PROGRAM = ['avatar-css', 'page-state-css'].map((item) =>
 		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
 	);
+	// the registry's progress bar, which a stored page's goal bar wears (`STORED_PAGE_SHEETS` in
+	// ./plain-page.tsx).
+	const PROGRESS = require.resolve('@better-giving/operator/registry/styles/progress-css.css');
 	const drawn = new Set(
 		[
 			pageText,
-			...[FORM_LAYOUT, FORM_BUTTON, SPINNER, LEAD, FIELD, ...GIFT, ...CHROME, ...PROGRAM].map(
-				(file) => readFileSync(file, 'utf8')
-			)
+			...[
+				FORM_LAYOUT,
+				FORM_BUTTON,
+				SPINNER,
+				LEAD,
+				FIELD,
+				PROGRESS,
+				...GIFT,
+				...CHROME,
+				...PROGRAM
+			].map((file) => readFileSync(file, 'utf8'))
 		].flatMap((css) =>
 			[...stripComments(css).matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1] ?? '')
 		)
