@@ -1731,11 +1731,15 @@ describe('the first step’s unit pill and Continue', () => {
 					document.documentElement.style.fontSize = '';
 					return page.viewport(414, 896);
 				});
+				// the button's own height follows the root's type scale, so what is held is that the stack
+				// does not grow it: the same height with one rail, which draws none, and with eight.
+				const bare = await seen(['card']);
 				const stack = await seen([...EIGHT]);
 
 				expect(stack.chip).toBe(`+${8 - stack.discs}`);
 				expect(stack.size.every((width) => width === 30)).toBe(true);
-				expect(stack).toMatchObject({ height: 52, inside: true, clear: true });
+				expect(stack).toMatchObject({ inside: true, clear: true });
+				expect(stack.height).toBe(bare.height);
 			});
 		}
 
