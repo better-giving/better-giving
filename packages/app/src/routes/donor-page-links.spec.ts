@@ -14,7 +14,11 @@ describe.each([
 	['preview.$pageId', () => import('./preview.$pageId')]
 ])('the %s route’s links', (_name, load) => {
 	it('link the registry’s progress sheet', async () => {
-		const sheets = await linkedSheets([PLAIN_PAGE], async () => (await load()).links());
+		const sheets = await linkedSheets([PLAIN_PAGE], async () =>
+			(await load())
+				.links()
+				.flatMap((link) => ('href' in link && link.href ? [{ href: link.href }] : []))
+		);
 		expect(sheets.map((file) => file.split('/').pop())).toContain('progress-css.css');
 	}, 60_000);
 });
