@@ -28,6 +28,7 @@ Import `styles/variables.css` and `styles/text-button-css.css`. A text button is
 ## Accessibility
 
 - A `<button>` for an action; an `<a href>` for navigation.
+- A button that needs a line the label cannot hold (why it is `aria-disabled`, what a press does) takes it from the `tooltip-css` item: `aria-describedby` pointing at a `ds-tip` popover, shown on `mouseenter` and keyboard focus. This item does not bring `tooltip-css` in: add it, and load its `tooltip-css.js` on the page. Keep the button focusable with `aria-disabled="true"`, not `disabled`, so the tip opens. A tap on a touch screen presses the button and shows no tip, so the reason a button is disabled also needs a visible line of text.
 - Hit area: a `::after` one line tall plus what `--ds-hit-target` needs (24px, 44px on a coarse pointer; declared by `variables`), and at least that wide, centred on the label, without changing the drawn box or its line. The button is `position: relative` for it. Where the areas of two neighbours meet, the later one takes the tap.
 
 ## Theming
