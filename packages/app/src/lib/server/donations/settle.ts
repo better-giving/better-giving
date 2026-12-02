@@ -2,12 +2,13 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
 import { projectTribute } from '../../donations/tributes';
-import { settledGiftWrites, type Writes } from '../books/writes';
+import { settledGiftEvents, settledGiftWrites, type Writes } from '../books/writes';
 import type { Db } from '../db/client';
 import {
 	contact,
 	donation,
 	form,
+	giftChange,
 	lineItem,
 	payment,
 	program,
@@ -579,18 +580,20 @@ async function settleTarget(
 
 /**
  * a settled gift whose donee is the sponsor (`paidOutByDonee` in ../payments/provider.ts): the row is
- * corrected to `succeeded`, which is what counts it as raised, and nothing is posted or queued. the
- * sponsor mails the receipt and the tribute notice, so staff's new-gift notice is the one mail.
+ * corrected to `succeeded`, which is what counts it as raised, and nothing is posted or queued for
+ * QuickBooks; its change row and its destinations' and Zaps' rows ride the same batch (`write`
+ * below). the sponsor mails the receipt and the tribute notice, so staff's new-gift notice is the
+ * one mail.
  *
  * the correction is guarded on the row not being settled already, so a repeat matches no row,
- * answers `already_posted` and tells nobody.
+ * writes no change row, answers `already_posted` and tells nobody.
  */
 async function settleForDonee(
 	deps: SettleDeps,
 	target: Target,
 	settlement: Settlement
 ): Promise<SettleResult> {
-	const written = await write(deps.db, target, settlement, null);
+	const written = await write(deps.db, target, settlement, 'sponsored');
 	if (written === 'failed') {
 		return {
 			ok: false,
@@ -953,53 +956,58 @@ async function recognitionOf(
  * correction runs on exactly what was reported, though, which is why every column below but the
  * status is conditional: a column the processor said nothing usable about is left standing rather
  * than written with a guess or with a value the table will not hold.
+ *
+ * `credits` is `'sponsored'` for a settled gift the sponsor took (`settleForDonee` above): the
+ * correction is guarded the same way, and it carries the gift's change row and the rows its
+ * destinations and Zaps are owed (`settledGiftEvents` in ../books/writes.ts) instead of postings.
  */
 async function write(
 	db: Db,
 	target: Target,
 	settlement: Settlement,
-	credits: GiftRevenue | null
+	credits: GiftRevenue | 'sponsored' | null
 ): Promise<'written' | 'unchanged' | 'already_posted' | 'failed'> {
 	const row = target.payment;
+	const posts = credits !== null && credits !== 'sponsored';
 	// a `succeeded` payment is never walked back, on any rail (the header says why), and one settled
 	// with nothing to post is corrected once: the delivery whose correction moved it is the one that
 	// tells an operator the books could not take it. the guard is in the statement, so no read taken
 	// beforehand decides it.
 	const correcting =
-		settlement.status === 'succeeded' && credits !== null
+		settlement.status === 'succeeded' && posts
 			? eq(payment.id, row.id)
 			: and(eq(payment.id, row.id), ne(payment.status, 'succeeded'));
-	const writes: Writes = [
-		db
-			.update(payment)
-			.set({
-				status: settlement.status,
-				// only where the processor named a rail. `payment.method` is NOT NULL, and a settled
-				// rail this schema does not model reads null on the port rather than being coerced —
-				// so the quoted rail is left standing rather than overwritten with a guess.
-				...(settlement.method === null ? {} : { method: settlement.method }),
-				// and only where the time it reported is one. `payment.occurred_at` is NOT NULL and
-				// the column is `timestamp_ms`, so an Invalid Date is written as `getTime()`'s NaN,
-				// binds NULL and D1 refuses the whole batch with SQLITE_CONSTRAINT_NOTNULL — which
-				// would fail the one answer such a settlement has left and hold the delivery open for
-				// three days. `unpostable` in ./entries.ts is what tells an operator there is no time
-				// to post it under; here the quoted one is simply left standing.
-				...(Number.isNaN(settlement.occurredAt.getTime())
-					? {}
-					: { occurredAt: settlement.occurredAt }),
-				// fills a row written without one and never replaces one: the first a gift showed is the
-				// one staff may already have matched it by.
-				...(settlement.reference === undefined
-					? {}
-					: {
-							providerReference: sql`coalesce(${payment.providerReference}, ${settlement.reference})`
-						})
-			})
-			.where(correcting)
-			.returning({ id: payment.id })
-	];
+	const correction = db
+		.update(payment)
+		.set({
+			status: settlement.status,
+			// only where the processor named a rail. `payment.method` is NOT NULL, and a settled
+			// rail this schema does not model reads null on the port rather than being coerced —
+			// so the quoted rail is left standing rather than overwritten with a guess.
+			...(settlement.method === null ? {} : { method: settlement.method }),
+			// and only where the time it reported is one. `payment.occurred_at` is NOT NULL and
+			// the column is `timestamp_ms`, so an Invalid Date is written as `getTime()`'s NaN,
+			// binds NULL and the database refuses the whole batch with SQLITE_CONSTRAINT_NOTNULL — which
+			// would fail the one answer such a settlement has left and hold the delivery open for
+			// three days. `unpostable` in ./entries.ts is what tells an operator there is no time
+			// to post it under; here the quoted one is simply left standing.
+			...(Number.isNaN(settlement.occurredAt.getTime())
+				? {}
+				: { occurredAt: settlement.occurredAt }),
+			// fills a row written without one and never replaces one: the first a gift showed is the
+			// one staff may already have matched it by.
+			...(settlement.reference === undefined
+				? {}
+				: {
+						providerReference: sql`coalesce(${payment.providerReference}, ${settlement.reference})`
+					})
+		})
+		.where(correcting)
+		.returning({ id: payment.id });
+	const changing = credits === 'sponsored' ? sponsoredChange(db, row.id) : null;
+	const writes: Writes = changing === null ? [correction] : [changing, correction];
 
-	if (credits !== null) {
+	if (posts) {
 		if (settlement.arrival !== null) writes.push(...restatement(db, target, settlement));
 		const gift = { paymentId: row.id, donationId: row.donationId, revenue: credits };
 		writes.push(
@@ -1009,13 +1017,42 @@ async function write(
 				contactId: target.donation.contactId
 			})
 		);
+	} else if (credits === 'sponsored' && row.status !== 'succeeded') {
+		// the correction's guard decides it and the change row, but these rows carry no guard of their
+		// own, so a delivery that read the row settled leaves them out. two deliveries racing from a
+		// pending read both queue them, and each delivery table's conflict key drops the second's.
+		writes.push(
+			...settledGiftEvents(db, { paymentId: row.id, contactId: target.donation.contactId })
+		);
 	}
 
 	const committed = await commit(db, writes);
 	if (typeof committed === 'string') return committed;
 	// the correction's own rows: none is a guarded row that was already settled.
-	const [corrected] = committed;
+	const corrected = committed[changing === null ? 0 : 1];
 	return Array.isArray(corrected) && corrected.length === 0 ? 'unchanged' : 'written';
+}
+
+/**
+ * the `gift_change` row for a settling the sponsor took (`giftChange` in ../db/schema.ts): such a
+ * gift posts no income, so nothing else in the batch moves its change time for the read API's
+ * `updated_since`. it runs before the correction and matches `paymentId` while the row is not yet
+ * `succeeded`, the guard `write`'s `correcting` holds for a settling that posts nothing, so it lands
+ * exactly when the correction will move the row, and a repeat of the delivery, which `write`
+ * answers `unchanged`, writes no second one. after the correction the guard would match nothing,
+ * since the row is `succeeded` by then. `at` is the server's clock, as the other streams the walk
+ * reads are.
+ */
+function sponsoredChange(db: Db, paymentId: string): BatchItem<'sqlite'> {
+	return db.insert(giftChange).select(
+		db
+			.select({
+				paymentId: payment.id,
+				at: sql<number>`${Date.now()}`.as('at')
+			})
+			.from(payment)
+			.where(and(eq(payment.id, paymentId), ne(payment.status, 'succeeded')))
+	);
 }
 
 /**

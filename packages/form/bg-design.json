@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "5.0.1",
+  "registryVersion": "5.1.1",
   "items": {
     "avatar-css": {
-      "version": "1.2.0",
+      "version": "1.2.1",
       "files": {
-        "styles/avatar-css.css": "f42974a13226e7a17bcbcd973edea2ad3b72e96df541fb16f7c52fadd6a2770e",
-        "styles/avatar-css.usage.md": "a67f6e5aa62f720de4ca896a90930d2bf5b7539d29ac93938e35809090ac2a49"
+        "styles/avatar-css.css": "708ccb2b75f8a29ece7488819839746d45f0c8a7e4c6defe016e269dd388c39c",
+        "styles/avatar-css.usage.md": "7531730871107c894908fc0dfea880551f2c247e511f47a3f6f1ae7063604672"
       }
     },
     "badge-css": {
@@ -74,12 +74,12 @@
       }
     },
     "variables": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "files": {
         "styles/colors.css": "092f1bd986929b2416f92cee21c3fef87323d95e129eff82bb81ebf8d9d63f7b",
         "styles/themes/default.css": "a823dc572937a1a4112eb0943ec085a1a8c83a2fd420eee60278763e1e6f17a6",
-        "styles/variables.css": "35ec1071284c030ee39beb9ca1b0ace9c545dfb160df450c12c6d1064bb54b0c",
-        "styles/variables.usage.md": "11105c837eb7d1b93bbaf23b0447f5adf309bafbd03cf78cad6b2f1df8b4d03d"
+        "styles/variables.css": "3c812202a7e4c660af9c1706a7638a6dd74b09555d737f3e61d639d0e68d6cc2",
+        "styles/variables.usage.md": "0759a81f9e8a385bbeeb41f0d5f47ab5334c5b880d8d9e745c07be7545fa7475"
       }
     }
   }
