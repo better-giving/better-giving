@@ -2066,7 +2066,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * (a disc is 30px, Apple Pay 46.99px, Google Pay 82.05px), so it is written on each element by the
  * view (`foldPlan` in ../method-marks.ts): `data-lo` is the room an element is shown from and a
  * chip's `data-hi` the room at which the next, wider state takes over. there is a rule for every
- * room those sums can reach, 17 in all, ascending, so an element's show rule always comes before
+ * room those sums can reach, ascending, so an element's show rule always comes before
  * its hide rule and the later, wider one wins. they are px literals because the discs are fixed
  * pixels that do not follow the root font size and a container condition takes no `var()`.
  *

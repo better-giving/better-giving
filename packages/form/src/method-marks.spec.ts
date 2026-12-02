@@ -44,7 +44,7 @@ describe('the fold plan of the payment methods’ stack', () => {
 		}
 	});
 
-	it('is the old four-disc ladder where every rail is a disc', () => {
+	it('is the four-disc ladder where every rail is a disc', () => {
 		const plan = foldPlan(['card', 'ach', 'paypal', 'venmo', 'daf']);
 
 		expect(plan.chips.map(({ lo }) => px(lo))).toEqual(['30', '57', '84', '111', '138']);

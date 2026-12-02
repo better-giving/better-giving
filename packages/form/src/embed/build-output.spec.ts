@@ -66,8 +66,8 @@ describe('the shipped bytes carry no face', () => {
 	/**
 	 * the gzip size the runtime stays under, in bytes: its own code, with room to grow. the ceiling
 	 * sits a few KB over the runtime as measured inside vitest, and a face inlined as a data URL adds
-	 * tens of KB, so it trips on one. it was 145,000 before the Apple Pay and Google Pay official
-	 * marks (./official-marks.ts, about 13KB of path data) joined the runtime.
+	 * tens of KB, so it trips on one. the runtime's own code includes about 13KB of official mark path
+	 * data (./official-marks.ts).
 	 */
 	const RUNTIME_GZIP_CEILING = 155_000;
 
