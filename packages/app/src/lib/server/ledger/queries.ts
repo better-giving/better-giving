@@ -357,8 +357,9 @@ export type RaisedMonth = {
  * counts in the month of its `received_at`, and each refund or lost dispute on it takes its amount
  * off in the month of that row's own `occurred_at` (`SPONSORED_TAKEN_BACK`), the month a posted
  * gift's refund entry is dated in. a refund that is later cancelled (a dispute won) or a dispute
- * closed lost for less changes that row in place, so the month it was taken back in moves, where a
- * posted gift posts a reinstatement or settle-up in the month of the close.
+ * closed lost for less changes that row in place, so the take-back leaves or shrinks in the month it
+ * was first dated in, where a posted gift posts a reinstatement or settle-up in the month of the
+ * close.
  *
  * **the month is business time.** `entry_group.occurred_at` is when the money moved, and
  * `created_at` is when the row was written — a settlement that lands in October against a gift made
