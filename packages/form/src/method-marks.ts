@@ -28,8 +28,8 @@ const CHIP = 3000;
 /**
  * how an element stands against the one before it: a disc overlaps its neighbour by 3px, Apple Pay
  * keeps clear space on both sides (10% of its 30px height, 3px, and the 2px ring it takes), and
- * Google Pay's mark carries its own clear space inside its box, so it and what follows touch it
- * with no overlap. `data-gap` on each element carries the name; ./styles/parts.css holds the length.
+ * Google Pay's mark carries its own clear space inside its box, so what follows it, Apple Pay
+ * apart, touches it with no overlap. `data-gap` on each element carries the name; ./styles/parts.css holds the length.
  */
 export type Gap = 'none' | 'overlap' | 'clear';
 const GAP: Record<Gap, number> = { none: 0, overlap: -300, clear: 500 };

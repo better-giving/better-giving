@@ -23,7 +23,7 @@ describe('the fold plan of the payment methods’ stack', () => {
 			// Apple Pay is 46.99px wide and keeps 5px of clear space either side, not a 3px overlap: the
 			// third item and the chip need 143.99px.
 			['apple_pay', '143.99'],
-			// Google Pay is 82.05px wide and touches its neighbours: four items and the chip need
+			// Google Pay is 82.05px wide and touches what follows it: four items and the chip need
 			// 226.04px.
 			['google_pay', '226.04']
 		]);

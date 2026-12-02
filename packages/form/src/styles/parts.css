@@ -2029,8 +2029,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * how each element stands against the one before it (`data-gap`, from `foldPlan` in
  * ../method-marks.ts): discs overlap by `--_disc-overlap`; Apple Pay and what stands beside it keep
  * `--_disc-clear`, which is Apple's clear space (10% of the mark's height) and the 2px ring the
- * mark takes; Google Pay and what follows it touch with none, the mark's own box being its clear
- * space. a selector the registry's `.ds-avatar-group > .ds-avatar:not(:first-child)` cannot outrank.
+ * mark takes; what follows Google Pay touches it with none, the mark's own box being its clear
+ * space, except Apple Pay, which keeps its own. a selector the registry's `.ds-avatar-group > .ds-avatar:not(:first-child)` cannot outrank.
  */
 .method-marks.ds-avatar-group > .ds-avatar[data-gap='none'] {
 	margin-inline-start: 0;
@@ -2090,8 +2090,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * drops items from its end and counts them in the chip. the room each step needs is the widths of
  * the items drawn and the chip, less 3px for each overlap and plus 5px for each clear gap, and it
  * depends on which rails are drawn (a disc is 30px, Apple Pay 46.99px, Google Pay 82.05px), so it
- * is written on each element by the
- * view (`foldPlan` in ../method-marks.ts): `data-lo` is the room an element is shown from and a
+ * is written on each element by the view (`foldPlan` in ../method-marks.ts): `data-lo` is the room an element is shown from and a
  * chip's `data-hi` the room at which the next, wider state takes over. there is a rule for every
  * room those sums can reach, ascending, so an element's show rule always comes before
  * its hide rule and the later, wider one wins. they are px literals because the discs are fixed
