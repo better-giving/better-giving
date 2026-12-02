@@ -86,10 +86,14 @@
    not 50%). page-state and the dialog read it.
    beside it the two tracking roles, theme.css's --tracking-label and
    --tracking-badge under ds- names: the uppercase label's, and the badge role,
-   which no item reads yet */
+   which no item reads yet.
+   --ds-icon is the glyph size of a bare icon button, 20px; the button's small
+   and xs sizes set it to 16px and 12px on themselves, and a parent reads it
+   to hold a row at the hit target less the glyph */
 :root,
 [data-theme] {
   --ds-hit-target: calc(1.5 * var(--ds-rem, 1rem));
+  --ds-icon: calc(1.25 * var(--ds-rem, 1rem));
   --ds-view-lift: 0.2;
   --ds-tracking-label: 0.12em;
   --ds-tracking-badge: 0.08em;

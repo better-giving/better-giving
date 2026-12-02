@@ -1,6 +1,7 @@
 /* the registry's bare icon button as plain css, no tailwind: the glyph alone,
-   no container or padding, 20px, 16px with -sm or 12px with -xs. reads only
-   the variables the `variables` item declares. bare-icon-button-css.test.tsx
+   no container or padding, the glyph --ds-icon wide: 20px from `variables`,
+   16px with -sm or 12px with -xs, which set it on the button. reads only the
+   variables the `variables` item declares. bare-icon-button-css.test.tsx
    renders the React `BareIconButton` beside it and asserts the same computed
    look in light and dark, for the default and example themes.
 
@@ -10,7 +11,6 @@
    same test. */
 .ds-icon-bare {
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ds-icon: calc(1.25 * var(--ds-rem, 1rem));
   position: relative;
   display: inline-grid;
   place-items: safe center;

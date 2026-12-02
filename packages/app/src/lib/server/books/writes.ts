@@ -7,6 +7,7 @@ import type { ReversalKind } from '../payments/provider';
 import {
 	disputeOpenedWebhookStatements,
 	giftRefundedWebhookStatements,
+	type MadeGift,
 	webhookStatements
 } from '../webhooks/events';
 import { giftRefundedStatements, zapierStatements } from '../zapier/events';
@@ -171,6 +172,39 @@ function refundedWrites(db: Db, refundPaymentId: string): Writes {
 		giftRefundedStatements(db, refundPaymentId),
 		giftRefundedWebhookStatements(db, refundPaymentId)
 	];
+}
+
+/**
+ * a gift that settled with nothing to post — one the site's fiscal sponsor took (`paidOutByDonee` in
+ * ../payments/provider.ts) — owes the same rows a posted gift does for `new_gift` and `new_donor`,
+ * `gift.made` and `donor.added`, and nothing QuickBooks: with no group there is no queue row. splice
+ * it after the statement that settles the payment, which every one of these rows points at.
+ */
+export function settledGiftEvents(db: Db, gift: MadeGift): Writes {
+	return [
+		...zapierStatements(db, { paymentId: gift.paymentId, contactId: gift.contactId }),
+		...webhookStatements(db, { paymentId: gift.paymentId, contactId: gift.contactId })
+	];
+}
+
+/**
+ * a withdrawal from a gift whose books hold no group for it, because the sponsor took the gift and
+ * its settling posts nothing, owes the rows a posted withdrawal does, as `reversalWrites` above
+ * reads them off the reversal's kind, and nothing QuickBooks. `refundPaymentId` is the
+ * refund-direction row the caller's batch writes, or, where a dispute opened earlier is closed lost
+ * (`closeLost` in ../donations/reverse.ts), the row an earlier batch wrote. splice the rows after
+ * it where the batch writes it.
+ */
+export function unpostedReversalWrites(
+	db: Db,
+	reversal: { readonly kind: ReversalKind; readonly refundPaymentId: string }
+): BatchItem<'sqlite'>[] {
+	if (reversal.kind === 'refund' || reversal.kind === 'dispute_lost') {
+		return refundedWrites(db, reversal.refundPaymentId);
+	}
+	return reversal.kind === 'dispute_opened'
+		? [disputeOpenedWebhookStatements(db, reversal.refundPaymentId)]
+		: [];
 }
 
 function inSlot(

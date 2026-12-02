@@ -14,7 +14,8 @@ Import `styles/variables.css` and `styles/bare-icon-button-css.css`. A bare icon
         aria-haspopup="menu" aria-expanded="false">…</button>
 ```
 
-- Sizes: bare `ds-icon-bare` draws the glyph at 20px; `ds-icon-bare-sm` at 16px; `ds-icon-bare-xs` at 12px, for a control inside a small part such as a removable chip's x. The hit area is the same at every size. The glyph fills the button whatever size it sets. No fill, edge or padding.
+- Sizes: the glyph size is the role `--ds-icon`, declared by `variables` on `:root` and every `[data-theme]` element: 20px, which bare `ds-icon-bare` reads. `ds-icon-bare-sm` sets `--ds-icon` to 16px and `ds-icon-bare-xs` to 12px on the button, for a control inside a small part such as a removable chip's x. The hit area is the same at every size. The glyph fills the button whatever size it sets. No fill, edge or padding.
+- A parent reads `--ds-icon` too: a row held at the hit target less the glyph takes `calc(var(--ds-hit-target) - var(--ds-icon))`, not a hard-coded `1.25rem`; that recipe holds beside a default-size button only, since the two modifiers set their own value on the button and a parent of such a button reads its own `--ds-icon`, 20px unless set. Set `--ds-icon` on a container to resize every `ds-icon-bare` inside it that has no `-sm` or `-xs`; the React `bare-icon-button` keeps its fixed sizes and ignores it. The value is `calc(N * var(--ds-rem, 1rem))` resolved where it is declared (the `variables` note's caveat for an embed applies).
 - Copy each glyph's paths from lucide (`ellipsis`, `x`, `copy`, `star`, `check`, `funnel`, `loader-circle`, `panel-left`); never draw one by hand.
 
 ## States

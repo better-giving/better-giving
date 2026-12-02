@@ -1723,7 +1723,10 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
  * the corollary, for anyone writing a read: `select ... from payment` does not mean
  * "money that moved". every aggregate over this table needs `where status = 'succeeded'`,
  * and the reason that is a tolerable cost here — where a running balance is banned
- * outright — is that no total in this app is derived from this table at all.
+ * outright — is that the only totals derived from this table are a sponsored gift's, which the
+ * books hold none of (`sponsoredNet` and the sponsored arms of `readRaisedByMonth` in
+ * ../ledger/queries.ts). those reads filter on `status` themselves, as do the status projection
+ * and the gift counts, which also read `payment`.
  */
 export const payment = sqliteTable(
 	'payment',
@@ -2086,6 +2089,40 @@ export const dispute = sqliteTable(
 		check('dispute_reason_not_blank_check', optionalNotBlank(t.reason)),
 		// the read API's walk of changed gifts: `payment_settled_gift_created_at_idx` says how.
 		index('dispute_updated_at_idx').on(t.updatedAt, t.paymentId)
+	]
+);
+
+/**
+ * when a settled gift last changed, for the gifts whose changes no posting records.
+ *
+ * the read API's `updated_at` on a gift is the latest of its postings, its own row and its
+ * disputes (`changedAt` in ../integrations/gift.ts), and every write it counts lands in the same
+ * `batch()` as a journal entry. a gift the sponsor took posts nothing (`paidOutByDonee` in
+ * ../payments/provider.ts), so its settling would otherwise be a change no walk from
+ * `updated_since` ever delivers. this row is that time: one per sponsored settling, written by
+ * ../donations/settle.ts in the batch that makes it, and read by the walk as one more stream of
+ * changes. a refund or dispute of the gift already moves the refund row's `created_at` and the
+ * dispute's `updated_at`, which the walk reads.
+ *
+ * keyed on `payment_id`, the gift's own inbound row, so the gift's change time is the latest row
+ * here for it. that row predates the batch: settle.ts updates it and does not insert it. `at` is
+ * the server's clock when the write runs, never the processor's time for the change, so a change
+ * applied late still lands after a cursor a client already holds; the other streams' times are that
+ * clock too. no foreign key: the walk joins this row to its gift, so a row about a payment that is
+ * no gift is never read.
+ */
+export const giftChange = sqliteTable(
+	'gift_change',
+	{
+		paymentId: text('payment_id').notNull(),
+		at: at('at').notNull()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		// one gift's latest change (`changedAt` in ../integrations/gift.ts).
+		index('gift_change_payment_at_idx').on(t.paymentId, t.at),
+		// the read API's walk of changed gifts: `payment_settled_gift_created_at_idx` says how.
+		index('gift_change_at_idx').on(t.at, t.paymentId)
 	]
 );
 

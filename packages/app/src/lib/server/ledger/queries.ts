@@ -1,9 +1,11 @@
 import { and, between, desc, eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
-import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { ROLLUPS } from '../db/accounts';
 import type { Db } from '../db/client';
+import { paidOutByDonee } from '../payments/provider';
 import {
 	account,
+	dispute,
 	donation,
 	entryGroup,
 	form,
@@ -346,6 +348,19 @@ export type RaisedMonth = {
  * the rollup itself is inside the walk and contributes nothing: `is_postable = 0` on it, and
  * `ledger_entry`'s composite foreign key is what makes a line naming it unwritable.
  *
+ * **a sponsor's payout is not raised.** a `payout` entry group credits grant income, which sits under
+ * the donations subtree, and the gift it pays out is already counted in its `received_at` month by
+ * the sponsored half of this read; summing the entry too would count the gift twice. the walk
+ * therefore skips groups of that source type, here and in `readRaisedByFormWithin`.
+ *
+ * **a sponsored gift holds no entry, so its two halves are read from its rows.** its face amount
+ * counts in the month of its `received_at`, and each refund or lost dispute on it takes its amount
+ * off in the month of that row's own `occurred_at` (`SPONSORED_TAKEN_BACK`), the month a posted
+ * gift's refund entry is dated in. a refund that is later cancelled (a dispute won) or a dispute
+ * closed lost for less changes that row in place, so the take-back leaves or shrinks in the month it
+ * was first dated in, where a posted gift posts a reinstatement or settle-up in the month of the
+ * close.
+ *
  * **the month is business time.** `entry_group.occurred_at` is when the money moved, and
  * `created_at` is when the row was written — a settlement that lands in October against a gift made
  * in September belongs in September's figure, which is the whole reason the column exists.
@@ -361,11 +376,30 @@ export async function readRaisedByMonth(db: Db): Promise<RaisedMonth[]> {
 	return db.all<RaisedMonth>(sql`
 		${DONATIONS_SUBTREE}
 		select
-			strftime('%Y-%m', ${entryGroup.occurredAt} / 1000, 'unixepoch') as "month",
-			-sum(${ledgerEntry.amountMinor}) as "raisedMinor"
-		from ${ledgerEntry}
-		join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
-		where ${ledgerEntry.accountId} in (select id from donations)
+			month,
+			sum(raisedMinor) as "raisedMinor"
+		from (
+			select
+				strftime('%Y-%m', ${entryGroup.occurredAt} / 1000, 'unixepoch') as month,
+				-sum(${ledgerEntry.amountMinor}) as raisedMinor
+			from ${ledgerEntry}
+			join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
+			where ${ledgerEntry.accountId} in (select id from donations)
+				and ${entryGroup.sourceType} <> 'payout'
+			group by month
+			union all
+			select
+				strftime('%Y-%m', ${giftForm.receivedAt} / 1000, 'unixepoch') as month,
+				${payment.amountMinor} as raisedMinor
+			from ${payment}
+			join ${donation} as ${giftForm} on ${giftForm.id} = ${payment.donationId}
+			where ${sponsored(payment)} and ${payment.status} = 'succeeded'
+			union all
+			select
+				strftime('%Y-%m', ${returned.occurredAt} / 1000, 'unixepoch') as month,
+				-${returned.amountMinor} as raisedMinor
+			from ${SPONSORED_TAKEN_BACK}
+		)
 		group by "month"
 	`);
 }
@@ -385,14 +419,97 @@ export type RaisedThroughForm = {
 const PAYMENT_KEYED: readonly EntrySourceType[] = ['payment', 'refund', 'fee', 'adjustment'];
 
 /**
+ * every processor whose gifts are the donee's (`paidOutByDonee` in ../payments/provider.ts): the
+ * sponsored gifts a sum of posted income has to count for itself.
+ */
+const SPONSORED_PROVIDERS = (
+	['stripe', 'paypal', 'chariot', 'nowpayments', 'sponsor'] as const
+).filter(paidOutByDonee);
+
+/** a `payment` row that is a sponsored gift's own inbound row, as a `where` or a join takes it. */
+function sponsored(row: typeof payment | typeof first): SQL {
+	return and(eq(row.direction, 'inbound'), inArray(row.provider, SPONSORED_PROVIDERS)) as SQL;
+}
+
+/** the `payment` rows whose names a sponsored read gives to the gift and to what took off it. */
+const first = alias(payment, 'sponsored_gift');
+const returned = alias(payment, 'sponsored_returned');
+const disputed = alias(dispute, 'sponsored_disputed');
+
+/** the `donation` row of the gift `first` names, in a statement that also names `donation`. */
+const giftForm = alias(donation, 'sponsored_donation');
+
+/**
+ * a table and an alias written as one `from` clause, so every column the alias names is qualified
+ * in the statement that reads it.
+ *
+ * drizzle qualifies only that spelling. `from ${first}` or `${payment} as ${first}` leaves every
+ * `${first.column}` bare, and a bare `status` or `outcome` binds the nearest table of that shape in
+ * scope — the caller's `payment`, or the first `dispute` it joins — so a read of a sponsored gift's
+ * own rows takes its clause from here (`sponsoredNet`).
+ */
+const asGift = sql`${payment} ${first}`;
+const asReturned = sql`${payment} ${returned}`;
+const asDisputed = sql`${dispute} ${disputed}`;
+
+/**
+ * what the sponsored gift on `column` stands at, in its own currency: its face amount once it
+ * settled, less each refund and lost dispute on it, and nothing while it is pending. the gift's own
+ * rows are the whole of it, since the site's books hold none of it: the inbound row is `succeeded`
+ * when the money moved, and each refund-direction row takes the amount on that row (`amount_minor`
+ * in ../db/schema.ts, ../donations/reverse.ts), a dispute's being the gift's whole face amount while
+ * it is open or lost and nothing once it was won. it is priced once per gift, so a refund of a
+ * repeating charge lands on that charge alone.
+ *
+ * a scalar subquery on `column`, the `donation.id` of the row whose gift this is, which binds the
+ * caller's `donation` without naming it: the caller's statement names `donation` unaliased, as
+ * `giftNetRaised` requires.
+ */
+function sponsoredNet(column: SQLWrapper): SQL<number> {
+	const earned = sql<number>`(case when ${first.status} = 'succeeded' then ${first.amountMinor} else 0 end)`;
+	// a withdrawal takes the amount on its row (../donations/reverse.ts: the gift's whole face amount
+	// for a dispute) while the dispute is open or lost, and nothing once it was won.
+	const owed = sql<number>`coalesce((
+		select sum(${returned.amountMinor}) filter (where not exists (select 1 from ${asDisputed}
+			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} = 'won'))
+		from ${asReturned}
+		where ${returned.parentPaymentId} = ${first.id}
+			and ${returned.direction} = 'refund'
+			and ${returned.status} = 'succeeded'
+	), 0)`;
+	return sql<number>`(select coalesce(sum(${earned} - ${owed}), 0)
+		from ${asGift}
+		where ${first.donationId} = ${column} and ${sponsored(first)})`;
+}
+
+/**
+ * a `from` and `where` over what took money back off a sponsored gift that settled: each
+ * refund-direction row that stands, a lost or open dispute's withdrawal among them and a won one
+ * not, beside the gift and its `donation` row (`giftForm`). it is the `owed` half of `sponsoredNet`
+ * one row at a time, so a read that buckets by time can date each take-back by the row's own
+ * `occurred_at`, the month a posted refund's entry is dated in, and not by the month the gift
+ * settled in.
+ */
+const SPONSORED_TAKEN_BACK = sql`${asReturned}
+	join ${asGift} on ${first.id} = ${returned.parentPaymentId}
+	join ${donation} as ${giftForm} on ${giftForm.id} = ${first.donationId}
+	where ${returned.direction} = 'refund'
+		and ${returned.status} = 'succeeded'
+		and ${first.status} = 'succeeded'
+		and ${sponsored(first)}
+		and not exists (select 1 from ${asDisputed}
+			where ${disputed.paymentId} = ${returned.id} and ${disputed.outcome} = 'won')`;
+
+/**
  * what has been raised through one form: `readRaisedByMonth`'s figure — the credit side of the
  * donations subtree, so a refund, a dispute's withdrawal and a settle-up take themselves back off it
  * — over the entries posted for that form's gifts alone. a repeating gift's every charge is a
  * `donation` row of its own on the commitment's form, so each counts here as it settles.
  *
  * a gift reaches the books when its money settles (../donations/record.ts), so a gift still pending
- * has no entry and adds nothing. only entries in the form's own currency are summed, since two
- * currencies do not add.
+ * has no entry and adds nothing. a sponsored gift, which the books hold none of, adds what it stands
+ * at (`sponsoredNet`). only entries and sponsored gifts in the form's own currency are summed, since
+ * two currencies do not add.
  *
  * one statement from `form` through `donation` and `payment` to the entries, which is why
  * `form`, `donation` and `payment` are named here: the gifts of a form are unbounded, and reading
@@ -409,7 +526,11 @@ export async function readRaisedThroughForm(
 ): Promise<RaisedThroughForm | null> {
 	const [row] = await db.all<RaisedThroughForm>(sql`
 		${DONATIONS_SUBTREE}
-		select coalesce(-sum(${ledgerEntry.amountMinor}), 0) as "raisedMinor"
+		select coalesce(-sum(${ledgerEntry.amountMinor}), 0)
+			+ (select coalesce(sum(${sponsoredNet(giftForm.id)}), 0)
+				from ${donation} as ${giftForm}
+				where ${giftForm.formId} = ${form.id}
+					and ${giftForm.currency} = ${form.currency}) as "raisedMinor"
 		from ${form}
 		left join ${donation} on ${donation.formId} = ${form.id}
 		left join ${payment} on ${payment.donationId} = ${donation.id}
@@ -452,19 +573,34 @@ export function readRaisedThroughFundraisers(
 	return db.all<RaisedThroughFundraiser>(sql`
 		${DONATIONS_SUBTREE},
 		per_gift(page_id, net) as (
-			select ${supporterPage.id}, -sum(${ledgerEntry.amountMinor})
-			from ${supporterPage}
-			cross join ${donation} on ${donation.supporterPageId} = ${supporterPage.id}
-			cross join ${payment} on ${payment.donationId} = ${donation.id}
-			cross join ${entryGroup}
-				on ${entryGroup.sourceId} = ${payment.id}
-				and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
-				and ${entryGroup.currency} = ${supporterPage.currency}
-			cross join ${ledgerEntry}
-				on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
-				and ${ledgerEntry.accountId} in (select id from donations)
-			where ${where}
-			group by ${donation.id}
+			select page_id, sum(net)
+			from (
+				select ${supporterPage.id} as page_id, ${donation.id} as gift_id, -sum(${ledgerEntry.amountMinor}) as net
+				from ${supporterPage}
+				cross join ${donation} on ${donation.supporterPageId} = ${supporterPage.id}
+				cross join ${payment} on ${payment.donationId} = ${donation.id}
+				cross join ${entryGroup}
+					on ${entryGroup.sourceId} = ${payment.id}
+					and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
+					and ${entryGroup.currency} = ${supporterPage.currency}
+				cross join ${ledgerEntry}
+					on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
+					and ${ledgerEntry.accountId} in (select id from donations)
+				where ${where}
+				group by ${donation.id}
+				union all
+				select ${supporterPage.id} as page_id, ${giftForm.id} as gift_id, ${sponsoredNet(giftForm.id)} as net
+				from ${supporterPage}
+				cross join ${donation} as ${giftForm}
+					on ${giftForm.supporterPageId} = ${supporterPage.id}
+				cross join ${payment}
+					on ${payment.donationId} = ${giftForm.id}
+					and ${inArray(payment.provider, SPONSORED_PROVIDERS)}
+					and ${payment.direction} = 'inbound'
+				where ${where}
+					and ${payment.currency} = ${supporterPage.currency}
+			)
+			group by page_id, gift_id
 		)
 		select
 			page_id as "pageId",
@@ -477,28 +613,36 @@ export function readRaisedThroughFundraisers(
 
 /**
  * what one gift still stands at in the books, in its own currency: its payments' entries into the
- * donations subtree, net, as a scalar subquery on the outer row's `donation`. 0 for a gift still
- * pending, given back in full, or withdrawn by a dispute that has not been won; above 0 for one
- * partly given back.
+ * donations subtree, net, as a scalar subquery on the outer row's `donation`, plus what a sponsored
+ * gift stands at in its own rows (`sponsoredNet` above), since the books hold none of that. 0 for a
+ * gift still pending, given back in full, or withdrawn by a dispute that has not been won; above 0
+ * for one partly given back.
  *
  * the caller's statement must name `donation` unaliased in its FROM, which the fragment's
  * `donation.id` and `donation.currency` bind to, and must qualify its own columns: unqualified,
  * `amount_minor` is ambiguous between `donation` and the `ledger_entry` read here
  * (`readOwnGifts` in ../supporters/pages.ts).
+ *
+ * the walk is wrapped in a derived table of its own: a scalar operand's subquery may not open with
+ * `with`, and a walk opened inside it binds to the subquery's first select instead of the one
+ * below — sqlite has no keyword to say which, so the parentheses are the whole of it. `posted` is
+ * read once, never per row of anything the caller sums.
  */
 export function giftNetRaised(): SQL<number> {
 	return sql<number>`(
-		${DONATIONS_SUBTREE}
-		select coalesce(-sum(${ledgerEntry.amountMinor}), 0)
-		from ${payment}
-		join ${entryGroup}
-			on ${entryGroup.sourceId} = ${payment.id}
-			and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
-			and ${entryGroup.currency} = ${donation.currency}
-		join ${ledgerEntry}
-			on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
-			and ${ledgerEntry.accountId} in (select id from donations)
-		where ${payment.donationId} = ${donation.id}
+		select posted.posted + ${sponsoredNet(donation.id)} as net
+		from (${DONATIONS_SUBTREE}
+			select coalesce(-sum(${ledgerEntry.amountMinor}), 0) as posted
+			from ${payment}
+			join ${entryGroup}
+				on ${entryGroup.sourceId} = ${payment.id}
+				and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
+				and ${entryGroup.currency} = ${donation.currency}
+			join ${ledgerEntry}
+				on ${ledgerEntry.entryGroupId} = ${entryGroup.id}
+				and ${ledgerEntry.accountId} in (select id from donations)
+			where ${payment.donationId} = ${donation.id}
+		) as posted
 	)`;
 }
 
@@ -524,23 +668,51 @@ export type RaisedByForm = { formId: string | null; raisedMinor: number };
  * the form each entry's gift was made through — `readRaisedThroughForm`'s join, from the entries
  * out. the rows sum to the whole deployment's figure: a gift in hand names no form, and a hand
  * correction matches no payment, so both land on the `null` row. a refund counts in the window its
- * own entry is dated in, as it does in the dashboard's month.
+ * own entry is dated in, as it does in the dashboard's month. a sponsored gift, which the books hold
+ * none of, counts at its face amount in the window its `received_at` falls in, and each refund or
+ * lost dispute on it takes its amount off in the window that row's own `occurred_at` falls in
+ * (`SPONSORED_TAKEN_BACK`), as `readRaisedByMonth` counts them, so a form whose only gifts are
+ * sponsored still has its row. the sponsor's payout is left out, as in `readRaisedByMonth`. like the
+ * posted entries here, and unlike `readRaisedThroughForm`, it does not narrow to one currency.
  */
 export async function readRaisedByFormWithin(db: Db, window: TimeWindow): Promise<RaisedByForm[]> {
 	const inside = withinWindow(entryGroup.occurredAt, window);
+	const settled = withinWindow(giftForm.receivedAt, window);
+	const takenBack = withinWindow(returned.occurredAt, window);
 	return db.all<RaisedByForm>(sql`
 		${DONATIONS_SUBTREE}
 		select
-			${donation.formId} as "formId",
-			-sum(${ledgerEntry.amountMinor}) as "raisedMinor"
-		from ${ledgerEntry}
-		join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
-		left join ${payment}
-			on ${payment.id} = ${entryGroup.sourceId}
-			and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
-		left join ${donation} on ${donation.id} = ${payment.donationId}
-		where ${ledgerEntry.accountId} in (select id from donations)
-			${inside === undefined ? sql`` : sql`and ${inside}`}
-		group by ${donation.formId}
+			form_id as "formId",
+			sum(raisedMinor) as "raisedMinor"
+		from (
+			select
+				${donation.formId} as form_id,
+				-sum(${ledgerEntry.amountMinor}) as raisedMinor
+			from ${ledgerEntry}
+			join ${entryGroup} on ${entryGroup.id} = ${ledgerEntry.entryGroupId}
+			left join ${payment}
+				on ${payment.id} = ${entryGroup.sourceId}
+				and ${inArray(entryGroup.sourceType, PAYMENT_KEYED)}
+			left join ${donation} on ${donation.id} = ${payment.donationId}
+			where ${ledgerEntry.accountId} in (select id from donations)
+				and ${entryGroup.sourceType} <> 'payout'
+				${inside === undefined ? sql`` : sql`and ${inside}`}
+			group by ${donation.formId}
+			union all
+			select
+				${giftForm.formId} as form_id,
+				${payment.amountMinor} as raisedMinor
+			from ${payment}
+			join ${donation} as ${giftForm} on ${giftForm.id} = ${payment.donationId}
+			where ${sponsored(payment)} and ${payment.status} = 'succeeded'
+				${settled === undefined ? sql`` : sql`and ${settled}`}
+			union all
+			select
+				${giftForm.formId} as form_id,
+				-${returned.amountMinor} as raisedMinor
+			from ${SPONSORED_TAKEN_BACK}
+				${takenBack === undefined ? sql`` : sql`and ${takenBack}`}
+		)
+		group by form_id
 	`);
 }

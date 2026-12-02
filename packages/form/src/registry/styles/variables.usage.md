@@ -47,6 +47,12 @@ Every `*-css` control inside then has the size it has under a 16px root, whateve
 
 It is `calc(N * var(--ds-rem, 1rem))`, resolved where it is declared. An embed that sets `--ds-rem` gets the 24px and 44px back only when it sets it on a `[data-theme]` element (`<div data-theme="default" style="--ds-rem: 16px">`); on a plain element, `--ds-hit-target` keeps the value resolved above it.
 
+### Glyph size, `--ds-icon`
+
+`--ds-icon` is the glyph size of the plain-CSS bare icon button, `1.25rem` (20px), declared beside `--ds-hit-target` on `:root` and every `[data-theme]` element. `bare-icon-button-css`'s `ds-icon-bare` draws its box that size and does not declare it; `ds-icon-bare-sm` sets it to `1rem` (16px) and `ds-icon-bare-xs` to `0.75rem` (12px) on the button itself, which only the button and its children see. A parent reads the default, for a row that holds itself at the hit target less the glyph (`calc(var(--ds-hit-target) - var(--ds-icon))`); that recipe holds beside a default-size button only, since a parent of a `-sm` or `-xs` button still reads 20px. Set it on a container to change the size for every `ds-icon-bare` inside it that has no `-sm` or `-xs`. The React `bare-icon-button` does not read it: it keeps its fixed 20, 16 and 12px sizes from its `size` prop whatever a container sets.
+
+Like the hit target it is `calc(N * var(--ds-rem, 1rem))`, resolved where it is declared: an embed that sets `--ds-rem` gets 20px back only when it sets it on a `[data-theme]` element; on a plain element, `--ds-icon` keeps the value resolved above it.
+
 ### Tracking, `--ds-tracking-label` and `--ds-tracking-badge`
 
 The two letter-spacing roles of the plain-CSS items, declared beside `--ds-hit-target` on `:root` and every `[data-theme]` element: `--ds-tracking-label` (0.12em), the small uppercase label's (an eyebrow, a group title; `lead-css`'s `ds-eyebrow`, `menu-css`'s `ds-menu-label` and `nav-list-css`'s `ds-nav-title` read it), and `--ds-tracking-badge` (0.08em), the badge role. No item reads `--ds-tracking-badge` yet: neither `badge` nor `badge-css` sets a letter-spacing. They equal the `tokens` item's `--tracking-label` and `--tracking-badge`, which a test holds; they are in `em`, so they follow the text they sit on.
