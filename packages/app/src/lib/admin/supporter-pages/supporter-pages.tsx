@@ -3,8 +3,7 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
 import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import { Field } from '@better-giving/operator/components/forms/Field';
-import { Column, Section } from '@better-giving/operator/components/shell/Layout';
-import { PageHeading } from '@better-giving/operator/components/shell/PageHeading';
+import { Section } from '@better-giving/operator/components/shell/Layout';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { useSaveState } from '@better-giving/operator/save-state.react';
@@ -18,16 +17,19 @@ import {
 	useState
 } from 'react';
 import { href } from 'react-router';
+import { z } from 'zod';
 import { buttonState } from '$lib/admin/save-button-state';
 import { whichForm } from '$lib/admin/use-admin-form';
+import { defineForm } from '$lib/forms/definition';
 import { formatMinor } from '$lib/donations/money';
-import { SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
+import { SUPPORTER_HIDE_INPUT, SUPPORTER_SETTING_INPUT } from '$lib/supporters/input';
 
-// Supporter pages at /admin/supporter-pages: the organisation setting that lets supporters start
-// fundraisers, then every supporter's page, newest first, each with Open and Hide or Show again.
+// the Supporter pages tab of the Campaigns screen (/admin/campaigns?tab=supporters): the
+// organisation setting that lets supporters start fundraisers, then every supporter's page, newest
+// first, each with Open and Hide or Show again.
 //
-// the route owns the reads and the writes. every write is a real `<form method="post">` carrying
-// its form's id in the `whichForm` box (`SUPPORTER_PAGES_FORMS`, read by `submittedForm` in
+// the Campaigns route owns the reads and the writes. every write is a real `<form method="post">`
+// carrying its form's id in the `whichForm` box (`SUPPORTER_PAGES_FORMS`, read by `submittedForm` in
 // $lib/server/conform.ts), so the body a callback is handed is the body a browser would post
 // without script; the callback is where the route hands it to a fetcher.
 //
@@ -135,8 +137,6 @@ export type SupporterPagesProps = {
 	/** Show again: its form's id and `page_id`. */
 	readonly onShow: (pageId: string, body: FormData) => void;
 };
-
-const SCREEN_TITLE = 'Supporter pages';
 
 const SWITCH_LABEL = 'Let supporters start fundraisers';
 const SWITCH_HINT =
@@ -308,8 +308,7 @@ export function SupporterPages({
 	const standfirst = `Fundraisers your supporters started for ${orgName}. Hide one that shouldn’t be public, and show it again if you change your mind. The gifts and the supporter’s own page stay either way.`;
 
 	return (
-		<Column wide>
-			<PageHeading title={SCREEN_TITLE} />
+		<>
 			<p className="adm-hint">{standfirst}</p>
 			<SettingCard setting={setting} onSave={onSaveSetting} />
 			{pages.length === 0 ? (
@@ -382,7 +381,7 @@ export function SupporterPages({
 					onCancel={() => setConfirming(null)}
 				/>
 			)}
-		</Column>
+		</>
 	);
 }
 
@@ -787,3 +786,19 @@ function HideConfirm({
 		</form>
 	);
 }
+
+/** the setting's form: the deployer's save, read by the route's action. */
+export const SETTING = defineForm({
+	id: SUPPORTER_PAGES_FORMS.saveSetting,
+	schema: SUPPORTER_SETTING_INPUT
+});
+/** Hide, with its optional note. */
+export const HIDE = defineForm({
+	id: SUPPORTER_PAGES_FORMS.hide,
+	schema: SUPPORTER_HIDE_INPUT.extend({ [PAGE_ID_FIELD]: z.string() })
+});
+/** Show again. */
+export const SHOW = defineForm({
+	id: SUPPORTER_PAGES_FORMS.show,
+	schema: z.object({ [PAGE_ID_FIELD]: z.string() })
+});

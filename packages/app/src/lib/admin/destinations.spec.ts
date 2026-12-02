@@ -14,7 +14,6 @@ describe('the rail', () => {
 			'/admin',
 			'/admin/donation-page',
 			'/admin/campaigns',
-			'/admin/supporter-pages',
 			'/admin/forms',
 			'/admin/programs',
 			'/admin/donors',
@@ -37,7 +36,6 @@ describe('the rail', () => {
 			[
 				'Home page',
 				'Campaigns',
-				'Supporter pages',
 				'Donation forms',
 				'Programs',
 				'Donors',
@@ -74,7 +72,6 @@ describe('who the rail is drawn for', () => {
 			[
 				'Home page',
 				'Campaigns',
-				'Supporter pages',
 				'Donation forms',
 				'Programs',
 				'Donors',
@@ -132,17 +129,13 @@ describe('the Home page cell', () => {
 	});
 });
 
-describe('the Supporter pages cell', () => {
-	it('stands after Campaigns, marked with the user-plus glyph, for members too', () => {
-		const supporter = DESTINATIONS.find((d) => d.href === '/admin/supporter-pages');
-
-		expect(supporter).toEqual({
-			href: '/admin/supporter-pages',
-			label: 'Supporter pages',
-			mark: 'user-plus'
-		});
-		expect(currentDestination('/admin/supporter-pages')).toEqual({
-			label: 'Supporter pages',
+describe('Supporter pages', () => {
+	it('is a tab of Campaigns and has no cell of its own, so the Campaigns cell is the current one on it', () => {
+		expect(DESTINATIONS.map((d) => d.label)).not.toContain('Supporter pages');
+		expect(DESTINATIONS.map((d) => d.href)).not.toContain('/admin/supporter-pages');
+		// the tab is the Campaigns address with `?tab=supporters`, and a path never carries the query.
+		expect(currentDestination('/admin/campaigns')).toEqual({
+			label: 'Campaigns',
 			kind: 'page'
 		});
 	});

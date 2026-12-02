@@ -52,6 +52,15 @@ const ENDED: Row = {
 	ends: 'Dec 3, 2025'
 };
 
+/** what the loader reads for the Supporter pages tab, with no page started. */
+const SUPPORTERS: NonNullable<Loaded['supporters']> = {
+	orgName: 'Harbor Light',
+	setting: { enabled: true, mayChange: true },
+	pages: [],
+	total: 0,
+	next: null
+};
+
 /** what the action does with the next post: refuse it, redirect, or never settle. */
 type Answer =
 	| { readonly refuse: unknown; readonly status: number }
@@ -89,7 +98,10 @@ async function load({ request }: { request: Request }): Promise<Loaded> {
 		rows.find((row) => row.id === url.searchParams.get(param) && row.state === state) ?? null;
 	const landed = flash;
 	flash = null;
+	const tab = url.searchParams.get('tab') === 'supporters' ? 'supporters' : 'campaigns';
 	return {
+		tab,
+		supporters: tab === 'supporters' ? SUPPORTERS : null,
 		campaigns: rows.filter((row) => row.state !== 'ended'),
 		ended: rows.filter((row) => row.state === 'ended'),
 		asking: url.searchParams.has('new'),
@@ -233,6 +245,61 @@ function box(within: Element, name: string): HTMLInputElement | HTMLTextAreaElem
 	if (found === null) throw new Error(`no box named ${name}`);
 	return found;
 }
+
+describe('the tabs', () => {
+	const tabs = (root: HTMLElement) => [...root.querySelectorAll('[role="tab"]')];
+	const chosen = (root: HTMLElement) =>
+		tabs(root).find((tab) => tab.getAttribute('aria-selected') === 'true')?.textContent;
+
+	it('draws Campaigns and Supporter pages under one heading, Campaigns chosen where the address names none', async () => {
+		const root = await screen();
+
+		expect(tabs(root).map((tab) => tab.textContent)).toEqual(['Campaigns', 'Supporter pages']);
+		expect(chosen(root)).toBe('Campaigns');
+		expect(root.querySelectorAll('h1')).toHaveLength(1);
+		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
+		expect(root.querySelector('input[role="switch"]')).toBeNull();
+	});
+
+	it('opens the Supporter pages tab on `?tab=supporters`, still under the Campaigns heading', async () => {
+		const root = await screen(`${SCREEN}?tab=supporters`);
+
+		expect(chosen(root)).toBe('Supporter pages');
+		expect(root.querySelector('input[role="switch"]')).not.toBeNull();
+		expect(root.querySelectorAll('h1')).toHaveLength(1);
+		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
+		expect(root.querySelector('article.adm-record')).toBeNull();
+	});
+
+	it('moves between the tabs with the arrow keys, each tab drawing its own content', async () => {
+		const root = await screen();
+		const [first] = tabs(root);
+		const key = async (name: string) => {
+			await act(async () => {
+				(document.activeElement as HTMLElement).dispatchEvent(
+					new KeyboardEvent('keydown', { key: name, bubbles: true })
+				);
+			});
+			await settle();
+		};
+		(first as HTMLElement).focus();
+
+		await key('ArrowRight');
+		expect(chosen(root)).toBe('Supporter pages');
+		expect(root.querySelector('input[role="switch"]')).not.toBeNull();
+
+		await key('ArrowLeft');
+		expect(chosen(root)).toBe('Campaigns');
+		expect(root.querySelector('input[role="switch"]')).toBeNull();
+	});
+
+	it('chooses a tab by a press on it', async () => {
+		const root = await screen();
+
+		await press(control('Supporter pages', root));
+		expect(chosen(root)).toBe('Supporter pages');
+	});
+});
 
 describe('the list', () => {
 	it('draws the create card and nothing else while there are no campaigns', async () => {

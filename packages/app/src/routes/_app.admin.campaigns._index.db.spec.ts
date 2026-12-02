@@ -253,6 +253,44 @@ describe('the Campaigns list', () => {
 	});
 });
 
+describe('the Supporter pages tab', () => {
+	const at = (search: string) =>
+		request(new Request(`${ORIGIN}${LIST}${search}`, { headers: { cookie: session } }), {
+			env: bindings
+		});
+
+	it('reads the tab only where the address asks for it, and always the campaigns', async () => {
+		await campaign('Winter coat drive', 'live', NOW);
+
+		const bare = (await (await at('')).json()) as { tab: string; supporters: unknown };
+		expect(bare).toMatchObject({ tab: 'campaigns', supporters: null });
+
+		const other = (await (await at('?tab=nonsense')).json()) as { tab: string };
+		expect(other.tab).toBe('campaigns');
+
+		const asked = (await (await at('?tab=supporters')).json()) as {
+			tab: string;
+			supporters: { setting: { mayChange: boolean }; pages: unknown[]; total: number };
+			campaigns: { name: string }[];
+		};
+		expect(asked.tab).toBe('supporters');
+		expect(asked.supporters).toMatchObject({ setting: { mayChange: true }, pages: [], total: 0 });
+		expect(asked.campaigns.map((row) => row.name)).toEqual(['Winter coat drive']);
+	});
+
+	it('takes the setting’s save on this screen’s action', async () => {
+		const body = new FormData();
+		body.set(WHICH_FORM, 'supporter-setting');
+		const answered = await request(
+			new Request(`${ORIGIN}${LIST}`, { method: 'POST', headers: { cookie: session }, body }),
+			{ env: bindings }
+		);
+
+		expect(answered.status).not.toBe(400);
+		expect(await answered.json()).not.toHaveProperty('error', expect.stringContaining(WHICH_FORM));
+	});
+});
+
 describe('New campaign', () => {
 	it('holds no campaign on an empty database until the operator presses Create, then exactly the one they named', async () => {
 		const campaignRows = () => db.select().from(page).where(eq(page.type, 'campaign'));

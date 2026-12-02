@@ -10,10 +10,10 @@ import {
 	type SupporterPagesProps
 } from './supporter-pages';
 
-// Supporter pages, mounted over the route's read and its answers: the setting for the deployer and
-// for a member, a row per status, Hide through its confirm and its note's limit, Show again straight
-// off, the moment a landed press says what happened, the empty card by what the setting is, and
-// Show more pages, a batch at a time, across the re-read a press brings.
+// the Supporter pages tab, mounted over the Campaigns route's read and its answers: the setting for
+// the deployer and for a member, a row per status, Hide through its confirm and its note's limit,
+// Show again straight off, the moment a landed press says what happened, the empty card by what the
+// setting is, and Show more pages, a batch at a time, across the re-read a press brings.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -129,7 +129,8 @@ describe('the setting', () => {
 		const { host } = mount({ onSaveSetting });
 		const sw = toggle(host);
 
-		expect(host.querySelector('h1')?.textContent).toBe('Supporter pages');
+		// the heading is the Campaigns screen's, over both tabs.
+		expect(host.querySelector('h1')).toBeNull();
 		expect(sw?.checked).toBe(true);
 		expect(sw?.disabled).toBe(false);
 		expect(nameOf(sw)).toBe('Let supporters start fundraisers');
@@ -284,13 +285,13 @@ describe('the list', () => {
 	});
 
 	// at a phone's width the plane scrolls sideways in its own box with the supporter pinned, as the
-	// gifts list's does (`.adm-plane` in packages/operator/src/styles/adm.css): it stands in the column
-	// with nothing between them, and the head named only for a reader stays inside the plane that
-	// contains it rather than widening the page.
-	it('stands the plane in the column directly, the supporter pinned and every head inside it', () => {
+	// gifts list's does (`.adm-plane` in packages/operator/src/styles/adm.css): it stands in the tab's
+	// panel with nothing between them, and the head named only for a reader stays inside the plane
+	// that contains it rather than widening the page.
+	it('stands the plane in the panel directly, the supporter pinned and every head inside it', () => {
 		const { host } = mount();
 		const plane = host.querySelector('.adm-plane');
-		expect(plane?.parentElement?.classList.contains('adm-column')).toBe(true);
+		expect(plane?.parentElement).toBe(host);
 		expect(plane?.getAttribute('tabindex')).toBe('0');
 		expect(plane?.querySelector('thead th[data-pin]')?.textContent).toBe('Supporter');
 		expect(row(host, 'Maya Reyes')?.firstElementChild?.hasAttribute('data-pin')).toBe(true);

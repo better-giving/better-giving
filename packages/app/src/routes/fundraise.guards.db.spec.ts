@@ -41,7 +41,7 @@ import {
 	visitFundraiser
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
-import * as admin from './_app.admin.supporter-pages';
+import * as admin from './_app.admin.campaigns._index';
 import * as fundraiserPage from './f.$slug';
 import * as fundraiserMessages from './f.$slug.messages';
 import * as preview from './admin.supporter-pages.$id.preview';
@@ -85,7 +85,7 @@ beforeEach(async () => {
 	await freshSupporterDeployment();
 });
 
-const adminScreen = page('admin/supporter-pages', admin);
+const adminScreen = page('admin/campaigns', admin);
 const previewScreen = mountRoutes([{ path: 'admin/supporter-pages/:id/preview', module: preview }]);
 
 /** the supporter's own pages, asked for with `cookie`. */
@@ -98,7 +98,7 @@ describe('a supporter’s session at /admin', () => {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
 		const supporter = browser.header();
 
-		const listed = await adminScreen.get('/admin/supporter-pages', supporter);
+		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', supporter);
 		expect(listed.status).toBe(303);
 		expect(listed.headers.get('location')).toMatch(/^\/login/);
 
@@ -110,7 +110,7 @@ describe('a supporter’s session at /admin', () => {
 		expect(previewed.headers.get('location')).toMatch(/^\/login/);
 
 		const pressed = await adminScreen.post(
-			'/admin/supporter-pages',
+			'/admin/campaigns',
 			supporter,
 			formBody({ [WHICH_FORM]: 'supporter-page-hide', page_id: pageId, note: '' })
 		);

@@ -24,7 +24,7 @@ import {
 	visitFundraiser
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
-import * as admin from './_app.admin.supporter-pages';
+import * as admin from './_app.admin.campaigns._index';
 import * as surface from './api.v1';
 import * as servedConfig from './api.v1.forms.$id.config';
 import * as donate from './_index';
@@ -191,11 +191,11 @@ describe('Send it again on Check your email', () => {
 	});
 });
 
-const adminScreen = page('admin/supporter-pages', admin);
+const adminScreen = page('admin/campaigns', admin);
 
-/** a press on Supporter pages, by `staff`'s session. */
+/** a press on the Supporter pages tab, by `staff`'s session. */
 function press(staff: string, fields: Record<string, string>) {
-	return adminScreen.post('/admin/supporter-pages', staff, formBody(fields));
+	return adminScreen.post('/admin/campaigns', staff, formBody(fields));
 }
 
 const configEndpoint = mountRoutes([
@@ -325,19 +325,23 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 	it('lets a member hide and show, and not change the setting', async () => {
 		const { pageId } = await liveFundraiser(db, mailed);
 		const member = await signInAsMember(db);
-		const listed = await adminScreen.get('/admin/supporter-pages', member);
+		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', member);
 		expect(await listed.json()).toMatchObject({
-			setting: { enabled: true, mayChange: false },
-			pages: [{ id: pageId, openHref: '/f/run-for-the-shelter' }]
+			supporters: {
+				setting: { enabled: true, mayChange: false },
+				pages: [{ id: pageId, openHref: '/f/run-for-the-shelter' }]
+			}
 		});
 		expect(
 			await (
 				await press(member, { [WHICH_FORM]: 'supporter-page-hide', page_id: pageId, note: '' })
 			).json()
 		).toMatchObject({ landed: 'hidden' });
-		const relisted = await adminScreen.get('/admin/supporter-pages', member);
+		const relisted = await adminScreen.get('/admin/campaigns?tab=supporters', member);
 		expect(await relisted.json()).toMatchObject({
-			pages: [{ id: pageId, openHref: `/admin/supporter-pages/${pageId}/preview` }]
+			supporters: {
+				pages: [{ id: pageId, openHref: `/admin/supporter-pages/${pageId}/preview` }]
+			}
 		});
 		await press(member, { [WHICH_FORM]: 'supporter-setting' });
 		expect((await call(start.loader, request('/fundraise'))).data).toMatchObject({ open: true });
@@ -359,9 +363,14 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			.from(supporterPage);
 		if (!started) throw new Error('the start wrote no page');
 		await endOwnFundraiser(db, started.supporterId, started.id, new Date());
-		const listed = await adminScreen.get('/admin/supporter-pages', await signInAsMember(db));
+		const listed = await adminScreen.get(
+			'/admin/campaigns?tab=supporters',
+			await signInAsMember(db)
+		);
 		expect(await listed.json()).toMatchObject({
-			pages: [{ id: started.id, openHref: `/admin/supporter-pages/${started.id}/preview` }]
+			supporters: {
+				pages: [{ id: started.id, openHref: `/admin/supporter-pages/${started.id}/preview` }]
+			}
 		});
 	});
 });
