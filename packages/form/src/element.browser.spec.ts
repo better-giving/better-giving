@@ -1779,8 +1779,8 @@ describe('the first step’s unit pill and Continue', () => {
 			}
 			expect(await seen([...EIGHT], 20)).toMatchObject({ discs: 0, chip: null });
 
-			// the rooms either side of each threshold, where a band pair once drew two chips: exactly one
-			// chip shows, it is the whole remainder, and the discs are the count that room holds.
+			// the rooms either side of each threshold: exactly one chip shows, it is the whole remainder,
+			// and the discs are the count that room holds.
 			for (const [room, discs] of [
 				[56, 0],
 				[57, 1],

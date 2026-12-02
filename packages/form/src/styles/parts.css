@@ -1996,7 +1996,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	--_disc-overlap: 3px;
 	/* raw-length-ok: the design's 2px ring. */
 	--_disc-ring: 2px;
-	/* the Continue's own line, which the 30px discs paint over: 28px at the design's 16px root, and the line rather than that length, so the stack adds no height at any root. */
+	/* the Continue's own line (28px at a 16px root), which the 30px discs paint over; `lh` and not a length, so the stack adds no height at any root. */
 	--_disc-line: 1lh;
 	--ds-avatar-ring-on: var(--ds-payment-disc-ring, var(--primary));
 	margin-block: calc((var(--_disc-line) - var(--_disc-size)) / 2);
@@ -2040,10 +2040,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * room there is; none shows once every rail is a disc. the description still names every rail.
  *
  * an ascending `min-inline-size` ladder, each rule stating the whole state (which discs and which
- * chip draw) so the widest matching rule wins and no two can disagree: a browser rounds a
+ * chip draw), so the widest matching rule wins and no two can disagree. a browser rounds a
  * fractional container size up against a `min-` bound, so a room just under a threshold matches
- * that step's rule and draws the widest state that fits, over by a fraction of a pixel, and never
- * two chips. every disc and chip starts hidden, and under 30px nothing draws.
+ * that step's rule: the widest state that fits, over by a fraction of a pixel, and never two
+ * chips. every disc and chip starts hidden, and under 30px nothing draws.
  */
 .method-marks > [data-n],
 .method-marks > [data-after] {
