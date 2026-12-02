@@ -1704,7 +1704,9 @@ describe('the first step’s unit pill and Continue', () => {
 				chips: drawn.filter((node) => node.hasAttribute('data-after')).length,
 				height: box.height,
 				inside: last === undefined ? true : last.right <= box.right - inset,
-				size: drawn.map((node) => Math.round(node.getBoundingClientRect().width)),
+				// every item is 30px tall; the Google Pay mark's box is 56px tall (its base is 30 of
+				// it, and the rest is the clear space the asset carries), held to 30 by its margins.
+				heights: drawn.map((node) => Math.round(node.getBoundingClientRect().height)),
 				described: root.getElementById('continue-methods')?.textContent
 			};
 		};
@@ -1718,7 +1720,7 @@ describe('the first step’s unit pill and Continue', () => {
 			const stack = await seen([...EIGHT]);
 
 			expect(stack.chip).toBe(`+${8 - stack.discs}`);
-			expect(stack.size.every((width) => width === 30)).toBe(true);
+			expect(stack.heights.every((height) => height === 30 || height === 56)).toBe(true);
 			expect(stack).toMatchObject({ height: 52, inside: true, clear: true });
 			expect(stack.described).toBe(ALL);
 		});
@@ -1738,18 +1740,23 @@ describe('the first step’s unit pill and Continue', () => {
 				const stack = await seen([...EIGHT]);
 
 				expect(stack.chip).toBe(`+${8 - stack.discs}`);
-				expect(stack.size.every((width) => width === 30)).toBe(true);
+				expect(stack.heights.every((height) => height === 30 || height === 56)).toBe(true);
 				expect(stack).toMatchObject({ inside: true, clear: true });
 				expect(stack.height).toBe(bare.height);
 			});
 		}
 
 		for (const width of [375, 1440]) {
-			it(`keeps four discs and "+4" for eight rails at ${width}px`, async () => {
+			// the first four rails are card, bank, Apple Pay and Google Pay, so four items and the chip
+			// need 207.04px: a 1440px page has it, and a 375px one folds to what its room holds.
+			it(`draws eight rails whole-remainder inside a 52px button at ${width}px`, async () => {
 				await page.viewport(width, 812);
 				onTestFinished(() => page.viewport(414, 896));
+				const stack = await seen([...EIGHT]);
 
-				expect(await seen([...EIGHT])).toMatchObject({ discs: 4, chip: '+4', height: 52 });
+				expect(stack).toMatchObject({ height: 52, inside: true, clear: true });
+				expect(stack.chip).toBe(`+${8 - stack.discs}`);
+				if (width === 1440) expect(stack).toMatchObject({ discs: 4, chip: '+4' });
 			});
 
 			it(`draws exactly four rails as four discs and no chip at ${width}px`, async () => {
@@ -1768,10 +1775,13 @@ describe('the first step’s unit pill and Continue', () => {
 		});
 
 		it('counts the whole remainder at each step of the fold', async () => {
+			// card and bank are 30px discs and Apple Pay and Google Pay are 46.99px and 82.05px marks, so
+			// the rooms are 57, 84, 127.99 and 207.04px (`foldPlan` in ./method-marks.ts).
 			for (const [room, discs, chip] of [
-				[150, 4, '+4'],
-				[120, 3, '+5'],
-				[90, 2, '+6'],
+				[250, 4, '+4'],
+				[210, 4, '+4'],
+				[150, 3, '+5'],
+				[100, 2, '+6'],
 				[60, 1, '+7'],
 				[40, 0, '+8']
 			] as const) {
@@ -1786,11 +1796,11 @@ describe('the first step’s unit pill and Continue', () => {
 				[57, 1],
 				[83, 1],
 				[84, 2],
-				[110, 2],
-				[111, 3],
-				[137, 3],
-				[138, 4],
-				[139, 4]
+				[127, 2],
+				[128, 3],
+				[207, 3],
+				[208, 4],
+				[209, 4]
 			] as const) {
 				const stack = await seen([...EIGHT], room);
 

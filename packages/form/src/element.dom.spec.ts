@@ -7331,6 +7331,25 @@ describe('what the donor gives, on the first step', () => {
 		);
 	});
 
+	it('draws Apple Pay and Google Pay as their official marks, decorative, beside the other items', async () => {
+		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
+		const mark = (method: string) =>
+			marks(card).querySelector(`[data-method="${method}"] svg`) as SVGElement;
+
+		expect(mark('apple_pay').getAttribute('viewBox')).toBe('0 0 166 106');
+		expect(mark('google_pay').getAttribute('viewBox')).toBe('0 0 1094 742');
+		for (const name of ['apple_pay', 'google_pay']) {
+			expect(mark(name).getAttribute('aria-hidden')).toBe('true');
+			// the artwork keeps its own fills: nothing takes the button's ink.
+			expect(mark(name).getAttribute('fill')).toBeNull();
+			expect(mark(name).querySelectorAll('path').length).toBeGreaterThan(3);
+		}
+		expect(mark('google_pay').querySelectorAll('[fill="#4285F4"]')).toHaveLength(1);
+		expect(marks(card).querySelector('[data-method="card"] svg')?.getAttribute('stroke')).toBe(
+			'currentColor'
+		);
+	});
+
 	it('draws no discs for one method, and none once a coin is picked', async () => {
 		const one = await mount({ config: { ...CONFIG, paymentMethods: ['card'] } });
 		expect(marks(one).hidden).toBe(true);

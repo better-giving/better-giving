@@ -2,6 +2,13 @@
 // `currentColor`, so a glyph takes the ink of the control it stands in and a host's `::part()` colour
 // reaches it with the words around it.
 
+import {
+	OFFICIAL_MARKS,
+	type MarkNode,
+	type OfficialMark,
+	type OfficialMarkName
+} from './official-marks';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 /**
@@ -66,18 +73,11 @@ export const GLYPHS = {
 export type GlyphName = keyof typeof GLYPHS;
 
 /**
- * the four marks that are a brand's own symbol rather than a stroke: filled, in `currentColor`, on
- * the same 24px box. drawn here as plain shapes — an apple with its leaf, a G, a V, a P — and not
- * copied from any brand's artwork, so a mark is a recognisable symbol and not a logo file.
+ * the two marks drawn as a brand's own symbol rather than a stroke: filled, in `currentColor`, on
+ * the same 24px box. drawn here as plain shapes — a V and a P — and not copied from any brand's
+ * artwork. Apple Pay and Google Pay are the official marks instead (`officialMark` below).
  */
 export const FILLED_MARKS = {
-	apple: [
-		'M16.4 12.7c0-2.2 1.8-3.3 1.9-3.4-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.6.8-3.3.8s-1.7-.8-2.8-.8C7.6 7.7 6.2 8.5 5.4 9.8c-1.6 2.8-.4 6.900 1.2 9.100.8 1.100 1.700 2.300 2.900 2.300 1.100 0 1.600-.7 3-.7s1.800.7 3 .7 2-1.100 2.800-2.200c.9-1.300 1.200-2.500 1.300-2.600-.1 0-2.400-.9-2.400-3.600z',
-		'M14.4 5.9c.6-.8 1.100-1.800 1-2.900-1 0-2 .6-2.700 1.400-.6.700-1.100 1.700-1 2.800 1 .1 2-.5 2.700-1.300z'
-	],
-	google: [
-		'M12 2a10 10 0 1 0 10 10v-2H12v4h5.700A6 6 0 1 1 12 6c1.500 0 2.800.5 3.900 1.500l2.800-2.800A10 10 0 0 0 12 2z'
-	],
 	venmo: [
 		'M19.500 3.500c.6 1 .9 2 .9 3.300 0 4.100-3.500 9.400-6.300 13.200H7.700L5 4.200l5.800-.5 1.400 11.300c1.300-2.100 2.900-5.400 2.900-7.700 0-1.200-.2-2.100-.6-2.800z'
 	],
@@ -101,6 +101,29 @@ export function filledMark(doc: Document, name: FilledMarkName, className: strin
 		path.setAttribute('fill-rule', 'evenodd');
 		svg.appendChild(path);
 	}
+	return svg;
+}
+
+function markNode(doc: Document, node: MarkNode): SVGElement {
+	const element = doc.createElementNS(SVG, node.tag);
+	for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
+	for (const child of node.children ?? []) element.appendChild(markNode(doc, child));
+	return element;
+}
+
+/**
+ * an official acceptance mark exactly as published (./official-marks.ts): its own viewBox, paths and
+ * fills, which the card never recolours, so it takes no `currentColor`. decorative, like every mark
+ * in the stack.
+ */
+export function officialMark(doc: Document, name: OfficialMarkName, className: string): SVGElement {
+	const mark: OfficialMark = OFFICIAL_MARKS[name];
+	const svg = doc.createElementNS(SVG, 'svg');
+	svg.setAttribute('class', className);
+	svg.setAttribute('viewBox', mark.viewBox);
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('focusable', 'false');
+	for (const node of mark.nodes) svg.appendChild(markNode(doc, node));
 	return svg;
 }
 

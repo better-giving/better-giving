@@ -2028,97 +2028,243 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * fold, never scale: the discs stay 30px at every width, and as the room narrows the stack drops
- * discs from its end and counts them in the chip. each step is the room that many discs and the
- * chip occupy (138, 111, 84 and 57px for 4, 3, 2 and 1 discs: k discs and the chip are k + 1 discs
- * less k overlaps), then the chip alone from 30px, then no stack. they are px, not rem, because the
- * discs are fixed pixels and do not follow the root font size, and they are literals because a
- * container condition takes no `var()`, so they repeat `--_disc-size` and `--_disc-overlap` above.
+ * the two official marks (./official-marks.ts), at the shape they are published in and the same 30px
+ * height as a disc: Apple Pay's 166 by 106 mark carries its own white base and black frame and takes
+ * the stack's ring round its corners; Google Pay's 1094 by 742 box carries its own base, outline and
+ * the clear space its guidelines ask for round it, so it is drawn at the scale that makes its base
+ * 30px tall (the base is 400 units of its 742), takes no ring and no ground of ours, and its margin
+ * box is held to the line like every other item. neither is recoloured.
+ */
+.method-marks > .method-brand {
+	background: none;
+}
+
+.method-marks > .method-apple_pay {
+	inline-size: calc(var(--_disc-size) * 166 / 106);
+	border-radius: calc(var(--_disc-size) * 15 / 106);
+}
+
+.method-marks.ds-avatar-group > .method-google_pay {
+	inline-size: calc(var(--_disc-size) * 1094 / 400);
+	block-size: calc(var(--_disc-size) * 742 / 400);
+	margin-block: calc(var(--_disc-size) * (1 - 742 / 400) / 2);
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.method-official {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/*
+ * fold, never scale: every item stays 30px tall at its own width, and as the room narrows the stack
+ * drops items from its end and counts them in the chip. the room each step needs is the widths of
+ * the items drawn and the chip, less 3px for each overlap, and it depends on which rails are drawn
+ * (a disc is 30px, Apple Pay 46.99px, Google Pay 82.05px), so it is written on each element by the
+ * view (`foldPlan` in ../method-marks.ts): `data-lo` is the room an element is shown from and a
+ * chip's `data-hi` the room at which the next, wider state takes over. there is a rule for every
+ * room those sums can reach, 17 in all, ascending, so an element's show rule always comes before
+ * its hide rule and the later, wider one wins. they are px literals because the discs are fixed
+ * pixels that do not follow the root font size and a container condition takes no `var()`.
  *
  * the chip's text is the whole remainder of the rails the deployment takes, which CSS cannot count,
- * so the view renders one chip per drawn count (`data-after`, ../views.ts) and one shows for the
- * room there is; none shows once every rail is a disc. the description still names every rail.
- *
- * an ascending `min-inline-size` ladder, each rule stating the whole state (which discs and which
- * chip draw), so the widest matching rule wins and no two can disagree. a browser rounds a
- * fractional container size up against a `min-` bound, so a room just under a threshold matches
- * that step's rule: the widest state that fits, over by a fraction of a pixel, and never two
- * chips. every disc and chip starts hidden, and under 30px nothing draws.
+ * so the view renders one chip per drawn count (`data-after`) and one shows for the room there is;
+ * none shows once every rail is drawn. the description still names every rail. a browser rounds a
+ * fractional container size up against a `min-` bound, and shows and hides by the same bound, so a
+ * room just under a step draws that step whole, over by a fraction of a pixel, and never two chips.
+ * under 30px nothing draws.
  */
-.method-marks > [data-n],
-.method-marks > [data-after] {
+.method-marks > [data-lo] {
 	display: none;
 }
 
-/* raw-length-ok: 30px, the chip alone; it is the stack's first disc, so it takes no overlap. */
+/* the chip alone is the stack's first item, so it takes no overlap. */
+.method-marks.ds-avatar-group > .ds-avatar[data-after='0'] {
+	margin-inline-start: 0;
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
 @container (min-inline-size: 30px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
-	}
-
-	.method-marks > [data-after='0'] {
+	.method-marks > [data-lo='30'] {
 		display: inline-grid;
-	}
-
-	/* a margin only, so a wider rule's hiding of this chip is not outranked. */
-	.method-marks.ds-avatar-group > .ds-avatar[data-after='0'] {
-		margin-inline-start: 0;
 	}
 }
 
-/* raw-length-ok: 57px, one disc and the chip. */
+/* raw-length-ok: a room the fold sums above reach. */
 @container (min-inline-size: 57px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
+	.method-marks > [data-lo='57'] {
+		display: inline-grid;
 	}
 
-	.method-marks > [data-n='1'],
-	.method-marks > [data-after='1'] {
-		display: inline-grid;
+	.method-marks > [data-hi='57'] {
+		display: none;
 	}
 }
 
-/* raw-length-ok: 84px, two discs and the chip. */
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 73.99px) {
+	.method-marks > [data-lo='73.99'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='73.99'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
 @container (min-inline-size: 84px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
+	.method-marks > [data-lo='84'] {
+		display: inline-grid;
 	}
 
-	.method-marks > [data-n='1'],
-	.method-marks > [data-n='2'],
-	.method-marks > [data-after='2'] {
-		display: inline-grid;
+	.method-marks > [data-hi='84'] {
+		display: none;
 	}
 }
 
-/* raw-length-ok: 111px, three discs and the chip. */
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 100.99px) {
+	.method-marks > [data-lo='100.99'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='100.99'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 109.05px) {
+	.method-marks > [data-lo='109.05'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='109.05'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
 @container (min-inline-size: 111px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
+	.method-marks > [data-lo='111'] {
+		display: inline-grid;
 	}
 
-	.method-marks > [data-n='1'],
-	.method-marks > [data-n='2'],
-	.method-marks > [data-n='3'],
-	.method-marks > [data-after='3'] {
-		display: inline-grid;
+	.method-marks > [data-hi='111'] {
+		display: none;
 	}
 }
 
-/* raw-length-ok: 138px, four discs and the chip. */
-@container (min-inline-size: 138px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 126.04px) {
+	.method-marks > [data-lo='126.04'] {
+		display: inline-grid;
 	}
 
-	.method-marks > [data-n],
-	.method-marks > [data-after='4'] {
+	.method-marks > [data-hi='126.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 127.99px) {
+	.method-marks > [data-lo='127.99'] {
 		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='127.99'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 136.05px) {
+	.method-marks > [data-lo='136.05'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='136.05'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 138px) {
+	.method-marks > [data-lo='138'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='138'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 153.04px) {
+	.method-marks > [data-lo='153.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='153.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 154.99px) {
+	.method-marks > [data-lo='154.99'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='154.99'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 163.05px) {
+	.method-marks > [data-lo='163.05'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='163.05'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 180.04px) {
+	.method-marks > [data-lo='180.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='180.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 190.05px) {
+	.method-marks > [data-lo='190.05'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='190.05'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 207.04px) {
+	.method-marks > [data-lo='207.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='207.04'] {
+		display: none;
 	}
 }
 
