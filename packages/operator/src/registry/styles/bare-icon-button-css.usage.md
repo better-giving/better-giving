@@ -32,7 +32,7 @@ Import `styles/variables.css` and `styles/bare-icon-button-css.css`. A bare icon
 ## Accessibility
 
 - The name is `aria-label`; the glyph is `aria-hidden="true"`.
-- The name also shows as a tooltip on hover and on keyboard focus. This item ships none: draw it with the page's own tooltip on a `--popover` fill, a 1px `--hairline` edge, `--shadow-floating`, the `--radius-card` corner and a 16px inset, opened on `mouseenter` and `focus`, closed on `mouseleave`, `blur` and Escape. Render it at the end of `<body>` (or in the top layer, as a `popover`), so an ancestor's `overflow: hidden` does not clip it.
+- The name also shows as a tooltip on hover and on keyboard focus. This item ships none: use the `tooltip-css` item, which draws it on a `--popover` fill with a 1px `--hairline` edge, `--shadow-floating`, the `--radius-card` corner and a 16px inset, opened on `mouseenter` and keyboard focus, closed on `mouseleave`, `blur` and Escape, in the top layer so an ancestor's `overflow: hidden` does not clip it. This item does not bring `tooltip-css` in: add it, and load its `tooltip-css.js` on the page, or the tip never opens. Give the button `data-ds-tip="tip-id"` beside its `aria-label` and a `ds-tip` popover with the same words and `aria-hidden="true"` (its note carries the markup); not `aria-describedby`, which would read the name twice.
 - Hit area: a `::after` `--ds-hit-target` square (24px, 44px on a coarse pointer; declared by `variables`), centred on the glyph, without changing its drawn size or the layout. The button is `position: relative` for it. Where two neighbours' areas meet, the later one takes the tap.
 
 ## Theming
