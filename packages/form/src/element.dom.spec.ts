@@ -7331,20 +7331,28 @@ describe('what the donor gives, on the first step', () => {
 		);
 	});
 
-	it('draws Apple Pay and Google Pay as their official marks, decorative, beside the other items', async () => {
+	it('draws Apple Pay and Google Pay as the logo of their official marks, in discs like the others', async () => {
+		// the first four rails are the card, the bank, Apple Pay and Google Pay.
 		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
-		const mark = (method: string) =>
-			marks(card).querySelector(`[data-method="${method}"] svg`) as SVGElement;
+		const disc = (method: string) => marks(card).querySelector(`[data-method="${method}"]`);
+		const mark = (method: string) => disc(method)?.querySelector('svg') as SVGElement;
 
-		expect(mark('apple_pay').getAttribute('viewBox')).toBe('0 0 166 106');
-		expect(mark('google_pay').getAttribute('viewBox')).toBe('0 0 1094 742');
+		// the boxes the logos' own path data spans: no "Pay" wordmark, frame or base.
+		expect(mark('apple_pay').getAttribute('viewBox')).toBe('22.43 29.05 33.44 41.1');
+		expect(mark('google_pay').getAttribute('viewBox')).toBe('285.2 284.4 167.73 171.29');
 		for (const name of ['apple_pay', 'google_pay']) {
+			expect(disc(name)?.classList.contains('ds-avatar')).toBe(true);
+			expect(disc(name)?.classList.contains('method-brand')).toBe(false);
+			expect(mark(name).getAttribute('class')).toBe('method-mark');
 			expect(mark(name).getAttribute('aria-hidden')).toBe('true');
 			// the artwork keeps its own fills: nothing takes the button's ink.
 			expect(mark(name).getAttribute('fill')).toBeNull();
-			expect(mark(name).querySelectorAll('path').length).toBeGreaterThan(3);
 		}
+		expect(mark('apple_pay').querySelectorAll('path')).toHaveLength(2);
+		expect(mark('google_pay').querySelectorAll('path')).toHaveLength(4);
 		expect(mark('google_pay').querySelectorAll('[fill="#4285F4"]')).toHaveLength(1);
+		// no item carries a gap, a width or an item of its own: they are the same discs.
+		expect(marks(card).querySelector('[data-gap], [data-lo], .method-brand')).toBeNull();
 		expect(marks(card).querySelector('[data-method="card"] svg')?.getAttribute('stroke')).toBe(
 			'currentColor'
 		);

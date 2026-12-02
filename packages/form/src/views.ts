@@ -19,7 +19,6 @@
 import type { CheckoutApi, EmployerAsk, PropTypes, State } from './connect';
 import { createSelect } from './select';
 import { filledMark, glyph, officialMark, type FilledMarkName, type GlyphName } from './glyph';
-import { foldPlan, px, type FoldItem } from './method-marks';
 import type { OfficialMarkName } from './official-marks';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
 import {
@@ -2482,68 +2481,53 @@ export function createCard(
 		daf: { stroke: 'fund' },
 		ira_qcd: { stroke: 'qcd' }
 	};
+	/** how many discs the stack draws before it counts the rest, at every width. */
+	const MARKS_SHOWN = 4;
 	/** the methods the stack last drew, so a patch that changes none rebuilds none. */
 	let drawnMethods = '';
 
 	/**
-	 * one item of the stack, shown from the room it needs (`data-lo`). a disc is a circle holding a
-	 * mark; Apple Pay and Google Pay are the official marks at their own shapes, 30px tall, which
-	 * carry their own base (./glyph.ts `officialMark`).
+	 * one disc of the stack: a 30px circle holding a mark, the nth drawn (`data-n`). Apple Pay and
+	 * Google Pay hold the logo of their official marks, cropped to the symbol (./glyph.ts
+	 * `officialMark`), like every other disc.
 	 */
-	function methodItem(item: FoldItem): HTMLElement {
-		const mark = METHOD_MARK[item.method];
-		const attributes = {
-			'data-method': item.method,
-			'data-n': String(item.n),
-			'data-lo': px(item.lo),
-			'data-gap': item.gap
-		};
-		if (mark !== undefined && 'official' in mark) {
-			return make(
-				doc,
-				'span',
-				{ class: `ds-avatar method-brand method-${mark.official}`, ...attributes },
-				[officialMark(doc, mark.official, 'method-official')]
-			);
-		}
+	function methodDisc(method: PaymentMethod, n: number): HTMLElement {
+		const mark = METHOD_MARK[method];
 		const art =
 			mark === undefined
 				? null
-				: 'filled' in mark
-					? filledMark(doc, mark.filled, 'method-mark')
-					: glyph(doc, mark.stroke, 'method-mark');
-		return make(doc, 'span', { class: 'ds-avatar', ...attributes }, art ? [art] : []);
+				: 'official' in mark
+					? officialMark(doc, mark.official, 'method-mark')
+					: 'filled' in mark
+						? filledMark(doc, mark.filled, 'method-mark')
+						: glyph(doc, mark.stroke, 'method-mark');
+		return make(
+			doc,
+			'span',
+			{ class: 'ds-avatar', 'data-method': method, 'data-n': String(n) },
+			art ? [art] : []
+		);
 	}
 
 	/**
-	 * the stack for a `methods` Continue: the first four rails, then one chip for each count of rails
-	 * the room might draw, each reading the whole remainder, and none for the count that draws every
-	 * rail. the chip's text depends on how many items the stack's own width lets it draw, which CSS
-	 * cannot count, so every candidate is rendered and ./styles/parts.css shows exactly one, for the
-	 * room written on each element (`foldPlan` in ./method-marks.ts). nothing for one method or in
-	 * kind.
+	 * the stack for a `methods` Continue: the first four rails as discs, then one chip for each count
+	 * of discs the room might draw (0 to 4, never more than the rails there are), each reading the
+	 * whole remainder. the chip's text depends on how many discs the stack's own width lets it draw,
+	 * which CSS cannot count, so every candidate is rendered and ./styles/parts.css shows exactly one
+	 * for the room there is, and none once every rail is a disc. nothing for one method or in kind.
 	 */
 	function updateMethodMarks(next: ContinueCase): void {
 		const methods = next.case === 'methods' ? next.methods.map((entry) => entry.method) : [];
 		const key = methods.join(',');
 		if (key !== drawnMethods) {
 			drawnMethods = key;
-			const plan = foldPlan(methods);
-			const chips = plan.chips.map((chip) =>
-				make(
-					doc,
-					'span',
-					{
-						class: 'ds-avatar ds-avatar-more',
-						'data-after': String(chip.drawn),
-						'data-lo': px(chip.lo),
-						'data-gap': chip.gap,
-						'data-hi': chip.hi === null ? undefined : px(chip.hi)
-					},
-					[`+${chip.remainder}`]
-				)
+			const discs = methods.slice(0, MARKS_SHOWN).map((method, at) => methodDisc(method, at + 1));
+			const chips = Array.from({ length: Math.min(methods.length, MARKS_SHOWN + 1) }, (_, drawn) =>
+				make(doc, 'span', { class: 'ds-avatar ds-avatar-more', 'data-after': String(drawn) }, [
+					`+${methods.length - drawn}`
+				])
 			);
-			methodMarks.replaceChildren(...plan.items.map(methodItem), ...chips);
+			methodMarks.replaceChildren(...discs, ...chips);
 		}
 		setHidden(methodMarks, methods.length === 0);
 	}

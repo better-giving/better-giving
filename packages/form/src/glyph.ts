@@ -112,9 +112,9 @@ function markNode(doc: Document, node: MarkNode): SVGElement {
 }
 
 /**
- * an official acceptance mark exactly as published (./official-marks.ts): its own viewBox, paths and
- * fills, which the card never recolours, so it takes no `currentColor`. decorative, like every mark
- * in the stack.
+ * the logo of an official mark as published (./official-marks.ts): its own paths and fills in a
+ * `viewBox` that frames the logo alone, which the card never recolours, so it takes no
+ * `currentColor`. decorative, like every mark in the stack.
  */
 export function officialMark(doc: Document, name: OfficialMarkName, className: string): SVGElement {
 	const mark: OfficialMark = OFFICIAL_MARKS[name];
