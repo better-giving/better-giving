@@ -1631,6 +1631,185 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(label.left - box.left).toBeLessThan(box.right - label.right);
 	});
 
+	// the discs are 30px on the button's 28px line, so the button stays 52px with one method (no
+	// discs), two, or eight (four discs and a "+4").
+	for (const [width, height] of [
+		[1440, 900],
+		[375, 812]
+	] as const) {
+		it(`holds Continue at 52px with the method discs and without them at ${width}px`, async () => {
+			await page.viewport(width, height);
+			onTestFinished(() => page.viewport(414, 896));
+			const heightWith = async (paymentMethods: FormConfig['paymentMethods']) => {
+				const root = shadow(await mount({ ...WITH_STOCK, paymentMethods }, { ports: PLEDGES }));
+				const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
+				const marks = button.querySelector('.method-marks') as HTMLElement;
+				return { drawn: !marks.hidden, height: button.getBoundingClientRect().height };
+			};
+
+			expect(await heightWith(['card'])).toEqual({ drawn: false, height: 52 });
+			expect(await heightWith(['card', 'ach'])).toEqual({ drawn: true, height: 52 });
+			expect(
+				await heightWith([
+					'card',
+					'ach',
+					'apple_pay',
+					'google_pay',
+					'paypal',
+					'venmo',
+					'daf',
+					'ira_qcd'
+				])
+			).toEqual({ drawn: true, height: 52 });
+		});
+	}
+
+	// the stack folds from its end as its own room narrows (`@container` in ./styles/parts.css) and
+	// never scales: the room is the row after the label inside the button's 32px inline padding, so
+	// it follows the host's card width and not the viewport.
+	describe('the method discs in a narrow host', () => {
+		const EIGHT = [
+			'card',
+			'ach',
+			'apple_pay',
+			'google_pay',
+			'paypal',
+			'venmo',
+			'daf',
+			'ira_qcd'
+		] as const;
+		const shown = (node: Element) => getComputedStyle(node).display !== 'none';
+		/** what the donor sees in the stack, and where it stands against the button. */
+		const seen = async (paymentMethods: FormConfig['paymentMethods'], room?: number) => {
+			const root = shadow(await mount({ ...WITH_STOCK, paymentMethods }, { ports: PLEDGES }));
+			const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
+			const marks = button.querySelector('.method-marks') as HTMLElement;
+			// pins the stack's own room, which is the whole of the row a host's width decides.
+			if (room !== undefined) {
+				marks.style.flex = 'none';
+				marks.style.inlineSize = `${room}px`;
+			}
+			const drawn = [...marks.children].filter(shown);
+			const chip = drawn.find((node) => node.hasAttribute('data-after'));
+			const box = button.getBoundingClientRect();
+			const inset = Number.parseFloat(getComputedStyle(button).paddingInlineEnd);
+			const last = drawn.at(-1)?.getBoundingClientRect();
+			const first = drawn.at(0)?.getBoundingClientRect();
+			const label = (button.querySelector('.action-label') as HTMLElement).getBoundingClientRect();
+			return {
+				// the stack starts where the label ends or after, so it never draws over the words.
+				clear: first === undefined ? true : first.left >= label.right,
+				discs: drawn.filter((node) => node.hasAttribute('data-method')).length,
+				chip: chip?.textContent ?? null,
+				chips: drawn.filter((node) => node.hasAttribute('data-after')).length,
+				height: box.height,
+				inside: last === undefined ? true : last.right <= box.right - inset,
+				// every item is exactly 30px tall, unrounded: a disc holds its mark and a fractional
+				// height or margin on an item would round apart and grow the button.
+				heights: drawn.map((node) => node.getBoundingClientRect().height),
+				described: root.getElementById('continue-methods')?.textContent
+			};
+		};
+		const ALL = `Payment methods on the next step: Card, Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, IRA (QCD)`;
+
+		// how many discs fit at 320px depends on the host page the spec mounts in, so this holds what
+		// is true of any room: the chip is the whole remainder, no disc is scaled, and nothing spills.
+		it('folds eight rails at 320px with the chip the whole remainder, inside a 52px button', async () => {
+			await page.viewport(320, 812);
+			onTestFinished(() => page.viewport(414, 896));
+			const stack = await seen([...EIGHT]);
+
+			expect(stack.chip).toBe(`+${8 - stack.discs}`);
+			expect(stack.heights.every((height) => height === 30)).toBe(true);
+			expect(stack).toMatchObject({ height: 52, inside: true, clear: true });
+			expect(stack.described).toBe(ALL);
+		});
+
+		// the folds are the discs' own px geometry, so a host's root font size moves none of them.
+		for (const root of ['14px', '22px']) {
+			it(`folds what fits beside the label at 320px under a ${root} root font size`, async () => {
+				await page.viewport(320, 812);
+				document.documentElement.style.fontSize = root;
+				onTestFinished(() => {
+					document.documentElement.style.fontSize = '';
+					return page.viewport(414, 896);
+				});
+				// the button's own height follows the root's type scale, so what is held is that the stack
+				// does not grow it: the same height with one rail, which draws none, and with eight.
+				const bare = await seen(['card']);
+				const stack = await seen([...EIGHT]);
+
+				expect(stack.chip).toBe(`+${8 - stack.discs}`);
+				expect(stack.heights.every((height) => height === 30)).toBe(true);
+				expect(stack).toMatchObject({ inside: true, clear: true });
+				expect(stack.height).toBe(bare.height);
+			});
+		}
+
+		for (const width of [375, 1440]) {
+			// four discs and the chip need 138px, which both a 375px and a 1440px page have. the button is
+			// exactly 52px at the 16px root with the official marks' discs in the stack, and every item
+			// exactly 30px tall.
+			it(`draws four discs and "+4" for eight rails in a 52px button at ${width}px`, async () => {
+				await page.viewport(width, 812);
+				onTestFinished(() => page.viewport(414, 896));
+				const stack = await seen([...EIGHT]);
+
+				expect(stack.height).toBe(52);
+				expect(stack.heights.every((height) => height === 30)).toBe(true);
+				expect(stack).toMatchObject({ discs: 4, chip: '+4', inside: true, clear: true });
+			});
+
+			it(`draws exactly four rails as four discs and no chip at ${width}px`, async () => {
+				await page.viewport(width, 812);
+				onTestFinished(() => page.viewport(414, 896));
+
+				expect(await seen(['card', 'ach', 'paypal', 'venmo'])).toMatchObject({
+					discs: 4,
+					chip: null
+				});
+			});
+		}
+
+		it('draws three rails as three discs and no chip in a room that holds three discs', async () => {
+			expect(await seen(['card', 'ach', 'paypal'], 120)).toMatchObject({ discs: 3, chip: null });
+		});
+
+		it('counts the whole remainder at each step of the fold', async () => {
+			// every item is a 30px disc, so the rooms are 57, 84, 111 and 138px: k discs and the chip are
+			// k + 1 discs less k overlaps, and the chip alone is 30px.
+			for (const [room, discs, chip] of [
+				[150, 4, '+4'],
+				[120, 3, '+5'],
+				[90, 2, '+6'],
+				[60, 1, '+7'],
+				[40, 0, '+8']
+			] as const) {
+				expect(await seen([...EIGHT], room)).toMatchObject({ discs, chip });
+			}
+			expect(await seen([...EIGHT], 20)).toMatchObject({ discs: 0, chip: null });
+
+			// the rooms either side of each threshold: exactly one chip shows, it is the whole remainder,
+			// and the discs are the count that room holds.
+			for (const [room, discs] of [
+				[56, 0],
+				[57, 1],
+				[83, 1],
+				[84, 2],
+				[110, 2],
+				[111, 3],
+				[137, 3],
+				[138, 4],
+				[139, 4]
+			] as const) {
+				const stack = await seen([...EIGHT], room);
+
+				expect([room, stack.chips, stack.discs]).toEqual([room, 1, discs]);
+				expect(stack.discs + Number(stack.chip?.slice(1))).toBe(8);
+			}
+		});
+	});
+
 	// a coin gift's review step is the receipt, its fee switch and one Continue (`coinReview` in
 	// ./connect.ts): the switch row and the press stand inside the card at both frame widths, and no
 	// payment method is drawn between them.

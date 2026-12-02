@@ -7280,14 +7280,93 @@ describe('what the donor gives, on the first step', () => {
 		expect(next(card).querySelector('.action-label')?.textContent).toBe('Continue');
 	});
 
-	// the slot the payment methods' circles mount in stands empty and draws nothing.
-	it('holds an empty, hidden slot for the method circles inside Continue', async () => {
-		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
-		const slot = next(card).querySelector('.method-marks') as HTMLElement;
+	// the payment methods' discs inside Continue: the first four in the design's order, then a "+N"
+	// for the rest. they are decoration, so the description above stays the only thing naming them.
+	const marks = (card: Mounted) => next(card).querySelector('.method-marks') as HTMLElement;
+	const methodDiscs = (card: Mounted) =>
+		[...marks(card).querySelectorAll('[data-method]')].map((disc) =>
+			disc.getAttribute('data-method')
+		);
+	// one chip per count of discs the room might draw, by that count: the stack's width picks which
+	// shows (./styles/parts.css, which element.browser.spec.ts measures).
+	const chips = (card: Mounted) =>
+		[...marks(card).querySelectorAll('[data-after]')].map((chip) => [
+			chip.getAttribute('data-after'),
+			chip.textContent
+		]);
 
-		expect(slot.hidden).toBe(true);
-		expect(slot.getAttribute('aria-hidden')).toBe('true');
-		expect(slot.childNodes).toHaveLength(0);
+	it('draws a disc per method in order, aria-hidden, where up to four are offered', async () => {
+		const two = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
+		expect(marks(two).hidden).toBe(false);
+		expect(marks(two).getAttribute('aria-hidden')).toBe('true');
+		expect(methodDiscs(two)).toEqual(['card', 'ach']);
+		expect(chips(two)).toEqual([
+			['0', '+2'],
+			['1', '+1']
+		]);
+		expect(described(two)).toBe('Payment methods on the next step: Card, Bank account');
+
+		const four = await mount({
+			config: { ...CONFIG, paymentMethods: ['venmo', 'card', 'paypal', 'ach'] }
+		});
+		expect(methodDiscs(four)).toEqual(['card', 'ach', 'paypal', 'venmo']);
+		// no chip for the count that draws all four: nothing is hidden there.
+		expect(chips(four).map(([drawn]) => drawn)).toEqual(['0', '1', '2', '3']);
+	});
+
+	it('draws four discs and a chip per count, each the whole remainder, for more than four', async () => {
+		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
+
+		expect(methodDiscs(card)).toEqual(['card', 'ach', 'apple_pay', 'google_pay']);
+		expect(chips(card)).toEqual([
+			['0', '+8'],
+			['1', '+7'],
+			['2', '+6'],
+			['3', '+5'],
+			['4', '+4']
+		]);
+		expect(marks(card).querySelector('svg')).not.toBeNull();
+		expect(described(card)).toBe(
+			'Payment methods on the next step: Card, Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, IRA (QCD)'
+		);
+	});
+
+	it('draws Apple Pay and Google Pay as the logo of their official marks, in discs like the others', async () => {
+		// the first four rails are the card, the bank, Apple Pay and Google Pay.
+		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
+		const disc = (method: string) => marks(card).querySelector(`[data-method="${method}"]`);
+		const mark = (method: string) => disc(method)?.querySelector('svg') as SVGElement;
+
+		// the boxes the logos' own path data spans: no "Pay" wordmark, frame or base.
+		expect(mark('apple_pay').getAttribute('viewBox')).toBe('22.43 29.05 33.44 41.1');
+		expect(mark('google_pay').getAttribute('viewBox')).toBe('285.2 284.4 167.73 171.29');
+		for (const name of ['apple_pay', 'google_pay']) {
+			expect(disc(name)?.classList.contains('ds-avatar')).toBe(true);
+			expect(disc(name)?.classList.contains('method-brand')).toBe(false);
+			expect(mark(name).getAttribute('class')).toBe('method-mark');
+			expect(mark(name).getAttribute('aria-hidden')).toBe('true');
+			// the artwork keeps its own fills: nothing takes the button's ink.
+			expect(mark(name).getAttribute('fill')).toBeNull();
+		}
+		expect(mark('apple_pay').querySelectorAll('path')).toHaveLength(2);
+		expect(mark('google_pay').querySelectorAll('path')).toHaveLength(4);
+		expect(mark('google_pay').querySelectorAll('[fill="#4285F4"]')).toHaveLength(1);
+		// no item carries a gap, a width or an item of its own: they are the same discs.
+		expect(marks(card).querySelector('[data-gap], [data-lo], .method-brand')).toBeNull();
+		expect(marks(card).querySelector('[data-method="card"] svg')?.getAttribute('stroke')).toBe(
+			'currentColor'
+		);
+	});
+
+	it('draws no discs for one method, and none once a coin is picked', async () => {
+		const one = await mount({ config: { ...CONFIG, paymentMethods: ['card'] } });
+		expect(marks(one).hidden).toBe(true);
+		expect(marks(one).childNodes).toHaveLength(0);
+
+		const coin = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
+		await give(coin, 'coin:btc');
+		expect(marks(coin).hidden).toBe(true);
+		expect(marks(coin).childNodes).toHaveLength(0);
 	});
 
 	const BTC_QUOTE: Quote = {
