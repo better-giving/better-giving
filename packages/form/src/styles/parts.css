@@ -2052,7 +2052,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	box-shadow: none;
 }
 
-.method-official {
+/* a selector the registry's `.ds-avatar > svg` (55%, avatar-css.css) cannot outrank. */
+.method-marks > .method-brand > .method-official {
 	display: block;
 	inline-size: 100%;
 	block-size: 100%;
