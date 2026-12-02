@@ -250,3 +250,17 @@ SOFTWARE.
 - **What it is:** the Apple mark (`apple.svg`) from the `simple-icons` npm package, the file's text unchanged, inlined as an image source.
 - **Source:** Simple Icons, https://github.com/simple-icons/simple-icons.
 - **Licence:** CC0 1.0 Universal, a public domain dedication, at https://creativecommons.org/publicdomain/zero/1.0/. It asks for no notice; this entry records where the file came from. The mark itself is Apple Inc.'s trademark, which the dedication does not cover.
+
+## Apple Pay mark
+
+- **File:** `packages/form/src/official-marks.ts`, the `apple_pay` entry, which the donation form ships in the payment-method stack on its first step's Continue.
+- **What it is:** Apple's Apple Pay mark, 166 by 106, the path data and fills of the published file unchanged (whitespace in a path's data collapsed to single spaces), with no redrawing, recolouring, stretching or cropping.
+- **Source:** Apple Inc., https://developer.apple.com/assets/elements/icons/apple-pay/apple-pay.svg.
+- **Brand rule:** Apple's Apple Pay marketing and identity guidelines, which allow the mark to show that Apple Pay is accepted, unaltered and with clear space around it. No licence text is distributed with the file. The mark is Apple Inc.'s trademark and this repository's licence does not cover it.
+
+## Google Pay acceptance mark
+
+- **File:** `packages/form/src/official-marks.ts`, the `google_pay` entry, which the donation form ships in the payment-method stack on its first step's Continue.
+- **What it is:** Google's Google Pay acceptance mark, 1094 by 742, the paths and fills of the published file unchanged (whitespace in a path's data collapsed to single spaces), with its own white base and outline and the clear space it is published with, and no recolouring, alteration or cropping.
+- **Source:** Google LLC, the asset pack https://developers.google.com/static/pay/api/download-assets/Google-Pay-Acceptance.zip, file `Google Pay Mark/google-pay-mark_800.svg`.
+- **Brand rule:** the Google Pay API brand guidelines, which allow the acceptance mark to show that Google Pay is accepted, unaltered and with its clear space kept (at least half the cap height of the G on every side). No licence text is distributed with the file. The mark is Google LLC's trademark and this repository's licence does not cover it.
