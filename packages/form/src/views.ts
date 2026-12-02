@@ -2495,7 +2495,8 @@ export function createCard(
 		const attributes = {
 			'data-method': item.method,
 			'data-n': String(item.n),
-			'data-lo': px(item.lo)
+			'data-lo': px(item.lo),
+			'data-gap': item.gap
 		};
 		if (mark !== undefined && 'official' in mark) {
 			return make(
@@ -2536,6 +2537,7 @@ export function createCard(
 						class: 'ds-avatar ds-avatar-more',
 						'data-after': String(chip.drawn),
 						'data-lo': px(chip.lo),
+						'data-gap': chip.gap,
 						'data-hi': chip.hi === null ? undefined : px(chip.hi)
 					},
 					[`+${chip.remainder}`]

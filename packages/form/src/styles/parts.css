@@ -1996,6 +1996,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	--_disc-overlap: 3px;
 	/* raw-length-ok: the design's 2px ring. */
 	--_disc-ring: 2px;
+	/* raw-length-ok: Apple's clear space round its mark, 10% of the 30px height (3px), and the 2px ring. */
+	--_disc-clear: 5px;
 	/* the Continue's own line (28px at a 16px root), which the 30px discs paint over; `lh` and not a length, so the stack adds no height at any root. */
 	--_disc-line: 1lh;
 	--ds-avatar-ring-on: var(--ds-payment-disc-ring, var(--primary));
@@ -2023,17 +2025,34 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	color: var(--_n12);
 }
 
-.method-marks.ds-avatar-group > .ds-avatar:not(:first-child) {
+/*
+ * how each element stands against the one before it (`data-gap`, from `foldPlan` in
+ * ../method-marks.ts): discs overlap by `--_disc-overlap`; Apple Pay and what stands beside it keep
+ * `--_disc-clear`, which is Apple's clear space (10% of the mark's height) and the 2px ring the
+ * mark takes; Google Pay and what follows it touch with none, the mark's own box being its clear
+ * space. a selector the registry's `.ds-avatar-group > .ds-avatar:not(:first-child)` cannot outrank.
+ */
+.method-marks.ds-avatar-group > .ds-avatar[data-gap='none'] {
+	margin-inline-start: 0;
+}
+
+.method-marks.ds-avatar-group > .ds-avatar[data-gap='overlap'] {
 	margin-inline-start: calc(-1 * var(--_disc-overlap));
+}
+
+.method-marks.ds-avatar-group > .ds-avatar[data-gap='clear'] {
+	margin-inline-start: var(--_disc-clear);
 }
 
 /*
  * the two official marks (./official-marks.ts), at the shape they are published in and the same 30px
- * height as a disc: Apple Pay's 166 by 106 mark carries its own white base and black frame and takes
- * the stack's ring round its corners; Google Pay's 1094 by 742 box carries its own base, outline and
- * the clear space its guidelines ask for round it, so it is drawn at the scale that makes its base
- * 30px tall (the base is 400 units of its 742), takes no ring and no ground of ours, and its margin
- * box is held to the line like every other item. neither is recoloured.
+ * height in the flow as a disc: Apple Pay's 166 by 106 mark carries its own white base and black
+ * frame and takes the stack's ring round its corners; Google Pay's 1094 by 742 box carries its own
+ * base, outline and the clear space its guidelines ask for round it, so its svg is drawn at the
+ * scale that makes its base 30px tall (the base is 400 units of its 742) and painted out of the
+ * flow, centred on the item, which stays exactly 30px tall and 1094 / 400 of that wide. no negative
+ * margin anywhere: a fractional one rounds apart and grows the button by 1/64px. it takes no ring
+ * and no ground of ours. neither is recoloured.
  */
 .method-marks > .method-brand {
 	background: none;
@@ -2046,8 +2065,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 .method-marks.ds-avatar-group > .method-google_pay {
 	inline-size: calc(var(--_disc-size) * 1094 / 400);
-	block-size: calc(var(--_disc-size) * 742 / 400);
-	margin-block: calc(var(--_disc-size) * (1 - 742 / 400) / 2);
+	overflow: visible;
 	border-radius: 0;
 	box-shadow: none;
 }
@@ -2059,11 +2077,20 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	block-size: 100%;
 }
 
+.method-marks > .method-google_pay > .method-official {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 0;
+	block-size: calc(var(--_disc-size) * 742 / 400);
+	transform: translateY(-50%);
+}
+
 /*
  * fold, never scale: every item stays 30px tall at its own width, and as the room narrows the stack
  * drops items from its end and counts them in the chip. the room each step needs is the widths of
- * the items drawn and the chip, less 3px for each overlap, and it depends on which rails are drawn
- * (a disc is 30px, Apple Pay 46.99px, Google Pay 82.05px), so it is written on each element by the
+ * the items drawn and the chip, less 3px for each overlap and plus 5px for each clear gap, and it
+ * depends on which rails are drawn (a disc is 30px, Apple Pay 46.99px, Google Pay 82.05px), so it
+ * is written on each element by the
  * view (`foldPlan` in ../method-marks.ts): `data-lo` is the room an element is shown from and a
  * chip's `data-hi` the room at which the next, wider state takes over. there is a rule for every
  * room those sums can reach, ascending, so an element's show rule always comes before
@@ -2079,11 +2106,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  */
 .method-marks > [data-lo] {
 	display: none;
-}
-
-/* the chip alone is the stack's first item, so it takes no overlap. */
-.method-marks.ds-avatar-group > .ds-avatar[data-after='0'] {
-	margin-inline-start: 0;
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
@@ -2105,12 +2127,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 73.99px) {
-	.method-marks > [data-lo='73.99'] {
+@container (min-inline-size: 81.99px) {
+	.method-marks > [data-lo='81.99'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='73.99'] {
+	.method-marks > [data-hi='81.99'] {
 		display: none;
 	}
 }
@@ -2127,23 +2149,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 100.99px) {
-	.method-marks > [data-lo='100.99'] {
+@container (min-inline-size: 108.99px) {
+	.method-marks > [data-lo='108.99'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='100.99'] {
-		display: none;
-	}
-}
-
-/* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 109.05px) {
-	.method-marks > [data-lo='109.05'] {
-		display: inline-grid;
-	}
-
-	.method-marks > [data-hi='109.05'] {
+	.method-marks > [data-hi='108.99'] {
 		display: none;
 	}
 }
@@ -2160,34 +2171,45 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 126.04px) {
-	.method-marks > [data-lo='126.04'] {
+@container (min-inline-size: 112.05px) {
+	.method-marks > [data-lo='112.05'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='126.04'] {
+	.method-marks > [data-hi='112.05'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 127.99px) {
-	.method-marks > [data-lo='127.99'] {
+@container (min-inline-size: 116.99px) {
+	.method-marks > [data-lo='116.99'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='127.99'] {
+	.method-marks > [data-hi='116.99'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 136.05px) {
-	.method-marks > [data-lo='136.05'] {
+@container (min-inline-size: 134.04px) {
+	.method-marks > [data-lo='134.04'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='136.05'] {
+	.method-marks > [data-hi='134.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 135.99px) {
+	.method-marks > [data-lo='135.99'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='135.99'] {
 		display: none;
 	}
 }
@@ -2204,72 +2226,183 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 153.04px) {
-	.method-marks > [data-lo='153.04'] {
+@container (min-inline-size: 139.05px) {
+	.method-marks > [data-lo='139.05'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='153.04'] {
+	.method-marks > [data-hi='139.05'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 154.99px) {
-	.method-marks > [data-lo='154.99'] {
+@container (min-inline-size: 142.05px) {
+	.method-marks > [data-lo='142.05'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='154.99'] {
+	.method-marks > [data-hi='142.05'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 163.05px) {
-	.method-marks > [data-lo='163.05'] {
+@container (min-inline-size: 143.99px) {
+	.method-marks > [data-lo='143.99'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='163.05'] {
+	.method-marks > [data-hi='143.99'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 180.04px) {
-	.method-marks > [data-lo='180.04'] {
+@container (min-inline-size: 162.99px) {
+	.method-marks > [data-lo='162.99'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='180.04'] {
+	.method-marks > [data-hi='162.99'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 190.05px) {
-	.method-marks > [data-lo='190.05'] {
+@container (min-inline-size: 164.04px) {
+	.method-marks > [data-lo='164.04'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='190.05'] {
+	.method-marks > [data-hi='164.04'] {
 		display: none;
 	}
 }
 
 /* raw-length-ok: a room the fold sums above reach. */
-@container (min-inline-size: 207.04px) {
-	.method-marks > [data-lo='207.04'] {
+@container (min-inline-size: 166.05px) {
+	.method-marks > [data-lo='166.05'] {
 		display: inline-grid;
 	}
 
-	.method-marks > [data-hi='207.04'] {
+	.method-marks > [data-hi='166.05'] {
 		display: none;
 	}
 }
 
-.method-mark {
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 169.04px) {
+	.method-marks > [data-lo='169.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='169.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 169.05px) {
+	.method-marks > [data-lo='169.05'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='169.05'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 170.99px) {
+	.method-marks > [data-lo='170.99'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='170.99'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 191.04px) {
+	.method-marks > [data-lo='191.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='191.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 193.05px) {
+	.method-marks > [data-lo='193.05'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='193.05'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 196.04px) {
+	.method-marks > [data-lo='196.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='196.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 196.05px) {
+	.method-marks > [data-lo='196.05'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='196.05'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 199.04px) {
+	.method-marks > [data-lo='199.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='199.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 218.04px) {
+	.method-marks > [data-lo='218.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='218.04'] {
+		display: none;
+	}
+}
+
+/* raw-length-ok: a room the fold sums above reach. */
+@container (min-inline-size: 226.04px) {
+	.method-marks > [data-lo='226.04'] {
+		display: inline-grid;
+	}
+
+	.method-marks > [data-hi='226.04'] {
+		display: none;
+	}
+}
+
+/* a selector the registry's `.ds-avatar > svg` (55%, avatar-css.css) cannot outrank: the design's 18px glyph, not 55% of the disc. */
+.method-marks > .ds-avatar > .method-mark {
 	/* raw-length-ok: the design's 18px glyph at 80%, centred in its disc. */
 	inline-size: 18px;
 	/* raw-length-ok: the same 18px, square. */

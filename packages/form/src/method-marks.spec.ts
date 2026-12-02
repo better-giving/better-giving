@@ -20,10 +20,31 @@ describe('the fold plan of the payment methods’ stack', () => {
 		expect(plan.items.map(({ method, lo }) => [method, px(lo)])).toEqual([
 			['card', '57'],
 			['ach', '84'],
-			// Apple Pay is 46.99px wide, not 30: the third item and the chip need 127.99px.
-			['apple_pay', '127.99'],
-			// Google Pay is 82.05px wide: four items and the chip need 207.04px.
-			['google_pay', '207.04']
+			// Apple Pay is 46.99px wide and keeps 5px of clear space either side, not a 3px overlap: the
+			// third item and the chip need 143.99px.
+			['apple_pay', '143.99'],
+			// Google Pay is 82.05px wide and touches its neighbours: four items and the chip need
+			// 226.04px.
+			['google_pay', '226.04']
+		]);
+	});
+
+	it('states each element’s gap: overlap between discs, clear round Apple Pay, none by Google Pay', () => {
+		const plan = foldPlan([...ON_THE_PAYMENT_STEP]);
+
+		expect(plan.items.map(({ method, gap }) => [method, gap])).toEqual([
+			['card', 'none'],
+			['ach', 'overlap'],
+			['apple_pay', 'clear'],
+			['google_pay', 'clear']
+		]);
+		// the chip after each count of items follows the last one drawn.
+		expect(plan.chips.map(({ drawn, gap }) => [drawn, gap])).toEqual([
+			[0, 'none'],
+			[1, 'overlap'],
+			[2, 'overlap'],
+			[3, 'clear'],
+			[4, 'none']
 		]);
 	});
 
@@ -76,6 +97,30 @@ describe('the rooms the stylesheet states', () => {
 	const stated = [...sheet.matchAll(/@container \(min-inline-size: ([\d.]+)px\)/g)].map(
 		(match) => match[1]
 	);
+
+	it('gives no item a negative block margin, which Chromium rounds apart and grows the button by 1/64px', () => {
+		const rules = [...sheet.matchAll(/\.method-marks[^{}]*\{([^{}]*)\}/g)].map((m) => m[1] ?? '');
+
+		expect(rules.filter((body) => /margin-block/.test(body) && /calc\(/.test(body))).toEqual([
+			// the stack's own margin box, which is held to the line and is not an item.
+			expect.stringContaining('margin-block: calc((var(--_disc-line)')
+		]);
+	});
+
+	it('keeps each rule to the room it is written under', () => {
+		// a block's selectors name its own threshold and no other: a rule moved under the wrong room, or
+		// a mistyped `data-lo`, would otherwise leave the set of thresholds untouched.
+		const blocks = [
+			...sheet.matchAll(/@container \(min-inline-size: ([\d.]+)px\) \{([\s\S]*?)\n\}/g)
+		];
+
+		expect(blocks).toHaveLength(stated.length);
+		for (const [, room, body] of blocks) {
+			const named = [...(body ?? '').matchAll(/data-(?:lo|hi)='([\d.]+)'/g)].map((m) => m[1]);
+			// the narrowest room only shows, since nothing is narrower to give way to it.
+			expect(named).toEqual(room === '30' ? [room] : [room, room]);
+		}
+	});
 
 	it('has one rule for every room a deployment’s plan can reach, and none besides', () => {
 		const reached = new Set<string>();
