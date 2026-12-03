@@ -1,0 +1,205 @@
+/* the registry's tabs as plain css, no tailwind: a row of tabs under a
+   hairline, the selected one underlined in --primary. it draws the React
+   `Tabs` item's tab row, `size="sm"`, `stretch` and `scroll` included, and
+   tabs-css.test.tsx renders the two side by side and asserts the same
+   computed look, in light and dark, for the default and example themes, wide
+   and at 375.
+
+   a tab is 38px tall (14px, 600), or 30px with ds-tablist-sm (12px, 600). its
+   hit area is --ds-hit-target (from `variables`: 24px, 44px on a coarse
+   pointer) tall and at least that wide, centered on the tab, through ::after:
+   the drawn size never changes. ds-tablist-stretch shares the list's width in
+   equal columns. ds-tabs-scroll wraps a list that may run out of room: it
+   scrolls sideways under a 28px fade on the side with more tabs, and the page
+   scrolls the selected tab into view (tabs-css.usage.md has the snippet).
+   scroll wins over stretch when both are on.
+
+   the sizes are rem on --ds-rem, as in every ds- sheet; a variable cannot
+   sit in a media query, so the pointer queries hold no var(). */
+@property --ds-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --ds-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.ds-tablist {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: flex;
+  gap: var(--ds-spacing);
+  border-block-end: 1px solid var(--hairline);
+}
+
+.ds-tab {
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: safe center;
+  min-block-size: calc(9 * var(--ds-spacing));
+  margin: 0;
+  margin-block-end: -1px;
+  padding: calc(2 * var(--ds-spacing)) calc(4 * var(--ds-spacing));
+  border: 0 solid var(--border);
+  border-block-end: 2px solid transparent;
+  border-start-start-radius: var(--radius);
+  border-start-end-radius: var(--radius);
+  background-color: transparent;
+  color: var(--gray-11);
+  font-family: inherit;
+  font-size: calc(0.875 * var(--ds-rem, 1rem));
+  line-height: calc(1.25 / 0.875);
+  font-weight: 600;
+  text-decoration: none;
+}
+/* the hit area, drawn nowhere: the insets are zero while the tab already
+   spans --ds-hit-target, and grow it to that size when it does not */
+.ds-tab::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - var(--ds-hit-target)) / 2));
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-tab:hover {
+    color: var(--gray-12);
+  }
+}
+.ds-tab:active {
+  background-color: var(--gray-3);
+}
+.ds-tab[aria-selected="true"] {
+  border-block-end-color: var(--primary);
+  color: var(--accent-11);
+}
+.ds-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ds-tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ds-tablist-sm .ds-tab {
+  min-block-size: 0;
+  padding: calc(1.5 * var(--ds-spacing)) calc(3 * var(--ds-spacing));
+  font-size: calc(0.75 * var(--ds-rem, 1rem));
+  line-height: calc(1 / 0.75);
+}
+
+/* the scroller clips; its padding holds the tabs' ring (2px out and 2px
+   wide) and the hit area a coarse pointer grows past a 30px tab, and the
+   negative margins take it back so the row sits where it would unscrolled */
+.ds-tabs-scroll {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-tabs-pad: max(
+    var(--ds-spacing),
+    calc((var(--ds-hit-target) - 7.5 * var(--ds-spacing)) / 2)
+  );
+  margin: calc(-1 * var(--ds-tabs-pad)) calc(-1 * var(--ds-spacing));
+  padding: var(--ds-tabs-pad) var(--ds-spacing);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: calc(7 * var(--ds-spacing));
+  scrollbar-width: thin;
+  scrollbar-color: var(--ring) var(--gray-6);
+}
+.ds-tabs-scroll .ds-tablist {
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+.ds-tabs-scroll .ds-tab {
+  flex: none;
+  white-space: nowrap;
+}
+/* equal columns; the labels wrap and balance rather than cut. a list inside
+   a scroller is not stretched: scroll wins */
+.ds-tablist-stretch:not(.ds-tabs-scroll *) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.ds-tablist-stretch:not(.ds-tabs-scroll *) .ds-tab {
+  justify-content: safe center;
+  padding-inline: calc(2 * var(--ds-spacing));
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .ds-tabs-scroll {
+    scrollbar-width: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-tabs-scroll {
+    scroll-behavior: smooth;
+  }
+}
+
+/* the fade, on the side with more tabs: the scroll position drives the two
+   registered lengths, 28px at each end that has more to scroll to. with
+   nothing to scroll the timeline is inactive and both stay 0px; without
+   animation-timeline there is no fade, and the row scrolls as it is */
+@keyframes ds-tabs-fade {
+  0% {
+    --ds-fade-start: 0px;
+    --ds-fade-end: calc(7 * var(--ds-spacing));
+  }
+  10%,
+  90% {
+    --ds-fade-start: calc(7 * var(--ds-spacing));
+    --ds-fade-end: calc(7 * var(--ds-spacing));
+  }
+  100% {
+    --ds-fade-start: calc(7 * var(--ds-spacing));
+    --ds-fade-end: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .ds-tabs-scroll {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--ds-fade-start),
+      black calc(100% - var(--ds-fade-end)),
+      transparent
+    );
+    animation: ds-tabs-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+  /* the start is the right under rtl */
+  .ds-tabs-scroll:dir(rtl) {
+    mask-image: linear-gradient(
+      to left,
+      transparent,
+      black var(--ds-fade-start),
+      black calc(100% - var(--ds-fade-end)),
+      transparent
+    );
+  }
+}
+
+/* forced colors paint the transparent edge in a system color, which would
+   underline every tab: the others take Canvas, the selected one Highlight.
+   a Canvas edge on the hairline would cut it to ticks between the tabs, so
+   only the selected tab overlaps the hairline there. the mask goes: it would
+   cut tabs out with nothing to show for it */
+@media (forced-colors: active) {
+  .ds-tab {
+    margin-block-end: 0;
+    border-block-end-color: Canvas;
+  }
+  .ds-tab[aria-selected="true"] {
+    margin-block-end: -1px;
+    border-block-end-color: Highlight;
+  }
+  .ds-tabs-scroll,
+  .ds-tabs-scroll:dir(rtl) {
+    mask-image: none;
+  }
+}

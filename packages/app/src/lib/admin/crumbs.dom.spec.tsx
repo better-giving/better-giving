@@ -33,7 +33,6 @@ import * as recurringModule from '../../routes/_app.admin.recurring._index';
 import * as mailModule from '../../routes/_app.admin.settings_.mail';
 import * as notificationsModule from '../../routes/_app.admin.settings_.notifications';
 import * as organisationModule from '../../routes/_app.admin.settings_.organisation';
-import * as supporterPagesModule from '../../routes/_app.admin.supporter-pages';
 import { ScreenHeading } from './crumbs';
 import { currentDestination } from './destinations';
 
@@ -279,7 +278,6 @@ const PAGES = [
 	['/admin', dashboardModule],
 	['/admin/donation-page', donationPageModule],
 	['/admin/campaigns', campaignsModule],
-	['/admin/supporter-pages', supporterPagesModule],
 	['/admin/forms', formsModule],
 	['/admin/programs', programsModule],
 	['/admin/donors', donorsModule],
