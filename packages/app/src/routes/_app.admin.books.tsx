@@ -252,9 +252,10 @@ const ENTRIES_ID = 'books-entries';
  * what each column of the entry list is worth, in the order an operator reads a row.
  *
  * the first is the row's own header, and the plane pins it to the leading edge while it leaves
- * room for the other columns (`DataTable`): an entry carries no name and no visible id, so the day it is dated is what identifies it in a list ordered by that
- * same day. `DataTable` decides that from position — the first column is the `th` — so the order
- * here is the arrangement and not only the sequence.
+ * room for the other columns (`DataTable`): an entry carries no name and no visible id, so the day
+ * it is dated is what identifies it in a list ordered by that same day. `DataTable` decides that
+ * from position — the first column is the `th` — so the order here is the arrangement and not only
+ * the sequence.
  *
  * `Movement` and `Note` are two columns and not one line: the movement is what the ledger says and
  * the note is what a person wrote about it, and folding them together would make the entry's own

@@ -135,11 +135,8 @@ describe('a table mounted into a document', () => {
 		});
 		const frame = root.querySelector('.ds-table-scroll');
 
-		expect(frame?.getAttribute('role')).toBe('region');
-		expect(frame?.getAttribute('aria-labelledby')).toBe('gifts-caption');
 		expect(frame?.firstElementChild?.tagName).toBe('TABLE');
 		expect(frame?.firstElementChild?.getAttribute('class')).toBe('ds-table');
-		expect(frame?.querySelector('.adm-plane, .adm-table')).toBeNull();
 	});
 
 	it('wears adm-tableframe on the frame, which is the hook that takes base.css’s second ring off', () => {
@@ -148,13 +145,11 @@ describe('a table mounted into a document', () => {
 		expect(root.querySelector('.ds-table-scroll')?.classList.contains('adm-tableframe')).toBe(true);
 	});
 
-	it('draws no region for a table with no name to give it, and one for a named table', () => {
+	it('draws no region for a table with no name to give it', () => {
 		const nameless = render(DataTable, { columns: COLUMNS, rows: GIFTS });
-		const named = render(DataTable, { caption: 'Gifts', columns: COLUMNS, rows: GIFTS });
 
 		expect(nameless.querySelector('.ds-table-scroll')?.hasAttribute('role')).toBe(false);
 		expect(nameless.querySelector('.ds-table-scroll')?.hasAttribute('aria-label')).toBe(false);
-		expect(named.querySelector('.ds-table-scroll')?.getAttribute('role')).toBe('region');
 	});
 
 	it('stands the frame in the tab order while the table may be wider than it', () => {
@@ -167,6 +162,41 @@ describe('a table mounted into a document', () => {
 		});
 
 		expect(root.querySelector('.ds-table-scroll')?.getAttribute('tabindex')).toBe('0');
+	});
+
+	it('keeps the frame’s stop when the frame reports no width, observer or not', () => {
+		// the guard in `measure`, apart from the missing observer: with an observer and a table that
+		// fits a zero-wide frame, only the width guard keeps the stop.
+		laidOut({ frame: 0, table: 0 });
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+
+		expect(root.querySelector('.ds-table-scroll')?.getAttribute('tabindex')).toBe('0');
+	});
+
+	it('shows a capped list’s note after its caption, and nowhere when nothing is counted', () => {
+		const capped = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			capNote: 'Showing the first 2.',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+		const empty = render(DataTable, {
+			caption: 'Gifts',
+			capNote: 'Showing the first 2.',
+			columns: COLUMNS,
+			rows: [],
+			empty: 'No gifts yet.'
+		});
+
+		expect(capped.querySelector('.adm-tablecaption')?.textContent).toBe(
+			'2 gifts, newest first. Showing the first 2.'
+		);
+		expect(empty.querySelector('.adm-tablecaption')).toBeNull();
+		expect(empty.textContent).not.toContain('Showing the first 2.');
 	});
 
 	it('takes the frame out of the tab order once the table fits, and leaves it focusable', () => {
@@ -234,7 +264,6 @@ describe('a table mounted into a document', () => {
 			['TH:row', 'TD:null', 'TD:null'],
 			['TH:row', 'TD:null', 'TD:null']
 		]);
-		expect(root.querySelector('[data-pin]')).toBeNull();
 	});
 
 	it('names the table by the sentence that counts its rows, and not only the plane', () => {

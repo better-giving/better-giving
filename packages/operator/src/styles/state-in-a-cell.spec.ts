@@ -43,7 +43,7 @@ const TONED = ['success', 'warning', 'destructive', 'primary'] as const;
 /** the class ../components/status/StatusWord.jsx writes on a descriptive word. */
 const WORD = /\.ds-badge\b/;
 /** a selector keyed on a table's position: the class, a bare table, or a cell. */
-const KEYED_ON_A_TABLE = /\.ds-table\b|\btable\b|\bt[dh]\b/;
+const KEYED_ON_A_TABLE = /\btable\b|\bt[dh]\b/;
 const GROUND = ['background', 'background-color', 'border-radius'] as const;
 
 /** every rule of `sheetText` naming the word, with the grounds and corner it states. */

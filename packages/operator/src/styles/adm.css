@@ -1901,7 +1901,7 @@
 	   patch on the other. the lower stop reads the box's fill rather than naming it, so that a box
 	   an operator cannot answer knocks out in the fill it is actually drawn in, and the upper stop
 	   reads `--_ground`, which every plane states beside its own fill — a card, a panel, a record,
-	   a table's plane, a status panel, the dialog and the sheets — and which falls back to the
+	   a status panel, the dialog and the sheets — and which falls back to the
 	   page a box drawn straight on the main column stands on.
 
 	   the band's height is a length rather than the words' own line, so it does not move with the
@@ -3705,7 +3705,9 @@
 	   the registry's table pins a span row's one child at the frame's width and leaves it to pad
 	   itself (packages/operator/src/registry/styles/table-css.usage.md), so the padding is the
 	   sentence's. it is deeper than a row of values because it is not one — a sentence at a
-	   value's height reads as a table holding one short record.
+	   value's height reads as a table holding one short record. its inline inset is the
+	   registry cell's own (`.ds-table :is(th, td)` in table-css.css), read off the `--ds-spacing`
+	   step `.ds-table` declares, so the sentence starts on the line the header's labels start on.
 
 	   the mark aligns to the first line of the sentence beside it, computed off that line's own
 	   box and never by centring the block: the sentence wraps at the measure, and a mark centred
@@ -3720,7 +3722,7 @@
 		grid-template-columns: auto 1fr;
 		align-items: start;
 		gap: var(--admin-space-4);
-		padding: var(--admin-space-9) var(--admin-space-5);
+		padding: var(--admin-space-9) calc(var(--ds-spacing) * 4);
 		color: var(--admin-ink-2);
 		max-inline-size: var(--admin-measure-prose);
 	}
@@ -3919,7 +3921,7 @@
 	   rather than something that happens here. packages/operator/src/components/data/DataTable.jsx
 	   argues the rest of it.
 
-	   the head has already set the ink, the weight and the tracking, so what is left is the row the
+	   the head has already set the ink and the weight, so what is left is the row the
 	   direction mark sits on and the two things a link states for itself in ./base.css: an
 	   underline, which under a column label reads as a rule drawn across the header, and the link
 	   colour, which would put an accent in a header row that has none.

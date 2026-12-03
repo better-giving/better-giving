@@ -8,7 +8,8 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  *
  * the readings are the closed set worth walking. a column states one for all of its cells and a
  * cell may state its own over the top — the `noted` figure with a word under it, and the sentence
- * that lands in a money column and must stop being an end-aligned tabular figure to stay readable.
+ * that lands in a money column and must stop being end-aligned to stay readable. tabular figures
+ * are the whole table's (`.ds-table`), so the alignment is all that cell gives up.
  * `prose` is a reading and not the absence of one, so it is drawn as a cell that means it rather
  * than as a cell that said nothing.
  *

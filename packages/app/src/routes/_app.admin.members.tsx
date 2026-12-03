@@ -445,8 +445,9 @@ function InviteSection({
 }
 
 /**
- * the first column is the row's own header and what the plane pins: a member's address is what
- * the other cells are about, and it is the one thing they have before they have accepted.
+ * the first column is the row's own header, and the plane pins it to the leading edge while it
+ * leaves room for the other columns (`DataTable`): a member's address is what the other cells are
+ * about, and it is the one thing they have before they have accepted.
  */
 const COLUMNS = [
 	{ key: 'email', label: 'Email' },
