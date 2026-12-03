@@ -896,6 +896,45 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 		expect(put.mock.calls[0]?.[1]).toMatchObject({ status: 200, allowedOrigins: [ALLOWED] });
 	});
 
+	it('still answers when the cache throws synchronously on the write it is offered', async () => {
+		const put = vi.fn<ConfigCache['put']>(() => {
+			throw new Error('cache unreachable');
+		});
+		const response = await read({ get: async () => null, put });
+
+		expect(response.status).toBe(200);
+		expect(put).toHaveBeenCalledTimes(1);
+	});
+
+	it('serves a HEAD hit uncharged and writes nothing', async () => {
+		const cache = memoryCache();
+		await read(cache);
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const response = await read(cache, { method: 'HEAD', limiter });
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+		expect(limiter.limit).not.toHaveBeenCalled();
+		expect(cache.puts).toHaveLength(1);
+	});
+
+	it('misses on an entry another build stored', async () => {
+		const cache = memoryCache();
+		vi.stubGlobal('__BETTER_GIVING_VERSION__', 'build-a');
+		await read(cache);
+
+		vi.stubGlobal('__BETTER_GIVING_VERSION__', 'build-b');
+		const limiter = countingLimiter();
+		const response = await read(cache, { limiter });
+
+		expect(response.status).toBe(200);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+		expect(cache.puts).toHaveLength(2);
+		expect(cache.puts[0]?.key).not.toBe(cache.puts[1]?.key);
+	});
+
 	it('serves a stored refusal as its own status, uncharged, with the stored body', async () => {
 		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
 		const cache = memoryCache();

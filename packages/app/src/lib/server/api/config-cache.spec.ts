@@ -59,7 +59,10 @@ describe('probeConfigCache', () => {
 	const url = 'https://give.example/api/v1/forms/frm_one/config';
 
 	function cacheHolding(entry: ConfigCacheEntry | null = stored) {
-		return { get: vi.fn(async () => entry), put: vi.fn(async () => {}) } satisfies ConfigCache;
+		return {
+			get: vi.fn(async (_key: string) => entry),
+			put: vi.fn(async () => {})
+		} satisfies ConfigCache;
 	}
 
 	function probe(
@@ -79,7 +82,8 @@ describe('probeConfigCache', () => {
 		return probeConfigCache(env, {
 			request: new Request(url, { method: options.method ?? 'GET' }),
 			pattern: options.pattern ?? CONFIG_ROUTE_PATTERN,
-			params: { id: 'id' in options ? options.id : 'frm_one' }
+			params:
+				'id' in options ? (options.id === undefined ? {} : { id: options.id }) : { id: 'frm_one' }
 		});
 	}
 

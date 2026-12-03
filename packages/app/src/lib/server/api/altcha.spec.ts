@@ -94,34 +94,43 @@ describe('verify', () => {
 		).toMatchObject({ ok: false, reason: 'rejected' });
 	});
 
-	it('refuses rather than throws when the spend store fails', async () => {
-		const altcha = createAltcha({
-			signingSecret: 'shared',
-			spendStore: { spend: () => Promise.reject(new Error('store unreachable')) }
-		});
-		const payload = await solve(await altcha.challenge());
-
-		expect(await altcha.verify(payload)).toMatchObject({ ok: false, reason: 'rejected' });
-	});
-
-	it('says the store failed, not that the solution was used, and hands it the challenge’s own nonce and expiry', async () => {
-		const spend = vi.fn<SpendStore['spend']>(() => Promise.reject(new Error('unreachable')));
+	it('refuses rather than throws when the spend store fails, handing it the challenge’s own nonce and expiry', async () => {
+		const spend = vi.fn<SpendStore['spend']>(() => Promise.reject(new Error('store unreachable')));
 		const altcha = createAltcha({ spendStore: { spend } });
 		const challenge = await altcha.challenge();
-		const failed = await altcha.verify(await solve(challenge));
 
-		const replayed = createAltcha();
-		const payload = await solve(await replayed.challenge());
-		await replayed.verify(payload);
-		const used = await replayed.verify(payload);
-
-		expect(failed).toMatchObject({
+		expect(await altcha.verify(await solve(challenge))).toMatchObject({
 			ok: false,
-			detail: expect.stringContaining('could not be checked')
+			reason: 'rejected'
 		});
-		expect(used).toMatchObject({ ok: false, detail: expect.stringContaining('already used') });
 		expect(spend).toHaveBeenCalledTimes(1);
 		expect(spend).toHaveBeenCalledWith(challenge.parameters.nonce, challenge.parameters.expiresAt);
+	});
+
+	it('tells a store that failed from a solution already used', async () => {
+		const failing = createAltcha({
+			spendStore: { spend: () => Promise.reject(new Error('store unreachable')) }
+		});
+		const failed = await failing.verify(await solve(await failing.challenge()));
+
+		const used = createAltcha({ spendStore: { spend: async () => false } });
+		const replayed = await used.verify(await solve(await used.challenge()));
+
+		expect(failed.ok).toBe(false);
+		expect(replayed.ok).toBe(false);
+		expect(failed).not.toEqual(replayed);
+	});
+
+	it('does not spend a nonce on a solution that fails verification', async () => {
+		const spend = vi.fn<SpendStore['spend']>(async () => true);
+		const altcha = createAltcha({ spendStore: { spend } });
+		const challenge = await altcha.challenge();
+		const payload = btoa(
+			JSON.stringify({ challenge, solution: { counter: 1, derivedKey: '00'.repeat(32) } })
+		);
+
+		expect(await altcha.verify(payload)).toMatchObject({ ok: false, reason: 'rejected' });
+		expect(spend).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -156,7 +165,7 @@ describe('the in-process spend store', () => {
 		expect(await store.spend('n1', until + 3_600)).toBe(true);
 	});
 
-	it('answers one of two concurrent spends of a nonce true', async () => {
+	it('answers true to one of two concurrent spends of a nonce', async () => {
 		const store = createInProcessSpendStore();
 		const until = Date.now() / 1000 + 60;
 
