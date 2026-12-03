@@ -22,4 +22,11 @@ describe('a table plane', () => {
 		expect(ruleOf(registry, '.ds-table-scroll').get('position')).toBe('relative');
 		expect(ruleOf(sheet('base.css'), '.adm-vh').get('position')).toBe('absolute');
 	});
+
+	it('wraps its empty sentence, which sits in a cell the registry keeps on one line', () => {
+		// `white-space` inherits, so the sentence (`.adm-table__note`, DataTable's span row) takes the
+		// cell's `nowrap` unless it states its own, and runs past a phone's frame.
+		expect(ruleOf(registry, '.ds-table-scroll :is(th, td)').get('white-space')).toBe('nowrap');
+		expect(ruleOf(sheet('adm.css'), '.adm-table__note').get('white-space')).toBe('normal');
+	});
 });

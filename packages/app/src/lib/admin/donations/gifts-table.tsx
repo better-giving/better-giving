@@ -43,17 +43,12 @@ const CAPTION_ID = 'gifts-caption';
  * position — the first column is the `th` — so the order here is the arrangement and not only the
  * sequence.
  *
- * a `kind` is the reading a cell takes, drawn by packages/operator/src/styles/adm.css: a date is
- * one value and never wraps, money is end-aligned tabular figures, and a whole message wraps and
- * keeps a floor under its column. the ones with no kind are prose.
+ * a `kind` is the reading a cell takes (packages/operator/src/components/data/DataTable.jsx): money
+ * is end-aligned tabular figures, and a date, a whole message and a column with no kind are prose.
+ * the registry's table keeps every cell on one line, the message included, and scrolls sideways.
  *
- * a `width` is the column's share of the table, and the ten sum to the whole of it. it is stated
- * here rather than taken from a token because a share is a fact about these ten columns and
- * nothing a design system could hold — packages/operator/src/styles/tokens.css's header names a
- * table column's percentage among the few things a screen still writes. the date, the figure and the
- * rail take the smallest shares of the columns holding a value, because what each holds is one short
- * one. the message keeps the smallest share of all: it wraps by design and `whole` keeps a floor
- * under its column, so a small share widens the plane and scrolls it rather than losing anything.
+ * a `width` is accepted and never read (DataTable's `Column`): the registry's table sizes each
+ * column from its cells, so the shares below size nothing.
  *
  * `Paid with` stands between the state and the source: the figure and its state are the money, how
  * it arrived qualifies both, and Source is where the gift came from. the header is the fundraiser's

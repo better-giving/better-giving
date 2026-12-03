@@ -160,7 +160,9 @@ function withLanding(page: SupporterPageRow, landed: Landed | undefined): Suppor
 
 /**
  * the columns in the order a row is read. the supporter is the row's header and what the plane
- * pins. a share is a fact about these six columns, as DataTable's `width` says.
+ * pins at its start; the actions are the last column and `actions`, so the plane pins them at its
+ * end. each `width` is accepted and never read (DataTable's `Column`): every cell stays on one
+ * line.
  */
 const COLUMNS = [
 	{ key: 'supporter', label: 'Supporter', width: '20%' },

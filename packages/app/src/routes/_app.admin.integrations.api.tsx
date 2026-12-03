@@ -319,7 +319,7 @@ function MakeKey({
 	);
 }
 
-/** the four columns; the shares sum to the whole of the table. */
+/** the four columns. a `width` sizes nothing: the registry's table scrolls rather than squeeze. */
 const COLUMNS = [
 	{ key: 'name', label: 'Name', width: '40%' },
 	{ key: 'made', label: 'Made', kind: 'date', width: '22%' },

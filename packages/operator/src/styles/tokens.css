@@ -15,12 +15,11 @@
    its file list to the one assertion in ./raw-values.ts. the duration and the curve are swept in
    the stylesheets alone — the motion cases in packages/app/src/lib/admin/styles/conformance.spec.ts
    read no screen file — so a screen spelling its own pace is caught by review and by nothing else.
-   what a screen may still write is what no token could hold — the two
-   breakpoints named below, a `0`, a grid line number, a table column's share of its own width
-   as a percentage, and the `100dvh` a full-height column is measured against. a value a screen
-   needs past those and this file cannot express is a gap to report, never one to invent: that
-   is what makes a later reader able to tell a design decision from a drift without checking
-   every number by hand.
+   what a screen may still write is what no token could hold — the two breakpoints named below,
+   a `0`, a grid line number, and the `100dvh` a full-height column is measured against. a value
+   a screen needs past those and this file cannot express is a gap to report, never one to
+   invent: that is what makes a later reader able to tell a design decision from a drift without
+   checking every number by hand.
 
    one reader cannot read any of this, and it is ./tokens.ts. a mail is a set of inline style
    attributes rendered by clients that resolve no custom property, so packages/emails reads a

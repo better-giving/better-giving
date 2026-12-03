@@ -33,16 +33,11 @@ const CAPTION_ID = 'recurring-caption';
  * reader announces the name with each of them. `DataTable` decides that from position — the first
  * column is the `th` — so the order here is the arrangement and not only the sequence.
  *
- * a `kind` is the reading a cell takes, drawn by packages/operator/src/styles/adm.css: money is
- * end-aligned tabular figures, and a date is one value that never wraps. the three with no kind
- * are prose.
+ * a `kind` is the reading a cell takes. money is end-aligned by the registry's `ds-num`
+ * (packages/operator/src/registry/styles/table-css.css); a date wears nothing of its own, and the
+ * three with no kind are prose. that sheet sets every cell in tabular figures on one line.
  *
- * a `width` is the column's share of the table, and the six sum to the whole of it. it is stated
- * here rather than taken from a token because a share is a fact about these six columns and
- * nothing a design system could hold — packages/operator/src/styles/tokens.css's header names a
- * table column's percentage among the few things a screen still writes. the address takes the
- * largest share because it is the longest thing a donor has; the figure takes the smallest because
- * it is one value of a fixed width.
+ * a `width` sizes nothing: the registry's table scrolls sideways rather than squeeze a column.
  */
 const COLUMNS = [
 	{ key: 'donor', label: 'Donor', width: '20%' },
@@ -127,9 +122,9 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 		// table plane is what it exists for.
 		<Column wide>
 			<ScreenHeading title={SCREEN_TITLE} />
-			{/* the table sits in the column directly, and nothing wraps it: `.ds-table-scroll` is a scroll
-			    box, which is the one kind of grid item whose automatic minimum size is zero, so as
-			    the column's own child it shrinks and scrolls at every width. a plain element between
+			{/* the table sits in the column directly, and nothing wraps it: `.ds-table-scroll` is a
+			    scroll box, which is the one kind of grid item whose automatic minimum size is zero, so
+			    as the column's own child it shrinks and scrolls at every width. a plain element between
 			    the two is one the column can never make narrower than the whole table, and the page
 			    would then scroll sideways instead of the plane — taking the pinned first column with
 			    it, because `position: sticky` resolves against a box that never scrolls. */}
@@ -157,9 +152,9 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 					// hands two rows that swap places each other's cells.
 					id: plan.id,
 					cells: {
-						// the way in, and the link needs no class: the registry's pinned first column paints its own ground, so
-						// the link stays legible over content scrolling beneath it, and base.css gives
-						// every link in /admin its ink and its focus ring.
+						// the way in, and the link needs no class: the registry's pinned first column
+						// paints its own ground, so the link stays legible over content scrolling
+						// beneath it, and base.css gives every link in /admin its ink and its focus ring.
 						donor: <Link to={href('/admin/recurring/:id', { id: plan.id })}>{plan.donorName}</Link>,
 						// a cell with nothing in it is dashed and set in the muted ink by the table
 						// itself, which is why this reaches for no fallback.
@@ -177,15 +172,10 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 						// the rule /admin/donors states about an unanswered consent. no date on a gift
 						// that has stopped or failed is the status word said twice, so it takes the
 						// dash the table draws for a cell with nothing in it.
-						//
-						// the middle one states prose and that beats the column's date, because what
-						// is in it is a sentence rather than a date: the muted tabular face that
-						// never wraps is the reading for a date, and applied to a sentence it sets
-						// it in figures and holds the column open to its full length.
 						next: plan.nextChargeAt ? (
 							<LocalTime at={plan.nextChargeAt} style="iso-day" />
 						) : plan.status === 'active' ? (
-							{ reading: 'prose' as const, value: <StatusWord>Not scheduled yet</StatusWord> }
+							<StatusWord>Not scheduled yet</StatusWord>
 						) : null
 					}
 				}))}

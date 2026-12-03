@@ -284,10 +284,11 @@ describe('the list', () => {
 		expect(row(host, 'Sam Lee')?.querySelector('.ds-badge')?.textContent).toBe('Pending');
 	});
 
-	// at a phone's width the plane scrolls sideways in its own box with the supporter pinned, as the
-	// gifts list's does (`ds-table-scroll` in packages/operator/src/registry/styles/table-css.css): it stands in the tab's
-	// panel with nothing between them, and the head named only for a reader stays inside the plane
-	// that contains it rather than widening the page.
+	// the plane scrolls sideways in its own box (`ds-table-scroll` in
+	// packages/operator/src/registry/styles/table-css.css), the supporter as each row's header and
+	// the actions pinned at its end (`ds-table-scroll-pin-end`). it stands in the tab's panel with
+	// nothing between them, and the head named only for a reader stays inside the plane that
+	// contains it rather than widening the page.
 	it('stands the plane in the panel directly, the supporter pinned and every head inside it', () => {
 		const { host } = mount();
 		const plane = host.querySelector('.ds-table-scroll');

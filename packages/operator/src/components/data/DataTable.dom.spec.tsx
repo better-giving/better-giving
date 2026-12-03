@@ -1,5 +1,5 @@
 import { act, useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from '../render.testing';
 import { Mark, type MarkName } from '../status/Mark.jsx';
 import { type Column, DataTable, type Row } from './DataTable.jsx';
@@ -67,6 +67,50 @@ function Reorderable({ rows }: { rows: readonly Row[] }) {
 	);
 }
 
+type Layout = { readonly frame: number; readonly table: number };
+
+/**
+ * lays the frame out at `layout`, which this pool never does: the frame's `clientWidth` is its view
+ * and its `scrollWidth` the table inside it. hands back a resize, played to every observer the way
+ * a browser reports one. the spies are restored and the observer unstubbed when the case ends
+ * (../../../vitest.config.ts).
+ */
+function laidOut(layout: Layout): (next: Layout) => void {
+	let now = layout;
+	const heard = new Set<ResizeObserverCallback>();
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			readonly #callback: ResizeObserverCallback;
+			constructor(callback: ResizeObserverCallback) {
+				this.#callback = callback;
+			}
+			observe() {
+				heard.add(this.#callback);
+			}
+			unobserve() {}
+			disconnect() {
+				heard.delete(this.#callback);
+			}
+		}
+	);
+	const framed = (el: Element, width: number) => (el.matches('.ds-table-scroll') ? width : 0);
+	vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+		this: Element
+	) {
+		return framed(this, now.frame);
+	});
+	vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+		return framed(this, Math.max(now.frame, now.table));
+	});
+	return (next) => {
+		now = next;
+		act(() => {
+			for (const callback of heard) callback([], {} as ResizeObserver);
+		});
+	};
+}
+
 describe('a table mounted into a document', () => {
 	it('states no width on any column, so the table scrolls rather than squeezing one', () => {
 		// a share is what squeezed Raised, Status and Actions into a phone's width: the registry's
@@ -108,6 +152,24 @@ describe('a table mounted into a document', () => {
 		});
 
 		expect(root.querySelector('.ds-table-scroll')?.getAttribute('tabindex')).toBe('0');
+	});
+
+	it('takes the frame out of the tab order once the table fits, and leaves it focusable', () => {
+		const resize = laidOut({ frame: 600, table: 420 });
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
+
+		expect(frame?.getAttribute('tabindex')).toBe('-1');
+
+		resize({ frame: 320, table: 420 });
+		expect(frame?.getAttribute('tabindex')).toBe('0');
+
+		resize({ frame: 600, table: 420 });
+		expect(frame?.getAttribute('tabindex')).toBe('-1');
 	});
 
 	it('pins the actions at the frame’s end only when the last column is the actions', () => {

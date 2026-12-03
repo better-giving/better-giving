@@ -256,12 +256,8 @@ const ENTRIES_ID = 'books-entries';
  * same day. `DataTable` decides that from position — the first column is the `th` — so the order
  * here is the arrangement and not only the sequence.
  *
- * a `width` is the column's share of the table and the four sum to the whole of it, stated here
- * because a share is a fact about these four columns and nothing a design system could hold
- * (packages/operator/src/styles/tokens.css's header names a table column's percentage among the few
- * things a screen still writes). the movement takes the largest share because it is the only column
- * holding more than one fact, and the date takes the smallest because it holds one value of a fixed
- * width.
+ * a `width` sizes nothing: the registry's table scrolls sideways rather than squeeze a column, and
+ * sets every cell on one line (packages/operator/src/registry/styles/table-css.css).
  *
  * `Movement` and `Note` are two columns and not one line: the movement is what the ledger says and
  * the note is what a person wrote about it, and folding them together would make the entry's own
@@ -1081,9 +1077,9 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 						cells: {
 							dated: <time dateTime={e.datedOn}>{e.datedOn}</time>,
 							why: ENTRY_SOURCE_LABELS[e.source],
-							// the lines joined rather than stacked: the cell is prose-width and every line
-							// is one account and one figure, so a run of them reads across and wraps where
-							// the column ends.
+							// the lines joined rather than stacked: every line is one account and one
+							// figure, so a run of them reads across. the registry's table never wraps a
+							// cell, so a long run widens the row and the frame scrolls sideways.
 							movement: e.movement.join(' · '),
 							// a cell with nothing in it is dashed and set in the muted ink by the table
 							// itself, which is why this reaches for no fallback.
