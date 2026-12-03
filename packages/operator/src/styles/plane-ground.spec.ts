@@ -131,10 +131,18 @@ describe('a table’s ground is the registry’s card on the registry’s edge',
 	});
 
 	it('leaves the frame’s ground and edge to the registry in adm.css', () => {
-		const own = ruleOf(css, '.adm-tableframe');
-		// an absent rule reads as an empty map, which would pass the filter below untested.
-		expect(own.size).toBeGreaterThan(0);
-		expect([...own.keys()].filter((name) => /^(background|border)/.test(name))).toEqual([]);
+		// every rule that names the frame, in a list, with a pseudo-class or inside a media block.
+		const naming = rulesIn(css).filter((rule) =>
+			/adm-tableframe|ds-table-scroll/.test(rule.selector)
+		);
+		// an absent rule reads as an empty list, which would pass the filter below untested.
+		expect(naming.length).toBeGreaterThan(0);
+		const grounds = naming.flatMap((rule) =>
+			[...rule.stated.keys()]
+				.filter((name) => /^(background|border)/.test(name))
+				.map((name) => `${rule.selector} { ${name} }`)
+		);
+		expect(grounds).toEqual([]);
 	});
 });
 
