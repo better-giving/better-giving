@@ -14,11 +14,12 @@ import {
 	showFundraiser
 } from '$lib/server/supporters/admin';
 import type { Db } from '$lib/server/db/client';
+import { defineForm } from '$lib/forms/definition';
 import {
-	HIDE,
+	HIDE_SCHEMA,
 	PAGE_ID_FIELD,
-	SETTING,
-	SHOW,
+	SETTING_SCHEMA,
+	SHOW_SCHEMA,
 	SUPPORTER_PAGES_FORMS
 } from '$lib/supporters/pages-forms';
 
@@ -31,6 +32,10 @@ import {
 // messages is (../../../routes/_app.admin.donations.messages.tsx) — and the setting is the
 // deployer's alone (AGENTS.md → Boundaries): a member is drawn it unchangeable, and a member's
 // save is refused here.
+
+const SETTING = defineForm({ id: SUPPORTER_PAGES_FORMS.saveSetting, schema: SETTING_SCHEMA });
+const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
+const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
 
 const NOT_YOURS = 'Only whoever runs this server can change this.';
 const NO_PROFILE = 'Save the organisation details first, then switch fundraisers off.';

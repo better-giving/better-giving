@@ -10,7 +10,13 @@ import {
 	SupporterPages,
 	type SupporterSetting
 } from './supporter-pages';
-import { HIDE, SETTING, SHOW } from '$lib/supporters/pages-forms';
+import { defineForm } from '$lib/forms/definition';
+import {
+	HIDE_SCHEMA,
+	SETTING_SCHEMA,
+	SHOW_SCHEMA,
+	SUPPORTER_PAGES_FORMS
+} from '$lib/supporters/pages-forms';
 
 // the Supporter pages tab as the Campaigns screen mounts it
 // (../../../routes/_app.admin.campaigns._index.tsx): `SupporterPages` over the fetchers its
@@ -38,6 +44,10 @@ function rowOutcome(answer: AdminActionData): RowOutcome | null {
 }
 
 /** the fetcher a row's presses go through, one per page. */
+const SETTING = defineForm({ id: SUPPORTER_PAGES_FORMS.saveSetting, schema: SETTING_SCHEMA });
+const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
+const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
+
 const pressKey = (pageId: string) => `supporter-page-press-${pageId}`;
 
 /** where Show more pages asks for the batch after the last one the screen holds. */

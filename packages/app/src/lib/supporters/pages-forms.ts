@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { defineForm } from '$lib/forms/definition';
 import { SUPPORTER_HIDE_INPUT, SUPPORTER_SETTING_INPUT } from '$lib/supporters/input';
 
-// the wire shapes of the Supporter pages tab of the Campaigns screen, stated once: the screen
-// ($lib/admin/supporter-pages/) mounts each form and the action ($lib/server/supporters/screen.ts)
-// parses the same statement.
+// the wire shapes of the Supporter pages tab of the Campaigns screen, stated once: the ids and
+// the schemas. the screen ($lib/admin/supporter-pages/) mounts and the action
+// ($lib/server/supporters/screen.ts) parses a `defineForm` each states over them, since a form
+// imported from another module reads as a form with no id (form-rules.spec.ts).
 //
 // pure and imports nothing from `$lib/server/**` or `$lib/admin/**`: a server module may not import
 // the admin folder (no-screen-imports.spec.ts).
@@ -19,18 +19,9 @@ export const SUPPORTER_PAGES_FORMS = {
 	show: 'supporter-page-show'
 } as const;
 
-/** the setting's form: the deployer's save, read by the route's action. */
-export const SETTING = defineForm({
-	id: SUPPORTER_PAGES_FORMS.saveSetting,
-	schema: SUPPORTER_SETTING_INPUT
-});
-/** Hide, with its optional note. */
-export const HIDE = defineForm({
-	id: SUPPORTER_PAGES_FORMS.hide,
-	schema: SUPPORTER_HIDE_INPUT.extend({ [PAGE_ID_FIELD]: z.string() })
-});
-/** Show again. */
-export const SHOW = defineForm({
-	id: SUPPORTER_PAGES_FORMS.show,
-	schema: z.object({ [PAGE_ID_FIELD]: z.string() })
-});
+/** the setting's schema: the deployer's save. each module that parses or mounts it states its own `defineForm` (form-rules.spec.ts). */
+export const SETTING_SCHEMA = SUPPORTER_SETTING_INPUT;
+/** Hide's schema: its optional note and the page's id. */
+export const HIDE_SCHEMA = SUPPORTER_HIDE_INPUT.extend({ [PAGE_ID_FIELD]: z.string() });
+/** Show again's schema: the page's id. */
+export const SHOW_SCHEMA = z.object({ [PAGE_ID_FIELD]: z.string() });
