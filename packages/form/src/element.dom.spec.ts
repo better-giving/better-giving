@@ -5255,7 +5255,11 @@ describe('the card carries no identity of its own', () => {
 
 		expect(drawn).not.toContain('12-3456789');
 		expect(drawn).not.toContain('EIN');
-		expect(drawn).not.toContain('No goods or services');
+		// the one exception is the config's deductibility statement, which a gift solicited as
+		// tax-deductible must carry: it is drawn once, in the review step's block note, and nowhere else.
+		expect(card.all('.ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
 		expect(drawn).not.toContain('501(c)');
 	});
 
@@ -10639,5 +10643,55 @@ describe('a stock or IRA (QCD) pledge', () => {
 				expect(faces.filter((selector) => !pledged.matches(selector))).toEqual([]);
 			}
 		});
+	});
+});
+
+// the served config's deductibility statement, drawn once on the review step in the registry's block
+// note and by no wording of the element's own (the hosted page's twin is in
+// packages/app/src/lib/donate/card.dom.spec.tsx).
+describe('the deductibility statement', () => {
+	it('draws the sentence the config carries, above the receipt line and the press', async () => {
+		const card = await atReview();
+
+		const notes = card.all('.ds-block-note');
+		expect(notes.map((note) => note.textContent)).toEqual([CONFIG.deductibilityStatement]);
+		expect(notes[0]?.closest('.step-give')).not.toBeNull();
+		expect(notes[0]?.nextElementSibling?.classList.contains('aside')).toBe(true);
+	});
+
+	it('stands in the review section, which is hidden until the donor walks to it', async () => {
+		const card = await mount();
+
+		expect(card.find('.ds-block-note').closest('.step-give')?.hasAttribute('hidden')).toBe(true);
+
+		const review = await atReview();
+
+		expect(review.find('.ds-block-note').closest('.step-give')?.hasAttribute('hidden')).toBe(false);
+	});
+
+	it('draws the statement as served: padding kept, an entity and a tag as literal text', async () => {
+		const served = '  Gifts & grants <b>are</b> &amp; deductible.  ';
+		const card = await atReview({ config: { ...CONFIG, deductibilityStatement: served } });
+
+		const note = card.find('.ds-block-note');
+		expect(note.textContent).toBe(served);
+		expect(note.querySelector('b')).toBeNull();
+	});
+
+	it('is followed by the receipt line itself, not by another aside', async () => {
+		const card = await atReview({ config: { ...CONFIG, receipts: true } });
+
+		const next = card.find('.ds-block-note').nextElementSibling;
+		expect(next?.classList.contains('aside')).toBe(true);
+		expect(next?.textContent).toBe('Receipt to donor@example.org');
+	});
+
+	// the parse in ./config.ts refuses a blank statement, so the element never reaches the review
+	// step with one: the card is the unavailable one and no note, empty or otherwise, stands in it.
+	it('draws the unavailable card and no note where the config carries a blank statement', async () => {
+		const card = await mount({ config: { ...CONFIG, deductibilityStatement: '' } });
+
+		expect(card.text('.unavailable-fix')).toContain('deductibilityStatement');
+		expect(card.all('.ds-block-note')).toHaveLength(0);
 	});
 });
