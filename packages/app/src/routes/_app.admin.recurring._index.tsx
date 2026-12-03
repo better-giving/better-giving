@@ -35,7 +35,7 @@ const CAPTION_ID = 'recurring-caption';
  *
  * a `kind` is the reading a cell takes. money is end-aligned by the registry's `ds-num`
  * (packages/operator/src/registry/styles/table-css.css); a date wears nothing of its own, and the
- * three with no kind are prose. that sheet sets every cell in tabular figures on one line.
+ * four with no kind are prose. that sheet sets every cell in tabular figures on one line.
  */
 const COLUMNS = [
 	{ key: 'donor', label: 'Donor' },
