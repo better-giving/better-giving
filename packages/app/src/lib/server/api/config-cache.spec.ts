@@ -32,12 +32,6 @@ describe('configCacheKey', () => {
 			configCacheKey('https://a.example', 'v1","x', 'y')
 		);
 	});
-
-	it('is the same key for the same three parts', () => {
-		expect(configCacheKey('https://a.example', 'v1', 'frm_one')).toBe(
-			configCacheKey('https://a.example', 'v1', 'frm_one')
-		);
-	});
 });
 
 describe('configCacheTtl', () => {

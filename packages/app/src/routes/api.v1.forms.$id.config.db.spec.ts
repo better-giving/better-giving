@@ -834,6 +834,41 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 		expect(cache.puts.map((put) => put.entry.status)).toEqual([409]);
 	});
 
+	// every decision but form_not_found is kept: a retired form and an unfinished deployment are as
+	// much a form's own answer as a draft is, and replay as stored until the entry expires.
+	it.each([
+		{
+			what: 'retired form',
+			status: 410,
+			error: 'form_retired',
+			arrange: () =>
+				run(stmt(`update form set status = 'archived', archived_at = 1 where id = ?`, FORM_ID))
+		},
+		{
+			what: 'deployment whose organisation details were never saved',
+			status: 503,
+			error: 'org_profile_incomplete',
+			arrange: () => run(stmt('delete from org_profile'))
+		}
+	])('stores and replays a refusal for a $what', async ({ status, error, arrange }) => {
+		await arrange();
+		const cache = memoryCache();
+		const fresh = await read(cache);
+		const body = await fresh.text();
+		expect(fresh.status).toBe(status);
+		expect(JSON.parse(body)).toMatchObject({ error });
+		expect(cache.puts.map((put) => put.entry.status)).toEqual([status]);
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const hit = await read(cache, { limiter });
+
+		expect(limiter.limit).not.toHaveBeenCalled();
+		expect(hit.status).toBe(status);
+		expect(await hit.text()).toBe(body);
+		expect(hit.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+	});
+
 	it('stores nothing for an id nothing matches', async () => {
 		const cache = memoryCache();
 		const response = await read(cache, { id: 'frm_nosuchformatall1' });
@@ -887,23 +922,49 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 		expect(limiter.limit).toHaveBeenCalledTimes(1);
 	});
 
-	it('still answers when the cache misses and then rejects the write it is offered', async () => {
-		const put = vi.fn<ConfigCache['put']>(() => Promise.reject(new Error('cache unreachable')));
-		const response = await read({ get: async () => null, put });
+	// the failure must reach the deferred-work log: a write the route let go unobserved would
+	// surface as an unhandled rejection instead.
+	it.each([
+		{
+			what: 'rejects',
+			put: () => Promise.reject(new Error('cache unreachable')) as Promise<void>
+		},
+		{
+			what: 'throws synchronously on',
+			put: (): Promise<void> => {
+				throw new Error('cache unreachable');
+			}
+		}
+	])(
+		'still answers, and logs it, when the cache $what the write it is offered',
+		async ({ put }) => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const offered = vi.fn<ConfigCache['put']>(put);
+			const response = await read({ get: async () => null, put: offered });
 
-		expect(response.status).toBe(200);
-		expect(put).toHaveBeenCalledTimes(1);
-		expect(put.mock.calls[0]?.[1]).toMatchObject({ status: 200, allowedOrigins: [ALLOWED] });
-	});
+			expect(response.status).toBe(200);
+			expect(offered).toHaveBeenCalledTimes(1);
+			expect(offered.mock.calls[0]?.[1]).toMatchObject({ status: 200, allowedOrigins: [ALLOWED] });
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged).toHaveBeenCalledWith('deferred work threw', new Error('cache unreachable'));
+		}
+	);
 
-	it('still answers when the cache throws synchronously on the write it is offered', async () => {
-		const put = vi.fn<ConfigCache['put']>(() => {
-			throw new Error('cache unreachable');
-		});
-		const response = await read({ get: async () => null, put });
+	it('stores the answer to a HEAD that missed, and a later GET is served it uncharged', async () => {
+		const cache = memoryCache();
+		const head = await read(cache, { method: 'HEAD' });
+		expect(head.status).toBe(200);
+		expect(cache.puts).toHaveLength(1);
+		expect(JSON.parse(cache.puts[0]?.entry.body ?? '')).toMatchObject({ formId: FORM_ID });
+		await run(stmt('delete from form'));
 
-		expect(response.status).toBe(200);
-		expect(put).toHaveBeenCalledTimes(1);
+		const limiter = countingLimiter();
+		const hit = await read(cache, { limiter });
+
+		expect(limiter.limit).not.toHaveBeenCalled();
+		expect(hit.status).toBe(200);
+		expect(await hit.json()).toMatchObject({ formId: FORM_ID });
+		expect(cache.puts).toHaveLength(1);
 	});
 
 	it('serves a HEAD hit uncharged and writes nothing', async () => {

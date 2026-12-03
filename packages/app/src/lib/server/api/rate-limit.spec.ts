@@ -262,6 +262,10 @@ describe('what a refused caller is told', () => {
 		expect(refusal?.status).toBe(429);
 		expect(refusal?.headers.get('access-control-allow-origin')).toBe('*');
 		expect(refusal?.headers.has('access-control-allow-credentials')).toBe(false);
+		// the wrap mutates the refusal it is handed, so what that refusal says must survive it.
+		expect(refusal?.headers.get('retry-after')).toBe('60');
+		expect(refusal?.headers.get('cache-control')).toBe('no-store');
+		expect(await refusal?.text()).toBe(await rateLimitRefusal().text());
 	});
 });
 

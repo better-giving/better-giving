@@ -8,12 +8,17 @@
 // from the stored list on a hit exactly as on a miss. the browser is still told `no-store`; this
 // cache is the host's, not the browser's.
 //
-// an entry answers for up to 60 seconds after anything it was read from changes (`configCacheTtl`
-// below): an edited form or `allowed_origins`, a publish still answered 409 as a draft, an
-// unpublish, retirement or ended campaign still answered 200, and a 503 for unset processor keys or
-// an unsaved profile still answered after `.env` is fixed and the server restarted, since the build
-// in the key does not change; the submission reads the form afresh (`mintQuote` in
-// ../donations/quote.ts), so no gift is taken on a stale answer.
+// an entry lives up to 60 seconds from its put (`configCacheTtl` below), and the put lands only
+// after the read that produced it finishes, so a read begun before an edit can put after a fresher
+// read's entry and replace it. an answer can therefore trail a change to the database for up to 60
+// seconds plus the longest read in flight when it changed: an edited form or `allowed_origins`, a
+// publish still answered 409 as a draft, an unpublish, retirement or ended campaign still answered
+// 200, and a 503 for unset processor keys or an unsaved profile still answered after `.env` is fixed
+// and the server restarted, since the build in the key does not change. the processor-sourced parts
+// (cadences, rails, coins) enter an entry already up to their own caches' 300 seconds old
+// (../forms/cadence-cache.ts, rail-cache.ts, coin-cache.ts), so they can trail the processor by that
+// on top. the submission reads the form afresh (`mintQuote` in ../donations/quote.ts), so no gift is
+// taken on a stale answer.
 
 import { readAuthEnv, readPin } from '../auth/env';
 

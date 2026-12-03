@@ -12,6 +12,7 @@ import { createDb } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { replaceTickers } from '$lib/server/donations/tickers';
 import { readEnv } from '$lib/server/runtime/env';
+import { type Altcha, createAltcha } from '$lib/server/api/altcha';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 
 /** the deploy-time values a request reads, with none set and the spec limiters. */
@@ -129,11 +130,15 @@ function nextAddress(): string {
  */
 function envWith(
 	values: Record<string, string>,
-	{ quoteLimiter = true }: { quoteLimiter?: boolean } = {}
+	{
+		quoteLimiter = true,
+		altcha = env.ALTCHA
+	}: { quoteLimiter?: boolean; altcha?: Altcha | undefined } = {}
 ): Env {
 	return {
 		...env,
 		...values,
+		ALTCHA: altcha,
 		...(quoteLimiter ? {} : { QUOTE_RATE_LIMITER: undefined })
 	} as Env;
 }
@@ -182,6 +187,7 @@ type PostOptions = {
 	ip?: string;
 	limiter?: boolean;
 	vars?: Record<string, string>;
+	altcha?: Altcha;
 };
 
 /**
@@ -198,7 +204,8 @@ function post(
 		raw,
 		ip,
 		limiter = true,
-		vars = STRIPE
+		vars = STRIPE,
+		altcha
 	}: PostOptions = {}
 ): Promise<Response> {
 	const headers = new Headers({
@@ -212,7 +219,7 @@ function post(
 		headers,
 		body: raw ?? JSON.stringify(body(over))
 	});
-	return surfaceRoutes(request, { env: envWith(vars, { quoteLimiter: limiter }) });
+	return surfaceRoutes(request, { env: envWith(vars, { quoteLimiter: limiter, altcha }) });
 }
 
 /** the preflight a browser sends before a JSON POST, which is never a simple request. */
@@ -663,6 +670,27 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 		expect(answered.error).toBe('challenge_failed');
 		expect(answered.message).not.toContain('TURNSTILE_');
 		expect(answered.fix).toContain('`altchaPayload`');
+	});
+
+	it('answers 503 for a solved ALTCHA challenge its spend store could not check, and logs why', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const altcha = createAltcha({
+			spendStore: { spend: () => Promise.reject(new Error('spend store unreachable')) }
+		});
+		const issued = await altcha.challenge();
+		const solution = await solveChallenge({ challenge: issued, deriveKey });
+		const altchaPayload = btoa(JSON.stringify({ challenge: issued, solution }));
+
+		const response = await post({ altchaPayload }, { altcha });
+
+		// an outage rather than the donor's payload: a fresh challenge would loop them.
+		expect(response.status).toBe(503);
+		const answered = (await response.json()) as Record<string, unknown>;
+		// `challenge_unavailable` publishes no code (`refusalCode` in $lib/server/donations/quote.ts).
+		expect(answered.error).toBeUndefined();
+		expect(answered.fix).toContain('ALTCHA');
+		expect(answered.fix).not.toContain('Turnstile');
+		expect(logged.mock.calls.flat().join(' ')).toContain('spend store unreachable');
 	});
 
 	it('never publishes a deploy-time variable in the body', async () => {

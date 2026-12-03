@@ -623,10 +623,12 @@ function unboundSurface(): Response {
  * reaches — which is what makes refusing the cheap choice there.
  *
  * both refusals carry `access-control-allow-origin: *` and never `access-control-allow-credentials`,
- * so the embedded form can read why rather than report a request that never completed. `*` is safe
- * on these two alone: neither body names a form or anything this deployment holds, and neither costs
- * the `allowed_origins` read an echo would. every other answer on the surface echoes per form
- * (./cors.ts).
+ * so the embedded form can read why on a simple request rather than report one that never
+ * completed. a refused preflight fails CORS whatever it carries, since a browser takes only an ok
+ * status for one, so the JSON submission whose preflight is charged and refused still reads as a
+ * request that never completed. `*` is safe on these two alone: neither body names a form or
+ * anything this deployment holds, and neither costs the `allowed_origins` read an echo would. every
+ * other answer on the surface echoes per form (./cors.ts).
  *
  * a caller the server did not attribute is counted here rather than let past, which is the opposite
  * of what the buckets built on `attributedCaller` above do with one. this bucket is the only

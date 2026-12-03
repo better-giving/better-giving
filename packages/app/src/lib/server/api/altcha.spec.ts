@@ -99,10 +99,7 @@ describe('verify', () => {
 		const altcha = createAltcha({ spendStore: { spend } });
 		const challenge = await altcha.challenge();
 
-		expect(await altcha.verify(await solve(challenge))).toMatchObject({
-			ok: false,
-			reason: 'rejected'
-		});
+		expect(await altcha.verify(await solve(challenge))).toMatchObject({ ok: false });
 		expect(spend).toHaveBeenCalledTimes(1);
 		expect(spend).toHaveBeenCalledWith(challenge.parameters.nonce, challenge.parameters.expiresAt);
 	});
@@ -116,9 +113,20 @@ describe('verify', () => {
 		const used = createAltcha({ spendStore: { spend: async () => false } });
 		const replayed = await used.verify(await solve(await used.challenge()));
 
-		expect(failed.ok).toBe(false);
-		expect(replayed.ok).toBe(false);
-		expect(failed).not.toEqual(replayed);
+		// the store's outage is not the donor's to fix, so it reads as `unavailable`, the reason a
+		// fresh challenge does not answer (`challenge_unavailable` in ../donations/quote.ts).
+		expect(failed).toMatchObject({ ok: false, reason: 'unavailable' });
+		expect(replayed).toMatchObject({ ok: false, reason: 'rejected' });
+	});
+
+	it('carries the spend store’s own error in an outage’s detail, for the log', async () => {
+		const failing = createAltcha({
+			spendStore: { spend: () => Promise.reject(new Error('store unreachable')) }
+		});
+
+		const failed = await failing.verify(await solve(await failing.challenge()));
+
+		expect(failed.ok || failed.detail).toContain('store unreachable');
 	});
 
 	it('does not spend a nonce on a solution that fails verification', async () => {

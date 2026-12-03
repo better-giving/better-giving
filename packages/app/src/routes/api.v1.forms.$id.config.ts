@@ -170,8 +170,8 @@ function answer(request: Request, entry: ConfigCacheEntry): Response {
  * covers is still answered against the form's `allowed_origins` as this route last read it — so an
  * origin removed in /admin stops being able to read the config on the next read of the form,
  * whatever a cached preflight says it may send. with no host cache that is the next request; with
- * one it is once the entry holding the old list expires (`configCacheTtl` in
- * $lib/server/api/config-cache.ts).
+ * one it is once every entry holding the old list expires, which a read in flight at the edit can
+ * put after it ($lib/server/api/config-cache.ts states the bound).
  */
 const GRANT = { methods: 'GET, OPTIONS', headers: null, maxAge: '600' } as const;
 

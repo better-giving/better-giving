@@ -36,11 +36,16 @@ const KEY_PREFIX = '00';
 /** a payload is a challenge and its solution, base64 JSON; a few hundred bytes from the widget. */
 const MAX_PAYLOAD_LENGTH = 4_096;
 
+/**
+ * `rejected` is the donor's payload, and its `detail` is theirs to read. `unavailable` is a spend
+ * store that could not answer: no fresh challenge fixes it, and its `detail` carries the store's
+ * error for the deployment's log, never for the body (`challengeRefusal` in ../donations/quote.ts).
+ */
 export type AltchaResult =
 	| { readonly ok: true }
 	| {
 			readonly ok: false;
-			readonly reason: 'rejected';
+			readonly reason: 'rejected' | 'unavailable';
 			readonly detail: string;
 			readonly operatorFix: null;
 	  };
@@ -137,13 +142,15 @@ export function createAltcha({
 			let first: boolean;
 			try {
 				first = await spendStore.spend(nonce, expiresAt);
-			} catch {
+			} catch (error) {
 				// a store that cannot say whether the nonce is spent is refused: accepting would let a
 				// replay through for as long as the store is down.
-				return rejected(
-					'This ALTCHA solution could not be checked against the ones already used. Try the ' +
-						'submission again in a moment.'
-				);
+				return {
+					ok: false,
+					reason: 'unavailable',
+					detail: `The ALTCHA spend store did not answer (${String(error)}).`,
+					operatorFix: null
+				};
 			}
 			if (!first) {
 				return rejected(
