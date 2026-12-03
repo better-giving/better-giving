@@ -422,7 +422,7 @@ const OUTCOMES: Record<
 	dropped: { word: 'Withheld', tone: 'note' }
 };
 
-/** the five columns; the shares sum to the whole of the table. */
+/** the five columns. a `width` sizes nothing: the registry's table scrolls rather than squeeze. */
 const DELIVERY_COLUMNS = [
 	{ key: 'event', label: 'Event', width: '30%' },
 	{ key: 'when', label: 'When', kind: 'date', width: '26%' },

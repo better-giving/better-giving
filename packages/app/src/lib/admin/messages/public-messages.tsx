@@ -127,7 +127,8 @@ const OLDER_FAILED = 'Couldn’t load older messages. Try again.';
 /**
  * the columns in the order a row is read. the date is the row's header and what the plane pins:
  * two donors may show as the same name, so the day is what tells one message from another in a
- * list ordered by it. a share is a fact about these five columns, as the gifts list's header says.
+ * list ordered by it. the action is the last column and `actions`, so the plane pins it at its end.
+ * each `width` is accepted and never read (DataTable's `Column`): every cell stays on one line.
  */
 const COLUMNS = [
 	{ key: 'received', label: 'Date', kind: 'date', width: '14%' },

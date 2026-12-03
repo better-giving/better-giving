@@ -445,12 +445,13 @@ function InviteSection({
 }
 
 /**
- * the four columns, and the shares sum to the whole of the table.
+ * the four columns.
  *
  * the first is the row's own header and what the plane pins: a member's address is what the other
- * three cells are about, and it is the one thing they have before they have accepted. the share is
- * stated here rather than taken from a token because a column's percentage is one of the few
- * things `packages/operator/src/styles/tokens.css` leaves a screen to write.
+ * three cells are about, and it is the one thing they have before they have accepted.
+ *
+ * a `width` sizes nothing: the registry's table scrolls sideways rather than squeeze a column, and
+ * sets every cell on one line (packages/operator/src/registry/styles/table-css.css).
  */
 const COLUMNS = [
 	{ key: 'email', label: 'Email', width: '38%' },

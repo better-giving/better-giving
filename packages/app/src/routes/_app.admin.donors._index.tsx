@@ -294,13 +294,8 @@ export default function Donors({ loaderData }: Route.ComponentProps) {
 	 * "May contact" has three answers, never two. "Not asked" is a donor who may still be asked;
 	 * "No" is a decision to honour.
 	 *
-	 * a `width` is the column's share of the table, and the eight sum to the whole of it. it is
-	 * stated here rather than taken from a token because a share is a fact about these eight
-	 * columns and nothing a design system could hold —
-	 * packages/operator/src/styles/tokens.css's header names a table column's percentage among the
-	 * few things a screen still writes. the address takes the largest share because it is the
-	 * longest thing a donor has; the two figures and the date take the smallest because each is one
-	 * value of a fixed width.
+	 * a `width` sizes nothing: the registry's table scrolls sideways rather than squeeze a column,
+	 * and sets every cell on one line (packages/operator/src/registry/styles/table-css.css).
 	 *
 	 * three of them carry a `sort`, and the rest are labels. sorting is offered where a whole file
 	 * has an order worth putting it in — a name and the two figures — and not on a column whose

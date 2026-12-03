@@ -9,8 +9,8 @@ import { Mark } from '../status/Mark.jsx';
  * a column's `kind` is the reading its cells take. the registry's table
  * (packages/operator/src/registry/styles/table-css.usage.md) draws every cell one way — tabular
  * figures, never wrapping — and has one reading of its own, `ds-num`, which end-aligns a figure
- * column's head and cells. `count` and `money` are both that, and `date` and `whole` are prose
- * the registry already draws; a column with no kind is prose.
+ * column's head and cells. `count` and `money` are both that; `date` and `whole` wear nothing
+ * and are drawn as prose, on one line like every registry cell; a column with no kind is prose.
  *
  * the four stay four, because the name of a reading is what a screen writes down: a column of
  * gifts keyed `money` lines its figures up correctly and tells the next reader they are amounts.
@@ -66,9 +66,8 @@ const WORN = {
  * @typedef {object} Column
  * @property {string} key
  * @property {ReactNode} label
- * @property {string | undefined} [width] a column's share of the table's width, which a screen may
- * still state and the table no longer draws: the registry's table scrolls sideways rather than
- * squeezing a column, so a share has nothing left to size.
+ * @property {string | undefined} [width] accepted and never read: the registry's table sizes each
+ * column from its cells and scrolls sideways rather than squeezing one, so a share sizes nothing.
  * @property {boolean | undefined} [actions] whether the column holds a row's presses. the last
  * column being one is what pins it at the frame's end from md up, as the registry's table asks.
  * @property {CellKind | undefined} [kind]
@@ -168,6 +167,8 @@ function read(held, column) {
    the frame takes the tab stop only while the table is wider than it: a table that fits has
    nothing to scroll, and a stop on it is a place to land that does nothing. it is drawn with the
    stop, as the registry asks, so that a wide table is reachable before this has measured anything.
+   a frame that fits keeps `tabindex="-1"` rather than none, so a screen can still send focus to it
+   (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's there).
 
    a screen that draws a heading over its list hands it back as `namedBy`, and that heading is then
    the name rather than the caption. a plane under a heading is named already: taking the caption's
@@ -240,7 +241,7 @@ export function DataTable({
 				ref={frame}
 				className={pinEnd ? 'ds-table-scroll ds-table-scroll-pin-end' : 'ds-table-scroll'}
 				role="region"
-				tabIndex={wide ? 0 : undefined}
+				tabIndex={wide ? 0 : -1}
 				aria-labelledby={namedFrom}
 				aria-label={named}
 				onFocus={revealFocused}

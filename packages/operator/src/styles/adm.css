@@ -3689,9 +3689,13 @@
 	   the mark aligns to the first line of the sentence beside it, computed off that line's own
 	   box and never by centring the block: the sentence wraps at the measure, and a mark centred
 	   against two wrapped lines hangs between them. no size or leading is stated for it — the
-	   mark is a child of the element holding the text, so `1lh` is already that text's line box. */
+	   mark is a child of the element holding the text, so `1lh` is already that text's line box.
+
+	   it states its own `white-space`: the registry keeps every cell on one line, the sentence
+	   inherits that from its cell, and unwrapped it runs past a phone's frame. */
 	.adm-table__note {
 		display: grid;
+		white-space: normal;
 		grid-template-columns: auto 1fr;
 		align-items: start;
 		gap: var(--admin-space-4);
@@ -3858,10 +3862,11 @@
 	/* the foot of a plane something can be added to, drawn as the row after the last one rather
 	   than a control beside the list: the place a reader is looking for one more record is the end
 	   of the list they have just read. it stands after the table rather than in its body, so a
-	   reader moving by rows meets only records — the rule, the inset and the size are a row's,
-	   restated, and the whole row is what the pointer and the finger have to land on rather than
-	   the mark alone. so it takes the row's floor as well: the inset and a line of type come to less
-	   than `--admin-touch-min`, which ./tokens.css holds every row to.
+	   reader moving by rows meets only records. it draws a row's rule, at the operator's own inset
+	   and `--admin-table-size` rather than the registry row's (table-css.css), and the whole row is
+	   what the pointer and the finger have to land on rather than the mark alone. so it takes a
+	   floor as well: the inset and a line of type come to less than `--admin-touch-min`, which
+	   ./tokens.css holds every row to.
 
 	   it is as wide as the plane's view and not as the table, which scrolls inside the plane, so it
 	   is held at the view's start edge: a table scrolled sideways would otherwise carry the row's

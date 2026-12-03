@@ -67,7 +67,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	);
 }
 
-/** the three columns; the shares sum to the whole of the table. */
+/** the three columns. a `width` sizes nothing: the registry's table scrolls rather than squeeze. */
 const COLUMNS = [
 	{ key: 'url', label: 'Destination', width: '60%' },
 	{ key: 'events', label: 'Events', width: '22%' },
