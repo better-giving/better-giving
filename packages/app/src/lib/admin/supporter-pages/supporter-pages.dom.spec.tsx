@@ -293,9 +293,6 @@ describe('the list', () => {
 		const { host } = mount();
 		const plane = host.querySelector('.ds-table-scroll');
 		expect(plane?.parentElement).toBe(host);
-		// the registry's markup writes `0`, and DataTable keeps it while the frame has no measured width,
-		// which is every frame in happy-dom; DataTable.dom.spec.tsx holds the fitting case.
-		expect(plane?.getAttribute('tabindex')).toBe('0');
 		expect(plane?.querySelector('thead th:first-child')?.textContent).toBe('Supporter');
 		expect(row(host, 'Maya Reyes')?.firstElementChild?.getAttribute('scope')).toBe('row');
 		expect(plane?.classList.contains('ds-table-scroll-pin-end')).toBe(true);

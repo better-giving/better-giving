@@ -83,7 +83,9 @@ function press(root: HTMLElement): HTMLButtonElement {
 it('pins the Remove column at the frame’s end for a deployer, and has none to pin for a member', () => {
 	const frame = (root: HTMLElement) => root.querySelector('.ds-table-scroll');
 
-	expect(frame(screen({ sentTo: null }))?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
+	const deployer = frame(screen({ sentTo: null }));
+	expect(deployer?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
+	expect(deployer?.querySelector('thead th:last-child')?.textContent).toBe('Remove');
 	const member = screen({ sentTo: null, mayManage: false });
 	expect(frame(member)?.classList.contains('ds-table-scroll-pin-end')).toBe(false);
 	expect(member.querySelector('thead')?.textContent).not.toContain('Remove');
