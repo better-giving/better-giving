@@ -5,7 +5,8 @@
 // every other build leaves the variable unset and gets `null`: a checkout, and the suite.
 //
 // what reads it is the connector's `hello` (`connectorRelease` in
-// `src/lib/server/connector/surface.ts`), which answers `0.0.0` for a build that named none.
+// `src/lib/server/connector/surface.ts`), which answers `0.0.0` for a build that named none, and
+// the config cache's key (`probeConfigCache` in `src/lib/server/api/config-cache.ts`).
 //
 // **the define and its type are stated together here on purpose.** the constant reaches the app as
 // a bare global with nothing to import, so a name written out in a config and a type written out

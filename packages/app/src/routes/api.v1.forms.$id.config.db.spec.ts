@@ -1,11 +1,15 @@
+import type { Client } from '@libsql/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ConfigCache, ConfigCacheEntry } from '$lib/server/api/config-cache';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { campaignOwning } from '$lib/server/pages/page-row.testing';
 import { mountRoutes } from '../route-request.testing';
 import * as config from './api.v1.forms.$id.config';
 import * as surface from './api.v1';
-import { first, run, stmt } from '$lib/server/db/database.testing';
+import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
+import type { RateLimitAnswer } from '$lib/server/runtime/rate-limiter';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 
@@ -701,5 +705,449 @@ describe('what may be echoed, and the whole of it', () => {
 		for (const answer of answers) {
 			expect([null, ALLOWED, OWN]).toContain(answer.headers.get('access-control-allow-origin'));
 		}
+	});
+});
+
+/**
+ * the shared cache a host may pass (`ConfigCache` in $lib/server/api/config-cache.ts): an entry
+ * serves the read without the form row and without a charge, and the CORS echo is still each
+ * request's own.
+ */
+describe('GET /api/v1/forms/:id/config — with a config cache', () => {
+	type Put = { key: string; entry: ConfigCacheEntry; ttlSeconds: number };
+
+	// a rail list the account answered, so the read is one the host's cache may keep: a cold entry
+	// reads Stripe with a fixture key that reaches nothing, and that answer is never stored. it also
+	// replaces the empty list a read with no processor keys, as the case above makes, leaves behind.
+	beforeEach(async () => {
+		await edge.put(
+			RAIL_KEY,
+			new Response(JSON.stringify(['card']), {
+				headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+			})
+		);
+	});
+
+	afterEach(async () => {
+		await Promise.all([edge.delete(RAIL_KEY), warmCadences()]);
+	});
+
+	function memoryCache(): ConfigCache & { readonly puts: Put[]; gets: number } {
+		const held = new Map<string, ConfigCacheEntry>();
+		const puts: Put[] = [];
+		return {
+			puts,
+			gets: 0,
+			async get(key) {
+				this.gets += 1;
+				return held.get(key) ?? null;
+			},
+			async put(key, entry, ttlSeconds) {
+				puts.push({ key, entry, ttlSeconds });
+				held.set(key, entry);
+			}
+		};
+	}
+
+	function countingLimiter(success = true) {
+		const answer: RateLimitAnswer = success
+			? { success: true }
+			: { success: false, retryAfterSeconds: 60 };
+		return { limit: vi.fn(async () => answer) };
+	}
+
+	async function read(
+		cache: ConfigCache,
+		options: {
+			readonly id?: string;
+			readonly origin?: string;
+			readonly method?: string;
+			readonly limiter?: ReturnType<typeof countingLimiter> | undefined;
+			readonly served?: string | undefined;
+			readonly client?: Client;
+			readonly vars?: Record<string, string>;
+		} = {}
+	): Promise<Response> {
+		const deferred = createDeferredWork();
+		const headers = new Headers({
+			origin: options.origin ?? ALLOWED,
+			[CLIENT_IP_HEADER]: nextAddress()
+		});
+		if (options.method === 'OPTIONS') headers.set('access-control-request-method', 'GET');
+		const request = new Request(
+			`https://give.example.workers.dev/api/v1/forms/${options.id ?? FORM_ID}/config`,
+			{ method: options.method ?? 'GET', headers }
+		);
+		const served = 'served' in options ? options.served : OWN;
+		const limiter = 'limiter' in options ? options.limiter : countingLimiter();
+		const cached = {
+			...envWith(options.vars ?? STRIPE),
+			...(served === undefined ? {} : { BETTER_AUTH_URL: served }),
+			API_RATE_LIMITER: limiter,
+			CONFIG_CACHE: cache
+		} as Env;
+		const response = await surfaceRoutes(request, {
+			env: cached,
+			deferred,
+			...(options.client ? { client: options.client } : {})
+		});
+		await deferred.settled();
+		return response;
+	}
+
+	it('stores a served config for 45 to 60 seconds, charging the read that missed', async () => {
+		const cache = memoryCache();
+		const limiter = countingLimiter();
+		const response = await read(cache, { limiter });
+
+		expect(response.status).toBe(200);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+		expect(cache.puts).toHaveLength(1);
+		const [put] = cache.puts;
+		expect(put?.entry).toEqual({
+			status: 200,
+			body: await response.text(),
+			allowedOrigins: [ALLOWED]
+		});
+		expect(put?.ttlSeconds).toBeGreaterThanOrEqual(45);
+		expect(put?.ttlSeconds).toBeLessThanOrEqual(60);
+	});
+
+	it('serves a hit uncharged, echoing each request’s own origin', async () => {
+		const cache = memoryCache();
+		const fresh = await (await read(cache)).text();
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const named = await read(cache, { origin: ALLOWED, limiter });
+		const own = await read(cache, { origin: OWN, limiter });
+		const stranger = await read(cache, { origin: 'https://elsewhere.example', limiter });
+
+		expect(limiter.limit).not.toHaveBeenCalled();
+		for (const response of [named, own, stranger]) {
+			expect(response.status).toBe(200);
+			expect(response.headers.get('content-type')).toBe('application/json');
+			expect(response.headers.get('cache-control')).toBe('no-store');
+			expect(await response.text()).toBe(fresh);
+		}
+		expect(named.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+		expect(own.headers.get('access-control-allow-origin')).toBe(OWN);
+		expect(stranger.headers.has('access-control-allow-origin')).toBe(false);
+		expect(cache.puts).toHaveLength(1);
+	});
+
+	it('stores a readable refusal of a form that exists', async () => {
+		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
+		const cache = memoryCache();
+		const response = await read(cache);
+
+		expect(response.status).toBe(409);
+		expect(cache.puts.map((put) => put.entry.status)).toEqual([409]);
+	});
+
+	// every decision but form_not_found is kept: a retired form and an unfinished deployment are as
+	// much a form's own answer as a draft is, and replay as stored until the entry expires.
+	it.each([
+		{
+			what: 'retired form',
+			status: 410,
+			error: 'form_retired',
+			arrange: () =>
+				run(stmt(`update form set status = 'archived', archived_at = 1 where id = ?`, FORM_ID))
+		},
+		{
+			what: 'deployment whose organisation details were never saved',
+			status: 503,
+			error: 'org_profile_incomplete',
+			arrange: () => run(stmt('delete from org_profile'))
+		}
+	])('stores and replays a refusal for a $what', async ({ status, error, arrange }) => {
+		await arrange();
+		const cache = memoryCache();
+		const fresh = await read(cache);
+		const body = await fresh.text();
+		expect(fresh.status).toBe(status);
+		expect(JSON.parse(body)).toMatchObject({ error });
+		expect(cache.puts.map((put) => put.entry.status)).toEqual([status]);
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const hit = await read(cache, { limiter });
+
+		expect(limiter.limit).not.toHaveBeenCalled();
+		expect(hit.status).toBe(status);
+		expect(await hit.text()).toBe(body);
+		expect(hit.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+	});
+
+	it('stores nothing for an id nothing matches', async () => {
+		const cache = memoryCache();
+		const response = await read(cache, { id: 'frm_nosuchformatall1' });
+
+		expect(response.status).toBe(404);
+		expect(cache.puts).toEqual([]);
+	});
+
+	it('stores no 429, and answers it readable by any page', async () => {
+		const cache = memoryCache();
+		const response = await read(cache, { limiter: countingLimiter(false) });
+
+		expect(response.status).toBe(429);
+		expect(response.headers.get('access-control-allow-origin')).toBe('*');
+		expect(response.headers.has('access-control-allow-credentials')).toBe(false);
+		expect(cache.puts).toEqual([]);
+	});
+
+	it('stores no 500 from a deployment with no limiter', async () => {
+		const cache = memoryCache();
+		const response = await read(cache, { limiter: undefined });
+
+		expect(response.status).toBe(500);
+		expect(response.headers.get('access-control-allow-origin')).toBe('*');
+		expect(cache.puts).toEqual([]);
+	});
+
+	it('stores nothing when the read faults', async () => {
+		const cache = memoryCache();
+		const failing = new Proxy(client, {
+			get: (target, property, receiver) =>
+				property === 'execute' || property === 'batch'
+					? () => Promise.reject(new Error('the database file is unreadable'))
+					: Reflect.get(target, property, receiver)
+		});
+		const response = await read(cache, { client: failing });
+
+		expect(response.status).toBe(500);
+		expect(cache.puts).toEqual([]);
+	});
+
+	// the process's rail, cadence and coin caches never keep an answer built from a processor read
+	// that failed ($lib/server/forms/rail-cache.ts, cadence-cache.ts, coin-cache.ts), and an entry
+	// here would hold that answer for its whole lifetime, uncharged, with nothing able to clear it.
+	describe('when a processor read fails', () => {
+		beforeEach(() => {
+			vi.stubGlobal('fetch', async () =>
+				Response.json({ error: { message: 'processor down' } }, { status: 500 })
+			);
+		});
+
+		it('stores nothing when the rail read fails', async () => {
+			await edge.delete(RAIL_KEY);
+			const cache = memoryCache();
+			const response = await read(cache);
+
+			expect(response.status).toBe(200);
+			expect(cache.puts).toEqual([]);
+		});
+
+		it('stores nothing when the cadence read fails', async () => {
+			await edge.delete(CADENCE_KEY);
+			const cache = memoryCache();
+			const response = await read(cache);
+
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({ frequencies: ['one_time'] });
+			expect(cache.puts).toEqual([]);
+		});
+
+		it('stores nothing when the coin read fails and a crypto-only form is refused', async () => {
+			await edge.put(
+				RAIL_KEY,
+				new Response(JSON.stringify(['crypto']), {
+					headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+				})
+			);
+			const cache = memoryCache();
+			const response = await read(cache, {
+				vars: {
+					NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
+					NOWPAYMENTS_OUTCOME_CURRENCY: 'btc',
+					NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret'
+				}
+			});
+
+			expect(response.status).toBe(503);
+			expect(await response.text()).toContain('NOWPayments did not answer');
+			expect(cache.puts).toEqual([]);
+		});
+	});
+
+	it('reads uncached and charges when the cache cannot be read or written', async () => {
+		const broken: ConfigCache = {
+			get: () => Promise.reject(new Error('cache unreachable')),
+			put: () => Promise.reject(new Error('cache unreachable'))
+		};
+		const limiter = countingLimiter();
+		const response = await read(broken, { limiter });
+
+		expect(response.status).toBe(200);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+	});
+
+	// the failure must reach the deferred-work log: a write the route let go unobserved would
+	// surface as an unhandled rejection instead.
+	it.each([
+		{
+			what: 'rejects',
+			put: () => Promise.reject(new Error('cache unreachable')) as Promise<void>
+		},
+		{
+			what: 'throws synchronously on',
+			put: (): Promise<void> => {
+				throw new Error('cache unreachable');
+			}
+		}
+	])(
+		'still answers, and logs it, when the cache $what the write it is offered',
+		async ({ put }) => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const offered = vi.fn<ConfigCache['put']>(put);
+			const response = await read({ get: async () => null, put: offered });
+
+			expect(response.status).toBe(200);
+			expect(offered).toHaveBeenCalledTimes(1);
+			expect(offered.mock.calls[0]?.[1]).toMatchObject({ status: 200, allowedOrigins: [ALLOWED] });
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged).toHaveBeenCalledWith('deferred work threw', new Error('cache unreachable'));
+		}
+	);
+
+	it('stores the answer to a HEAD that missed, and a later GET is served it uncharged', async () => {
+		const cache = memoryCache();
+		const head = await read(cache, { method: 'HEAD' });
+		expect(head.status).toBe(200);
+		expect(cache.puts).toHaveLength(1);
+		expect(JSON.parse(cache.puts[0]?.entry.body ?? '')).toMatchObject({ formId: FORM_ID });
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const hit = await read(cache, { limiter });
+
+		expect(limiter.limit).not.toHaveBeenCalled();
+		expect(hit.status).toBe(200);
+		expect(await hit.json()).toMatchObject({ formId: FORM_ID });
+		expect(cache.puts).toHaveLength(1);
+	});
+
+	it('serves a HEAD hit uncharged and writes nothing', async () => {
+		const cache = memoryCache();
+		await read(cache);
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const response = await read(cache, { method: 'HEAD', limiter });
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+		expect(limiter.limit).not.toHaveBeenCalled();
+		expect(cache.puts).toHaveLength(1);
+	});
+
+	it('misses on an entry another build stored', async () => {
+		const cache = memoryCache();
+		vi.stubGlobal('__BETTER_GIVING_VERSION__', 'build-a');
+		await read(cache);
+
+		vi.stubGlobal('__BETTER_GIVING_VERSION__', 'build-b');
+		const limiter = countingLimiter();
+		const response = await read(cache, { limiter });
+
+		expect(response.status).toBe(200);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+		expect(cache.puts).toHaveLength(2);
+		expect(cache.puts[0]?.key).not.toBe(cache.puts[1]?.key);
+	});
+
+	it('serves a stored refusal as its own status, uncharged, with the stored body', async () => {
+		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
+		const cache = memoryCache();
+		const fresh = await read(cache);
+		const body = await fresh.text();
+		expect(fresh.status).toBe(409);
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const hit = await read(cache, { limiter });
+
+		expect(limiter.limit).not.toHaveBeenCalled();
+		expect(hit.status).toBe(409);
+		expect(await hit.text()).toBe(body);
+		expect(hit.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+	});
+
+	// there is no invalidation: an entry outlives a save to its form until its 45 to 60 seconds run
+	// out, and that is the contract a host accepts by passing a cache.
+	it('keeps serving the stored origins after the form’s list changes, until the entry expires', async () => {
+		const cache = memoryCache();
+		await read(cache);
+		await run(
+			stmt(
+				`update form set allowed_origins = ?, status = 'draft' where id = ?`,
+				JSON.stringify(['https://other.example']),
+				FORM_ID
+			)
+		);
+
+		const hit = await read(cache, { origin: ALLOWED });
+		expect(hit.status).toBe(200);
+		expect(hit.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+		const stale = await read(cache, { origin: 'https://other.example' });
+		expect(stale.headers.has('access-control-allow-origin')).toBe(false);
+	});
+
+	it('draws the lifetime it stores from the 45 to 60 second draw', async () => {
+		const random = vi.spyOn(Math, 'random');
+		try {
+			random.mockReturnValue(0);
+			const low = memoryCache();
+			await read(low);
+			random.mockReturnValue(0.999_999);
+			const high = memoryCache();
+			await read(high);
+
+			expect(low.puts.map((put) => put.ttlSeconds)).toEqual([45]);
+			expect(high.puts.map((put) => put.ttlSeconds)).toEqual([60]);
+		} finally {
+			random.mockRestore();
+		}
+	});
+
+	it('keeps one deployment’s entry from answering a read pinned to another address', async () => {
+		const cache = memoryCache();
+		await read(cache, { served: 'https://a.example' });
+		expect(cache.puts).toHaveLength(1);
+
+		const limiter = countingLimiter();
+		const other = await read(cache, { served: 'https://b.example', limiter });
+		expect(other.status).toBe(200);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+		expect(cache.puts).toHaveLength(2);
+		expect(cache.puts[0]?.key).not.toBe(cache.puts[1]?.key);
+
+		const again = countingLimiter();
+		await read(cache, { served: 'https://a.example', limiter: again });
+		expect(again.limit).not.toHaveBeenCalled();
+	});
+
+	it('keeps the preflight off the cache and charges it', async () => {
+		const cache = memoryCache();
+		const limiter = countingLimiter();
+		const response = await read(cache, { method: 'OPTIONS', limiter });
+
+		expect(response.status).toBe(204);
+		expect(cache.gets).toBe(0);
+		expect(cache.puts).toEqual([]);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps a deployment that pins no address off the cache', async () => {
+		const cache = memoryCache();
+		const limiter = countingLimiter();
+		const response = await read(cache, { served: undefined, limiter });
+
+		expect(response.status).toBe(200);
+		expect(cache.gets).toBe(0);
+		expect(cache.puts).toEqual([]);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
 	});
 });

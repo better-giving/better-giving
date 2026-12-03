@@ -1,5 +1,6 @@
 import type { MiddlewareFunction } from 'react-router';
-import { overDonorPageLimit, platform } from '../../../context';
+import { configCacheProbe, overDonorPageLimit, platform } from '../../../context';
+import { probeConfigCache } from './config-cache';
 import { donorPageRateLimitKey, isRateLimited, refuseIfRateLimited } from './rate-limit';
 
 /**
@@ -50,13 +51,22 @@ type MeterNext = Parameters<MiddlewareFunction<Response>>[1];
  * Turnstile and the amount bounds CLAUDE.md names alongside CORS and this limit are not here and
  * are not missing: both are decided against a submission's own body and a form record, so they
  * belong to the endpoint that takes one. CORS is likewise per-endpoint, because the echo is built
- * from the form the request named (./cors.ts).
+ * from the form the request named (./cors.ts) — except on this meter's own two refusals, which
+ * name no form and are readable by any page (`refuseIfRateLimited` in ./rate-limit.ts).
+ *
+ * one read goes uncharged: a config read the host's cache answers (./config-cache.ts), since it
+ * reads nothing of this deployment's. the lookup is made here, ahead of the charge, and handed down
+ * on `configCacheProbe`; a miss is charged like any other read.
  */
 export async function meterPublicApi(
-	{ context, request }: MeterArgs,
+	{ context, request, pattern, params }: MeterArgs,
 	next: MeterNext
 ): Promise<Response> {
 	const { env } = context.get(platform);
+
+	const probe = await probeConfigCache(env, { request, pattern, params });
+	context.set(configCacheProbe, probe);
+	if (probe?.entry) return next();
 
 	const refusal = await refuseIfRateLimited(env.API_RATE_LIMITER, request);
 	if (refusal) return refusal;

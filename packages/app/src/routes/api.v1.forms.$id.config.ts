@@ -1,5 +1,6 @@
+import { type ConfigCacheEntry, configCacheTtl } from '$lib/server/api/config-cache';
 import { corsHeaders, preflightResponse } from '$lib/server/api/cors';
-import { cachedCadences } from '$lib/server/forms/cadence-cache';
+import { readCachedCadences } from '$lib/server/forms/cadence-cache';
 import { cachedCoins } from '$lib/server/forms/coin-cache';
 import {
 	readPublishedConfig,
@@ -7,9 +8,9 @@ import {
 	type PublishedConfigRefusal
 } from '$lib/server/forms/published-config';
 import { readFormOrigins } from '$lib/server/forms/queries';
-import { cachedRails } from '$lib/server/forms/rail-cache';
+import { readCachedRails } from '$lib/server/forms/rail-cache';
 import { createPaymentProviders } from '$lib/server/payments/factory';
-import { database, platform } from '../context';
+import { configCacheProbe, database, platform } from '../context';
 import type { Route } from './+types/api.v1.forms.$id.config';
 
 // the config the embedded donation form boots on, and the first thing anyone integrating this
@@ -38,6 +39,10 @@ import type { Route } from './+types/api.v1.forms.$id.config';
 // above everything here — a request that has asked too often is answered 429 before this file
 // runs, so it never reads `form`. that is where it has to be: the read this endpoint cannot avoid
 // is the one for an id nothing matches, and by the time a route is chosen it has already happened.
+// the one read it does not charge is a `GET` or `HEAD` the host's cache answers
+// ($lib/server/api/config-cache.ts): that answer goes even to a caller whose bucket is empty, and
+// a stored refusal is replayed the same way as a stored 200, status and body as first served, for
+// as long as the entry lives whatever has changed since (that file's head states the window).
 // the spam check is not owed here and is not missing: this endpoint initiates no payment and reads
 // nothing a donor typed, so there is no submission for a token to accompany — the endpoint that
 // takes one is where that check belongs. what this answer does carry is which check that endpoint
@@ -106,8 +111,16 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 		return preflightResponse(request, await readFormOrigins(db, params.id), GRANT);
 	}
 
+	// a host's cache entry, found by the meter on ./api.v1.ts before it decided not to charge.
+	const probe = context.get(configCacheProbe);
+	if (probe?.entry) return answer(request, probe.entry);
+
 	const processors = createPaymentProviders(env);
 	const origin = new URL(request.url).origin;
+	// false once any processor read behind this answer failed. the process's caches keep no such
+	// answer ($lib/server/forms/rail-cache.ts, cadence-cache.ts, coin-cache.ts), and the host's keeps
+	// none either: a blip there is a widened rail list, a missing Monthly, or crypto withdrawn.
+	let processorsRead = true;
 	// `renderableConfig` is this route's own judgement and not the ladder's, which is why it is
 	// composed here rather than folded into the reader: a config offering no rail is one
 	// `readFormConfig` in `packages/form/src/config.ts` drops, and only a caller that is about to hand a body
@@ -119,17 +132,48 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 			db,
 			params.id,
 			env,
-			() => cachedCadences(processors, origin),
-			() => cachedRails(processors, origin),
-			() => cachedCoins(processors, origin)
+			async () => {
+				const { cadences, readable } = await readCachedCadences(processors, origin);
+				processorsRead &&= readable;
+				return cadences;
+			},
+			async () => {
+				const { rails, readable } = await readCachedRails(processors, origin);
+				processorsRead &&= readable;
+				return rails;
+			},
+			async () => {
+				const coins = await cachedCoins(processors, origin);
+				processorsRead &&= coins !== null;
+				return coins;
+			}
 		)
 	);
-	const headers = corsHeaders(request, result.form?.allowedOrigins ?? []);
-
-	if (!result.ok) {
-		return Response.json(result.error, { status: REFUSAL_STATUS[result.reason], headers });
+	const entry: ConfigCacheEntry = {
+		status: result.ok ? 200 : REFUSAL_STATUS[result.reason],
+		body: JSON.stringify(result.ok ? result.config : result.error),
+		allowedOrigins: result.form?.allowedOrigins ?? []
+	};
+	// every decision is kept but `form_not_found`, which names no form whose save could turn it over
+	// and would let a caller fill the host's cache with ids nothing matches, and one built on a failed
+	// processor read (`processorsRead` above). a fault throws past here.
+	if (probe && processorsRead && (result.ok || result.reason !== 'form_not_found')) {
+		const { cache, key } = probe;
+		context
+			.get(platform)
+			.deferred.waitUntil(Promise.resolve().then(() => cache.put(key, entry, configCacheTtl())));
 	}
-	return Response.json(result.config, { headers });
+	return answer(request, entry);
+}
+
+/**
+ * one answer, fresh or from the host's cache alike: the CORS echo is built from the entry's stored
+ * list and this request's own `Origin`, never kept with the entry.
+ */
+function answer(request: Request, entry: ConfigCacheEntry): Response {
+	const headers = corsHeaders(request, entry.allowedOrigins);
+	headers.set('content-type', 'application/json');
+	return new Response(entry.body, { status: entry.status, headers });
 }
 
 /**
@@ -140,9 +184,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
  * preflighted at all — a caller that got here sent a header this route has no use for.
  *
  * `maxAge` is 600 seconds. a grant is only ever cached after it was given, and the request it
- * covers is still answered against the form's own list at the time it arrives — so an origin
- * removed in /admin stops being able to read the config immediately, whatever a cached preflight
- * says it may send.
+ * covers is still answered against the form's `allowed_origins` as this route last read it — so an
+ * origin removed in /admin stops being able to read the config on the next read of the form,
+ * whatever a cached preflight says it may send. with no host cache that is the next request; with
+ * one it is once every entry holding the old list expires, which a read in flight at the edit can
+ * put after it ($lib/server/api/config-cache.ts states the bound).
  */
 const GRANT = { methods: 'GET, OPTIONS', headers: null, maxAge: '600' } as const;
 
