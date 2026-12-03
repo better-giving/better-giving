@@ -323,9 +323,9 @@
 	   takes them: a date compared down a column may not shift width between rows.
 
 	   here rather than beside the table rules, because it is true of a date wherever one is
-	   rendered. what makes the gifts table's first column wide enough is this rule and
-	   nothing else: the date's min-content width is now the whole date, so auto table layout
-	   gives the column room for it. */
+	   rendered. inside the registry's table every cell is kept on one line already
+	   (../registry/styles/table-css.css), so the gifts table's Received column is held whole by
+	   both; anywhere else a date is held whole by this rule alone. */
 	time {
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;

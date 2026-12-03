@@ -218,10 +218,12 @@ export function DataTable({
 	const pressed = press != null && press !== false;
 	const [wide, setWide] = useState(true);
 	// whether the first column is pinned. it is drawn pinned, as the registry asks, until it and the
-	// end-pinned actions are measured to fill the frame: pins that wide cover every other column,
-	// leave a control in a later cell nowhere to be scrolled to, and overlap each other. the value is
-	// never cut to fit — it stays whole on one line and the row scrolls sideways, every column
-	// reachable.
+	// end-pinned actions are measured to leave too little of the frame between them: pins that wide
+	// cover every other column, overlap each other, and leave a control in a later cell nowhere to be
+	// scrolled to. the room has to hold the widest control in the cells that scroll, with the inset
+	// `revealFocused` keeps clear on each side, or a keyboard arrival comes to rest under a pin. the
+	// value is never cut to fit — it stays whole on one line and the row scrolls sideways, every
+	// column reachable.
 	const [pinned, setPinned] = useState(true);
 	/** @type {import('react').RefObject<HTMLDivElement | null>} */
 	const frame = useRef(null);
@@ -243,14 +245,29 @@ export function DataTable({
 					(cell) => cell != null && getComputedStyle(cell).position === 'sticky'
 				)
 			);
-			setPinned(first + end < el.clientWidth);
+			const room = el.clientWidth - first - end;
+			const control = widest(
+				[...el.querySelectorAll(FOCUSABLE)].filter((node) => {
+					const cell = node.closest('th, td');
+					return (
+						cell !== null &&
+						cell !== cell.parentElement?.firstElementChild &&
+						!(end > 0 && cell === cell.parentElement?.lastElementChild)
+					);
+				})
+			);
+			setPinned(room > 0 && (control === 0 || room >= control + 2 * insetWidth(el)));
 		};
 		const sizes = new ResizeObserver(measure);
 		sizes.observe(el);
 		for (const child of el.children) sizes.observe(child);
 		measure();
 		return () => sizes.disconnect();
-	}, []);
+		// rows and columns are read off the drawn table rather than the props, and they are deps
+		// because a table narrower than its frame is drawn at the frame's width
+		// (`min-inline-size: 100%` in packages/operator/src/registry/styles/table-css.css): new rows can
+		// widen the first column with no observed box changing size.
+	}, [rows, columns]);
 	// a listener on the frame rather than `onFocus`: the frame draws no role when it has no name, and
 	// a focus handler on a roleless `div` reads to the linter as a control made of a static element.
 	useEffect(() => {
@@ -436,6 +453,26 @@ function revealFocused(event) {
 	target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+/** the gap kept clear past a pinned cell and the frame's edge around a focused control. */
+const INSET = '--admin-space-5';
+
+/** what the keyboard can land on inside a cell. */
+const FOCUSABLE =
+	'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * `INSET` in pixels, read off the token as tokens.css states it: in `rem`, or in `px`.
+ *
+ * @param {Element} el
+ */
+function insetWidth(el) {
+	const value = getComputedStyle(el).getPropertyValue(INSET).trim();
+	const length = Number.parseFloat(value);
+	if (Number.isNaN(length)) return 0;
+	if (!value.endsWith('rem')) return length;
+	return length * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+}
+
 /**
  * how far a pinned cell reaches into the frame plus the ring's inset, as a scroll padding; the
  * inset alone where the cell is not pinned or holds the focused control itself.
@@ -444,7 +481,7 @@ function revealFocused(event) {
  * @param {Element} focused
  */
 function pinnedWidth(cell, focused) {
-	const inset = 'var(--admin-space-5)';
+	const inset = `var(${INSET})`;
 	if (cell === undefined || cell.contains(focused)) return inset;
 	if (getComputedStyle(cell).position !== 'sticky') return inset;
 	return `calc(${cell.getBoundingClientRect().width}px + ${inset})`;

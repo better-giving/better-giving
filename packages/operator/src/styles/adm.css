@@ -3886,11 +3886,12 @@
 	/* the foot of a plane something can be added to, drawn as the row after the last one rather
 	   than a control beside the list: the place a reader is looking for one more record is the end
 	   of the list they have just read. it stands after the table rather than in its body, so a
-	   reader moving by rows meets only records. it draws a row's rule, at the operator's own inset
-	   and `--admin-table-size` rather than the registry row's (table-css.css), and the whole row is
-	   what the pointer and the finger have to land on rather than the mark alone. so it takes a
-	   floor as well: the inset and a line of type come to less than `--admin-touch-min`, which
-	   ./tokens.css holds every row to.
+	   reader moving by rows meets only records. it draws a row's rule, and its inset, size and
+	   hovered fill are the registry row's (table-css.css) read through the operator tokens equal to
+	   them, since the registry's own steps are declared on `.ds-table` and do not reach a sibling of
+	   it (./plane-contains.spec.ts). the whole row is what the pointer and the finger have to land
+	   on rather than the mark alone. so it takes a floor as well: the inset and a line of type come
+	   to less than `--admin-touch-min`, which ./tokens.css holds every row to.
 
 	   it is as wide as the plane's view and not as the table, which scrolls inside the plane, so it
 	   is held at the view's start edge: a table scrolled sideways would otherwise carry the row's
@@ -3903,7 +3904,7 @@
 		align-items: center;
 		gap: var(--admin-space-4);
 		min-block-size: var(--admin-touch-min);
-		padding: var(--admin-space-4) var(--admin-space-5);
+		padding: var(--admin-space-4) var(--admin-space-6);
 		font-size: var(--admin-table-size);
 		color: var(--admin-ink-2);
 		text-decoration: none;
@@ -3913,7 +3914,7 @@
 	.adm-table__add:hover,
 	.adm-table__add.is-hover {
 		color: var(--admin-ink);
-		background: var(--admin-surface-sunken);
+		background: var(--admin-control-bg-hover);
 	}
 
 	/* a column head a press sorts by, and it is a link for the reason the add row above is one: the

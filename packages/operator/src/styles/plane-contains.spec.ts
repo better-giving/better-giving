@@ -72,4 +72,44 @@ describe('a table plane', () => {
 			expect(sheet('adm.css')).toMatch(/@layer elements\s*\{/);
 		});
 	});
+
+	describe('lines its add row up with the registry rows above it', () => {
+		// `.adm-table__add` sits in the frame under the table and outside it, where the registry's
+		// `--ds-*` steps (declared on `.ds-table`) do not reach, so it reads the operator tokens that
+		// equal them. no operator sheet sets `--ds-rem`, so the registry's steps read its 1rem fallback.
+		const tokens = sheet('tokens.css');
+		/** a token's value in tokens.css, each `var()` onto another token followed to its end. */
+		const resolved = (value: string): string => {
+			const name = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+			const next = name && tokens.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim();
+			return next ? resolved(next) : value;
+		};
+		/** a registry step, `calc(N * var(--ds-rem, 1rem))`, in rem. */
+		const step = (name: string): number => {
+			const value = ruleOf(registry, '.ds-table').get(name) ?? '';
+			return Number(/^calc\(([\d.]+) \* var\(--ds-rem, 1rem\)\)$/.exec(value)?.[1]);
+		};
+		const add = ruleOf(sheet('adm.css'), '.adm-table__add');
+		const hovered = rulesIn(sheet('adm.css')).find(({ selector }) =>
+			selector.startsWith('.adm-table__add:hover')
+		);
+
+		it('starts its mark on the line the cells’ text starts on', () => {
+			const cell = ruleOf(registry, '.ds-table :is(th, td)').get('padding');
+			expect(cell).toBe('calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 4)');
+			const inline = add.get('padding')?.split(' ')[1] ?? '';
+			expect(resolved(inline)).toBe(`${4 * step('--ds-spacing')}rem`);
+		});
+
+		it('sets its label at the rows’ size', () => {
+			expect(ruleOf(registry, '.ds-table tbody tr').get('font-size')).toBe('var(--ds-text-sm)');
+			expect(resolved(add.get('font-size') ?? '')).toBe(`${step('--ds-text-sm')}rem`);
+		});
+
+		it('fills on the step a hovered row fills on', () => {
+			const row = rulesIn(registry).find(({ selector }) => selector.includes('tr:hover'));
+			expect(row?.stated.get('background-color')).toBe('var(--gray-4)');
+			expect(resolved(hovered?.stated.get('background') ?? '')).toBe('var(--gray-4)');
+		});
+	});
 });

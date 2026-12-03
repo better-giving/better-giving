@@ -1,6 +1,6 @@
 import { act, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { render } from '../render.testing';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { mount, render } from '../render.testing';
 import { Mark, type MarkName } from '../status/Mark.jsx';
 import { type Column, DataTable, type Row } from './DataTable.jsx';
 
@@ -71,26 +71,30 @@ type Layout = { readonly frame: number; readonly table: number };
 
 /**
  * lays the frame out at `layout`, which this pool never does: the frame's `clientWidth` is its view
- * and its `scrollWidth` the table inside it. hands back a resize, played to every observer the way
- * a browser reports one. the spies are restored and the observer unstubbed when the case ends
- * (../../../vitest.config.ts).
+ * and its `scrollWidth` the table inside it. hands back a resize that reports, as a browser does,
+ * only the observed boxes whose size it changed: the frame when `frame` moves, the table when
+ * `table` moves. an observer that watches neither of those hears nothing. the spies are restored and
+ * the observer unstubbed when the case ends (../../../vitest.config.ts).
  */
 function laidOut(layout: Layout): (next: Layout) => void {
 	let now = layout;
-	const heard = new Set<ResizeObserverCallback>();
+	const watched = new Map<ResizeObserverCallback, Set<Element>>();
 	vi.stubGlobal(
 		'ResizeObserver',
 		class {
 			readonly #callback: ResizeObserverCallback;
 			constructor(callback: ResizeObserverCallback) {
 				this.#callback = callback;
+				watched.set(callback, new Set());
 			}
-			observe() {
-				heard.add(this.#callback);
+			observe(target: Element) {
+				watched.get(this.#callback)?.add(target);
 			}
-			unobserve() {}
+			unobserve(target: Element) {
+				watched.get(this.#callback)?.delete(target);
+			}
 			disconnect() {
-				heard.delete(this.#callback);
+				watched.get(this.#callback)?.clear();
 			}
 		}
 	);
@@ -104,9 +108,15 @@ function laidOut(layout: Layout): (next: Layout) => void {
 		return framed(this, Math.max(now.frame, now.table));
 	});
 	return (next) => {
+		const before = now;
+		const resized = (el: Element) =>
+			(el.matches('.ds-table-scroll') && next.frame !== before.frame) ||
+			(el.matches('.ds-table') && next.table !== before.table);
 		now = next;
 		act(() => {
-			for (const callback of heard) callback([], {} as ResizeObserver);
+			for (const [callback, targets] of watched) {
+				if ([...targets].some(resized)) callback([], {} as ResizeObserver);
+			}
 		});
 	};
 }
@@ -215,6 +225,22 @@ describe('a table mounted into a document', () => {
 
 		resize({ frame: 600, table: 420 });
 		expect(frame?.getAttribute('tabindex')).toBe('-1');
+	});
+
+	it('reads the frame again when only the table inside it changes size', () => {
+		// a new page of rows widens the table in a frame that keeps its width, so no frame box resizes.
+		const resize = laidOut({ frame: 320, table: 200 });
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
+
+		expect(frame?.getAttribute('tabindex')).toBe('-1');
+
+		resize({ frame: 320, table: 420 });
+		expect(frame?.getAttribute('tabindex')).toBe('0');
 	});
 
 	it('pins the actions at the frame’s end only when the last column is the actions', () => {
@@ -886,6 +912,27 @@ describe('a control inside the frame taking the keyboard', () => {
 		expect(scrolled).toHaveBeenCalledTimes(1);
 	});
 
+	it('pads only the inset for a control outside any row, such as the add link', () => {
+		// the link stands in the frame under the table, so it has no row and no pinned cell to clear.
+		const scrolled = pinned({ start: 120, end: 90 });
+		const root = render(DataTable, {
+			caption: 'Gifts',
+			columns: WITH_ACTIONS,
+			rows: PRESSES,
+			add: 'Add gift',
+			addHref: '/admin/gifts/new'
+		});
+		const { frame } = focusRefund(root);
+		const add = root.querySelector<HTMLElement>('.adm-table__add');
+		expect(add?.closest('tr')).toBeNull();
+
+		act(() => add?.focus());
+
+		expect(frame.style.scrollPaddingInlineStart).toBe('var(--admin-space-5)');
+		expect(frame.style.scrollPaddingInlineEnd).toBe('var(--admin-space-5)');
+		expect(scrolled).toHaveBeenCalledTimes(1);
+	});
+
 	it('does nothing when the frame itself is what takes focus', () => {
 		const scrolled = pinned({ start: 120, end: 90 });
 		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: PRESSES });
@@ -994,12 +1041,20 @@ describe('a first column as wide as its frame', () => {
 		expect(root.querySelector('[style]')).toBeNull();
 	});
 
-	it('keeps the pin where the column fits, at the same width', () => {
-		firstColumn(176);
-		const { frame } = render375();
+	// each outcome beside its opposite: the pin starts drawn, so a "keeps it" case alone would pass
+	// with `measure` never running.
+	it.each([
+		{ first: 428, unpinned: true },
+		{ first: 176, unpinned: false }
+	])(
+		'a first column $first wide in a 333 frame leaves unpinned: $unpinned',
+		({ first, unpinned }) => {
+			firstColumn(first);
+			const { frame } = render375();
 
-		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
-	});
+			expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(unpinned);
+		}
+	);
 
 	it('keeps the pin on a column a pixel narrower than the frame, and drops it at the frame’s width', () => {
 		// as wide as the frame, the pin leaves no room for any other column to be seen beside it.
@@ -1127,11 +1182,19 @@ describe('a first column beside actions pinned at the frame’s end', () => {
 		return root.querySelector<HTMLElement>('.ds-table-scroll');
 	};
 
-	it('drops the first column’s pin when it and the pinned actions together fill the frame', () => {
-		// each fits alone; pinned together they overlap, and every middle column slides under both.
-		ends({ first: 500, last: 350 }, true);
-		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-	});
+	// 500 + 350 > 800, so the sum is what drops the pin; with the actions scrolling, the same widths
+	// leave the first column alone, and only a measurement can tell the two apart.
+	it.each([
+		{ where: 'pinned from md up', lastPinned: true, unpinned: true },
+		{ where: 'scrolling below md', lastPinned: false, unpinned: false }
+	])(
+		'with the actions $where, 500 and 350 in 800 leaves unpinned: $unpinned',
+		({ lastPinned, unpinned }) => {
+			// each fits alone; pinned together they overlap, and every middle column slides under both.
+			ends({ first: 500, last: 350 }, lastPinned);
+			expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(unpinned);
+		}
+	);
 
 	it('drops it where the two meet exactly, and keeps it a pixel short of that', () => {
 		ends({ first: 450, last: 350 }, true);
@@ -1140,9 +1203,140 @@ describe('a first column beside actions pinned at the frame’s end', () => {
 		ends({ first: 449, last: 350 }, true);
 		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(false);
 	});
+});
 
-	it('leaves the actions out of the sum where they scroll with the rest, below md', () => {
-		ends({ first: 500, last: 350 }, false);
-		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(false);
+describe('a first column leaving too little room for a control beside it', () => {
+	// the room a pinned first column leaves is where a focused control is scrolled to, between the
+	// pinned cell and the frame's edge with `--admin-space-5` clear of each, so the pin holds only
+	// while that room fits the widest control in the cells that scroll.
+	const COLUMNS_WITH_PRESS: readonly Column[] = [
+		{ key: 'supporter', label: 'Supporter' },
+		{ key: 'page', label: 'Page' },
+		{ key: 'press', label: 'Actions', actions: true }
+	];
+	const ROWS: readonly Row[] = [
+		{
+			id: 'maya',
+			cells: {
+				supporter: 'maya.reyes@example.org',
+				page: 'Riverside half marathon',
+				press: <button type="button">Hide page</button>
+			}
+		}
+	];
+
+	/**
+	 * the first column at `first`, every control at `control`, and the end column pinned at `end`
+	 * where one is given. the inset is `--admin-space-5`'s own value from tokens.css, stated on the
+	 * frame itself because happy-dom inherits no custom property from an ancestor.
+	 */
+	function measured(widths: { first: number; control: number; end?: number }) {
+		const endPinned = widths.end !== undefined;
+		const tokens = document.createElement('style');
+		tokens.textContent = '.ds-table-scroll { --admin-space-5: 0.75rem; }';
+		document.head.append(tokens);
+		onTestFinished(() => tokens.remove());
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			const width = this.matches('tr > :first-child')
+				? widths.first
+				: endPinned && this.matches('tr > :last-child')
+					? (widths.end ?? 0)
+					: this.matches('a, button')
+						? widths.control
+						: 0;
+			return { width } as DOMRect;
+		});
+		const real = window.getComputedStyle;
+		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+			el.matches('td, th')
+				? ({
+						position:
+							(endPinned && el.matches('tr > :last-child')) ||
+							(el.matches('tr > :first-child') && el.closest('.adm-tableframe--unpinned') === null)
+								? 'sticky'
+								: 'static'
+					} as CSSStyleDeclaration)
+				: real(el, pseudo)
+		);
+	}
+
+	const unpinned = (rows: readonly Row[] = ROWS, frame = 340) => {
+		laidOut({ frame, table: 900 });
+		const root = render(DataTable, { caption: 'Supporters', columns: COLUMNS_WITH_PRESS, rows });
+		return root.querySelector('.ds-table-scroll')?.classList.contains('adm-tableframe--unpinned');
+	};
+
+	it('drops the pin where the room left is narrower than a control and its two insets', () => {
+		// a phone's frame, a column as wide as an address, and a press the keyboard reaches: 60px is
+		// left, and the 80px press would come to rest under the pinned cell.
+		measured({ first: 280, control: 80 });
+		expect(unpinned()).toBe(true);
+	});
+
+	// 340 − 236 = 104, which is 80 + 12 + 12: the room holds the control and both insets exactly.
+	it.each([
+		{ first: 236, drops: false },
+		{ first: 237, drops: true }
+	])('at a first column of $first px of 340, drops the pin: $drops', ({ first, drops }) => {
+		measured({ first, control: 80 });
+		expect(unpinned()).toBe(drops);
+	});
+
+	it('counts no control in a pinned cell, which is always in view', () => {
+		// the press sits in the end column, pinned from md up: 50px is left and nothing scrolls into it.
+		// paired with the first case, which drops the pin at the same room for a press that scrolls.
+		measured({ first: 400, control: 80, end: 350 });
+		expect(unpinned(ROWS, 800)).toBe(false);
+	});
+
+	it('counts no control in the first column either', () => {
+		// paired with the first case: the same 60px of room, with the only press inside the pin.
+		measured({ first: 280, control: 80 });
+		const rows: readonly Row[] = [
+			{
+				id: 'maya',
+				cells: { supporter: <a href="/maya">maya.reyes@example.org</a>, page: 'Riverside' }
+			}
+		];
+		expect(unpinned(rows)).toBe(false);
+	});
+});
+
+describe('a table whose rows change under a frame that keeps its size', () => {
+	// a table narrower than its frame is drawn at the frame's width (`min-inline-size: 100%` in the
+	// registry's sheet), so new rows can widen the first column with no box changing size and no
+	// resize reported.
+	const NARROW = 'Ada';
+	const WIDE = 'grace.hopper.navy.retired.admiral@very-long-subdomain.example.org';
+	const rowsNamed = (name: string): readonly Row[] => [
+		{ id: 'one', cells: { received: '2026-07-04', donor: name, amount: '£5.00' } }
+	];
+	const BY_DONOR: readonly Column[] = [
+		{ key: 'donor', label: 'Donor' },
+		{ key: 'received', label: 'Received', kind: 'date' },
+		{ key: 'amount', label: 'Amount', kind: 'money' }
+	];
+
+	it('measures the pin again when the rows are swapped', () => {
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			const first = this.matches('tbody tr > :first-child');
+			return { width: first && this.textContent === WIDE ? 340 : first ? 60 : 0 } as DOMRect;
+		});
+		laidOut({ frame: 340, table: 340 });
+		const { root, again } = mount(DataTable, {
+			caption: 'Gifts',
+			columns: BY_DONOR,
+			rows: rowsNamed(NARROW)
+		});
+		const frame = root.querySelector('.ds-table-scroll');
+		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
+
+		again({ caption: 'Gifts', columns: BY_DONOR, rows: rowsNamed(WIDE) });
+
+		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
 	});
 });
