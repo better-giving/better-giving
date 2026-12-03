@@ -28,12 +28,12 @@
 /* exactly the field height, as the field-height button is, so it lines up
    with the fields and buttons in its row */
 .ds-select > select {
-  --ds-field-size: calc(var(--ds-spacing) * 12 + 2px);
+  --ds-field-size: calc(var(--ds-spacing) * 10 + 2px);
   block-size: var(--ds-field-size);
   appearance: none;
   cursor: pointer;
   text-overflow: ellipsis;
-  padding-inline-end: calc(var(--ds-spacing) * 11);
+  padding-inline-end: calc(var(--ds-spacing) * 9.5);
 }
 .ds-select > select:disabled {
   cursor: not-allowed;
@@ -47,7 +47,7 @@
 .ds-select > .ds-select-chevron {
   position: absolute;
   top: 50%;
-  inset-inline-end: calc(var(--ds-spacing) * 4);
+  inset-inline-end: calc(var(--ds-spacing) * 2.5);
   translate: 0 -50%;
   pointer-events: none;
 }
@@ -79,7 +79,7 @@
    holding the value and the chevron, which turns over while aria-expanded */
 .ds-select-trigger {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-field-size: calc(var(--ds-spacing) * 12 + 2px);
+  --ds-field-size: calc(var(--ds-spacing) * 10 + 2px);
   --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   block-size: var(--ds-field-size);
   display: flex;

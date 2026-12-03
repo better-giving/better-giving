@@ -23,7 +23,7 @@
   --ds-font-weight-medium: 500;
   --ds-font-weight-semibold: 600;
   --ds-font-weight-bold: 700;
-  --ds-field-size: calc(var(--ds-spacing) * 12 + 2px);
+  --ds-field-size: calc(var(--ds-spacing) * 10 + 2px);
   --ds-breakpoint-xl: calc(80 * var(--ds-rem, 1rem));
   --ds-breakpoint-2xl: calc(96 * var(--ds-rem, 1rem));
   box-sizing: border-box;
@@ -169,9 +169,9 @@
   box-sizing: border-box;
   display: block;
   inline-size: 100%;
-  block-size: var(--ds-field-size);
+  min-block-size: var(--ds-field-size);
   margin: 0;
-  padding: 0 calc(var(--ds-spacing) * 4);
+  padding: calc(var(--ds-spacing) * 2.5);
   border: 1px solid var(--primary-border);
   border-radius: var(--radius);
   background-color: var(--surface);
@@ -184,8 +184,11 @@
   color: var(--gray-11);
   opacity: 1;
 }
+/* the 2px edge takes its extra pixel from the padding, so the field stays
+   the Subscribe button's height */
 .ds-site-footer-input[aria-invalid="true"] {
   border-width: 2px;
+  padding: calc(var(--ds-spacing) * 2.5 - 1px);
 }
 /* both lines are live regions: rendered while empty, taking no room */
 .ds-site-footer-alert,

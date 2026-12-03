@@ -62,7 +62,7 @@
   --ds-text-sm-lh: calc(1.25 / 0.875);
   /* the input's own sum, padding + line + the px edge, so the controls pinned
      to it stay level with the input at any --ds-rem */
-  --ds-field-size: calc(var(--ds-spacing) * 12 + 2px);
+  --ds-field-size: calc(var(--ds-spacing) * 10 + 2px);
   box-sizing: border-box;
   inline-size: 100%;
   margin: 0;
@@ -72,7 +72,7 @@
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);
   background-color: var(--surface);
-  padding: calc(var(--ds-spacing) * 3.5) calc(var(--ds-spacing) * 4);
+  padding: calc(var(--ds-spacing) * 2.5);
   min-block-size: var(--ds-field-size);
   /* the edge is --input, the interactive-border step; an invalid field's
      destructive edge is left alone by the hover */
@@ -168,7 +168,7 @@
   margin: 0;
   border: 0;
   background-color: transparent;
-  padding: calc(var(--ds-spacing) * 3.5) calc(var(--ds-spacing) * 4);
+  padding: calc(var(--ds-spacing) * 2.5);
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
@@ -220,7 +220,7 @@
    4px. hover, the ring, invalid, read-only and disabled stay the container's */
 .ds-field-input-container:has(> .ds-field-affix) {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-field-size: calc(var(--ds-spacing) * 12 + 2px);
+  --ds-field-size: calc(var(--ds-spacing) * 10 + 2px);
   display: flex;
   align-items: safe center;
   min-block-size: var(--ds-field-size);
@@ -243,10 +243,10 @@
   white-space: nowrap;
 }
 .ds-field-prefix {
-  padding-inline-start: calc(var(--ds-spacing) * 4);
+  padding-inline-start: calc(var(--ds-spacing) * 2.5);
 }
 .ds-field-suffix {
-  padding-inline-end: calc(var(--ds-spacing) * 4);
+  padding-inline-end: calc(var(--ds-spacing) * 2.5);
 }
 
 /* the message under a control; empty, it takes no room */
