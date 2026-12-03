@@ -240,13 +240,28 @@ describe('what a refused caller is told', () => {
 	});
 
 	/**
-	 * no `Access-Control-Allow-Origin`, and it cannot have one: the header is decided from the
-	 * form's own `allowed_origins`, which is the D1 read this refusal exists to avoid. so a
-	 * browser cannot read this body, and the caller it is aimed at — one asking hundreds of times
-	 * a minute — is not a browser that needed to.
+	 * the bare refusal grants nothing: `/zapier` and `/image/:id` answer with it as it stands, and
+	 * neither is read by a page on another site. the `*` below is `/api/v1`'s meter's alone.
 	 */
-	it('grants nothing, because granting would cost the read it is refusing', () => {
+	it('grants nothing on its own', () => {
 		expect(rateLimitRefusal().headers.has('access-control-allow-origin')).toBe(false);
+	});
+
+	/**
+	 * `/api/v1`'s meter answers readable by any page: the body names no form and nothing of the
+	 * deployment's, so `*` costs nothing, and without it the embedded form can only report that the
+	 * request never completed. never with credentials, which `*` may not carry.
+	 */
+	it('is readable by any page when the /api/v1 meter refuses', async () => {
+		const refusal = await refuseIfRateLimited(
+			{ limit: () => Promise.resolve({ success: false, retryAfterSeconds: 60 }) },
+			new Request('https://give.example.workers.dev/api/v1/forms/frm_abc/config', {
+				headers: { ...FROM, origin: 'https://acme.org' }
+			})
+		);
+		expect(refusal?.status).toBe(429);
+		expect(refusal?.headers.get('access-control-allow-origin')).toBe('*');
+		expect(refusal?.headers.has('access-control-allow-credentials')).toBe(false);
 	});
 });
 
@@ -296,6 +311,8 @@ describe('when the limiter does not answer', () => {
 		// the same reason the 429 mints none: `API_ERROR_CODES` in packages/form/src/v1.ts is a permanent
 		// wire vocabulary and every member of it names a screen that fixes it.
 		expect(body).not.toHaveProperty('error');
+		expect(refusal?.headers.get('access-control-allow-origin')).toBe('*');
+		expect(refusal?.headers.has('access-control-allow-credentials')).toBe(false);
 	});
 });
 

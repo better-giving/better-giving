@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CONFIG_ROUTE_PATTERN } from '$lib/server/api/config-cache';
 import { API_BASE_PATH } from '$lib/server/api/surface';
 import {
 	QUICKBOOKS_CALLBACK_PATH,
@@ -634,6 +635,15 @@ describe('the route surface', () => {
 
 	it('meters every route it serves on the public api', () => {
 		expect(unmeteredApiRoutes(routes)).toEqual([]);
+	});
+
+	/**
+	 * the meter skips its charge for a config read the host's cache answers, and tells one by this
+	 * pattern; a config route served at another path would be charged on every read, cached or not.
+	 */
+	it('serves the config read at the pattern the meter recognises', () => {
+		const config = routes.find((route) => route.file === 'routes/api.v1.forms.$id.config.ts');
+		expect(config?.path).toBe(CONFIG_ROUTE_PATTERN);
 	});
 
 	it('names no route that is not there', () => {

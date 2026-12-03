@@ -1,4 +1,5 @@
 import { type Altcha, createAltcha } from '../api/altcha.ts';
+import type { ConfigCache } from '../api/config-cache.ts';
 import type { RateLimiters } from './rate-limiter';
 
 // `Env`: the configuration a request reads through `context.get(platform).env`, built once when the
@@ -73,6 +74,8 @@ declare global {
 	interface Env extends RateLimiters {
 		/** the process's ALTCHA issuer and replay set (../api/altcha.ts). */
 		readonly ALTCHA: Altcha;
+		/** a host's shared cache for the config route, or none (../api/config-cache.ts). */
+		readonly CONFIG_CACHE?: ConfigCache;
 		readonly BETTER_AUTH_SECRET?: string;
 		readonly BETTER_AUTH_URL?: string;
 		readonly ADMIN_PASSWORD?: string;
@@ -108,16 +111,25 @@ declare global {
 	}
 }
 
-/** `Env` from `source` — `process.env` in the server — and the process's limiters and issuer. */
+/**
+ * `Env` from `source` — `process.env` in the server — and the process's limiters, issuer and, where
+ * a host passes one, config cache.
+ */
 export function readEnv(
 	source: Readonly<Record<string, string | undefined>>,
 	limiters: RateLimiters,
-	altcha: Altcha = createAltcha()
+	altcha: Altcha = createAltcha(),
+	configCache?: ConfigCache
 ): Env {
 	const vars: { -readonly [Name in EnvVarName]?: string } = {};
 	for (const name of ENV_VAR_NAMES) {
 		const value = source[name];
 		if (value !== undefined) vars[name] = value;
 	}
-	return { ...vars, ...limiters, ALTCHA: altcha };
+	return {
+		...vars,
+		...limiters,
+		ALTCHA: altcha,
+		...(configCache === undefined ? {} : { CONFIG_CACHE: configCache })
+	};
 }

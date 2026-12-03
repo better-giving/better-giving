@@ -1,11 +1,15 @@
+import type { Client } from '@libsql/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ConfigCache, ConfigCacheEntry } from '$lib/server/api/config-cache';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { campaignOwning } from '$lib/server/pages/page-row.testing';
 import { mountRoutes } from '../route-request.testing';
 import * as config from './api.v1.forms.$id.config';
 import * as surface from './api.v1';
-import { first, run, stmt } from '$lib/server/db/database.testing';
+import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
+import type { RateLimitAnswer } from '$lib/server/runtime/rate-limiter';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 
@@ -701,5 +705,207 @@ describe('what may be echoed, and the whole of it', () => {
 		for (const answer of answers) {
 			expect([null, ALLOWED, OWN]).toContain(answer.headers.get('access-control-allow-origin'));
 		}
+	});
+});
+
+/**
+ * the shared cache a host may pass (`ConfigCache` in $lib/server/api/config-cache.ts): an entry
+ * serves the read without the form row and without a charge, and the CORS echo is still each
+ * request's own.
+ */
+describe('GET /api/v1/forms/:id/config — with a config cache', () => {
+	type Put = { key: string; entry: ConfigCacheEntry; ttlSeconds: number };
+
+	// a read with no processor keys, as the case above makes, leaves an empty rail list in the edge
+	// cache, and every read after it would be refused over it.
+	beforeEach(async () => {
+		await edge.delete(RAIL_KEY);
+	});
+
+	function memoryCache(): ConfigCache & { readonly puts: Put[]; gets: number } {
+		const held = new Map<string, ConfigCacheEntry>();
+		const puts: Put[] = [];
+		return {
+			puts,
+			gets: 0,
+			async get(key) {
+				this.gets += 1;
+				return held.get(key) ?? null;
+			},
+			async put(key, entry, ttlSeconds) {
+				puts.push({ key, entry, ttlSeconds });
+				held.set(key, entry);
+			}
+		};
+	}
+
+	function countingLimiter(success = true) {
+		const answer: RateLimitAnswer = success
+			? { success: true }
+			: { success: false, retryAfterSeconds: 60 };
+		return { limit: vi.fn(async () => answer) };
+	}
+
+	async function read(
+		cache: ConfigCache,
+		options: {
+			readonly id?: string;
+			readonly origin?: string;
+			readonly method?: string;
+			readonly limiter?: ReturnType<typeof countingLimiter> | undefined;
+			readonly served?: string | undefined;
+			readonly client?: Client;
+		} = {}
+	): Promise<Response> {
+		const deferred = createDeferredWork();
+		const headers = new Headers({
+			origin: options.origin ?? ALLOWED,
+			[CLIENT_IP_HEADER]: nextAddress()
+		});
+		if (options.method === 'OPTIONS') headers.set('access-control-request-method', 'GET');
+		const request = new Request(
+			`https://give.example.workers.dev/api/v1/forms/${options.id ?? FORM_ID}/config`,
+			{ method: options.method ?? 'GET', headers }
+		);
+		const served = 'served' in options ? options.served : OWN;
+		const limiter = 'limiter' in options ? options.limiter : countingLimiter();
+		const cached = {
+			...envWith(STRIPE),
+			...(served === undefined ? {} : { BETTER_AUTH_URL: served }),
+			API_RATE_LIMITER: limiter,
+			CONFIG_CACHE: cache
+		} as Env;
+		const response = await surfaceRoutes(request, {
+			env: cached,
+			deferred,
+			...(options.client ? { client: options.client } : {})
+		});
+		await deferred.settled();
+		return response;
+	}
+
+	it('stores a served config for 45 to 60 seconds, charging the read that missed', async () => {
+		const cache = memoryCache();
+		const limiter = countingLimiter();
+		const response = await read(cache, { limiter });
+
+		expect(response.status).toBe(200);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+		expect(cache.puts).toHaveLength(1);
+		const [put] = cache.puts;
+		expect(put?.entry).toEqual({
+			status: 200,
+			body: await response.text(),
+			allowedOrigins: [ALLOWED]
+		});
+		expect(put?.ttlSeconds).toBeGreaterThanOrEqual(45);
+		expect(put?.ttlSeconds).toBeLessThanOrEqual(60);
+	});
+
+	it('serves a hit uncharged, echoing each request’s own origin', async () => {
+		const cache = memoryCache();
+		const fresh = await (await read(cache)).text();
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const named = await read(cache, { origin: ALLOWED, limiter });
+		const own = await read(cache, { origin: OWN, limiter });
+		const stranger = await read(cache, { origin: 'https://elsewhere.example', limiter });
+
+		expect(limiter.limit).not.toHaveBeenCalled();
+		for (const response of [named, own, stranger]) {
+			expect(response.status).toBe(200);
+			expect(response.headers.get('content-type')).toBe('application/json');
+			expect(response.headers.get('cache-control')).toBe('no-store');
+			expect(await response.text()).toBe(fresh);
+		}
+		expect(named.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+		expect(own.headers.get('access-control-allow-origin')).toBe(OWN);
+		expect(stranger.headers.has('access-control-allow-origin')).toBe(false);
+		expect(cache.puts).toHaveLength(1);
+	});
+
+	it('stores a readable refusal of a form that exists', async () => {
+		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
+		const cache = memoryCache();
+		const response = await read(cache);
+
+		expect(response.status).toBe(409);
+		expect(cache.puts.map((put) => put.entry.status)).toEqual([409]);
+	});
+
+	it('stores nothing for an id nothing matches', async () => {
+		const cache = memoryCache();
+		const response = await read(cache, { id: 'frm_nosuchformatall1' });
+
+		expect(response.status).toBe(404);
+		expect(cache.puts).toEqual([]);
+	});
+
+	it('stores no 429, and answers it readable by any page', async () => {
+		const cache = memoryCache();
+		const response = await read(cache, { limiter: countingLimiter(false) });
+
+		expect(response.status).toBe(429);
+		expect(response.headers.get('access-control-allow-origin')).toBe('*');
+		expect(response.headers.has('access-control-allow-credentials')).toBe(false);
+		expect(cache.puts).toEqual([]);
+	});
+
+	it('stores no 500 from a deployment with no limiter', async () => {
+		const cache = memoryCache();
+		const response = await read(cache, { limiter: undefined });
+
+		expect(response.status).toBe(500);
+		expect(response.headers.get('access-control-allow-origin')).toBe('*');
+		expect(cache.puts).toEqual([]);
+	});
+
+	it('stores nothing when the read faults', async () => {
+		const cache = memoryCache();
+		const failing = new Proxy(client, {
+			get: (target, property, receiver) =>
+				property === 'execute' || property === 'batch'
+					? () => Promise.reject(new Error('the database file is unreadable'))
+					: Reflect.get(target, property, receiver)
+		});
+		const response = await read(cache, { client: failing });
+
+		expect(response.status).toBe(500);
+		expect(cache.puts).toEqual([]);
+	});
+
+	it('reads uncached and charges when the cache cannot be read or written', async () => {
+		const broken: ConfigCache = {
+			get: () => Promise.reject(new Error('cache unreachable')),
+			put: () => Promise.reject(new Error('cache unreachable'))
+		};
+		const limiter = countingLimiter();
+		const response = await read(broken, { limiter });
+
+		expect(response.status).toBe(200);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the preflight off the cache and charges it', async () => {
+		const cache = memoryCache();
+		const limiter = countingLimiter();
+		const response = await read(cache, { method: 'OPTIONS', limiter });
+
+		expect(response.status).toBe(204);
+		expect(cache.gets).toBe(0);
+		expect(cache.puts).toEqual([]);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps a deployment that pins no address off the cache', async () => {
+		const cache = memoryCache();
+		const limiter = countingLimiter();
+		const response = await read(cache, { served: undefined, limiter });
+
+		expect(response.status).toBe(200);
+		expect(cache.gets).toBe(0);
+		expect(cache.puts).toEqual([]);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
 	});
 });

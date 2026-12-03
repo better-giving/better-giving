@@ -1,3 +1,4 @@
+import { type ConfigCacheEntry, configCacheTtl } from '$lib/server/api/config-cache';
 import { corsHeaders, preflightResponse } from '$lib/server/api/cors';
 import { cachedCadences } from '$lib/server/forms/cadence-cache';
 import { cachedCoins } from '$lib/server/forms/coin-cache';
@@ -9,7 +10,7 @@ import {
 import { readFormOrigins } from '$lib/server/forms/queries';
 import { cachedRails } from '$lib/server/forms/rail-cache';
 import { createPaymentProviders } from '$lib/server/payments/factory';
-import { database, platform } from '../context';
+import { configCacheProbe, database, platform } from '../context';
 import type { Route } from './+types/api.v1.forms.$id.config';
 
 // the config the embedded donation form boots on, and the first thing anyone integrating this
@@ -106,6 +107,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 		return preflightResponse(request, await readFormOrigins(db, params.id), GRANT);
 	}
 
+	// a host's cache entry, found by the meter on ./api.v1.ts before it decided not to charge.
+	const probe = context.get(configCacheProbe);
+	if (probe?.entry) return answer(request, probe.entry);
+
 	const processors = createPaymentProviders(env);
 	const origin = new URL(request.url).origin;
 	// `renderableConfig` is this route's own judgement and not the ladder's, which is why it is
@@ -124,12 +129,30 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 			() => cachedCoins(processors, origin)
 		)
 	);
-	const headers = corsHeaders(request, result.form?.allowedOrigins ?? []);
-
-	if (!result.ok) {
-		return Response.json(result.error, { status: REFUSAL_STATUS[result.reason], headers });
+	const entry: ConfigCacheEntry = {
+		status: result.ok ? 200 : REFUSAL_STATUS[result.reason],
+		body: JSON.stringify(result.ok ? result.config : result.error),
+		allowedOrigins: result.form?.allowedOrigins ?? []
+	};
+	// every decision is kept but `form_not_found`, which names no form whose save could turn it over
+	// and would let a caller fill the host's cache with ids nothing matches. a fault throws past here.
+	if (probe && (result.ok || result.reason !== 'form_not_found')) {
+		const { cache, key } = probe;
+		context
+			.get(platform)
+			.deferred.waitUntil(Promise.resolve().then(() => cache.put(key, entry, configCacheTtl())));
 	}
-	return Response.json(result.config, { headers });
+	return answer(request, entry);
+}
+
+/**
+ * one answer, fresh or from the host's cache alike: the CORS echo is built from the entry's stored
+ * list and this request's own `Origin`, never kept with the entry.
+ */
+function answer(request: Request, entry: ConfigCacheEntry): Response {
+	const headers = corsHeaders(request, entry.allowedOrigins);
+	headers.set('content-type', 'application/json');
+	return new Response(entry.body, { status: entry.status, headers });
 }
 
 /**

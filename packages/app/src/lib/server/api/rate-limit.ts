@@ -452,10 +452,10 @@ function ipv4Octets(text: string): number[] | null {
  * the endpoint's 503s deliberately carry none: nothing about an unfinished deployment changes
  * with time, only when a person sets a value.
  *
- * no CORS headers, because the header that would make this readable in a browser is decided from
- * the form's own `allowed_origins` — the read this refusal exists to avoid. the trade is the same
- * one the endpoint's own not-found answer takes, and it is easier here: a caller asking hundreds
- * of times a minute is not a page that needed to read the reason.
+ * no CORS headers of its own. `/zapier` and `/image/:id` answer with it as it stands, and neither
+ * is read by a page on another site; `/api/v1`'s meter makes its copy readable to any page
+ * (`refuseIfRateLimited` below), since a header built from the form's own `allowed_origins` would
+ * cost the read this refusal exists to avoid.
  */
 export function rateLimitRefusal(
 	fix = `Wait ${PERIOD_SECONDS} seconds and send it again. A donation form loads this once per page view, so a page hitting this limit is asking in a loop.`
@@ -622,6 +622,12 @@ function unboundSurface(): Response {
  * (../../../../server/start.ts), so the missing one is a hand-built `Env` and nothing a deployment
  * reaches — which is what makes refusing the cheap choice there.
  *
+ * both refusals carry `access-control-allow-origin: *` and never `access-control-allow-credentials`,
+ * so the embedded form can read why rather than report a request that never completed. `*` is safe
+ * on these two alone: neither body names a form or anything this deployment holds, and neither costs
+ * the `allowed_origins` read an echo would. every other answer on the surface echoes per form
+ * (./cors.ts).
+ *
  * a caller the server did not attribute is counted here rather than let past, which is the opposite
  * of what the buckets built on `attributedCaller` above do with one. this bucket is the only
  * meter `/api/v1` has, so exempting anybody from it leaves the surface unmetered for exactly the
@@ -632,10 +638,10 @@ export async function refuseIfRateLimited(
 	limiter: RateLimiter | undefined,
 	request: Request
 ): Promise<Response | null> {
-	if (!limiter) return unboundSurface();
+	if (!limiter) return readableByAnyPage(unboundSurface());
 	try {
 		const { success } = await limiter.limit({ key: apiRateLimitKey(request) });
-		return success ? null : rateLimitRefusal();
+		return success ? null : readableByAnyPage(rateLimitRefusal());
 	} catch {
 		// the charge did not happen, and the request carries on uncounted.
 		//
@@ -644,6 +650,11 @@ export async function refuseIfRateLimited(
 		// form embedded anywhere dark for as long as the fault lasts, and each of those is a gift.
 		return null;
 	}
+}
+
+function readableByAnyPage(response: Response): Response {
+	response.headers.set('access-control-allow-origin', '*');
+	return response;
 }
 
 /**
