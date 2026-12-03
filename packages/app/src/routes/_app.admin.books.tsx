@@ -251,8 +251,8 @@ const ENTRIES_ID = 'books-entries';
 /**
  * what each column of the entry list is worth, in the order an operator reads a row.
  *
- * the first is the row's own header and what the plane pins to the leading edge: an entry carries
- * no name and no visible id, so the day it is dated is what identifies it in a list ordered by that
+ * the first is the row's own header, and the plane pins it to the leading edge while it leaves
+ * room for the other columns (`DataTable`): an entry carries no name and no visible id, so the day it is dated is what identifies it in a list ordered by that
  * same day. `DataTable` decides that from position — the first column is the `th` — so the order
  * here is the arrangement and not only the sequence.
  *
