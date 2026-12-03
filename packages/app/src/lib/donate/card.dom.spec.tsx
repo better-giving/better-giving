@@ -5254,3 +5254,25 @@ function shownText(root: HTMLElement, selector: string): string {
 		.map((node) => node.textContent ?? '')
 		.join('|');
 }
+
+// the served config's deductibility statement, drawn once on the review step in the registry's block
+// note and by no wording of the app's own (the embed's twin is in packages/form/src/element.dom.spec.ts).
+describe('the deductibility statement', () => {
+	it('draws the sentence the config carries, above the receipt line and the press', async () => {
+		const { root } = await card();
+		await walkToGive(root);
+
+		const notes = every(root, '.ds-block-note');
+		expect(notes.map((note) => note.textContent)).toEqual(['Helping Hands is a 501(c)(3).']);
+		expect(notes[0]?.closest('.step-give')).not.toBeNull();
+		expect(notes[0]?.nextElementSibling?.classList.contains('aside')).toBe(true);
+	});
+
+	it('draws no node at all where the config carries an empty statement', async () => {
+		const { root } = await card({ ...CONFIG, deductibilityStatement: '' });
+		await walkToGive(root);
+
+		expect(every(root, '.ds-block-note')).toHaveLength(0);
+		expect(root.textContent).not.toContain('501(c)(3)');
+	});
+});

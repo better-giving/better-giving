@@ -3069,6 +3069,15 @@ export function createCard(
 	// and because what it holds is the thing that press is waiting on.
 	const heldChallenge = make(doc, 'div', { class: 'challenge' });
 
+	// the statement the served config carries, drawn as served on the step that takes the money and
+	// never reworded here. a config whose statement is empty draws no node at all, rather than an
+	// empty line. it stands above `receiptTo` because that line and the press are adjacent by rule
+	// (see above). the hosted page draws the same node in its own `GiveStep`.
+	const deductibility =
+		config.deductibilityStatement === ''
+			? []
+			: [make(doc, 'p', { class: 'ds-block-note' }, [config.deductibilityStatement])];
+
 	const giveHead = stepHead();
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
 		giveHead.head,
@@ -3076,6 +3085,7 @@ export function createCard(
 		paymentGroup,
 		oneTimeGroup,
 		paymentMessage,
+		...deductibility,
 		receiptTo,
 		submitButton,
 		heldChallenge

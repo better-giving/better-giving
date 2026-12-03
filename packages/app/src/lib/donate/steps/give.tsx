@@ -305,6 +305,8 @@ export type GiveStepProps = {
 	/** the receipt block, built by the card so one reading travels every screen that states it. */
 	readonly receipt: ReactNode;
 	readonly receiptTo: string;
+	/** the served config's deductibility statement as it came, `''` where it carries none. */
+	readonly statement: string;
 	readonly submitLabel: string;
 	readonly paymentMount: RefObject<HTMLDivElement | null>;
 	/** the box a challenge asking for the donor is drawn into while a press is held on it. */
@@ -329,6 +331,7 @@ export function GiveStep({
 	hidden,
 	receipt,
 	receiptTo,
+	statement,
 	submitLabel,
 	paymentMount,
 	heldChallengeMount,
@@ -368,6 +371,10 @@ export function GiveStep({
 					{copy.MAKE_ONE_TIME}
 				</button>
 			</div>
+			{/* the config's own sentence, drawn nowhere when it is empty. it stands above the receipt
+			    line because that line and the press are adjacent by rule (`.aside:has(+ [part~='submit'])`
+			    in @better-giving/form's layout.css), and the embed draws the same node in `giveStep`. */}
+			{statement === '' ? null : <p className="ds-block-note">{statement}</p>}
 			<p className="aside" hidden={receiptTo === ''}>
 				{receiptTo}
 			</p>
