@@ -5,8 +5,8 @@
    switch-css.test.tsx renders the React `Switch` beside these and asserts the
    same computed look in light and dark, for the default and example themes.
 
-   the spacing step, the type ladder, the easing, the field height and the two
-   shadows live only in tailwind's theme; they are declared here under ds-
+   the spacing step, the type ladder, the easing and the two shadows live
+   only in tailwind's theme; they are declared here under ds-
    names with the same values, and the test holds each equal to tailwind's. */
 .ds-switch {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
@@ -121,17 +121,18 @@
 }
 
 /* a label row: the words and an optional hint, then the switch at the end.
-   medium rows are at least the field height and top-aligned; a row holding a
+   medium rows are at least 50px and top-aligned; a row holding a
    small switch is the compact list row, 24px and centered. */
 .ds-switch-field {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-field-size: calc(var(--ds-spacing) * 12 + 2px);
+  /* its own 50px row, not the field's height */
+  --ds-row-size: calc(var(--ds-spacing) * 12 + 2px);
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: flex-start;
   gap: calc(var(--ds-spacing) * 4);
-  min-block-size: var(--ds-field-size);
+  min-block-size: var(--ds-row-size);
   padding-block: calc(var(--ds-spacing) * 3);
   cursor: pointer;
 }

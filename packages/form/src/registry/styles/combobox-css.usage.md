@@ -39,7 +39,7 @@ Import `styles/variables.css`, `styles/field-css.css`, `styles/select-css.css` a
 ```
 
 - `ds-combobox`: the root. With `ds-combobox-popover` it draws the floating fill (`--popover`), a 1px `--hairline` edge, `--shadow-floating`, the card corner and a 4px inset; without, nothing. Where it sits is yours.
-- `ds-combobox-box`: the 50px search box, a `--input` edge on `--surface`, a 12px side inset and the 2px `--ring` outline it always draws while open. Its `<svg>` is the 20px gray-11 search glyph. `ds-combobox-input` is the bare input at 16px, weight 400.
+- `ds-combobox-box`: the search box, at least 42px and growing with the line, a `--input` edge on `--surface`, 10px of padding on every side and the 2px `--ring` outline it always draws while open. Its `<svg>` is the 20px gray-11 search glyph. `ds-combobox-input` is the bare input at 16px, weight 400.
 - `ds-combobox-list`: the list, 4px under the box, at most `min(30rem, 70vh)` tall, scrolling inside without chaining.
 - `ds-combobox-heading`: a group's heading, 12px weight 600 gray-11. `ds-combobox-message`: a no-match or failed line, 14px gray-11; give the group `aria-describedby` for it and mirror its text into the live region.
 - A row is `ds-option` (from `select-css`) with `ds-combobox-option`, at least 48px: `ds-combobox-mark` (32px, `aria-hidden`; your mark), `ds-combobox-text` holding `ds-combobox-line` (the `ds-option-label` and the optional `ds-combobox-badge` at its end) and the `ds-option-meta` line, and `ds-combobox-tick`, a 16px slot that is always there and holds the check only on the picked row.

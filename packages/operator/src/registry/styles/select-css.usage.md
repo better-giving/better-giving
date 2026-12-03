@@ -6,7 +6,7 @@ Registry item `select-css` (files: `styles/select-css.css`; depends on `variable
 
 Import `styles/variables.css`, `styles/field-css.css` and `styles/select-css.css`.
 
-A native select: `ds-field-input` on the `<select>`, inside `ds-select`, with the chevron after it. It is exactly the field height (50px), as a field-height button is, so it lines up with the fields and buttons in its row. The chevron takes no pointer, so a press on it opens the select.
+A native select: `ds-field-input` on the `<select>`, inside `ds-select`, with the chevron after it. It is exactly the field height (42px), as a field-height button is, so it lines up with the fields and buttons in its row. The chevron takes no pointer, so a press on it opens the select.
 
 ```html
 <div class="ds-field">
@@ -44,7 +44,7 @@ A listbox: the script that opens it, moves the highlight and picks a row is your
 </div>
 ```
 
-- `ds-select-trigger` lays the value and the chevron in a row, at exactly the field height (50px), the same as the native select; the value truncates. `data-placeholder-shown` on it mutes the placeholder text. The chevron turns over while `aria-expanded="true"`.
+- `ds-select-trigger` lays the value and the chevron in a row, at exactly the field height (42px), the same as the native select; the value truncates. `data-placeholder-shown` on it mutes the placeholder text. The chevron turns over while `aria-expanded="true"`.
 - `ds-listbox` is the popup: the `--popover` fill, a 1px `--hairline` edge, `--shadow-floating`, the card corner and a 4px inset. That is its look only: where it sits, its width and its stacking are yours. The class sets `margin: 0` and `inset: auto`, so a page that sets `top` and `left` from the trigger's box places it there, as a `popover` too and on a `dir="rtl"` page alike. An open dialog from the `dialog-css` item is in the top layer, where no `z-index` reaches: in one, put the listbox inside the `<dialog>` element, or make it a `popover` and show it after the dialog opened (see the `dialog-css` note).
 - `ds-option` is a row: `aria-selected="true"` is the checked one, `data-highlighted` the one the arrow keys are on, `aria-disabled="true"` one that cannot be picked. `ds-option-label` is the first line, `ds-option-meta` the optional second, and `ds-option-check` shows on the checked row only.
 
