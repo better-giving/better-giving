@@ -1,5 +1,6 @@
 import { act, useState } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { sheet } from '../../styles/sheet-rule.testing';
 import { mount, render } from '../render.testing';
 import { Mark, type MarkName } from '../status/Mark.jsx';
 import { type Column, DataTable, type Row } from './DataTable.jsx';
@@ -121,6 +122,17 @@ function laidOut(layout: Layout): (next: Layout) => void {
 	};
 }
 
+/**
+ * `--admin-space-5`, the inset the pin's room is measured against, at tokens.css's own value. it is
+ * stated on the frame's own selector because happy-dom inherits no custom property from an ancestor.
+ */
+function insetStated() {
+	const tokens = document.createElement('style');
+	tokens.textContent = '.ds-table-scroll { --admin-space-5: 0.75rem; }';
+	document.head.append(tokens);
+	onTestFinished(() => tokens.remove());
+}
+
 describe('a table mounted into a document', () => {
 	it('states no width on any column, so the table scrolls rather than squeezing one', () => {
 		// a share is what squeezed Raised, Status and Actions into a phone's width: the registry's
@@ -209,7 +221,9 @@ describe('a table mounted into a document', () => {
 		expect(empty.textContent).not.toContain('Showing the first 2.');
 	});
 
-	it('takes the frame out of the tab order once the table fits, and leaves it focusable', () => {
+	it('drops the frame’s stop once the table fits, writing no tabindex at all as the registry does', () => {
+		// a `-1` on every frame makes a press on any plain cell focus the frame, which then becomes
+		// `document.activeElement` and the start point of the next tab.
 		const resize = laidOut({ frame: 600, table: 420 });
 		const root = render(DataTable, {
 			caption: '2 gifts, newest first.',
@@ -218,13 +232,37 @@ describe('a table mounted into a document', () => {
 		});
 		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
 
+		expect(frame?.hasAttribute('tabindex')).toBe(false);
+
+		resize({ frame: 320, table: 420 });
+		expect(frame?.getAttribute('tabindex')).toBe('0');
+
+		resize({ frame: 600, table: 420 });
+		expect(frame?.hasAttribute('tabindex')).toBe(false);
+	});
+
+	it('leaves a frame the screen names by frameId focusable once the table fits', () => {
+		// packages/app/src/lib/admin/donations/waiting-pledges.tsx sends Mark received's focus to the
+		// gifts frame by its id. happy-dom focuses any element, so the attribute is the claim.
+		const resize = laidOut({ frame: 600, table: 420 });
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: COLUMNS,
+			rows: GIFTS,
+			frameId: 'gifts-frame'
+		});
+		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
+
+		expect(frame?.id).toBe('gifts-frame');
 		expect(frame?.getAttribute('tabindex')).toBe('-1');
 
 		resize({ frame: 320, table: 420 });
 		expect(frame?.getAttribute('tabindex')).toBe('0');
 
 		resize({ frame: 600, table: 420 });
+		act(() => document.getElementById('gifts-frame')?.focus());
 		expect(frame?.getAttribute('tabindex')).toBe('-1');
+		expect(document.activeElement).toBe(frame);
 	});
 
 	it('reads the frame again when only the table inside it changes size', () => {
@@ -237,7 +275,7 @@ describe('a table mounted into a document', () => {
 		});
 		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
 
-		expect(frame?.getAttribute('tabindex')).toBe('-1');
+		expect(frame?.hasAttribute('tabindex')).toBe(false);
 
 		resize({ frame: 320, table: 420 });
 		expect(frame?.getAttribute('tabindex')).toBe('0');
@@ -820,6 +858,18 @@ describe('the way to add one more record', () => {
 		expect(root.querySelector('.ds-table-scroll > table + a')?.textContent).toBe('Add destination');
 	});
 
+	it('tints on hover only where a pointer can hover, as the registry’s row does', () => {
+		// a tap leaves `:hover` on what it hit, so ungated the row stays tinted after a tap and a
+		// back navigation. the `.is-hover` twin rides in the same list, as
+		// packages/app/src/lib/admin/styles/conformance.spec.ts asks of every `:hover`.
+		const adm = sheet('adm.css');
+		const gated =
+			/@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.adm-table__add:hover,\s*\.adm-table__add\.is-hover\s*\{/;
+
+		expect(adm).toMatch(gated);
+		expect(adm.match(/\.adm-table__add:hover/g)).toHaveLength(1);
+	});
+
 	it('draws the empty row as the registry’s span row, its one child holding the sentence', () => {
 		// a `td` spanning every column with a single element in it is what the registry pins at the
 		// frame's width and leaves to pad itself, so the sentence stays in view at any scroll.
@@ -1056,12 +1106,13 @@ describe('a first column as wide as its frame', () => {
 		}
 	);
 
-	it('keeps the pin on a column a pixel narrower than the frame, and drops it at the frame’s width', () => {
-		// as wide as the frame, the pin leaves no room for any other column to be seen beside it.
-		firstColumn(332);
+	it('keeps the pin while the frame shows two insets beside it, and drops it a pixel past that', () => {
+		// 333 − 309 = 24, which is 12 + 12: the least of the other columns the pin leaves in view.
+		insetStated();
+		firstColumn(309);
 		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
 
-		firstColumn(333);
+		firstColumn(310);
 		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
 	});
 
@@ -1196,13 +1247,20 @@ describe('a first column beside actions pinned at the frame’s end', () => {
 		}
 	);
 
-	it('drops it where the two meet exactly, and keeps it a pixel short of that', () => {
-		ends({ first: 450, last: 350 }, true);
-		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-
-		ends({ first: 449, last: 350 }, true);
-		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(false);
-	});
+	// 800 − 350 − 426 = 24: no control scrolls between them, and two insets is the least left in view;
+	// 446 leaves a 4px slit. one render per case, since `ends` spies `getComputedStyle`.
+	it.each([
+		{ first: 426, unpinned: false },
+		{ first: 427, unpinned: true },
+		{ first: 446, unpinned: true }
+	])(
+		'beside 350 of actions in 800, a first column of $first leaves unpinned: $unpinned',
+		({ first, unpinned }) => {
+			insetStated();
+			ends({ first, last: 350 }, true);
+			expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(unpinned);
+		}
+	);
 });
 
 describe('a first column leaving too little room for a control beside it', () => {
@@ -1227,15 +1285,11 @@ describe('a first column leaving too little room for a control beside it', () =>
 
 	/**
 	 * the first column at `first`, every control at `control`, and the end column pinned at `end`
-	 * where one is given. the inset is `--admin-space-5`'s own value from tokens.css, stated on the
-	 * frame itself because happy-dom inherits no custom property from an ancestor.
+	 * where one is given, with the inset stated.
 	 */
 	function measured(widths: { first: number; control: number; end?: number }) {
 		const endPinned = widths.end !== undefined;
-		const tokens = document.createElement('style');
-		tokens.textContent = '.ds-table-scroll { --admin-space-5: 0.75rem; }';
-		document.head.append(tokens);
-		onTestFinished(() => tokens.remove());
+		insetStated();
 		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
 			this: Element
 		) {
@@ -1284,6 +1338,22 @@ describe('a first column leaving too little room for a control beside it', () =>
 		expect(unpinned()).toBe(drops);
 	});
 
+	// nothing focusable outside the first column: 340 − 316 = 24, two insets, is the least that keeps
+	// the pin, and 340 − 320 = 20 would show the other columns as a slit.
+	it.each([
+		{ first: 316, drops: false },
+		{ first: 320, drops: true }
+	])(
+		'with no control between the pins, a first column of $first of 340 drops the pin: $drops',
+		({ first, drops }) => {
+			const plain: readonly Row[] = [
+				{ id: 'maya', cells: { supporter: 'maya.reyes@example.org', page: 'Riverside' } }
+			];
+			measured({ first, control: 80 });
+			expect(unpinned(plain)).toBe(drops);
+		}
+	);
+
 	it('counts no control in a pinned cell, which is always in view', () => {
 		// the press sits in the end column, pinned from md up: 50px is left and nothing scrolls into it.
 		// paired with the first case, which drops the pin at the same room for a press that scrolls.
@@ -1319,7 +1389,36 @@ describe('a table whose rows change under a frame that keeps its size', () => {
 		{ key: 'amount', label: 'Amount', kind: 'money' }
 	];
 
-	it('measures the pin again when the rows are swapped', () => {
+	it('keeps its observer and reads no layout when a re-render hands it fresh arrays of the same rows', () => {
+		// a screen builds `rows` inline, so every render of the screen hands the table new arrays.
+		laidOut({ frame: 340, table: 340 });
+		const built = vi.fn();
+		const Observer = globalThis.ResizeObserver;
+		vi.stubGlobal(
+			'ResizeObserver',
+			class extends Observer {
+				constructor(callback: ResizeObserverCallback) {
+					super(callback);
+					built();
+				}
+			}
+		);
+		const { again } = mount(DataTable, {
+			caption: 'Gifts',
+			columns: [...BY_DONOR],
+			rows: rowsNamed(NARROW)
+		});
+		const read = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+
+		again({ caption: 'Gifts', columns: [...BY_DONOR], rows: rowsNamed(NARROW) });
+		again({ caption: 'Gifts', columns: [...BY_DONOR], rows: rowsNamed(NARROW) });
+
+		expect(built).toHaveBeenCalledTimes(1);
+		expect(read).not.toHaveBeenCalled();
+	});
+
+	it('measures the pin again when the rows are swapped', async () => {
+		insetStated();
 		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
 			this: Element
 		) {
@@ -1336,6 +1435,8 @@ describe('a table whose rows change under a frame that keeps its size', () => {
 		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
 
 		again({ caption: 'Gifts', columns: BY_DONOR, rows: rowsNamed(WIDE) });
+		// the redrawn cells are reported as a mutation, which the document delivers as a microtask.
+		await act(async () => {});
 
 		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
 	});
