@@ -271,7 +271,7 @@ describe('the tabs', () => {
 		expect(root.querySelector('article.adm-record')).toBeNull();
 	});
 
-	it('moves between the tabs with the arrow keys, each tab drawing its own content', async () => {
+	it('moves focus between the tabs with the arrow keys and chooses with Enter, each tab drawing its own content', async () => {
 		const root = await screen();
 		const [first] = tabs(root);
 		const key = async (name: string) => {
@@ -285,10 +285,17 @@ describe('the tabs', () => {
 		(first as HTMLElement).focus();
 
 		await key('ArrowRight');
+		expect(document.activeElement?.textContent).toBe('Supporter pages');
+		expect(chosen(root)).toBe('Campaigns');
+		// a button's own Enter is a click, which a synthetic keydown does not make.
+		await press(document.activeElement as HTMLElement);
 		expect(chosen(root)).toBe('Supporter pages');
 		expect(root.querySelector('input[role="switch"]')).not.toBeNull();
 
 		await key('ArrowLeft');
+		expect(document.activeElement?.textContent).toBe('Campaigns');
+		// a button's own Enter is a click, which a synthetic keydown does not make.
+		await press(document.activeElement as HTMLElement);
 		expect(chosen(root)).toBe('Campaigns');
 		expect(root.querySelector('input[role="switch"]')).toBeNull();
 	});
