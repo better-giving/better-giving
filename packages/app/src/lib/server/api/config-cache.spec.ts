@@ -101,8 +101,11 @@ describe('probeConfigCache', () => {
 		);
 	});
 
+	it('is null where no cache is bound', async () => {
+		expect(await probe(undefined, {})).toBeNull();
+	});
+
 	it.each([
-		['no cache bound', { cache: false }],
 		['a POST', { method: 'POST' }],
 		['another route', { pattern: '/api/v1/forms/:id/estimate' }],
 		['no id in the params', { id: undefined }],
@@ -110,8 +113,7 @@ describe('probeConfigCache', () => {
 		['a pin that is not an address', { pinned: 'not a url' }]
 	])('is null for %s, and never asks the cache', async (_, options) => {
 		const cache = cacheHolding();
-		const { cache: bound, ...rest } = { cache: true, ...options };
-		expect(await probe(bound ? cache : undefined, rest)).toBeNull();
+		expect(await probe(cache, options)).toBeNull();
 		expect(cache.get).not.toHaveBeenCalled();
 	});
 

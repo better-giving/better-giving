@@ -99,7 +99,10 @@ describe('verify', () => {
 		const altcha = createAltcha({ spendStore: { spend } });
 		const challenge = await altcha.challenge();
 
-		expect(await altcha.verify(await solve(challenge))).toMatchObject({ ok: false });
+		expect(await altcha.verify(await solve(challenge))).toMatchObject({
+			ok: false,
+			reason: 'unavailable'
+		});
 		expect(spend).toHaveBeenCalledTimes(1);
 		expect(spend).toHaveBeenCalledWith(challenge.parameters.nonce, challenge.parameters.expiresAt);
 	});
@@ -117,6 +120,21 @@ describe('verify', () => {
 		// fresh challenge does not answer (`challenge_unavailable` in ../donations/quote.ts).
 		expect(failed).toMatchObject({ ok: false, reason: 'unavailable' });
 		expect(replayed).toMatchObject({ ok: false, reason: 'rejected' });
+	});
+
+	it('refuses, and carries the error, where the spend store throws before returning a promise', async () => {
+		const altcha = createAltcha({
+			spendStore: {
+				spend: () => {
+					throw new Error('store misconfigured');
+				}
+			}
+		});
+
+		const failed = await altcha.verify(await solve(await altcha.challenge()));
+
+		expect(failed).toMatchObject({ ok: false, reason: 'unavailable' });
+		expect(failed.ok || failed.detail).toContain('store misconfigured');
 	});
 
 	it('carries the spend store’s own error in an outage’s detail, for the log', async () => {

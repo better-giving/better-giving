@@ -1,6 +1,7 @@
 import { solveChallenge } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Altcha, createAltcha } from '$lib/server/api/altcha';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { campaignOwning } from '$lib/server/pages/page-row.testing';
@@ -12,7 +13,6 @@ import { createDb } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { replaceTickers } from '$lib/server/donations/tickers';
 import { readEnv } from '$lib/server/runtime/env';
-import { type Altcha, createAltcha } from '$lib/server/api/altcha';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 
 /** the deploy-time values a request reads, with none set and the spec limiters. */
@@ -690,6 +690,8 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 		expect(answered.error).toBeUndefined();
 		expect(answered.fix).toContain('ALTCHA');
 		expect(answered.fix).not.toContain('Turnstile');
+		// the store's error is for the log; none of it reaches the donor.
+		expect(JSON.stringify(answered)).not.toContain('spend store unreachable');
 		expect(logged.mock.calls.flat().join(' ')).toContain('spend store unreachable');
 	});
 
