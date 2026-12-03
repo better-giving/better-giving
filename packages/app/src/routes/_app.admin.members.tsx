@@ -9,7 +9,6 @@ import { Column, Section } from '@better-giving/operator/components/shell/Layout
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
-import { type RefObject, useEffect, useRef } from 'react';
 import { data, Form, Link, redirect, useNavigate, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { buttonState } from '$lib/admin/save-button-state';
@@ -349,8 +348,6 @@ export async function action(args: Route.ActionArgs) {
 }
 
 export default function Members({ loaderData, actionData }: Route.ComponentProps) {
-	const inviteBox = useRef<HTMLInputElement>(null);
-
 	return (
 		// nothing wraps the plane: a plain element between the column and it is one the column can
 		// never make narrower than the whole table, so the page scrolls sideways instead of the
@@ -358,7 +355,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 		<Column wide>
 			<ScreenHeading title={SCREEN_TITLE} />
 			{loaderData.mayManage ? (
-				<InviteSection sentTo={loaderData.sentTo} actionData={actionData} box={inviteBox} />
+				<InviteSection sentTo={loaderData.sentTo} actionData={actionData} />
 			) : (
 				// a member is offered one control on this screen and it is about themselves, in the
 				// place the deployer is offered the invite. the deployer is offered neither: their
@@ -373,9 +370,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 				</Section>
 			)}
 			<MemberPlane members={loaderData.members} mayManage={loaderData.mayManage} />
-			{loaderData.removing ? (
-				<RemoveCard row={loaderData.removing} fallbackFocus={inviteBox} />
-			) : null}
+			{loaderData.removing ? <RemoveCard row={loaderData.removing} /> : null}
 		</Column>
 	);
 }
@@ -396,23 +391,13 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
  */
 function InviteSection({
 	sentTo,
-	actionData,
-	box
+	actionData
 }: {
 	readonly sentTo: string | null;
 	readonly actionData: AdminActionData;
-	readonly box: RefObject<HTMLInputElement | null>;
 }) {
 	const [form, fields] = useAdminForm(INVITE_FORM, actionData);
 	const navigation = useNavigation();
-
-	// the box, handed up for the remove card's `fallbackFocus`. found by the id conform gave it
-	// because `Field` takes no ref of its own, as ./_app.admin.integrations.api.tsx's `MakeKey` does.
-	const boxId = fields.email.id;
-	useEffect(() => {
-		const found = document.getElementById(boxId);
-		box.current = found instanceof HTMLInputElement ? found : null;
-	}, [box, boxId]);
 
 	// this form's own submission and not any submission on the screen: the removal posts from the
 	// card and would otherwise mark this press busy and take its confirmation off the row while it
@@ -460,9 +445,8 @@ function InviteSection({
 }
 
 /**
- * the first column is the row's own header, and the plane pins it while it leaves room for the
- * other columns — a long address scrolls with the rest instead (`DataTable`): a member's address
- * is what the other cells are about, and it is the one thing they have before they have accepted.
+ * the first column is the row's own header and what the plane pins: a member's address is what
+ * the other cells are about, and it is the one thing they have before they have accepted.
  */
 const COLUMNS = [
 	{ key: 'email', label: 'Email' },
@@ -471,7 +455,7 @@ const COLUMNS = [
 	// who is still waiting reads as a value that failed to load rather than as one that is absent.
 	{ key: 'status', label: 'Status', neverDash: true },
 	{ key: 'remove', label: 'Remove', actions: true }
-] as const;
+];
 
 function MemberPlane({
 	members,
@@ -514,7 +498,6 @@ function MemberPlane({
 										as={Link}
 										size="sm"
 										to={`${SCREEN}?confirm=${encodeURIComponent(member.id)}`}
-										preventScrollReset
 										aria-label={`Remove ${member.email}`}
 									>
 										Remove
@@ -546,17 +529,15 @@ function MemberPlane({
  * enclosing it whether or not the card has been lifted into the top layer.
  */
 function RemoveCard({
-	row,
-	fallbackFocus
+	row
 }: {
 	readonly row: NonNullable<Route.ComponentProps['loaderData']['removing']>;
-	readonly fallbackFocus: RefObject<HTMLElement | null>;
 }) {
 	const navigate = useNavigate();
 	const card = row.invited ? invitedCard(row.email) : acceptedCard(row.name ?? row.email);
 
 	return (
-		<Form method="post" preventScrollReset>
+		<Form method="post">
 			<input {...whichForm(REMOVE_FORM.id)} />
 			<input type="hidden" name="member_id" value={row.id} />
 			<Modal
@@ -567,13 +548,10 @@ function RemoveCard({
 				// a `Link` rather than an anchor, so leaving the card is a navigation the router
 				// handles rather than a full document load. it takes the secondary rank the library
 				// pairs a danger control with, and states no `variant` of its own to get it.
-				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
+				cancelProps={{ as: Link, to: SCREEN }}
 				// Escape and a press on the ground mean what Cancel means, and the state they are
 				// dismissing is on the address rather than in this component.
-				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
-				// the removed row takes its Remove with it, so a landed removal has no opener to go
-				// back to.
-				fallbackFocus={fallbackFocus}
+				onDismiss={() => navigate(SCREEN)}
 			>
 				{card.lines.map((line) => (
 					<p className="adm-prose" key={line}>
