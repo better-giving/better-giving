@@ -28,8 +28,8 @@ const CAPTION_ID = 'recurring-caption';
 /**
  * what each column is worth, in the order an operator reads a row.
  *
- * the first is the row's own header and what the plane pins to the leading edge: a commitment
- * carries no name of its own, and the donor is who the other five cells are about — so a screen
+ * the first is the row's own header, and the plane pins it to the leading edge while it leaves
+ * room for the other columns (`DataTable`): a commitment carries no name of its own, and the donor is who the other five cells are about — so a screen
  * reader announces the name with each of them. `DataTable` decides that from position — the first
  * column is the `th` — so the order here is the arrangement and not only the sequence.
  *

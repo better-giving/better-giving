@@ -1,10 +1,11 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub } from 'react-router';
+import { createRoutesStub, Outlet, redirect, ScrollRestoration } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import Members from './_app.admin.members';
 
-// what the Send invitation press says about itself once an invitation has gone.
+// what the Send invitation press says about itself once an invitation has gone, and where focus
+// and the page's scroll stand around the remove card.
 //
 // mounted rather than rendered to a string, and that is why this file is in the dom pool: the
 // press is bound through `useSaveState`, whose confirmation is held by a hook's own state, so a
@@ -16,7 +17,8 @@ import Members from './_app.admin.members';
 // rungs, and nothing here re-asserts either.
 //
 // it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here reads a computed
-// style or a class. what is asserted is the words on the press and whether it can be pressed.
+// style or a class. what is asserted is the words on the press and whether it can be pressed,
+// which element holds the focus, and whether the router asked the window to scroll.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -132,4 +134,121 @@ it('withdraws the confirmation where the last request was refused instead', () =
 	const button = press(screen({ sentTo: 'sam@riverbanktrust.org', actionData: {} }));
 
 	expect(button.textContent).toBe('Send invitation');
+});
+
+const SCREEN = '/admin/members';
+
+const ACCEPTED = { id: 'user-2', email: 'ana@riverbanktrust.org', name: 'Ana', invited: false };
+
+/**
+ * the page over a loader and an action standing in for the route's own, under a layout that draws
+ * the router's `ScrollRestoration` as ../root.tsx does, so a press runs the whole round: the
+ * removal takes the row away and redirects to the bare address, which is what the route's server
+ * half does.
+ */
+async function flow(at: string): Promise<HTMLElement> {
+	let members = [INVITED, ACCEPTED];
+	const Stub = createRoutesStub([
+		{
+			Component: () =>
+				createElement(Fragment, null, createElement(ScrollRestoration), createElement(Outlet)),
+			children: [
+				{
+					path: SCREEN,
+					Component: Members as never,
+					loader: ({ request }) => {
+						const asked = new URL(request.url).searchParams.get('confirm');
+						return {
+							mayManage: true,
+							members,
+							sentTo: null,
+							removing: members.find((member) => member.id === asked) ?? null
+						};
+					},
+					action: async ({ request }) => {
+						const body = await request.formData();
+						members = members.filter((member) => member.id !== body.get('member_id'));
+						return redirect(SCREEN);
+					}
+				}
+			]
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [at] }));
+	await settle();
+	return root;
+}
+
+/** lets the stub's loader and action run and the router commit what they answered. */
+async function settle(): Promise<void> {
+	for (let i = 0; i < 5; i++) {
+		await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+	}
+}
+
+/** the one dialog on the page, wherever the top layer put it. */
+const card = () => document.querySelector('dialog');
+
+function control(within: Element | null | undefined, words: string): HTMLElement {
+	const found = [...(within?.querySelectorAll<HTMLElement>('a, button') ?? [])].find(
+		(element) => element.textContent === words
+	);
+	if (!found) throw new Error(`nothing reading ${words} to press`);
+	return found;
+}
+
+it('puts the caret in the invite box once the removed row takes its Remove with it', async () => {
+	const root = await flow(SCREEN);
+	const remove = root.querySelector<HTMLElement>(`a[aria-label="Remove ${INVITED.email}"]`);
+	act(() => remove?.focus());
+	await act(async () => remove?.click());
+	await settle();
+
+	await act(async () => control(card(), 'Yes, remove this invitation').click());
+	await settle();
+
+	expect(card()).toBeNull();
+	expect(root.textContent).not.toContain(INVITED.email);
+	expect(document.activeElement).toBe(root.querySelector('input[name="email"]'));
+});
+
+it('keeps the page where it was scrolled while the card is opened and cancelled', async () => {
+	const root = await flow(SCREEN);
+	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	onTestFinished(() => scrolled.mockRestore());
+
+	await act(async () =>
+		root.querySelector<HTMLElement>(`a[aria-label="Remove ${INVITED.email}"]`)?.click()
+	);
+	await settle();
+	expect(card()).not.toBeNull();
+	await act(async () => control(card(), 'Cancel').click());
+	await settle();
+
+	expect(card()).toBeNull();
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('keeps the page where it was scrolled when Escape dismisses the card', async () => {
+	await flow(`${SCREEN}?confirm=${INVITED.id}`);
+	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	onTestFinished(() => scrolled.mockRestore());
+
+	await act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })));
+	await settle();
+
+	expect(card()).toBeNull();
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('keeps the page where it was scrolled once a confirmed remove lands', async () => {
+	await flow(`${SCREEN}?confirm=${INVITED.id}`);
+	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	onTestFinished(() => scrolled.mockRestore());
+
+	await act(async () => control(card(), 'Yes, remove this invitation').click());
+	await settle();
+
+	expect(card()).toBeNull();
+	expect(scrolled).not.toHaveBeenCalled();
 });
