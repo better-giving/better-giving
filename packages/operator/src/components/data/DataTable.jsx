@@ -66,8 +66,6 @@ const WORN = {
  * @typedef {object} Column
  * @property {string} key
  * @property {ReactNode} label
- * @property {string | undefined} [width] accepted and never read: the registry's table sizes each
- * column from its cells and scrolls sideways rather than squeezing one, so a share sizes nothing.
  * @property {boolean | undefined} [actions] whether the column holds a row's presses. the last
  * column being one is what pins it at the frame's end from md up, as the registry's table asks.
  * @property {CellKind | undefined} [kind]
@@ -81,7 +79,7 @@ const WORN = {
 /**
  * a cell that states the reading it takes, which wins over the column's. the reading belongs to
  * what is actually in the cell: a column of figures whose cell holds a sentence is still a
- * sentence, and end-aligned tabular figures that never wrap is the wrong reading for one.
+ * sentence, and a figure's end alignment is the wrong reading for one.
  *
  * @typedef {object} Cell
  * @property {Reading} reading
@@ -123,10 +121,12 @@ const WORN = {
  *   plane — a heading of its own. where it is stated the plane and the table are named from it
  *   rather than from the caption, so a list standing under a heading is not named a second time in
  *   the same words; `caption` is then only ever the sentence that counts the rows.
+ * @property {string | undefined} [frameId] the id the scrolling frame is drawn with, stated only
+ *   where a screen sends focus to it from outside the table.
  */
 
 /**
- * what a cell holds, and the suffixes its reading is drawn with: its own reading where it states
+ * what a cell holds, and the classes its reading is drawn with: its own reading where it states
  * one, its column's kind where it does not, and nothing where the column has no kind either.
  *
  * @param {ReactNode | Cell} held
@@ -168,7 +168,8 @@ function read(held, column) {
    nothing to scroll, and a stop on it is a place to land that does nothing. it is drawn with the
    stop, as the registry asks, so that a wide table is reachable before this has measured anything.
    a frame that fits keeps `tabindex="-1"` rather than none, so a screen can still send focus to it
-   (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's there).
+   by its `frameId` (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's
+   there).
 
    a screen that draws a heading over its list hands it back as `namedBy`, and that heading is then
    the name rather than the caption. a plane under a heading is named already: taking the caption's
@@ -185,7 +186,8 @@ export function DataTable({
 	add,
 	addHref = '#',
 	captionId,
-	namedBy
+	namedBy,
+	frameId
 }) {
 	// the caption's own id, stated from `useId` where the screen did not write one down —
 	// ./RecordCard.jsx does the same for the same reason. two counted tables on one page
@@ -239,7 +241,12 @@ export function DataTable({
 			    with the role written out is the redundant-role error in the same linter. */}
 			<div
 				ref={frame}
-				className={pinEnd ? 'ds-table-scroll ds-table-scroll-pin-end' : 'ds-table-scroll'}
+				id={frameId}
+				className={
+					pinEnd
+						? 'adm-tableframe ds-table-scroll ds-table-scroll-pin-end'
+						: 'adm-tableframe ds-table-scroll'
+				}
 				role="region"
 				tabIndex={wide ? 0 : -1}
 				aria-labelledby={namedFrom}
@@ -361,9 +368,9 @@ export function DataTable({
 }
 
 /* the browser scrolls a focused element into a scroll box only when none of it is showing, so a
-   control at a row's end with a sliver inside the plane's edge takes the keyboard and stays cut
+   control at a row's end with a sliver inside the frame's edge takes the keyboard and stays cut
    off. `nearest` moves the frame exactly as far as the whole control needs. a keyboard
-   arrival only: a pointer press focuses on the way down, and a plane moving under the pointer
+   arrival only: a pointer press focuses on the way down, and a frame moving under the pointer
    before the release lands the release somewhere else. */
 /** @param {FocusEvent<HTMLElement>} event */
 function revealFocused(event) {

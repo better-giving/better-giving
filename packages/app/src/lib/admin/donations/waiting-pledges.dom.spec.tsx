@@ -7,6 +7,7 @@ import { MARK_RECEIVED_FORM_ID } from '$lib/donations/pledge-forms';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { clientAction } from '../../../routes/_app.admin.donations._index';
 import { UNREACHED } from '../unreached';
+import { GIFTS_FRAME_ID } from './gifts-table';
 import {
 	MarkedReceived,
 	WaitingCard,
@@ -94,8 +95,15 @@ async function screen(stored: Waiting, answer: Answer) {
 			{ 'data-search': search },
 			createElement(MarkedReceived),
 			now.total > 0 ? createElement(WaitingCard, { waiting: now }) : null,
+			// another scrolling frame ahead of the gifts table, which a page-wide lookup would find first.
+			createElement(DataTable, {
+				caption: 'Another table.',
+				columns: [{ key: 'name', label: 'Name' }],
+				rows: [{ id: 'other-row', cells: { name: 'Elsewhere' } }]
+			}),
 			createElement(DataTable, {
 				caption: '1 gift, newest first.',
+				frameId: GIFTS_FRAME_ID,
 				columns: [{ key: 'donor', label: 'Donor' }],
 				rows: [{ id: 'gift-ada', cells: { donor: 'Ada Lovelace' } }]
 			}),
@@ -132,7 +140,7 @@ async function screen(stored: Waiting, answer: Answer) {
 		}
 	]);
 	const root = mount(createElement(Stub, { initialEntries: ['/admin/donations'] }));
-	await vi.waitFor(() => expect(root.querySelector('div.ds-table-scroll')).not.toBeNull());
+	await vi.waitFor(() => expect(root.querySelector(`#${GIFTS_FRAME_ID}`)).not.toBeNull());
 	return { root, posted, searches };
 }
 
@@ -331,14 +339,15 @@ describe('the Mark received dialog', () => {
 	});
 
 	// happy-dom lays nothing out, so the frame's view and the table's width are stated here: the
-	// table drops the frame's tab stop when the two fit. happy-dom also focuses an element a browser
-	// would refuse, so the landing is held to having a tabindex, which a `div` needs to take focus.
+	// table drops the frame's tab stop (`-1`, still focusable) when the two fit and keeps it (`0`)
+	// when it is wider. the table ahead of the gifts table is laid out the same way, and must not
+	// take the focus: the landing is the element with GIFTS_FRAME_ID.
 	it.each([
-		{ fits: 'fits its frame', view: 600 },
-		{ fits: 'is wider than its frame', view: 200 }
+		{ fits: 'fits its frame', view: 600, tabindex: '-1' },
+		{ fits: 'is wider than its frame', view: 200, tabindex: '0' }
 	])(
 		'closes onto the gifts table when the last pledge is marked and the table $fits',
-		async ({ view }) => {
+		async ({ view, tabindex }) => {
 			vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
 				this: Element
 			) {
@@ -355,8 +364,10 @@ describe('the Mark received dialog', () => {
 			await markReceived(dialog, posted);
 
 			await vi.waitFor(() => expect(root.querySelector('h2')).toBeNull());
-			expect(document.activeElement).toBe(root.querySelector('div.ds-table-scroll'));
-			expect(document.activeElement?.hasAttribute('tabindex')).toBe(true);
+			const frame = document.getElementById(GIFTS_FRAME_ID);
+			expect(root.querySelectorAll('div.ds-table-scroll')).toHaveLength(2);
+			expect(document.activeElement).toBe(frame);
+			expect(frame?.getAttribute('tabindex')).toBe(tabindex);
 		}
 	);
 

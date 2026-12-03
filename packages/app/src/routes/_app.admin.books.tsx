@@ -256,18 +256,15 @@ const ENTRIES_ID = 'books-entries';
  * same day. `DataTable` decides that from position — the first column is the `th` — so the order
  * here is the arrangement and not only the sequence.
  *
- * a `width` sizes nothing: the registry's table scrolls sideways rather than squeeze a column, and
- * sets every cell on one line (packages/operator/src/registry/styles/table-css.css).
- *
  * `Movement` and `Note` are two columns and not one line: the movement is what the ledger says and
  * the note is what a person wrote about it, and folding them together would make the entry's own
  * figures read as prose somebody typed.
  */
 const COLUMNS = [
-	{ key: 'dated', label: 'Dated', kind: 'date', width: '13%' },
-	{ key: 'why', label: 'Why', width: '17%' },
-	{ key: 'movement', label: 'Movement', kind: 'whole', width: '40%' },
-	{ key: 'note', label: 'Note', kind: 'whole', width: '30%' }
+	{ key: 'dated', label: 'Dated', kind: 'date' },
+	{ key: 'why', label: 'Why' },
+	{ key: 'movement', label: 'Movement', kind: 'whole' },
+	{ key: 'note', label: 'Note', kind: 'whole' }
 ] as const;
 
 /**

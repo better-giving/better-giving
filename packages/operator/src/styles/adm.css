@@ -3596,6 +3596,15 @@
 	   money is tabular lining figures, end-aligned and never abbreviated; a date is one value
 	   and never wraps; a count is spelled in the sentence naming the table. */
 
+	/* one ring. the registry draws a focused frame as an outline (`.ds-table-scroll:focus-visible`,
+	   ../registry/styles/table-css.css), and ./base.css's shadow ring under it would stand a second
+	   ring around the frame. `adm-tableframe` is the same element, written beside the registry's
+	   class by ../components/data/DataTable.jsx. */
+	.adm-tableframe:focus-visible,
+	.adm-tableframe.is-focus {
+		box-shadow: none;
+	}
+
 	/* the line above a plane: the sentence counting its rows, and the one press acting on what it
 	   counts. the press is the screen's own element and this rule only places it, so a plane that
 	   states no press is this line with one child and draws the same as it always did.

@@ -36,16 +36,14 @@ const CAPTION_ID = 'recurring-caption';
  * a `kind` is the reading a cell takes. money is end-aligned by the registry's `ds-num`
  * (packages/operator/src/registry/styles/table-css.css); a date wears nothing of its own, and the
  * three with no kind are prose. that sheet sets every cell in tabular figures on one line.
- *
- * a `width` sizes nothing: the registry's table scrolls sideways rather than squeeze a column.
  */
 const COLUMNS = [
-	{ key: 'donor', label: 'Donor', width: '20%' },
-	{ key: 'email', label: 'Email', width: '26%' },
-	{ key: 'amount', label: 'Amount', kind: 'money', width: '12%' },
-	{ key: 'often', label: 'How often', width: '14%' },
-	{ key: 'status', label: 'Status', width: '14%' },
-	{ key: 'next', label: 'Next charge', kind: 'date', width: '14%' }
+	{ key: 'donor', label: 'Donor' },
+	{ key: 'email', label: 'Email' },
+	{ key: 'amount', label: 'Amount', kind: 'money' },
+	{ key: 'often', label: 'How often' },
+	{ key: 'status', label: 'Status' },
+	{ key: 'next', label: 'Next charge', kind: 'date' }
 ] as const;
 
 /** the screen's name, in its heading and in the document title. */
@@ -171,11 +169,12 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 						// still collecting is worth noticing, so it takes a word rather than a dash —
 						// the rule /admin/donors states about an unanswered consent. no date on a gift
 						// that has stopped or failed is the status word said twice, so it takes the
-						// dash the table draws for a cell with nothing in it.
+						// dash the table draws for a cell with nothing in it. the word states prose because
+						// it is a sentence in a date column, and takes nothing a date reading ever wears.
 						next: plan.nextChargeAt ? (
 							<LocalTime at={plan.nextChargeAt} style="iso-day" />
 						) : plan.status === 'active' ? (
-							<StatusWord>Not scheduled yet</StatusWord>
+							{ reading: 'prose' as const, value: <StatusWord>Not scheduled yet</StatusWord> }
 						) : null
 					}
 				}))}

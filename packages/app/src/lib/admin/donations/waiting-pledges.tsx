@@ -13,6 +13,7 @@ import { defineForm, type FormRejection } from '$lib/forms/definition';
 import { localDay } from '../local-day';
 import { MoneyField } from '../page-edit/money-field';
 import { boxProps, useAdminForm, whichForm } from '../use-admin-form';
+import { GIFTS_FRAME_ID } from './gifts-table';
 
 // the "Waiting to arrive" card on the Gifts screen (../../../routes/_app.admin.donations._index.tsx,
 // whose action is Mark received): the stock and IRA (QCD) pledges donors made and staff have not yet
@@ -185,10 +186,7 @@ export function WaitingCard({ waiting }: WaitingCardProps) {
 					// stands, else to the gifts table, the screen's one scroll plane.
 					fallback={{
 						get current() {
-							return (
-								document.getElementById(headingId) ??
-								document.querySelector<HTMLElement>('div.ds-table-scroll')
-							);
+							return document.getElementById(headingId) ?? document.getElementById(GIFTS_FRAME_ID);
 						}
 					}}
 				/>

@@ -30,8 +30,11 @@ import {
 // arrives already projected there — the amount formatted, the rail as its word — and what is
 // composed here is the arrangement and the few phrases a component may look up.
 
-/** the element the table's caption is named by, and the only id this screen mints. */
+/** the element the table's caption is named by. */
 const CAPTION_ID = 'gifts-caption';
+
+/** the table's scrolling frame, where ./waiting-pledges.tsx lands focus after Mark received. */
+export const GIFTS_FRAME_ID = 'gifts-frame';
 
 /**
  * what each column is worth, in the order an operator reads a row.
@@ -47,9 +50,6 @@ const CAPTION_ID = 'gifts-caption';
  * is end-aligned tabular figures, and a date, a whole message and a column with no kind are prose.
  * the registry's table keeps every cell on one line, the message included, and scrolls sideways.
  *
- * a `width` is accepted and never read (DataTable's `Column`): the registry's table sizes each
- * column from its cells, so the shares below size nothing.
- *
  * `Paid with` stands between the state and the source: the figure and its state are the money, how
  * it arrived qualifies both, and Source is where the gift came from. the header is the fundraiser's
  * phrase and never `method`, which is the column's name in the schema.
@@ -62,16 +62,16 @@ const CAPTION_ID = 'gifts-caption';
  * dedication is a structured fact the organisation reports on.
  */
 const COLUMNS = [
-	{ key: 'donor', label: 'Donor', width: '15%' },
-	{ key: 'match', label: 'Match', width: '13%' },
-	{ key: 'received', label: 'Received', kind: 'date', width: '10%' },
-	{ key: 'amount', label: 'Amount', kind: 'money', width: '10%' },
-	{ key: 'status', label: 'Status', width: '10%' },
-	{ key: 'paidWith', label: 'Paid with', width: '8%' },
-	{ key: 'source', label: 'Source', width: '10%' },
-	{ key: 'program', label: 'Program', width: '10%' },
-	{ key: 'dedication', label: 'Dedication', width: '10%' },
-	{ key: 'message', label: 'Message', kind: 'whole', width: '4%' }
+	{ key: 'donor', label: 'Donor' },
+	{ key: 'match', label: 'Match' },
+	{ key: 'received', label: 'Received', kind: 'date' },
+	{ key: 'amount', label: 'Amount', kind: 'money' },
+	{ key: 'status', label: 'Status' },
+	{ key: 'paidWith', label: 'Paid with' },
+	{ key: 'source', label: 'Source' },
+	{ key: 'program', label: 'Program' },
+	{ key: 'dedication', label: 'Dedication' },
+	{ key: 'message', label: 'Message', kind: 'whole' }
 ] as const;
 
 /**
@@ -123,6 +123,7 @@ export function GiftsTable({ donations, limit, hasMore, match }: GiftsTableProps
 	return (
 		<DataTable
 			captionId={CAPTION_ID}
+			frameId={GIFTS_FRAME_ID}
 			// the filter, at the trailing edge of the caption's line, because it acts on the rows under
 			// it. the page's own presses are its heading's (../../../routes/_app.admin.donations._index.tsx).
 			press={<MatchFilterSelect value={match} />}

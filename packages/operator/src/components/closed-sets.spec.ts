@@ -74,6 +74,8 @@ const CELL_READINGS = closed<Reading>()(
 	['count', 'date', 'money', 'whole', 'noted', 'prose'],
 	true
 );
+/** the readings the registry's table draws whole: a new reading is none of these until it is listed here, so it must have a rule. */
+const RULELESS_READINGS: readonly string[] = ['count', 'date', 'money', 'whole', 'prose'];
 /** the shared set ./closed-sets.js names, held here so a member added to it fails this file's own type check. */
 const POINTER_STATES = closed<PointerState>()(['hover', 'focus'], true);
 
@@ -166,7 +168,7 @@ describe('the modifiers the operator components assemble', () => {
 			sorted([
 				// the readings the registry's table draws whole wear no rule of ours: `ds-num` for the
 				// figures, and nothing for the prose.
-				...CELL_READINGS.filter((reading) => reading === 'noted'),
+				...CELL_READINGS.filter((reading) => !RULELESS_READINGS.includes(reading)),
 				// what a cell with no value wears, which is the row's fact rather than the column's
 				// kind — ./data/DataTable.jsx writes it as a literal.
 				'empty'

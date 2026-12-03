@@ -294,22 +294,19 @@ export default function Donors({ loaderData }: Route.ComponentProps) {
 	 * "May contact" has three answers, never two. "Not asked" is a donor who may still be asked;
 	 * "No" is a decision to honour.
 	 *
-	 * a `width` sizes nothing: the registry's table scrolls sideways rather than squeeze a column,
-	 * and sets every cell on one line (packages/operator/src/registry/styles/table-css.css).
-	 *
 	 * three of them carry a `sort`, and the rest are labels. sorting is offered where a whole file
 	 * has an order worth putting it in — a name and the two figures — and not on a column whose
 	 * order tells a reader nothing they came here for.
 	 */
 	const columns = [
-		{ key: 'name', label: 'Name', width: '18%', sort: pressed('name') },
-		{ key: 'gifts', label: 'Gifts', kind: 'count', width: '8%', sort: pressed('gifts') },
-		{ key: 'given', label: 'Given', kind: 'money', width: '11%', sort: pressed('given') },
-		{ key: 'kind', label: 'Kind', width: '10%' },
-		{ key: 'email', label: 'Email', width: '22%' },
-		{ key: 'phone', label: 'Phone', width: '13%' },
-		{ key: 'consent', label: 'May contact', width: '10%' },
-		{ key: 'added', label: 'Added', kind: 'date', width: '8%' }
+		{ key: 'name', label: 'Name', sort: pressed('name') },
+		{ key: 'gifts', label: 'Gifts', kind: 'count', sort: pressed('gifts') },
+		{ key: 'given', label: 'Given', kind: 'money', sort: pressed('given') },
+		{ key: 'kind', label: 'Kind' },
+		{ key: 'email', label: 'Email' },
+		{ key: 'phone', label: 'Phone' },
+		{ key: 'consent', label: 'May contact' },
+		{ key: 'added', label: 'Added', kind: 'date' }
 	] as const;
 
 	return (

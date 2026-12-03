@@ -319,12 +319,12 @@ function MakeKey({
 	);
 }
 
-/** the four columns. a `width` sizes nothing: the registry's table scrolls rather than squeeze. */
+/** the four columns. */
 const COLUMNS = [
-	{ key: 'name', label: 'Name', width: '40%' },
-	{ key: 'made', label: 'Made', kind: 'date', width: '22%' },
-	{ key: 'used', label: 'Last used', kind: 'date', width: '22%' },
-	{ key: 'revoke', label: 'Revoke', width: '16%', actions: true }
+	{ key: 'name', label: 'Name' },
+	{ key: 'made', label: 'Made', kind: 'date' },
+	{ key: 'used', label: 'Last used', kind: 'date' },
+	{ key: 'revoke', label: 'Revoke', actions: true }
 ] as const;
 
 const KEYS_HEADING_ID = 'api-keys-heading';
