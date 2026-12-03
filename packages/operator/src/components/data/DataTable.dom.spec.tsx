@@ -1,5 +1,5 @@
 import { act, useState } from 'react';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from '../render.testing';
 import { Mark, type MarkName } from '../status/Mark.jsx';
 import { type Column, DataTable, type Row } from './DataTable.jsx';
@@ -798,11 +798,7 @@ describe('a control inside the frame taking the keyboard', () => {
 	 * lays nothing out: the first and last cell of every row are sticky at the widths given.
 	 */
 	function pinned(widths: { start: number; end: number }) {
-		const scrolled = vi.fn();
-		Element.prototype.scrollIntoView = scrolled;
-		onTestFinished(() => {
-			Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-		});
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
 		const edge = (cell: Element) =>
 			cell.matches('tr > :first-child')
 				? widths.start
@@ -842,20 +838,22 @@ describe('a control inside the frame taking the keyboard', () => {
 
 		act(() => control.focus());
 
-		expect(frame.style.scrollPaddingInlineStart).toBe('120px');
-		expect(frame.style.scrollPaddingInlineEnd).toBe('90px');
+		// the inset past the pinned cell keeps the control's ring clear of the cell painted over it.
+		expect(frame.style.scrollPaddingInlineStart).toBe('calc(120px + var(--admin-space-5))');
+		expect(frame.style.scrollPaddingInlineEnd).toBe('calc(90px + var(--admin-space-5))');
 		expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
 	});
 
-	it('leaves a pinned cell’s own control unpadded against and pads nothing for cells that are not pinned', () => {
+	it('pads only the inset against a pinned cell’s own control and against cells that are not pinned', () => {
 		const scrolled = pinned({ start: 0, end: 90 });
 		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: PRESSES });
 		const { frame, control } = focusRefund(root);
 
 		act(() => control.focus());
 
-		expect(frame.style.scrollPaddingInlineStart).toBe('');
-		expect(frame.style.scrollPaddingInlineEnd).toBe('');
+		// the inset alone: flush with the frame's edge, the frame's overflow clips the control's ring.
+		expect(frame.style.scrollPaddingInlineStart).toBe('var(--admin-space-5)');
+		expect(frame.style.scrollPaddingInlineEnd).toBe('var(--admin-space-5)');
 		expect(scrolled).toHaveBeenCalledTimes(1);
 	});
 
@@ -900,7 +898,7 @@ describe('a control inside the frame taking the keyboard', () => {
 		act(() => control.focus());
 
 		expect(frame?.hasAttribute('role')).toBe(false);
-		expect(frame?.style.scrollPaddingInlineStart).toBe('120px');
+		expect(frame?.style.scrollPaddingInlineStart).toBe('calc(120px + var(--admin-space-5))');
 		expect(scrolled).toHaveBeenCalledTimes(1);
 	});
 });
@@ -931,7 +929,11 @@ describe('a first column as wide as its frame', () => {
 		});
 	}
 
-	/** what the sheet does to the cell, read off the class the table wrote rather than restated. */
+	/**
+	 * what the sheet does to the cell, read off the class the table wrote. happy-dom has no cascade,
+	 * so the `static` the sheet gives an unpinned frame's first column is restated here, and the
+	 * sheet's own rule is pinned in ../../styles/plane-contains.spec.ts.
+	 */
 	function stickyWhere() {
 		const real = window.getComputedStyle;
 		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
@@ -970,11 +972,12 @@ describe('a first column as wide as its frame', () => {
 		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
 	});
 
-	it('keeps the pin on a column exactly as wide as the frame, and drops it one pixel over', () => {
-		firstColumn(333);
+	it('keeps the pin on a column a pixel narrower than the frame, and drops it at the frame’s width', () => {
+		// as wide as the frame, the pin leaves no room for any other column to be seen beside it.
+		firstColumn(332);
 		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
 
-		firstColumn(334);
+		firstColumn(333);
 		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
 	});
 
@@ -1016,12 +1019,8 @@ describe('a first column as wide as its frame', () => {
 
 	it('lets a focused action scroll all the way in, with no pinned cell to pad against', () => {
 		// the defect: with the pin wider than the frame the frame's scroll padding is as wide as the
-		// frame, and no scroll position clears it. unpinned, nothing pads, so `nearest` is enough.
-		const scrolled = vi.fn();
-		Element.prototype.scrollIntoView = scrolled;
-		onTestFinished(() => {
-			Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-		});
+		// frame, and no scroll position clears it. unpinned, only the inset pads.
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
 		stickyWhere();
 		firstColumn(428);
 		const { root, frame } = render375();
@@ -1029,16 +1028,12 @@ describe('a first column as wide as its frame', () => {
 
 		act(() => control.focus());
 
-		expect(frame?.style.scrollPaddingInlineStart).toBe('');
+		expect(frame?.style.scrollPaddingInlineStart).toBe('var(--admin-space-5)');
 		expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
 	});
 
 	it('still pads against a pinned column that fits', () => {
-		const scrolled = vi.fn();
-		Element.prototype.scrollIntoView = scrolled;
-		onTestFinished(() => {
-			Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-		});
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
 		stickyWhere();
 		firstColumn(176);
 		const { root, frame } = render375();
@@ -1046,7 +1041,79 @@ describe('a first column as wide as its frame', () => {
 
 		act(() => control.focus());
 
-		expect(frame?.style.scrollPaddingInlineStart).toBe('176px');
+		expect(frame?.style.scrollPaddingInlineStart).toBe('calc(176px + var(--admin-space-5))');
 		expect(scrolled).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('a first column beside actions pinned at the frame’s end', () => {
+	const WITH_ACTIONS: readonly Column[] = [
+		{ key: 'supporter', label: 'Supporter' },
+		{ key: 'page', label: 'Page' },
+		{ key: 'press', label: 'Actions', actions: true }
+	];
+	const ROWS: readonly Row[] = [
+		{
+			id: 'maya',
+			cells: {
+				supporter: 'maya.reyes.long.address@example.org',
+				page: 'Riverside half marathon',
+				press: <button type="button">Remove</button>
+			}
+		}
+	];
+
+	/**
+	 * the first and last columns' widths, and whether the last is pinned — the registry pins it only
+	 * from md up, which this pool cannot match a query against.
+	 */
+	function ends(widths: { first: number; last: number }, lastPinned: boolean) {
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			const width = this.matches('tr > :first-child')
+				? widths.first
+				: this.matches('tr > :last-child')
+					? widths.last
+					: 0;
+			return { width } as DOMRect;
+		});
+		const real = window.getComputedStyle;
+		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+			el.matches('td, th')
+				? ({
+						position:
+							(lastPinned && el.matches('tr > :last-child')) ||
+							(el.matches('tr > :first-child') && el.closest('.adm-tableframe--unpinned') === null)
+								? 'sticky'
+								: 'static'
+					} as CSSStyleDeclaration)
+				: real(el, pseudo)
+		);
+	}
+
+	const render800 = () => {
+		laidOut({ frame: 800, table: 1300 });
+		const root = render(DataTable, { caption: 'Supporters', columns: WITH_ACTIONS, rows: ROWS });
+		return root.querySelector<HTMLElement>('.ds-table-scroll');
+	};
+
+	it('drops the first column’s pin when it and the pinned actions together fill the frame', () => {
+		// each fits alone; pinned together they overlap, and every middle column slides under both.
+		ends({ first: 500, last: 350 }, true);
+		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(true);
+	});
+
+	it('drops it where the two meet exactly, and keeps it a pixel short of that', () => {
+		ends({ first: 450, last: 350 }, true);
+		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(true);
+
+		ends({ first: 449, last: 350 }, true);
+		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(false);
+	});
+
+	it('leaves the actions out of the sum where they scroll with the rest, below md', () => {
+		ends({ first: 500, last: 350 }, false);
+		expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(false);
 	});
 });

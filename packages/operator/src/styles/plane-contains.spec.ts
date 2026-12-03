@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stripComments } from './raw-values';
-import { ruleOf, sheet } from './sheet-rule.testing';
+import { ruleOf, rulesIn, sheet } from './sheet-rule.testing';
 
 // a table plane scrolls sideways inside the registry's frame (../components/data/DataTable.jsx,
 // `ds-table-scroll` in ../registry/styles/table-css.css). a column head named only for a reader is
@@ -30,9 +30,43 @@ describe('a table plane', () => {
 		expect(ruleOf(sheet('adm.css'), '.adm-table__note').get('white-space')).toBe('normal');
 	});
 
-	it('wears one focus ring, the registry’s outline, with base.css’s shadow ring taken off the frame', () => {
-		// the stateless rule is what holds: this layer outranks base.css whatever the selector, and
-		// `adm-tableframe` is the class DataTable writes beside the registry's on the frame.
-		expect(ruleOf(sheet('adm.css'), '.adm-tableframe').get('box-shadow')).toBe('none');
+	it('draws the unpinned frame’s first column as a static cell, undoing the registry’s pin', () => {
+		// DataTable writes `adm-tableframe--unpinned` when the first column cannot fit beside the
+		// rest; happy-dom has no cascade, so this rule is what takes the pin back.
+		expect(
+			ruleOf(sheet('adm.css'), '.adm-tableframe--unpinned :is(th, td):first-child').get('position')
+		).toBe('static');
+	});
+
+	describe('wears one focus ring, the registry’s outline', () => {
+		// `adm-tableframe` is the class DataTable writes beside the registry's on the frame. base.css
+		// rings every `:focus-visible` with a shadow under a transparent outline; the frame keeps the
+		// registry's outline and loses the shadow, and that holds only while the layers read in order.
+		const entry = readFileSync(new URL('../../../app/src/app.css', import.meta.url), 'utf8');
+		const order = /@layer\s+([^;]+);/.exec(stripComments(entry))?.[1]?.split(/\s*,\s*/) ?? [];
+
+		it('has the outline in the registry sheet', () => {
+			const ring = ruleOf(registry, '.ds-table-scroll:focus-visible');
+			expect(ring.get('outline')).toBe('2px solid var(--ring)');
+		});
+
+		it('has the shadow ring base.css draws on every focus, and no shadow on the frame', () => {
+			const base = rulesIn(sheet('base.css')).find(({ selector }) =>
+				selector.startsWith(':focus-visible')
+			);
+			expect(base?.stated.get('box-shadow')).toBe(
+				'0 0 0 var(--admin-focus-width) var(--admin-focus-ring)'
+			);
+			expect(ruleOf(sheet('adm.css'), '.adm-tableframe').get('box-shadow')).toBe('none');
+		});
+
+		it('reads the registry sheet and adm.css after base.css, so each wins over it', () => {
+			expect(order).toEqual(['tokens', 'reset', 'base', 'registry', 'elements', 'layout']);
+			expect(stripComments(entry)).toContain(
+				"@import '@better-giving/operator/registry/styles/table-css.css' layer(registry);"
+			);
+			expect(sheet('base.css')).toMatch(/@layer base\s*\{/);
+			expect(sheet('adm.css')).toMatch(/@layer elements\s*\{/);
+		});
 	});
 });
