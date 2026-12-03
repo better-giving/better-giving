@@ -122,13 +122,17 @@ function laidOut(layout: Layout): (next: Layout) => void {
 	};
 }
 
+/** `--admin-space-5` as tokens.css states it, in rem and in the pixels happy-dom's 16px root makes of it. */
+const INSET_REM = Number(/--admin-space-5:\s*([\d.]+)rem/.exec(sheet('tokens.css'))?.[1]);
+const INSET = INSET_REM * 16;
+
 /**
  * `--admin-space-5`, the inset the pin's room is measured against, at tokens.css's own value. it is
  * stated on the frame's own selector because happy-dom inherits no custom property from an ancestor.
  */
 function insetStated() {
 	const tokens = document.createElement('style');
-	tokens.textContent = '.ds-table-scroll { --admin-space-5: 0.75rem; }';
+	tokens.textContent = `.ds-table-scroll { --admin-space-5: ${INSET_REM}rem; }`;
 	document.head.append(tokens);
 	onTestFinished(() => tokens.remove());
 }
@@ -497,6 +501,32 @@ describe('a table mounted into a document', () => {
 		});
 
 		expect(readings(root, 0)).toEqual([null, null, 'ds-num adm-cell--noted']);
+	});
+
+	it('takes a sentence a cell states as prose over a money column', () => {
+		// the case the prose reading exists for: the column's kind is money, and the date column
+		// above cannot tell prose from its own kind, since neither wears a class.
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: COLUMNS,
+			rows: [
+				{
+					id: 'gift-ada',
+					cells: {
+						received: '2026-07-04',
+						donor: 'Ada Lovelace',
+						amount: { reading: 'prose', value: 'Awaiting confirmation' }
+					}
+				},
+				{
+					id: 'gift-grace',
+					cells: { received: '2026-07-03', donor: 'Grace Hopper', amount: '£5.00' }
+				}
+			]
+		});
+
+		expect(readings(root, 0)).toEqual([null, null, null]);
+		expect(readings(root, 1)).toEqual([null, null, 'ds-num']);
 	});
 
 	it('keeps every amount reading as money, note or no note', () => {
@@ -1107,12 +1137,12 @@ describe('a first column as wide as its frame', () => {
 	);
 
 	it('keeps the pin while the frame shows two insets beside it, and drops it a pixel past that', () => {
-		// 333 − 309 = 24, which is 12 + 12: the least of the other columns the pin leaves in view.
+		// two insets is the least of the other columns the pin leaves in view.
 		insetStated();
-		firstColumn(309);
+		firstColumn(333 - 2 * INSET);
 		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
 
-		firstColumn(310);
+		firstColumn(333 - 2 * INSET + 1);
 		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
 	});
 
@@ -1247,12 +1277,12 @@ describe('a first column beside actions pinned at the frame’s end', () => {
 		}
 	);
 
-	// 800 − 350 − 426 = 24: no control scrolls between them, and two insets is the least left in view;
-	// 446 leaves a 4px slit. one render per case, since `ends` spies `getComputedStyle`.
+	// no control scrolls between the pins, and two insets is the least left in view; a column 20
+	// wider leaves a slit. one render per case, since `ends` spies `getComputedStyle`.
 	it.each([
-		{ first: 426, unpinned: false },
-		{ first: 427, unpinned: true },
-		{ first: 446, unpinned: true }
+		{ first: 800 - 350 - 2 * INSET, unpinned: false },
+		{ first: 800 - 350 - 2 * INSET + 1, unpinned: true },
+		{ first: 800 - 350 - 2 * INSET + 20, unpinned: true }
 	])(
 		'beside 350 of actions in 800, a first column of $first leaves unpinned: $unpinned',
 		({ first, unpinned }) => {
@@ -1329,20 +1359,20 @@ describe('a first column leaving too little room for a control beside it', () =>
 		expect(unpinned()).toBe(true);
 	});
 
-	// 340 − 236 = 104, which is 80 + 12 + 12: the room holds the control and both insets exactly.
+	// the room holds the 80px control and both insets exactly at the first row, and not a pixel more.
 	it.each([
-		{ first: 236, drops: false },
-		{ first: 237, drops: true }
+		{ first: 340 - 80 - 2 * INSET, drops: false },
+		{ first: 340 - 80 - 2 * INSET + 1, drops: true }
 	])('at a first column of $first px of 340, drops the pin: $drops', ({ first, drops }) => {
 		measured({ first, control: 80 });
 		expect(unpinned()).toBe(drops);
 	});
 
-	// nothing focusable outside the first column: 340 − 316 = 24, two insets, is the least that keeps
-	// the pin, and 340 − 320 = 20 would show the other columns as a slit.
+	// nothing focusable outside the first column: two insets is the least that keeps the pin, and 4px
+	// less would show the other columns as a slit.
 	it.each([
-		{ first: 316, drops: false },
-		{ first: 320, drops: true }
+		{ first: 340 - 2 * INSET, drops: false },
+		{ first: 340 - 2 * INSET + 4, drops: true }
 	])(
 		'with no control between the pins, a first column of $first of 340 drops the pin: $drops',
 		({ first, drops }) => {

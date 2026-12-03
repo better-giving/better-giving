@@ -101,6 +101,15 @@ describe('a table plane', () => {
 			expect(resolved(inline)).toBe(`${4 * step('--ds-spacing')}rem`);
 		});
 
+		it('starts the empty sentence on the line the cells’ text starts on', () => {
+			const cell = ruleOf(registry, '.ds-table :is(th, td)').get('padding') ?? '';
+			const inline = cell.slice(cell.lastIndexOf(' calc(') + 1);
+			expect(inline).toBe('calc(var(--ds-spacing) * 4)');
+			expect(
+				ruleOf(sheet('adm.css'), '.adm-table__note').get('padding')?.endsWith(` ${inline}`)
+			).toBe(true);
+		});
+
 		it('sets its label at the rows’ size', () => {
 			expect(ruleOf(registry, '.ds-table tbody tr').get('font-size')).toBe('var(--ds-text-sm)');
 			expect(resolved(add.get('font-size') ?? '')).toBe(`${step('--ds-text-sm')}rem`);

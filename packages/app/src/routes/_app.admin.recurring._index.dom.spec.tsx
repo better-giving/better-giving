@@ -95,3 +95,17 @@ it.each([
 
 	expect(row?.textContent).toContain(day);
 });
+
+// a gift still collecting with no date set is worth noticing and takes a word; one that has
+// stopped or failed has no date to give and draws the dash a cell with nothing in it draws.
+it.each([
+	['active', 'Not scheduled yet'],
+	['cancelled', '—'],
+	['lapsed', '—']
+] as const)('draws a %s commitment with no next charge as %s', (status, drawn) => {
+	const root = screen([plan({ status, nextChargeAt: null })]);
+	const next = root.querySelector('tbody tr td:last-child');
+
+	expect(next?.textContent).toBe(drawn);
+	expect(next?.getAttribute('class')).toBe(drawn === '—' ? 'adm-cell--empty' : null);
+});
