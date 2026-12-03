@@ -29,4 +29,10 @@ describe('a table plane', () => {
 		expect(ruleOf(registry, '.ds-table-scroll :is(th, td)').get('white-space')).toBe('nowrap');
 		expect(ruleOf(sheet('adm.css'), '.adm-table__note').get('white-space')).toBe('normal');
 	});
+
+	it('wears one focus ring, the registry’s outline, with base.css’s shadow ring taken off the frame', () => {
+		// the stateless rule is what holds: this layer outranks base.css whatever the selector, and
+		// `adm-tableframe` is the class DataTable writes beside the registry's on the frame.
+		expect(ruleOf(sheet('adm.css'), '.adm-tableframe').get('box-shadow')).toBe('none');
+	});
 });

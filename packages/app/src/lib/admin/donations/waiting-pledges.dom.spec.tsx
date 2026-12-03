@@ -7,7 +7,7 @@ import { MARK_RECEIVED_FORM_ID } from '$lib/donations/pledge-forms';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { clientAction } from '../../../routes/_app.admin.donations._index';
 import { UNREACHED } from '../unreached';
-import { GIFTS_FRAME_ID } from './gifts-table';
+import { GIFTS_FRAME_ID, type GiftRow, GiftsTable } from './gifts-table';
 import {
 	MarkedReceived,
 	WaitingCard,
@@ -16,8 +16,7 @@ import {
 } from './waiting-pledges';
 
 // the "Waiting to arrive" card and its Mark received dialog, mounted under the Gifts screen's index
-// route with its outcome line above and the operator's DataTable, standing in for the gifts table,
-// beside it.
+// route with its outcome line above and the real gifts table beside it.
 // each press goes through the route's `clientAction`, whose server action answers as the test says,
 // and the loader reads the waiting list back, so a press that lands redraws the card from what is
 // still waiting. happy-dom implements `showModal()` as a flag with no top layer,
@@ -46,6 +45,23 @@ const JAMES: WaitingPledge = {
 	reference: 'CFCP-IRA-4K9M',
 	told: false
 };
+
+const GIFT = {
+	id: '019fb300-0000-7000-8000-000000000001',
+	donorName: 'Ada Lovelace',
+	amount: '$20.00',
+	receivedAt: '2026-11-12T16:12:00.000Z',
+	source: null,
+	note: null,
+	noteStanding: 'private',
+	status: 'completed',
+	paidWith: 'Card',
+	repeating: false,
+	tribute: null,
+	program: null,
+	trackingId: null,
+	match: null
+} as unknown as GiftRow;
 
 const BOTH: Waiting = { total: 2, receipts: true, pledges: [MAYA, JAMES] };
 
@@ -101,12 +117,8 @@ async function screen(stored: Waiting, answer: Answer) {
 				columns: [{ key: 'name', label: 'Name' }],
 				rows: [{ id: 'other-row', cells: { name: 'Elsewhere' } }]
 			}),
-			createElement(DataTable, {
-				caption: '1 gift, newest first.',
-				frameId: GIFTS_FRAME_ID,
-				columns: [{ key: 'donor', label: 'Donor' }],
-				rows: [{ id: 'gift-ada', cells: { donor: 'Ada Lovelace' } }]
-			}),
+			// the real table, whose own `frameId` is the landing's address.
+			createElement(GiftsTable, { donations: [GIFT], limit: 500, hasMore: false, match: null }),
 			// stand-ins for the gifts table's filter and pager, which navigate the route's search.
 			createElement(Link, { to: '/admin/donations?status=refunded' }, 'Refunded'),
 			createElement(Link, { to: '/admin/donations' }, 'All gifts')

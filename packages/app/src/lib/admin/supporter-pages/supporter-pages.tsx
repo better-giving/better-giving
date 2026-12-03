@@ -614,7 +614,7 @@ function RowActions({
 			{/* the two presses stay on one line, labels included: a cell of the table never wraps
 			    (packages/operator/src/registry/styles/table-css.usage.md, column order), so the column
 			    is as wide as its two presses and the table scrolls sideways rather than squeezing it. */}
-			<div className="adm-actions" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+			<div className="adm-actions" style={{ flexWrap: 'nowrap' }}>
 				<Button
 					as="a"
 					href={page.openHref}

@@ -1,5 +1,5 @@
 import { act, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from '../render.testing';
 import { Mark, type MarkName } from '../status/Mark.jsx';
 import { type Column, DataTable, type Row } from './DataTable.jsx';
@@ -140,6 +140,21 @@ describe('a table mounted into a document', () => {
 		expect(frame?.firstElementChild?.tagName).toBe('TABLE');
 		expect(frame?.firstElementChild?.getAttribute('class')).toBe('ds-table');
 		expect(frame?.querySelector('.adm-plane, .adm-table')).toBeNull();
+	});
+
+	it('wears adm-tableframe on the frame, which is the hook that takes base.css’s second ring off', () => {
+		const root = render(DataTable, { caption: 'Gifts', columns: COLUMNS, rows: GIFTS });
+
+		expect(root.querySelector('.ds-table-scroll')?.classList.contains('adm-tableframe')).toBe(true);
+	});
+
+	it('draws no region for a table with no name to give it, and one for a named table', () => {
+		const nameless = render(DataTable, { columns: COLUMNS, rows: GIFTS });
+		const named = render(DataTable, { caption: 'Gifts', columns: COLUMNS, rows: GIFTS });
+
+		expect(nameless.querySelector('.ds-table-scroll')?.hasAttribute('role')).toBe(false);
+		expect(nameless.querySelector('.ds-table-scroll')?.hasAttribute('aria-label')).toBe(false);
+		expect(named.querySelector('.ds-table-scroll')?.getAttribute('role')).toBe('region');
 	});
 
 	it('stands the frame in the tab order while the table may be wider than it', () => {
@@ -765,5 +780,127 @@ describe('the way to add one more record', () => {
 		expect(cell?.children).toHaveLength(1);
 		expect(cell?.firstElementChild?.getAttribute('class')).toBe('adm-table__note');
 		expect(cell?.getAttribute('class')).toBeNull();
+	});
+});
+
+describe('a control inside the frame taking the keyboard', () => {
+	const WITH_ACTIONS: readonly Column[] = [
+		...COLUMNS,
+		{ key: 'press', label: 'Actions', actions: true }
+	];
+	const PRESSES: readonly Row[] = GIFTS.map((gift) => ({
+		...gift,
+		cells: { ...gift.cells, press: <button type="button">Refund</button> }
+	}));
+
+	/**
+	 * the pinned cells' widths and the scroll the control asks for, stated here because this pool
+	 * lays nothing out: the first and last cell of every row are sticky at the widths given.
+	 */
+	function pinned(widths: { start: number; end: number }) {
+		const scrolled = vi.fn();
+		Element.prototype.scrollIntoView = scrolled;
+		onTestFinished(() => {
+			Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+		});
+		const edge = (cell: Element) =>
+			cell.matches('tr > :first-child')
+				? widths.start
+				: cell.matches('tr > :last-child')
+					? widths.end
+					: 0;
+		const real = window.getComputedStyle;
+		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+			el.matches('td, th')
+				? ({ position: edge(el) > 0 ? 'sticky' : 'static' } as CSSStyleDeclaration)
+				: real(el, pseudo)
+		);
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			return { width: edge(this) } as DOMRect;
+		});
+		return scrolled;
+	}
+
+	function focusRefund(root: HTMLElement) {
+		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
+		const control = root.querySelector('tbody tr:first-child td:last-child button');
+		if (!(frame instanceof HTMLElement) || !(control instanceof HTMLElement)) {
+			throw new Error('the table drew no frame or no control');
+		}
+		return { frame, control };
+	}
+
+	it('pads the frame’s scroll by the pinned cells on its row and scrolls the nearest edge', () => {
+		const scrolled = pinned({ start: 120, end: 90 });
+		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: PRESSES });
+		const { frame } = focusRefund(root);
+		const first = root.querySelector<HTMLElement>('tbody tr:first-child td:nth-child(2)');
+		const control = document.createElement('button');
+		first?.append(control);
+
+		act(() => control.focus());
+
+		expect(frame.style.scrollPaddingInlineStart).toBe('120px');
+		expect(frame.style.scrollPaddingInlineEnd).toBe('90px');
+		expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+	});
+
+	it('leaves a pinned cell’s own control unpadded against and pads nothing for cells that are not pinned', () => {
+		const scrolled = pinned({ start: 0, end: 90 });
+		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: PRESSES });
+		const { frame, control } = focusRefund(root);
+
+		act(() => control.focus());
+
+		expect(frame.style.scrollPaddingInlineStart).toBe('');
+		expect(frame.style.scrollPaddingInlineEnd).toBe('');
+		expect(scrolled).toHaveBeenCalledTimes(1);
+	});
+
+	it('does nothing when the frame itself is what takes focus', () => {
+		const scrolled = pinned({ start: 120, end: 90 });
+		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: PRESSES });
+		const { frame } = focusRefund(root);
+
+		act(() => frame.focus());
+
+		expect(frame.style.scrollPaddingInlineStart).toBe('');
+		expect(scrolled).not.toHaveBeenCalled();
+	});
+
+	it('leaves a pointer press alone, which focuses on the way down and must not move the frame', () => {
+		const scrolled = pinned({ start: 120, end: 90 });
+		// a press focuses without `:focus-visible`; happy-dom has no input modality to tell it apart.
+		const matches = Element.prototype.matches;
+		vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+			this: Element,
+			selector: string
+		) {
+			return selector === ':focus-visible' ? false : matches.call(this, selector);
+		});
+		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: PRESSES });
+		const { frame, control } = focusRefund(root);
+
+		act(() => control.focus());
+
+		expect(frame.style.scrollPaddingInlineEnd).toBe('');
+		expect(scrolled).not.toHaveBeenCalled();
+	});
+
+	it('still reveals a control in a table with no name, which draws no region', () => {
+		const scrolled = pinned({ start: 120, end: 90 });
+		const root = render(DataTable, { columns: WITH_ACTIONS, rows: PRESSES });
+		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
+		const first = root.querySelector('tbody tr:first-child td:nth-child(2)');
+		const control = document.createElement('button');
+		first?.append(control);
+
+		act(() => control.focus());
+
+		expect(frame?.hasAttribute('role')).toBe(false);
+		expect(frame?.style.scrollPaddingInlineStart).toBe('120px');
+		expect(scrolled).toHaveBeenCalledTimes(1);
 	});
 });

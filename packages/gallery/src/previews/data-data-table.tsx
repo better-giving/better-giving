@@ -59,8 +59,9 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  *
  * the key list is the pinned column holding a name with no break in it — a pasted address, which
  * is a name an operator may give a key — beside two short ones. the pin holds it on one line, so
- * the row runs past the frame's edge and the Revoke press at each row's end is the control a
- * keyboard scrolls the frame to.
+ * the row runs past the frame's edge. its Revoke column is a row's actions, as the API keys screen
+ * draws it, so from md up it is pinned at the frame's end and stays in view while the dates scroll
+ * under it; below md it scrolls with the rest.
  */
 
 const columns: readonly Column[] = [
@@ -259,8 +260,8 @@ export default function DataDataTablePreview() {
 			/>
 
 			{/* no caption at all: nothing counts the rows and neither the plane nor the table inside it
-			    has a name, so a reader tabbing into the scroll box is told only how many columns it
-			    has. */}
+			    has a name, so the frame is drawn with no region role — a region needs a name — and a
+			    reader entering the table is told only how many columns it has. */}
 			<DataTable
 				columns={[
 					{ key: 'origin', label: 'Allowed origin' },
@@ -366,7 +367,7 @@ export default function DataDataTablePreview() {
 					{ key: 'name', label: 'Name' },
 					{ key: 'made', label: 'Made', kind: 'date' },
 					{ key: 'used', label: 'Last used', kind: 'date' },
-					{ key: 'revoke', label: 'Revoke' }
+					{ key: 'revoke', label: 'Revoke', actions: true }
 				]}
 				rows={[
 					{

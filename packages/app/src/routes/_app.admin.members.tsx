@@ -445,10 +445,8 @@ function InviteSection({
 }
 
 /**
- * the four columns.
- *
- * the first is the row's own header and what the plane pins: a member's address is what the other
- * three cells are about, and it is the one thing they have before they have accepted.
+ * the first column is the row's own header and what the plane pins: a member's address is what
+ * the other cells are about, and it is the one thing they have before they have accepted.
  */
 const COLUMNS = [
 	{ key: 'email', label: 'Email' },
