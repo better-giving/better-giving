@@ -3759,7 +3759,8 @@
 
 	/* a row's words set back to the quiet ink while the record stands aside — a message hidden from
 	   the donate page (packages/app/src/lib/admin/messages/public-messages.tsx). the frame is the
-	   surface, step 1, which the quiet ink is read on. */
+	   registry's `--card`, gray step 2 (../registry/styles/colors.css), which the quiet ink is read
+	   on. */
 	.adm-cell__quiet {
 		color: var(--admin-ink-2);
 	}
