@@ -29,7 +29,7 @@
   --ds-text-sm-lh: calc(1.25 / 0.875);
   --ds-text-lg: calc(1.125 * var(--ds-rem, 1rem));
   --ds-text-lg-lh: calc(1.75 / 1.125);
-  --ds-field-size: calc(var(--ds-spacing) * 12 + 2px);
+  --ds-field-size: calc(var(--ds-spacing) * 10 + 2px);
   --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   /* published for ds-btn-icon, which squares a button on its tier's height */
@@ -445,7 +445,7 @@ button.ds-btn[aria-disabled="true"] {
 /* the height of a form field, for a button beside one */
 .ds-btn-field {
   --ds-btn-size: var(--ds-field-size);
-  padding-block: calc(var(--ds-spacing) * 2 - var(--ds-btn-edge));
+  padding-block: calc(var(--ds-spacing) * 2.75 - var(--ds-btn-edge));
   padding-inline: calc(var(--ds-spacing) * 6);
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);

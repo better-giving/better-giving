@@ -19,7 +19,7 @@ Import `styles/variables.css` and `styles/field-css.css`:
 - `ds-field`: the container; lets the field shrink inside a flex or grid row.
 - `ds-label`: the label. `data-required="true"` adds a star; `data-required="false"` adds "(optional)". The label sits 4px above the control, or flush against a `ds-field-hint` that follows it.
 - `ds-field-hint`: help text under the label.
-- `ds-field-input`: the control, on an `<input>` or a `<textarea>`. Full width, at least 50px tall, the control corner. On a `<textarea>` it is a block, so the field ends at the textarea's bottom edge with no line gap under it.
+- `ds-field-input`: the control, on an `<input>` or a `<textarea>`. Full width, at least 42px tall with 10px of padding on every side, the control corner. On a `<textarea>` it is a block, so the field ends at the textarea's bottom edge with no line gap under it.
 - `ds-field-input-container`: a wrapper that carries the control's look around an input of its own (the ring and states follow the input inside it). Put a bare input in it: the class takes away the input's own edge, fill and focus outline and gives it the field's padding, so the container draws one edge and one ring.
 - `ds-field-affix` with `ds-field-prefix` or `ds-field-suffix`: a sign or unit inside a `ds-field-input-container`, before or after its input (see below).
 - `ds-field-meta` and `ds-field-counter`: the message slot of a field with a character limit, the message at the start and the counter at the end (see below).
@@ -45,7 +45,7 @@ Import `styles/variables.css` and `styles/field-css.css`:
 </div>
 ```
 
-A `ds-field-input-container` holding a `ds-field-affix` becomes a flex row, centred, at least the control's height; its input takes the free width. The prefix (`ds-field-affix ds-field-prefix`, before the input) sits 16px in from the start edge, the suffix (`ds-field-affix ds-field-suffix`, after it) 16px in from the end, both gray-11, unselectable and unwrapped, and the input's inset on that side drops to 4px. Give the affix both classes: the side class reads the spacing the affix class declares. Hover, the ring, invalid, read-only and disabled stay the container's, keyed off the input as before. Keep the affix `aria-hidden` and say the unit in the label or the hint ("End in (days)"). A press on the affix should focus the input, as a press on the label does: on its `mousedown`, call `preventDefault()` (so the press blurs nothing) and `focus()` the input.
+A `ds-field-input-container` holding a `ds-field-affix` becomes a flex row, centred, at least the control's height; its input takes the free width. The prefix (`ds-field-affix ds-field-prefix`, before the input) sits 10px in from the start edge, the suffix (`ds-field-affix ds-field-suffix`, after it) 10px in from the end, both gray-11, unselectable and unwrapped, and the input's inset on that side drops to 4px. Give the affix both classes: the side class reads the spacing the affix class declares. Hover, the ring, invalid, read-only and disabled stay the container's, keyed off the input as before. Keep the affix `aria-hidden` and say the unit in the label or the hint ("End in (days)"). A press on the affix should focus the input, as a press on the label does: on its `mousedown`, call `preventDefault()` (so the press blurs nothing) and `focus()` the input.
 
 ## A character counter
 

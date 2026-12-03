@@ -234,6 +234,12 @@
   outline-offset: -4px;
 }
 
+/* the menu button is a square of its own 50px, not the field's height; the
+   doubled class outranks .ds-btn-field's size */
+.ds-btn.ds-site-nav-toggle {
+  --ds-btn-size: calc(var(--ds-spacing) * 12 + 2px);
+}
+
 /* under 640px the links fold behind the menu button; from 640px the button
    and its panel are gone. the toggle is also a .ds-btn, whose display: flex
    it must outrank whichever stylesheet loads last, hence the scope */
@@ -309,9 +315,10 @@
   display: flex;
   flex-direction: column;
 }
+/* the rows keep their own 50px, not the field's height */
 .ds-site-nav-menu-link {
-  --ds-field-size: calc(var(--ds-spacing) * 12 + 2px);
-  block-size: var(--ds-field-size);
+  --ds-row-size: calc(var(--ds-spacing) * 12 + 2px);
+  block-size: var(--ds-row-size);
   padding-inline: calc(var(--ds-spacing) * 5);
   border-inline-start-width: 2px;
 }

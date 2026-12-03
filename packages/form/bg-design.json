@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "5.1.1",
+  "registryVersion": "5.4.0",
   "items": {
     "avatar-css": {
       "version": "1.2.1",
@@ -18,10 +18,10 @@
       }
     },
     "button-css": {
-      "version": "1.3.0",
+      "version": "1.4.0",
       "files": {
-        "styles/button-css.css": "694f8374867d16d880712b1cd836c688c122fe53240d813251f5c5747d8f688a",
-        "styles/button-css.usage.md": "6915e968b3f4d7eed94ed0511a4f3628e4fc513e92c5bf3425b2377e6e6be54b"
+        "styles/button-css.css": "742af37e157c504a6b14a01f8e5a00e2f394fcef8318c7abb1c46e1faf9a64f6",
+        "styles/button-css.usage.md": "01a931f86994b8186c708dc96c042430b143b492b7f51ff4206e1072baa328bd"
       }
     },
     "checkbox-css": {
@@ -32,17 +32,17 @@
       }
     },
     "combobox-css": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "files": {
-        "styles/combobox-css.css": "f45f8e4ee0b494fdd1effe00e8e5ed806d0dd9f832e2a134faae0db25d36d4de",
-        "styles/combobox-css.usage.md": "344b287be421250030e70eb7be2a637c90c55ebfef1aef83b15ff9415424bcec"
+        "styles/combobox-css.css": "a195b19d8173c271d3e7374cfb6c6125b1f3c28f001241c871ec6367c3b4899d",
+        "styles/combobox-css.usage.md": "75c259ee89ef2e680c9683bf8c27ebf967228aab5d1f51822cb311d262ab7b47"
       }
     },
     "field-css": {
-      "version": "1.5.1",
+      "version": "1.6.0",
       "files": {
-        "styles/field-css.css": "af9caf48e5c315d6ba2f065a3c7b7491bc3b3af005ea40a485691ea5fa5f77d2",
-        "styles/field-css.usage.md": "bb5d448ae308bc5acd6d53f35691667856ff82167964f5d8e4028084c8d61d13"
+        "styles/field-css.css": "7622599362cb19de0d0cb1ac6b6bac94a2b3092b932c53e375a555adaa8f1639",
+        "styles/field-css.usage.md": "f6c7cac9962801693da1e4a63a228668339e47810f8a87e7706a13c3e715ddba"
       }
     },
     "notice-card-css": {
@@ -60,10 +60,10 @@
       }
     },
     "select-css": {
-      "version": "1.1.2",
+      "version": "1.2.0",
       "files": {
-        "styles/select-css.css": "69d01ccae954586421970d1be8ffe22eba411c0c72a0b496ad9d7d2caafcfc85",
-        "styles/select-css.usage.md": "9f0f9f6421cf3085cdf1d6bc20051f65f5c8cc1838db4571971b11cf1c0f6a1a"
+        "styles/select-css.css": "1710fec5a23fec2a3071e4928da67bf32ac62a2aea23bbb6187187f10a0eb5eb",
+        "styles/select-css.usage.md": "ddf5f3b31f1a671e9a6053337362384a6cddd8f13a5e8a47dd981b7da9e37a4d"
       }
     },
     "spinner-css": {
