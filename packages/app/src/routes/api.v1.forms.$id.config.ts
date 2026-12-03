@@ -40,8 +40,8 @@ import type { Route } from './+types/api.v1.forms.$id.config';
 // runs, so it never reads `form`. that is where it has to be: the read this endpoint cannot avoid
 // is the one for an id nothing matches, and by the time a route is chosen it has already happened.
 // the one read it does not charge is a `GET` or `HEAD` the host's cache answers
-// ($lib/server/api/config-cache.ts): that answer is served to a caller over its bucket too, and a
-// stored refusal is replayed the same way as a stored 200, status and body as first served.
+// ($lib/server/api/config-cache.ts): that answer goes even to a caller whose bucket is empty, and
+// a stored refusal is replayed the same way as a stored 200, status and body as first served.
 // the spam check is not owed here and is not missing: this endpoint initiates no payment and reads
 // nothing a donor typed, so there is no submission for a token to accompany — the endpoint that
 // takes one is where that check belongs. what this answer does carry is which check that endpoint
