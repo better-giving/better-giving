@@ -172,6 +172,13 @@ function read(held, column) {
    by its `frameId` (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's
    there).
 
+   the first column stays pinned only while it fits the frame. a long unbroken value — an email, a
+   destination address — can make that column as wide as a phone's frame, and a pinned column that
+   wide hides every other column with nothing to say they exist, and a control in a later cell
+   cannot be scrolled clear of it. measured wider than the frame, the column scrolls with the rest
+   (`adm-tableframe--unpinned` in packages/operator/src/styles/adm.css) and the value is kept whole:
+   the reader scrolls sideways to reach it, never reads half of it.
+
    a screen that draws a heading over its list hands it back as `namedBy`, and that heading is then
    the name rather than the caption. a plane under a heading is named already: taking the caption's
    word as well is the screen's noun read twice in a row, once as the heading and once as the
@@ -208,6 +215,12 @@ export function DataTable({
 	// held only against null, it draws an empty line and a step above the plane with no control on it.
 	const pressed = press != null && press !== false;
 	const [wide, setWide] = useState(true);
+	// whether the first column is pinned. it is drawn pinned, as the registry asks, until it is
+	// measured wider than the frame: a pinned column that wide covers every other column, leaves a
+	// control in a later cell nowhere to be scrolled to, and slides off the frame's start at the end
+	// of the scroll. the value is never cut to fit — it stays whole on one line and the row scrolls
+	// sideways, every column reachable.
+	const [pinned, setPinned] = useState(true);
 	/** @type {import('react').RefObject<HTMLDivElement | null>} */
 	const frame = useRef(null);
 	useEffect(() => {
@@ -215,7 +228,20 @@ export function DataTable({
 		if (el === null || typeof ResizeObserver === 'undefined') return;
 		const measure = () => {
 			// an unlaid-out frame (no width at all) says nothing about the table, so it keeps its stop.
-			if (el.clientWidth > 0) setWide(el.scrollWidth > el.clientWidth);
+			if (el.clientWidth === 0) return;
+			setWide(el.scrollWidth > el.clientWidth);
+			// the head and the first row of cells that is not a span: a span row's one cell is the whole
+			// table wide and is never pinned. a column is one width, so these agree unless the table has
+			// no row to read, and then the head alone says.
+			const head = el.querySelector('thead th');
+			const cell = [...el.querySelectorAll('tbody tr')]
+				.find((row) => row.children.length > 1)
+				?.querySelector('th, td');
+			const widest = Math.max(
+				head?.getBoundingClientRect().width ?? 0,
+				cell?.getBoundingClientRect().width ?? 0
+			);
+			setPinned(widest <= el.clientWidth);
 		};
 		const sizes = new ResizeObserver(measure);
 		sizes.observe(el);
@@ -255,11 +281,13 @@ export function DataTable({
 			<div
 				ref={frame}
 				id={frameId}
-				className={
-					pinEnd
-						? 'adm-tableframe ds-table-scroll ds-table-scroll-pin-end'
-						: 'adm-tableframe ds-table-scroll'
-				}
+				className={[
+					'adm-tableframe ds-table-scroll',
+					pinEnd ? 'ds-table-scroll-pin-end' : '',
+					pinned ? '' : 'adm-tableframe--unpinned'
+				]
+					.filter(Boolean)
+					.join(' ')}
 				tabIndex={wide ? 0 : -1}
 				{...region}
 			>
