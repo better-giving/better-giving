@@ -1,4 +1,5 @@
 import type { loader as appLayoutLoader } from '../../routes/_app';
+import { APP_NAME } from '$lib/app-name';
 
 /**
  * what a browser tab says a staff screen is: the screen's own name, then whose deployment it is
@@ -28,8 +29,7 @@ export function screenTitle<M extends { id: string }>(
 	return `${screen} · ${layout?.loaderData.orgName ?? APP_NAME}`;
 }
 
-/** what the frame and every tab call this deployment before an organisation's name is stored. */
-export const APP_NAME = 'Better Giving';
+export { APP_NAME };
 
 /** the layout every staff screen sits under, spelled as react router ids a route module. */
 const APP_LAYOUT_ROUTE_ID = 'routes/_app';

@@ -4849,6 +4849,16 @@
 		max-inline-size: var(--admin-measure-column-wide);
 	}
 
+	/* the root and a panel of `Tabs` (packages/operator/src/components/controls/Tabs.jsx) are grid
+	   items of the column and of each other, and a grid item is as narrow as its content's
+	   narrowest, which for a panel holding a table plane is the whole table: the plane scrolls
+	   itself only where it is the item. so the two may shrink to the column, and the plane in a
+	   panel is the panel's own item, as it is the column's elsewhere. ark names the parts. */
+	[data-scope='tabs'][data-part='root'],
+	[data-scope='tabs'][data-part='content'] {
+		min-inline-size: 0;
+	}
+
 	/* page-state-css centres a state by growing it in `.ds-shell-main`'s flex column, and a state
 	   under a screen's own header stands in this column instead, where nothing grows and it sits at
 	   the top. a column holding one fills what main gives it and lays its items in a flex column, so

@@ -70,7 +70,8 @@ const COMPONENT_SHEETS = [
 	'page-state-css',
 	'settings-layout-css',
 	'app-shell-css',
-	'text-button-css'
+	'text-button-css',
+	'tabs-css'
 ];
 
 /** the specifiers a sheet `@import`s into the `registry` layer. */

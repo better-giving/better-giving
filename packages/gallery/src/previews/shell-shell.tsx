@@ -31,7 +31,6 @@ const groups: ShellProps['groups'] = [
 	{
 		destinations: [
 			{ href: '/admin/campaigns', label: 'Campaigns', mark: 'megaphone' },
-			{ href: '/admin/supporter-pages', label: 'Supporter pages', mark: 'user-plus' },
 			{ href: '/admin/forms', label: 'Donation forms', mark: 'form' },
 			{ href: '/admin/programs', label: 'Programs', mark: 'folder-heart' },
 			{ href: '/admin/donors', label: 'Donors', mark: 'users' },

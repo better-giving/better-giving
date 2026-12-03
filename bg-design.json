@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "5.2.0",
+  "registryVersion": "5.3.0",
   "items": {
     "app-shell-css": {
       "version": "3.0.1",
@@ -183,6 +183,13 @@
       "files": {
         "styles/table-css.css": "b3a365ea458bf238eaca9404ce4d90c287d99bf3760cd8675ccbf7a917ff5739",
         "styles/table-css.usage.md": "5ab69c88fb2a64c9a501f0ee1b4a29a1181536d72946489f85981623075dd5d4"
+      }
+    },
+    "tabs-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/tabs-css.css": "93d26f3cfa4d5acd8dbe4628bf6fe2b8187a8c454749979a537675f1e6eb6240",
+        "styles/tabs-css.usage.md": "0dec313eae1102eb0893f3568250222c9960b793433fe72bacfca30d2e4c55a3"
       }
     },
     "text-button-css": {

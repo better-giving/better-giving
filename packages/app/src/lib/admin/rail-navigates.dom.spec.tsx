@@ -65,7 +65,6 @@ function stub() {
 			children: [
 				{ path: '/admin', Component: () => <p>the screen</p> },
 				{ path: '/admin/campaigns', Component: () => <p>arrived</p> },
-				{ path: '/admin/supporter-pages', Component: () => <p>the supporters</p> },
 				{ path: '/admin/donation-page', Component: () => <p>the editor</p> }
 			]
 		}

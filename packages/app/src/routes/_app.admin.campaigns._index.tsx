@@ -1,5 +1,6 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
+import { Tab, TabList, TabPanel, Tabs } from '@better-giving/operator/components/controls/Tabs';
 import { CreateCard } from '@better-giving/operator/components/data/CreateCard';
 import { Disclosure } from '@better-giving/operator/components/data/Disclosure';
 import { Field } from '@better-giving/operator/components/forms/Field';
@@ -40,9 +41,21 @@ import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import { type CampaignListing, createCampaign, readCampaigns } from '$lib/server/pages/campaign';
 import { publishPage } from '$lib/server/pages/publish';
 import { deleteNeverPublishedCampaign, endCampaign, readPage } from '$lib/server/pages/queries';
-import { database } from '../context';
+import { SupporterTab } from '$lib/admin/supporter-pages/supporter-tab';
+import { SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
+import { readSupporterTab, writeSupporterForm } from '$lib/server/supporters/screen';
+import { database, staff } from '../context';
 import type { Route } from './+types/_app.admin.campaigns._index';
 
+// Campaigns holds two tabs under one heading, the chosen one kept in the address as `?tab=`
+// (absent is the campaigns): the list below, and Supporter pages at `?tab=supporters`, the setting
+// that lets supporters start fundraisers and every supporter's page with Open and Hide or Show
+// again ($lib/admin/supporter-pages/supporter-tab.tsx). a supporter's page raises money the way a
+// campaign does, so the rail has the one row. the tab's read is made only where the address asks
+// for it, and its three forms post to this route's action, which hands them to
+// $lib/server/supporters/screen.ts. staff and members open both tabs alike; the setting is the
+// deployer's alone (AGENTS.md → Boundaries), and a member's save is refused there.
+//
 // the Campaigns list: every campaign with its name, address, state, goal and end date, each linking
 // to its editor, the ended ones in a collapsed group of their own; and New campaign, a dialog on
 // `?new` whose action makes the campaign from a name on the default campaign page
@@ -68,6 +81,19 @@ import type { Route } from './+types/_app.admin.campaigns._index';
 const SCREEN_TITLE = 'Campaigns';
 
 const SCREEN = href('/admin/campaigns');
+
+/** the screen's two tabs, the chosen one kept in the address as `?tab=`. */
+const TAB_PARAM = 'tab';
+const CAMPAIGNS_TAB = 'campaigns';
+const SUPPORTERS_TAB = 'supporters';
+
+/** the tab an address asks for: the supporters' where it says so, the campaigns otherwise. */
+const chosenTab = (url: URL) =>
+	url.searchParams.get(TAB_PARAM) === SUPPORTERS_TAB ? SUPPORTERS_TAB : CAMPAIGNS_TAB;
+
+/** where a tab lives: the campaigns tab is the bare address. */
+const tabAddress = (tab: string) =>
+	tab === SUPPORTERS_TAB ? `${SCREEN}?${TAB_PARAM}=${SUPPORTERS_TAB}` : SCREEN;
 
 /** where New campaign is asked, on this same address. */
 const ASKING = `${SCREEN}?new`;
@@ -189,6 +215,12 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	// load burns no marker; and the id is matched against the rows rather than handed on, so an id
 	// no row answers to — a deleted campaign's among them — reaches the page as nothing.
 	const flash = await takeFlash(request, SAVED_FLASH);
+	// the Supporter pages tab is read only where the address asks for it.
+	const tab = chosenTab(url);
+	const supporters =
+		tab === SUPPORTERS_TAB
+			? await readSupporterTab(context.get(database), context.get(staff).id)
+			: null;
 	const pressed = flash === null ? null : landedPress(flash.marker);
 	const landed =
 		pressed === null
@@ -199,6 +231,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 				};
 	return data(
 		{
+			tab,
+			supporters,
 			campaigns: rows.filter((row) => row.state !== 'ended'),
 			ended: rows.filter((row) => row.state === 'ended'),
 			asking: url.searchParams.has('new'),
@@ -213,7 +247,13 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 export async function action({ context, request }: Route.ActionArgs) {
 	const body = await request.formData();
 	const db = context.get(database);
-	switch (submittedForm(body, FORM_IDS)) {
+	const supporterForms = Object.values(SUPPORTER_PAGES_FORMS);
+	const submitted = submittedForm(body, [...FORM_IDS, ...supporterForms]);
+	switch (submitted) {
+		case SUPPORTER_PAGES_FORMS.saveSetting:
+		case SUPPORTER_PAGES_FORMS.hide:
+		case SUPPORTER_PAGES_FORMS.show:
+			return writeSupporterForm(db, context.get(staff).id, body, submitted);
 		case CREATE_FORM_ID:
 			return create(parseForm(body, CAMPAIGN_CREATE));
 		case END_FORM_ID:
@@ -399,8 +439,9 @@ function RowPressBoxes({
 }
 
 export default function Campaigns({ loaderData, actionData }: Route.ComponentProps) {
-	const { campaigns, ended, asking, ending, deleting, landed } = loaderData;
+	const { tab, supporters, campaigns, ended, asking, ending, deleting, landed } = loaderData;
 	const navigation = useNavigation();
+	const navigate = useNavigate();
 
 	// keyed to the flash's own object, which is new on the load a press redirected to and null on
 	// every load after: a revalidation or a pasted address moves nobody.
@@ -412,29 +453,43 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 	const said = landed !== null && navigation.state === 'idle' ? LANDED_WORDS[landed.outcome] : '';
 
 	return (
-		<Column>
+		<Column wide={tab === SUPPORTERS_TAB}>
 			<ScreenHeading title={SCREEN_TITLE} />
 			<p role="status" className="adm-vh">
 				{said}
 			</p>
-			<List>
-				<CreateCard as={Link} to={ASKING} preventScrollReset ghost={SAMPLE}>
-					New campaign
-				</CreateCard>
-				{campaigns.map((row) => (
-					<CampaignRecord key={row.id} row={row} actionData={actionData} />
-				))}
-			</List>
-
-			{ended.length === 0 ? null : (
-				<Disclosure summary={`Ended (${ended.length})`}>
+			<Tabs
+				value={tab}
+				onValueChange={(next) => navigate(tabAddress(next), { preventScrollReset: true })}
+			>
+				<TabList label={SCREEN_TITLE}>
+					<Tab value={CAMPAIGNS_TAB}>Campaigns</Tab>
+					<Tab value={SUPPORTERS_TAB}>Supporter pages</Tab>
+				</TabList>
+				<TabPanel value={CAMPAIGNS_TAB}>
 					<List>
-						{ended.map((row) => (
+						<CreateCard as={Link} to={ASKING} preventScrollReset ghost={SAMPLE}>
+							New campaign
+						</CreateCard>
+						{campaigns.map((row) => (
 							<CampaignRecord key={row.id} row={row} actionData={actionData} />
 						))}
 					</List>
-				</Disclosure>
-			)}
+
+					{ended.length === 0 ? null : (
+						<Disclosure summary={`Ended (${ended.length})`}>
+							<List>
+								{ended.map((row) => (
+									<CampaignRecord key={row.id} row={row} actionData={actionData} />
+								))}
+							</List>
+						</Disclosure>
+					)}
+				</TabPanel>
+				<TabPanel value={SUPPORTERS_TAB}>
+					{supporters === null ? null : <SupporterTab tab={supporters} />}
+				</TabPanel>
+			</Tabs>
 
 			{asking ? <NewCampaignCard actionData={actionData} /> : null}
 			{ending ? (
