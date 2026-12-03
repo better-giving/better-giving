@@ -97,6 +97,13 @@ describe('public messages, listed', () => {
 		expect(untrailed.crumbs).toBeUndefined();
 	});
 
+	it('pins the press column at the frame’s end', () => {
+		const frame = mount().host.querySelector('.ds-table-scroll');
+
+		expect(frame?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
+		expect(frame?.querySelector('thead th:last-child .adm-vh')?.textContent).toBe('Action');
+	});
+
 	it('says one sentence and draws no table with none', () => {
 		const { host } = mount({ messages: [], total: 0 });
 		expect(

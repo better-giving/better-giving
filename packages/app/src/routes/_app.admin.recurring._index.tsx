@@ -170,7 +170,7 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 						// the rule /admin/donors states about an unanswered consent. no date on a gift
 						// that has stopped or failed is the status word said twice, so it takes the
 						// dash the table draws for a cell with nothing in it. the word states prose because
-						// it is a sentence in a date column, and takes nothing a date reading ever wears.
+						// it is a sentence in a date column.
 						next: plan.nextChargeAt ? (
 							<LocalTime at={plan.nextChargeAt} style="iso-day" />
 						) : plan.status === 'active' ? (

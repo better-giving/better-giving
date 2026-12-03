@@ -3593,15 +3593,17 @@
 
 	/* ---------- table -------------------------------------------------------------------
 
-	   money is tabular lining figures, end-aligned and never abbreviated; a date is one value
-	   and never wraps; a count is spelled in the sentence naming the table. */
+	   the table itself is the registry's (../registry/styles/table-css.usage.md): its cells, figures,
+	   pinned columns and frame. this section takes the second ring off that frame and draws the line
+	   above a plane; the empty row, the add row and a sortable head are drawn further down. */
 
 	/* one ring. the registry draws a focused frame as an outline (`.ds-table-scroll:focus-visible`,
 	   ../registry/styles/table-css.css), and ./base.css's shadow ring under it would stand a second
 	   ring around the frame. `adm-tableframe` is the same element, written beside the registry's
-	   class by ../components/data/DataTable.jsx. */
-	.adm-tableframe:focus-visible,
-	.adm-tableframe.is-focus {
+	   class by ../components/data/DataTable.jsx. the rule takes no state: this layer outranks
+	   ./base.css's whatever the selector, and a `:focus-visible` here would owe an `.is-focus` twin
+	   that would draw no ring, since the registry's outline has none. */
+	.adm-tableframe {
 		box-shadow: none;
 	}
 

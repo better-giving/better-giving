@@ -319,7 +319,6 @@ function MakeKey({
 	);
 }
 
-/** the four columns. */
 const COLUMNS = [
 	{ key: 'name', label: 'Name' },
 	{ key: 'made', label: 'Made', kind: 'date' },

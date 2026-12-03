@@ -422,7 +422,6 @@ const OUTCOMES: Record<
 	dropped: { word: 'Withheld', tone: 'note' }
 };
 
-/** the five columns. */
 const DELIVERY_COLUMNS = [
 	{ key: 'event', label: 'Event' },
 	{ key: 'when', label: 'When', kind: 'date' },

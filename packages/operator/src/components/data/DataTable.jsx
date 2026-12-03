@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Mark } from '../status/Mark.jsx';
 
 /**
- * @import { FocusEvent, ReactNode } from 'react'
+ * @import { ReactNode } from 'react'
  */
 
 /**
@@ -144,7 +144,7 @@ function read(held, column) {
    (packages/operator/src/registry/styles/table-css.usage.md): one table at every width, which
    scrolls sideways inside `ds-table-scroll` rather than squeezing a column, with its first column
    pinned as a row header and its last pinned too when that column is a row's actions. the frame
-   is a focusable region, and carries the ring.
+   is focusable, a region when it has a name, and carries the ring.
    the caption pluralises and, when the list is capped, gains a second sentence — that sentence
    is the entire affordance, because no next page exists. it stands outside the frame rather
    than inside the table as a `<caption>`: a caption is part of the table, so it travels sideways
@@ -162,7 +162,8 @@ function read(held, column) {
    the frame is a region and the table inside it is named too, from the same sentence. they are two
    elements a reader arrives at separately — the frame by tabbing to it, the table by entering it —
    and a table with no name of its own is one a reader meets knowing only how many columns it has.
-   the registry writes the role out, so it is written out here.
+   the registry writes the role out, so it is written out here — where there is a name to give it:
+   a table with neither a heading nor a caption draws its frame with no role at all.
 
    the frame takes the tab stop only while the table is wider than it: a table that fits has
    nothing to scroll, and a stop on it is a place to land that does nothing. it is drawn with the
@@ -222,7 +223,22 @@ export function DataTable({
 		measure();
 		return () => sizes.disconnect();
 	}, []);
+	// a listener on the frame rather than `onFocus`: the frame draws no role when it has no name, and
+	// a focus handler on a roleless `div` reads to the linter as a control made of a static element.
+	useEffect(() => {
+		const el = frame.current;
+		if (el === null) return;
+		el.addEventListener('focusin', revealFocused);
+		return () => el.removeEventListener('focusin', revealFocused);
+	}, []);
 	const pinEnd = columns.at(-1)?.actions === true;
+	// the registry's contract is a `div` written with `role="region"` and a name
+	// (packages/operator/src/registry/styles/table-css.usage.md). a frame with no name to give takes
+	// neither, because a region with no name is one ARIA does not allow.
+	const region =
+		namedFrom !== undefined || named !== undefined
+			? { role: 'region', 'aria-labelledby': namedFrom, 'aria-label': named }
+			: {};
 	return (
 		<>
 			{counted || pressed ? (
@@ -236,9 +252,6 @@ export function DataTable({
 					{press}
 				</div>
 			) : null}
-			{/* biome-ignore lint/a11y/useSemanticElements: the registry's contract is a `div` written with
-			    `role="region"` (packages/operator/src/registry/styles/table-css.usage.md), and a `section`
-			    with the role written out is the redundant-role error in the same linter. */}
 			<div
 				ref={frame}
 				id={frameId}
@@ -247,11 +260,8 @@ export function DataTable({
 						? 'adm-tableframe ds-table-scroll ds-table-scroll-pin-end'
 						: 'adm-tableframe ds-table-scroll'
 				}
-				role="region"
 				tabIndex={wide ? 0 : -1}
-				aria-labelledby={namedFrom}
-				aria-label={named}
-				onFocus={revealFocused}
+				{...region}
 			>
 				<table className="ds-table" aria-labelledby={namedFrom} aria-label={named}>
 					<thead>
@@ -371,10 +381,36 @@ export function DataTable({
    control at a row's end with a sliver inside the frame's edge takes the keyboard and stays cut
    off. `nearest` moves the frame exactly as far as the whole control needs. a keyboard
    arrival only: a pointer press focuses on the way down, and a frame moving under the pointer
-   before the release lands the release somewhere else. */
-/** @param {FocusEvent<HTMLElement>} event */
+   before the release lands the release somewhere else.
+
+   `nearest` brings the control to the frame's own edge, and the registry pins its first column
+   there, and its last from md up (packages/operator/src/registry/styles/table-css.css), so a
+   control scrolled to the edge comes to rest under a pinned cell. the frame's scroll padding is
+   set to the pinned cells' widths on the control's own row first, which is where the scroll stops
+   instead. a cell is pinned when it is drawn sticky, read off the cell rather than restated, since
+   the end column pins only from md up; and a cell holding the control is not padded against, since
+   a pinned control is always in view. */
+/** @param {FocusEvent} event */
 function revealFocused(event) {
 	const { target, currentTarget } = event;
+	if (!(target instanceof HTMLElement) || !(currentTarget instanceof HTMLElement)) return;
 	if (target === currentTarget || !target.matches(':focus-visible')) return;
+	const row = target.closest('tr');
+	const cells = row === null ? [] : row.cells;
+	currentTarget.style.scrollPaddingInlineStart = pinnedWidth(cells[0], target);
+	currentTarget.style.scrollPaddingInlineEnd = pinnedWidth(cells[cells.length - 1], target);
 	target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/**
+ * how far a pinned cell reaches into the frame, as a scroll padding; nothing where the cell is not
+ * pinned or holds the focused control itself.
+ *
+ * @param {HTMLTableCellElement | undefined} cell
+ * @param {Element} focused
+ */
+function pinnedWidth(cell, focused) {
+	if (cell === undefined || cell.contains(focused)) return '';
+	if (getComputedStyle(cell).position !== 'sticky') return '';
+	return `${cell.getBoundingClientRect().width}px`;
 }

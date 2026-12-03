@@ -67,7 +67,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	);
 }
 
-/** the three columns. */
 const COLUMNS = [
 	{ key: 'url', label: 'Destination' },
 	{ key: 'events', label: 'Events' },

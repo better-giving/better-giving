@@ -263,8 +263,8 @@ const ENTRIES_ID = 'books-entries';
 const COLUMNS = [
 	{ key: 'dated', label: 'Dated', kind: 'date' },
 	{ key: 'why', label: 'Why' },
-	{ key: 'movement', label: 'Movement', kind: 'whole' },
-	{ key: 'note', label: 'Note', kind: 'whole' }
+	{ key: 'movement', label: 'Movement' },
+	{ key: 'note', label: 'Note' }
 ] as const;
 
 /**
@@ -1076,7 +1076,8 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 							why: ENTRY_SOURCE_LABELS[e.source],
 							// the lines joined rather than stacked: every line is one account and one
 							// figure, so a run of them reads across. the registry's table never wraps a
-							// cell, so a long run widens the row and the frame scrolls sideways.
+							// cell, so a long run, like a long note, widens the row and the frame scrolls
+							// sideways.
 							movement: e.movement.join(' · '),
 							// a cell with nothing in it is dashed and set in the muted ink by the table
 							// itself, which is why this reaches for no fallback.

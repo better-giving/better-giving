@@ -169,6 +169,13 @@ it('draws no card and no key where no key was made', () => {
 	expect(root.textContent).toContain('Reporting sheet');
 });
 
+it('pins the Revoke column at the frame’s end', () => {
+	const frame = screen().querySelector('.ds-table-scroll');
+
+	expect(frame?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
+	expect(frame?.querySelector('thead th:last-child')?.textContent).toBe('Revoke');
+});
+
 it('says there are no keys yet on an empty list', () => {
 	expect(screen({ keys: [] }).textContent).toContain('No keys yet');
 });
