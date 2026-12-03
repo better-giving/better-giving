@@ -5275,4 +5275,34 @@ describe('the deductibility statement', () => {
 		expect(every(root, '.ds-block-note')).toHaveLength(0);
 		expect(root.textContent).not.toContain('501(c)(3)');
 	});
+
+	it('stands in the review section, which is hidden until the donor walks to it', async () => {
+		const { root } = await card();
+
+		const before = one(root, '.ds-block-note').closest<HTMLElement>('.step-give');
+		expect(before?.hidden).toBe(true);
+
+		await walkToGive(root);
+
+		expect(one(root, '.ds-block-note').closest<HTMLElement>('.step-give')?.hidden).toBe(false);
+	});
+
+	it('draws the statement as served: padding kept, an entity and a tag as literal text', async () => {
+		const served = '  Gifts & grants <b>are</b> &amp; deductible.  ';
+		const { root } = await card({ ...CONFIG, deductibilityStatement: served });
+		await walkToGive(root);
+
+		const note = one(root, '.ds-block-note');
+		expect(note.textContent).toBe(served);
+		expect(note.querySelector('b')).toBeNull();
+	});
+
+	it('is followed by the receipt line itself, not by another aside', async () => {
+		const { root } = await card({ ...CONFIG, receipts: true });
+		await walkToGive(root);
+
+		const next = one(root, '.ds-block-note').nextElementSibling;
+		expect(next?.classList.contains('aside')).toBe(true);
+		expect(next?.textContent).toBe('Receipt to donor@example.org');
+	});
 });

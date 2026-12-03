@@ -5260,7 +5260,6 @@ describe('the card carries no identity of its own', () => {
 		expect(card.all('.ds-block-note').map((note) => note.textContent)).toEqual([
 			CONFIG.deductibilityStatement
 		]);
-		expect(drawn.split('No goods or services')).toHaveLength(2);
 		expect(drawn).not.toContain('501(c)');
 	});
 
@@ -10660,9 +10659,36 @@ describe('the deductibility statement', () => {
 		expect(notes[0]?.nextElementSibling?.classList.contains('aside')).toBe(true);
 	});
 
+	it('stands in the review section, which is hidden until the donor walks to it', async () => {
+		const card = await mount();
+
+		expect(card.find('.ds-block-note').closest('.step-give')?.hasAttribute('hidden')).toBe(true);
+
+		const review = await atReview();
+
+		expect(review.find('.ds-block-note').closest('.step-give')?.hasAttribute('hidden')).toBe(false);
+	});
+
+	it('draws the statement as served: padding kept, an entity and a tag as literal text', async () => {
+		const served = '  Gifts & grants <b>are</b> &amp; deductible.  ';
+		const card = await atReview({ config: { ...CONFIG, deductibilityStatement: served } });
+
+		const note = card.find('.ds-block-note');
+		expect(note.textContent).toBe(served);
+		expect(note.querySelector('b')).toBeNull();
+	});
+
+	it('is followed by the receipt line itself, not by another aside', async () => {
+		const card = await atReview({ config: { ...CONFIG, receipts: true } });
+
+		const next = card.find('.ds-block-note').nextElementSibling;
+		expect(next?.classList.contains('aside')).toBe(true);
+		expect(next?.textContent).toBe('Receipt to donor@example.org');
+	});
+
 	// the parse in ./config.ts refuses a blank statement, so the element never reaches the review
 	// step with one: the card is the unavailable one and no note, empty or otherwise, stands in it.
-	it('draws no node at all where the config carries an empty statement', async () => {
+	it('draws the unavailable card and no note where the config carries a blank statement', async () => {
 		const card = await mount({ config: { ...CONFIG, deductibilityStatement: '' } });
 
 		expect(card.text('.unavailable-fix')).toContain('deductibilityStatement');

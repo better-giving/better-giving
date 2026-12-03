@@ -3070,9 +3070,10 @@ export function createCard(
 	const heldChallenge = make(doc, 'div', { class: 'challenge' });
 
 	// the statement the served config carries, drawn as served on the step that takes the money and
-	// never reworded here. a config whose statement is empty draws no node at all, rather than an
-	// empty line. it stands above `receiptTo` because that line and the press are adjacent by rule
-	// (see above). the hosted page draws the same node in its own `GiveStep`.
+	// never reworded here. an empty statement draws no node rather than an empty line; the parse
+	// (`readFormConfig` in ./config.ts) already refuses a blank one, so this holds for a config
+	// built any other way. it stands above `receiptTo` because that line and the press are adjacent
+	// by rule (see above). the hosted page draws the same node in its own `GiveStep`.
 	const deductibility =
 		config.deductibilityStatement === ''
 			? []
