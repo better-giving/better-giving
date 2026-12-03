@@ -3,16 +3,14 @@ import { href, useFetcher, useSubmit } from 'react-router';
 import { type AdminActionData, resultFor } from '$lib/admin/use-admin-form';
 import { readNextBatch } from '$lib/next-batch';
 import {
-	HIDE,
 	type RowOutcome,
 	type RowPress,
-	SETTING,
-	SHOW,
 	type SupporterPageBatch,
 	type SupporterPageRow,
 	SupporterPages,
 	type SupporterSetting
 } from './supporter-pages';
+import { HIDE, SETTING, SHOW } from '$lib/supporters/pages-forms';
 
 // the Supporter pages tab as the Campaigns screen mounts it
 // (../../../routes/_app.admin.campaigns._index.tsx): `SupporterPages` over the fetchers its

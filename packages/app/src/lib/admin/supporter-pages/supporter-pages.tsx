@@ -17,12 +17,11 @@ import {
 	useState
 } from 'react';
 import { href } from 'react-router';
-import { z } from 'zod';
 import { buttonState } from '$lib/admin/save-button-state';
 import { whichForm } from '$lib/admin/use-admin-form';
-import { defineForm } from '$lib/forms/definition';
 import { formatMinor } from '$lib/donations/money';
-import { SUPPORTER_HIDE_INPUT, SUPPORTER_SETTING_INPUT } from '$lib/supporters/input';
+import { PAGE_ID_FIELD, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
+import { SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
 
 // the Supporter pages tab of the Campaigns screen (/admin/campaigns?tab=supporters): the
 // organisation setting that lets supporters start fundraisers, then every supporter's page, newest
@@ -55,16 +54,6 @@ import { SUPPORTER_HIDE_INPUT, SUPPORTER_SETTING_INPUT } from '$lib/supporters/i
 //
 // the empty list is the registry's state card (state-card-css.usage.md), titled by what the setting
 // is, since with fundraisers off no list can start.
-
-/** the name of the hidden box a row's form names its page in. */
-export const PAGE_ID_FIELD = 'page_id';
-
-/** the id each form on this screen posts in its `whichForm` box. */
-export const SUPPORTER_PAGES_FORMS = {
-	saveSetting: 'supporter-setting',
-	hide: 'supporter-page-hide',
-	show: 'supporter-page-show'
-} as const;
 
 /** where a supporter's page stands on its own lifecycle, as the server lists it. */
 export type SupporterPageLifecycle = 'pending' | 'live' | 'ended';
@@ -786,19 +775,3 @@ function HideConfirm({
 		</form>
 	);
 }
-
-/** the setting's form: the deployer's save, read by the route's action. */
-export const SETTING = defineForm({
-	id: SUPPORTER_PAGES_FORMS.saveSetting,
-	schema: SUPPORTER_SETTING_INPUT
-});
-/** Hide, with its optional note. */
-export const HIDE = defineForm({
-	id: SUPPORTER_PAGES_FORMS.hide,
-	schema: SUPPORTER_HIDE_INPUT.extend({ [PAGE_ID_FIELD]: z.string() })
-});
-/** Show again. */
-export const SHOW = defineForm({
-	id: SUPPORTER_PAGES_FORMS.show,
-	schema: z.object({ [PAGE_ID_FIELD]: z.string() })
-});

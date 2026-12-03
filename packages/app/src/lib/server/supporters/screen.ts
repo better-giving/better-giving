@@ -1,11 +1,4 @@
-import {
-	HIDE,
-	PAGE_ID_FIELD,
-	SETTING,
-	SHOW,
-	SUPPORTER_PAGES_FORMS
-} from '$lib/admin/supporter-pages/supporter-pages';
-import { APP_NAME } from '$lib/admin/screen-title';
+import { APP_NAME } from '$lib/app-name';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, type ParsedForm, parseForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
@@ -21,6 +14,13 @@ import {
 	showFundraiser
 } from '$lib/server/supporters/admin';
 import type { Db } from '$lib/server/db/client';
+import {
+	HIDE,
+	PAGE_ID_FIELD,
+	SETTING,
+	SHOW,
+	SUPPORTER_PAGES_FORMS
+} from '$lib/supporters/pages-forms';
 
 // the Supporter pages tab of the Campaigns screen (../../../routes/_app.admin.campaigns._index.tsx):
 // the read its loader makes when `?tab=supporters` asks for it, and the writes its action hands
