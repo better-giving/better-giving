@@ -1331,6 +1331,7 @@ function CheckoutCard({
 						hidden={shown !== 'give'}
 						receipt={inTakeover ? null : receipt}
 						receiptTo={reading?.receiptTo ?? ''}
+						statement={config.deductibilityStatement}
 						submitLabel={reading?.submitLabel ?? ''}
 						paymentMount={paymentMount}
 						heldChallengeMount={heldChallengeMount}

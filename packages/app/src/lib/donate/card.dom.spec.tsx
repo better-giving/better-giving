@@ -5254,3 +5254,55 @@ function shownText(root: HTMLElement, selector: string): string {
 		.map((node) => node.textContent ?? '')
 		.join('|');
 }
+
+// the served config's deductibility statement, drawn once on the review step in the registry's block
+// note and by no wording of the app's own (the embed's twin is in packages/form/src/element.dom.spec.ts).
+describe('the deductibility statement', () => {
+	it('draws the sentence the config carries, above the receipt line and the press', async () => {
+		const { root } = await card();
+		await walkToGive(root);
+
+		const notes = every(root, '.ds-block-note');
+		expect(notes.map((note) => note.textContent)).toEqual(['Helping Hands is a 501(c)(3).']);
+		expect(notes[0]?.closest('.step-give')).not.toBeNull();
+		expect(notes[0]?.nextElementSibling?.classList.contains('aside')).toBe(true);
+	});
+
+	it('draws no node at all where the config carries an empty statement', async () => {
+		const { root } = await card({ ...CONFIG, deductibilityStatement: '' });
+		await walkToGive(root);
+
+		expect(every(root, '.ds-block-note')).toHaveLength(0);
+		expect(root.textContent).not.toContain('501(c)(3)');
+	});
+
+	it('stands in the review section, which is hidden until the donor walks to it', async () => {
+		const { root } = await card();
+
+		const before = one(root, '.ds-block-note').closest<HTMLElement>('.step-give');
+		expect(before?.hidden).toBe(true);
+
+		await walkToGive(root);
+
+		expect(one(root, '.ds-block-note').closest<HTMLElement>('.step-give')?.hidden).toBe(false);
+	});
+
+	it('draws the statement as served: padding kept, an entity and a tag as literal text', async () => {
+		const served = '  Gifts & grants <b>are</b> &amp; deductible.  ';
+		const { root } = await card({ ...CONFIG, deductibilityStatement: served });
+		await walkToGive(root);
+
+		const note = one(root, '.ds-block-note');
+		expect(note.textContent).toBe(served);
+		expect(note.querySelector('b')).toBeNull();
+	});
+
+	it('is followed by the receipt line itself, not by another aside', async () => {
+		const { root } = await card({ ...CONFIG, receipts: true });
+		await walkToGive(root);
+
+		const next = one(root, '.ds-block-note').nextElementSibling;
+		expect(next?.classList.contains('aside')).toBe(true);
+		expect(next?.textContent).toBe('Receipt to donor@example.org');
+	});
+});
