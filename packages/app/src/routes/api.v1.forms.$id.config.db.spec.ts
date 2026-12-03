@@ -887,6 +887,87 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 		expect(limiter.limit).toHaveBeenCalledTimes(1);
 	});
 
+	it('still answers when the cache misses and then rejects the write it is offered', async () => {
+		const put = vi.fn<ConfigCache['put']>(() => Promise.reject(new Error('cache unreachable')));
+		const response = await read({ get: async () => null, put });
+
+		expect(response.status).toBe(200);
+		expect(put).toHaveBeenCalledTimes(1);
+		expect(put.mock.calls[0]?.[1]).toMatchObject({ status: 200, allowedOrigins: [ALLOWED] });
+	});
+
+	it('serves a stored refusal as its own status, uncharged, with the stored body', async () => {
+		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
+		const cache = memoryCache();
+		const fresh = await read(cache);
+		const body = await fresh.text();
+		expect(fresh.status).toBe(409);
+		await run(stmt('delete from form'));
+
+		const limiter = countingLimiter();
+		const hit = await read(cache, { limiter });
+
+		expect(limiter.limit).not.toHaveBeenCalled();
+		expect(hit.status).toBe(409);
+		expect(await hit.text()).toBe(body);
+		expect(hit.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+	});
+
+	// there is no invalidation: an entry outlives a save to its form until its 45 to 60 seconds run
+	// out, and that is the contract a host accepts by passing a cache.
+	it('keeps serving the stored origins after the form’s list changes, until the entry expires', async () => {
+		const cache = memoryCache();
+		await read(cache);
+		await run(
+			stmt(
+				`update form set allowed_origins = ?, status = 'draft' where id = ?`,
+				JSON.stringify(['https://other.example']),
+				FORM_ID
+			)
+		);
+
+		const hit = await read(cache, { origin: ALLOWED });
+		expect(hit.status).toBe(200);
+		expect(hit.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+		const stale = await read(cache, { origin: 'https://other.example' });
+		expect(stale.headers.has('access-control-allow-origin')).toBe(false);
+	});
+
+	it('draws the lifetime it stores from the 45 to 60 second draw', async () => {
+		const random = vi.spyOn(Math, 'random');
+		try {
+			random.mockReturnValue(0);
+			const low = memoryCache();
+			await read(low);
+			await edge.delete(RAIL_KEY);
+			random.mockReturnValue(0.999_999);
+			const high = memoryCache();
+			await read(high);
+
+			expect(low.puts.map((put) => put.ttlSeconds)).toEqual([45]);
+			expect(high.puts.map((put) => put.ttlSeconds)).toEqual([60]);
+		} finally {
+			random.mockRestore();
+		}
+	});
+
+	it('keeps one deployment’s entry from answering a read pinned to another address', async () => {
+		const cache = memoryCache();
+		await read(cache, { served: 'https://a.example' });
+		expect(cache.puts).toHaveLength(1);
+
+		const limiter = countingLimiter();
+		const other = await read(cache, { served: 'https://b.example', limiter });
+		expect(other.status).toBe(200);
+		expect(limiter.limit).toHaveBeenCalledTimes(1);
+		expect(cache.puts).toHaveLength(2);
+		expect(cache.puts[0]?.key).not.toBe(cache.puts[1]?.key);
+
+		const again = countingLimiter();
+		await read(cache, { served: 'https://a.example', limiter: again });
+		expect(again.limit).not.toHaveBeenCalled();
+	});
+
 	it('keeps the preflight off the cache and charges it', async () => {
 		const cache = memoryCache();
 		const limiter = countingLimiter();

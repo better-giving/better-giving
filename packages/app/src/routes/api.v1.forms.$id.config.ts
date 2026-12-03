@@ -39,6 +39,9 @@ import type { Route } from './+types/api.v1.forms.$id.config';
 // above everything here — a request that has asked too often is answered 429 before this file
 // runs, so it never reads `form`. that is where it has to be: the read this endpoint cannot avoid
 // is the one for an id nothing matches, and by the time a route is chosen it has already happened.
+// the one read it does not charge is a `GET` or `HEAD` the host's cache answers
+// ($lib/server/api/config-cache.ts): that answer is served to a caller over its bucket too, and a
+// stored refusal is replayed the same way as a stored 200, status and body as first served.
 // the spam check is not owed here and is not missing: this endpoint initiates no payment and reads
 // nothing a donor typed, so there is no submission for a token to accompany — the endpoint that
 // takes one is where that check belongs. what this answer does carry is which check that endpoint
@@ -163,9 +166,11 @@ function answer(request: Request, entry: ConfigCacheEntry): Response {
  * preflighted at all — a caller that got here sent a header this route has no use for.
  *
  * `maxAge` is 600 seconds. a grant is only ever cached after it was given, and the request it
- * covers is still answered against the form's own list at the time it arrives — so an origin
- * removed in /admin stops being able to read the config immediately, whatever a cached preflight
- * says it may send.
+ * covers is still answered against the form's `allowed_origins` as this route last read it — so an
+ * origin removed in /admin stops being able to read the config on the next read of the form,
+ * whatever a cached preflight says it may send. with no host cache that is the next request; with
+ * one it is once the entry holding the old list expires (`configCacheTtl` in
+ * $lib/server/api/config-cache.ts).
  */
 const GRANT = { methods: 'GET, OPTIONS', headers: null, maxAge: '600' } as const;
 

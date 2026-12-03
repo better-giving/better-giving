@@ -1,6 +1,7 @@
 // a shared cache in front of `GET /api/v1/forms/{id}/config`, for a host that serves many
-// deployments and passes one to `readEnv` (../runtime/env.ts). a self-hosted deployment passes none,
-// and the route reads the form on every request as it always has.
+// deployments and builds its own `Env` with one through `readEnv` (../runtime/env.ts). the server
+// entry (../../../../server/start.ts) passes none, so a deployment it starts reads the form on
+// every request.
 //
 // an entry is the answer's status and body and the form's `allowed_origins`, never its headers: the
 // CORS echo depends on each request's own `Origin`, so `corsHeaders` in ./cors.ts builds it afresh
