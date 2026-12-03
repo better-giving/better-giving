@@ -453,7 +453,7 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 	const said = landed !== null && navigation.state === 'idle' ? LANDED_WORDS[landed.outcome] : '';
 
 	return (
-		<Column wide={tab === SUPPORTERS_TAB}>
+		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
 			<p role="status" className="adm-vh">
 				{said}

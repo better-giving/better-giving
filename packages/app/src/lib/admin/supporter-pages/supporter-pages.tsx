@@ -610,7 +610,10 @@ function RowActions({
 	} as const;
 	return (
 		<>
-			<div className="adm-actions">
+			{/* the two presses stay on one line, labels included: a cell of the table never wraps
+			    (packages/operator/src/registry/styles/table-css.usage.md, column order). the column
+			    takes the width it needs from the Page column, which wraps. */}
+			<div className="adm-actions" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
 				<Button
 					as="a"
 					href={page.openHref}
