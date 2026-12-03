@@ -42,9 +42,6 @@ describe('a table plane', () => {
 		// `adm-tableframe` is the class DataTable writes beside the registry's on the frame. base.css
 		// rings every `:focus-visible` with a shadow under a transparent outline; the frame keeps the
 		// registry's outline and loses the shadow, and that holds only while the layers read in order.
-		const entry = readFileSync(new URL('../../../app/src/app.css', import.meta.url), 'utf8');
-		const order = /@layer\s+([^;]+);/.exec(stripComments(entry))?.[1]?.split(/\s*,\s*/) ?? [];
-
 		it('has the outline in the registry sheet', () => {
 			const ring = ruleOf(registry, '.ds-table-scroll:focus-visible');
 			expect(ring.get('outline')).toBe('2px solid var(--ring)');
@@ -60,9 +57,15 @@ describe('a table plane', () => {
 			expect(ruleOf(sheet('adm.css'), '.adm-tableframe').get('box-shadow')).toBe('none');
 		});
 
-		it('reads the registry sheet and adm.css after base.css, so each wins over it', () => {
+		// the deployed entry and the gallery's, which draws DataTable's previews.
+		it.each([
+			['app', '../../../app/src/app.css'],
+			['gallery', '../../../gallery/src/app.css']
+		])('reads the registry sheet and adm.css after base.css in the %s entry sheet', (_, path) => {
+			const entry = stripComments(readFileSync(new URL(path, import.meta.url), 'utf8'));
+			const order = /@layer\s+([^;]+);/.exec(entry)?.[1]?.split(/\s*,\s*/) ?? [];
 			expect(order).toEqual(['tokens', 'reset', 'base', 'registry', 'elements', 'layout']);
-			expect(stripComments(entry)).toContain(
+			expect(entry).toContain(
 				"@import '@better-giving/operator/registry/styles/table-css.css' layer(registry);"
 			);
 			expect(sheet('base.css')).toMatch(/@layer base\s*\{/);

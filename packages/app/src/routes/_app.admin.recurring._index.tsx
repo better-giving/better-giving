@@ -29,9 +29,10 @@ const CAPTION_ID = 'recurring-caption';
  * what each column is worth, in the order an operator reads a row.
  *
  * the first is the row's own header, and the plane pins it to the leading edge while it leaves
- * room for the other columns (`DataTable`): a commitment carries no name of its own, and the donor is who the other five cells are about — so a screen
- * reader announces the name with each of them. `DataTable` decides that from position — the first
- * column is the `th` — so the order here is the arrangement and not only the sequence.
+ * room for the other columns (`DataTable`): a commitment carries no name of its own, and the donor
+ * is who the other five cells are about — so a screen reader announces the name with each of them.
+ * `DataTable` decides that from position — the first column is the `th` — so the order here is the
+ * arrangement and not only the sequence.
  *
  * a `kind` is the reading a cell takes. money is end-aligned by the registry's `ds-num`
  * (packages/operator/src/registry/styles/table-css.css); a date wears nothing of its own, and the
@@ -169,12 +170,11 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 						// still collecting is worth noticing, so it takes a word rather than a dash —
 						// the rule /admin/donors states about an unanswered consent. no date on a gift
 						// that has stopped or failed is the status word said twice, so it takes the
-						// dash the table draws for a cell with nothing in it. the word states prose because
-						// it is a sentence in a date column.
+						// dash the table draws for a cell with nothing in it.
 						next: plan.nextChargeAt ? (
 							<LocalTime at={plan.nextChargeAt} style="iso-day" />
 						) : plan.status === 'active' ? (
-							{ reading: 'prose' as const, value: <StatusWord>Not scheduled yet</StatusWord> }
+							<StatusWord>Not scheduled yet</StatusWord>
 						) : null
 					}
 				}))}

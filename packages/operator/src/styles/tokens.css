@@ -613,8 +613,8 @@
 		--admin-headline-size: var(--admin-text-3xl);
 		--admin-headline-weight: var(--admin-weight-semibold);
 		--admin-headline-lh: var(--admin-lh-heading);
-		/* a plane's own reading size. a table is read along its rows rather than down a column of
-		   prose, and a cell set at the body's rank turns a six-column table into a thing to scroll. */
+		/* the add row's label (`.adm-table__add` in ./adm.css). a table's cells take their size from
+		   the registry's `.ds-table`, not from this. */
 		--admin-table-size: var(--admin-text-sm);
 		/* a run of text read beside the thing it is about rather than under it: the momentary report
 		   on the control that caused it, and the card an anchor opens. it is not a hint — a hint is

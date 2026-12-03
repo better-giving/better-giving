@@ -375,10 +375,12 @@ describe('the Mark received dialog', () => {
 			await fill(dialog);
 			await markReceived(dialog, posted);
 
-			await vi.waitFor(() => expect(root.querySelector('h2')).toBeNull());
 			const frame = document.getElementById(GIFTS_FRAME_ID);
+			await vi.waitFor(() => {
+				expect(root.querySelector('h2')).toBeNull();
+				expect(document.activeElement).toBe(frame);
+			});
 			expect(root.querySelectorAll('div.ds-table-scroll')).toHaveLength(2);
-			expect(document.activeElement).toBe(frame);
 			expect(frame?.getAttribute('tabindex')).toBe(tabindex);
 		}
 	);

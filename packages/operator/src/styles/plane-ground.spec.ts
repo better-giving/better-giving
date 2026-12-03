@@ -132,6 +132,8 @@ describe('a table’s ground is the registry’s card on the registry’s edge',
 
 	it('leaves the frame’s ground and edge to the registry in adm.css', () => {
 		const own = ruleOf(css, '.adm-tableframe');
+		// an absent rule reads as an empty map, which would pass the filter below untested.
+		expect(own.size).toBeGreaterThan(0);
 		expect([...own.keys()].filter((name) => /^(background|border)/.test(name))).toEqual([]);
 	});
 });
