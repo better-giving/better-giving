@@ -187,7 +187,7 @@ export function WaitingCard({ waiting }: WaitingCardProps) {
 						get current() {
 							return (
 								document.getElementById(headingId) ??
-								document.querySelector<HTMLElement>('section.adm-plane')
+								document.querySelector<HTMLElement>('div.ds-table-scroll')
 							);
 						}
 					}}

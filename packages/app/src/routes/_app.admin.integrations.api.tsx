@@ -324,7 +324,7 @@ const COLUMNS = [
 	{ key: 'name', label: 'Name', width: '40%' },
 	{ key: 'made', label: 'Made', kind: 'date', width: '22%' },
 	{ key: 'used', label: 'Last used', kind: 'date', width: '22%' },
-	{ key: 'revoke', label: 'Revoke', width: '16%' }
+	{ key: 'revoke', label: 'Revoke', width: '16%', actions: true }
 ] as const;
 
 const KEYS_HEADING_ID = 'api-keys-heading';

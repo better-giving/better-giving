@@ -458,7 +458,7 @@ const COLUMNS = [
 	// `neverDash`: an accepted member is in no state worth a word, and an em dash beside a colleague
 	// who is still waiting reads as a value that failed to load rather than as one that is absent.
 	{ key: 'status', label: 'Status', width: '18%', neverDash: true },
-	{ key: 'remove', label: 'Remove', width: '18%' }
+	{ key: 'remove', label: 'Remove', width: '18%', actions: true }
 ];
 
 function MemberPlane({

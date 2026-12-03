@@ -279,6 +279,41 @@ export default function DataDataTablePreview() {
 				]}
 			/>
 
+			{/* a last column that is a row's actions: the registry pins it at the frame's end from md up
+			    and it scrolls with the rest below that. */}
+			<DataTable
+				caption="2 supporters."
+				columns={[
+					{ key: 'supporter', label: 'Supporter' },
+					{ key: 'page', label: 'Page' },
+					{ key: 'goal', label: 'Goal', kind: 'money' },
+					{ key: 'raised', label: 'Raised', kind: 'money' },
+					{ key: 'actions', label: <span className="adm-vh">Actions</span>, actions: true }
+				]}
+				rows={[
+					{
+						id: 'maya',
+						cells: {
+							supporter: 'maya.reyes.long.address@example.org',
+							page: 'Maya runs the Riverside half marathon for the kitchen fund',
+							goal: '£1,000.00',
+							raised: '£640.00',
+							actions: <Button size="sm">Hide page</Button>
+						}
+					},
+					{
+						id: 'sam',
+						cells: {
+							supporter: 'sam@example.org',
+							page: 'Sam’s birthday fundraiser',
+							goal: '£250.00',
+							raised: '£0.00',
+							actions: <Button size="sm">Hide page</Button>
+						}
+					}
+				]}
+			/>
+
 			{/* the press on the caption's line, where a screen's one control belongs: at the far end
 			    of the sentence counting what it acts on. narrow the page and the line wraps, and the
 			    press drops under the sentence at the leading edge rather than staying pinned out at

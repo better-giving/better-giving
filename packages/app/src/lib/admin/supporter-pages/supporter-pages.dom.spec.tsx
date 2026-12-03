@@ -285,17 +285,18 @@ describe('the list', () => {
 	});
 
 	// at a phone's width the plane scrolls sideways in its own box with the supporter pinned, as the
-	// gifts list's does (`.adm-plane` in packages/operator/src/styles/adm.css): it stands in the tab's
+	// gifts list's does (`ds-table-scroll` in packages/operator/src/registry/styles/table-css.css): it stands in the tab's
 	// panel with nothing between them, and the head named only for a reader stays inside the plane
 	// that contains it rather than widening the page.
 	it('stands the plane in the panel directly, the supporter pinned and every head inside it', () => {
 		const { host } = mount();
-		const plane = host.querySelector('.adm-plane');
+		const plane = host.querySelector('.ds-table-scroll');
 		expect(plane?.parentElement).toBe(host);
 		expect(plane?.getAttribute('tabindex')).toBe('0');
-		expect(plane?.querySelector('thead th[data-pin]')?.textContent).toBe('Supporter');
-		expect(row(host, 'Maya Reyes')?.firstElementChild?.hasAttribute('data-pin')).toBe(true);
-		expect(host.querySelector('thead .adm-vh')?.closest('.adm-plane')).toBe(plane);
+		expect(plane?.querySelector('thead th:first-child')?.textContent).toBe('Supporter');
+		expect(row(host, 'Maya Reyes')?.firstElementChild?.getAttribute('scope')).toBe('row');
+		expect(plane?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
+		expect(host.querySelector('thead .adm-vh')?.closest('.ds-table-scroll')).toBe(plane);
 	});
 
 	it('says one page in the singular', () => {
