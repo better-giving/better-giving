@@ -141,8 +141,8 @@ export function createAltcha({
 				// a store that cannot say whether the nonce is spent is refused: accepting would let a
 				// replay through for as long as the store is down.
 				return rejected(
-					'This ALTCHA solution could not be checked against the ones already used. Solve a ' +
-						'fresh challenge and send its payload as `altchaPayload`.'
+					'This ALTCHA solution could not be checked against the ones already used. Try the ' +
+						'submission again in a moment.'
 				);
 			}
 			if (!first) {
