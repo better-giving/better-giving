@@ -776,8 +776,8 @@
 		--admin-control-height-sm: 1.75rem;
 		/* the height of every box ./adm.css draws itself — date box, affixed box, a hand-drawn text
 		   box — and of what stands square beside one, so it is one height with the registry's
-		   `ds-field-input` and its `ds-select-trigger`. it is that box's `--ds-field-size`, 10.5
-		   steps of 0.25rem in ../registry/styles/field-css.css, which the registry declares on its
+		   `ds-field-input` and its `ds-select-trigger`. it is that box's `--ds-field-size`, 10
+		   steps of 0.25rem plus a 2px edge in ../registry/styles/field-css.css, which the registry declares on its
 		   own class and not on `:root`, so no box outside it can read it. */
 		--admin-field-height: 2.625rem;
 		--admin-touch-min: 2.75rem;
