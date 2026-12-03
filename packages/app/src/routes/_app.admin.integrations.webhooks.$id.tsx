@@ -422,13 +422,13 @@ const OUTCOMES: Record<
 	dropped: { word: 'Withheld', tone: 'note' }
 };
 
-/** the five columns. a `width` sizes nothing: the registry's table scrolls rather than squeeze. */
+/** the five columns. */
 const DELIVERY_COLUMNS = [
-	{ key: 'event', label: 'Event', width: '30%' },
-	{ key: 'when', label: 'When', kind: 'date', width: '26%' },
-	{ key: 'outcome', label: 'Outcome', width: '18%' },
-	{ key: 'answer', label: 'Answer', width: '13%' },
-	{ key: 'attempts', label: 'Attempts', kind: 'count', width: '13%' }
+	{ key: 'event', label: 'Event' },
+	{ key: 'when', label: 'When', kind: 'date' },
+	{ key: 'outcome', label: 'Outcome' },
+	{ key: 'answer', label: 'Answer' },
+	{ key: 'attempts', label: 'Attempts', kind: 'count' }
 ] as const;
 
 /** the destination's latest deliveries, newest first, as the loader read them. */

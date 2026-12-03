@@ -58,17 +58,17 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * the quiet word beside a figure and a word long enough to wrap.
  *
  * the key list is the pinned column holding a name with no break in it — a pasted address, which
- * is a name an operator may give a key — beside two short ones. the pin has to wrap it at the width
- * its `<col>` asks for, so the dates and the Revoke press stand beside it rather than past the
- * plane's edge; and the press at each row's end is the control a keyboard scrolls the plane to.
+ * is a name an operator may give a key — beside two short ones. the pin holds it on one line, so
+ * the row runs past the frame's edge and the Revoke press at each row's end is the control a
+ * keyboard scrolls the frame to.
  */
 
 const columns: readonly Column[] = [
-	{ key: 'received', label: 'Received', width: '16%', kind: 'date' },
-	{ key: 'donor', label: 'Donor', width: '26%' },
-	{ key: 'amount', label: 'Amount', width: '16%', kind: 'money' },
-	{ key: 'gifts', label: 'Gifts', width: '10%' },
-	{ key: 'note', label: 'Note', width: '32%' }
+	{ key: 'received', label: 'Received', kind: 'date' },
+	{ key: 'donor', label: 'Donor' },
+	{ key: 'amount', label: 'Amount', kind: 'money' },
+	{ key: 'gifts', label: 'Gifts' },
+	{ key: 'note', label: 'Note' }
 ];
 
 const rows: readonly Row[] = [
@@ -153,17 +153,16 @@ const rows: readonly Row[] = [
 /** the donor screen's heads, with the column the rows are ordered by turned whichever way. */
 function sortable(dir: 'ascending' | 'descending'): readonly Column[] {
 	return [
-		{ key: 'name', label: 'Name', width: '30%', sort: { href: '#name', dir: null } },
+		{ key: 'name', label: 'Name', sort: { href: '#name', dir: null } },
 		{
 			key: 'gifts',
 			label: 'Gifts',
-			width: '14%',
 			kind: 'count',
 			sort: { href: '#gifts', dir: null }
 		},
-		{ key: 'given', label: 'Given', width: '20%', kind: 'money', sort: { href: '#given', dir } },
-		{ key: 'kind', label: 'Kind', width: '16%' },
-		{ key: 'added', label: 'Added', width: '20%', kind: 'date' }
+		{ key: 'given', label: 'Given', kind: 'money', sort: { href: '#given', dir } },
+		{ key: 'kind', label: 'Kind' },
+		{ key: 'added', label: 'Added', kind: 'date' }
 	];
 }
 
@@ -217,12 +216,12 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="2 donation forms."
 				columns={[
-					{ key: 'name', label: 'Form', width: '40%' },
-					{ key: 'raised', label: 'Raised', width: '20%', kind: 'money' },
-					{ key: 'gifts', label: 'Gifts', width: '15%' },
+					{ key: 'name', label: 'Form' },
+					{ key: 'raised', label: 'Raised', kind: 'money' },
+					{ key: 'gifts', label: 'Gifts' },
 					// the column that prints nothing rather than a dash where a form has never been
 					// given to.
-					{ key: 'last', label: 'Last gift', width: '25%', kind: 'date', neverDash: true }
+					{ key: 'last', label: 'Last gift', kind: 'date', neverDash: true }
 				]}
 				rows={[
 					{
@@ -264,8 +263,8 @@ export default function DataDataTablePreview() {
 			    has. */}
 			<DataTable
 				columns={[
-					{ key: 'origin', label: 'Allowed origin', width: '60%' },
-					{ key: 'added', label: 'Added', width: '40%', kind: 'date' }
+					{ key: 'origin', label: 'Allowed origin' },
+					{ key: 'added', label: 'Added', kind: 'date' }
 				]}
 				rows={[
 					{
@@ -321,9 +320,9 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="2 donation forms."
 				columns={[
-					{ key: 'name', label: 'Form', width: '55%' },
-					{ key: 'raised', label: 'Raised', width: '20%', kind: 'money' },
-					{ key: 'gifts', label: 'Gifts', width: '25%', kind: 'count' }
+					{ key: 'name', label: 'Form' },
+					{ key: 'raised', label: 'Raised', kind: 'money' },
+					{ key: 'gifts', label: 'Gifts', kind: 'count' }
 				]}
 				rows={[
 					{
@@ -353,9 +352,9 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="Donation forms"
 				columns={[
-					{ key: 'name', label: 'Form', width: '55%' },
-					{ key: 'raised', label: 'Raised', width: '20%', kind: 'money' },
-					{ key: 'gifts', label: 'Gifts', width: '25%', kind: 'count' }
+					{ key: 'name', label: 'Form' },
+					{ key: 'raised', label: 'Raised', kind: 'money' },
+					{ key: 'gifts', label: 'Gifts', kind: 'count' }
 				]}
 				empty="No donation forms yet. The first one appears here once it is made."
 				press={<Button>Add a donation form</Button>}
@@ -364,10 +363,10 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="3 keys."
 				columns={[
-					{ key: 'name', label: 'Name', width: '40%' },
-					{ key: 'made', label: 'Made', kind: 'date', width: '22%' },
-					{ key: 'used', label: 'Last used', kind: 'date', width: '22%' },
-					{ key: 'revoke', label: 'Revoke', width: '16%' }
+					{ key: 'name', label: 'Name' },
+					{ key: 'made', label: 'Made', kind: 'date' },
+					{ key: 'used', label: 'Last used', kind: 'date' },
+					{ key: 'revoke', label: 'Revoke' }
 				]}
 				rows={[
 					{
@@ -419,10 +418,10 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="5 gifts."
 				columns={[
-					{ key: 'received', label: 'Received', width: '18%', kind: 'date' },
-					{ key: 'donor', label: 'Donor', width: '28%' },
-					{ key: 'amount', label: 'Amount', width: '20%', kind: 'money' },
-					{ key: 'status', label: 'Status', width: '34%' }
+					{ key: 'received', label: 'Received', kind: 'date' },
+					{ key: 'donor', label: 'Donor' },
+					{ key: 'amount', label: 'Amount', kind: 'money' },
+					{ key: 'status', label: 'Status' }
 				]}
 				rows={[
 					{

@@ -67,11 +67,11 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	);
 }
 
-/** the three columns. a `width` sizes nothing: the registry's table scrolls rather than squeeze. */
+/** the three columns. */
 const COLUMNS = [
-	{ key: 'url', label: 'Destination', width: '60%' },
-	{ key: 'events', label: 'Events', width: '22%' },
-	{ key: 'status', label: 'Status', width: '18%', neverDash: true }
+	{ key: 'url', label: 'Destination' },
+	{ key: 'events', label: 'Events' },
+	{ key: 'status', label: 'Status', neverDash: true }
 ] as const;
 
 export default function Webhooks({ loaderData }: Route.ComponentProps) {

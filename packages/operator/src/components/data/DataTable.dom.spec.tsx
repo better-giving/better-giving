@@ -19,9 +19,9 @@ import { type Column, DataTable, type Row } from './DataTable.jsx';
 
 /** three columns of the gifts table, which is the one screen whose first column has a kind. */
 const COLUMNS: readonly Column[] = [
-	{ key: 'received', label: 'Received', kind: 'date', width: '12%' },
-	{ key: 'donor', label: 'Donor', width: '56%' },
-	{ key: 'amount', label: 'Amount', kind: 'money', width: '32%' }
+	{ key: 'received', label: 'Received', kind: 'date' },
+	{ key: 'donor', label: 'Donor' },
+	{ key: 'amount', label: 'Amount', kind: 'money' }
 ];
 
 /** two gifts, each carrying the id its screen would key it by. */
@@ -345,7 +345,7 @@ describe('a table mounted into a document', () => {
 		// `neverDash` is the column's word about what an absent value looks like, and the row's
 		// header is a cell of that column like any other.
 		const columns: readonly Column[] = [
-			{ key: 'received', label: 'Received', kind: 'date', width: '12%', neverDash: true },
+			{ key: 'received', label: 'Received', kind: 'date', neverDash: true },
 			...COLUMNS.slice(1)
 		];
 		const root = render(DataTable, {
@@ -469,22 +469,20 @@ describe('two counted tables on one page', () => {
 
 /** the donor screen's heads: three a press sorts by, one that does not sort at all. */
 const SORTABLE: readonly Column[] = [
-	{ key: 'name', label: 'Name', width: '40%', sort: { href: '?sort=name', dir: null } },
+	{ key: 'name', label: 'Name', sort: { href: '?sort=name', dir: null } },
 	{
 		key: 'gifts',
 		label: 'Gifts',
 		kind: 'count',
-		width: '16%',
 		sort: { href: '?sort=gifts', dir: null }
 	},
 	{
 		key: 'given',
 		label: 'Given',
 		kind: 'money',
-		width: '24%',
 		sort: { href: '?sort=given&dir=asc', dir: 'descending' }
 	},
-	{ key: 'added', label: 'Added', kind: 'date', width: '20%' }
+	{ key: 'added', label: 'Added', kind: 'date' }
 ];
 
 /** two donors, so the count column has figures under its head as well as a head. */
@@ -646,7 +644,7 @@ describe('the line above a plane', () => {
 		expect([...(lead?.children ?? [])].map((child) => child.tagName)).toEqual(['P', 'BUTTON']);
 		expect(lead?.querySelector('.adm-tablecaption')?.getAttribute('id')).toBe('gifts-caption');
 		// nothing stands between the line and the table it leads.
-		expect(lead?.nextElementSibling?.getAttribute('class')).toBe('ds-table-scroll');
+		expect(lead?.nextElementSibling?.classList.contains('ds-table-scroll')).toBe(true);
 	});
 
 	it('stands the press alone where there is nothing to count', () => {
