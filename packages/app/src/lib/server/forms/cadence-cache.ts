@@ -66,10 +66,22 @@ export async function cachedCadences(
 	processors: Processors,
 	origin: string
 ): Promise<readonly Frequency[]> {
+	return (await readCachedCadences(processors, origin)).cadences;
+}
+
+/**
+ * `cachedCadences`, and whether every configured processor answered: `readable` is false exactly
+ * when the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on
+ * the same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
+ */
+export async function readCachedCadences(
+	processors: Processors,
+	origin: string
+): Promise<{ readonly cadences: readonly Frequency[]; readonly readable: boolean }> {
 	const key = new Request(new URL(CACHE_PATH, origin));
 
 	const kept = await storedCadences(key);
-	if (kept !== null) return kept;
+	if (kept !== null) return { cadences: kept, readable: true };
 
 	const provisions = await readRecurringProvisions(processors);
 	const cadences = offeredCadences(provisions);
@@ -89,7 +101,7 @@ export async function cachedCadences(
 		);
 	}
 
-	return cadences;
+	return { cadences, readable };
 }
 
 /**

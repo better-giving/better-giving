@@ -1,6 +1,7 @@
 import { createContext } from 'react-router';
 // types and nothing else, so no server module is pulled into a bundle by this import — the app's
 // own tsconfig sets `verbatimModuleSyntax`, which makes `import type` erase verbatim.
+import type { ConfigCacheProbe } from '$lib/server/api/config-cache';
 import type { Auth } from '$lib/server/auth';
 import type { Db } from '$lib/server/db/client';
 import type { ConnectorKey } from '$lib/server/db/schema';
@@ -94,6 +95,13 @@ export const zapierKeyHash = createContext<string>();
  * reads this on a route the meter is not mounted on throws rather than serving unmetered.
  */
 export const overDonorPageLimit = createContext<boolean>();
+
+/**
+ * what `meterPublicApi` in $lib/server/api/meter.ts found in the host's config cache for this
+ * request, so the config route neither looks it up a second time nor stores under a key of its own.
+ * null, the default, wherever nothing is cached: no cache, or not a config read.
+ */
+export const configCacheProbe = createContext<ConfigCacheProbe | null>(null);
 
 /**
  * the connector key a `/connector/v1` request presented, admitted by that surface's middleware

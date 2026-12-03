@@ -3,11 +3,16 @@
 // which check runs).
 //
 // one instance per process, built at start beside the rate limiters (../runtime/env.ts) and never at
-// module scope. its two secrets are random per process and live nowhere else, and that is what makes
-// the in-memory replay set below airtight on one container (AGENTS.md → Storage): a challenge issued
-// before a restart was signed with a key the new process never held, so it is refused rather than
-// spent a second time against a set that forgot it. the cost is a donor mid-form across a restart
-// solving one more challenge.
+// module scope. `createAltcha()` with no options signs with a secret random per process and keeps
+// spent nonces in this process's memory, which is airtight on one container (AGENTS.md → Storage):
+// a challenge issued before a restart was signed with a key the new process never held, so it is
+// refused rather than spent a second time against a set that forgot it. the cost is a donor
+// mid-form across a restart solving one more challenge.
+//
+// a host running the app as more than one process passes a `signingSecret` they share, so any of
+// them accepts a challenge another issued, and must then pass a `spendStore` they share too: a
+// nonce spent in one process's memory is unspent in every other's, so the same solution would clear
+// one submission per process.
 //
 // the challenge is not bound to a form. solving one costs the same whichever form asked, and the
 // submission it rides on is re-read against its own form record anyway.
@@ -31,11 +36,16 @@ const KEY_PREFIX = '00';
 /** a payload is a challenge and its solution, base64 JSON; a few hundred bytes from the widget. */
 const MAX_PAYLOAD_LENGTH = 4_096;
 
+/**
+ * `rejected` is the donor's payload, and its `detail` is theirs to read. `unavailable` is a spend
+ * store that could not answer: no fresh challenge fixes it, and its `detail` carries the store's
+ * error for the deployment's log, never for the body (`challengeRefusal` in ../donations/quote.ts).
+ */
 export type AltchaResult =
 	| { readonly ok: true }
 	| {
 			readonly ok: false;
-			readonly reason: 'rejected';
+			readonly reason: 'rejected' | 'unavailable';
 			readonly detail: string;
 			readonly operatorFix: null;
 	  };
@@ -47,19 +57,38 @@ export interface Altcha {
 	verify(payload: string | undefined): Promise<AltchaResult>;
 }
 
-export function createAltcha(): Altcha {
-	const signatureSecret = randomSecret();
+/** where a verified challenge's nonce is recorded as spent. */
+export interface SpendStore {
+	/**
+	 * records `nonce` as spent until `expiresAt` (unix seconds), resolving true only for the first
+	 * call with that nonce — concurrent calls included, so a store shared between processes has to
+	 * answer this atomically.
+	 */
+	spend(nonce: string, expiresAt: number): Promise<boolean>;
+}
+
+/** the spend store one process holds by itself: a map swept of expired nonces on every spend. */
+export function createInProcessSpendStore(): SpendStore {
 	/** each spent challenge's nonce, held until its challenge expires and no longer. */
 	const spent = new Map<string, number>();
+	return {
+		async spend(nonce, expiresAt) {
+			const now = Date.now() / 1000;
+			for (const [held, until] of spent) if (until < now) spent.delete(held);
+			if (spent.has(nonce)) return false;
+			spent.set(nonce, expiresAt);
+			return true;
+		}
+	};
+}
 
-	function spend(nonce: string, expiresAt: number): boolean {
-		const now = Date.now() / 1000;
-		for (const [held, until] of spent) if (until < now) spent.delete(held);
-		if (spent.has(nonce)) return false;
-		spent.set(nonce, expiresAt);
-		return true;
-	}
-
+export function createAltcha({
+	signingSecret = randomSecret(),
+	spendStore = createInProcessSpendStore()
+}: {
+	readonly signingSecret?: string;
+	readonly spendStore?: SpendStore;
+} = {}): Altcha {
 	return {
 		challenge: () =>
 			createChallenge({
@@ -68,7 +97,7 @@ export function createAltcha(): Altcha {
 				keyPrefix: KEY_PREFIX,
 				deriveKey,
 				expiresAt: Math.floor(Date.now() / 1000) + ALTCHA_LIFETIME_SECONDS,
-				hmacSignatureSecret: signatureSecret
+				hmacSignatureSecret: signingSecret
 			}),
 
 		async verify(raw) {
@@ -87,7 +116,7 @@ export function createAltcha(): Altcha {
 					challenge: payload.challenge,
 					solution: payload.solution,
 					deriveKey,
-					hmacSignatureSecret: signatureSecret
+					hmacSignatureSecret: signingSecret
 				});
 				verified = result.verified;
 				expired = result.expired;
@@ -110,7 +139,20 @@ export function createAltcha(): Altcha {
 
 			// verified implies a signed `expiresAt`, since every challenge issued above carries one.
 			const { nonce, expiresAt = 0 } = payload.challenge.parameters;
-			if (!spend(nonce, expiresAt)) {
+			let first: boolean;
+			try {
+				first = await spendStore.spend(nonce, expiresAt);
+			} catch (error) {
+				// a store that cannot say whether the nonce is spent is refused: accepting would let a
+				// replay through for as long as the store is down.
+				return {
+					ok: false,
+					reason: 'unavailable',
+					detail: `The ALTCHA spend store did not answer (${String(error)}).`,
+					operatorFix: null
+				};
+			}
+			if (!first) {
 				return rejected(
 					'This ALTCHA solution was already used. A challenge clears one submission, so solve ' +
 						'a fresh one and send its payload as `altchaPayload`.'

@@ -164,7 +164,7 @@ export const QUOTE_REFUSALS = [
 	'challenge_failed',
 	/**
 	 * the challenge could not be made at all — Cloudflare refused the Turnstile secret or did not
-	 * answer. ALTCHA, checked in this process, never answers this.
+	 * answer, or ALTCHA's spend store could not say whether a solution was already used.
 	 *
 	 * separate from `challenge_failed` because no new token fixes either one, and telling a donor to
 	 * solve another challenge would put them in a loop. `TurnstileResult`'s own split is what this
@@ -641,14 +641,14 @@ async function challengeRefusal(
 			CHALLENGE_RETRY_FIX[challengeKind(readTurnstileKeys(deps.env))]
 		);
 	}
-	// a transport's raw error, or a deployment holding no keys: staff's to read, not the donor's.
+	// a transport's raw error, a deployment holding no keys, or a spend store's error: staff's to
+	// read, not the donor's.
 	console.error('a donation could not be checked for a challenge:', challenge.detail);
 	return refuse(
 		form,
 		'challenge_unavailable',
 		CHALLENGE_UNAVAILABLE,
-		'Nothing about the request is wrong and nothing was charged. Try again shortly; if it ' +
-			'persists, this deployment’s Turnstile keys need checking, and the cause is in its logs.'
+		CHALLENGE_UNAVAILABLE_FIX[challengeKind(readTurnstileKeys(deps.env))]
 	);
 }
 
@@ -1590,6 +1590,17 @@ function readTurnstileKeys(env: unknown) {
 		TURNSTILE_SECRET_KEY: readTurnstileSecret(env)
 	};
 }
+
+/** what a caller does about a check that could not be made, by the check that could not make it. */
+const CHALLENGE_UNAVAILABLE_FIX = {
+	turnstile:
+		'Nothing about the request is wrong and nothing was charged. Try again shortly; if it ' +
+		'persists, this deployment’s Turnstile keys need checking, and the cause is in its logs.',
+	altcha:
+		'Nothing about the request is wrong and nothing was charged. Try again shortly; if it ' +
+		'persists, the store this deployment records spent ALTCHA solutions in is not answering, and ' +
+		'the cause is in its logs.'
+} as const;
 
 /** `TURNSTILE_SECRET_KEY` off the platform env, without narrowing anything else out of it. */
 function readTurnstileSecret(env: unknown): string | undefined {
