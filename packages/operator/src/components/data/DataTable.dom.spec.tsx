@@ -904,3 +904,149 @@ describe('a control inside the frame taking the keyboard', () => {
 		expect(scrolled).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('a first column as wide as its frame', () => {
+	const WITH_ACTIONS: readonly Column[] = [
+		{ key: 'donor', label: 'Donor' },
+		{ key: 'amount', label: 'Amount', kind: 'money' },
+		{ key: 'press', label: 'Actions', actions: true }
+	];
+	const LONG = 'grace.hopper.navy.retired.admiral@very-long-subdomain.example.org';
+	const ROWS: readonly Row[] = [
+		{
+			id: 'gift-grace',
+			cells: { donor: LONG, amount: '£5.00', press: <button type="button">Refund</button> }
+		}
+	];
+
+	/**
+	 * the first column's width, which this pool cannot measure: a head or a cell that is first in its
+	 * row reports `first`, a span row's one cell the whole table, and every other cell nothing.
+	 */
+	function firstColumn(first: number) {
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			return { width: this.matches('tr > :first-child') ? first : 0 } as DOMRect;
+		});
+	}
+
+	/** what the sheet does to the cell, read off the class the table wrote rather than restated. */
+	function stickyWhere() {
+		const real = window.getComputedStyle;
+		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+			el.matches('td, th')
+				? ({
+						position:
+							el.matches('tr > :first-child') && el.closest('.adm-tableframe--unpinned') === null
+								? 'sticky'
+								: 'static'
+					} as CSSStyleDeclaration)
+				: real(el, pseudo)
+		);
+	}
+
+	const render375 = () => {
+		const resize = laidOut({ frame: 333, table: 1285 });
+		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: ROWS });
+		return { root, resize, frame: root.querySelector<HTMLElement>('.ds-table-scroll') };
+	};
+
+	it('leaves no pinned column, and keeps the value whole', () => {
+		firstColumn(428);
+		const { root, frame } = render375();
+
+		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
+		// whole and on one line: the value is the cell's text, with no clipping, ellipsis or break rule
+		// written on the markup, and the registry's no-wrap is untouched.
+		expect(root.querySelector('tbody th')?.textContent).toBe(LONG);
+		expect(root.querySelector('[style]')).toBeNull();
+	});
+
+	it('keeps the pin where the column fits, at the same width', () => {
+		firstColumn(176);
+		const { frame } = render375();
+
+		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
+	});
+
+	it('keeps the pin on a column exactly as wide as the frame, and drops it one pixel over', () => {
+		firstColumn(333);
+		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
+
+		firstColumn(334);
+		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
+	});
+
+	it('follows the frame: a column that fits a desktop frame is unpinned at a phone’s', () => {
+		firstColumn(428);
+		const { frame, resize } = render375();
+		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
+
+		resize({ frame: 1102, table: 1286 });
+		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
+
+		resize({ frame: 333, table: 1285 });
+		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
+	});
+
+	it('judges the head as well as the cells, so a wide head alone drops the pin', () => {
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			return { width: this.matches('thead th:first-child') ? 428 : 100 } as DOMRect;
+		});
+		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
+	});
+
+	it('does not read an empty list’s span row as a wide first column', () => {
+		// the span row's one cell is the table wide and is never pinned, so it says nothing of the column.
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			return { width: this.matches('tbody td') ? 960 : 120 } as DOMRect;
+		});
+		laidOut({ frame: 333, table: 960 });
+		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, empty: 'None.' });
+
+		expect(
+			root.querySelector('.ds-table-scroll')?.classList.contains('adm-tableframe--unpinned')
+		).toBe(false);
+	});
+
+	it('lets a focused action scroll all the way in, with no pinned cell to pad against', () => {
+		// the defect: with the pin wider than the frame the frame's scroll padding is as wide as the
+		// frame, and no scroll position clears it. unpinned, nothing pads, so `nearest` is enough.
+		const scrolled = vi.fn();
+		Element.prototype.scrollIntoView = scrolled;
+		onTestFinished(() => {
+			Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+		});
+		stickyWhere();
+		firstColumn(428);
+		const { root, frame } = render375();
+		const control = root.querySelector('tbody td:last-child button') as HTMLElement;
+
+		act(() => control.focus());
+
+		expect(frame?.style.scrollPaddingInlineStart).toBe('');
+		expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+	});
+
+	it('still pads against a pinned column that fits', () => {
+		const scrolled = vi.fn();
+		Element.prototype.scrollIntoView = scrolled;
+		onTestFinished(() => {
+			Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+		});
+		stickyWhere();
+		firstColumn(176);
+		const { root, frame } = render375();
+		const control = root.querySelector('tbody td:last-child button') as HTMLElement;
+
+		act(() => control.focus());
+
+		expect(frame?.style.scrollPaddingInlineStart).toBe('176px');
+		expect(scrolled).toHaveBeenCalledTimes(1);
+	});
+});
