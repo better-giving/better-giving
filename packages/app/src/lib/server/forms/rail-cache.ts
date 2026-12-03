@@ -85,10 +85,22 @@ export async function cachedRails(
 	processors: Processors,
 	origin: string
 ): Promise<readonly PaymentMethod[]> {
+	return (await readCachedRails(processors, origin)).rails;
+}
+
+/**
+ * `cachedRails`, and whether every configured processor answered: `readable` is false exactly when
+ * the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on the
+ * same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
+ */
+export async function readCachedRails(
+	processors: Processors,
+	origin: string
+): Promise<{ readonly rails: readonly PaymentMethod[]; readonly readable: boolean }> {
 	const key = new Request(new URL(CACHE_PATH, origin));
 
 	const kept = await storedRails(key);
-	if (kept !== null) return kept;
+	if (kept !== null) return { rails: kept, readable: true };
 
 	const readings = await readRailChargeabilities(processors);
 	const rails = offeredRails(readings);
@@ -109,7 +121,7 @@ export async function cachedRails(
 		);
 	}
 
-	return rails;
+	return { rails, readable };
 }
 
 /**

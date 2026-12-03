@@ -716,10 +716,20 @@ describe('what may be echoed, and the whole of it', () => {
 describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 	type Put = { key: string; entry: ConfigCacheEntry; ttlSeconds: number };
 
-	// a read with no processor keys, as the case above makes, leaves an empty rail list in the edge
-	// cache, and every read after it would be refused over it.
+	// a rail list the account answered, so the read is one the host's cache may keep: a cold entry
+	// reads Stripe with a fixture key that reaches nothing, and that answer is never stored. it also
+	// replaces the empty list a read with no processor keys, as the case above makes, leaves behind.
 	beforeEach(async () => {
-		await edge.delete(RAIL_KEY);
+		await edge.put(
+			RAIL_KEY,
+			new Response(JSON.stringify(['card']), {
+				headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+			})
+		);
+	});
+
+	afterEach(async () => {
+		await Promise.all([edge.delete(RAIL_KEY), warmCadences()]);
 	});
 
 	function memoryCache(): ConfigCache & { readonly puts: Put[]; gets: number } {
@@ -755,6 +765,7 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 			readonly limiter?: ReturnType<typeof countingLimiter> | undefined;
 			readonly served?: string | undefined;
 			readonly client?: Client;
+			readonly vars?: Record<string, string>;
 		} = {}
 	): Promise<Response> {
 		const deferred = createDeferredWork();
@@ -770,7 +781,7 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 		const served = 'served' in options ? options.served : OWN;
 		const limiter = 'limiter' in options ? options.limiter : countingLimiter();
 		const cached = {
-			...envWith(STRIPE),
+			...envWith(options.vars ?? STRIPE),
 			...(served === undefined ? {} : { BETTER_AUTH_URL: served }),
 			API_RATE_LIMITER: limiter,
 			CONFIG_CACHE: cache
@@ -910,6 +921,57 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 		expect(cache.puts).toEqual([]);
 	});
 
+	// the process's rail, cadence and coin caches never keep an answer built from a processor read
+	// that failed ($lib/server/forms/rail-cache.ts, cadence-cache.ts, coin-cache.ts), and an entry
+	// here would hold that answer for its whole lifetime, uncharged, with nothing able to clear it.
+	describe('when a processor read fails', () => {
+		beforeEach(() => {
+			vi.stubGlobal('fetch', async () =>
+				Response.json({ error: { message: 'processor down' } }, { status: 500 })
+			);
+		});
+
+		it('stores nothing when the rail read fails', async () => {
+			await edge.delete(RAIL_KEY);
+			const cache = memoryCache();
+			const response = await read(cache);
+
+			expect(response.status).toBe(200);
+			expect(cache.puts).toEqual([]);
+		});
+
+		it('stores nothing when the cadence read fails', async () => {
+			await edge.delete(CADENCE_KEY);
+			const cache = memoryCache();
+			const response = await read(cache);
+
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({ frequencies: ['one_time'] });
+			expect(cache.puts).toEqual([]);
+		});
+
+		it('stores nothing when the coin read fails and a crypto-only form is refused', async () => {
+			await edge.put(
+				RAIL_KEY,
+				new Response(JSON.stringify(['crypto']), {
+					headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+				})
+			);
+			const cache = memoryCache();
+			const response = await read(cache, {
+				vars: {
+					NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
+					NOWPAYMENTS_OUTCOME_CURRENCY: 'btc',
+					NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret'
+				}
+			});
+
+			expect(response.status).toBe(503);
+			expect(await response.text()).toContain('NOWPayments did not answer');
+			expect(cache.puts).toEqual([]);
+		});
+	});
+
 	it('reads uncached and charges when the cache cannot be read or written', async () => {
 		const broken: ConfigCache = {
 			get: () => Promise.reject(new Error('cache unreachable')),
@@ -1039,7 +1101,6 @@ describe('GET /api/v1/forms/:id/config — with a config cache', () => {
 			random.mockReturnValue(0);
 			const low = memoryCache();
 			await read(low);
-			await edge.delete(RAIL_KEY);
 			random.mockReturnValue(0.999_999);
 			const high = memoryCache();
 			await read(high);

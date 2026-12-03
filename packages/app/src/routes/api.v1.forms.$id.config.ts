@@ -1,6 +1,6 @@
 import { type ConfigCacheEntry, configCacheTtl } from '$lib/server/api/config-cache';
 import { corsHeaders, preflightResponse } from '$lib/server/api/cors';
-import { cachedCadences } from '$lib/server/forms/cadence-cache';
+import { readCachedCadences } from '$lib/server/forms/cadence-cache';
 import { cachedCoins } from '$lib/server/forms/coin-cache';
 import {
 	readPublishedConfig,
@@ -8,7 +8,7 @@ import {
 	type PublishedConfigRefusal
 } from '$lib/server/forms/published-config';
 import { readFormOrigins } from '$lib/server/forms/queries';
-import { cachedRails } from '$lib/server/forms/rail-cache';
+import { readCachedRails } from '$lib/server/forms/rail-cache';
 import { createPaymentProviders } from '$lib/server/payments/factory';
 import { configCacheProbe, database, platform } from '../context';
 import type { Route } from './+types/api.v1.forms.$id.config';
@@ -117,6 +117,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 
 	const processors = createPaymentProviders(env);
 	const origin = new URL(request.url).origin;
+	// false once any processor read behind this answer failed. the process's caches keep no such
+	// answer ($lib/server/forms/rail-cache.ts, cadence-cache.ts, coin-cache.ts), and the host's keeps
+	// none either: a blip there is a widened rail list, a missing Monthly, or crypto withdrawn.
+	let processorsRead = true;
 	// `renderableConfig` is this route's own judgement and not the ladder's, which is why it is
 	// composed here rather than folded into the reader: a config offering no rail is one
 	// `readFormConfig` in `packages/form/src/config.ts` drops, and only a caller that is about to hand a body
@@ -128,9 +132,21 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 			db,
 			params.id,
 			env,
-			() => cachedCadences(processors, origin),
-			() => cachedRails(processors, origin),
-			() => cachedCoins(processors, origin)
+			async () => {
+				const { cadences, readable } = await readCachedCadences(processors, origin);
+				processorsRead &&= readable;
+				return cadences;
+			},
+			async () => {
+				const { rails, readable } = await readCachedRails(processors, origin);
+				processorsRead &&= readable;
+				return rails;
+			},
+			async () => {
+				const coins = await cachedCoins(processors, origin);
+				processorsRead &&= coins !== null;
+				return coins;
+			}
 		)
 	);
 	const entry: ConfigCacheEntry = {
@@ -139,8 +155,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 		allowedOrigins: result.form?.allowedOrigins ?? []
 	};
 	// every decision is kept but `form_not_found`, which names no form whose save could turn it over
-	// and would let a caller fill the host's cache with ids nothing matches. a fault throws past here.
-	if (probe && (result.ok || result.reason !== 'form_not_found')) {
+	// and would let a caller fill the host's cache with ids nothing matches, and one built on a failed
+	// processor read (`processorsRead` above). a fault throws past here.
+	if (probe && processorsRead && (result.ok || result.reason !== 'form_not_found')) {
 		const { cache, key } = probe;
 		context
 			.get(platform)
