@@ -168,11 +168,12 @@ function read(held, column) {
    the frame takes the tab stop only while the table is wider than it: a table that fits has
    nothing to scroll, and a stop on it is a place to land that does nothing. it is drawn with the
    stop, as the registry asks, so that a wide table is reachable before this has measured anything.
-   a frame that fits keeps `tabindex="-1"` rather than none, so a screen can still send focus to it
-   by its `frameId` (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's
-   there).
+   a frame that fits takes no `tabindex`, as the registry draws it, unless the screen names it by
+   `frameId`: a frame a screen sends focus to keeps `tabindex="-1"` so the landing can take it
+   (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's there).
 
-   the first column stays pinned only while it leaves part of the frame showing other columns. a
+   the first column stays pinned only while it leaves part of the frame showing other columns —
+   at least the `--admin-space-5` inset on each side that a focused control is kept clear by. a
    long unbroken value — an email, a destination address — can make that column as wide as a
    phone's frame, and a pinned column that wide hides every other column with nothing to say they
    exist, and a control in a later cell cannot be scrolled clear of it. the actions pinned at the
@@ -221,9 +222,10 @@ export function DataTable({
 	// end-pinned actions are measured to leave too little of the frame between them: pins that wide
 	// cover every other column, overlap each other, and leave a control in a later cell nowhere to be
 	// scrolled to. the room has to hold the widest control in the cells that scroll, with the inset
-	// `revealFocused` keeps clear on each side, or a keyboard arrival comes to rest under a pin. the
-	// value is never cut to fit — it stays whole on one line and the row scrolls sideways, every
-	// column reachable.
+	// `revealFocused` keeps clear on each side, or a keyboard arrival comes to rest under a pin; with
+	// no control there it still holds the two insets, so the columns between the pins show as more
+	// than a slit. the value is never cut to fit — it stays whole on one line and the row scrolls
+	// sideways, every column reachable.
 	const [pinned, setPinned] = useState(true);
 	/** @type {import('react').RefObject<HTMLDivElement | null>} */
 	const frame = useRef(null);
@@ -256,18 +258,23 @@ export function DataTable({
 					);
 				})
 			);
-			setPinned(room > 0 && (control === 0 || room >= control + 2 * insetWidth(el)));
+			setPinned(room >= control + 2 * insetWidth(el));
 		};
 		const sizes = new ResizeObserver(measure);
 		sizes.observe(el);
 		for (const child of el.children) sizes.observe(child);
+		// a table narrower than its frame is drawn at the frame's width (`min-inline-size: 100%` in
+		// packages/operator/src/registry/styles/table-css.css), so new rows can widen the first column
+		// with no observed box changing size. the drawn cells changing is what earns a measure, not a
+		// render: screens build `rows` inline, and react writes the DOM only where the output differs.
+		const drawn = new MutationObserver(measure);
+		drawn.observe(el, { childList: true, subtree: true, characterData: true });
 		measure();
-		return () => sizes.disconnect();
-		// rows and columns are read off the drawn table rather than the props, and they are deps
-		// because a table narrower than its frame is drawn at the frame's width
-		// (`min-inline-size: 100%` in packages/operator/src/registry/styles/table-css.css): new rows can
-		// widen the first column with no observed box changing size.
-	}, [rows, columns]);
+		return () => {
+			sizes.disconnect();
+			drawn.disconnect();
+		};
+	}, []);
 	// a listener on the frame rather than `onFocus`: the frame draws no role when it has no name, and
 	// a focus handler on a roleless `div` reads to the linter as a control made of a static element.
 	useEffect(() => {
@@ -307,7 +314,7 @@ export function DataTable({
 				]
 					.filter(Boolean)
 					.join(' ')}
-				tabIndex={wide ? 0 : -1}
+				tabIndex={wide ? 0 : frameId !== undefined ? -1 : undefined}
 				{...region}
 			>
 				<table className="ds-table" aria-labelledby={namedFrom} aria-label={named}>

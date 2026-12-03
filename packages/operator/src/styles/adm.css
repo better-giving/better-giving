@@ -3911,10 +3911,14 @@
 		border-block-start: var(--admin-rule);
 	}
 
-	.adm-table__add:hover,
-	.adm-table__add.is-hover {
-		color: var(--admin-ink);
-		background: var(--admin-control-bg-hover);
+	/* only where a pointer can hover, as the registry gates its row's: a tap leaves `:hover` on the
+	   row it hit. */
+	@media (hover: hover) and (pointer: fine) {
+		.adm-table__add:hover,
+		.adm-table__add.is-hover {
+			color: var(--admin-ink);
+			background: var(--admin-control-bg-hover);
+		}
 	}
 
 	/* a column head a press sorts by, and it is a link for the reason the add row above is one: the
