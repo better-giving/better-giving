@@ -157,16 +157,16 @@ describe('the modifiers the operator components assemble', () => {
 		).toEqual(drawn('adm-status'));
 	});
 
-	// the readings and not the column kinds: a cell may state one of its own, and two of them are
-	// readings no column may take. holding the wider union is what holds `CellKind` too, since every
-	// kind is a member of it.
+	// the registry's table draws a figure's alignment (`ds-num`) and tabular figures for every cell,
+	// so a reading is a rule of ours only where it adds to that: a figure's note. holding the wider
+	// union is what holds `CellKind` too, since every kind is a member of it, and what a reading
+	// wears is the table in ./data/DataTable.jsx.
 	it('are the readings .adm-cell-- draws', () => {
 		expect(
 			sorted([
-				// prose is the reading a cell wears nothing for, so it names no rule to find. `noted`
-				// wears money's rule as well as its own, which is the reading-to-suffix table in
-				// ./data/DataTable.jsx and is why this is not a member-for-rule count.
-				...CELL_READINGS.filter((reading) => reading !== 'prose'),
+				// the readings the registry's table draws whole wear no rule of ours: `ds-num` for the
+				// figures, and nothing for the prose.
+				...CELL_READINGS.filter((reading) => reading === 'noted'),
 				// what a cell with no value wears, which is the row's fact rather than the column's
 				// kind — ./data/DataTable.jsx writes it as a literal.
 				'empty'

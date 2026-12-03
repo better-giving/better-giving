@@ -10,9 +10,9 @@ import { type Column, DataTable, type Row } from './DataTable.jsx';
 //
 // none of that is visible to this pool and none of it needs to be — ../../../vitest.config.ts renders
 // into happy-dom, which lays nothing out. what is asserted here is the markup that decides it: the
-// group of columns the widths are stated on, the name on the `<table>` element, and the class each
-// cell wears. the sheet that draws them is ../../styles/adm.css; nothing checks the two stay in
-// step any more.
+// registry's frame and its name, the row headers it pins, the class that ends a figure column and
+// the one that pins the actions, and the name on the `<table>` element. the sheet that draws them is
+// ../../registry/styles/table-css.css; nothing checks the two stay in step any more.
 //
 // a component spec is `.tsx` and both pools collect either extension — ../forms/Field.dom.spec.tsx
 // says why.
@@ -68,24 +68,96 @@ function Reorderable({ rows }: { rows: readonly Row[] }) {
 }
 
 describe('a table mounted into a document', () => {
-	it('states each column’s share, on a column of its own ahead of every row', () => {
-		// without this every column is sized from whatever the rows on this page happen to hold,
-		// so a figure column lands somewhere else on the next page of results. the group stands
-		// ahead of the row groups, which is what ../../styles/adm.css's first-row rule is written
-		// against.
+	it('states no width on any column, so the table scrolls rather than squeezing one', () => {
+		// a share is what squeezed Raised, Status and Actions into a phone's width: the registry's
+		// table sizes its columns from their cells and scrolls sideways inside its frame.
 		const root = render(DataTable, {
 			caption: '2 gifts, newest first.',
 			columns: COLUMNS,
 			rows: GIFTS
 		});
-		const table = root.querySelector('table');
 
-		expect(table?.firstElementChild?.tagName).toBe('COLGROUP');
+		expect(root.querySelector('colgroup')).toBeNull();
+		expect(root.querySelector('col')).toBeNull();
+		expect(root.querySelector('[style]')).toBeNull();
+	});
+
+	it('draws the registry’s frame, named, around the registry’s table', () => {
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			captionId: 'gifts-caption',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+		const frame = root.querySelector('.ds-table-scroll');
+
+		expect(frame?.getAttribute('role')).toBe('region');
+		expect(frame?.getAttribute('aria-labelledby')).toBe('gifts-caption');
+		expect(frame?.firstElementChild?.tagName).toBe('TABLE');
+		expect(frame?.firstElementChild?.getAttribute('class')).toBe('ds-table');
+		expect(frame?.querySelector('.adm-plane, .adm-table')).toBeNull();
+	});
+
+	it('stands the frame in the tab order while the table may be wider than it', () => {
+		// the registry writes `tabindex="0"` in the markup, so a wide table is reachable before any
+		// script has measured it. this pool lays nothing out, so a frame with no width keeps it.
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+
+		expect(root.querySelector('.ds-table-scroll')?.getAttribute('tabindex')).toBe('0');
+	});
+
+	it('pins the actions at the frame’s end only when the last column is the actions', () => {
+		const withActions: readonly Column[] = [
+			...COLUMNS,
+			{ key: 'press', label: 'Actions', actions: true }
+		];
+		const pinned = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: withActions,
+			rows: GIFTS
+		});
+		const plain = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+		// an actions column that is not last is not what the registry pins.
+		const inTheMiddle = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: [withActions[3] as Column, ...COLUMNS],
+			rows: GIFTS
+		});
+
 		expect(
-			[...root.querySelectorAll('colgroup col')].map((col) =>
-				(col as HTMLElement).style.getPropertyValue('inline-size')
+			pinned.querySelector('.ds-table-scroll')?.classList.contains('ds-table-scroll-pin-end')
+		).toBe(true);
+		expect(
+			plain.querySelector('.ds-table-scroll')?.classList.contains('ds-table-scroll-pin-end')
+		).toBe(false);
+		expect(inTheMiddle.querySelector('.ds-table-scroll-pin-end')).toBeNull();
+	});
+
+	it('heads every column with a column scope and every row with a row scope', () => {
+		const root = render(DataTable, {
+			caption: '2 gifts, newest first.',
+			columns: COLUMNS,
+			rows: GIFTS
+		});
+
+		expect(heads(root).map((head) => head.getAttribute('scope'))).toEqual(['col', 'col', 'col']);
+		expect(
+			bodyRows(root).map((row) =>
+				[...row.children].map((cell) => `${cell.tagName}:${cell.getAttribute('scope')}`)
 			)
-		).toEqual(['12%', '56%', '32%']);
+		).toEqual([
+			['TH:row', 'TD:null', 'TD:null'],
+			['TH:row', 'TD:null', 'TD:null']
+		]);
+		expect(root.querySelector('[data-pin]')).toBeNull();
 	});
 
 	it('names the table by the sentence that counts its rows, and not only the plane', () => {
@@ -132,10 +204,10 @@ describe('a table mounted into a document', () => {
 
 		expect(empty.querySelector('table')?.getAttribute('aria-labelledby')).toBe('gifts-heading');
 		expect(empty.querySelector('table')?.getAttribute('aria-label')).toBeNull();
-		expect(empty.querySelector('.adm-plane')?.getAttribute('aria-labelledby')).toBe(
+		expect(empty.querySelector('.ds-table-scroll')?.getAttribute('aria-labelledby')).toBe(
 			'gifts-heading'
 		);
-		expect(empty.querySelector('.adm-plane')?.getAttribute('aria-label')).toBeNull();
+		expect(empty.querySelector('.ds-table-scroll')?.getAttribute('aria-label')).toBeNull();
 
 		const counted = render(DataTable, {
 			caption: '2 gifts, newest first.',
@@ -149,25 +221,21 @@ describe('a table mounted into a document', () => {
 		expect(counted.querySelector('#gifts-caption')?.textContent).toBe('2 gifts, newest first.');
 	});
 
-	it('leaves the plane a named section, which is what makes it a region', () => {
-		// the equivalence the plane rests on — a section with an accessible name is a region, so it
-		// needs no `role` — is argued in the component, and the two halves of it come apart in
-		// either direction: a `role` added back states the region twice, and a name dropped leaves a
-		// section exposed as nothing at all. this pool computes no accessibility tree, so what is
-		// pinned is the markup the equivalence is made of.
+	it('leaves the frame a named region, and says so with a role', () => {
+		// the registry writes `role="region"` and `aria-label` on its frame. this pool computes no
+		// accessibility tree, so what is pinned is the markup the name is made of.
 		const counted = render(DataTable, {
 			caption: '2 gifts, newest first.',
 			captionId: 'gifts-caption',
 			columns: COLUMNS,
 			rows: GIFTS
 		});
-		const plane = counted.querySelector('.adm-plane');
+		const frame = counted.querySelector('.ds-table-scroll');
 
-		expect(plane?.tagName).toBe('SECTION');
-		expect(plane?.getAttribute('role')).toBeNull();
-		expect(plane?.getAttribute('aria-labelledby')).toBe('gifts-caption');
+		expect(frame?.getAttribute('role')).toBe('region');
+		expect(frame?.getAttribute('aria-labelledby')).toBe('gifts-caption');
 
-		// the other half of the same name: with nothing to count no caption is drawn, so the plane
+		// the other half of the same name: with nothing to count no caption is drawn, so the frame
 		// takes the screen's own noun the way the table does.
 		const empty = render(DataTable, {
 			caption: 'Gifts',
@@ -175,10 +243,11 @@ describe('a table mounted into a document', () => {
 			rows: [],
 			empty: 'No gifts yet.'
 		});
-		const emptyPlane = empty.querySelector('.adm-plane');
+		const emptyFrame = empty.querySelector('.ds-table-scroll');
 
-		expect(emptyPlane?.getAttribute('aria-label')).toBe('Gifts');
-		expect(emptyPlane?.getAttribute('aria-labelledby')).toBeNull();
+		expect(emptyFrame?.getAttribute('role')).toBe('region');
+		expect(emptyFrame?.getAttribute('aria-label')).toBe('Gifts');
+		expect(emptyFrame?.getAttribute('aria-labelledby')).toBeNull();
 	});
 
 	it('reads the first cell of a row as its column, the way the head is read', () => {
@@ -191,8 +260,9 @@ describe('a table mounted into a document', () => {
 			rows: GIFTS
 		});
 
-		expect(root.querySelector('thead th')?.getAttribute('class')).toBe('adm-cell--date');
-		expect(readings(root, 0)).toEqual(['adm-cell--date', null, 'adm-cell--money']);
+		expect(root.querySelector('thead th')?.getAttribute('class')).toBeNull();
+		expect(heads(root).map((head) => head.getAttribute('class'))).toEqual([null, null, 'ds-num']);
+		expect(readings(root, 0)).toEqual([null, null, 'ds-num']);
 	});
 
 	it('draws a row whose identity is missing the way it draws any absent cell', () => {
@@ -206,7 +276,7 @@ describe('a table mounted into a document', () => {
 		const header = cellsOf(bodyRows(root)[0])[0];
 
 		expect(header?.textContent).toBe('—');
-		expect(header?.getAttribute('class')).toBe('adm-cell--date adm-cell--empty');
+		expect(header?.getAttribute('class')).toBe('adm-cell--empty');
 	});
 
 	it('leaves a missing identity blank where its column never dashes', () => {
@@ -224,7 +294,7 @@ describe('a table mounted into a document', () => {
 		const header = cellsOf(bodyRows(root)[0])[0];
 
 		expect(header?.textContent).toBe('');
-		expect(header?.getAttribute('class')).toBe('adm-cell--date adm-cell--empty');
+		expect(header?.getAttribute('class')).toBe('adm-cell--empty');
 	});
 
 	it('takes a cell’s own reading over its column’s', () => {
@@ -256,7 +326,7 @@ describe('a table mounted into a document', () => {
 			]
 		});
 
-		expect(readings(root, 0)).toEqual([null, null, 'adm-cell--money adm-cell--noted']);
+		expect(readings(root, 0)).toEqual([null, null, 'ds-num adm-cell--noted']);
 	});
 
 	it('keeps every amount reading as money, note or no note', () => {
@@ -286,9 +356,10 @@ describe('a table mounted into a document', () => {
 			]
 		});
 
-		expect(
-			bodyRows(root).map((row) => cellsOf(row)[2]?.classList.contains('adm-cell--money'))
-		).toEqual([true, true]);
+		expect(bodyRows(root).map((row) => cellsOf(row)[2]?.classList.contains('ds-num'))).toEqual([
+			true,
+			true
+		]);
 	});
 
 	it('moves a row rather than rewriting whatever row is in its place', () => {
@@ -470,13 +541,13 @@ describe('a column head a press sorts by', () => {
 			rows: DONORS
 		});
 
-		expect(heads(root)[1]?.getAttribute('class')).toBe('adm-cell--count');
-		expect(readings(root, 0)).toEqual([
+		expect(heads(root).map((head) => head.getAttribute('class'))).toEqual([
 			null,
-			'adm-cell--count',
-			'adm-cell--money',
-			'adm-cell--date'
+			'ds-num',
+			'ds-num',
+			null
 		]);
+		expect(readings(root, 0)).toEqual([null, 'ds-num', 'ds-num', null]);
 	});
 });
 
@@ -487,7 +558,7 @@ function addGift() {
 
 /** what names the plane and the table inside it, each resolved the way a reader would meet it. */
 function namedBy(root: HTMLElement): (string | null | undefined)[] {
-	return ['.adm-plane', 'table'].map((selector) => {
+	return ['.ds-table-scroll', 'table'].map((selector) => {
 		const element = root.querySelector(selector);
 		const id = element?.getAttribute('aria-labelledby');
 		return id == null
@@ -513,7 +584,7 @@ describe('the line above a plane', () => {
 		expect([...(lead?.children ?? [])].map((child) => child.tagName)).toEqual(['P', 'BUTTON']);
 		expect(lead?.querySelector('.adm-tablecaption')?.getAttribute('id')).toBe('gifts-caption');
 		// nothing stands between the line and the table it leads.
-		expect(lead?.nextElementSibling?.getAttribute('class')).toBe('adm-plane');
+		expect(lead?.nextElementSibling?.getAttribute('class')).toBe('ds-table-scroll');
 	});
 
 	it('stands the press alone where there is nothing to count', () => {
@@ -602,7 +673,7 @@ describe('the way to add one more record', () => {
 
 		expect(add?.getAttribute('href')).toBe('/admin/integrations/webhooks/new');
 		expect(add?.closest('table')).toBeNull();
-		expect(add?.closest('.adm-plane')).not.toBeNull();
+		expect(add?.closest('.ds-table-scroll')).not.toBeNull();
 		expect(root.querySelectorAll('tbody tr')).toHaveLength(GIFTS.length);
 	});
 
@@ -616,6 +687,23 @@ describe('the way to add one more record', () => {
 
 		expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
 		expect(root.querySelector('tbody')?.textContent).toBe('No destinations yet');
-		expect(root.querySelector('.adm-plane > table + a')?.textContent).toBe('Add destination');
+		expect(root.querySelector('.ds-table-scroll > table + a')?.textContent).toBe('Add destination');
+	});
+
+	it('draws the empty row as the registry’s span row, its one child holding the sentence', () => {
+		// a `td` spanning every column with a single element in it is what the registry pins at the
+		// frame's width and leaves to pad itself, so the sentence stays in view at any scroll.
+		const root = render(DataTable, {
+			caption: 'Gifts',
+			columns: COLUMNS,
+			rows: [],
+			empty: 'No gifts yet.'
+		});
+		const cell = root.querySelector('tbody td');
+
+		expect(cell?.getAttribute('colspan')).toBe(String(COLUMNS.length));
+		expect(cell?.children).toHaveLength(1);
+		expect(cell?.firstElementChild?.getAttribute('class')).toBe('adm-table__note');
+		expect(cell?.getAttribute('class')).toBeNull();
 	});
 });

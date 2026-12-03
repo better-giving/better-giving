@@ -92,7 +92,7 @@ async function screen(stored: Waiting, answer: Answer) {
 			{ 'data-search': search },
 			createElement(MarkedReceived),
 			now.total > 0 ? createElement(WaitingCard, { waiting: now }) : null,
-			createElement('section', { className: 'adm-plane', tabIndex: 0 }),
+			createElement('div', { className: 'ds-table-scroll', tabIndex: 0 }),
 			// stand-ins for the gifts table's filter and pager, which navigate the route's search.
 			createElement(Link, { to: '/admin/donations?status=refunded' }, 'Refunded'),
 			createElement(Link, { to: '/admin/donations' }, 'All gifts')
@@ -126,7 +126,7 @@ async function screen(stored: Waiting, answer: Answer) {
 		}
 	]);
 	const root = mount(createElement(Stub, { initialEntries: ['/admin/donations'] }));
-	await vi.waitFor(() => expect(root.querySelector('section.adm-plane')).not.toBeNull());
+	await vi.waitFor(() => expect(root.querySelector('div.ds-table-scroll')).not.toBeNull());
 	return { root, posted, searches };
 }
 
@@ -331,7 +331,7 @@ describe('the Mark received dialog', () => {
 		await markReceived(dialog, posted);
 
 		await vi.waitFor(() => expect(root.querySelector('h2')).toBeNull());
-		expect(document.activeElement).toBe(root.querySelector('section.adm-plane'));
+		expect(document.activeElement).toBe(root.querySelector('div.ds-table-scroll'));
 	});
 
 	it('flags the box a 400 refuses', async () => {

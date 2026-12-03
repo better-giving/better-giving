@@ -127,7 +127,7 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 		// table plane is what it exists for.
 		<Column wide>
 			<ScreenHeading title={SCREEN_TITLE} />
-			{/* the table sits in the column directly, and nothing wraps it: `.adm-plane` is a scroll
+			{/* the table sits in the column directly, and nothing wraps it: `.ds-table-scroll` is a scroll
 			    box, which is the one kind of grid item whose automatic minimum size is zero, so as
 			    the column's own child it shrinks and scrolls at every width. a plain element between
 			    the two is one the column can never make narrower than the whole table, and the page
@@ -157,7 +157,7 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 					// hands two rows that swap places each other's cells.
 					id: plan.id,
 					cells: {
-						// the way in, and the link needs no class: `[data-pin]` sets its own ground, so
+						// the way in, and the link needs no class: the registry's pinned first column paints its own ground, so
 						// the link stays legible over content scrolling beneath it, and base.css gives
 						// every link in /admin its ink and its focus ring.
 						donor: <Link to={href('/admin/recurring/:id', { id: plan.id })}>{plan.donorName}</Link>,

@@ -134,7 +134,7 @@ const COLUMNS = [
 	{ key: 'name', label: 'Shown as', width: '16%' },
 	{ key: 'note', label: 'Message', kind: 'whole', width: '40%' },
 	{ key: 'standing', label: 'On the page', width: '14%' },
-	{ key: 'press', label: <span className="adm-vh">Action</span>, width: '16%' }
+	{ key: 'press', label: <span className="adm-vh">Action</span>, width: '16%', actions: true }
 ] as const;
 
 export function PublicMessages({

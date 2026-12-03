@@ -3673,159 +3673,20 @@
 		color: var(--admin-ink);
 	}
 
-	/* the inline scroll padding is the cell's own inset: a control a keyboard reaches at a row's far
-	   end is scrolled in to stand that step from the plane's edge, as it stands from its cell's,
-	   rather than flush against it. the plane is what scrolls it
-	   (packages/operator/src/components/data/DataTable.jsx's `revealFocused`): the browser alone
-	   leaves a control alone once any of it is showing inside this padding.
-
-	   `position: relative` makes the plane the containing block of the absolutely positioned boxes
-	   inside it, a column head named only for a reader (`.adm-vh` in ./base.css) among them. without
-	   it, below the rail's width, their containing block is the viewport, the plane's overflow clips
-	   none of them, and a head past the plane's edge widens the whole page into a sideways scroll. */
-	.adm-plane {
-		--_ground: var(--admin-surface);
-		position: relative;
-		overflow-x: auto;
-		scroll-padding-inline: var(--admin-space-5);
-		background: var(--admin-surface);
-		border: var(--admin-rule);
-		border-radius: var(--admin-radius-plane);
-	}
-
-	.adm-table {
-		inline-size: 100%;
-		border-collapse: collapse;
-		font-size: var(--admin-table-size);
-	}
-
-	.adm-table th,
-	.adm-table td {
-		padding: var(--admin-space-4) var(--admin-space-5);
-		text-align: start;
-		vertical-align: top;
-		border-block-start: var(--admin-rule);
-	}
-
-	/* the rule above is what separates one row from the next, so the first row of the table has
-	   nothing above it to be separated from. the plane's top is its own top, so a cell rule there
-	   would be a line drawn along the card's outline; the head's own close is the rule over the
-	   first body row, which the second rule below puts back.
-
-	   two rules and not one, because "the first row group" cannot be spelled directly: every
-	   `<tr>` is the first child of the group holding it, so the first selector clears the rule at
-	   the top of `thead`, `tbody` and `tfoot` alike, and the second puts it back on every group
-	   that follows another — which is the seam between two groups, and a seam is exactly what the
-	   rule is for. `:first-child` on the group itself would not do it: a `<colgroup>` stands ahead
-	   of every row group in each of these tables, so the group is never its parent's first child. */
-	.adm-table > :is(thead, tbody, tfoot) > tr:first-child > :is(th, td) {
-		border-block-start: 0;
-	}
-
-	.adm-table > :is(thead, tbody, tfoot) ~ :is(thead, tbody, tfoot) > tr:first-child > :is(th, td) {
-		border-block-start: var(--admin-rule);
-	}
-
-	/* the head is the plane's white, told from the rows by its weight, its ink and the rule under
-	   it rather than by a band: a fill inside a white card is a second ground the card does not
-	   need. */
-	.adm-table thead th {
-		font-weight: var(--admin-label-weight-strong);
-		letter-spacing: var(--admin-label-track);
-		color: var(--admin-ink-2);
-		white-space: nowrap;
-	}
-
-	/* carried-ok: .adm-cell--money .adm-cell--count .adm-cell--date
-	   carried-ok: .adm-cell--whole .adm-cell--noted — each is `` `adm-cell--${w}` `` in
-	   packages/operator/src/components/data/DataTable.jsx, a template hole rather than a literal. */
-	.adm-table .adm-cell--money {
-		text-align: end;
-		font-variant-numeric: tabular-nums lining-nums;
-		white-space: nowrap;
-	}
-
-	/* a column of counts, drawn to the money rule's declarations and kept under its own name: the
-	   name of a reading is what a screen writes down, so a column of gifts keyed `money` lines its
-	   figures up correctly and tells the next reader they are amounts. */
-	.adm-table .adm-cell--count {
-		text-align: end;
-		font-variant-numeric: tabular-nums lining-nums;
-		white-space: nowrap;
-	}
-
-	/* a figure with a note under it. the cell wears the money reading as well as this one, so the
-	   figure is the same end-aligned tabular one line as every other figure in the column and the
-	   column still lines up; what this adds is the note, which is the element beside the figure
-	   turned into a block. that puts it on the line beneath against the same edge, and lets it wrap
-	   there rather than pushing the figure off the end of the cell.
-
-	   the note's own quiet is stated where it is written and not here: a table has no opinion about
-	   what qualifies a figure, only about where it sits. */
-	.adm-table .adm-cell--noted > * {
-		display: block;
-		white-space: normal;
-	}
-
-	.adm-table .adm-cell--date {
-		white-space: nowrap;
-		font-variant-numeric: tabular-nums;
-		color: var(--admin-ink-2);
-	}
-
-	.adm-table .adm-cell--whole {
-		white-space: normal;
-		/* raw-length-ok: the floor under a cell holding a whole sentence is a track bound
-		   rather than a measure — it is what stops the column collapsing to one word wide. */
-		min-inline-size: 18rem;
-	}
-
-	.adm-table .adm-cell--empty {
-		color: var(--admin-ink-muted);
-	}
-
-	/* the first column stays put while the rest scrolls under it: it is what a reader
-	   identifies a row by, and a row whose name has scrolled off is a row of loose numbers. */
-	.adm-table [data-pin] {
-		position: sticky;
-		inset-inline-start: 0;
-		background: var(--admin-surface);
-		border-inline-end: var(--admin-rule);
-		font-weight: var(--admin-label-weight);
-		/* a name typed with no break in it — a pasted address — would otherwise be the column's
-		   narrowest width, and under the table's automatic layout that width is taken whatever the
-		   `<col>` asks: the pinned column fills the plane and every other column is scrolled out
-		   from under it. breaking anywhere is what lets it wrap at the width it was given. */
-		overflow-wrap: anywhere;
-		/* raw-length-ok: a track bound, as `.adm-cell--whole`'s floor is. breaking anywhere also
-		   drops the column's narrowest width to one character, and at the phone's width the columns
-		   that never wrap take the rest, which would split every name mid-word; the floor is wide
-		   enough for a long word at the table's size and leaves the plane most of a 375px line. */
-		min-inline-size: 8rem;
-	}
-
-	/* the header's own weight, restated: `.adm-table [data-pin]` above outranks
-	   `.adm-table thead th` and would give the pinned header the body's. */
-	.adm-table thead [data-pin] {
-		font-weight: var(--admin-label-weight-strong);
-		z-index: 1;
-	}
-
 	/* ---------- a table with nothing in it ----------------------------------------------
 
-	   the plane, the header row and the rules are drawn whether or not there are rows, so
+	   the frame, the header row and the rules are drawn whether or not there are rows, so
 	   what a screen is a list of is readable before anything is on it and the shape does not
 	   move under the first record. the sentence is a cell and not a paragraph above the
-	   plane: outside it, an empty plane sits under a sentence about being empty, which is the
+	   frame: outside it, an empty frame sits under a sentence about being empty, which is the
 	   emptiness stated twice.
 
-	   the row is deeper than a row of values because it is not one — a sentence at a value's
-	   height reads as a table holding one short record. */
-	.adm-table .adm-table__empty {
-		padding-block: var(--admin-space-9);
-	}
+	   the registry's table pins a span row's one child at the frame's width and leaves it to pad
+	   itself (packages/operator/src/registry/styles/table-css.usage.md), so the padding is the
+	   sentence's. it is deeper than a row of values because it is not one — a sentence at a
+	   value's height reads as a table holding one short record.
 
-	/* the mark aligns to the first line of the sentence beside it, computed off that line's own
+	   the mark aligns to the first line of the sentence beside it, computed off that line's own
 	   box and never by centring the block: the sentence wraps at the measure, and a mark centred
 	   against two wrapped lines hangs between them. no size or leading is stated for it — the
 	   mark is a child of the element holding the text, so `1lh` is already that text's line box. */
@@ -3834,6 +3695,7 @@
 		grid-template-columns: auto 1fr;
 		align-items: start;
 		gap: var(--admin-space-4);
+		padding: var(--admin-space-9) var(--admin-space-5);
 		color: var(--admin-ink-2);
 		max-inline-size: var(--admin-measure-prose);
 	}
@@ -3843,17 +3705,37 @@
 		color: var(--admin-ink-muted);
 	}
 
+	/* what a cell with no value is drawn in: the muted ink, so a dash reads as absent rather than
+	   as a value (packages/operator/src/components/data/DataTable.jsx). */
+	.adm-cell--empty {
+		color: var(--admin-ink-muted);
+	}
+
+	/* carried-ok: .adm-cell--noted — a string of the reading table in
+	   packages/operator/src/components/data/DataTable.jsx, which no `className` literal spells.
+
+	   a figure with a note under it. the cell wears `ds-num` as well as this, so the figure is the
+	   same end-aligned one line as every other figure in the column and the column still lines up;
+	   what this adds is the note, which is the element beside the figure turned into a block. that
+	   puts it on the line beneath against the same edge.
+
+	   the note's own quiet is stated where it is written and not here: a table has no opinion about
+	   what qualifies a figure, only about where it sits. */
+	.adm-cell--noted > * {
+		display: block;
+	}
+
 	/* a word about a cell's value on the line under it, inside the same cell: where a donor's note
 	   stands on the donate page, under the note (packages/app/src/lib/admin/messages/gift-note.tsx). */
-	.adm-table .adm-cell__under {
+	.adm-cell__under {
 		display: block;
 		margin-block-start: var(--admin-space-2);
 	}
 
 	/* a row's words set back to the quiet ink while the record stands aside — a message hidden from
-	   the donate page (packages/app/src/lib/admin/messages/public-messages.tsx). the plane is the
+	   the donate page (packages/app/src/lib/admin/messages/public-messages.tsx). the frame is the
 	   surface, step 1, which the quiet ink is read on. */
-	.adm-table .adm-cell__quiet {
+	.adm-cell__quiet {
 		color: var(--admin-ink-2);
 	}
 

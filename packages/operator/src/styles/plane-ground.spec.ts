@@ -24,7 +24,6 @@ const PLANE_FILL = 'var(--admin-surface)';
 const NOT_A_GROUND = new Map([
 	['.adm-menulist, .adm-selectlist', "a menu's and a select's list, which hold rows and no field"],
 	['.adm-cal', 'the calendar a date field opens, which holds day presses and no field'],
-	['.adm-table [data-pin]', "a pinned cell, inside a table's plane, which states the ground"],
 	[
 		".adm-cropper__handle:is( [data-position='nw'], [data-position='ne'], [data-position='sw'], [data-position='se'] )",
 		"a crop handle's grip, which holds nothing"
@@ -70,9 +69,9 @@ describe('every plane is a step-1 card with a step-6 edge on the page', () => {
 	const planes = painting.filter(({ selector }) => !NOT_A_GROUND.has(selector));
 
 	it('finds the planes it is meant to be guarding', () => {
-		// a floor rather than the count today: the card, the panel, the plane, the record, the group
+		// a floor rather than the count today: the card, the panel, the record, the group
 		// and the status section.
-		expect(planes.length).toBeGreaterThanOrEqual(6);
+		expect(planes.length).toBeGreaterThanOrEqual(5);
 	});
 
 	it('paints a plane on step 1 and its edge on step 6', () => {

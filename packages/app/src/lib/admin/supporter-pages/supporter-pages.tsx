@@ -168,7 +168,7 @@ const COLUMNS = [
 	{ key: 'goal', label: 'Goal', kind: 'money', width: '10%' },
 	{ key: 'raised', label: 'Raised', kind: 'money', width: '10%' },
 	{ key: 'status', label: 'Status', width: '10%' },
-	{ key: 'actions', label: <span className="adm-vh">Actions</span>, width: '20%' }
+	{ key: 'actions', label: <span className="adm-vh">Actions</span>, width: '20%', actions: true }
 ] as const;
 
 export function SupporterPages({
