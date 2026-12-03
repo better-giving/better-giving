@@ -19,7 +19,10 @@ export const SUPPORTER_PAGES_FORMS = {
 	show: 'supporter-page-show'
 } as const;
 
-/** the setting's schema: the deployer's save. each module that parses or mounts it states its own `defineForm` (form-rules.spec.ts). */
+/**
+ * the setting's schema: the deployer's save. each module that parses or mounts it states its own
+ * `defineForm` (form-rules.spec.ts).
+ */
 export const SETTING_SCHEMA = SUPPORTER_SETTING_INPUT;
 /** Hide's schema: its optional note and the page's id. */
 export const HIDE_SCHEMA = SUPPORTER_HIDE_INPUT.extend({ [PAGE_ID_FIELD]: z.string() });

@@ -43,11 +43,11 @@ function rowOutcome(answer: AdminActionData): RowOutcome | null {
 	return refused === undefined ? null : { refused };
 }
 
-/** the fetcher a row's presses go through, one per page. */
 const SETTING = defineForm({ id: SUPPORTER_PAGES_FORMS.saveSetting, schema: SETTING_SCHEMA });
 const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
 const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
 
+/** the fetcher a row's presses go through, one per page. */
 const pressKey = (pageId: string) => `supporter-page-press-${pageId}`;
 
 /** where Show more pages asks for the batch after the last one the screen holds. */

@@ -5,7 +5,8 @@ import { expect, it, onTestFinished } from 'vitest';
 import { DESTINATION_GROUPS, destinationGroupsFor } from '../destinations';
 
 // the rail as the shell draws it with Supporter pages a tab of Campaigns: one Campaigns row in the
-// sidebar and the phone's drawer, and no row of its own for the tab. ../destinations.spec.ts holds the entry's own fields.
+// sidebar and the phone's drawer, and no row of its own for the tab.
+// ../destinations.spec.ts holds the entry's own fields.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

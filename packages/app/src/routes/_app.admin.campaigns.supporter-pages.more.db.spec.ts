@@ -13,7 +13,8 @@ import { freshDeployment, page, signInAsDeployer, signInAsMember } from '../webh
 import * as screen from './_app.admin.campaigns._index';
 import * as more from './_app.admin.campaigns.supporter-pages.more';
 
-// Show more on the Supporter pages tab of /admin/campaigns, through the protected layout against the real database: the
+// Show more on the Supporter pages tab of /admin/campaigns, through the protected layout against
+// the real database: the
 // batch after the cursor the screen's last batch ended on, each row as the screen's own loader maps
 // it. how a batch resumes is `$lib/server/supporters/admin.db.spec.ts`'s.
 
