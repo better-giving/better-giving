@@ -3073,7 +3073,8 @@ export function createCard(
 	// never reworded here. an empty statement draws no node rather than an empty line; the parse
 	// (`readFormConfig` in ./config.ts) already refuses a blank one, so this holds for a config
 	// built any other way. it stands above `receiptTo` because that line and the press are adjacent
-	// by rule (see above). the hosted page draws the same node in its own `GiveStep`.
+	// by rule (`.aside:has(+ [part~='submit'])` in ./styles/layout.css). the hosted page draws the
+	// same node in its own `GiveStep`.
 	const deductibility =
 		config.deductibilityStatement === ''
 			? []

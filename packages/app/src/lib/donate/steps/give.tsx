@@ -371,9 +371,9 @@ export function GiveStep({
 					{copy.MAKE_ONE_TIME}
 				</button>
 			</div>
-			{/* the config's own sentence, drawn nowhere when it is empty. it stands above the receipt
-			    line because that line and the press are adjacent by rule (`.aside:has(+ [part~='submit'])`
-			    in @better-giving/form's layout.css), and the embed draws the same node in `giveStep`. */}
+			{/* it stands above the receipt line because that line and the press are adjacent by rule
+			    (`.aside:has(+ [part~='submit'])` in @better-giving/form's layout.css), and the embed
+			    draws the same node in `giveStep`. */}
 			{statement === '' ? null : <p className="ds-block-note">{statement}</p>}
 			<p className="aside" hidden={receiptTo === ''}>
 				{receiptTo}
