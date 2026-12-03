@@ -172,12 +172,14 @@ function read(held, column) {
    by its `frameId` (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's
    there).
 
-   the first column stays pinned only while it fits the frame. a long unbroken value — an email, a
-   destination address — can make that column as wide as a phone's frame, and a pinned column that
-   wide hides every other column with nothing to say they exist, and a control in a later cell
-   cannot be scrolled clear of it. measured wider than the frame, the column scrolls with the rest
-   (`adm-tableframe--unpinned` in packages/operator/src/styles/adm.css) and the value is kept whole:
-   the reader scrolls sideways to reach it, never reads half of it.
+   the first column stays pinned only while it leaves part of the frame showing other columns. a
+   long unbroken value — an email, a destination address — can make that column as wide as a
+   phone's frame, and a pinned column that wide hides every other column with nothing to say they
+   exist, and a control in a later cell cannot be scrolled clear of it. the actions pinned at the
+   frame's end take their share of the frame too, so the two are measured together: where they
+   fill the frame, the first column scrolls with the rest (`adm-tableframe--unpinned` in
+   packages/operator/src/styles/adm.css) and the value is kept whole: the reader scrolls sideways
+   to reach it, never reads half of it.
 
    a screen that draws a heading over its list hands it back as `namedBy`, and that heading is then
    the name rather than the caption. a plane under a heading is named already: taking the caption's
@@ -215,11 +217,11 @@ export function DataTable({
 	// held only against null, it draws an empty line and a step above the plane with no control on it.
 	const pressed = press != null && press !== false;
 	const [wide, setWide] = useState(true);
-	// whether the first column is pinned. it is drawn pinned, as the registry asks, until it is
-	// measured wider than the frame: a pinned column that wide covers every other column, leaves a
-	// control in a later cell nowhere to be scrolled to, and slides off the frame's start at the end
-	// of the scroll. the value is never cut to fit — it stays whole on one line and the row scrolls
-	// sideways, every column reachable.
+	// whether the first column is pinned. it is drawn pinned, as the registry asks, until it and the
+	// end-pinned actions are measured to fill the frame: pins that wide cover every other column,
+	// leave a control in a later cell nowhere to be scrolled to, and overlap each other. the value is
+	// never cut to fit — it stays whole on one line and the row scrolls sideways, every column
+	// reachable.
 	const [pinned, setPinned] = useState(true);
 	/** @type {import('react').RefObject<HTMLDivElement | null>} */
 	const frame = useRef(null);
@@ -233,15 +235,15 @@ export function DataTable({
 			// the head and the first row of cells that is not a span: a span row's one cell is the whole
 			// table wide and is never pinned. a column is one width, so these agree unless the table has
 			// no row to read, and then the head alone says.
-			const head = el.querySelector('thead th');
-			const cell = [...el.querySelectorAll('tbody tr')]
-				.find((row) => row.children.length > 1)
-				?.querySelector('th, td');
-			const widest = Math.max(
-				head?.getBoundingClientRect().width ?? 0,
-				cell?.getBoundingClientRect().width ?? 0
+			const row = [...el.querySelectorAll('tbody tr')].find((r) => r.children.length > 1);
+			const first = widest([el.querySelector('thead th'), row?.firstElementChild]);
+			// the last column counts only where the sheet pins it, which it does from md up alone.
+			const end = widest(
+				[el.querySelector('thead th:last-child:not(:first-child)'), row?.lastElementChild].filter(
+					(cell) => cell != null && getComputedStyle(cell).position === 'sticky'
+				)
 			);
-			setPinned(widest <= el.clientWidth);
+			setPinned(first + end < el.clientWidth);
 		};
 		const sizes = new ResizeObserver(measure);
 		sizes.observe(el);
@@ -417,7 +419,11 @@ export function DataTable({
    set to the pinned cells' widths on the control's own row first, which is where the scroll stops
    instead. a cell is pinned when it is drawn sticky, read off the cell rather than restated, since
    the end column pins only from md up; and a cell holding the control is not padded against, since
-   a pinned control is always in view. */
+   a pinned control is always in view.
+
+   every side keeps `--admin-space-5` past that as well: the ring ./base.css draws outside a focused
+   control is clipped by the frame's overflow where the control rests flush with the frame's edge,
+   and painted over where it rests flush with a pinned cell. */
 /** @param {FocusEvent} event */
 function revealFocused(event) {
 	const { target, currentTarget } = event;
@@ -431,14 +437,24 @@ function revealFocused(event) {
 }
 
 /**
- * how far a pinned cell reaches into the frame, as a scroll padding; nothing where the cell is not
- * pinned or holds the focused control itself.
+ * how far a pinned cell reaches into the frame plus the ring's inset, as a scroll padding; the
+ * inset alone where the cell is not pinned or holds the focused control itself.
  *
  * @param {HTMLTableCellElement | undefined} cell
  * @param {Element} focused
  */
 function pinnedWidth(cell, focused) {
-	if (cell === undefined || cell.contains(focused)) return '';
-	if (getComputedStyle(cell).position !== 'sticky') return '';
-	return `${cell.getBoundingClientRect().width}px`;
+	const inset = 'var(--admin-space-5)';
+	if (cell === undefined || cell.contains(focused)) return inset;
+	if (getComputedStyle(cell).position !== 'sticky') return inset;
+	return `calc(${cell.getBoundingClientRect().width}px + ${inset})`;
+}
+
+/**
+ * the widest of the cells given, which are one column's head and cell; nothing where there are none.
+ *
+ * @param {readonly (Element | null | undefined)[]} cells
+ */
+function widest(cells) {
+	return Math.max(0, ...cells.map((cell) => cell?.getBoundingClientRect().width ?? 0));
 }

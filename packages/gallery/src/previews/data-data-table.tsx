@@ -55,13 +55,15 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * gift is the neutral badge and a refunded one the ended word with no ground (the registry's
  * `ds-badge-outline`, packages/operator/src/registry/styles/badge-css.css), and a row of them is
  * the only way to see that the two read apart, so every rung a gift takes is drawn at once, with
- * the quiet word beside a figure and a word long enough to wrap.
+ * the quiet word beside a figure and the longest word a status takes, held on one line like every
+ * cell.
  *
- * the key list is the pinned column holding a name with no break in it — a pasted address, which
- * is a name an operator may give a key — beside two short ones. the pin holds it on one line, so
- * the row runs past the frame's edge. its Revoke column is a row's actions, as the API keys screen
- * draws it, so from md up it is pinned at the frame's end and stays in view while the dates scroll
- * under it; below md it scrolls with the rest.
+ * the key list is the first column holding a name with no break in it — a pasted address, which
+ * is a name an operator may give a key — beside two short ones. the name stays whole on one line,
+ * wider than the frame at 1440 and at 375, so DataTable.jsx leaves that column unpinned
+ * (`adm-tableframe--unpinned`) and it scrolls with the rest of the row. its Revoke column is a
+ * row's actions, as the API keys screen draws it, so from md up it is pinned at the frame's end and
+ * stays in view while the rest scrolls under it; below md it scrolls with the rest too.
  */
 
 const columns: readonly Column[] = [
@@ -414,8 +416,8 @@ export default function DataDataTablePreview() {
 
 			{/* the status word in a cell, still the pill. each rung a gift takes, the settled one at
 			    rest, the untoned quiet word beside the figure it qualifies, and the unset one — and a
-			    blocker long enough to wrap, because a status word can be computed from a list rather
-			    than chosen from one and a cell is the narrowest place one lands. */}
+			    long blocker, held on one line and widening its column, because a status word can be
+			    computed from a list rather than chosen from one. */}
 			<DataTable
 				caption="5 gifts."
 				columns={[
