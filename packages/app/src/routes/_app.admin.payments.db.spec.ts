@@ -1128,7 +1128,7 @@ describe('the stock and IRA (QCD) rails', () => {
 		expect(rails.ira_qcd.enabled).toBe(true);
 	});
 
-	describe('a Save on a deployment that has never fetched its ticker list', () => {
+	describe('a Stocks Save and the ticker list it may refresh', () => {
 		beforeEach(async () => {
 			await run(stmt('delete from ticker'));
 		});
@@ -1194,7 +1194,7 @@ describe('the stock and IRA (QCD) rails', () => {
 			);
 		});
 
-		it('fetches nothing where a list is already held', async () => {
+		it('fetches nothing where a list was changed within the day', async () => {
 			await replaceTickers(db, [
 				{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' }
 			]);
@@ -1204,6 +1204,20 @@ describe('the stock and IRA (QCD) rails', () => {
 			await saveStock();
 
 			expect(sec.requests).toEqual([]);
+		});
+
+		it('fetches again at the Save where the list held has gone a day without a change', async () => {
+			await replaceTickers(db, [
+				{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' }
+			]);
+			await run(stmt('update ticker set replaced_at = ?', Date.now() - 2 * 24 * 60 * 60_000));
+			const sec = wholeFiles();
+			vi.stubGlobal('fetch', sec.fetch);
+
+			await saveStock();
+
+			expect(sec.requests.map((r) => r.url)).toEqual([EXCHANGE_FILE_URL, FUND_FILE_URL]);
+			expect(await tickerListed(db, 'C0')).toBe(true);
 		});
 
 		it('fetches nothing on an IRA (QCD) Save', async () => {

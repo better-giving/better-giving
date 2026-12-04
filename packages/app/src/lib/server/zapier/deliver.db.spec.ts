@@ -171,6 +171,73 @@ async function deliveryRows() {
 	return results;
 }
 
+/** where the row `subscriptionId` is owed for `paymentId` stands. */
+async function deliveryOf(subscriptionId: string, paymentId: string) {
+	return first<{ status: string; attempts: number; next_attempt_at: number }>(
+		stmt(
+			'select status, attempts, next_attempt_at from zapier_delivery where subscription_id = ? and payment_id = ?',
+			subscriptionId,
+			paymentId
+		)
+	);
+}
+
+/** once `holds` answers true, polled. */
+async function until(holds: () => Promise<boolean>): Promise<void> {
+	while (!(await holds())) await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
+/** how many of `subscriptionId`'s rows the run claimed have landed: a landing clears the lease. */
+async function landedOf(subscriptionId: string): Promise<number> {
+	const row = await first<{ n: number }>(
+		stmt(
+			'select count(*) as n from zapier_delivery where subscription_id = ? and leased_until is null',
+			subscriptionId
+		)
+	);
+	return row?.n ?? 0;
+}
+
+/**
+ * gifts 1, 2 and 4 owed to one hook and gift 3 to another, queued in that order, and a `fetch`
+ * that answers the hook's first post `firstAnswer` at once, its second `secondAnswer` once the
+ * first has landed, and any later one 200. the other hook's post is answered once all three of the
+ * hook's rows have landed, so the lane that took gift 3 is busy while the other lane lands the
+ * hook's second answer and then reaches gift 4. that takes the lanes reaching the rows in the order
+ * they were queued, the order sqlite returns the claim's rows in; were it otherwise, gift 4 is
+ * reached first and the specs using this fail rather than pass.
+ */
+async function twoAnswersThenMore(firstAnswer: () => Response, secondAnswer: () => Response) {
+	const hook = await listen();
+	const gifts = [await settle(), await settle(), await settle(), await settle()];
+	const beside = await listen();
+	await run(
+		stmt(
+			'update zapier_delivery set subscription_id = ? where payment_id = ?',
+			beside.id,
+			gifts[2]?.paymentId ?? null
+		)
+	);
+	const posts: string[] = [];
+	const fetch = (async (input: RequestInfo | URL) => {
+		const url = String(input);
+		posts.push(url);
+		if (url !== hook.hookUrl) {
+			await until(async () => (await landedOf(hook.id)) === 3);
+			return new Response('', { status: 200 });
+		}
+		const turn = posts.filter((p) => p === hook.hookUrl).length;
+		if (turn === 1) return firstAnswer();
+		if (turn === 2) {
+			await until(async () => (await landedOf(hook.id)) >= 1);
+			return secondAnswer();
+		}
+		return new Response('', { status: 200 });
+	}) as typeof globalThis.fetch;
+	const owed = (gift: number) => deliveryOf(hook.id, gifts[gift - 1]?.paymentId ?? '');
+	return { hook, gifts, fetch, posts, owed };
+}
+
 /** when `subscriptionId`'s hook began failing, as stored. */
 async function failingSince(subscriptionId: string): Promise<number | null> {
 	const row = await first<{ failing_since: number | null }>(
@@ -481,14 +548,89 @@ describe('sendDueZapierEvents()', () => {
 				(r) => r.subscription_id === timingOut.id && r.attempts === 0
 			);
 			expect(givenBack).toHaveLength(15 - toTimingOut.length);
+			// held to the failed post's first backoff, so a run woken when they are due is not at once
+			// back at the hook.
 			for (const row of givenBack) {
-				expect(row).toMatchObject({ status: 'pending', leased_until: null, last_error: null });
-				expect(row.next_attempt_at).toBeLessThanOrEqual(now.getTime());
+				expect(row).toMatchObject({
+					status: 'pending',
+					leased_until: null,
+					last_error: null,
+					next_attempt_at: now.getTime() + MINUTE
+				});
 			}
 		} finally {
 			vi.useRealTimers();
 		}
 	});
+
+	it('holds a given-back row to the failed post’s backoff when that row is given up on sooner', async () => {
+		const down = () => new Response('down', { status: 503 });
+		const zapier = await twoAnswersThenMore(down, down);
+		const now = Date.now() + 1_000;
+		await run(
+			stmt('update zapier_delivery set attempts = 10 where subscription_id = ?', zapier.hook.id)
+		);
+		await run(
+			stmt(
+				'update zapier_delivery set created_at = ? where payment_id = ?',
+				now - 72 * HOUR + 10 * MINUTE,
+				zapier.gifts[0]?.paymentId ?? null
+			)
+		);
+
+		await sendDueZapierEvents({ db, fetch: zapier.fetch }, new Date(now));
+
+		expect(await zapier.owed(1)).toMatchObject({
+			attempts: 11,
+			next_attempt_at: now + 10 * MINUTE
+		});
+		expect(await zapier.owed(2)).toMatchObject({ attempts: 11, next_attempt_at: now + HOUR });
+		expect(await zapier.owed(4)).toMatchObject({
+			status: 'pending',
+			attempts: 10,
+			next_attempt_at: now + HOUR
+		});
+	});
+
+	it('posts the rest of a run’s rows for a hook once it takes a post after one failed', async () => {
+		const zapier = await twoAnswersThenMore(
+			() => new Response('down', { status: 503 }),
+			() => new Response('', { status: 200 })
+		);
+		const now = Date.now() + 1_000;
+
+		await sendDueZapierEvents({ db, fetch: zapier.fetch }, new Date(now));
+
+		expect(zapier.posts.filter((p) => p === zapier.hook.hookUrl)).toHaveLength(3);
+		expect(await zapier.owed(4)).toMatchObject({ status: 'sent', attempts: 1 });
+	});
+
+	it.each([
+		{ first: 5, second: 30 },
+		{ first: 30, second: 5 }
+	])(
+		'holds the rest of a run’s rows for a hook to the earliest next attempt of its failed posts, $first then $second minutes',
+		async ({ first, second }) => {
+			const now = Date.now() + 1_000;
+			const inMinutes = (minutes: number) => new Date(now + minutes * MINUTE).toUTCString();
+			const throttled = (minutes: number) => () =>
+				new Response('', { status: 429, headers: { 'retry-after': inMinutes(minutes) } });
+			const zapier = await twoAnswersThenMore(throttled(first), throttled(second));
+
+			await sendDueZapierEvents({ db, fetch: zapier.fetch }, new Date(now));
+
+			expect(zapier.posts.filter((p) => p === zapier.hook.hookUrl)).toHaveLength(2);
+			expect(await zapier.owed(1)).toMatchObject({ next_attempt_at: Date.parse(inMinutes(first)) });
+			expect(await zapier.owed(2)).toMatchObject({
+				next_attempt_at: Date.parse(inMinutes(second))
+			});
+			expect(await zapier.owed(4)).toMatchObject({
+				status: 'pending',
+				attempts: 0,
+				next_attempt_at: Date.parse(inMinutes(5))
+			});
+		}
+	);
 
 	it('waits until the time a 429 names before trying again', async () => {
 		await listen();

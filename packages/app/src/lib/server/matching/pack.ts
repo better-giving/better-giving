@@ -80,6 +80,14 @@ function owed(db: Db): SQL[] {
 function sweepable(db: Db, now: Date): SQL {
 	const failedRetryable = and(
 		lte(giftMatch.packFailedAt, new Date(now.getTime() - PACK_RETRY_AFTER_MS)),
+		...retryable(db)
+	);
+	return or(isNull(giftMatch.packFailedAt), failedRetryable) as SQL;
+}
+
+/** what a failed pack needs besides the wait: tries left, and a donor with an address to mail. */
+function retryable(db: Db): SQL[] {
+	return [
 		lt(giftMatch.packTries, PACK_TRIES),
 		exists(
 			db
@@ -88,8 +96,30 @@ function sweepable(db: Db, now: Date): SQL {
 				.innerJoin(contact, eq(contact.id, donation.contactId))
 				.where(and(eq(donation.id, giftMatch.donationId), isNotNull(contact.primaryEmail)))
 		)
-	);
-	return or(isNull(giftMatch.packFailedAt), failedRetryable) as SQL;
+	];
+}
+
+/**
+ * when `sendUnsentPacks` could next claim a pack, or null where it can claim none: `now` where an
+ * owed pack was never tried, else the earliest `PACK_RETRY_AFTER_MS` after a retryable failure.
+ * the sweep claims nothing with no pinned origin or with a field the pack cannot be written without
+ * missing from the profile, so none is due then.
+ */
+export async function nextPackDue(deps: PackDeps, now: Date): Promise<Date | null> {
+	if (deps.giftOrigin === null) return null;
+	if (missingFilerFields(await readOrgProfile(deps.db)).length > 0) return null;
+	const [row] = await deps.db
+		.select({
+			untried: sql<number>`count(case when ${giftMatch.packFailedAt} is null then 1 end)`,
+			failedAt: sql<
+				number | null
+			>`min(case when ${and(...retryable(deps.db))} then ${giftMatch.packFailedAt} end)`
+		})
+		.from(giftMatch)
+		.where(and(...owed(deps.db)));
+	if (row === undefined) return null;
+	if (row.untried > 0) return now;
+	return row.failedAt === null ? null : new Date(row.failedAt + PACK_RETRY_AFTER_MS);
 }
 
 /** the pack for this gift, claimed and sent, where one is owed. never throws. */

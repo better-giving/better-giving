@@ -13,7 +13,7 @@ import {
 	type SQL
 } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { entryGroup, quickbooksSync } from '../db/schema';
+import { entryGroup, quickbooksConnection, quickbooksSync } from '../db/schema';
 import { alert } from '../email/alert';
 import type { EmailProvider } from '../email/provider';
 import { PACE } from '../outbox/budget';
@@ -27,6 +27,7 @@ import type {
 	Sendable
 } from './provider';
 import { QUICKBOOKS_SECTION_PATH } from './connect-link';
+import { unsetQuickbooksKeys } from './factory';
 import { awaitingWhatItAnswers, CONNECTED_REALM } from './outbox';
 import { readSendable } from './record';
 
@@ -156,11 +157,10 @@ export type AccountingDeliveryDeps = {
 /**
  * no send starts this long after the run's scheduled time.
  *
- * the schedule is every minute, and a cron invocation at a cadence under an hour is killed at
- * thirty seconds of CPU on a Paid plan — fifteen minutes of CPU is for an hourly or longer trigger,
- * and the fifteen-minute wall-clock cap binds every cron invocation but is reached long after
- * this. the margin left is for the send already under way. what is not reached is read on the next
- * run, because nothing here is finished by a run ending — the row is still `pending` and still owed.
+ * the in-process scheduler fires this every minute (`CRON_RUNS` in ../../../cron-runs.ts), so a
+ * run that kept sending past the minute would overlap the next one; the margin left under the
+ * minute is for the send already under way. what is not reached is read on the next run, because
+ * nothing here is finished by a run ending — the row is still `pending` and still owed.
  */
 const RUN_DEADLINE_MS = 20_000;
 
@@ -228,12 +228,57 @@ const LADDER: readonly number[] = (() => {
 	}
 })();
 
-/** the rows whose wait is over at `now`, as a condition on `updated_at` and `attempts`. */
-function waitIsOver(now: Date): SQL {
+/** when a row's wait ends, from its `updated_at` and `attempts`: what a run and the next-due read share. */
+function waitEndsAt(): SQL<number> {
 	const rungs = LADDER.map(
 		(wait, attempts) => sql`when ${quickbooksSync.attempts} = ${attempts} then ${wait}`
 	);
-	return sql`${quickbooksSync.updatedAt} + (case ${sql.join(rungs, sql` `)} else ${BACKOFF_CEILING_MS} end) <= ${now.getTime()}`;
+	return sql<number>`(${quickbooksSync.updatedAt} + (case ${sql.join(rungs, sql` `)} else ${BACKOFF_CEILING_MS} end))`;
+}
+
+/** the rows whose wait is over at `now`, as a condition on `updated_at` and `attempts`. */
+function waitIsOver(now: Date): SQL {
+	return sql`${waitEndsAt()} <= ${now.getTime()}`;
+}
+
+/**
+ * whether a company is connected with its income account picked. the adapter asks only for the
+ * roles a record's own lines name (`chosenAccounts` in ./quickbooks.ts). every gift names income,
+ * so short of it a run stops at the first gift it reaches and writes no row, on
+ * `accounts_not_chosen` where the credential is live (a dead one stops it on `reconnect_needed`
+ * first; both are in ./quickbooks.ts). a correction with no income line, taken ahead of every gift,
+ * would still go over, and this read does not tell it apart. fees are named only by a gift with a
+ * fee or a correction with a fee line, so a gift with none is sent while fees are unpicked: fees
+ * are left out here, and a row that needs them reads as due, the run that reaches it stopping on
+ * `accounts_not_chosen`. the connection is the one row `quickbooks_connection_id_check` allows.
+ */
+const INCOME_PICKED = sql`exists (select 1 from ${quickbooksConnection}
+	where ${quickbooksConnection.incomeAccountId} is not null)`;
+
+/**
+ * when a run could next send a queued entry, or null where nothing can be sent: the earliest of the
+ * owed rows' waits (a lease on one that outlasts it counted), over the rows `unclaimed` admits
+ * apart from its lease. a deployment with no company connected, one whose income account is not
+ * picked yet (bar a correction with no income line, see `INCOME_PICKED`), or one short of a key the
+ * books cannot be reached without (`unsetQuickbooksKeys`), sends nothing, and a reversal whose
+ * gift has not gone over is not owed yet (`awaitingWhatItAnswers` in ./outbox.ts). one read over
+ * the `status` range of `quickbooks_sync_status_due_idx`, the rows still pending.
+ */
+export async function nextBooksDue(db: Db, env: unknown): Promise<Date | null> {
+	if (unsetQuickbooksKeys(env).length > 0) return null;
+	const [row] = await db
+		.select({
+			at: sql<number | null>`min(max(${waitEndsAt()}, coalesce(${quickbooksSync.leasedUntil}, 0)))`
+		})
+		.from(quickbooksSync)
+		.where(
+			and(
+				eq(quickbooksSync.status, 'pending'),
+				sql`not ${awaitingWhatItAnswers(quickbooksSync.entryGroupId)}`,
+				INCOME_PICKED
+			)
+		);
+	return row?.at == null ? null : new Date(row.at);
 }
 
 /**

@@ -1,9 +1,10 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { FORM_CURRENCY, majorText } from '../../forms/amounts';
 import { readAccountingDate } from '../../ledger/input-schema';
 import { countDonorsWithin, matchesDonorText, readDonorGiving } from '../contacts/queries';
 import { MAX_DONOR_SEARCH } from '../../contacts/input-schema';
 import type { Db } from '../db/client';
+import { inPage } from '../db/id-set';
 import { page } from '../db/schema';
 import { readGiftsByFormWithin } from '../donations/queries';
 import { readRaisedByFormWithin, type TimeWindow } from '../ledger/queries';
@@ -345,6 +346,6 @@ export async function campaignsOwning(
 	const rows = await db
 		.select({ id: page.id, formId: page.formId })
 		.from(page)
-		.where(and(eq(page.type, 'campaign'), inArray(page.formId, ids)));
+		.where(and(eq(page.type, 'campaign'), inPage(page.formId, ids)));
 	return new Map(rows.map((row) => [row.formId, row.id]));
 }

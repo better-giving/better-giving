@@ -286,7 +286,7 @@ export async function readPublishedConfig(
 		]);
 	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
 	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
-	// (`refreshTickersIfNoneHeld` in ../donations/ticker-refresh.ts).
+	// (`refreshTickersIfStale` in ../donations/ticker-refresh.ts).
 	const offersStock = pledgeRails.stock.enabled && tickersHeldAt !== null;
 	const form = drafted(asEnded(stored, owner));
 	return publishedConfig({

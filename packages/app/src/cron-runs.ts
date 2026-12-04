@@ -27,8 +27,9 @@ import { readSponsorFeed } from '$lib/server/payments/sponsor';
  * every thirty minutes, the crypto gifts no IPN settled are read back. at a quarter past and a
  * quarter to, in a run of their own, the donor notices of refunds that did not send are sent
  * again; at a quarter past, the connector's and the supporters' spent links, codes and sessions
- * are swept with them. at 04:20 each day, the stock step's ticker list is fetched again from the
- * SEC ($lib/server/donations/ticker-refresh.ts). every hour, a hosted site reads back what its
+ * are swept with them. at 04:20 each day, while the stock rail is on, the stock step's ticker list
+ * is fetched again from the SEC and the rows that changed are written
+ * ($lib/server/donations/ticker-refresh.ts). every hour, a hosted site reads back what its
  * fiscal sponsor holds past the cursor it keeps, so a delivery that never arrived is not lost
  * ($lib/server/payouts/pull.ts). every ten minutes, the employer match reminders
  * that fell due are sent ($lib/server/matching/reminders.ts), and the match packs owed and never

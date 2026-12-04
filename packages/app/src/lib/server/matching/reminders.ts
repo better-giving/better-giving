@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, lte, type SQL } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lte, min, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { giftMatch } from '../db/schema';
 import { readMatchGift } from '../donations/queries';
@@ -62,6 +62,20 @@ export function dueReminders(db: Db, now: Date) {
 		.where(and(lte(giftMatch.reminderDueAt, now), ...reminderOwed(db)))
 		.orderBy(asc(giftMatch.reminderDueAt))
 		.limit(REMINDERS_PER_RUN);
+}
+
+/**
+ * when the sweep could next send a reminder, or null where it can send none: the earliest due time
+ * of the rows `reminderOwed` admits, through `gift_match_reminder_due_idx`. a run with no pinned
+ * origin sends nothing (`sendDueReminders`), so none is due without one.
+ */
+export async function nextReminderDue(deps: PackDeps): Promise<Date | null> {
+	if (deps.giftOrigin === null) return null;
+	const [row] = await deps.db
+		.select({ at: min(giftMatch.reminderDueAt) })
+		.from(giftMatch)
+		.where(and(...reminderOwed(deps.db)));
+	return row?.at ?? null;
 }
 
 /**
