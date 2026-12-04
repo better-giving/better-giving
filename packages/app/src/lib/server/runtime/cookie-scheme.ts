@@ -5,10 +5,10 @@
 // with no usable pin the request's scheme decides, so `pnpm dev` over plain http keeps cookies a
 // browser stores.
 //
-// better-auth's session cookie follows another rule (`useSecureCookies` in ../auth/index.ts):
-// `Secure` on any origin but loopback. the two differ for an `http:` pin that is not loopback, and
-// for no pin behind a TLS proxy with `TRUSTED_PROXY_HEADER` unset, where the staff cookie is
-// `Secure` and these are not.
+// better-auth's session cookie follows another rule (`hostCookies` in ../auth/index.ts): named
+// `__Host-` and `Secure` on any origin but loopback outside production. the two differ for an
+// `http:` pin that is not loopback, and for no pin behind a TLS proxy with `TRUSTED_PROXY_HEADER`
+// unset, where the staff cookie is `Secure` and these are not.
 //
 // the decision travels as a header of this server's own, written over whatever the caller sent
 // under that name, for ./client-ip.ts's reason: the cookie writers are handed the request alone.

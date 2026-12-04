@@ -1,5 +1,6 @@
 import { MIN_ADMIN_PASSWORD_LENGTH } from '@better-giving/operator/admin-password';
 import { APIError } from 'better-auth/api';
+import type { BatchItem } from 'drizzle-orm/batch';
 import { and, eq, gt, inArray, isNull, notExists } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Db } from '$lib/server/db/client';
@@ -24,7 +25,8 @@ import { STAFF_USER_EMAIL } from './staff-plugin';
 // packages/emails/src/templates/invitation.tsx. that split is what keeps this module free of the
 // request — it never reads a url, an origin or a header it was not given — and it is why the token
 // can be returned at all: it exists in that one return value, in the mail, and in the recipient's
-// address bar. it is never logged and never stored; `token_hash` is a SHA-256 of it.
+// address bar — and, for the first member, in the join link `pnpm db:provision` prints once on
+// stdout (provision.ts). it is never logged and never stored; `token_hash` is a SHA-256 of it.
 //
 // ---------------------------------------------------------------------------
 // **an invitation is how a colleague becomes a member, and it is not the recovery path.** a member
@@ -109,6 +111,32 @@ export async function inviteMember(
 	db: Db,
 	input: { readonly email: string; readonly now: Date; readonly invitedBy: string | null }
 ): Promise<InviteResult> {
+	const prepared = await prepareInvitation(db, input);
+	if (!prepared.ok) return prepared;
+	await db.batch(prepared.statements);
+	return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
+}
+
+export type PreparedInvitation =
+	| {
+			readonly ok: true;
+			readonly token: string;
+			readonly expiresAt: Date;
+			/** the address as stored, after `normaliseEmail`, for a caller that reports it. */
+			readonly email: string;
+			readonly statements: readonly [BatchItem<'sqlite'>, BatchItem<'sqlite'>];
+	  }
+	| Extract<InviteResult, { ok: false }>;
+
+/**
+ * `inviteMember` up to its write: the refusals it makes, and otherwise the token and the two
+ * statements, unexecuted and in the order they must run, for a caller whose `batch()` lands them
+ * beside rows in other tables (`provisionSite` in ../provision.ts).
+ */
+export async function prepareInvitation(
+	db: Db,
+	input: { readonly email: string; readonly now: Date; readonly invitedBy: string | null }
+): Promise<PreparedInvitation> {
 	const email = normaliseEmail(input.email);
 
 	// the deployer's identifier is a username and not an address (./staff-plugin.ts), so it would
@@ -128,18 +156,25 @@ export async function inviteMember(
 	const tokenHash = await hashToken(token);
 	const expiresAt = new Date(input.now.getTime() + INVITATION_LIFETIME_MS);
 
-	await db.batch([
-		db.update(authMemberInvitation).set({ revokedAt: input.now }).where(liveFor(email, input.now)),
-		db.insert(authMemberInvitation).values({
-			email,
-			tokenHash,
-			expiresAt,
-			createdAt: input.now,
-			invitedBy: input.invitedBy
-		})
-	]);
-
-	return { ok: true, token, expiresAt };
+	return {
+		ok: true,
+		token,
+		expiresAt,
+		email,
+		statements: [
+			db
+				.update(authMemberInvitation)
+				.set({ revokedAt: input.now })
+				.where(liveFor(email, input.now)),
+			db.insert(authMemberInvitation).values({
+				email,
+				tokenHash,
+				expiresAt,
+				createdAt: input.now,
+				invitedBy: input.invitedBy
+			})
+		]
+	};
 }
 
 export type InvitationReading =

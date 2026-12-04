@@ -1,17 +1,19 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { Db } from '../db/client';
 import { type ConnectorKey, connectorCode, connectorKey, photoLink } from '../db/schema';
 
 // the connector's key, the code that becomes it, and the end of both. a key is minted only here,
-// only by `redeemCode`, and only for a code the Allow screen issued (`issueCode`) within the last
-// `CODE_TTL_MS`; the code is single-use, so a code intercepted after the connector redeemed it is
-// worth nothing. every value is stored as its SHA-256 and compared by that hash, so nothing read
-// out of the database admits a request. a key ends by Disconnect, by the connector letting it go,
+// by `redeemCode` for a code the Allow screen issued (`issueCode`) within the last `CODE_TTL_MS`,
+// or by `setupKeyInsert` for the one key a deployment's own setup hands its hosting layer once; the
+// code is single-use, so a code intercepted after the connector redeemed it is worth nothing.
+// every value is stored as its SHA-256 and compared by that hash, so nothing read out of the
+// database admits a request. a key ends by Disconnect, by the connector letting it go,
 // or by the hourly sweep once it has gone `IDLE_KEY_REVOKE_MS` unused: the connector drops a chat's
 // connection when its refresh token lapses after the same ninety days, and a key it no longer holds
-// would otherwise stay live, and listed as connected, forever.
+// would otherwise stay live, and listed as connected, forever. the setup key is the exception to the
+// sweep, since no chat holds it and nothing lapses it.
 
 /** how long an Allow's code waits to be redeemed. */
 export const CODE_TTL_MS = 10 * 60_000;
@@ -88,6 +90,80 @@ export async function redeemCode(
 	return row ? { id: row.id, key } : null;
 }
 
+/**
+ * the `allowedBy` of the one key a deployment's setup mints (`pnpm db:provision`,
+ * `scripts/provision.ts`) instead of an Allow press. it is no staff id, and it is what keeps the
+ * idle sweep from revoking it: nobody pressed Allow, and a hosting layer's connection to a quiet
+ * organisation is not one that has been forgotten.
+ */
+export const SETUP_KEY_ALLOWED_BY = 'setup';
+
+/**
+ * the insert of a setup key, unexecuted for the caller's `batch()`, and the plaintext it stores the
+ * hash of. the same columns `redeemCode` writes, from no code: the caller is the deployment's own
+ * command, which holds no Allow code and no staff session. nothing reads the plaintext back.
+ */
+export function setupKeyInsert(db: Db, now: Date) {
+	const key = `bgc_${randomToken()}`;
+	const id = uuidv7();
+	return {
+		id,
+		key,
+		statement: db.insert(connectorKey).values({
+			id,
+			keyHash: hashOf(key),
+			prefix: key.slice(0, 8),
+			lastFour: key.slice(-4),
+			allowedBy: SETUP_KEY_ALLOWED_BY,
+			createdAt: now
+		})
+	};
+}
+
+/** a connection a setup minted that still admits, as Integrations lists it; `null` for none. */
+export async function readSetupKey(db: Db): Promise<ListedConnection | null> {
+	const [row] = await db
+		.select(LISTED_COLUMNS)
+		.from(connectorKey)
+		.where(and(eq(connectorKey.allowedBy, SETUP_KEY_ALLOWED_BY), isNull(connectorKey.revokedAt)))
+		.orderBy(desc(connectorKey.createdAt), desc(connectorKey.id))
+		.limit(1);
+	return row ?? null;
+}
+
+/**
+ * revokes every live setup key, ends the photo links they handed out, and mints one, in one batch
+ * that names the live keys by predicate rather than by a read ahead of it: a failure leaves the old
+ * key admitting, and of two rotates that overlap, the later batch revokes the earlier one's key, so
+ * exactly one stays live. `revokedBy` is `dashboard` here as a fixed label: the column holds only
+ * `dashboard` or `connector`, and a rotate is run from a terminal, not the dashboard.
+ */
+export async function rotateSetupKey(db: Db, now = new Date()): Promise<MintedConnectorKey> {
+	const liveSetupKey = and(
+		eq(connectorKey.allowedBy, SETUP_KEY_ALLOWED_BY),
+		isNull(connectorKey.revokedAt)
+	);
+	const minted = setupKeyInsert(db, now);
+	await db.batch([
+		// the links first: once the key is revoked, `liveSetupKey` no longer names it.
+		db
+			.update(photoLink)
+			.set({ usedAt: now })
+			.where(
+				and(
+					isNull(photoLink.usedAt),
+					inArray(
+						photoLink.connectorKeyId,
+						db.select({ id: connectorKey.id }).from(connectorKey).where(liveSetupKey)
+					)
+				)
+			),
+		db.update(connectorKey).set({ revokedAt: now, revokedBy: 'dashboard' }).where(liveSetupKey),
+		minted.statement
+	]);
+	return { id: minted.id, key: minted.key };
+}
+
 /** the live connector key `presented` is, or `null` for any value that is not one. */
 export async function findLiveKey(db: Db, presented: string): Promise<ConnectorKey | null> {
 	if (!CONNECTOR_KEY_SHAPE.test(presented)) return null;
@@ -108,7 +184,13 @@ export async function revokeConnectorKey(
 	by: 'dashboard' | 'connector',
 	now = new Date()
 ): Promise<boolean> {
-	const [revoked] = await db.batch([
+	const [revoked] = await db.batch(revokeStatements(db, id, by, now));
+	return revoked.length > 0;
+}
+
+/** the two statements that end the key `id`: the key itself, then the photo links it handed out. */
+function revokeStatements(db: Db, id: string, by: 'dashboard' | 'connector', now: Date) {
+	return [
 		db
 			.update(connectorKey)
 			.set({ revokedAt: now, revokedBy: by })
@@ -118,8 +200,7 @@ export async function revokeConnectorKey(
 			.update(photoLink)
 			.set({ usedAt: now })
 			.where(and(eq(photoLink.connectorKeyId, id), isNull(photoLink.usedAt)))
-	]);
-	return revoked.length > 0;
+	] as const;
 }
 
 /** a connection as Integrations lists it. */
@@ -128,17 +209,19 @@ export type ListedConnection = Pick<
 	'id' | 'prefix' | 'lastFour' | 'allowedBy' | 'createdAt' | 'lastUsedAt'
 >;
 
+const LISTED_COLUMNS = {
+	id: connectorKey.id,
+	prefix: connectorKey.prefix,
+	lastFour: connectorKey.lastFour,
+	allowedBy: connectorKey.allowedBy,
+	createdAt: connectorKey.createdAt,
+	lastUsedAt: connectorKey.lastUsedAt
+} satisfies Record<keyof ListedConnection, unknown>;
+
 /** every live connection, newest first. */
 export async function listConnections(db: Db): Promise<ListedConnection[]> {
 	return db
-		.select({
-			id: connectorKey.id,
-			prefix: connectorKey.prefix,
-			lastFour: connectorKey.lastFour,
-			allowedBy: connectorKey.allowedBy,
-			createdAt: connectorKey.createdAt,
-			lastUsedAt: connectorKey.lastUsedAt
-		})
+		.select(LISTED_COLUMNS)
 		.from(connectorKey)
 		.where(isNull(connectorKey.revokedAt))
 		.orderBy(desc(connectorKey.createdAt), desc(connectorKey.id));
@@ -188,6 +271,8 @@ export async function sweepConnectorLeftovers(db: Db, now = new Date()): Promise
 	const idleBefore = new Date(now.getTime() - IDLE_KEY_REVOKE_MS);
 	const idle = and(
 		isNull(connectorKey.revokedAt),
+		// the setup key is the hosting layer's own and never idle: it is revoked by a rotate or a Disconnect.
+		ne(connectorKey.allowedBy, SETUP_KEY_ALLOWED_BY),
 		or(
 			lt(connectorKey.lastUsedAt, idleBefore),
 			and(isNull(connectorKey.lastUsedAt), lt(connectorKey.createdAt, idleBefore))

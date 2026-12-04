@@ -300,7 +300,8 @@ function newRow(input: ParsedForm) {
 }
 
 /**
- * the insert for a settings row a page owns, and the id it will have, for the caller's `batch()`.
+ * the insert for a form row, and the id it will have, for a caller's `batch()`: a page's settings
+ * row, or the starter form `provisionSite` in ../provision.ts lands beside the rows it needs.
  *
  * the id is minted here rather than by the column's default because the page's own insert in the
  * same batch names it, and nothing inside a batch can read one statement's `returning()` into the

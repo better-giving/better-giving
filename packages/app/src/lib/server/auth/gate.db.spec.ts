@@ -21,7 +21,7 @@ const env = readEnv({}, specRateLimiters());
 // is that a real session cookie against a real `auth_session` row resolves, and a fixture would
 // only prove the fixture.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */
@@ -85,7 +85,7 @@ function screen() {
  * signs is one the other verifies. it is also where `ADMIN_PASSWORD` enters — the spec env declares no
  * such variable, and the gate itself never reads one.
  */
-async function signIn(): Promise<string> {
+async function signInThrough(): Promise<{ auth: ReturnType<typeof createAuth>; headers: Headers }> {
 	const signingKey = await resolveAuthSecret(db, {});
 	if (!signingKey.ok) throw new Error(signingKey.cause);
 
@@ -99,10 +99,30 @@ async function signIn(): Promise<string> {
 		headers: new Headers({ origin: ORIGIN }),
 		returnHeaders: true
 	});
+	return { auth, headers };
+}
 
+/** a real session, as the `Cookie` header a browser would send back (see `signInThrough`). */
+async function signIn(): Promise<string> {
+	const { headers } = await signInThrough();
 	const cookies = headers.getSetCookie().map((value) => value.split(';', 1)[0]);
 	expect(cookies.length).toBeGreaterThan(0);
 	return cookies.join('; ');
+}
+
+/** a `Set-Cookie` value as its name, its value and its attributes by lowercase name. */
+function parseSetCookie(header: string) {
+	const [pair = '', ...rest] = header.split(';').map((part) => part.trim());
+	const eq = pair.indexOf('=');
+	const attributes = new Map(
+		rest.map((part) => {
+			const at = part.indexOf('=');
+			return at < 0
+				? ([part.toLowerCase(), ''] as const)
+				: ([part.slice(0, at).toLowerCase(), part.slice(at + 1)] as const);
+		})
+	);
+	return { name: pair.slice(0, eq), value: pair.slice(eq + 1), attributes };
 }
 
 /** the response the gate threw, or a failure naming what came back instead. */
@@ -202,6 +222,70 @@ describe('the gate on the protected layout', () => {
 		// read off the router context, which is how a loader beneath the layout takes it — no
 		// loader resolves a session of its own.
 		expect(passed.context.get(staff).email).toBe(STAFF_USER_EMAIL);
+	});
+
+	// the session cookie is `__Host-` on this origin (./index.ts). a browser refuses a same-name
+	// cookie a sibling host sets with a `Domain`, so the server never meets one from a browser that
+	// follows the rule; what it is asked here is the one a client that ignores the rule could send.
+	// the server reads the first cookie of a name, and a forged value fails its signature, so a
+	// planted cookie ahead of the real one signs the caller out and never in as anybody.
+	it('signs a session in under the `__Host-` name, and reads a planted twin as no session', async () => {
+		const cookie = await signIn();
+		expect(cookie).toContain('__Host-better-auth.session_token=');
+
+		const resolved = args(`${ORIGIN}/admin/forms`, { headers: { cookie } });
+		expect(await (await staffGate(resolved, screen().next)).text()).toBe('the screen');
+
+		const planted = `__Host-better-auth.session_token=forged.value; ${cookie}`;
+		const beneath = screen();
+		const turnedAway = await refusal(
+			staffGate(args(`${ORIGIN}/admin/forms`, { headers: { cookie: planted } }), beneath.next)
+		);
+		expect(turnedAway.status).toBe(303);
+		expect(beneath.state.ran).toBe(false);
+	});
+
+	// a browser silently drops a `__Host-` cookie that lacks `Secure` or `Path=/`, or that carries a
+	// `Domain`, so the header on the wire is what the promise is held to, not the config behind it.
+	it('sends the session cookie on the wire as `__Host-`: Secure, Path=/, no Domain, HttpOnly, Lax', async () => {
+		const { headers } = await signInThrough();
+
+		const cookies = headers.getSetCookie().map(parseSetCookie);
+		const session = cookies.find((c) => c.name === '__Host-better-auth.session_token');
+		expect(session?.value).not.toBe('');
+		for (const cookie of cookies) {
+			expect(cookie.name).toMatch(/^__Host-better-auth\.[a-z_]+$/);
+			expect(cookie.attributes.has('secure')).toBe(true);
+			expect(cookie.attributes.get('path')).toBe('/');
+			expect(cookie.attributes.has('domain')).toBe(false);
+		}
+		expect(session?.attributes.has('httponly')).toBe(true);
+		expect(session?.attributes.get('samesite')?.toLowerCase()).toBe('lax');
+	});
+
+	it('clears the session cookie under the same `__Host-` name on sign-out, with the attributes it was set with', async () => {
+		const { auth, headers } = await signInThrough();
+		const cookie = headers
+			.getSetCookie()
+			.map((value) => value.split(';', 1)[0])
+			.join('; ');
+
+		const { headers: out } = await auth.api.signOut({
+			headers: new Headers({ origin: ORIGIN, cookie }),
+			returnHeaders: true
+		});
+
+		const cleared = out
+			.getSetCookie()
+			.map(parseSetCookie)
+			.find((c) => c.name === '__Host-better-auth.session_token');
+		expect(cleared?.value).toBe('');
+		expect(cleared?.attributes.get('max-age')).toBe('0');
+		expect(cleared?.attributes.has('secure')).toBe(true);
+		expect(cleared?.attributes.get('path')).toBe('/');
+		expect(cleared?.attributes.has('domain')).toBe(false);
+		const rows = await client.execute('select count(*) as n from auth_session');
+		expect(Number(rows.rows[0]?.n)).toBe(0);
 	});
 
 	it('carries the rolled-forward session cookie out on the response', async () => {
