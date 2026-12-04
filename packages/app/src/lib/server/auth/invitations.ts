@@ -1,5 +1,6 @@
 import { MIN_ADMIN_PASSWORD_LENGTH } from '@better-giving/operator/admin-password';
 import { APIError } from 'better-auth/api';
+import type { BatchItem } from 'drizzle-orm/batch';
 import { and, eq, gt, inArray, isNull, notExists } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Db } from '$lib/server/db/client';
@@ -115,6 +116,17 @@ export async function inviteMember(
 	return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
 }
 
+export type PreparedInvitation =
+	| {
+			readonly ok: true;
+			readonly token: string;
+			readonly expiresAt: Date;
+			/** the address as stored, after `normaliseEmail`, for a caller that reports it. */
+			readonly email: string;
+			readonly statements: readonly [BatchItem<'sqlite'>, BatchItem<'sqlite'>];
+	  }
+	| Extract<InviteResult, { ok: false }>;
+
 /**
  * `inviteMember` up to its write: the refusals it makes, and otherwise the token and the two
  * statements, unexecuted and in the order they must run, for a caller whose `batch()` lands them
@@ -123,21 +135,21 @@ export async function inviteMember(
 export async function prepareInvitation(
 	db: Db,
 	input: { readonly email: string; readonly now: Date; readonly invitedBy: string | null }
-) {
+): Promise<PreparedInvitation> {
 	const email = normaliseEmail(input.email);
 
 	// the deployer's identifier is a username and not an address (./staff-plugin.ts), so it would
 	// fail the address test below anyway. it is refused first so the answer names the real reason:
 	// that identity already signs in here.
-	if (email === normaliseEmail(STAFF_USER_EMAIL)) return { ok: false, reason: 'member' } as const;
-	if (!isAddress(email)) return { ok: false, reason: 'invalid_email' } as const;
+	if (email === normaliseEmail(STAFF_USER_EMAIL)) return { ok: false, reason: 'member' };
+	if (!isAddress(email)) return { ok: false, reason: 'invalid_email' };
 
 	const existing = await db
 		.select({ id: authUser.id })
 		.from(authUser)
 		.where(eq(authUser.email, email))
 		.limit(1);
-	if (existing.length > 0) return { ok: false, reason: 'member' } as const;
+	if (existing.length > 0) return { ok: false, reason: 'member' };
 
 	const token = mintToken();
 	const tokenHash = await hashToken(token);
@@ -147,6 +159,7 @@ export async function prepareInvitation(
 		ok: true,
 		token,
 		expiresAt,
+		email,
 		statements: [
 			db
 				.update(authMemberInvitation)
@@ -159,8 +172,8 @@ export async function prepareInvitation(
 				createdAt: input.now,
 				invitedBy: input.invitedBy
 			})
-		] as const
-	} as const;
+		]
+	};
 }
 
 export type InvitationReading =

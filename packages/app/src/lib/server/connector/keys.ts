@@ -132,20 +132,34 @@ export async function readSetupKey(db: Db): Promise<ListedConnection | null> {
 }
 
 /**
- * revokes every live setup key and mints one, in one batch, so a failure leaves the old key
- * admitting and a success leaves exactly one. `revokedBy` is `dashboard` here as a fixed label:
- * the column holds only `dashboard` or `connector`, and a rotate is run from a terminal, not the
- * dashboard.
+ * revokes every live setup key, ends the photo links they handed out, and mints one, in one batch
+ * that names the live keys by predicate rather than by a read ahead of it: a failure leaves the old
+ * key admitting, and of two rotates that overlap, the later batch revokes the earlier one's key, so
+ * exactly one stays live. `revokedBy` is `dashboard` here as a fixed label: the column holds only
+ * `dashboard` or `connector`, and a rotate is run from a terminal, not the dashboard.
  */
 export async function rotateSetupKey(db: Db, now = new Date()): Promise<MintedConnectorKey> {
-	const live = await db
-		.select({ id: connectorKey.id })
-		.from(connectorKey)
-		.where(and(eq(connectorKey.allowedBy, SETUP_KEY_ALLOWED_BY), isNull(connectorKey.revokedAt)));
+	const liveSetupKey = and(
+		eq(connectorKey.allowedBy, SETUP_KEY_ALLOWED_BY),
+		isNull(connectorKey.revokedAt)
+	);
 	const minted = setupKeyInsert(db, now);
 	await db.batch([
-		minted.statement,
-		...live.flatMap(({ id }) => revokeStatements(db, id, 'dashboard', now))
+		// the links first: once the key is revoked, `liveSetupKey` no longer names it.
+		db
+			.update(photoLink)
+			.set({ usedAt: now })
+			.where(
+				and(
+					isNull(photoLink.usedAt),
+					inArray(
+						photoLink.connectorKeyId,
+						db.select({ id: connectorKey.id }).from(connectorKey).where(liveSetupKey)
+					)
+				)
+			),
+		db.update(connectorKey).set({ revokedAt: now, revokedBy: 'dashboard' }).where(liveSetupKey),
+		minted.statement
 	]);
 	return { id: minted.id, key: minted.key };
 }

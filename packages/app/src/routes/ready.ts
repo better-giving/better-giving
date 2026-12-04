@@ -19,7 +19,10 @@ import type { Route } from './+types/ready';
 // seconds and one unreadable file would fill the log with the same line; the request that needs the
 // database reports it.
 
-/** the name of the migration `pnpm db:migrate` recorded last (`db/migrate.ts`), or null for none. */
+/**
+ * the name of the migration `pnpm db:migrate` recorded last (`$lib/server/db/migrate.ts`), or null
+ * for none.
+ */
 async function newestMigration(db: Db): Promise<string | null> {
 	try {
 		const rows = await db.all<{ name: string }>(

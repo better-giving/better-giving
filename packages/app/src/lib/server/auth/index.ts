@@ -464,9 +464,10 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 			 *
 			 * off the loopback origin the name is `__Host-`, which a browser holds to `Secure`,
 			 * `Path=/` and no `Domain`, so a sibling host cannot plant or overwrite it with a
-			 * `Domain=` cookie of the same name, as it could a `__Secure-` one. better-auth's only
-			 * prefix is `__Secure-`, put in front of whatever name is set, so `useSecureCookies`
-			 * stays off and `hostCookies` names every cookie it makes, with `secure` set on each.
+			 * `Domain=` cookie of the same name, as it could a `__Secure-` one. the only prefix
+			 * better-auth adds is `__Secure-`, put in front of whatever name is set (it recognises
+			 * `__Host-` when reading, but never writes it), so `useSecureCookies` stays off and
+			 * `hostCookies` names the four session cookies itself, with `secure` set on each.
 			 * on a loopback origin neither prefix is used, because a browser refuses both over
 			 * plain http, and a sign-in there would never stick.
 			 */

@@ -243,7 +243,7 @@ export async function provisionSite(
 		organisation: org.value.legalName,
 		formId: formInsert.id,
 		origins,
-		member: request.memberEmail.trim().toLowerCase(),
+		member: invitation.email,
 		// `/join` is the page the Members screen's invitation link opens too
 		// (../../routes/_app.admin.members.tsx).
 		invitationLink: `${linkOrigin}/join?token=${invitation.token}`,
@@ -288,10 +288,13 @@ export async function runProvision(
 		};
 	}
 
-	const rotate = flags['rotate-connector-key'] === true;
+	// a rotate prints no link, so it never reads the pin.
+	if (flags['rotate-connector-key'] === true) return withDatabase(url, (db) => rotated(db, now));
+
 	const pin = readPin(readAuthEnv(env));
 	if (!pin.ok) return { ok: false, message: pin.message, status: 1 };
-	if (!rotate && pin.origin === null) {
+	const linkOrigin = pin.origin;
+	if (linkOrigin === null) {
 		return {
 			ok: false,
 			message:
@@ -306,12 +309,8 @@ export async function runProvision(
 		const value = flags[name];
 		return typeof value === 'string' ? value : '';
 	};
-	let client: Awaited<ReturnType<typeof openDatabase>> | undefined;
-	try {
-		client = await openDatabase(url);
-		const db = createDb(client);
-		if (rotate) return await rotated(db, now);
-		return report(
+	return withDatabase(url, async (db) =>
+		report(
 			await provisionSite(
 				db,
 				{
@@ -324,10 +323,22 @@ export async function runProvision(
 					memberEmail: text('member-email'),
 					website: text('website')
 				},
-				pin.origin ?? '',
+				linkOrigin,
 				now
 			)
-		);
+		)
+	);
+}
+
+/** `work` on the database at `url`, closed after; a throw is a status-1 message naming its causes. */
+async function withDatabase(
+	url: string,
+	work: (db: Db) => Promise<ProvisionRun>
+): Promise<ProvisionRun> {
+	let client: Awaited<ReturnType<typeof openDatabase>> | undefined;
+	try {
+		client = await openDatabase(url);
+		return await work(createDb(client));
 	} catch (error) {
 		return { ok: false, message: causeChain(error).join('\n  '), status: 1 };
 	} finally {

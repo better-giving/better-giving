@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeNextBatch } from '$lib/server/db/batch.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { createDb, type Db } from '$lib/server/db/client';
 import { sqliteResultCode } from '$lib/server/db/rejection';
@@ -135,6 +136,26 @@ describe('the setup key', () => {
 		expect(all?.n).toBe(1);
 	});
 
+	it('is left live once by two overlapping rotates: the one whose batch lands last', async () => {
+		const old = await setupKey(NOW);
+		let inner: Awaited<ReturnType<typeof rotateSetupKey>> | undefined;
+		beforeNextBatch(db, async () => {
+			inner = await rotateSetupKey(db, NOW);
+		});
+
+		const outer = await rotateSetupKey(db, NOW);
+
+		const live = (
+			await client.execute(
+				"select id from connector_key where allowed_by = 'setup' and revoked_at is null"
+			)
+		).rows;
+		expect(live.map((row) => row.id)).toEqual([outer.id]);
+		expect(await findLiveKey(db, old.key)).toBeNull();
+		if (!inner) throw new Error('the inner rotate did not run');
+		expect(await findLiveKey(db, inner.key)).toBeNull();
+	});
+
 	it('is rotated after a Disconnect: the revoked row stays revoked and one new key admits', async () => {
 		const old = await setupKey(NOW);
 		await revokeConnectorKey(db, old.id, 'dashboard', NOW);
@@ -163,9 +184,9 @@ describe('the setup key', () => {
 
 	it('leaves the old key admitting and mints nothing when the rotate’s batch fails', async () => {
 		const old = await setupKey(NOW);
-		// the batch inserts the new key before it revokes the old one.
+		// the batch revokes the old key before it inserts the new one.
 		await client.execute(
-			"create trigger refuse_revoke before update on connector_key begin select raise(abort, 'refused'); end"
+			"create trigger refuse_mint before insert on connector_key begin select raise(abort, 'refused'); end"
 		);
 		try {
 			const failure = await rotateSetupKey(db, new Date(NOW.getTime() + DAY)).then(
@@ -175,7 +196,7 @@ describe('the setup key', () => {
 
 			expect(sqliteResultCode(failure)).toBe('SQLITE_CONSTRAINT_TRIGGER');
 		} finally {
-			await client.execute('drop trigger refuse_revoke');
+			await client.execute('drop trigger refuse_mint');
 		}
 		expect((await findLiveKey(db, old.key))?.id).toBe(old.id);
 		const all = await first<{ n: number }>(stmt('select count(*) as n from connector_key'));

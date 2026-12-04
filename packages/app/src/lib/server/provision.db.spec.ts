@@ -9,6 +9,8 @@ import { createDb } from './db/client';
 import { MIGRATIONS, openUnmigrated } from './db/database.testing';
 import { applyMigrations } from './db/migrate';
 import { sqliteResultCode } from './db/rejection';
+import { parseOrgProfile } from './org/org-input';
+import { saveOrgProfile } from './org/queries';
 import { type ProvisionRequest, provisionSite, runProvision } from './provision';
 import { replaceSites } from './sites/queries';
 import { parseSites } from './sites/site-input';
@@ -187,6 +189,29 @@ describe('db:provision', () => {
 		expect(await findLiveKey(db, oldKey)).toBeNull();
 		expect(await findLiveKey(db, newKey)).not.toBeNull();
 	});
+
+	it.each([
+		['unset', undefined],
+		['naming no origin', 'localhost:8787']
+	])(
+		'rotates with BETTER_AUTH_URL %s, which only the invitation link needs',
+		async (_name, pin) => {
+			const made = await scratch();
+			const first = await runProvision(ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
+			if (!first.ok) throw new Error(first.message);
+
+			const rotated = await runProvision(['--rotate-connector-key'], {
+				DATABASE_URL: made.url,
+				BETTER_AUTH_URL: pin
+			});
+
+			if (!rotated.ok) throw new Error(rotated.message);
+			const newKey = /bgc_[A-Za-z0-9_-]{43}/.exec(rotated.lines.join('\n'))?.[0] ?? '';
+			expect(await findLiveKey(createDb(made.client), newKey)).toMatchObject({
+				allowedBy: 'setup'
+			});
+		}
+	);
 });
 
 describe('db:provision refusals', () => {
@@ -255,6 +280,33 @@ describe('db:provision refusals', () => {
 		const made = await scratch();
 		const run = await runProvision(['--rotate-connector-key'], { DATABASE_URL: made.url });
 		expect(run).toMatchObject({ ok: false, status: 1 });
+		expect(run.ok ? '' : run.message).toContain('Nothing is set up here yet');
+		expect(await counts(made.client)).toEqual(NOTHING);
+	});
+});
+
+describe('db:provision invocation errors', () => {
+	it.each([
+		['no arguments', []],
+		['an unknown flag', ['--registered-nme', 'Riverbank Trust']],
+		['a positional argument', [...ARGS, 'extra']]
+	])('answers status 2 with the usage for %s, and writes nothing', async (_name, args) => {
+		const made = await scratch();
+		const run = await runProvision(args, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
+		expect(run).toMatchObject({ ok: false, status: 2 });
+		expect(run.ok ? '' : run.message).toContain('usage: pnpm db:provision');
+		expect(await counts(made.client)).toEqual(NOTHING);
+	});
+
+	it('does not set an organisation up when the rotate flag comes with the organisation flags', async () => {
+		const made = await scratch();
+		const run = await runProvision([...ARGS, '--rotate-connector-key'], {
+			DATABASE_URL: made.url,
+			BETTER_AUTH_URL: PIN
+		});
+		expect(run).toMatchObject({ ok: false, status: 1 });
+		expect(run.ok ? '' : run.message).toContain('Nothing is set up here yet');
+		expect(await counts(made.client)).toEqual(NOTHING);
 	});
 });
 
@@ -281,6 +333,26 @@ describe('db:provision website origins', () => {
 			'a host with a port, the port kept on the sibling',
 			'https://give.riverbank.example:8443',
 			['https://give.riverbank.example:8443', 'https://www.give.riverbank.example:8443']
+		],
+		[
+			'a trailing slash',
+			'https://give.riverbank.example/',
+			['https://give.riverbank.example', 'https://www.give.riverbank.example']
+		],
+		[
+			'a path, query and fragment',
+			'https://give.riverbank.example/donate?ref=mail#top',
+			['https://give.riverbank.example', 'https://www.give.riverbank.example']
+		],
+		[
+			'an uppercase host with spaces around it',
+			'  https://Give.RiverBank.Example  ',
+			['https://give.riverbank.example', 'https://www.give.riverbank.example']
+		],
+		[
+			'userinfo, dropped from the origin',
+			'https://nadia:secret@give.riverbank.example/',
+			['https://give.riverbank.example', 'https://www.give.riverbank.example']
 		]
 	])('reads %s', async (_name, website, origins) => {
 		const made = await scratch();
@@ -288,6 +360,30 @@ describe('db:provision website origins', () => {
 		expect(outcome).toMatchObject({ kind: 'created', origins });
 		const sites = (await made.client.execute('select origin from site order by position')).rows;
 		expect(sites.map((row) => row.origin)).toEqual(origins);
+	});
+
+	const GIVE = 'https://give.riverbank.example';
+	const WWW = 'https://www.give.riverbank.example';
+	it.each([
+		['neither origin is listed and the two reach the cap', MAX_ALLOWED_ORIGINS - 2, []],
+		['one origin is listed and the other reaches the cap', MAX_ALLOWED_ORIGINS - 1, [GIVE]],
+		['both origins are listed and the list is at the cap', MAX_ALLOWED_ORIGINS, [GIVE, WWW]]
+	])('writes where %s', async (_name, stored, listed) => {
+		const made = await scratch();
+		const others = Array.from(
+			{ length: stored - listed.length },
+			(_, i) => `https://site${i}.example`
+		);
+		const full = parseSites([...listed, ...others]);
+		if (!full.ok) throw new Error(full.problem);
+		await replaceSites(createDb(made.client), full.value);
+
+		const outcome = await provisionSite(createDb(made.client), REQUEST, PIN);
+
+		expect(outcome.kind).toBe('created');
+		const sites = (await made.client.execute('select origin from site')).rows.map((r) => r.origin);
+		expect(sites).toHaveLength(MAX_ALLOWED_ORIGINS);
+		expect(sites).toEqual(expect.arrayContaining([GIVE, WWW]));
 	});
 
 	it('adds only the origins the sites list lacks, after those it holds', async () => {
@@ -311,6 +407,52 @@ describe('db:provision website origins', () => {
 			'https://give.riverbank.example',
 			'https://www.give.riverbank.example'
 		]);
+	});
+});
+
+describe('db:provision on a database that is already set up', () => {
+	it('says no setup key is live once it is revoked, and changes nothing', async () => {
+		const made = await scratch();
+		const own = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
+		const first = await runProvision(ARGS, own);
+		if (!first.ok) throw new Error(first.message);
+		await made.client.execute("update connector_key set revoked_at = 1, revoked_by = 'dashboard'");
+		const written = await contents(made.client);
+
+		const rerun = await runProvision(ARGS, own);
+
+		if (!rerun.ok) throw new Error(rerun.message);
+		expect(rerun.lines).toEqual([
+			'Already set up for Riverbank Trust. Nothing was changed.',
+			'No connector key from setup is live. `pnpm db:provision --rotate-connector-key` mints one.'
+		]);
+		expect(await contents(made.client)).toEqual(written);
+	});
+
+	it('answers already set up, and makes no form, from a profile the Organisation screen saved', async () => {
+		const made = await scratch();
+		const org = parseOrgProfile(
+			{
+				legal_name: 'Hand Made Trust',
+				tax_id: '98-7654321',
+				address_line1: '2 Lake St',
+				city: 'Shelbyville',
+				country: 'United States',
+				notification_email: 'hello@handmade.example'
+			},
+			[]
+		);
+		if (!org.ok) throw new Error('fixture org profile refused');
+		await saveOrgProfile(createDb(made.client), org.value);
+
+		const run = await runProvision(ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
+
+		if (!run.ok) throw new Error(run.message);
+		expect(run.lines).toEqual([
+			'Already set up for Hand Made Trust. Nothing was changed.',
+			'No connector key from setup is live. `pnpm db:provision --rotate-connector-key` mints one.'
+		]);
+		expect(await counts(made.client)).toEqual({ ...NOTHING, profile: 1 });
 	});
 });
 
