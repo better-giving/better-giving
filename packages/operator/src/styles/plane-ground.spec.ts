@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { stripComments } from './raw-values';
 import { ruleOf, rulesIn, sheet } from './sheet-rule.testing';
 
 // a floated date label knocks the box's edge out in two halves, and the upper half is the ground the
@@ -24,7 +26,6 @@ const PLANE_FILL = 'var(--admin-surface)';
 const NOT_A_GROUND = new Map([
 	['.adm-menulist, .adm-selectlist', "a menu's and a select's list, which hold rows and no field"],
 	['.adm-cal', 'the calendar a date field opens, which holds day presses and no field'],
-	['.adm-table [data-pin]', "a pinned cell, inside a table's plane, which states the ground"],
 	[
 		".adm-cropper__handle:is( [data-position='nw'], [data-position='ne'], [data-position='sw'], [data-position='se'] )",
 		"a crop handle's grip, which holds nothing"
@@ -70,9 +71,9 @@ describe('every plane is a step-1 card with a step-6 edge on the page', () => {
 	const planes = painting.filter(({ selector }) => !NOT_A_GROUND.has(selector));
 
 	it('finds the planes it is meant to be guarding', () => {
-		// a floor rather than the count today: the card, the panel, the plane, the record, the group
+		// a floor rather than the count today: the card, the panel, the record, the group
 		// and the status section.
-		expect(planes.length).toBeGreaterThanOrEqual(6);
+		expect(planes.length).toBeGreaterThanOrEqual(5);
 	});
 
 	it('paints a plane on step 1 and its edge on step 6', () => {
@@ -110,6 +111,38 @@ describe('every plane is a step-1 card with a step-6 edge on the page', () => {
 		// fill is, so the floated label inside a dialog knocks out in the colour it stands on.
 		expect(ruleOf(css, '.adm-dialog__surface').get('--_ground')).toBe(PLANE_FILL);
 		expect(token('--admin-surface')).toBe('var(--admin-neutral-1)');
+	});
+});
+
+describe('a table’s ground is the registry’s card on the registry’s edge', () => {
+	// a table is no `.adm-plane`: its frame is drawn by the copied registry sheet, so the plane sweep
+	// above never reads it (its floor is the five rules left). the frame stands on `--card`, gray
+	// step 2, and edges on `--hairline`, the step 6 every plane edge resolves to; adm.css states
+	// neither, so nothing there can quietly re-ground it.
+	const registryCss = (name: string) =>
+		stripComments(readFileSync(new URL(`../registry/styles/${name}`, import.meta.url), 'utf8'));
+	const frame = ruleOf(registryCss('table-css.css'), '.ds-table-scroll:has(> .ds-table)');
+
+	it('paints the frame on the registry’s card and edges it on the hairline', () => {
+		expect(frame.get('background-color')).toBe('var(--card)');
+		expect(frame.get('border')).toBe('1px solid var(--hairline)');
+		expect(registryCss('colors.css').match(/\s--card:\s*([^;]+);/)?.[1]).toBe('var(--gray-2)');
+		expect(token('--admin-divider')).toBe('var(--hairline)');
+	});
+
+	it('leaves the frame’s ground and edge to the registry in adm.css', () => {
+		// every rule that names the frame, in a list, with a pseudo-class or inside a media block.
+		const naming = rulesIn(css).filter((rule) =>
+			/adm-tableframe|ds-table-scroll/.test(rule.selector)
+		);
+		// an absent rule reads as an empty list, which would pass the filter below untested.
+		expect(naming.length).toBeGreaterThan(0);
+		const grounds = naming.flatMap((rule) =>
+			[...rule.stated.keys()]
+				.filter((name) => /^(background|border)/.test(name))
+				.map((name) => `${rule.selector} { ${name} }`)
+		);
+		expect(grounds).toEqual([]);
 	});
 });
 

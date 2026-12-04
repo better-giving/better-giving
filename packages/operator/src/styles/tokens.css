@@ -15,12 +15,11 @@
    its file list to the one assertion in ./raw-values.ts. the duration and the curve are swept in
    the stylesheets alone — the motion cases in packages/app/src/lib/admin/styles/conformance.spec.ts
    read no screen file — so a screen spelling its own pace is caught by review and by nothing else.
-   what a screen may still write is what no token could hold — the two
-   breakpoints named below, a `0`, a grid line number, a table column's share of its own width
-   as a percentage, and the `100dvh` a full-height column is measured against. a value a screen
-   needs past those and this file cannot express is a gap to report, never one to invent: that
-   is what makes a later reader able to tell a design decision from a drift without checking
-   every number by hand.
+   what a screen may still write is what no token could hold — the two breakpoints named below,
+   a `0`, a grid line number, and the `100dvh` a full-height column is measured against. a value
+   a screen needs past those and this file cannot express is a gap to report, never one to
+   invent: that is what makes a later reader able to tell a design decision from a drift without
+   checking every number by hand.
 
    one reader cannot read any of this, and it is ./tokens.ts. a mail is a set of inline style
    attributes rendered by clients that resolve no custom property, so packages/emails reads a
@@ -614,9 +613,9 @@
 		--admin-headline-size: var(--admin-text-3xl);
 		--admin-headline-weight: var(--admin-weight-semibold);
 		--admin-headline-lh: var(--admin-lh-heading);
-		/* a plane's own reading size. a table is read along its rows rather than down a column of
-		   prose, and a cell set at the body's rank turns a six-column table into a thing to scroll. */
-		--admin-table-size: var(--admin-text-sm);
+		/* the add row's label (`.adm-table__add` in ./adm.css), at the size the registry's `.ds-table`
+		   sets its rows in, since the row sits outside the table where that size does not reach. */
+		--admin-table-size: var(--admin-text-base);
 		/* a run of text read beside the thing it is about rather than under it: the momentary report
 		   on the control that caused it, and the card an anchor opens. it is not a hint — a hint is
 		   help under a box — and the two landing on one step is what the role layer keeps separable. */

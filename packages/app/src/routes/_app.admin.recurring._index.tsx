@@ -28,29 +28,23 @@ const CAPTION_ID = 'recurring-caption';
 /**
  * what each column is worth, in the order an operator reads a row.
  *
- * the first is the row's own header and what the plane pins to the leading edge: a commitment
- * carries no name of its own, and the donor is who the other five cells are about — so a screen
- * reader announces the name with each of them. `DataTable` decides that from position — the first
- * column is the `th` — so the order here is the arrangement and not only the sequence.
+ * the first is the row's own header, and the plane pins it to the leading edge while it leaves
+ * room for the other columns (`DataTable`): a commitment carries no name of its own, and the donor
+ * is who the other five cells are about — so a screen reader announces the name with each of them.
+ * `DataTable` decides that from position — the first column is the `th` — so the order here is the
+ * arrangement and not only the sequence.
  *
- * a `kind` is the reading a cell takes, drawn by packages/operator/src/styles/adm.css: money is
- * end-aligned tabular figures, and a date is one value that never wraps. the three with no kind
- * are prose.
- *
- * a `width` is the column's share of the table, and the six sum to the whole of it. it is stated
- * here rather than taken from a token because a share is a fact about these six columns and
- * nothing a design system could hold — packages/operator/src/styles/tokens.css's header names a
- * table column's percentage among the few things a screen still writes. the address takes the
- * largest share because it is the longest thing a donor has; the figure takes the smallest because
- * it is one value of a fixed width.
+ * a `kind` is the reading a cell takes. money is end-aligned by the registry's `ds-num`
+ * (packages/operator/src/registry/styles/table-css.css); a date wears nothing of its own, and the
+ * four with no kind are prose. that sheet sets every cell in tabular figures on one line.
  */
 const COLUMNS = [
-	{ key: 'donor', label: 'Donor', width: '20%' },
-	{ key: 'email', label: 'Email', width: '26%' },
-	{ key: 'amount', label: 'Amount', kind: 'money', width: '12%' },
-	{ key: 'often', label: 'How often', width: '14%' },
-	{ key: 'status', label: 'Status', width: '14%' },
-	{ key: 'next', label: 'Next charge', kind: 'date', width: '14%' }
+	{ key: 'donor', label: 'Donor' },
+	{ key: 'email', label: 'Email' },
+	{ key: 'amount', label: 'Amount', kind: 'money' },
+	{ key: 'often', label: 'How often' },
+	{ key: 'status', label: 'Status' },
+	{ key: 'next', label: 'Next charge', kind: 'date' }
 ] as const;
 
 /** the screen's name, in its heading and in the document title. */
@@ -127,9 +121,9 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 		// table plane is what it exists for.
 		<Column wide>
 			<ScreenHeading title={SCREEN_TITLE} />
-			{/* the table sits in the column directly, and nothing wraps it: `.adm-plane` is a scroll
-			    box, which is the one kind of grid item whose automatic minimum size is zero, so as
-			    the column's own child it shrinks and scrolls at every width. a plain element between
+			{/* the table sits in the column directly, and nothing wraps it: `.ds-table-scroll` is a
+			    scroll box, which is the one kind of grid item whose automatic minimum size is zero, so
+			    as the column's own child it shrinks and scrolls at every width. a plain element between
 			    the two is one the column can never make narrower than the whole table, and the page
 			    would then scroll sideways instead of the plane — taking the pinned first column with
 			    it, because `position: sticky` resolves against a box that never scrolls. */}
@@ -157,9 +151,9 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 					// hands two rows that swap places each other's cells.
 					id: plan.id,
 					cells: {
-						// the way in, and the link needs no class: `[data-pin]` sets its own ground, so
-						// the link stays legible over content scrolling beneath it, and base.css gives
-						// every link in /admin its ink and its focus ring.
+						// the way in, and the link needs no class: the registry's pinned first column
+						// paints its own ground, so the link stays legible over content scrolling
+						// beneath it, and base.css gives every link in /admin its ink and its focus ring.
 						donor: <Link to={href('/admin/recurring/:id', { id: plan.id })}>{plan.donorName}</Link>,
 						// a cell with nothing in it is dashed and set in the muted ink by the table
 						// itself, which is why this reaches for no fallback.
@@ -176,12 +170,8 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 						// still collecting is worth noticing, so it takes a word rather than a dash —
 						// the rule /admin/donors states about an unanswered consent. no date on a gift
 						// that has stopped or failed is the status word said twice, so it takes the
-						// dash the table draws for a cell with nothing in it.
-						//
-						// the middle one states prose and that beats the column's date, because what
-						// is in it is a sentence rather than a date: the muted tabular face that
-						// never wraps is the reading for a date, and applied to a sentence it sets
-						// it in figures and holds the column open to its full length.
+						// dash the table draws for a cell with nothing in it. the word states prose
+						// because it is a sentence in a date column.
 						next: plan.nextChargeAt ? (
 							<LocalTime at={plan.nextChargeAt} style="iso-day" />
 						) : plan.status === 'active' ? (

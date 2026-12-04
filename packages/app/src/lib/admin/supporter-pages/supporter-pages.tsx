@@ -160,15 +160,16 @@ function withLanding(page: SupporterPageRow, landed: Landed | undefined): Suppor
 
 /**
  * the columns in the order a row is read. the supporter is the row's header and what the plane
- * pins. a share is a fact about these six columns, as DataTable's `width` says.
+ * pins at its start; the actions are the last column and `actions`, so the plane pins them at its
+ * end.
  */
 const COLUMNS = [
-	{ key: 'supporter', label: 'Supporter', width: '20%' },
-	{ key: 'page', label: 'Page', width: '30%' },
-	{ key: 'goal', label: 'Goal', kind: 'money', width: '10%' },
-	{ key: 'raised', label: 'Raised', kind: 'money', width: '10%' },
-	{ key: 'status', label: 'Status', width: '10%' },
-	{ key: 'actions', label: <span className="adm-vh">Actions</span>, width: '20%' }
+	{ key: 'supporter', label: 'Supporter' },
+	{ key: 'page', label: 'Page' },
+	{ key: 'goal', label: 'Goal', kind: 'money' },
+	{ key: 'raised', label: 'Raised', kind: 'money' },
+	{ key: 'status', label: 'Status' },
+	{ key: 'actions', label: <span className="adm-vh">Actions</span>, actions: true }
 ] as const;
 
 export function SupporterPages({
@@ -611,9 +612,9 @@ function RowActions({
 	return (
 		<>
 			{/* the two presses stay on one line, labels included: a cell of the table never wraps
-			    (packages/operator/src/registry/styles/table-css.usage.md, column order). the column
-			    takes the width it needs from the Page column, which wraps. */}
-			<div className="adm-actions" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+			    (packages/operator/src/registry/styles/table-css.usage.md, column order), so the column
+			    is as wide as its two presses and the table scrolls sideways rather than squeezing it. */}
+			<div className="adm-actions" style={{ flexWrap: 'nowrap' }}>
 				<Button
 					as="a"
 					href={page.openHref}

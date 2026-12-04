@@ -67,11 +67,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	);
 }
 
-/** the three columns; the shares sum to the whole of the table. */
 const COLUMNS = [
-	{ key: 'url', label: 'Destination', width: '60%' },
-	{ key: 'events', label: 'Events', width: '22%' },
-	{ key: 'status', label: 'Status', width: '18%', neverDash: true }
+	{ key: 'url', label: 'Destination' },
+	{ key: 'events', label: 'Events' },
+	{ key: 'status', label: 'Status', neverDash: true }
 ] as const;
 
 export default function Webhooks({ loaderData }: Route.ComponentProps) {

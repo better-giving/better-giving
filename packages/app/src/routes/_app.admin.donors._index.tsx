@@ -283,10 +283,10 @@ export default function Donors({ loaderData }: Route.ComponentProps) {
 	/**
 	 * what each column is worth, in the order an operator reads a row.
 	 *
-	 * the first is the row's own header and what the plane pins to the leading edge: the name is
-	 * what the other seven fields are about, so a screen reader announces it with each of them.
-	 * `DataTable` decides that from position — the first column is the `th` — so the order here is
-	 * the arrangement and not only the sequence.
+	 * the first is the row's own header, and the plane pins it to the leading edge while it leaves
+	 * room for the other columns (`DataTable`): the name is what the other seven fields are about, so
+	 * a screen reader announces it with each of them. `DataTable` decides that from position — the
+	 * first column is the `th` — so the order here is the arrangement and not only the sequence.
 	 *
 	 * the two figures stand next to the name and ahead of how to reach the donor, because they are
 	 * what the file is read for: who gives, and how much. the ways of reaching them follow.
@@ -294,27 +294,19 @@ export default function Donors({ loaderData }: Route.ComponentProps) {
 	 * "May contact" has three answers, never two. "Not asked" is a donor who may still be asked;
 	 * "No" is a decision to honour.
 	 *
-	 * a `width` is the column's share of the table, and the eight sum to the whole of it. it is
-	 * stated here rather than taken from a token because a share is a fact about these eight
-	 * columns and nothing a design system could hold —
-	 * packages/operator/src/styles/tokens.css's header names a table column's percentage among the
-	 * few things a screen still writes. the address takes the largest share because it is the
-	 * longest thing a donor has; the two figures and the date take the smallest because each is one
-	 * value of a fixed width.
-	 *
 	 * three of them carry a `sort`, and the rest are labels. sorting is offered where a whole file
 	 * has an order worth putting it in — a name and the two figures — and not on a column whose
 	 * order tells a reader nothing they came here for.
 	 */
 	const columns = [
-		{ key: 'name', label: 'Name', width: '18%', sort: pressed('name') },
-		{ key: 'gifts', label: 'Gifts', kind: 'count', width: '8%', sort: pressed('gifts') },
-		{ key: 'given', label: 'Given', kind: 'money', width: '11%', sort: pressed('given') },
-		{ key: 'kind', label: 'Kind', width: '10%' },
-		{ key: 'email', label: 'Email', width: '22%' },
-		{ key: 'phone', label: 'Phone', width: '13%' },
-		{ key: 'consent', label: 'May contact', width: '10%' },
-		{ key: 'added', label: 'Added', kind: 'date', width: '8%' }
+		{ key: 'name', label: 'Name', sort: pressed('name') },
+		{ key: 'gifts', label: 'Gifts', kind: 'count', sort: pressed('gifts') },
+		{ key: 'given', label: 'Given', kind: 'money', sort: pressed('given') },
+		{ key: 'kind', label: 'Kind' },
+		{ key: 'email', label: 'Email' },
+		{ key: 'phone', label: 'Phone' },
+		{ key: 'consent', label: 'May contact' },
+		{ key: 'added', label: 'Added', kind: 'date' }
 	] as const;
 
 	return (

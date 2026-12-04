@@ -43,7 +43,7 @@ const TONED = ['success', 'warning', 'destructive', 'primary'] as const;
 /** the class ../components/status/StatusWord.jsx writes on a descriptive word. */
 const WORD = /\.ds-badge\b/;
 /** a selector keyed on a table's position: the class, a bare table, or a cell. */
-const KEYED_ON_A_TABLE = /\.adm-table\b|\btable\b|\bt[dh]\b/;
+const KEYED_ON_A_TABLE = /\btable\b|\bt[dh]\b/;
 const GROUND = ['background', 'background-color', 'border-radius'] as const;
 
 /** every rule of `sheetText` naming the word, with the grounds and corner it states. */
@@ -77,15 +77,15 @@ describe('a status drawn in a table cell is still the badge', () => {
 		// the control for the case above: the filter finds a table-keyed rule on the class the word
 		// is written with, so an empty result there is the sheet's and not the filter's.
 		for (const selector of [
-			'.adm-table td .ds-badge',
-			'.adm-table .ds-badge-outline',
+			'.ds-table td .ds-badge',
+			'.ds-table .ds-badge-outline',
 			'td .ds-badge-neutral'
 		]) {
 			expect(inACell(`${selector} { background: none; }`).map((rule) => rule.selector)).toEqual([
 				selector
 			]);
 		}
-		expect(inACell('.adm-table td .adm-other { background: none; }')).toEqual([]);
+		expect(inACell('.ds-table td .adm-other { background: none; }')).toEqual([]);
 	});
 
 	it('states no ground on the word anywhere in the operator sheet', () => {

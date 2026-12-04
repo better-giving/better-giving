@@ -48,14 +48,18 @@ const INVITED = { id: 'inv-1', email: 'sam@riverbanktrust.org', name: null, invi
  * inside a stub because this screen both submits and links: the invite posts to the address it
  * stands on and every row carries a Remove link, neither of which renders without a router.
  */
-function screen(over: { sentTo: string | null; actionData?: object }): HTMLElement {
+function screen(over: {
+	sentTo: string | null;
+	actionData?: object;
+	mayManage?: boolean;
+}): HTMLElement {
 	const Stub = createRoutesStub([
 		{
 			path: '/admin/members',
 			Component: () =>
 				createElement(Members as never, {
 					loaderData: {
-						mayManage: true,
+						mayManage: over.mayManage ?? true,
 						members: [INVITED],
 						sentTo: over.sentTo,
 						removing: null
@@ -75,6 +79,17 @@ function press(root: HTMLElement): HTMLButtonElement {
 	if (found === null) throw new Error('the screen drew no invite press');
 	return found as HTMLButtonElement;
 }
+
+it('pins the Remove column at the frame’s end for a deployer, and has none to pin for a member', () => {
+	const frame = (root: HTMLElement) => root.querySelector('.ds-table-scroll');
+
+	const deployer = frame(screen({ sentTo: null }));
+	expect(deployer?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
+	expect(deployer?.querySelector('thead th:last-child')?.textContent).toBe('Remove');
+	const member = screen({ sentTo: null, mayManage: false });
+	expect(frame(member)?.classList.contains('ds-table-scroll-pin-end')).toBe(false);
+	expect(member.querySelector('thead')?.textContent).not.toContain('Remove');
+});
 
 it('names the page Members in its heading', () => {
 	expect(screen({ sentTo: null }).querySelector('h1')?.textContent).toBe('Members');

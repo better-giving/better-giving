@@ -297,7 +297,7 @@ export default function Donations({ loaderData }: Route.ComponentProps) {
 		// min-content size, so a plain element between the column and the plane is one the column can
 		// never make narrower than the whole table: the page then scrolls sideways instead of the
 		// plane, and the pinned first column goes with it — `position: sticky` resolves against a box
-		// that never scrolls. `.adm-plane` is a scroll box, which is the one kind of item whose
+		// that never scrolls. `.ds-table-scroll` is a scroll box, which is the one kind of item whose
 		// automatic minimum is zero, so as the column's own child it shrinks and scrolls at every
 		// width.
 		<Column wide>

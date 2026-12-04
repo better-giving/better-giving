@@ -445,20 +445,17 @@ function InviteSection({
 }
 
 /**
- * the four columns, and the shares sum to the whole of the table.
- *
- * the first is the row's own header and what the plane pins: a member's address is what the other
- * three cells are about, and it is the one thing they have before they have accepted. the share is
- * stated here rather than taken from a token because a column's percentage is one of the few
- * things `packages/operator/src/styles/tokens.css` leaves a screen to write.
+ * the first column is the row's own header, and the plane pins it to the leading edge while it
+ * leaves room for the other columns (`DataTable`): a member's address is what the other cells are
+ * about, and it is the one thing they have before they have accepted.
  */
 const COLUMNS = [
-	{ key: 'email', label: 'Email', width: '38%' },
-	{ key: 'name', label: 'Name', width: '26%' },
+	{ key: 'email', label: 'Email' },
+	{ key: 'name', label: 'Name' },
 	// `neverDash`: an accepted member is in no state worth a word, and an em dash beside a colleague
 	// who is still waiting reads as a value that failed to load rather than as one that is absent.
-	{ key: 'status', label: 'Status', width: '18%', neverDash: true },
-	{ key: 'remove', label: 'Remove', width: '18%' }
+	{ key: 'status', label: 'Status', neverDash: true },
+	{ key: 'remove', label: 'Remove', actions: true }
 ];
 
 function MemberPlane({
