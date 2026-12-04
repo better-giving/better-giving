@@ -684,8 +684,8 @@ export async function searchDonors(db: Db, text: string): Promise<DonorMatch[]> 
  * read.
  *
  * `ids` is bound as one JSON value (`inPage` in ../db/id-set.ts), so the read binds one value
- * however many ids a caller passes. `DONATION_LIST_LIMIT` in
- * ../donations/queries.ts still names the page it passes.
+ * however many ids a caller passes. the page it passes is `DONATION_LIST_LIMIT` in
+ * ../donations/queries.ts.
  *
  * an empty list is answered without a query: it would match nothing, so the round trip buys nothing.
  *

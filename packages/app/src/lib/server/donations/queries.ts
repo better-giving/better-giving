@@ -344,10 +344,9 @@ function decidingAttempt<T extends SettlementAttempt>(attempts: readonly T[]): T
  * the other end is the one this constant has that that one does not: the page's ids are bound into
  * the attempts read, one parameter per id (the contact-name read binds them as one JSON value), and
  * SQLite refuses a statement past `SQLITE_MAX_VARIABLE_NUMBER` (32766,
- * https://www.sqlite.org/limits.html). a limit raised past
- * that does not read slowly, it fails the query; the page's size is otherwise a reading choice. the
- * probe row never reaches those reads (see `listDonations`), so the count bound is this number
- * exactly.
+ * https://www.sqlite.org/limits.html). a limit raised past that does not read slowly, it fails the
+ * query; the page's size is otherwise a reading choice. the probe row never reaches those reads
+ * (see `listDonations`), so the count bound is this number exactly.
  */
 export const DONATION_LIST_LIMIT = 50;
 
