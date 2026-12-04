@@ -37,7 +37,7 @@ import { readConfigEnv } from '$lib/server/config/env';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import type { PledgeMethod } from '$lib/server/db/schema';
 import { notFound } from '$lib/server/db/load-failure';
-import { refreshTickersIfNoneHeld } from '$lib/server/donations/ticker-refresh';
+import { refreshTickersIfStale } from '$lib/server/donations/ticker-refresh';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { createPaymentProviders } from '$lib/server/payments/factory';
 import {
@@ -216,7 +216,7 @@ export async function action(args: Route.ActionArgs) {
 	/**
 	 * Save on the Stocks card: every box filled turns the rail on with those details, replacing what
 	 * was saved; any box blank or missing saves nothing and flags each such box at once. a deployment
-	 * that has never fetched its ticker list fetches it after the answer, and a failure there is the
+	 * with no ticker list, or one a day old, fetches it after the answer, and a failure there is the
 	 * operator's alert, never this press's.
 	 */
 	async function saveStock({ context }: Route.ActionArgs, body: FormData) {
@@ -235,7 +235,7 @@ export async function action(args: Route.ActionArgs) {
 		});
 		const { env, deferred } = context.get(platform);
 		deferred.waitUntil(
-			refreshTickersIfNoneHeld(
+			refreshTickersIfStale(
 				{
 					db,
 					fetch,

@@ -27,6 +27,7 @@ import type {
 	Sendable
 } from './provider';
 import { QUICKBOOKS_SECTION_PATH } from './connect-link';
+import { unsetQuickbooksKeys } from './factory';
 import { awaitingWhatItAnswers, CONNECTED_REALM } from './outbox';
 import { readSendable } from './record';
 
@@ -228,12 +229,42 @@ const LADDER: readonly number[] = (() => {
 	}
 })();
 
-/** the rows whose wait is over at `now`, as a condition on `updated_at` and `attempts`. */
-function waitIsOver(now: Date): SQL {
+/** when a row's wait ends, from its `updated_at` and `attempts`: what a run and the next-due read share. */
+function waitEndsAt(): SQL<number> {
 	const rungs = LADDER.map(
 		(wait, attempts) => sql`when ${quickbooksSync.attempts} = ${attempts} then ${wait}`
 	);
-	return sql`${quickbooksSync.updatedAt} + (case ${sql.join(rungs, sql` `)} else ${BACKOFF_CEILING_MS} end) <= ${now.getTime()}`;
+	return sql<number>`(${quickbooksSync.updatedAt} + (case ${sql.join(rungs, sql` `)} else ${BACKOFF_CEILING_MS} end))`;
+}
+
+/** the rows whose wait is over at `now`, as a condition on `updated_at` and `attempts`. */
+function waitIsOver(now: Date): SQL {
+	return sql`${waitEndsAt()} <= ${now.getTime()}`;
+}
+
+/**
+ * when a run could next send a queued entry, or null where nothing can be sent: the earliest of the
+ * owed rows' waits (a lease on one that outlasts it counted), over the rows `unclaimed` admits
+ * apart from its lease. a deployment with no company connected, or short of a key the books cannot
+ * be reached without (`unsetQuickbooksKeys`), sends nothing, and a reversal whose gift has not gone
+ * over is not owed yet (`awaitingWhatItAnswers` in ./outbox.ts). one read over the `status`
+ * range of `quickbooks_sync_status_due_idx`, the rows still pending.
+ */
+export async function nextBooksDue(db: Db, env: unknown): Promise<Date | null> {
+	if (unsetQuickbooksKeys(env).length > 0) return null;
+	const [row] = await db
+		.select({
+			at: sql<number | null>`min(max(${waitEndsAt()}, coalesce(${quickbooksSync.leasedUntil}, 0)))`
+		})
+		.from(quickbooksSync)
+		.where(
+			and(
+				eq(quickbooksSync.status, 'pending'),
+				sql`not ${awaitingWhatItAnswers(quickbooksSync.entryGroupId)}`,
+				sql`${CONNECTED_REALM} is not null`
+			)
+		);
+	return row?.at == null ? null : new Date(row.at);
 }
 
 /**

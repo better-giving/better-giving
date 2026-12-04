@@ -8,6 +8,8 @@ import {
 	inArray,
 	isNotNull,
 	isNull,
+	lt,
+	notInArray,
 	or,
 	type SQL,
 	sql
@@ -490,6 +492,30 @@ export function dropOwedStatement(db: Db, destinationId: string, now: Date) {
 	});
 }
 
+/** the destinations that were deleted, whose rows `claimDue`'s sweep drops rather than posts. */
+function archivedDestinations(db: Db) {
+	return db
+		.select({ id: webhookDestination.id })
+		.from(webhookDestination)
+		.where(isNotNull(webhookDestination.archivedAt));
+}
+
+/**
+ * when a run could next post a destination's row, or null where none is owed to a destination
+ * still taking them: the earliest time at which `claimDue` would take a row. a paused
+ * destination's rows sit at {@link HELD_UNTIL} and a deleted one's are dropped by `claimDue`'s
+ * sweep, so neither counts.
+ */
+export function nextWebhookDue(db: Db): Promise<Date | null> {
+	return outbox.nextDue(
+		db,
+		and(
+			lt(webhookDelivery.nextAttemptAt, HELD_UNTIL),
+			notInArray(webhookDelivery.destinationId, archivedDestinations(db))
+		)
+	);
+}
+
 /**
  * the due rows, leased to this run, every destination's longest-waiting first. a paused
  * destination's are not due (`holdStatement`); a deleted one's are dropped in the claim's own
@@ -509,13 +535,7 @@ function claimDue(db: Db, now: Date, claims: number) {
 		},
 		before: [
 			outbox.sweep(db, now, {
-				where: inArray(
-					webhookDelivery.destinationId,
-					db
-						.select({ id: webhookDestination.id })
-						.from(webhookDestination)
-						.where(isNotNull(webhookDestination.archivedAt))
-				),
+				where: inArray(webhookDelivery.destinationId, archivedDestinations(db)),
 				outcome: droppedAsDeleted(now)
 			})
 		]

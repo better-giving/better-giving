@@ -6,7 +6,6 @@ import {
 	eq,
 	exists,
 	getTableColumns,
-	inArray,
 	isNull,
 	or,
 	type SQL,
@@ -338,8 +337,8 @@ export type DonorGiving = Pick<ContactListRow, 'gifts' | 'given'>;
 
 /**
  * what each of `ids` has given, by id, on `listContacts`'s rule. an id with nothing settled is
- * answered with zeros, and one naming no contact has no entry. bound one parameter per id, for the
- * reason `readContactNames` states.
+ * answered with zeros, and one naming no contact has no entry. the ids are bound as one JSON value
+ * (`inPage` in ../db/id-set.ts), so a page of any size stays under the hosted database's 100 bound values.
  */
 export async function readDonorGiving(
 	db: Db,
@@ -351,7 +350,7 @@ export async function readDonorGiving(
 		.select({ id: contact.id, gifts, given })
 		.from(contact)
 		.leftJoin(settled, eq(settled.contactId, contact.id))
-		.where(inArray(contact.id, [...new Set(ids)]))
+		.where(inPage(contact.id, [...new Set(ids)]))
 		.groupBy(contact.id);
 	return new Map(rows.map(({ id, ...giving }) => [id, giving]));
 }
@@ -684,9 +683,9 @@ export async function searchDonors(db: Db, text: string): Promise<DonorMatch[]> 
  * every place `contact` is touched would have to already know to look there. the cost is one more
  * read, which is one more of the fifty a Worker invocation gets on the free tier.
  *
- * `ids` is bound one parameter per id and D1 caps a query at 100 of them, so a caller passes a page
- * of ids and never a table's worth. the page limits in this app are set well under that — see
- * `DONATION_LIST_LIMIT` in ../donations/queries.ts, which states the coupling from the other end.
+ * `ids` is bound as one JSON value (`inPage` in ../db/id-set.ts), so a caller may pass any number
+ * without meeting D1's cap of 100 bound values a query. `DONATION_LIST_LIMIT` in
+ * ../donations/queries.ts still names the page it passes.
  *
  * an empty list is answered without a query. `in ()` is not the neutral condition it looks like,
  * and a read of every contact in the file is the wrong way to find that out.
@@ -704,7 +703,7 @@ export async function readContactNames(
 	const rows = await db
 		.select({ id: contact.id, displayName: contact.displayName })
 		.from(contact)
-		.where(inArray(contact.id, [...ids]));
+		.where(inPage(contact.id, [...ids]));
 
 	return new Map(rows.map((row) => [row.id, row.displayName]));
 }

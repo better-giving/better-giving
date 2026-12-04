@@ -1,3 +1,4 @@
+import type { Client, InStatement } from '@libsql/client';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { client, MIGRATIONS, openUnmigrated } from '../db/database.testing';
@@ -135,6 +136,82 @@ describe('replaceTickers', () => {
 		expect(await searchTickers(db, 'elfnx', 10)).toEqual([
 			{ symbol: 'ELFNX', name: null, exchange: null, kind: 'fund' }
 		]);
+	});
+
+	/** every write to `ticker` while `change` runs, one entry per row. */
+	async function tickerWrites(change: () => Promise<void>): Promise<string[]> {
+		await client.execute('drop table if exists ticker_write');
+		await client.execute('create table ticker_write (op text not null, symbol text not null)');
+		for (const [op, row] of [
+			['insert', 'new'],
+			['update', 'new'],
+			['delete', 'old']
+		] as const) {
+			await client.execute(`drop trigger if exists ticker_${op}_log`);
+			await client.execute(
+				`create trigger ticker_${op}_log after ${op} on ticker begin insert into ticker_write values ('${op}', ${row}.symbol); end`
+			);
+		}
+		await change();
+		const written = await client.execute('select op, symbol from ticker_write order by rowid');
+		return written.rows.map((row) => `${row.op} ${row.symbol}`);
+	}
+
+	it('writes nothing for a list equal to the one held', async () => {
+		await replaceTickers(db, [apple, alcoa]);
+		expect(await tickerWrites(() => replaceTickers(db, [alcoa, apple]))).toEqual([]);
+	});
+
+	it('writes one row each for a ticker changed, one added and one removed', async () => {
+		const kept = { symbol: 'KO', name: 'COCA COLA CO', exchange: 'NYSE', kind: 'company' } as const;
+		const gone = { symbol: 'GONE', name: 'Gone Corp', exchange: null, kind: 'company' } as const;
+		await replaceTickers(db, [apple, kept, gone]);
+		const renamed = { ...apple, name: 'Apple Computer' };
+		const added = { symbol: 'NEW', name: 'Newco', exchange: null, kind: 'company' } as const;
+
+		const writes = await tickerWrites(() => replaceTickers(db, [renamed, kept, added]));
+
+		expect(writes.toSorted()).toEqual(['delete GONE', 'insert NEW', 'update AAPL']);
+		expect(await searchTickers(db, 'computer', 10)).toEqual([renamed]);
+		expect(await searchTickers(db, 'apple inc', 10)).toEqual([]);
+		expect(await searchTickers(db, 'newco', 10)).toHaveLength(1);
+		expect(await searchTickers(db, 'gone', 10)).toEqual([]);
+	});
+
+	it('binds at most 100 values in a statement, however long the list', async () => {
+		const bound: number[] = [];
+		const watching = new Proxy(client, {
+			get(target, key) {
+				if (key === 'batch') {
+					return (list: InStatement[], mode?: Parameters<Client['batch']>[1]) => {
+						for (const statement of list) {
+							bound.push(
+								typeof statement === 'string' ? 0 : Object.values(statement.args ?? []).length
+							);
+						}
+						return target.batch(list, mode);
+					};
+				}
+				const value: unknown = Reflect.get(target, key, target);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+		const list = Array.from({ length: 2_500 }, (_, n) => ({
+			symbol: `T${n}`,
+			name: `Ticker ${n} Inc.`,
+			exchange: 'NYSE',
+			kind: 'company' as const
+		}));
+		await replaceTickers(createDb(watching), list);
+		await replaceTickers(
+			createDb(watching),
+			list.slice(1_200).map((row, n) => (n % 2 === 0 ? { ...row, exchange: 'Nasdaq' } : row))
+		);
+
+		expect(bound.length).toBeGreaterThan(6);
+		expect(Math.max(...bound)).toBeLessThanOrEqual(100);
+		expect(await tickerListed(db, 'T2499')).toBe(true);
+		expect(await tickerListed(db, 'T0')).toBe(false);
 	});
 
 	it('refuses a list with no symbol in it and keeps the one it has', async () => {

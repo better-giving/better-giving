@@ -8,7 +8,7 @@ import {
 	EXCHANGE_FILE_URL,
 	FUND_FILE_URL,
 	refreshTickers,
-	refreshTickersIfNoneHeld,
+	refreshTickersIfStale,
 	TICKER_REFRESH_TIMEOUT_MS
 } from './ticker-refresh';
 import { exchangeFile, fundFile, ok, secStandIn, wholeFiles } from './ticker-refresh.testing';
@@ -83,6 +83,28 @@ async function holdList(count: number): Promise<void> {
 		}))
 	);
 	await run(stmt('update ticker set replaced_at = ?', NOW.getTime() - 2 * 24 * HOUR));
+}
+
+/** every write to `ticker` from here on, one entry per row: `insert`, `update` or `delete`, then the symbol. */
+async function logTickerWrites(): Promise<() => Promise<string[]>> {
+	await run(stmt('drop table if exists ticker_write'));
+	await run(stmt('create table ticker_write (op text not null, symbol text not null)'));
+	for (const [op, row] of [
+		['insert', 'new'],
+		['update', 'new'],
+		['delete', 'old']
+	] as const) {
+		await run(stmt(`drop trigger if exists ticker_${op}_log`));
+		await run(
+			stmt(
+				`create trigger ticker_${op}_log after ${op} on ticker begin insert into ticker_write values ('${op}', ${row}.symbol); end`
+			)
+		);
+	}
+	return async () =>
+		(await client.execute('select op, symbol from ticker_write order by rowid')).rows.map(
+			(row) => `${row.op} ${row.symbol}`
+		);
 }
 
 describe('refreshTickers', () => {
@@ -348,27 +370,47 @@ describe('refreshTickers', () => {
 		expect(sent[0]?.text).toContain(FUND_FILE_URL);
 	});
 
-	it('refreshes where the stock rail is off', async () => {
+	it('fetches nothing and writes nothing where the stock rail is off', async () => {
 		await disablePledgeRail(db, 'stock');
 		const sec = wholeFiles();
 		const { email, sent } = recordingEmail();
+		const writes = await logTickerWrites();
 
 		await refresh(sec, email);
 
-		expect(sec.requests).toHaveLength(2);
-		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
+		expect(sec.requests).toEqual([]);
+		expect(await writes()).toEqual([]);
+		expect((await searchTickers(db, 'OLD', 8)).map((row) => row.symbol)).toEqual(['OLD']);
 		expect(sent).toEqual([]);
 	});
 
-	it('alerts a failure where the stock rail is off', async () => {
-		await disablePledgeRail(db, 'stock');
-		const sec = secStandIn({ exchange: { status: 403, body: {} }, fund: ok(fundFile(15_000)) });
-		const { email, sent } = recordingEmail();
+	it('takes the list from a source it is handed, fetching nothing from sec.gov', async () => {
+		const sec = wholeFiles();
+		const asked: string[] = [];
+		const source = async (userAgent: string) => {
+			asked.push(userAgent);
+			return [{ symbol: 'ZED', name: 'Zed Corp', exchange: 'NYSE', kind: 'company' as const }];
+		};
 
-		await refresh(sec, email);
+		await refreshTickers(
+			{ db, fetch: sec.fetch, email: recordingEmail().email, mailFrom: MAIL_FROM, source },
+			NOW
+		);
 
-		expect((await searchTickers(db, 'OLD', 8)).map((row) => row.symbol)).toEqual(['OLD']);
-		expect(sent).toHaveLength(1);
+		expect(sec.requests).toEqual([]);
+		expect(asked).toEqual(['better-giving alerts@example.org']);
+		expect((await searchTickers(db, 'Z', 8)).map((row) => row.symbol)).toEqual(['ZED']);
+		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
+	});
+
+	it('writes no row on a second run with the same list', async () => {
+		await refresh(wholeFiles(), recordingEmail().email);
+		await run(stmt('update ticker set replaced_at = ?', NOW.getTime() - 2 * 24 * HOUR));
+		const writes = await logTickerWrites();
+
+		await refresh(wholeFiles(), recordingEmail().email);
+
+		expect(await writes()).toEqual([]);
 	});
 
 	it('alerts with the cause when the request itself fails, fetching nothing after it', async () => {
@@ -447,20 +489,40 @@ describe('refreshTickers', () => {
 	});
 });
 
-describe('refreshTickersIfNoneHeld', () => {
+describe('refreshTickersIfStale', () => {
 	const refreshIfNone = (sec: ReturnType<typeof secStandIn>) =>
-		refreshTickersIfNoneHeld(
+		refreshTickersIfStale(
 			{ db, fetch: sec.fetch, email: recordingEmail().email, mailFrom: MAIL_FROM },
 			NOW
 		);
 
-	it('fetches nothing where a list is held, however old, leaving it to the daily run', async () => {
+	it('fetches nothing where a list is held that changed within the day', async () => {
+		await holdOldList(23 * HOUR);
 		const sec = wholeFiles();
 
 		await refreshIfNone(sec);
 
 		expect(sec.requests).toEqual([]);
 		expect((await searchTickers(db, 'OLD', 8)).map((row) => row.symbol)).toEqual(['OLD']);
+	});
+
+	it('fetches where the list held is more than a day old', async () => {
+		const sec = wholeFiles();
+
+		await refreshIfNone(sec);
+
+		expect(sec.requests).toHaveLength(2);
+		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
+	});
+
+	it('fetches nothing where the stock rail is off', async () => {
+		await disablePledgeRail(db, 'stock');
+		await run(stmt('delete from ticker'));
+		const sec = wholeFiles();
+
+		await refreshIfNone(sec);
+
+		expect(sec.requests).toEqual([]);
 	});
 
 	it('fetches the list where none was ever stored', async () => {
@@ -481,7 +543,7 @@ describe('refreshTickersIfNoneHeld', () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		await expect(
-			refreshTickersIfNoneHeld(
+			refreshTickersIfStale(
 				{ db: unmigrated, fetch: sec.fetch, email: recordingEmail().email, mailFrom: MAIL_FROM },
 				NOW
 			)

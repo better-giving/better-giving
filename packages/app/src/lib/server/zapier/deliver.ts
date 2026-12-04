@@ -1,4 +1,4 @@
-import { inArray, isNull, lte, sql } from 'drizzle-orm';
+import { inArray, isNull, lte, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { zapierDelivery, zapierSubscription, type ZapierTrigger } from '../db/schema';
 import { inPage } from '../db/id-set';
@@ -294,14 +294,30 @@ function claimDue(db: Db, now: Date, claims: number) {
 			attempts: zapierDelivery.attempts,
 			createdAt: zapierDelivery.createdAt
 		},
-		where: inArray(
-			zapierDelivery.subscriptionId,
-			db
-				.select({ id: zapierSubscription.id })
-				.from(zapierSubscription)
-				.where(isNull(zapierSubscription.endedAt))
-		)
+		where: owedToLiveHooks(db)
 	});
+}
+
+/**
+ * the rows a Zap that has not ended is owed: it keeps a Zap that has ended from being posted to
+ * even if a row of its was somehow left pending. `claimDue` and {@link nextZapierDue} both read it.
+ */
+function owedToLiveHooks(db: Db): SQL {
+	return inArray(
+		zapierDelivery.subscriptionId,
+		db
+			.select({ id: zapierSubscription.id })
+			.from(zapierSubscription)
+			.where(isNull(zapierSubscription.endedAt))
+	);
+}
+
+/**
+ * when a run could next post a Zap's row, or null where none is owed to a Zap still on: the
+ * earliest time at which `claimDue` would take a row.
+ */
+export function nextZapierDue(db: Db): Promise<Date | null> {
+	return outbox.nextDue(db, owedToLiveHooks(db));
 }
 
 type Claimed = Awaited<ReturnType<typeof claimDue>>['rows'][number];
