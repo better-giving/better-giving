@@ -269,6 +269,8 @@ export async function sendDueWebhooks(deps: WebhookDeliveryDeps, now: Date): Pro
 		const attempts = row.attempts + 1;
 		const holds = claim.holds(row);
 		if (answer.delivered) {
+			// the destination took a post: its run of failures is over, as in ../zapier/deliver.ts.
+			failedUntil.delete(row.destinationId);
 			await db.batch([
 				failing.taken(db, row.destinationId, holds),
 				claim.landing(row, {
