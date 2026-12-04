@@ -1,6 +1,6 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub } from 'react-router';
+import { createRoutesStub, Outlet, redirect, ScrollRestoration } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import Members from './_app.admin.members';
 
@@ -134,4 +134,143 @@ it('withdraws the confirmation where the last request was refused instead', () =
 	const button = press(screen({ sentTo: 'sam@riverbanktrust.org', actionData: {} }));
 
 	expect(button.textContent).toBe('Send invitation');
+});
+
+type Member = { id: string; email: string; name: string | null; invited: boolean };
+
+const SCREEN = '/admin/members';
+
+const ACCEPTED = { id: 'user-2', email: 'ana@riverbanktrust.org', name: 'Ana', invited: false };
+const THIRD = { id: 'user-3', email: 'kim@riverbanktrust.org', name: 'Kim', invited: false };
+
+/**
+ * the page over a loader and an action standing in for the route's own, under a layout that draws
+ * the router's `ScrollRestoration` as ../root.tsx does, so a press runs the whole round: the
+ * removal takes the row away and redirects to the bare address, which is what the route's server
+ * half does.
+ */
+async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
+	let members = rows;
+	const Stub = createRoutesStub([
+		{
+			Component: () =>
+				createElement(Fragment, null, createElement(ScrollRestoration), createElement(Outlet)),
+			children: [
+				{
+					path: SCREEN,
+					Component: Members as never,
+					loader: ({ request }) => {
+						const asked = new URL(request.url).searchParams.get('confirm');
+						return {
+							mayManage: true,
+							members,
+							sentTo: null,
+							removing: members.find((member) => member.id === asked) ?? null
+						};
+					},
+					action: async ({ request }) => {
+						const body = await request.formData();
+						members = members.filter((member) => member.id !== body.get('member_id'));
+						return redirect(SCREEN);
+					}
+				}
+			]
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [at] }));
+	await settle();
+	return root;
+}
+
+/** lets the stub's loader and action run and the router commit what they answered. */
+async function settle(): Promise<void> {
+	for (let i = 0; i < 5; i++) {
+		await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+	}
+}
+
+/** the one dialog on the page, wherever the top layer put it. */
+const card = () => document.querySelector('dialog');
+
+function control(within: Element | null | undefined, words: string): HTMLElement {
+	const found = [...(within?.querySelectorAll<HTMLElement>('a, button') ?? [])].find(
+		(element) => element.textContent === words
+	);
+	if (!found) throw new Error(`nothing reading ${words} to press`);
+	return found;
+}
+
+/** opens a row's card from its Remove and answers it, as a reader does. */
+async function remove(root: HTMLElement, who: { email: string }, confirm: string): Promise<void> {
+	await act(async () =>
+		root.querySelector<HTMLElement>(`a[aria-label="Remove ${who.email}"]`)?.click()
+	);
+	await settle();
+	await act(async () => control(card(), confirm).click());
+	await settle();
+}
+
+const removeOf = (root: HTMLElement, who: { email: string }) =>
+	root.querySelector(`a[aria-label="Remove ${who.email}"]`);
+
+it('lands focus on the next row’s Remove once a removed row takes its own away', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+
+	await remove(root, INVITED, 'Yes, remove this invitation');
+
+	expect(card()).toBeNull();
+	expect(removeOf(root, INVITED)).toBeNull();
+	expect(document.activeElement).toBe(removeOf(root, ACCEPTED));
+});
+
+it('lands focus on the last row’s Remove when the removed row was the last', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+
+	await remove(root, THIRD, 'Yes, remove Kim');
+
+	expect(card()).toBeNull();
+	expect(document.activeElement).toBe(removeOf(root, ACCEPTED));
+});
+
+it('lands focus on the table’s frame when the list is left empty', async () => {
+	const root = await flow(SCREEN, [INVITED]);
+
+	await remove(root, INVITED, 'Yes, remove this invitation');
+
+	expect(card()).toBeNull();
+	expect(document.activeElement).toBe(root.querySelector('#members-frame'));
+	expect(document.activeElement).not.toBe(document.body);
+});
+
+it('does not send the window back to the top when a card is opened, cancelled or answered', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	onTestFinished(() => scrolled.mockRestore());
+
+	await act(async () =>
+		removeOf(root, INVITED)?.dispatchEvent(
+			new MouseEvent('click', { bubbles: true, cancelable: true })
+		)
+	);
+	await settle();
+	expect(card()).not.toBeNull();
+	await act(async () => control(card(), 'Cancel').click());
+	await settle();
+	expect(card()).toBeNull();
+
+	await remove(root, INVITED, 'Yes, remove this invitation');
+	expect(card()).toBeNull();
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('does not send the window back to the top when Escape dismisses the card', async () => {
+	await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
+	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	onTestFinished(() => scrolled.mockRestore());
+
+	await act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })));
+	await settle();
+
+	expect(card()).toBeNull();
+	expect(scrolled).not.toHaveBeenCalled();
 });

@@ -57,6 +57,12 @@ const SCREEN_TITLE = 'Members';
 /** the address this screen answers on, and the one a write redirects back to. */
 const SCREEN = '/admin/members';
 
+/** the table's scrolling frame, which takes focus when a removal leaves no row to land on. */
+const MEMBERS_FRAME_ID = 'members-frame';
+
+/** the address of a row's Remove, which is where focus lands when a neighbouring row is removed. */
+const removeId = (memberId: string) => `remove-${memberId}`;
+
 /**
  * where a member changes their own password.
  *
@@ -370,7 +376,9 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 				</Section>
 			)}
 			<MemberPlane members={loaderData.members} mayManage={loaderData.mayManage} />
-			{loaderData.removing ? <RemoveCard row={loaderData.removing} /> : null}
+			{loaderData.removing ? (
+				<RemoveCard row={loaderData.removing} members={loaderData.members} />
+			) : null}
 		</Column>
 	);
 }
@@ -472,6 +480,7 @@ function MemberPlane({
 			// the count where there are rows to count, and the screen's own noun where there are
 			// none: `DataTable` draws no caption for an empty list and names the plane from the same
 			// string instead, so a table with nothing in it is still announced as one.
+			frameId={MEMBERS_FRAME_ID}
 			caption={
 				members.length > 0
 					? `${members.length} ${members.length === 1 ? 'member' : 'members'}.`
@@ -499,6 +508,9 @@ function MemberPlane({
 										as={Link}
 										size="sm"
 										to={`${SCREEN}?confirm=${encodeURIComponent(member.id)}`}
+										id={removeId(member.id)}
+										// opening the card is not leaving the place the reader was reading.
+										preventScrollReset
 										aria-label={`Remove ${member.email}`}
 									>
 										Remove
@@ -530,15 +542,31 @@ function MemberPlane({
  * enclosing it whether or not the card has been lifted into the top layer.
  */
 function RemoveCard({
-	row
+	row,
+	members
 }: {
 	readonly row: NonNullable<Route.ComponentProps['loaderData']['removing']>;
+	readonly members: Route.ComponentProps['loaderData']['members'];
 }) {
 	const navigate = useNavigate();
 	const card = row.invited ? invitedCard(row.email) : acceptedCard(row.name ?? row.email);
 
+	// the removed row takes its Remove with it, so a landed removal has no opener to go back to.
+	// the neighbour is named while the row is still on the list: the row after it, else the one
+	// before. the target is looked up when the card comes down, on the list the removal left, and
+	// falls to the table's frame when no row is left.
+	const at = members.findIndex((member) => member.id === row.id);
+	const neighbour = members[at + 1] ?? members[at - 1];
+	const fallbackFocus = {
+		get current() {
+			const next = neighbour === undefined ? null : document.getElementById(removeId(neighbour.id));
+			return next ?? document.getElementById(MEMBERS_FRAME_ID);
+		}
+	};
+
 	return (
-		<Form method="post">
+		// the redirect that follows a removal keeps the scroll the reader had, as does leaving the card.
+		<Form method="post" preventScrollReset>
 			<input {...whichForm(REMOVE_FORM.id)} />
 			<input type="hidden" name="member_id" value={row.id} />
 			<Modal
@@ -549,10 +577,11 @@ function RemoveCard({
 				// a `Link` rather than an anchor, so leaving the card is a navigation the router
 				// handles rather than a full document load. it takes the secondary rank the library
 				// pairs a danger control with, and states no `variant` of its own to get it.
-				cancelProps={{ as: Link, to: SCREEN }}
+				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
 				// Escape and a press on the ground mean what Cancel means, and the state they are
 				// dismissing is on the address rather than in this component.
-				onDismiss={() => navigate(SCREEN)}
+				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
+				fallbackFocus={fallbackFocus}
 			>
 				{card.lines.map((line) => (
 					<p className="adm-prose" key={line}>
