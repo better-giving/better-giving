@@ -161,13 +161,17 @@ describe('createAuth configuration', () => {
 		}
 	});
 
-	it('keeps today’s names on a loopback origin', async () => {
+	it('uses unprefixed names on a loopback origin', async () => {
 		const { authCookies } = await testAuth().$context;
-		expect(Object.values(authCookies).map((cookie) => cookie.name)).toEqual([
-			'better-auth.session_token',
-			'better-auth.session_data',
+		expect(
+			Object.values(authCookies)
+				.map((cookie) => cookie.name)
+				.sort()
+		).toEqual([
+			'better-auth.account_data',
 			'better-auth.dont_remember',
-			'better-auth.account_data'
+			'better-auth.session_data',
+			'better-auth.session_token'
 		]);
 	});
 

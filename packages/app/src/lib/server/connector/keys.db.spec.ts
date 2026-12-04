@@ -1,14 +1,16 @@
+import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { createDb, type Db } from '$lib/server/db/client';
+import { sqliteResultCode } from '$lib/server/db/rejection';
 import {
 	CONNECTOR_KEY_SHAPE,
-	IDLE_KEY_REVOKE_MS,
 	SETUP_KEY_ALLOWED_BY,
 	findLiveKey,
 	issueCode,
 	readSetupKey,
 	redeemCode,
+	revokeConnectorKey,
 	rotateSetupKey,
 	setupKeyInsert,
 	sweepConnectorLeftovers
@@ -54,7 +56,7 @@ describe('the setup key', () => {
 			stmt('select allowed_by, key_hash from connector_key where id = ?1', minted.id)
 		);
 		expect(row?.allowed_by).toBe(SETUP_KEY_ALLOWED_BY);
-		expect(row?.key_hash).not.toContain(minted.key);
+		expect(row?.key_hash).toBe(createHash('sha256').update(minted.key).digest('hex'));
 		expect((await findLiveKey(db, minted.key))?.id).toBe(minted.id);
 		expect(await readSetupKey(db)).toMatchObject({
 			id: minted.id,
@@ -64,7 +66,6 @@ describe('the setup key', () => {
 	});
 
 	it('survives the idle sweep unused for 91 days and still admits, where an Allow key of that age is revoked', async () => {
-		expect(IDLE_KEY_REVOKE_MS).toBeLessThan(91 * DAY);
 		const setup = await setupKey(NINETY_ONE_DAYS_AGO);
 		const allowed = await allowKey(NINETY_ONE_DAYS_AGO);
 
@@ -76,6 +77,26 @@ describe('the setup key', () => {
 			stmt('select revoked_by from connector_key where id = ?1', allowed.id)
 		);
 		expect(swept?.revoked_by).toBe('connector');
+	});
+
+	it('survives the idle sweep after a use 91 days ago, where an Allow key last used then is revoked', async () => {
+		const setup = await setupKey(new Date(NOW.getTime() - 200 * DAY));
+		const allowed = await allowKey(new Date(NOW.getTime() - 100 * DAY));
+		await run(stmt('update connector_key set last_used_at = ?1', NINETY_ONE_DAYS_AGO.getTime()));
+
+		await sweepConnectorLeftovers(db, NOW);
+
+		expect((await findLiveKey(db, setup.key))?.id).toBe(setup.id);
+		expect(await findLiveKey(db, allowed.key)).toBeNull();
+	});
+
+	it('is kept by the idle sweep for an Allow key minted 91 days ago and used since', async () => {
+		const allowed = await allowKey(NINETY_ONE_DAYS_AGO);
+		await run(stmt('update connector_key set last_used_at = ?1', NOW.getTime() - DAY));
+
+		await sweepConnectorLeftovers(db, NOW);
+
+		expect((await findLiveKey(db, allowed.key))?.id).toBe(allowed.id);
 	});
 
 	it('is replaced by a rotate: the old row revoked as the dashboard, one new key that admits', async () => {
@@ -105,4 +126,86 @@ describe('the setup key', () => {
 
 		expect((await findLiveKey(db, allowed.key))?.id).toBe(allowed.id);
 	});
+
+	it('is minted by a rotate where none is live, which revokes nothing', async () => {
+		const fresh = await rotateSetupKey(db, NOW);
+
+		expect((await findLiveKey(db, fresh.key))?.id).toBe(fresh.id);
+		const all = await first<{ n: number }>(stmt('select count(*) as n from connector_key'));
+		expect(all?.n).toBe(1);
+	});
+
+	it('is rotated after a Disconnect: the revoked row stays revoked and one new key admits', async () => {
+		const old = await setupKey(NOW);
+		await revokeConnectorKey(db, old.id, 'dashboard', NOW);
+
+		const fresh = await rotateSetupKey(db, new Date(NOW.getTime() + DAY));
+
+		expect(await findLiveKey(db, old.key)).toBeNull();
+		expect((await findLiveKey(db, fresh.key))?.id).toBe(fresh.id);
+	});
+
+	it('ends the photo links the old key handed out when a rotate revokes it, and no one else’s', async () => {
+		const old = await setupKey(NOW);
+		const allowed = await allowKey(NOW);
+		await withPhotoLinks([old.id, allowed.id], async () => {
+			await rotateSetupKey(db, new Date(NOW.getTime() + DAY));
+
+			const links = (
+				await client.execute('select connector_key_id, used_at from photo_link order by id')
+			).rows;
+			expect(Object.fromEntries(links.map((row) => [row.connector_key_id, row.used_at]))).toEqual({
+				[old.id]: NOW.getTime() + DAY,
+				[allowed.id]: null
+			});
+		});
+	});
+
+	it('leaves the old key admitting and mints nothing when the rotate’s batch fails', async () => {
+		const old = await setupKey(NOW);
+		// the batch inserts the new key before it revokes the old one.
+		await client.execute(
+			"create trigger refuse_revoke before update on connector_key begin select raise(abort, 'refused'); end"
+		);
+		try {
+			const failure = await rotateSetupKey(db, new Date(NOW.getTime() + DAY)).then(
+				() => undefined,
+				(error: unknown) => error
+			);
+
+			expect(sqliteResultCode(failure)).toBe('SQLITE_CONSTRAINT_TRIGGER');
+		} finally {
+			await client.execute('drop trigger refuse_revoke');
+		}
+		expect((await findLiveKey(db, old.key))?.id).toBe(old.id);
+		const all = await first<{ n: number }>(stmt('select count(*) as n from connector_key'));
+		expect(all?.n).toBe(1);
+	});
 });
+
+/**
+ * a photo link for each key id, on a page that does not exist: the foreign key to `page` is
+ * switched off for the insert, and the rows are gone when `body` returns.
+ */
+async function withPhotoLinks(keyIds: string[], body: () => Promise<void>) {
+	await client.execute('pragma foreign_keys = off');
+	try {
+		for (const [i, keyId] of keyIds.entries()) {
+			await run(
+				stmt(
+					`insert into photo_link (id, token_hash, page_id, connector_key_id, created_at, expires_at)
+					 values (?1, ?2, 'no-page', ?3, ?4, ?5)`,
+					`link-${i}`,
+					String(i).repeat(64),
+					keyId,
+					NOW.getTime(),
+					NOW.getTime() + 10 * DAY
+				)
+			);
+		}
+		await body();
+	} finally {
+		await run(stmt('delete from photo_link'));
+		await client.execute('pragma foreign_keys = on');
+	}
+}

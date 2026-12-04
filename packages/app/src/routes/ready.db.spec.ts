@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { client, first, openUnmigrated, run, stmt } from '$lib/server/db/database.testing';
+import { client, MIGRATIONS, openUnmigrated, run, stmt } from '$lib/server/db/database.testing';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
@@ -24,15 +24,15 @@ async function ask(on = client) {
 describe('GET /ready', () => {
 	it('answers the build’s version and the newest applied migration, and nothing else', async () => {
 		vi.stubGlobal('__BETTER_GIVING_VERSION__', 'build-a');
-		const newest = await first<{ name: string }>(
-			stmt('select name from d1_migrations order by id desc limit 1')
-		);
+		// the last file of the committed chain, which `applyMigrations` records last.
+		const newest = MIGRATIONS.at(-1)?.name;
+		expect(newest).toMatch(/^\d{4}_.+\.sql$/);
 
 		const { response, body } = await ask();
 
 		expect(response.status).toBe(200);
 		expect(response.headers.get('cache-control')).toBe('no-store');
-		expect(body).toEqual({ version: 'build-a', migration: newest?.name });
+		expect(body).toEqual({ version: 'build-a', migration: newest });
 		expect(Object.keys(body as object).sort()).toEqual(['migration', 'version']);
 	});
 
@@ -65,13 +65,15 @@ describe('GET /ready', () => {
 		expect(body).toEqual({ version: 'build-a', migration: null });
 	});
 
-	it('follows the newest recorded migration as one is recorded', async () => {
+	it('follows the newest recorded migration by order recorded, not by name', async () => {
 		vi.stubGlobal('__BETTER_GIVING_VERSION__', 'build-a');
-		await run(stmt("insert into d1_migrations (name) values ('9999_probe.sql')"));
+		// sorts before every committed name and is recorded last.
+		const probe = '0000_aaa_probe.sql';
+		await run(stmt('insert into d1_migrations (name) values (?1)', probe));
 		try {
-			expect((await ask()).body).toEqual({ version: 'build-a', migration: '9999_probe.sql' });
+			expect((await ask()).body).toEqual({ version: 'build-a', migration: probe });
 		} finally {
-			await run(stmt("delete from d1_migrations where name = '9999_probe.sql'"));
+			await run(stmt('delete from d1_migrations where name = ?1', probe));
 		}
 	});
 });

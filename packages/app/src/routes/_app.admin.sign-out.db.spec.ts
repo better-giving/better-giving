@@ -19,7 +19,7 @@ const env = readEnv({}, specRateLimiters());
 // that is where the auth instance the action signs out through is built, and an action called on
 // its own would be reaching for a context nothing set.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

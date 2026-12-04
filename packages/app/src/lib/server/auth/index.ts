@@ -543,7 +543,9 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
  * the four cookies `getCookies` makes (`better-auth/dist/cookies/index.mjs`), each under its default
  * name with a `__Host-` prefix. the name is what the session is read and cleared under too, since
  * every read goes through `authCookies`. `path` is stated so the attribute `__Host-` requires does
- * not rest on a default, and `domain` is never set: `crossSubDomainCookies` is off.
+ * not rest on a default, and `domain` is never set: `crossSubDomainCookies` is off. better-auth's
+ * standalone `getSessionCookie` and `getCookieCache` look only for a `__Secure-` or bare name, so
+ * under these names they find no session; read one through `authCookies` instead.
  */
 function hostCookies() {
 	const names = ['session_token', 'session_data', 'account_data', 'dont_remember'] as const;

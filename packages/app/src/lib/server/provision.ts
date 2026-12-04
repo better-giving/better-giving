@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { parseArgs } from 'node:util';
+import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { readAuthEnv, readPin } from './auth/env';
 import { prepareInvitation } from './auth/invitations';
 import {
@@ -10,13 +11,12 @@ import {
 } from './connector/keys';
 import { createDb, type Db } from './db/client';
 import { openDatabase } from './db/open';
-import { causeChain } from './db/rejection';
+import { causeChain, sqliteResultCode } from './db/rejection';
 import { parseFormInput } from './forms/form-input';
 import { ownedFormInsert } from './forms/queries';
 import { parseOrgProfile } from './org/org-input';
-import { readOrgProfile, saveOrgProfileStatement } from './org/queries';
-import { readSites, replaceSitesStatements } from './sites/queries';
-import { parseSites } from './sites/site-input';
+import { newOrgProfileStatement, readOrgProfile } from './org/queries';
+import { addSitesStatements, readSites } from './sites/queries';
 
 // `pnpm db:provision`: the facts a person types on the setup screens, written in one go with nobody at
 // a terminal, so a hosting layer or a deploy script can make a deployment's first organisation. the
@@ -24,10 +24,11 @@ import { parseSites } from './sites/site-input';
 // below; the database is the one `DATABASE_URL` names.
 //
 // what a run writes, in one `batch()` so a throw leaves nothing half-made: the organisation's
-// details (the same parse and the same upsert the Organisation details screen runs), the starter
-// form, the website's two sites on the deployment's list and on that form's `allowed_origins`, the
-// first member's invitation (the same refusals and the same two statements `inviteMember` makes),
-// and the one connector key a setup mints (`setupKeyInsert` in ./connector/keys.ts).
+// details (the same parse the Organisation details screen runs, written as an insert that fails
+// where a profile exists), the starter form, the website's two sites added to the deployment's list
+// and on that form's `allowed_origins`, the first member's invitation (the same refusals and the
+// same two statements `inviteMember` makes), and the one connector key a setup mints
+// (`setupKeyInsert` in ./connector/keys.ts).
 //
 // what it leaves alone, and says so: payments, mail and Turnstile keys are `.env`'s, as AGENTS.md →
 // Boundaries has it. the starter form is made `live`, which is a status and not a claim that gifts
@@ -127,6 +128,13 @@ function readWebsite(value: string): { origins: string[] } | { problem: string }
 	return { origins: [url.origin, ...sibling] };
 }
 
+/** the `present` outcome where the database has a profile, or `null` where it has none. */
+async function alreadySetUp(db: Db): Promise<ProvisionOutcome | null> {
+	const profile = await readOrgProfile(db);
+	if (profile === null) return null;
+	return { kind: 'present', organisation: profile.legalName, connectorKey: await readSetupKey(db) };
+}
+
 /**
  * sets up the deployment's first organisation from `request`, or says why it cannot, or reports it
  * is already set up and changes nothing. `linkOrigin` is the address the invitation link is built
@@ -138,14 +146,8 @@ export async function provisionSite(
 	linkOrigin: string,
 	now = new Date()
 ): Promise<ProvisionOutcome> {
-	const profile = await readOrgProfile(db);
-	if (profile !== null) {
-		return {
-			kind: 'present',
-			organisation: profile.legalName,
-			connectorKey: await readSetupKey(db)
-		};
-	}
+	const present = await alreadySetUp(db);
+	if (present !== null) return present;
 
 	const problems: Problem[] = [];
 	const refuse = (errors: Readonly<Record<string, string | undefined>>) => {
@@ -187,11 +189,16 @@ export async function provisionSite(
 	});
 	if (!form.ok) refuse(form.errors);
 
-	// the deployment's own list with the website's origins added to what is there: a list holding
-	// every stored site deletes none (`replaceSitesStatements`).
+	// the website's origins after the deployment's own list, and only those: the stored sites are
+	// read for where the new ones go and how many there are, never written back, so a site the
+	// Sites screen adds or removes while this runs keeps that change.
 	const stored = await readSites(db);
-	const sites = parseSites([...stored, ...origins.filter((origin) => !stored.includes(origin))]);
-	if (!sites.ok) refuse({ allowed_origins: sites.problem });
+	const added = origins.filter((origin) => !stored.includes(origin));
+	if (stored.length + added.length > MAX_ALLOWED_ORIGINS) {
+		refuse({
+			allowed_origins: `the sites list holds ${stored.length} already and cannot exceed ${MAX_ALLOWED_ORIGINS}`
+		});
+	}
 
 	const invitation = await prepareInvitation(db, {
 		email: request.memberEmail,
@@ -208,19 +215,28 @@ export async function provisionSite(
 		});
 	}
 
-	if (!org.ok || !form.ok || !sites.ok || !invitation.ok || problems.length > 0) {
+	if (!org.ok || !form.ok || !invitation.ok || problems.length > 0) {
 		return { kind: 'refused', problems };
 	}
 
 	const formInsert = ownedFormInsert(db, form.value);
 	const key = setupKeyInsert(db, now);
-	await db.batch([
-		saveOrgProfileStatement(db, org.value),
-		formInsert.statement,
-		...replaceSitesStatements(db, sites.value),
-		...invitation.statements,
-		key.statement
-	]);
+	try {
+		await db.batch([
+			// a plain insert, first: a run that read no profile and lost the race to another one
+			// fails here on the primary key, and its whole batch rolls back with it.
+			newOrgProfileStatement(db, org.value),
+			formInsert.statement,
+			...addSitesStatements(db, added, stored.length),
+			...invitation.statements,
+			key.statement
+		]);
+	} catch (error) {
+		if (sqliteResultCode(error) !== 'SQLITE_CONSTRAINT_PRIMARYKEY') throw error;
+		const present = await alreadySetUp(db);
+		if (present === null) throw error;
+		return present;
+	}
 
 	return {
 		kind: 'created',
@@ -290,8 +306,9 @@ export async function runProvision(
 		const value = flags[name];
 		return typeof value === 'string' ? value : '';
 	};
-	const client = await openDatabase(url);
+	let client: Awaited<ReturnType<typeof openDatabase>> | undefined;
 	try {
+		client = await openDatabase(url);
 		const db = createDb(client);
 		if (rotate) return await rotated(db, now);
 		return report(
@@ -314,7 +331,7 @@ export async function runProvision(
 	} catch (error) {
 		return { ok: false, message: causeChain(error).join('\n  '), status: 1 };
 	} finally {
-		client.close();
+		client?.close();
 	}
 }
 

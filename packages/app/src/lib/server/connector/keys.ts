@@ -92,9 +92,8 @@ export async function redeemCode(
 
 /**
  * the `allowedBy` of the one key a deployment's setup mints (`pnpm db:provision`,
- * `scripts/provision.ts`) instead of an Allow press. it is no staff id, so the Integrations list
- * shows who allowed every other key and names setup for this one, and it is what keeps the idle
- * sweep from revoking it: nobody pressed Allow, and a hosting layer's connection to a quiet
+ * `scripts/provision.ts`) instead of an Allow press. it is no staff id, and it is what keeps the
+ * idle sweep from revoking it: nobody pressed Allow, and a hosting layer's connection to a quiet
  * organisation is not one that has been forgotten.
  */
 export const SETUP_KEY_ALLOWED_BY = 'setup';
@@ -134,8 +133,9 @@ export async function readSetupKey(db: Db): Promise<ListedConnection | null> {
 
 /**
  * revokes every live setup key and mints one, in one batch, so a failure leaves the old key
- * admitting and a success leaves exactly one. the revoke is the dashboard's own (`revokedBy` is
- * `dashboard`, as for Disconnect): the operator pressed it, from a terminal.
+ * admitting and a success leaves exactly one. `revokedBy` is `dashboard` here as a fixed label:
+ * the column holds only `dashboard` or `connector`, and a rotate is run from a terminal, not the
+ * dashboard.
  */
 export async function rotateSetupKey(db: Db, now = new Date()): Promise<MintedConnectorKey> {
 	const live = await db

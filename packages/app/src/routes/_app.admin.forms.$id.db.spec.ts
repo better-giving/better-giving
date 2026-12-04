@@ -33,7 +33,7 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // `$lib/admin/use-admin-form.ts` and asserted over a real document in
 // `../lib/admin/use-admin-form.dom.spec.tsx`.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://donations.example.workers.dev';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

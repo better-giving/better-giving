@@ -32,7 +32,7 @@ const vite = await createServer({
 	root: resolve(import.meta.dirname, '..'),
 	appType: 'custom',
 	logLevel: 'error',
-	server: { middlewareMode: true, hmr: false, watch: null }
+	server: { middlewareMode: true, hmr: false, ws: false, watch: null }
 });
 try {
 	const { runProvision } = (await vite.ssrLoadModule('/src/lib/server/provision.ts')) as Provision;
