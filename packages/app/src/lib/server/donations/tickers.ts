@@ -218,8 +218,9 @@ export async function tickersHeld(db: Db): Promise<number> {
 
 /**
  * when the newest row of the list the database holds was written, or null before any list has been.
- * a row `replaceTickers` finds unchanged keeps its stamp, so this is the last time the list changed
- * and not the last time it was fetched.
+ * a row `replaceTickers` finds unchanged keeps its stamp, and a run that only removes symbols writes
+ * none, so this is the last time a row was inserted or updated, not the last time the list was
+ * fetched.
  */
 export async function tickersNewestAt(db: Db): Promise<Date | null> {
 	const [row] = await db.select({ at: max(ticker.replacedAt) }).from(ticker);

@@ -13,7 +13,7 @@ import {
 	TICKER_REFRESH_TIMEOUT_MS
 } from './ticker-refresh';
 import { exchangeFile, fundFile, ok, secStandIn, wholeFiles } from './ticker-refresh.testing';
-import { replaceTickers, searchTickers } from './tickers';
+import { replaceTickers, searchTickers, type TickerRow } from './tickers';
 
 // the daily ticker refresh against a real database, with sec.gov stood in by a function that
 // answers each of the two files from what the case hands it (./ticker-refresh.testing.ts).
@@ -458,6 +458,79 @@ describe('refreshTickers', () => {
 		expect(listed.rows.map((row) => row.symbol)).toEqual(['C0', 'C1', 'C2', 'F0X', 'F1X']);
 		const indexed = await client.execute('select symbol from ticker_name order by symbol');
 		expect(indexed.rows.map((row) => row.symbol)).toEqual(['C0', 'C1', 'C2']);
+	});
+
+	// both runs read an empty list before either writes, so neither deletes what the other lists: the
+	// outcome is the two lists combined, each symbol at the last writer's row, until the next daily run
+	// brings the list to one source (./ticker-refresh.ts header).
+	it('combines two overlapping runs that fetched different lists, at the last writer’s row for a symbol both list, indexed once each', async () => {
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let reachedWrite = () => {};
+		const firstReachedWrite = new Promise<void>((resolve) => {
+			reachedWrite = resolve;
+		});
+		let batches = 0;
+		const gatedFirstWrite = new Proxy(client, {
+			get(target, key) {
+				if (key === 'batch') {
+					return async (...args: Parameters<Client['batch']>) => {
+						batches += 1;
+						if (batches === 1) {
+							reachedWrite();
+							await gate;
+						}
+						return target.batch(...args);
+					};
+				}
+				const value: unknown = Reflect.get(target, key, target);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+		const { email, sent } = recordingEmail();
+		const refreshingWith = (list: TickerRow[]) =>
+			refreshTickers(
+				{
+					db: createDb(gatedFirstWrite),
+					fetch: secStandIn({ exchange: ok(exchangeFile(0)), fund: ok(fundFile(0)) }).fetch,
+					email,
+					mailFrom: MAIL_FROM,
+					source: async () => list
+				},
+				NOW
+			);
+		const company = (symbol: string, name: string): TickerRow => ({
+			symbol,
+			name,
+			exchange: 'NYSE',
+			kind: 'company'
+		});
+
+		await run(stmt('delete from ticker'));
+		await run(stmt('delete from ticker_name'));
+		// run one has read the empty list and waits at its write; run two reads the same empty list,
+		// writes, and ends; then run one writes last.
+		const first = refreshingWith([company('AAA', 'Alpha One'), company('BBB', 'Bravo One')]);
+		await firstReachedWrite;
+		await refreshingWith([company('BBB', 'Bravo Two'), company('CCC', 'Charlie')]);
+		release();
+		await first;
+
+		expect(sent).toEqual([]);
+		const listed = await client.execute('select symbol, name from ticker order by symbol');
+		expect(listed.rows.map((row) => [row.symbol, row.name])).toEqual([
+			['AAA', 'Alpha One'],
+			['BBB', 'Bravo One'],
+			['CCC', 'Charlie']
+		]);
+		const indexed = await client.execute('select symbol, name from ticker_name order by symbol');
+		expect(indexed.rows.map((row) => [row.symbol, row.name])).toEqual([
+			['AAA', 'Alpha One'],
+			['BBB', 'Bravo One'],
+			['CCC', 'Charlie']
+		]);
 	});
 
 	it('alerts with the cause when the request itself fails, fetching nothing after it', async () => {

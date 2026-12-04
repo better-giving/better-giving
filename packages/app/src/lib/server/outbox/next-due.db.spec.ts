@@ -286,11 +286,9 @@ async function queuedReversal(giftSent: boolean): Promise<string> {
 describe('the books', () => {
 	beforeEach(() => connected());
 
-	it('reads at or before now for a row the sender would send now', async () => {
+	it('reads the time a row the sender would send now was last written, a time already past', async () => {
 		await queuedBooksRow();
-		const due = await nextBooksDue(db, ENV);
-		expect(due).not.toBeNull();
-		expect(due?.getTime()).toBeLessThanOrEqual(START.getTime());
+		expect(await nextBooksDue(db, ENV)).toEqual(at(-5 * MINUTE));
 	});
 
 	it('reads the end of the backoff for a row waiting one out', async () => {
@@ -316,24 +314,45 @@ describe('the books', () => {
 		expect(await nextBooksDue(db, ENV)).toEqual(at(90_000));
 	});
 
+	it('reads the end of the wait, not an expired lease, for a row whose lease has run out', async () => {
+		const id = await queuedBooksRow(1, 30_000);
+		await run(
+			stmt(
+				'update quickbooks_sync set leased_until = ? where entry_group_id = ?',
+				at(-MINUTE).getTime(),
+				id
+			)
+		);
+		expect(await nextBooksDue(db, ENV)).toEqual(at(30_000));
+	});
+
 	it('reads nothing where no company is connected', async () => {
 		await queuedBooksRow();
 		await run(stmt('delete from quickbooks_connection'));
 		expect(await nextBooksDue(db, ENV)).toBeNull();
 	});
 
-	it('reads nothing while the income and fee accounts are unpicked, as the real sender sends nothing', async () => {
-		await run(stmt('delete from quickbooks_connection'));
-		await connected({});
-		const id = await queuedBooksRow();
-		expect(await runSender()).toEqual({ requests: 0 });
+	it.each([
+		['no account is picked', {}],
+		[
+			'the fee and undeposited accounts are picked but income is not',
+			{ fee: true, undeposited: true }
+		]
+	] satisfies [string, Picked][])(
+		'reads nothing while the income account is unpicked and %s, as the real sender sends nothing',
+		async (_, picked) => {
+			await run(stmt('delete from quickbooks_connection'));
+			await connected(picked);
+			const id = await queuedBooksRow();
+			expect(await runSender()).toEqual({ requests: 0 });
 
-		const [row] = await all<{ status: string; attempts: number; remote_id: string | null }>(
-			stmt('select status, attempts, remote_id from quickbooks_sync where entry_group_id = ?', id)
-		);
-		expect(row).toEqual({ status: 'pending', attempts: 0, remote_id: null });
-		expect(await nextBooksDue(db, ENV)).toBeNull();
-	});
+			const [row] = await all<{ status: string; attempts: number; remote_id: string | null }>(
+				stmt('select status, attempts, remote_id from quickbooks_sync where entry_group_id = ?', id)
+			);
+			expect(row).toEqual({ status: 'pending', attempts: 0, remote_id: null });
+			expect(await nextBooksDue(db, ENV)).toBeNull();
+		}
+	);
 
 	it('reads the time of a gift with no fee while the fee account is unpicked, as the real sender sends it', async () => {
 		await run(stmt('delete from quickbooks_connection'));
@@ -371,8 +390,7 @@ describe('the books', () => {
 		expect(await nextBooksDue(db, ENV)).toBeNull();
 		await run(stmt('delete from quickbooks_sync'));
 		await queuedReversal(true);
-		const due = await nextBooksDue(db, ENV);
-		expect(due?.getTime()).toBeLessThanOrEqual(START.getTime());
+		expect(await nextBooksDue(db, ENV)).toEqual(at(-5 * MINUTE));
 	});
 
 	it('reads the next runnable row where an earlier one cannot run', async () => {
@@ -435,8 +453,7 @@ describe('Zaps', () => {
 	it('reads at or before now for a row the sender would post now', async () => {
 		await listen();
 		await owedToZap(at(-MINUTE));
-		const due = await nextZapierDue(db);
-		expect(due?.getTime()).toBeLessThanOrEqual(START.getTime());
+		expect(await nextZapierDue(db)).toEqual(at(-MINUTE));
 	});
 
 	it('reads the time a later row is due', async () => {
@@ -451,6 +468,13 @@ describe('Zaps', () => {
 		await owedToZap(at(-MINUTE));
 		await run(stmt('update zapier_delivery set leased_until = ?', at(2 * MINUTE).getTime()));
 		expect(await nextZapierDue(db)).toEqual(at(2 * MINUTE));
+	});
+
+	it('reads the time the row is due, not an expired lease, where the lease has run out', async () => {
+		await listen();
+		await owedToZap(at(10 * MINUTE));
+		await run(stmt('update zapier_delivery set leased_until = ?', at(-MINUTE).getTime()));
+		expect(await nextZapierDue(db)).toEqual(at(10 * MINUTE));
 	});
 
 	it('reads nothing for a row owed to a Zap that has ended', async () => {
@@ -558,8 +582,21 @@ describe('webhook destinations', () => {
 	it('reads at or before now for a row the sender would post now', async () => {
 		await destination();
 		await owedToDestinations(at(-MINUTE));
-		const due = await nextWebhookDue(db);
-		expect(due?.getTime()).toBeLessThanOrEqual(START.getTime());
+		expect(await nextWebhookDue(db)).toEqual(at(-MINUTE));
+	});
+
+	it('reads the end of a lease that outlasts the time the row is due', async () => {
+		await destination();
+		await owedToDestinations(at(-MINUTE));
+		await run(stmt('update webhook_delivery set leased_until = ?', at(2 * MINUTE).getTime()));
+		expect(await nextWebhookDue(db)).toEqual(at(2 * MINUTE));
+	});
+
+	it('reads the time the row is due, not an expired lease, where the lease has run out', async () => {
+		await destination();
+		await owedToDestinations(at(10 * MINUTE));
+		await run(stmt('update webhook_delivery set leased_until = ?', at(-MINUTE).getTime()));
+		expect(await nextWebhookDue(db)).toEqual(at(10 * MINUTE));
 	});
 
 	it('reads the time a later row is due', async () => {
@@ -642,6 +679,49 @@ describe('webhook destinations', () => {
 			{ attempts: 1 }
 		]);
 		expect(await nextWebhookDue(db)).toEqual(at(MINUTE));
+	});
+
+	it('reads what a failing destination asked for, not the plain step, for the rows it was given back', async () => {
+		await destination();
+		for (let i = 0; i < 3; i += 1) await owedToDestinations(at(-MINUTE));
+		const asking = (async () =>
+			new Response('down', {
+				status: 503,
+				headers: { 'retry-after': '900' }
+			})) as typeof globalThis.fetch;
+		await sendDueWebhooks({ db, fetch: asking, onPaused: async () => undefined }, START);
+		expect(await all(stmt('select attempts from webhook_delivery order by attempts'))).toEqual([
+			{ attempts: 0 },
+			{ attempts: 1 },
+			{ attempts: 1 }
+		]);
+		expect(await nextWebhookDue(db)).toEqual(at(15 * MINUTE));
+	});
+
+	it('reads nothing for the rows given back to a destination another run paused mid-run', async () => {
+		const id = await destination();
+		for (let i = 0; i < 3; i += 1) await owedToDestinations(at(-MINUTE));
+		const pausedByAnotherRun = (async () => {
+			await run(
+				stmt(
+					'update webhook_destination set paused_at = ?, failing_since = ? where id = ?',
+					START.getTime(),
+					START.getTime(),
+					id
+				)
+			);
+			return new Response('down', { status: 500 });
+		}) as typeof globalThis.fetch;
+		await sendDueWebhooks(
+			{ db, fetch: pausedByAnotherRun, onPaused: async () => undefined },
+			START
+		);
+		expect(await all(stmt('select attempts from webhook_delivery order by attempts'))).toEqual([
+			{ attempts: 0 },
+			{ attempts: 1 },
+			{ attempts: 1 }
+		]);
+		expect(await nextWebhookDue(db)).toBeNull();
 	});
 
 	it('reads a minute on for the rows given back where the failed posts were their rows’ last', async () => {
@@ -770,7 +850,7 @@ describe('match packs', () => {
 
 	it('reads now for an owed pack never tried', async () => {
 		await namedGift();
-		expect(await nextPackDue(deps, START)).toEqual(START);
+		expect(await nextPackDue(deps, at(3 * MINUTE))).toEqual(at(3 * MINUTE));
 	});
 
 	it('reads an hour after a failure for a pack whose send failed', async () => {
@@ -834,7 +914,7 @@ describe('nextSendDue', () => {
 	it('takes a reminder or a pack into account, and none without a pinned origin', async () => {
 		await fileProfile();
 		const id = await namedGift();
-		expect(await nextSendDue({ db, env: ENV }, START)).toEqual(START);
+		expect(await nextSendDue({ db, env: ENV }, at(3 * MINUTE))).toEqual(at(3 * MINUTE));
 		expect(await nextSendDue({ db, env: { ...ENV, BETTER_AUTH_URL: '' } }, START)).toBeNull();
 		await sendOwedPack({ db, email: sentMail().port, giftOrigin: PINNED }, id, START);
 		expect(await nextSendDue({ db, env: ENV }, START)).toEqual(at(REMINDER_AFTER_MS));

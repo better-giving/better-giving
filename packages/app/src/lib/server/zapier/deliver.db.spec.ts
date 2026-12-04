@@ -496,6 +496,37 @@ describe('sendDueZapierEvents()', () => {
 		}
 	});
 
+	// the rows are claimed oldest `next_attempt_at` first, so the two lanes take the first two and
+	// the third is the one given back.
+	it('holds a given-back row to the moment it is given up on where that comes before the failed post’s next attempt', async () => {
+		await listen();
+		const [first, second, third] = [await settle(), await settle(), await settle()];
+		const now = Date.now() + 1_000;
+		const dueAt = (paymentId: string, at: number, createdAt: number) =>
+			run(
+				stmt(
+					'update zapier_delivery set attempts = ?, next_attempt_at = ?, created_at = ? where payment_id = ?',
+					paymentId === third.paymentId ? 0 : 10,
+					at,
+					createdAt,
+					paymentId
+				)
+			);
+		await dueAt(first.paymentId, now - 3 * MINUTE, now - HOUR);
+		await dueAt(second.paymentId, now - 2 * MINUTE, now - HOUR);
+		await dueAt(third.paymentId, now - MINUTE, now - 72 * HOUR + 10 * MINUTE);
+		const down = (async () => new Response('down', { status: 503 })) as typeof fetch;
+
+		await sendDueZapierEvents({ db, fetch: down }, new Date(now));
+
+		const rows = await deliveryRows();
+		expect(rows.map((r) => [r.status, r.attempts, r.next_attempt_at - now]).sort()).toEqual([
+			['pending', 0, 10 * MINUTE],
+			['pending', 11, HOUR],
+			['pending', 11, HOUR]
+		]);
+	});
+
 	it('waits until the time a 429 names before trying again', async () => {
 		await listen();
 		await settle();
