@@ -98,7 +98,35 @@ export async function readOrgProfile(db: Db): Promise<OrgProfile | null> {
  * what makes a later field on `ParsedOrgProfile` reach a column nobody decided to store.
  */
 export async function saveOrgProfile(db: Db, input: ParsedOrgProfile): Promise<OrgProfile> {
-	const columns = {
+	const columns = orgProfileColumns(input);
+	const [row] = await db
+		.insert(orgProfile)
+		.values({ id: ORG_PROFILE_ID, ...columns })
+		.onConflictDoUpdate({ target: orgProfile.id, set: columns })
+		.returning();
+
+	if (!row) {
+		// unreachable: an upsert that affected no rows would have thrown. it is here because
+		// `noUncheckedIndexedAccess` makes the possibility explicit, and a thrown message
+		// naming the table beats a `TypeError` on a destructured undefined.
+		throw new Error('upserting into `org_profile` returned no row');
+	}
+	return row;
+}
+
+/**
+ * the organisation's first details as a plain insert, unexecuted, for a caller whose `batch()`
+ * lands it with rows in other tables (`provisionSite` in ../provision.ts). no conflict arm, unlike
+ * `saveOrgProfile`: where a profile already exists the statement fails on the primary key
+ * (`SQLITE_CONSTRAINT_PRIMARYKEY`), and that failure rolls the caller's whole batch back.
+ */
+export function newOrgProfileStatement(db: Db, input: ParsedOrgProfile) {
+	return db.insert(orgProfile).values({ id: ORG_PROFILE_ID, ...orgProfileColumns(input) });
+}
+
+/** the columns `saveOrgProfile` and `newOrgProfileStatement` write, one field per column. */
+function orgProfileColumns(input: ParsedOrgProfile) {
+	return {
 		legalName: input.legalName,
 		taxId: input.taxId,
 		addressLine1: input.addressLine1,
@@ -113,20 +141,6 @@ export async function saveOrgProfile(db: Db, input: ParsedOrgProfile): Promise<O
 		brandColour: input.brandColour,
 		socialLinks: input.socialLinks
 	};
-
-	const [row] = await db
-		.insert(orgProfile)
-		.values({ id: ORG_PROFILE_ID, ...columns })
-		.onConflictDoUpdate({ target: orgProfile.id, set: columns })
-		.returning();
-
-	if (!row) {
-		// unreachable: an upsert that affected no rows would have thrown. it is here because
-		// `noUncheckedIndexedAccess` makes the possibility explicit, and a thrown message
-		// naming the table beats a `TypeError` on a destructured undefined.
-		throw new Error('upserting into `org_profile` returned no row');
-	}
-	return row;
 }
 
 /**

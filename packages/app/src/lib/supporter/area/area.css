@@ -368,10 +368,13 @@
 	min-inline-size: 0;
 }
 
-/* a note wraps: it is the one cell whose length is the donor's. */
+/* a note wraps: it is the one cell whose length is the donor's. table-css makes a table directly in
+   its frame `max-content` wide, so the cell is its note's one-line width unless it is capped: as wide
+   as its text up to a lede's measure, wrapping at spaces and, in an unbroken run (a link), anywhere. */
 .ds-table-scroll .sa-note-cell {
 	white-space: normal;
-	min-inline-size: var(--page-measure-lede);
+	overflow-wrap: anywhere;
+	max-inline-size: var(--page-measure-lede);
 }
 
 /* wide, the total and the gifts in the main column and the share and the end beside them, each

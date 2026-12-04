@@ -14,6 +14,7 @@ import {
 	INVITATION_LIFETIME_MS,
 	MEMBER_PASSWORD_MIN_LENGTH,
 	inviteMember,
+	prepareInvitation,
 	readInvitation,
 	redeemInvitation,
 	revokeInvitation
@@ -141,6 +142,20 @@ describe('inviteMember', () => {
 
 		const rows = await rowsFor('priya@example.org');
 		expect(rows).toHaveLength(1);
+	});
+
+	it('prepares the address it stores, so a caller can say what was invited', async () => {
+		const prepared = await prepareInvitation(db, {
+			email: '  Priya@Example.ORG  ',
+			now: NOW,
+			invitedBy: null
+		});
+		if (!prepared.ok) throw new Error(`expected an invitation, got ${prepared.reason}`);
+		expect(prepared.email).toBe('priya@example.org');
+
+		await db.batch(prepared.statements);
+		const [row] = await rowsFor('priya@example.org');
+		expect(row?.email).toBe(prepared.email);
 	});
 
 	/**

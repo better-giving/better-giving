@@ -231,6 +231,33 @@
     background-color: var(--gray-4);
   }
 }
+/* in a ds-table directly inside the frame, the pinned first column stops
+   short of covering the frame: it is as wide as its text up to the frame's
+   visible width less 8rem (32 spacing steps; 100cqi: the frame is the
+   inline-size container), never under 11rem, and a value wider than that
+   wraps inside it, at its spaces and, in one unbroken run, anywhere (a table
+   in automatic layout ignores `break-word`). the table is `max-content` wide,
+   so every column gets its one-line width and the capped column its cap: an
+   auto-width table would squeeze the wrappable column to one letter first. a
+   min-width cannot say "the text's width, up to the cap" (`min()` takes no
+   `max-content`) */
+.ds-table-scroll > .ds-table {
+  inline-size: max-content;
+}
+.ds-table-scroll
+  > .ds-table
+  :is(th, td):first-child:not(
+    :where(
+      :is(tbody, tfoot) > tr > :only-child:where([colspan]:not([colspan="1"]))
+    )
+  ) {
+  max-inline-size: max(
+    calc(var(--ds-spacing) * 44),
+    calc(100cqi - var(--ds-spacing) * 32)
+  );
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 /* under 640px the pinned column is at least 11rem, so the next one is cut at
    the edge: the cue that more is off-screen */
 @media (width < 40rem) {
@@ -290,6 +317,23 @@
    rest. under md it scrolls with the rest; a row of one spanning cell is left
    out, as from the first column */
 @media (width >= 48rem) {
+  /* the last column is pinned too: the first column's cap leaves 20rem of the
+     frame (80 spacing steps) for it and for the next column's cut edge, so
+     the two pinned columns do not meet in a frame at least about 31rem wide
+     with an action column up to about 18rem. never under 11rem, so a narrow
+     frame keeps a readable column */
+  .ds-table-scroll-pin-end
+    > .ds-table
+    :is(th, td):first-child:not(
+      :where(
+        :is(tbody, tfoot) > tr > :only-child:where([colspan]:not([colspan="1"]))
+      )
+    ) {
+    max-inline-size: max(
+      calc(var(--ds-spacing) * 44),
+      calc(100cqi - var(--ds-spacing) * 80)
+    );
+  }
   .ds-table-scroll-pin-end
     :is(th, td):last-child:not(
       :where(

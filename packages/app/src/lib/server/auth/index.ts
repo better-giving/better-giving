@@ -458,14 +458,22 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 			 * (`better-auth/dist/cookies/index.mjs`). better-auth reads it at runtime through a
 			 * proxy that no build-time replacement reaches, so it is whatever the process
 			 * inherited: the image sets it (`Dockerfile`), and `pnpm dev` or any other start may
-			 * not. without this line, a deployment started with no `NODE_ENV` would silently ship
+			 * not. so the prefix and the attribute are stated here, off the origin, and never
+			 * left to that fallback: a deployment started with no `NODE_ENV` would otherwise ship
 			 * a session cookie with no `Secure` flag.
 			 *
-			 * `defaultCookieAttributes: { secure: true }` is not a substitute: it is spread
-			 * after the derived value so it wins for the attribute, but the name prefix
-			 * comes from this knob alone — and `__Secure-` is the half a browser enforces.
+			 * off the loopback origin the name is `__Host-`, which a browser holds to `Secure`,
+			 * `Path=/` and no `Domain`, so a sibling host cannot plant or overwrite it with a
+			 * `Domain=` cookie of the same name, as it could a `__Secure-` one. the only prefix
+			 * better-auth adds is `__Secure-`, put in front of whatever name is set, and its cookie
+			 * reader does not look for `__Host-`, so `useSecureCookies` stays off and
+			 * `hostCookies` names the four session cookies itself, with `secure` set on each.
+			 * on a loopback origin outside production neither prefix is used, because a browser
+			 * refuses both over plain http, and a sign-in there would never stick
+			 * (runtime/cookie-scheme.ts).
 			 */
-			useSecureCookies: !isLocalDevelopment,
+			useSecureCookies: false,
+			cookies: isLocalDevelopment ? {} : hostCookies(),
 
 			defaultCookieAttributes: {
 				httpOnly: true,
@@ -531,6 +539,24 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 		// `staffGate` in ./gate.ts is the one that does it for `getSession`'s rolling refresh.
 		plugins: [staffCredentialPlugin({ db, env })]
 	});
+}
+
+/**
+ * the four cookies `getCookies` makes (`better-auth/dist/cookies/index.mjs`), each under its default
+ * name with a `__Host-` prefix. the name is what the session is read and cleared under too, since
+ * every read goes through `authCookies`. `path` is stated so the attribute `__Host-` requires does
+ * not rest on a default, and `domain` is never set: `crossSubDomainCookies` is off. better-auth's
+ * standalone `getSessionCookie` and `getCookieCache` look only for a `__Secure-` or bare name, so
+ * under these names they find no session; read one through `authCookies` instead.
+ */
+function hostCookies() {
+	const names = ['session_token', 'session_data', 'account_data', 'dont_remember'] as const;
+	return Object.fromEntries(
+		names.map((name) => [
+			name,
+			{ name: `__Host-better-auth.${name}`, attributes: { secure: true, path: '/' } }
+		])
+	);
 }
 
 function isLoopbackOrigin(url: string): boolean {

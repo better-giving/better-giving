@@ -18,9 +18,9 @@ import type { ParsedSites } from './site-input';
 // write, as `../contacts/queries.ts` does. `Db` has no `transaction` (D1 has none — see
 // ../db/client.ts), so a single `batch()` is the only atomic unit there is.
 //
-// there is no statement half here and that is a statement about the table, not an omission: this
-// list is saved on its own from a settings form and there is nothing it could need to be atomic
-// with. `replaceSites` owns its own `batch()` because it is many rows rather than many tables.
+// the settings form saves this list on its own, so `replaceSites` owns its own `batch()`: many rows
+// rather than many tables. the one statement half is `addSitesStatements`, for a setup that adds
+// sites in the same `batch()` as the organisation and its first form.
 //
 // ---------------------------------------------------------------------------
 // this module reads `form` through `../forms/queries.ts` and never touches the table itself.
@@ -137,6 +137,19 @@ export async function replaceSites(db: Db, input: ParsedSites): Promise<void> {
 	// submitted list holds.
 	const writes: Writes = [removals, ...upserts];
 	await db.batch(writes);
+}
+
+/**
+ * inserts for `origins` at positions `from`, `from + 1` and on, unexecuted, for a caller whose
+ * `batch()` lands them beside rows in other tables (`provisionSite` in ../provision.ts). an origin
+ * already listed keeps its row and its position (`on conflict do nothing` on `site_origin_idx`),
+ * and nothing listed is removed. an empty `origins` is no statements.
+ */
+export function addSitesStatements(db: Db, origins: readonly string[], from: number) {
+	const rows = origins.map((origin, i) => ({ origin, position: from + i }));
+	return chunked(rows, SITES_PER_STATEMENT).map((chunk) =>
+		db.insert(site).values(chunk).onConflictDoNothing({ target: site.origin })
+	);
 }
 
 /** a form still listing a site somebody is about to remove. */
