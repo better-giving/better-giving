@@ -23,7 +23,7 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // here for one assertion: this screen hands out a snippet whatever is in those slots. what a key
 // can charge is read on Payments, and no other screen in /admin asks.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://donations.example.workers.dev';
 
 /** the address this screen answers on, which is also the address a marker is written for. */

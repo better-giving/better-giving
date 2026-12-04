@@ -25,7 +25,7 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // pattern: the session gate is a `middleware` on ./_app.tsx, so a loader called on its own is a
 // loader with the gate above it never run.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

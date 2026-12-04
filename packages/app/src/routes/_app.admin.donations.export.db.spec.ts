@@ -23,7 +23,7 @@ import { client } from '$lib/server/db/database.testing';
 // `$lib/server/ledger/journal-file.spec.ts`'s, and what the screen draws out of all this is
 // ./_app.admin.donations.export.dom.spec.tsx's.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

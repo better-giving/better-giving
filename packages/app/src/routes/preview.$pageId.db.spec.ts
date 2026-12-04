@@ -38,7 +38,7 @@ const env = readEnv({}, specRateLimiters());
 // is this route's own `middleware`, so a loader called on its own is a loader with no gate above it.
 // which headers the document carries is ../entry.server.db.spec.ts's, where documents are drawn.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

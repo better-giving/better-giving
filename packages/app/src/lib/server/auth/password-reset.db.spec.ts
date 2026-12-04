@@ -22,7 +22,7 @@ import { all, client, first, run, stmt } from '$lib/server/db/database.testing';
 // the fixtures are ./members.db.spec.ts's, copied rather than imported: a spec that imported
 // another spec's helpers would make one file's clean-up decide another file's isolation.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 /** a password the configured minimum accepts. */
 const PASSWORD = 'a-long-enough-member-password';

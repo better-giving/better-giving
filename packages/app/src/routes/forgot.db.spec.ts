@@ -62,7 +62,7 @@ vi.mock('$lib/server/email/factory', () => ({
 	})
 }));
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 
 /** what an empty box and a box the request did not carry are both told, quoted rather than imported. */

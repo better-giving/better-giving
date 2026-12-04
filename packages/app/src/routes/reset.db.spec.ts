@@ -35,7 +35,7 @@ const env = readEnv({}, specRateLimiters());
 // $lib/server/auth/password-reset.db.spec.ts's, copied rather than imported: a spec that
 // imported another spec's helpers would make one file's clean-up decide another file's isolation.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

@@ -21,7 +21,7 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // destination rides in the value, so a case states the request and reads the response header — the
 // same shape `$lib/server/flash.spec.ts` states the transport in.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

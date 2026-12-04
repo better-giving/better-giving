@@ -23,7 +23,7 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // the deploy-time half is a per-request `env` rather than a value a case builds, so what a case
 // exercises is the deployment an operator can actually be in rather than a shape assembled here.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://donations.example.workers.dev';
 
 /** the address the create answers on. */
