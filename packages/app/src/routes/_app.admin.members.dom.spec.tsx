@@ -1,6 +1,6 @@
 import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, Link, Outlet, redirect, ScrollRestoration } from 'react-router';
+import { createRoutesStub, Form, Link, Outlet, redirect, ScrollRestoration } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import Members from './_app.admin.members';
 
@@ -30,6 +30,10 @@ import Members from './_app.admin.members';
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// `remove()` chains up to five `until` waits of 3s each, so the default 5s case timeout would end a
+// slow-but-passing run as "Test timed out" instead of on its assertion.
+vi.setConfig({ testTimeout: 20_000 });
 
 /**
  * mounts `tree` into a document that lives as long as the case, and hands back its root element.
@@ -209,8 +213,6 @@ async function flow(
 /** waits for the router to commit what `check` expects, flushing React between looks. */
 async function until(check: () => void): Promise<void> {
 	// the default 1s is tight for a route mount plus loader, action and revalidate rounds under load.
-	// kept under the 5s test timeout so a wait that never lands fails on its own assertion, not as
-	// "Test timed out".
 	await vi.waitFor(
 		async () => {
 			await settle();
@@ -220,8 +222,14 @@ async function until(check: () => void): Promise<void> {
 	);
 }
 
-/** lets one macrotask pass, so a router call that trails the commit has landed before a negative read. */
+/** lets one macrotask pass, so a router call that trails the commit has landed before a read. */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+/**
+ * waits long enough for a reset that trails the commit by a frame or several tasks, before a read
+ * that something did not happen; a single `settle` would let a late scroll slip past.
+ */
+const quiet = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 250)));
 
 /** the one dialog on the page, wherever the top layer put it. */
 const card = () => document.querySelector('dialog');
@@ -429,7 +437,7 @@ it('does not send the window back to the top when a card is opened', async () =>
 	);
 
 	await until(() => expect(card()).not.toBeNull());
-	await settle();
+	await quiet();
 	expect(scrolled).not.toHaveBeenCalled();
 });
 
@@ -442,7 +450,7 @@ it('does not send the window back to the top when Cancel closes the card', async
 
 	await until(() => expect(card()).toBeNull());
 	expect(removeOf(root, INVITED)).not.toBeNull();
-	await settle();
+	await quiet();
 	expect(scrolled).not.toHaveBeenCalled();
 });
 
@@ -455,8 +463,38 @@ it('does not send the window back to the top when the card is answered and the r
 
 	await until(() => expect(removeOf(root, INVITED)).toBeNull());
 	await until(() => expect(card()).toBeNull());
-	await settle();
+	await quiet();
 	expect(scrolled).not.toHaveBeenCalled();
+});
+
+// the same press as the case above, over a form without the flag: it must reach the spy, or that
+// case would pass whatever the route's Form asked.
+it('sends the window back to the top when an answered form redirects without keeping the place', async () => {
+	const Stub = createRoutesStub([
+		{
+			Component: () =>
+				createElement(Fragment, null, createElement(ScrollRestoration), createElement(Outlet)),
+			children: [
+				{
+					path: SCREEN,
+					Component: () =>
+						createElement(
+							Form,
+							{ method: 'post' },
+							createElement('button', { type: 'submit' }, 'Answer')
+						),
+					action: () => redirect(SCREEN)
+				}
+			]
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [SCREEN] }));
+	await until(() => expect(root.querySelector('button')).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await act(async () => control(root, 'Answer').click());
+
+	await until(() => expect(scrolled).toHaveBeenCalledWith(0, 0));
 });
 
 it('does not send the window back to the top when Escape dismisses the card', async () => {
@@ -467,7 +505,7 @@ it('does not send the window back to the top when Escape dismisses the card', as
 	await act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })));
 
 	await until(() => expect(card()).toBeNull());
-	await settle();
+	await quiet();
 	expect(scrolled).not.toHaveBeenCalled();
 });
 
@@ -479,6 +517,6 @@ it('does not send the window back to the top when a press on the ground dismisse
 	await pressGround();
 
 	await until(() => expect(card()).toBeNull());
-	await settle();
+	await quiet();
 	expect(scrolled).not.toHaveBeenCalled();
 });
