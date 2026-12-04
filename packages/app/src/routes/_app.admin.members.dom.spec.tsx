@@ -209,12 +209,14 @@ async function flow(
 /** waits for the router to commit what `check` expects, flushing React between looks. */
 async function until(check: () => void): Promise<void> {
 	// the default 1s is tight for a route mount plus loader, action and revalidate rounds under load.
+	// kept under the 5s test timeout so a wait that never lands fails on its own assertion, not as
+	// "Test timed out".
 	await vi.waitFor(
 		async () => {
 			await settle();
 			check();
 		},
-		{ timeout: 5000 }
+		{ timeout: 3000 }
 	);
 }
 
@@ -241,7 +243,11 @@ async function remove(
 ): Promise<void> {
 	const own = root.querySelector<HTMLElement>(`a[aria-label="Remove ${who.email}"]`);
 	// a reader's press lands on a focused Remove, which happy-dom's click does not do on its own.
-	if (focusFirst) act(() => own?.focus());
+	if (focusFirst) {
+		act(() => own?.focus());
+		// without this the focused-Yes cases would silently become the unfocused ones.
+		expect(document.activeElement).toBe(own);
+	}
 	await act(async () => own?.click());
 	await until(() => expect(card()).not.toBeNull());
 	await act(async () => control(card(), confirm).click());
@@ -301,13 +307,14 @@ it.each([
 	}
 );
 
-it('draws no frame for a member', async () => {
-	const root = await flow(`${SCREEN}?confirm=${ACCEPTED.id}`, [INVITED, ACCEPTED], {
-		mayManage: false
-	});
+it('draws no frame and no Remove for a member', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED], { mayManage: false });
+	// the rows are what a Remove would sit on, so wait for them before reading the absence.
+	await until(() => expect(root.textContent).toContain(ACCEPTED.email));
+	await settle();
 
 	expect(root.querySelector('#members-frame')).toBeNull();
-	expect(root.textContent).toContain(ACCEPTED.email);
+	expect(root.querySelector('a[aria-label^="Remove "]')).toBeNull();
 });
 
 /** a press that goes down and comes up on the ground outside the card's box. */
