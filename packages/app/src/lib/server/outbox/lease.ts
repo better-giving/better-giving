@@ -298,5 +298,22 @@ export function defineOutbox<T extends OutboxTable, K extends Key>(spec: OutboxS
 			.returning(spec.key as Key) as unknown as KeyedWrite<K>;
 	}
 
-	return { claim, sweep, takeBack };
+	/**
+	 * when the earliest row `where` admits can next be claimed: a pending row's `next_attempt_at`,
+	 * or the end of the lease on it where a run holds one and that is later. null where no pending
+	 * row is admitted. it reads what `claim` reads — `status` pending, `next_attempt_at` and the
+	 * lease — and nothing a claim does not, so a row is due here exactly when a claim at that time
+	 * admits it; one read over the pending index range, `where` the feed's own condition.
+	 */
+	async function nextDue(db: Db, where?: SQL): Promise<Date | null> {
+		const [row] = await db
+			.select({
+				at: sql<number | null>`min(max(${table.nextAttemptAt}, coalesce(${table.leasedUntil}, 0)))`
+			})
+			.from(table as SQLiteTable)
+			.where(and(eq(table.status, 'pending'), where));
+		return row?.at == null ? null : new Date(row.at);
+	}
+
+	return { claim, sweep, takeBack, nextDue };
 }

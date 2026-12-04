@@ -1,4 +1,4 @@
-import { inArray, isNull, lte, sql } from 'drizzle-orm';
+import { inArray, isNull, lte, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { zapierDelivery, zapierSubscription, type ZapierTrigger } from '../db/schema';
 import { inPage } from '../db/id-set';
@@ -44,13 +44,14 @@ import { endSubscriptionStatements, pauseZaps } from './subscriptions';
 //              `gone` and everything still owed to it dropped, in one batch; no retry.
 //   429      — a failure, below, except that the row waits at least as long as the hook's
 //              `Retry-After` asks (../outbox/retry-after.ts), and never past the moment the row is
-//              given up on. the hook's rows this run has not yet posted wait for the same time,
-//              unposted.
+//              given up on. the hook's rows this run has not yet posted wait unposted, as after
+//              any failure, below.
 //   anything
 //   else     — a failure: any other status, a network fault or a timeout. `attempts` goes up, the
-//              row waits out {@link backoffMs}, and the hook's `failing_since` marks the start of
-//              its run of failures — the mark and the row's outcome in one batch. a hook that
-//              never answers is as dead as one that refuses.
+//              row waits out {@link backoffMs}, never past the moment it is given up on, and the
+//              hook's `failing_since` marks the start of its run of failures — the mark and the
+//              row's outcome in one batch. a hook that never answers is as dead as one that
+//              refuses.
 // a hook ends the way a 410 ends it once every post to it has failed for {@link GIVE_UP_AFTER_MS}
 // and none was taken, on the failure of a row that had failed before. when a mark counts toward
 // that, and when a failure starts a run of its own instead, is ../outbox/failing.ts's: a mark left
@@ -60,11 +61,15 @@ import { endSubscriptionStatements, pauseZaps } from './subscriptions';
 // paused the way a replaced key pauses every Zap (`pauseZaps` in ./subscriptions.ts).
 //
 // **a hook that fails a post is posted nothing more in that run.** the rows it is owed that the run
-// holds and has not yet started are given back unposted, due as they were and their attempts as
-// they stand (or, after a 429 that named a time, held to it, as above), so a hook answering at
-// {@link POST_TIMEOUT_MS} costs the run a post per lane rather than the run's time, and the hooks
-// beside it in the claim are still posted. a row given back is no failed post: it neither marks
-// the hook nor counts toward ending it, and it is posted by the next run that claims it.
+// holds and has not yet started are given back unposted, their attempts as they stand, held to the
+// earliest backoff or asked-for time among the hook's failures since it last took a post (or their
+// own give-up, if sooner). a failed row's own give-up never shortens that hold: the row is written
+// `failed` by the claim at that moment, not tried, so a run woken then is not straight back at the
+// hook that just failed. a post the hook takes on another lane after that ends the hold, and its
+// rows reached after are posted. a hook answering at {@link POST_TIMEOUT_MS} costs the run a post
+// per lane rather than the run's time, and the hooks beside it in the claim are still posted. a row
+// given back is no failed post: it neither marks the hook nor counts toward ending it, and it is
+// posted by the next run that claims it.
 //
 // **a row still owed {@link GIVE_UP_AFTER_MS} after it was queued is `failed`**, without another
 // post, in the claim's own batch ahead of it (a standing sweep, ../outbox/lease.ts); ./report.ts
@@ -158,9 +163,9 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 	};
 	const standing = await readStandingRefunds(deps.db, refundIds);
 	const gone = new Set<string>();
-	// each hook that answered 429 with a time, and when its rows this run holds are next due.
-	const throttled = new Map<string, Date>();
-	const failedThisRun = new Set<string>();
+	// each hook a post failed to this run with none taken since, and when its rows this run holds
+	// are next due.
+	const failedUntil = new Map<string, Date>();
 	const landing = (row: Claimed, outcome: Outcome<typeof zapierDelivery>) =>
 		claim.landing(row, { ...outcome, attempts: row.attempts + 1, updatedAt: now });
 	const land = (row: Claimed, outcome: Outcome<typeof zapierDelivery>) =>
@@ -168,13 +173,10 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 
 	await claim.each(async (row) => {
 		if (gone.has(row.subscriptionId)) return;
-		const heldUntil = throttled.get(row.subscriptionId);
+		const heldUntil = failedUntil.get(row.subscriptionId);
 		if (heldUntil !== undefined) {
-			await claim.land(row, { nextAttemptAt: heldUntil, updatedAt: now });
-			return;
-		}
-		if (failedThisRun.has(row.subscriptionId)) {
-			await claim.land(row, { updatedAt: now });
+			const nextAttemptAt = new Date(Math.min(heldUntil.getTime(), givenUpAt(row)));
+			await claim.land(row, { nextAttemptAt, updatedAt: now });
 			return;
 		}
 		const hook = hooks.get(row.subscriptionId);
@@ -203,15 +205,21 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 		}
 		if (answer === 'taken') {
 			// the hook took a post, whoever the row now belongs to: its run of failures is over.
+			failedUntil.delete(row.subscriptionId);
 			await deps.db.batch([
 				landing(row, { status: 'sent', lastError: null }),
 				failing.taken(deps.db, row.subscriptionId)
 			]);
 			return;
 		}
-		const nextAttemptAt = nextAttempt(row, answer.retryAt, now);
-		if (answer.retryAt !== undefined) throttled.set(row.subscriptionId, nextAttemptAt);
-		else failedThisRun.add(row.subscriptionId);
+		const retryAt = retryAfterFailure(row, answer.retryAt, now);
+		const nextAttemptAt = new Date(Math.min(retryAt.getTime(), givenUpAt(row)));
+		// the hold is the earliest of the hook's failures' times, so a later one holds nothing back
+		// further. it is the uncapped time: a failed row's own give-up shortens no other row's wait.
+		const held = failedUntil.get(row.subscriptionId);
+		if (held === undefined || retryAt < held) {
+			failedUntil.set(row.subscriptionId, retryAt);
+		}
 		const failed = [
 			failing.failed(deps.db, row.subscriptionId, row, now),
 			landing(row, { nextAttemptAt, lastError: answer.error })
@@ -246,15 +254,18 @@ const FAILED_FOR_THREE_DAYS =
 	'Not sent: every post to its hook had failed for three days, and its subscription was ended.';
 
 /**
- * when a row that just failed is next due: its backoff, or later where the hook asked for later —
- * but never past the moment it is given up on, where waiting any longer would only be a later
- * give-up.
+ * when a row that just failed would next be due: its backoff, or later where the hook asked for
+ * later. the row itself is written no later than {@link givenUpAt}, so the claim at that moment
+ * writes it `failed`.
  */
-function nextAttempt(row: Claimed, retryAt: Date | undefined, now: Date): Date {
+function retryAfterFailure(row: Claimed, askedFor: Date | undefined, now: Date): Date {
 	const backoff = now.getTime() + backoffMs(row.attempts + 1);
-	if (retryAt === undefined) return new Date(backoff);
-	const givenUp = row.createdAt.getTime() + GIVE_UP_AFTER_MS;
-	return new Date(Math.max(backoff, Math.min(retryAt.getTime(), givenUp)));
+	return new Date(Math.max(backoff, askedFor?.getTime() ?? 0));
+}
+
+/** the moment {@link giveUpOnStale} writes a still-owed row `failed`, in ms. */
+function givenUpAt(row: Claimed): number {
+	return row.createdAt.getTime() + GIVE_UP_AFTER_MS;
 }
 
 /**
@@ -280,9 +291,8 @@ function giveUpOnStale(db: Db, now: Date) {
 const NEVER_DELIVERED = 'Not delivered within 72 hours of being queued.';
 
 /**
- * the due rows, leased to this run, once {@link giveUpOnStale} has written off what it covers. the
- * subscription filter keeps a Zap that has ended from being posted to even if a row of its was
- * somehow left pending; it sits inside the claim's candidates, so it reads no more than they do.
+ * the due rows, leased to this run, once {@link giveUpOnStale} has written off what it covers.
+ * {@link owedToLiveHooks} sits inside the claim's candidates, so it reads no more than they do.
  */
 function claimDue(db: Db, now: Date, claims: number) {
 	return outbox.claim(db, now, {
@@ -294,14 +304,30 @@ function claimDue(db: Db, now: Date, claims: number) {
 			attempts: zapierDelivery.attempts,
 			createdAt: zapierDelivery.createdAt
 		},
-		where: inArray(
-			zapierDelivery.subscriptionId,
-			db
-				.select({ id: zapierSubscription.id })
-				.from(zapierSubscription)
-				.where(isNull(zapierSubscription.endedAt))
-		)
+		where: owedToLiveHooks(db)
 	});
+}
+
+/**
+ * the rows a Zap that has not ended is owed: it keeps a Zap that has ended from being posted to
+ * even if a row of its was somehow left pending. `claimDue` and {@link nextZapierDue} both read it.
+ */
+function owedToLiveHooks(db: Db): SQL {
+	return inArray(
+		zapierDelivery.subscriptionId,
+		db
+			.select({ id: zapierSubscription.id })
+			.from(zapierSubscription)
+			.where(isNull(zapierSubscription.endedAt))
+	);
+}
+
+/**
+ * when a run could next claim a Zap's row, or null where none is owed to a Zap still on: the
+ * earliest time at which `claimDue` would take a row, or write it `failed` for its age.
+ */
+export function nextZapierDue(db: Db): Promise<Date | null> {
+	return outbox.nextDue(db, owedToLiveHooks(db));
 }
 
 type Claimed = Awaited<ReturnType<typeof claimDue>>['rows'][number];

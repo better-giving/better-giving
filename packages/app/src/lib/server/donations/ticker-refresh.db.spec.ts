@@ -1,3 +1,4 @@
+import type { Client } from '@libsql/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { client, openUnmigrated, run, stmt } from '../db/database.testing';
@@ -8,11 +9,11 @@ import {
 	EXCHANGE_FILE_URL,
 	FUND_FILE_URL,
 	refreshTickers,
-	refreshTickersIfNoneHeld,
+	refreshTickersIfStale,
 	TICKER_REFRESH_TIMEOUT_MS
 } from './ticker-refresh';
 import { exchangeFile, fundFile, ok, secStandIn, wholeFiles } from './ticker-refresh.testing';
-import { replaceTickers, searchTickers } from './tickers';
+import { replaceTickers, searchTickers, type TickerRow } from './tickers';
 
 // the daily ticker refresh against a real database, with sec.gov stood in by a function that
 // answers each of the two files from what the case hands it (./ticker-refresh.testing.ts).
@@ -85,6 +86,38 @@ async function holdList(count: number): Promise<void> {
 	await run(stmt('update ticker set replaced_at = ?', NOW.getTime() - 2 * 24 * HOUR));
 }
 
+/** every write to `ticker` from here on, one entry per row: `insert`, `update` or `delete`, then the symbol. */
+async function logTickerWrites(): Promise<() => Promise<string[]>> {
+	await run(stmt('drop table if exists ticker_write'));
+	await run(stmt('create table ticker_write (op text not null, symbol text not null)'));
+	for (const [op, row] of [
+		['insert', 'new'],
+		['update', 'new'],
+		['delete', 'old']
+	] as const) {
+		await run(stmt(`drop trigger if exists ticker_${op}_log`));
+		await run(
+			stmt(
+				`create trigger ticker_${op}_log after ${op} on ticker begin insert into ticker_write values ('${op}', ${row}.symbol); end`
+			)
+		);
+	}
+	return async () =>
+		(await client.execute('select op, symbol from ticker_write order by rowid')).rows.map(
+			(row) => `${row.op} ${row.symbol}`
+		);
+}
+
+/** two rows held: OLD, stamped `oldAgo` before `NOW`, first in the table, and NEW, changed `newAgo` before `NOW`. */
+async function holdMixedStamps(oldAgo: number, newAgo: number): Promise<void> {
+	await replaceTickers(db, [
+		{ symbol: 'OLD', name: 'Old Holdings Inc.', exchange: 'NYSE', kind: 'company' },
+		{ symbol: 'NEW', name: 'New Holdings Inc.', exchange: 'NYSE', kind: 'company' }
+	]);
+	await run(stmt("update ticker set replaced_at = ? where symbol = 'OLD'", NOW.getTime() - oldAgo));
+	await run(stmt("update ticker set replaced_at = ? where symbol = 'NEW'", NOW.getTime() - newAgo));
+}
+
 describe('refreshTickers', () => {
 	it('fetches nothing when the list held was replaced nine minutes ago', async () => {
 		await holdOldList(9 * MINUTE);
@@ -95,6 +128,15 @@ describe('refreshTickers', () => {
 
 		expect(sec.requests).toEqual([]);
 		expect(sent).toEqual([]);
+	});
+
+	it('fetches nothing when only a row after the first changed nine minutes ago', async () => {
+		await holdMixedStamps(2 * 24 * HOUR, 9 * MINUTE);
+		const sec = wholeFiles();
+
+		await refresh(sec, recordingEmail().email);
+
+		expect(sec.requests).toEqual([]);
 	});
 
 	it('fetches nothing when the list held was replaced a millisecond under ten minutes ago', async () => {
@@ -348,27 +390,184 @@ describe('refreshTickers', () => {
 		expect(sent[0]?.text).toContain(FUND_FILE_URL);
 	});
 
-	it('refreshes where the stock rail is off', async () => {
+	it('fetches nothing and writes nothing where the stock rail is off', async () => {
 		await disablePledgeRail(db, 'stock');
 		const sec = wholeFiles();
 		const { email, sent } = recordingEmail();
+		const writes = await logTickerWrites();
 
 		await refresh(sec, email);
 
-		expect(sec.requests).toHaveLength(2);
-		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
+		expect(sec.requests).toEqual([]);
+		expect(await writes()).toEqual([]);
+		expect((await searchTickers(db, 'OLD', 8)).map((row) => row.symbol)).toEqual(['OLD']);
 		expect(sent).toEqual([]);
 	});
 
-	it('alerts a failure where the stock rail is off', async () => {
-		await disablePledgeRail(db, 'stock');
-		const sec = secStandIn({ exchange: { status: 403, body: {} }, fund: ok(fundFile(15_000)) });
+	it('takes the list from a source it is handed, fetching nothing from sec.gov', async () => {
+		const sec = wholeFiles();
+		const asked: string[] = [];
+		const source = async (userAgent: string) => {
+			asked.push(userAgent);
+			return [{ symbol: 'ZED', name: 'Zed Corp', exchange: 'NYSE', kind: 'company' as const }];
+		};
+
+		await refreshTickers(
+			{ db, fetch: sec.fetch, email: recordingEmail().email, mailFrom: MAIL_FROM, source },
+			NOW
+		);
+
+		expect(sec.requests).toEqual([]);
+		expect(asked).toEqual(['better-giving alerts@example.org']);
+		expect((await searchTickers(db, 'Z', 8)).map((row) => row.symbol)).toEqual(['ZED']);
+		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
+	});
+
+	it('writes no row on a second run with the same list', async () => {
+		await refresh(wholeFiles(), recordingEmail().email);
+		await run(stmt('update ticker set replaced_at = ?', NOW.getTime() - 2 * 24 * HOUR));
+		const writes = await logTickerWrites();
+		const second = wholeFiles();
+
+		await refresh(second, recordingEmail().email);
+
+		expect(second.requests.map((r) => r.url)).toEqual([EXCHANGE_FILE_URL, FUND_FILE_URL]);
+		expect(await writes()).toEqual([]);
+	});
+
+	it('completes two overlapping runs without an alert, each symbol listed and indexed once', async () => {
+		// the first run's write waits until the second run writes too, or until the second run ends
+		// without writing, so both have read the list held before either changes it.
+		let release = () => {};
+		const secondArrived = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let reachedWrite = () => {};
+		const firstReachedWrite = new Promise<void>((resolve) => {
+			reachedWrite = resolve;
+		});
+		let batches = 0;
+		const overlapping = new Proxy(client, {
+			get(target, key) {
+				if (key === 'batch') {
+					return async (...args: Parameters<Client['batch']>) => {
+						batches += 1;
+						if (batches === 1) {
+							reachedWrite();
+							await secondArrived;
+						} else release();
+						return target.batch(...args);
+					};
+				}
+				const value: unknown = Reflect.get(target, key, target);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+		const refreshing = (at: Date) => {
+			const sec = secStandIn({ exchange: ok(exchangeFile(3)), fund: ok(fundFile(2)) });
+			return refreshTickers(
+				{ db: createDb(overlapping), fetch: sec.fetch, email, mailFrom: MAIL_FROM },
+				at
+			);
+		};
 		const { email, sent } = recordingEmail();
 
-		await refresh(sec, email);
+		await run(stmt('delete from ticker'));
+		await run(stmt('delete from ticker_name'));
+		const writes = await logTickerWrites();
+		// the first run writes last, an hour on, over rows the second has already written.
+		const first = refreshing(new Date(NOW.getTime() + HOUR));
+		await firstReachedWrite;
+		await refreshing(NOW).finally(release);
+		await first;
 
-		expect((await searchTickers(db, 'OLD', 8)).map((row) => row.symbol)).toEqual(['OLD']);
-		expect(sent).toHaveLength(1);
+		expect(sent).toEqual([]);
+		expect((await writes()).toSorted()).toEqual([
+			'insert C0',
+			'insert C1',
+			'insert C2',
+			'insert F0X',
+			'insert F1X'
+		]);
+		const listed = await client.execute('select symbol, replaced_at from ticker order by symbol');
+		expect(listed.rows.map((row) => [row.symbol, row.replaced_at])).toEqual(
+			['C0', 'C1', 'C2', 'F0X', 'F1X'].map((symbol) => [symbol, NOW.getTime()])
+		);
+		const indexed = await client.execute('select symbol from ticker_name order by symbol');
+		expect(indexed.rows.map((row) => row.symbol)).toEqual(['C0', 'C1', 'C2']);
+	});
+
+	// both runs read an empty list before either writes, so neither deletes what the other lists: the
+	// outcome is the two lists combined, each symbol at the last writer's row, until the next daily run
+	// brings the list to one source (./ticker-refresh.ts header).
+	it('combines two overlapping runs that fetched different lists, at the last writer’s row for a symbol both list, indexed once each', async () => {
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let reachedWrite = () => {};
+		const firstReachedWrite = new Promise<void>((resolve) => {
+			reachedWrite = resolve;
+		});
+		let batches = 0;
+		const gatedFirstWrite = new Proxy(client, {
+			get(target, key) {
+				if (key === 'batch') {
+					return async (...args: Parameters<Client['batch']>) => {
+						batches += 1;
+						if (batches === 1) {
+							reachedWrite();
+							await gate;
+						}
+						return target.batch(...args);
+					};
+				}
+				const value: unknown = Reflect.get(target, key, target);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+		const { email, sent } = recordingEmail();
+		const refreshingWith = (list: TickerRow[]) =>
+			refreshTickers(
+				{
+					db: createDb(gatedFirstWrite),
+					fetch: secStandIn({ exchange: ok(exchangeFile(0)), fund: ok(fundFile(0)) }).fetch,
+					email,
+					mailFrom: MAIL_FROM,
+					source: async () => list
+				},
+				NOW
+			);
+		const company = (symbol: string, name: string): TickerRow => ({
+			symbol,
+			name,
+			exchange: 'NYSE',
+			kind: 'company'
+		});
+
+		await run(stmt('delete from ticker'));
+		await run(stmt('delete from ticker_name'));
+		// run one has read the empty list and waits at its write; run two reads the same empty list,
+		// writes, and ends; then run one writes last.
+		const first = refreshingWith([company('AAA', 'Alpha One'), company('BBB', 'Bravo One')]);
+		await firstReachedWrite;
+		await refreshingWith([company('BBB', 'Bravo Two'), company('CCC', 'Charlie')]);
+		release();
+		await first;
+
+		expect(sent).toEqual([]);
+		const listed = await client.execute('select symbol, name from ticker order by symbol');
+		expect(listed.rows.map((row) => [row.symbol, row.name])).toEqual([
+			['AAA', 'Alpha One'],
+			['BBB', 'Bravo One'],
+			['CCC', 'Charlie']
+		]);
+		const indexed = await client.execute('select symbol, name from ticker_name order by symbol');
+		expect(indexed.rows.map((row) => [row.symbol, row.name])).toEqual([
+			['AAA', 'Alpha One'],
+			['BBB', 'Bravo One'],
+			['CCC', 'Charlie']
+		]);
 	});
 
 	it('alerts with the cause when the request itself fails, fetching nothing after it', async () => {
@@ -447,20 +646,49 @@ describe('refreshTickers', () => {
 	});
 });
 
-describe('refreshTickersIfNoneHeld', () => {
+describe('refreshTickersIfStale', () => {
 	const refreshIfNone = (sec: ReturnType<typeof secStandIn>) =>
-		refreshTickersIfNoneHeld(
+		refreshTickersIfStale(
 			{ db, fetch: sec.fetch, email: recordingEmail().email, mailFrom: MAIL_FROM },
 			NOW
 		);
 
-	it('fetches nothing where a list is held, however old, leaving it to the daily run', async () => {
+	it('fetches nothing where a list is held that changed within the day', async () => {
+		await holdOldList(23 * HOUR);
 		const sec = wholeFiles();
 
 		await refreshIfNone(sec);
 
 		expect(sec.requests).toEqual([]);
 		expect((await searchTickers(db, 'OLD', 8)).map((row) => row.symbol)).toEqual(['OLD']);
+	});
+
+	it('fetches nothing where only a row after the first changed within the day', async () => {
+		await holdMixedStamps(3 * 24 * HOUR, 23 * HOUR);
+		const sec = wholeFiles();
+
+		await refreshIfNone(sec);
+
+		expect(sec.requests).toEqual([]);
+	});
+
+	it('fetches where the list held is more than a day old', async () => {
+		const sec = wholeFiles();
+
+		await refreshIfNone(sec);
+
+		expect(sec.requests).toHaveLength(2);
+		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
+	});
+
+	it('fetches nothing where the stock rail is off', async () => {
+		await disablePledgeRail(db, 'stock');
+		await run(stmt('delete from ticker'));
+		const sec = wholeFiles();
+
+		await refreshIfNone(sec);
+
+		expect(sec.requests).toEqual([]);
 	});
 
 	it('fetches the list where none was ever stored', async () => {
@@ -481,7 +709,7 @@ describe('refreshTickersIfNoneHeld', () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		await expect(
-			refreshTickersIfNoneHeld(
+			refreshTickersIfStale(
 				{ db: unmigrated, fetch: sec.fetch, email: recordingEmail().email, mailFrom: MAIL_FROM },
 				NOW
 			)

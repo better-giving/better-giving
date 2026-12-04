@@ -8,6 +8,8 @@ import {
 	inArray,
 	isNotNull,
 	isNull,
+	lt,
+	notInArray,
 	or,
 	type SQL,
 	sql
@@ -62,11 +64,13 @@ import { signedHeaders } from './sign';
 // that lost the row before its post was answered records nothing about the destination.
 //
 // **a destination that fails a post is posted nothing more in that run.** the rows it is owed that
-// the run holds and has not yet started are given back unposted, due as they were and their
-// attempts as they stand, so a receiver answering at {@link WEBHOOK_POST_TIMEOUT_MS} costs the run
-// a post per lane rather than the run's time, and the destinations beside it in the claim are
-// still posted. a row given back is no failed post: it neither marks the destination nor counts
-// toward pausing it, and it is posted by the next run that claims it.
+// the run holds and has not yet started are given back unposted, their attempts as they stand,
+// held to the earliest of the failed rows' next attempts ({@link GIVEN_BACK_AFTER_LAST_MS} where
+// a row is `failed`): rows queued behind a failed row wait for that attempt. a receiver
+// answering at {@link WEBHOOK_POST_TIMEOUT_MS} costs the run a post per lane rather than the
+// run's time, and the destinations beside it in the claim are still posted. a row given back is no
+// failed post: it neither marks the destination nor counts toward pausing it, and it is posted by
+// the next run that claims it.
 //
 // **a destination failing for {@link DESTINATION_PAUSE_AFTER_MS} is paused**, on
 // ../outbox/failing.ts's rule: a failure on a row that had failed before, where the destination's
@@ -83,10 +87,10 @@ import { signedHeaders } from './sign';
 //
 // **a paused destination's rows are held out of the due set**: every row it is owed carries
 // `HELD_UNTIL` (./events.ts) from the batch that pauses it (`holdStatement`), a row queued while
-// it is paused from its insert, and a failure landing on it after the pause from that landing. so
-// no claim reads past a paused backlog however long it grows, and a resume
-// (`resumeDestination` in ./destinations.ts) lets the rows out a few at a time, taken back from any
-// run still posting one ({@link requeueHeldStatements}).
+// it is paused from its insert, and a failure or a given-back row landing on it after the pause from
+// that landing (`heldIfPaused`). so no claim reads past a paused backlog however long it grows, and
+// a resume (`resumeDestination` in ./destinations.ts) lets the rows out a few at a time, taken back
+// from any run still posting one ({@link requeueHeldStatements}).
 //
 // **a deleted destination's rows are dropped.** a run reads each destination's address and secret
 // once, after its claim, so the rows it already holds when the destination is edited or deleted
@@ -159,6 +163,12 @@ export const WEBHOOK_RETRY_JITTER = 0.1;
 /** the statuses whose `Retry-After` a retry waits out: too many requests, and unavailable. */
 const WAITS_ON_RETRY_AFTER = new Set([429, 503]);
 
+/**
+ * how long a destination's unstarted rows are held after a post to it fails on its last step, which
+ * leaves no next attempt to hold them to: the schedule's first step.
+ */
+const GIVEN_BACK_AFTER_LAST_MS = WEBHOOK_RETRY_SCHEDULE_MS[0] ?? 60_000;
+
 /** the longest a `Retry-After` holds a row: the schedule's own longest step. */
 const LONGEST_ASK_MS = Math.max(...WEBHOOK_RETRY_SCHEDULE_MS);
 
@@ -223,12 +233,17 @@ export async function sendDueWebhooks(deps: WebhookDeliveryDeps, now: Date): Pro
 		claim.land(row, { status: 'dropped', lastError, updatedAt: now });
 
 	const pausedThisRun = new Set<string>();
-	const failedThisRun = new Set<string>();
+	// each destination a post failed to this run, and when its rows this run holds are next due.
+	const failedUntil = new Map<string, number>();
 
 	await claim.each(async (row) => {
 		if (pausedThisRun.has(row.destinationId)) return;
-		if (failedThisRun.has(row.destinationId)) {
-			await claim.land(row, { updatedAt: now });
+		const heldUntil = failedUntil.get(row.destinationId);
+		if (heldUntil !== undefined) {
+			await claim.land(row, {
+				nextAttemptAt: heldIfPaused(db, row.destinationId, heldUntil),
+				updatedAt: now
+			});
 			return;
 		}
 		const destination = destinations.get(row.destinationId);
@@ -253,6 +268,8 @@ export async function sendDueWebhooks(deps: WebhookDeliveryDeps, now: Date): Pro
 		const attempts = row.attempts + 1;
 		const holds = claim.holds(row);
 		if (answer.delivered) {
+			// the destination took a post: its run of failures is over, as in ../zapier/deliver.ts.
+			failedUntil.delete(row.destinationId);
 			await db.batch([
 				failing.taken(db, row.destinationId, holds),
 				claim.landing(row, {
@@ -266,10 +283,18 @@ export async function sendDueWebhooks(deps: WebhookDeliveryDeps, now: Date): Pro
 			]);
 			return;
 		}
-		failedThisRun.add(row.destinationId);
+		const due = nextAttemptAfter(attempts, now, answer);
+		// the hold is the earliest of the destination's failures' times, so a later one holds nothing
+		// back further, as in ../zapier/deliver.ts; a row failing its last retry has no next attempt
+		// and holds only where no other failure has set one.
+		const until = due ?? now.getTime() + GIVEN_BACK_AFTER_LAST_MS;
+		const held = failedUntil.get(row.destinationId);
+		if (held === undefined || (due !== undefined && until < held)) {
+			failedUntil.set(row.destinationId, until);
+		}
 		const marked = failing.failed(db, row.destinationId, row, now, holds);
 		const landing = claim.landing(row, {
-			...afterFailure(db, row.destinationId, attempts, now, answer),
+			...afterFailure(db, row.destinationId, due),
 			attempts,
 			lastStatus: answer.status,
 			lastError: answer.error,
@@ -361,23 +386,19 @@ async function tellPaused(
 }
 
 /**
- * where a row owed to `destinationId` that has now failed `attempts` posts stands: failed after the
- * last step, or waiting out its next — the step from `now` spread by {@link WEBHOOK_RETRY_JITTER},
- * or where a 429 or 503 asked for longer, what it asked up to {@link LONGEST_ASK_MS} from the moment
- * the answer came. a row whose destination was paused while its post was out is held with the rest
- * (`holdStatement`).
+ * when a row that has now failed `attempts` posts is next due, in ms, or undefined after the last
+ * step: the step from `now` spread by {@link WEBHOOK_RETRY_JITTER}, or where a 429 or 503 asked for
+ * longer, what it asked up to {@link LONGEST_ASK_MS} from the moment the answer came.
  */
-function afterFailure(
-	db: Db,
-	destinationId: string,
+function nextAttemptAfter(
 	attempts: number,
 	now: Date,
 	answer: { readonly asked?: Asked | undefined }
-): Outcome<typeof webhookDelivery> {
+): number | undefined {
 	const step = WEBHOOK_RETRY_SCHEDULE_MS[attempts - 1];
-	if (step === undefined) return { status: 'failed' };
+	if (step === undefined) return undefined;
 	const spread = step * (1 + WEBHOOK_RETRY_JITTER * (2 * Math.random() - 1));
-	const due = Math.round(
+	return Math.round(
 		Math.max(
 			now.getTime() + spread,
 			answer.asked === undefined
@@ -385,9 +406,27 @@ function afterFailure(
 				: answer.asked.answeredAt + Math.min(answer.asked.wait, LONGEST_ASK_MS)
 		)
 	);
-	return {
-		nextAttemptAt: sql`case when ${exists(pausedDestination(db, destinationId))} then ${HELD_UNTIL.getTime()} else ${due} end`
-	};
+}
+
+/**
+ * where a row owed to `destinationId` that has just failed stands: waiting until `due`, or `failed`
+ * where `due` is undefined, after the last step.
+ */
+function afterFailure(
+	db: Db,
+	destinationId: string,
+	due: number | undefined
+): Outcome<typeof webhookDelivery> {
+	if (due === undefined) return { status: 'failed' };
+	return { nextAttemptAt: heldIfPaused(db, destinationId, due) };
+}
+
+/**
+ * `due`, or {@link HELD_UNTIL} where `destinationId` is paused by the time the write lands, so a
+ * row landed after a pause another run made is held with the rest (`holdStatement`).
+ */
+function heldIfPaused(db: Db, destinationId: string, due: number): SQL {
+	return sql`case when ${exists(pausedDestination(db, destinationId))} then ${HELD_UNTIL.getTime()} else ${due} end`;
 }
 
 /**
@@ -490,6 +529,54 @@ export function dropOwedStatement(db: Db, destinationId: string, now: Date) {
 	});
 }
 
+/** the destinations that were deleted, whose rows `claimDue`'s sweep drops rather than posts. */
+function archivedDestinations(db: Db) {
+	return db
+		.select({ id: webhookDestination.id })
+		.from(webhookDestination)
+		.where(isNotNull(webhookDestination.archivedAt));
+}
+
+/**
+ * when a run could next claim, or null where nothing is owed that a claim would act on: the
+ * earliest time at which `claimDue` would take a row, or its sweep drop a deleted destination's. a
+ * paused destination's rows sit at {@link HELD_UNTIL}, so they do not count.
+ */
+export async function nextWebhookDue(db: Db): Promise<Date | null> {
+	const dropped = await nextDropDue(db);
+	const posted = await outbox.nextDue(
+		db,
+		and(
+			lt(webhookDelivery.nextAttemptAt, HELD_UNTIL),
+			notInArray(webhookDelivery.destinationId, archivedDestinations(db))
+		)
+	);
+	if (dropped === null || (posted !== null && posted <= dropped)) return posted;
+	return dropped;
+}
+
+/**
+ * when `claimDue`'s sweep would next drop a deleted destination's row: once no run holds it,
+ * whatever its `next_attempt_at` says. a row no run holds reads as when it was last written, a time
+ * already past.
+ */
+async function nextDropDue(db: Db): Promise<Date | null> {
+	const [row] = await db
+		.select({
+			at: sql<
+				number | null
+			>`min(coalesce(${webhookDelivery.leasedUntil}, ${webhookDelivery.updatedAt}))`
+		})
+		.from(webhookDelivery)
+		.where(
+			and(
+				inArray(webhookDelivery.destinationId, archivedDestinations(db)),
+				eq(webhookDelivery.status, 'pending')
+			)
+		);
+	return row?.at == null ? null : new Date(row.at);
+}
+
 /**
  * the due rows, leased to this run, every destination's longest-waiting first. a paused
  * destination's are not due (`holdStatement`); a deleted one's are dropped in the claim's own
@@ -509,13 +596,7 @@ function claimDue(db: Db, now: Date, claims: number) {
 		},
 		before: [
 			outbox.sweep(db, now, {
-				where: inArray(
-					webhookDelivery.destinationId,
-					db
-						.select({ id: webhookDestination.id })
-						.from(webhookDestination)
-						.where(isNotNull(webhookDestination.archivedAt))
-				),
+				where: inArray(webhookDelivery.destinationId, archivedDestinations(db)),
 				outcome: droppedAsDeleted(now)
 			})
 		]

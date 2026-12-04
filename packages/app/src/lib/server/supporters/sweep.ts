@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, lt, lte, notExists, or } from 'drizzle-orm';
 import type { Db } from '../db/client';
+import { inPage } from '../db/id-set';
 import {
 	donation,
 	form,
@@ -125,7 +126,7 @@ async function unconfirmedPageStatements(db: Db, now: Date) {
 			.delete(form)
 			.where(
 				and(
-					inArray(form.id, formIds),
+					inPage(form.id, formIds),
 					notExists(
 						db
 							.select({ id: supporterPage.id })

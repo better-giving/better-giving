@@ -1,4 +1,5 @@
-import { eq, getTableColumns, sql } from 'drizzle-orm';
+import { eq, max, sql } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '../db/client';
 import { type TickerKind, ticker } from '../db/schema';
 
@@ -17,11 +18,14 @@ export type TickerRow = {
 	readonly kind: TickerKind;
 };
 
-/** the most bound values one statement takes: `MAX_VARIABLE_NUMBER` in `pragma_compile_options`. */
-const SQLITE_MAX_VARIABLE_NUMBER = 32_766;
-const ROWS_PER_INSERT = Math.floor(
-	SQLITE_MAX_VARIABLE_NUMBER / Object.keys(getTableColumns(ticker)).length
-);
+/**
+ * rows a statement carries, as one JSON text bound to it. the bound-value count does not depend on
+ * it: a statement binds that one text however many rows ride in it, so the count stays fixed as
+ * the list grows (`inPage` in ../db/id-set.ts; pinned by 'binds at most 100 values in a statement,
+ * however long the list' in ./tickers.db.spec.ts). the 1,000 caps how large that one text grows,
+ * and how much one statement writes, as the list grows.
+ */
+const ROWS_PER_STATEMENT = 1_000;
 
 const blankToNull = (text: string | null): string | null => text?.trim() || null;
 
@@ -42,8 +46,11 @@ export function listedOnce(rows: readonly TickerRow[]): TickerRow[] {
 }
 
 /**
- * replaces the whole list with `rows`, in one `batch()`: a search sees the old list or the new one,
- * never part of either, and a row the table refuses leaves the old list as it was.
+ * makes the list `rows`, writing only what differs from the list held: a symbol not held is
+ * inserted, one whose name, exchange or kind changed is updated, one the rows no longer name is
+ * deleted, and every other row is left as it is, `replaced_at` included. all of it goes in one
+ * `batch()`: a search sees the old list or the new one, never part of either, and a row the table
+ * refuses leaves the old list as it was. a list equal to the one held writes nothing.
  *
  * the rows may be the SEC's files as parsed. a symbol is trimmed and uppercased (the fund file
  * writes some in lowercase), a blank one is skipped, and a symbol listed twice keeps its first row,
@@ -51,27 +58,87 @@ export function listedOnce(rows: readonly TickerRow[]): TickerRow[] {
  * a list with no symbol left in it throws a `RangeError` and replaces nothing, so a fetch that
  * parsed to nothing cannot empty the stock step.
  *
- * each insert carries `ROWS_PER_INSERT` rows, the most `SQLITE_MAX_VARIABLE_NUMBER` admits at one
- * bound value per column; 40,000 rows are seven of them.
+ * each statement carries `ROWS_PER_STATEMENT` rows or fewer as one JSON text, so no statement binds
+ * more than two values.
  */
-export async function replaceTickers(db: Db, rows: readonly TickerRow[]): Promise<void> {
+export async function replaceTickers(
+	db: Db,
+	rows: readonly TickerRow[],
+	now: Date = new Date()
+): Promise<void> {
 	const listed = listedOnce(rows);
 	if (listed.length === 0)
 		throw new RangeError('a ticker list with no symbol in it replaces nothing');
-	const replacedAt = new Date();
-	const inserts = [];
-	for (let at = 0; at < listed.length; at += ROWS_PER_INSERT) {
-		const chunk = listed.slice(at, at + ROWS_PER_INSERT);
-		inserts.push(db.insert(ticker).values(chunk.map((row) => ({ ...row, replacedAt }))));
+	const held = new Map(
+		(await db.select(listedColumns).from(ticker)).map((row) => [row.symbol, row] as const)
+	);
+	const differing: TickerRow[] = [];
+	for (const row of listed) {
+		const was = held.get(row.symbol);
+		if (was?.name !== row.name || was.exchange !== row.exchange || was.kind !== row.kind)
+			differing.push(row);
+		held.delete(row.symbol);
 	}
-	await db.batch([
-		db.run(sql`delete from ticker_name`),
-		db.delete(ticker),
-		...inserts,
-		db.run(
-			sql`insert into ticker_name (name, symbol) select name, symbol from ticker where name is not null`
-		)
-	]);
+	const removed = [...held.keys()];
+	const writes: BatchItem<'sqlite'>[] = [];
+	for (const chunk of inChunks(removed)) {
+		const symbols = JSON.stringify(chunk);
+		writes.push(
+			db.run(
+				sql`delete from ticker_name where symbol in (select value from json_each(${symbols}))`
+			),
+			db.run(sql`delete from ticker where symbol in (select value from json_each(${symbols}))`)
+		);
+	}
+	// the read above is outside the batch, so a run that overlaps another may find its rows already
+	// written: the upsert updates only a row that still differs, and the full-text rows are deleted
+	// before they are written, since ticker_name (FTS5) has no key to refuse a second copy.
+	// `where true` is SQLite's rule for an upsert on a SELECT (https://sqlite.org/lang_upsert.html).
+	for (const chunk of inChunks(differing)) {
+		const json = JSON.stringify(chunk);
+		writes.push(
+			db.run(
+				sql`delete from ticker_name where symbol in (select ${symbolOf} from json_each(${json}) as j)`
+			),
+			db.run(sql`
+				insert into ticker (symbol, name, exchange, kind, replaced_at)
+				select ${symbolOf}, ${fieldOf('name')}, ${fieldOf('exchange')}, ${fieldOf('kind')}, ${now.getTime()}
+				from json_each(${json}) as j
+				where true
+				on conflict (symbol) do update set name = excluded.name, exchange = excluded.exchange,
+					kind = excluded.kind, replaced_at = excluded.replaced_at
+				where ticker.name is not excluded.name or ticker.exchange is not excluded.exchange
+					or ticker.kind is not excluded.kind
+			`),
+			indexNames(db, json)
+		);
+	}
+	const [first, ...rest] = writes;
+	if (first !== undefined) await db.batch([first, ...rest]);
+}
+
+const listedColumns = {
+	symbol: ticker.symbol,
+	name: ticker.name,
+	exchange: ticker.exchange,
+	kind: ticker.kind
+};
+
+const symbolOf = sql.raw(`json_extract(j.value, '$.symbol')`);
+const fieldOf = (field: string) => sql.raw(`json_extract(j.value, '$.${field}')`);
+
+/** the full-text rows of the named companies in `json`, a list of rows as `ROWS_PER_STATEMENT` carries them. */
+function indexNames(db: Db, json: string): BatchItem<'sqlite'> {
+	return db.run(sql`
+		insert into ticker_name (name, symbol)
+		select ${fieldOf('name')}, ${symbolOf} from json_each(${json}) as j
+		where ${fieldOf('name')} is not null
+	`);
+}
+
+function* inChunks<Item>(items: readonly Item[]): Generator<readonly Item[]> {
+	for (let at = 0; at < items.length; at += ROWS_PER_STATEMENT)
+		yield items.slice(at, at + ROWS_PER_STATEMENT);
 }
 
 /**
@@ -149,7 +216,22 @@ export async function tickersHeld(db: Db): Promise<number> {
 	return db.$count(ticker);
 }
 
-/** when the list the database holds replaced the one before, or null before any list has. */
+/**
+ * when the newest row of the list the database holds was written, or null before any list has been.
+ * a row `replaceTickers` finds unchanged keeps its stamp, and a run that only removes symbols writes
+ * none, so this is the last time a row was inserted or updated, not the last time the list was
+ * fetched.
+ */
+export async function tickersNewestAt(db: Db): Promise<Date | null> {
+	const [row] = await db.select({ at: max(ticker.replacedAt) }).from(ticker);
+	return row?.at ?? null;
+}
+
+/**
+ * the stamp of one row of the list the database holds, or null before any list has been stored.
+ * every caller asks only whether a list is stored: after `replaceTickers` leaves unchanged rows
+ * alone the stamps differ, so use `tickersNewestAt` for the age of the list.
+ */
 export async function tickersReplacedAt(db: Db): Promise<Date | null> {
 	const [row] = await db.select({ replacedAt: ticker.replacedAt }).from(ticker).limit(1);
 	return row?.replacedAt ?? null;

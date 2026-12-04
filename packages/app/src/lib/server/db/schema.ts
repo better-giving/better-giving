@@ -4190,10 +4190,11 @@ export type TickerKind = (typeof TICKER_KINDS)[number];
  * seed (the header of migrations/0043_stock_tickers.sql), never typed by anyone, and searched here
  * so a donor never reaches sec.gov.
  *
- * the list is only ever replaced whole, in one `batch()`, by `replaceTickers` in
- * ../donations/tickers.ts, which is every read and write. `ticker_name`, an FTS5 table the
+ * the list is only ever changed by `replaceTickers` in ../donations/tickers.ts, in one `batch()`;
+ * that file is every read and write. it inserts new symbols, updates changed ones and deletes the
+ * ones the SEC dropped, and leaves a row it finds unchanged alone. `ticker_name`, an FTS5 table the
  * migration creates beside this one and drizzle cannot declare, holds each company's name for the
- * word-prefix search and is refilled in the same batch.
+ * word-prefix search and is kept in step in the same batch.
  */
 export const ticker = sqliteTable(
 	'ticker',
@@ -4205,7 +4206,7 @@ export const ticker = sqliteTable(
 		/** the listing exchange, null where the SEC states none and on every fund. */
 		exchange: text('exchange'),
 		kind: text('kind').$type<TickerKind>().notNull(),
-		/** when the list this row came in with replaced the one before; every row holds the same value. */
+		/** when this row was last inserted or changed; a row `replaceTickers` finds unchanged keeps its stamp. */
 		replacedAt: at('replaced_at').notNull()
 		// append new columns below this line — see rule 1 at the top of this file.
 	},

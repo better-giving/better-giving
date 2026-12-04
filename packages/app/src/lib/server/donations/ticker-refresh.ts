@@ -3,18 +3,21 @@ import type { Db } from '../db/client';
 import { alert } from '../email/alert';
 import type { EmailProvider } from '../email/provider';
 import { readOrgProfile } from '../org/queries';
+import { readPledgeRails } from '../payments/pledge-rails';
 import {
 	listedOnce,
 	replaceTickers,
 	type TickerRow,
 	tickersHeld,
-	tickersReplacedAt
+	tickersNewestAt
 } from './tickers';
 
-// the stock step's ticker list, fetched from the SEC's two public files once a day whether or not
-// the stock rail is on, and handed whole to `replaceTickers` (./tickers.ts). ../../../cron-runs.ts
-// fires it, and the Stocks Save on /admin/payments fires it once where no list is held yet
-// (`refreshTickersIfNoneHeld`).
+// the stock step's ticker list, fetched from the SEC's two public files once a day while the stock
+// rail is on, and handed whole to `replaceTickers` (./tickers.ts), which writes only the rows that
+// changed. ../../../cron-runs.ts fires it, and the Stocks Save on /admin/payments fires it where no
+// list is held or the one held has gone a day without a change (`refreshTickersIfStale`). two runs
+// may overlap, and `replaceTickers` takes the second as it does the first. a host that serves many
+// sites fetches the files once and hands every site the same list as `source`.
 //
 // sec.gov answers 403 to a request whose User-Agent names no contact
 // (https://www.sec.gov/os/accessing-edgar-data), so the contact is the notification address saved
@@ -32,14 +35,24 @@ export type TickerRefreshDeps = {
 	readonly email: EmailProvider;
 	/** the env's `MAIL_FROM`, read per run: sec.gov's contact where Settings saves no address. */
 	readonly mailFrom: string | null;
+	/**
+	 * where the list comes from, given the User-Agent sec.gov asks for. absent, the two SEC files
+	 * are fetched with `fetch`; a host passes its own so one fetch serves every site.
+	 */
+	readonly source?: (userAgent: string) => Promise<readonly TickerRow[]>;
 };
 
 /**
- * a list younger than this is not fetched again, so a restart around 04:20 does not fetch twice.
- * minutes, not hours: a Stocks Save's first fill (`refreshTickersIfNoneHeld`) lands at any hour,
- * and the next 04:20 run must refresh it however late the evening before it was stored.
+ * a list whose newest row is younger than this is not fetched again. the stamp moves only when a
+ * row changes (`tickersNewestAt` in ./tickers.ts), so a restart around 04:20 skips the fetch only
+ * after a run that changed the list; after a run that changed nothing it fetches both files again.
+ * minutes, not hours: a Stocks Save's first fill lands at any hour, and the next 04:20 run must
+ * refresh it however late the evening before it was stored.
  */
 const FRESH_FOR_MS = 10 * 60_000;
+
+/** a Stocks Save fetches again once the list held has gone this long without a change. */
+const STALE_AFTER_MS = 24 * 60 * 60_000;
 
 /**
  * how long both files together, bodies included, are given before the run is treated as an answer
@@ -107,36 +120,41 @@ class ShrunkListError extends Error {
 }
 
 /**
- * the daily run, whether or not the stock rail is on: fetches both files and replaces the list.
- * never throws: a failure leaves the list a donor searches as it was and alerts the operator.
+ * the daily run: while the stock rail is on, gets the list (both SEC files, or `deps.source`) and
+ * brings the stored one to it. with the rail off nothing is fetched and nothing written. never
+ * throws: a failure leaves the list a donor searches as it was and alerts the operator.
  */
 export async function refreshTickers(deps: TickerRefreshDeps, now: Date): Promise<void> {
 	try {
-		const replacedAt = await tickersReplacedAt(deps.db);
-		if (replacedAt !== null && now.getTime() - replacedAt.getTime() < FRESH_FOR_MS) return;
+		if (!(await readPledgeRails(deps.db)).stock.enabled) return;
+		// a row changed within `FRESH_FOR_MS`: skipped. an unchanged list's stamp is its last change,
+		// not its last fetch, so this never skips on account of a fetch that changed nothing.
+		const newestAt = await tickersNewestAt(deps.db);
+		if (newestAt !== null && now.getTime() - newestAt.getTime() < FRESH_FOR_MS) return;
 		const profile = await readOrgProfile(deps.db);
 		const contact = profile?.notificationEmail ?? deps.mailFrom;
 		const userAgent = contact === null ? 'better-giving' : `better-giving ${contact}`;
-		const fetched = listedOnce(await fetchTickers(deps, userAgent));
+		const fetched = listedOnce(await (deps.source?.(userAgent) ?? fetchTickers(deps, userAgent)));
 		// a truncated copy parses as well as a whole one: a list under half the one held is refused,
 		// and a first fill, beside nothing, takes whatever the files list.
 		const held = await tickersHeld(deps.db);
 		if (fetched.length * 2 < held) throw new ShrunkListError(fetched.length, held);
-		await replaceTickers(deps.db, fetched);
+		await replaceTickers(deps.db, fetched, now);
 	} catch (error) {
 		await tellOperator(deps, error);
 	}
 }
 
 /**
- * `refreshTickers`, where no list has ever been stored: a stock pledge on a ticker the list does not
- * hold is refused (`mintPledge` in ./quote.ts), so the Stocks Save on /admin/payments starts one
- * rather than leave every stock gift refused until the next 04:20 run. a list already held, however
- * old, is that run's to replace. never throws.
+ * `refreshTickers`, where no list has been stored or the one held has gone a day without a change:
+ * a stock pledge on a ticker the list does not hold is refused (`mintPledge` in ./quote.ts), so the
+ * Stocks Save on /admin/payments starts a fetch rather than leave every stock gift refused until the
+ * next 04:20 run. a list changed within the day is that run's to refresh. never throws.
  */
-export async function refreshTickersIfNoneHeld(deps: TickerRefreshDeps, now: Date): Promise<void> {
+export async function refreshTickersIfStale(deps: TickerRefreshDeps, now: Date): Promise<void> {
 	try {
-		if ((await tickersReplacedAt(deps.db)) !== null) return;
+		const newestAt = await tickersNewestAt(deps.db);
+		if (newestAt !== null && now.getTime() - newestAt.getTime() < STALE_AFTER_MS) return;
 	} catch (error) {
 		await tellOperator(deps, error);
 		return;
