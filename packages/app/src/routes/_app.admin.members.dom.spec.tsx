@@ -159,7 +159,12 @@ const THIRD = { id: 'user-3', email: 'kim@riverbanktrust.org', name: 'Kim', invi
  * removal takes the row away and redirects to the bare address, which is what the route's server
  * half does.
  */
-async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
+async function flow(
+	at: string,
+	rows: Member[],
+	options: { mayManage?: boolean } = {}
+): Promise<HTMLElement> {
+	const mayManage = options.mayManage ?? true;
 	let members = rows;
 	const Stub = createRoutesStub([
 		{
@@ -180,10 +185,11 @@ async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
 					loader: ({ request }) => {
 						const asked = new URL(request.url).searchParams.get('confirm');
 						return {
-							mayManage: true,
+							mayManage,
 							members,
 							sentTo: null,
-							removing: members.find((member) => member.id === asked) ?? null
+							// the route's loader hands a member no row to ask about, whatever the address says.
+							removing: mayManage ? (members.find((member) => member.id === asked) ?? null) : null
 						};
 					},
 					action: async ({ request }) => {
@@ -196,7 +202,7 @@ async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
 		}
 	]);
 	const root = mount(createElement(Stub, { initialEntries: [at] }));
-	await until(() => expect(root.querySelector('#members-frame')).not.toBeNull());
+	await until(() => expect(root.querySelector(mayManage ? '#members-frame' : 'h1')).not.toBeNull());
 	return root;
 }
 
@@ -220,10 +226,16 @@ function control(within: Element | null | undefined, words: string): HTMLElement
 }
 
 /** opens a row's card from its Remove and answers it, as a reader does. */
-async function remove(root: HTMLElement, who: { email: string }, confirm: string): Promise<void> {
-	await act(async () =>
-		root.querySelector<HTMLElement>(`a[aria-label="Remove ${who.email}"]`)?.click()
-	);
+async function remove(
+	root: HTMLElement,
+	who: { email: string },
+	confirm: string,
+	{ focusFirst = false } = {}
+): Promise<void> {
+	const own = root.querySelector<HTMLElement>(`a[aria-label="Remove ${who.email}"]`);
+	// a reader's press lands on a focused Remove, which happy-dom's click does not do on its own.
+	if (focusFirst) act(() => own?.focus());
+	await act(async () => own?.click());
 	await until(() => expect(card()).not.toBeNull());
 	await act(async () => control(card(), confirm).click());
 	await until(() => expect(removeOf(root, who)).toBeNull());
@@ -263,6 +275,34 @@ it('lands focus on the table’s frame when the list is left empty', async () =>
 	await remove(root, INVITED, 'Yes, remove this invitation');
 
 	await until(() => expect(document.activeElement).toBe(root.querySelector('#members-frame')));
+});
+
+// the press a reader makes: the opener is the removed row's own Remove, which leaves the document
+// with the row, so the neighbour only gets focus if Dialog.tsx skips an opener no longer connected.
+it.each([
+	['the first row', INVITED, 'Yes, remove this invitation', ACCEPTED],
+	['a middle row', ACCEPTED, 'Yes, remove Ana', THIRD],
+	['the last row', THIRD, 'Yes, remove Kim', ACCEPTED]
+])(
+	'lands focus on the neighbour when Remove had focus and %s is answered Yes',
+	async (_, who, confirm, expected) => {
+		const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+
+		await remove(root, who, confirm, { focusFirst: true });
+
+		await until(() => expect(document.activeElement).toBe(removeOf(root, expected)));
+	}
+);
+
+it('draws no frame, no Remove and no card for a member, whatever the address asks', async () => {
+	const root = await flow(`${SCREEN}?confirm=${ACCEPTED.id}`, [INVITED, ACCEPTED], {
+		mayManage: false
+	});
+
+	expect(root.querySelector('#members-frame')).toBeNull();
+	expect(root.querySelector('a[aria-label^="Remove "]')).toBeNull();
+	expect(card()).toBeNull();
+	expect(root.textContent).toContain(ACCEPTED.email);
 });
 
 /** a press that goes down and comes up on the ground outside the card's box. */
@@ -410,6 +450,17 @@ it('does not send the window back to the top when Escape dismisses the card', as
 	const scrolled = watchScroll();
 
 	await act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })));
+
+	await until(() => expect(card()).toBeNull());
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('does not send the window back to the top when a press on the ground dismisses the card', async () => {
+	await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
+	await until(() => expect(card()).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await pressGround();
 
 	await until(() => expect(card()).toBeNull());
 	expect(scrolled).not.toHaveBeenCalled();
