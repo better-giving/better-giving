@@ -21,11 +21,11 @@ import Members from './_app.admin.members';
 // the removal cases further down run the screen over a loader and an action of this file's own, not
 // the route's: they prove which element the route names to take focus and which presses it keeps
 // from scrolling, and say nothing of the server half (the confirm parameter's parse, the redirect,
-// the member leaving the list). the stub loader hands rows over in the order a case gives them, which
-// is the order the neighbour rule reads. happy-dom does not make everything outside a shown modal
-// inert, so whether focus lands in a real browser (the card closing before focus moves, as
-// packages/operator/src/components/behavior/Dialog.tsx orders it) is not asserted here, and
-// /admin takes no browser spec to assert it in.
+// the member leaving the list). the stub loader hands rows over in the order a case gives them,
+// which is the order the neighbour rule reads. happy-dom does not make everything outside a shown
+// modal inert, so whether focus lands in a real browser (the card closing before focus moves, as
+// packages/operator/src/behaviour/Dialog.tsx orders it) is not asserted here, and /admin takes no
+// browser spec to assert it in.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

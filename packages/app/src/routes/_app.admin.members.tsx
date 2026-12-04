@@ -554,10 +554,10 @@ function RemoveCard({
 
 	// where focus goes when the card comes down with no opener to go back to: a pasted address, a
 	// pointer press the browser did not focus, or a landed removal, whose row took its Remove with
-	// it. the row's own Remove while it stands, so a card left unanswered never aims the next press at another
-	// colleague; else the neighbour, named while the row is still on the list (the row after it, else
-	// the one before); else the table's frame. each is looked up when the card comes down, on the
-	// list the answer left.
+	// it. the row's own Remove while it stands, so a card left unanswered never aims the next press
+	// at another colleague; else the neighbour, named while the row is still on the list (the row
+	// after it, else the one before); else the table's frame. each is looked up when the card comes
+	// down, on the list the answer left.
 	const at = members.findIndex((member) => member.id === row.id);
 	const neighbour = members[at + 1] ?? members[at - 1];
 	const fallbackFocus = {
