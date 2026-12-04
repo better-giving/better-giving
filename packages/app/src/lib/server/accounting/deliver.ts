@@ -242,19 +242,23 @@ function waitIsOver(now: Date): SQL {
 }
 
 /**
- * whether a company is connected with its income and fee accounts picked. short of either, the
- * adapter refuses a run with `accounts_not_chosen` (`chosenAccounts` in ./quickbooks.ts) and the
- * run writes no row, so a backlog behind it is nothing a run can send. the connection is the one
- * row `quickbooks_connection_id_check` allows.
+ * whether a company is connected with its income account picked. the adapter asks only for the
+ * roles a record's own lines name (`chosenAccounts` in ./quickbooks.ts). every gift names income,
+ * so short of it a run stops on `accounts_not_chosen` at the first gift it reaches and writes no
+ * row; a correction with no income line taken ahead of every gift would still go over, and this
+ * read does not tell it apart. fees are named only by a gift with a fee or a correction with a fee
+ * line, so a gift with none is sent while fees are unpicked: fees are left out here, and a row that
+ * needs them reads as due, the run that reaches it stopping on `accounts_not_chosen`. the
+ * connection is the one row `quickbooks_connection_id_check` allows.
  */
-const INCOME_AND_FEE_PICKED = sql`exists (select 1 from ${quickbooksConnection}
-	where ${quickbooksConnection.incomeAccountId} is not null and ${quickbooksConnection.feeAccountId} is not null)`;
+const INCOME_PICKED = sql`exists (select 1 from ${quickbooksConnection}
+	where ${quickbooksConnection.incomeAccountId} is not null)`;
 
 /**
  * when a run could next send a queued entry, or null where nothing can be sent: the earliest of the
  * owed rows' waits (a lease on one that outlasts it counted), over the rows `unclaimed` admits
- * apart from its lease. a deployment with no company connected, one whose income or fee account is
- * not picked yet, or one short of a key the books cannot be reached without
+ * apart from its lease. a deployment with no company connected, one whose income account is not
+ * picked yet, or one short of a key the books cannot be reached without
  * (`unsetQuickbooksKeys`), sends nothing, and a reversal whose gift has not gone over is not owed
  * yet (`awaitingWhatItAnswers` in ./outbox.ts). one read over the `status` range of
  * `quickbooks_sync_status_due_idx`, the rows still pending.
@@ -270,7 +274,7 @@ export async function nextBooksDue(db: Db, env: unknown): Promise<Date | null> {
 			and(
 				eq(quickbooksSync.status, 'pending'),
 				sql`not ${awaitingWhatItAnswers(quickbooksSync.entryGroupId)}`,
-				INCOME_AND_FEE_PICKED
+				INCOME_PICKED
 			)
 		);
 	return row?.at == null ? null : new Date(row.at);

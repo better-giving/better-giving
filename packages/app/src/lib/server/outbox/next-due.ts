@@ -21,8 +21,8 @@ import { nextZapierDue } from '../zapier/deliver';
  * the earliest time any owed send could run: a time at or before `now` where a sender would send
  * now, a later one where every owed row is waiting out a backoff or a lease, and null where
  * nothing can run: no company connected, its income or fee account not picked, a reversal awaiting
- * its gift, a paused or deleted destination, no pinned gift origin, a profile missing the filer's
- * fields, or a row held at the far-future time.
+ * its gift, a paused destination, a deleted one whose rows are dropped, no pinned gift origin, a
+ * profile missing the filer's fields, or a row held at the far-future time.
  */
 export async function nextSendDue(
 	deps: { readonly db: Db; readonly env: unknown },

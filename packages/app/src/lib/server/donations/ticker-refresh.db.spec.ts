@@ -408,9 +408,11 @@ describe('refreshTickers', () => {
 		await refresh(wholeFiles(), recordingEmail().email);
 		await run(stmt('update ticker set replaced_at = ?', NOW.getTime() - 2 * 24 * HOUR));
 		const writes = await logTickerWrites();
+		const second = wholeFiles();
 
-		await refresh(wholeFiles(), recordingEmail().email);
+		await refresh(second, recordingEmail().email);
 
+		expect(second.requests.map((r) => r.url)).toEqual([EXCHANGE_FILE_URL, FUND_FILE_URL]);
 		expect(await writes()).toEqual([]);
 	});
 

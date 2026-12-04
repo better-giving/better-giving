@@ -481,9 +481,15 @@ describe('sendDueZapierEvents()', () => {
 				(r) => r.subscription_id === timingOut.id && r.attempts === 0
 			);
 			expect(givenBack).toHaveLength(15 - toTimingOut.length);
+			// held to the failed post's first backoff, so a run woken when they are due is not at once
+			// back at the hook.
 			for (const row of givenBack) {
-				expect(row).toMatchObject({ status: 'pending', leased_until: null, last_error: null });
-				expect(row.next_attempt_at).toBeLessThanOrEqual(now.getTime());
+				expect(row).toMatchObject({
+					status: 'pending',
+					leased_until: null,
+					last_error: null,
+					next_attempt_at: now.getTime() + MINUTE
+				});
 			}
 		} finally {
 			vi.useRealTimers();

@@ -107,24 +107,46 @@ const failingMail: EmailProvider = {
 
 // ---- the books ------------------------------------------------------------------------------
 
+type Picked = { income?: boolean; fee?: boolean; undeposited?: boolean };
+
 /**
- * a company connected, its income and fee accounts picked unless `picked` is false — the state the
- * schema calls ordinary between the connect and the accounts screen. the access token outlives the
- * spec, so the real adapter reaches its own checks without a refresh.
+ * a company connected with the accounts `picked` names, income and fees by default — any of them
+ * unpicked is the state the schema calls ordinary between the connect and the accounts screen. the
+ * access token outlives the spec, so the real adapter reaches its own checks without a refresh.
  */
-async function connected(picked = true): Promise<void> {
+async function connected(picked: Picked = { income: true, fee: true }): Promise<void> {
 	await run(
 		stmt(
 			`insert into quickbooks_connection (id, realm_id, access_token, access_token_expires_at,
 			                                    refresh_token, start_at, created_at, updated_at,
-			                                    income_account_id, fee_account_id)
-			 values ('quickbooks', ?, 'access', ?, 'refresh', 0, 0, 0, ?, ?)`,
+			                                    income_account_id, fee_account_id,
+			                                    undeposited_funds_account_id)
+			 values ('quickbooks', ?, 'access', ?, 'refresh', 0, 0, 0, ?, ?, ?)`,
 			REALM,
 			at(24 * HOUR).getTime(),
-			picked ? '1' : null,
-			picked ? '2' : null
+			picked.income ? '1' : null,
+			picked.fee ? '2' : null,
+			picked.undeposited ? '3' : null
 		)
 	);
+}
+
+/** the real sender's run at `START`, with every request it makes refused and counted. */
+async function runSender(): Promise<{ requests: number }> {
+	let requests = 0;
+	vi.stubGlobal('fetch', async () => {
+		requests += 1;
+		throw new Error('the spec answers no request to Intuit');
+	});
+	try {
+		await sendDueEntries(
+			{ db, provider: createAccountingProvider(ENV, db), email: sentMail().port, origin: null },
+			START
+		);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+	return { requests };
 }
 
 function adjustment(
@@ -176,6 +198,45 @@ async function queuedBooksRow(attempts = 0, agoMs = 5 * MINUTE): Promise<string>
 	return id;
 }
 
+/** a gift received in hand, settled with no fee and queued for the books. */
+async function queuedSettledGift(): Promise<string> {
+	const [contactId, donationId, paymentId] = [uuidv7(), uuidv7(), uuidv7()];
+	await db.batch([
+		db.insert(contact).values({ id: contactId, kind: 'individual', displayName: 'Ada Okafor' }),
+		db.insert(donation).values({
+			id: donationId,
+			contactId,
+			totalMinor: 2_500,
+			currency: 'USD',
+			receivedAt: at(-24 * HOUR)
+		}),
+		db.insert(payment).values({
+			id: paymentId,
+			donationId,
+			amountMinor: 2_500,
+			currency: 'USD',
+			method: 'check',
+			status: 'succeeded',
+			provider: 'manual',
+			occurredAt: at(-24 * HOUR),
+			direction: 'inbound'
+		})
+	]);
+	const gift = post({
+		sourceType: 'payment',
+		sourceId: paymentId,
+		currency: 'USD',
+		occurredAt: at(-24 * HOUR),
+		memo: null,
+		lines: [
+			{ accountId: postableId('bankCash'), amountMinor: 2_500 },
+			{ accountId: postableId('donationsDeductible'), amountMinor: -2_500 }
+		]
+	});
+	await commit([gift], [gift]);
+	return gift.group.id ?? '';
+}
+
 /** a refund's reversal queued, the gift it answers posted and `sent` only where `giftSent`. */
 async function queuedReversal(giftSent: boolean): Promise<string> {
 	const [contactId, donationId, giftPaymentId, refundId] = [uuidv7(), uuidv7(), uuidv7(), uuidv7()];
@@ -223,7 +284,7 @@ async function queuedReversal(giftSent: boolean): Promise<string> {
 }
 
 describe('the books', () => {
-	beforeEach(connected);
+	beforeEach(() => connected());
 
 	it('reads at or before now for a row the sender would send now', async () => {
 		await queuedBooksRow();
@@ -263,19 +324,9 @@ describe('the books', () => {
 
 	it('reads nothing while the income and fee accounts are unpicked, as the real sender sends nothing', async () => {
 		await run(stmt('delete from quickbooks_connection'));
-		await connected(false);
+		await connected({});
 		const id = await queuedBooksRow();
-		vi.stubGlobal('fetch', async () => {
-			throw new Error('a run stopped on unpicked accounts reaches Intuit');
-		});
-		try {
-			await sendDueEntries(
-				{ db, provider: createAccountingProvider(ENV, db), email: sentMail().port, origin: null },
-				START
-			);
-		} finally {
-			vi.unstubAllGlobals();
-		}
+		expect(await runSender()).toEqual({ requests: 0 });
 
 		const [row] = await all<{ status: string; attempts: number; remote_id: string | null }>(
 			stmt('select status, attempts, remote_id from quickbooks_sync where entry_group_id = ?', id)
@@ -284,14 +335,34 @@ describe('the books', () => {
 		expect(await nextBooksDue(db, ENV)).toBeNull();
 	});
 
+	it('reads the time of a gift with no fee while the fee account is unpicked, as the real sender sends it', async () => {
+		await run(stmt('delete from quickbooks_connection'));
+		await connected({ income: true, undeposited: true });
+		await queuedSettledGift();
+		expect(await nextBooksDue(db, ENV)).toEqual(at(-5 * MINUTE));
+		expect((await runSender()).requests).toBeGreaterThan(0);
+	});
+
 	it('reads nothing where a key the books cannot be reached without is unset', async () => {
 		await queuedBooksRow();
 		expect(await nextBooksDue(db, { ...ENV, QUICKBOOKS_CLIENT_SECRET: '' })).toBeNull();
 	});
 
-	it('reads nothing for a row given up on, or already sent', async () => {
+	it('reads nothing for a row given up on', async () => {
 		const id = await queuedBooksRow();
 		await run(stmt("update quickbooks_sync set status = 'failed' where entry_group_id = ?", id));
+		expect(await nextBooksDue(db, ENV)).toBeNull();
+	});
+
+	it('reads nothing for a row already sent', async () => {
+		const id = await queuedBooksRow();
+		await run(
+			stmt(
+				"update quickbooks_sync set status = 'sent', remote_id = 'qb-1', realm_id = ? where entry_group_id = ?",
+				REALM,
+				id
+			)
+		);
 		expect(await nextBooksDue(db, ENV)).toBeNull();
 	});
 
@@ -401,6 +472,33 @@ describe('Zaps', () => {
 		await run(stmt("update zapier_delivery set status = 'sent'"));
 		expect(await nextZapierDue(db)).toBeNull();
 	});
+
+	// three rows, so one is still unstarted when the run's two lanes (../outbox/budget.ts) fail.
+	it('reads the failed post’s next attempt, not now, for the rows a failing hook was given back', async () => {
+		await listen();
+		for (let i = 0; i < 3; i += 1) await owedToZap(at(-MINUTE));
+		const fetch = (async () => new Response('down', { status: 503 })) as typeof globalThis.fetch;
+		await sendDueZapierEvents({ db, fetch }, START);
+		expect(await nextZapierDue(db)).toEqual(at(MINUTE));
+	});
+
+	it('reads a failing row’s give-up time where its backoff would outlast it', async () => {
+		await listen();
+		await owedToZap(at(-MINUTE));
+		await run(
+			stmt(
+				'update zapier_delivery set attempts = 10, created_at = ?',
+				at(-72 * HOUR + 10 * MINUTE).getTime()
+			)
+		);
+		const fetch = (async () => new Response('down', { status: 503 })) as typeof globalThis.fetch;
+		await sendDueZapierEvents({ db, fetch }, START);
+		expect(await nextZapierDue(db)).toEqual(at(10 * MINUTE));
+
+		vi.setSystemTime(at(10 * MINUTE));
+		await sendDueZapierEvents({ db, fetch }, at(10 * MINUTE));
+		expect(await all(stmt('select status from zapier_delivery'))).toEqual([{ status: 'failed' }]);
+	});
 });
 
 // ---- webhook destinations -------------------------------------------------------------------
@@ -492,17 +590,74 @@ describe('webhook destinations', () => {
 		expect(await nextWebhookDue(db)).toEqual(at(5 * MINUTE));
 	});
 
-	it('reads nothing for the rows of a destination that was deleted, whether or not they were dropped', async () => {
+	it('reads nothing for the rows a delete dropped', async () => {
+		const id = await destination();
+		await owedToDestinations(at(-MINUTE));
+		expect(await deleteDestination(db, id, START)).toBeTruthy();
+		expect(await nextWebhookDue(db)).toBeNull();
+	});
+
+	// a run held these rows at the delete: the claim's sweep drops them once no run holds them,
+	// whatever their `next_attempt_at`.
+	it('reads when the next claim drops a deleted destination’s rows a run still owed it', async () => {
 		const id = await destination();
 		await owedToDestinations(at(-MINUTE));
 		await run(
+			stmt(
+				'update webhook_delivery set leased_until = ?, next_attempt_at = ?',
+				at(MINUTE).getTime(),
+				HELD_UNTIL.getTime()
+			)
+		);
+		await run(
 			stmt('update webhook_destination set archived_at = ? where id = ?', START.getTime(), id)
 		);
-		expect(await nextWebhookDue(db)).toBeNull();
+		expect(await nextWebhookDue(db)).toEqual(at(MINUTE));
 
-		await run(stmt('update webhook_destination set archived_at = null where id = ?', id));
-		expect(await deleteDestination(db, id, START)).toBeTruthy();
+		await run(
+			stmt(
+				'update webhook_delivery set leased_until = null, next_attempt_at = ?',
+				at(HOUR).getTime()
+			)
+		);
+		const due = await nextWebhookDue(db);
+		expect(due?.getTime()).toBeLessThanOrEqual(START.getTime());
+
+		const fetch = (async () => new Response('ok')) as typeof globalThis.fetch;
+		await sendDueWebhooks({ db, fetch, onPaused: async () => undefined }, START);
+		expect(await all(stmt('select status from webhook_delivery'))).toEqual([{ status: 'dropped' }]);
 		expect(await nextWebhookDue(db)).toBeNull();
+	});
+
+	// three rows, so one is still unstarted when the run's two lanes (../outbox/budget.ts) fail.
+	it('reads the failed post’s next attempt, not now, for the rows a failing destination was given back', async () => {
+		vi.spyOn(Math, 'random').mockReturnValue(0.5);
+		await destination();
+		for (let i = 0; i < 3; i += 1) await owedToDestinations(at(-MINUTE));
+		const fetch = (async () => new Response('down', { status: 500 })) as typeof globalThis.fetch;
+		await sendDueWebhooks({ db, fetch, onPaused: async () => undefined }, START);
+		expect(await all(stmt('select attempts from webhook_delivery order by attempts'))).toEqual([
+			{ attempts: 0 },
+			{ attempts: 1 },
+			{ attempts: 1 }
+		]);
+		expect(await nextWebhookDue(db)).toEqual(at(MINUTE));
+	});
+
+	it('reads a minute on for the rows given back where the failed posts were their rows’ last', async () => {
+		await destination();
+		for (let i = 0; i < 3; i += 1) await owedToDestinations(at(-MINUTE));
+		await run(stmt('update webhook_delivery set attempts = 9'));
+		const fetch = (async () => new Response('down', { status: 500 })) as typeof globalThis.fetch;
+		await sendDueWebhooks({ db, fetch, onPaused: async () => undefined }, START);
+		expect(
+			await all(stmt('select status, attempts from webhook_delivery order by attempts'))
+		).toEqual([
+			{ status: 'pending', attempts: 9 },
+			{ status: 'failed', attempts: 10 },
+			{ status: 'failed', attempts: 10 }
+		]);
+		expect(await nextWebhookDue(db)).toEqual(at(MINUTE));
 	});
 });
 
@@ -829,14 +984,18 @@ describe('each sender, run at the time its read gave', () => {
 
 // ---- the plans ------------------------------------------------------------------------------
 
-/** a handle over the spec's database that keeps the last statement it was sent. */
-function capturing(): { readonly db: Db; readonly last: () => InStatement } {
-	let last: InStatement = '';
+/** a handle over the spec's database that keeps every statement it was sent. */
+function capturing(): {
+	readonly db: Db;
+	readonly last: () => InStatement;
+	readonly sent: readonly InStatement[];
+} {
+	const sent: InStatement[] = [];
 	const watching = new Proxy(client, {
 		get(target, key) {
 			if (key === 'execute') {
 				return (statement: InStatement) => {
-					last = statement;
+					sent.push(statement);
 					return target.execute(statement);
 				};
 			}
@@ -844,7 +1003,7 @@ function capturing(): { readonly db: Db; readonly last: () => InStatement } {
 			return typeof value === 'function' ? value.bind(target) : value;
 		}
 	}) as Client;
-	return { db: createDb(watching), last: () => last };
+	return { db: createDb(watching), last: () => sent.at(-1) ?? '', sent };
 }
 
 async function planOf(statement: InStatement): Promise<string> {
@@ -875,5 +1034,16 @@ describe('the reads’ plans', () => {
 		expect(detail).not.toMatch(
 			/SCAN (quickbooks_sync|zapier_delivery|webhook_delivery|gift_match)\b/
 		);
+	});
+
+	it('webhook destinations read a deleted destination’s owed rows through an index', async () => {
+		const watched = capturing();
+		await nextWebhookDue(watched.db);
+		expect(watched.sent).toHaveLength(2);
+
+		const detail = await planOf(watched.sent[0] ?? '');
+		console.info(`next-due plan, webhook drops: ${detail}`);
+		expect(detail).toMatch(/USING (COVERING )?INDEX webhook_delivery_owed_idx/);
+		expect(detail).not.toMatch(/SCAN webhook_delivery\b/);
 	});
 });

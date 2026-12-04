@@ -1149,8 +1149,12 @@ describe('sendDueWebhooks() — lanes', () => {
 		);
 		expect(results).toHaveLength(15 - toTimingOut.length);
 		for (const row of results) {
-			expect(row).toMatchObject({ status: 'pending', leased_until: null, last_status: null });
-			expect(row.next_attempt_at).toBeLessThanOrEqual(runsAt.getTime());
+			expect(row).toMatchObject({
+				status: 'pending',
+				leased_until: null,
+				last_status: null,
+				next_attempt_at: runsAt.getTime() + MINUTE
+			});
 		}
 	});
 });

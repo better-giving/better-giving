@@ -229,15 +229,45 @@ describe('replaceTickers', () => {
 			kind: 'company' as const
 		}));
 		await replaceTickers(createDb(watching), list);
+		expect(await searchTickers(db, '"Ticker 300 Inc"*', 5)).toHaveLength(1);
+		// 1,200 rows differ (every other one of the 2,400 kept), so they ride in two statements; T300
+		// is renamed to nothing, and T100 onward are kept.
 		await replaceTickers(
 			createDb(watching),
-			list.slice(1_200).map((row, n) => (n % 2 === 0 ? { ...row, exchange: 'Nasdaq' } : row))
+			list
+				.slice(100)
+				.map((row, n) =>
+					row.symbol === 'T300'
+						? { symbol: 'T300', name: null, exchange: null, kind: 'fund' as const }
+						: n % 2 === 0
+							? { ...row, exchange: 'Nasdaq' }
+							: row
+				)
 		);
 
 		expect(bound.length).toBeGreaterThan(6);
 		expect(Math.max(...bound)).toBeLessThanOrEqual(100);
 		expect(await tickerListed(db, 'T2499')).toBe(true);
 		expect(await tickerListed(db, 'T0')).toBe(false);
+		const exchanges = await client.execute(
+			"select symbol, exchange from ticker where symbol in ('T2498', 'T2499', 'T2100', 'T2101')"
+		);
+		expect(Object.fromEntries(exchanges.rows.map((row) => [row.symbol, row.exchange]))).toEqual({
+			T2100: 'Nasdaq',
+			T2101: 'NYSE',
+			T2498: 'Nasdaq',
+			T2499: 'NYSE'
+		});
+		const nasdaq = await client.execute(
+			"select count(*) as n from ticker where exchange = 'Nasdaq'"
+		);
+		expect(nasdaq.rows[0]?.n).toBe(1_199);
+		// the renamed row stays listed with no full-text row; an unchanged one keeps its own.
+		expect(await tickerListed(db, 'T300')).toBe(true);
+		expect(await searchTickers(db, '"Ticker 300 Inc"*', 5)).toEqual([]);
+		expect(await searchTickers(db, '"Ticker 101 Inc"*', 5)).toHaveLength(1);
+		const indexed = await client.execute('select count(*) as n from ticker_name');
+		expect(indexed.rows[0]?.n).toBe(2_399);
 	});
 
 	it('refuses a list with no symbol in it and keeps the one it has', async () => {
