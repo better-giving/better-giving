@@ -338,7 +338,7 @@ export type DonorGiving = Pick<ContactListRow, 'gifts' | 'given'>;
 /**
  * what each of `ids` has given, by id, on `listContacts`'s rule. an id with nothing settled is
  * answered with zeros, and one naming no contact has no entry. the ids are bound as one JSON value
- * (`inPage` in ../db/id-set.ts), so a page of any size stays under the hosted database's 100 bound values.
+ * (`inPage` in ../db/id-set.ts), so the read binds one value however many ids a page holds.
  */
 export async function readDonorGiving(
 	db: Db,
@@ -681,10 +681,10 @@ export async function searchDonors(db: Db, text: string): Promise<DonorMatch[]> 
  * module. a join written in `../donations/queries.ts` would read the same rows and be the same
  * mistake `contactInsertStatement` exists to prevent one table over: the next reader looking for
  * every place `contact` is touched would have to already know to look there. the cost is one more
- * read, which is one more of the fifty a Worker invocation gets on the free tier.
+ * read.
  *
- * `ids` is bound as one JSON value (`inPage` in ../db/id-set.ts), so a caller may pass any number
- * without meeting D1's cap of 100 bound values a query. `DONATION_LIST_LIMIT` in
+ * `ids` is bound as one JSON value (`inPage` in ../db/id-set.ts), so the read binds one value
+ * however many ids a caller passes. `DONATION_LIST_LIMIT` in
  * ../donations/queries.ts still names the page it passes.
  *
  * an empty list is answered without a query: it would match nothing, so the round trip buys nothing.

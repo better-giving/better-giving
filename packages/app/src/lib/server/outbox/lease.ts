@@ -303,7 +303,7 @@ export function defineOutbox<T extends OutboxTable, K extends Key>(spec: OutboxS
 	 * or the end of the lease on it where a run holds one and that is later. null where no pending
 	 * row is admitted. it reads what `claim` reads — `status` pending, `next_attempt_at` and the
 	 * lease — and nothing a claim does not, so a row is due here exactly when a claim at that time
-	 * would take it; one read over the pending index range, `where` the feed's own condition.
+	 * admits it; one read over the pending index range, `where` the feed's own condition.
 	 */
 	async function nextDue(db: Db, where?: SQL): Promise<Date | null> {
 		const [row] = await db

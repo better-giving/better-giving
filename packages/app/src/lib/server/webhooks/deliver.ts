@@ -66,11 +66,11 @@ import { signedHeaders } from './sign';
 // **a destination that fails a post is posted nothing more in that run.** the rows it is owed that
 // the run holds and has not yet started are given back unposted, their attempts as they stand,
 // held to the failed row's next attempt ({@link GIVEN_BACK_AFTER_LAST_MS} where that row is
-// `failed`), so a run woken when one is next due is not straight back at the destination that just
-// failed. a receiver answering at {@link WEBHOOK_POST_TIMEOUT_MS} costs the run a post per lane
-// rather than the run's time, and the destinations beside it in the claim are still posted. a row
-// given back is no failed post: it neither marks the destination nor counts toward pausing it, and
-// it is posted by the next run that claims it.
+// `failed`): rows queued behind a failed row wait for that row's next attempt. a receiver
+// answering at {@link WEBHOOK_POST_TIMEOUT_MS} costs the run a post per lane rather than the
+// run's time, and the destinations beside it in the claim are still posted. a row given back is no
+// failed post: it neither marks the destination nor counts toward pausing it, and it is posted by
+// the next run that claims it.
 //
 // **a destination failing for {@link DESTINATION_PAUSE_AFTER_MS} is paused**, on
 // ../outbox/failing.ts's rule: a failure on a row that had failed before, where the destination's

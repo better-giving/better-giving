@@ -268,7 +268,6 @@ async function queuedReversal(giftSent: boolean): Promise<string> {
 	]);
 	const gift = adjustment(giftPaymentId, 'payment');
 	const reversal = adjustment(refundId, 'refund');
-	await run(stmt(`select 1`));
 	await commit([gift, reversal], [reversal]);
 	if (giftSent) {
 		await db.insert(quickbooksSync).values({

@@ -44,8 +44,8 @@ import { endSubscriptionStatements, pauseZaps } from './subscriptions';
 //              `gone` and everything still owed to it dropped, in one batch; no retry.
 //   429      — a failure, below, except that the row waits at least as long as the hook's
 //              `Retry-After` asks (../outbox/retry-after.ts), and never past the moment the row is
-//              given up on. the hook's rows this run has not yet posted wait for the same time,
-//              unposted.
+//              given up on. the hook's rows this run has not yet posted wait unposted, as after
+//              any failure, below.
 //   anything
 //   else     — a failure: any other status, a network fault or a timeout. `attempts` goes up, the
 //              row waits out {@link backoffMs}, never past the moment it is given up on, and the
@@ -62,10 +62,11 @@ import { endSubscriptionStatements, pauseZaps } from './subscriptions';
 //
 // **a hook that fails a post is posted nothing more in that run.** the rows it is owed that the run
 // holds and has not yet started are given back unposted, their attempts as they stand, held to the
-// failed row's next attempt (or their own give-up, if sooner), so a run woken when one is next due
-// is not straight back at the hook that just failed. a hook answering at {@link POST_TIMEOUT_MS}
-// costs the run a post per lane rather than the run's time, and the hooks beside it in the claim
-// are still posted. a row given back is no failed post: it neither marks the hook nor counts
+// earliest next attempt of its failed rows (or their own give-up, if sooner), so a run woken when
+// one is next due is not straight back at the hook that just failed. a post the hook takes on
+// another lane after that ends the hold, and its rows reached after are posted. a hook answering
+// at {@link POST_TIMEOUT_MS} costs the run a post per lane rather than the run's time, and the
+// hooks beside it in the claim are still posted. a row given back is no failed post: it neither marks the hook nor counts
 // toward ending it, and it is posted by the next run that claims it.
 //
 // **a row still owed {@link GIVE_UP_AFTER_MS} after it was queued is `failed`**, without another
@@ -160,7 +161,8 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 	};
 	const standing = await readStandingRefunds(deps.db, refundIds);
 	const gone = new Set<string>();
-	// each hook a post failed to this run, and when its rows this run holds are next due.
+	// each hook a post failed to this run with none taken since, and when its rows this run holds
+	// are next due.
 	const failedUntil = new Map<string, Date>();
 	const landing = (row: Claimed, outcome: Outcome<typeof zapierDelivery>) =>
 		claim.landing(row, { ...outcome, attempts: row.attempts + 1, updatedAt: now });
@@ -201,6 +203,7 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 		}
 		if (answer === 'taken') {
 			// the hook took a post, whoever the row now belongs to: its run of failures is over.
+			failedUntil.delete(row.subscriptionId);
 			await deps.db.batch([
 				landing(row, { status: 'sent', lastError: null }),
 				failing.taken(deps.db, row.subscriptionId)
@@ -208,7 +211,12 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 			return;
 		}
 		const nextAttemptAt = nextAttempt(row, answer.retryAt, now);
-		failedUntil.set(row.subscriptionId, nextAttemptAt);
+		// the hook is tried again at the earliest of its failed rows' times, so a later one holds
+		// nothing back further.
+		const held = failedUntil.get(row.subscriptionId);
+		if (held === undefined || nextAttemptAt < held) {
+			failedUntil.set(row.subscriptionId, nextAttemptAt);
+		}
 		const failed = [
 			failing.failed(deps.db, row.subscriptionId, row, now),
 			landing(row, { nextAttemptAt, lastError: answer.error })
@@ -279,9 +287,8 @@ function giveUpOnStale(db: Db, now: Date) {
 const NEVER_DELIVERED = 'Not delivered within 72 hours of being queued.';
 
 /**
- * the due rows, leased to this run, once {@link giveUpOnStale} has written off what it covers. the
- * subscription filter keeps a Zap that has ended from being posted to even if a row of its was
- * somehow left pending; it sits inside the claim's candidates, so it reads no more than they do.
+ * the due rows, leased to this run, once {@link giveUpOnStale} has written off what it covers.
+ * {@link owedToLiveHooks} sits inside the claim's candidates, so it reads no more than they do.
  */
 function claimDue(db: Db, now: Date, claims: number) {
 	return outbox.claim(db, now, {

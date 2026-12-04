@@ -4190,9 +4190,9 @@ export type TickerKind = (typeof TICKER_KINDS)[number];
  * seed (the header of migrations/0043_stock_tickers.sql), never typed by anyone, and searched here
  * so a donor never reaches sec.gov.
  *
- * the list is only ever changed in one `batch()`, by `replaceTickers` in ../donations/tickers.ts,
- * which is every read and write: it inserts new symbols, updates changed ones and deletes the ones
- * the SEC dropped, and leaves a row it finds unchanged alone. `ticker_name`, an FTS5 table the
+ * the list is only ever changed by `replaceTickers` in ../donations/tickers.ts, in one `batch()`;
+ * that file is every read and write. it inserts new symbols, updates changed ones and deletes the
+ * ones the SEC dropped, and leaves a row it finds unchanged alone. `ticker_name`, an FTS5 table the
  * migration creates beside this one and drizzle cannot declare, holds each company's name for the
  * word-prefix search and is kept in step in the same batch.
  */

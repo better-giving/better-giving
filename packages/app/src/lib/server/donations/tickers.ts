@@ -20,10 +20,10 @@ export type TickerRow = {
 
 /**
  * rows a statement carries, as one JSON text bound to it. the bound-value count does not depend on
- * it: a statement binds that one text however many rows ride in it, which keeps every statement
- * under the 100 bound values the hosted database takes (`inPage` in ../db/id-set.ts; pinned by
- * 'binds at most 100 values in a statement, however long the list' in ./tickers.db.spec.ts). the
- * 1,000 caps how large that one text grows, and how much one statement writes, as the list grows.
+ * it: a statement binds that one text however many rows ride in it, so the count stays fixed as
+ * the list grows (`inPage` in ../db/id-set.ts; pinned by 'binds at most 100 values in a statement,
+ * however long the list' in ./tickers.db.spec.ts). the 1,000 caps how large that one text grows,
+ * and how much one statement writes, as the list grows.
  */
 const ROWS_PER_STATEMENT = 1_000;
 

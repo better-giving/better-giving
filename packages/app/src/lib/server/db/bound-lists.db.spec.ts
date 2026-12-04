@@ -10,9 +10,8 @@ import { createDb, type Db } from './client';
 import { all, client, run, stmt } from './database.testing';
 import { contact } from './schema';
 
-// the hosted database refuses a statement binding more than 100 values
-// (https://developers.cloudflare.com/d1/platform/limits/), so each read or sweep that takes a list
-// of ids of any length binds it as one JSON value (`inPage` in ./id-set.ts). each case hands one
+// each read or sweep that takes a list of ids of any length binds it as one JSON value (`inPage` in
+// ./id-set.ts), so a statement binds one value however long the list. each case hands one
 // such site 150 ids, or 120 rows, through a client that records the values every statement binds.
 
 /** the most values any one statement bound, through `execute` or `batch`. */
