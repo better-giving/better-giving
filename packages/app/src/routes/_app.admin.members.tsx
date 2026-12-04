@@ -60,7 +60,10 @@ const SCREEN = '/admin/members';
 /** the table's scrolling frame, which takes focus when a removal leaves no row to land on. */
 const MEMBERS_FRAME_ID = 'members-frame';
 
-/** the address of a row's Remove, which is where focus lands when a neighbouring row is removed. */
+/**
+ * the address of a row's Remove, which is where focus lands when a neighbouring row is removed, and
+ * when the card asking about this same row is cancelled or dismissed.
+ */
 const removeId = (memberId: string) => `remove-${memberId}`;
 
 /**
@@ -571,7 +574,9 @@ function RemoveCard({
 	};
 
 	return (
-		// the redirect that follows a removal keeps the scroll the reader had, as does leaving the card.
+		// the redirect that follows a removal keeps the scroll the reader had. this covers that redirect
+		// only: Cancel, Escape and a press on the ground leave the card through their own
+		// `preventScrollReset` below.
 		<Form method="post" preventScrollReset>
 			<input {...whichForm(REMOVE_FORM.id)} />
 			<input type="hidden" name="member_id" value={row.id} />

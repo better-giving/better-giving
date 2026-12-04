@@ -294,6 +294,59 @@ it.each([
 	await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
 });
 
+const answers = [
+	['Cancel', () => act(async () => control(card(), 'Cancel').click())],
+	[
+		'Escape',
+		() => act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })))
+	]
+] as const;
+
+// the press a reader makes: Remove has focus first, so the card's opener is that control and not
+// nothing. the opener and the row's Remove are the same element here, so this proves the round trip
+// a reader takes and not which of the two Dialog.tsx picks; the case below separates them.
+it.each(answers)(
+	'lands focus back on the Remove that was pressed when %s leaves the card',
+	async (_, leave) => {
+		const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+		const own = removeOf(root, ACCEPTED) as HTMLElement;
+		act(() => own.focus());
+		expect(document.activeElement).toBe(own);
+
+		await act(async () => own.click());
+		await until(() => expect(card()).not.toBeNull());
+		expect(document.activeElement).toBe(card());
+		await leave();
+
+		await until(() => expect(card()).toBeNull());
+		await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
+	}
+);
+
+// the opener wins over the row the screen names: the reader was on Back to top when the card for
+// Ana's row came up, so that is where they go back to, and only the opener branch of
+// packages/operator/src/behaviour/Dialog.tsx can put them there (the fallback names Ana's Remove).
+it.each(answers)(
+	'lands focus back on the control the reader was on when %s leaves the card',
+	async (_, leave) => {
+		const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+		const opener = control(root, 'Back to top');
+		act(() => opener.focus());
+		expect(document.activeElement).toBe(opener);
+
+		await act(async () =>
+			removeOf(root, ACCEPTED)?.dispatchEvent(
+				new MouseEvent('click', { bubbles: true, cancelable: true })
+			)
+		);
+		await until(() => expect(card()).not.toBeNull());
+		await leave();
+
+		await until(() => expect(card()).toBeNull());
+		await until(() => expect(document.activeElement).toBe(opener));
+	}
+);
+
 /** stands in for the window's scroll, which happy-dom does not draw but the router still calls. */
 function watchScroll() {
 	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
