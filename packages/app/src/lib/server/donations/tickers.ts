@@ -19,9 +19,11 @@ export type TickerRow = {
 };
 
 /**
- * rows a statement carries, as one JSON text bound to it: a statement binds one value however many
- * rows ride in it, so none passes the 100 bound values the hosted database takes
- * (docs/configuration.md → Stock tickers).
+ * rows a statement carries, as one JSON text bound to it. the bound-value count does not depend on
+ * it: a statement binds that one text however many rows ride in it, which keeps every statement
+ * under the 100 bound values the hosted database takes (`inPage` in ../db/id-set.ts; pinned by
+ * 'binds at most 100 values in a statement, however long the list' in ./tickers.db.spec.ts). the
+ * 1,000 caps how large that one text grows, and how much one statement writes, as the list grows.
  */
 const ROWS_PER_STATEMENT = 1_000;
 
@@ -229,7 +231,11 @@ export async function tickersNewestAt(db: Db): Promise<Date | null> {
 	return row?.at ?? null;
 }
 
-/** when the list the database holds replaced the one before, or null before any list has. */
+/**
+ * the stamp of one row of the list the database holds, or null before any list has been stored.
+ * every caller asks only whether a list is stored: after `replaceTickers` leaves unchanged rows
+ * alone the stamps differ, so use `tickersNewestAt` for the age of the list.
+ */
 export async function tickersReplacedAt(db: Db): Promise<Date | null> {
 	const [row] = await db.select({ replacedAt: ticker.replacedAt }).from(ticker).limit(1);
 	return row?.replacedAt ?? null;

@@ -42,9 +42,11 @@ export type TickerRefreshDeps = {
 };
 
 /**
- * a list whose newest row is younger than this is not fetched again, so a restart around 04:20 does
- * not fetch twice. minutes, not hours: a Stocks Save's first fill lands at any hour, and the next
- * 04:20 run must refresh it however late the evening before it was stored.
+ * a list whose newest row is younger than this is not fetched again. the stamp moves only when a
+ * row changes (`tickersNewestAt` in ./tickers.ts), so a restart around 04:20 skips the fetch only
+ * after a run that changed the list; after a run that changed nothing it fetches both files again.
+ * minutes, not hours: a Stocks Save's first fill lands at any hour, and the next 04:20 run must
+ * refresh it however late the evening before it was stored.
  */
 const FRESH_FOR_MS = 10 * 60_000;
 
@@ -124,6 +126,8 @@ class ShrunkListError extends Error {
 export async function refreshTickers(deps: TickerRefreshDeps, now: Date): Promise<void> {
 	try {
 		if (!(await readPledgeRails(deps.db)).stock.enabled) return;
+		// a row changed within `FRESH_FOR_MS`: skipped. an unchanged list's stamp is its last change,
+		// not its last fetch, so this never skips on account of a fetch that changed nothing.
 		const newestAt = await tickersNewestAt(deps.db);
 		if (newestAt !== null && now.getTime() - newestAt.getTime() < FRESH_FOR_MS) return;
 		const profile = await readOrgProfile(deps.db);
