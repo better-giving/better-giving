@@ -283,7 +283,7 @@ export async function runProvision(
 	if (!url) {
 		return {
 			ok: false,
-			message: 'DATABASE_URL is not set — it names the database file, as a file: URL.',
+			message: 'DATABASE_URL is not set. It names the database file, as a file: URL.',
 			status: 1
 		};
 	}

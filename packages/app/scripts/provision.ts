@@ -6,7 +6,8 @@
  * run it after `pnpm db:migrate`.
  *
  * everything it prints is on stdout, including the invitation link and the connector key, each shown
- * once and never again; pnpm adds its own banner there unless run as `pnpm -s`. a refusal or a
+ * once and never again; pnpm adds its own banner there unless silenced, which the root `db:provision`
+ * forwarder does and `pnpm run` from inside this package does not. a refusal or a
  * missing value is on stderr with exit status 1, an invocation it does not read status 2.
  *
  * it loads that module through vite, which resolves the `$lib` alias and the extensionless imports
