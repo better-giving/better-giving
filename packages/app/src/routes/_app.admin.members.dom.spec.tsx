@@ -1,6 +1,6 @@
 import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, Outlet, redirect, ScrollRestoration } from 'react-router';
+import { createRoutesStub, Link, Outlet, redirect, ScrollRestoration } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import Members from './_app.admin.members';
 
@@ -17,6 +17,15 @@ import Members from './_app.admin.members';
 //
 // it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here reads a computed
 // style or a class. what is asserted is the words on the press and whether it can be pressed.
+//
+// the removal cases further down run the screen over a loader and an action of this file's own, not
+// the route's: they prove which element the route names to take focus and which presses it keeps
+// from scrolling, and say nothing of the server half (the confirm parameter's parse, the redirect,
+// the member leaving the list). the stub loader hands rows over in the order a case gives them, which
+// is the order the neighbour rule reads. happy-dom does not make everything outside a shown modal
+// inert, so whether focus lands in a real browser (the card closing before focus moves, as
+// packages/operator/src/components/behavior/Dialog.tsx orders it) is not asserted here, and
+// /admin takes no browser spec to assert it in.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -154,7 +163,15 @@ async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
 	const Stub = createRoutesStub([
 		{
 			Component: () =>
-				createElement(Fragment, null, createElement(ScrollRestoration), createElement(Outlet)),
+				createElement(
+					Fragment,
+					null,
+					createElement(ScrollRestoration),
+					// a navigation that does not ask to keep the place, for the cases that watch the window
+					// not move to prove they would see it move.
+					createElement(Link, { to: `${SCREEN}?top` }, 'Back to top'),
+					createElement(Outlet)
+				),
 			children: [
 				{
 					path: SCREEN,
@@ -178,15 +195,16 @@ async function flow(at: string, rows: Member[]): Promise<HTMLElement> {
 		}
 	]);
 	const root = mount(createElement(Stub, { initialEntries: [at] }));
-	await settle();
+	await until(() => expect(root.querySelector('#members-frame')).not.toBeNull());
 	return root;
 }
 
-/** lets the stub's loader and action run and the router commit what they answered. */
-async function settle(): Promise<void> {
-	for (let i = 0; i < 5; i++) {
+/** waits for the router to commit what `check` expects, flushing React between looks. */
+async function until(check: () => void): Promise<void> {
+	await vi.waitFor(async () => {
 		await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-	}
+		check();
+	});
 }
 
 /** the one dialog on the page, wherever the top layer put it. */
@@ -205,9 +223,10 @@ async function remove(root: HTMLElement, who: { email: string }, confirm: string
 	await act(async () =>
 		root.querySelector<HTMLElement>(`a[aria-label="Remove ${who.email}"]`)?.click()
 	);
-	await settle();
+	await until(() => expect(card()).not.toBeNull());
 	await act(async () => control(card(), confirm).click());
-	await settle();
+	await until(() => expect(removeOf(root, who)).toBeNull());
+	await until(() => expect(card()).toBeNull());
 }
 
 const removeOf = (root: HTMLElement, who: { email: string }) =>
@@ -218,9 +237,15 @@ it('lands focus on the next row’s Remove once a removed row takes its own away
 
 	await remove(root, INVITED, 'Yes, remove this invitation');
 
-	expect(card()).toBeNull();
-	expect(removeOf(root, INVITED)).toBeNull();
-	expect(document.activeElement).toBe(removeOf(root, ACCEPTED));
+	await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
+});
+
+it('lands focus on the next row’s Remove when a middle row is removed, not the one before', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+
+	await remove(root, ACCEPTED, 'Yes, remove Ana');
+
+	await until(() => expect(document.activeElement).toBe(removeOf(root, THIRD)));
 });
 
 it('lands focus on the last row’s Remove when the removed row was the last', async () => {
@@ -228,8 +253,7 @@ it('lands focus on the last row’s Remove when the removed row was the last', a
 
 	await remove(root, THIRD, 'Yes, remove Kim');
 
-	expect(card()).toBeNull();
-	expect(document.activeElement).toBe(removeOf(root, ACCEPTED));
+	await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
 });
 
 it('lands focus on the table’s frame when the list is left empty', async () => {
@@ -237,40 +261,102 @@ it('lands focus on the table’s frame when the list is left empty', async () =>
 
 	await remove(root, INVITED, 'Yes, remove this invitation');
 
-	expect(card()).toBeNull();
-	expect(document.activeElement).toBe(root.querySelector('#members-frame'));
-	expect(document.activeElement).not.toBe(document.body);
+	await until(() => expect(document.activeElement).toBe(root.querySelector('#members-frame')));
 });
 
-it('does not send the window back to the top when a card is opened, cancelled or answered', async () => {
-	const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+/** a press that goes down and comes up on the ground outside the card's box. */
+async function pressGround(): Promise<void> {
+	const node = card();
+	if (node === null) throw new Error('no card to press around');
+	const outside = { bubbles: true, cancelable: true, clientX: -1, clientY: -1 };
+	await act(async () => node.dispatchEvent(new PointerEvent('pointerdown', outside)));
+	await act(async () => node.dispatchEvent(new MouseEvent('click', outside)));
+}
+
+// a card from a pasted address, or from a press Safari does not focus, has no opener to go back
+// to; the row it asked about still has its Remove, and a neighbour's would aim the next press at
+// a different colleague.
+it.each([
+	['Cancel', () => act(async () => control(card(), 'Cancel').click())],
+	[
+		'Escape',
+		() => act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })))
+	],
+	['a press on the ground', pressGround]
+])('lands focus back on the asked-about row’s Remove when %s leaves the card', async (_, leave) => {
+	const root = await flow(`${SCREEN}?confirm=${ACCEPTED.id}`, [INVITED, ACCEPTED, THIRD]);
+	await until(() => expect(card()).not.toBeNull());
+	expect(document.activeElement).not.toBe(removeOf(root, ACCEPTED));
+
+	await leave();
+
+	await until(() => expect(card()).toBeNull());
+	await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
+});
+
+/** stands in for the window's scroll, which happy-dom does not draw but the router still calls. */
+function watchScroll() {
 	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 	onTestFinished(() => scrolled.mockRestore());
+	return scrolled;
+}
+
+// the control the cases below lean on: without it, a spy that the router never reaches would let
+// every "does not scroll" case pass whatever the route asked.
+it('sends the window back to the top on a navigation that does not keep the place', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED]);
+	const scrolled = watchScroll();
+
+	await act(async () => control(root, 'Back to top').click());
+
+	await until(() => expect(scrolled).toHaveBeenCalledWith(0, 0));
+});
+
+it('does not send the window back to the top when a card is opened', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED]);
+	const scrolled = watchScroll();
 
 	await act(async () =>
 		removeOf(root, INVITED)?.dispatchEvent(
 			new MouseEvent('click', { bubbles: true, cancelable: true })
 		)
 	);
-	await settle();
-	expect(card()).not.toBeNull();
-	await act(async () => control(card(), 'Cancel').click());
-	await settle();
-	expect(card()).toBeNull();
 
-	await remove(root, INVITED, 'Yes, remove this invitation');
-	expect(card()).toBeNull();
+	await until(() => expect(card()).not.toBeNull());
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('does not send the window back to the top when Cancel closes the card', async () => {
+	const root = await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
+	await until(() => expect(card()).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await act(async () => control(card(), 'Cancel').click());
+
+	await until(() => expect(card()).toBeNull());
+	expect(removeOf(root, INVITED)).not.toBeNull();
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('does not send the window back to the top when the card is answered and the row leaves', async () => {
+	const root = await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
+	await until(() => expect(card()).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await act(async () => control(card(), 'Yes, remove this invitation').click());
+
+	await until(() => expect(removeOf(root, INVITED)).toBeNull());
+	await until(() => expect(card()).toBeNull());
 	expect(scrolled).not.toHaveBeenCalled();
 });
 
 it('does not send the window back to the top when Escape dismisses the card', async () => {
 	await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
-	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-	onTestFinished(() => scrolled.mockRestore());
+	await until(() => expect(card()).not.toBeNull());
+	const scrolled = watchScroll();
 
 	await act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })));
-	await settle();
 
-	expect(card()).toBeNull();
+	await until(() => expect(card()).toBeNull());
 	expect(scrolled).not.toHaveBeenCalled();
 });

@@ -477,10 +477,11 @@ function MemberPlane({
 
 	return (
 		<DataTable
+			// a removal is the only press that sends focus to the frame, so only a deployer's is named.
+			frameId={mayManage ? MEMBERS_FRAME_ID : undefined}
 			// the count where there are rows to count, and the screen's own noun where there are
 			// none: `DataTable` draws no caption for an empty list and names the plane from the same
 			// string instead, so a table with nothing in it is still announced as one.
-			frameId={MEMBERS_FRAME_ID}
 			caption={
 				members.length > 0
 					? `${members.length} ${members.length === 1 ? 'member' : 'members'}.`
@@ -551,16 +552,21 @@ function RemoveCard({
 	const navigate = useNavigate();
 	const card = row.invited ? invitedCard(row.email) : acceptedCard(row.name ?? row.email);
 
-	// the removed row takes its Remove with it, so a landed removal has no opener to go back to.
-	// the neighbour is named while the row is still on the list: the row after it, else the one
-	// before. the target is looked up when the card comes down, on the list the removal left, and
-	// falls to the table's frame when no row is left.
+	// where focus goes when the card comes down with no opener to go back to: a pasted address, a
+	// pointer press the browser did not focus, or a landed removal, whose row took its Remove with
+	// it. the row's own Remove while it stands, so a card left unanswered never aims the next press at another
+	// colleague; else the neighbour, named while the row is still on the list (the row after it, else
+	// the one before); else the table's frame. each is looked up when the card comes down, on the
+	// list the answer left.
 	const at = members.findIndex((member) => member.id === row.id);
 	const neighbour = members[at + 1] ?? members[at - 1];
 	const fallbackFocus = {
 		get current() {
-			const next = neighbour === undefined ? null : document.getElementById(removeId(neighbour.id));
-			return next ?? document.getElementById(MEMBERS_FRAME_ID);
+			const ids = neighbour === undefined ? [row.id] : [row.id, neighbour.id];
+			const standing = ids
+				.map((id) => document.getElementById(removeId(id)))
+				.find((el) => el !== null);
+			return standing ?? document.getElementById(MEMBERS_FRAME_ID);
 		}
 	};
 
