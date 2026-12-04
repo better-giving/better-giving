@@ -7,7 +7,7 @@ import { nextWebhookDue } from '../webhooks/deliver';
 import { nextZapierDue } from '../zapier/deliver';
 
 // when the earliest owed send could run: for a host that wakes this deployment when work is due
-// rather than every minute (`CRON_RUNS` in ../../cron-runs.ts is the schedule a self-hosted
+// rather than every minute (`CRON_RUNS` in ../../../cron-runs.ts is the schedule a self-hosted
 // deployment keeps).
 //
 // each sender owns the rule for its own rows and exports the read beside it, over the same
