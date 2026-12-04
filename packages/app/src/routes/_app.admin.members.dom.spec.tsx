@@ -25,7 +25,8 @@ import Members from './_app.admin.members';
 // which is the order the neighbour rule reads. happy-dom does not make everything outside a shown
 // modal inert, so whether focus lands in a real browser (the card closing before focus moves, as
 // packages/operator/src/behaviour/Dialog.tsx orders it) is not asserted here, and /admin takes no
-// browser spec to assert it in.
+// browser spec to assert it in. for the same reason, whether that focus call scrolls the page is
+// not asserted: the scrollTo spies below see only the router's own scroll reset.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

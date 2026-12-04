@@ -61,7 +61,7 @@ const SCREEN = '/admin/members';
 const MEMBERS_FRAME_ID = 'members-frame';
 
 /**
- * the address of a row's Remove, which is where focus lands when a neighbouring row is removed, and
+ * the element id a row's Remove is drawn with, which is where focus lands when a neighbouring row is removed, and
  * when the card asking about this same row is cancelled or dismissed.
  */
 const removeId = (memberId: string) => `remove-${memberId}`;
