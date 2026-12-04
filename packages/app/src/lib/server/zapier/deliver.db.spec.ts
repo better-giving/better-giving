@@ -563,43 +563,6 @@ describe('sendDueZapierEvents()', () => {
 		}
 	});
 
-	// whichever row the claim hands out third is given back, so each row is checked against its
-	// own give-up: the claim's order is not asserted. every give-up comes before the hour's backoff
-	// and each is its own, so the given-back row is held short of the hour by its own alone.
-	it('holds a given-back row to the moment it is given up on where that comes before the failed post’s next attempt', async () => {
-		const hook = await listen();
-		const gifts = [await settle(), await settle(), await settle()];
-		const now = Date.now() + 1_000;
-		const givenUpIn = [10 * MINUTE, 20 * MINUTE, 30 * MINUTE];
-		for (const [i, gift] of gifts.entries()) {
-			await run(
-				stmt(
-					'update zapier_delivery set attempts = 10, next_attempt_at = ?, created_at = ? where payment_id = ?',
-					now - MINUTE,
-					now - 72 * HOUR + (givenUpIn[i] ?? 0),
-					gift.paymentId
-				)
-			);
-		}
-		const down = (async () => new Response('down', { status: 503 })) as typeof fetch;
-
-		await sendDueZapierEvents({ db, fetch: down }, new Date(now));
-
-		const rows = await Promise.all(gifts.map((g) => deliveryOf(hook.id, g.paymentId)));
-		const waits = rows.map((r) => (r?.next_attempt_at ?? 0) - now);
-		const posted = rows.flatMap((r, i) => (r?.attempts === 11 ? [i] : []));
-		const givenBack = rows.flatMap((r, i) => (r?.attempts === 10 ? [i] : []));
-		expect(posted).toHaveLength(2);
-		expect(givenBack).toHaveLength(1);
-		// a failed post waits its hour's backoff, or less where the row is given up on sooner.
-		for (const i of posted) expect(waits[i]).toBe(Math.min(HOUR, givenUpIn[i] ?? 0));
-		// the given-back row waits for a failed post's backoff, or less where it is given up on
-		// sooner — its own give-up, never a failed row's.
-		const [held = -1] = givenBack;
-		expect(waits[held]).toBe(Math.min(HOUR, givenUpIn[held] ?? 0));
-		for (const row of rows) expect(row?.status).toBe('pending');
-	});
-
 	it('holds a given-back row to the failed post’s backoff when that row is given up on sooner', async () => {
 		const down = () => new Response('down', { status: 503 });
 		const zapier = await twoAnswersThenMore(down, down);

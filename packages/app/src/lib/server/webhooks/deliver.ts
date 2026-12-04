@@ -65,8 +65,8 @@ import { signedHeaders } from './sign';
 //
 // **a destination that fails a post is posted nothing more in that run.** the rows it is owed that
 // the run holds and has not yet started are given back unposted, their attempts as they stand,
-// held to the failed row's next attempt ({@link GIVEN_BACK_AFTER_LAST_MS} where that row is
-// `failed`): rows queued behind a failed row wait for that row's next attempt. a receiver
+// held to the earliest of the failed rows' next attempts ({@link GIVEN_BACK_AFTER_LAST_MS} where
+// a row is `failed`): rows queued behind a failed row wait for that attempt. a receiver
 // answering at {@link WEBHOOK_POST_TIMEOUT_MS} costs the run a post per lane rather than the
 // run's time, and the destinations beside it in the claim are still posted. a row given back is no
 // failed post: it neither marks the destination nor counts toward pausing it, and it is posted by
@@ -283,7 +283,14 @@ export async function sendDueWebhooks(deps: WebhookDeliveryDeps, now: Date): Pro
 			return;
 		}
 		const due = nextAttemptAfter(attempts, now, answer);
-		failedUntil.set(row.destinationId, due ?? now.getTime() + GIVEN_BACK_AFTER_LAST_MS);
+		// the hold is the earliest of the destination's failures' times, so a later one holds nothing
+		// back further, as in ../zapier/deliver.ts; a row failing its last retry has no next attempt
+		// and holds only where no other failure has set one.
+		const until = due ?? now.getTime() + GIVEN_BACK_AFTER_LAST_MS;
+		const held = failedUntil.get(row.destinationId);
+		if (held === undefined || (due !== undefined && until < held)) {
+			failedUntil.set(row.destinationId, until);
+		}
 		const marked = failing.failed(db, row.destinationId, row, now, holds);
 		const landing = claim.landing(row, {
 			...afterFailure(db, row.destinationId, due),

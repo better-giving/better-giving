@@ -203,7 +203,8 @@ describe('replaceTickers', () => {
 
 	it('stamps a changed or added row with the time it is handed, and leaves an unchanged one its own', async () => {
 		const kept = { symbol: 'KO', name: 'COCA COLA CO', exchange: 'NYSE', kind: 'company' } as const;
-		await replaceTickers(db, [apple, kept], new Date('2026-11-01T00:00:00.000Z'));
+		// the unchanged row is stored first, so a read of the first row finds the old stamp, not the newest.
+		await replaceTickers(db, [kept, apple], new Date('2026-11-01T00:00:00.000Z'));
 		await client.execute({
 			sql: "update ticker set replaced_at = ? where symbol = 'KO'",
 			args: [Date.parse('2026-11-10T00:00:00.000Z')]
@@ -222,6 +223,8 @@ describe('replaceTickers', () => {
 	});
 
 	it('binds at most 100 values in a statement, however long the list', async () => {
+		await client.execute('delete from ticker');
+		await client.execute('delete from ticker_name');
 		const bound: number[] = [];
 		const watching = new Proxy(client, {
 			get(target, key) {
@@ -262,7 +265,9 @@ describe('replaceTickers', () => {
 				)
 		);
 
-		expect(bound.length).toBeGreaterThan(6);
+		// 2,500 new rows are 3 chunks of 3 statements; the second run drops 100 rows in 1 chunk of 2
+		// statements and changes 1,200 in 2 chunks of 3, so one unchunked write changes the count.
+		expect(bound.length).toBe(3 * 3 + 2 + 2 * 3);
 		expect(Math.max(...bound)).toBeLessThanOrEqual(100);
 		expect(await tickerListed(db, 'T2499')).toBe(true);
 		expect(await tickerListed(db, 'T0')).toBe(false);

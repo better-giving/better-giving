@@ -1093,6 +1093,59 @@ describe("sendDueWebhooks() — a resumed backlog's run", () => {
 	});
 });
 
+/** once `holds` answers true, polled. */
+async function until(holds: () => Promise<boolean>): Promise<void> {
+	while (!(await holds())) await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
+/**
+ * gifts 1, 2 and 4 owed to one destination and gift 3 to another, queued in that order, and a
+ * `fetch` that answers the destination's first post `firstAnswer` at once, its second
+ * `secondAnswer` once the first has landed, and any later one 200. the other destination's post is
+ * answered once all three of the destination's rows have landed, so the lane that took gift 3 is
+ * busy while the other lane lands the destination's second answer and then reaches gift 4. that
+ * takes the lanes reaching the rows in the order they were queued; were it otherwise, gift 4 is
+ * reached first and the specs using this fail rather than pass.
+ */
+async function twoAnswersThenMore(firstAnswer: () => Response, secondAnswer: () => Response) {
+	const owing = await destination();
+	const gifts = [await settle(), await settle(), await settle(), await settle()];
+	const beside = await destination();
+	await run(
+		stmt(
+			'update webhook_delivery set destination_id = ? where subject_id = ?',
+			beside.id,
+			gifts[2] ?? null
+		)
+	);
+	const landed = async () =>
+		(
+			await first<{ n: number }>(
+				stmt(
+					'select count(*) as n from webhook_delivery where destination_id = ? and leased_until is null',
+					owing.id
+				)
+			)
+		)?.n ?? 0;
+	const posts: string[] = [];
+	const fetch = (async (input: RequestInfo | URL) => {
+		const url = String(input);
+		posts.push(url);
+		if (url !== owing.url) {
+			await until(async () => (await landed()) === 3);
+			return new Response('ok');
+		}
+		const turn = posts.filter((post) => post === owing.url).length;
+		if (turn === 1) return firstAnswer();
+		if (turn === 2) {
+			await until(async () => (await landed()) >= 1);
+			return secondAnswer();
+		}
+		return new Response('ok');
+	}) as typeof globalThis.fetch;
+	return { owing, fetch, posts };
+}
+
 describe('sendDueWebhooks() — lanes', () => {
 	it("posts to at most the feed's lanes at once, and to every destination it claimed", async () => {
 		for (let made = 0; made < PACE.webhooks; made++) await destination();
@@ -1156,6 +1209,33 @@ describe('sendDueWebhooks() — lanes', () => {
 				next_attempt_at: runsAt.getTime() + MINUTE
 			});
 		}
+	});
+
+	it('holds the rest of a run’s rows for a destination to the earliest next attempt of its failed posts, though the later failure lands last', async () => {
+		const throttled = (hours: number) => () =>
+			new Response('', {
+				status: 429,
+				headers: { 'retry-after': later(hours * HOUR).toUTCString() }
+			});
+		const receiving = await twoAnswersThenMore(
+			() => new Response('down', { status: 503 }),
+			throttled(5)
+		);
+
+		await runAt(START, receiving.fetch);
+
+		expect(receiving.posts.filter((post) => post === receiving.owing.url)).toHaveLength(2);
+		const owed = await all<{ status: string; attempts: number; next_attempt_at: number }>(
+			stmt(
+				'select status, attempts, next_attempt_at from webhook_delivery where destination_id = ? order by attempts desc, next_attempt_at',
+				receiving.owing.id
+			)
+		);
+		expect(owed).toEqual([
+			{ status: 'pending', attempts: 1, next_attempt_at: START.getTime() + MINUTE },
+			{ status: 'pending', attempts: 1, next_attempt_at: START.getTime() + 5 * HOUR },
+			{ status: 'pending', attempts: 0, next_attempt_at: START.getTime() + MINUTE }
+		]);
 	});
 });
 
