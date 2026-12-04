@@ -7,8 +7,8 @@
  *
  * everything it prints is on stdout, including the invitation link and the connector key, each shown
  * once and never again; pnpm adds its own banner there unless silenced, which the root `db:provision`
- * forwarder does and `pnpm run` from inside this package does not. a refusal or a
- * missing value is on stderr with exit status 1, an invocation it does not read status 2.
+ * forwarder does and `pnpm run` from inside this package does not. a refusal or a missing value
+ * is on stderr with exit status 1, and an invocation it cannot read is status 2.
  *
  * it loads that module through vite, which resolves the `$lib` alias and the extensionless imports
  * the app's own modules are written with, where the other scripts import only modules node resolves

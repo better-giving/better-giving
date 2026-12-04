@@ -263,7 +263,7 @@ export type ProvisionRun =
 
 /**
  * the command, from its arguments and the environment to the lines it prints, so a spec drives it
- * without a process. `1` is a refusal or a missing value, `2` an invocation it does not read, as
+ * without a process. `1` is a refusal or a missing value, `2` an invocation it cannot read, as
  * `setupWebhook` (./payments/webhook-setup.ts) answers.
  */
 export async function runProvision(
@@ -330,7 +330,10 @@ export async function runProvision(
 	);
 }
 
-/** `work` on the database at `url`, closed after; a throw is a status-1 message naming its causes. */
+/**
+ * `work` on the database at `url`, closed after; a throw is a status-1 message naming its causes,
+ * or the migrate command where a table the schema has is missing.
+ */
 async function withDatabase(
 	url: string,
 	work: (db: Db) => Promise<ProvisionRun>
@@ -340,10 +343,28 @@ async function withDatabase(
 		client = await openDatabase(url);
 		return await work(createDb(client));
 	} catch (error) {
+		if (isMissingTable(error)) {
+			return {
+				ok: false,
+				message: 'This database is not migrated: run `pnpm db:migrate` first.',
+				status: 1
+			};
+		}
 		return { ok: false, message: causeChain(error).join('\n  '), status: 1 };
 	} finally {
 		client?.close();
 	}
+}
+
+/**
+ * a statement naming a table the file lacks. sqlite gives that no extended code of its own: it is
+ * `SQLITE_ERROR`, shared with a syntax error, so the driver's message prefix is what tells them apart.
+ */
+function isMissingTable(error: unknown): boolean {
+	return (
+		sqliteResultCode(error) === 'SQLITE_ERROR' &&
+		causeChain(error).some((message) => message.startsWith('no such table: '))
+	);
 }
 
 async function rotated(db: Db, now: Date): Promise<ProvisionRun> {

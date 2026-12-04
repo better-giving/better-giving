@@ -55,10 +55,14 @@ const REQUEST: ProvisionRequest = {
 async function scratch() {
 	const client = await openUnmigrated();
 	await applyMigrations(client, MIGRATIONS);
+	return { client, url: await fileUrl(client) };
+}
+
+/** the `DATABASE_URL` value naming `client`'s file. */
+async function fileUrl(client: Awaited<ReturnType<typeof openUnmigrated>>) {
 	// the file's own path: libsql reports it as the connection's database list.
 	const list = await client.execute('pragma database_list');
-	const path = String(list.rows[0]?.file);
-	return { client, url: pathToFileURL(path).href };
+	return pathToFileURL(String(list.rows[0]?.file)).href;
 }
 
 async function counts(client: Awaited<ReturnType<typeof scratch>>['client']) {
@@ -260,6 +264,17 @@ describe('db:provision refusals', () => {
 			BETTER_AUTH_URL: PIN
 		});
 		expect(run).toMatchObject({ ok: false, status: 1 });
+	});
+
+	it('sends a database that has not been migrated to `pnpm db:migrate`, for a setup and a rotate alike', async () => {
+		const url = await fileUrl(await openUnmigrated());
+		const answer = {
+			ok: false,
+			message: 'This database is not migrated: run `pnpm db:migrate` first.',
+			status: 1
+		};
+		expect(await runProvision(ARGS, { DATABASE_URL: url, BETTER_AUTH_URL: PIN })).toEqual(answer);
+		expect(await runProvision(['--rotate-connector-key'], { DATABASE_URL: url })).toEqual(answer);
 	});
 
 	it('refuses a website that would take the sites list past its cap, and writes nothing', async () => {

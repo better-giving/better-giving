@@ -25,7 +25,8 @@ import { STAFF_USER_EMAIL } from './staff-plugin';
 // packages/emails/src/templates/invitation.tsx. that split is what keeps this module free of the
 // request — it never reads a url, an origin or a header it was not given — and it is why the token
 // can be returned at all: it exists in that one return value, in the mail, and in the recipient's
-// address bar. it is never logged and never stored; `token_hash` is a SHA-256 of it.
+// address bar — and, for the first member, in the join link `pnpm db:provision` prints once on
+// stdout (provision.ts). it is never logged and never stored; `token_hash` is a SHA-256 of it.
 //
 // ---------------------------------------------------------------------------
 // **an invitation is how a colleague becomes a member, and it is not the recovery path.** a member

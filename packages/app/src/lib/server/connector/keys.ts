@@ -7,9 +7,9 @@ import { type ConnectorKey, connectorCode, connectorKey, photoLink } from '../db
 // the connector's key, the code that becomes it, and the end of both. a key is minted only here,
 // by `redeemCode` for a code the Allow screen issued (`issueCode`) within the last `CODE_TTL_MS`,
 // or by `setupKeyInsert` for the one key a deployment's own setup hands its hosting layer once; the
-// code is single-use, so a code intercepted after the connector redeemed it is
-// worth nothing. every value is stored as its SHA-256 and compared by that hash, so nothing read
-// out of the database admits a request. a key ends by Disconnect, by the connector letting it go,
+// code is single-use, so a code intercepted after the connector redeemed it is worth nothing.
+// every value is stored as its SHA-256 and compared by that hash, so nothing read out of the
+// database admits a request. a key ends by Disconnect, by the connector letting it go,
 // or by the hourly sweep once it has gone `IDLE_KEY_REVOKE_MS` unused: the connector drops a chat's
 // connection when its refresh token lapses after the same ninety days, and a key it no longer holds
 // would otherwise stay live, and listed as connected, forever. the setup key is the exception to the

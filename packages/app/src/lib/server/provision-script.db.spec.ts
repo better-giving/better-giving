@@ -12,6 +12,8 @@ import { applyMigrations } from './db/migrate';
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, '../../..');
 const PIN = 'https://donate.example.org';
+// a case runs the script up to twice inside the describe's 60s limit, so a hung child dies before the limit does.
+const CHILD_TIMEOUT = 25_000;
 const ORG_FLAGS = [
 	'--registered-name',
 	'Riverbank Trust',
@@ -43,7 +45,13 @@ function script(args: readonly string[], env: Record<string, string>) {
 		execFile(
 			process.execPath,
 			['scripts/provision.ts', ...args],
-			{ cwd: PACKAGE_ROOT, env: { PATH: process.env.PATH ?? '', ...env } },
+			{
+				cwd: PACKAGE_ROOT,
+				// NODE_NO_WARNINGS keeps a node or vite warning off stderr, so "nothing on stderr" is the script's own silence.
+				env: { PATH: process.env.PATH ?? '', NODE_NO_WARNINGS: '1', ...env },
+				timeout: CHILD_TIMEOUT,
+				killSignal: 'SIGKILL'
+			},
 			(error, stdout, stderr) => {
 				const code = error === null ? 0 : typeof error.code === 'number' ? error.code : null;
 				done({ code, stdout, stderr });

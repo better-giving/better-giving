@@ -9,7 +9,7 @@ import type { Route } from './+types/ready';
 // caller holds no session, and it answers those two facts and nothing else — no row, no count, no
 // configuration value. both are deployment facts a stranger can read: the version is the release
 // `/connector/v1/hello` already answers without a key, and the migration is a filename from
-// `packages/app/migrations`, which every copy of this repository holds, so it says only which
+// `packages/app/migrations`, a name the repository's own history publishes, so it says only which
 // release's schema the database is on.
 //
 // `migration` is `null` where the database holds no recorded migration, and also where the read
