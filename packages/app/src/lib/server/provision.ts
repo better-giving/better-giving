@@ -59,7 +59,7 @@ const USAGE = [
 	'         --website <https://give.example.org>',
 	'       pnpm db:provision --rotate-connector-key',
 	'',
-	'the database is the one DATABASE_URL names, and the invitation link is built on BETTER_AUTH_URL.'
+	'The database is the one DATABASE_URL names, and the invitation link is built on BETTER_AUTH_URL.'
 ].join('\n');
 
 /** the field a refusal from the profile or form parse is about, as the flag that fills it. */

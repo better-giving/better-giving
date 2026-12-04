@@ -52,7 +52,9 @@ function script(args: readonly string[], env: Record<string, string>) {
 	});
 }
 
-describe('scripts/provision.ts', () => {
+// each case starts vite in a child process, 2 to 5 seconds alone and longer beside the rest of the
+// suite, so the default five-second limit is not enough.
+describe('scripts/provision.ts', { timeout: 60_000 }, () => {
 	it('prints the link and the key on stdout and nothing on stderr, exits 0, and a rerun says already set up', async () => {
 		const made = await scratch();
 		const env = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
