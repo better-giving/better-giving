@@ -284,7 +284,7 @@ it('draws a delivered row’s word as the neutral pill, in no tone, and keeps th
 it('says a destination sent nothing yet has no deliveries', async () => {
 	const root = await flow(SCREEN, { paused: false });
 
-	expect(root.querySelector('.adm-table__empty')?.textContent).toBe('No deliveries yet');
+	expect(root.querySelector('.adm-table__note')?.textContent).toBe('No deliveries yet');
 });
 
 for (const [tested, word] of [

@@ -1,3 +1,4 @@
+import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, Link, useLoaderData, useLocation } from 'react-router';
@@ -6,6 +7,7 @@ import { MARK_RECEIVED_FORM_ID } from '$lib/donations/pledge-forms';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { clientAction } from '../../../routes/_app.admin.donations._index';
 import { UNREACHED } from '../unreached';
+import { GIFTS_FRAME_ID, type GiftRow, GiftsTable } from './gifts-table';
 import {
 	MarkedReceived,
 	WaitingCard,
@@ -14,7 +16,7 @@ import {
 } from './waiting-pledges';
 
 // the "Waiting to arrive" card and its Mark received dialog, mounted under the Gifts screen's index
-// route with its outcome line above and a stand-in for the gifts table's scroll plane beside it.
+// route with its outcome line above and the real gifts table beside it.
 // each press goes through the route's `clientAction`, whose server action answers as the test says,
 // and the loader reads the waiting list back, so a press that lands redraws the card from what is
 // still waiting. happy-dom implements `showModal()` as a flag with no top layer,
@@ -43,6 +45,23 @@ const JAMES: WaitingPledge = {
 	reference: 'CFCP-IRA-4K9M',
 	told: false
 };
+
+const GIFT = {
+	id: '019fb300-0000-7000-8000-000000000001',
+	donorName: 'Ada Lovelace',
+	amount: '$20.00',
+	receivedAt: '2026-11-12T16:12:00.000Z',
+	source: null,
+	note: null,
+	noteStanding: 'private',
+	status: 'completed',
+	paidWith: 'Card',
+	repeating: false,
+	tribute: null,
+	program: null,
+	trackingId: null,
+	match: null
+} as unknown as GiftRow;
 
 const BOTH: Waiting = { total: 2, receipts: true, pledges: [MAYA, JAMES] };
 
@@ -92,7 +111,14 @@ async function screen(stored: Waiting, answer: Answer) {
 			{ 'data-search': search },
 			createElement(MarkedReceived),
 			now.total > 0 ? createElement(WaitingCard, { waiting: now }) : null,
-			createElement('section', { className: 'adm-plane', tabIndex: 0 }),
+			// another scrolling frame ahead of the gifts table, which a page-wide lookup would find first.
+			createElement(DataTable, {
+				caption: 'Another table.',
+				columns: [{ key: 'name', label: 'Name' }],
+				rows: [{ id: 'other-row', cells: { name: 'Elsewhere' } }]
+			}),
+			// the real table, whose own `frameId` is the landing's address.
+			createElement(GiftsTable, { donations: [GIFT], limit: 500, hasMore: false, match: null }),
 			// stand-ins for the gifts table's filter and pager, which navigate the route's search.
 			createElement(Link, { to: '/admin/donations?status=refunded' }, 'Refunded'),
 			createElement(Link, { to: '/admin/donations' }, 'All gifts')
@@ -126,7 +152,7 @@ async function screen(stored: Waiting, answer: Answer) {
 		}
 	]);
 	const root = mount(createElement(Stub, { initialEntries: ['/admin/donations'] }));
-	await vi.waitFor(() => expect(root.querySelector('section.adm-plane')).not.toBeNull());
+	await vi.waitFor(() => expect(root.querySelector(`#${GIFTS_FRAME_ID}`)).not.toBeNull());
 	return { root, posted, searches };
 }
 
@@ -324,15 +350,40 @@ describe('the Mark received dialog', () => {
 		expect(document.activeElement?.textContent).toBe('Waiting to arrive');
 	});
 
-	it('closes onto the gifts table when the last pledge is marked', async () => {
-		const { root, posted } = await screen({ ...BOTH, total: 1, pledges: [MAYA] }, recording);
-		const dialog = await open(root, 'Maya Okafor');
-		await fill(dialog);
-		await markReceived(dialog, posted);
+	// happy-dom lays nothing out, so the frame's view and the table's width are stated here: the
+	// table drops the frame's tab stop (`-1`, still focusable) when the two fit and keeps it (`0`)
+	// when it is wider. the table ahead of the gifts table is laid out the same way, and must not
+	// take the focus: the landing is the element with GIFTS_FRAME_ID.
+	it.each([
+		{ fits: 'fits its frame', view: 600, tabindex: '-1' },
+		{ fits: 'is wider than its frame', view: 200, tabindex: '0' }
+	])(
+		'closes onto the gifts table when the last pledge is marked and the table $fits',
+		async ({ view, tabindex }) => {
+			vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+				this: Element
+			) {
+				return this.matches('.ds-table-scroll') ? view : 0;
+			});
+			vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (
+				this: Element
+			) {
+				return this.matches('.ds-table-scroll') ? Math.max(view, 400) : 0;
+			});
+			const { root, posted } = await screen({ ...BOTH, total: 1, pledges: [MAYA] }, recording);
+			const dialog = await open(root, 'Maya Okafor');
+			await fill(dialog);
+			await markReceived(dialog, posted);
 
-		await vi.waitFor(() => expect(root.querySelector('h2')).toBeNull());
-		expect(document.activeElement).toBe(root.querySelector('section.adm-plane'));
-	});
+			const frame = document.getElementById(GIFTS_FRAME_ID);
+			await vi.waitFor(() => {
+				expect(root.querySelector('h2')).toBeNull();
+				expect(document.activeElement).toBe(frame);
+			});
+			expect(root.querySelectorAll('div.ds-table-scroll')).toHaveLength(2);
+			expect(frame?.getAttribute('tabindex')).toBe(tabindex);
+		}
+	);
 
 	it('flags the box a 400 refuses', async () => {
 		const { root, posted } = await screen(BOTH, (_, waiting) => [

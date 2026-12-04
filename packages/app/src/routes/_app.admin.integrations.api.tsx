@@ -319,12 +319,11 @@ function MakeKey({
 	);
 }
 
-/** the four columns; the shares sum to the whole of the table. */
 const COLUMNS = [
-	{ key: 'name', label: 'Name', width: '40%' },
-	{ key: 'made', label: 'Made', kind: 'date', width: '22%' },
-	{ key: 'used', label: 'Last used', kind: 'date', width: '22%' },
-	{ key: 'revoke', label: 'Revoke', width: '16%' }
+	{ key: 'name', label: 'Name' },
+	{ key: 'made', label: 'Made', kind: 'date' },
+	{ key: 'used', label: 'Last used', kind: 'date' },
+	{ key: 'revoke', label: 'Revoke', actions: true }
 ] as const;
 
 const KEYS_HEADING_ID = 'api-keys-heading';

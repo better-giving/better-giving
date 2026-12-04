@@ -127,14 +127,14 @@ const OLDER_FAILED = 'Couldn’t load older messages. Try again.';
 /**
  * the columns in the order a row is read. the date is the row's header and what the plane pins:
  * two donors may show as the same name, so the day is what tells one message from another in a
- * list ordered by it. a share is a fact about these five columns, as the gifts list's header says.
+ * list ordered by it. the action is the last column and `actions`, so the plane pins it at its end.
  */
 const COLUMNS = [
-	{ key: 'received', label: 'Date', kind: 'date', width: '14%' },
-	{ key: 'name', label: 'Shown as', width: '16%' },
-	{ key: 'note', label: 'Message', kind: 'whole', width: '40%' },
-	{ key: 'standing', label: 'On the page', width: '14%' },
-	{ key: 'press', label: <span className="adm-vh">Action</span>, width: '16%' }
+	{ key: 'received', label: 'Date', kind: 'date' },
+	{ key: 'name', label: 'Shown as' },
+	{ key: 'note', label: 'Message', kind: 'whole' },
+	{ key: 'standing', label: 'On the page' },
+	{ key: 'press', label: <span className="adm-vh">Action</span>, actions: true }
 ] as const;
 
 export function PublicMessages({

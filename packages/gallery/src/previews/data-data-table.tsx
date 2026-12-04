@@ -8,7 +8,8 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  *
  * the readings are the closed set worth walking. a column states one for all of its cells and a
  * cell may state its own over the top — the `noted` figure with a word under it, and the sentence
- * that lands in a money column and must stop being an end-aligned tabular figure to stay readable.
+ * that lands in a money column and must stop being end-aligned to stay readable. tabular figures
+ * are the whole table's (`.ds-table`), so the alignment is all that cell gives up.
  * `prose` is a reading and not the absence of one, so it is drawn as a cell that means it rather
  * than as a cell that said nothing.
  *
@@ -55,20 +56,23 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * gift is the neutral badge and a refunded one the ended word with no ground (the registry's
  * `ds-badge-outline`, packages/operator/src/registry/styles/badge-css.css), and a row of them is
  * the only way to see that the two read apart, so every rung a gift takes is drawn at once, with
- * the quiet word beside a figure and a word long enough to wrap.
+ * the quiet word beside a figure and the longest word a status takes, held on one line like every
+ * cell.
  *
- * the key list is the pinned column holding a name with no break in it — a pasted address, which
- * is a name an operator may give a key — beside two short ones. the pin has to wrap it at the width
- * its `<col>` asks for, so the dates and the Revoke press stand beside it rather than past the
- * plane's edge; and the press at each row's end is the control a keyboard scrolls the plane to.
+ * the key list is the first column holding a name with no break in it — a pasted address, which
+ * is a name an operator may give a key — beside two short ones. the name stays whole on one line,
+ * wider than the frame at 1440 and at 375, so DataTable.jsx leaves that column unpinned
+ * (`adm-tableframe--unpinned`) and it scrolls with the rest of the row. its Revoke column is a
+ * row's actions, as the API keys screen draws it, so from md up it is pinned at the frame's end and
+ * stays in view while the rest scrolls under it; below md it scrolls with the rest too.
  */
 
 const columns: readonly Column[] = [
-	{ key: 'received', label: 'Received', width: '16%', kind: 'date' },
-	{ key: 'donor', label: 'Donor', width: '26%' },
-	{ key: 'amount', label: 'Amount', width: '16%', kind: 'money' },
-	{ key: 'gifts', label: 'Gifts', width: '10%' },
-	{ key: 'note', label: 'Note', width: '32%' }
+	{ key: 'received', label: 'Received', kind: 'date' },
+	{ key: 'donor', label: 'Donor' },
+	{ key: 'amount', label: 'Amount', kind: 'money' },
+	{ key: 'gifts', label: 'Gifts' },
+	{ key: 'note', label: 'Note' }
 ];
 
 const rows: readonly Row[] = [
@@ -153,17 +157,16 @@ const rows: readonly Row[] = [
 /** the donor screen's heads, with the column the rows are ordered by turned whichever way. */
 function sortable(dir: 'ascending' | 'descending'): readonly Column[] {
 	return [
-		{ key: 'name', label: 'Name', width: '30%', sort: { href: '#name', dir: null } },
+		{ key: 'name', label: 'Name', sort: { href: '#name', dir: null } },
 		{
 			key: 'gifts',
 			label: 'Gifts',
-			width: '14%',
 			kind: 'count',
 			sort: { href: '#gifts', dir: null }
 		},
-		{ key: 'given', label: 'Given', width: '20%', kind: 'money', sort: { href: '#given', dir } },
-		{ key: 'kind', label: 'Kind', width: '16%' },
-		{ key: 'added', label: 'Added', width: '20%', kind: 'date' }
+		{ key: 'given', label: 'Given', kind: 'money', sort: { href: '#given', dir } },
+		{ key: 'kind', label: 'Kind' },
+		{ key: 'added', label: 'Added', kind: 'date' }
 	];
 }
 
@@ -217,12 +220,12 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="2 donation forms."
 				columns={[
-					{ key: 'name', label: 'Form', width: '40%' },
-					{ key: 'raised', label: 'Raised', width: '20%', kind: 'money' },
-					{ key: 'gifts', label: 'Gifts', width: '15%' },
+					{ key: 'name', label: 'Form' },
+					{ key: 'raised', label: 'Raised', kind: 'money' },
+					{ key: 'gifts', label: 'Gifts' },
 					// the column that prints nothing rather than a dash where a form has never been
 					// given to.
-					{ key: 'last', label: 'Last gift', width: '25%', kind: 'date', neverDash: true }
+					{ key: 'last', label: 'Last gift', kind: 'date', neverDash: true }
 				]}
 				rows={[
 					{
@@ -260,12 +263,12 @@ export default function DataDataTablePreview() {
 			/>
 
 			{/* no caption at all: nothing counts the rows and neither the plane nor the table inside it
-			    has a name, so a reader tabbing into the scroll box is told only how many columns it
-			    has. */}
+			    has a name, so the frame is drawn with no region role — a region needs a name — and a
+			    reader entering the table is told only how many columns it has. */}
 			<DataTable
 				columns={[
-					{ key: 'origin', label: 'Allowed origin', width: '60%' },
-					{ key: 'added', label: 'Added', width: '40%', kind: 'date' }
+					{ key: 'origin', label: 'Allowed origin' },
+					{ key: 'added', label: 'Added', kind: 'date' }
 				]}
 				rows={[
 					{
@@ -279,6 +282,41 @@ export default function DataDataTablePreview() {
 				]}
 			/>
 
+			{/* a last column that is a row's actions: the registry pins it at the frame's end from md up
+			    and it scrolls with the rest below that. */}
+			<DataTable
+				caption="2 supporters."
+				columns={[
+					{ key: 'supporter', label: 'Supporter' },
+					{ key: 'page', label: 'Page' },
+					{ key: 'goal', label: 'Goal', kind: 'money' },
+					{ key: 'raised', label: 'Raised', kind: 'money' },
+					{ key: 'actions', label: <span className="adm-vh">Actions</span>, actions: true }
+				]}
+				rows={[
+					{
+						id: 'maya',
+						cells: {
+							supporter: 'maya.reyes.long.address@example.org',
+							page: 'Maya runs the Riverside half marathon for the kitchen fund',
+							goal: '£1,000.00',
+							raised: '£640.00',
+							actions: <Button size="sm">Hide page</Button>
+						}
+					},
+					{
+						id: 'sam',
+						cells: {
+							supporter: 'sam@example.org',
+							page: 'Sam’s birthday fundraiser',
+							goal: '£250.00',
+							raised: '£0.00',
+							actions: <Button size="sm">Hide page</Button>
+						}
+					}
+				]}
+			/>
+
 			{/* the press on the caption's line, where a screen's one control belongs: at the far end
 			    of the sentence counting what it acts on. narrow the page and the line wraps, and the
 			    press drops under the sentence at the leading edge rather than staying pinned out at
@@ -286,9 +324,9 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="2 donation forms."
 				columns={[
-					{ key: 'name', label: 'Form', width: '55%' },
-					{ key: 'raised', label: 'Raised', width: '20%', kind: 'money' },
-					{ key: 'gifts', label: 'Gifts', width: '25%', kind: 'count' }
+					{ key: 'name', label: 'Form' },
+					{ key: 'raised', label: 'Raised', kind: 'money' },
+					{ key: 'gifts', label: 'Gifts', kind: 'count' }
 				]}
 				rows={[
 					{
@@ -318,9 +356,9 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="Donation forms"
 				columns={[
-					{ key: 'name', label: 'Form', width: '55%' },
-					{ key: 'raised', label: 'Raised', width: '20%', kind: 'money' },
-					{ key: 'gifts', label: 'Gifts', width: '25%', kind: 'count' }
+					{ key: 'name', label: 'Form' },
+					{ key: 'raised', label: 'Raised', kind: 'money' },
+					{ key: 'gifts', label: 'Gifts', kind: 'count' }
 				]}
 				empty="No donation forms yet. The first one appears here once it is made."
 				press={<Button>Add a donation form</Button>}
@@ -329,10 +367,10 @@ export default function DataDataTablePreview() {
 			<DataTable
 				caption="3 keys."
 				columns={[
-					{ key: 'name', label: 'Name', width: '40%' },
-					{ key: 'made', label: 'Made', kind: 'date', width: '22%' },
-					{ key: 'used', label: 'Last used', kind: 'date', width: '22%' },
-					{ key: 'revoke', label: 'Revoke', width: '16%' }
+					{ key: 'name', label: 'Name' },
+					{ key: 'made', label: 'Made', kind: 'date' },
+					{ key: 'used', label: 'Last used', kind: 'date' },
+					{ key: 'revoke', label: 'Revoke', actions: true }
 				]}
 				rows={[
 					{
@@ -379,15 +417,15 @@ export default function DataDataTablePreview() {
 
 			{/* the status word in a cell, still the pill. each rung a gift takes, the settled one at
 			    rest, the untoned quiet word beside the figure it qualifies, and the unset one — and a
-			    blocker long enough to wrap, because a status word can be computed from a list rather
-			    than chosen from one and a cell is the narrowest place one lands. */}
+			    long blocker, held on one line and widening its column, because a status word can be
+			    computed from a list rather than chosen from one. */}
 			<DataTable
 				caption="5 gifts."
 				columns={[
-					{ key: 'received', label: 'Received', width: '18%', kind: 'date' },
-					{ key: 'donor', label: 'Donor', width: '28%' },
-					{ key: 'amount', label: 'Amount', width: '20%', kind: 'money' },
-					{ key: 'status', label: 'Status', width: '34%' }
+					{ key: 'received', label: 'Received', kind: 'date' },
+					{ key: 'donor', label: 'Donor' },
+					{ key: 'amount', label: 'Amount', kind: 'money' },
+					{ key: 'status', label: 'Status' }
 				]}
 				rows={[
 					{

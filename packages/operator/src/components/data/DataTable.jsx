@@ -1,19 +1,19 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Mark } from '../status/Mark.jsx';
 
 /**
- * @import { FocusEvent, ReactNode } from 'react'
+ * @import { ReactNode } from 'react'
  */
 
 /**
- * a column's `kind` is the reading its cells take, and the sheet draws each one:
- * packages/operator/src/styles/adm.css sets a date's face, a money figure's alignment, a count's
- * under its own name, and the floor under a column whose cells hold a whole sentence — which is
- * what `whole` is. a column with no kind is prose.
+ * a column's `kind` is the reading its cells take. the registry's table
+ * (packages/operator/src/registry/styles/table-css.usage.md) draws every cell one way — tabular
+ * figures, never wrapping — and has one reading of its own, `ds-num`, which end-aligns a figure
+ * column's head and cells. `count` and `money` are both that; `date` and `whole` wear nothing
+ * and are drawn as prose, on one line like every registry cell; a column with no kind is prose.
  *
- * `count` and `money` are drawn to the same declarations and are two readings all the same,
- * because the name of a reading is what a screen writes down: a column of gifts keyed `money`
- * lines its figures up correctly and tells the next reader they are amounts.
+ * the four stay four, because the name of a reading is what a screen writes down: a column of
+ * gifts keyed `money` lines its figures up correctly and tells the next reader they are amounts.
  *
  * @typedef {'count' | 'date' | 'money' | 'whole'} CellKind
  */
@@ -26,27 +26,25 @@ import { Mark } from '../status/Mark.jsx';
  *
  * it is a type of its own and not more members of `CellKind`, because a `CellKind` is what a whole
  * column may be and neither of these is: only a cell has a note, and prose is the reading a column
- * with no kind already gives. the union is held to the `.adm-cell--` rules the sheet draws by
- * packages/operator/src/components/closed-sets.spec.ts, as one set against another rather than a
- * member for each rule, because the table below lets one reading wear two.
+ * with no kind already gives.
  *
  * @typedef {CellKind | 'prose' | 'noted'} Reading
  */
 
 /**
- * the `.adm-cell--` suffixes each reading is drawn with. it is a table rather than the reading's own
- * name, because a reading is what is in the cell and a suffix is a rule in
- * packages/operator/src/styles/adm.css, and the two are not one to one: `noted` wears money's rule
- * for the figure and its own for the word beneath, and `prose` wears nothing at all.
+ * the classes each reading is drawn with. it is a table rather than the reading's own name,
+ * because a reading is what is in the cell and a class is what draws it, and the two are not one
+ * to one: `noted` wears the figure's `ds-num` and its own `adm-cell--noted` for the word beneath
+ * (packages/operator/src/styles/adm.css), and `date`, `whole` and `prose` wear nothing at all.
  *
  * @type {Record<Reading, readonly string[]>}
  */
 const WORN = {
-	count: ['count'],
-	date: ['date'],
-	money: ['money'],
-	whole: ['whole'],
-	noted: ['money', 'noted'],
+	count: ['ds-num'],
+	date: [],
+	money: ['ds-num'],
+	whole: [],
+	noted: ['ds-num', 'adm-cell--noted'],
 	prose: []
 };
 
@@ -68,10 +66,8 @@ const WORN = {
  * @typedef {object} Column
  * @property {string} key
  * @property {ReactNode} label
- * @property {string} width the column's share of the table's own width, as a percentage. it is
- * stated by the caller and not taken from packages/operator/src/styles/tokens.css: a share is a
- * fact about the columns dividing one table and no design-system value could hold it, which is why
- * that file's header names a table column's percentage among the few things a screen still writes.
+ * @property {boolean | undefined} [actions] whether the column holds a row's presses. the last
+ * column being one is what pins it at the frame's end from md up, as the registry's table asks.
  * @property {CellKind | undefined} [kind]
  * @property {boolean | undefined} [neverDash] whether a missing value is left blank rather than dashed.
  * @property {ColumnSort | undefined} [sort] where a press on this head goes, and the direction the
@@ -83,7 +79,7 @@ const WORN = {
 /**
  * a cell that states the reading it takes, which wins over the column's. the reading belongs to
  * what is actually in the cell: a column of figures whose cell holds a sentence is still a
- * sentence, and end-aligned tabular figures that never wrap is the wrong reading for one.
+ * sentence, and a figure's end alignment is the wrong reading for one.
  *
  * @typedef {object} Cell
  * @property {Reading} reading
@@ -125,10 +121,12 @@ const WORN = {
  *   plane — a heading of its own. where it is stated the plane and the table are named from it
  *   rather than from the caption, so a list standing under a heading is not named a second time in
  *   the same words; `caption` is then only ever the sentence that counts the rows.
+ * @property {string | undefined} [frameId] the id the scrolling frame is drawn with, stated only
+ *   where a screen sends focus to it from outside the table.
  */
 
 /**
- * what a cell holds, and the suffixes its reading is drawn with: its own reading where it states
+ * what a cell holds, and the classes its reading is drawn with: its own reading where it states
  * one, its column's kind where it does not, and nothing where the column has no kind either.
  *
  * @param {ReactNode | Cell} held
@@ -142,10 +140,13 @@ function read(held, column) {
 	return { value: /** @type {ReactNode} */ (held), worn: WORN[column ?? 'prose'] };
 }
 
-/* a wide data plane. one table at every width: it scrolls horizontally with its first column
-   pinned as a row header, and the scroll box itself is focusable and carries the ring.
+/* a wide data plane, drawn as the registry's table
+   (packages/operator/src/registry/styles/table-css.usage.md): one table at every width, which
+   scrolls sideways inside `ds-table-scroll` rather than squeezing a column, with its first column
+   pinned as a row header and its last pinned too when that column is a row's actions. the frame
+   is focusable, a region when it has a name, and carries the ring.
    the caption pluralises and, when the list is capped, gains a second sentence — that sentence
-   is the entire affordance, because no next page exists. it stands outside the scroll box rather
+   is the entire affordance, because no next page exists. it stands outside the frame rather
    than inside the table as a `<caption>`: a caption is part of the table, so it travels sideways
    with everything else when the plane scrolls.
 
@@ -158,17 +159,28 @@ function read(held, column) {
    own edge. the wrapper is drawn where there is either thing to hold, so a plane with a caption
    and no press keeps the sentence it already had, and a plane with neither draws nothing at all.
 
-   the plane is a region and the table inside it is named too, from the same sentence. they are two
-   elements a reader arrives at separately — the plane by tabbing to the scroll box, the table by
-   entering it — and a table with no name of its own is one a reader meets knowing only how many
-   columns it has.
+   the frame is a region and the table inside it is named too, from the same sentence. they are two
+   elements a reader arrives at separately — the frame by tabbing to it, the table by entering it —
+   and a table with no name of its own is one a reader meets knowing only how many columns it has.
+   the registry writes the role out, so it is written out here — where there is a name to give it:
+   a table with neither a heading nor a caption draws its frame with no role at all.
 
-   it is a `<section>` and carries no `role`: a section with an accessible name is a region already,
-   and the name is the same one the table takes. nothing draws the plane by tag, so the element is
-   free to change — `.adm-plane` is a class rule in packages/operator/src/styles/adm.css, and the
-   ring sits on `:focus-visible` in that directory's base.css; neither names an element. where the
-   caption is not drawn there is no name to take, and an unnamed section is exposed as nothing at
-   all — which is what an unnamed `region` was exposed as too.
+   the frame takes the tab stop only while the table is wider than it: a table that fits has
+   nothing to scroll, and a stop on it is a place to land that does nothing. it is drawn with the
+   stop, as the registry asks, so that a wide table is reachable before this has measured anything.
+   a frame that fits takes no `tabindex`, as the registry draws it, unless the screen names it by
+   `frameId`: a frame a screen sends focus to keeps `tabindex="-1"` so the landing can take it
+   (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's there).
+
+   the first column stays pinned only while it leaves part of the frame showing other columns —
+   at least the `--admin-space-5` inset on each side that a focused control is kept clear by. a
+   long unbroken value — an email, a destination address — can make that column as wide as a
+   phone's frame, and a pinned column that wide hides every other column with nothing to say they
+   exist, and a control in a later cell cannot be scrolled clear of it. the actions pinned at the
+   frame's end take their share of the frame too, so the two are measured together: where they
+   fill the frame, the first column scrolls with the rest (`adm-tableframe--unpinned` in
+   packages/operator/src/styles/adm.css) and the value is kept whole: the reader scrolls sideways
+   to reach it, never reads half of it.
 
    a screen that draws a heading over its list hands it back as `namedBy`, and that heading is then
    the name rather than the caption. a plane under a heading is named already: taking the caption's
@@ -185,7 +197,8 @@ export function DataTable({
 	add,
 	addHref = '#',
 	captionId,
-	namedBy
+	namedBy,
+	frameId
 }) {
 	// the caption's own id, stated from `useId` where the screen did not write one down —
 	// ./RecordCard.jsx does the same for the same reason. two counted tables on one page
@@ -204,6 +217,80 @@ export function DataTable({
 	// `press={mayAdd && <Button …/>}` and the falsy half of that is a boolean rather than nothing —
 	// held only against null, it draws an empty line and a step above the plane with no control on it.
 	const pressed = press != null && press !== false;
+	const [wide, setWide] = useState(true);
+	// whether the first column is pinned. it is drawn pinned, as the registry asks, until it and the
+	// end-pinned actions are measured to leave too little of the frame between them: pins that wide
+	// cover every other column, overlap each other, and leave a control in a later cell nowhere to be
+	// scrolled to. the room has to hold the widest control in the cells that scroll, with the inset
+	// `revealFocused` keeps clear on each side, or a keyboard arrival comes to rest under a pin; with
+	// no control there it still holds the two insets, so the columns between the pins show as more
+	// than a slit. the value is never cut to fit — it stays whole on one line and the row scrolls
+	// sideways, every column reachable.
+	const [pinned, setPinned] = useState(true);
+	/** @type {import('react').RefObject<HTMLDivElement | null>} */
+	const frame = useRef(null);
+	useEffect(() => {
+		const el = frame.current;
+		if (el === null || typeof ResizeObserver === 'undefined') return;
+		const measure = () => {
+			// an unlaid-out frame (no width at all) says nothing about the table, so it keeps its stop.
+			if (el.clientWidth === 0) return;
+			setWide(el.scrollWidth > el.clientWidth);
+			// the head and the first row of cells that is not a span: a span row's one cell is the whole
+			// table wide and is never pinned. a column is one width, so these agree unless the table has
+			// no row to read, and then the head alone says.
+			const row = [...el.querySelectorAll('tbody tr')].find((r) => r.children.length > 1);
+			const first = widest([el.querySelector('thead th'), row?.firstElementChild]);
+			// the last column counts only where the sheet pins it, which it does from md up alone.
+			const end = widest(
+				[el.querySelector('thead th:last-child:not(:first-child)'), row?.lastElementChild].filter(
+					(cell) => cell != null && getComputedStyle(cell).position === 'sticky'
+				)
+			);
+			const room = el.clientWidth - first - end;
+			const control = widest(
+				[...el.querySelectorAll(FOCUSABLE)].filter((node) => {
+					const cell = node.closest('th, td');
+					return (
+						cell !== null &&
+						cell !== cell.parentElement?.firstElementChild &&
+						!(end > 0 && cell === cell.parentElement?.lastElementChild)
+					);
+				})
+			);
+			setPinned(room >= control + 2 * insetWidth(el));
+		};
+		const sizes = new ResizeObserver(measure);
+		sizes.observe(el);
+		for (const child of el.children) sizes.observe(child);
+		// a table narrower than its frame is drawn at the frame's width (`min-inline-size: 100%` in
+		// packages/operator/src/registry/styles/table-css.css), so new rows can widen the first column
+		// with no observed box changing size. the drawn cells changing is what earns a measure, not a
+		// render: screens build `rows` inline, and react writes the DOM only where the output differs.
+		const drawn = new MutationObserver(measure);
+		drawn.observe(el, { childList: true, subtree: true, characterData: true });
+		measure();
+		return () => {
+			sizes.disconnect();
+			drawn.disconnect();
+		};
+	}, []);
+	// a listener on the frame rather than `onFocus`: the frame draws no role when it has no name, and
+	// a focus handler on a roleless `div` reads to the linter as a control made of a static element.
+	useEffect(() => {
+		const el = frame.current;
+		if (el === null) return;
+		el.addEventListener('focusin', revealFocused);
+		return () => el.removeEventListener('focusin', revealFocused);
+	}, []);
+	const pinEnd = columns.at(-1)?.actions === true;
+	// the registry's contract is a `div` written with `role="region"` and a name
+	// (packages/operator/src/registry/styles/table-css.usage.md). a frame with no name to give takes
+	// neither, because a region with no name is one ARIA does not allow.
+	const region =
+		namedFrom !== undefined || named !== undefined
+			? { role: 'region', 'aria-labelledby': namedFrom, 'aria-label': named }
+			: {};
 	return (
 		<>
 			{counted || pressed ? (
@@ -217,28 +304,20 @@ export function DataTable({
 					{press}
 				</div>
 			) : null}
-			<section
-				className="adm-plane"
-				/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll box has to take focus or the
-				   columns past its right edge are reachable by pointer only. the rule is right about a
-				   non-interactive element in general and wrong about this one: scrolling is the
-				   interaction, and a browser gives arrow keys to a scroll box only once it is focused. */
-				tabIndex={0}
-				aria-labelledby={namedFrom}
-				aria-label={named}
-				onFocus={revealFocused}
+			<div
+				ref={frame}
+				id={frameId}
+				className={[
+					'adm-tableframe ds-table-scroll',
+					pinEnd ? 'ds-table-scroll-pin-end' : '',
+					pinned ? '' : 'adm-tableframe--unpinned'
+				]
+					.filter(Boolean)
+					.join(' ')}
+				tabIndex={wide ? 0 : frameId !== undefined ? -1 : undefined}
+				{...region}
 			>
-				<table className="adm-table" aria-labelledby={namedFrom} aria-label={named}>
-					{/* the shape the table keeps. without it every column is sized from whatever the
-					    rows on this page happen to hold, so a figure column lands somewhere else on
-					    the next page of results and a reader scanning down it has to find it again.
-					    the group carries the widths rather than the header cells: a `<col>` states a
-					    column, and a width on a `th` is one row's cell asking for it. */}
-					<colgroup>
-						{columns.map((c) => (
-							<col key={c.key} style={{ inlineSize: c.width }} />
-						))}
-					</colgroup>
+				<table className="ds-table" aria-labelledby={namedFrom} aria-label={named}>
 					<thead>
 						<tr>
 							{/* a head a press sorts by is a link and not a button: the screen is drawn from its
@@ -255,15 +334,12 @@ export function DataTable({
 							    reserved for the state a column is in, and "could be sorted" is not one: drawn on
 							    every sortable head, the mark on the sorted one stops being the answer to which
 							    column the rows are in the order of. */}
-							{columns.map((c, i) => (
+							{columns.map((c) => (
 								<th
 									key={c.key}
 									scope="col"
-									data-pin={i === 0 ? '' : undefined}
 									aria-sort={c.sort?.dir ?? undefined}
-									className={
-										WORN[c.kind ?? 'prose'].map((w) => `adm-cell--${w}`).join(' ') || undefined
-									}
+									className={WORN[c.kind ?? 'prose'].join(' ') || undefined}
 								>
 									{c.sort ? (
 										<a className="adm-sort" href={c.sort.href}>
@@ -285,7 +361,7 @@ export function DataTable({
 								{columns.map((c, i) => {
 									const held = r.cells[c.key];
 									const { value, worn } = read(held, c.kind);
-									// the first cell of a row is the row's header and what the plane
+									// the first cell of a row is the row's header and what the frame
 									// pins, and it takes its column's reading like any other cell: a
 									// date column whose head is set as a date and whose body is set
 									// as prose is one column drawn two ways. it takes the absent value
@@ -304,12 +380,8 @@ export function DataTable({
 										<th
 											key={c.key}
 											scope="row"
-											data-pin=""
 											className={
-												[
-													...worn.map((w) => `adm-cell--${w}`),
-													held == null ? 'adm-cell--empty' : ''
-												]
+												[...worn, held == null ? 'adm-cell--empty' : '']
 													.filter(Boolean)
 													.join(' ') || undefined
 											}
@@ -320,10 +392,7 @@ export function DataTable({
 										<td
 											key={c.key}
 											className={
-												[
-													...worn.map((w) => `adm-cell--${w}`),
-													held == null ? 'adm-cell--empty' : ''
-												]
+												[...worn, held == null ? 'adm-cell--empty' : '']
 													.filter(Boolean)
 													.join(' ') || undefined
 											}
@@ -337,7 +406,9 @@ export function DataTable({
 						{!rows.length && empty ? (
 							<tr>
 								{/* a fresh deployment and not an error, which is why the mark is an info one. */}
-								<td className="adm-table__empty" colSpan={columns.length}>
+								{/* a span row, whose one child the registry pins at the frame's width and leaves
+								    to pad itself. */}
+								<td colSpan={columns.length}>
 									<p className="adm-table__note">
 										<Mark name="info" />
 										{empty}
@@ -355,20 +426,79 @@ export function DataTable({
 						{add}
 					</a>
 				) : null}
-			</section>
+			</div>
 		</>
 	);
 }
 
 /* the browser scrolls a focused element into a scroll box only when none of it is showing, so a
-   control at a row's end with a sliver inside the plane's edge takes the keyboard and stays cut
-   off. `nearest` moves the plane exactly as far as the whole control needs, landing it the
-   `scroll-padding-inline` step in from the edge (`.adm-plane` in ../../styles/adm.css). a keyboard
-   arrival only: a pointer press focuses on the way down, and a plane moving under the pointer
-   before the release lands the release somewhere else. */
-/** @param {FocusEvent<HTMLElement>} event */
+   control at a row's end with a sliver inside the frame's edge takes the keyboard and stays cut
+   off. `nearest` moves the frame exactly as far as the whole control needs. a keyboard
+   arrival only: a pointer press focuses on the way down, and a frame moving under the pointer
+   before the release lands the release somewhere else.
+
+   `nearest` brings the control to the frame's own edge, and the registry pins its first column
+   there, and its last from md up (packages/operator/src/registry/styles/table-css.css), so a
+   control scrolled to the edge comes to rest under a pinned cell. the frame's scroll padding is
+   set to the pinned cells' widths on the control's own row first, which is where the scroll stops
+   instead. a cell is pinned when it is drawn sticky, read off the cell rather than restated, since
+   the end column pins only from md up; and a cell holding the control is not padded against, since
+   a pinned control is always in view.
+
+   every side keeps `--admin-space-5` past that as well: the ring ./base.css draws outside a focused
+   control is clipped by the frame's overflow where the control rests flush with the frame's edge,
+   and painted over where it rests flush with a pinned cell. */
+/** @param {FocusEvent} event */
 function revealFocused(event) {
 	const { target, currentTarget } = event;
+	if (!(target instanceof HTMLElement) || !(currentTarget instanceof HTMLElement)) return;
 	if (target === currentTarget || !target.matches(':focus-visible')) return;
+	const row = target.closest('tr');
+	const cells = row === null ? [] : row.cells;
+	currentTarget.style.scrollPaddingInlineStart = pinnedWidth(cells[0], target);
+	currentTarget.style.scrollPaddingInlineEnd = pinnedWidth(cells[cells.length - 1], target);
 	target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/** the gap kept clear past a pinned cell and the frame's edge around a focused control. */
+const INSET = '--admin-space-5';
+
+/** what the keyboard can land on inside a cell. */
+const FOCUSABLE =
+	'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * `INSET` in pixels, read off the token as tokens.css states it: in `rem`, or in `px`.
+ *
+ * @param {Element} el
+ */
+function insetWidth(el) {
+	const value = getComputedStyle(el).getPropertyValue(INSET).trim();
+	const length = Number.parseFloat(value);
+	if (Number.isNaN(length)) return 0;
+	if (!value.endsWith('rem')) return length;
+	return length * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+}
+
+/**
+ * how far a pinned cell reaches into the frame plus the ring's inset, as a scroll padding; the
+ * inset alone where the cell is not pinned or holds the focused control itself.
+ *
+ * @param {HTMLTableCellElement | undefined} cell
+ * @param {Element} focused
+ */
+function pinnedWidth(cell, focused) {
+	const inset = `var(${INSET})`;
+	if (cell === undefined || cell.contains(focused)) return inset;
+	if (getComputedStyle(cell).position !== 'sticky') return inset;
+	return `calc(${cell.getBoundingClientRect().width}px + ${inset})`;
+}
+
+/**
+ * the widest of the cells given, which are one column's head and cell; nothing where there are none.
+ *
+ * @param {readonly (Element | null | undefined)[]} cells
+ */
+function widest(cells) {
+	return Math.max(0, ...cells.map((cell) => cell?.getBoundingClientRect().width ?? 0));
 }
