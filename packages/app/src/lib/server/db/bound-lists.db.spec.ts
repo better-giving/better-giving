@@ -74,6 +74,17 @@ describe('the counter', () => {
 	});
 });
 
+describe('the counter through batch', () => {
+	it('sees every value a statement in a batch binds, so the sweep’s delete is counted', async () => {
+		const ids = await seedContacts();
+		const watching = bindingCounter();
+		await createDb(watching.client).batch([
+			createDb(watching.client).delete(contact).where(inArray(contact.id, ids))
+		]);
+		expect(watching.mostBound()).toBe(WANTED);
+	});
+});
+
 describe('a list of ids of any length', () => {
 	let ids: string[];
 	beforeEach(async () => {

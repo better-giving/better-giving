@@ -1,7 +1,7 @@
 import type { Client, InStatement } from '@libsql/client';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
-import { client, MIGRATIONS, openUnmigrated } from '../db/database.testing';
+import { client, MIGRATIONS, openUnmigrated, run, stmt } from '../db/database.testing';
 import { applyMigrations } from '../db/migrate';
 import { rejectionCode } from '../db/rejection.testing';
 import {
@@ -323,9 +323,14 @@ describe('tickersReplacedAt', () => {
 	});
 
 	it('is when the list the database holds replaced the one before', async () => {
+		await replaceTickers(db, [
+			{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' }
+		]);
+		await run(stmt('update ticker set replaced_at = 0'));
+		// the same symbol under another name, so the row changes and is restamped
 		const before = Date.now();
 		await replaceTickers(db, [
-			{ symbol: 'AAPL', name: 'Apple Inc.', exchange: null, kind: 'company' }
+			{ symbol: 'AAPL', name: 'Apple Inc. (renamed)', exchange: 'Nasdaq', kind: 'company' }
 		]);
 		const replacedAt = await tickersReplacedAt(db);
 		expect(replacedAt?.getTime()).toBeGreaterThanOrEqual(before);

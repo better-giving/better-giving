@@ -108,6 +108,16 @@ async function logTickerWrites(): Promise<() => Promise<string[]>> {
 		);
 }
 
+/** two rows held: OLD, stamped `oldAgo` before `NOW`, first in the table, and NEW, changed `newAgo` before `NOW`. */
+async function holdMixedStamps(oldAgo: number, newAgo: number): Promise<void> {
+	await replaceTickers(db, [
+		{ symbol: 'OLD', name: 'Old Holdings Inc.', exchange: 'NYSE', kind: 'company' },
+		{ symbol: 'NEW', name: 'New Holdings Inc.', exchange: 'NYSE', kind: 'company' }
+	]);
+	await run(stmt("update ticker set replaced_at = ? where symbol = 'OLD'", NOW.getTime() - oldAgo));
+	await run(stmt("update ticker set replaced_at = ? where symbol = 'NEW'", NOW.getTime() - newAgo));
+}
+
 describe('refreshTickers', () => {
 	it('fetches nothing when the list held was replaced nine minutes ago', async () => {
 		await holdOldList(9 * MINUTE);
@@ -118,6 +128,15 @@ describe('refreshTickers', () => {
 
 		expect(sec.requests).toEqual([]);
 		expect(sent).toEqual([]);
+	});
+
+	it('fetches nothing when only a row after the first changed nine minutes ago', async () => {
+		await holdMixedStamps(2 * 24 * HOUR, 9 * MINUTE);
+		const sec = wholeFiles();
+
+		await refresh(sec, recordingEmail().email);
+
+		expect(sec.requests).toEqual([]);
 	});
 
 	it('fetches nothing when the list held was replaced a millisecond under ten minutes ago', async () => {
@@ -423,14 +442,20 @@ describe('refreshTickers', () => {
 		const secondArrived = new Promise<void>((resolve) => {
 			release = resolve;
 		});
+		let reachedWrite = () => {};
+		const firstReachedWrite = new Promise<void>((resolve) => {
+			reachedWrite = resolve;
+		});
 		let batches = 0;
 		const overlapping = new Proxy(client, {
 			get(target, key) {
 				if (key === 'batch') {
 					return async (...args: Parameters<Client['batch']>) => {
 						batches += 1;
-						if (batches === 1) await secondArrived;
-						else release();
+						if (batches === 1) {
+							reachedWrite();
+							await secondArrived;
+						} else release();
 						return target.batch(...args);
 					};
 				}
@@ -452,6 +477,7 @@ describe('refreshTickers', () => {
 		const writes = await logTickerWrites();
 		// the first run writes last, an hour on, over rows the second has already written.
 		const first = refreshing(new Date(NOW.getTime() + HOUR));
+		await firstReachedWrite;
 		await refreshing(NOW).finally(release);
 		await first;
 
@@ -635,6 +661,15 @@ describe('refreshTickersIfStale', () => {
 
 		expect(sec.requests).toEqual([]);
 		expect((await searchTickers(db, 'OLD', 8)).map((row) => row.symbol)).toEqual(['OLD']);
+	});
+
+	it('fetches nothing where only a row after the first changed within the day', async () => {
+		await holdMixedStamps(3 * 24 * HOUR, 23 * HOUR);
+		const sec = wholeFiles();
+
+		await refreshIfNone(sec);
+
+		expect(sec.requests).toEqual([]);
 	});
 
 	it('fetches where the list held is more than a day old', async () => {
