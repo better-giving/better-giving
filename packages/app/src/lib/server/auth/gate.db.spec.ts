@@ -21,7 +21,7 @@ const env = readEnv({}, specRateLimiters());
 // is that a real session cookie against a real `auth_session` row resolves, and a fixture would
 // only prove the fixture.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */
@@ -202,6 +202,27 @@ describe('the gate on the protected layout', () => {
 		// read off the router context, which is how a loader beneath the layout takes it — no
 		// loader resolves a session of its own.
 		expect(passed.context.get(staff).email).toBe(STAFF_USER_EMAIL);
+	});
+
+	// the session cookie is `__Host-` on this origin (./index.ts). a browser refuses a same-name
+	// cookie a sibling host sets with a `Domain`, so the server never meets one from a browser that
+	// follows the rule; what it is asked here is the one a client that ignores the rule could send.
+	// the server reads the first cookie of a name, and a forged value fails its signature, so a
+	// planted cookie ahead of the real one signs the caller out and never in as anybody.
+	it('signs a session in under the `__Host-` name, and reads a planted twin as no session', async () => {
+		const cookie = await signIn();
+		expect(cookie).toContain('__Host-better-auth.session_token=');
+
+		const resolved = args(`${ORIGIN}/admin/forms`, { headers: { cookie } });
+		expect(await (await staffGate(resolved, screen().next)).text()).toBe('the screen');
+
+		const planted = `__Host-better-auth.session_token=forged.value; ${cookie}`;
+		const beneath = screen();
+		const turnedAway = await refusal(
+			staffGate(args(`${ORIGIN}/admin/forms`, { headers: { cookie: planted } }), beneath.next)
+		);
+		expect(turnedAway.status).toBe(303);
+		expect(beneath.state.ran).toBe(false);
 	});
 
 	it('carries the rolled-forward session cookie out on the response', async () => {

@@ -111,6 +111,15 @@ export async function readSites(db: Db): Promise<string[]> {
  * database enforces.
  */
 export async function replaceSites(db: Db, input: ParsedSites): Promise<void> {
+	await db.batch(replaceSitesStatements(db, input));
+}
+
+/**
+ * `replaceSites`' statements, unexecuted, for a caller whose `batch()` lands them beside rows in
+ * other tables (`provisionSite` in ../provision.ts). a list that holds every stored site and adds
+ * some deletes nothing.
+ */
+export function replaceSitesStatements(db: Db, input: ParsedSites): Writes {
 	const sites = input.sites;
 
 	const removals =
@@ -135,8 +144,7 @@ export async function replaceSites(db: Db, input: ParsedSites): Promise<void> {
 
 	// non-empty by construction rather than by assertion: the delete is always there, whatever the
 	// submitted list holds.
-	const writes: Writes = [removals, ...upserts];
-	await db.batch(writes);
+	return [removals, ...upserts];
 }
 
 /** a form still listing a site somebody is about to remove. */

@@ -12,6 +12,7 @@
 		"db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
 		"db:seed": "node --env-file-if-exists=.env scripts/seed.ts",
 		"db:backup": "node --env-file-if-exists=.env scripts/backup.ts",
+		"db:provision": "node --env-file-if-exists=.env scripts/provision.ts",
 		"setup-webhook:chariot": "node --env-file-if-exists=.env scripts/setup-webhook.ts chariot",
 		"setup-webhook:paypal": "node --env-file-if-exists=.env scripts/setup-webhook.ts paypal",
 		"setup-webhook:stripe": "node --env-file-if-exists=.env scripts/setup-webhook.ts stripe",

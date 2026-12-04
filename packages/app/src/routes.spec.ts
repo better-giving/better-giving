@@ -263,6 +263,11 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// challenge-gated endpoint above saved, the write is one stamp, and it mails the organisation
 	// once per pledge at most.
 	'routes/api.v1.forms.$id.donations.$pledgeId.told.ts',
+	// what a hosting layer asks before it sends traffic or stages an upgrade: the running build's
+	// version and the last migration the database recorded. unauthenticated because that caller holds
+	// no session, and it answers those two facts and nothing else — no row, no count, no
+	// configuration value — so there is nothing to meter, challenge or echo an origin for.
+	'routes/ready.ts',
 	// the payment processors' callbacks, delivered by machines belonging to somebody else. they are
 	// unauthenticated because there is no session a processor could hold and no page any of them is
 	// answering: no origin to echo, no visitor to challenge, no form id in the path. what stands

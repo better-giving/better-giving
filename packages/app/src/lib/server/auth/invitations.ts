@@ -109,37 +109,58 @@ export async function inviteMember(
 	db: Db,
 	input: { readonly email: string; readonly now: Date; readonly invitedBy: string | null }
 ): Promise<InviteResult> {
+	const prepared = await prepareInvitation(db, input);
+	if (!prepared.ok) return prepared;
+	await db.batch(prepared.statements);
+	return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
+}
+
+/**
+ * `inviteMember` up to its write: the refusals it makes, and otherwise the token and the two
+ * statements, unexecuted and in the order they must run, for a caller whose `batch()` lands them
+ * beside rows in other tables (`provisionSite` in ../provision.ts).
+ */
+export async function prepareInvitation(
+	db: Db,
+	input: { readonly email: string; readonly now: Date; readonly invitedBy: string | null }
+) {
 	const email = normaliseEmail(input.email);
 
 	// the deployer's identifier is a username and not an address (./staff-plugin.ts), so it would
 	// fail the address test below anyway. it is refused first so the answer names the real reason:
 	// that identity already signs in here.
-	if (email === normaliseEmail(STAFF_USER_EMAIL)) return { ok: false, reason: 'member' };
-	if (!isAddress(email)) return { ok: false, reason: 'invalid_email' };
+	if (email === normaliseEmail(STAFF_USER_EMAIL)) return { ok: false, reason: 'member' } as const;
+	if (!isAddress(email)) return { ok: false, reason: 'invalid_email' } as const;
 
 	const existing = await db
 		.select({ id: authUser.id })
 		.from(authUser)
 		.where(eq(authUser.email, email))
 		.limit(1);
-	if (existing.length > 0) return { ok: false, reason: 'member' };
+	if (existing.length > 0) return { ok: false, reason: 'member' } as const;
 
 	const token = mintToken();
 	const tokenHash = await hashToken(token);
 	const expiresAt = new Date(input.now.getTime() + INVITATION_LIFETIME_MS);
 
-	await db.batch([
-		db.update(authMemberInvitation).set({ revokedAt: input.now }).where(liveFor(email, input.now)),
-		db.insert(authMemberInvitation).values({
-			email,
-			tokenHash,
-			expiresAt,
-			createdAt: input.now,
-			invitedBy: input.invitedBy
-		})
-	]);
-
-	return { ok: true, token, expiresAt };
+	return {
+		ok: true,
+		token,
+		expiresAt,
+		statements: [
+			db
+				.update(authMemberInvitation)
+				.set({ revokedAt: input.now })
+				.where(liveFor(email, input.now)),
+			db.insert(authMemberInvitation).values({
+				email,
+				tokenHash,
+				expiresAt,
+				createdAt: input.now,
+				invitedBy: input.invitedBy
+			})
+		] as const
+	} as const;
 }
 
 export type InvitationReading =

@@ -11,7 +11,7 @@ import { hashToken, mintToken } from './token';
 // staff session opens no supporter page — `isolation.db.spec.ts` holds both.
 
 /**
- * the cookie's name. better-auth names its own `better-auth.session_token`, with a `__Secure-`
+ * the cookie's name. better-auth names its own `better-auth.session_token`, with a `__Host-`
  * prefix off loopback (../auth/index.ts), so the two never share a name.
  */
 export const SUPPORTER_SESSION_COOKIE = 'bg_supporter_session';

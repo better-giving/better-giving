@@ -133,19 +133,42 @@ describe('createAuth configuration', () => {
 	 *
 	 * better-auth derives both the `Secure` attribute and the `__Secure-` cookie name
 	 * prefix from one value, and with no `baseURL` string to read a scheme off it falls
-	 * back to `NODE_ENV === 'production'` — which this server never sets itself. so
-	 * `advanced.useSecureCookies` is stated explicitly, and this is what proves it took.
+	 * back to `NODE_ENV === 'production'` — which this server never sets itself. so the
+	 * prefix and the attribute are stated off the origin, and this is what proves they took.
 	 */
 	it('secures the session cookie off the request scheme, not NODE_ENV', async () => {
 		const deployed = await testAuth(TEST_ENV, DEPLOYED_ORIGIN).$context;
 		expect(deployed.authCookies.sessionToken.attributes.secure).toBe(true);
-		expect(deployed.authCookies.sessionToken.name).toMatch(/^__Secure-/);
+		expect(deployed.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
 
 		// http://localhost is the one case where it must be off: a browser refuses a
-		// `__Secure-` cookie over plain http, so dev sign-in would silently never stick.
+		// prefixed cookie over plain http, so dev sign-in would silently never stick.
 		const dev = await testAuth().$context;
 		expect(dev.authCookies.sessionToken.attributes.secure).toBe(false);
-		expect(dev.authCookies.sessionToken.name).not.toMatch(/^__Secure-/);
+		expect(dev.authCookies.sessionToken.name).toBe('better-auth.session_token');
+	});
+
+	// `__Host-` is a browser's promise of `Secure`, `Path=/` and no `Domain`, so a cookie of the
+	// same name from a sibling host (`Domain=.example.org`) is refused rather than overwriting this
+	// one. the attributes are what that promise is held to, on every cookie better-auth makes.
+	it('names every auth cookie `__Host-`, host-only, on a deployed origin', async () => {
+		const { authCookies } = await testAuth(TEST_ENV, DEPLOYED_ORIGIN).$context;
+		for (const cookie of Object.values(authCookies)) {
+			expect(cookie.name).toMatch(/^__Host-better-auth\.[a-z_]+$/);
+			expect(cookie.attributes.secure).toBe(true);
+			expect(cookie.attributes.path).toBe('/');
+			expect(cookie.attributes.domain).toBeUndefined();
+		}
+	});
+
+	it('keeps today’s names on a loopback origin', async () => {
+		const { authCookies } = await testAuth().$context;
+		expect(Object.values(authCookies).map((cookie) => cookie.name)).toEqual([
+			'better-auth.session_token',
+			'better-auth.session_data',
+			'better-auth.dont_remember',
+			'better-auth.account_data'
+		]);
 	});
 
 	// the hosts `isLoopbackHost` (./env.ts) names, which `loopbackPinRefusal` refuses as a pin.
@@ -157,7 +180,7 @@ describe('createAuth configuration', () => {
 	])('drops Secure on %s outside production', async (origin) => {
 		const local = await testAuth(TEST_ENV, origin).$context;
 		expect(local.authCookies.sessionToken.attributes.secure).toBe(false);
-		expect(local.authCookies.sessionToken.name).not.toMatch(/^__Secure-/);
+		expect(local.authCookies.sessionToken.name).toBe('better-auth.session_token');
 	});
 
 	// a reverse proxy that forwards `Host: 127.0.0.1:3000` makes every production request look
@@ -168,10 +191,10 @@ describe('createAuth configuration', () => {
 			for (const origin of ['http://127.0.0.1:3000', DEV_ORIGIN]) {
 				const proxied = await testAuth(TEST_ENV, origin).$context;
 				expect(proxied.authCookies.sessionToken.attributes.secure).toBe(true);
-				expect(proxied.authCookies.sessionToken.name).toMatch(/^__Secure-/);
+				expect(proxied.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
 			}
 			const pinned = await testAuth({ ...TEST_ENV, BETTER_AUTH_URL: DEV_ORIGIN }).$context;
-			expect(pinned.authCookies.sessionToken.name).toMatch(/^__Secure-/);
+			expect(pinned.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
 		} finally {
 			vi.unstubAllEnvs();
 		}

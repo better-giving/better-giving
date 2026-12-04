@@ -98,6 +98,23 @@ export async function readOrgProfile(db: Db): Promise<OrgProfile | null> {
  * what makes a later field on `ParsedOrgProfile` reach a column nobody decided to store.
  */
 export async function saveOrgProfile(db: Db, input: ParsedOrgProfile): Promise<OrgProfile> {
+	const [row] = await saveOrgProfileStatement(db, input).returning();
+
+	if (!row) {
+		// unreachable: an upsert that affected no rows would have thrown. it is here because
+		// `noUncheckedIndexedAccess` makes the possibility explicit, and a thrown message
+		// naming the table beats a `TypeError` on a destructured undefined.
+		throw new Error('upserting into `org_profile` returned no row');
+	}
+	return row;
+}
+
+/**
+ * `saveOrgProfile`'s upsert, unexecuted, for a caller whose `batch()` lands it with rows in other
+ * tables (`provisionSite` in ../provision.ts). the statement is the whole of the write and the
+ * mapping is the one above, so the two cannot drift.
+ */
+export function saveOrgProfileStatement(db: Db, input: ParsedOrgProfile) {
 	const columns = {
 		legalName: input.legalName,
 		taxId: input.taxId,
@@ -114,19 +131,10 @@ export async function saveOrgProfile(db: Db, input: ParsedOrgProfile): Promise<O
 		socialLinks: input.socialLinks
 	};
 
-	const [row] = await db
+	return db
 		.insert(orgProfile)
 		.values({ id: ORG_PROFILE_ID, ...columns })
-		.onConflictDoUpdate({ target: orgProfile.id, set: columns })
-		.returning();
-
-	if (!row) {
-		// unreachable: an upsert that affected no rows would have thrown. it is here because
-		// `noUncheckedIndexedAccess` makes the possibility explicit, and a thrown message
-		// naming the table beats a `TypeError` on a destructured undefined.
-		throw new Error('upserting into `org_profile` returned no row');
-	}
-	return row;
+		.onConflictDoUpdate({ target: orgProfile.id, set: columns });
 }
 
 /**
