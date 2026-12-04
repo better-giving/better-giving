@@ -1,3 +1,4 @@
+import type { Client } from '@libsql/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { client, openUnmigrated, run, stmt } from '../db/database.testing';
@@ -411,6 +412,50 @@ describe('refreshTickers', () => {
 		await refresh(wholeFiles(), recordingEmail().email);
 
 		expect(await writes()).toEqual([]);
+	});
+
+	it('completes two overlapping runs without an alert, each symbol listed and indexed once', async () => {
+		// the first run's write waits until the second run writes too, or until the second run ends
+		// without writing, so both have read the list held before either changes it.
+		let release = () => {};
+		const secondArrived = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let batches = 0;
+		const overlapping = new Proxy(client, {
+			get(target, key) {
+				if (key === 'batch') {
+					return async (...args: Parameters<Client['batch']>) => {
+						batches += 1;
+						if (batches === 1) await secondArrived;
+						else release();
+						return target.batch(...args);
+					};
+				}
+				const value: unknown = Reflect.get(target, key, target);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+		const refreshing = () => {
+			const sec = secStandIn({ exchange: ok(exchangeFile(3)), fund: ok(fundFile(2)) });
+			return refreshTickers(
+				{ db: createDb(overlapping), fetch: sec.fetch, email, mailFrom: MAIL_FROM },
+				NOW
+			);
+		};
+		const { email, sent } = recordingEmail();
+
+		await run(stmt('delete from ticker'));
+		await run(stmt('delete from ticker_name'));
+		const first = refreshing();
+		await refreshing().finally(release);
+		await first;
+
+		expect(sent).toEqual([]);
+		const listed = await client.execute('select symbol from ticker order by symbol');
+		expect(listed.rows.map((row) => row.symbol)).toEqual(['C0', 'C1', 'C2', 'F0X', 'F1X']);
+		const indexed = await client.execute('select symbol from ticker_name order by symbol');
+		expect(indexed.rows.map((row) => row.symbol)).toEqual(['C0', 'C1', 'C2']);
 	});
 
 	it('alerts with the cause when the request itself fails, fetching nothing after it', async () => {

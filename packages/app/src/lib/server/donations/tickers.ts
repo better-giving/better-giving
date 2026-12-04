@@ -72,13 +72,11 @@ export async function replaceTickers(
 	const held = new Map(
 		(await db.select(listedColumns).from(ticker)).map((row) => [row.symbol, row] as const)
 	);
-	const added: TickerRow[] = [];
-	const changed: TickerRow[] = [];
+	const differing: TickerRow[] = [];
 	for (const row of listed) {
 		const was = held.get(row.symbol);
-		if (was === undefined) added.push(row);
-		else if (was.name !== row.name || was.exchange !== row.exchange || was.kind !== row.kind)
-			changed.push(row);
+		if (was?.name !== row.name || was.exchange !== row.exchange || was.kind !== row.kind)
+			differing.push(row);
 		held.delete(row.symbol);
 	}
 	const removed = [...held.keys()];
@@ -92,28 +90,25 @@ export async function replaceTickers(
 			db.run(sql`delete from ticker where symbol in (select value from json_each(${symbols}))`)
 		);
 	}
-	for (const chunk of inChunks(changed)) {
+	// the read above is outside the batch, so a run that overlaps another may find its rows already
+	// written: the upsert updates only a row that still differs, and the full-text rows are deleted
+	// before they are written, since ticker_name (FTS5) has no key to refuse a second copy.
+	// `where true` is SQLite's rule for an upsert on a SELECT (https://sqlite.org/lang_upsert.html).
+	for (const chunk of inChunks(differing)) {
 		const json = JSON.stringify(chunk);
 		writes.push(
 			db.run(
 				sql`delete from ticker_name where symbol in (select ${symbolOf} from json_each(${json}) as j)`
 			),
 			db.run(sql`
-				update ticker set name = ${fieldOf('name')}, exchange = ${fieldOf('exchange')},
-					kind = ${fieldOf('kind')}, replaced_at = ${now.getTime()}
-				from json_each(${json}) as j
-				where ticker.symbol = ${symbolOf}
-			`),
-			indexNames(db, json)
-		);
-	}
-	for (const chunk of inChunks(added)) {
-		const json = JSON.stringify(chunk);
-		writes.push(
-			db.run(sql`
 				insert into ticker (symbol, name, exchange, kind, replaced_at)
 				select ${symbolOf}, ${fieldOf('name')}, ${fieldOf('exchange')}, ${fieldOf('kind')}, ${now.getTime()}
 				from json_each(${json}) as j
+				where true
+				on conflict (symbol) do update set name = excluded.name, exchange = excluded.exchange,
+					kind = excluded.kind, replaced_at = excluded.replaced_at
+				where ticker.name is not excluded.name or ticker.exchange is not excluded.exchange
+					or ticker.kind is not excluded.kind
 			`),
 			indexNames(db, json)
 		);

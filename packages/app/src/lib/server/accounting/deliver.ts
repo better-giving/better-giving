@@ -13,7 +13,7 @@ import {
 	type SQL
 } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { entryGroup, quickbooksSync } from '../db/schema';
+import { entryGroup, quickbooksConnection, quickbooksSync } from '../db/schema';
 import { alert } from '../email/alert';
 import type { EmailProvider } from '../email/provider';
 import { PACE } from '../outbox/budget';
@@ -157,11 +157,10 @@ export type AccountingDeliveryDeps = {
 /**
  * no send starts this long after the run's scheduled time.
  *
- * the schedule is every minute, and a cron invocation at a cadence under an hour is killed at
- * thirty seconds of CPU on a Paid plan — fifteen minutes of CPU is for an hourly or longer trigger,
- * and the fifteen-minute wall-clock cap binds every cron invocation but is reached long after
- * this. the margin left is for the send already under way. what is not reached is read on the next
- * run, because nothing here is finished by a run ending — the row is still `pending` and still owed.
+ * the in-process scheduler fires this every minute (`CRON_RUNS` in ../../../cron-runs.ts), so a
+ * run that kept sending past the minute would overlap the next one; the margin left under the
+ * minute is for the send already under way. what is not reached is read on the next run, because
+ * nothing here is finished by a run ending — the row is still `pending` and still owed.
  */
 const RUN_DEADLINE_MS = 20_000;
 
@@ -243,12 +242,22 @@ function waitIsOver(now: Date): SQL {
 }
 
 /**
+ * whether a company is connected with its income and fee accounts picked. short of either, the
+ * adapter refuses a run with `accounts_not_chosen` (`chosenAccounts` in ./quickbooks.ts) and the
+ * run writes no row, so a backlog behind it is nothing a run can send. the connection is the one
+ * row `quickbooks_connection_id_check` allows.
+ */
+const INCOME_AND_FEE_PICKED = sql`exists (select 1 from ${quickbooksConnection}
+	where ${quickbooksConnection.incomeAccountId} is not null and ${quickbooksConnection.feeAccountId} is not null)`;
+
+/**
  * when a run could next send a queued entry, or null where nothing can be sent: the earliest of the
  * owed rows' waits (a lease on one that outlasts it counted), over the rows `unclaimed` admits
- * apart from its lease. a deployment with no company connected, or short of a key the books cannot
- * be reached without (`unsetQuickbooksKeys`), sends nothing, and a reversal whose gift has not gone
- * over is not owed yet (`awaitingWhatItAnswers` in ./outbox.ts). one read over the `status`
- * range of `quickbooks_sync_status_due_idx`, the rows still pending.
+ * apart from its lease. a deployment with no company connected, one whose income or fee account is
+ * not picked yet, or one short of a key the books cannot be reached without
+ * (`unsetQuickbooksKeys`), sends nothing, and a reversal whose gift has not gone over is not owed
+ * yet (`awaitingWhatItAnswers` in ./outbox.ts). one read over the `status` range of
+ * `quickbooks_sync_status_due_idx`, the rows still pending.
  */
 export async function nextBooksDue(db: Db, env: unknown): Promise<Date | null> {
 	if (unsetQuickbooksKeys(env).length > 0) return null;
@@ -261,7 +270,7 @@ export async function nextBooksDue(db: Db, env: unknown): Promise<Date | null> {
 			and(
 				eq(quickbooksSync.status, 'pending'),
 				sql`not ${awaitingWhatItAnswers(quickbooksSync.entryGroupId)}`,
-				sql`${CONNECTED_REALM} is not null`
+				INCOME_AND_FEE_PICKED
 			)
 		);
 	return row?.at == null ? null : new Date(row.at);

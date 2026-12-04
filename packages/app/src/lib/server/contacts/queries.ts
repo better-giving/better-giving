@@ -687,8 +687,7 @@ export async function searchDonors(db: Db, text: string): Promise<DonorMatch[]> 
  * without meeting D1's cap of 100 bound values a query. `DONATION_LIST_LIMIT` in
  * ../donations/queries.ts still names the page it passes.
  *
- * an empty list is answered without a query. `in ()` is not the neutral condition it looks like,
- * and a read of every contact in the file is the wrong way to find that out.
+ * an empty list is answered without a query: it would match nothing, so the round trip buys nothing.
  *
  * archived contacts are included, unlike `listContacts`. a soft delete hides a donor from the donor
  * file; it does not unmake the gifts they gave, and a gift row whose donor column read `—` would be

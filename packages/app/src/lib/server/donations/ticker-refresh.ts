@@ -15,8 +15,9 @@ import {
 // the stock step's ticker list, fetched from the SEC's two public files once a day while the stock
 // rail is on, and handed whole to `replaceTickers` (./tickers.ts), which writes only the rows that
 // changed. ../../../cron-runs.ts fires it, and the Stocks Save on /admin/payments fires it where no
-// list is held or the one held is a day old (`refreshTickersIfStale`). a host that serves many sites
-// fetches the files once and hands every site the same list as `source`.
+// list is held or the one held has gone a day without a change (`refreshTickersIfStale`). two runs
+// may overlap, and `replaceTickers` takes the second as it does the first. a host that serves many
+// sites fetches the files once and hands every site the same list as `source`.
 //
 // sec.gov answers 403 to a request whose User-Agent names no contact
 // (https://www.sec.gov/os/accessing-edgar-data), so the contact is the notification address saved

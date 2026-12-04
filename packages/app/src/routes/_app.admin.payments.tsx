@@ -216,8 +216,8 @@ export async function action(args: Route.ActionArgs) {
 	/**
 	 * Save on the Stocks card: every box filled turns the rail on with those details, replacing what
 	 * was saved; any box blank or missing saves nothing and flags each such box at once. a deployment
-	 * with no ticker list, or one a day old, fetches it after the answer, and a failure there is the
-	 * operator's alert, never this press's.
+	 * with no ticker list, or one gone a day without a change, fetches it after the answer, and a
+	 * failure there is the operator's alert, never this press's.
 	 */
 	async function saveStock({ context }: Route.ActionArgs, body: FormData) {
 		const submission = parseForm(body, STOCK_FORM);

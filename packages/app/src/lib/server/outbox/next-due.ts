@@ -13,15 +13,16 @@ import { nextZapierDue } from '../zapier/deliver';
 // each sender owns the rule for its own rows and exports the read beside it, over the same
 // predicates and backoff the sender claims by, so the two cannot drift: ../accounting/deliver.ts
 // (the books), ../zapier/deliver.ts, ../webhooks/deliver.ts, ../matching/reminders.ts and
-// ../matching/pack.ts. this module only takes the earliest of the five. each read is one indexed
-// read of its outbox; the plans are pinned in ./next-due.db.spec.ts.
+// ../matching/pack.ts. this module only takes the earliest of the five. each read is one read of
+// its outbox, indexed except the pack read, which scans `gift_match`; the plans of the others are
+// pinned in ./next-due.db.spec.ts.
 
 /**
  * the earliest time any owed send could run: a time at or before `now` where a sender would send
  * now, a later one where every owed row is waiting out a backoff or a lease, and null where
- * nothing can run: no company connected, a reversal awaiting its gift, a paused or deleted
- * destination, no pinned gift origin, a profile missing the filer's fields, or a row held at the
- * far-future time.
+ * nothing can run: no company connected, its income or fee account not picked, a reversal awaiting
+ * its gift, a paused or deleted destination, no pinned gift origin, a profile missing the filer's
+ * fields, or a row held at the far-future time.
  */
 export async function nextSendDue(
 	deps: { readonly db: Db; readonly env: unknown },

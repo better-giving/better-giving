@@ -18,6 +18,7 @@ import { nextZapierDue, sendDueZapierEvents } from '../zapier/deliver';
 import { zapierStatements } from '../zapier/events';
 import { subscribe } from '../zapier/subscriptions';
 import { nextSendDue } from './next-due';
+import { createAccountingProvider } from '../accounting/factory';
 import type { AccountingProvider } from '../accounting/provider';
 
 // when the earliest owed send is due, for each of the five senders, against a real database: a
@@ -106,13 +107,22 @@ const failingMail: EmailProvider = {
 
 // ---- the books ------------------------------------------------------------------------------
 
-async function connected(): Promise<void> {
+/**
+ * a company connected, its income and fee accounts picked unless `picked` is false — the state the
+ * schema calls ordinary between the connect and the accounts screen. the access token outlives the
+ * spec, so the real adapter reaches its own checks without a refresh.
+ */
+async function connected(picked = true): Promise<void> {
 	await run(
 		stmt(
 			`insert into quickbooks_connection (id, realm_id, access_token, access_token_expires_at,
-			                                    refresh_token, start_at, created_at, updated_at)
-			 values ('quickbooks', ?, 'access', 0, 'refresh', 0, 0, 0)`,
-			REALM
+			                                    refresh_token, start_at, created_at, updated_at,
+			                                    income_account_id, fee_account_id)
+			 values ('quickbooks', ?, 'access', ?, 'refresh', 0, 0, 0, ?, ?)`,
+			REALM,
+			at(24 * HOUR).getTime(),
+			picked ? '1' : null,
+			picked ? '2' : null
 		)
 	);
 }
@@ -248,6 +258,29 @@ describe('the books', () => {
 	it('reads nothing where no company is connected', async () => {
 		await queuedBooksRow();
 		await run(stmt('delete from quickbooks_connection'));
+		expect(await nextBooksDue(db, ENV)).toBeNull();
+	});
+
+	it('reads nothing while the income and fee accounts are unpicked, as the real sender sends nothing', async () => {
+		await run(stmt('delete from quickbooks_connection'));
+		await connected(false);
+		const id = await queuedBooksRow();
+		vi.stubGlobal('fetch', async () => {
+			throw new Error('a run stopped on unpicked accounts reaches Intuit');
+		});
+		try {
+			await sendDueEntries(
+				{ db, provider: createAccountingProvider(ENV, db), email: sentMail().port, origin: null },
+				START
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+
+		const [row] = await all<{ status: string; attempts: number; remote_id: string | null }>(
+			stmt('select status, attempts, remote_id from quickbooks_sync where entry_group_id = ?', id)
+		);
+		expect(row).toEqual({ status: 'pending', attempts: 0, remote_id: null });
 		expect(await nextBooksDue(db, ENV)).toBeNull();
 	});
 

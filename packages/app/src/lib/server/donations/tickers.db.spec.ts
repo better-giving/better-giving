@@ -4,7 +4,13 @@ import { createDb, type Db } from '../db/client';
 import { client, MIGRATIONS, openUnmigrated } from '../db/database.testing';
 import { applyMigrations } from '../db/migrate';
 import { rejectionCode } from '../db/rejection.testing';
-import { replaceTickers, searchTickers, tickerListed, tickersReplacedAt } from './tickers';
+import {
+	replaceTickers,
+	searchTickers,
+	tickerListed,
+	tickersNewestAt,
+	tickersReplacedAt
+} from './tickers';
 
 // the stock step's ticker list, against a real database: the whole-list swap the fetch job makes
 // and the search a donor's typing runs.
@@ -176,6 +182,26 @@ describe('replaceTickers', () => {
 		expect(await searchTickers(db, 'apple inc', 10)).toEqual([]);
 		expect(await searchTickers(db, 'newco', 10)).toHaveLength(1);
 		expect(await searchTickers(db, 'gone', 10)).toEqual([]);
+	});
+
+	it('stamps a changed or added row with the time it is handed, and leaves an unchanged one its own', async () => {
+		const kept = { symbol: 'KO', name: 'COCA COLA CO', exchange: 'NYSE', kind: 'company' } as const;
+		await replaceTickers(db, [apple, kept], new Date('2026-11-01T00:00:00.000Z'));
+		await client.execute({
+			sql: "update ticker set replaced_at = ? where symbol = 'KO'",
+			args: [Date.parse('2026-11-10T00:00:00.000Z')]
+		});
+		const now = new Date('2026-11-20T00:00:00.000Z');
+
+		await replaceTickers(db, [{ ...apple, exchange: 'NYSE' }, kept, alcoa], now);
+
+		const stamps = await client.execute('select symbol, replaced_at from ticker order by symbol');
+		expect(stamps.rows.map((row) => [row.symbol, row.replaced_at])).toEqual([
+			['AA', now.getTime()],
+			['AAPL', now.getTime()],
+			['KO', Date.parse('2026-11-10T00:00:00.000Z')]
+		]);
+		expect(await tickersNewestAt(db)).toEqual(now);
 	});
 
 	it('binds at most 100 values in a statement, however long the list', async () => {
