@@ -1194,7 +1194,7 @@ describe('the stock and IRA (QCD) rails', () => {
 			);
 		});
 
-		it('fetches nothing where a list is already held', async () => {
+		it('fetches nothing where a list was changed within the day', async () => {
 			await replaceTickers(db, [
 				{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' }
 			]);

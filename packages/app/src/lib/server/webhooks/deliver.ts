@@ -87,7 +87,8 @@ import { signedHeaders } from './sign';
 //
 // **a paused destination's rows are held out of the due set**: every row it is owed carries
 // `HELD_UNTIL` (./events.ts) from the batch that pauses it (`holdStatement`), a row queued while
-// it is paused from its insert, and a failure landing on it after the pause from that landing. so
+// it is paused from its insert, and a failure or a given-back row landing on it after the pause from
+// that landing (`heldIfPaused`). so
 // no claim reads past a paused backlog however long it grows, and a resume
 // (`resumeDestination` in ./destinations.ts) lets the rows out a few at a time, taken back from any
 // run still posting one ({@link requeueHeldStatements}).

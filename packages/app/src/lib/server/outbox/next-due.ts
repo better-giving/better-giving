@@ -14,8 +14,8 @@ import { nextZapierDue } from '../zapier/deliver';
 // predicates and backoff the sender claims by, so the two cannot drift: ../accounting/deliver.ts
 // (the books), ../zapier/deliver.ts, ../webhooks/deliver.ts, ../matching/reminders.ts and
 // ../matching/pack.ts. this module only takes the earliest of the five. each read is one read of
-// its outbox, indexed except the pack read, which scans `gift_match`; the plans of the others are
-// pinned in ./next-due.db.spec.ts.
+// its outbox (the webhook read is two, the drop time and the post time), indexed except the pack
+// read, which scans `gift_match`; the plans of the others are pinned in ./next-due.db.spec.ts.
 
 /**
  * the earliest time any owed send could run: a time at or before `now` where a sender would send

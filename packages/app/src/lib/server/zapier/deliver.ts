@@ -62,12 +62,13 @@ import { endSubscriptionStatements, pauseZaps } from './subscriptions';
 //
 // **a hook that fails a post is posted nothing more in that run.** the rows it is owed that the run
 // holds and has not yet started are given back unposted, their attempts as they stand, held to the
-// earliest next attempt of its failed rows (or their own give-up, if sooner), so a run woken when
+// earliest next attempt among the hook's failures since it last took a post (or their own give-up,
+// if sooner; a failed row capped at its give-up is written `failed` by the next claim, not tried), so a run woken when
 // one is next due is not straight back at the hook that just failed. a post the hook takes on
 // another lane after that ends the hold, and its rows reached after are posted. a hook answering
 // at {@link POST_TIMEOUT_MS} costs the run a post per lane rather than the run's time, and the
-// hooks beside it in the claim are still posted. a row given back is no failed post: it neither marks the hook nor counts
-// toward ending it, and it is posted by the next run that claims it.
+// hooks beside it in the claim are still posted. a row given back is no failed post: it neither
+// marks the hook nor counts toward ending it, and it is posted by the next run that claims it.
 //
 // **a row still owed {@link GIVE_UP_AFTER_MS} after it was queued is `failed`**, without another
 // post, in the claim's own batch ahead of it (a standing sweep, ../outbox/lease.ts); ./report.ts
@@ -211,8 +212,8 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 			return;
 		}
 		const nextAttemptAt = nextAttempt(row, answer.retryAt, now);
-		// the hook is tried again at the earliest of its failed rows' times, so a later one holds
-		// nothing back further.
+		// the hold is the earliest of the hook's failures' times, so a later one holds nothing back
+		// further.
 		const held = failedUntil.get(row.subscriptionId);
 		if (held === undefined || nextAttemptAt < held) {
 			failedUntil.set(row.subscriptionId, nextAttemptAt);

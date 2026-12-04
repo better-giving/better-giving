@@ -596,8 +596,8 @@ describe('sendDueZapierEvents()', () => {
 		// the given-back row waits for a failed post's next attempt, or less where it is given up
 		// on sooner.
 		const [held = -1] = givenBack;
-		expect(posted.map((i) => Math.min(waits[i] ?? 0, givenUpIn[held] ?? 0))).toContain(waits[held]);
-		expect(waits[held]).toBeLessThanOrEqual(givenUpIn[held] ?? 0);
+		const earliestFailed = Math.min(...posted.map((i) => waits[i] ?? 0));
+		expect(waits[held]).toBe(Math.min(earliestFailed, givenUpIn[held] ?? 0));
 		for (const row of rows) expect(row?.status).toBe('pending');
 	});
 
