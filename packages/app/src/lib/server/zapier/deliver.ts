@@ -62,13 +62,14 @@ import { endSubscriptionStatements, pauseZaps } from './subscriptions';
 //
 // **a hook that fails a post is posted nothing more in that run.** the rows it is owed that the run
 // holds and has not yet started are given back unposted, their attempts as they stand, held to the
-// earliest next attempt among the hook's failures since it last took a post (or their own give-up,
-// if sooner; a failed row capped at its give-up is written `failed` by the next claim, not tried), so a run woken when
-// one is next due is not straight back at the hook that just failed. a post the hook takes on
-// another lane after that ends the hold, and its rows reached after are posted. a hook answering
-// at {@link POST_TIMEOUT_MS} costs the run a post per lane rather than the run's time, and the
-// hooks beside it in the claim are still posted. a row given back is no failed post: it neither
-// marks the hook nor counts toward ending it, and it is posted by the next run that claims it.
+// earliest backoff or asked-for time among the hook's failures since it last took a post (or their
+// own give-up, if sooner). a failed row's own give-up never shortens that hold: the row is written
+// `failed` by the claim at that moment, not tried, so a run woken then is not straight back at the
+// hook that just failed. a post the hook takes on another lane after that ends the hold, and its
+// rows reached after are posted. a hook answering at {@link POST_TIMEOUT_MS} costs the run a post
+// per lane rather than the run's time, and the hooks beside it in the claim are still posted. a row
+// given back is no failed post: it neither marks the hook nor counts toward ending it, and it is
+// posted by the next run that claims it.
 //
 // **a row still owed {@link GIVE_UP_AFTER_MS} after it was queued is `failed`**, without another
 // post, in the claim's own batch ahead of it (a standing sweep, ../outbox/lease.ts); ./report.ts
@@ -211,12 +212,13 @@ export async function sendDueZapierEvents(deps: ZapierDeliveryDeps, now: Date): 
 			]);
 			return;
 		}
-		const nextAttemptAt = nextAttempt(row, answer.retryAt, now);
+		const retryAt = retryAfterFailure(row, answer.retryAt, now);
+		const nextAttemptAt = new Date(Math.min(retryAt.getTime(), givenUpAt(row)));
 		// the hold is the earliest of the hook's failures' times, so a later one holds nothing back
-		// further.
+		// further. it is the uncapped time: a failed row's own give-up shortens no other row's wait.
 		const held = failedUntil.get(row.subscriptionId);
-		if (held === undefined || nextAttemptAt < held) {
-			failedUntil.set(row.subscriptionId, nextAttemptAt);
+		if (held === undefined || retryAt < held) {
+			failedUntil.set(row.subscriptionId, retryAt);
 		}
 		const failed = [
 			failing.failed(deps.db, row.subscriptionId, row, now),
@@ -252,12 +254,13 @@ const FAILED_FOR_THREE_DAYS =
 	'Not sent: every post to its hook had failed for three days, and its subscription was ended.';
 
 /**
- * when a row that just failed is next due: its backoff, or later where the hook asked for later —
- * but never past the moment it is given up on, so the claim at that moment writes it `failed`.
+ * when a row that just failed would next be due: its backoff, or later where the hook asked for
+ * later. the row itself is written no later than {@link givenUpAt}, so the claim at that moment
+ * writes it `failed`.
  */
-function nextAttempt(row: Claimed, retryAt: Date | undefined, now: Date): Date {
+function retryAfterFailure(row: Claimed, askedFor: Date | undefined, now: Date): Date {
 	const backoff = now.getTime() + backoffMs(row.attempts + 1);
-	return new Date(Math.min(Math.max(backoff, retryAt?.getTime() ?? 0), givenUpAt(row)));
+	return new Date(Math.max(backoff, askedFor?.getTime() ?? 0));
 }
 
 /** the moment {@link giveUpOnStale} writes a still-owed row `failed`, in ms. */

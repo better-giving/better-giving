@@ -168,6 +168,23 @@ describe('replaceTickers', () => {
 		expect(await tickerWrites(() => replaceTickers(db, [alcoa, apple]))).toEqual([]);
 	});
 
+	it('leaves the full-text rows and the stamps of a list equal to the one held as they were', async () => {
+		const heldAt = new Date('2026-11-01T00:00:00.000Z');
+		await replaceTickers(db, [apple, alcoa]);
+		await client.execute({ sql: 'update ticker set replaced_at = ?', args: [heldAt.getTime()] });
+		const indexed = async () =>
+			(await client.execute('select rowid, symbol from ticker_name order by symbol')).rows.map(
+				(row) => [row.rowid, row.symbol]
+			);
+		const before = await indexed();
+
+		await replaceTickers(db, [alcoa, apple], new Date('2026-11-20T00:00:00.000Z'));
+
+		expect(before).toHaveLength(2);
+		expect(await indexed()).toEqual(before);
+		expect(await tickersNewestAt(db)).toEqual(heldAt);
+	});
+
 	it('writes one row each for a ticker changed, one added and one removed', async () => {
 		const kept = { symbol: 'KO', name: 'COCA COLA CO', exchange: 'NYSE', kind: 'company' } as const;
 		const gone = { symbol: 'GONE', name: 'Gone Corp', exchange: null, kind: 'company' } as const;

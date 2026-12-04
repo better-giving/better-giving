@@ -438,24 +438,35 @@ describe('refreshTickers', () => {
 				return typeof value === 'function' ? value.bind(target) : value;
 			}
 		});
-		const refreshing = () => {
+		const refreshing = (at: Date) => {
 			const sec = secStandIn({ exchange: ok(exchangeFile(3)), fund: ok(fundFile(2)) });
 			return refreshTickers(
 				{ db: createDb(overlapping), fetch: sec.fetch, email, mailFrom: MAIL_FROM },
-				NOW
+				at
 			);
 		};
 		const { email, sent } = recordingEmail();
 
 		await run(stmt('delete from ticker'));
 		await run(stmt('delete from ticker_name'));
-		const first = refreshing();
-		await refreshing().finally(release);
+		const writes = await logTickerWrites();
+		// the first run writes last, an hour on, over rows the second has already written.
+		const first = refreshing(new Date(NOW.getTime() + HOUR));
+		await refreshing(NOW).finally(release);
 		await first;
 
 		expect(sent).toEqual([]);
-		const listed = await client.execute('select symbol from ticker order by symbol');
-		expect(listed.rows.map((row) => row.symbol)).toEqual(['C0', 'C1', 'C2', 'F0X', 'F1X']);
+		expect((await writes()).toSorted()).toEqual([
+			'insert C0',
+			'insert C1',
+			'insert C2',
+			'insert F0X',
+			'insert F1X'
+		]);
+		const listed = await client.execute('select symbol, replaced_at from ticker order by symbol');
+		expect(listed.rows.map((row) => [row.symbol, row.replaced_at])).toEqual(
+			['C0', 'C1', 'C2', 'F0X', 'F1X'].map((symbol) => [symbol, NOW.getTime()])
+		);
 		const indexed = await client.execute('select symbol from ticker_name order by symbol');
 		expect(indexed.rows.map((row) => row.symbol)).toEqual(['C0', 'C1', 'C2']);
 	});

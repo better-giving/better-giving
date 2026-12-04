@@ -496,6 +496,32 @@ describe('Zaps', () => {
 		expect(await nextZapierDue(db)).toBeNull();
 	});
 
+	// a deleted destination's row a run still holds is dropped at the end of that lease; a live
+	// destination's row is posted at its due time: the read is whichever of the two comes first.
+	it.each([
+		['the drop comes first', 2 * MINUTE, 10 * MINUTE, 2 * MINUTE],
+		['the post comes first', 10 * MINUTE, 2 * MINUTE, 2 * MINUTE]
+	])('reads the earlier of a drop and a post when %s', async (_order, leaseEnds, postDue, read) => {
+		const deleted = await destination();
+		const live = await destination();
+		await owedToDestinations(at(postDue));
+		await run(
+			stmt(
+				'update webhook_delivery set leased_until = ?, next_attempt_at = ? where destination_id = ?',
+				at(leaseEnds).getTime(),
+				HELD_UNTIL.getTime(),
+				deleted
+			)
+		);
+		await run(
+			stmt('update webhook_destination set archived_at = ? where id = ?', START.getTime(), deleted)
+		);
+		expect(await all(stmt('select id from webhook_destination where archived_at is null'))).toEqual(
+			[{ id: live }]
+		);
+		expect(await nextWebhookDue(db)).toEqual(at(read));
+	});
+
 	// three rows, so one is still unstarted when the run's two lanes (../outbox/budget.ts) fail.
 	it('reads the failed post’s next attempt, not now, for the rows a failing hook was given back', async () => {
 		await listen();
