@@ -780,6 +780,8 @@ export function createPaymentSurface(
 	let announced = false;
 	/** cancels the mount deadline, where one is standing. */
 	let disarm: (() => void) | null = null;
+	/** whether the build has ended, so a touch landing after a boot-time fault arms no deadline. */
+	let built = false;
 	const unavailable = (fix: string): void => {
 		disarm?.();
 		disarm = null;
@@ -1038,9 +1040,8 @@ export function createPaymentSurface(
 	}
 
 	async function build(): Promise<Live | null> {
-		// nothing below starts the script before a donor has touched the form.
-		if (seam?.touched !== undefined) await seam.touched;
-		if (stopped) return null;
+		// a fault the config or the page already shows is reported at boot, touch or no touch, as
+		// ./stripe.ts and ./chariot.ts report theirs.
 		if (abandoned) {
 			unavailable(
 				noButtonFix('its script had already been found dead on this page by an earlier attempt')
@@ -1051,6 +1052,9 @@ export function createPaymentSurface(
 			unavailable(noButtonFix(`the served config names no ${PROVIDER_NAME} processor to start it`));
 			return null;
 		}
+		// nothing below starts the script before a donor has touched the form.
+		if (seam?.touched !== undefined) await seam.touched;
+		if (stopped) return null;
 
 		let namespace: PaypalNamespaceLike | null;
 		try {
@@ -1165,11 +1169,13 @@ export function createPaymentSurface(
 	 * deadline won, `ready` is `null` while the build may still be on its way to creating sessions,
 	 * and a teardown hung on the race would let go of a card whose sessions had not been made yet.
 	 *
-	 * disarmed wherever the build settles, which is every exit from it — including the three that
-	 * return before the wait begins. left standing, the timer below would later mark this loader dead
-	 * over a config that simply named no processor for it.
+	 * disarmed wherever the build settles, which is every exit from it, and never armed once it has:
+	 * the two faults reported at boot end it before the touch that arms the timer. left standing,
+	 * the timer below would later mark this loader dead over a config that simply named no
+	 * processor for it.
 	 */
 	const building: Promise<Live | null> = build().then((live) => {
+		built = true;
 		disarm?.();
 		disarm = null;
 		return live;
@@ -1179,7 +1185,8 @@ export function createPaymentSurface(
 		building,
 		new Promise<null>((answer) => {
 			const arm = (): void => {
-				// always armed before the build can end, gate or no gate: `building` above disarms it.
+				// armed before any build that waits on the touch can end: `building` above disarms it.
+				if (built) return;
 				disarm = delay(() => {
 					disarm = null;
 					unanswered.add(load);

@@ -233,6 +233,7 @@ describe('reading a form configuration', () => {
 			gone.abort();
 			await expect(runtime.loadConfig('frm_a', gone.signal)).rejects.toBe(gone.signal.reason);
 			await settle();
+			expect(requests).toHaveLength(1);
 			expect(requests.every((request) => request.signal.aborted)).toBe(true);
 		});
 
@@ -261,6 +262,63 @@ describe('reading a form configuration', () => {
 			await expect(left).rejects.toBe(leaving.signal.reason);
 			requests[0]?.answer(json({ formId: 'kept' }));
 			await expect(staying).resolves.toEqual({ formId: 'kept' });
+		});
+
+		// the replacement read is the live one for its form id, and the old read's own ending must not
+		// drop it from under a caller who would otherwise share it.
+		it('shares a replacement read with a caller joining as the read it replaced answers', async () => {
+			const { fetched, requests } = hanging();
+			const runtime = createFormRuntime(DEPLOYMENT, document);
+			const leaving = new AbortController();
+			const left = runtime.loadConfig('frm_a', leaving.signal);
+			const staying = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			leaving.abort();
+			await expect(left).rejects.toBe(leaving.signal.reason);
+			const replacement = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			expect(fetched).toHaveBeenCalledTimes(2);
+
+			requests[0]?.answer(json({ formId: 'old' }));
+			await expect(staying).resolves.toEqual({ formId: 'old' });
+			const joining = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			expect(fetched).toHaveBeenCalledTimes(2);
+
+			requests[1]?.answer(json({ formId: 'new' }));
+			await expect(Promise.all([replacement, joining])).resolves.toEqual([
+				{ formId: 'new' },
+				{ formId: 'new' }
+			]);
+		});
+
+		it('shares a replacement read with a caller joining as the read it replaced is aborted', async () => {
+			const { fetched, requests } = hanging();
+			const runtime = createFormRuntime(DEPLOYMENT, document);
+			const first = new AbortController();
+			const second = new AbortController();
+			const left = runtime.loadConfig('frm_a', first.signal);
+			const last = runtime.loadConfig('frm_a', second.signal);
+			await settle();
+			first.abort();
+			await expect(left).rejects.toBe(first.signal.reason);
+			const replacement = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			expect(fetched).toHaveBeenCalledTimes(2);
+
+			second.abort();
+			await expect(last).rejects.toBe(second.signal.reason);
+			expect(requests[0]?.signal.aborted).toBe(true);
+			const joining = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			expect(fetched).toHaveBeenCalledTimes(2);
+			expect(requests[1]?.signal.aborted).toBe(false);
+
+			requests[1]?.answer(json({ formId: 'new' }));
+			await expect(Promise.all([replacement, joining])).resolves.toEqual([
+				{ formId: 'new' },
+				{ formId: 'new' }
+			]);
 		});
 
 		it('starts a new request for a call made after the last waiter left', async () => {
@@ -1184,12 +1242,12 @@ describe('a page holding several forms', () => {
 	it('loads no payment script before a touch, and one after', async () => {
 		const { hosts } = await page(['frm_a8x2k9', 'frm_a8x2k9']);
 		expect(loadStripe).not.toHaveBeenCalled();
-		hosts[0]?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 
-	it.each(['pointerdown', 'focusin', 'keydown'])(
+	it.each(['pointerup', 'focusin', 'keydown'])(
 		'takes a %s on the element as a touch',
 		async (type) => {
 			const { hosts } = await page(['frm_a8x2k9']);
@@ -1198,6 +1256,16 @@ describe('a page holding several forms', () => {
 			expect(loadStripe).toHaveBeenCalledTimes(1);
 		}
 	);
+
+	// a finger that starts on the form and pans the page gets a `pointercancel` in place of a
+	// `pointerup`, and a scroll past the form is no donor's touch.
+	it('takes no swipe across the element as a touch', async () => {
+		const { hosts } = await page(['frm_a8x2k9']);
+		hosts[0]?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+		hosts[0]?.dispatchEvent(new Event('pointercancel', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).not.toHaveBeenCalled();
+	});
 
 	it('takes an event from inside the element’s own shadow root as a touch', async () => {
 		const { hosts } = await page(['frm_a8x2k9']);
@@ -1209,9 +1277,46 @@ describe('a page holding several forms', () => {
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 
+	// the pair for the cases above: what is not a touch starts nothing, and the same read is live
+	// because the touch that follows does start the script.
+	it.each(['mouseover', 'focusout'])('takes a %s on the element as no touch', async (type) => {
+		const { hosts } = await page(['frm_a8x2k9']);
+		hosts[0]?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).not.toHaveBeenCalled();
+		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
+	// a control inside the card that stops its events from rising must not hide the donor's touch
+	// from the element, which listens in the capture phase for that reason.
+	it('takes a touch from inside the shadow root whose own handler stops it rising', async () => {
+		const { hosts } = await page(['frm_a8x2k9']);
+		const inside = hosts[0]?.shadowRoot?.firstElementChild;
+		if (!inside) throw new Error('no shadow content');
+		inside.addEventListener('focusin', (event) => event.stopPropagation());
+		inside.dispatchEvent(new Event('focusin', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
+	it('starts the scripts once the read lands for a donor who touched while it was in flight', async () => {
+		const { hosts, ready, release } = await page(['frm_a8x2k9'], { holdFirstRead: true });
+		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		await settle();
+		expect(ready).toEqual([]);
+		expect(loadStripe).not.toHaveBeenCalled();
+		release();
+		await settle();
+		await settle();
+		expect(ready).toEqual(['frm_a8x2k9']);
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
 	it('starts a touched element’s scripts at once when it boots again', async () => {
 		const { hosts } = await page(['frm_a8x2k9']);
-		hosts[0]?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 		// a card that takes focus as it comes up is a touch of its own (focusin), which would start the
@@ -1244,7 +1349,7 @@ describe('a page holding several forms', () => {
 		// it ready a second time.
 		expect(fetched).toHaveBeenCalledTimes(1);
 		expect(ready).toEqual(['frm_a8x2k9']);
-		host.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+		host.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
@@ -1284,7 +1389,7 @@ describe('a page holding several forms', () => {
 	it('keeps a second element held until its own touch, and a repeat touch starts nothing more', async () => {
 		const { hosts } = await page(['frm_a8x2k9', 'frm_a8x2k9']);
 		const touch = (host: Element | undefined) =>
-			host?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+			host?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
 		touch(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
