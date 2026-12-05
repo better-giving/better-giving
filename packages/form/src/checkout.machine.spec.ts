@@ -4943,6 +4943,26 @@ describe('the contribution row', () => {
 		}
 	);
 
+	it('takes 500_000 minor at the cap and refuses 500_001 one past it, on leaving the box and in the quote', async () => {
+		const at = contributing();
+		at.actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		at.actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500_000 });
+		at.actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(at.actor.getSnapshot().context.contribution).toMatchObject({ refusal: null });
+		at.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(at.calls.quote).toMatchObject([{ contributionMinor: 500_000 }]);
+
+		const past = contributing();
+		past.actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		past.actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500_001 });
+		past.actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(past.actor.getSnapshot().context.contribution).toMatchObject({ refusal: 'too_large' });
+		past.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(past.calls.quote).toEqual([]);
+	});
+
 	it('refuses the press itself for an amount typed and never left', async () => {
 		const { actor, calls } = contributing();
 		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });

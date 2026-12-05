@@ -5416,11 +5416,16 @@ describe('the contribution row', () => {
 		return sent;
 	}
 
+	/**
+	 * a control pressed from the keyboard, with a task's turn let run. a task drains every promise
+	 * chain behind the press, so a request sent at any depth is in `quoting`'s record by the time a
+	 * spec asserts that none was.
+	 */
 	async function pressHeld(node: HTMLElement): Promise<void> {
 		await act(async () => {
 			node.focus();
 			node.click();
-			for (let at = 0; at < 20; at += 1) await Promise.resolve();
+			await new Promise<void>((settle) => setTimeout(settle, 0));
 		});
 	}
 
@@ -5635,6 +5640,50 @@ describe('the contribution row', () => {
 		expect(released.defaultPrevented).toBe(true);
 		expect(picked(root)).toEqual([]);
 		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
+	});
+
+	it('leaves the Space keyup on an unpicked chip uncancelled, so the browser picks it', async () => {
+		const { root } = await atReview();
+
+		key(chip(root, 1), ' ');
+		const released = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+		act(() => {
+			chip(root, 1).dispatchEvent(released);
+		});
+		await settled();
+
+		// a cancelled keyup is a pick the browser never makes; happy-dom makes none of its own.
+		expect(released.defaultPrevented).toBe(false);
+		expect(picked(root)).toEqual([]);
+	});
+
+	it('keeps the four chips one radio group, so they are one tab stop the arrows move within', async () => {
+		const { root } = await atReview();
+
+		const names = [1, 2, 3, 4].map((at) => chip(root, at).getAttribute('name'));
+
+		expect(names[0]).toMatch(/\S/);
+		expect(names).toEqual(Array(4).fill(names[0]));
+	});
+
+	it.each([
+		['5000', null],
+		['5000.01', 'Contributions can be up to $5,000.00.']
+	])('draws a box left at %s as %s', async (typed, refusal) => {
+		const { root } = await atReview();
+		press(custom(root));
+		type(box(root), typed);
+		enter(box(root));
+		leave(box(root));
+
+		if (refusal === null) {
+			expect(box(root).getAttribute('aria-invalid')).toBeNull();
+			expect(sponsorRow(root)).toEqual(['Donation for Better Giving', '$5,000.00']);
+		} else {
+			expect(box(root).getAttribute('aria-invalid')).toBe('true');
+			expect(shownText(root, '#contribution-problem')).toBe(refusal);
+			expect(sponsorRow(root)).toEqual([]);
+		}
 	});
 
 	it('moves the pick to another rate in one press', async () => {
@@ -5966,6 +6015,93 @@ describe('the contribution row', () => {
 		leave(box(root));
 		expect(said(root)).toBe('Total today is $25.00.');
 		expect(shownText(root, '#contribution-problem')).toBe('Enter at least $0.01.');
+	});
+
+	/**
+	 * a pointer pressed on `node` with the caret in `from`, in a browser's order: the pointer goes down
+	 * and the box loses the caret before the click arrives, a task later. happy-dom's `click()` alone
+	 * never blurs.
+	 */
+	function pointerDownFrom(from: HTMLElement, node: HTMLElement): void {
+		act(() => {
+			node.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			from.blur();
+		});
+	}
+
+	// the press on the chip settles the box, so a refusal for a box about to close would be drawn and
+	// said for the length of the press, and then contradicted by the pick.
+	it.each([
+		['empty', 'a rate', null, 1, 'Contribution of $2.50 added. Total today is $28.64.'],
+		['at 0', 'a rate', '0', 1, 'Contribution of $2.50 added. Total today is $28.64.'],
+		['empty', 'the pencil', null, 4, 'Contribution removed. Total today is $26.06.'],
+		['at 0', 'the pencil', '0', 4, 'Contribution removed. Total today is $26.06.']
+	] as const)(
+		'refuses nothing on leaving the box %s for %s pressed with a pointer',
+		async (_, _chip, typed, at, words) => {
+			const { root } = await atReview();
+			pointAt(custom(root));
+			if (typed !== null) type(box(root), typed);
+
+			pointerDownFrom(box(root), chip(root, at));
+
+			expect(box(root).getAttribute('aria-invalid')).toBeNull();
+			expect(one(root, '#contribution-problem').hidden).toBe(true);
+			expect(said(root)).toBe('');
+
+			press(chip(root, at));
+
+			expect(entry(root).hidden).toBe(true);
+			expect(said(root)).toBe(words);
+		}
+	);
+
+	it('says the refusal once for a pointer press on Donate over the box at 0', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		pointAt(custom(root));
+		type(box(root), '0');
+		const sent = quoting();
+
+		pointerDownFrom(box(root), submit(root));
+		expect(said(root)).toBe('Enter at least $0.01. Total today is $26.06.');
+		// a repeat is a clear and a write a task apart (`DonateAnnouncer`), so every text the region
+		// holds from here is recorded.
+		const region = one(root, '[role="status"]');
+		const held: string[] = [];
+		const watch = new MutationObserver(() => held.push(region.textContent ?? ''));
+		watch.observe(region, { childList: true, characterData: true, subtree: true });
+		await act(async () => {
+			submit(root).click();
+			for (let at = 0; at < 20; at += 1) await Promise.resolve();
+		});
+		await settled();
+		watch.disconnect();
+
+		expect(sent).toEqual([]);
+		expect(document.activeElement).toBe(box(root));
+		expect(held).toEqual([]);
+		expect(said(root)).toBe('Enter at least $0.01. Total today is $26.06.');
+	});
+
+	it('says no total over the wait for an amount pressed with Enter while the challenge asks', async () => {
+		const { root } = await atReviewUnsolved();
+		pointAt(custom(root));
+		type(box(root), '5');
+		act(() => {
+			widget.asks();
+		});
+		const before = said(root);
+
+		// Enter in a box is the form's implicit submission: a click on Donate, the caret still in the box.
+		await act(async () => {
+			submit(root).click();
+			for (let at = 0; at < 20; at += 1) await Promise.resolve();
+		});
+
+		expect(document.activeElement).not.toBe(box(root));
+		expect(said(root)).not.toContain('Total today');
+		expect(said(root)).toBe(before);
 	});
 
 	it.each([

@@ -10884,6 +10884,50 @@ describe('the contribution row', () => {
 		expect(released.defaultPrevented).toBe(true);
 	});
 
+	it('leaves the Space keyup on an unpicked chip uncancelled, so the browser picks it', async () => {
+		const card = await atReview({ config: SPONSORED });
+
+		tile(card, 0).dispatchEvent(
+			new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+		);
+		const released = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+		tile(card, 0).dispatchEvent(released);
+		await settle();
+
+		// a cancelled keyup is a pick the browser never makes; happy-dom makes none of its own.
+		expect(released.defaultPrevented).toBe(false);
+		expect(tiles(card).map((input) => input.checked)).toEqual([false, false, false]);
+	});
+
+	it('keeps every chip in one radio group, so they are one tab stop the arrows move within', async () => {
+		const card = await atReview({ config: SPONSORED });
+
+		const names = tiles(card).map((input) => input.getAttribute('name'));
+
+		expect(names).toHaveLength(3);
+		expect(names[0]).toMatch(/\S/);
+		expect(names).toEqual(Array(3).fill(names[0]));
+	});
+
+	it.each([
+		['5000', null],
+		['5000.01', 'Contributions can be up to $5,000.00.']
+	])('draws a box left at %s as %s', async (typed, refusal) => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		type(box(card), typed);
+		leave(box(card));
+		await settle();
+
+		if (refusal === null) {
+			expect(box(card).getAttribute('aria-invalid')).toBeNull();
+			expect(shows(card, '.row.sponsor > .figure')).toBe('$5,000.00');
+		} else {
+			expect(box(card).getAttribute('aria-invalid')).toBe('true');
+			expect(shows(card, '#contribution-problem')).toBe(refusal);
+		}
+	});
+
 	it('opens the box on a press of Custom with the caret in it, counts what is typed silently, and says the total once the box is left', async () => {
 		const card = await atReview({ config: SPONSORED });
 		card
@@ -11107,6 +11151,87 @@ describe('the contribution row', () => {
 		await settle();
 		expect(said(card)).toBe('Total today is $25.00.');
 		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
+	});
+
+	/**
+	 * a pointer press on `target` in a browser's order: the press goes down, the focused box loses
+	 * the caret, and only then the click lands. happy-dom's `.click()` blurs nothing, so the spec
+	 * dispatches the blur between them; `settle` runs at the gap a donor's held button opens.
+	 */
+	async function pointerPress(card: Mounted, target: HTMLElement): Promise<void> {
+		target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		target.dispatchEvent(new Event('mousedown', { bubbles: true }));
+		leave(box(card));
+		await settle();
+	}
+
+	it('says a refusal once on a pointer press of Donate, which takes the caret off the box first', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		box(card).focus();
+		type(box(card), '0');
+		await settle();
+
+		const submit = card.find('[part~="submit"]');
+		await pointerPress(card, submit);
+		expect(said(card)).toBe('');
+		expect(box(card).getAttribute('aria-invalid')).toBeNull();
+
+		submit.click();
+		await settle();
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+		expect(card.shadow.activeElement).toBe(box(card));
+	});
+
+	it.each([
+		['a rate', 0, 'Contribution of $2.50 added. Total today is $28.64.'],
+		['the pencil again', 2, 'Contribution removed. Total today is $26.06.']
+	])(
+		'says no refusal on leaving an empty box for a pointer press of %s, only what the press did',
+		async (_, index, words) => {
+			const card = await atReview({ config: SPONSORED });
+			press(tile(card, 2));
+			box(card).focus();
+			await settle();
+
+			await pointerPress(card, tile(card, index).closest('label') as HTMLElement);
+			expect(said(card)).toBe('');
+			expect(box(card).getAttribute('aria-invalid')).toBeNull();
+			expect(card.find('#contribution-problem').hidden).toBe(true);
+
+			tile(card, index).click();
+			await settle();
+			expect(said(card)).toBe(words);
+		}
+	);
+
+	it('still refuses on leaving the box by keyboard after a press on Donate that never landed', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		// a pointer that went down on Donate and was dragged off it pressed nothing.
+		card.find('[part~="submit"]').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		box(card).focus();
+		type(box(card), '0');
+
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+	});
+
+	it('presses a chip once for a held Enter, and cancels the repeat so the browser submits nothing', async () => {
+		const card = await atReview({ config: SPONSORED });
+		const enter = (repeat: boolean) =>
+			new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+
+		tile(card, 0).dispatchEvent(enter(false));
+		// one repeat, not two: a pair of toggles lands back on the pick and would hide them.
+		const repeat = enter(true);
+		tile(card, 0).dispatchEvent(repeat);
+		await settle();
+
+		expect(tiles(card).map((input) => input.checked)).toEqual([true, false, false]);
+		expect(said(card)).toBe('Contribution of $2.50 added. Total today is $28.64.');
+		expect(repeat.defaultPrevented).toBe(true);
 	});
 
 	it('covers the fee on the gift and the contribution in the one figure the element states for both', async () => {

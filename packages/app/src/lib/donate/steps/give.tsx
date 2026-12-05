@@ -319,7 +319,8 @@ export type ContributionControls = {
 	/** the box's text: the donor's own while they type, the flow's amount otherwise. */
 	readonly text: string;
 	readonly onText: (text: string) => void;
-	readonly onLeave: () => void;
+	/** the box left; `forChip` where a pointer went down on a chip, whose click is on its way. */
+	readonly onLeave: (forChip: boolean) => void;
 	readonly boxRef: RefObject<HTMLInputElement | null>;
 };
 
@@ -468,6 +469,11 @@ function ContributionRow({
 	/** whether the key or pointer on its way to a chip is a press rather than an arrow key. */
 	const pressing = useRef(false);
 	const spaceOnPicked = useRef(false);
+	/**
+	 * whether a pointer went down on a chip since the box last took the caret. read as the box is left
+	 * rather than asking where the caret went: Safari on macOS and Firefox focus no radio on a click.
+	 */
+	const pointerOnChip = useRef(false);
 	const { group } = controls;
 	const open =
 		deciding && group.options.some((option) => option.value === 'custom' && option.checked);
@@ -497,6 +503,7 @@ function ContributionRow({
 								part={partWhen('amount-option', { selected: option.checked })}
 								onPointerDown={() => {
 									pressing.current = true;
+									pointerOnChip.current = true;
 								}}
 							>
 								<input
@@ -562,7 +569,14 @@ function ContributionRow({
 							refused ? 'contribution-problem contribution-note' : 'contribution-note'
 						}
 						onChange={(event) => controls.onText(event.currentTarget.value)}
-						onBlur={controls.onLeave}
+						onFocus={() => {
+							pointerOnChip.current = false;
+						}}
+						onBlur={() => {
+							const forChip = pointerOnChip.current;
+							pointerOnChip.current = false;
+							controls.onLeave(forChip);
+						}}
 					/>
 					{row.trail === null ? null : (
 						<span className="adorn-trail" aria-hidden="true">

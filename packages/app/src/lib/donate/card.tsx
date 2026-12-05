@@ -447,6 +447,11 @@ function CheckoutCard({
 		on?: string;
 		over?: string;
 	} | null>(null);
+	/**
+	 * the shot leaving the contribution box set for a refusal. it still stands only while `shot` is this
+	 * object: a keystroke, a pick or another press each set a shot of their own.
+	 */
+	const refusalSaidOnLeave = useRef<typeof shot>(null);
 	/** a commit, so a press that changed nothing else still gets its caret moved. */
 	const [, setTick] = useState(0);
 
@@ -938,20 +943,24 @@ function CheckoutCard({
 		// a refused contribution, no amount or one past the cap, is what the flow refused the press
 		// for, ahead of the rail (`contributionRefusesPress` in @better-giving/form/machine): the caret
 		// goes to its box, and the region says the refusal and the total without it, again on every
-		// such press.
+		// such press, unless leaving the box said it and it still stands: a pointer on Donate takes the
+		// caret out of the box before the click arrives.
 		const refusal = now().contribution?.refusal ?? null;
 		if (refusal !== null) {
-			setShot({
-				at: read(),
-				kind: 'contribution',
-				words: contributionRefusalWords(refusal, money)
-			});
-			// said here, so leaving the box with nothing typed since is no news (`onContributionLeave`).
+			const words = contributionRefusalWords(refusal, money);
+			const saidOnLeave =
+				refusalSaidOnLeave.current === shot && spent === 'contribution' && shot?.words === words;
+			if (!saidOnLeave) {
+				setShot({ at: read(), kind: 'contribution', words });
+				setNonce((at) => at + 1);
+			}
+			// said, so leaving the box with nothing typed since is no news (`onContributionLeave`).
 			setContributionTyped(null);
-			setNonce((at) => at + 1);
 			focusOn(contributionBox.current);
 			return;
 		}
+		// the flow took what was typed, so the box blurring as the caret moves on is no news either.
+		setContributionTyped(null);
 		setPressed(true);
 		// said on every press rather than on one that moved the caret: a host page cannot take this box
 		// off the screen here, but Safari on macOS still focuses no button on a click, so a mouse
@@ -1064,11 +1073,13 @@ function CheckoutCard({
 	 * past the cap, is refused, and the refusal said where it is new or the donor typed since it was
 	 * last said — a standing one left again untouched, by tabbing through or the window losing focus,
 	 * is no news. an amount taken is said as the total it comes to, and only where something was typed.
+	 * a box left for a chip by pointer is settled by the chip's press, which follows: refused here, it
+	 * would be drawn red and said for the length of the press and then contradicted.
 	 */
-	function onContributionLeave(): void {
+	function onContributionLeave(forChip: boolean): void {
 		const typed = contributionTyped !== null;
 		setContributionTyped(null);
-		if (api.state.step !== 'give') return;
+		if (forChip || api.state.step !== 'give') return;
 		const refusedBefore = now().contribution?.refusal ?? null;
 		api.contributionField.commit();
 		const row = now().contribution;
@@ -1081,7 +1092,10 @@ function CheckoutCard({
 				: typed
 					? ''
 					: null;
-		if (says !== null) setShot({ at: read(), kind: 'contribution', words: says });
+		if (says === null) return;
+		const said = { at: read(), kind: 'contribution' as const, words: says };
+		refusalSaidOnLeave.current = row.refusal !== null ? said : null;
+		setShot(said);
 	}
 
 	function onEntry(text: string): void {

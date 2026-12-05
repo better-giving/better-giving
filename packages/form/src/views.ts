@@ -2824,6 +2824,13 @@ export function createCard(
 
 	/** whether the next pick of the pencil chip is a press on it, which takes the caret into the box. */
 	let customPressed = false;
+	/**
+	 * whether a pointer went down on a chip or on Donate since the caret last entered the box. a
+	 * browser takes the caret off the box on that press, before its click: the box's `blur` leaves
+	 * the box to the press, which says what it did. a pointer flag and not the newly focused element,
+	 * since Safari on macOS focuses no radio and no button on a click.
+	 */
+	let pressLeavingBox = false;
 
 	/**
 	 * a press the flow did not take — a held press waiting on the challenge, where the row is inert
@@ -2891,6 +2898,8 @@ export function createCard(
 				spaceOnPicked = event.key === ' ' && input.checked;
 				if (event.key !== 'Enter') return;
 				event.preventDefault();
+				// a held Enter is one press, not one per key repeat that picks and takes back in turn.
+				if (event.repeat) return;
 				input.click();
 			});
 			// Space on the picked chip is pressed here on keyup, as a pointer press on it is. the keyup is
@@ -2912,12 +2921,22 @@ export function createCard(
 		contributionChips.replaceChildren(...contributionOptions.map((option) => option.label));
 	}
 
+	contributionChips.addEventListener('pointerdown', () => {
+		pressLeavingBox = true;
+	});
+	contributionInput.addEventListener('focus', () => {
+		pressLeavingBox = false;
+	});
 	// keystrokes are counted in the total as they land and said by nothing; leaving the box settles it.
 	contributionInput.addEventListener('input', () => {
 		contributionTyped = true;
 		now().contributionField.onChange(contributionInput.value);
 	});
 	contributionInput.addEventListener('blur', () => {
+		// left uncommitted, so nothing turns red under a press that replaces the pick or refuses it
+		// itself (Donate's click below). a press dragged off answers nothing; the box is settled the
+		// next time it is left, as the caret has to come back into it first.
+		if (pressLeavingBox) return;
 		const typed = contributionTyped;
 		contributionTyped = false;
 		if (now().state.step !== 'give') return;
@@ -3265,6 +3284,9 @@ export function createCard(
 		{ part: part('action', 'submit'), class: REGISTRY_CLASS.action, type: 'button' },
 		[submitLabel, spinner(doc)]
 	);
+	submitButton.addEventListener('pointerdown', () => {
+		pressLeavingBox = true;
+	});
 	submitButton.addEventListener('click', () => {
 		const pressedOn = now().state.step;
 		now().submitButton.onClick();
