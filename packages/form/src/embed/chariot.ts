@@ -91,8 +91,9 @@ export type ChariotConnectLike = HTMLElement & {
 export const MOUNT_DEADLINE_MS = 30_000;
 
 /**
- * the seam a spec reaches through. production passes only `touched`, from `createPaymentSurface` in
- * ./surface.ts; every other member stands in for the script or the clock and is a spec's alone.
+ * the seam a spec reaches through. the embedded element passes only `touched`, from
+ * `createPaymentSurface` in ./surface.ts, and the deployment's own donation page passes nothing; every
+ * other member stands in for the script or the clock and is a spec's alone.
  */
 export type ChariotSeam = {
 	/** Chariot's element, registered on this document — `true` once it is, `false` where it never will be. */

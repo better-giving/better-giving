@@ -524,6 +524,35 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(k.unavailable).toEqual([]);
 	});
 
+	it('draws no fund button from a fund script that registers after the surface stopped', async () => {
+		const k = kit();
+		const { seams } = counted(k);
+		let answer: (registered: boolean) => void = () => {};
+		const surface = build(
+			k,
+			{
+				...seams,
+				chariot: {
+					...seams.chariot,
+					load: () =>
+						new Promise<boolean>((resolve) => {
+							answer = resolve;
+						})
+				}
+			},
+			ALONE('chariot', 'daf')
+		);
+		surface.touch();
+		await turns();
+		surface.offerFund(true);
+		surface.stop();
+		answer(true);
+		await turns();
+		expect(k.unavailable).toEqual([]);
+		expect(k.rails).toEqual([]);
+		expect(k.mount.querySelector(CHARIOT_TAG)).toBeNull();
+	});
+
 	// a fault the config shows on its face waits for no touch, as the card and the fund report theirs
 	// at boot; and no deadline is armed later for a build that has already ended.
 	it('reports a PayPal config naming no client id before any touch, and once', async () => {

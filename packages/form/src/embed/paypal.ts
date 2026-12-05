@@ -540,8 +540,9 @@ const FUNDING: Readonly<Record<PaypalRail, string>> = Object.freeze({
 });
 
 /**
- * the seam a spec reaches through. production passes only `touched`, from `createPaymentSurface` in
- * ./surface.ts; every other member stands in for the SDK or the clock and is a spec's alone.
+ * the seam a spec reaches through. the embedded element passes only `touched`, from
+ * `createPaymentSurface` in ./surface.ts, and the deployment's own donation page passes nothing; every
+ * other member stands in for the SDK or the clock and is a spec's alone.
  *
  * the same shape `PaymentSeam` in ./stripe.ts holds, and the same argument: the mistakes worth
  * catching are in what this module asks the SDK for, and the only way to assert that is to let

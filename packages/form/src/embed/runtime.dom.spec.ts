@@ -266,6 +266,35 @@ describe('reading a form configuration', () => {
 			await expect(staying).resolves.toEqual({ formId: 'kept' });
 		});
 
+		// a caller's signal outlives its read, and the abort that lands late is nobody's to act on: it
+		// must not drop or abort the newer read a later caller has started for the same form.
+		it('leaves a newer read of the same form alone when a caller aborts after its own read answered', async () => {
+			const { fetched, requests } = hanging();
+			const runtime = createFormRuntime(DEPLOYMENT, document);
+			const early = new AbortController();
+			const answered = runtime.loadConfig('frm_a', early.signal);
+			await settle();
+			requests[0]?.answer(json({ formId: 'old' }));
+			await expect(answered).resolves.toEqual({ formId: 'old' });
+
+			const newer = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			expect(fetched).toHaveBeenCalledTimes(2);
+
+			early.abort();
+			await settle();
+			expect(requests[1]?.signal.aborted).toBe(false);
+			const joining = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			expect(fetched).toHaveBeenCalledTimes(2);
+
+			requests[1]?.answer(json({ formId: 'new' }));
+			await expect(Promise.all([newer, joining])).resolves.toEqual([
+				{ formId: 'new' },
+				{ formId: 'new' }
+			]);
+		});
+
 		// the replacement read is the live one for its form id, and the old read's own ending must not
 		// drop it from under a caller who would otherwise share it.
 		it('shares a replacement read with a caller joining as the read it replaced answers', async () => {
@@ -1308,6 +1337,34 @@ describe('a page holding several forms', () => {
 		expect(document.querySelector(`script[src^="${PAYPAL_CORE_URL}"]`)).toBeNull();
 		expect(document.querySelector(`script[src^="${CHARIOT_SCRIPT_URL}"]`)).toBeNull();
 		expect(loadStripe).not.toHaveBeenCalled();
+	});
+
+	// the absences above hold for the removed host alone: a sibling on the same page, never removed,
+	// takes the same touch and loads the card script, so the read behind them is live.
+	it('loads the card script for a never-removed sibling of a host removed before any touch', async () => {
+		const { hosts } = await page(['frm_a8x2k9', 'frm_b7y3m1'], {
+			served: {
+				providers: [
+					...SERVED.providers,
+					{ name: 'paypal', publishableKey: 'live_client_id' },
+					{ name: 'chariot', publishableKey: 'cid_x' }
+				],
+				paymentMethods: ['card', 'paypal', 'daf']
+			}
+		});
+		const [removed, kept] = hosts;
+		if (removed === undefined || kept === undefined) throw new Error('no host');
+		removed.remove();
+		await settle();
+		removed.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).not.toHaveBeenCalled();
+
+		kept.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+		expect(document.querySelector(`script[src^="${PAYPAL_CORE_URL}"]`)).not.toBeNull();
+		expect(document.querySelector(`script[src^="${CHARIOT_SCRIPT_URL}"]`)).not.toBeNull();
 	});
 
 	it.each(['pointerup', 'focusin', 'keydown'])(

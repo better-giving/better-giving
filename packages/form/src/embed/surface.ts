@@ -45,8 +45,9 @@ import {
 } from './stripe';
 
 /**
- * the seams the adapters take, one entry each, and only a spec passes them. production reaches each
- * seam through `holdUntilTouch` alone, which adds `touched` to every entry below.
+ * the seams the adapters take, one entry each, and only a spec passes them. the embedded element
+ * reaches each seam through `holdUntilTouch` alone, which adds `touched` to every entry below; the
+ * deployment's own donation page reaches none.
  *
  * carried through rather than answered here: what a spec stands in for is each processor's own SDK,
  * and this module is between them rather than in front of them.
