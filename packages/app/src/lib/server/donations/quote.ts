@@ -1104,7 +1104,8 @@ async function mintGrant(
 			totalMinor: total,
 			feeMinor: split.feeMinor,
 			contribution: NO_CONTRIBUTION,
-			offered: config.contribution !== undefined && takesContributionBeside(submission)
+			// a fund's grant arrives authorized, and the form shows no contribution row beside one.
+			offered: false
 		}))
 	});
 	if (!created.ok) {

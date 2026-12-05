@@ -1,5 +1,6 @@
 import { act, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { expect, it, onTestFinished } from 'vitest';
 import { boxErrorId } from '../use-admin-form';
 import { FormContributionFields } from './contribution-fields';
@@ -29,9 +30,8 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-/** the group inside the `<form>` that submits it, so `FormData` reads what a browser would send. */
-function group(state: { checked?: boolean; errors?: string[]; footer?: ReactNode } = {}) {
-	const root = mount(
+function tree(state: { checked?: boolean; errors?: string[]; footer?: ReactNode } = {}) {
+	return (
 		<form>
 			<FormContributionFields
 				box={{
@@ -44,6 +44,11 @@ function group(state: { checked?: boolean; errors?: string[]; footer?: ReactNode
 			/>
 		</form>
 	);
+}
+
+/** the group inside the `<form>` that submits it, so `FormData` reads what a browser would send. */
+function group(state: { checked?: boolean; errors?: string[]; footer?: ReactNode } = {}) {
+	const root = mount(tree(state));
 	const form = root.querySelector('form');
 	const box = root.querySelector<HTMLInputElement>('[role="switch"]');
 	if (!form || !box) throw new Error('the group drew no switch');
@@ -112,6 +117,58 @@ it('puts the hint back on the box after its form is reset', async () => {
 	});
 	expect(box.checked).toBe(true);
 	expect(root.textContent).toContain(HINT_ON);
+});
+
+it('follows a new saved value when its form is reset, not the position last staged', async () => {
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	const mounted = createRoot(root);
+	onTestFinished(() => {
+		act(() => mounted.unmount());
+		root.remove();
+	});
+	act(() => mounted.render(tree({ checked: true })));
+	const form = root.querySelector('form');
+	const box = root.querySelector<HTMLInputElement>('[role="switch"]');
+	if (!form || !box) throw new Error('the group drew no switch');
+
+	// the donor stages a flip and flips back; meanwhile the record changes to off and the screen
+	// re-renders with it. staged (on) and saved (off) differ, so only the reset's re-read of the
+	// box can bring the hint to off.
+	act(() => box.click());
+	act(() => box.click());
+	expect(root.textContent).toContain(HINT_ON);
+	act(() => mounted.render(tree({ checked: false })));
+	await act(async () => {
+		form.reset();
+		await new Promise((settled) => setTimeout(settled, 0));
+	});
+
+	expect(box.checked).toBe(false);
+	expect(root.textContent).toContain(HINT_OFF);
+	expect(root.textContent).not.toContain(HINT_ON);
+});
+
+it('reads the hint off a box flipped before the script arrived', () => {
+	const root = document.createElement('div');
+	root.innerHTML = renderToString(tree({ checked: true }));
+	document.body.appendChild(root);
+	const box = root.querySelector<HTMLInputElement>('[role="switch"]');
+	if (!box) throw new Error('the server markup drew no switch');
+	// the donor unticks the server-drawn box, then React hydrates it.
+	box.checked = false;
+	let hydrated: ReturnType<typeof hydrateRoot> | undefined;
+	act(() => {
+		hydrated = hydrateRoot(root, tree({ checked: true }));
+	});
+	onTestFinished(() => {
+		act(() => hydrated?.unmount());
+		root.remove();
+	});
+
+	expect(box.checked).toBe(false);
+	expect(root.textContent).toContain(HINT_OFF);
+	expect(root.textContent).not.toContain(HINT_ON);
 });
 
 it('draws a refusal under the switch and marks the switch refused by it', () => {

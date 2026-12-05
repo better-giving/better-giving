@@ -10,8 +10,9 @@ import type { AvailabilityEvent } from '../payments/provider';
 // (`/api/sponsor/events`) and from the hourly pull (../payouts/pull.ts) alike, and read by
 // `readPublishedConfig` in ../forms/published-config.ts, so a page view never calls the sponsor.
 //
-// the body is stored as it arrived and judged only when read: a row this file cannot read is no
-// sponsor, and the next revision the sponsor sends replaces it.
+// the body is stored as it arrived, but only where `sponsorStanding` reads a sponsor in it: a body
+// naming none leaves the stored row serving. it is judged again when read, and a contribution this
+// file cannot read is none until the next revision the sponsor sends replaces it.
 
 /** the stored body as a form serves it. */
 export type SponsorStanding = {
@@ -26,7 +27,8 @@ const ROW_ID = 'sponsor';
  * stores one readiness body: one upsert on the singleton row, which replaces it only where the
  * incoming revision is above the stored one. the database holds no such rule
  * (`sponsorReadiness.revision` in ../db/schema.ts), so the `setWhere` is the whole of it, and an
- * older or equal revision writes nothing and returns no row. never throws.
+ * older or equal revision writes nothing and returns no row. a body whose sponsor a form would
+ * drop writes nothing either, whatever its revision. never throws.
  */
 export async function recordReadiness(
 	deps: Pick<SettleDeps, 'db'>,
@@ -39,6 +41,24 @@ export async function recordReadiness(
 		contribution: contribution === null ? null : JSON.stringify(contribution),
 		updatedAt: new Date()
 	};
+	if (sponsorStanding(columns.sponsor, null) === null) {
+		try {
+			console.error(
+				'the sponsor’s readiness names no sponsor a form can serve, so it is ignored:',
+				{
+					id: event.id,
+					revision
+				}
+			);
+		} catch {
+			// nothing to report it to, and nothing this function may throw.
+		}
+		return {
+			ok: true,
+			outcome: 'ignored',
+			detail: `readiness revision ${revision} names no sponsor a form can serve; nothing changed.`
+		};
+	}
 	let written: readonly unknown[];
 	try {
 		written = await deps.db

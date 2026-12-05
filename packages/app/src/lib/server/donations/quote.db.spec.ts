@@ -2681,6 +2681,11 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		await storeReadiness();
 	});
 
+	// the stored readiness is shared state, so the describes after this one start without it.
+	afterEach(async () => {
+		await run(stmt('delete from sponsor_readiness'));
+	});
+
 	async function storeReadiness(
 		contribution: string | null = '{"options":[0.1,0.15,0.2],"starts_at":0.15}'
 	) {
@@ -2743,6 +2748,13 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(row?.amountMinor).toBe(10_330);
 		const [gift] = await db.select().from(donation);
 		expect(gift?.feeMinor).toBe(330);
+		// the gift's total and its line are the gift and its cover; the contribution is on neither.
+		expect(gift?.totalMinor).toBe(10_330);
+		const lines = await db
+			.select()
+			.from(lineItem)
+			.where(eq(lineItem.donationId, gift?.id ?? ''));
+		expect(lines.map((line) => line.lineTotalMinor)).toEqual([10_330]);
 	});
 
 	it('prices the four parts with the fee declined: the contribution on top, no cover', async () => {

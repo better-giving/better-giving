@@ -891,7 +891,11 @@ describe('a contribution beside a served config that offers one', () => {
 
 	it('parses a quote as it does on a config that offers none: whether it is offered is the quote’s', () => {
 		const sent = body({ contributionMinor: 1500 });
-		expect(parseQuoteRequest(sent, OFFERING)).toStrictEqual(parseQuoteRequest(sent, CONFIG));
+		const offering = parseQuoteRequest(sent, OFFERING);
+		const none = parseQuoteRequest(sent, CONFIG);
+		expect(offering.ok).toBe(true);
+		expect(none.ok).toBe(true);
+		expect(offering).toStrictEqual(none);
 	});
 });
 

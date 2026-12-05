@@ -1085,7 +1085,8 @@ export type AvailabilityEvent = VerifiedDelivery & {
 
 /**
  * the part of a readiness body this site stores, as the sponsor's adapter read it. the two objects
- * are as the body states them; ../sponsor/readiness.ts judges them when it reads them back.
+ * are as the body states them; ../sponsor/readiness.ts judges the sponsor before it stores one, and
+ * both when it reads them back.
  */
 export type ReadinessBody = {
 	/** rises with every change the sponsor makes; never negative. */

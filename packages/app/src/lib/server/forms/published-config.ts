@@ -304,7 +304,8 @@ export async function readPublishedConfig(
 		readFormProgram(db, drafted(stored)),
 		readPledgeRails(db),
 		tickersReplacedAt(db),
-		// read on every config, never cached: the sponsor changes it through its events.
+		// not memoized in-process: the sponsor changes it through its events, and the host's config
+		// cache (../api/config-cache.ts) is what may hold the answer built on it.
 		readSponsorStanding(db),
 		readFormAsksContribution(db, stored.id)
 	]);
@@ -563,8 +564,14 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// `tax_id` is not asked for there: `ein` and `deductibilityStatement` are the sponsor's, as
 	// `FormConfig.sponsor` in packages/form/src/v1.ts states, and `orgLegalName` stays the
 	// organisation's.
+	//
+	// a stored readiness outlives the sponsor's keys, so it is served only while
+	// `createPaymentProviders` in ../payments/factory.ts routes gifts to the sponsor: `configured`
+	// below and that routing are one `configuredFor` test.
 	const { profile } = sources;
-	const sponsor = sources.sponsorship?.standing.sponsor ?? null;
+	const processors = servedProcessors(sources.env);
+	const sponsorship = processors.configured.includes('sponsor') ? sources.sponsorship : null;
+	const sponsor = sponsorship?.standing.sponsor ?? null;
 	const legalName = profile?.legalName ?? null;
 	const taxId = sponsor?.ein ?? profile?.taxId ?? null;
 	// the organisation's own wording where it holds one and the standard sentence otherwise, so a
@@ -599,7 +606,6 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// last step, which is the worse of the two failures. `servedProcessors` in
 	// ../payments/factory.ts is where both halves are read, so which processors this deployment can
 	// serve a form on is decided beside which ones it can charge on rather than twice.
-	const processors = servedProcessors(sources.env);
 	if (!processors.serves) {
 		return refusal(
 			form,
@@ -615,9 +621,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const challenge = challengeKind(sources.env);
 	// the switch withholds the contribution alone; the sponsor is served whatever it says.
 	const contribution =
-		sources.sponsorship?.asksContribution === true
-			? sources.sponsorship.standing.contribution
-			: null;
+		sponsorship?.asksContribution === true ? sponsorship.standing.contribution : null;
 	const program = servedProgram(sources.program);
 	const coins = sources.coins ?? [];
 	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.

@@ -520,7 +520,7 @@ function payoutReturnedOf(data: unknown): PayoutReturned | null {
 /**
  * the part of a readiness body this site stores: a whole `revision` and a `sponsor` object, which
  * every body carries, and the `contribution` object or null. the objects are kept as they arrived;
- * ../sponsor/readiness.ts judges them when it reads them back.
+ * ../sponsor/readiness.ts judges the sponsor before it stores one, and both when it reads them back.
  */
 function readinessOf(data: unknown): ReadinessBody | null {
 	const revision = field(data, 'revision');

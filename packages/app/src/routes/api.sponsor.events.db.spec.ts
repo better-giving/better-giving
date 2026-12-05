@@ -843,7 +843,11 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 		for (const revision of [4, 5]) {
 			const response = await deliver(
 				availability(revision, {
-					sponsor: { legal_name: 'Stale Sponsor', ein: '1' },
+					sponsor: {
+						legal_name: 'Stale Sponsor',
+						ein: '98-1111111',
+						deductibility_statement: 'Stale Sponsor is a 501(c)(3).'
+					},
 					contribution: { options: [0.5], starts_at: null }
 				})
 			);
@@ -862,7 +866,31 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 		expect(await storedReadiness()).toMatchObject({ revision: 6, contribution: null });
 	});
 
+	it('keeps the stored sponsor when a newer revision names one a form would drop', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await deliver(availability(1));
+		const stored = await first(stmt(`select * from sponsor_readiness where id = 'sponsor'`));
+
+		const response = await deliver(
+			availability(2, { sponsor: { legal_name: 'Sponsor Inc', ein: 'pending' } })
+		);
+
+		expect(response.status).toBe(200);
+		expect((await response.json()) as Record<string, unknown>).toMatchObject({
+			outcome: 'ignored'
+		});
+		expect(await first(stmt(`select * from sponsor_readiness where id = 'sponsor'`))).toEqual(
+			stored
+		);
+		expect(logged).toHaveBeenCalled();
+	});
+
 	it('answers incomplete, so the delivery is sent again, when the row cannot be stored', async () => {
+		const readySponsor = {
+			legal_name: 'Sponsor Inc',
+			ein: '12-3456789',
+			deductibility_statement: 'Sponsor Inc is a 501(c)(3); gifts are deductible.'
+		};
 		// a negative revision is one the table's own check refuses, which no signed delivery carries.
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const result = await recordReadiness(
@@ -872,7 +900,7 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 				id: 'evt_unstorable',
 				type: 'availability.changed',
 				occurredAt: NOW,
-				readiness: { revision: -1, sponsor: { legal_name: 'Sponsor Inc' }, contribution: null }
+				readiness: { revision: -1, sponsor: readySponsor, contribution: null }
 			}
 		);
 
@@ -890,7 +918,7 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 				id: 'evt_storable',
 				type: 'availability.changed',
 				occurredAt: NOW,
-				readiness: { revision: 0, sponsor: { legal_name: 'Sponsor Inc' }, contribution: null }
+				readiness: { revision: 0, sponsor: readySponsor, contribution: null }
 			}
 		);
 		expect(stored).toMatchObject({ ok: true, outcome: 'updated' });
@@ -1047,7 +1075,33 @@ describe('readPublishedConfig() — a site the sponsor’s readiness names', () 
 		);
 	});
 
-	it('serves no sponsor from a stored one the form would drop, and asks for the EIN again', async () => {
+	it('serves neither, and the organisation’s own EIN, where a stored one outlives the sponsor’s keys', async () => {
+		await servedForm(true, '98-7654321');
+		await deliver(availability(1));
+		const stripeOnly = {
+			...env,
+			STRIPE_SECRET_KEY: 'sk_test_spec',
+			STRIPE_PUBLISHABLE_KEY: 'pk_test_spec',
+			STRIPE_WEBHOOK_SECRET: 'whsec_spec'
+		} as Env;
+
+		const result = await readPublishedConfig(
+			createDb(client),
+			SERVED_FORM,
+			stripeOnly,
+			async () => ['one_time'],
+			async () => ['card'],
+			async () => []
+		);
+		expect(result.ok ? result.config.ein : result.error).toBe('98-7654321');
+		expect(result.ok ? result.config.deductibilityStatement : null).not.toContain('Sponsor Inc');
+		expect(result.ok && ('sponsor' in result.config || 'contribution' in result.config)).toBe(
+			false
+		);
+	});
+
+	it('serves no sponsor from a delivered one the form would drop, and asks for the EIN again', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
 		await servedForm(true);
 		await deliver(availability(1, { sponsor: { legal_name: 'Sponsor Inc', ein: 'pending' } }));
 
