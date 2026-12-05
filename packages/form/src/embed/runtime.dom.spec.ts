@@ -1172,9 +1172,11 @@ describe('a page holding several forms', () => {
 	const loadStripe = vi.fn(async () => null);
 
 	const listeners: EventListener[] = [];
+	const mounted: Element[] = [];
 
 	// what page() installs is taken out again, so a case appended after these inherits none of it.
 	afterEach(() => {
+		for (const host of mounted.splice(0)) host.remove();
 		for (const listener of listeners.splice(0))
 			document.removeEventListener('bg-donate:ready', listener);
 		vi.doUnmock('@stripe/stripe-js/pure');
@@ -1219,6 +1221,7 @@ describe('a page holding several forms', () => {
 			const host = document.createElement(tag);
 			host.setAttribute('form', id);
 			document.body.appendChild(host);
+			mounted.push(host);
 			return host;
 		});
 		await settle();
@@ -1265,6 +1268,9 @@ describe('a page holding several forms', () => {
 		hosts[0]?.dispatchEvent(new Event('pointercancel', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).not.toHaveBeenCalled();
+		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 
 	it('takes an event from inside the element’s own shadow root as a touch', async () => {
@@ -1273,6 +1279,18 @@ describe('a page holding several forms', () => {
 		expect(inside).not.toBeNull();
 		expect(inside).toBeInstanceOf(Element);
 		inside?.dispatchEvent(new Event('focusin', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
+	// a screen reader in browse mode, switch access or a voice command can activate a control with
+	// a `click` alone, no pointer, focus or key event before it
+	// (https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event).
+	it('takes a bare click inside the element’s own shadow root as a touch', async () => {
+		const { hosts } = await page(['frm_a8x2k9']);
+		const inside = hosts[0]?.shadowRoot?.firstElementChild;
+		if (!inside) throw new Error('no shadow content');
+		inside.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
@@ -1334,6 +1352,9 @@ describe('a page holding several forms', () => {
 		await settle();
 		await settle();
 		expect(loadStripe).not.toHaveBeenCalled();
+		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 
 	it('keeps its checkout, and so its touch path, when moved elsewhere on the page', async () => {

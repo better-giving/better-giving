@@ -174,7 +174,8 @@ export type FormCheckout = {
 	 */
 	readonly stop: () => void;
 	/**
-	 * the donor's first touch of this form: a pointer press, focus moving inside it, or a key press.
+	 * the donor's first touch of this form: a pointer released on it (a tap, not a pan), a click,
+	 * focus moving inside it, or a key press.
 	 *
 	 * a runtime that holds a payment provider's script back until a donor engages starts it here,
 	 * and may be told any number of times. absent, there is nothing to start.
@@ -689,11 +690,14 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 * a donor's first touch of this form, told to the checkout so its payment scripts start then
 		 * and not at page view. one function, so adding it on every connection registers it once.
 		 *
-		 * a touch is a `pointerup`, a `focusin` or a `keydown`, never a `pointerdown`: a finger that
-		 * lands on the form and pans the page fires `pointerdown` and then `pointercancel`, with no
-		 * `pointerup` (https://developer.mozilla.org/en-US/docs/Web/API/Element/pointercancel_event),
-		 * and a scroll past the form is not a donor reaching for it. `pointerup` still counts a tap on
-		 * a button that iOS Safari never focuses.
+		 * a touch is a `pointerup`, a `click`, a `focusin` or a `keydown`, never a `pointerdown`: a
+		 * finger that lands on the form and pans the page fires `pointerdown` and then
+		 * `pointercancel`, with no `pointerup` and so no `click`
+		 * (https://developer.mozilla.org/en-US/docs/Web/API/Element/pointercancel_event), and a
+		 * scroll past the form is not a donor reaching for it. `pointerup` still counts a tap on a
+		 * button that iOS Safari never focuses, and `click` counts a screen reader, switch or voice
+		 * command that activates a control with no other event
+		 * (https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event).
 		 */
 		#touched = (): void => {
 			this.#hasTouched = true;
@@ -703,8 +707,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		#hasTouched = false;
 
 		connectedCallback(): void {
-			for (const type of ['pointerup', 'focusin', 'keydown']) {
-				this.addEventListener(type, this.#touched, { capture: true, passive: true });
+			for (const type of ['pointerup', 'click', 'focusin', 'keydown']) {
+				this.addEventListener(type, this.#touched, { capture: true });
 			}
 			this.#stay();
 			// a seed that moved while the element was off the document reported nothing

@@ -341,12 +341,15 @@ describe('holding every processor’s script back until a donor touches the form
 		surface.stop();
 	});
 
-	it('counts the rails off the config before any script has answered', () => {
+	it('counts the rails off the config while a script that never answers stands unloaded', async () => {
 		const k = kit();
 		const counts: number[] = [];
-		const surface = build(k, counted(k).seams);
+		const { calls, seams } = counted(k, ['stripe', 'paypal', 'chariot']);
+		const surface = build(k, seams);
 		surface.rows((count) => counts.push(count));
+		await turns();
 		expect(counts).toEqual([1]);
+		expect(calls).toEqual({ stripe: 0, paypal: 0, chariot: 0, deadlines: 0 });
 		surface.stop();
 	});
 
@@ -460,6 +463,26 @@ describe('holding every processor’s script back until a donor touches the form
 		...FUNDED,
 		providers: FUNDED.providers.filter((entry) => entry.name === provider),
 		paymentMethods: [method]
+	});
+
+	// the page already shows this fault, so it is reported at boot and waits for no touch that a
+	// never-touched form never gets.
+	it('reports a PayPal loader an earlier attempt found dead before any touch', async () => {
+		const first = kit();
+		const { seams, expire } = counted(first, 'paypal');
+		const earlier = build(first, seams, ALONE('paypal', 'paypal'));
+		earlier.touch();
+		await turns();
+		expire('paypal');
+		await turns();
+		earlier.stop();
+
+		const k = kit();
+		const surface = build(k, seams, ALONE('paypal', 'paypal'));
+		await turns();
+		expect(k.unavailable).toHaveLength(1);
+		expect(k.unavailable[0]?.fix).toContain('already been found dead');
+		surface.stop();
 	});
 
 	it.each([
