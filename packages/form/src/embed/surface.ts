@@ -197,8 +197,8 @@ export function createPaymentSurface(
 ): ComposedPaymentSurface {
 	const doc = mount.ownerDocument;
 	const parts: Part[] = [];
-	// what holds each adapter's script back: every one is built now, so what the box lists comes off
-	// the config as it always did, and none starts its script or its deadline until this resolves.
+	// what holds each adapter's script back: every adapter is built up front, so what the box lists
+	// comes off the config, and none starts its script or its deadline until this resolves.
 	let touch: () => void = () => {};
 	const touched = holdUntilTouch
 		? new Promise<void>((resolve) => {
