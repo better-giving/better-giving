@@ -1134,7 +1134,7 @@ describe('the contribution projection', () => {
 	const SPONSORED: FormConfig = {
 		...CONFIG,
 		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
-		contribution: { options: [0.1], startsAt: 0.1 }
+		contribution: { options: [0.1, 0.125], startsAt: 0.1 }
 	};
 
 	it.each([
@@ -1149,26 +1149,55 @@ describe('the contribution projection', () => {
 		expect(sponsorShortName(legalName)).toBe(shortName);
 	});
 
-	it('draws the row on the review step with the suggestion in the box', () => {
+	it('draws the row on the review step with every rate priced and nothing picked', () => {
 		const { get } = api(readyToSubmit, { config: SPONSORED });
 		expect(get().contribution).toEqual({
 			sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
-			on: true,
-			minor: 250,
+			options: [
+				{ rate: 0.1, percent: '10%', minor: 250 },
+				{ rate: 0.125, percent: '12.5%', minor: 313 }
+			],
+			minor: 0,
 			refusal: null,
+			declinedFee: null
+		});
+		expect(get().contributionGroup).toMatchObject({
+			name: 'contribution',
+			options: [
+				{ value: 0.1, label: '10%', checked: false },
+				{ value: 0.125, label: '12.5%', checked: false },
+				{ value: 'custom', label: 'Custom amount', checked: false }
+			]
+		});
+	});
+
+	it('picks from the group, and the clear control takes the pick back', () => {
+		const { get } = api(readyToSubmit, { config: SPONSORED });
+		type Group = { options: { checked: boolean; onChange: () => void }[] };
+		const group = () => get().contributionGroup as Group;
+
+		group().options[0]?.onChange();
+		expect(group().options.map((option) => option.checked)).toEqual([true, false, false]);
+		expect(get().contribution).toMatchObject({
+			minor: 250,
 			// 2.9% of $2.50 is 7¢, and the flat 30¢.
 			declinedFee: { feeMinor: 37, netMinor: 213 }
 		});
-		expect(get().contributionToggle).toMatchObject({ pressed: true });
-		expect(get().contributionField).toMatchObject({ name: 'contribution', value: '2.50' });
+
+		(get().contributionClear as { onClick: () => void }).onClick();
+		expect(group().options.map((option) => option.checked)).toEqual([false, false, false]);
+		expect(get().contribution).toMatchObject({ minor: 0 });
 	});
 
-	it('reads what is typed, ignores what is not an amount, and takes an emptied box as empty', () => {
+	it('reads what is typed into the custom box, ignores what is not an amount, and takes an emptied box as empty', () => {
 		const { actor, get } = api(readyToSubmit, { config: SPONSORED });
 		const field = () => get().contributionField as { onChange: (text: string) => void };
+		(get().contributionGroup as { options: { onChange: () => void }[] }).options[2]?.onChange();
+		expect(get().contributionField).toMatchObject({ name: 'contribution', value: '' });
 
 		field().onChange('12.5');
 		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
+		expect(get().contributionField).toMatchObject({ value: '12.50' });
 		field().onChange('abc');
 		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
 		field().onChange(' ');
@@ -1195,6 +1224,7 @@ describe('the contribution projection', () => {
 		const kept = api(
 			(send) => {
 				readyToSubmit(send);
+				send({ type: 'PICK_CONTRIBUTION', option: 0.1 } as never);
 				send({ type: 'SUBMIT' } as never);
 			},
 			{
@@ -1213,11 +1243,12 @@ describe('the contribution projection', () => {
 		);
 		await settle();
 		expect(kept.get().state.step).toBe('working');
-		expect(kept.get().contribution).toMatchObject({ on: true, minor: 250, refusal: null });
+		expect(kept.get().contribution).toMatchObject({ minor: 250, refusal: null });
 
 		const dropped = api(
 			(send) => {
 				readyToSubmit(send);
+				send({ type: 'PICK_CONTRIBUTION', option: 0.1 } as never);
 				send({ type: 'SUBMIT' } as never);
 			},
 			{ config: SPONSORED }

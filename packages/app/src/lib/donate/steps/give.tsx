@@ -1,4 +1,4 @@
-import { contributionFigure, type ContributionView } from '@better-giving/form/connect';
+import type { ContributionView } from '@better-giving/form/connect';
 import type { ContributionRefusal } from '@better-giving/form/machine';
 import { currencySymbol, formatMinor } from '@better-giving/form/money';
 import { part, partWhen, REGISTRY_CLASS } from '@better-giving/form/parts';
@@ -9,9 +9,9 @@ import {
 	NO_PROGRAM_LABEL,
 	type FormConfig
 } from '@better-giving/form/v1';
-import type { ReactNode, RefObject } from 'react';
+import { type ReactNode, type RefObject, useRef } from 'react';
 import * as copy from '../copy';
-import type { ReactApi } from '../normalize';
+import type { GroupProps, ReactApi } from '../normalize';
 import { ChallengeBox } from '../challenge';
 import { PaymentBox } from '../payment';
 import type { Takeover } from '../takeover';
@@ -38,19 +38,20 @@ import type { Takeover } from '../takeover';
 
 /**
  * the contribution to the sponsor, where the projection draws one (`contribution` in
- * @better-giving/form/connect): a decision on the review step, an entry past it. whether it stands,
- * what it suggests and what it refuses are the flow's; this is those answers worded.
+ * @better-giving/form/connect): a choice on the review step, an entry past it. whether it stands,
+ * which rates it offers and what it refuses are the flow's; this is those answers worded.
  */
 export type ContributionReading = {
-	/** the switch's words, while the row is a decision. */
-	readonly decision: string;
+	/** the label line's words, while the row is a choice. */
+	readonly label: string;
 	/** the row's name as an entry past the review step. */
 	readonly entry: string;
-	readonly on: boolean;
-	/** what the row adds to the charge, in minor units: 0 while the box is empty or refused. */
+	/** what the row adds to the charge, in minor units: 0 while nothing counts. */
 	readonly minor: number;
-	/** the entry's figure, `+ $10.00`. */
+	/** the figure at the label line's end, `+ $10.00`. */
 	readonly figure: string;
+	/** what each rate's tile comes to, in the order of `contributionGroup`'s rate options. */
+	readonly amounts: readonly string[];
 	readonly recipient: string;
 	/** the sentence under a refused box, `''` where none is refused. */
 	readonly refusal: string;
@@ -58,8 +59,6 @@ export type ContributionReading = {
 	readonly lead: string | null;
 	/** the currency's code behind the box, where no mark stands in front. */
 	readonly trail: string | null;
-	/** a zero at the box's own precision, which is what an empty box counts as in the total. */
-	readonly placeholder: string;
 };
 
 /** the sentence a refused contribution box shows under the row, and the region says. */
@@ -83,16 +82,15 @@ function readContribution(
 	const symbol = currencySymbol(config.locale, config.currency);
 	const code = config.currency.toUpperCase();
 	return {
-		decision: copy.contributeLabel(shortName),
-		entry: copy.contributionEntry(shortName),
-		on: view.on,
+		label: copy.CONTRIBUTION_LABEL,
+		entry: copy.donationFor(shortName),
 		minor: view.minor,
 		figure: `+ ${money(view.minor)}`,
-		recipient: copy.contributionRecipient(legalName, config.orgLegalName),
+		amounts: view.options.map((option) => money(option.minor)),
+		recipient: copy.contributionRecipient(legalName, config.orgLegalName, shortName),
 		refusal: view.refusal === null ? '' : contributionRefusalWords(view.refusal, money),
 		lead: symbol === code ? null : symbol,
-		trail: symbol === code ? code : null,
-		placeholder: contributionFigure(0, config)
+		trail: symbol === code ? code : null
 	};
 }
 
@@ -282,7 +280,9 @@ export function readReceipt(
 			: screen.receiptNote;
 
 	return {
-		giftLabel: copy.giftRow(FREQUENCY_LABELS[fv.frequency]),
+		// beside a contribution the account holds two gifts, so each names who receives it.
+		giftLabel:
+			contributed > 0 ? copy.donationFor(org) : copy.giftRow(FREQUENCY_LABELS[fv.frequency]),
 		giftFigure: money(fv.amountMinor),
 		programName,
 		contribution,
@@ -304,11 +304,17 @@ export function readReceipt(
 	};
 }
 
-/** what the contribution row's two controls are handed by the card, which decides what each says. */
+/** what the contribution row's controls are handed by the card, which decides what each says. */
 export type ContributionControls = {
+	/** the tiles: a rate per `ContributionReading.amounts`, then `'custom'` (`contributionGroup`). */
+	readonly group: GroupProps;
+	/** a tile picked; `pressed` where a press made the pick rather than an arrow key. */
+	readonly onPick: (index: number, pressed: boolean) => void;
+	/** every click on a tile, which is how the picked one pressed again is seen: it fires no change. */
+	readonly onPress: (index: number) => void;
 	/** the box's text: the donor's own while they type, the flow's amount otherwise. */
 	readonly text: string;
-	readonly onToggle: () => void;
+	readonly onEnter: () => void;
 	readonly onText: (text: string) => void;
 	readonly onLeave: () => void;
 	readonly boxRef: RefObject<HTMLInputElement | null>;
@@ -423,12 +429,11 @@ export function Receipt({ reading, onFee, feeRef, contribution }: ReceiptProps) 
 }
 
 /**
- * the contribution to the sponsor: the fee row's twin, in the nodes and class names of the element's
- * `contributionRow` (packages/form/src/views.ts), which packages/form/src/styles/parts.css draws for
- * both surfaces. the words, then the switch held to their last word (`.fee-tail`); in the figure
- * column the amount box rather than a figure; the refusal and the recipient line across the row.
- * past the review step it is an entry like the gift's: two nodes, for the reason the fee row in
- * `Receipt` gives.
+ * the contribution to the sponsor, in the nodes and class names of the element's `contributionRow`
+ * (packages/form/src/views.ts), which packages/form/src/styles/parts.css draws for both surfaces. on
+ * the review step, between hairlines of its own: the label line with the picked amount at its end,
+ * the rates and Custom as radio tiles on an amount tray with the custom box under them while Custom
+ * is picked, then the refusal and who receives it. past the review step, an entry like the gift's.
  */
 function ContributionRow({
 	row,
@@ -441,78 +446,105 @@ function ContributionRow({
 	readonly solving: boolean;
 	readonly controls: ContributionControls;
 }) {
-	const open = deciding && row.on;
+	/** whether the key or pointer on its way to a tile is a press rather than an arrow key. */
+	const pressing = useRef(false);
+	const { group } = controls;
+	const open =
+		deciding && group.options.some((option) => option.value === 'custom' && option.checked);
 	const refused = open && row.refusal !== '';
-	const tailAt = row.decision.lastIndexOf(' ') + 1;
 	return (
 		<div className="row contribution" inert={solving}>
-			<span className="row-label" hidden={deciding}>
-				{row.entry}
+			<span className="row-label">{deciding ? row.label : row.entry}</span>
+			<span className="figure" hidden={row.minor === 0}>
+				{row.minor === 0 ? '' : row.figure}
 			</span>
-			<label className="fee-decision" hidden={!deciding}>
-				<span className="row-label">
-					{row.decision.slice(0, tailAt)}
-					<span className="fee-tail">
-						{row.decision.slice(tailAt)}
-						<span className="switch">
-							<input
-								part={part('checkbox')}
-								type="checkbox"
-								checked={row.on}
-								// Enter does nothing here, for the reason the fee switch in `Receipt` gives.
-								onKeyDown={(event) => {
-									if (event.key === 'Enter') event.preventDefault();
+			<div className="contribution-tray" hidden={!deciding}>
+				{/* a radio family, so the arrow keys move and pick within it and Tab passes it as one stop. */}
+				<div
+					className="contribution-tiles"
+					role="radiogroup"
+					aria-label={copy.CONTRIBUTION_AMOUNT}
+					aria-describedby="contribution-note"
+				>
+					{group.options.map((option, index) => {
+						const custom = option.value === 'custom';
+						return (
+							<label
+								key={String(option.value)}
+								part={partWhen('amount-option', { selected: option.checked })}
+								onPointerDown={() => {
+									pressing.current = true;
 								}}
-								onChange={controls.onToggle}
-							/>
-							<span className="switch-thumb" />
-						</span>
-					</span>
-				</span>
-			</label>
-			{/* a bare tray, so the box takes the free entry's edge, refusal and ring. */}
-			<div className="bare contribution-tray" hidden={!open}>
-				<div part={partWhen('amount-input', { invalid: refused })} className="contribution-amount">
-					{row.lead === null ? null : (
-						<span className="adorn-lead" aria-hidden="true">
-							{row.lead}
-						</span>
-					)}
-					<input
-						id="contribution-entry"
-						ref={controls.boxRef}
-						type="text"
-						inputMode="decimal"
-						autoComplete="off"
-						placeholder={row.placeholder}
-						value={controls.text}
-						aria-invalid={refused ? true : undefined}
-						// the recipient line, and the refusal first while one stands: both are on screen.
-						aria-describedby={
-							refused ? 'contribution-problem contribution-note' : 'contribution-note'
-						}
-						onChange={(event) => controls.onText(event.currentTarget.value)}
-						onBlur={controls.onLeave}
-					/>
-					{row.trail === null ? null : (
-						<span className="adorn-trail" aria-hidden="true">
-							{row.trail}
-						</span>
-					)}
+							>
+								<input
+									type="radio"
+									name={group.name}
+									value={String(option.value)}
+									checked={option.checked}
+									aria-label={custom ? option.label : undefined}
+									// Enter presses a tile as Space does, rather than reaching the button that
+									// spends the money: on this step it is the form's default button.
+									onKeyDown={(event) => {
+										pressing.current = event.key === ' ' || event.key === 'Enter';
+										if (event.key !== 'Enter') return;
+										event.preventDefault();
+										event.currentTarget.click();
+									}}
+									onClick={() => controls.onPress(index)}
+									onChange={() => {
+										const pressed = pressing.current;
+										pressing.current = false;
+										controls.onPick(index, pressed);
+									}}
+								/>
+								<span>{custom ? copy.CONTRIBUTION_CUSTOM : option.label}</span>
+								{custom ? null : <span className="contribution-minor">{row.amounts[index]}</span>}
+							</label>
+						);
+					})}
+				</div>
+				{/* a bare tray around the box, so it takes the free entry's edge, refusal and ring. */}
+				<div className="bare contribution-entry" hidden={!open}>
+					<div part={partWhen('amount-input', { invalid: refused })}>
+						{row.lead === null ? null : (
+							<span className="adorn-lead" aria-hidden="true">
+								{row.lead}
+							</span>
+						)}
+						<input
+							id="contribution-entry"
+							ref={controls.boxRef}
+							type="text"
+							inputMode="decimal"
+							autoComplete="off"
+							placeholder={copy.CONTRIBUTION_PLACEHOLDER}
+							value={controls.text}
+							aria-invalid={refused ? true : undefined}
+							// the recipient line, and the refusal first while one stands: both are on screen.
+							aria-describedby={
+								refused ? 'contribution-problem contribution-note' : 'contribution-note'
+							}
+							onFocus={controls.onEnter}
+							onChange={(event) => controls.onText(event.currentTarget.value)}
+							onBlur={controls.onLeave}
+						/>
+						{row.trail === null ? null : (
+							<span className="adorn-trail" aria-hidden="true">
+								{row.trail}
+							</span>
+						)}
+					</div>
+					<label part={part('label')} className="vh" htmlFor="contribution-entry">
+						{copy.CONTRIBUTION_AMOUNT}
+					</label>
 				</div>
 			</div>
-			<label part={part('label')} className="vh" htmlFor="contribution-entry" hidden={!open}>
-				{copy.CONTRIBUTION_AMOUNT}
-			</label>
 			<p className="message" id="contribution-problem" hidden={!refused}>
 				{refused ? row.refusal : ''}
 			</p>
-			<p className="fee-note" id="contribution-note" hidden={!open}>
+			<p className="fee-note" id="contribution-note" hidden={!deciding}>
 				{row.recipient}
 			</p>
-			<span className="figure" hidden={deciding}>
-				{deciding ? '' : row.figure}
-			</span>
 		</div>
 	);
 }

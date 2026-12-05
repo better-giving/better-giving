@@ -436,11 +436,13 @@ function CheckoutCard({
 	/**
 	 * a sentence one press asked for. a refusal or a one-time switch arrives on the snapshot it was
 	 * asked on and is kept from there as a `News`; a Copy's is kept by the heading it was pressed
-	 * under, in `on`, and a pledge's Copy by the notice it was pressed under too, in `over`.
+	 * under, in `on`, and a pledge's Copy by the notice it was pressed under too, in `over`. `quiet` is
+	 * a move of the total the press itself asks nobody to hear: a keystroke in the contribution box, or
+	 * Custom picked with its box still empty.
 	 */
 	const [shot, setShot] = useState<{
 		at: CheckoutSnapshot;
-		kind: 'details' | 'copy' | 'one-time' | 'ask' | 'custodian' | 'contribution' | 'typing';
+		kind: 'details' | 'copy' | 'one-time' | 'ask' | 'custodian' | 'contribution' | 'quiet';
 		words?: string;
 		on?: string;
 		over?: string;
@@ -816,6 +818,8 @@ function CheckoutCard({
 
 	const feeBox = useRef<HTMLInputElement | null>(null);
 	const contributionBox = useRef<HTMLInputElement | null>(null);
+	/** what the contribution added when the caret last entered its box. */
+	const contributionAtFocus = useRef(0);
 	// the donor's own text while it reads as the amount the flow holds; the flow's otherwise, which is
 	// a restored, seeded or settled amount.
 	const contributionFlowText = api.contributionField.box.value;
@@ -1010,56 +1014,76 @@ function CheckoutCard({
 	}
 
 	/**
-	 * the contribution switch. it reports its own new setting; the region says what it did to the
-	 * money. a row put back over an empty box moved nothing, so it says nothing.
+	 * a contribution tile picked. a rate says what it added; Custom says nothing until its box is left,
+	 * and a press on it — never an arrow key passing through — takes the caret into the box. a pick
+	 * the flow did not take, as while a press is held for the challenge, moved nothing: the controlled
+	 * tiles go back to the flow's pick on the next render and nothing is said.
 	 */
-	function onContributionToggle(): void {
+	function onContributionPick(index: number, pressed: boolean): void {
 		const before = api.state.step;
-		const wasOn = api.contribution?.on;
-		api.contributionToggle.onClick();
+		now().contributionGroup.options[index]?.onChange();
 		const after = now();
-		const row = after.contribution;
-		if (before !== 'give' || after.state.step !== 'give' || row === null) return;
-		// a press the flow did not take, as while one is held for the challenge, moved nothing: the
-		// controlled box goes back to the flow's setting on the next render and nothing is said.
-		if (row.on === wasOn) return;
-		const says = !row.on
-			? copy.CONTRIBUTION_REMOVED
-			: row.minor > 0
-				? copy.contributionAdded(money(row.minor))
-				: null;
-		if (says !== null) setShot({ at: read(), kind: 'contribution', words: says });
+		const option = after.contributionGroup.options[index];
+		if (before !== 'give' || after.state.step !== 'give' || option?.checked !== true) return;
+		if (option.value === 'custom') {
+			setShot({ at: read(), kind: 'quiet' });
+			if (pressed) focusOn(contributionBox.current);
+			return;
+		}
+		const minor = after.contribution?.minor ?? 0;
+		if (minor > 0) {
+			setShot({ at: read(), kind: 'contribution', words: copy.contributionAdded(money(minor)) });
+		}
+	}
+
+	/**
+	 * a click on a contribution tile, which is the picked one pressed again where the flow's pick,
+	 * read before the press is answered, is that tile: no change reports it, since the radio is
+	 * already checked. that press takes the pick back to nothing.
+	 */
+	function onContributionPress(index: number): void {
+		const before = now();
+		if (before.contributionGroup.options[index]?.checked !== true) return;
+		before.contributionClear.onClick();
+		const after = now();
+		if (before.state.step !== 'give' || after.state.step !== 'give') return;
+		if (after.contributionGroup.options.some((option) => option.checked)) return;
+		setShot({ at: read(), kind: 'contribution', words: copy.CONTRIBUTION_REMOVED });
 	}
 
 	/** a keystroke in the contribution box: counted in the total as it lands, and said by nothing. */
 	function onContributionText(text: string): void {
 		setContributionTyped(text);
 		api.contributionField.set(text);
-		setShot({ at: read(), kind: 'typing' });
+		setShot({ at: read(), kind: 'quiet' });
 	}
 
 	/**
-	 * the contribution box left, which is where the flow settles it: an empty box is the row removed,
-	 * an amount outside the bounds refused, and an amount typed since it was last left is the total
-	 * said once. a refusal already standing, left again with nothing typed since — tabbing through,
-	 * or the window losing focus — is no news.
+	 * the contribution box left, which is where the flow settles it: an empty box is the Custom pick
+	 * undone, an amount outside the bounds refused, and an amount typed since it was last left is the
+	 * total said once. a refusal already standing, left again with nothing typed since — tabbing
+	 * through, or the window losing focus — is no news, and neither is an empty box that counted
+	 * nothing when the caret entered it.
 	 */
 	function onContributionLeave(): void {
 		const typed = contributionTyped !== null;
 		setContributionTyped(null);
 		if (api.state.step !== 'give') return;
-		const wasOn = api.contribution?.on === true;
 		api.contributionField.commit();
-		const row = now().contribution;
-		if (row === null) return;
+		const after = now();
+		const row = after.contribution;
+		if (row === null || !typed) return;
+		const open = after.contributionGroup.options.some(
+			(option) => option.value === 'custom' && option.checked
+		);
 		const says =
-			wasOn && !row.on
-				? copy.CONTRIBUTION_REMOVED
-				: !typed
-					? null
-					: row.refusal !== null
-						? contributionRefusalWords(row.refusal, money)
-						: '';
+			row.refusal !== null
+				? contributionRefusalWords(row.refusal, money)
+				: open
+					? ''
+					: contributionAtFocus.current > 0
+						? copy.CONTRIBUTION_REMOVED
+						: null;
 		if (says !== null) setShot({ at: read(), kind: 'contribution', words: says });
 	}
 
@@ -1265,7 +1289,7 @@ function CheckoutCard({
 								restating: 'total',
 								restated: reading.words
 							}
-						: totalMoved && spent !== 'typing'
+						: totalMoved && spent !== 'quiet'
 							? { words: reading?.words ?? '', restating: 'total' }
 							: offerArrived
 								? { words: oneTimeOffer }
@@ -1342,8 +1366,13 @@ function CheckoutCard({
 				onFee={() => onFee()}
 				feeRef={feeBox}
 				contribution={{
+					group: api.contributionGroup,
+					onPick: onContributionPick,
+					onPress: onContributionPress,
 					text: contributionText,
-					onToggle: onContributionToggle,
+					onEnter: () => {
+						contributionAtFocus.current = now().contribution?.minor ?? 0;
+					},
 					onText: onContributionText,
 					onLeave: onContributionLeave,
 					boxRef: contributionBox

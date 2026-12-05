@@ -250,21 +250,31 @@ export function sponsorReceives(sponsor: string, net: string): string {
 // word. the sponsor's names are the served config's (`sponsor.legalName`, and `sponsorShortName` in
 // @better-giving/form/connect), never written here.
 
-/** the switch's words, which are its whole accessible name, as `FEE_TOGGLE_LABEL` is the fee's. */
-export function contributeLabel(sponsor: string): string {
-	return `Contribute to ${sponsor}`;
+/** the row's label line while it is a choice, on the review step. */
+export const CONTRIBUTION_LABEL = 'Support free fundraising tools';
+
+/**
+ * a gift's row named for who receives it, wherever the account holds two: the gift row for the
+ * organisation, and the contribution's entry past the review step for the sponsor.
+ */
+export function donationFor(recipient: string): string {
+	return `Donation for ${recipient}`;
 }
 
-/** the row read as an entry in the account, past the review step. */
-export function contributionEntry(sponsor: string): string {
-	return `Contribution to ${sponsor}`;
-}
-
-/** the amount box's name, visually hidden: the switch's words beside it already say what it is. */
+/** the name of the tiles' group, and of the custom box, which has no visible label of its own. */
 export const CONTRIBUTION_AMOUNT = 'Contribution amount';
 
-export function contributionRecipient(sponsorLegalName: string, org: string): string {
-	return `Goes to ${sponsorLegalName}, a 501(c)(3), which sends its receipt. Tax-deductible to the extent allowed by law. Your gift stays with ${org}.`;
+/** the custom tile's visible word; its accessible name is the projection's option label. */
+export const CONTRIBUTION_CUSTOM = 'Custom';
+
+export const CONTRIBUTION_PLACEHOLDER = 'Enter contribution amount';
+
+export function contributionRecipient(
+	sponsorLegalName: string,
+	org: string,
+	sponsorShortName: string
+): string {
+	return `Goes to ${sponsorLegalName}, a 501(c)(3), not to ${org}, and keeps these tools free. It is separate from any processing fee. ${sponsorShortName} sends its receipt. Tax-deductible to the extent allowed by law.`;
 }
 
 /** the sentence under a refused box, which the region says too: the bound it is past, as a figure. */
@@ -274,10 +284,10 @@ export function contributionRefusal(refusal: ContributionRefusal, bound: string)
 		: `Contributions can be up to ${bound}.`;
 }
 
-/** said before the total when the switch takes the row off, or leaving an empty box does. */
+/** said before the total when the picked tile is pressed again, or a box that counted is left empty. */
 export const CONTRIBUTION_REMOVED = 'Contribution removed.';
 
-/** said before the total when the switch puts the row back over an amount. */
+/** said before the total when a rate's tile is picked. */
 export function contributionAdded(amount: string): string {
 	return `Contribution of ${amount} added.`;
 }

@@ -973,7 +973,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * every other on the card, so it takes the field's fill and the field's edge below.
  */
 .segment,
-.tiles:not(.bare) {
+.tiles:not(.bare),
+.contribution-tray {
 	position: relative;
 	border: var(--_border) solid var(--_n7);
 	border-radius: var(--_r-tray);
@@ -984,7 +985,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	background: var(--_n2);
 }
 
-.tiles:not(.bare) {
+.tiles:not(.bare),
+.contribution-tray {
 	background: var(--_n3);
 }
 
@@ -1788,49 +1790,60 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the contribution to the sponsor, the fee row's twin (`contributionRow` in ../views.ts): the
- * decision drawn as `.fee-decision` above, its amount box in the figure column on the decision's
- * line, and the sentences under both across the whole row — the box is wider than any figure, and a
- * sentence held to the label column beside it would wrap twice as often.
- *
- * the two decisions are set off by one rule over the pair rather than one over each, for the reason
- * `.row.fee` gives against a second rule inside the block.
+ * the contribution to the sponsor (`contributionRow` in ../views.ts). on the review step it is a
+ * group between hairlines of its own, in the rule the total is read against: the label line with the
+ * picked amount at its end, the tray under it a step further than the row's own gap, and the refusal
+ * and who receives it a step under the tray. the fee row below draws no rule of its own there, so one
+ * hairline parts the two. past the review step it is an entry like the gift's and carries no rule,
+ * for the reason `.row.fee` gives against a second rule inside the block.
  */
-.row.contribution:has(> .fee-decision:not([hidden])) {
-	padding-block-start: var(--_sp2);
-	border-block-start: var(--_border) solid var(--_n6);
+.row.contribution:has(> .contribution-tray:not([hidden])) {
+	padding-block: var(--_sp2);
+	border-block: var(--_border) solid var(--_n6);
 }
 
-.row.contribution:not([hidden]):has(> .fee-decision:not([hidden])) + .row.fee {
+.row.contribution:not([hidden]):has(> .contribution-tray:not([hidden])) + .row.fee {
 	padding-block-start: 0;
 	border-block-start: 0;
 }
 
 .row.contribution > .contribution-tray,
-.row.contribution > .figure {
-	grid-area: 1 / 2;
-}
-
 .row.contribution > .fee-note,
 .row.contribution > .message {
 	grid-column: 1 / -1;
 }
 
-/*
- * the box is as wide as the largest contribution a quote takes, typed without grouping, and its
- * figure stands against the end as the column's figures do. the currency's code, where it stands at
- * the end instead of a symbol at the start, keeps the strip the free entry clears for it.
- */
-.contribution-amount input {
-	flex: none;
-	/* raw-length-ok: eight figures of the box's own face, the width of `5000.00` and its sign. */
-	inline-size: calc(var(--_adorn-lead) + 8ch + var(--_sp3));
-	padding-inline-end: var(--_sp3);
-	text-align: end;
+.row.contribution > .contribution-tray {
+	margin-block-start: var(--_sp1);
 }
 
-.contribution-amount:has(.adorn-trail) input {
-	padding-inline-end: var(--_adorn-trail);
+/*
+ * the amount tray's own surface (`.tiles:not(.bare)` above), holding the rate tiles and, while Custom
+ * is picked, the box standing under them. four across at every width: three rates and Custom are one
+ * row, and a tile holds a percent over a figure, which fits a quarter of the 375px card. the gap is
+ * the tray's inset, so a picked tile stands off its neighbour by what it stands off the edge; no grid
+ * lines are drawn between these tiles.
+ */
+.contribution-tray {
+	display: grid;
+	gap: var(--_sp1);
+}
+
+.contribution-tiles {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: var(--_sp1);
+}
+
+/* the percent over what it comes to: the inset is the tray's, so two lines sit inside the tile. */
+.contribution-tiles > [part~='amount-option'] {
+	flex-direction: column;
+	padding: var(--_sp1);
+}
+
+.contribution-minor {
+	color: var(--_n11);
+	font-size: var(--_t-sm);
 }
 
 /*

@@ -147,7 +147,7 @@ export type Contribution = {
 	 * falls outside them.
 	 */
 	readonly options: readonly number[];
-	/** the option the row starts on. absent is a row that starts off. */
+	/** the partner's suggested rate. the row starts with nothing picked whatever this says. */
 	readonly startsAt?: number;
 };
 

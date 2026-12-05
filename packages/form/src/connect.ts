@@ -44,6 +44,7 @@ import {
 	coinEstimate,
 	contributionIsAsked,
 	contributionMinor,
+	contributionRates,
 	declinedContributionFee,
 	declinedFee,
 	pressesOnDetails,
@@ -450,24 +451,36 @@ export type UnitView = {
 };
 
 /**
- * the contribution row, where the card draws one: a decision on the review step, and an entry in
- * the account on every screen past it that charges one.
+ * the contribution row, where the card draws one: a choice on the review step, and an entry in the
+ * account on every screen past it that charges one.
  *
- * `minor` is what the row adds to the charge — the box's amount while it counts on the review step
+ * `options` are the rates the row offers for the gift as it stands (`contributionRates` in
+ * ./checkout.machine.ts), each with its percent as the card writes it and what it comes to; which
+ * tile is picked is `contributionGroup`'s, and the custom box is open while its `'custom'` option is.
+ * `minor` is what the row adds to the charge — the pick's amount while it counts on the review step
  * (`contributionMinor` in ./checkout.machine.ts), and the quote's own `contributionMinor` once one
- * is minted. `on` is the switch, which is on with a `minor` of 0 while the box is empty or holds an
- * amount outside the bounds. `refusal` is the bound a left box or a pressed Donate found it past.
- * `declinedFee` is what the processor takes out of the contribution where the fee is not covered,
- * display-only for the reason `feeToggle`'s is. `sponsor` names who receives it, the short name off
+ * is minted. `refusal` is the bound a left box or a pressed Donate found it past. `declinedFee` is
+ * what the processor takes out of the contribution where the fee is not covered, display-only for
+ * the reason `feeToggle`'s is. `sponsor` names who receives it, the short name off
  * `sponsorShortName` below.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
-	readonly on: boolean;
+	readonly options: readonly ContributionOption[];
 	readonly minor: number;
 	readonly refusal: ContributionRefusal | null;
 	readonly declinedFee: DeductedFee | null;
 };
+
+/** one rate tile: the rate as the config states it, its percent as written, and its amount. */
+export type ContributionOption = {
+	readonly rate: number;
+	readonly percent: string;
+	readonly minor: number;
+};
+
+/** the custom tile's name, which is the group's last option. */
+const CUSTOM_CONTRIBUTION_LABEL = 'Custom amount';
 
 /** a corporate designation closing a legal name, with the comma before it. */
 const CORPORATE_SUFFIX =
@@ -504,8 +517,18 @@ export function contributionFigure(minor: number, config: FormConfig): string {
 	}
 }
 
+/** a rate as a tile writes it: `0.1` is `10%`, `0.125` is `12.5%`, in latin digits. */
+function contributionPercent(rate: number, config: FormConfig): string {
+	const options = { style: 'percent', numberingSystem: 'latn', maximumFractionDigits: 2 } as const;
+	try {
+		return new Intl.NumberFormat(config.locale, options).format(rate);
+	} catch {
+		return `${Math.round(rate * 10_000) / 100}%`;
+	}
+}
+
 /**
- * the contribution row as a snapshot draws it, or `null` where it draws none. it is the decision
+ * the contribution row as a snapshot draws it, or `null` where it draws none. it is the choice
  * wherever the projected step is the review step, which a press held for the challenge still is.
  */
 function contributionView(snapshot: CheckoutSnapshot, state: State): ContributionView | null {
@@ -517,9 +540,14 @@ function contributionView(snapshot: CheckoutSnapshot, state: State): Contributio
 	const minor =
 		context.quote === null ? contributionMinor(context) : (context.quote.contributionMinor ?? 0);
 	if (deciding ? !contributionIsAsked(context) : minor === 0) return null;
+	const giftMinor = context.fv?.amountMinor ?? 0;
 	return {
 		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
-		on: deciding ? draft.on : true,
+		options: contributionRates(context.config, giftMinor).map(({ rate, minor: rateMinor }) => ({
+			rate,
+			percent: contributionPercent(rate, context.config),
+			minor: rateMinor
+		})),
 		minor,
 		refusal: deciding ? draft.refusal : null,
 		declinedFee: declinedContributionFee(context)
@@ -599,12 +627,18 @@ export type CheckoutApi<
 	readonly feeToggle: T['button'];
 	/** the contribution row, or `null` where the card draws none — see `ContributionView`. */
 	readonly contribution: ContributionView | null;
-	/** the contribution row's switch: `pressed` is `contribution.on`. */
-	readonly contributionToggle: T['button'];
 	/**
-	 * the contribution box: `value` is the amount it holds as text (`''` while empty), `onChange`
-	 * takes what was typed, and `onCommit` is the box being left, where an amount is refused or the
-	 * row removed. text nothing can read as an amount is not sent, so the last amount stands.
+	 * the contribution row's tiles, one radio family named `contribution`: a rate per
+	 * `contribution.options`, valued at the rate, then `'custom'`, which opens the box. `checked` is
+	 * the pick, none at the start, and `onChange` picks.
+	 */
+	readonly contributionGroup: T['group'];
+	/** the picked tile pressed again: takes the pick back to nothing. */
+	readonly contributionClear: T['button'];
+	/**
+	 * the custom box: `value` is the amount it holds as text (`''` while empty), `onChange` takes
+	 * what was typed, and `onCommit` is the box being left, where an amount is refused or, empty,
+	 * the pick undone. text nothing can read as an amount is not sent, so the last amount stands.
 	 */
 	readonly contributionField: T['field'];
 	readonly submitButton: T['button'];
@@ -1258,10 +1292,25 @@ export function connect<
 
 		contribution: contributionView(snapshot, state),
 
-		contributionToggle: button({
-			pressed: context.contribution?.on ?? false,
-			onClick: () => send({ type: 'TOGGLE_CONTRIBUTION' })
+		contributionGroup: normalize.group({
+			name: 'contribution',
+			options: [
+				...contributionRates(config, context.fv?.amountMinor ?? 0).map(({ rate }) => ({
+					value: rate,
+					label: contributionPercent(rate, config),
+					checked: context.contribution?.pick === rate,
+					onChange: () => send({ type: 'PICK_CONTRIBUTION', option: rate })
+				})),
+				{
+					value: 'custom',
+					label: CUSTOM_CONTRIBUTION_LABEL,
+					checked: context.contribution?.pick === 'custom',
+					onChange: () => send({ type: 'PICK_CONTRIBUTION', option: 'custom' })
+				}
+			]
 		}),
+
+		contributionClear: button({ onClick: () => send({ type: 'CLEAR_CONTRIBUTION' }) }),
 
 		contributionField: normalize.field({
 			name: 'contribution',

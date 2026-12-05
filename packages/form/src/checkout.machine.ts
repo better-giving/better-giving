@@ -456,22 +456,27 @@ export type CheckoutContext = {
 export type ContributionRefusal = 'too_small' | 'too_large';
 
 /**
+ * what the donor picked in the contribution row: one of `Contribution.options` (./v1.ts), as the
+ * config states the rate, or `'custom'`, the box they type an amount into.
+ */
+export type ContributionPick = number | 'custom';
+
+/**
  * the contribution to `FormConfig.sponsor` asked beside the gift, as the review step's row holds it.
  *
- * `typedMinor` is the box, `null` while it is empty. `lastMinor` is the last amount the box was left
- * holding that a quote takes, which a press putting the row back restores. `refusal` is set where the
- * box was left, or Donate pressed, over an amount outside the bounds, and cleared by the next
- * keystroke. `seededFor` names the gift the suggestion was made for (`seedContribution`).
+ * `pick` is `null` until the donor picks, which is how the row opens whatever `Contribution.startsAt`
+ * says. `typedMinor` is the custom box, `null` while it is empty. `refusal` is set where the box was
+ * left, or Donate pressed, over an amount outside the bounds, and cleared by the next keystroke.
  *
  * what it adds to the charge is `contributionMinor` below, never `typedMinor`.
  */
 export type ContributionDraft = {
-	readonly on: boolean;
+	readonly pick: ContributionPick | null;
 	readonly typedMinor: number | null;
-	readonly lastMinor: number | null;
 	readonly refusal: ContributionRefusal | null;
-	readonly seededFor: string | null;
 };
+
+const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
 
 /**
  * the rails a quote refuses a contribution on: a fund's grant, a coin, and the two pledges
@@ -479,10 +484,32 @@ export type ContributionDraft = {
  */
 const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
 
-/** the refusal an amount the box was left holding earns, or `null` for one a quote takes. */
+/** the refusal an amount earns, or `null` for one a quote takes. */
 function contributionRefusalOf(minor: number): ContributionRefusal | null {
 	if (minor < MIN_CONTRIBUTION_MINOR) return 'too_small';
 	return minor > MAX_CONTRIBUTION_MINOR ? 'too_large' : null;
+}
+
+/** fixed point for a rate, for the reason `SCALE` in ./fee.ts states. */
+const RATE_SCALE = 1_000_000;
+
+/** a rate of the gift in minor units, rounded half up. */
+function rateMinor(rate: number, giftMinor: number): number {
+	return Math.floor((Math.round(rate * RATE_SCALE) * giftMinor + RATE_SCALE / 2) / RATE_SCALE);
+}
+
+/**
+ * the rates the row offers for a gift, each with what it comes to: `Contribution.options` in the
+ * config's order, less any whose amount a quote would refuse, so no tile offers an amount the
+ * press would then be refused for.
+ */
+export function contributionRates(
+	config: FormConfig,
+	giftMinor: number
+): readonly { readonly rate: number; readonly minor: number }[] {
+	return (config.contribution?.options ?? [])
+		.map((rate) => ({ rate, minor: rateMinor(rate, giftMinor) }))
+		.filter(({ minor }) => contributionRefusalOf(minor) === null);
 }
 
 /**
@@ -501,59 +528,47 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
 }
 
 /**
- * what the contribution adds to the charge now, in minor units: the box's amount while the row is
- * asked and on and the amount is one a quote takes, and 0 otherwise — an emptied box, an amount still
- * being typed outside the bounds, and a refused one all count as nothing. it is what the quote is
- * sent (`quoteRequest`) and what the total states (`shownTotalMinor`).
+ * what the contribution adds to the charge now, in minor units: the picked rate's amount for the
+ * gift, or the custom box's amount where it is one a quote takes, while the row is asked; 0
+ * otherwise. an emptied box, an amount still being typed outside the bounds, and a refused one all
+ * count as nothing. it is what the quote is sent (`quoteRequest`) and what the total states
+ * (`shownTotalMinor`).
  */
 export function contributionMinor(context: CheckoutContext): number {
 	const draft = context.contribution;
-	if (draft === null || !draft.on || draft.refusal !== null || !contributionIsAsked(context)) {
-		return 0;
+	if (draft === null || draft.pick === null || context.fv === null) return 0;
+	if (!contributionIsAsked(context)) return 0;
+	if (draft.pick !== 'custom') {
+		const minor = rateMinor(draft.pick, context.fv.amountMinor);
+		return contributionRefusalOf(minor) === null ? minor : 0;
 	}
 	const typed = draft.typedMinor;
-	return typed !== null && typed > 0 && contributionRefusalOf(typed) === null ? typed : 0;
+	if (draft.refusal !== null || typed === null || typed === 0) return 0;
+	return contributionRefusalOf(typed) === null ? typed : 0;
 }
 
 /**
- * the draft once the box is left: empty or zero is the row removed, keeping the last amount a quote
- * takes for a press that puts it back; outside the bounds is refused, keeping what was typed.
+ * the draft once the custom box is left: empty or zero is the pick undone, and an amount outside
+ * the bounds is refused, keeping what was typed. a rate pick has no box and is kept as it is.
  */
 function committedContribution(draft: ContributionDraft): ContributionDraft {
+	if (draft.pick !== 'custom') return draft;
 	const typed = draft.typedMinor;
-	if (!draft.on) return draft;
-	if (typed === null || typed === 0) {
-		return { ...draft, on: false, typedMinor: draft.lastMinor, refusal: null };
-	}
-	const refusal = contributionRefusalOf(typed);
-	return refusal === null ? { ...draft, lastMinor: typed, refusal } : { ...draft, refusal };
+	if (typed === null || typed === 0) return UNPICKED;
+	return { ...draft, refusal: contributionRefusalOf(typed) };
 }
 
-/** fixed point for `contribution.startsAt`, for the reason `SCALE` in ./fee.ts states. */
-const RATE_SCALE = 1_000_000;
-
 /**
- * the draft the review step opens on for the decided gift: `startsAt` of it, rounded half up, held
- * at `MAX_CONTRIBUTION_MINOR`, and removed where no rate is stated or the suggestion is under
- * `MIN_CONTRIBUTION_MINOR`. made again only where the gift's amount or cadence moved since the last
- * one, so an amount the donor typed survives a walk back to the details step.
+ * the draft the review step opens on for the decided gift: a rate picked for a gift whose amount
+ * has since moved it out of the row (`contributionRates` above) is undone.
  */
-function seededContribution(context: CheckoutContext): ContributionDraft | null {
+function standingContribution(context: CheckoutContext): ContributionDraft | null {
 	const { contribution: draft, fv } = context;
-	const rate = context.config.contribution?.startsAt;
-	if (draft === null || fv === null) return draft;
-	const gift = `${fv.amountMinor}:${fv.frequency}`;
-	if (draft.seededFor === gift) return draft;
-	const suggested =
-		rate === undefined
-			? null
-			: Math.min(
-					MAX_CONTRIBUTION_MINOR,
-					Math.floor((Math.round(rate * RATE_SCALE) * fv.amountMinor + RATE_SCALE / 2) / RATE_SCALE)
-				);
-	return suggested === null || suggested < MIN_CONTRIBUTION_MINOR
-		? { on: false, typedMinor: null, lastMinor: null, refusal: null, seededFor: gift }
-		: { on: true, typedMinor: suggested, lastMinor: suggested, refusal: null, seededFor: gift };
+	if (draft === null || fv === null || typeof draft.pick !== 'number') return draft;
+	const rate = draft.pick;
+	return contributionRates(context.config, fv.amountMinor).some((offered) => offered.rate === rate)
+		? draft
+		: UNPICKED;
 }
 
 /** a stock pledge's ticker and shares, as `StockPledgeRequest` in ./v1.ts carries them. */
@@ -723,11 +738,16 @@ export type CheckoutEvent =
 			readonly lastName?: string;
 	  }
 	| { readonly type: 'TOGGLE_FEE_COVERAGE' }
-	/** the contribution row's switch: off keeps the last amount a quote takes, on puts it back. */
-	| { readonly type: 'TOGGLE_CONTRIBUTION' }
+	/**
+	 * a tile in the contribution row pressed: a rate the row offers (`contributionRates`), or the
+	 * custom box opened empty. the pick already held is kept as it is.
+	 */
+	| { readonly type: 'PICK_CONTRIBUTION'; readonly option: ContributionPick }
+	/** the picked tile pressed again: nothing is contributed, and the custom box closes empty. */
+	| { readonly type: 'CLEAR_CONTRIBUTION' }
 	/** the contribution box as typed, `null` where it was emptied (`CLEAR_AMOUNT`'s reason). */
 	| { readonly type: 'SET_CONTRIBUTION'; readonly amountMinor: number | null }
-	/** the contribution box left, which is where an amount is refused or the row removed. */
+	/** the contribution box left, which is where an amount is refused or, empty, the pick undone. */
 	| { readonly type: 'COMMIT_CONTRIBUTION' }
 	| { readonly type: 'SET_CONSENT'; readonly consented: boolean }
 	| { readonly type: 'SET_TURNSTILE_TOKEN'; readonly token: string }
@@ -1874,6 +1894,23 @@ export const checkoutMachine = setup({
 
 		contributionIsAsked: ({ context }) => contributionIsAsked(context),
 
+		/** the custom box is open: the row is asked and Custom is its pick. */
+		contributionIsTyped: ({ context }) =>
+			contributionIsAsked(context) && context.contribution?.pick === 'custom',
+
+		/** a press on a tile the row draws for the decided gift (`contributionRates` above). */
+		contributionCanBePicked: ({ context, event }) => {
+			if (event.type !== 'PICK_CONTRIBUTION' || !contributionIsAsked(context)) return false;
+			const { option } = event;
+			return (
+				option === 'custom' ||
+				(context.fv !== null &&
+					contributionRates(context.config, context.fv.amountMinor).some(
+						(offered) => offered.rate === option
+					))
+			);
+		},
+
 		/** a press over a contribution box holding an amount outside the bounds. */
 		contributionRefusesPress: ({ context }) =>
 			context.contribution !== null &&
@@ -1953,8 +1990,8 @@ export const checkoutMachine = setup({
 		 */
 		refreshEstimate: assign({ estimate: ({ context }) => currentEstimate(context) }),
 
-		/** the contribution suggested afresh for a gift that moved (`seededContribution` above). */
-		seedContribution: assign({ contribution: ({ context }) => seededContribution(context) }),
+		/** a rate pick the gift moved out of the row undone (`standingContribution` above). */
+		standContribution: assign({ contribution: ({ context }) => standingContribution(context) }),
 
 		/** the contribution box left, or Donate pressed over it (`committedContribution` above). */
 		commitContribution: assign({
@@ -2226,7 +2263,7 @@ export const checkoutMachine = setup({
 		contribution:
 			input.config.contribution === undefined || input.config.sponsor === undefined
 				? null
-				: { on: false, typedMinor: null, lastMinor: null, refusal: null, seededFor: null },
+				: UNPICKED,
 		quote: null,
 		reconciliation: null,
 		mandateAccepted: false,
@@ -2689,7 +2726,7 @@ export const checkoutMachine = setup({
 		give: {
 			// entered from the step before it and from every way back into the pair, so the attempt
 			// is begun here too — see `beginAttempt`, which is idempotent for exactly this.
-			entry: ['beginAttempt', 'standOnGift', 'seedContribution', 'refreshEstimate'],
+			entry: ['beginAttempt', 'standOnGift', 'standContribution', 'refreshEstimate'],
 			// the step a Try again usually lands on, which makes it the usual place a report held
 			// through a charge is delivered — see the `amount` step's own. the payment box's report is
 			// held for a gift of money until it stands here, where the box is.
@@ -2722,35 +2759,25 @@ export const checkoutMachine = setup({
 						'refreshEstimate'
 					]
 				},
-				// `payerIsComplete` refuses a rail this form may not charge — see `completePayer` in
-				// ./value.ts. the typed fields it also asks for were settled on the step before, so
-				// the only thing this press can be refused for here is the rail. a press taken goes
-				// through `holding`, which a held token passes straight through.
 				// the contribution row, handled here alone for the fee switch's reason above.
-				TOGGLE_CONTRIBUTION: {
-					guard: 'contributionIsAsked',
+				PICK_CONTRIBUTION: {
+					guard: 'contributionCanBePicked',
 					actions: [
 						assign({
-							contribution: ({ context }) => {
-								const draft = context.contribution;
-								if (draft === null) return null;
-								if (!draft.on) {
-									return { ...draft, on: true, typedMinor: draft.lastMinor, refusal: null };
-								}
-								const kept = contributionMinor(context);
-								return {
-									...draft,
-									on: false,
-									refusal: null,
-									lastMinor: kept > 0 ? kept : draft.lastMinor
-								};
-							}
+							contribution: ({ context, event }) =>
+								context.contribution?.pick === event.option
+									? context.contribution
+									: { pick: event.option, typedMinor: null, refusal: null }
 						}),
 						'refreshEstimate'
 					]
 				},
-				SET_CONTRIBUTION: {
+				CLEAR_CONTRIBUTION: {
 					guard: 'contributionIsAsked',
+					actions: [assign({ contribution: UNPICKED }), 'refreshEstimate']
+				},
+				SET_CONTRIBUTION: {
+					guard: 'contributionIsTyped',
 					actions: [
 						assign({
 							contribution: ({ context, event }) =>
@@ -2767,8 +2794,13 @@ export const checkoutMachine = setup({
 					guard: 'contributionIsAsked',
 					actions: ['commitContribution', 'refreshEstimate']
 				},
+				// `payerIsComplete` refuses a rail this form may not charge — see `completePayer` in
+				// ./value.ts. the typed fields it also asks for were settled on the step before, so
+				// the only thing this press can be refused for here is the rail. a press taken goes
+				// through `holding`, which a held token passes straight through.
+				//
 				// the box is committed on the press as it is on leaving it, so an amount typed and never
-				// left is refused here, and an emptied one is the row removed rather than a gift of 0.
+				// left is refused here, and an emptied one is the pick undone rather than a gift of 0.
 				SUBMIT: [
 					{
 						guard: 'contributionRefusesPress',
