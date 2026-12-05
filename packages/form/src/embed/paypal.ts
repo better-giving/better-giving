@@ -792,8 +792,19 @@ export function createPaymentSurface(
 
 	/** whether the card that asked for this surface has let go of it. */
 	let stopped = false;
-	/** whether an earlier boot on this page already gave this loader the deadline and got nothing. */
-	const abandoned = unanswered.has(load);
+	/**
+	 * reports, and answers true, where an earlier boot on this page already gave this loader the
+	 * deadline and got nothing. asked at build and again at the touch: another form's deadline,
+	 * started at its own touch, can record the loader dead in between, and `sharedNamespace` would
+	 * hand this one the same pending load.
+	 */
+	const reportedDead = (): boolean => {
+		if (!unanswered.has(load)) return false;
+		unavailable(
+			noButtonFix('its script had already been found dead on this page by an earlier attempt')
+		);
+		return true;
+	};
 
 	/** how the last attempt ended, which is the whole of what a re-read on this page can learn. */
 	let last: ConfirmOutcome | null = null;
@@ -1042,12 +1053,7 @@ export function createPaymentSurface(
 	async function build(): Promise<Live | null> {
 		// a fault the config or the page already shows is reported at boot, touch or no touch, as
 		// ./stripe.ts and ./chariot.ts report theirs.
-		if (abandoned) {
-			unavailable(
-				noButtonFix('its script had already been found dead on this page by an earlier attempt')
-			);
-			return null;
-		}
+		if (reportedDead()) return null;
 		if (clientId === null) {
 			unavailable(noButtonFix(`the served config names no ${PROVIDER_NAME} processor to start it`));
 			return null;
@@ -1055,6 +1061,7 @@ export function createPaymentSurface(
 		// nothing below starts the script before a donor has touched the form.
 		if (seam?.touched !== undefined) await seam.touched;
 		if (stopped) return null;
+		if (reportedDead()) return null;
 
 		let namespace: PaypalNamespaceLike | null;
 		try {

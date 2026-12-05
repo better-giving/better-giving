@@ -567,8 +567,12 @@ export function createPaymentSurface(
 	/** whether the card that asked for this surface has let go of it. */
 	let stopped = false;
 
-	/** whether an earlier boot on this page already gave this loader the deadline and got nothing. */
-	const abandoned = unanswered.has(load);
+	/**
+	 * whether an earlier boot on this page already gave this loader the deadline and got nothing.
+	 * read at build and again at the touch: another form's deadline, started at its own touch, can
+	 * record the loader dead in between.
+	 */
+	let abandoned = unanswered.has(load);
 
 	/**
 	 * the provider's script, on the same clock its fields are.
@@ -590,6 +594,11 @@ export function createPaymentSurface(
 			: new Promise((answer) => {
 					const begin = (): void => {
 						if (stopped) {
+							answer(null);
+							return;
+						}
+						if (unanswered.has(load)) {
+							abandoned = true;
 							answer(null);
 							return;
 						}

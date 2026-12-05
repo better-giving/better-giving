@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DONATE_FORM_TAG, type FormBoot } from '../element';
 import type { FundReports } from '../ports';
+import { CHARIOT_SCRIPT_URL } from './chariot';
+import { PAYPAL_CORE_URL } from './paypal';
 import { RUNTIME_MARK } from './loader';
 import { configUrl, createFormRuntime, runtimeOrigin, startRuntime } from './runtime';
 
@@ -1179,12 +1181,17 @@ describe('a page holding several forms', () => {
 		for (const host of mounted.splice(0)) host.remove();
 		for (const listener of listeners.splice(0))
 			document.removeEventListener('bg-donate:ready', listener);
+		// a processor's script a case planted, so the next case's loader does not mistake it for the host's.
+		for (const script of document.querySelectorAll('script[src]')) script.remove();
 		vi.doUnmock('@stripe/stripe-js/pure');
 		vi.resetModules();
 	});
 
 	/** hosts of one runtime of our own, so the tag the case before defined is not in the way. */
-	async function page(ids: readonly string[], options: { holdFirstRead?: true } = {}) {
+	async function page(
+		ids: readonly string[],
+		options: { holdFirstRead?: true; served?: object } = {}
+	) {
 		// the first read answers only once `release` is called, and rejects when its own signal aborts,
 		// as a real fetch does; every later read answers at once.
 		const signals: AbortSignal[] = [];
@@ -1198,7 +1205,11 @@ describe('a page holding several forms', () => {
 					signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
 				});
 			}
-			return json({ ...SERVED, formId: String(url).split('/forms/')[1]?.split('/')[0] });
+			return json({
+				...SERVED,
+				...options.served,
+				formId: String(url).split('/forms/')[1]?.split('/')[0]
+			});
 		});
 		vi.stubGlobal('fetch', fetched);
 		const tag = `${DONATE_FORM_TAG}-page-${page.count++}`;
@@ -1247,6 +1258,31 @@ describe('a page holding several forms', () => {
 		expect(loadStripe).not.toHaveBeenCalled();
 		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
 		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
+	// PayPal's and Chariot's own loaders plant a script tag on the document, so that tag is what shows
+	// their script started; the card's loader is the stub above.
+	it('holds PayPal’s and Chariot’s scripts back until a touch, through the real runtime', async () => {
+		const { hosts } = await page(['frm_a8x2k9'], {
+			served: {
+				providers: [
+					...SERVED.providers,
+					{ name: 'paypal', publishableKey: 'live_client_id' },
+					{ name: 'chariot', publishableKey: 'cid_x' }
+				],
+				paymentMethods: ['card', 'paypal', 'daf']
+			}
+		});
+		const planted = (url: string) => document.querySelector(`script[src^="${url}"]`) !== null;
+		expect(planted(PAYPAL_CORE_URL)).toBe(false);
+		expect(planted(CHARIOT_SCRIPT_URL)).toBe(false);
+		expect(loadStripe).not.toHaveBeenCalled();
+
+		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		await settle();
+		expect(planted(PAYPAL_CORE_URL)).toBe(true);
+		expect(planted(CHARIOT_SCRIPT_URL)).toBe(true);
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 

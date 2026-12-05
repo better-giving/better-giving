@@ -394,6 +394,9 @@ describe('holding every processor’s script back until a donor touches the form
 		await resumed;
 	});
 
+	// the element stops a surface it never touched whenever a donor never reaches the form. the touch
+	// after the stop is what runs each adapter's `stopped` guard: without it the gate never opens and
+	// no guard is read.
 	it('starts nothing for a surface stopped before any touch, and leaves no deadline to fire', async () => {
 		const k = kit();
 		const { calls, seams, standing } = counted(k);
@@ -413,20 +416,6 @@ describe('holding every processor’s script back until a donor touches the form
 				.flat()
 				.filter((d) => !d.cleared)
 		).toEqual([]);
-		expect(k.unavailable).toHaveLength(0);
-	});
-
-	// the element stops a surface it never touched whenever a donor never reaches the form; nothing
-	// releases the gate then, so no script starts and nothing is reported.
-	it('starts nothing and reports nothing for a surface stopped with no touch after it', async () => {
-		const k = kit();
-		const { calls, seams, standing } = counted(k);
-		const surface = build(k, seams);
-		await turns();
-		surface.stop();
-		await turns();
-		expect(calls).toEqual({ stripe: 0, paypal: 0, chariot: 0, deadlines: 0 });
-		expect(Object.values(standing).flat()).toEqual([]);
 		expect(k.unavailable).toHaveLength(0);
 		expect(k.rails).toEqual([]);
 	});
@@ -454,6 +443,34 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(k.unavailable).toHaveLength(1);
 		surface.stop();
 	});
+
+	// the same boot-time report for the other two processors: a config naming no key reports at once
+	// and a form nobody touches still says so, and no touch arms a deadline for a build that ended.
+	it.each([
+		['stripe', 'card', /names no stripe processor to start it with/],
+		['chariot', 'daf', /names no chariot processor to open it on/]
+	] as const)(
+		'reports a %s config naming no processor before any touch, and once',
+		async (processor, method, sentence) => {
+			const k = kit();
+			const { calls, seams, standing } = counted(k);
+			const surface = build(k, seams, {
+				...FUNDED,
+				providers: FUNDED.providers.filter((entry) => entry.name !== processor),
+				paymentMethods: [method]
+			});
+			await turns();
+			expect(k.unavailable).toHaveLength(1);
+			expect(k.unavailable[0]?.fix).toMatch(sentence);
+
+			surface.touch();
+			await turns();
+			expect(calls[processor]).toBe(0);
+			expect(standing[processor].filter((deadline) => !deadline.cleared)).toEqual([]);
+			expect(k.unavailable).toHaveLength(1);
+			surface.stop();
+		}
+	);
 
 	// the deadline of a script that never answers is armed at the touch, and what it says is the
 	// processor's own sentence: the donor is not left in front of a box that never comes up.
@@ -484,6 +501,43 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(k.unavailable[0]?.fix).toContain('already been found dead');
 		surface.stop();
 	});
+
+	// two forms on one page are both built at page view, and each one's deadline starts at its own
+	// touch: the second form touched learns of the death at that touch rather than waiting out a
+	// deadline of its own on the same hung script.
+	it.each([
+		['stripe', 'card'],
+		['paypal', 'paypal']
+	] as const)(
+		'reports a %s loader found dead after this form was built at its touch, with no second deadline',
+		async (processor, method) => {
+			const hero = kit();
+			const { calls, seams, standing, expire } = counted(hero, processor);
+			const first = build(hero, seams, ALONE(processor, method));
+			const footer = kit();
+			const second = build(footer, seams, ALONE(processor, method));
+			await turns();
+
+			first.touch();
+			await turns();
+			expire(processor);
+			await turns();
+			expect(hero.unavailable).toHaveLength(1);
+			expect(footer.unavailable).toHaveLength(0);
+
+			const armed = standing[processor].length;
+			second.touch();
+			await turns();
+			expect(footer.unavailable).toHaveLength(1);
+			expect(footer.unavailable[0]?.fix).toContain('already been found dead');
+			expect(calls[processor]).toBe(1);
+			// PayPal's adapter arms its deadline at the touch and the build's end cancels it in the same
+			// turn, so what is asserted is that none of the second form's is left standing.
+			expect(standing[processor].slice(armed).filter((deadline) => !deadline.cleared)).toEqual([]);
+			first.stop();
+			second.stop();
+		}
+	);
 
 	it.each([
 		['stripe', 'card', /did not finish putting its fields on screen/],
