@@ -3956,7 +3956,9 @@ describe('a crypto gift', () => {
 		expect(one(step, 'button[part~="submit"] .action-label').textContent).toBe(words.action);
 	});
 
-	it('words the fee line for the switch turned off, and states no fee', async () => {
+	// the projection still words a declined coin fee (`coinReview` in @better-giving/form/unit); the
+	// card states no note at all while the fee is not covered, on this rail as on every other.
+	it('states no fee and no fee note for the switch turned off', async () => {
 		const { root } = await atReview();
 
 		press(input(root, '.step-give .fee-decision input[type="checkbox"]'));
@@ -3966,9 +3968,11 @@ describe('a crypto gift', () => {
 			gift: `${words.giftLabel}|${words.gift}`,
 			fee: words.feeSwitch,
 			feeFigure: '',
-			feeLine: words.feeLine,
+			feeLine: '',
 			total: `${words.totalLabel}|${words.total}`
 		});
+		expect(one(root, '.step-give #fee-note').hidden).toBe(true);
+		expect(one(root, '.step-give #fee-note').textContent).toBe('');
 	});
 
 	it.each([true, false])('sends the switch on the quote, covering the fee: %s', async (covers) => {
@@ -5443,15 +5447,73 @@ describe('the contribution row', () => {
 		// `startsAt` is set, and still nothing is picked.
 		expect(picked(root)).toEqual([]);
 		expect(entry(root).hidden).toBe(true);
-		expect(shownText(root, '#contribution-note')).toBe(
-			'Goes to Better Giving, Inc., a 501(c)(3), not to Helping Hands, and keeps these tools free. It is separate from any processing fee. Better Giving sends its receipt. Tax-deductible to the extent allowed by law.'
-		);
+		expect(every(root, '.row.contribution button')).toEqual([]);
 		expect(giftLabel(root)).toBe('One-time gift');
 		expect(feeNote(root)).toBe('You add $1.06 so Helping Hands receives the full $25.00.');
 		expect(total(root)).toBe('$26.06');
 	});
 
-	it('names the chips’ radio group by the line’s label, described by who receives it', async () => {
+	// the platform's line, word for word, with the sponsor's short name; its first sentence says the
+	// sponsor charges no platform fees, which only a config stating `fiscalSponsorship` as `null` lets
+	// it say (`ContributionView.noPlatformFee` in @better-giving/form/connect).
+	const ASK =
+		'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.';
+	const THANKS =
+		'Your contribution to Better Giving 501(c)(3) is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.';
+	const note = (root: HTMLElement) => shownText(root, '#contribution-note');
+
+	it.each([
+		[
+			'charged no fiscal-sponsorship fee',
+			null,
+			`Better Giving 501(c)(3) is a nonprofit and charges no platform fees. ${ASK}`
+		],
+		['charged a fiscal-sponsorship fee', { rate: 0.029 }, ASK],
+		['not told either way', undefined, ASK]
+	] as const)('asks under the group, on a deployment %s', async (_, fiscalSponsorship, words) => {
+		const { root } = await atReview(
+			fiscalSponsorship === undefined ? SPONSORED : { ...SPONSORED, fiscalSponsorship }
+		);
+
+		expect(note(root)).toBe(words);
+	});
+
+	it('sets the sponsor and 501(c)(3) bold as words, never a link', async () => {
+		const { root } = await atReview({ ...SPONSORED, fiscalSponsorship: null });
+
+		expect(
+			every(root, '#contribution-note > .contribution-sponsor').map((n) => n.textContent)
+		).toEqual(['Better Giving 501(c)(3)']);
+		expect(every(root, '.row.contribution a')).toEqual([]);
+
+		press(chip(root, 1));
+
+		expect(note(root)).toBe(THANKS);
+		expect(
+			every(root, '#contribution-note > .contribution-sponsor').map((n) => n.textContent)
+		).toEqual(['Better Giving 501(c)(3)']);
+		expect(every(root, '.row.contribution a')).toEqual([]);
+	});
+
+	it.each([
+		['a rate', 1],
+		['the pencil', 4]
+	] as const)(
+		'thanks the donor under the group once %s is picked, and asks again once it is cleared',
+		async (_, at) => {
+			const { root } = await atReview({ ...SPONSORED, fiscalSponsorship: null });
+
+			press(chip(root, at));
+			expect(note(root)).toBe(THANKS);
+
+			press(chip(root, at));
+			expect(note(root)).toBe(
+				`Better Giving 501(c)(3) is a nonprofit and charges no platform fees. ${ASK}`
+			);
+		}
+	);
+
+	it('names the chips’ radio group by the line’s label, described by the platform’s line', async () => {
 		const { root } = await atReview();
 
 		const group = one(root, '.contribution-line > .contribution-chips');
@@ -5510,6 +5572,13 @@ describe('the contribution row', () => {
 			'row total'
 		]);
 		expect(giftLabel(root)).toBe('Donation for Helping Hands');
+		// the nonprofit's name alone is set a step heavier; the sponsor row stays at the label's weight.
+		expect(
+			every(root, '[part~="summary"] > .row:first-child > .row-label > .recipient').map(
+				(node) => node.textContent
+			)
+		).toEqual(['Helping Hands']);
+		expect(one(root, '[part~="summary"] > .row.sponsor > .row-label').children).toHaveLength(0);
 		expect(sponsorRow(root)).toEqual(['Donation for Better Giving', '$2.50']);
 		expect(one(root, '.contribution-line').textContent).toBe(
 			'Support free fundraising tools10%15%20%'
@@ -5649,9 +5718,6 @@ describe('the contribution row', () => {
 		expect(box(root).value).toBe('10');
 		expect(sponsorRow(root)).toEqual(['Donation for Better Giving', '$10.00']);
 		expect(total(root)).toBe('$35.00');
-		expect(feeNote(root)).toBe(
-			'Helping Hands pays $1.03 out of your gift and receives $23.97. Better Giving receives $9.41 of your contribution.'
-		);
 		expect(said(root)).toBe('');
 
 		leave(box(root));
@@ -5674,41 +5740,85 @@ describe('the contribution row', () => {
 		expect(total(root)).toBe('$36.36');
 	});
 
-	it('undoes the pencil pick when its box is left empty', async () => {
+	it.each([
+		['picked', 1],
+		['not picked', null]
+	] as const)(
+		'states no fee note while the fee is not covered, a contribution %s',
+		async (_, at) => {
+			const { root } = await atReview();
+			if (at !== null) press(chip(root, at));
+
+			press(feeToggle(root));
+
+			expect(one(root, '#fee-note').hidden).toBe(true);
+			expect(feeNote(root)).toBe('');
+			expect(feeToggle(root).getAttribute('aria-describedby')).toBeNull();
+		}
+	);
+
+	it('takes a contribution of one cent', async () => {
 		const { root } = await atReview();
 		pointAt(custom(root));
-		type(box(root), '10');
-		leave(box(root));
-		expect(said(root)).toBe('Total today is $36.36.');
-		enter(box(root));
 
-		type(box(root), '');
+		type(box(root), '0.01');
+		leave(box(root));
+
+		expect(box(root).getAttribute('aria-invalid')).toBeNull();
+		expect(sponsorRow(root)).toEqual(['Donation for Better Giving', '$0.01']);
+		expect(said(root)).toMatch(/^Total today is \$\d+\.\d{2}\.$/);
+	});
+
+	// the pencil picked is a contribution asked for, so a box holding no amount is refused rather
+	// than read as none: pressing the pencil again is how it is taken back.
+	it.each([
+		['left untouched', null],
+		['emptied', ''],
+		['at 0', '0']
+	] as const)('refuses the pencil’s box %s on leaving it, keeping the pick', async (_, typed) => {
+		const { root } = await atReview();
+		pointAt(custom(root));
+		if (typed !== null) {
+			type(box(root), '10');
+			type(box(root), typed);
+		}
+
+		leave(box(root));
 
 		expect(picked(root)).toEqual(['custom']);
+		expect(entry(root).hidden).toBe(false);
+		expect(box(root).getAttribute('aria-invalid')).toBe('true');
+		expect(shownText(root, '#contribution-problem')).toBe('Enter at least $0.01.');
+		expect(sponsorRow(root)).toEqual([]);
 		expect(total(root)).toBe('$26.06');
-		expect(box(root).getAttribute('aria-invalid')).toBeNull();
-		expect(said(root)).toBe('');
+		expect(said(root)).toBe('Enter at least $0.01. Total today is $26.06.');
 
-		leave(box(root));
+		press(custom(root));
 
 		expect(picked(root)).toEqual([]);
 		expect(entry(root).hidden).toBe(true);
 		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
 	});
 
-	it('undoes an empty pencil pick left untouched, saying nothing', async () => {
-		const { root } = await atReview();
-		pointAt(custom(root));
+	it('refuses Donate over the pencil’s empty box, with the caret sent to the box', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		press(custom(root));
+		const sent = quoting();
 
-		leave(box(root));
+		await pressHeld(submit(root));
+		await settled();
 
-		expect(picked(root)).toEqual([]);
-		expect(entry(root).hidden).toBe(true);
-		expect(said(root)).toBe('');
+		expect(sent).toEqual([]);
+		expect(screen(root).className).toContain('step-give');
+		expect(document.activeElement).toBe(box(root));
+		expect(shownText(root, '#contribution-problem')).toBe('Enter at least $0.01.');
+		expect(said(root)).toBe('Enter at least $0.01. Total today is $26.06.');
+		expect(one(root, '#payment-problem').hidden).toBe(true);
 	});
 
 	it.each([
-		['0.50', '0.50', 'Contributions start at $1.00.'],
+		['0', '0.00', 'Enter at least $0.01.'],
 		['7500', '7500.00', 'Contributions can be up to $5,000.00.']
 	])(
 		'refuses %s on leaving the box and on Donate, with the caret sent to the box',
@@ -5722,7 +5832,7 @@ describe('the contribution row', () => {
 
 			expect(box(root).value).toBe(held);
 			expect(box(root).getAttribute('aria-invalid')).toBe('true');
-			// the recipient line stays on screen under the refusal, so it still describes the box.
+			// the platform's line stays on screen under the refusal, so it still describes the box.
 			expect(box(root).getAttribute('aria-describedby')).toBe(
 				'contribution-problem contribution-note'
 			);
@@ -5757,7 +5867,7 @@ describe('the contribution row', () => {
 		expect(giftLabel(root)).toBe('Donation for Helping Hands');
 		enter(box(root));
 
-		type(box(root), '0.50');
+		type(box(root), '7500');
 
 		expect(sponsorRow(root)).toEqual([]);
 		expect(giftLabel(root)).toBe('One-time gift');
@@ -5768,10 +5878,11 @@ describe('the contribution row', () => {
 	// typed, or the window losing focus, is no news.
 	it('says a standing refusal again on leaving the box only where the donor typed since', async () => {
 		const { root } = await atReview();
+		const cap = 'Contributions can be up to $5,000.00.';
 		pointAt(custom(root));
-		type(box(root), '0.50');
+		type(box(root), '7500');
 		leave(box(root));
-		expect(said(root)).toBe('Contributions start at $1.00. Total today is $26.06.');
+		expect(said(root)).toBe(`${cap} Total today is $26.06.`);
 
 		press(feeToggle(root));
 		expect(said(root)).toBe('Total today is $25.00.');
@@ -5779,19 +5890,19 @@ describe('the contribution row', () => {
 		enter(box(root));
 		leave(box(root));
 		expect(said(root)).toBe('Total today is $25.00.');
-		expect(shownText(root, '#contribution-problem')).toBe('Contributions start at $1.00.');
+		expect(shownText(root, '#contribution-problem')).toBe(cap);
 
 		enter(box(root));
-		type(box(root), '0.75');
+		type(box(root), '8000');
 		leave(box(root));
-		expect(said(root)).toBe('Contributions start at $1.00. Total today is $25.00.');
+		expect(said(root)).toBe(`${cap} Total today is $25.00.`);
 	});
 
 	it('refuses an amount typed and never left on Donate', async () => {
 		const { root, payment } = await atReview();
 		payment.pick('card');
 		press(custom(root));
-		type(box(root), '0.50');
+		type(box(root), '7500');
 		const sent = quoting();
 
 		await pressHeld(submit(root));
@@ -5799,7 +5910,7 @@ describe('the contribution row', () => {
 		expect(sent).toEqual([]);
 		expect(box(root).getAttribute('aria-invalid')).toBe('true');
 		expect(document.activeElement).toBe(box(root));
-		expect(said(root)).toBe('Contributions start at $1.00. Total today is $26.06.');
+		expect(said(root)).toBe('Contributions can be up to $5,000.00. Total today is $26.06.');
 	});
 
 	it.each([

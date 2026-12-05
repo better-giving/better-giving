@@ -4,7 +4,6 @@ import {
 	type SelectValueChangeDetails
 } from '@ark-ui/react/select';
 import type { CheckoutApi, PropTypes } from '@better-giving/form/connect';
-import type { DeductedFee } from '@better-giving/form/fee';
 import type { ChangeEvent } from 'react';
 
 // the react half of the adapter: the four prop shapes this page's views read, and the `normalize`
@@ -112,8 +111,6 @@ export type ButtonProps = {
 	readonly 'aria-busy': boolean;
 	readonly onClick: () => void;
 	readonly totalMinor?: number | null;
-	/** what the rail would take out of the gift, for the reading of the fee row that declines it. */
-	readonly declinedFee?: DeductedFee | null;
 	readonly pressed?: boolean;
 	/** whether the flow would take a press on a mark on the step head. */
 	readonly available?: boolean;

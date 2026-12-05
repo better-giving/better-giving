@@ -2796,16 +2796,19 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(row?.amountMinor).toBe(10_000);
 	});
 
-	it.each([100, 500_000])('takes a contribution of %j minor units, at the bound', async (minor) => {
-		const { d, requests } = sponsorDeps();
+	it.each([1, 99, 500_000])(
+		'takes a contribution of %j minor units, within the bounds',
+		async (minor) => {
+			const { d, requests } = sponsorDeps();
 
-		const result = await mint(d, { contributionMinor: minor });
+			const result = await mint(d, { contributionMinor: minor });
 
-		expect(result.ok && result.quote.contributionMinor).toBe(minor);
-		expect(requests[0]?.sponsored?.amount.contribution).toBe(minor);
-	});
+			expect(result.ok && result.quote.contributionMinor).toBe(minor);
+			expect(requests[0]?.sponsored?.amount.contribution).toBe(minor);
+		}
+	);
 
-	it.each([99, 500_001])('mints nothing for a contribution of %j minor units', async (minor) => {
+	it.each([-1, 500_001])('mints nothing for a contribution of %j minor units', async (minor) => {
 		const { d, requests } = sponsorDeps();
 
 		const result = await mint(d, { contributionMinor: minor });

@@ -206,23 +206,12 @@ export function receiptTo(email: string, sendsReceipt: boolean): string {
 }
 
 /**
- * what the fee decision does to the money, priced both ways round.
- *
- * neither sentence calls its figure "the fee", and that is the constraint on any rewording: the two
- * figures are different quantities — what covering costs the donor is the gross-up, what declining
- * costs the organisation is the deduction — so one noun over both reads as one price changing when
- * the switch moves, which is the one thing the switch does not do.
+ * what covering the fee does to the money, said only while it is covered: a declined fee is said by
+ * nothing, since a sentence saying the nonprofit pays it out of the gift reads as the nonprofit
+ * charging one.
  */
 export function feeCovered(org: string, added: string, gift: string): string {
 	return `You add ${added} so ${org} receives the full ${gift}.`;
-}
-
-export function feeDeclinedUnpriced(org: string, gift: string): string {
-	return `${org} pays the processing fee out of your ${gift}.`;
-}
-
-export function feeDeclined(org: string, fee: string, net: string): string {
-	return `${org} pays ${fee} out of your gift and receives ${net}.`;
 }
 
 /**
@@ -239,11 +228,6 @@ export function feeCoveredWithContribution(
 	return `You add ${added} so ${org} receives the full ${gift} and ${sponsor} the full ${contribution}.`;
 }
 
-/** what the declined fee leaves the sponsor of a contribution, said after the gift's own sentence. */
-export function sponsorReceives(sponsor: string, net: string): string {
-	return `${sponsor} receives ${net} of your contribution.`;
-}
-
 // ── the contribution to the sponsor ──────────────────────────────────────────────────────────
 //
 // the element's words for the same row (`contributionRow` in packages/form/src/views.ts), word for
@@ -254,11 +238,13 @@ export function sponsorReceives(sponsor: string, net: string): string {
 export const CONTRIBUTION_LABEL = 'Support free fundraising tools';
 
 /**
- * a gift's row named for who receives it, wherever the account holds two: the gift row for the
- * organisation, and the sponsor row under it for the sponsor.
+ * the words before who receives a gift, wherever the account holds two: the gift row names the
+ * organisation after them, and the sponsor row under it the sponsor.
  */
+export const DONATION_FOR = 'Donation for';
+
 export function donationFor(recipient: string): string {
-	return `Donation for ${recipient}`;
+	return `${DONATION_FOR} ${recipient}`;
 }
 
 /** the custom box's name, which it has no visible label to carry. */
@@ -266,22 +252,37 @@ export const CONTRIBUTION_AMOUNT = 'Contribution amount';
 
 export const CONTRIBUTION_PLACEHOLDER = 'Enter contribution amount';
 
-export function contributionRecipient(
-	sponsorLegalName: string,
-	org: string,
-	sponsorShortName: string
-): string {
-	return `Goes to ${sponsorLegalName}, a 501(c)(3), not to ${org}, and keeps these tools free. It is separate from any processing fee. ${sponsorShortName} sends its receipt. Tax-deductible to the extent allowed by law.`;
+/**
+ * the platform's line under the group, in pieces around the sponsor's name, which is set bold: one
+ * reading before a pick and one after, the pencil's included. `CONTRIBUTION_NO_FEES` follows the
+ * name only where `noPlatformFee` (@better-giving/form/connect) says the sponsor charges none; the
+ * line before a pick otherwise starts at `CONTRIBUTION_ASK`.
+ */
+export function contributionSponsor(sponsorShortName: string): string {
+	return `${sponsorShortName} 501(c)(3)`;
 }
 
-/** the sentence under a refused box, which the region says too: the bound it is past, as a figure. */
+export const CONTRIBUTION_NO_FEES = ' is a nonprofit and charges no platform fees. ';
+
+export const CONTRIBUTION_ASK =
+	'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.';
+
+export const CONTRIBUTION_THANKS_LEAD = 'Your contribution to ';
+
+export const CONTRIBUTION_THANKS =
+	' is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.';
+
+/**
+ * the sentence under a refused box, which the region says too: `bound` is the least amount a box
+ * holding none needs, or the cap an amount is past, as a figure.
+ */
 export function contributionRefusal(refusal: ContributionRefusal, bound: string): string {
-	return refusal === 'too_small'
-		? `Contributions start at ${bound}.`
+	return refusal === 'missing'
+		? `Enter at least ${bound}.`
 		: `Contributions can be up to ${bound}.`;
 }
 
-/** said before the total when the picked chip is pressed again, or a box that counted is left empty. */
+/** said before the total when the picked chip is pressed again. */
 export const CONTRIBUTION_REMOVED = 'Contribution removed.';
 
 /** said before the total when a rate's chip is picked. */

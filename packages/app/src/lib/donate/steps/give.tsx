@@ -5,7 +5,6 @@ import { part, partWhen, REGISTRY_CLASS } from '@better-giving/form/parts';
 import {
 	FREQUENCY_LABELS,
 	MAX_CONTRIBUTION_MINOR,
-	MIN_CONTRIBUTION_MINOR,
 	NO_PROGRAM_LABEL,
 	type FormConfig
 } from '@better-giving/form/v1';
@@ -52,7 +51,13 @@ export type ContributionReading = {
 	readonly minor: number;
 	/** the sponsor row's figure, `$10.00`. */
 	readonly figure: string;
-	readonly recipient: string;
+	/** the sponsor's short name, which the platform's line under the group names. */
+	readonly sponsor: string;
+	/**
+	 * whether the line before a pick may say the sponsor charges no platform fees
+	 * (`ContributionView.noPlatformFee` in @better-giving/form/connect).
+	 */
+	readonly noPlatformFee: boolean;
 	/** the sentence under a refused box, `''` where none is refused. */
 	readonly refusal: string;
 	/** the currency's mark in front of the box, or `null` where the locale writes none. */
@@ -68,7 +73,7 @@ export function contributionRefusalWords(
 ): string {
 	return copy.contributionRefusal(
 		refusal,
-		money(refusal === 'too_small' ? MIN_CONTRIBUTION_MINOR : MAX_CONTRIBUTION_MINOR)
+		money(refusal === 'missing' ? 1 : MAX_CONTRIBUTION_MINOR)
 	);
 }
 
@@ -78,7 +83,7 @@ function readContribution(
 	money: (minor: number) => string
 ): ContributionReading | null {
 	if (view === null) return null;
-	const { shortName, legalName } = view.sponsor;
+	const { shortName } = view.sponsor;
 	const symbol = currencySymbol(config.locale, config.currency);
 	const code = config.currency.toUpperCase();
 	return {
@@ -86,7 +91,8 @@ function readContribution(
 		sponsorLabel: copy.donationFor(shortName),
 		minor: view.minor,
 		figure: money(view.minor),
-		recipient: copy.contributionRecipient(legalName, config.orgLegalName, shortName),
+		sponsor: shortName,
+		noPlatformFee: view.noPlatformFee,
 		refusal: view.refusal === null ? '' : contributionRefusalWords(view.refusal, money),
 		lead: symbol === code ? null : symbol,
 		trail: symbol === code ? code : null
@@ -95,7 +101,13 @@ function readContribution(
 
 /** what the receipt is stating, once there is a gift to state. */
 export type ReceiptReading = {
+	/** the gift row's label, or the words before `giftRecipient` while one stands. */
 	readonly giftLabel: string;
+	/**
+	 * the organisation's name after `giftLabel` beside a contribution, set a step heavier than the
+	 * words around it; `null` where the label is whole.
+	 */
+	readonly giftRecipient: string | null;
 	readonly giftFigure: string;
 	/** the cause this gift is credited to, or `null` on a form carrying none. */
 	readonly programName: string | null;
@@ -198,7 +210,6 @@ export function readReceipt(
 		(state.step === 'give' || state.step === 'working') && state.method === 'ira_qcd';
 	const changeable = state.step === 'give' && !pledging;
 	const covering = api.feeToggle.pressed === true;
-	const declined = api.feeToggle.declinedFee ?? null;
 	const org = config.orgLegalName;
 
 	// only a choice moves this line — a pinned name is the configuration's and cannot change — and a
@@ -219,6 +230,7 @@ export function readReceipt(
 	if (coin !== undefined) {
 		return {
 			giftLabel: coin.giftLabel,
+			giftRecipient: null,
 			giftFigure: coin.gift,
 			programName,
 			contribution: null,
@@ -228,7 +240,9 @@ export function readReceipt(
 			feeFigure: coin.fee ?? '',
 			changeable: true,
 			covering,
-			consequence: coin.feeLine ?? '',
+			// the projection words a declined coin fee too (`coinReview` in @better-giving/form/unit);
+			// a declined fee is said by nothing here, as on every other rail.
+			consequence: covering ? (coin.feeLine ?? '') : '',
 			totalLabel: coin.totalLabel,
 			totalFigure: coin.total,
 			totalShown: true,
@@ -240,21 +254,16 @@ export function readReceipt(
 		};
 	}
 
-	// the column holds what the donor pays. a declined fee adds nothing to that and so states nothing
-	// — the switch beside it is what says the decision was made, and the line under it prices both
-	// sides. the covered reading is blank on the same rule for the opposite cause: the rail prices the
-	// fee, and a configuration that publishes no rule for it leaves nothing to add either.
+	// the column holds what the donor pays. a declined fee adds nothing to that and so states nothing,
+	// and the line under the switch says nothing of it either: a sentence saying the nonprofit pays
+	// the fee out of the gift reads as the nonprofit charging one. the covered reading is blank where
+	// the rail prices no fee: "receives the full $25.00" beside a total of $25.00 reads as false.
 	//
-	// a contribution beside the gift is priced in the same sentence: covered, the sponsor receives the
-	// whole of it too; declined, it is named with what it nets, where the rail can say.
+	// a contribution beside the gift is priced in the same sentence, the switch covering both, so the
+	// sponsor receives the whole of it too.
 	const sponsor = api.contribution?.sponsor.shortName ?? '';
-	const sponsorNet = api.contribution?.declinedFee ?? null;
-	const declinedLine =
-		declined === null
-			? copy.feeDeclinedUnpriced(org, money(fv.amountMinor))
-			: copy.feeDeclined(org, money(declined.feeMinor), money(declined.netMinor));
-	const consequence = covering
-		? !feeShown
+	const consequence =
+		!covering || !feeShown
 			? ''
 			: contributed > 0
 				? copy.feeCoveredWithContribution(
@@ -264,10 +273,7 @@ export function readReceipt(
 						sponsor,
 						money(contributed)
 					)
-				: copy.feeCovered(org, money(feeMinor), money(fv.amountMinor))
-		: contributed > 0 && sponsorNet !== null
-			? `${declinedLine} ${copy.sponsorReceives(sponsor, money(sponsorNet.netMinor))}`
-			: declinedLine;
+				: copy.feeCovered(org, money(feeMinor), money(fv.amountMinor));
 
 	const totalLabel = screen.totalLabel === '' ? copy.TOTAL_TODAY : screen.totalLabel;
 	// the repeat sentence is owed on the review step too, and that is a correctness requirement
@@ -280,8 +286,8 @@ export function readReceipt(
 
 	return {
 		// beside a contribution the account holds two gifts, so each names who receives it.
-		giftLabel:
-			contributed > 0 ? copy.donationFor(org) : copy.giftRow(FREQUENCY_LABELS[fv.frequency]),
+		giftLabel: contributed > 0 ? copy.DONATION_FOR : copy.giftRow(FREQUENCY_LABELS[fv.frequency]),
+		giftRecipient: contributed > 0 ? org : null,
 		giftFigure: money(fv.amountMinor),
 		programName,
 		contribution,
@@ -313,7 +319,6 @@ export type ContributionControls = {
 	readonly onPress: (index: number) => void;
 	/** the box's text: the donor's own while they type, the flow's amount otherwise. */
 	readonly text: string;
-	readonly onEnter: () => void;
 	readonly onText: (text: string) => void;
 	readonly onLeave: () => void;
 	readonly boxRef: RefObject<HTMLInputElement | null>;
@@ -330,7 +335,15 @@ export function Receipt({ reading, onFee, feeRef, contribution }: ReceiptProps) 
 	return (
 		<div part={part('summary')}>
 			<div className="row">
-				<span className="row-label">{reading.giftLabel}</span>
+				<span className="row-label">
+					{reading.giftLabel}
+					{reading.giftRecipient === null ? null : (
+						<>
+							{' '}
+							<span className="recipient">{reading.giftRecipient}</span>
+						</>
+					)}
+				</span>
 				<span className="figure">{reading.giftFigure}</span>
 			</div>
 			{/* what the contribution comes to, under the gift and named like it, while one counts. */}
@@ -439,7 +452,8 @@ export function Receipt({ reading, onFee, feeRef, contribution }: ReceiptProps) 
  * (packages/form/src/views.ts), which packages/form/src/styles/parts.css draws for both surfaces. on
  * the review step alone, between hairlines of its own: one line with the label at its start and the
  * percent chips and the pencil chip at its end, the custom box under it while the pencil chip is
- * picked, then the refusal and who receives it. what a pick comes to is the summary's sponsor row.
+ * picked, then the refusal and the platform's line. what a pick comes to is the summary's sponsor
+ * row.
  */
 function ContributionRow({
 	row,
@@ -459,6 +473,7 @@ function ContributionRow({
 	const open =
 		deciding && group.options.some((option) => option.value === 'custom' && option.checked);
 	const refused = open && row.refusal !== '';
+	const picked = group.options.some((option) => option.checked);
 	return (
 		<div className="row contribution" hidden={!deciding} inert={solving}>
 			<div className="contribution-line">
@@ -541,11 +556,10 @@ function ContributionRow({
 						placeholder={copy.CONTRIBUTION_PLACEHOLDER}
 						value={controls.text}
 						aria-invalid={refused ? true : undefined}
-						// the recipient line, and the refusal first while one stands: both are on screen.
+						// the platform's line, and the refusal first while one stands: both are on screen.
 						aria-describedby={
 							refused ? 'contribution-problem contribution-note' : 'contribution-note'
 						}
-						onFocus={controls.onEnter}
 						onChange={(event) => controls.onText(event.currentTarget.value)}
 						onBlur={controls.onLeave}
 					/>
@@ -564,10 +578,43 @@ function ContributionRow({
 					{refused ? row.refusal : ''}
 				</p>
 				<p className="fee-note" id="contribution-note">
-					{row.recipient}
+					<PlatformLine sponsor={row.sponsor} picked={picked} noPlatformFee={row.noPlatformFee} />
 				</p>
 			</div>
 		</div>
+	);
+}
+
+/**
+ * the platform's line under the contribution group (`contributionLine` in
+ * packages/form/src/views.ts), the sponsor's name and "501(c)(3)" set bold as words.
+ */
+function PlatformLine({
+	sponsor,
+	picked,
+	noPlatformFee
+}: {
+	readonly sponsor: string;
+	readonly picked: boolean;
+	readonly noPlatformFee: boolean;
+}) {
+	const name = <span className="contribution-sponsor">{copy.contributionSponsor(sponsor)}</span>;
+	if (picked) {
+		return (
+			<>
+				{copy.CONTRIBUTION_THANKS_LEAD}
+				{name}
+				{copy.CONTRIBUTION_THANKS}
+			</>
+		);
+	}
+	if (!noPlatformFee) return copy.CONTRIBUTION_ASK;
+	return (
+		<>
+			{name}
+			{copy.CONTRIBUTION_NO_FEES}
+			{copy.CONTRIBUTION_ASK}
+		</>
 	);
 }
 

@@ -818,8 +818,6 @@ function CheckoutCard({
 
 	const feeBox = useRef<HTMLInputElement | null>(null);
 	const contributionBox = useRef<HTMLInputElement | null>(null);
-	/** what the contribution added when the caret last entered its box. */
-	const contributionAtFocus = useRef(0);
 	// the donor's own text while it reads as the amount the flow holds; the flow's otherwise, which is
 	// a restored, seeded or settled amount.
 	const contributionFlowText = api.contributionField.box.value;
@@ -937,9 +935,10 @@ function CheckoutCard({
 		// projects as `working` on both sides, and reading that as a refusal would mark a card
 		// mid-transaction. that press is dropped by the flow's shape and needs no message.
 		if (before !== 'give' || state.step !== 'give') return;
-		// a contribution outside the bounds is what the flow refused the press for, ahead of the rail
-		// (`contributionRefusesPress` in @better-giving/form/machine): the caret goes to its box, and
-		// the region says the refusal and the total without it, again on every such press.
+		// a refused contribution, no amount or one past the cap, is what the flow refused the press
+		// for, ahead of the rail (`contributionRefusesPress` in @better-giving/form/machine): the caret
+		// goes to its box, and the region says the refusal and the total without it, again on every
+		// such press.
 		const refusal = now().contribution?.refusal ?? null;
 		if (refusal !== null) {
 			setShot({
@@ -1059,31 +1058,27 @@ function CheckoutCard({
 	}
 
 	/**
-	 * the contribution box left, which is where the flow settles it: an empty box is the pencil pick
-	 * undone, an amount outside the bounds refused, and an amount typed since it was last left is the
-	 * total said once. a refusal already standing, left again with nothing typed since — tabbing
-	 * through, or the window losing focus — is no news, and neither is an empty box that counted
-	 * nothing when the caret entered it.
+	 * the contribution box left, which is where the flow settles it: a box holding no amount, or one
+	 * past the cap, is refused, and the refusal said where it is new or the donor typed since it was
+	 * last said — a standing one left again untouched, by tabbing through or the window losing focus,
+	 * is no news. an amount taken is said as the total it comes to, and only where something was typed.
 	 */
 	function onContributionLeave(): void {
 		const typed = contributionTyped !== null;
 		setContributionTyped(null);
 		if (api.state.step !== 'give') return;
+		const refusedBefore = now().contribution?.refusal ?? null;
 		api.contributionField.commit();
-		const after = now();
-		const row = after.contribution;
-		if (row === null || !typed) return;
-		const open = after.contributionGroup.options.some(
-			(option) => option.value === 'custom' && option.checked
-		);
+		const row = now().contribution;
+		if (row === null) return;
 		const says =
 			row.refusal !== null
-				? contributionRefusalWords(row.refusal, money)
-				: open
+				? typed || refusedBefore === null
+					? contributionRefusalWords(row.refusal, money)
+					: null
+				: typed
 					? ''
-					: contributionAtFocus.current > 0
-						? copy.CONTRIBUTION_REMOVED
-						: null;
+					: null;
 		if (says !== null) setShot({ at: read(), kind: 'contribution', words: says });
 	}
 
@@ -1370,9 +1365,6 @@ function CheckoutCard({
 					onPick: onContributionPick,
 					onPress: onContributionPress,
 					text: contributionText,
-					onEnter: () => {
-						contributionAtFocus.current = now().contribution?.minor ?? 0;
-					},
 					onText: onContributionText,
 					onLeave: onContributionLeave,
 					boxRef: contributionBox
