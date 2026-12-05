@@ -1911,9 +1911,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * `CanvasText` one colour.
  *
  * the focus ring's shadow is dropped here too and its outline is `--_focus-width` wide, a hairline
- * like `--_border`, so the caret on
- * the picked chip would draw nothing. the outline steps a border's width off the edge instead, the
- * band and then the ring the focus block near the end of this sheet draws in every other mode.
+ * like `--_border`, so the focus ring on the picked chip would draw nothing. the outline steps a
+ * border's width off the edge instead, the band and then the ring the focus block near the end of
+ * this sheet draws in every other mode.
  */
 @media (forced-colors: active) {
 	.contribution-chips > [part~='amount-option'][part~='selected'] {
