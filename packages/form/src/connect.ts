@@ -279,6 +279,12 @@ export type State =
 			 */
 			readonly solving: boolean;
 			/**
+			 * whether a press is held on this step for the challenge token (`holding` in
+			 * ./checkout.machine.ts), whether or not a puzzle is showing: the flow takes no
+			 * contribution event then, so a renderer keeps that row inert until the hold ends.
+			 */
+			readonly held: boolean;
+			/**
 			 * the donor is on the `ira_qcd` rail with no custodian named, which a press is refused for
 			 * (`custodianIsMissing` in ./value.ts). a renderer marks the box off this once a press asks.
 			 */
@@ -860,6 +866,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						payerComplete: payerIsComplete(context),
 						oneTimeInstead: oneTimeIsOfferedInstead(snapshot),
 						solving: step === 'holding' && context.challengeInteractive,
+						held: step === 'holding',
 						custodianMissing: custodianIsMissing(context.payerDraft),
 						custodianRefused: context.custodianRefused,
 						...(context.payerDraft.method === undefined

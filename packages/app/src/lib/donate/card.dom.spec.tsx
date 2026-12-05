@@ -6204,10 +6204,15 @@ describe('the contribution row', () => {
 		expect(said(root)).not.toContain('Contribution');
 		expect(total(root)).toBe('$28.64');
 
+		// the puzzle put away is not the hold ending: the press still waits on its token, so the row
+		// stays inert and still takes nothing, rather than looking live and dropping presses.
 		act(() => {
 			widget.stopsAsking();
 		});
-		expect(one(root, '.row.contribution').inert).toBe(false);
+		expect(one(root, '.row.contribution').inert).toBe(true);
+		press(chip(root, 2));
+		expect(picked(root)).toEqual(['0.1']);
+		expect(total(root)).toBe('$28.64');
 	});
 
 	it('keeps a row with nothing picked on the card while the donor solves the challenge', async () => {

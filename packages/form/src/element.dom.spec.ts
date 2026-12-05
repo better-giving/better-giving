@@ -11371,9 +11371,15 @@ describe('the contribution row', () => {
 		expect(said(card)).toBe(before);
 		expect(card.text('.row.total .figure')).toBe('$28.64');
 
+		// the puzzle put away is not the hold ending: the press still waits on its token, so the row
+		// stays inert and still takes nothing, rather than looking live and dropping presses.
 		card.interactive(false);
 		await settle();
-		expect(card.find('.row.contribution').inert).toBe(false);
+		expect(card.find('.row.contribution').inert).toBe(true);
+		press(tile(card, 2));
+		await settle();
+		expect(tiles(card).map((input) => input.checked)).toEqual([true, false, false]);
+		expect(card.text('.row.total .figure')).toBe('$28.64');
 	});
 
 	it('keeps an unpicked row on the card while the donor solves the challenge', async () => {

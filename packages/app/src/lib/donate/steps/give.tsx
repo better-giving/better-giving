@@ -114,11 +114,12 @@ export type ReceiptReading = {
 	/** the contribution row, or `null` where none is drawn. */
 	readonly contribution: ContributionReading | null;
 	/**
-	 * whether a press is held on the review step while the donor solves the challenge (`solving` in
-	 * @better-giving/form/connect). the flow takes no contribution event in `holding`
-	 * (packages/form/src/checkout.machine.ts), so the row is inert and the decision stands as made.
+	 * whether a press is held on the review step for the challenge token (`held` in
+	 * @better-giving/form/connect), whether or not a puzzle is showing. the flow takes no
+	 * contribution event in `holding` (packages/form/src/checkout.machine.ts), so the row is inert
+	 * until the hold ends and the decision stands as made.
 	 */
-	readonly solving: boolean;
+	readonly held: boolean;
 	readonly feeRowShown: boolean;
 	/** the fee switch's label, while the row is a decision. */
 	readonly feeSwitch: string;
@@ -178,7 +179,7 @@ export function readReceipt(
 			// the sponsor row alone from here, the group hidden, and neither where it added nothing.
 			contribution:
 				last.contribution !== null && last.contribution.minor > 0 ? last.contribution : null,
-			solving: false,
+			held: false,
 			totalLabel: screen.totalLabel === '' ? last.totalLabel : screen.totalLabel,
 			receiptNote: screen.receiptNote,
 			// no screen reached without a gift value is one the flow answers a fee decision on, so the
@@ -234,7 +235,7 @@ export function readReceipt(
 			giftFigure: coin.gift,
 			programName,
 			contribution: null,
-			solving: false,
+			held: false,
 			feeRowShown: true,
 			feeSwitch: coin.feeSwitch,
 			feeFigure: coin.fee ?? '',
@@ -290,7 +291,7 @@ export function readReceipt(
 		giftFigure: money(fv.amountMinor),
 		programName,
 		contribution,
-		solving: state.step === 'give' && state.solving,
+		held: state.step === 'give' && state.held,
 		feeRowShown: !pledging && (feeShown || changeable),
 		feeSwitch: copy.FEE_TOGGLE_LABEL,
 		feeFigure: feeShown ? `+ ${money(feeMinor)}` : '',
@@ -363,7 +364,7 @@ export function Receipt({ reading, onFee, feeRef, contribution }: ReceiptProps) 
 				<ContributionRow
 					row={reading.contribution}
 					deciding={reading.changeable}
-					solving={reading.solving}
+					held={reading.held}
 					controls={contribution}
 				/>
 			)}
@@ -458,12 +459,12 @@ export function Receipt({ reading, onFee, feeRef, contribution }: ReceiptProps) 
 function ContributionRow({
 	row,
 	deciding,
-	solving,
+	held,
 	controls
 }: {
 	readonly row: ContributionReading;
 	readonly deciding: boolean;
-	readonly solving: boolean;
+	readonly held: boolean;
 	readonly controls: ContributionControls;
 }) {
 	/** whether the key or pointer on its way to a chip is a press rather than an arrow key. */
@@ -480,7 +481,7 @@ function ContributionRow({
 	const refused = open && row.refusal !== '';
 	const picked = group.options.some((option) => option.checked);
 	return (
-		<div className="row contribution" hidden={!deciding} inert={solving}>
+		<div className="row contribution" hidden={!deciding} inert={held}>
 			<div className="contribution-line">
 				<span className="row-label" id="contribution-label">
 					{row.label}

@@ -2838,7 +2838,7 @@ export function createCard(
 	 */
 	function contributionPressTaken(pressedOn: string): boolean {
 		const after = now();
-		if (pressedOn === 'give' && after.state.step === 'give' && !after.state.solving) return true;
+		if (pressedOn === 'give' && after.state.step === 'give' && !after.state.held) return true;
 		update(after);
 		return false;
 	}
@@ -4617,8 +4617,9 @@ export function createCard(
 	 * screen. the box's text is written only where it reads as a different amount from the flow's, so
 	 * a figure mid-typing keeps its caret.
 	 *
-	 * inert while a held press waits on the donor solving the challenge: the flow takes no
-	 * contribution event in `holding` (./checkout.machine.ts), so the pick stands as it was made.
+	 * inert for as long as a press is held for the challenge token, a puzzle showing or not: the flow
+	 * takes no contribution event in `holding` (./checkout.machine.ts), so the pick stands as it was
+	 * made until the hold ends.
 	 */
 	function updateContribution(api: DomApi, deciding: boolean): number {
 		const view = api.contribution;
@@ -4626,8 +4627,8 @@ export function createCard(
 		setHidden(sponsorRow, view === null || view.minor === 0);
 		if (view === null) return 0;
 		setText(sponsorFigure, money(view.minor));
-		const solving = api.state.step === 'give' && api.state.solving;
-		toggleAttribute(contributionRow, 'inert', solving ? '' : null);
+		const pressHeld = api.state.step === 'give' && api.state.held;
+		toggleAttribute(contributionRow, 'inert', pressHeld ? '' : null);
 		buildContributionChips(api);
 		const group = api.contributionGroup;
 		contributionOptions.forEach((node, index) => {
