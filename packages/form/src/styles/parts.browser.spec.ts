@@ -3232,10 +3232,10 @@ describe('the fee decision’s line', () => {
 		}
 	);
 
-	// the sentence is the next line of the row, a row's own gap under the decision's line, in both
-	// readings: the figure beside the words is the one thing the press changes on this row.
+	// the sentence is the next line of the row, a row's own gap under the decision's line, while the
+	// fee is covered; declined, the row states no sentence at all (`feeNote` in ../views.ts).
 	it.each(SIZES)(
-		'stands the sentence a row’s gap under the words, %s wide at a %s root',
+		'stands the sentence a row’s gap under the words, then draws none once declined, %s wide at a %s root',
 		async (width, root) => {
 			const { row, decision, track, note } = await at(width, root);
 			const gap = parseFloat(getComputedStyle(row).rowGap);
@@ -3248,9 +3248,8 @@ describe('the fee decision’s line', () => {
 			);
 			track.click();
 			await settle();
-			expect(Math.abs(under() - gap), `${under()} under the words, declined`).toBeLessThanOrEqual(
-				DEVICE_PIXEL
-			);
+			expect(note.hidden, 'the declined reading states no sentence').toBe(true);
+			expect(note.getBoundingClientRect().height, 'and takes no room').toBe(0);
 		}
 	);
 
