@@ -942,6 +942,9 @@ export type Arrival = {
  *   payout     — the sponsor paying the organisation out, or a payout coming back. it names no gift
  *                and has no read of its own, so it carries its body (`PayoutEvent` below), and
  *                ../ledger/payouts.ts is what books it.
+ *   availability — the sponsor's readiness body changed. it names no gift and has no read of its
+ *                own, so it carries the body (`AvailabilityEvent` below), and
+ *                ../sponsor/readiness.ts is what stores it.
  *   ignored    — a delivery this app subscribes to nothing for. it is answered and logged rather
  *                than dropped silently, so an endpoint subscribed to more than it handles is
  *                visible instead of merely quiet.
@@ -951,6 +954,7 @@ export const PAYMENT_EVENT_KINDS = [
 	'recurring',
 	'reversal',
 	'payout',
+	'availability',
 	'ignored'
 ] as const;
 export type PaymentEventKind = (typeof PAYMENT_EVENT_KINDS)[number];
@@ -1069,6 +1073,29 @@ export type PayoutEvent = VerifiedDelivery & {
 		| { readonly kind: 'returned'; readonly body: PayoutReturned };
 };
 
+/**
+ * the sponsor's readiness body, as the verified body states it — an exception to
+ * `VerifiedDelivery`'s rule, for the reason `PayoutEvent` gives: the sponsor publishes no read of it per
+ * event, and the body is what is stored.
+ */
+export type AvailabilityEvent = VerifiedDelivery & {
+	readonly kind: 'availability';
+	readonly readiness: ReadinessBody;
+};
+
+/**
+ * the part of a readiness body this site stores, as the sponsor's adapter read it. the two objects
+ * are as the body states them; ../sponsor/readiness.ts judges the sponsor before it stores one, and
+ * both when it reads them back.
+ */
+export type ReadinessBody = {
+	/** rises with every change the sponsor makes; never negative. */
+	readonly revision: number;
+	readonly sponsor: Readonly<Record<string, unknown>>;
+	/** `{ options, starts_at }`, or null where the body states none. */
+	readonly contribution: Readonly<Record<string, unknown>> | null;
+};
+
 /** a delivery this app acts on nothing for, answered and logged. */
 export type IgnoredEvent = VerifiedDelivery & {
 	readonly kind: 'ignored';
@@ -1086,6 +1113,7 @@ export type PaymentEvent =
 	| RecurringEvent
 	| ReversalEvent
 	| PayoutEvent
+	| AvailabilityEvent
 	| IgnoredEvent;
 
 /**

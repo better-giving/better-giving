@@ -1,7 +1,11 @@
 import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { PLEDGE_RAILS } from '@better-giving/form/embed/rails';
-import { estimateDeductedFee, estimateFee } from '@better-giving/form/fee';
+import {
+	estimateDeductedFee,
+	estimateFee,
+	estimateWithContribution
+} from '@better-giving/form/fee';
 import {
 	type ApiErrorCode,
 	type Deposit,
@@ -26,6 +30,7 @@ import { cachedCoins } from '../forms/coin-cache';
 import { formNotFound, readPublishedConfig } from '../forms/published-config';
 import { cachedRails } from '../forms/rail-cache';
 import { readProgram } from '../programs/queries';
+import { readSponsorStanding } from '../sponsor/readiness';
 import { isDonationPageForm } from '../pages/donation-page';
 import { giftLinkOrigin, giftPageUrl } from '../matching/links';
 import { processorSetupFix, type Processors } from '../payments/factory';
@@ -408,6 +413,20 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	const unusable = await unusablePageProgram(deps.db, form, attempt, submission.pageProgramId);
 	if (unusable !== null) return unusable;
 
+	// whether the donor was shown the contribution row: the sponsor takes the gift, the served config
+	// carried `contribution` (built from the stored readiness and the form's own switch), and a
+	// contribution is taken beside this gift. never read off the request. checked before the
+	// challenge, as the body is.
+	const sponsorTakes = deps.processors.forRail(submission.method).processor === 'sponsor';
+	const offered =
+		sponsorTakes && config.contribution !== undefined && takesContributionBeside(submission);
+	const contributionRefused = await refusedContribution(deps.db, form, submission, sponsorTakes);
+	if (contributionRefused !== null) return contributionRefused;
+	// a contribution the sponsor can take but the form's switch no longer asks for is one a page
+	// opened before the switch went off still showed: the gift is charged without it rather than
+	// turned away, as a withdrawn rail is above, and the quote names no `contributionMinor`.
+	const contributed = offered ? submission : { ...submission, contributionMinor: 0 };
+
 	const challenged = await challengeRefusal(deps, form, submission, attempt, origin);
 	if (challenged !== null) return challenged;
 
@@ -423,7 +442,8 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	// has already been looked up against the form's bounds; nothing they sent is charged.
 	const rule = config.feeRules[submission.method];
 	const priced = price(submission, rule);
-	if (priced === null) {
+	const contribution = priceContribution(contributed, rule);
+	if (priced === null || contribution === null) {
 		return refuse(
 			form,
 			'internal_error',
@@ -487,7 +507,9 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 			submission,
 			attempt,
 			totalMinor: priced.chargeMinor,
-			feeMinor: priced.feeMinor
+			feeMinor: priced.feeMinor,
+			contribution,
+			offered
 		}))
 	});
 	if (!intent.ok) {
@@ -505,10 +527,13 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	}
 
 	const deposit = intent.value.deposit;
+	// the whole charge and both covers, while the gift recorded below stays the gift and its own cover
+	// (`Quote.contributionMinor` in packages/form/src/v1.ts).
 	const quote: Quote = {
 		paymentToken: intent.value.paymentToken,
-		feeMinor: priced.feeMinor,
-		totalMinor: priced.chargeMinor,
+		feeMinor: priced.feeMinor + contribution.feeCoverMinor,
+		totalMinor: priced.chargeMinor + contribution.minor + contribution.feeCoverMinor,
+		...(contribution.minor === 0 ? {} : { contributionMinor: contribution.minor }),
 		...(deposit === undefined ? {} : { deposit: wireDeposit(deposit) })
 		// `mandate` is absent, and absent is its correct value. the wording that authorizes a bank
 		// debit is the provider's and never ours (packages/form/src/v1.ts), and none arrives at intent
@@ -1077,7 +1102,10 @@ async function mintGrant(
 			submission,
 			attempt,
 			totalMinor: total,
-			feeMinor: split.feeMinor
+			feeMinor: split.feeMinor,
+			contribution: NO_CONTRIBUTION,
+			// a fund's grant arrives authorized, and the form shows no contribution row beside one.
+			offered: false
 		}))
 	});
 	if (!created.ok) {
@@ -1425,6 +1453,77 @@ function price(
 	return { chargeMinor: estimate.totalMinor, feeMinor: estimate.feeMinor };
 }
 
+/** the contribution charged beside a gift and the fee covered on it, in minor units. */
+type PricedContribution = { readonly minor: number; readonly feeCoverMinor: number };
+
+const NO_CONTRIBUTION: PricedContribution = { minor: 0, feeCoverMinor: 0 };
+
+/**
+ * the contribution's two parts, or `null` where the rule cannot say. covered, its fee is the rule on
+ * gift and contribution together less the gift's own (`estimateWithContribution` in
+ * packages/form/src/fee.ts), so `price` above stays the gift's figures untouched; declined, it is
+ * charged as chosen with no cover.
+ */
+function priceContribution(
+	submission: {
+		readonly amountMinor: number;
+		readonly coversFee: boolean;
+		readonly contributionMinor: number;
+	},
+	rule: Parameters<typeof estimateFee>[1]
+): PricedContribution | null {
+	const minor = submission.contributionMinor;
+	if (minor === 0) return NO_CONTRIBUTION;
+	if (!submission.coversFee) return { minor, feeCoverMinor: 0 };
+	const estimate = estimateWithContribution(submission.amountMinor, minor, rule);
+	return estimate === null ? null : { minor, feeCoverMinor: estimate.contributionFeeMinor };
+}
+
+/**
+ * a contribution the sponsor itself cannot take, refused rather than dropped
+ * (`QuoteRequest.contributionMinor` in packages/form/src/v1.ts): one on a rail the sponsor does not
+ * process, one where its stored readiness states none, one beside a gift that repeats, which the
+ * sponsor does not take, and one beside a donor-advised fund gift, whose grant total the fund's
+ * window has already fixed. the form's own switch refuses nothing here. `null` where there is none
+ * to refuse.
+ */
+async function refusedContribution(
+	db: Db,
+	form: FormRecord,
+	submission: ParsedQuoteRequest,
+	sponsorTakes: boolean
+): Promise<QuoteResult | null> {
+	const minor = submission.contributionMinor;
+	if (minor === 0) return null;
+	if (!sponsorTakes || ((await readSponsorStanding(db))?.contribution ?? null) === null) {
+		return refuse(
+			form,
+			'invalid_request',
+			`\`contributionMinor\` is ${minor}, and this form offers no contribution on \`method\` \`${submission.method}\`.`,
+			'Leave `contributionMinor` out or send `0`. A contribution is taken only where this form’s ' +
+				'config (`GET /api/v1/forms/:id/config`) serves `contribution`, and never on `method` `crypto`.'
+		);
+	}
+	if (!takesContributionBeside(submission)) {
+		return refuse(
+			form,
+			'invalid_request',
+			`\`contributionMinor\` is ${minor}, and a contribution is taken beside a one-time gift alone, never one from a donor-advised fund.`,
+			'Leave `contributionMinor` out or send `0` on a gift that repeats and on `method` `daf`.'
+		);
+	}
+	return null;
+}
+
+/**
+ * whether the sponsor takes a contribution beside this gift at all: a one-time gift alone, and never
+ * a donor-advised fund grant. `refusedContribution` refuses one anywhere else, so the sponsor is told
+ * no row was offered there either.
+ */
+function takesContributionBeside(submission: ParsedQuoteRequest): boolean {
+	return submission.authorization === null && submission.frequency === 'one_time';
+}
+
 /**
  * the least gift `price` charges at least `chargeMinor` for — `price` run backwards, so a floor the
  * processor states on the charge is named in the donor's own terms. with the fee covered that is a
@@ -1503,9 +1602,9 @@ function attributedOrigin(request: Request, allowedOrigins: readonly string[]): 
 /**
  * `IntentRequest.sponsored`, spread into the request for the sponsor's adapter and empty for every
  * other: a processor is told a pointer, and the sponsor, which is the donee and mails the receipt,
- * is told the donor and the gift's parts. no contribution is offered on this path, so its two parts
- * are 0. a donor with no email address gets no `sponsored` part, and the adapter refuses the
- * payment.
+ * is told the donor and the four parts. `offered` is whether the form showed the contribution row,
+ * whatever the donor did with it. a donor with no email address gets no `sponsored` part, and the
+ * adapter refuses the payment.
  */
 async function sponsoredFor(
 	deps: QuoteDeps,
@@ -1517,6 +1616,8 @@ async function sponsoredFor(
 		readonly attempt: QuoteAttempt;
 		readonly totalMinor: number;
 		readonly feeMinor: number;
+		readonly contribution: PricedContribution;
+		readonly offered: boolean;
 	}
 ): Promise<{ readonly sponsored?: SponsoredGift }> {
 	const { donationId, form, submission, attempt } = gift;
@@ -1533,10 +1634,10 @@ async function sponsoredFor(
 			amount: {
 				gift: gift.totalMinor - gift.feeMinor,
 				giftFeeCover: gift.feeMinor,
-				contribution: 0,
-				contributionFeeCover: 0
+				contribution: gift.contribution.minor,
+				contributionFeeCover: gift.contribution.feeCoverMinor
 			},
-			contributionOffered: false,
+			contributionOffered: gift.offered,
 			donor: {
 				email: primaryEmail,
 				...(firstName === null ? {} : { firstName }),

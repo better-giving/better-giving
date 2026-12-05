@@ -7,7 +7,7 @@ import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import { CREATED_FLASH, redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
-import { readForm } from '$lib/server/forms/queries';
+import { readForm, readFormAsksContribution } from '$lib/server/forms/queries';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
@@ -50,6 +50,7 @@ const NAME_FORM = 'form-edit-name';
 const PROGRAM_FORM = 'form-edit-program';
 const GIVING_FORM = 'form-edit-giving';
 const ORIGINS_FORM = 'form-edit-origins';
+const CONTRIBUTION_FORM = 'form-edit-contribution';
 const ARCHIVE_FORM = 'form-archive';
 
 let db: Db;
@@ -234,6 +235,7 @@ type EditorBoxes = {
 	programBoxes: { program_mode: string; program_id: string };
 	givingBoxes: { min_minor: string; max_minor: string; suggested_amounts: string[] };
 	originsBoxes: { allowed_origins: string[] };
+	contributionBoxes: { ask_contribution: boolean };
 };
 
 /** what the screen is handed, off one request through the chain the deployment serves it under. */
@@ -255,7 +257,7 @@ type Loaded = {
 	liveOffered: boolean;
 	giftsBlocked: boolean;
 	deployer: boolean;
-	saved: 'name' | 'program' | 'giving' | 'origins' | null;
+	saved: 'name' | 'program' | 'giving' | 'origins' | 'contribution' | null;
 	archivedJustNow: boolean;
 	confirmArchive: boolean;
 	version: number;
@@ -344,7 +346,9 @@ const GROUP_BODIES: Record<string, () => Record<string, string | string[]>> = {
 		min_minor: '5.00',
 		max_minor: '10000.00'
 	}),
-	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] })
+	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] }),
+	// a ticked switch posts `on`; an unticked one posts no key at all.
+	[CONTRIBUTION_FORM]: () => ({ ask_contribution: 'on' })
 };
 
 function submission(
@@ -352,6 +356,15 @@ function submission(
 	over: Record<string, string | string[]> = {}
 ): Record<string, string | string[]> {
 	return { ...(GROUP_BODIES[form]?.() ?? {}), ...over };
+}
+
+/**
+ * the body a refused save posts. the contribution group posts unticked, since the row is seeded
+ * asking and a ticked body would leave it as it was: only an unticked one shows a write that
+ * reached the row.
+ */
+function refusedSubmission(form: string): Record<string, string | string[]> {
+	return form === CONTRIBUTION_FORM ? {} : submission(form);
 }
 
 /**
@@ -574,6 +587,19 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 	);
 
 	it.each(['donation_page', 'campaign'] as const)(
+		'refuses the contribution switch on the row a %s owns, naming the page, and leaves it asking',
+		async (type) => {
+			const id = await pageOwned(type);
+			// an unticked box posts no key, so a write that reached the row would turn it off.
+			const { failure } = await post(CONTRIBUTION_FORM, id, {});
+			expect(failure?.status).toBe(404);
+			expect(failure?.message).toContain(OWNER_WORDS[type]);
+			expect(failure?.message).toContain('editor');
+			expect(await readFormAsksContribution(db, id)).toBe(true);
+		}
+	);
+
+	it.each(['donation_page', 'campaign'] as const)(
 		'refuses to archive the row a %s owns, naming the page, and leaves it serving',
 		async (type) => {
 			const id = await pageOwned(type);
@@ -589,12 +615,17 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 		const owned = [await pageOwned('donation_page'), await pageOwned('campaign')];
 		const before = await Promise.all(owned.map((id) => readForm(db, id)));
 
+		// unticked, so a write that reached a page's row too would turn that row off.
+		const off = await post(CONTRIBUTION_FORM, FORM_ID, {});
+		expect(off.redirect?.status).toBe(303);
 		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, ARCHIVE_FORM]) {
 			const { redirect } = await post(form, FORM_ID, submission(form));
 			expect(redirect?.status, form).toBe(303);
 		}
 		// the form's own writes landed, so the read below is of rows the same statements reached past.
 		expect((await readForm(db, FORM_ID))?.name).toBe('Gala 2026');
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
+		for (const id of owned) expect(await readFormAsksContribution(db, id), id).toBe(true);
 		expect(await Promise.all(owned.map((id) => readForm(db, id)))).toEqual(before);
 	});
 });
@@ -643,8 +674,8 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 	it('refuses every save and the archive as the fundraiser’s, never as stale, and writes nothing', async () => {
 		const id = await fundraiserOwned();
 		const before = await readForm(db, id);
-		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
-			const { failure } = await post(form, id, submission(form));
+		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
+			const { failure } = await post(form, id, refusedSubmission(form));
 			expect(failure?.status, form).toBe(404);
 			expect(failure?.message, form).toContain('the supporter fundraiser “Run for the shelter”');
 		}
@@ -652,6 +683,7 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		expect(failure?.status).toBe(404);
 		expect(failure?.message).toContain('the supporter fundraiser “Run for the shelter”');
 		expect(await readForm(db, id)).toEqual(before);
+		expect(await readFormAsksContribution(db, id)).toBe(true);
 	});
 });
 
@@ -809,6 +841,7 @@ describe('/admin/forms/[id] load', () => {
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 		const seeded = await boxes();
 		expect(Object.keys(seeded).sort()).toEqual([
+			'contributionBoxes',
 			'givingBoxes',
 			'nameBoxes',
 			'originsBoxes',
@@ -912,6 +945,33 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		expect(after?.suggestedAmounts).toEqual(before?.suggestedAmounts);
 	});
 
+	it('saves the contribution switch in both positions and leaves every other column alone', async () => {
+		const before = await readForm(db, FORM_ID);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
+		expect((await boxes()).contributionBoxes).toEqual({ ask_contribution: true });
+
+		// unticked: the box submits no key, and absence is off.
+		const off = await post(CONTRIBUTION_FORM, FORM_ID, {});
+		expect(off.redirect?.status).toBe(303);
+		const after = await readForm(db, FORM_ID);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
+		expect((await boxes()).contributionBoxes).toEqual({ ask_contribution: false });
+		expect(after?.name).toBe(before?.name);
+		expect(after?.minMinor).toBe(before?.minMinor);
+		expect(after?.allowedOrigins).toEqual(before?.allowedOrigins);
+
+		const on = await post(CONTRIBUTION_FORM, FORM_ID, submission(CONTRIBUTION_FORM));
+		expect(on.redirect?.status).toBe(303);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
+	});
+
+	it('refuses a switch posted as anything but `on`, and writes nothing', async () => {
+		const sent = await post(CONTRIBUTION_FORM, FORM_ID, { ask_contribution: 'off' });
+
+		expect(sent.failure?.status).toBe(400);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
+	});
+
 	it('redirects each group back naming itself, so a reload does not re-post', async () => {
 		// the marker is the group's rather than a shared flag, because it is the group's own button
 		// that reports the save — one flag would put `Saved` on all three at once. the address the
@@ -920,7 +980,8 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		const sections = [
 			[NAME_FORM, 'name'],
 			[GIVING_FORM, 'giving'],
-			[ORIGINS_FORM, 'origins']
+			[ORIGINS_FORM, 'origins'],
+			[CONTRIBUTION_FORM, 'contribution']
 		] as const;
 		for (const [form, section] of sections) {
 			const { redirect } = await post(form, FORM_ID, submission(form));
@@ -951,8 +1012,8 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 		await archiveInPlace();
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM]) {
-			const { failure } = await post(form, FORM_ID, submission(form));
+		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
+			const { failure } = await post(form, FORM_ID, refusedSubmission(form));
 			expect(failure?.status, form).toBe(400);
 			// a banner rather than a field error: no box on this screen is what went wrong. and the
 			// form is marked invalid whatever made it so — a rejection that still claimed to be valid
@@ -962,6 +1023,7 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 			expect(failure?.errors, form).toEqual({});
 		}
 		expect(await readForm(db, FORM_ID)).toEqual(before);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
 
 	it('writes nothing for a body with nothing in it', async () => {
@@ -1070,14 +1132,15 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 		await post(NAME_FORM, FORM_ID, submission(NAME_FORM));
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
-			const { failure } = await post(form, FORM_ID, submission(form), READY, {
+		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
+			const { failure } = await post(form, FORM_ID, refusedSubmission(form), READY, {
 				version: String(tab.version)
 			});
 			expect(failure?.status, form).toBe(409);
 			expect(failure?.message, form).toContain(STALE);
 		}
 		expect(await readForm(db, FORM_ID)).toEqual(before);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
 
 	it('still says an archived form is archived, rather than that the tab is behind', async () => {
