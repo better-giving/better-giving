@@ -10784,6 +10784,18 @@ describe('the contribution row', () => {
 				input.dispatchEvent(
 					new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
 				)
+		],
+		// a browser clicks a checked radio for no key, so the element presses it as Space is released.
+		[
+			'Space',
+			(input: HTMLInputElement) => {
+				input.dispatchEvent(
+					new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+				);
+				input.dispatchEvent(
+					new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true })
+				);
+			}
 		]
 	])(
 		'takes the picked tile back to nothing on %s, back to the gift and its covered fee',

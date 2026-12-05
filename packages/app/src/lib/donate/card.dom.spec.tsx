@@ -5534,6 +5534,23 @@ describe('the contribution row', () => {
 		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
 	});
 
+	it('takes the pick back with Space on its tile, which a browser never clicks on a checked radio', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		press(tile(root, 1));
+
+		key(tile(root, 1), ' ');
+		act(() => {
+			tile(root, 1).dispatchEvent(
+				new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true })
+			);
+		});
+		await settled();
+
+		expect(picked(root)).toEqual([]);
+		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
+	});
+
 	it('moves the pick to another rate in one press', async () => {
 		const { root } = await atReview();
 		press(tile(root, 1));

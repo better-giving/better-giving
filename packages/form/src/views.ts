@@ -2863,10 +2863,19 @@ export function createCard(
 				customPressed = false;
 			});
 			// Enter presses a tile as Space does, rather than reaching the button that spends the money.
+			let spaceOnPicked = false;
 			input.addEventListener('keydown', (event) => {
 				customPressed = custom && (event.key === ' ' || event.key === 'Enter');
+				spaceOnPicked = event.key === ' ' && input.checked;
 				if (event.key !== 'Enter') return;
 				event.preventDefault();
+				input.click();
+			});
+			// a browser clicks a radio that is already checked for no key, so Space on the picked tile is
+			// pressed here, as a pointer press on it is.
+			input.addEventListener('keyup', (event) => {
+				if (event.key !== ' ' || !spaceOnPicked) return;
+				spaceOnPicked = false;
 				input.click();
 			});
 			if (custom) {

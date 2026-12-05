@@ -448,6 +448,7 @@ function ContributionRow({
 }) {
 	/** whether the key or pointer on its way to a tile is a press rather than an arrow key. */
 	const pressing = useRef(false);
+	const spaceOnPicked = useRef(false);
 	const { group } = controls;
 	const open =
 		deciding && group.options.some((option) => option.value === 'custom' && option.checked);
@@ -486,8 +487,16 @@ function ContributionRow({
 									// spends the money: on this step it is the form's default button.
 									onKeyDown={(event) => {
 										pressing.current = event.key === ' ' || event.key === 'Enter';
+										spaceOnPicked.current = event.key === ' ' && event.currentTarget.checked;
 										if (event.key !== 'Enter') return;
 										event.preventDefault();
+										event.currentTarget.click();
+									}}
+									// a browser clicks a radio that is already checked for no key, so Space on the
+									// picked tile is pressed here, as a pointer press on it is.
+									onKeyUp={(event) => {
+										if (event.key !== ' ' || !spaceOnPicked.current) return;
+										spaceOnPicked.current = false;
 										event.currentTarget.click();
 									}}
 									onClick={() => controls.onPress(index)}
