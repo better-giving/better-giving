@@ -1,6 +1,14 @@
-import { formatMinor } from '@better-giving/form/money';
+import { contributionFigure, type ContributionView } from '@better-giving/form/connect';
+import type { ContributionRefusal } from '@better-giving/form/machine';
+import { currencySymbol, formatMinor } from '@better-giving/form/money';
 import { part, partWhen, REGISTRY_CLASS } from '@better-giving/form/parts';
-import { FREQUENCY_LABELS, NO_PROGRAM_LABEL, type FormConfig } from '@better-giving/form/v1';
+import {
+	FREQUENCY_LABELS,
+	MAX_CONTRIBUTION_MINOR,
+	MIN_CONTRIBUTION_MINOR,
+	NO_PROGRAM_LABEL,
+	type FormConfig
+} from '@better-giving/form/v1';
 import type { ReactNode, RefObject } from 'react';
 import * as copy from '../copy';
 import type { ReactApi } from '../normalize';
@@ -24,8 +32,69 @@ import type { Takeover } from '../takeover';
 // card puts it.
 //
 // no figure in this file is computed twice. the total is `submitButton.totalMinor` or the quote's,
-// and the fee is the difference between the total and the gift — both off the projection, so the
-// receipt row and the control that spends the money cannot state amounts a unit apart.
+// the contribution is `contribution.minor`, and the fee is what the total holds past the gift and
+// the contribution — all off the projection, so the receipt row and the control that spends the
+// money cannot state amounts a unit apart.
+
+/**
+ * the contribution to the sponsor, where the projection draws one (`contribution` in
+ * @better-giving/form/connect): a decision on the review step, an entry past it. whether it stands,
+ * what it suggests and what it refuses are the flow's; this is those answers worded.
+ */
+export type ContributionReading = {
+	/** the switch's words, while the row is a decision. */
+	readonly decision: string;
+	/** the row's name as an entry past the review step. */
+	readonly entry: string;
+	readonly on: boolean;
+	/** what the row adds to the charge, in minor units: 0 while the box is empty or refused. */
+	readonly minor: number;
+	/** the entry's figure, `+ $10.00`. */
+	readonly figure: string;
+	readonly recipient: string;
+	/** the sentence under a refused box, `''` where none is refused. */
+	readonly refusal: string;
+	/** the currency's mark in front of the box, or `null` where the locale writes none. */
+	readonly lead: string | null;
+	/** the currency's code behind the box, where no mark stands in front. */
+	readonly trail: string | null;
+	/** a zero at the box's own precision, which is what an empty box counts as in the total. */
+	readonly placeholder: string;
+};
+
+/** the sentence a refused contribution box shows under the row, and the region says. */
+export function contributionRefusalWords(
+	refusal: ContributionRefusal,
+	money: (minor: number) => string
+): string {
+	return copy.contributionRefusal(
+		refusal,
+		money(refusal === 'too_small' ? MIN_CONTRIBUTION_MINOR : MAX_CONTRIBUTION_MINOR)
+	);
+}
+
+function readContribution(
+	view: ContributionView | null,
+	config: FormConfig,
+	money: (minor: number) => string
+): ContributionReading | null {
+	if (view === null) return null;
+	const { shortName, legalName } = view.sponsor;
+	const symbol = currencySymbol(config.locale, config.currency);
+	const code = config.currency.toUpperCase();
+	return {
+		decision: copy.contributeLabel(shortName),
+		entry: copy.contributionEntry(shortName),
+		on: view.on,
+		minor: view.minor,
+		figure: `+ ${money(view.minor)}`,
+		recipient: copy.contributionRecipient(legalName, config.orgLegalName),
+		refusal: view.refusal === null ? '' : contributionRefusalWords(view.refusal, money),
+		lead: symbol === code ? null : symbol,
+		trail: symbol === code ? code : null,
+		placeholder: contributionFigure(0, config)
+	};
+}
 
 /** what the receipt is stating, once there is a gift to state. */
 export type ReceiptReading = {
@@ -33,6 +102,14 @@ export type ReceiptReading = {
 	readonly giftFigure: string;
 	/** the cause this gift is credited to, or `null` on a form carrying none. */
 	readonly programName: string | null;
+	/** the contribution row, or `null` where none is drawn. */
+	readonly contribution: ContributionReading | null;
+	/**
+	 * whether a press is held on the review step while the donor solves the challenge (`solving` in
+	 * @better-giving/form/connect). the flow takes no contribution event in `holding`
+	 * (packages/form/src/checkout.machine.ts), so the row is inert and the decision stands as made.
+	 */
+	readonly solving: boolean;
 	readonly feeRowShown: boolean;
 	/** the fee switch's label, while the row is a decision. */
 	readonly feeSwitch: string;
@@ -89,6 +166,10 @@ export function readReceipt(
 		return {
 			...last,
 			...granted,
+			// an entry now whatever it was last time, and none where it added nothing.
+			contribution:
+				last.contribution !== null && last.contribution.minor > 0 ? last.contribution : null,
+			solving: false,
 			totalLabel: screen.totalLabel === '' ? last.totalLabel : screen.totalLabel,
 			receiptNote: screen.receiptNote,
 			// no screen reached without a gift value is one the flow answers a fee decision on, so the
@@ -106,7 +187,10 @@ export function readReceipt(
 	const authoritative =
 		state.step === 'confirm' || state.step === 'mandate' ? api.confirmButton.totalMinor : null;
 	const totalMinor = authoritative ?? api.submitButton.totalMinor ?? fv.amountMinor;
-	const feeMinor = totalMinor - fv.amountMinor;
+	const contribution = readContribution(api.contribution, config, money);
+	const contributed = contribution?.minor ?? 0;
+	// one switch covers the fee on the gift and the contribution together, so the fee figure is both.
+	const feeMinor = totalMinor - fv.amountMinor - contributed;
 	const feeShown = feeMinor > 0;
 	// an IRA (QCD) gift is pledged rather than charged: no processor, a fee of nothing, and nothing
 	// totalled today. the receipt states the gift alone, the fee decision is not offered, the press
@@ -140,6 +224,8 @@ export function readReceipt(
 			giftLabel: coin.giftLabel,
 			giftFigure: coin.gift,
 			programName,
+			contribution: null,
+			solving: false,
 			feeRowShown: true,
 			feeSwitch: coin.feeSwitch,
 			feeFigure: coin.fee ?? '',
@@ -161,13 +247,30 @@ export function readReceipt(
 	// — the switch beside it is what says the decision was made, and the line under it prices both
 	// sides. the covered reading is blank on the same rule for the opposite cause: the rail prices the
 	// fee, and a configuration that publishes no rule for it leaves nothing to add either.
+	//
+	// a contribution beside the gift is priced in the same sentence: covered, the sponsor receives the
+	// whole of it too; declined, it is named with what it nets, where the rail can say.
+	const sponsor = api.contribution?.sponsor.shortName ?? '';
+	const sponsorNet = api.contribution?.declinedFee ?? null;
+	const declinedLine =
+		declined === null
+			? copy.feeDeclinedUnpriced(org, money(fv.amountMinor))
+			: copy.feeDeclined(org, money(declined.feeMinor), money(declined.netMinor));
 	const consequence = covering
 		? !feeShown
 			? ''
-			: copy.feeCovered(org, money(feeMinor), money(fv.amountMinor))
-		: declined === null
-			? copy.feeDeclinedUnpriced(org, money(fv.amountMinor))
-			: copy.feeDeclined(org, money(declined.feeMinor), money(declined.netMinor));
+			: contributed > 0
+				? copy.feeCoveredWithContribution(
+						org,
+						money(feeMinor),
+						money(fv.amountMinor),
+						sponsor,
+						money(contributed)
+					)
+				: copy.feeCovered(org, money(feeMinor), money(fv.amountMinor))
+		: contributed > 0 && sponsorNet !== null
+			? `${declinedLine} ${copy.sponsorReceives(sponsor, money(sponsorNet.netMinor))}`
+			: declinedLine;
 
 	const totalLabel = screen.totalLabel === '' ? copy.TOTAL_TODAY : screen.totalLabel;
 	// the repeat sentence is owed on the review step too, and that is a correctness requirement
@@ -182,6 +285,8 @@ export function readReceipt(
 		giftLabel: copy.giftRow(FREQUENCY_LABELS[fv.frequency]),
 		giftFigure: money(fv.amountMinor),
 		programName,
+		contribution,
+		solving: state.step === 'give' && state.solving,
 		feeRowShown: !pledging && (feeShown || changeable),
 		feeSwitch: copy.FEE_TOGGLE_LABEL,
 		feeFigure: feeShown ? `+ ${money(feeMinor)}` : '',
@@ -199,13 +304,24 @@ export function readReceipt(
 	};
 }
 
+/** what the contribution row's two controls are handed by the card, which decides what each says. */
+export type ContributionControls = {
+	/** the box's text: the donor's own while they type, the flow's amount otherwise. */
+	readonly text: string;
+	readonly onToggle: () => void;
+	readonly onText: (text: string) => void;
+	readonly onLeave: () => void;
+	readonly boxRef: RefObject<HTMLInputElement | null>;
+};
+
 export type ReceiptProps = {
 	readonly reading: ReceiptReading;
 	readonly onFee: () => void;
 	readonly feeRef: RefObject<HTMLInputElement | null>;
+	readonly contribution: ContributionControls;
 };
 
-export function Receipt({ reading, onFee, feeRef }: ReceiptProps) {
+export function Receipt({ reading, onFee, feeRef, contribution }: ReceiptProps) {
 	return (
 		<div part={part('summary')}>
 			<div className="row">
@@ -217,6 +333,14 @@ export function Receipt({ reading, onFee, feeRef }: ReceiptProps) {
 					<span className="row-label">{copy.PROGRAM}</span>
 					<span className="program-name">{reading.programName}</span>
 				</div>
+			)}
+			{reading.contribution === null ? null : (
+				<ContributionRow
+					row={reading.contribution}
+					deciding={reading.changeable}
+					solving={reading.solving}
+					controls={contribution}
+				/>
 			)}
 			<div className="row fee" hidden={!reading.feeRowShown}>
 				{/*
@@ -294,6 +418,101 @@ export function Receipt({ reading, onFee, feeRef }: ReceiptProps) {
 			<p className="receipt-note" hidden={reading.receiptNote === ''}>
 				{reading.receiptNote}
 			</p>
+		</div>
+	);
+}
+
+/**
+ * the contribution to the sponsor: the fee row's twin, in the nodes and class names of the element's
+ * `contributionRow` (packages/form/src/views.ts), which packages/form/src/styles/parts.css draws for
+ * both surfaces. the words, then the switch held to their last word (`.fee-tail`); in the figure
+ * column the amount box rather than a figure; the refusal and the recipient line across the row.
+ * past the review step it is an entry like the gift's: two nodes, for the reason the fee row in
+ * `Receipt` gives.
+ */
+function ContributionRow({
+	row,
+	deciding,
+	solving,
+	controls
+}: {
+	readonly row: ContributionReading;
+	readonly deciding: boolean;
+	readonly solving: boolean;
+	readonly controls: ContributionControls;
+}) {
+	const open = deciding && row.on;
+	const refused = open && row.refusal !== '';
+	const tailAt = row.decision.lastIndexOf(' ') + 1;
+	return (
+		<div className="row contribution" inert={solving}>
+			<span className="row-label" hidden={deciding}>
+				{row.entry}
+			</span>
+			<label className="fee-decision" hidden={!deciding}>
+				<span className="row-label">
+					{row.decision.slice(0, tailAt)}
+					<span className="fee-tail">
+						{row.decision.slice(tailAt)}
+						<span className="switch">
+							<input
+								part={part('checkbox')}
+								type="checkbox"
+								checked={row.on}
+								// Enter does nothing here, for the reason the fee switch in `Receipt` gives.
+								onKeyDown={(event) => {
+									if (event.key === 'Enter') event.preventDefault();
+								}}
+								onChange={controls.onToggle}
+							/>
+							<span className="switch-thumb" />
+						</span>
+					</span>
+				</span>
+			</label>
+			{/* a bare tray, so the box takes the free entry's edge, refusal and ring. */}
+			<div className="bare contribution-tray" hidden={!open}>
+				<div part={partWhen('amount-input', { invalid: refused })} className="contribution-amount">
+					{row.lead === null ? null : (
+						<span className="adorn-lead" aria-hidden="true">
+							{row.lead}
+						</span>
+					)}
+					<input
+						id="contribution-entry"
+						ref={controls.boxRef}
+						type="text"
+						inputMode="decimal"
+						autoComplete="off"
+						placeholder={row.placeholder}
+						value={controls.text}
+						aria-invalid={refused ? true : undefined}
+						// the recipient line, and the refusal first while one stands: both are on screen.
+						aria-describedby={
+							refused ? 'contribution-problem contribution-note' : 'contribution-note'
+						}
+						onChange={(event) => controls.onText(event.currentTarget.value)}
+						onBlur={controls.onLeave}
+					/>
+					{row.trail === null ? null : (
+						<span className="adorn-trail" aria-hidden="true">
+							{row.trail}
+						</span>
+					)}
+				</div>
+			</div>
+			<label part={part('label')} className="vh" htmlFor="contribution-entry" hidden={!open}>
+				{copy.CONTRIBUTION_AMOUNT}
+			</label>
+			<p className="message" id="contribution-problem" hidden={!refused}>
+				{refused ? row.refusal : ''}
+			</p>
+			<p className="fee-note" id="contribution-note" hidden={!open}>
+				{row.recipient}
+			</p>
+			<span className="figure" hidden={deciding}>
+				{deciding ? '' : row.figure}
+			</span>
 		</div>
 	);
 }

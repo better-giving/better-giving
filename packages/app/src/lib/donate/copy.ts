@@ -1,4 +1,5 @@
 import type { ExpiryUnit } from '@better-giving/form/deposit';
+import type { ContributionRefusal } from '@better-giving/form/machine';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '@better-giving/form/v1';
 
 // every donor-facing word this page states, and the whole of them.
@@ -222,6 +223,63 @@ export function feeDeclinedUnpriced(org: string, gift: string): string {
 
 export function feeDeclined(org: string, fee: string, net: string): string {
 	return `${org} pays ${fee} out of your gift and receives ${net}.`;
+}
+
+/**
+ * the covered reading where a contribution stands beside the gift: one switch covers the fee on
+ * both, so the one figure added makes both whole.
+ */
+export function feeCoveredWithContribution(
+	org: string,
+	added: string,
+	gift: string,
+	sponsor: string,
+	contribution: string
+): string {
+	return `You add ${added} so ${org} receives the full ${gift} and ${sponsor} the full ${contribution}.`;
+}
+
+/** what the declined fee leaves the sponsor of a contribution, said after the gift's own sentence. */
+export function sponsorReceives(sponsor: string, net: string): string {
+	return `${sponsor} receives ${net} of your contribution.`;
+}
+
+// ── the contribution to the sponsor ──────────────────────────────────────────────────────────
+//
+// the element's words for the same row (`contributionRow` in packages/form/src/views.ts), word for
+// word. the sponsor's names are the served config's (`sponsor.legalName`, and `sponsorShortName` in
+// @better-giving/form/connect), never written here.
+
+/** the switch's words, which are its whole accessible name, as `FEE_TOGGLE_LABEL` is the fee's. */
+export function contributeLabel(sponsor: string): string {
+	return `Contribute to ${sponsor}`;
+}
+
+/** the row read as an entry in the account, past the review step. */
+export function contributionEntry(sponsor: string): string {
+	return `Contribution to ${sponsor}`;
+}
+
+/** the amount box's name, visually hidden: the switch's words beside it already say what it is. */
+export const CONTRIBUTION_AMOUNT = 'Contribution amount';
+
+export function contributionRecipient(sponsorLegalName: string, org: string): string {
+	return `Goes to ${sponsorLegalName}, a 501(c)(3), which sends its receipt. Tax-deductible to the extent allowed by law. Your gift stays with ${org}.`;
+}
+
+/** the sentence under a refused box, which the region says too: the bound it is past, as a figure. */
+export function contributionRefusal(refusal: ContributionRefusal, bound: string): string {
+	return refusal === 'too_small'
+		? `Contributions start at ${bound}.`
+		: `Contributions can be up to ${bound}.`;
+}
+
+/** said before the total when the switch takes the row off, or leaving an empty box does. */
+export const CONTRIBUTION_REMOVED = 'Contribution removed.';
+
+/** said before the total when the switch puts the row back over an amount. */
+export function contributionAdded(amount: string): string {
+	return `Contribution of ${amount} added.`;
 }
 
 /**

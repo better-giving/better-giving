@@ -114,6 +114,9 @@ beforeEach(async () => {
 	// the sites this deployment has listed. the fixture form is ticked against the first of them, so
 	// a case that says nothing about the list is one where every stored site is still listed.
 	await listSites('https://acme.org', 'https://give.acme.org', 'https://events.acme.org');
+	// a stored sponsor, which is what draws the contribution group at all: the cases that say nothing
+	// about the sponsor are ones where that group is on the screen.
+	await storeSponsor();
 	// last, so the set-up jobs are read off the identity this case starts from.
 	bindings = await finishSetup(PASSWORD);
 });
@@ -189,6 +192,30 @@ async function listSites(...origins: string[]): Promise<void> {
 }
 
 /**
+ * the fiscal sponsor's stored readiness, written past drizzle for the reason the form fixture is.
+ * it states no contribution, since what the screen turns on is whether a sponsor is stored at all.
+ */
+async function storeSponsor(): Promise<void> {
+	await clearSponsor();
+	await run(
+		stmt(
+			`insert into sponsor_readiness (id, revision, sponsor, contribution, updated_at)
+			 values ('sponsor', 1, ?, null, 0)`,
+			JSON.stringify({
+				legal_name: 'Sponsor Inc',
+				ein: '12-3456789',
+				deductibility_statement: 'Gifts to Sponsor Inc are deductible.'
+			})
+		)
+	);
+}
+
+/** no stored sponsor, which is what a deployment no sponsor has reported to has. */
+async function clearSponsor(): Promise<void> {
+	await run(stmt('delete from sponsor_readiness'));
+}
+
+/**
  * runs `during` with `table` out of reach, and puts it back whatever happens.
  *
  * renamed rather than dropped, so the migrations' own constraints and the rows around it survive —
@@ -257,6 +284,7 @@ type Loaded = {
 	liveOffered: boolean;
 	giftsBlocked: boolean;
 	deployer: boolean;
+	sponsored: boolean;
 	saved: 'name' | 'program' | 'giving' | 'origins' | 'contribution' | null;
 	archivedJustNow: boolean;
 	confirmArchive: boolean;
@@ -1000,6 +1028,31 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		expect(((await landing.json()) as Loaded).saved).toBe('giving');
 		expect(landing.headers.get('Set-Cookie')).toMatch(/max-age=0\b/i);
 		expect((await runLoad()).saved).toBe(null);
+	});
+});
+
+describe('/admin/forms/[id] — the contribution group, which a stored sponsor draws', () => {
+	it('publishes that a sponsor is stored, and saves the switch', async () => {
+		expect((await runLoad()).sponsored).toBe(true);
+
+		const sent = await post(CONTRIBUTION_FORM, FORM_ID, {});
+
+		expect(sent.redirect?.status).toBe(303);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
+	});
+
+	it('publishes that no sponsor is stored, and refuses the switch’s save without writing', async () => {
+		await clearSponsor();
+		expect((await runLoad()).sponsored).toBe(false);
+
+		// unticked, so a save that reached the row would show: the fixture row asks.
+		const sent = await post(CONTRIBUTION_FORM, FORM_ID, {});
+
+		expect(sent.failure?.status).toBe(400);
+		expect(sent.failure?.message).toBe(
+			'Nothing was saved: this deployment has no fiscal sponsor, so there is no contribution to ask donors for.'
+		);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
 });
 

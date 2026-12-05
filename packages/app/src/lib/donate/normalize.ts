@@ -73,6 +73,11 @@ export type FieldProps = {
 	readonly box: FieldBox;
 	/** the same door the box's own handler goes through, for a press that writes a box. */
 	readonly set: (value: string) => void;
+	/**
+	 * the box being left, where the flow settles something then (`contributionField` in
+	 * @better-giving/form/connect); kept off `box` because a view decides what leaving also says.
+	 */
+	readonly commit?: () => void;
 };
 
 /** one option of a closed choice, as the flow states it. */
@@ -123,8 +128,27 @@ type Shapes = {
 	select: SelectProps;
 };
 
+/** the contribution box, whose leaving is where the flow settles it, so `commit` is never absent. */
+export type ContributionFieldProps = FieldProps & { readonly commit: () => void };
+
 /** the whole surface this page's card renders from. */
-export type ReactApi = CheckoutApi<Shapes>;
+export type ReactApi = Omit<CheckoutApi<Shapes>, 'contributionField'> & {
+	readonly contributionField: ContributionFieldProps;
+};
+
+/**
+ * `connect`'s answer as the card reads it. the flow hands `field` untyped props, so no type carries
+ * `onCommit` from `contributionField` in @better-giving/form/connect to here: a projection without it
+ * throws on the card's first render rather than leaving the box settling nothing.
+ */
+export function toReactApi(api: CheckoutApi<Shapes>): ReactApi {
+	const field = api.contributionField;
+	const { commit } = field;
+	if (commit === undefined) {
+		throw new Error('the contribution field carries no `onCommit` from connect');
+	}
+	return { ...api, contributionField: { ...field, commit } };
+}
 
 type CollectionOf = (
 	name: string,
@@ -136,12 +160,14 @@ function propTypesWith(collectionOf: CollectionOf): PropTypes<Shapes> {
 		button: (props) => props as unknown as ButtonProps,
 		group: (props) => props as unknown as GroupProps,
 		field: (props) => {
-			const { onChange, ...rest } = props as unknown as Omit<FieldBox, 'onChange'> & {
+			const { onChange, onCommit, ...rest } = props as unknown as Omit<FieldBox, 'onChange'> & {
 				onChange: (value: string) => void;
+				onCommit?: () => void;
 			};
 			return {
 				box: { ...rest, onChange: (event) => onChange(event.currentTarget.value) },
-				set: onChange
+				set: onChange,
+				...(onCommit === undefined ? {} : { commit: onCommit })
 			};
 		},
 		select: (props) => {

@@ -94,7 +94,7 @@ import {
 import {
 	depositIsUsable,
 	estimateDeductedFee,
-	estimateFee,
+	estimateWithContribution,
 	quoteIsUsable,
 	reconcile,
 	type DeductedFee,
@@ -132,6 +132,8 @@ import { pledgeIsUsable } from './pledge';
 import {
 	DONATION_STATES,
 	FREQUENCIES,
+	MAX_CONTRIBUTION_MINOR,
+	MIN_CONTRIBUTION_MINOR,
 	PAYMENT_METHODS,
 	type DonationStatus,
 	type FeeRule,
@@ -297,6 +299,12 @@ export type CheckoutContext = {
 	readonly payerDraft: PayerDraft;
 	readonly payer: Payer | null;
 	readonly estimate: FeeEstimate | null;
+	/**
+	 * the contribution row's draft, or `null` where the card asks none: the config carries no
+	 * `contribution`, or a quote left out the one it was sent (`acceptQuote`), after which the row is
+	 * gone for the card's life.
+	 */
+	readonly contribution: ContributionDraft | null;
 	readonly quote: Quote | null;
 	readonly reconciliation: Reconciliation | null;
 	readonly mandateAccepted: boolean;
@@ -443,6 +451,110 @@ export type CheckoutContext = {
 	 */
 	readonly pledgeIdRetaken: boolean;
 };
+
+/** which bound a contribution left outside `MIN_CONTRIBUTION_MINOR`..`MAX_CONTRIBUTION_MINOR` (./v1.ts) is past. */
+export type ContributionRefusal = 'too_small' | 'too_large';
+
+/**
+ * the contribution to `FormConfig.sponsor` asked beside the gift, as the review step's row holds it.
+ *
+ * `typedMinor` is the box, `null` while it is empty. `lastMinor` is the last amount the box was left
+ * holding that a quote takes, which a press putting the row back restores. `refusal` is set where the
+ * box was left, or Donate pressed, over an amount outside the bounds, and cleared by the next
+ * keystroke. `seededFor` names the gift the suggestion was made for (`seedContribution`).
+ *
+ * what it adds to the charge is `contributionMinor` below, never `typedMinor`.
+ */
+export type ContributionDraft = {
+	readonly on: boolean;
+	readonly typedMinor: number | null;
+	readonly lastMinor: number | null;
+	readonly refusal: ContributionRefusal | null;
+	readonly seededFor: string | null;
+};
+
+/**
+ * the rails a quote refuses a contribution on: a fund's grant, a coin, and the two pledges
+ * (`refusedContribution` in packages/app/src/lib/server/donations/quote.ts).
+ */
+const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
+
+/** the refusal an amount the box was left holding earns, or `null` for one a quote takes. */
+function contributionRefusalOf(minor: number): ContributionRefusal | null {
+	if (minor < MIN_CONTRIBUTION_MINOR) return 'too_small';
+	return minor > MAX_CONTRIBUTION_MINOR ? 'too_large' : null;
+}
+
+/**
+ * whether the review step draws the contribution row: the card asks one, the gift is one-time, and
+ * the rail is one a quote takes a contribution beside. the rail is the one the fee row prices
+ * (`displayRail` below) while none is chosen. off this, the draft is kept and nothing is counted.
+ */
+export function contributionIsAsked(context: CheckoutContext): boolean {
+	const method = context.payerDraft.method ?? displayRail(context.config);
+	return (
+		context.contribution !== null &&
+		context.fv?.frequency === 'one_time' &&
+		method !== undefined &&
+		!RAILS_WITHOUT_CONTRIBUTION.includes(method)
+	);
+}
+
+/**
+ * what the contribution adds to the charge now, in minor units: the box's amount while the row is
+ * asked and on and the amount is one a quote takes, and 0 otherwise — an emptied box, an amount still
+ * being typed outside the bounds, and a refused one all count as nothing. it is what the quote is
+ * sent (`quoteRequest`) and what the total states (`shownTotalMinor`).
+ */
+export function contributionMinor(context: CheckoutContext): number {
+	const draft = context.contribution;
+	if (draft === null || !draft.on || draft.refusal !== null || !contributionIsAsked(context)) {
+		return 0;
+	}
+	const typed = draft.typedMinor;
+	return typed !== null && typed > 0 && contributionRefusalOf(typed) === null ? typed : 0;
+}
+
+/**
+ * the draft once the box is left: empty or zero is the row removed, keeping the last amount a quote
+ * takes for a press that puts it back; outside the bounds is refused, keeping what was typed.
+ */
+function committedContribution(draft: ContributionDraft): ContributionDraft {
+	const typed = draft.typedMinor;
+	if (!draft.on) return draft;
+	if (typed === null || typed === 0) {
+		return { ...draft, on: false, typedMinor: draft.lastMinor, refusal: null };
+	}
+	const refusal = contributionRefusalOf(typed);
+	return refusal === null ? { ...draft, lastMinor: typed, refusal } : { ...draft, refusal };
+}
+
+/** fixed point for `contribution.startsAt`, for the reason `SCALE` in ./fee.ts states. */
+const RATE_SCALE = 1_000_000;
+
+/**
+ * the draft the review step opens on for the decided gift: `startsAt` of it, rounded half up, held
+ * at `MAX_CONTRIBUTION_MINOR`, and removed where no rate is stated or the suggestion is under
+ * `MIN_CONTRIBUTION_MINOR`. made again only where the gift's amount or cadence moved since the last
+ * one, so an amount the donor typed survives a walk back to the details step.
+ */
+function seededContribution(context: CheckoutContext): ContributionDraft | null {
+	const { contribution: draft, fv } = context;
+	const rate = context.config.contribution?.startsAt;
+	if (draft === null || fv === null) return draft;
+	const gift = `${fv.amountMinor}:${fv.frequency}`;
+	if (draft.seededFor === gift) return draft;
+	const suggested =
+		rate === undefined
+			? null
+			: Math.min(
+					MAX_CONTRIBUTION_MINOR,
+					Math.floor((Math.round(rate * RATE_SCALE) * fv.amountMinor + RATE_SCALE / 2) / RATE_SCALE)
+				);
+	return suggested === null || suggested < MIN_CONTRIBUTION_MINOR
+		? { on: false, typedMinor: null, lastMinor: null, refusal: null, seededFor: gift }
+		: { on: true, typedMinor: suggested, lastMinor: suggested, refusal: null, seededFor: gift };
+}
 
 /** a stock pledge's ticker and shares, as `StockPledgeRequest` in ./v1.ts carries them. */
 export type StockPick = { readonly ticker: string; readonly shares: string };
@@ -611,6 +723,12 @@ export type CheckoutEvent =
 			readonly lastName?: string;
 	  }
 	| { readonly type: 'TOGGLE_FEE_COVERAGE' }
+	/** the contribution row's switch: off keeps the last amount a quote takes, on puts it back. */
+	| { readonly type: 'TOGGLE_CONTRIBUTION' }
+	/** the contribution box as typed, `null` where it was emptied (`CLEAR_AMOUNT`'s reason). */
+	| { readonly type: 'SET_CONTRIBUTION'; readonly amountMinor: number | null }
+	/** the contribution box left, which is where an amount is refused or the row removed. */
+	| { readonly type: 'COMMIT_CONTRIBUTION' }
 	| { readonly type: 'SET_CONSENT'; readonly consented: boolean }
 	| { readonly type: 'SET_TURNSTILE_TOKEN'; readonly token: string }
 	/** the challenge entering interactive mode, or leaving it, as its widget reports. */
@@ -833,6 +951,7 @@ function quoteRequest(context: CheckoutContext, payer: Payer): QuoteRequest {
 		// the review step's switch, a coin gift's as well: covered, the server grosses the price the
 		// address is minted for up by the same fee, so the deposit asks for the gift and the fee.
 		coversFee: payer.coversFee,
+		...(contributionMinor(context) === 0 ? {} : { contributionMinor: contributionMinor(context) }),
 		email: payer.email,
 		firstName: payer.firstName,
 		lastName: payer.lastName,
@@ -969,7 +1088,8 @@ function displayRail(config: FormConfig): PaymentMethod | undefined {
 }
 
 /**
- * the fee the donor is shown before authority has spoken, or `null` when there is none to show.
+ * the fee the donor is shown before authority has spoken, or `null` when there is none to show: on
+ * the gift and any contribution beside it together, which is the one fee the processor takes.
  *
  * `null` is a real answer here, twice over: the donor declined to cover the fee, or the config
  * carries no rule for the rail. Both mean the same thing to the confirm screen — there is no
@@ -993,7 +1113,13 @@ function currentEstimate(context: CheckoutContext): FeeEstimate | null {
 	// `feeRules` is untrusted JSON keyed by rail, and the type saying every rail has a rule does
 	// not make the response carry one.
 	const rule: FeeRule | undefined = config.feeRules[method];
-	return estimateFee(fv.amountMinor, rule);
+	const priced = estimateWithContribution(fv.amountMinor, contributionMinor(context), rule);
+	return priced === null
+		? null
+		: {
+				feeMinor: priced.giftFeeMinor + priced.contributionFeeMinor,
+				totalMinor: priced.totalMinor
+			};
 }
 
 /**
@@ -1022,6 +1148,18 @@ export function declinedFee(context: CheckoutContext): DeductedFee | null {
 }
 
 /**
+ * what the processor would take out of the contribution if the donor does not cover the fee, or
+ * `null` where nothing can price it or nothing is contributed. `declinedFee` above's figure for the
+ * contribution, on the same rail, and as display-only as that one.
+ */
+export function declinedContributionFee(context: CheckoutContext): DeductedFee | null {
+	const method = context.payerDraft.method ?? displayRail(context.config);
+	const minor = contributionMinor(context);
+	if (method === undefined || minor === 0) return null;
+	return estimateDeductedFee(minor, context.config.feeRules[method]);
+}
+
+/**
  * the figure the donor was last shown, which is the one thing the authoritative total is measured
  * against.
  *
@@ -1031,14 +1169,16 @@ export function declinedFee(context: CheckoutContext): DeductedFee | null {
  * comparison cannot drift — a second derivation at either site is a donor charged a figure the
  * other site believed they had seen.
  *
- * the estimate when there is one, the gift itself when there is not. `currentEstimate` above
+ * the estimate when there is one, the gift and any contribution beside it when there is not
+ * (`contributionMinor` above). `currentEstimate` above
  * answers `null` in three ordinary situations, one of which is a donor simply declining to cover
  * the fee — so "there was no estimate" is never the discriminator.
  *
  * `null` only before an amount is decided, which is before there is anything to press.
  */
 export function shownTotalMinor(context: CheckoutContext): number | null {
-	return context.estimate?.totalMinor ?? context.fv?.amountMinor ?? null;
+	if (context.estimate !== null) return context.estimate.totalMinor;
+	return context.fv === null ? null : context.fv.amountMinor + contributionMinor(context);
 }
 
 /**
@@ -1732,6 +1872,14 @@ export const checkoutMachine = setup({
 		 */
 		quoteWasAdjusted: ({ context }) => context.reconciliation?.kind === 'adjusted',
 
+		contributionIsAsked: ({ context }) => contributionIsAsked(context),
+
+		/** a press over a contribution box holding an amount outside the bounds. */
+		contributionRefusesPress: ({ context }) =>
+			context.contribution !== null &&
+			contributionIsAsked(context) &&
+			committedContribution(context.contribution).refusal !== null,
+
 		/**
 		 * the server's numbers can be charged and stated.
 		 *
@@ -1804,6 +1952,15 @@ export const checkoutMachine = setup({
 		 * button both state it and two derivations drift by a minor unit.
 		 */
 		refreshEstimate: assign({ estimate: ({ context }) => currentEstimate(context) }),
+
+		/** the contribution suggested afresh for a gift that moved (`seededContribution` above). */
+		seedContribution: assign({ contribution: ({ context }) => seededContribution(context) }),
+
+		/** the contribution box left, or Donate pressed over it (`committedContribution` above). */
+		commitContribution: assign({
+			contribution: ({ context }) =>
+				context.contribution === null ? null : committedContribution(context.contribution)
+		}),
 
 		/**
 		 * clears everything that belonged to the previous attempt.
@@ -1962,14 +2119,26 @@ export const checkoutMachine = setup({
 		 * case from manufacturing a correction screen over a figure nobody ever saw — and it is not
 		 * a `?? 0`, which would state a difference the size of the whole gift.
 		 */
-		acceptQuote: assign(({ context }, params: { quote: Quote }) => ({
-			quote: params.quote,
-			reconciliation: reconcile(
+		acceptQuote: assign(({ context }, params: { quote: Quote }) => {
+			const reconciliation = reconcile(
 				context.estimate,
 				params.quote,
 				shownTotalMinor(context) ?? params.quote.totalMinor
-			)
-		})),
+			);
+			// a quote leaving out the contribution it was sent charges the gift alone (`Quote.contributionMinor`
+			// in ./v1.ts), and the row is gone from here on. the estimate is restated without it, so
+			// a figure read off it past this answer is the gift's alone too.
+			if (contributionMinor(context) === 0 || params.quote.contributionMinor !== undefined) {
+				return { quote: params.quote, reconciliation };
+			}
+			const dropped = { ...context, contribution: null };
+			return {
+				quote: params.quote,
+				reconciliation,
+				contribution: null,
+				estimate: currentEstimate(dropped)
+			};
+		}),
 
 		/**
 		 * writes down when the verification window closes.
@@ -2053,6 +2222,11 @@ export const checkoutMachine = setup({
 		payerDraft: {},
 		payer: null,
 		estimate: null,
+		// asked only beside the sponsor who receives it, which is how ./config.ts reads one too.
+		contribution:
+			input.config.contribution === undefined || input.config.sponsor === undefined
+				? null
+				: { on: false, typedMinor: null, lastMinor: null, refusal: null, seededFor: null },
 		quote: null,
 		reconciliation: null,
 		mandateAccepted: false,
@@ -2515,7 +2689,7 @@ export const checkoutMachine = setup({
 		give: {
 			// entered from the step before it and from every way back into the pair, so the attempt
 			// is begun here too — see `beginAttempt`, which is idempotent for exactly this.
-			entry: ['beginAttempt', 'standOnGift', 'refreshEstimate'],
+			entry: ['beginAttempt', 'standOnGift', 'seedContribution', 'refreshEstimate'],
 			// the step a Try again usually lands on, which makes it the usual place a report held
 			// through a charge is delivered — see the `amount` step's own. the payment box's report is
 			// held for a gift of money until it stands here, where the box is.
@@ -2552,7 +2726,60 @@ export const checkoutMachine = setup({
 				// ./value.ts. the typed fields it also asks for were settled on the step before, so
 				// the only thing this press can be refused for here is the rail. a press taken goes
 				// through `holding`, which a held token passes straight through.
-				SUBMIT: { guard: 'payerIsComplete', target: 'holding' },
+				// the contribution row, handled here alone for the fee switch's reason above.
+				TOGGLE_CONTRIBUTION: {
+					guard: 'contributionIsAsked',
+					actions: [
+						assign({
+							contribution: ({ context }) => {
+								const draft = context.contribution;
+								if (draft === null) return null;
+								if (!draft.on) {
+									return { ...draft, on: true, typedMinor: draft.lastMinor, refusal: null };
+								}
+								const kept = contributionMinor(context);
+								return {
+									...draft,
+									on: false,
+									refusal: null,
+									lastMinor: kept > 0 ? kept : draft.lastMinor
+								};
+							}
+						}),
+						'refreshEstimate'
+					]
+				},
+				SET_CONTRIBUTION: {
+					guard: 'contributionIsAsked',
+					actions: [
+						assign({
+							contribution: ({ context, event }) =>
+								context.contribution && {
+									...context.contribution,
+									typedMinor: event.amountMinor,
+									refusal: null
+								}
+						}),
+						'refreshEstimate'
+					]
+				},
+				COMMIT_CONTRIBUTION: {
+					guard: 'contributionIsAsked',
+					actions: ['commitContribution', 'refreshEstimate']
+				},
+				// the box is committed on the press as it is on leaving it, so an amount typed and never
+				// left is refused here, and an emptied one is the row removed rather than a gift of 0.
+				SUBMIT: [
+					{
+						guard: 'contributionRefusesPress',
+						actions: ['commitContribution', 'refreshEstimate']
+					},
+					{
+						guard: 'payerIsComplete',
+						target: 'holding',
+						actions: ['commitContribution', 'refreshEstimate']
+					}
+				],
 				OPEN_FUND: { guard: 'fundCanOpen', target: 'authorizing', actions: 'chooseFund' },
 				/**
 				 * the donor taking the offer of a one-time gift in place of the repeating one no

@@ -52,7 +52,7 @@ import type { DonateAnnouncerProps } from './announce';
 import { DonateCard, type DonateCardProps } from './card';
 import { Choice, type ChoiceProps } from './choice';
 import * as copy from './copy';
-import { createReactPropTypes } from './normalize';
+import { createReactPropTypes, toReactApi } from './normalize';
 import { blocks } from './page-colour.testing';
 import { PaymentBox } from './payment';
 
@@ -236,6 +236,14 @@ const WITH_FUND: FormConfig = {
 	paymentMethods: ['card', 'daf']
 };
 
+/** a fiscal sponsor that asks a tenth of the gift: $2.50 on the $25 gift `walkToGive` decides. */
+const SPONSOR = { legalName: 'Better Giving, Inc.', ein: '12-3456789' };
+const SPONSORED: FormConfig = {
+	...CONFIG,
+	sponsor: SPONSOR,
+	contribution: { options: [0.1], startsAt: 0.1 }
+};
+
 /** the fund's own button on the review step, pressed the way its script asks for the gift. */
 function openFund(root: HTMLElement): StubConnect {
 	const button = root.querySelector(CHARIOT_TAG);
@@ -248,12 +256,13 @@ function openFund(root: HTMLElement): StubConnect {
 
 /**
  * the callbacks the card last handed the challenge widget, which is what a token arrives through and
- * what says the widget is asking the donor to solve something; every node it was drawn into; and how
- * many times it was reset.
+ * what says the widget is asking the donor to solve something, or has stopped asking; every node it
+ * was drawn into; and how many times it was reset.
  */
 const widget = {
 	answer: (_token: string): void => {},
 	asks: (): void => {},
+	stopsAsking: (): void => {},
 	drawn: [] as HTMLElement[],
 	resets: 0
 };
@@ -280,6 +289,7 @@ function challengeSeams({ mints }: { readonly mints: boolean }): ChallengeSeams 
 					render: (node, options) => {
 						widget.answer = options.callback ?? (() => {});
 						widget.asks = options['before-interactive-callback'] ?? (() => {});
+						widget.stopsAsking = options['after-interactive-callback'] ?? (() => {});
 						widget.drawn.push(node);
 						mint();
 						return 'widget-1';
@@ -704,6 +714,15 @@ it('hands ark one collection for as long as the options say the same thing', () 
 	const first = project('In memory of');
 	expect(project('In memory of')).toBe(first);
 	expect(project('In remembrance of')).not.toBe(first);
+});
+
+// a contribution box whose leaving settles nothing is a row that is never removed or refused, so a
+// projection that lost the box's commit is refused where the card reads it.
+it('refuses a projection whose contribution box carries no commit', () => {
+	const field = createReactPropTypes().field({ name: 'contribution', value: '' });
+	const api = { contributionField: field } as unknown as Parameters<typeof toReactApi>[0];
+
+	expect(() => toReactApi(api)).toThrow(/onCommit/);
 });
 
 // the page is server-rendered in a worker isolate that outlives a request, so a collection held at
@@ -3594,6 +3613,13 @@ describe('a crypto gift', () => {
 		});
 	}
 
+	it('draws no contribution row on a coin gift’s review step', async () => {
+		const { root } = await atReview({}, { ...SPONSORED, ...CRYPTO });
+
+		expect(screen(root).className).toContain('step-give');
+		expect(every(root, '.row.contribution')).toHaveLength(0);
+	});
+
 	// the panel draws more of a coin than a gift is built from, and the card hands the served option
 	// over whole (`UnitOption` in @better-giving/form/unit-panel).
 	it('lists the network and the logo the served list carries in the pill’s panel', async () => {
@@ -4861,6 +4887,17 @@ describe('an IRA (QCD) gift', () => {
 		expect(row(monthly.root, 'IRA (QCD)')).toBeNull();
 	});
 
+	it('draws no contribution row beside the pledge', async () => {
+		deployment();
+		const offered = await card({ ...SPONSORED, ...WITH_IRA });
+		await walkToGive(offered.root);
+		expect(every(offered.root, '.row.contribution')).toHaveLength(1);
+
+		const root = await onIra({ ...SPONSORED, ...WITH_IRA });
+
+		expect(every(root, '.row.contribution')).toHaveLength(0);
+	});
+
 	it('states the gift alone, with no fee switch and no total, and presses Continue', async () => {
 		deployment();
 		const root = await onIra();
@@ -5304,5 +5341,407 @@ describe('the deductibility statement', () => {
 		const next = one(root, '.ds-block-note').nextElementSibling;
 		expect(next?.classList.contains('aside')).toBe(true);
 		expect(next?.textContent).toBe('Receipt to donor@example.org');
+	});
+});
+
+// the contribution row is the element's (`contributionRow` in packages/form/src/views.ts, specified
+// in packages/form/src/element.dom.spec.ts): the same nodes, words and figures, the rules the flow's.
+describe('the contribution row', () => {
+	async function atReview(config: FormConfig = SPONSORED) {
+		const reached = await card(config);
+		await walkToGive(reached.root);
+		return reached;
+	}
+
+	const toggle = (root: HTMLElement) =>
+		input(root, '.row.contribution .fee-decision input[type="checkbox"]');
+	const feeToggle = (root: HTMLElement) =>
+		input(root, '.row.fee .fee-decision input[type="checkbox"]');
+	const box = (root: HTMLElement) => input(root, '#contribution-entry');
+	const tray = (root: HTMLElement) => one(root, '.contribution-tray');
+	const total = (root: HTMLElement) => one(root, '.row.total output.figure').textContent;
+	const feeNote = (root: HTMLElement) => one(root, '#fee-note').textContent;
+	const submit = (root: HTMLElement) => one(root, 'button[part~="submit"]');
+
+	/** the caret put in the box, or taken out of it. */
+	function enter(node: HTMLElement): void {
+		act(() => {
+			node.focus();
+		});
+	}
+	function leave(node: HTMLElement): void {
+		act(() => {
+			node.blur();
+		});
+	}
+
+	/** every request the card makes from here on, answered with `body` or left in flight. */
+	function quoting(body?: unknown): unknown[] {
+		const sent: unknown[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, init?: RequestInit) => {
+				sent.push(JSON.parse(String(init?.body ?? 'null')));
+				return body === undefined ? new Promise<Response>(() => {}) : Response.json(body);
+			})
+		);
+		return sent;
+	}
+
+	async function pressHeld(node: HTMLElement): Promise<void> {
+		await act(async () => {
+			node.focus();
+			node.click();
+			for (let at = 0; at < 20; at += 1) await Promise.resolve();
+		});
+	}
+
+	it('starts on the suggestion, in the order gift, contribution, fee, total', async () => {
+		const { root } = await atReview();
+
+		const rows = every(root, '.step-give [part~="summary"] > .row:not([hidden])').map(
+			(row) => row.className
+		);
+		expect(rows).toEqual(['row', 'row program', 'row contribution', 'row fee', 'row total']);
+		expect(shownText(root, '.row.contribution > .fee-decision')).toBe(
+			'Contribute to Better Giving'
+		);
+		expect(toggle(root).checked).toBe(true);
+		expect(box(root).value).toBe('2.50');
+		expect(box(root).placeholder).toBe('0.00');
+		expect(one(root, 'label[for="contribution-entry"]').textContent).toBe('Contribution amount');
+		expect(shownText(root, '#contribution-note')).toBe(
+			'Goes to Better Giving, Inc., a 501(c)(3), which sends its receipt. Tax-deductible to the extent allowed by law. Your gift stays with Helping Hands.'
+		);
+		expect(box(root).getAttribute('aria-describedby')).toBe('contribution-note');
+		expect(box(root).getAttribute('aria-invalid')).toBeNull();
+		// $25.00 and $2.50 grossed up together at 2.9% + 30¢.
+		expect(one(root, '.row.fee .figure').textContent).toBe('+ $1.14');
+		expect(feeNote(root)).toBe(
+			'You add $1.14 so Helping Hands receives the full $25.00 and Better Giving the full $2.50.'
+		);
+		expect(total(root)).toBe('$28.64');
+		expect(one(submit(root), '.action-label').textContent).toBe('Donate $28.64');
+	});
+
+	it('takes the contribution off with a press, keeping the caret, and puts the amount back with a second', async () => {
+		const { root } = await atReview();
+		enter(toggle(root));
+
+		press(toggle(root));
+
+		expect(toggle(root).checked).toBe(false);
+		expect(tray(root).hidden).toBe(true);
+		expect(one(root, '#contribution-note').hidden).toBe(true);
+		expect(one(root, 'label[for="contribution-entry"]').hidden).toBe(true);
+		expect(total(root)).toBe('$26.06');
+		expect(feeNote(root)).toBe('You add $1.06 so Helping Hands receives the full $25.00.');
+		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
+		expect(document.activeElement).toBe(toggle(root));
+
+		press(toggle(root));
+
+		expect(box(root).value).toBe('2.50');
+		expect(tray(root).hidden).toBe(false);
+		expect(total(root)).toBe('$28.64');
+		expect(said(root)).toBe('Contribution of $2.50 added. Total today is $28.64.');
+	});
+
+	it('prices the declined fee on the gift alone once the contribution is off', async () => {
+		const { root } = await atReview();
+		press(feeToggle(root));
+
+		press(toggle(root));
+
+		expect(one(root, '.row.fee .figure').textContent).toBe('');
+		expect(feeNote(root)).toBe('Helping Hands pays $1.03 out of your gift and receives $23.97.');
+		expect(total(root)).toBe('$25.00');
+		expect(said(root)).toBe('Contribution removed. Total today is $25.00.');
+	});
+
+	it('follows an amount as it is typed, says nothing per keystroke, and says the total once the box is left', async () => {
+		const { root } = await atReview();
+		press(feeToggle(root));
+		expect(said(root)).toBe('Total today is $27.50.');
+		enter(box(root));
+
+		type(box(root), '1');
+		type(box(root), '10');
+
+		expect(box(root).value).toBe('10');
+		expect(total(root)).toBe('$35.00');
+		expect(feeNote(root)).toBe(
+			'Helping Hands pays $1.03 out of your gift and receives $23.97. Better Giving receives $9.41 of your contribution.'
+		);
+		// the total it said is no longer the total, and the keystrokes themselves say nothing.
+		expect(said(root)).toBe('');
+
+		leave(box(root));
+
+		expect(box(root).value).toBe('10.00');
+		expect(said(root)).toBe('Total today is $35.00.');
+	});
+
+	it('covers the fee on a changed amount in one figure, named for both', async () => {
+		const { root } = await atReview();
+		enter(box(root));
+
+		type(box(root), '10');
+
+		const fee = one(root, '.row.fee .figure').textContent ?? '';
+		expect(fee).not.toBe('+ $1.14');
+		expect(feeNote(root)).toBe(
+			`You add ${fee.slice(2)} so Helping Hands receives the full $25.00 and Better Giving the full $10.00.`
+		);
+		const cents = (figure: string) => Math.round(Number(figure.replace(/[^0-9.]/g, '')) * 100);
+		expect(cents(total(root) ?? '')).toBe(2500 + 1000 + cents(fee));
+		// $25.00 and $10.00 grossed up at 2.9% + 30¢, as the element's card does for the same case.
+		expect(fee).toBe('+ $1.36');
+		expect(total(root)).toBe('$36.36');
+	});
+
+	it('counts an emptied box as nothing while it is typed in, and takes it as removed once left', async () => {
+		const { root } = await atReview();
+		enter(box(root));
+
+		type(box(root), '');
+
+		expect(toggle(root).checked).toBe(true);
+		expect(tray(root).hidden).toBe(false);
+		expect(total(root)).toBe('$26.06');
+		expect(box(root).getAttribute('aria-invalid')).toBeNull();
+		expect(said(root)).toBe('');
+
+		leave(box(root));
+
+		expect(toggle(root).checked).toBe(false);
+		expect(tray(root).hidden).toBe(true);
+		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
+
+		// the last amount the box held is what a press puts back.
+		press(toggle(root));
+		expect(box(root).value).toBe('2.50');
+	});
+
+	it.each([
+		['0.50', '0.50', 'Contributions start at $1.00.'],
+		['7500', '7500.00', 'Contributions can be up to $5,000.00.']
+	])(
+		'refuses %s on leaving the box and on Donate, with the caret sent to the box',
+		async (typed, held, words) => {
+			const { root, payment } = await atReview();
+			payment.pick('card');
+			enter(box(root));
+
+			type(box(root), typed);
+			leave(box(root));
+
+			expect(box(root).value).toBe(held);
+			expect(box(root).getAttribute('aria-invalid')).toBe('true');
+			// the recipient line stays on screen under the refusal, so it still describes the box.
+			expect(box(root).getAttribute('aria-describedby')).toBe(
+				'contribution-problem contribution-note'
+			);
+			expect(shownText(root, '#contribution-problem')).toBe(words);
+			expect(one(root, '.contribution-amount').getAttribute('part')).toBe('amount-input invalid');
+			expect(total(root)).toBe('$26.06');
+			expect(said(root)).toBe(`${words} Total today is $26.06.`);
+
+			const sent = quoting();
+			await pressHeld(submit(root));
+			await settled();
+
+			expect(sent).toEqual([]);
+			expect(screen(root).className).toContain('step-give');
+			expect(document.activeElement).toBe(box(root));
+			expect(said(root)).toBe(`${words} Total today is $26.06.`);
+			// refused for the contribution, not the rail: the payment box is asked nothing.
+			expect(one(root, '#payment-problem').hidden).toBe(true);
+		}
+	);
+
+	// the refusal already stands on screen and was said once; leaving the box again with nothing
+	// typed, or the window losing focus, is no news.
+	it('says a standing refusal again on leaving the box only where the donor typed since', async () => {
+		const { root } = await atReview();
+		enter(box(root));
+		type(box(root), '0.50');
+		leave(box(root));
+		expect(said(root)).toBe('Contributions start at $1.00. Total today is $26.06.');
+
+		press(feeToggle(root));
+		expect(said(root)).toBe('Total today is $25.00.');
+
+		enter(box(root));
+		leave(box(root));
+		expect(said(root)).toBe('Total today is $25.00.');
+		expect(shownText(root, '#contribution-problem')).toBe('Contributions start at $1.00.');
+
+		enter(box(root));
+		type(box(root), '0.75');
+		leave(box(root));
+		expect(said(root)).toBe('Contributions start at $1.00. Total today is $25.00.');
+	});
+
+	it('refuses an amount typed and never left on Donate', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		type(box(root), '0.50');
+		const sent = quoting();
+
+		await pressHeld(submit(root));
+
+		expect(sent).toEqual([]);
+		expect(box(root).getAttribute('aria-invalid')).toBe('true');
+		expect(document.activeElement).toBe(box(root));
+		expect(said(root)).toBe('Contributions start at $1.00. Total today is $26.06.');
+	});
+
+	it('does not let Enter on the contribution switch reach the button that spends the money', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		const sent = quoting();
+		const pressed = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+
+		act(() => {
+			toggle(root).dispatchEvent(pressed);
+		});
+		await settled();
+
+		expect(pressed.defaultPrevented).toBe(true);
+		expect(sent).toEqual([]);
+		expect(screen(root).className).toContain('step-give');
+	});
+
+	it('reaches the switch, then the box while it is on, then the fee switch', async () => {
+		const { root } = await atReview();
+		const order = () =>
+			every(root, '.step-give [part~="summary"] input').filter(
+				(node) => node.closest('[hidden]') === null
+			);
+
+		expect(order()).toEqual([toggle(root), box(root), feeToggle(root)]);
+
+		press(toggle(root));
+
+		expect(order()).toEqual([toggle(root), feeToggle(root)]);
+	});
+
+	it.each([
+		['no sponsor', { ...CONFIG, contribution: { options: [0.1], startsAt: 0.1 } }],
+		['no contribution', { ...CONFIG, sponsor: SPONSOR }]
+	] as const)('draws no row on a form with %s', async (_, config) => {
+		const { root } = await atReview(config);
+
+		expect(every(root, '.row.contribution')).toHaveLength(0);
+		expect(total(root)).toBe('$26.06');
+	});
+
+	it('draws no row beside a repeating gift', async () => {
+		const { root } = await card(SPONSORED);
+		press(one(root, '.segment > label:nth-of-type(2)'));
+		await walkToGive(root);
+
+		expect(every(root, '.row.contribution')).toHaveLength(0);
+		expect(total(root)).toBe('$26.06');
+	});
+
+	it('draws no row once the gift goes to a donor-advised fund', async () => {
+		const { root } = await atReview({
+			...SPONSORED,
+			providers: WITH_FUND.providers,
+			paymentMethods: WITH_FUND.paymentMethods
+		});
+		expect(every(root, '.row.contribution')).toHaveLength(1);
+		quoting();
+
+		openFund(root);
+
+		expect(every(root, '.row.contribution')).toHaveLength(0);
+	});
+
+	it('reads as an entry past the press, in the quote’s own figures', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		// the server's total differs from the $28.64 shown, so the receipt is on the correction screen.
+		const sent = quoting({
+			paymentToken: 'pi_1_secret_x',
+			feeMinor: 150,
+			totalMinor: 2900,
+			contributionMinor: 250
+		});
+
+		await pressHeld(submit(root));
+
+		expect(sent).toMatchObject([{ contributionMinor: 250 }]);
+		expect(one(screen(root), 'h2').textContent).toBe(copy.CORRECTION_HEADING);
+		expect(one(root, '.row.contribution .fee-decision').hidden).toBe(true);
+		expect(shownText(root, '.row.contribution > .row-label')).toBe('Contribution to Better Giving');
+		expect(shownText(root, '.row.contribution > .figure')).toBe('+ $2.50');
+		expect(one(root, 'label[for="contribution-entry"]').hidden).toBe(true);
+		expect(shownText(root, '.row.fee > .figure')).toBe('+ $1.50');
+		expect(total(root)).toBe('$29.00');
+	});
+
+	it('states no entry past the press for a contribution taken off', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		press(toggle(root));
+		const sent = quoting({ paymentToken: 'pi_1_secret_x', feeMinor: 200, totalMinor: 2700 });
+
+		await pressHeld(submit(root));
+
+		expect(sent).toHaveLength(1);
+		expect(sent[0]).not.toHaveProperty('contributionMinor');
+		expect(one(screen(root), 'h2').textContent).toBe(copy.CORRECTION_HEADING);
+		expect(every(root, '.row.contribution')).toHaveLength(0);
+	});
+
+	/** the review step with a rail reported and a challenge that answers only once it is solved. */
+	async function atReviewUnsolved() {
+		const reached = await card(SPONSORED, {}, { mints: false });
+		await walkToGive(reached.root);
+		reached.payment.pick('card');
+		return reached;
+	}
+
+	// the flow takes no contribution event while a press is held for the challenge, so the row the
+	// donor decided on stays drawn as they left it and takes no input until the press is answered.
+	it('keeps the decision drawn and inert while the donor solves the challenge', async () => {
+		const { root } = await atReviewUnsolved();
+		act(() => {
+			widget.asks();
+		});
+		press(submit(root));
+
+		expect(one(root, '.row.contribution .fee-decision').hidden).toBe(false);
+		expect(tray(root).hidden).toBe(false);
+		expect(box(root).value).toBe('2.50');
+		expect(one(root, '.row.contribution').inert).toBe(true);
+
+		press(toggle(root));
+
+		expect(toggle(root).checked).toBe(true);
+		expect(said(root)).not.toContain('Contribution');
+		expect(total(root)).toBe('$28.64');
+
+		act(() => {
+			widget.stopsAsking();
+		});
+		expect(one(root, '.row.contribution').inert).toBe(false);
+	});
+
+	it('keeps a switched-off row on the card while the donor solves the challenge', async () => {
+		const { root } = await atReviewUnsolved();
+		press(toggle(root));
+		act(() => {
+			widget.asks();
+		});
+		press(submit(root));
+
+		expect(one(root, '.row.contribution').hidden).toBe(false);
+		expect(one(root, '.row.contribution .fee-decision').hidden).toBe(false);
+		expect(toggle(root).checked).toBe(false);
+		expect(tray(root).hidden).toBe(true);
 	});
 });
