@@ -429,7 +429,7 @@ describe('holding every processor’s script back until a donor touches the form
 		surface.stop();
 	});
 
-	// pins today's behavior: `confirm` touches before it looks for an adapter, so a gift on a rail with
+	// `confirm` touches before it looks for an adapter, so a gift on a rail with
 	// none (a coin, shares) starts the scripts too. what it answers is a re-read, never a refusal.
 	it('takes a confirmation on a rail with no adapter as a touch and answers indeterminate', async () => {
 		const k = kit();
