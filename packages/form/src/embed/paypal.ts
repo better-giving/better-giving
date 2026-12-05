@@ -1195,7 +1195,8 @@ export function createPaymentSurface(
 		building,
 		new Promise<null>((answer) => {
 			const arm = (): void => {
-				// armed before any build that waits on the touch can end: `building` above disarms it.
+				// a build stopped or found dead at the touch returns before this runs, and `building`
+				// above settles after it, setting `built` and disarming the timer armed here.
 				if (built) return;
 				disarm = delay(() => {
 					disarm = null;

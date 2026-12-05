@@ -695,11 +695,10 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 * `pointercancel`, with no `pointerup` and so no `click`
 		 * (https://developer.mozilla.org/en-US/docs/Web/API/Element/pointercancel_event), and a
 		 * scroll past the form is not a donor reaching for it. `pointerup` counts a tap on a part of
-		 * the card that is no control, where no `focusin` fires and iOS Safari may send no `click`;
-		 * `click` counts a screen reader, switch or voice command that activates a control with no
-		 * other event (https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event); and
-		 * `focusin` counts a donor who tabs in, which also counts one tabbing through the fields on
-		 * the way past, at the cost of starting the scripts early and never of stranding a donor.
+		 * the card that is no control, where no `focusin` fires; `click` counts a screen reader,
+		 * switch or voice command that activates a control with no other event
+		 * (https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event); and `focusin`
+		 * counts a donor who tabs in, and so also one tabbing through the fields on the way past.
 		 */
 		#touched = (): void => {
 			this.#hasTouched = true;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Failure } from '../checkout.machine';
 import type { FundReports } from '../ports';
 import type { FormConfig, PaymentMethod, Quote, QuoteRequest } from '../v1';
@@ -371,6 +371,44 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(standing.chariot.every((deadline) => deadline.cleared)).toBe(true);
 		expect(standing.paypal.every((deadline) => deadline.cleared)).toBe(true);
 		expect(standing.stripe[0]?.cleared).toBe(true);
+		// the field-mount deadline outlives the script's answer and goes only with the stop.
+		expect(standing.stripe[1]?.cleared).toBe(false);
+		surface.stop();
+		expect(standing.stripe[1]?.cleared).toBe(true);
+	});
+
+	// the aggregate rule (`says nothing to the donor while any processor is still up`) run on the path
+	// the embed always takes, where nothing is built until the touch.
+	it('says nothing when one processor dies after a touch while the other is up', async () => {
+		const k = kit();
+		const { seams, expire, standing } = counted(k, 'stripe');
+		const surface = build(k, seams, CONFIG);
+		surface.touch();
+		await turns();
+		expect(standing.stripe.some((deadline) => !deadline.cleared)).toBe(true);
+		expire('stripe');
+		await turns();
+		expect(k.unavailable).toEqual([]);
+		surface.stop();
+	});
+
+	it('says that nothing was charged once when every processor dies after a touch', async () => {
+		const k = kit();
+		const { seams, expire } = counted(k, ['stripe', 'paypal']);
+		const surface = build(k, seams, CONFIG);
+		surface.touch();
+		await turns();
+		expire('stripe');
+		await turns();
+		expect(k.unavailable).toEqual([]);
+		expire('paypal');
+		await turns();
+		expect(k.unavailable).toHaveLength(1);
+		expect(k.unavailable[0]?.message).toContain('nothing was charged');
+
+		surface.touch();
+		await turns();
+		expect(k.unavailable).toHaveLength(1);
 		surface.stop();
 	});
 
@@ -676,6 +714,11 @@ describe('holding every processor’s script back until a donor touches the form
 		await turns();
 		expect(k.unavailable).toHaveLength(1);
 		expect(k.unavailable[0]?.fix).toContain('already been found dead');
+
+		// the touch finds the loader dead again and says nothing a second time.
+		surface.touch();
+		await turns();
+		expect(k.unavailable).toHaveLength(1);
 		surface.stop();
 	});
 
@@ -1209,7 +1252,10 @@ describe('one payment surface over however many processors a config names', () =
 				]
 			};
 			/** the custodian box and benefits panel the card hands over, which nothing here reads. */
-			const IRA_PANEL = document.createElement('div');
+			let IRA_PANEL: HTMLElement;
+			beforeEach(() => {
+				IRA_PANEL = document.createElement('div');
+			});
 			const pledging = async (k: Kit) => {
 				const surface = createPaymentSurface(
 					PLEDGES,

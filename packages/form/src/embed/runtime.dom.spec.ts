@@ -9,10 +9,9 @@ import { configUrl, createFormRuntime, runtimeOrigin } from './runtime';
 // the runtime half of the embed: what the loader installs, and the only thing on a donor's page
 // that knows how to talk to this deployment.
 //
-// this file registers the real tag rather than one of its own, which ../element.dom.spec.ts cannot
-// do — a custom element name may be defined once per document, and that file needs a different
-// runtime per case. here there is one runtime and it is the shipped one, and a spec file gets its
-// own document, so the real name is the honest thing to assert against.
+// every case that registers a tag redirects it to one of its own (`startIsolated`, `page`): a custom
+// element name may be defined once per document, and each case needs its own runtime. the shipped
+// name itself is asserted as the name the registration asks for (`requested`), never defined here.
 
 /** a fund's window nobody opens, for the checkouts here that are not about one. */
 const NO_FUND: FundReports = { opened: () => null, approved: () => {}, closed: () => {} };
@@ -831,12 +830,21 @@ describe('the quote port the element is handed', () => {
 		turnstileToken: 'tok'
 	} as const;
 
-	/** the port as the element gets it: built per configuration, off one deployment's origin. */
-	function quotePort() {
-		return createFormRuntime(DEPLOYMENT, document).checkout(
+	/**
+	 * the port as the element gets it: built per configuration, off one deployment's origin. the card's
+	 * own loader is a stub, since a press reaches `touch()` and would otherwise inject the provider's
+	 * script and arm its deadline against the real one.
+	 */
+	async function quotePort() {
+		vi.resetModules();
+		const loadStripe = vi.fn(async () => null);
+		vi.doMock('@stripe/stripe-js/pure', () => ({ loadStripe }));
+		const fresh = await import('./runtime');
+		const checkout = fresh.createFormRuntime(DEPLOYMENT, document).checkout(
 			{
 				formId: SUBMISSION.formId,
 				currency: 'USD',
+				frequencies: ['one_time'],
 				paymentMethods: ['card'],
 				providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }]
 			} as never,
@@ -845,18 +853,32 @@ describe('the quote port the element is handed', () => {
 			() => {},
 			'first',
 			NO_FUND
-		).input.ports.quote;
+		);
+		return { quote: checkout.input.ports.quote, stop: checkout.stop, loadStripe };
 	}
+
+	afterEach(() => {
+		vi.doUnmock('@stripe/stripe-js/pure');
+		vi.resetModules();
+	});
 
 	it('reaches the deployment and answers with what the deployment minted', async () => {
 		const fetched = stubFetch(json({ paymentToken: 'pi_secret', feeMinor: 41, totalMinor: 2541 }));
+		const { quote, stop, loadStripe } = await quotePort();
 
-		await expect(quotePort()(SUBMISSION)).resolves.toEqual({
-			paymentToken: 'pi_secret',
-			feeMinor: 41,
-			totalMinor: 2541
-		});
-		expect(fetched.mock.calls[0]?.[0]).toBe(`${DEPLOYMENT}/api/v1/forms/frm_a8x2k9/donations`);
+		try {
+			await expect(quote(SUBMISSION)).resolves.toEqual({
+				paymentToken: 'pi_secret',
+				feeMinor: 41,
+				totalMinor: 2541
+			});
+			expect(fetched.mock.calls[0]?.[0]).toBe(`${DEPLOYMENT}/api/v1/forms/frm_a8x2k9/donations`);
+			// the press is a touch, and it lands on the stub rather than the provider's script.
+			expect(loadStripe).toHaveBeenCalledTimes(1);
+			expect(document.querySelector('script[src]')).toBeNull();
+		} finally {
+			stop();
+		}
 	});
 });
 
@@ -1293,8 +1315,13 @@ describe('a page holding several forms', () => {
 			mounted.push(host);
 			return host;
 		});
-		await settle();
-		await settle();
+		// the boot is over when every element has announced itself, or, for a read held on purpose,
+		// when that read has been asked for.
+		await vi.waitFor(() =>
+			options.holdFirstRead
+				? expect(fetched).toHaveBeenCalledTimes(1)
+				: expect(ready).toHaveLength(ids.length)
+		);
 		return { fetched, hosts, ready, signals, release: () => release() };
 	}
 	page.count = 0;
@@ -1312,6 +1339,18 @@ describe('a page holding several forms', () => {
 	const tap = (host: Element | undefined, type = 'pointerup') =>
 		host?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
 
+	/**
+	 * a turn of the loop, for an absence. it is read only after `page()` has seen the boot finish
+	 * (or a re-boot's own `bg-donate:ready`), and from there a touch's whole chain is promise
+	 * reactions, which a turn of the loop drains — so what is absent here is absent, not late.
+	 * every absence is paired with a presence in its case that proves the same read is live.
+	 */
+	const turn = settle;
+
+	const planted = (url: string) => document.querySelectorAll(`script[src^="${url}"]`).length;
+	const cardStarted = (times: number) =>
+		vi.waitFor(() => expect(loadStripe).toHaveBeenCalledTimes(times));
+
 	it('reads one form eight times over once, and tells every element it is ready', async () => {
 		const { fetched, ready } = await page(Array.from({ length: 8 }, () => 'frm_a8x2k9'));
 		expect(fetched).toHaveBeenCalledTimes(1);
@@ -1328,8 +1367,7 @@ describe('a page holding several forms', () => {
 		const { hosts } = await page(['frm_a8x2k9', 'frm_a8x2k9']);
 		expect(loadStripe).not.toHaveBeenCalled();
 		tap(hosts[0]);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
+		await cardStarted(1);
 	});
 
 	// PayPal's and Chariot's own loaders plant a script tag on the document, so that tag is what shows
@@ -1338,16 +1376,16 @@ describe('a page holding several forms', () => {
 		const { hosts } = await page(['frm_a8x2k9'], {
 			served: THREE_PROCESSORS
 		});
-		const planted = (url: string) => document.querySelector(`script[src^="${url}"]`) !== null;
-		expect(planted(PAYPAL_CORE_URL)).toBe(false);
-		expect(planted(CHARIOT_SCRIPT_URL)).toBe(false);
+		expect(planted(PAYPAL_CORE_URL)).toBe(0);
+		expect(planted(CHARIOT_SCRIPT_URL)).toBe(0);
 		expect(loadStripe).not.toHaveBeenCalled();
 
 		tap(hosts[0]);
-		await settle();
-		expect(planted(PAYPAL_CORE_URL)).toBe(true);
-		expect(planted(CHARIOT_SCRIPT_URL)).toBe(true);
-		expect(loadStripe).toHaveBeenCalledTimes(1);
+		await cardStarted(1);
+		await vi.waitFor(() => {
+			expect(planted(PAYPAL_CORE_URL)).toBe(1);
+			expect(planted(CHARIOT_SCRIPT_URL)).toBe(1);
+		});
 	});
 
 	// the element's capture listeners outlive a disconnect, so a touch on a host taken off the page
@@ -1359,11 +1397,11 @@ describe('a page holding several forms', () => {
 		const host = hosts[0];
 		if (host === undefined) throw new Error('no host');
 		host.remove();
-		await settle();
+		await turn();
 		tap(host);
-		await settle();
-		expect(document.querySelector(`script[src^="${PAYPAL_CORE_URL}"]`)).toBeNull();
-		expect(document.querySelector(`script[src^="${CHARIOT_SCRIPT_URL}"]`)).toBeNull();
+		await turn();
+		expect(planted(PAYPAL_CORE_URL)).toBe(0);
+		expect(planted(CHARIOT_SCRIPT_URL)).toBe(0);
 		expect(loadStripe).not.toHaveBeenCalled();
 	});
 
@@ -1376,16 +1414,17 @@ describe('a page holding several forms', () => {
 		const [removed, kept] = hosts;
 		if (removed === undefined || kept === undefined) throw new Error('no host');
 		removed.remove();
-		await settle();
+		await turn();
 		tap(removed);
-		await settle();
+		await turn();
 		expect(loadStripe).not.toHaveBeenCalled();
 
 		tap(kept);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
-		expect(document.querySelector(`script[src^="${PAYPAL_CORE_URL}"]`)).not.toBeNull();
-		expect(document.querySelector(`script[src^="${CHARIOT_SCRIPT_URL}"]`)).not.toBeNull();
+		await cardStarted(1);
+		await vi.waitFor(() => {
+			expect(planted(PAYPAL_CORE_URL)).toBe(1);
+			expect(planted(CHARIOT_SCRIPT_URL)).toBe(1);
+		});
 	});
 
 	it.each(['pointerup', 'focusin', 'keydown'])(
@@ -1393,8 +1432,7 @@ describe('a page holding several forms', () => {
 		async (type) => {
 			const { hosts } = await page(['frm_a8x2k9']);
 			hosts[0]?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
-			await settle();
-			expect(loadStripe).toHaveBeenCalledTimes(1);
+			await cardStarted(1);
 		}
 	);
 
@@ -1404,11 +1442,10 @@ describe('a page holding several forms', () => {
 		const { hosts } = await page(['frm_a8x2k9']);
 		hosts[0]?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
 		hosts[0]?.dispatchEvent(new Event('pointercancel', { bubbles: true, composed: true }));
-		await settle();
+		await turn();
 		expect(loadStripe).not.toHaveBeenCalled();
 		tap(hosts[0]);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
+		await cardStarted(1);
 	});
 
 	// a screen reader in browse mode, switch access or a voice command can activate a control with
@@ -1428,8 +1465,7 @@ describe('a page holding several forms', () => {
 			if (!inside) throw new Error('no shadow content');
 			if (stops) inside.addEventListener(type, (event) => event.stopPropagation());
 			inside.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
-			await settle();
-			expect(loadStripe).toHaveBeenCalledTimes(1);
+			await cardStarted(1);
 		}
 	);
 
@@ -1438,49 +1474,51 @@ describe('a page holding several forms', () => {
 	it.each(['mouseover', 'focusout'])('takes a %s on the element as no touch', async (type) => {
 		const { hosts } = await page(['frm_a8x2k9']);
 		hosts[0]?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
-		await settle();
+		await turn();
 		expect(loadStripe).not.toHaveBeenCalled();
 		tap(hosts[0]);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
+		await cardStarted(1);
 	});
 
 	it('starts the scripts once the read lands for a donor who touched while it was in flight', async () => {
 		const { hosts, ready, release } = await page(['frm_a8x2k9'], { holdFirstRead: true });
 		tap(hosts[0]);
-		await settle();
+		await turn();
 		expect(ready).toEqual([]);
 		expect(loadStripe).not.toHaveBeenCalled();
 		release();
-		await settle();
-		await settle();
-		expect(ready).toEqual(['frm_a8x2k9']);
-		expect(loadStripe).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() => expect(ready).toEqual(['frm_a8x2k9']));
+		await cardStarted(1);
 	});
 
 	it('starts a touched element’s scripts at once when it boots again', async () => {
-		const { hosts } = await page(['frm_a8x2k9']);
+		const { hosts, ready } = await page(['frm_a8x2k9']);
 		tap(hosts[0]);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
+		await cardStarted(1);
 		// a card that takes focus as it comes up is a touch of its own (focusin), which would start the
 		// scripts without the element's memory of the donor's earlier touch.
 		vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => {});
 		hosts[0]?.setAttribute('form', 'frm_other');
-		await settle();
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(2);
+		await vi.waitFor(() => expect(ready).toEqual(['frm_a8x2k9', 'frm_other']));
+		await cardStarted(2);
 	});
 
+	// the orphaned checkout — the one the `form` change stopped — is shown unstarted for every
+	// processor, not the card alone: the element's own memory of a touch is what starts the new one.
 	it('holds an untouched element’s scripts through a boot of its own', async () => {
-		const { hosts } = await page(['frm_a8x2k9']);
+		const { hosts, ready } = await page(['frm_a8x2k9'], { served: THREE_PROCESSORS });
 		hosts[0]?.setAttribute('form', 'frm_other');
-		await settle();
-		await settle();
+		await vi.waitFor(() => expect(ready).toEqual(['frm_a8x2k9', 'frm_other']));
+		await turn();
 		expect(loadStripe).not.toHaveBeenCalled();
+		expect(planted(PAYPAL_CORE_URL)).toBe(0);
+		expect(planted(CHARIOT_SCRIPT_URL)).toBe(0);
 		tap(hosts[0]);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
+		await cardStarted(1);
+		await vi.waitFor(() => {
+			expect(planted(PAYPAL_CORE_URL)).toBe(1);
+			expect(planted(CHARIOT_SCRIPT_URL)).toBe(1);
+		});
 	});
 
 	it('keeps its checkout, and so its touch path, when moved elsewhere on the page', async () => {
@@ -1490,15 +1528,14 @@ describe('a page holding several forms', () => {
 		const elsewhere = document.createElement('div');
 		document.body.appendChild(elsewhere);
 		elsewhere.appendChild(host);
-		await settle();
-		await settle();
+		// the touch is the marker that the move has been taken: it starts the card through the
+		// checkout the move kept.
+		tap(host);
+		await cardStarted(1);
 		// a move that tore the checkout down and booted another would read the form again and announce
 		// it ready a second time.
 		expect(fetched).toHaveBeenCalledTimes(1);
 		expect(ready).toEqual(['frm_a8x2k9']);
-		tap(host);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 
 	it('gives the element that stays the shared read when its sibling leaves before the answer', async () => {
@@ -1508,13 +1545,11 @@ describe('a page holding several forms', () => {
 		expect(fetched).toHaveBeenCalledTimes(1);
 		expect(ready).toEqual([]);
 		hosts[0]?.remove();
-		await settle();
+		await turn();
 		expect(signals[0]?.aborted).toBe(false);
 		release();
-		await settle();
-		await settle();
+		await vi.waitFor(() => expect(ready).toEqual(['frm_a8x2k9']));
 		expect(fetched).toHaveBeenCalledTimes(1);
-		expect(ready).toEqual(['frm_a8x2k9']);
 	});
 
 	it('reads afresh for an element that comes back after leaving a read unanswered', async () => {
@@ -1524,29 +1559,24 @@ describe('a page holding several forms', () => {
 		const host = hosts[0];
 		if (host === undefined) throw new Error('no host');
 		host.remove();
-		await settle();
-		expect(signals[0]?.aborted).toBe(true);
+		await vi.waitFor(() => expect(signals[0]?.aborted).toBe(true));
 		document.body.appendChild(host);
-		await settle();
-		await settle();
+		await vi.waitFor(() => expect(ready).toEqual(['frm_a8x2k9']));
 		expect(fetched).toHaveBeenCalledTimes(2);
-		expect(ready).toEqual(['frm_a8x2k9']);
 	});
 
 	it('keeps a second element held until its own touch, and a repeat touch starts nothing more', async () => {
 		const { hosts } = await page(['frm_a8x2k9', 'frm_a8x2k9']);
 		tap(hosts[0]);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
+		await cardStarted(1);
 		tap(hosts[0]);
-		await settle();
+		await turn();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 		tap(hosts[1]);
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(2);
+		await cardStarted(2);
 		tap(hosts[1]);
 		tap(hosts[0]);
-		await settle();
+		await turn();
 		expect(loadStripe).toHaveBeenCalledTimes(2);
 	});
 });
