@@ -496,7 +496,11 @@ describe('holding every processor’s script back until a donor touches the form
 		const surface = build(k, seams);
 		surface.quoting(REQUEST, Promise.resolve(QUOTE));
 		await turns();
-		expect(calls.stripe).toBe(1);
+		expect({ stripe: calls.stripe, paypal: calls.paypal, chariot: calls.chariot }).toEqual({
+			stripe: 1,
+			paypal: 1,
+			chariot: 1
+		});
 		surface.stop();
 	});
 
@@ -526,9 +530,15 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(calls.stripe).toBe(0);
 		const resumed = surface.resume({ paymentToken: 'pi_1_secret_x' });
 		await turns();
-		expect(calls.stripe).toBe(1);
+		expect({ stripe: calls.stripe, paypal: calls.paypal, chariot: calls.chariot }).toEqual({
+			stripe: 1,
+			paypal: 1,
+			chariot: 1
+		});
+		// the gate opening is not enough: the script it starts answers the read of the intent.
+		expect(await resumed).toEqual({ kind: 'succeeded' });
+		expect(k.retrieved).toEqual(['pi_1_secret_x']);
 		surface.stop();
-		await resumed;
 	});
 
 	// the element stops a surface it never touched whenever a donor never reaches the form. the touch
@@ -614,6 +624,35 @@ describe('holding every processor’s script back until a donor touches the form
 		answer(false);
 		await turns();
 		expect(k.unavailable).toEqual([]);
+	});
+
+	// the live pair of the case below: the same held load registering with the surface still running
+	// draws the button, so the absence after a stop is the stop's doing and not a button that never draws.
+	it('draws a fund button from a fund script that registers while the surface is running', async () => {
+		const k = kit();
+		const { seams } = counted(k);
+		let answer: (registered: boolean) => void = () => {};
+		const surface = build(
+			k,
+			{
+				...seams,
+				chariot: {
+					...seams.chariot,
+					load: () =>
+						new Promise<boolean>((resolve) => {
+							answer = resolve;
+						})
+				}
+			},
+			ALONE('chariot', 'daf')
+		);
+		surface.touch();
+		await turns();
+		surface.offerFund(true);
+		answer(true);
+		await turns();
+		expect(k.unavailable).toEqual([]);
+		expect(k.mount.querySelector(CHARIOT_TAG)).not.toBeNull();
 	});
 
 	it('draws no fund button from a fund script that registers after the surface stopped', async () => {

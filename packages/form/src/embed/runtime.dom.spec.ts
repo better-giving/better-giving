@@ -106,13 +106,21 @@ function json(body: unknown, status = 200): Response {
 	});
 }
 
+// a return left in the address would be a boot that resumes, which is a touch, so no case starts
+// from or leaves behind another's. bound once, since a case that makes `replaceState` refuse is
+// still active when `afterEach` runs.
+const replaceAddress = window.history.replaceState.bind(window.history);
+const resetAddress = () => replaceAddress(null, '', '/');
+
 beforeEach(() => {
 	document.head.replaceChildren();
 	document.body.replaceChildren();
+	resetAddress();
 });
 
 afterEach(() => {
 	vi.doUnmock('../element');
+	resetAddress();
 });
 
 describe('reading a form configuration', () => {
@@ -1296,8 +1304,6 @@ describe('a page holding several forms', () => {
 		// modules loaded afresh: the provider's own loader remembers a script it has injected for the
 		// life of the module, so a case after one that touched a form would see none planted.
 		vi.resetModules();
-		// a return a case before left in the address would be a boot that resumes, which is a touch.
-		document.defaultView?.history.replaceState(null, '', '/');
 		loadStripe.mockClear();
 		vi.doMock('@stripe/stripe-js/pure', () => ({ loadStripe }));
 		const fresh = await import('./runtime');
@@ -1456,7 +1462,9 @@ describe('a page holding several forms', () => {
 	it.each([
 		['focusin', false],
 		['click', false],
-		['focusin', true]
+		['focusin', true],
+		['click', true],
+		['pointerup', true]
 	])(
 		'takes a %s from inside the element’s own shadow root as a touch (handler stops it rising: %s)',
 		async (type, stops) => {
