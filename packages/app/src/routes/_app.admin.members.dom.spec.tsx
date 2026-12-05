@@ -31,8 +31,8 @@ import Members from './_app.admin.members';
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// `remove()` chains up to five `until` waits of 3s each, so the default 5s case timeout would end a
-// slow-but-passing run as "Test timed out" instead of on its assertion.
+// a removal case chains several `until` waits of up to 3s each, so the default 5s case timeout
+// would end a slow-but-passing run as "Test timed out" instead of on its assertion.
 vi.setConfig({ testTimeout: 20_000 });
 
 /**
