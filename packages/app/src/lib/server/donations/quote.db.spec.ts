@@ -2823,7 +2823,8 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 			amount: { contribution: 0, contributionFeeCover: 0 },
 			contributionOffered: true
 		});
-		expect(result.ok && 'contributionMinor' in result.quote).toBe(false);
+		if (!result.ok) throw new Error('the quote was refused');
+		expect(result.quote).not.toHaveProperty('contributionMinor');
 	});
 
 	it('tells the sponsor no row was shown on a form whose switch is off', async () => {
@@ -2870,8 +2871,9 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 			amount: { gift: 10_000, giftFeeCover: 0, contribution: 0, contributionFeeCover: 0 },
 			contributionOffered: false
 		});
-		expect(result.ok && result.quote).toMatchObject({ totalMinor: 10_000, feeMinor: 0 });
-		expect(result.ok && 'contributionMinor' in result.quote).toBe(false);
+		if (!result.ok) throw new Error('the quote was refused');
+		expect(result.quote).toMatchObject({ totalMinor: 10_000, feeMinor: 0 });
+		expect(result.quote).not.toHaveProperty('contributionMinor');
 		const [row] = await db.select().from(payment);
 		expect(row?.amountMinor).toBe(10_000);
 	});
