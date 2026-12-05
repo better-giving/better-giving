@@ -24,11 +24,12 @@ import { readPledgeRails } from '../payments/pledge-rails';
 import { servedProcessors } from '../payments/factory';
 import { PROCESSOR_LABELS, processorOf, type ProcessorName } from '../payments/provider';
 import { readActivePrograms, readProgram } from '../programs/queries';
+import { readSponsorStanding, type SponsorStanding } from '../sponsor/readiness';
 import { redactPublicId } from '../../redact';
 import type { FormRecord } from './form-input';
 import { fundraiserTakingGifts } from '../supporters/gifts';
 import { ONE_TIME_ONLY } from './offered-cadences';
-import { readForm, readOwningPage, type OwningPage } from './queries';
+import { readForm, readFormAsksContribution, readOwningPage, type OwningPage } from './queries';
 
 // one `form` row plus this deployment's own details, as the config `GET /api/v1/forms/:id/config`
 // answers with — or a refusal saying which value stopped it.
@@ -185,6 +186,15 @@ export interface PublishedConfigSources {
 	 * never names one, and a rail turned on under Payments is offered with no processor asked.
 	 */
 	readonly pledgeRails?: readonly PledgeRail[];
+	/**
+	 * the fiscal sponsor's stored readiness, already read (`readSponsorStanding` in
+	 * ../sponsor/readiness.ts), and whether this form asks for a contribution
+	 * (`form.ask_contribution`). absent or null where this site has no sponsor, or none it can read.
+	 */
+	readonly sponsorship?: {
+		readonly standing: SponsorStanding;
+		readonly asksContribution: boolean;
+	} | null;
 }
 
 /**
@@ -271,19 +281,34 @@ export async function readPublishedConfig(
 		});
 	}
 
-	const [owner, fundraiser, profile, cadences, rails, coins, program, pledgeRails, tickersHeldAt] =
-		await Promise.all([
-			readOwningPage(db, stored.id, now),
-			fundraiserTakingGifts(db, stored.id),
-			readOrgProfile(db),
-			readCadences(),
-			readRails(),
-			readCoins(),
-			// the status `asEnded` may change decides nothing in the cause's read.
-			readFormProgram(db, drafted(stored)),
-			readPledgeRails(db),
-			tickersReplacedAt(db)
-		]);
+	const [
+		owner,
+		fundraiser,
+		profile,
+		cadences,
+		rails,
+		coins,
+		program,
+		pledgeRails,
+		tickersHeldAt,
+		standing,
+		asksContribution
+	] = await Promise.all([
+		readOwningPage(db, stored.id, now),
+		fundraiserTakingGifts(db, stored.id),
+		readOrgProfile(db),
+		readCadences(),
+		readRails(),
+		readCoins(),
+		// the status `asEnded` may change decides nothing in the cause's read.
+		readFormProgram(db, drafted(stored)),
+		readPledgeRails(db),
+		tickersReplacedAt(db),
+		// not memoized in-process: the sponsor changes it through its events, and the host's config
+		// cache (../api/config-cache.ts) is what may hold the answer built on it.
+		readSponsorStanding(db),
+		readFormAsksContribution(db, stored.id)
+	]);
 	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
 	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
 	// (`refreshTickersIfStale` in ../donations/ticker-refresh.ts).
@@ -302,7 +327,9 @@ export async function readPublishedConfig(
 		program,
 		pledgeRails: PLEDGE_RAILS.filter((rail) =>
 			rail === 'stock' ? offersStock : pledgeRails[rail].enabled
-		)
+		),
+		sponsorship:
+			standing === null ? null : { standing, asksContribution: asksContribution === true }
 	});
 }
 
@@ -532,14 +559,26 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// blank string passes a null test while putting an empty legal name on the screen that asks
 	// for money. the same reason the inverted-bounds branch above does not lean on
 	// `form_min_max_minor_check`.
+	//
+	// a sponsored site solicits under the sponsor's EIN and statement, so the organisation's own
+	// `tax_id` is not asked for there: `ein` and `deductibilityStatement` are the sponsor's, as
+	// `FormConfig.sponsor` in packages/form/src/v1.ts states, and `orgLegalName` stays the
+	// organisation's.
+	//
+	// a stored readiness outlives the sponsor's keys, so it is served only while
+	// `createPaymentProviders` in ../payments/factory.ts routes gifts to the sponsor: `configured`
+	// below and that routing are one `configuredFor` test.
 	const { profile } = sources;
+	const processors = servedProcessors(sources.env);
+	const sponsorship = processors.configured.includes('sponsor') ? sources.sponsorship : null;
+	const sponsor = sponsorship?.standing.sponsor ?? null;
 	const legalName = profile?.legalName ?? null;
-	const taxId = profile?.taxId ?? null;
+	const taxId = sponsor?.ein ?? profile?.taxId ?? null;
 	// the organisation's own wording where it holds one and the standard sentence otherwise, so a
 	// served config always carries the claim the form states while asking (../org/deductibility.ts).
-	const deductibilityStatement = servedDeductibilityStatement(
-		profile?.deductibilityStatement ?? null
-	);
+	const deductibilityStatement =
+		sponsor?.deductibilityStatement ??
+		servedDeductibilityStatement(profile?.deductibilityStatement ?? null);
 	if (!present(legalName) || !present(taxId)) {
 		// named as columns rather than as the row's properties, because whoever reads this has to
 		// go and fill the box in, and `tax_id` is greppable in a way `taxId` is not once it has
@@ -567,7 +606,6 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// last step, which is the worse of the two failures. `servedProcessors` in
 	// ../payments/factory.ts is where both halves are read, so which processors this deployment can
 	// serve a form on is decided beside which ones it can charge on rather than twice.
-	const processors = servedProcessors(sources.env);
 	if (!processors.serves) {
 		return refusal(
 			form,
@@ -581,6 +619,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	}
 
 	const challenge = challengeKind(sources.env);
+	// the switch withholds the contribution alone; the sponsor is served whatever it says.
+	const contribution =
+		sponsorship?.asksContribution === true ? sponsorship.standing.contribution : null;
 	const program = servedProgram(sources.program);
 	const coins = sources.coins ?? [];
 	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
@@ -645,6 +686,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		...(program === null ? {} : { program }),
 		// omitted rather than sent empty, and only beside the rail that reads it.
 		...(paymentMethods.includes('crypto') ? { coins } : {}),
+		// `ein` above is the sponsor's own, so `readFormConfig` reads the pair as one entity.
+		...(sponsor === null ? {} : { sponsor: { legalName: sponsor.legalName, ein: sponsor.ein } }),
+		...(sponsor === null || contribution === null ? {} : { contribution }),
 		// true only when this deployment can deliver mail (`mailDelivers` in ../email/delivers.ts).
 		// the placeholders `.env.example` ships count as set and still do not deliver.
 		receipts: mailDelivers(sources.env)

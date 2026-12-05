@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { PLEDGE_RAILS, type PledgeRail, type ProcessorRail } from '@better-giving/form/embed/rails';
 import {
 	FREQUENCIES,
+	MAX_CONTRIBUTION_MINOR,
 	MAX_CUSTODIAN,
+	MIN_CONTRIBUTION_MINOR,
 	TRIBUTE_KINDS,
 	type Frequency,
 	type FormConfig,
@@ -10,6 +12,7 @@ import {
 	type TributeKind
 } from '@better-giving/form/v1';
 import { EMAIL, MAX_EMAIL, MAX_NAME } from '../../contacts/input-schema';
+import { formatMinor } from '../../donations/money';
 import { MAX_SHARES, SHARE_DECIMALS, sharesFromText } from '../../donations/shares';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import {
@@ -48,6 +51,11 @@ export type ParsedQuoteRequest = {
 	readonly method: ProcessorRail;
 	/** whether the donor is paying the processing fee on top. */
 	readonly coversFee: boolean;
+	/**
+	 * minor units, 0 where the donor chose none, else within the contribution's bounds. charged on
+	 * top of the gift; whether this form offers one is ./quote.ts's to decide.
+	 */
+	readonly contributionMinor: number;
 	/** the payer, through the same parser /admin's create form uses. */
 	readonly donor: ParsedContact;
 	/**
@@ -401,26 +409,34 @@ const COVERS_FEE = z.boolean({
 	error: (issue) => `\`coversFee\` is ${describe(issue.input)}, which is not a boolean.`
 });
 
+const CONTRIBUTION_RANGE = `${formatMinor(MIN_CONTRIBUTION_MINOR, 'USD')} to ${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}`;
+
 /**
- * the donor's contribution, which only `0` or absence passes.
- *
- * the quote this deployment mints never charges or records a contribution
- * (`QuoteRequest.contributionMinor` in packages/form/src/v1.ts), so a value taken would go uncharged
- * and unrecorded without a word. refused rather than ignored, whatever the served config carries,
- * so a caller holding one learns it was not taken.
+ * the donor's contribution: absent or `0` for none, else a whole number of minor units within
+ * `MIN_CONTRIBUTION_MINOR` and `MAX_CONTRIBUTION_MINOR` (packages/form/src/v1.ts). checked against
+ * the bounds alone; whether the form offers one at all is a fact about the deployment, not the body.
  */
-const NO_CONTRIBUTION = z
-	.literal(0, {
+const CONTRIBUTION = z
+	.int({
 		error: (issue) =>
-			`\`contributionMinor\` is ${describe(issue.input)}, and this deployment takes no contribution.`
+			`\`contributionMinor\` is ${describe(issue.input)}, which is not a whole number of minor units.`
 	})
+	.refine(
+		(minor) => minor === 0 || (minor >= MIN_CONTRIBUTION_MINOR && minor <= MAX_CONTRIBUTION_MINOR),
+		{
+			error: (issue) =>
+				`\`contributionMinor\` is ${String(issue.input)}, outside a contribution’s range of ${CONTRIBUTION_RANGE}.`
+		}
+	)
 	.optional();
 
-const NO_CONTRIBUTION_FIX =
-	'Leave `contributionMinor` out or send `0`. This deployment offers no contribution.';
+const CONTRIBUTION_FIX =
+	`Send the contribution in minor units as an integer from \`${MIN_CONTRIBUTION_MINOR}\` ` +
+	`(${formatMinor(MIN_CONTRIBUTION_MINOR, 'USD')}) to \`${MAX_CONTRIBUTION_MINOR}\` ` +
+	`(${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}), or send \`0\` or leave \`contributionMinor\` out for none.`;
 
 /**
- * the same refusal on a stock or IRA (QCD) pledge, in its own words: a pledge states shares or a
+ * a contribution on a stock or IRA (QCD) pledge, refused in its own words: a pledge states shares or a
  * custodian's amount and nothing is charged, so there is no charge for a contribution to sit beside
  * (`StockPledgeRequest` in packages/form/src/v1.ts carries no such field, and an IRA (QCD) request
  * is a `QuoteRequest` and is refused all the same).
@@ -776,8 +792,8 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 	const coversFee = COVERS_FEE.safeParse(posted.coversFee);
 	if (!coversFee.success) return refusal(first(coversFee.error), COVERS_FEE_FIX);
 
-	const contribution = NO_CONTRIBUTION.safeParse(posted.contributionMinor);
-	if (!contribution.success) return refusal(first(contribution.error), NO_CONTRIBUTION_FIX);
+	const contribution = CONTRIBUTION.safeParse(posted.contributionMinor);
+	if (!contribution.success) return refusal(first(contribution.error), CONTRIBUTION_FIX);
 
 	const giver = parseGiver(posted, config);
 	if (!giver.ok) return giver;
@@ -789,6 +805,7 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 			frequency: frequency.data,
 			method: method.data,
 			coversFee: coversFee.data,
+			contributionMinor: contribution.data ?? 0,
 			...giver.value,
 			authorization: authorization.value,
 			coin: coin.value

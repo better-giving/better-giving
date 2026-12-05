@@ -559,6 +559,38 @@ export async function updateFormOrigins(
 }
 
 /**
+ * whether a form asks the donor for a contribution to the sponsor, or `null` for an id no row has.
+ *
+ * a read of its own rather than a column on `StoredForm`: a page's settings are that record less its
+ * name, status and version (`settingsOfRow` in ../pages/queries.ts), and the switch is no page's
+ * setting. its one write is `updateFormAskContribution` below.
+ */
+export async function readFormAsksContribution(db: Db, id: string): Promise<boolean | null> {
+	const [row] = await db
+		.select({ askContribution: form.askContribution })
+		.from(form)
+		.where(eq(form.id, id))
+		.limit(1);
+	return row?.askContribution ?? null;
+}
+
+/** whether the form asks a donor for a contribution to the sponsor, which is one box and one write. */
+export async function updateFormAskContribution(
+	db: Db,
+	id: string,
+	version: Date,
+	askContribution: boolean
+): Promise<FormSave> {
+	const updated = await db
+		.update(form)
+		.set({ askContribution })
+		.where(writable(db, id, version))
+		.returning({ id: form.id });
+
+	return updated.length > 0 ? 'saved' : await missed(db, id);
+}
+
+/**
  * what a save of the program group did, which is five answers: the four every group write has
  * (`FormSave`), and one of its own.
  *
