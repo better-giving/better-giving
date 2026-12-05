@@ -72,11 +72,10 @@ const UNREADABLE = 'This donation form could not be loaded.';
  * completed with a body that is not json.
  *
  * an abort is re-thrown untouched. the signal here is the one `shareReads` below owns, aborted only
- * once every element waiting on this form id has left the document or changed its `form`
- * attribute; an element that leaves while others still wait is rejected by `shareReads` itself,
- * and this read carries on for the rest. ../element.ts answers an aborted read by rendering nothing
- * at all — turning that into an `EmbedFailure` would paint a failure card for a form nobody is
- * looking at.
+ * once every element waiting on this form id has aborted its own read; an element that gives up
+ * while others still wait is rejected by `shareReads` itself, and this read carries on for the
+ * rest. ../element.ts answers an aborted read by rendering nothing at all — turning that into an
+ * `EmbedFailure` would paint a failure card for a form nobody is looking at.
  */
 function createLoadConfig(origin: string | null): FormRuntime['loadConfig'] {
 	return async (formId, signal) => {

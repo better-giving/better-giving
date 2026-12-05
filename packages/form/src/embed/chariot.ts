@@ -361,6 +361,7 @@ export function createPaymentSurface(
 			stopped = true;
 			disarm?.();
 			disarm = null;
+			announced = true;
 			settle();
 		}
 	};

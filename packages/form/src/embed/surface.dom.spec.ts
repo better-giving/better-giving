@@ -2,14 +2,21 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Failure } from '../checkout.machine';
 import type { FundReports } from '../ports';
 import type { FormConfig, PaymentMethod, Quote, QuoteRequest } from '../v1';
-import { CHARIOT_TAG } from './chariot';
+import { CHARIOT_TAG, MOUNT_DEADLINE_MS as CHARIOT_DEADLINE_MS } from './chariot';
 import type {
 	EligibilityLike,
 	PaypalNamespaceLike,
 	PaypalSdkLike,
 	SessionOptionsLike
 } from './paypal';
-import type { ElementsLike, PaymentElementLike, PaymentSurface, StripeLike } from './stripe';
+import { MOUNT_DEADLINE_MS as PAYPAL_DEADLINE_MS } from './paypal';
+import {
+	type ElementsLike,
+	type PaymentElementLike,
+	type PaymentSurface,
+	type StripeLike,
+	MOUNT_DEADLINE_MS as STRIPE_DEADLINE_MS
+} from './stripe';
 import { type ComposedPaymentSurface, createPaymentSurface, quoteThrough } from './surface';
 
 // the composer, driven through both real adapters with a plain object standing in for each
@@ -182,6 +189,10 @@ function kit(answers: Answers = {}): Kit {
 	};
 }
 
+// a macrotask, so every chain of microtasks has drained: a fixed count of microtask turns lets an
+// absence pass whenever the chain grows past it.
+const turns = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 const NO_FUND: FundReports = { opened: () => null, approved: () => {}, closed: () => {} };
 
 if (customElements.get(CHARIOT_TAG) === undefined) {
@@ -220,16 +231,16 @@ describe('holding every processor’s script back until a donor touches the form
 	function counted(k: Kit, held: readonly Processor[] | Processor = []) {
 		const holds = (processor: Processor) => [held].flat().includes(processor);
 		const calls = { stripe: 0, paypal: 0, chariot: 0, deadlines: 0 };
-		const standing: Record<Processor, { run: () => void; cleared: boolean }[]> = {
+		const standing: Record<Processor, { run: () => void; ms: number; cleared: boolean }[]> = {
 			stripe: [],
 			paypal: [],
 			chariot: []
 		};
 		const seams = k.seams;
 		const never = <T>(): Promise<T> => new Promise<T>(() => {});
-		const delayFor = (processor: Processor) => (run: () => void) => {
+		const delayFor = (processor: Processor) => (run: () => void, ms: number) => {
 			calls.deadlines += 1;
-			const deadline = { run, cleared: false };
+			const deadline = { run, ms, cleared: false };
 			standing[processor].push(deadline);
 			return () => {
 				deadline.cleared = true;
@@ -295,9 +306,6 @@ describe('holding every processor’s script back until a donor touches the form
 			undefined,
 			true
 		);
-	// a macrotask, so every chain of microtasks has drained: a fixed count of microtask turns lets an
-	// absence pass whenever the chain grows past it.
-	const turns = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 	it('starts no script and arms no deadline until the first touch', async () => {
 		const k = kit();
@@ -320,6 +328,29 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(standing.stripe.some((deadline) => !deadline.cleared)).toBe(true);
 		expect(standing.paypal.some((deadline) => !deadline.cleared)).toBe(true);
 		expect(standing.chariot.some((deadline) => !deadline.cleared)).toBe(true);
+		surface.stop();
+	});
+
+	it('arms each processor’s deadline at the mount figure and clears it once its script answers', async () => {
+		const k = kit();
+		const { standing, seams } = counted(k);
+		const surface = build(k, seams);
+		surface.touch();
+		await turns();
+		// the figure is each adapter's own: a deadline armed at 0 or 1 ms would expire a script that is
+		// merely slow, and one never cleared would fire at 30 s and mark a loader that answered as dead
+		// for every other form on the page.
+		expect(standing.chariot.map((deadline) => deadline.ms)).toEqual([CHARIOT_DEADLINE_MS]);
+		expect(standing.paypal.map((deadline) => deadline.ms)).toEqual([PAYPAL_DEADLINE_MS]);
+		// stripe arms a second, for the fields' own mount, which only the element's `ready` or the stop
+		// clears; the one at issue is the first, armed for the script.
+		expect(standing.stripe.map((deadline) => deadline.ms)).toEqual([
+			STRIPE_DEADLINE_MS,
+			STRIPE_DEADLINE_MS
+		]);
+		expect(standing.chariot.every((deadline) => deadline.cleared)).toBe(true);
+		expect(standing.paypal.every((deadline) => deadline.cleared)).toBe(true);
+		expect(standing.stripe[0]?.cleared).toBe(true);
 		surface.stop();
 	});
 
@@ -382,7 +413,7 @@ describe('holding every processor’s script back until a donor touches the form
 		const { calls, seams } = counted(k);
 		const surface = build(k, seams);
 		await turns();
-		expect(calls.stripe).toBe(0);
+		expect(calls).toEqual({ stripe: 0, paypal: 0, chariot: 0, deadlines: 0 });
 		const outcome = await surface.confirm({
 			paymentToken: 'addr_x',
 			method: 'crypto',
@@ -390,7 +421,11 @@ describe('holding every processor’s script back until a donor touches the form
 		});
 		expect(outcome).toEqual({ kind: 'indeterminate' });
 		await turns();
-		expect(calls.stripe).toBe(1);
+		expect({ stripe: calls.stripe, paypal: calls.paypal, chariot: calls.chariot }).toEqual({
+			stripe: 1,
+			paypal: 1,
+			chariot: 1
+		});
 		surface.stop();
 	});
 
@@ -459,6 +494,34 @@ describe('holding every processor’s script back until a donor touches the form
 		).toEqual([]);
 		expect(k.unavailable).toHaveLength(0);
 		expect(k.rails).toEqual([]);
+	});
+
+	// the card stops (Try again, Give again, a `form` change, the element leaving) while the fund's
+	// script is still on its way, and the script then fails: the flow that would hear it has gone.
+	it('reports nothing from a fund script that fails after the surface stopped', async () => {
+		const k = kit();
+		const { seams } = counted(k);
+		let answer: (registered: boolean) => void = () => {};
+		const surface = build(
+			k,
+			{
+				...seams,
+				chariot: {
+					...seams.chariot,
+					load: () =>
+						new Promise<boolean>((resolve) => {
+							answer = resolve;
+						})
+				}
+			},
+			ALONE('chariot', 'daf')
+		);
+		surface.touch();
+		await turns();
+		surface.stop();
+		answer(false);
+		await turns();
+		expect(k.unavailable).toEqual([]);
 	});
 
 	// a fault the config shows on its face waits for no touch, as the card and the fund report theirs
@@ -708,7 +771,7 @@ describe('one payment surface over however many processors a config names', () =
 			k.seams,
 			document.createElement('div')
 		);
-		for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
+		await turns();
 		expect(k.unavailable).toHaveLength(0);
 		surface.stop();
 	});
@@ -745,7 +808,7 @@ describe('one payment surface over however many processors a config names', () =
 			expect(said).toHaveLength(0);
 
 			answer(null);
-			for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
+			await turns();
 			expect(said).toHaveLength(1);
 			expect(k.unavailable).toHaveLength(0);
 		});
@@ -836,7 +899,7 @@ describe('one payment surface over however many processors a config names', () =
 			surface.stop();
 			surface.stop();
 		}).not.toThrow();
-		for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
+		await turns();
 		expect(k.mount.querySelector('paypal-button')).toBeNull();
 	});
 
@@ -1081,7 +1144,7 @@ describe('one payment surface over however many processors a config names', () =
 					k.seams,
 					IRA_PANEL
 				);
-				for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
+				await turns();
 				return surface;
 			};
 
