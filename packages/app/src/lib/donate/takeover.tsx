@@ -1,4 +1,4 @@
-import type { EmployerAsk, State } from '@better-giving/form/connect';
+import { type EmployerAsk, sponsorShortName, type State } from '@better-giving/form/connect';
 import { coinDifference, type DepositScreen, isFigure } from '@better-giving/form/deposit';
 import { RECONCILIATION_LABELS } from '@better-giving/form/fee';
 import { CHANGE_WHAT_YOU_GIVE } from '@better-giving/form/unit';
@@ -247,11 +247,17 @@ export function takeoverFor(
 			// both figures, because a total that moved between what the donor pressed and what authority
 			// charges is the one thing this screen exists to say out loud — a silent correction here
 			// would be worse than never having estimated.
-			const aside = copy.correctionAside(
+			const figures = copy.correctionAside(
 				RECONCILIATION_LABELS.adjusted,
 				money(state.reconciliation.totalMinor),
 				money(state.reconciliation.shownTotalMinor)
 			);
+			// a contribution the quote left out is why the figure moved, and a donor told only the
+			// figures reads it as the fee changing.
+			const aside =
+				state.contributionDropped === true
+					? `${copy.contributionDropped(sponsorShortName(config.sponsor?.legalName ?? ''))} ${figures}`
+					: figures;
 			return {
 				...BLANK,
 				// not "Confirm your gift": the donor pressed Donate on the step before this one and

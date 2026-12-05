@@ -249,13 +249,27 @@ export function readReceipt(
 	// fee, and a configuration that publishes no rule for it leaves nothing to add either.
 	//
 	// a contribution beside the gift is priced in the same sentence: covered, the sponsor receives the
-	// whole of it too; declined, it is named with what it nets, where the rail can say.
+	// whole of it too; declined, it is named with what it nets where the rail can say, and as paying
+	// its share of the fee where it cannot.
 	const sponsor = api.contribution?.sponsor.shortName ?? '';
 	const sponsorNet = api.contribution?.declinedFee ?? null;
-	const declinedLine =
+	const giftDeclined =
 		declined === null
-			? copy.feeDeclinedUnpriced(org, money(fv.amountMinor))
+			? null
 			: copy.feeDeclined(org, money(declined.feeMinor), money(declined.netMinor));
+	const declinedLine =
+		giftDeclined === null
+			? contributed > 0
+				? copy.feeDeclinedUnpricedWithContribution(
+						org,
+						money(fv.amountMinor),
+						sponsor,
+						money(contributed)
+					)
+				: copy.feeDeclinedUnpriced(org, money(fv.amountMinor))
+			: contributed > 0 && sponsorNet !== null
+				? `${giftDeclined} ${copy.sponsorReceives(sponsor, money(sponsorNet.netMinor))}`
+				: giftDeclined;
 	const consequence = covering
 		? !feeShown
 			? ''
@@ -268,9 +282,7 @@ export function readReceipt(
 						money(contributed)
 					)
 				: copy.feeCovered(org, money(feeMinor), money(fv.amountMinor))
-		: contributed > 0 && sponsorNet !== null
-			? `${declinedLine} ${copy.sponsorReceives(sponsor, money(sponsorNet.netMinor))}`
-			: declinedLine;
+		: declinedLine;
 
 	const totalLabel = screen.totalLabel === '' ? copy.TOTAL_TODAY : screen.totalLabel;
 	// the repeat sentence is owed on the review step too, and that is a correctness requirement
@@ -310,7 +322,10 @@ export type ContributionControls = {
 	readonly text: string;
 	readonly onToggle: () => void;
 	readonly onText: (text: string) => void;
-	readonly onLeave: () => void;
+	/** the box left, handed where the caret went. */
+	readonly onLeave: (to: EventTarget | null) => void;
+	/** Enter in the box, which the row has already kept from submitting the form. */
+	readonly onEnter: () => void;
 	readonly boxRef: RefObject<HTMLInputElement | null>;
 };
 
@@ -492,7 +507,15 @@ function ContributionRow({
 							refused ? 'contribution-problem contribution-note' : 'contribution-note'
 						}
 						onChange={(event) => controls.onText(event.currentTarget.value)}
-						onBlur={controls.onLeave}
+						// Enter settles the amount as leaving the box does and spends nothing: the form's
+						// default button on this step is Donate, and a donor confirming a figure they typed
+						// has not asked to pay it.
+						onKeyDown={(event) => {
+							if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+							event.preventDefault();
+							controls.onEnter();
+						}}
+						onBlur={(event) => controls.onLeave(event.relatedTarget)}
 					/>
 					{row.trail === null ? null : (
 						<span className="adorn-trail" aria-hidden="true">
@@ -541,6 +564,7 @@ export type GiveStepProps = {
 	readonly oneTimeOffer: string;
 	readonly onMakeOneTime: () => void;
 	readonly onSubmit: () => void;
+	readonly submitRef: RefObject<HTMLButtonElement | null>;
 	readonly submits: boolean;
 };
 
@@ -560,6 +584,7 @@ export function GiveStep({
 	oneTimeOffer,
 	onMakeOneTime,
 	onSubmit,
+	submitRef,
 	submits
 }: GiveStepProps) {
 	const busy = api.submitButton['aria-busy'];
@@ -598,6 +623,7 @@ export function GiveStep({
 				{receiptTo}
 			</p>
 			<button
+				ref={submitRef}
 				part={partWhen('action', { submit: true, busy })}
 				className={REGISTRY_CLASS.action}
 				type={submits && !offered ? 'submit' : 'button'}

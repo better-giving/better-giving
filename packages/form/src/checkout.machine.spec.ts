@@ -4792,6 +4792,26 @@ describe('the contribution row', () => {
 		});
 	});
 
+	it('takes a typed contribution at the largest amount and sends it, and refuses a cent over', async () => {
+		const top = contributing();
+		top.actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500_000 });
+		top.actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(top.actor.getSnapshot().context.contribution).toMatchObject({
+			on: true,
+			typedMinor: 500_000,
+			refusal: null
+		});
+
+		top.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(top.calls.quote).toMatchObject([{ contributionMinor: 500_000 }]);
+
+		const over = contributing();
+		over.actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500_001 });
+		over.actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(over.actor.getSnapshot().context.contribution).not.toMatchObject({ refusal: null });
+	});
+
 	it('starts removed where the form states no starting rate, or the suggestion is under the smallest', async () => {
 		const unstated = contributing({ ...SPONSORED, contribution: { options: [0.1] } });
 		expect(unstated.actor.getSnapshot().context.contribution).toMatchObject({ on: false });
@@ -4951,8 +4971,8 @@ describe('the contribution row', () => {
 
 	it.each(['daf', 'crypto', 'stock', 'ira_qcd'] as const)(
 		'neither counts nor takes a contribution on %s',
-		(method) => {
-			const { actor } = contributing({
+		async (method) => {
+			const { actor, calls } = contributing({
 				...SPONSORED,
 				paymentMethods: ['card', method]
 			});
@@ -4962,6 +4982,16 @@ describe('the contribution row', () => {
 			actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
 			expect(shownTotal(actor)).toBe(2500);
 			expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 250 });
+
+			// a stock pledge is saved from the details step with shares, which this case does not state.
+			if (method === 'stock') return;
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			// whatever this rail sends, the request names no contribution: the first case above is the
+			// live read, a card gift that does send one.
+			for (const request of [...calls.quote, ...calls.pledge]) {
+				expect(request).not.toHaveProperty('contributionMinor');
+			}
 		}
 	);
 
@@ -4975,6 +5005,7 @@ describe('the contribution row', () => {
 
 		expect(actor.getSnapshot().value).toBe('confirm');
 		expect(actor.getSnapshot().context.contribution).toBeNull();
+		expect(actor.getSnapshot().context.contributionDropped).toBe(true);
 		expect(actor.getSnapshot().context.reconciliation).toMatchObject({
 			kind: 'adjusted',
 			shownTotalMinor: 2864,
@@ -5001,6 +5032,7 @@ describe('the contribution row', () => {
 		await settle();
 		expect(calls.confirm).toHaveLength(1);
 		expect(actor.getSnapshot().context.contribution).toMatchObject({ on: true });
+		expect(actor.getSnapshot().context.contributionDropped).toBe(false);
 	});
 
 	it('answers the row on the review step alone', () => {

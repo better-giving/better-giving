@@ -10699,11 +10699,8 @@ describe('the deductibility statement', () => {
 describe('the contribution row', () => {
 	/** a form given through a fiscal sponsor that asks a tenth of the gift: $2.50 on the $25 gift. */
 	const SPONSOR = { legalName: 'Better Giving, Inc.', ein: '12-3456789' };
-	const SPONSORED: FormConfig = {
-		...CONFIG,
-		sponsor: SPONSOR,
-		contribution: { options: [0.1], startsAt: 0.1 }
-	};
+	const SPONSORED_PARTS = { sponsor: SPONSOR, contribution: { options: [0.1], startsAt: 0.1 } };
+	const SPONSORED: FormConfig = { ...CONFIG, ...SPONSORED_PARTS };
 
 	const box = (card: Mounted) => card.find('#contribution-entry') as HTMLInputElement;
 	const toggle = (card: Mounted) => card.find('.row.contribution [part~="checkbox"]');
@@ -10841,6 +10838,44 @@ describe('the contribution row', () => {
 		}
 	);
 
+	// the caret goes to the contribution box, so the payment box is left unmarked and the region says
+	// what the caret lands on. the hosted card (packages/app/src/lib/donate) answers this press alike.
+	it('refuses a contribution before the payment details on a press missing both', async () => {
+		const card = await atReview({ config: SPONSORED });
+		card.rail(null);
+		type(box(card), '0.50');
+		leave(box(card));
+		await settle();
+
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(said(card)).toBe('Contributions start at $1.00. Total today is $26.06.');
+		expect(card.find('#payment-problem').hidden).toBe(true);
+		expect(card.find('[part~="payment"]').hasAttribute('aria-describedby')).toBe(false);
+		expect(card.shadow.activeElement).toBe(box(card));
+	});
+
+	it('says a refusal once where the caret leaves the box for Donate', async () => {
+		const card = await atReview({ config: SPONSORED });
+		const region = card.find('[role="status"]');
+		const written: string[] = [];
+		new MutationObserver(() => {
+			if (region.textContent !== '') written.push(region.textContent ?? '');
+		}).observe(region, { childList: true, characterData: true, subtree: true });
+		const donate = card.find('[part~="submit"]');
+
+		type(box(card), '0.50');
+		// a pointer press on Donate: the box loses the caret to it, then the click lands.
+		box(card).dispatchEvent(new FocusEvent('blur', { relatedTarget: donate }));
+		await settle();
+		donate.click();
+		await settle();
+
+		expect(written).toEqual(['Contributions start at $1.00. Total today is $26.06.']);
+		expect(card.shadow.activeElement).toBe(box(card));
+	});
+
 	// the refusal already stands on screen and was said once; leaving the box again with nothing
 	// typed, or the window losing focus, is no news.
 	it('says a standing refusal again on leaving the box only where the donor typed since', async () => {
@@ -10884,6 +10919,61 @@ describe('the contribution row', () => {
 		expect(pressed.defaultPrevented).toBe(true);
 		expect(quotes).toEqual([]);
 		expect(card.find('.step-give').hidden).toBe(false);
+	});
+
+	it('settles the box on Enter as leaving it does, and spends nothing', async () => {
+		const quotes: QuoteRequest[] = [];
+		const card = await atReview({
+			config: SPONSORED,
+			ports: {
+				quote: (request) => {
+					quotes.push(request);
+					return new Promise(() => {});
+				}
+			}
+		});
+		const submits: Event[] = [];
+		card.find('form').addEventListener('submit', (event) => submits.push(event));
+		const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+
+		type(box(card), '10');
+		box(card).dispatchEvent(enter);
+		// happy-dom has no implicit submission; this is the browser's own step for an Enter nobody
+		// cancelled, clicking the form's default button (the Enter key block above has the spec link).
+		if (!enter.defaultPrevented) card.find('button[type="submit"]').click();
+		await settle();
+
+		expect(box(card).value).toBe('10.00');
+		expect(said(card)).toBe('Total today is $36.36.');
+		expect(enter.defaultPrevented).toBe(true);
+		expect(submits).toEqual([]);
+		expect(quotes).toEqual([]);
+		expect(card.find('.step-give').hidden).toBe(false);
+	});
+
+	it('says a refusal on Enter and keeps the caret in the box', async () => {
+		const card = await atReview({ config: SPONSORED });
+		box(card).focus();
+
+		type(box(card), '0.50');
+		box(card).dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+		);
+		await settle();
+
+		expect(said(card)).toBe('Contributions start at $1.00. Total today is $26.06.');
+		expect(card.shadow.activeElement).toBe(box(card));
+	});
+
+	it('names the contribution where a declined fee comes from on a rail nothing priced', async () => {
+		const card = await atUnpricedReview({ config: { ...NO_RULE_FOR_CARD, ...SPONSORED_PARTS } });
+
+		press(card.find('.row.fee [part~="checkbox"]'));
+		await settle();
+
+		expect(shows(card, '#fee-note')).toBe(
+			'Acme Relief Fund pays the processing fee out of your $25.00, and Better Giving its share out of your $2.50 contribution.'
+		);
 	});
 
 	it('covers the fee on a changed amount in the one figure the element states for both', async () => {
@@ -10940,6 +11030,7 @@ describe('the contribution row', () => {
 		await settle();
 
 		expect(card.find('.row.contribution').hidden).toBe(true);
+		expect(card.text('.row.total .figure')).toBe('$26.06');
 	});
 
 	it('reads as an entry past the press, in the quote’s own figures', async () => {
@@ -10966,13 +11057,16 @@ describe('the contribution row', () => {
 		expect(card.text('.row.total .figure')).toBe('$29.00');
 	});
 
-	it('shows the gift alone once a quote leaves the contribution out', async () => {
+	it('shows the gift alone once a quote leaves the contribution out, and says why the total moved', async () => {
 		const card = await atReview({ config: SPONSORED });
 		card.find('[part~="submit"]').click();
 		await settle();
 
 		expect(card.find('.row.contribution').hidden).toBe(true);
 		expect(card.text('.row.total .figure')).toBe('$26.06');
+		expect(shows(card, '.takeover .aside')).toBe(
+			'The contribution to Better Giving can’t be taken right now. The total changed since you pressed Donate. It is now $26.06, not $28.64.'
+		);
 	});
 
 	// the flow takes no contribution event while a press is held for the challenge, so the row the

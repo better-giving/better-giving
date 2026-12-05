@@ -198,6 +198,17 @@ export interface PublishedConfigSources {
 }
 
 /**
+ * whether gifts here go through a stored fiscal sponsor, which is what a contribution to it is
+ * asked on. a stored readiness outlives the sponsor's keys, so it counts only while
+ * `createPaymentProviders` in ../payments/factory.ts routes gifts to the sponsor: `configured`
+ * and that routing are one `configuredFor` test. the form editor's contribution group
+ * (src/routes/_app.admin.forms.$id.tsx) is drawn and saved on this same answer.
+ */
+export function sponsorServed(env: ConfigEnv, standing: SponsorStanding | null): boolean {
+	return standing !== null && servedProcessors(env).configured.includes('sponsor');
+}
+
+/**
  * the config for one form, read from this deployment.
  *
  * the thin half: the reads and the judgement below, kept apart so that every refusal is testable
@@ -565,12 +576,12 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// `FormConfig.sponsor` in packages/form/src/v1.ts states, and `orgLegalName` stays the
 	// organisation's.
 	//
-	// a stored readiness outlives the sponsor's keys, so it is served only while
-	// `createPaymentProviders` in ../payments/factory.ts routes gifts to the sponsor: `configured`
-	// below and that routing are one `configuredFor` test.
 	const { profile } = sources;
 	const processors = servedProcessors(sources.env);
-	const sponsorship = processors.configured.includes('sponsor') ? sources.sponsorship : null;
+	const sponsorship =
+		sources.sponsorship != null && sponsorServed(sources.env, sources.sponsorship.standing)
+			? sources.sponsorship
+			: null;
 	const sponsor = sponsorship?.standing.sponsor ?? null;
 	const legalName = profile?.legalName ?? null;
 	const taxId = sponsor?.ein ?? profile?.taxId ?? null;

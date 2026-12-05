@@ -3614,6 +3614,11 @@ describe('a crypto gift', () => {
 	}
 
 	it('draws no contribution row on a coin gift’s review step', async () => {
+		deployment(() => json(USDT));
+		const offered = await card({ ...SPONSORED, ...CRYPTO });
+		await walkToGive(offered.root);
+		expect(every(offered.root, '.row.contribution')).toHaveLength(1);
+
 		const { root } = await atReview({}, { ...SPONSORED, ...CRYPTO });
 
 		expect(screen(root).className).toContain('step-give');
@@ -5488,15 +5493,11 @@ describe('the contribution row', () => {
 
 		type(box(root), '10');
 
-		const fee = one(root, '.row.fee .figure').textContent ?? '';
-		expect(fee).not.toBe('+ $1.14');
+		expect(one(root, '.row.fee .figure').textContent).toBe('+ $1.36');
 		expect(feeNote(root)).toBe(
-			`You add ${fee.slice(2)} so Helping Hands receives the full $25.00 and Better Giving the full $10.00.`
+			'You add $1.36 so Helping Hands receives the full $25.00 and Better Giving the full $10.00.'
 		);
-		const cents = (figure: string) => Math.round(Number(figure.replace(/[^0-9.]/g, '')) * 100);
-		expect(cents(total(root) ?? '')).toBe(2500 + 1000 + cents(fee));
 		// $25.00 and $10.00 grossed up at 2.9% + 30¢, as the element's card does for the same case.
-		expect(fee).toBe('+ $1.36');
 		expect(total(root)).toBe('$36.36');
 	});
 
@@ -5557,6 +5558,14 @@ describe('the contribution row', () => {
 			expect(said(root)).toBe(`${words} Total today is $26.06.`);
 			// refused for the contribution, not the rail: the payment box is asked nothing.
 			expect(one(root, '#payment-problem').hidden).toBe(true);
+
+			// the same press goes out once the amount is one the card takes: the refusal is what held it.
+			type(box(root), '5');
+			leave(box(root));
+			await pressHeld(submit(root));
+			await settled();
+
+			expect(sent).toHaveLength(1);
 		}
 	);
 
@@ -5590,10 +5599,106 @@ describe('the contribution row', () => {
 		const sent = quoting();
 
 		await pressHeld(submit(root));
+		await settled();
 
 		expect(sent).toEqual([]);
 		expect(box(root).getAttribute('aria-invalid')).toBe('true');
 		expect(document.activeElement).toBe(box(root));
+		expect(said(root)).toBe('Contributions start at $1.00. Total today is $26.06.');
+	});
+
+	it('says a refusal once where the caret leaves the box for Donate', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		const region = one(root, '[role="status"]');
+		const written: string[] = [];
+		const watch = new MutationObserver(() => {
+			if (region.textContent !== '') written.push(region.textContent ?? '');
+		});
+		watch.observe(region, { childList: true, characterData: true, subtree: true });
+		onTestFinished(() => watch.disconnect());
+		const sent = quoting();
+		enter(box(root));
+		type(box(root), '0.50');
+
+		// a pointer press on Donate: the box loses the caret to it, then the click lands.
+		act(() => {
+			box(root).dispatchEvent(
+				new FocusEvent('focusout', { bubbles: true, relatedTarget: submit(root) })
+			);
+		});
+		await settled();
+		await pressHeld(submit(root));
+		await settled();
+
+		expect(written).toEqual(['Contributions start at $1.00. Total today is $26.06.']);
+		expect(sent).toEqual([]);
+		expect(document.activeElement).toBe(box(root));
+	});
+
+	it('still says a removal where the caret leaves an emptied box for Donate', async () => {
+		const { root } = await atReview();
+		enter(box(root));
+		type(box(root), '');
+
+		act(() => {
+			box(root).dispatchEvent(
+				new FocusEvent('focusout', { bubbles: true, relatedTarget: submit(root) })
+			);
+		});
+
+		expect(toggle(root).checked).toBe(false);
+		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
+	});
+
+	/** Enter in the box, and the browser's own step for an Enter nobody cancelled. */
+	function pressEnter(root: HTMLElement): KeyboardEvent {
+		const pressed = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+		act(() => {
+			box(root).dispatchEvent(pressed);
+		});
+		// happy-dom has no implicit submission, which clicks the form's default button: Donate here.
+		if (!pressed.defaultPrevented) press(submit(root));
+		return pressed;
+	}
+
+	it('settles the box on Enter as leaving it does, and spends nothing', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		const sent = quoting();
+		const submits: Event[] = [];
+		one(root, 'form').addEventListener('submit', (event) => submits.push(event));
+		enter(box(root));
+		type(box(root), '10');
+
+		const pressed = pressEnter(root);
+		await settled();
+
+		expect(pressed.defaultPrevented).toBe(true);
+		expect(sent).toEqual([]);
+		expect(submits).toEqual([]);
+		expect(screen(root).className).toContain('step-give');
+		expect(box(root).value).toBe('10.00');
+		expect(said(root)).toBe('Total today is $36.36.');
+		expect(document.activeElement).toBe(box(root));
+	});
+
+	// Enter is a press, so it is answered on every press, a standing refusal and an unchanged total
+	// included.
+	it('says a refusal on Enter, and says it again on a second Enter with nothing typed', async () => {
+		const { root } = await atReview();
+		enter(box(root));
+		type(box(root), '0.50');
+
+		expect(pressEnter(root).defaultPrevented).toBe(true);
+		await settled();
+
+		expect(said(root)).toBe('Contributions start at $1.00. Total today is $26.06.');
+		expect(document.activeElement).toBe(box(root));
+
+		expect(pressEnter(root).defaultPrevented).toBe(true);
+		expect(said(root)).toBe('');
+		await settled();
 		expect(said(root)).toBe('Contributions start at $1.00. Total today is $26.06.');
 	});
 
@@ -5608,6 +5713,8 @@ describe('the contribution row', () => {
 		});
 		await settled();
 
+		// happy-dom has no implicit submission, so the cancelled keydown is the guard: an Enter nobody
+		// cancels is the browser's click on the form's default button, Donate.
 		expect(pressed.defaultPrevented).toBe(true);
 		expect(sent).toEqual([]);
 		expect(screen(root).className).toContain('step-give');
@@ -5672,6 +5779,7 @@ describe('the contribution row', () => {
 		});
 
 		await pressHeld(submit(root));
+		await settled();
 
 		expect(sent).toMatchObject([{ contributionMinor: 250 }]);
 		expect(one(screen(root), 'h2').textContent).toBe(copy.CORRECTION_HEADING);
@@ -5690,11 +5798,45 @@ describe('the contribution row', () => {
 		const sent = quoting({ paymentToken: 'pi_1_secret_x', feeMinor: 200, totalMinor: 2700 });
 
 		await pressHeld(submit(root));
+		await settled();
 
 		expect(sent).toHaveLength(1);
 		expect(sent[0]).not.toHaveProperty('contributionMinor');
 		expect(one(screen(root), 'h2').textContent).toBe(copy.CORRECTION_HEADING);
 		expect(every(root, '.row.contribution')).toHaveLength(0);
+		expect(one(screen(root), 'p.aside').textContent).toBe(
+			'The total changed since you pressed Donate. It is now $27.00, not $26.06.'
+		);
+	});
+
+	it('says why the total moved where the quote left the contribution out', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		quoting({ paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 });
+
+		await pressHeld(submit(root));
+		await settled();
+
+		expect(one(screen(root), 'h2').textContent).toBe(copy.CORRECTION_HEADING);
+		expect(every(root, '.row.contribution')).toHaveLength(0);
+		expect(total(root)).toBe('$26.06');
+		const why =
+			'The contribution to Better Giving can’t be taken right now. The total changed since you pressed Donate. It is now $26.06, not $28.64.';
+		expect(one(screen(root), 'p.aside').textContent).toBe(why);
+		expect(said(root)).toBe(why);
+	});
+
+	it('names the contribution where a declined fee comes from on a rail nothing priced', async () => {
+		const { root } = await atReview({
+			...SPONSORED,
+			feeRules: { ach: FEE_RULES.ach } as FormConfig['feeRules']
+		});
+
+		press(feeToggle(root));
+
+		expect(feeNote(root)).toBe(
+			'Helping Hands pays the processing fee out of your $25.00, and Better Giving its share out of your $2.50 contribution.'
+		);
 	});
 
 	/** the review step with a rail reported and a challenge that answers only once it is solved. */
@@ -5707,7 +5849,7 @@ describe('the contribution row', () => {
 
 	// the flow takes no contribution event while a press is held for the challenge, so the row the
 	// donor decided on stays drawn as they left it and takes no input until the press is answered.
-	it('keeps the decision drawn and inert while the donor solves the challenge', async () => {
+	it('keeps the decision drawn and marked inert, and the flow ignores a press on it, while the donor solves the challenge', async () => {
 		const { root } = await atReviewUnsolved();
 		act(() => {
 			widget.asks();
@@ -5718,11 +5860,14 @@ describe('the contribution row', () => {
 		expect(tray(root).hidden).toBe(false);
 		expect(box(root).value).toBe('2.50');
 		expect(one(root, '.row.contribution').inert).toBe(true);
+		const spoken = said(root);
 
+		// a direct click: happy-dom does not stop one on an inert subtree, so what holds the decision
+		// here is the flow taking no contribution event, never the attribute.
 		press(toggle(root));
 
 		expect(toggle(root).checked).toBe(true);
-		expect(said(root)).not.toContain('Contribution');
+		expect(said(root)).toBe(spoken);
 		expect(total(root)).toBe('$28.64');
 
 		act(() => {

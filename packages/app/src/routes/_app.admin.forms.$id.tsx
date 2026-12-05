@@ -82,6 +82,7 @@ import {
 	updateFormOrigins,
 	updateFormProgram
 } from '$lib/server/forms/queries';
+import { sponsorServed } from '$lib/server/forms/published-config';
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
@@ -98,9 +99,10 @@ import type { Route } from './+types/_app.admin.forms.$id';
 // `queries.ts`; the only job here is turning a request into the first and a failure into a
 // sentence.
 //
-// this screen saves one group at a time. five groups, five `<form>` elements, five writes that
-// can each fail on their own, so a fundraiser fixing the amounts does not re-submit the sites and a
-// refused save marks up only the group it came from. the screen that makes a form keeps one form
+// this screen saves one group at a time. five groups (the contribution group only where a sponsor
+// is served), each its own `<form>` element and its own write that can fail on its own, so a
+// fundraiser fixing the amounts does not re-submit the sites and a refused save marks up only the
+// group it came from. the screen that makes a form keeps one form
 // and one submit — a form that does not exist yet cannot have a group saved against it — so
 // ./_app.admin.forms.new.tsx validates `FORM_INPUT_FORM` whole.
 //
@@ -278,13 +280,15 @@ const STALE_SAVE =
 const WRITE_FAILED = 'Saving this group failed and nothing was changed. Try again.';
 
 /**
- * what the contribution group's save says on a deployment with no stored sponsor. the screen does
- * not draw that group then, so this answers a page drawn before the sponsor went or a hand-built
- * body. keyed to no box: no value of the switch is savable.
+ * what the contribution group's save says when it turns the switch on where no sponsor is served
+ * (`sponsorServed` in `$lib/server/forms/published-config.ts`). the screen does not draw that group
+ * then, so this answers a page drawn before the sponsor went or a hand-built body. keyed to no box:
+ * the box is not on the screen. turning the switch off is saved, so a form left asking does not
+ * resume asking unseen when a sponsor is served again.
  */
 const NO_SPONSOR =
-	'Nothing was saved: this deployment has no fiscal sponsor, so there is no contribution to ask ' +
-	'donors for.';
+	'Nothing was saved: this deployment takes no gifts through a fiscal sponsor, so there is no ' +
+	'contribution to ask donors for.';
 
 /** what a refused archive says when the write threw. */
 const ARCHIVE_FAILED = 'Archiving this form failed and nothing was changed. Try again.';
@@ -477,8 +481,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		// the sixth is the contribution switch, which is on no page's settings and so not on `record`
 		// (`readFormAsksContribution` in `$lib/server/forms/queries.ts`).
 		//
-		// the seventh is the fiscal sponsor's stored readiness, whose presence alone draws that switch:
-		// with no sponsor there is no contribution to ask for.
+		// the seventh is the fiscal sponsor's stored readiness, which with the sponsor's keys draws that
+		// switch: with no sponsor there is no contribution to ask for.
 		[record, profile, sites, programs, owner, asksContribution, sponsor] = await Promise.all([
 			readForm(db, params.id),
 			readOrgProfile(db),
@@ -618,9 +622,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
 			// is worded for who can fix each line.
 			deployer: context.get(staff).id === STAFF_USER_ID,
-			// whether a fiscal sponsor is stored, which is what draws the contribution group. its save
-			// re-reads this, because a group left off the screen is markup and does not stop a POST.
-			sponsored: sponsor !== null,
+			// whether gifts go through a fiscal sponsor, the donation form config's own test, which is
+			// what draws the contribution group. its save re-reads this, because a group left off the
+			// screen is markup and does not stop a POST.
+			sponsored: sponsorServed(readConfigEnv(context.get(platform).env), sponsor),
 			// which group's save just landed here, so the confirmation is drawn on the button that did
 			// it rather than in a banner five buttons would share. `null` for a marker no group
 			// answers to; `$lib/admin/saved-section.ts` states why.
@@ -925,8 +930,8 @@ export async function action(args: Route.ActionArgs) {
 	}
 
 	/**
-	 * save whether this form asks the donor for a contribution to the sponsor, refused on a
-	 * deployment with no stored sponsor.
+	 * save whether this form asks the donor for a contribution to the sponsor. turning it on is
+	 * refused where no sponsor is served; turning it off is not.
 	 */
 	async function saveContribution({ context, params, request }: Route.ActionArgs, body: FormData) {
 		const id = params.id;
@@ -935,19 +940,24 @@ export async function action(args: Route.ActionArgs) {
 
 		// read here rather than carried from the loader, for the reason the Live check above states.
 		const db = context.get(database);
-		let sponsor: Awaited<ReturnType<typeof readSponsorStanding>>;
-		try {
-			sponsor = await readSponsorStanding(db);
-		} catch (e) {
-			console.error('reading the fiscal sponsor for the contribution save failed:', e);
-			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+		const asks = submission.value.ask_contribution;
+		if (asks) {
+			let sponsor: Awaited<ReturnType<typeof readSponsorStanding>>;
+			try {
+				sponsor = await readSponsorStanding(db);
+			} catch (e) {
+				console.error('reading the fiscal sponsor for the contribution save failed:', e);
+				return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+			}
+			if (!sponsorServed(readConfigEnv(context.get(platform).env), sponsor)) {
+				return invalid(400, submission.reject({ formErrors: [NO_SPONSOR] }));
+			}
 		}
-		if (sponsor === null) return invalid(400, submission.reject({ formErrors: [NO_SPONSOR] }));
 
 		const version = submittedVersion(body);
 		let saved: FormSave;
 		try {
-			saved = await updateFormAskContribution(db, id, version, submission.value.ask_contribution);
+			saved = await updateFormAskContribution(db, id, version, asks);
 		} catch (e) {
 			console.error('saving whether a donation form asks for a contribution failed:', e);
 			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
@@ -1267,10 +1277,11 @@ function Editor({
 
 	return (
 		<>
-			{/* five groups, five `<form>` elements, one action. each one's submit is at the foot of
-			    the group it submits, which is the rule a page-level "Save this form" breaks: an
-			    operator who fixed one amount would re-submit the sites as well, and a refusal keyed to
-			    any box would mark up the whole screen.
+			{/* five groups (the contribution group only where a sponsor is served), each its own
+			    `<form>` element, one action. each one's submit is at the foot of the group it submits,
+			    which is the rule a page-level "Save this form" breaks: an operator who fixed one
+			    amount would re-submit the sites as well, and a refusal keyed to any box would mark up
+			    the whole screen.
 
 			    each card is inside its own form and around the group alone, so the box a reader sees
 			    is the extent of what the submit at its foot writes. the hidden box naming the form
@@ -1359,7 +1370,7 @@ function Editor({
 			</Form>
 
 			{/* right after what a donor may give, which is what the contribution is asked beside, and
-			    only where a sponsor is stored to take one. */}
+			    only where a sponsor is served to take one. */}
 			{data.sponsored && (
 				<Form method="post" {...getFormProps(contributionForm)}>
 					<input {...whichForm(FORM_EDIT_CONTRIBUTION.id)} />

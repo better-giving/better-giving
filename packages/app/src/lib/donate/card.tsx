@@ -816,6 +816,7 @@ function CheckoutCard({
 
 	const feeBox = useRef<HTMLInputElement | null>(null);
 	const contributionBox = useRef<HTMLInputElement | null>(null);
+	const donateButton = useRef<HTMLButtonElement | null>(null);
 	// the donor's own text while it reads as the amount the flow holds; the flow's otherwise, which is
 	// a restored, seeded or settled amount.
 	const contributionFlowText = api.contributionField.box.value;
@@ -1039,12 +1040,13 @@ function CheckoutCard({
 	}
 
 	/**
-	 * the contribution box left, which is where the flow settles it: an empty box is the row removed,
-	 * an amount outside the bounds refused, and an amount typed since it was last left is the total
-	 * said once. a refusal already standing, left again with nothing typed since — tabbing through,
-	 * or the window losing focus — is no news.
+	 * the amount in the contribution box committed, which is where the flow settles it: an empty box
+	 * is the row removed, an amount outside the bounds refused, and otherwise the total said. a removal
+	 * is said whoever asked; the rest only where `asked`, which is a donor who typed since the last
+	 * commit or pressed Enter. a press is answered on every press, so Enter says it again even in the
+	 * same words (`nonce`).
 	 */
-	function onContributionLeave(): void {
+	function commitContribution(asked: boolean, pressedEnter: boolean): void {
 		const typed = contributionTyped !== null;
 		setContributionTyped(null);
 		if (api.state.step !== 'give') return;
@@ -1055,12 +1057,33 @@ function CheckoutCard({
 		const says =
 			wasOn && !row.on
 				? copy.CONTRIBUTION_REMOVED
-				: !typed
+				: !asked
 					? null
 					: row.refusal !== null
 						? contributionRefusalWords(row.refusal, money)
 						: '';
-		if (says !== null) setShot({ at: read(), kind: 'contribution', words: says });
+		// an amount typed and left unsaid still moves the total off what was typed. held as a keystroke
+		// is, so the move is left to the press that asks next rather than said on its own.
+		if (says === null) {
+			if (typed) setShot({ at: read(), kind: 'typing' });
+			return;
+		}
+		setShot({ at: read(), kind: 'contribution', words: says });
+		if (pressedEnter) setNonce((at) => at + 1);
+	}
+
+	/**
+	 * the box left. a refusal already standing, left again with nothing typed since — tabbing through,
+	 * or the window losing focus — is no news. nor is a caret leaving for Donate, which is the first
+	 * half of a press that says the refusal and the total itself (`onSubmit`); said here too, the donor
+	 * hears it twice. Safari reports no `relatedTarget` for a button, so there it is still said twice.
+	 */
+	function onContributionLeave(to: EventTarget | null): void {
+		commitContribution(contributionTyped !== null && to !== donateButton.current, false);
+	}
+
+	function onContributionEnter(): void {
+		commitContribution(true, true);
 	}
 
 	function onEntry(text: string): void {
@@ -1346,6 +1369,7 @@ function CheckoutCard({
 					onToggle: onContributionToggle,
 					onText: onContributionText,
 					onLeave: onContributionLeave,
+					onEnter: onContributionEnter,
 					boxRef: contributionBox
 				}}
 			/>
@@ -1455,6 +1479,7 @@ function CheckoutCard({
 						oneTimeOffer={oneTimeOffer}
 						onMakeOneTime={onMakeOneTime}
 						onSubmit={onSubmit}
+						submitRef={donateButton}
 						submits={shown === 'give'}
 					/>
 					<TakeoverScreen

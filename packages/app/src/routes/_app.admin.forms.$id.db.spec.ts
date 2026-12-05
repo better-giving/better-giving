@@ -114,8 +114,7 @@ beforeEach(async () => {
 	// the sites this deployment has listed. the fixture form is ticked against the first of them, so
 	// a case that says nothing about the list is one where every stored site is still listed.
 	await listSites('https://acme.org', 'https://give.acme.org', 'https://events.acme.org');
-	// a stored sponsor, which is what draws the contribution group at all: the cases that say nothing
-	// about the sponsor are ones where that group is on the screen.
+	// a stored sponsor, which with its keys in `SPONSORED` is what draws the contribution group.
 	await storeSponsor();
 	// last, so the set-up jobs are read off the identity this case starts from.
 	bindings = await finishSetup(PASSWORD);
@@ -193,7 +192,7 @@ async function listSites(...origins: string[]): Promise<void> {
 
 /**
  * the fiscal sponsor's stored readiness, written past drizzle for the reason the form fixture is.
- * it states no contribution, since what the screen turns on is whether a sponsor is stored at all.
+ * it states no contribution, since what the screen turns on is whether a sponsor is served at all.
  */
 async function storeSponsor(): Promise<void> {
 	await clearSponsor();
@@ -245,6 +244,18 @@ const READY: Record<string, string> = {
 	MAIL_FROM: 'donations@hopefoundation.org',
 	TURNSTILE_SITE_KEY: '0x4AAAAAAAAAAAAAAAAAAAAA',
 	TURNSTILE_SECRET_KEY: '0x4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+};
+
+/**
+ * `READY` with the fiscal sponsor's keys beside it, which together with a stored sponsor is what
+ * the donation form's config serves a contribution on (`sponsorServed` in
+ * `$lib/server/forms/published-config.ts`). apart from `READY` because a configured sponsor takes
+ * every gift that is not crypto.
+ */
+const SPONSORED: Record<string, string> = {
+	...READY,
+	SPONSOR_API_KEY: 'sponsor-api-key',
+	SPONSOR_EVENTS_SECRET: 'sponsor-events-secret'
 };
 
 /** a deployment set up with nothing: no keys, no mail, no spam protection. */
@@ -988,7 +999,7 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		expect(after?.minMinor).toBe(before?.minMinor);
 		expect(after?.allowedOrigins).toEqual(before?.allowedOrigins);
 
-		const on = await post(CONTRIBUTION_FORM, FORM_ID, submission(CONTRIBUTION_FORM));
+		const on = await post(CONTRIBUTION_FORM, FORM_ID, submission(CONTRIBUTION_FORM), SPONSORED);
 		expect(on.redirect?.status).toBe(303);
 		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
@@ -1012,7 +1023,8 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 			[CONTRIBUTION_FORM, 'contribution']
 		] as const;
 		for (const [form, section] of sections) {
-			const { redirect } = await post(form, FORM_ID, submission(form));
+			const vars = form === CONTRIBUTION_FORM ? SPONSORED : READY;
+			const { redirect } = await post(form, FORM_ID, submission(form), vars);
 			expect(redirect?.status, form).toBe(303);
 			expect(redirect?.location, form).toBe(EDITOR_PATH);
 			expect((await runLoad({ flash: held(redirect?.cookie) })).saved, form).toBe(section);
@@ -1031,29 +1043,43 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 	});
 });
 
-describe('/admin/forms/[id] — the contribution group, which a stored sponsor draws', () => {
-	it('publishes that a sponsor is stored, and saves the switch', async () => {
-		expect((await runLoad()).sponsored).toBe(true);
+describe('/admin/forms/[id] — the contribution group, which a served sponsor draws', () => {
+	const NOT_SPONSORED =
+		'Nothing was saved: this deployment takes no gifts through a fiscal sponsor, so there is no ' +
+		'contribution to ask donors for.';
 
-		const sent = await post(CONTRIBUTION_FORM, FORM_ID, {});
+	it('publishes that the sponsor is served, and saves the switch both ways', async () => {
+		expect((await runLoad({ vars: SPONSORED })).sponsored).toBe(true);
 
-		expect(sent.redirect?.status).toBe(303);
+		const off = await post(CONTRIBUTION_FORM, FORM_ID, {}, SPONSORED);
+		expect(off.redirect?.status).toBe(303);
 		expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
-	});
 
-	it('publishes that no sponsor is stored, and refuses the switch’s save without writing', async () => {
-		await clearSponsor();
-		expect((await runLoad()).sponsored).toBe(false);
-
-		// unticked, so a save that reached the row would show: the fixture row asks.
-		const sent = await post(CONTRIBUTION_FORM, FORM_ID, {});
-
-		expect(sent.failure?.status).toBe(400);
-		expect(sent.failure?.message).toBe(
-			'Nothing was saved: this deployment has no fiscal sponsor, so there is no contribution to ask donors for.'
-		);
+		const on = await post(CONTRIBUTION_FORM, FORM_ID, submission(CONTRIBUTION_FORM), SPONSORED);
+		expect(on.redirect?.status).toBe(303);
 		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
+
+	it.each([
+		['a stored sponsor whose keys are not set', async () => {}, READY],
+		['no stored sponsor', clearSponsor, SPONSORED]
+	] as const)(
+		'publishes no sponsor for %s, lets the switch off, and refuses turning it on',
+		async (_, arrange, vars) => {
+			await arrange();
+			expect((await runLoad({ vars })).sponsored).toBe(false);
+
+			// the fixture row asks, so an off that went through shows on the row.
+			const off = await post(CONTRIBUTION_FORM, FORM_ID, {}, vars);
+			expect(off.redirect?.status).toBe(303);
+			expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
+
+			const on = await post(CONTRIBUTION_FORM, FORM_ID, submission(CONTRIBUTION_FORM), vars);
+			expect(on.failure?.status).toBe(400);
+			expect(on.failure?.message).toBe(NOT_SPONSORED);
+			expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
+		}
+	);
 });
 
 describe('/admin/forms/[id] — a group that cannot be saved', () => {

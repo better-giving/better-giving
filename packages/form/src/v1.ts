@@ -657,13 +657,13 @@ export type Pledge =
 	  };
 
 /**
- * the smallest non-zero `QuoteRequest.contributionMinor` a quote takes, in minor units: $1.00. a
- * value between 0 and this is refused, not rounded.
+ * the smallest non-zero `QuoteRequest.contributionMinor` a quote takes, in minor units of the form's
+ * currency: 1.00 in a currency with two decimals. a value between 0 and this is refused, not rounded.
  */
 export const MIN_CONTRIBUTION_MINOR = 100;
 /**
- * the largest `QuoteRequest.contributionMinor` a quote takes, in minor units: $5,000.00. a value
- * above this is refused, not rounded.
+ * the largest `QuoteRequest.contributionMinor` a quote takes, in minor units of the form's
+ * currency: 5,000.00 in a currency with two decimals. a value above this is refused, not rounded.
  */
 export const MAX_CONTRIBUTION_MINOR = 500_000;
 

@@ -45,12 +45,14 @@ type Loaded = Parameters<typeof DonationForm>[0]['loaderData'];
 
 /**
  * a form stored as `status` with nothing just landed, on a deployment ready to publish it — or,
- * `blocked`, on one with no organisation identity, which withholds Live from a draft.
+ * `blocked`, on one with no organisation identity, which withholds Live from a draft. `sponsored`
+ * is whether gifts go through a fiscal sponsor, which draws the contribution group.
  */
 function record(
 	confirmArchive: boolean,
 	blocked = false,
-	status: 'draft' | 'live' = 'draft'
+	status: 'draft' | 'live' = 'draft',
+	sponsored = false
 ): Loaded {
 	const readiness: FormReadinessLine[] | null = blocked
 		? [{ job: 'organisation', severity: 'blocker' }]
@@ -75,7 +77,8 @@ function record(
 			nameBoxes: { name: values.name, status },
 			programBoxes: { program_mode: 'none', program_id: '' },
 			givingBoxes: { min_minor: '5', max_minor: '100', suggested_amounts: ['25'] },
-			originsBoxes: { allowed_origins: ['https://example.org'] }
+			originsBoxes: { allowed_origins: ['https://example.org'] },
+			contributionBoxes: { ask_contribution: false }
 		},
 		values,
 		snippet: '<script src="https://example.org/embed.js"></script>',
@@ -88,6 +91,7 @@ function record(
 		pinnedProgram: null,
 		liveOffered: liveOffered(status, readiness),
 		giftsBlocked: blocked,
+		sponsored,
 		saved: null,
 		archivedJustNow: false,
 		confirmArchive,
@@ -105,7 +109,8 @@ function record(
 function screen({
 	confirmArchive = false,
 	blocked = false,
-	status = 'draft' as 'draft' | 'live'
+	status = 'draft' as 'draft' | 'live',
+	sponsored = false
 } = {}): {
 	root: HTMLElement;
 	posted: string[];
@@ -120,7 +125,7 @@ function screen({
 			loader: () => new Promise<never>(() => {}),
 			Component: () =>
 				createElement(DonationForm as never, {
-					loaderData: record(confirmArchive, blocked, status),
+					loaderData: record(confirmArchive, blocked, status, sponsored),
 					actionData: undefined,
 					params: { id: FORM_ID },
 					matches: []
@@ -332,3 +337,17 @@ function statusBoxId(root: HTMLElement): string {
 	if (!id) throw new Error('the screen drew no status box');
 	return id;
 }
+
+it.each([
+	['draws the contribution group where gifts go through a fiscal sponsor', true],
+	['draws no contribution group where they do not', false]
+] as const)('%s', (_, sponsored) => {
+	const { root } = screen({ sponsored });
+	const headings = [...root.querySelectorAll('h2')].map((h) => h.textContent);
+	const saves = [...root.querySelectorAll('button')].filter(
+		(b) => b.textContent === 'Save the contribution setting'
+	);
+	expect(headings.includes('Contribution')).toBe(sponsored);
+	expect(saves).toHaveLength(sponsored ? 1 : 0);
+	expect(root.querySelector('input[name="ask_contribution"]') !== null).toBe(sponsored);
+});
