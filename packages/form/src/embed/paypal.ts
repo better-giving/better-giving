@@ -1169,9 +1169,7 @@ export function createPaymentSurface(
 	 * return before the wait begins. left standing, the timer below would later mark this loader dead
 	 * over a config that simply named no processor for it.
 	 */
-	let built = false;
 	const building: Promise<Live | null> = build().then((live) => {
-		built = true;
 		disarm?.();
 		disarm = null;
 		return live;
@@ -1181,8 +1179,7 @@ export function createPaymentSurface(
 		building,
 		new Promise<null>((answer) => {
 			const arm = (): void => {
-				// a build that already ended without waiting leaves no deadline to arm.
-				if (built) return;
+				// always armed before the build can end, gate or no gate: `building` above disarms it.
 				disarm = delay(() => {
 					disarm = null;
 					unanswered.add(load);

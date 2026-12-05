@@ -300,7 +300,7 @@ describe('holding every processor’s script back until a donor touches the form
 
 	it('starts no script and arms no deadline until the first touch', async () => {
 		const k = kit();
-		const { calls, seams } = counted(k);
+		const { calls, seams, standing } = counted(k);
 		const surface = build(k, seams);
 		await turns();
 		expect(calls).toEqual({ stripe: 0, paypal: 0, chariot: 0, deadlines: 0 });
@@ -312,8 +312,11 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(calls.stripe).toBe(1);
 		expect(calls.paypal).toBe(1);
 		expect(calls.chariot).toBe(1);
-		// each of the three processors arms a deadline from the touch; none was armed at the build above.
-		expect(calls.deadlines).toBeGreaterThanOrEqual(3);
+		// each processor arms a deadline of its own from the touch (stripe arms two today); a total
+		// would pass with one processor arming several and another none.
+		expect(standing.stripe.length).toBeGreaterThanOrEqual(1);
+		expect(standing.paypal.length).toBeGreaterThanOrEqual(1);
+		expect(standing.chariot.length).toBeGreaterThanOrEqual(1);
 		surface.stop();
 	});
 

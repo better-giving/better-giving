@@ -118,7 +118,10 @@ describe('reading a form configuration', () => {
 	});
 
 	it('makes one request for one form id read by several elements, and one for each other id', async () => {
-		const fetched = vi.fn(async () => json({ formId: 'x' }));
+		// each id is answered with a body of its own, so a read joined to the wrong id shows in what it returns.
+		const fetched = vi.fn(async (url: unknown) =>
+			json({ formId: String(url).includes('/frm_b/') ? 'b' : 'a' })
+		);
 		vi.stubGlobal('fetch', fetched);
 		const runtime = createFormRuntime(DEPLOYMENT, document);
 		const bodies = await Promise.all([
@@ -127,7 +130,7 @@ describe('reading a form configuration', () => {
 			runtime.loadConfig('frm_a', new AbortController().signal),
 			runtime.loadConfig('frm_b', new AbortController().signal)
 		]);
-		expect(bodies).toEqual([{ formId: 'x' }, { formId: 'x' }, { formId: 'x' }, { formId: 'x' }]);
+		expect(bodies).toEqual([{ formId: 'a' }, { formId: 'a' }, { formId: 'a' }, { formId: 'b' }]);
 		expect(fetched).toHaveBeenCalledTimes(2);
 	});
 
@@ -1158,7 +1161,8 @@ describe('a page holding several forms', () => {
 	it('takes an event from inside the element’s own shadow root as a touch', async () => {
 		const { hosts } = await page(['frm_a8x2k9']);
 		const inside = hosts[0]?.shadowRoot?.firstElementChild;
-		expect(inside).toBeDefined();
+		expect(inside).not.toBeNull();
+		expect(inside).toBeInstanceOf(Element);
 		inside?.dispatchEvent(new Event('focusin', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
