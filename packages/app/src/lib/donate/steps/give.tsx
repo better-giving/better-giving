@@ -261,16 +261,15 @@ export function readReceipt(
 	//
 	// a contribution beside the gift is priced in the same sentence, the switch covering both, so the
 	// sponsor receives the whole of it too.
-	const sponsor = api.contribution?.sponsor.shortName ?? '';
 	const consequence =
 		!covering || !feeShown
 			? ''
-			: contributed > 0
+			: contribution !== null && contributed > 0
 				? copy.feeCoveredWithContribution(
 						org,
 						money(feeMinor),
 						money(fv.amountMinor),
-						sponsor,
+						contribution.sponsor,
 						money(contributed)
 					)
 				: copy.feeCovered(org, money(feeMinor), money(fv.amountMinor));
@@ -516,10 +515,13 @@ function ContributionRow({
 										event.currentTarget.click();
 									}}
 									// a browser clicks a radio that is already checked for no key, so Space on the
-									// picked chip is pressed here, as a pointer press on it is.
+									// picked chip is pressed here, as a pointer press on it is. the keyup is cancelled:
+									// the press unchecks the radio, and firefox's own Space click, which runs after
+									// this listener, would pick it again.
 									onKeyUp={(event) => {
 										if (event.key !== ' ' || !spaceOnPicked.current) return;
 										spaceOnPicked.current = false;
+										event.preventDefault();
 										event.currentTarget.click();
 									}}
 									onClick={() => controls.onPress(index)}

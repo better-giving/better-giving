@@ -11,7 +11,7 @@ import type {
 	PaymentResult,
 	RecurringGift
 } from '../payments/provider';
-import { estimateFee } from '@better-giving/form/fee';
+import { estimateFee, estimateWithContribution } from '@better-giving/form/fee';
 import { PAYPAL_US_FEE_RULES_CHARITY, PAYPAL_US_FEE_RULES_STANDARD } from '../payments/fees';
 import { edgeCache } from '../edge-cache.testing';
 import { processorsOf, soleProcessor } from '../payments/processors.testing';
@@ -2807,6 +2807,39 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 			expect(requests[0]?.sponsored?.amount.contribution).toBe(minor);
 		}
 	);
+
+	// worked by hand on the card rule (2.9% + 30, grossed up): the gift of 5_025 is charged 5_206, and
+	// the 5_026 beside a one-cent contribution 5_208, so the cent carries a whole cent of cover and
+	// the donor's total is the gift, its cover, the cent and the cent's cover.
+	it('charges a one-cent contribution its own whole cent of cover, and the sponsor receives it', async () => {
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { amountMinor: 5_025, coversFee: true, contributionMinor: 1 });
+
+		expect(requests[0]?.sponsored).toMatchObject({
+			amount: { gift: 5_025, giftFeeCover: 181, contribution: 1, contributionFeeCover: 1 },
+			contributionOffered: true
+		});
+		expect(result.ok && result.quote).toMatchObject({
+			totalMinor: 5_208,
+			feeMinor: 182,
+			contributionMinor: 1
+		});
+		const [row] = await db.select().from(payment);
+		expect(row?.amountMinor).toBe(5_206);
+	});
+
+	it('agrees with the element’s own estimate for a one-cent contribution with the fee covered', async () => {
+		const { d, requests } = sponsorDeps();
+		const rule = { percent: 0.029, fixedMinor: 30 };
+		const shown = estimateWithContribution(5_025, 1, rule);
+
+		const result = await mint(d, { amountMinor: 5_025, coversFee: true, contributionMinor: 1 });
+
+		expect(shown).toEqual({ giftFeeMinor: 181, contributionFeeMinor: 1, totalMinor: 5_208 });
+		expect(requests[0]?.sponsored?.amount.contributionFeeCover).toBe(shown?.contributionFeeMinor);
+		expect(result.ok && result.quote.totalMinor).toBe(shown?.totalMinor);
+	});
 
 	it.each([-1, 500_001])('mints nothing for a contribution of %j minor units', async (minor) => {
 		const { d, requests } = sponsorDeps();

@@ -10832,6 +10832,34 @@ describe('the contribution row', () => {
 		}
 	);
 
+	// happy-dom runs no implicit form submission, so the step and the quote stay put whether or not
+	// the keydown is cancelled: `defaultPrevented` is what proves the browser's Enter on a chip is
+	// never left to submit the form and spend the money.
+	it('cancels the Enter keydown that takes the pick back, so the browser submits nothing', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 0));
+		await settle();
+
+		const pressed = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+		tile(card, 0).dispatchEvent(pressed);
+
+		expect(pressed.defaultPrevented).toBe(true);
+	});
+
+	it('cancels the Space keyup that takes the pick back, so the browser presses the chip no second time', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 0));
+		await settle();
+
+		tile(card, 0).dispatchEvent(
+			new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+		);
+		const released = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+		tile(card, 0).dispatchEvent(released);
+
+		expect(released.defaultPrevented).toBe(true);
+	});
+
 	it('opens the box on a press of Custom with the caret in it, counts what is typed silently, and says the total once the box is left', async () => {
 		const card = await atReview({ config: SPONSORED });
 		card

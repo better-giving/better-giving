@@ -5061,6 +5061,54 @@ describe('the contribution row', () => {
 		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: 0.1 });
 	});
 
+	it('ignores the row while a challenge is being solved, and sends the amount the press held', async () => {
+		const { actor, calls } = reviewed({ config: SPONSORED });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'SUBMIT' });
+		actor.send({ type: 'SET_CHALLENGE_INTERACTIVE', interactive: true });
+		expect(actor.getSnapshot().value).toBe('holding');
+		const held = actor.getSnapshot().context;
+
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.2 });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+		actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		actor.send({ type: 'CLEAR_CONTRIBUTION' });
+
+		expect(actor.getSnapshot().value).toBe('holding');
+		expect(actor.getSnapshot().context.contribution).toBe(held.contribution);
+		expect(actor.getSnapshot().context.estimate).toBe(held.estimate);
+
+		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_solved' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ amountMinor: 2500, contributionMinor: 250 }]);
+	});
+
+	it('keeps the draft and measures the total against a quote whose contribution differs from the one sent', async () => {
+		const { actor, calls } = contributing(SPONSORED, {
+			quote: async () => ({
+				paymentToken: 'pi_1_secret_x',
+				feeMinor: 110,
+				totalMinor: 2760,
+				contributionMinor: 100
+			})
+		});
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(calls.quote).toMatchObject([{ contributionMinor: 250 }]);
+		expect(actor.getSnapshot().value).toBe('confirm');
+		// the quote names a contribution, so the row is not dropped; the figure it states is the
+		// one the correction screen reads against the $28.64 the donor was shown.
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: 0.1 });
+		expect(actor.getSnapshot().context.reconciliation).toMatchObject({
+			kind: 'adjusted',
+			shownTotalMinor: 2864,
+			totalMinor: 2760
+		});
+	});
+
 	it('answers the row on the review step alone', () => {
 		const { actor } = atDetails({ config: SPONSORED });
 		const before = actor.getSnapshot();

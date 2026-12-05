@@ -745,7 +745,7 @@ export type CheckoutEvent =
 	| { readonly type: 'CLEAR_CONTRIBUTION' }
 	/** the contribution box as typed, `null` where it was emptied (`CLEAR_AMOUNT`'s reason). */
 	| { readonly type: 'SET_CONTRIBUTION'; readonly amountMinor: number | null }
-	/** the contribution box left, which is where an amount is refused or, empty, the pick undone. */
+	/** the contribution box left, where an amount is refused, empty or 0 included, and the pick kept. */
 	| { readonly type: 'COMMIT_CONTRIBUTION' }
 	| { readonly type: 'SET_CONSENT'; readonly consented: boolean }
 	| { readonly type: 'SET_TURNSTILE_TOKEN'; readonly token: string }

@@ -619,8 +619,9 @@ export type CheckoutApi<
 	readonly contributionClear: T['button'];
 	/**
 	 * the custom box: `value` is the amount it holds as text (`''` while empty), `onChange` takes
-	 * what was typed, and `onCommit` is the box being left, where an amount is refused or, empty,
-	 * the pick undone. text nothing can read as an amount is not sent, so the last amount stands.
+	 * what was typed, and `onCommit` is the box being left, where an amount is refused, an empty box
+	 * included, and the pick kept. text nothing can read as an amount is not sent, so the last amount
+	 * stands.
 	 */
 	readonly contributionField: T['field'];
 	readonly submitButton: T['button'];

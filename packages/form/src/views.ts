@@ -2894,10 +2894,12 @@ export function createCard(
 				input.click();
 			});
 			// a browser clicks a radio that is already checked for no key, so Space on the picked chip is
-			// pressed here, as a pointer press on it is.
+			// pressed here, as a pointer press on it is. the keyup is cancelled: the press unchecks the
+			// radio, and firefox's own Space click, which runs after this listener, would pick it again.
 			input.addEventListener('keyup', (event) => {
 				if (event.key !== ' ' || !spaceOnPicked) return;
 				spaceOnPicked = false;
+				event.preventDefault();
 				input.click();
 			});
 			if (custom) {

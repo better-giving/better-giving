@@ -5619,6 +5619,8 @@ describe('the contribution row', () => {
 		const pressed = key(chip(root, 1), 'Enter');
 		await settled();
 
+		// happy-dom runs no implicit form submission, so `sent` and the step hold whether or not the
+		// keydown is cancelled: `defaultPrevented` is what proves Enter reaches no submit.
 		expect(pressed.defaultPrevented).toBe(true);
 		expect(sent).toEqual([]);
 		expect(screen(root).className).toContain('step-give');
@@ -5632,13 +5634,14 @@ describe('the contribution row', () => {
 		press(chip(root, 1));
 
 		key(chip(root, 1), ' ');
+		const released = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
 		act(() => {
-			chip(root, 1).dispatchEvent(
-				new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true })
-			);
+			chip(root, 1).dispatchEvent(released);
 		});
 		await settled();
 
+		// firefox's own Space click runs after the listener, on the now unchecked radio.
+		expect(released.defaultPrevented).toBe(true);
 		expect(picked(root)).toEqual([]);
 		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
 	});
