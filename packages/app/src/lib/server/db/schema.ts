@@ -1045,7 +1045,14 @@ export const form = sqliteTable(
 		 *
 		 * no `ON DELETE` action, and none is needed — see `program` above.
 		 */
-		programId: text('program_id').references(() => program.id)
+		programId: text('program_id').references(() => program.id),
+
+		/**
+		 * whether this form shows the donor the row asking for a contribution to the fiscal sponsor.
+		 * on unless staff turn it off. the sponsor's `contribution` in `sponsor_readiness` says what
+		 * the row offers; this says only whether this form asks.
+		 */
+		askContribution: integer('ask_contribution', { mode: 'boolean' }).notNull().default(true)
 		// append new columns below this line — see rule 1 at the top of this file.
 	},
 	(t) => [
@@ -1116,7 +1123,8 @@ export const form = sqliteTable(
 		check(
 			'form_program_pinned_check',
 			sql`(${t.programId} is not null) = (${t.programMode} = 'pinned')`
-		)
+		),
+		check('form_ask_contribution_bool_check', boolCheck(t.askContribution))
 		// no index. a deployment has forms in the low tens and every read of this table is
 		// either by primary key or a full list — and unlike a check, an index is a free
 		// `CREATE INDEX` the day a read proves slow.
@@ -4251,6 +4259,49 @@ export const sponsorEventCursor = sqliteTable(
 
 export type SponsorEventCursor = typeof sponsorEventCursor.$inferSelect;
 export type NewSponsorEventCursor = typeof sponsorEventCursor.$inferInsert;
+
+/**
+ * the stored copy of a hosted site's fiscal sponsor's readiness body: forms are served from it, so a
+ * page view never calls the sponsor.
+ *
+ * exactly one row, ever, by the check below, as `sponsor_event_cursor`. no seeded row: no row means
+ * no sponsor.
+ */
+export const sponsorReadiness = sqliteTable(
+	'sponsor_readiness',
+	{
+		// not a uuidv7 and deliberately not `$defaultFn`: the row is a singleton, and the check
+		// below is what keeps it one.
+		id: text('id').primaryKey(),
+		/**
+		 * the body's revision, which rises with every change the sponsor makes. a body whose revision
+		 * is not above this one is not newer, and the writer's upsert, not this column, keeps it out.
+		 */
+		revision: integer('revision').notNull(),
+		/**
+		 * the body's `sponsor` object as received: `legal_name`, `ein`, `address`,
+		 * `deductibility_statement`, `terms_url`, `privacy_url` — the donee forms, match paperwork and
+		 * the contribution row name.
+		 */
+		sponsor: text('sponsor').notNull(),
+		/** the body's `contribution` object, `{ options, starts_at }`; null where the body states none. */
+		contribution: text('contribution'),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('sponsor_readiness_id_check', sql`${t.id} = 'sponsor'`),
+		check('sponsor_readiness_revision_check', sql`${t.revision} >= 0`),
+		check('sponsor_readiness_sponsor_object_check', jsonObject(t.sponsor)),
+		check(
+			'sponsor_readiness_contribution_object_check',
+			sql`${t.contribution} is null or (${jsonObject(t.contribution)})`
+		)
+	]
+);
+
+export type SponsorReadiness = typeof sponsorReadiness.$inferSelect;
+export type NewSponsorReadiness = typeof sponsorReadiness.$inferInsert;
 
 export type Supporter = typeof supporter.$inferSelect;
 export type NewSupporter = typeof supporter.$inferInsert;

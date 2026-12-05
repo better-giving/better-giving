@@ -26,6 +26,7 @@ import type { CryptoReceived } from '../email/receipt';
 import { renderUncollectedNotice } from '../email/uncollected';
 import { findEntryGroup } from '../ledger/queries';
 import { recordPayout } from '../ledger/record-payout';
+import { recordReadiness } from '../sponsor/readiness';
 import { readOrgProfile } from '../org/queries';
 import {
 	DONATION_METADATA_KEY,
@@ -320,6 +321,10 @@ export async function settleEvent(deps: SettleDeps, event: PaymentEvent): Promis
 	// a payout names no transaction to settle: it is booked from its own body by
 	// ../ledger/record-payout.ts, which the sponsor's delivery route and its hourly pull both reach.
 	if (event.kind === 'payout') return recordPayout(deps, event);
+
+	// the sponsor's readiness names no transaction either: ../sponsor/readiness.ts stores its body,
+	// reached the same two ways.
+	if (event.kind === 'availability') return recordReadiness(deps, event);
 
 	if (event.kind === 'ignored') {
 		return {

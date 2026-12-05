@@ -15,6 +15,7 @@ import {
 	type PaymentFailureReason,
 	type PaymentProvider,
 	type PaymentResult,
+	type ReadinessBody,
 	type ReversalEvent,
 	type ReversalRead,
 	type SettledRail,
@@ -317,9 +318,13 @@ export function sponsorEvent(envelope: unknown): PaymentResult<PaymentEvent> {
 			value: { ...delivered, kind: 'payout', payout: { kind: 'returned', body } }
 		};
 	}
-	// a failed or expired payment moved no money, a repeating gift is not taken through the sponsor,
-	// and readiness is not stored by this release: nothing here acts on them, nor on a type the
-	// contract adds later.
+	if (type === 'availability.changed') {
+		const readiness = readinessOf(data);
+		if (readiness === null) return notAnEvent('a readiness body');
+		return { ok: true, value: { ...delivered, kind: 'availability', readiness } };
+	}
+	// a failed or expired payment moved no money and a repeating gift is not taken through the
+	// sponsor: nothing here acts on them, nor on a type the contract adds later.
 	return { ok: true, value: { ...delivered, kind: 'ignored' } };
 }
 
@@ -504,6 +509,28 @@ function payoutReturnedOf(data: unknown): PayoutReturned | null {
 		currency,
 		returned_at: returnedAt as string
 	};
+}
+
+/**
+ * the part of a readiness body this site stores: a whole `revision` and a `sponsor` object, which
+ * every body carries, and the `contribution` object or null. the objects are kept as they arrived;
+ * ../sponsor/readiness.ts judges them when it reads them back.
+ */
+function readinessOf(data: unknown): ReadinessBody | null {
+	const revision = field(data, 'revision');
+	const sponsor = objectOf(field(data, 'sponsor'));
+	const contribution = field(data, 'contribution') ?? null;
+	const whole = typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0;
+	if (!whole || sponsor === null) return null;
+	if (contribution === null) return { revision, sponsor, contribution: null };
+	const stated = objectOf(contribution);
+	return stated === null ? null : { revision, sponsor, contribution: stated };
+}
+
+function objectOf(value: unknown): Readonly<Record<string, unknown>> | null {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
 }
 
 function isMinor(value: unknown): value is number {

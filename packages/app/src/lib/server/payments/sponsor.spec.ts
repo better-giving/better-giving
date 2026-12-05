@@ -561,13 +561,49 @@ describe('what an event is about', () => {
 		expect(result.ok ? null : result.reason).toBe('invalid_request');
 	});
 
+	it('reads availability.changed as the readiness body’s revision, sponsor and contribution', async () => {
+		const sponsor = { legal_name: 'Sponsor Inc', ein: '12-3456789', terms_url: 'https://s.org/t' };
+		const contribution = { options: [0.1, 0.15, 0.2], starts_at: null };
+		const result = await provider(NO_FETCH).verifyEvent(
+			delivery(
+				envelope('availability.changed', { revision: 4, sponsor, contribution, currencies: [] })
+			)
+		);
+		expect(result).toMatchObject({
+			ok: true,
+			value: { kind: 'availability', readiness: { revision: 4, sponsor, contribution } }
+		});
+	});
+
+	it('reads a readiness body stating no contribution as a null one', () => {
+		const result = sponsorEvent(
+			envelope('availability.changed', { revision: 0, sponsor: { legal_name: 'S' } })
+		);
+		expect(result).toMatchObject({
+			ok: true,
+			value: { kind: 'availability', readiness: { revision: 0, contribution: null } }
+		});
+	});
+
+	it.each([
+		['no revision', { sponsor: {} }],
+		['a revision that is not a whole number', { revision: 1.5, sponsor: {} }],
+		['a negative revision', { revision: -1, sponsor: {} }],
+		['no sponsor object', { revision: 1, sponsor: 'Sponsor Inc' }],
+		['a contribution that is not an object', { revision: 1, sponsor: {}, contribution: [0.1] }]
+	])('refuses a readiness body with %s', async (_what, data) => {
+		const result = await provider(NO_FETCH).verifyEvent(
+			delivery(envelope('availability.changed', data))
+		);
+		expect(result.ok ? null : result.reason).toBe('invalid_request');
+	});
+
 	it.each([
 		'payment.failed',
 		'payment.expired',
 		'recurring.charged',
 		'recurring.failed',
 		'recurring.ended',
-		'availability.changed',
 		'something.new'
 	])('ignores %s', async (type) => {
 		const result = await provider(NO_FETCH).verifyEvent(delivery(envelope(type, {})));

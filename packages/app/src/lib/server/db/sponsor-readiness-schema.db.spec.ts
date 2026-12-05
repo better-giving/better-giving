@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { POSTING_ACCOUNTS } from './accounts';
+import { first, run, stmt } from './database.testing';
+import { rejectionCode } from './rejection.testing';
+
+// what 0047 lets the schema hold: the one stored copy of the fiscal sponsor's readiness body, which
+// has no row until the site first stores one, and the per-form switch for the contribution row.
+//
+// every probe runs against the committed `migrations/` applied to a real database
+// (./database.testing.ts). storage is per file, not per test, and the readiness table holds one row
+// at most, so each probe that writes that row deletes it again.
+
+const SPONSOR = `'{"legal_name":"Sponsor Inc","ein":"12-3456789","address":["1 Main St"],"deductibility_statement":"deductible","terms_url":"https://example.org/terms","privacy_url":"https://example.org/privacy"}'`;
+const CONTRIBUTION = `'{"options":[0.1,0.15,0.2],"starts_at":null}'`;
+
+const insertReadiness = (id: string, revision: number, contribution = CONTRIBUTION) =>
+	run(
+		stmt(
+			`insert into sponsor_readiness (id, revision, sponsor, contribution, updated_at)
+			 values ('${id}', ${revision}, ${SPONSOR}, ${contribution}, 0)`
+		)
+	);
+
+const clear = () => run(stmt('delete from sponsor_readiness'));
+
+describe('the sponsor readiness copy', () => {
+	it('stores the body with no contribution stated', async () => {
+		await insertReadiness('sponsor', 3, 'null');
+		const row = await first(
+			stmt(`select revision, contribution from sponsor_readiness where id = 'sponsor'`)
+		);
+		expect(row).toEqual({ revision: 3, contribution: null });
+		await clear();
+	});
+
+	it('is refused under any id but sponsor, so there is never a second copy', async () => {
+		const chain = await rejectionCode(() => insertReadiness('other', 1));
+		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(chain).toContain('sponsor_readiness_id_check');
+	});
+
+	it('is refused a second sponsor row', async () => {
+		await insertReadiness('sponsor', 1);
+		const chain = await rejectionCode(() => insertReadiness('sponsor', 2));
+		expect(chain).toContain('SQLITE_CONSTRAINT_PRIMARYKEY');
+		await clear();
+	});
+
+	it('is refused a negative revision', async () => {
+		const chain = await rejectionCode(() => insertReadiness('sponsor', -1));
+		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(chain).toContain('sponsor_readiness_revision_check');
+	});
+
+	it('is refused a sponsor that is not a JSON object', async () => {
+		const chain = await rejectionCode(() =>
+			run(
+				stmt(
+					`insert into sponsor_readiness (id, revision, sponsor, updated_at) values ('sponsor', 1, '[]', 0)`
+				)
+			)
+		);
+		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(chain).toContain('sponsor_readiness_sponsor_object_check');
+	});
+
+	it('is refused a contribution that is not a JSON object', async () => {
+		const chain = await rejectionCode(() => insertReadiness('sponsor', 1, `'[0.1]'`));
+		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(chain).toContain('sponsor_readiness_contribution_object_check');
+	});
+});
+
+describe("a form's contribution switch", () => {
+	const insertForm = (id: string, askContribution?: number) =>
+		run(
+			askContribution === undefined
+				? stmt(
+						`insert into form (id, name, revenue_account_id, currency, created_at, updated_at)
+						 values (?, 'probe', ?, 'USD', 0, 0)`,
+						id,
+						POSTING_ACCOUNTS.donationsDeductible.id
+					)
+				: stmt(
+						`insert into form (id, name, revenue_account_id, currency, ask_contribution, created_at, updated_at)
+						 values (?, 'probe', ?, 'USD', ?, 0, 0)`,
+						id,
+						POSTING_ACCOUNTS.donationsDeductible.id,
+						askContribution
+					)
+		);
+	const askContributionOf = (id: string) =>
+		first(stmt('select ask_contribution from form where id = ?', id));
+
+	it('is on for a form written without it', async () => {
+		await insertForm('frm_askdefault0001');
+		expect(await askContributionOf('frm_askdefault0001')).toEqual({ ask_contribution: 1 });
+	});
+
+	it('stores off', async () => {
+		await insertForm('frm_askoff00000001', 0);
+		expect(await askContributionOf('frm_askoff00000001')).toEqual({ ask_contribution: 0 });
+	});
+
+	it('is refused anything but 0 or 1', async () => {
+		const chain = await rejectionCode(() => insertForm('frm_asktwo00000001', 2));
+		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(chain).toContain('form_ask_contribution_bool_check');
+	});
+});

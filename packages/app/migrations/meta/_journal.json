@@ -330,6 +330,13 @@
       "when": 1795925493330,
       "tag": "0046_sponsored_gift_change",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796446812667,
+      "tag": "0047_sponsor_readiness_and_form_contribution",
+      "breakpoints": true
     }
   ]
 }

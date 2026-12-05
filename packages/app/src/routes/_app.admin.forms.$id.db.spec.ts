@@ -7,7 +7,7 @@ import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import { CREATED_FLASH, redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
-import { readForm } from '$lib/server/forms/queries';
+import { readForm, readFormAsksContribution } from '$lib/server/forms/queries';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
@@ -50,6 +50,7 @@ const NAME_FORM = 'form-edit-name';
 const PROGRAM_FORM = 'form-edit-program';
 const GIVING_FORM = 'form-edit-giving';
 const ORIGINS_FORM = 'form-edit-origins';
+const CONTRIBUTION_FORM = 'form-edit-contribution';
 const ARCHIVE_FORM = 'form-archive';
 
 let db: Db;
@@ -234,6 +235,7 @@ type EditorBoxes = {
 	programBoxes: { program_mode: string; program_id: string };
 	givingBoxes: { min_minor: string; max_minor: string; suggested_amounts: string[] };
 	originsBoxes: { allowed_origins: string[] };
+	contributionBoxes: { ask_contribution: boolean };
 };
 
 /** what the screen is handed, off one request through the chain the deployment serves it under. */
@@ -255,7 +257,7 @@ type Loaded = {
 	liveOffered: boolean;
 	giftsBlocked: boolean;
 	deployer: boolean;
-	saved: 'name' | 'program' | 'giving' | 'origins' | null;
+	saved: 'name' | 'program' | 'giving' | 'origins' | 'contribution' | null;
 	archivedJustNow: boolean;
 	confirmArchive: boolean;
 	version: number;
@@ -344,7 +346,9 @@ const GROUP_BODIES: Record<string, () => Record<string, string | string[]>> = {
 		min_minor: '5.00',
 		max_minor: '10000.00'
 	}),
-	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] })
+	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] }),
+	// a ticked switch posts `on`; an unticked one posts no key at all.
+	[CONTRIBUTION_FORM]: () => ({ ask_contribution: 'on' })
 };
 
 function submission(
@@ -809,6 +813,7 @@ describe('/admin/forms/[id] load', () => {
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 		const seeded = await boxes();
 		expect(Object.keys(seeded).sort()).toEqual([
+			'contributionBoxes',
 			'givingBoxes',
 			'nameBoxes',
 			'originsBoxes',
@@ -912,6 +917,33 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		expect(after?.suggestedAmounts).toEqual(before?.suggestedAmounts);
 	});
 
+	it('saves the contribution switch in both positions and leaves every other column alone', async () => {
+		const before = await readForm(db, FORM_ID);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
+		expect((await boxes()).contributionBoxes).toEqual({ ask_contribution: true });
+
+		// unticked: the box submits no key, and absence is off.
+		const off = await post(CONTRIBUTION_FORM, FORM_ID, {});
+		expect(off.redirect?.status).toBe(303);
+		const after = await readForm(db, FORM_ID);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
+		expect((await boxes()).contributionBoxes).toEqual({ ask_contribution: false });
+		expect(after?.name).toBe(before?.name);
+		expect(after?.minMinor).toBe(before?.minMinor);
+		expect(after?.allowedOrigins).toEqual(before?.allowedOrigins);
+
+		const on = await post(CONTRIBUTION_FORM, FORM_ID, submission(CONTRIBUTION_FORM));
+		expect(on.redirect?.status).toBe(303);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
+	});
+
+	it('refuses a switch posted as anything but `on`, and writes nothing', async () => {
+		const sent = await post(CONTRIBUTION_FORM, FORM_ID, { ask_contribution: 'off' });
+
+		expect(sent.failure?.status).toBe(400);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
+	});
+
 	it('redirects each group back naming itself, so a reload does not re-post', async () => {
 		// the marker is the group's rather than a shared flag, because it is the group's own button
 		// that reports the save — one flag would put `Saved` on all three at once. the address the
@@ -920,7 +952,8 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		const sections = [
 			[NAME_FORM, 'name'],
 			[GIVING_FORM, 'giving'],
-			[ORIGINS_FORM, 'origins']
+			[ORIGINS_FORM, 'origins'],
+			[CONTRIBUTION_FORM, 'contribution']
 		] as const;
 		for (const [form, section] of sections) {
 			const { redirect } = await post(form, FORM_ID, submission(form));

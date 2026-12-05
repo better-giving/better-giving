@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { isPledgeRail } from '@better-giving/form/embed/rails';
-import { PAYMENT_METHODS, TRIBUTE_KINDS, type FormConfig } from '@better-giving/form/v1';
+import {
+	MAX_CONTRIBUTION_MINOR,
+	MIN_CONTRIBUTION_MINOR,
+	PAYMENT_METHODS,
+	TRIBUTE_KINDS,
+	type FormConfig
+} from '@better-giving/form/v1';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import { PAYPAL_US_FEE_RULES_STANDARD, servedFeeRules } from '../payments/fees';
 import { parsePledgeRequest, parseQuoteRequest } from './quote-input';
@@ -816,32 +822,55 @@ describe('parsePledgeRequest() — what both rails refuse', () => {
 	});
 });
 
-describe('parseQuoteRequest() — a contribution, which this deployment cannot take yet', () => {
+describe('parseQuoteRequest() — a contribution', () => {
 	it('parses a body sending `contributionMinor` 0 exactly as one leaving it out', () => {
 		expect(parseQuoteRequest(body({ contributionMinor: 0 }), CONFIG)).toStrictEqual(
 			parseQuoteRequest(body(), CONFIG)
 		);
+		expect(parseQuoteRequest(body(), CONFIG)).toMatchObject({
+			ok: true,
+			value: { contributionMinor: 0 }
+		});
 	});
 
-	// the server's quote never charges or records a contribution, so one taken would be one silently
-	// dropped.
+	// $1.00 and $5,000.00 are the two bounds, and both are inside.
+	it.each([MIN_CONTRIBUTION_MINOR, 1_500, MAX_CONTRIBUTION_MINOR])(
+		'parses `contributionMinor` %j beside the gift it is charged on top of',
+		(contributionMinor) => {
+			expect(parseQuoteRequest(body({ contributionMinor }), CONFIG)).toMatchObject({
+				ok: true,
+				value: { amountMinor: 10_000, contributionMinor }
+			});
+		}
+	);
+
+	it.each([[99], [500_001], [-100]])(
+		'refuses `contributionMinor` %j, naming the range',
+		(value) => {
+			const refused = refusal({ contributionMinor: value });
+			expect(refused.message).toBe(
+				`\`contributionMinor\` is ${value}, outside a contribution’s range of $1.00 to $5,000.00.`
+			);
+			expect(refused.fix).toBe(CONTRIBUTION_FIX);
+		}
+	);
+
 	it.each([
-		[500, '500'],
-		[-100, '-100'],
 		[2.5, '2.5'],
 		['500', 'a string'],
 		[null, 'null']
-	])('refuses `contributionMinor` %j', (contributionMinor, described) => {
+	])('refuses `contributionMinor` %j as no whole number', (contributionMinor, described) => {
 		const refused = refusal({ contributionMinor });
-		expect(refused.ok).toBe(false);
 		expect(refused.message).toBe(
-			`\`contributionMinor\` is ${described}, and this deployment takes no contribution.`
+			`\`contributionMinor\` is ${described}, which is not a whole number of minor units.`
 		);
-		expect(refused.fix).toBe(
-			'Leave `contributionMinor` out or send `0`. This deployment offers no contribution.'
-		);
+		expect(refused.fix).toBe(CONTRIBUTION_FIX);
 	});
 });
+
+const CONTRIBUTION_FIX =
+	'Send the contribution in minor units as an integer from `100` ($1.00) to `500000` ' +
+	'($5,000.00), or send `0` or leave `contributionMinor` out for none.';
 
 /** a config serving a sponsor and a contribution offer, which does not make one takeable here. */
 const OFFERING: FormConfig = {
@@ -851,15 +880,6 @@ const OFFERING: FormConfig = {
 };
 
 describe('a contribution beside a served config that offers one', () => {
-	it('is still refused on a quote, in the payment wording', () => {
-		const result = parseQuoteRequest(body({ contributionMinor: 1500 }), OFFERING);
-
-		expect(result.ok).toBe(false);
-		expect(result.ok === false && result.message).toBe(
-			'`contributionMinor` is 1500, and this deployment takes no contribution.'
-		);
-	});
-
 	it.each([stockBody, iraBody])('is still refused on a pledge, in the pledge wording', (make) => {
 		const result = parsePledgeRequest(make({ contributionMinor: 1500 }), OFFERING);
 
@@ -869,8 +889,9 @@ describe('a contribution beside a served config that offers one', () => {
 		);
 	});
 
-	it('leaves a body without one parsing as it does on a config that offers none', () => {
-		expect(parseQuoteRequest(body(), OFFERING)).toStrictEqual(parseQuoteRequest(body(), CONFIG));
+	it('parses a quote as it does on a config that offers none: whether it is offered is the quote’s', () => {
+		const sent = body({ contributionMinor: 1500 });
+		expect(parseQuoteRequest(sent, OFFERING)).toStrictEqual(parseQuoteRequest(sent, CONFIG));
 	});
 });
 

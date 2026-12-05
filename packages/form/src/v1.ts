@@ -644,6 +644,13 @@ export type Pledge =
 			readonly mailingAddress: string;
 	  };
 
+/**
+ * the smallest and largest `QuoteRequest.contributionMinor` a quote takes, in minor units: $1.00
+ * and $5,000.00. a value between 0 and the smallest is refused, not rounded.
+ */
+export const MIN_CONTRIBUTION_MINOR = 100;
+export const MAX_CONTRIBUTION_MINOR = 500_000;
+
 /** what the machine sends to mint a `Quote`. */
 export type QuoteRequest = {
 	readonly formId: string;
@@ -816,9 +823,10 @@ export type QuoteRequest = {
 	 * absent or 0 where they chose none.
 	 *
 	 * `amountMinor` keeps meaning the gift alone. the quote charges the contribution on top, so the
-	 * gift is still `Quote.totalMinor - Quote.feeMinor - Quote.contributionMinor`. a deployment
-	 * offers a contribution only beside a `sponsor`, and the endpoint refuses a non-zero value until
-	 * the deployment can price one, so a value it cannot take is never silently dropped. a stock or
+	 * gift is still `Quote.totalMinor - Quote.feeMinor - Quote.contributionMinor`. a non-zero value
+	 * is from `MIN_CONTRIBUTION_MINOR` to `MAX_CONTRIBUTION_MINOR`, and is taken only where the
+	 * config served `contribution`, beside a one-time gift that is not `daf`: the endpoint refuses
+	 * one anywhere else, so a value it cannot take is never silently dropped. a stock or
 	 * `ira_qcd` pledge carries none, whatever a deployment can price: nothing is charged on one, so
 	 * the endpoint refuses a non-zero value on a pledge as its own answer.
 	 */
