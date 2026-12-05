@@ -38,9 +38,13 @@
 // getters through `normalize` and adds no predicate of its own.
 
 import type { SnapshotFrom } from 'xstate';
-import type { AdjustedReconciliation } from './fee';
+import type { AdjustedReconciliation, DeductedFee } from './fee';
+import { minorUnitDigits, parseMinor } from './money';
 import {
 	coinEstimate,
+	contributionIsAsked,
+	contributionMinor,
+	declinedContributionFee,
 	declinedFee,
 	pressesOnDetails,
 	unitsOffered,
@@ -53,6 +57,7 @@ import {
 	type checkoutMachine,
 	type CheckoutEvent,
 	type CoinRefusal,
+	type ContributionRefusal,
 	type EmployerRefusal,
 	type Failure,
 	type NumberedStep
@@ -444,6 +449,80 @@ export type UnitView = {
 	readonly returned: boolean;
 };
 
+/**
+ * the contribution row, where the card draws one: a decision on the review step, and an entry in
+ * the account on every screen past it that charges one.
+ *
+ * `minor` is what the row adds to the charge — the box's amount while it counts on the review step
+ * (`contributionMinor` in ./checkout.machine.ts), and the quote's own `contributionMinor` once one
+ * is minted. `on` is the switch, which is on with a `minor` of 0 while the box is empty or holds an
+ * amount outside the bounds. `refusal` is the bound a left box or a pressed Donate found it past.
+ * `declinedFee` is what the processor takes out of the contribution where the fee is not covered,
+ * display-only for the reason `feeToggle`'s is. `sponsor` names who receives it, the short name off
+ * `sponsorShortName` below.
+ */
+export type ContributionView = {
+	readonly sponsor: { readonly legalName: string; readonly shortName: string };
+	readonly on: boolean;
+	readonly minor: number;
+	readonly refusal: ContributionRefusal | null;
+	readonly declinedFee: DeductedFee | null;
+};
+
+/** a corporate designation closing a legal name, with the comma before it. */
+const CORPORATE_SUFFIX =
+	/,?\s+(?:inc\.?|incorporated|corp\.?|corporation|llc|l\.l\.c\.|ltd\.?|limited)$/i;
+
+/**
+ * the name a sponsor goes by on the card: its legal name less one closing corporate designation —
+ * "Better Giving, Inc." is "Better Giving". the legal name itself where nothing is left without it.
+ */
+export function sponsorShortName(legalName: string): string {
+	const name = legalName.trim();
+	const short = name.replace(CORPORATE_SUFFIX, '').trim();
+	return short === '' ? name : short;
+}
+
+/**
+ * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads
+ * `10.00` as the row's figures do, latin digits and no grouping for the reasons `formatFigure` in
+ * ./money.ts gives — `parseMinor` reads it back.
+ */
+export function contributionFigure(minor: number, config: FormConfig): string {
+	const digits = minorUnitDigits(config.locale, config.currency);
+	const options = {
+		numberingSystem: 'latn',
+		useGrouping: false,
+		minimumFractionDigits: digits,
+		maximumFractionDigits: digits
+	} as const;
+	const major = minor / 10 ** digits;
+	try {
+		return new Intl.NumberFormat(config.locale, options).format(major);
+	} catch {
+		return major.toFixed(digits);
+	}
+}
+
+/** the contribution row as a snapshot draws it, or `null` where it draws none. */
+function contributionView(snapshot: CheckoutSnapshot): ContributionView | null {
+	const { context } = snapshot;
+	const draft = context.contribution;
+	const sponsor = context.config.sponsor;
+	if (draft === null || sponsor === undefined) return null;
+	const deciding = snapshot.value === 'give';
+	const minor =
+		context.quote === null ? contributionMinor(context) : (context.quote.contributionMinor ?? 0);
+	if (deciding ? !contributionIsAsked(context) : minor === 0) return null;
+	return {
+		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
+		on: deciding ? draft.on : true,
+		minor,
+		refusal: deciding ? draft.refusal : null,
+		declinedFee: declinedContributionFee(context)
+	};
+}
+
 /** the whole surface a host renders from. */
 export type CheckoutApi<
 	T extends { button: unknown; group: unknown; field: unknown; select: unknown }
@@ -515,6 +594,16 @@ export type CheckoutApi<
 	readonly toldButton: T['button'];
 	readonly consentToggle: T['button'];
 	readonly feeToggle: T['button'];
+	/** the contribution row, or `null` where the card draws none — see `ContributionView`. */
+	readonly contribution: ContributionView | null;
+	/** the contribution row's switch: `pressed` is `contribution.on`. */
+	readonly contributionToggle: T['button'];
+	/**
+	 * the contribution box: `value` is the amount it holds as text (`''` while empty), `onChange`
+	 * takes what was typed, and `onCommit` is the box being left, where an amount is refused or the
+	 * row removed. text nothing can read as an amount is not sent, so the last amount stands.
+	 */
+	readonly contributionField: T['field'];
 	readonly submitButton: T['button'];
 	readonly confirmButton: T['button'];
 	readonly acceptMandateButton: T['button'];
@@ -1161,6 +1250,31 @@ export function connect<
 			pressed: payerCoversFee(payerDraft),
 			declinedFee: declinedFee(context),
 			onClick: () => send({ type: 'TOGGLE_FEE_COVERAGE' })
+		}),
+
+		contribution: contributionView(snapshot),
+
+		contributionToggle: button({
+			pressed: context.contribution?.on ?? false,
+			onClick: () => send({ type: 'TOGGLE_CONTRIBUTION' })
+		}),
+
+		contributionField: normalize.field({
+			name: 'contribution',
+			inputMode: 'decimal',
+			value:
+				context.contribution?.typedMinor == null
+					? ''
+					: contributionFigure(context.contribution.typedMinor, config),
+			onChange: (text: string) => {
+				if (text.trim() === '') {
+					send({ type: 'SET_CONTRIBUTION', amountMinor: null });
+					return;
+				}
+				const amountMinor = parseMinor(text, config.locale, config.currency);
+				if (amountMinor !== null) send({ type: 'SET_CONTRIBUTION', amountMinor });
+			},
+			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })
 		}),
 
 		// the submit control restates the money it will spend — the fee-inclusive total, on the

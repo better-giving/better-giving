@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { checkoutMachine, ESTIMATE_DEBOUNCE_MS } from './checkout.machine';
 import { COIN_PRICE_FAILED } from './unit';
 import type { CheckoutEvent } from './checkout.machine';
-import { connect, TOP_LEVEL_STATES, type PropTypes } from './connect';
+import { connect, sponsorShortName, TOP_LEVEL_STATES, type PropTypes } from './connect';
 import type { CheckoutPorts } from './ports';
 import { PAYMENT_METHODS, type FormConfig, type PaymentMethod, type QuoteRequest } from './v1';
 
@@ -1127,5 +1127,104 @@ describe('the pledge projection', () => {
 		answer();
 		await settle();
 		expect(get().state).toMatchObject({ step: 'pledged', phase: 'told' });
+	});
+});
+
+describe('the contribution projection', () => {
+	const SPONSORED: FormConfig = {
+		...CONFIG,
+		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+		contribution: { options: [0.1], startsAt: 0.1 }
+	};
+
+	it.each([
+		['Better Giving, Inc.', 'Better Giving'],
+		['Better Giving Inc', 'Better Giving'],
+		['Open Hands Incorporated', 'Open Hands'],
+		['Cedar Fork Corp.', 'Cedar Fork'],
+		['Fiscal Partners LLC', 'Fiscal Partners'],
+		['Community Fund', 'Community Fund'],
+		['Inc.', 'Inc.']
+	])('calls %s %s on the card', (legalName, shortName) => {
+		expect(sponsorShortName(legalName)).toBe(shortName);
+	});
+
+	it('draws the row on the review step with the suggestion in the box', () => {
+		const { get } = api(readyToSubmit, { config: SPONSORED });
+		expect(get().contribution).toEqual({
+			sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
+			on: true,
+			minor: 250,
+			refusal: null,
+			// 2.9% of $2.50 is 7¢, and the flat 30¢.
+			declinedFee: { feeMinor: 37, netMinor: 213 }
+		});
+		expect(get().contributionToggle).toMatchObject({ pressed: true });
+		expect(get().contributionField).toMatchObject({ name: 'contribution', value: '2.50' });
+	});
+
+	it('reads what is typed, ignores what is not an amount, and takes an emptied box as empty', () => {
+		const { actor, get } = api(readyToSubmit, { config: SPONSORED });
+		const field = () => get().contributionField as { onChange: (text: string) => void };
+
+		field().onChange('12.5');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
+		field().onChange('abc');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
+		field().onChange(' ');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
+		expect(get().contributionField).toMatchObject({ value: '' });
+	});
+
+	it('states nothing where the card asks none', () => {
+		expect(api(readyToSubmit).get().contribution).toBeNull();
+		const monthly = api(
+			(send) => {
+				readyToSubmit(send);
+				send({ type: 'GO_TO_STEP', step: 'amount' } as never);
+				send({ type: 'SET_FREQUENCY', frequency: 'monthly' } as never);
+				send({ type: 'CONTINUE' } as never);
+				send({ type: 'CONTINUE' } as never);
+			},
+			{ config: SPONSORED }
+		);
+		expect(monthly.get().contribution).toBeNull();
+	});
+
+	it('reads the quote’s own contribution past the press, and none where it left one out', async () => {
+		const kept = api(
+			(send) => {
+				readyToSubmit(send);
+				send({ type: 'SUBMIT' } as never);
+			},
+			{
+				config: SPONSORED,
+				ports: {
+					quote: async () => ({
+						paymentToken: 'pi_1_secret_x',
+						feeMinor: 114,
+						totalMinor: 2864,
+						contributionMinor: 250
+					}),
+					// held, so the projection is read on the screen past the press.
+					confirm: () => new Promise(() => {})
+				}
+			}
+		);
+		await settle();
+		expect(kept.get().state.step).toBe('working');
+		expect(kept.get().contribution).toMatchObject({ on: true, minor: 250, refusal: null });
+
+		const dropped = api(
+			(send) => {
+				readyToSubmit(send);
+				send({ type: 'SUBMIT' } as never);
+			},
+			{ config: SPONSORED }
+		);
+		await settle();
+		expect(dropped.get().state.step).toBe('confirm');
+		expect(dropped.get().contribution).toBeNull();
+		expect(dropped.get().confirmButton).toMatchObject({ totalMinor: 2606 });
 	});
 });

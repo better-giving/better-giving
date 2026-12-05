@@ -73,6 +73,11 @@ export type FieldProps = {
 	readonly box: FieldBox;
 	/** the same door the box's own handler goes through, for a press that writes a box. */
 	readonly set: (value: string) => void;
+	/**
+	 * the box being left, where the flow settles something then (`contributionField` in
+	 * @better-giving/form/connect); kept off `box` because a view decides what leaving also says.
+	 */
+	readonly commit?: () => void;
 };
 
 /** one option of a closed choice, as the flow states it. */
@@ -136,12 +141,14 @@ function propTypesWith(collectionOf: CollectionOf): PropTypes<Shapes> {
 		button: (props) => props as unknown as ButtonProps,
 		group: (props) => props as unknown as GroupProps,
 		field: (props) => {
-			const { onChange, ...rest } = props as unknown as Omit<FieldBox, 'onChange'> & {
+			const { onChange, onCommit, ...rest } = props as unknown as Omit<FieldBox, 'onChange'> & {
 				onChange: (value: string) => void;
+				onCommit?: () => void;
 			};
 			return {
 				box: { ...rest, onChange: (event) => onChange(event.currentTarget.value) },
-				set: onChange
+				set: onChange,
+				...(onCommit === undefined ? {} : { commit: onCommit })
 			};
 		},
 		select: (props) => {

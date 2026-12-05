@@ -33,7 +33,13 @@ import { useBrandScope } from './page-root';
 import { IraPanel } from './pledge-block';
 import { AmountStep, type AmountRefs } from './steps/amount';
 import { DetailsStep, fieldProblem, type DetailsRefs } from './steps/details';
-import { GiveStep, readReceipt, Receipt, type ReceiptReading } from './steps/give';
+import {
+	contributionRefusalWords,
+	GiveStep,
+	readReceipt,
+	Receipt,
+	type ReceiptReading
+} from './steps/give';
 import {
 	BLANK,
 	EmployerAskBlock,
@@ -141,7 +147,12 @@ function visibleStep(state: State, last: Screen): Screen {
  * total it read out, the fields it asked for, or the employer ask's refusal — and it is said no
  * longer than that stands.
  */
-type News = { readonly words: string; readonly restating?: 'total' | 'fields' | 'ask' };
+type News = {
+	readonly words: string;
+	readonly restating?: 'total' | 'fields' | 'ask';
+	/** what `restating` names as it was said, where the words carry more than it. */
+	readonly restated?: string;
+};
 
 /** what a busy flow says out loud, which is not one sentence: a mint and a charge are different news. */
 function workingWords(state: State): string {
@@ -410,6 +421,12 @@ function CheckoutCard({
 		const only = sole.length === 1 ? sole[0] : undefined;
 		return only === undefined ? '' : formatFigure(Number(only.value), locale, currency);
 	});
+	/**
+	 * the contribution box's text as the donor typed it since they last left it, or `null`: the flow
+	 * holds the amount (`contributionField`), which reads `10` back as `10.00`, and a box rewritten as
+	 * it is typed in loses the caret.
+	 */
+	const [contributionTyped, setContributionTyped] = useState<string | null>(null);
 	/** whether the way past the presets is the one the donor is using. */
 	const [otherChosen, setOtherChosen] = useState(false);
 	/** whether the donor asked to tell someone about the gift, which changes nothing the flow checks. */
@@ -423,7 +440,7 @@ function CheckoutCard({
 	 */
 	const [shot, setShot] = useState<{
 		at: CheckoutSnapshot;
-		kind: 'details' | 'copy' | 'one-time' | 'ask' | 'custodian';
+		kind: 'details' | 'copy' | 'one-time' | 'ask' | 'custodian' | 'contribution' | 'typing';
 		words?: string;
 		on?: string;
 		over?: string;
@@ -798,6 +815,16 @@ function CheckoutCard({
 		figure !== kept.current.total.figure;
 
 	const feeBox = useRef<HTMLInputElement | null>(null);
+	const contributionBox = useRef<HTMLInputElement | null>(null);
+	// the donor's own text while it reads as the amount the flow holds; the flow's otherwise, which is
+	// a restored, seeded or settled amount.
+	const contributionFlowText = api.contributionField.box.value;
+	const contributionText =
+		contributionTyped !== null &&
+		parseMinor(contributionTyped, locale, currency) ===
+			parseMinor(contributionFlowText, locale, currency)
+			? contributionTyped
+			: contributionFlowText;
 	const amountRefs: AmountRefs = {
 		entry: useRef<HTMLInputElement | null>(null),
 		quantity: useRef<HTMLInputElement | null>(null),
@@ -906,6 +933,20 @@ function CheckoutCard({
 		// projects as `working` on both sides, and reading that as a refusal would mark a card
 		// mid-transaction. that press is dropped by the flow's shape and needs no message.
 		if (before !== 'give' || state.step !== 'give') return;
+		// a contribution outside the bounds is what the flow refused the press for, ahead of the rail
+		// (`contributionRefusesPress` in @better-giving/form/machine): the caret goes to its box, and
+		// the region says the refusal and the total without it, again on every such press.
+		const refusal = now().contribution?.refusal ?? null;
+		if (refusal !== null) {
+			setShot({
+				at: read(),
+				kind: 'contribution',
+				words: contributionRefusalWords(refusal, money)
+			});
+			setNonce((at) => at + 1);
+			focusOn(contributionBox.current);
+			return;
+		}
 		setPressed(true);
 		// said on every press rather than on one that moved the caret: a host page cannot take this box
 		// off the screen here, but Safari on macOS still focuses no button on a click, so a mouse
@@ -966,6 +1007,55 @@ function CheckoutCard({
 	/** the fee decision; what it does to the total is said with every other move of it (`total`). */
 	function onFee(): void {
 		api.feeToggle.onClick();
+	}
+
+	/**
+	 * the contribution switch. it reports its own new setting; the region says what it did to the
+	 * money. a row put back over an empty box moved nothing, so it says nothing.
+	 */
+	function onContributionToggle(): void {
+		const before = api.state.step;
+		api.contributionToggle.onClick();
+		const after = now();
+		const row = after.contribution;
+		if (before !== 'give' || after.state.step !== 'give' || row === null) return;
+		const says = !row.on
+			? copy.CONTRIBUTION_REMOVED
+			: row.minor > 0
+				? copy.contributionAdded(money(row.minor))
+				: null;
+		if (says !== null) setShot({ at: read(), kind: 'contribution', words: says });
+	}
+
+	/** a keystroke in the contribution box: counted in the total as it lands, and said by nothing. */
+	function onContributionText(text: string): void {
+		setContributionTyped(text);
+		api.contributionField.set(text);
+		setShot({ at: read(), kind: 'typing' });
+	}
+
+	/**
+	 * the contribution box left, which is where the flow settles it: an empty box is the row removed,
+	 * an amount outside the bounds refused, and an amount typed since it was last left is the total
+	 * said once.
+	 */
+	function onContributionLeave(): void {
+		const typed = contributionTyped !== null;
+		setContributionTyped(null);
+		if (api.state.step !== 'give') return;
+		const wasOn = api.contribution?.on === true;
+		api.contributionField.commit?.();
+		const row = now().contribution;
+		if (row === null) return;
+		const says =
+			wasOn && !row.on
+				? copy.CONTRIBUTION_REMOVED
+				: row.refusal !== null
+					? contributionRefusalWords(row.refusal, money)
+					: typed
+						? ''
+						: null;
+		if (says !== null) setShot({ at: read(), kind: 'contribution', words: says });
 	}
 
 	function onEntry(text: string): void {
@@ -1164,19 +1254,25 @@ function CheckoutCard({
 				? { words: askSaid, restating: 'ask' }
 				: arrival !== ''
 					? { words: arrival }
-					: totalMoved
-						? { words: reading?.words ?? '', restating: 'total' }
-						: offerArrived
-							? { words: oneTimeOffer }
-							: spent === 'one-time'
-								? { words: copy.MADE_ONE_TIME }
-								: null;
+					: spent === 'contribution' && reading !== null
+						? {
+								words: [shot?.words ?? '', reading.words].filter((part) => part !== '').join(' '),
+								restating: 'total',
+								restated: reading.words
+							}
+						: totalMoved && spent !== 'typing'
+							? { words: reading?.words ?? '', restating: 'total' }
+							: offerArrived
+								? { words: oneTimeOffer }
+								: spent === 'one-time'
+									? { words: copy.MADE_ONE_TIME }
+									: null;
 	const restated = { total: reading?.words ?? '', fields: detailsRefusal, ask: askRefusal };
 	const prior = repeating ? null : kept.current.news;
 	const news =
 		prior !== null &&
 		prior.on === shown &&
-		(prior.restating === undefined || restated[prior.restating] === prior.words)
+		(prior.restating === undefined || restated[prior.restating] === (prior.restated ?? prior.words))
 			? prior
 			: null;
 	const words =
@@ -1235,7 +1331,20 @@ function CheckoutCard({
 	});
 
 	const receipt =
-		reading === null ? null : <Receipt reading={reading} onFee={() => onFee()} feeRef={feeBox} />;
+		reading === null ? null : (
+			<Receipt
+				reading={reading}
+				onFee={() => onFee()}
+				feeRef={feeBox}
+				contribution={{
+					text: contributionText,
+					onToggle: onContributionToggle,
+					onText: onContributionText,
+					onLeave: onContributionLeave,
+					boxRef: contributionBox
+				}}
+			/>
+		);
 
 	// ── the card ─────────────────────────────────────────────────────────────────────────────────
 

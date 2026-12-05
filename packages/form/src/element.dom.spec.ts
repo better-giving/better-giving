@@ -10695,3 +10695,210 @@ describe('the deductibility statement', () => {
 		expect(card.all('.ds-block-note')).toHaveLength(0);
 	});
 });
+
+describe('the contribution row', () => {
+	/** a form given through a fiscal sponsor that asks a tenth of the gift: $2.50 on the $25 gift. */
+	const SPONSOR = { legalName: 'Better Giving, Inc.', ein: '12-3456789' };
+	const SPONSORED: FormConfig = {
+		...CONFIG,
+		sponsor: SPONSOR,
+		contribution: { options: [0.1], startsAt: 0.1 }
+	};
+
+	const box = (card: Mounted) => card.find('#contribution-entry') as HTMLInputElement;
+	const toggle = (card: Mounted) => card.find('.row.contribution [part~="checkbox"]');
+	const said = (card: Mounted) => card.text('[role="status"]');
+
+	/** the caret leaving the box, which is where it is settled. */
+	function leave(node: HTMLElement): void {
+		node.dispatchEvent(new Event('blur'));
+	}
+
+	it('starts on the suggestion, in the order gift, contribution, fee, total', async () => {
+		const card = await atReview({ config: SPONSORED });
+
+		const rows = card.all('[part~="summary"] > .row:not([hidden])').map((row) => row.className);
+		expect(rows).toEqual(['row', 'row contribution', 'row fee', 'row total']);
+		expect(card.text('.row.contribution .fee-decision')).toBe('Contribute to Better Giving');
+		expect((toggle(card) as HTMLInputElement).checked).toBe(true);
+		expect(box(card).value).toBe('2.50');
+		expect(box(card).placeholder).toBe('0.00');
+		expect(card.text('label[for="contribution-entry"]')).toBe('Contribution amount');
+		expect(shows(card, '#contribution-note')).toBe(
+			'Goes to Better Giving, Inc., a 501(c)(3), which sends its receipt. Tax-deductible to the extent allowed by law. Your gift stays with Acme Relief Fund.'
+		);
+		expect(box(card).getAttribute('aria-describedby')).toBe('contribution-note');
+		// $25.00 and $2.50 grossed up at 2.9% + 30¢.
+		expect(card.text('.row.fee .figure')).toBe('+ $1.14');
+		expect(card.text('#fee-note')).toBe(
+			'You add $1.14 so Acme Relief Fund receives the full $25.00 and Better Giving the full $2.50.'
+		);
+		expect(card.text('.row.total .figure')).toBe('$28.64');
+		expect(card.text('[part~="submit"]')).toBe('Donate $28.64');
+	});
+
+	it('takes the contribution off with a press, keeping the caret, and puts the amount back with a second', async () => {
+		const card = await atReview({ config: SPONSORED });
+		toggle(card).focus();
+
+		press(toggle(card));
+		await settle();
+
+		expect(card.find('.contribution-tray').hidden).toBe(true);
+		expect(card.find('#contribution-note').hidden).toBe(true);
+		expect(card.text('.row.total .figure')).toBe('$26.06');
+		expect(card.text('#fee-note')).toBe(
+			'You add $1.06 so Acme Relief Fund receives the full $25.00.'
+		);
+		expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
+		expect(card.shadow.activeElement).toBe(toggle(card));
+
+		press(toggle(card));
+		await settle();
+
+		expect(box(card).value).toBe('2.50');
+		expect(said(card)).toBe('Contribution of $2.50 added. Total today is $28.64.');
+	});
+
+	it('follows an amount as it is typed, says nothing per keystroke, and says the total once the box is left', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(card.find('.row.fee [part~="checkbox"]'));
+		await settle();
+
+		expect(said(card)).toBe('Total today is $27.50.');
+
+		type(box(card), '10');
+		await settle();
+		expect(card.text('.row.total .figure')).toBe('$35.00');
+		expect(card.text('#fee-note')).toBe(
+			'Acme Relief Fund pays $1.03 out of your gift and receives $23.97. Better Giving receives $9.41 of your contribution.'
+		);
+		// the total it said is no longer the total, and the keystroke itself says nothing.
+		expect(said(card)).toBe('');
+
+		leave(box(card));
+		await settle();
+		expect(box(card).value).toBe('10.00');
+		expect(said(card)).toBe('Total today is $35.00.');
+	});
+
+	it('counts an emptied box as nothing while it is typed in, and takes it as removed once left', async () => {
+		const card = await atReview({ config: SPONSORED });
+
+		type(box(card), '');
+		await settle();
+		expect((toggle(card) as HTMLInputElement).checked).toBe(true);
+		expect(card.find('.contribution-tray').hidden).toBe(false);
+		expect(card.text('.row.total .figure')).toBe('$26.06');
+		expect(box(card).getAttribute('aria-invalid')).toBeNull();
+		expect(said(card)).toBe('');
+
+		leave(box(card));
+		await settle();
+		expect((toggle(card) as HTMLInputElement).checked).toBe(false);
+		expect(card.find('.contribution-tray').hidden).toBe(true);
+		expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
+	});
+
+	it.each([
+		['0.50', 'Contributions start at $1.00.'],
+		['7500', 'Contributions can be up to $5,000.00.']
+	])(
+		'refuses %s on leaving the box and on Donate, with the caret sent to the box',
+		async (typed, words) => {
+			const quoted: QuoteRequest[] = [];
+			const card = await atReview({
+				config: SPONSORED,
+				ports: {
+					quote: async (request) => {
+						quoted.push(request);
+						return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+					}
+				}
+			});
+
+			type(box(card), typed);
+			leave(box(card));
+			await settle();
+
+			expect(box(card).value).toBe(typed === '7500' ? '7500.00' : typed);
+			expect(box(card).getAttribute('aria-invalid')).toBe('true');
+			expect(box(card).getAttribute('aria-describedby')).toBe('contribution-problem');
+			expect(shows(card, '#contribution-problem')).toBe(words);
+			expect(card.find('.contribution-amount').getAttribute('part')).toBe('amount-input invalid');
+			expect(card.text('.row.total .figure')).toBe('$26.06');
+			expect(said(card)).toBe(`${words} Total today is $26.06.`);
+
+			card.find('[part~="submit"]').click();
+			await settle();
+
+			expect(quoted).toEqual([]);
+			expect(card.shadow.activeElement).toBe(box(card));
+		}
+	);
+
+	it('does not let Enter on the contribution switch reach the button that spends the money', async () => {
+		const card = await atReview({ config: SPONSORED });
+		const pressed = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+
+		toggle(card).dispatchEvent(pressed);
+
+		expect(pressed.defaultPrevented).toBe(true);
+	});
+
+	it.each([
+		['no sponsor', { ...CONFIG, contribution: { options: [0.1], startsAt: 0.1 } }],
+		['no contribution', { ...CONFIG, sponsor: SPONSOR }]
+	] as const)('draws no row on a form with %s', async (_, config) => {
+		const card = await atReview({ config });
+		expect(card.all('.row.contribution')).toHaveLength(0);
+		expect(card.text('.row.total .figure')).toBe('$26.06');
+	});
+
+	it('draws no row beside a repeating gift', async () => {
+		const card = await mount({ config: SPONSORED });
+		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		proceed(card);
+		type(card.find('#email'), 'donor@example.org');
+		type(card.find('#first-name'), 'Ada');
+		type(card.find('#last-name'), 'Lovelace');
+		proceed(card);
+		card.rail('card');
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(true);
+	});
+
+	it('reads as an entry past the press, in the quote’s own figures', async () => {
+		// the server's total differs from the $28.64 shown, so the receipt is on the correction screen.
+		const card = await atReview({
+			config: SPONSORED,
+			ports: {
+				quote: async () => ({
+					paymentToken: 'pi_1_secret_x',
+					feeMinor: 150,
+					totalMinor: 2900,
+					contributionMinor: 250
+				})
+			}
+		});
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution .fee-decision').hidden).toBe(true);
+		expect(shows(card, '.row.contribution > .row-label')).toBe('Contribution to Better Giving');
+		expect(shows(card, '.row.contribution > .figure')).toBe('+ $2.50');
+		expect(shows(card, '.row.fee .figure')).toBe('+ $1.50');
+		expect(card.text('.row.total .figure')).toBe('$29.00');
+	});
+
+	it('shows the gift alone once a quote leaves the contribution out', async () => {
+		const card = await atReview({ config: SPONSORED });
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(true);
+		expect(card.text('.row.total .figure')).toBe('$26.06');
+	});
+});
