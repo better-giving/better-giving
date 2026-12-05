@@ -86,7 +86,6 @@ import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
 import { readSites } from '$lib/server/sites/queries';
-import { readSponsorStanding } from '$lib/server/sponsor/readiness';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.forms.$id';
 
@@ -277,15 +276,6 @@ const STALE_SAVE =
  */
 const WRITE_FAILED = 'Saving this group failed and nothing was changed. Try again.';
 
-/**
- * what the contribution group's save says on a deployment with no stored sponsor. the screen does
- * not draw that group then, so this answers a page drawn before the sponsor went or a hand-built
- * body. keyed to no box: no value of the switch is savable.
- */
-const NO_SPONSOR =
-	'Nothing was saved: this deployment has no fiscal sponsor, so there is no contribution to ask ' +
-	'donors for.';
-
 /** what a refused archive says when the write threw. */
 const ARCHIVE_FAILED = 'Archiving this form failed and nothing was changed. Try again.';
 
@@ -449,11 +439,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	let sites: string[];
 	let programs: Awaited<ReturnType<typeof readActivePrograms>>;
 	let asksContribution: boolean | null;
-	let sponsor: Awaited<ReturnType<typeof readSponsorStanding>>;
 
 	try {
-		// seven independent reads, so they go together: none is an input to another, and awaiting them
-		// in turn pays seven round trips for one screen. every one of them is this deployment's own
+		// six independent reads, so they go together: none is an input to another, and awaiting them
+		// in turn pays six round trips for one screen. every one of them is this deployment's own
 		// database — nothing on this screen leaves the deployment, because neither of the two values
 		// that would need the processor is a form's to answer and both are the deployment's.
 		//
@@ -476,17 +465,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		//
 		// the sixth is the contribution switch, which is on no page's settings and so not on `record`
 		// (`readFormAsksContribution` in `$lib/server/forms/queries.ts`).
-		//
-		// the seventh is the fiscal sponsor's stored readiness, whose presence alone draws that switch:
-		// with no sponsor there is no contribution to ask for.
-		[record, profile, sites, programs, owner, asksContribution, sponsor] = await Promise.all([
+		[record, profile, sites, programs, owner, asksContribution] = await Promise.all([
 			readForm(db, params.id),
 			readOrgProfile(db),
 			readSites(db),
 			readActivePrograms(db),
 			readOwningPage(db, params.id, Date.now()),
-			readFormAsksContribution(db, params.id),
-			readSponsorStanding(db)
+			readFormAsksContribution(db, params.id)
 		]);
 	} catch (e) {
 		console.error('reading a donation form failed:', e);
@@ -512,8 +497,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const archived = record.status === 'archived';
 
 	// the cause this form names, where it names one the active list no longer holds — a cause
-	// retired after this form was pinned to it. an eighth read rather than one of the seven, because it
-	// takes the row's own `program_id` and there is nothing to read until those have landed; it
+	// retired after this form was pinned to it. a seventh read rather than a sixth, because it takes
+	// the row's own `program_id` and there is nothing to read until the first six have landed; it
 	// is skipped on every form that is not in that state, which is every form on a deployment that
 	// has retired nothing.
 	//
@@ -618,9 +603,6 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
 			// is worded for who can fix each line.
 			deployer: context.get(staff).id === STAFF_USER_ID,
-			// whether a fiscal sponsor is stored, which is what draws the contribution group. its save
-			// re-reads this, because a group left off the screen is markup and does not stop a POST.
-			sponsored: sponsor !== null,
 			// which group's save just landed here, so the confirmation is drawn on the button that did
 			// it rather than in a banner five buttons would share. `null` for a marker no group
 			// answers to; `$lib/admin/saved-section.ts` states why.
@@ -924,30 +906,21 @@ export async function action(args: Route.ActionArgs) {
 		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'origins');
 	}
 
-	/**
-	 * save whether this form asks the donor for a contribution to the sponsor, refused on a
-	 * deployment with no stored sponsor.
-	 */
+	/** save whether this form asks the donor for a contribution to the sponsor. */
 	async function saveContribution({ context, params, request }: Route.ActionArgs, body: FormData) {
 		const id = params.id;
 		const submission = parseForm(body, FORM_EDIT_CONTRIBUTION);
 		if (!submission.ok) return invalid(400, submission.reject());
 
-		// read here rather than carried from the loader, for the reason the Live check above states.
-		const db = context.get(database);
-		let sponsor: Awaited<ReturnType<typeof readSponsorStanding>>;
-		try {
-			sponsor = await readSponsorStanding(db);
-		} catch (e) {
-			console.error('reading the fiscal sponsor for the contribution save failed:', e);
-			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
-		}
-		if (sponsor === null) return invalid(400, submission.reject({ formErrors: [NO_SPONSOR] }));
-
 		const version = submittedVersion(body);
 		let saved: FormSave;
 		try {
-			saved = await updateFormAskContribution(db, id, version, submission.value.ask_contribution);
+			saved = await updateFormAskContribution(
+				context.get(database),
+				id,
+				version,
+				submission.value.ask_contribution
+			);
 		} catch (e) {
 			console.error('saving whether a donation form asks for a contribution failed:', e);
 			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
@@ -1358,33 +1331,30 @@ function Editor({
 				</Section>
 			</Form>
 
-			{/* right after what a donor may give, which is what the contribution is asked beside, and
-			    only where a sponsor is stored to take one. */}
-			{data.sponsored && (
-				<Form method="post" {...getFormProps(contributionForm)}>
-					<input {...whichForm(FORM_EDIT_CONTRIBUTION.id)} />
-					<input {...recordVersion(data.version)} />
-					<Section card>
-						<h2>Contribution</h2>
-						<FormContributionFields
-							box={{
-								id: contributionFields.ask_contribution.id,
-								name: contributionFields.ask_contribution.name,
-								errors: contributionFields.ask_contribution.errors,
-								// conform holds a ticked box as `on`, the seed and a refused submission alike.
-								checked: contributionFields.ask_contribution.initialValue === 'on'
-							}}
-							footer={
-								<SaveButton
-									label="Save the contribution setting"
-									state={buttonState(contributionSave)}
-									disabled={writing}
-								/>
-							}
-						/>
-					</Section>
-				</Form>
-			)}
+			{/* right after what a donor may give, which is what the contribution is asked beside. */}
+			<Form method="post" {...getFormProps(contributionForm)}>
+				<input {...whichForm(FORM_EDIT_CONTRIBUTION.id)} />
+				<input {...recordVersion(data.version)} />
+				<Section card>
+					<h2>Contribution</h2>
+					<FormContributionFields
+						box={{
+							id: contributionFields.ask_contribution.id,
+							name: contributionFields.ask_contribution.name,
+							errors: contributionFields.ask_contribution.errors,
+							// conform holds a ticked box as `on`, the seed and a refused submission alike.
+							checked: contributionFields.ask_contribution.initialValue === 'on'
+						}}
+						footer={
+							<SaveButton
+								label="Save the contribution setting"
+								state={buttonState(contributionSave)}
+								disabled={writing}
+							/>
+						}
+					/>
+				</Section>
+			</Form>
 
 			<Form method="post" {...getFormProps(originsForm)}>
 				<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
