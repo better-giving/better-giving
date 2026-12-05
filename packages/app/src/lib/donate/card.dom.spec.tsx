@@ -6074,6 +6074,22 @@ describe('the contribution row', () => {
 		}
 	);
 
+	// a touch on a chip that turns into a scroll is cancelled: no click lands and the box keeps the caret.
+	it('refuses the box at 0 on leaving it after a cancelled touch on a chip', async () => {
+		const { root } = await atReview();
+		pointAt(custom(root));
+		type(box(root), '0');
+
+		act(() => {
+			chip(root, 1).dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			chip(root, 1).dispatchEvent(new Event('pointercancel', { bubbles: true }));
+		});
+		leave(box(root));
+
+		expect(box(root).getAttribute('aria-invalid')).toBe('true');
+		expect(said(root)).toBe('Enter at least $0.01. Total today is $26.06.');
+	});
+
 	it('says the refusal once for a pointer press on Donate over the box at 0', async () => {
 		const { root, payment } = await atReview();
 		payment.pick('card');

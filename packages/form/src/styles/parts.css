@@ -1910,7 +1910,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * twice as thick, which still says picked where the user's palette makes `Highlight` and
  * `CanvasText` one colour.
  *
- * the focus ring's shadow is dropped here too and its outline is that same hairline, so the caret on
+ * the focus ring's shadow is dropped here too and its outline is `--_focus-width` wide, a hairline
+ * like `--_border`, so the caret on
  * the picked chip would draw nothing. the outline steps a border's width off the edge instead, the
  * band and then the ring the focus block near the end of this sheet draws in every other mode.
  */

@@ -11232,11 +11232,13 @@ describe('the contribution row', () => {
 			type(box(card), '0');
 			await settle();
 
+			const saidBefore = said(card);
 			const pressed = target(card);
 			pressed.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 			pressed.dispatchEvent(new Event('pointercancel', { bubbles: true }));
 			await settle();
-			expect(card.shadow.activeElement).toBe(box(card));
+			expect(said(card)).toBe(saidBefore);
+			expect(box(card).getAttribute('aria-invalid')).not.toBe('true');
 
 			leave(box(card));
 			await settle();

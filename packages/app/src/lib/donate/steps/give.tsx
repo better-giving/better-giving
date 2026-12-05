@@ -506,6 +506,12 @@ function ContributionRow({
 									pressing.current = true;
 									pointerOnChip.current = true;
 								}}
+								// a touch the browser takes for a scroll lands no click and leaves the box the caret,
+								// so its next blur is no press on a chip.
+								onPointerCancel={() => {
+									pressing.current = false;
+									pointerOnChip.current = false;
+								}}
 							>
 								<input
 									type="radio"
