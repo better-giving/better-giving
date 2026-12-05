@@ -230,9 +230,11 @@ export function feeCoveredWithContribution(
 
 // ── the contribution to the sponsor ──────────────────────────────────────────────────────────
 //
-// the element's words for the same row (`contributionRow` in packages/form/src/views.ts), word for
-// word. the sponsor's names are the served config's (`sponsor.legalName`, and `sponsorShortName` in
-// @better-giving/form/connect), never written here.
+// the element's words for the same row, word for word. in packages/form/src/views.ts they are
+// `contributionLine`, `contributionRefusalWords` and `CONTRIBUTION_REMOVED`, and `createCard` writes
+// the rest inline where it builds the row: its label, the box's name and placeholder, the sponsor
+// row's "Donation for" and the "added" sentence. the sponsor's names are the served config's
+// (`sponsor.legalName`, and `sponsorShortName` in @better-giving/form/connect), never written here.
 
 /** the label at the start of the group's line, which names the chips' radio group too. */
 export const CONTRIBUTION_LABEL = 'Support free fundraising tools';
@@ -252,12 +254,12 @@ export const CONTRIBUTION_AMOUNT = 'Contribution amount';
 
 export const CONTRIBUTION_PLACEHOLDER = 'Enter contribution amount';
 
-/**
- * the platform's line under the group, in pieces around the sponsor's name, which is set bold: one
- * reading before a pick and one after, the pencil's included. `CONTRIBUTION_NO_FEES` follows the
- * name only where `noPlatformFee` (@better-giving/form/connect) says the sponsor charges none; the
- * line before a pick otherwise starts at `CONTRIBUTION_ASK`.
- */
+// the platform's line under the group, in pieces around the sponsor's name, which is set bold: one
+// reading before a pick and one after, the pencil's included. `CONTRIBUTION_NO_FEES` follows the
+// name only where `noPlatformFee` (@better-giving/form/connect) says the sponsor charges none; the
+// line before a pick otherwise starts at `CONTRIBUTION_ASK`.
+
+/** the sponsor's name as the line sets it bold: its short name and "501(c)(3)". */
 export function contributionSponsor(sponsorShortName: string): string {
 	return `${sponsorShortName} 501(c)(3)`;
 }

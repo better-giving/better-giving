@@ -411,10 +411,10 @@ const COVERS_FEE = z.boolean({
 const CONTRIBUTION_RANGE = `${formatMinor(1, 'USD')} to ${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}`;
 
 /**
- * the donor's contribution: absent or `0` for none, else a whole number of minor units from one
- * cent up to `MAX_CONTRIBUTION_MINOR` (packages/form/src/v1.ts), which rides along the gift and so
- * has no minimum of its own. checked against the bounds alone; whether the form offers one at all
- * is a fact about the deployment, not the body.
+ * the donor's contribution: absent or `0` for none, else a whole number of minor units from `1` up
+ * to `MAX_CONTRIBUTION_MINOR` (packages/form/src/v1.ts). a contribution rides on the gift's charge,
+ * so it needs no floor above `1`. checked against the bounds alone; whether the form offers one at
+ * all is a fact about the deployment, not the body.
  */
 const CONTRIBUTION = z
 	.int({

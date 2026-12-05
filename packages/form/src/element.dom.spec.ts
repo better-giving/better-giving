@@ -10764,6 +10764,30 @@ describe('the contribution row', () => {
 		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
 	});
 
+	it('shows the program the gift goes to, the gift and the sponsor row together once a rate is picked', async () => {
+		const card = await atReview({
+			config: { ...SPONSORED, program: { mode: 'pinned', name: 'Clean water' } }
+		});
+
+		press(tile(card, 0));
+		await settle();
+
+		const rows = card.all('[part~="summary"] > .row:not([hidden])').map((row) => row.className);
+		expect(rows).toEqual([
+			'row',
+			'row sponsor',
+			'row program',
+			'row contribution',
+			'row fee',
+			'row total'
+		]);
+		expect(card.text('.row.program .program-name')).toBe('Clean water');
+		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe(
+			'Donation for Acme Relief Fund'
+		);
+		expect(card.text('.row.sponsor')).toBe('Donation for Better Giving$2.50');
+	});
+
 	it('picks a rate: the chip edged, its amount on a sponsor row under the gift, the gift named, the total said', async () => {
 		const card = await atReview({ config: SPONSORED });
 		press(card.find('.row.fee [part~="checkbox"]'));
@@ -10900,7 +10924,9 @@ describe('the contribution row', () => {
 			.find('.row.contribution [part~="amount-option"]:last-child')
 			.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 		tile(card, 1).focus();
-		// the platform's arrow key: a keydown on the tile, then the next one checked and changed.
+		// a key pressed on another chip spends that press (`customPressed` in views.ts): the arrow key
+		// that moves a radio group's pick lands here first. happy-dom moves no focus and checks no
+		// radio on it, so the spec moves the focus itself and presses Custom after.
 		tile(card, 1).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
 		tile(card, 2).focus();
 		press(tile(card, 2));

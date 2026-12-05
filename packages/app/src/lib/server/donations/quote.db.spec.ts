@@ -2863,6 +2863,24 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(result.quote).not.toHaveProperty('contributionMinor');
 	});
 
+	// the "send 0 for none" arm of `contributionMinor`: a covered fee grosses the gift up alone, as
+	// the gift of 10_000 is charged 10_330 on the card rule, with no contribution or cover beside it.
+	it('mints a quote with no contribution for a contribution of 0, the fee covered', async () => {
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { coversFee: true, contributionMinor: 0 });
+
+		expect(requests[0]?.sponsored).toMatchObject({
+			amount: { gift: 10_000, giftFeeCover: 330, contribution: 0, contributionFeeCover: 0 },
+			contributionOffered: true
+		});
+		if (!result.ok) throw new Error('the quote was refused');
+		expect(result.quote).toMatchObject({ totalMinor: 10_330, feeMinor: 330 });
+		expect(result.quote).not.toHaveProperty('contributionMinor');
+		const [row] = await db.select().from(payment);
+		expect(row?.amountMinor).toBe(10_330);
+	});
+
 	it('tells the sponsor no row was shown on a form whose switch is off', async () => {
 		await askContribution(false);
 		const { d, requests } = sponsorDeps();

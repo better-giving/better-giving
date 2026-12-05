@@ -5645,7 +5645,32 @@ describe('the contribution row', () => {
 
 		expect(picked(root)).toEqual(['0.2']);
 		expect(sponsorRow(root)).toEqual(['Donation for Better Giving', '$5.00']);
-		expect(said(root)).toMatch(/^Contribution of \$5\.00 added\. Total today is \$\d+\.\d{2}\.$/);
+		// $25.00 and $5.00 grossed up together at 2.9% + 30¢: 3,030 / 0.971 rounds up to 3,121.
+		expect(total(root)).toBe('$31.21');
+		expect(said(root)).toBe('Contribution of $5.00 added. Total today is $31.21.');
+	});
+
+	it('shows the program the gift goes to, the gift and the sponsor row together once a rate is picked', async () => {
+		const { root } = await card(SPONSORED);
+		await choose(root, 'program', 'Schools');
+		await walkToGive(root);
+
+		press(chip(root, 1));
+
+		const rows = every(root, '.step-give [part~="summary"] > .row:not([hidden])').map(
+			(row) => row.className
+		);
+		expect(rows).toEqual([
+			'row',
+			'row sponsor',
+			'row program',
+			'row contribution',
+			'row fee',
+			'row total'
+		]);
+		expect(one(root, '.row.program .program-name').textContent).toBe('Schools');
+		expect(giftLabel(root)).toBe('Donation for Helping Hands');
+		expect(sponsorRow(root)).toEqual(['Donation for Better Giving', '$2.50']);
 	});
 
 	it('opens the box only while the pencil is picked, with the caret in it on a press', async () => {
@@ -5760,7 +5785,23 @@ describe('the contribution row', () => {
 
 		expect(box(root).getAttribute('aria-invalid')).toBeNull();
 		expect(sponsorRow(root)).toEqual(['Donation for Better Giving', '$0.01']);
-		expect(said(root)).toMatch(/^Total today is \$\d+\.\d{2}\.$/);
+		// $25.00 and $0.01 grossed up together at 2.9% + 30¢: 2,531 / 0.971 rounds up to 2,607.
+		expect(total(root)).toBe('$26.07');
+		expect(said(root)).toBe('Total today is $26.07.');
+	});
+
+	it('sends a contribution of one cent as one minor unit', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		pointAt(custom(root));
+		type(box(root), '0.01');
+		leave(box(root));
+		const sent = quoting();
+
+		await pressHeld(submit(root));
+
+		expect(sent).toHaveLength(1);
+		expect((sent[0] as { contributionMinor?: number }).contributionMinor).toBe(1);
 	});
 
 	// the pencil picked is a contribution asked for, so a box holding no amount is refused rather

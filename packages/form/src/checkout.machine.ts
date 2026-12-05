@@ -479,8 +479,9 @@ export type ContributionDraft = {
 const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: null };
 
 /**
- * the rails a quote refuses a contribution on: a fund's grant, a coin, and the two pledges
- * (`refusedContribution` in packages/app/src/lib/server/donations/quote.ts).
+ * the rails a quote refuses a contribution on: a fund's grant and a coin (`refusedContribution` in
+ * packages/app/src/lib/server/donations/quote.ts), and the two pledges (`NO_PLEDGE_CONTRIBUTION`
+ * in packages/app/src/lib/server/donations/quote-input.ts).
  */
 const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
 
@@ -500,7 +501,7 @@ function rateMinor(rate: number, giftMinor: number): number {
 
 /**
  * the rates the row offers for a gift, each with what it comes to: `Contribution.options` in the
- * config's order, less any whose amount a quote would refuse, so no tile offers an amount the
+ * config's order, less any whose amount a quote would refuse, so no chip offers an amount the
  * press would then be refused for.
  */
 export function contributionRates(
@@ -737,11 +738,11 @@ export type CheckoutEvent =
 	  }
 	| { readonly type: 'TOGGLE_FEE_COVERAGE' }
 	/**
-	 * a tile in the contribution row pressed: a rate the row offers (`contributionRates`), or the
+	 * a chip in the contribution row pressed: a rate the row offers (`contributionRates`), or the
 	 * custom box opened empty. the pick already held is kept as it is.
 	 */
 	| { readonly type: 'PICK_CONTRIBUTION'; readonly option: ContributionPick }
-	/** the picked tile pressed again: nothing is contributed, and the custom box closes empty. */
+	/** the picked chip pressed again: nothing is contributed, and the custom box closes empty. */
 	| { readonly type: 'CLEAR_CONTRIBUTION' }
 	/** the contribution box as typed, `null` where it was emptied (`CLEAR_AMOUNT`'s reason). */
 	| { readonly type: 'SET_CONTRIBUTION'; readonly amountMinor: number | null }
@@ -1858,7 +1859,7 @@ export const checkoutMachine = setup({
 		contributionIsTyped: ({ context }) =>
 			contributionIsAsked(context) && context.contribution?.pick === 'custom',
 
-		/** a press on a tile the row draws for the decided gift (`contributionRates` above). */
+		/** a press on a chip the row draws for the decided gift (`contributionRates` above). */
 		contributionCanBePicked: ({ context, event }) => {
 			if (event.type !== 'PICK_CONTRIBUTION' || !contributionIsAsked(context)) return false;
 			const { option } = event;

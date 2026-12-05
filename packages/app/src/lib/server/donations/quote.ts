@@ -1485,7 +1485,8 @@ function priceContribution(
  * process, one beside a gift that repeats, which the sponsor does not take, and one beside a
  * donor-advised fund gift, whose grant total the fund's window has already fixed. neither the form's
  * own switch nor a stored readiness that states no contribution refuses anything here: `mintQuote`
- * drops the contribution there instead. `null` where there is none to refuse.
+ * drops such a contribution after this check, charging the gift without it. `null` where there is
+ * none to refuse.
  */
 function refusedContribution(
 	form: FormRecord,

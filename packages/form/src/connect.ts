@@ -467,7 +467,7 @@ export type ContributionView = {
 	readonly noPlatformFee: boolean;
 };
 
-/** the custom tile's name, which is the group's last option. */
+/** the custom chip's name, which is the group's last option. */
 const CUSTOM_CONTRIBUTION_LABEL = 'Custom amount';
 
 /** a corporate designation closing a legal name, with the comma before it. */
@@ -505,7 +505,7 @@ export function contributionFigure(minor: number, config: FormConfig): string {
 	}
 }
 
-/** a rate as a tile writes it: `0.1` is `10%`, `0.125` is `12.5%`, in latin digits. */
+/** a rate as a chip writes it: `0.1` is `10%`, `0.125` is `12.5%`, in latin digits. */
 function contributionPercent(rate: number, config: FormConfig): string {
 	const options = { style: 'percent', numberingSystem: 'latn', maximumFractionDigits: 2 } as const;
 	try {
@@ -610,12 +610,12 @@ export type CheckoutApi<
 	/** the contribution row, or `null` where the card draws none — see `ContributionView`. */
 	readonly contribution: ContributionView | null;
 	/**
-	 * the contribution row's tiles, one radio family named `contribution`: a rate per
+	 * the contribution row's chips, one radio family named `contribution`: a rate per
 	 * `contribution.options`, valued at the rate, then `'custom'`, which opens the box. `checked` is
 	 * the pick, none at the start, and `onChange` picks.
 	 */
 	readonly contributionGroup: T['group'];
-	/** the picked tile pressed again: takes the pick back to nothing. */
+	/** the picked chip pressed again: takes the pick back to nothing. */
 	readonly contributionClear: T['button'];
 	/**
 	 * the custom box: `value` is the amount it holds as text (`''` while empty), `onChange` takes
