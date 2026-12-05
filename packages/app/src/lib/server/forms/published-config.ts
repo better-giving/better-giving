@@ -21,7 +21,7 @@ import { present } from '../org/receipt-fields';
 import { paypalFeeRules, servedFeeRules } from '../payments/fees';
 import { tickersReplacedAt } from '../donations/tickers';
 import { readPledgeRails } from '../payments/pledge-rails';
-import { type ServedProcessors, servedProcessors } from '../payments/factory';
+import { servedProcessors } from '../payments/factory';
 import { PROCESSOR_LABELS, processorOf, type ProcessorName } from '../payments/provider';
 import { readActivePrograms, readProgram } from '../programs/queries';
 import { readSponsorStanding, type SponsorStanding } from '../sponsor/readiness';
@@ -29,7 +29,7 @@ import { redactPublicId } from '../../redact';
 import type { FormRecord } from './form-input';
 import { fundraiserTakingGifts } from '../supporters/gifts';
 import { ONE_TIME_ONLY } from './offered-cadences';
-import { readOwningPage, readPublishedForm, type OwningPage } from './queries';
+import { readForm, readFormAsksContribution, readOwningPage, type OwningPage } from './queries';
 
 // one `form` row plus this deployment's own details, as the config `GET /api/v1/forms/:id/config`
 // answers with — or a refusal saying which value stopped it.
@@ -264,8 +264,8 @@ export async function readPublishedConfig(
 	} = {}
 ): Promise<PublishedConfigResult> {
 	const env = readConfigEnv(source);
-	const read = await readPublishedForm(db, id);
-	if (read === null) {
+	const stored = await readForm(db, id);
+	if (stored === null) {
 		// no row, so nothing is read and nothing is asked of the processor: this answers
 		// `form_not_found` before it reaches the config the empty lists would have gone into.
 		return publishedConfig({
@@ -280,7 +280,6 @@ export async function readPublishedConfig(
 			program: null
 		});
 	}
-	const { stored, asksContribution } = read;
 
 	const [
 		owner,
@@ -292,7 +291,8 @@ export async function readPublishedConfig(
 		program,
 		pledgeRails,
 		tickersHeldAt,
-		standing
+		standing,
+		asksContribution
 	] = await Promise.all([
 		readOwningPage(db, stored.id, now),
 		fundraiserTakingGifts(db, stored.id),
@@ -306,7 +306,8 @@ export async function readPublishedConfig(
 		tickersReplacedAt(db),
 		// not memoized in-process: the sponsor changes it through its events, and the host's config
 		// cache (../api/config-cache.ts) is what may hold the answer built on it.
-		readSponsorStanding(db)
+		readSponsorStanding(db),
+		readFormAsksContribution(db, stored.id)
 	]);
 	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
 	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
@@ -327,7 +328,8 @@ export async function readPublishedConfig(
 		pledgeRails: PLEDGE_RAILS.filter((rail) =>
 			rail === 'stock' ? offersStock : pledgeRails[rail].enabled
 		),
-		sponsorship: standing === null ? null : { standing, asksContribution }
+		sponsorship:
+			standing === null ? null : { standing, asksContribution: asksContribution === true }
 	});
 }
 
@@ -561,10 +563,14 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// a sponsored site solicits under the sponsor's EIN and statement, so the organisation's own
 	// `tax_id` is not asked for there: `ein` and `deductibilityStatement` are the sponsor's, as
 	// `FormConfig.sponsor` in packages/form/src/v1.ts states, and `orgLegalName` stays the
-	// organisation's. the sponsor is served only beside its keys (`servesSponsor` below).
+	// organisation's.
+	//
+	// a stored readiness outlives the sponsor's keys, so it is served only while
+	// `createPaymentProviders` in ../payments/factory.ts routes gifts to the sponsor: `configured`
+	// below and that routing are one `configuredFor` test.
 	const { profile } = sources;
 	const processors = servedProcessors(sources.env);
-	const sponsorship = servesSponsor(processors) ? sources.sponsorship : null;
+	const sponsorship = processors.configured.includes('sponsor') ? sources.sponsorship : null;
 	const sponsor = sponsorship?.standing.sponsor ?? null;
 	const legalName = profile?.legalName ?? null;
 	const taxId = sponsor?.ein ?? profile?.taxId ?? null;
@@ -736,16 +742,6 @@ const SERVED_FEE_COVERAGE = 'optional' as const;
  * elsewhere is what turns this into data.
  */
 export const SERVED_LOCALE = 'en-US';
-
-/**
- * whether a stored sponsor readiness reaches donors here. it outlives the sponsor's keys, so it is
- * served only while `createPaymentProviders` in ../payments/factory.ts routes gifts to the sponsor:
- * this and that routing are one `configuredFor` test. the forms editor draws and saves the
- * contribution switch on this same answer.
- */
-export function servesSponsor(processors: Pick<ServedProcessors, 'configured'>): boolean {
-	return processors.configured.includes('sponsor');
-}
 
 /**
  * the same answer, or a refusal where what it holds is a config no donation form would render.

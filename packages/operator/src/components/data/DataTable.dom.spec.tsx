@@ -1,6 +1,6 @@
 import { act, useState } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { ruleOf, sheet } from '../../styles/sheet-rule.testing';
+import { sheet } from '../../styles/sheet-rule.testing';
 import { mount, render } from '../render.testing';
 import { Mark, type MarkName } from '../status/Mark.jsx';
 import { type Column, DataTable, type Row } from './DataTable.jsx';
@@ -1115,8 +1115,8 @@ describe('a first column as wide as its frame', () => {
 		const { root, frame } = render375();
 
 		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-		// whole: the value is the cell's text, with no clipping, ellipsis or break rule written on the
-		// markup, and the registry's cap and wrap on the first column are untouched.
+		// whole and on one line: the value is the cell's text, with no clipping, ellipsis or break rule
+		// written on the markup, and the registry's no-wrap is untouched.
 		expect(root.querySelector('tbody th')?.textContent).toBe(LONG);
 		expect(root.querySelector('[style]')).toBeNull();
 	});
@@ -1469,76 +1469,5 @@ describe('a table whose rows change under a frame that keeps its size', () => {
 		await act(async () => {});
 
 		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-	});
-});
-
-describe('a column holding what a donor wrote', () => {
-	const NOTE =
-		'For the winter kitchen, in memory of my grandmother, who cooked there every Thursday for thirty years and never once let anyone leave hungry.';
-	const WITH_NOTE: readonly Column[] = [
-		...COLUMNS,
-		{ key: 'note', label: 'Message', kind: 'whole' }
-	];
-
-	it('draws the value in a block of its own, inside the cell', () => {
-		// the registry keeps every cell on one line and draws the table `max-content` wide, so a
-		// wrap rule on the cell itself still leaves it its text's one-line width
-		// (packages/operator/src/registry/styles/table-css.usage.md, a column that wraps). the block
-		// is what the cap holds.
-		const root = render(DataTable, {
-			caption: 'Gifts',
-			columns: WITH_NOTE,
-			rows: [{ id: 'gift-ada', cells: { ...GIFTS[0]?.cells, note: NOTE } }]
-		});
-		const cell = cellsOf(bodyRows(root)[0])[3];
-
-		expect(cell?.children).toHaveLength(1);
-		expect(cell?.firstElementChild?.className).toBe('adm-cell__whole');
-		expect(cell?.textContent).toBe(NOTE);
-	});
-
-	it('draws a cell stating the reading the same way, and no other reading in a block', () => {
-		const root = render(DataTable, {
-			caption: 'Gifts',
-			columns: COLUMNS,
-			rows: [
-				{
-					id: 'gift-ada',
-					cells: { ...GIFTS[0]?.cells, amount: { reading: 'whole', value: NOTE } }
-				}
-			]
-		});
-
-		expect(root.querySelectorAll('.adm-cell__whole')).toHaveLength(1);
-		expect(root.querySelector('tbody td:last-child > .adm-cell__whole')?.textContent).toBe(NOTE);
-	});
-
-	it('leaves a missing value as its column’s dash, with no block around it', () => {
-		const root = render(DataTable, {
-			caption: 'Gifts',
-			columns: WITH_NOTE,
-			rows: [{ id: 'gift-ada', cells: { ...GIFTS[0]?.cells, note: null } }]
-		});
-
-		expect(root.querySelector('.adm-cell__whole')).toBeNull();
-		expect(cellsOf(bodyRows(root)[0])[3]?.textContent).toBe('—');
-	});
-
-	it('wraps the block at the prose measure, and an unbroken run anywhere', () => {
-		const whole = ruleOf(sheet('adm.css'), '.adm-cell__whole');
-
-		expect(whole.get('white-space')).toBe('normal');
-		expect(whole.get('overflow-wrap')).toBe('anywhere');
-		expect(whole.get('max-inline-size')).toBe('var(--admin-measure-prose)');
-	});
-});
-
-describe('a cell holding a row’s presses', () => {
-	it('keeps them on one line in every table, from one rule in the sheet', () => {
-		// a cell of the registry's table never wraps (table-css.usage.md), so the presses keep their
-		// column as wide as they are and the frame scrolls rather than stacking them.
-		expect(ruleOf(sheet('adm.css'), '.adm-tableframe .adm-actions').get('flex-wrap')).toBe(
-			'nowrap'
-		);
 	});
 });

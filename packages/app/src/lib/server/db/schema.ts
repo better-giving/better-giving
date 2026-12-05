@@ -71,8 +71,8 @@ import type { PostableAccountId } from './postable';
 //             exceptions: `form.id` is a prefixed random string, for the reasons on the
 //             `formId` helper; `pledge.id` is the uuid the donor's form minted, which the
 //             gift a received pledge becomes takes as its `donation.id`
-//             (../donations/receive-pledge.ts); `org_profile`, `quickbooks_connection`,
-//             `sponsor_event_cursor` and `sponsor_readiness` are singletons with a fixed id; `dispute`,
+//             (../donations/receive-pledge.ts); `org_profile`, `quickbooks_connection` and
+//             `sponsor_event_cursor` are singletons with a fixed id; `dispute`,
 //             `quickbooks_sync` and `image_bytes` are keyed by their parent row's id; and
 //             `webhook_delivery`, `supporter_link`, `supporter_session`, `pledge_rail` and
 //             `ticker` are keyed by a value of their own (a `msg_` id, a token hash, a

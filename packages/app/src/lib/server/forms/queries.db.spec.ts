@@ -12,8 +12,6 @@ import {
 	archiveForm,
 	createForm,
 	readForm,
-	readPublishedForm,
-	updateFormAskContribution,
 	updateFormProgram,
 	readFormOrigins,
 	readForms,
@@ -357,21 +355,6 @@ describe('readForm', () => {
 		const made = await created(submitted());
 		await archiveForm(db, made.id);
 		expect((await readForm(db, made.id))?.status).toBe('archived');
-	});
-});
-
-describe('readPublishedForm', () => {
-	it('hands back the form readForm does and its contribution switch, from one row', async () => {
-		const made = await created(submitted());
-		await updateFormAskContribution(db, made.id, made.updatedAt, false);
-		expect(await readPublishedForm(db, made.id)).toEqual({
-			stored: await readForm(db, made.id),
-			asksContribution: false
-		});
-	});
-
-	it('answers null for an id no form carries', async () => {
-		expect(await readPublishedForm(db, 'frm_nosuchformatall')).toBeNull();
 	});
 });
 

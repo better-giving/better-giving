@@ -16,11 +16,10 @@
 // `allowed_origins`, a publish still answered 409 as a draft, an unpublish, retirement or ended
 // campaign still answered 200, and a 503 for unset processor keys or an unsaved profile still
 // answered after `.env` is fixed and the server restarted, since the build in the key does not
-// change. the processor-sourced parts (cadences, rails, coins) enter an entry only from a read
-// every processor answered, already up to their own caches' 300 seconds old
-// (../forms/cadence-cache.ts, rail-cache.ts, coin-cache.ts), so they can trail the processor by
-// that on top. the submission reads the form afresh (`mintQuote` in ../donations/quote.ts), so no
-// gift is taken on a stale answer.
+// change. the processor-sourced parts (cadences, rails, coins) enter an entry only from a read every
+// processor answered, already up to their own caches' 300 seconds old (../forms/cadence-cache.ts,
+// rail-cache.ts, coin-cache.ts), so they can trail the processor by that on top. the submission reads the form afresh (`mintQuote` in ../donations/quote.ts), so no gift is
+// taken on a stale answer.
 
 import { readAuthEnv, readPin } from '../auth/env';
 
