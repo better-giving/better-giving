@@ -123,10 +123,11 @@ function createLoadConfig(origin: string | null): FormRuntime['loadConfig'] {
  *
  * a page holding the same form eight times makes one request and every element is handed its
  * answer, where eight different ids still make eight. the entry is dropped as soon as the read
- * settles, failure included, so a Try again reads fresh. the shared request is aborted only when
- * every element waiting on it has left: one element's departure must not take the read away from
- * the others, and each caller's own abort still rejects that caller alone, which is what
- * `loadConfig` in ../element.ts needs to answer an aborted read with nothing.
+ * settles, failure included, or as soon as any element leaves it, so a Try again or a later
+ * element reads fresh rather than joining a read one element already gave up on. the shared
+ * request is aborted only when every element waiting on it has left: those still waiting get its
+ * answer, and each caller's own abort still rejects that caller alone, which is what `loadConfig`
+ * in ../element.ts needs to answer an aborted read with nothing.
  */
 export function shareReads(read: FormRuntime['loadConfig']): FormRuntime['loadConfig'] {
 	const flights = new Map<
@@ -154,10 +155,8 @@ export function shareReads(read: FormRuntime['loadConfig']): FormRuntime['loadCo
 		return new Promise((resolve, reject) => {
 			const leave = (): void => {
 				joined.waiting -= 1;
-				if (joined.waiting === 0) {
-					if (flights.get(formId) === joined) flights.delete(formId);
-					joined.abort.abort();
-				}
+				if (flights.get(formId) === joined) flights.delete(formId);
+				if (joined.waiting === 0) joined.abort.abort();
 				reject(signal.reason);
 			};
 			if (signal.aborted) return leave();

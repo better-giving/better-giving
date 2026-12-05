@@ -113,7 +113,7 @@ describe('reading a form configuration', () => {
 		const signal = (fetched.mock.calls[0]?.[1] as RequestInit | undefined)?.signal;
 		expect(signal?.aborted).toBe(false);
 		reading.abort();
-		await expect(read).rejects.toBeDefined();
+		await expect(read).rejects.toBe(reading.signal.reason);
 		expect(signal?.aborted).toBe(true);
 	});
 
@@ -131,19 +131,139 @@ describe('reading a form configuration', () => {
 		expect(fetched).toHaveBeenCalledTimes(2);
 	});
 
-	it('reads fresh after a failed read, and keeps the read for those still waiting when one leaves', async () => {
+	it('reads fresh after a read that was refused', async () => {
 		const runtime = createFormRuntime(DEPLOYMENT, document);
 		const fetched = vi.fn(async () => new Response('Not Found', { status: 404 }));
 		vi.stubGlobal('fetch', fetched);
 		await refusal(runtime.loadConfig('frm_a', new AbortController().signal));
 		fetched.mockImplementation(async () => json({ formId: 'x' }));
-		const leaving = new AbortController();
-		const first = runtime.loadConfig('frm_a', leaving.signal);
-		const second = runtime.loadConfig('frm_a', new AbortController().signal);
-		leaving.abort();
-		await expect(first).rejects.toBeDefined();
-		await expect(second).resolves.toEqual({ formId: 'x' });
+		await expect(runtime.loadConfig('frm_a', new AbortController().signal)).resolves.toEqual({
+			formId: 'x'
+		});
 		expect(fetched).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads fresh after a request that never completed', async () => {
+		const runtime = createFormRuntime(DEPLOYMENT, document);
+		const fetched = vi.fn(async () => {
+			throw new TypeError('Failed to fetch');
+		});
+		vi.stubGlobal('fetch', fetched);
+		await refusal(runtime.loadConfig('frm_a', new AbortController().signal));
+		fetched.mockImplementation(async () => json({ formId: 'x' }) as never);
+		await expect(runtime.loadConfig('frm_a', new AbortController().signal)).resolves.toEqual({
+			formId: 'x'
+		});
+		expect(fetched).toHaveBeenCalledTimes(2);
+	});
+
+	// the answer is not kept: a form edited since is read as it is now.
+	it('reads again for a call made after an earlier read answered', async () => {
+		const fetched = vi.fn(async () => json({ formId: String(fetched.mock.calls.length) }));
+		vi.stubGlobal('fetch', fetched);
+		const runtime = createFormRuntime(DEPLOYMENT, document);
+		await expect(runtime.loadConfig('frm_a', new AbortController().signal)).resolves.toEqual({
+			formId: '1'
+		});
+		await expect(runtime.loadConfig('frm_a', new AbortController().signal)).resolves.toEqual({
+			formId: '2'
+		});
+	});
+
+	describe('when elements leave a read that has not answered', () => {
+		/** a request that answers only when told to, and rejects with its signal's reason when aborted. */
+		function hanging() {
+			const requests: { signal: AbortSignal; answer: (response: Response) => void }[] = [];
+			const fetched = vi.fn(
+				(_url: unknown, init?: RequestInit) =>
+					new Promise<Response>((resolve, reject) => {
+						const signal = init?.signal as AbortSignal;
+						requests.push({ signal, answer: resolve });
+						signal.addEventListener('abort', () => reject(signal.reason));
+					})
+			);
+			vi.stubGlobal('fetch', fetched);
+			return { fetched, requests };
+		}
+
+		it('keeps the request for those still waiting, and aborts it when the last leaves', async () => {
+			const { requests } = hanging();
+			const runtime = createFormRuntime(DEPLOYMENT, document);
+			const first = new AbortController();
+			const second = new AbortController();
+			const left = runtime.loadConfig('frm_a', first.signal);
+			const last = runtime.loadConfig('frm_a', second.signal);
+			await settle();
+			const request = requests[0];
+			expect(requests).toHaveLength(1);
+
+			first.abort();
+			await expect(left).rejects.toBe(first.signal.reason);
+			expect(request?.signal.aborted).toBe(false);
+
+			second.abort();
+			await expect(last).rejects.toBe(second.signal.reason);
+			expect(request?.signal.aborted).toBe(true);
+		});
+
+		it('keeps the answer for the one still waiting', async () => {
+			const { requests } = hanging();
+			const runtime = createFormRuntime(DEPLOYMENT, document);
+			const leaving = new AbortController();
+			const left = runtime.loadConfig('frm_a', leaving.signal);
+			const staying = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			leaving.abort();
+			await expect(left).rejects.toBe(leaving.signal.reason);
+			requests[0]?.answer(json({ formId: 'kept' }));
+			await expect(staying).resolves.toEqual({ formId: 'kept' });
+		});
+
+		it('starts a new request for a call made after the last waiter left', async () => {
+			const { fetched, requests } = hanging();
+			const runtime = createFormRuntime(DEPLOYMENT, document);
+			const leaving = new AbortController();
+			const left = runtime.loadConfig('frm_a', leaving.signal);
+			await settle();
+			leaving.abort();
+			await expect(left).rejects.toBe(leaving.signal.reason);
+			const again = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			expect(fetched).toHaveBeenCalledTimes(2);
+			expect(requests[1]?.signal.aborted).toBe(false);
+			requests[1]?.answer(json({ formId: 'again' }));
+			await expect(again).resolves.toEqual({ formId: 'again' });
+		});
+	});
+
+	// an element leaves a read that hangs when its own deadline passes, and its Try again must not
+	// join the request it just gave up on while another copy of the form still waits there.
+	it('reads fresh for a caller after one leaves a read others still wait on', async () => {
+		let answerFirst: (response: Response) => void = () => {};
+		const fetched = vi.fn(
+			(_url: unknown, init?: RequestInit) =>
+				new Promise<Response>((resolve, reject) => {
+					if (fetched.mock.calls.length === 1) answerFirst = resolve;
+					else resolve(json({ formId: 'fresh' }));
+					init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+				})
+		);
+		vi.stubGlobal('fetch', fetched);
+		const runtime = createFormRuntime(DEPLOYMENT, document);
+		const leaving = new AbortController();
+		const left = runtime.loadConfig('frm_a', leaving.signal);
+		const staying = runtime.loadConfig('frm_a', new AbortController().signal);
+		await settle();
+		const firstSignal = (fetched.mock.calls[0]?.[1] as RequestInit | undefined)?.signal;
+		leaving.abort();
+		await expect(left).rejects.toBe(leaving.signal.reason);
+		await expect(runtime.loadConfig('frm_a', new AbortController().signal)).resolves.toEqual({
+			formId: 'fresh'
+		});
+		expect(fetched).toHaveBeenCalledTimes(2);
+		expect(firstSignal?.aborted).toBe(false);
+		answerFirst(json({ formId: 'first' }));
+		await expect(staying).resolves.toEqual({ formId: 'first' });
 	});
 
 	// ../config.ts is what decides whether a body can be solicited on, and it treats the value as
@@ -949,6 +1069,16 @@ describe('a page holding several forms', () => {
 	/** every start of the card processor's script, which its own loader is asked for. */
 	const loadStripe = vi.fn(async () => null);
 
+	const listeners: EventListener[] = [];
+
+	// what page() installs is taken out again, so a case appended after these inherits none of it.
+	afterEach(() => {
+		for (const listener of listeners.splice(0))
+			document.removeEventListener('bg-donate:ready', listener);
+		vi.doUnmock('@stripe/stripe-js/pure');
+		vi.resetModules();
+	});
+
 	/** hosts of one runtime of our own, so the tag the case before defined is not in the way. */
 	async function page(ids: readonly string[]) {
 		const fetched = vi.fn(async (url: unknown) =>
@@ -967,9 +1097,10 @@ describe('a page holding several forms', () => {
 		const element = await import('../element');
 		element.defineDonateForm(fresh.createFormRuntime(DEPLOYMENT, document), tag);
 		const ready: string[] = [];
-		document.addEventListener('bg-donate:ready', (event) =>
-			ready.push((event as CustomEvent<{ formId: string }>).detail.formId)
-		);
+		const onReady = (event: Event) =>
+			ready.push((event as CustomEvent<{ formId: string }>).detail.formId);
+		document.addEventListener('bg-donate:ready', onReady);
+		listeners.push(onReady);
 		const hosts = ids.map((id) => {
 			const host = document.createElement(tag);
 			host.setAttribute('form', id);
@@ -1000,5 +1131,79 @@ describe('a page holding several forms', () => {
 		hosts[0]?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(['pointerdown', 'focusin', 'keydown'])(
+		'takes a %s on the element as a touch',
+		async (type) => {
+			const { hosts } = await page(['frm_a8x2k9']);
+			hosts[0]?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+			await settle();
+			expect(loadStripe).toHaveBeenCalledTimes(1);
+		}
+	);
+
+	it('takes an event from inside the element’s own shadow root as a touch', async () => {
+		const { hosts } = await page(['frm_a8x2k9']);
+		const inside = hosts[0]?.shadowRoot?.firstElementChild;
+		expect(inside).toBeDefined();
+		inside?.dispatchEvent(new Event('focusin', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
+	it('starts a touched element’s scripts at once when it boots again', async () => {
+		const { hosts } = await page(['frm_a8x2k9']);
+		hosts[0]?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+		// a card that takes focus as it comes up is a touch of its own (focusin), which would start the
+		// scripts without the element's memory of the donor's earlier touch.
+		vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => {});
+		hosts[0]?.setAttribute('form', 'frm_other');
+		await settle();
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(2);
+	});
+
+	it('holds an untouched element’s scripts through a boot of its own', async () => {
+		const { hosts } = await page(['frm_a8x2k9']);
+		hosts[0]?.setAttribute('form', 'frm_other');
+		await settle();
+		await settle();
+		expect(loadStripe).not.toHaveBeenCalled();
+	});
+
+	it('still takes a touch after being moved elsewhere on the page', async () => {
+		const { hosts } = await page(['frm_a8x2k9']);
+		const host = hosts[0];
+		if (host === undefined) throw new Error('no host');
+		const elsewhere = document.createElement('div');
+		document.body.appendChild(elsewhere);
+		elsewhere.appendChild(host);
+		await settle();
+		await settle();
+		host.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps a second element held until its own touch, and a repeat touch starts nothing more', async () => {
+		const { hosts } = await page(['frm_a8x2k9', 'frm_a8x2k9']);
+		const touch = (host: Element | undefined) =>
+			host?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+		touch(hosts[0]);
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+		touch(hosts[0]);
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
+		touch(hosts[1]);
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(2);
+		touch(hosts[1]);
+		touch(hosts[0]);
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(2);
 	});
 });

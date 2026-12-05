@@ -279,6 +279,8 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(calls.stripe).toBe(1);
 		expect(calls.paypal).toBe(1);
 		expect(calls.chariot).toBe(1);
+		// each of the three processors arms a deadline from the touch; none was armed at the build above.
+		expect(calls.deadlines).toBeGreaterThanOrEqual(3);
 		surface.stop();
 	});
 
@@ -301,11 +303,12 @@ describe('holding every processor’s script back until a donor touches the form
 		surface.stop();
 	});
 
-	it('lets a confirmation made at once after the touch wait for the script and complete', async () => {
+	it('treats a confirmation as a touch, waits for the script it starts and completes', async () => {
 		const k = kit();
-		const { seams } = counted(k);
+		const { calls, seams } = counted(k);
 		const surface = build(k, seams);
-		surface.touch();
+		await turns();
+		expect(calls.stripe).toBe(0);
 		const confirmed = surface.confirm({
 			paymentToken: 'pi_1_secret_x',
 			method: 'card',
@@ -314,6 +317,19 @@ describe('holding every processor’s script back until a donor touches the form
 		await turns();
 		expect(await confirmed).toEqual({ kind: 'succeeded' });
 		expect(k.confirmations).toHaveLength(1);
+		expect(calls.stripe).toBe(1);
+		surface.stop();
+	});
+
+	it('treats a return from a bank as a touch', async () => {
+		const k = kit();
+		const { calls, seams } = counted(k);
+		const surface = build(k, seams);
+		await turns();
+		expect(calls.stripe).toBe(0);
+		void surface.resume({ paymentToken: 'pi_1_secret_x' });
+		await turns();
+		expect(calls.stripe).toBe(1);
 		surface.stop();
 	});
 
