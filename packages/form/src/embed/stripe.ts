@@ -311,7 +311,8 @@ type LiveGroup = {
 };
 
 /**
- * the seam a spec reaches through, and nothing production passes.
+ * the seam a spec reaches through. production passes only `touched`, from `createPaymentSurface` in
+ * ./surface.ts; every other member stands in for the SDK or the clock and is a spec's alone.
  *
  * the same shape `StripeSeam` in `src/lib/server/payments/stripe.ts` holds, and for the same
  * reason: the mistakes worth catching are in what this module asks the SDK for, and the only

@@ -1080,10 +1080,22 @@ describe('a page holding several forms', () => {
 	});
 
 	/** hosts of one runtime of our own, so the tag the case before defined is not in the way. */
-	async function page(ids: readonly string[]) {
-		const fetched = vi.fn(async (url: unknown) =>
-			json({ ...SERVED, formId: String(url).split('/forms/')[1]?.split('/')[0] })
-		);
+	async function page(ids: readonly string[], options: { holdFirstRead?: true } = {}) {
+		// the first read answers only once `release` is called, and rejects when its own signal aborts,
+		// as a real fetch does; every later read answers at once.
+		const signals: AbortSignal[] = [];
+		let release: () => void = () => {};
+		const fetched = vi.fn(async (url: unknown, init?: RequestInit) => {
+			if (options.holdFirstRead && fetched.mock.calls.length === 1) {
+				const signal = init?.signal;
+				if (signal) signals.push(signal);
+				await new Promise<void>((resolve, reject) => {
+					release = resolve;
+					signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+				});
+			}
+			return json({ ...SERVED, formId: String(url).split('/forms/')[1]?.split('/')[0] });
+		});
 		vi.stubGlobal('fetch', fetched);
 		const tag = `${DONATE_FORM_TAG}-page-${page.count++}`;
 		// modules loaded afresh: the provider's own loader remembers a script it has injected for the
@@ -1109,7 +1121,7 @@ describe('a page holding several forms', () => {
 		});
 		await settle();
 		await settle();
-		return { fetched, hosts, ready };
+		return { fetched, hosts, ready, signals, release: () => release() };
 	}
 	page.count = 0;
 
@@ -1174,8 +1186,8 @@ describe('a page holding several forms', () => {
 		expect(loadStripe).not.toHaveBeenCalled();
 	});
 
-	it('still takes a touch after being moved elsewhere on the page', async () => {
-		const { hosts } = await page(['frm_a8x2k9']);
+	it('keeps its checkout, and so its touch path, when moved elsewhere on the page', async () => {
+		const { fetched, hosts, ready } = await page(['frm_a8x2k9']);
 		const host = hosts[0];
 		if (host === undefined) throw new Error('no host');
 		const elsewhere = document.createElement('div');
@@ -1183,9 +1195,45 @@ describe('a page holding several forms', () => {
 		elsewhere.appendChild(host);
 		await settle();
 		await settle();
+		// a move that tore the checkout down and booted another would read the form again and announce
+		// it ready a second time.
+		expect(fetched).toHaveBeenCalledTimes(1);
+		expect(ready).toEqual(['frm_a8x2k9']);
 		host.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
+	});
+
+	it('gives the element that stays the shared read when its sibling leaves before the answer', async () => {
+		const { fetched, hosts, ready, signals, release } = await page(['frm_a8x2k9', 'frm_a8x2k9'], {
+			holdFirstRead: true
+		});
+		expect(fetched).toHaveBeenCalledTimes(1);
+		expect(ready).toEqual([]);
+		hosts[0]?.remove();
+		await settle();
+		expect(signals[0]?.aborted).toBe(false);
+		release();
+		await settle();
+		await settle();
+		expect(fetched).toHaveBeenCalledTimes(1);
+		expect(ready).toEqual(['frm_a8x2k9']);
+	});
+
+	it('reads afresh for an element that comes back after leaving a read unanswered', async () => {
+		const { fetched, hosts, ready, signals } = await page(['frm_a8x2k9'], {
+			holdFirstRead: true
+		});
+		const host = hosts[0];
+		if (host === undefined) throw new Error('no host');
+		host.remove();
+		await settle();
+		expect(signals[0]?.aborted).toBe(true);
+		document.body.appendChild(host);
+		await settle();
+		await settle();
+		expect(fetched).toHaveBeenCalledTimes(2);
+		expect(ready).toEqual(['frm_a8x2k9']);
 	});
 
 	it('keeps a second element held until its own touch, and a repeat touch starts nothing more', async () => {

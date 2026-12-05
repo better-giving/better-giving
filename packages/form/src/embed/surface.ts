@@ -45,7 +45,8 @@ import {
 } from './stripe';
 
 /**
- * the seams both adapters take, one entry each, and nothing production passes.
+ * the seams the adapters take, one entry each, and only a spec passes them. production reaches each
+ * seam through `holdUntilTouch` alone, which adds `touched` to every entry below.
  *
  * carried through rather than answered here: what a spec stands in for is each processor's own SDK,
  * and this module is between them rather than in front of them.
@@ -188,8 +189,9 @@ export function createPaymentSurface(
 	ira?: HTMLElement,
 	/**
 	 * whether every processor's script waits for the donor's first touch (`touch` on the result).
-	 * the embedded element holds them back so a page view costs no provider script; the deployment's
-	 * own donation page, which has no `touch` to call, leaves them starting at once.
+	 * the embedded element holds them back so a page view costs no payment processor's script (the
+	 * spam check's challenge is not held; it starts on the details step); the deployment's own
+	 * donation page, which has no `touch` to call, leaves them starting at once.
 	 */
 	holdUntilTouch = false
 ): ComposedPaymentSurface {

@@ -211,34 +211,63 @@ describe('holding every processor’s script back until a donor touches the form
 		document.body.replaceChildren();
 	});
 
-	/** the kit's seams, with every load and every deadline counted. */
-	function counted(k: Kit) {
+	type Processor = 'stripe' | 'paypal' | 'chariot';
+
+	/**
+	 * the kit's seams, with every load and every deadline counted, and the deadlines kept so a case
+	 * can fire one. `held` names a processor whose script never answers.
+	 */
+	function counted(k: Kit, held?: Processor) {
 		const calls = { stripe: 0, paypal: 0, chariot: 0, deadlines: 0 };
+		const standing: Record<Processor, { run: () => void; cleared: boolean }[]> = {
+			stripe: [],
+			paypal: [],
+			chariot: []
+		};
 		const seams = k.seams;
-		const delay = () => {
+		const never = <T>(): Promise<T> => new Promise<T>(() => {});
+		const delayFor = (processor: Processor) => (run: () => void) => {
 			calls.deadlines += 1;
-			return () => {};
+			const deadline = { run, cleared: false };
+			standing[processor].push(deadline);
+			return () => {
+				deadline.cleared = true;
+			};
 		};
 		return {
 			calls,
+			standing,
+			/** runs every deadline of one processor that was armed and not cancelled. */
+			expire: (processor: Processor) => {
+				for (const deadline of standing[processor]) if (!deadline.cleared) deadline.run();
+			},
 			seams: {
 				stripe: {
 					load: (key: string) => (
-						calls.stripe++, seams?.stripe?.load?.(key) ?? Promise.resolve(null)
+						calls.stripe++,
+						held === 'stripe'
+							? never<StripeLike | null>()
+							: (seams?.stripe?.load?.(key) ?? Promise.resolve(null))
 					),
-					delay
+					delay: delayFor('stripe')
 				},
 				paypal: {
 					load: (url: string) => (
-						calls.paypal++, seams?.paypal?.load?.(url) ?? Promise.resolve(null)
+						calls.paypal++,
+						held === 'paypal'
+							? never<PaypalNamespaceLike | null>()
+							: (seams?.paypal?.load?.(url) ?? Promise.resolve(null))
 					),
-					delay
+					delay: delayFor('paypal')
 				},
 				chariot: {
 					load: (doc: Document) => (
-						calls.chariot++, seams?.chariot?.load?.(doc) ?? Promise.resolve(false)
+						calls.chariot++,
+						held === 'chariot'
+							? never<boolean>()
+							: (seams?.chariot?.load?.(doc) ?? Promise.resolve(false))
 					),
-					delay
+					delay: delayFor('chariot')
 				}
 			} satisfies Parameters<typeof createPaymentSurface>[5]
 		};
@@ -250,9 +279,13 @@ describe('holding every processor’s script back until a donor touches the form
 		paymentMethods: ['card', 'paypal', 'daf']
 	};
 
-	const build = (k: Kit, seams: Parameters<typeof createPaymentSurface>[5]) =>
+	const build = (
+		k: Kit,
+		seams: Parameters<typeof createPaymentSurface>[5],
+		config: FormConfig = FUNDED
+	) =>
 		createPaymentSurface(
-			FUNDED,
+			config,
 			k.mount,
 			(rail) => k.rails.push(rail),
 			(failure) => k.unavailable.push(failure),
@@ -333,15 +366,63 @@ describe('holding every processor’s script back until a donor touches the form
 		surface.stop();
 	});
 
-	it('starts nothing for a surface stopped before any touch', async () => {
+	it('starts nothing for a surface stopped before any touch, and leaves no deadline to fire', async () => {
 		const k = kit();
-		const { calls, seams } = counted(k);
+		const { calls, seams, standing } = counted(k);
 		const surface = build(k, seams);
 		surface.stop();
 		surface.touch();
 		await turns();
-		expect(calls.stripe + calls.paypal + calls.chariot).toBe(0);
+		expect({ stripe: calls.stripe, paypal: calls.paypal, chariot: calls.chariot }).toEqual({
+			stripe: 0,
+			paypal: 0,
+			chariot: 0
+		});
+		// PayPal's adapter arms its deadline on a stopped surface and cancels it in the same turn, so
+		// what is asserted is that none is left standing, not that none was ever set.
+		expect(
+			Object.values(standing)
+				.flat()
+				.filter((d) => !d.cleared)
+		).toEqual([]);
+		expect(k.unavailable).toHaveLength(0);
 	});
+
+	// the deadline of a script that never answers is armed at the touch, and what it says is the
+	// processor's own sentence: the donor is not left in front of a box that never comes up.
+	// each processor stands alone in its config: the surface withholds one processor's report while
+	// another is still up to give on.
+	const ALONE = (provider: Processor, method: PaymentMethod): FormConfig => ({
+		...FUNDED,
+		providers: FUNDED.providers.filter((entry) => entry.name === provider),
+		paymentMethods: [method]
+	});
+
+	it.each([
+		['stripe', 'card', /did not finish putting its fields on screen/],
+		['paypal', 'paypal', /PayPal button did not finish loading/],
+		['chariot', 'daf', /did not register <chariot-connect> on this page, either way/]
+	] as const)(
+		'reports %s unavailable when its held script has not answered by its deadline',
+		async (processor, method, sentence) => {
+			const k = kit();
+			const { calls, seams, expire } = counted(k, processor);
+			const surface = build(k, seams, ALONE(processor, method));
+			await turns();
+			expect(calls[processor]).toBe(0);
+			surface.touch();
+			await turns();
+			expect(calls[processor]).toBe(1);
+			expect(k.unavailable).toHaveLength(0);
+
+			expire(processor);
+			await turns();
+
+			expect(k.unavailable).toHaveLength(1);
+			expect(k.unavailable[0]?.fix).toMatch(sentence);
+			surface.stop();
+		}
+	);
 });
 
 describe('one payment surface over however many processors a config names', () => {
@@ -447,6 +528,7 @@ describe('one payment surface over however many processors a config names', () =
 		);
 		for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
 		expect(k.unavailable).toHaveLength(0);
+		surface.stop();
 	});
 
 	// a fund is a one-time rail (`fundIsOffered` in ../checkout.machine.ts), so with the card down it
