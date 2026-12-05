@@ -1039,6 +1039,7 @@ export function createPaymentSurface(
 	async function build(): Promise<Live | null> {
 		// nothing below starts the script before a donor has touched the form.
 		if (seam?.touched !== undefined) await seam.touched;
+		if (stopped) return null;
 		if (abandoned) {
 			unavailable(
 				noButtonFix('its script had already been found dead on this page by an earlier attempt')
@@ -1163,7 +1164,7 @@ export function createPaymentSurface(
 	 * deadline won, `ready` is `null` while the build may still be on its way to creating sessions,
 	 * and a teardown hung on the race would let go of a card whose sessions had not been made yet.
 	 *
-	 * disarmed wherever the build settles, which is every exit from it — including the two that
+	 * disarmed wherever the build settles, which is every exit from it — including the three that
 	 * return before the wait begins. left standing, the timer below would later mark this loader dead
 	 * over a config that simply named no processor for it.
 	 */
@@ -1179,6 +1180,7 @@ export function createPaymentSurface(
 		building,
 		new Promise<null>((answer) => {
 			const arm = (): void => {
+				// a build that already ended without waiting leaves no deadline to arm.
 				if (built) return;
 				disarm = delay(() => {
 					disarm = null;

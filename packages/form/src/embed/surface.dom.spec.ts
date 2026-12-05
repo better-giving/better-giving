@@ -340,7 +340,7 @@ describe('holding every processor’s script back until a donor touches the form
 		surface.stop();
 		surface.touch();
 		await turns();
-		expect(calls.stripe + calls.chariot).toBe(0);
+		expect(calls.stripe + calls.paypal + calls.chariot).toBe(0);
 	});
 });
 
