@@ -204,6 +204,13 @@ if (customElements.get(CHARIOT_TAG) === undefined) {
 	);
 }
 
+/** every surface a case built, stopped after it: Chariot's one-per-page claim lives on the document, so a surface left running by a failed assertion would starve every later fund case. */
+const built: { stop(): void }[] = [];
+
+const stopBuilt = () => {
+	for (const surface of built.splice(0)) surface.stop();
+};
+
 async function composed(k: Kit, config: FormConfig = CONFIG) {
 	const surface = createPaymentSurface(
 		config,
@@ -213,12 +220,14 @@ async function composed(k: Kit, config: FormConfig = CONFIG) {
 		NO_FUND,
 		k.seams
 	);
+	built.push(surface);
 	await new Promise<void>((resolve) => setTimeout(resolve, 0));
 	return surface;
 }
 
 describe('holding every processor’s script back until a donor touches the form', () => {
 	afterEach(() => {
+		stopBuilt();
 		document.body.replaceChildren();
 	});
 
@@ -291,12 +300,20 @@ describe('holding every processor’s script back until a donor touches the form
 		paymentMethods: ['card', 'paypal', 'daf']
 	};
 
+	// each processor stands alone in its config: the surface withholds one processor's report while
+	// another is still up to give on.
+	const ALONE = (provider: Processor, method: PaymentMethod): FormConfig => ({
+		...FUNDED,
+		providers: FUNDED.providers.filter((entry) => entry.name === provider),
+		paymentMethods: [method]
+	});
+
 	const build = (
 		k: Kit,
 		seams: Parameters<typeof createPaymentSurface>[5],
 		config: FormConfig = FUNDED
-	) =>
-		createPaymentSurface(
+	) => {
+		const surface = createPaymentSurface(
 			config,
 			k.mount,
 			(rail) => k.rails.push(rail),
@@ -306,6 +323,9 @@ describe('holding every processor’s script back until a donor touches the form
 			undefined,
 			true
 		);
+		built.push(surface);
+		return surface;
+	};
 
 	it('starts no script and arms no deadline until the first touch', async () => {
 		const k = kit();
@@ -390,7 +410,10 @@ describe('holding every processor’s script back until a donor touches the form
 		['quoted', (s: PaymentSurface) => s.quoted(REQUEST, QUOTE)],
 		['offerFund', (s: ComposedPaymentSurface) => s.offerFund(true)],
 		['offerVenmo', (s: ComposedPaymentSurface) => s.offerVenmo(true)],
-		['offerIra', (s: ComposedPaymentSurface) => s.offerIra(true)]
+		['offerIra', (s: ComposedPaymentSurface) => s.offerIra(true)],
+		['cadence', (s: ComposedPaymentSurface) => s.cadence('monthly')],
+		['rows', (s: ComposedPaymentSurface) => s.rows(() => {})],
+		['repeatingUnavailable', (s: ComposedPaymentSurface) => s.repeatingUnavailable(() => {})]
 	])('takes %s as no touch', async (_name, act) => {
 		const k = kit();
 		const { calls, seams } = counted(k);
@@ -494,6 +517,37 @@ describe('holding every processor’s script back until a donor touches the form
 		).toEqual([]);
 		expect(k.unavailable).toHaveLength(0);
 		expect(k.rails).toEqual([]);
+	});
+
+	// the pair of the two after-stop cases below: the same held load answering false, with the surface
+	// still running, is the one report the donor is owed.
+	it('reports a fund script that answers it registered nothing, while the surface is running', async () => {
+		const k = kit();
+		const { seams } = counted(k);
+		let answer: (registered: boolean) => void = () => {};
+		const surface = build(
+			k,
+			{
+				...seams,
+				chariot: {
+					...seams.chariot,
+					load: () =>
+						new Promise<boolean>((resolve) => {
+							answer = resolve;
+						})
+				}
+			},
+			ALONE('chariot', 'daf')
+		);
+		surface.touch();
+		await turns();
+		expect(k.unavailable).toEqual([]);
+		answer(false);
+		await turns();
+		expect(k.unavailable).toHaveLength(1);
+		expect(k.unavailable[0]?.fix).toMatch(
+			/did not register <chariot-connect> on this page\. Check/
+		);
 	});
 
 	// the card stops (Try again, Give again, a `form` change, the element leaving) while the fund's
@@ -605,16 +659,6 @@ describe('holding every processor’s script back until a donor touches the form
 		}
 	);
 
-	// the deadline of a script that never answers is armed at the touch, and what it says is the
-	// processor's own sentence: the donor is not left in front of a box that never comes up.
-	// each processor stands alone in its config: the surface withholds one processor's report while
-	// another is still up to give on.
-	const ALONE = (provider: Processor, method: PaymentMethod): FormConfig => ({
-		...FUNDED,
-		providers: FUNDED.providers.filter((entry) => entry.name === provider),
-		paymentMethods: [method]
-	});
-
 	// the page already shows this fault, so it is reported at boot and waits for no touch that a
 	// never-touched form never gets.
 	it('reports a PayPal loader an earlier attempt found dead before any touch', async () => {
@@ -672,6 +716,8 @@ describe('holding every processor’s script back until a donor touches the form
 		}
 	);
 
+	// the deadline of a script that never answers is armed at the touch, and what it says is the
+	// processor's own sentence: the donor is not left in front of a box that never comes up.
 	it.each([
 		['stripe', 'card', /did not finish putting its fields on screen/],
 		['paypal', 'paypal', /PayPal button did not finish loading/],
@@ -701,6 +747,7 @@ describe('holding every processor’s script back until a donor touches the form
 
 describe('one payment surface over however many processors a config names', () => {
 	afterEach(() => {
+		stopBuilt();
 		document.body.replaceChildren();
 	});
 
@@ -728,12 +775,12 @@ describe('one payment surface over however many processors a config names', () =
 		surface.quoting({ ...REQUEST, method: 'paypal' }, minted);
 		expect(k.paypalStarts).toHaveLength(1);
 		void surface.confirm({ paymentToken: 'o1', method: 'paypal', mandateAccepted: false });
-		await Promise.resolve();
+		await turns();
 		expect(k.paypalStarts).toHaveLength(1);
 		expect(k.confirmations).toHaveLength(0);
 
 		void surface.confirm({ paymentToken: 'pi_1_secret_x', method: 'card', mandateAccepted: false });
-		for (let turn = 0; turn < 6; turn += 1) await Promise.resolve();
+		await turns();
 		expect(k.confirmations).toHaveLength(1);
 	});
 
@@ -742,7 +789,7 @@ describe('one payment surface over however many processors a config names', () =
 		const surface = await composed(k);
 		surface.quoted(REQUEST, QUOTE);
 		surface.cadence('monthly');
-		for (let turn = 0; turn < 6; turn += 1) await Promise.resolve();
+		await turns();
 		expect(k.elementUpdates.some((update) => update.amount === 2603)).toBe(true);
 		expect(k.elementUpdates.some((update) => update.mode === 'subscription')).toBe(true);
 	});
@@ -916,7 +963,7 @@ describe('one payment surface over however many processors a config names', () =
 		const k = kit({ hasReturned: true });
 		const surface = await composed(k);
 		void surface.confirm({ paymentToken: 'pi_1_secret_x', method: 'card', mandateAccepted: false });
-		for (let turn = 0; turn < 6; turn += 1) await Promise.resolve();
+		await turns();
 		await surface.resume({ paymentToken: 'pi_1_secret_x' });
 		expect(k.retrieved).toEqual(['pi_1_secret_x']);
 	});
@@ -1055,7 +1102,7 @@ describe('one payment surface over however many processors a config names', () =
 			k.pickCard('card');
 
 			head(rowsIn(k)[0])?.click();
-			for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
+			await turns();
 
 			expect(k.collapses).toEqual([1]);
 			expect(k.rails).toEqual(['card', null]);

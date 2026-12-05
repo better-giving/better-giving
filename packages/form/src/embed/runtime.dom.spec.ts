@@ -4,7 +4,7 @@ import type { FundReports } from '../ports';
 import { CHARIOT_SCRIPT_URL } from './chariot';
 import { PAYPAL_CORE_URL } from './paypal';
 import { RUNTIME_MARK } from './loader';
-import { configUrl, createFormRuntime, runtimeOrigin, startRuntime } from './runtime';
+import { configUrl, createFormRuntime, runtimeOrigin } from './runtime';
 
 // the runtime half of the embed: what the loader installs, and the only thing on a donor's page
 // that knows how to talk to this deployment.
@@ -52,6 +52,31 @@ function settle(): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+let started = 0;
+
+/**
+ * `startRuntime` in modules loaded afresh, with the registration it asks for redirected to a tag of
+ * its own: a name may be defined once per document, so against the real tag only the first case in
+ * the file would see its own runtime answer. `requested` is the name the registration asked for.
+ */
+async function startIsolated() {
+	vi.resetModules();
+	const tag = `${DONATE_FORM_TAG}-start-${started++}`;
+	const requested: string[] = [];
+	vi.doMock('../element', async (importOriginal) => {
+		const real = await importOriginal<typeof import('../element')>();
+		return {
+			...real,
+			defineDonateForm: (runtime: Parameters<typeof real.defineDonateForm>[0], asked?: string) => {
+				requested.push(asked ?? DONATE_FORM_TAG);
+				real.defineDonateForm(runtime, tag);
+			}
+		};
+	});
+	const fresh = await import('./runtime');
+	return { tag, requested, startRuntime: fresh.startRuntime };
+}
+
 function stubFetch(response: Response): ReturnType<typeof vi.fn> {
 	const fetched = vi.fn(async () => response);
 	vi.stubGlobal('fetch', fetched);
@@ -88,7 +113,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	vi.restoreAllMocks();
+	vi.doUnmock('../element');
 });
 
 describe('reading a form configuration', () => {
@@ -731,17 +756,13 @@ describe('registering the element', () => {
 	// registration, an element, and the one request that comes out of it. this is what holds
 	// `runtimeOrigin` to an answer — the url asserted here is the org's page origin if it resolves
 	// anything else.
-	//
-	// it runs first because the runtime a registration closes over is the one that answers for every
-	// later element: a name may be defined once per document, so a `startRuntime` ahead of this one
-	// would leave its own origin in place and make this assertion about that call instead.
 	it('reads the form configuration from the deployment it was served from', async () => {
-		expect(customElements.get(DONATE_FORM_TAG)).toBeUndefined();
+		const { tag, startRuntime } = await startIsolated();
 		plantRuntimeScript();
 		const fetched = stubFetch(new Response('Not Found', { status: 404 }));
 		startRuntime(document);
 
-		const host = document.createElement(DONATE_FORM_TAG);
+		const host = document.createElement(tag);
 		host.setAttribute('form', 'frm_a8x2k9');
 		document.body.appendChild(host);
 		await settle();
@@ -749,11 +770,14 @@ describe('registering the element', () => {
 		expect(fetched.mock.calls[0]?.[0]).toBe(`${DEPLOYMENT}/api/v1/forms/frm_a8x2k9/config`);
 	});
 
-	it('defines the permanent tag', () => {
+	it('defines the permanent tag', async () => {
+		const { tag, requested, startRuntime } = await startIsolated();
 		plantRuntimeScript();
 		stubFetch(new Response('Not Found', { status: 404 }));
+		expect(customElements.get(tag)).toBeUndefined();
 		startRuntime(document);
-		expect(customElements.get(DONATE_FORM_TAG)).toBeDefined();
+		expect(requested).toEqual([DONATE_FORM_TAG]);
+		expect(customElements.get(tag)).toBeDefined();
 	});
 
 	// the tag renders once it is defined, which is the half of the lifecycle a lightweight DOM can
@@ -762,12 +786,13 @@ describe('registering the element', () => {
 	// ./runtime.browser.spec.ts: happy-dom's `customElements.define` performs no upgrade of
 	// existing elements and its `customElements.upgrade` is a no-op, so an assertion about it here
 	// would be an assertion about the fixture.
-	it('renders a card for an element placed on the page after it', () => {
+	it('renders a card for an element placed on the page after it', async () => {
+		const { tag, startRuntime } = await startIsolated();
 		plantRuntimeScript();
 		stubFetch(new Response('Not Found', { status: 404 }));
 		startRuntime(document);
 
-		const host = document.createElement(DONATE_FORM_TAG);
+		const host = document.createElement(tag);
 		host.setAttribute('form', 'frm_a8x2k9');
 		document.body.appendChild(host);
 
@@ -778,11 +803,13 @@ describe('registering the element', () => {
 
 	// the loader installs the runtime once, but a page can hold a hand-written script tag beside a
 	// pasted snippet. a second registration of a defined name throws.
-	it('survives being started twice', () => {
+	it('survives being started twice', async () => {
+		const { tag, startRuntime } = await startIsolated();
 		plantRuntimeScript();
 		stubFetch(new Response('Not Found', { status: 404 }));
 		startRuntime(document);
 		expect(() => startRuntime(document)).not.toThrow();
+		expect(customElements.get(tag)).toBeDefined();
 	});
 });
 
@@ -1075,10 +1102,6 @@ describe('a donor coming back from their bank', () => {
 		expect(window.location.search).toBe('?opts=a;b&debug');
 	});
 
-	// the ordinary paste puts the snippet in a site-wide footer, so the runtime boots on pages
-	// carrying no form at all — and a provider returns to whichever page the donor left from, which
-	// may be one of them. a scrub at boot rewrites that url with nobody to consume what it held,
-	// and neither a reload nor Back can get it back.
 	// the scrub is what makes the claim one-shot, and a sandboxed or opaque-origin host refuses it
 	// every time — the stamp and the token stay in the address bar. the runtime holds one claim per
 	// page load, but that memory dies with the JavaScript context, and a reload or a Back is a new
@@ -1157,13 +1180,19 @@ describe('a donor coming back from their bank', () => {
 		expect(window.sessionStorage.length).toBe(0);
 	});
 
-	it('leaves a return url alone on a page that carries no form at all', () => {
+	// the ordinary paste puts the snippet in a site-wide footer, so the runtime boots on pages
+	// carrying no form at all — and a provider returns to whichever page the donor left from, which
+	// may be one of them. a scrub at boot rewrites that url with nobody to consume what it held,
+	// and neither a reload nor Back can get it back.
+	it('leaves a return url alone on a page that carries no form at all', async () => {
+		const { tag, startRuntime } = await startIsolated();
 		returnedTo(`?${stamped('frm_a8x2k9')}&${RETURN}`);
 		plantRuntimeScript();
 		stubFetch(new Response('Not Found', { status: 404 }));
 
 		startRuntime(document);
 
+		expect(customElements.get(tag)).toBeDefined();
 		expect(window.location.search).toContain('payment_intent_client_secret=pi_1_secret_x');
 	});
 });
@@ -1270,6 +1299,19 @@ describe('a page holding several forms', () => {
 	}
 	page.count = 0;
 
+	/** the card, PayPal and the fund all served, so every script a touch can start is on offer. */
+	const THREE_PROCESSORS = {
+		providers: [
+			...SERVED.providers,
+			{ name: 'paypal', publishableKey: 'live_client_id' },
+			{ name: 'chariot', publishableKey: 'cid_x' }
+		],
+		paymentMethods: ['card', 'paypal', 'daf']
+	};
+
+	const tap = (host: Element | undefined, type = 'pointerup') =>
+		host?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+
 	it('reads one form eight times over once, and tells every element it is ready', async () => {
 		const { fetched, ready } = await page(Array.from({ length: 8 }, () => 'frm_a8x2k9'));
 		expect(fetched).toHaveBeenCalledTimes(1);
@@ -1285,7 +1327,7 @@ describe('a page holding several forms', () => {
 	it('loads no payment script before a touch, and one after', async () => {
 		const { hosts } = await page(['frm_a8x2k9', 'frm_a8x2k9']);
 		expect(loadStripe).not.toHaveBeenCalled();
-		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
@@ -1294,21 +1336,14 @@ describe('a page holding several forms', () => {
 	// their script started; the card's loader is the stub above.
 	it('holds PayPal’s and Chariot’s scripts back until a touch, through the real runtime', async () => {
 		const { hosts } = await page(['frm_a8x2k9'], {
-			served: {
-				providers: [
-					...SERVED.providers,
-					{ name: 'paypal', publishableKey: 'live_client_id' },
-					{ name: 'chariot', publishableKey: 'cid_x' }
-				],
-				paymentMethods: ['card', 'paypal', 'daf']
-			}
+			served: THREE_PROCESSORS
 		});
 		const planted = (url: string) => document.querySelector(`script[src^="${url}"]`) !== null;
 		expect(planted(PAYPAL_CORE_URL)).toBe(false);
 		expect(planted(CHARIOT_SCRIPT_URL)).toBe(false);
 		expect(loadStripe).not.toHaveBeenCalled();
 
-		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(hosts[0]);
 		await settle();
 		expect(planted(PAYPAL_CORE_URL)).toBe(true);
 		expect(planted(CHARIOT_SCRIPT_URL)).toBe(true);
@@ -1319,20 +1354,13 @@ describe('a page holding several forms', () => {
 	// reaches the checkout the teardown has dropped. it must start nothing.
 	it('plants no PayPal or Chariot script and loads no card script for a host removed before any touch', async () => {
 		const { hosts } = await page(['frm_a8x2k9'], {
-			served: {
-				providers: [
-					...SERVED.providers,
-					{ name: 'paypal', publishableKey: 'live_client_id' },
-					{ name: 'chariot', publishableKey: 'cid_x' }
-				],
-				paymentMethods: ['card', 'paypal', 'daf']
-			}
+			served: THREE_PROCESSORS
 		});
 		const host = hosts[0];
 		if (host === undefined) throw new Error('no host');
 		host.remove();
 		await settle();
-		host.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(host);
 		await settle();
 		expect(document.querySelector(`script[src^="${PAYPAL_CORE_URL}"]`)).toBeNull();
 		expect(document.querySelector(`script[src^="${CHARIOT_SCRIPT_URL}"]`)).toBeNull();
@@ -1343,24 +1371,17 @@ describe('a page holding several forms', () => {
 	// takes the same touch and loads the card script, so the read behind them is live.
 	it('loads the card script for a never-removed sibling of a host removed before any touch', async () => {
 		const { hosts } = await page(['frm_a8x2k9', 'frm_b7y3m1'], {
-			served: {
-				providers: [
-					...SERVED.providers,
-					{ name: 'paypal', publishableKey: 'live_client_id' },
-					{ name: 'chariot', publishableKey: 'cid_x' }
-				],
-				paymentMethods: ['card', 'paypal', 'daf']
-			}
+			served: THREE_PROCESSORS
 		});
 		const [removed, kept] = hosts;
 		if (removed === undefined || kept === undefined) throw new Error('no host');
 		removed.remove();
 		await settle();
-		removed.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(removed);
 		await settle();
 		expect(loadStripe).not.toHaveBeenCalled();
 
-		kept.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(kept);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 		expect(document.querySelector(`script[src^="${PAYPAL_CORE_URL}"]`)).not.toBeNull();
@@ -1385,32 +1406,32 @@ describe('a page holding several forms', () => {
 		hosts[0]?.dispatchEvent(new Event('pointercancel', { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).not.toHaveBeenCalled();
-		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
-	});
-
-	it('takes an event from inside the element’s own shadow root as a touch', async () => {
-		const { hosts } = await page(['frm_a8x2k9']);
-		const inside = hosts[0]?.shadowRoot?.firstElementChild;
-		expect(inside).not.toBeNull();
-		expect(inside).toBeInstanceOf(Element);
-		inside?.dispatchEvent(new Event('focusin', { bubbles: true, composed: true }));
+		tap(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 
 	// a screen reader in browse mode, switch access or a voice command can activate a control with
 	// a `click` alone, no pointer, focus or key event before it
-	// (https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event).
-	it('takes a bare click inside the element’s own shadow root as a touch', async () => {
-		const { hosts } = await page(['frm_a8x2k9']);
-		const inside = hosts[0]?.shadowRoot?.firstElementChild;
-		if (!inside) throw new Error('no shadow content');
-		inside.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
-	});
+	// (https://developer.mozilla.org/en-US/docs/Web/API/Element/click_event). a control inside the
+	// card that stops its events from rising must not hide the donor's touch either, so the element
+	// listens in the capture phase.
+	it.each([
+		['focusin', false],
+		['click', false],
+		['focusin', true]
+	])(
+		'takes a %s from inside the element’s own shadow root as a touch (handler stops it rising: %s)',
+		async (type, stops) => {
+			const { hosts } = await page(['frm_a8x2k9']);
+			const inside = hosts[0]?.shadowRoot?.firstElementChild;
+			if (!inside) throw new Error('no shadow content');
+			if (stops) inside.addEventListener(type, (event) => event.stopPropagation());
+			inside.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+			await settle();
+			expect(loadStripe).toHaveBeenCalledTimes(1);
+		}
+	);
 
 	// the pair for the cases above: what is not a touch starts nothing, and the same read is live
 	// because the touch that follows does start the script.
@@ -1419,26 +1440,14 @@ describe('a page holding several forms', () => {
 		hosts[0]?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
 		await settle();
 		expect(loadStripe).not.toHaveBeenCalled();
-		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
-		await settle();
-		expect(loadStripe).toHaveBeenCalledTimes(1);
-	});
-
-	// a control inside the card that stops its events from rising must not hide the donor's touch
-	// from the element, which listens in the capture phase for that reason.
-	it('takes a touch from inside the shadow root whose own handler stops it rising', async () => {
-		const { hosts } = await page(['frm_a8x2k9']);
-		const inside = hosts[0]?.shadowRoot?.firstElementChild;
-		if (!inside) throw new Error('no shadow content');
-		inside.addEventListener('focusin', (event) => event.stopPropagation());
-		inside.dispatchEvent(new Event('focusin', { bubbles: true, composed: true }));
+		tap(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 
 	it('starts the scripts once the read lands for a donor who touched while it was in flight', async () => {
 		const { hosts, ready, release } = await page(['frm_a8x2k9'], { holdFirstRead: true });
-		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(hosts[0]);
 		await settle();
 		expect(ready).toEqual([]);
 		expect(loadStripe).not.toHaveBeenCalled();
@@ -1451,7 +1460,7 @@ describe('a page holding several forms', () => {
 
 	it('starts a touched element’s scripts at once when it boots again', async () => {
 		const { hosts } = await page(['frm_a8x2k9']);
-		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 		// a card that takes focus as it comes up is a touch of its own (focusin), which would start the
@@ -1469,7 +1478,7 @@ describe('a page holding several forms', () => {
 		await settle();
 		await settle();
 		expect(loadStripe).not.toHaveBeenCalled();
-		hosts[0]?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
@@ -1487,7 +1496,7 @@ describe('a page holding several forms', () => {
 		// it ready a second time.
 		expect(fetched).toHaveBeenCalledTimes(1);
 		expect(ready).toEqual(['frm_a8x2k9']);
-		host.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		tap(host);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
@@ -1526,19 +1535,17 @@ describe('a page holding several forms', () => {
 
 	it('keeps a second element held until its own touch, and a repeat touch starts nothing more', async () => {
 		const { hosts } = await page(['frm_a8x2k9', 'frm_a8x2k9']);
-		const touch = (host: Element | undefined) =>
-			host?.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
-		touch(hosts[0]);
+		tap(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
-		touch(hosts[0]);
+		tap(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(1);
-		touch(hosts[1]);
+		tap(hosts[1]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(2);
-		touch(hosts[1]);
-		touch(hosts[0]);
+		tap(hosts[1]);
+		tap(hosts[0]);
 		await settle();
 		expect(loadStripe).toHaveBeenCalledTimes(2);
 	});
