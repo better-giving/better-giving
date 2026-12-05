@@ -820,10 +820,13 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 		});
 		const row = await storedReadiness();
 		expect(row?.revision).toBe(3);
-		expect(JSON.parse(row?.sponsor ?? 'null')).toMatchObject({
+		expect(JSON.parse(row?.sponsor ?? 'null')).toEqual({
 			legal_name: 'Sponsor Inc',
 			ein: '12-3456789',
-			terms_url: 'https://sponsor.example/terms'
+			address: ['1 Main St'],
+			deductibility_statement: 'Sponsor Inc is a 501(c)(3); gifts are deductible.',
+			terms_url: 'https://sponsor.example/terms',
+			privacy_url: 'https://sponsor.example/privacy'
 		});
 		expect(JSON.parse(row?.contribution ?? 'null')).toEqual({
 			options: [0.1, 0.15, 0.2],
@@ -891,6 +894,40 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 			}
 		);
 		expect(stored).toMatchObject({ ok: true, outcome: 'updated' });
+	});
+
+	it('answers 503, so the sponsor sends the delivery again, when the row cannot be stored', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await run(
+			stmt(
+				`create trigger refuse_readiness before insert on sponsor_readiness
+				 begin select raise(abort, 'refused'); end`
+			)
+		);
+		try {
+			const response = await deliver(availability(3));
+
+			expect(response.status).toBe(503);
+			expect(await storedReadiness()).toBeNull();
+		} finally {
+			await run(stmt('drop trigger refuse_readiness'));
+		}
+		// the same delivery once the table takes it stores, so the 503 was the write's.
+		expect((await deliver(availability(3))).status).toBe(200);
+		expect((await storedReadiness())?.revision).toBe(3);
+	});
+
+	it('answers 200 and stores nothing for a signed delivery whose readiness body is unreadable', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const response = await deliver(availability(3, { contribution: [0.1] }));
+
+		expect(response.status).toBe(200);
+		expect((await response.json()) as Record<string, unknown>).toMatchObject({
+			outcome: 'ignored'
+		});
+		expect(await storedReadiness()).toBeNull();
+		expect(logged).toHaveBeenCalled();
 	});
 
 	it('stores a readiness body the pull reads, as a delivery stores it', async () => {

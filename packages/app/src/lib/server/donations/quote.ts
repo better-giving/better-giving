@@ -414,10 +414,12 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	if (unusable !== null) return unusable;
 
 	// whether the donor was shown the contribution row: the sponsor takes the gift and the config,
-	// built from the stored readiness and the form's own switch, served `contribution`. never read off
-	// the request. checked before the challenge, as the body is.
+	// built from the stored readiness and the form's own switch, served `contribution`, and the gift is
+	// one a contribution is taken beside. never read off the request. checked before the challenge, as
+	// the body is.
 	const sponsorTakes = deps.processors.forRail(submission.method).processor === 'sponsor';
-	const offered = sponsorTakes && config.contribution !== undefined;
+	const offered =
+		sponsorTakes && config.contribution !== undefined && takesContributionBeside(submission);
 	const contributionRefused = await refusedContribution(deps.db, form, submission, sponsorTakes);
 	if (contributionRefused !== null) return contributionRefused;
 	// a contribution the sponsor can take but the form's switch no longer asks for is one a page
@@ -1102,7 +1104,7 @@ async function mintGrant(
 			totalMinor: total,
 			feeMinor: split.feeMinor,
 			contribution: NO_CONTRIBUTION,
-			offered: config.contribution !== undefined
+			offered: config.contribution !== undefined && takesContributionBeside(submission)
 		}))
 	});
 	if (!created.ok) {
@@ -1501,7 +1503,7 @@ async function refusedContribution(
 				'config (`GET /api/v1/forms/:id/config`) serves `contribution`, and never on `method` `crypto`.'
 		);
 	}
-	if (submission.authorization !== null || submission.frequency !== 'one_time') {
+	if (!takesContributionBeside(submission)) {
 		return refuse(
 			form,
 			'invalid_request',
@@ -1510,6 +1512,15 @@ async function refusedContribution(
 		);
 	}
 	return null;
+}
+
+/**
+ * whether the sponsor takes a contribution beside this gift at all: a one-time gift alone, and never
+ * a donor-advised fund grant. `refusedContribution` refuses one anywhere else, so the sponsor is told
+ * no row was offered there either.
+ */
+function takesContributionBeside(submission: ParsedQuoteRequest): boolean {
+	return submission.authorization === null && submission.frequency === 'one_time';
 }
 
 /**
