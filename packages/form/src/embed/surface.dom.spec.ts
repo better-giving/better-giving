@@ -312,11 +312,29 @@ describe('holding every processor’s script back until a donor touches the form
 		expect(calls.stripe).toBe(1);
 		expect(calls.paypal).toBe(1);
 		expect(calls.chariot).toBe(1);
-		// each processor arms a deadline of its own from the touch (stripe arms two today); a total
+		// each processor arms a deadline of its own from the touch (stripe may arm more than one); a total
 		// would pass with one processor arming several and another none.
 		expect(standing.stripe.length).toBeGreaterThanOrEqual(1);
 		expect(standing.paypal.length).toBeGreaterThanOrEqual(1);
 		expect(standing.chariot.length).toBeGreaterThanOrEqual(1);
+		surface.stop();
+	});
+
+	it('starts every script at once when not asked to hold them', async () => {
+		const k = kit();
+		const { calls, seams } = counted(k);
+		const surface = createPaymentSurface(
+			FUNDED,
+			k.mount,
+			(rail) => k.rails.push(rail),
+			(failure) => k.unavailable.push(failure),
+			NO_FUND,
+			seams
+		);
+		await turns();
+		expect(calls.stripe).toBe(1);
+		expect(calls.paypal).toBe(1);
+		expect(calls.chariot).toBe(1);
 		surface.stop();
 	});
 

@@ -173,6 +173,23 @@ describe('reading a form configuration', () => {
 		});
 	});
 
+	it('rejects every waiter of a failing read, and reads fresh afterwards', async () => {
+		const runtime = createFormRuntime(DEPLOYMENT, document);
+		const fetched = vi.fn(async () => new Response('Not Found', { status: 404 }));
+		vi.stubGlobal('fetch', fetched);
+		const both = await Promise.allSettled([
+			runtime.loadConfig('frm_a', new AbortController().signal),
+			runtime.loadConfig('frm_a', new AbortController().signal)
+		]);
+		expect(both.map((outcome) => outcome.status)).toEqual(['rejected', 'rejected']);
+		expect(fetched).toHaveBeenCalledTimes(1);
+		fetched.mockImplementation(async () => json({ formId: 'x' }));
+		await expect(runtime.loadConfig('frm_a', new AbortController().signal)).resolves.toEqual({
+			formId: 'x'
+		});
+		expect(fetched).toHaveBeenCalledTimes(2);
+	});
+
 	describe('when elements leave a read that has not answered', () => {
 		/** a request that answers only when told to, and rejects with its signal's reason when aborted. */
 		function hanging() {
@@ -209,6 +226,30 @@ describe('reading a form configuration', () => {
 			expect(request?.signal.aborted).toBe(true);
 		});
 
+		it('aborts a read at once for a caller that arrives already aborted and is alone', async () => {
+			const { requests } = hanging();
+			const runtime = createFormRuntime(DEPLOYMENT, document);
+			const gone = new AbortController();
+			gone.abort();
+			await expect(runtime.loadConfig('frm_a', gone.signal)).rejects.toBe(gone.signal.reason);
+			await settle();
+			expect(requests.every((request) => request.signal.aborted)).toBe(true);
+		});
+
+		it('leaves the request to those waiting when a caller arrives already aborted', async () => {
+			const { requests } = hanging();
+			const runtime = createFormRuntime(DEPLOYMENT, document);
+			const waiting = runtime.loadConfig('frm_a', new AbortController().signal);
+			await settle();
+			const gone = new AbortController();
+			gone.abort();
+			await expect(runtime.loadConfig('frm_a', gone.signal)).rejects.toBe(gone.signal.reason);
+			expect(requests).toHaveLength(1);
+			expect(requests[0]?.signal.aborted).toBe(false);
+			requests[0]?.answer(json({ formId: 'x' }));
+			await expect(waiting).resolves.toEqual({ formId: 'x' });
+		});
+
 		it('keeps the answer for the one still waiting', async () => {
 			const { requests } = hanging();
 			const runtime = createFormRuntime(DEPLOYMENT, document);
@@ -239,7 +280,7 @@ describe('reading a form configuration', () => {
 		});
 	});
 
-	// an element leaves a read that hangs when its own deadline passes, and its Try again must not
+	// an element leaves a read that hangs when its own deadline passes, and its try again must not
 	// join the request it just gave up on while another copy of the form still waits there.
 	it('reads fresh for a caller after one leaves a read others still wait on', async () => {
 		let answerFirst: (response: Response) => void = () => {};

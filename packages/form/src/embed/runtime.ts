@@ -54,6 +54,9 @@ export function configUrl(origin: string, formId: string): string {
 	return `${origin}/api/v1/forms/${encodeURIComponent(formId)}/config`;
 }
 
+/** the embedded element starts no processor's script until a donor touches it (`touch` in ./surface.ts). */
+const HOLD_UNTIL_TOUCH = true;
+
 const UNREADABLE = 'This donation form could not be loaded.';
 
 /**
@@ -270,7 +273,7 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				fund,
 				undefined,
 				ira,
-				true
+				HOLD_UNTIL_TOUCH
 			);
 			// the quote port, wrapped so the payment surface hears of the quote on the press and
 			// again once it lands — `quoteThrough` in ./surface.ts says why both.
