@@ -64,10 +64,9 @@ describe('the shipped bytes', () => {
 // declares, so ../embed-faces.browser.spec.ts cannot go red on one.
 describe('the shipped bytes carry no face', () => {
 	/**
-	 * the gzip size the runtime stays under, in bytes: its own code, with room to grow. the runtime
-	 * measures about 147 KB inside vitest and the ceiling sits under 3 KB over that, while a face
-	 * inlined as a data URL adds tens of KB, so it trips on one. a feature that grows the runtime
-	 * past the ceiling raises it here, beside a fresh measurement, never by more than that margin.
+	 * the gzip size the runtime stays under, in bytes: its own code, with room to grow. the ceiling
+	 * sits a few KB over the runtime as measured inside vitest, and a face inlined as a data URL adds
+	 * tens of KB, so it trips on one.
 	 */
 	const RUNTIME_GZIP_CEILING = 150_000;
 

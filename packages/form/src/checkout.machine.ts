@@ -305,11 +305,6 @@ export type CheckoutContext = {
 	 * gone for the card's life.
 	 */
 	readonly contribution: ContributionDraft | null;
-	/**
-	 * whether the last quote left out the contribution it was sent (`acceptQuote`), which is the
-	 * reason the correction screen gives for the total it names.
-	 */
-	readonly contributionDropped: boolean;
 	readonly quote: Quote | null;
 	readonly reconciliation: Reconciliation | null;
 	readonly mandateAccepted: boolean;
@@ -2134,14 +2129,13 @@ export const checkoutMachine = setup({
 			// in ./v1.ts), and the row is gone from here on. the estimate is restated without it, so
 			// a figure read off it past this answer is the gift's alone too.
 			if (contributionMinor(context) === 0 || params.quote.contributionMinor !== undefined) {
-				return { quote: params.quote, reconciliation, contributionDropped: false };
+				return { quote: params.quote, reconciliation };
 			}
 			const dropped = { ...context, contribution: null };
 			return {
 				quote: params.quote,
 				reconciliation,
 				contribution: null,
-				contributionDropped: true,
 				estimate: currentEstimate(dropped)
 			};
 		}),
@@ -2233,7 +2227,6 @@ export const checkoutMachine = setup({
 			input.config.contribution === undefined || input.config.sponsor === undefined
 				? null
 				: { on: false, typedMinor: null, lastMinor: null, refusal: null, seededFor: null },
-		contributionDropped: false,
 		quote: null,
 		reconciliation: null,
 		mandateAccepted: false,

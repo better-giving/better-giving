@@ -221,16 +221,6 @@ export function feeDeclinedUnpriced(org: string, gift: string): string {
 	return `${org} pays the processing fee out of your ${gift}.`;
 }
 
-/** the unpriced reading where a contribution stands beside the gift, which pays its own share. */
-export function feeDeclinedUnpricedWithContribution(
-	org: string,
-	gift: string,
-	sponsor: string,
-	contribution: string
-): string {
-	return `${org} pays the processing fee out of your ${gift}, and ${sponsor} its share out of your ${contribution} contribution.`;
-}
-
 export function feeDeclined(org: string, fee: string, net: string): string {
 	return `${org} pays ${fee} out of your gift and receives ${net}.`;
 }
@@ -319,10 +309,6 @@ export const MANDATE_LABEL = 'Payment authorization';
 export const CORRECTION_HEADING = 'The total changed';
 export function correctionAside(label: string, now: string, shown: string): string {
 	return `${label} It is now ${now}, not ${shown}.`;
-}
-/** said before the correction's figures where the quote left the contribution out. */
-export function contributionDropped(sponsor: string): string {
-	return `The contribution to ${sponsor} can’t be taken right now.`;
 }
 export function giveLabel(total: string): string {
 	return `Give ${total}`;

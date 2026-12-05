@@ -935,13 +935,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 			// both figures, because a total that moved between what the donor pressed and what
 			// authority charges is the one thing this screen exists to say out loud — a silent
 			// correction here would be worse than never having estimated.
-			const figures = `${RECONCILIATION_LABELS.adjusted} It is now ${money(seen.totalMinor)}, not ${money(seen.shownTotalMinor)}.`;
-			// a contribution the quote left out is why the figure moved, and a donor told only the
-			// figures reads it as the fee changing.
-			const aside =
-				state.contributionDropped === true
-					? `The contribution to ${sponsorShortName(config.sponsor?.legalName ?? '')} can’t be taken right now. ${figures}`
-					: figures;
+			const aside = `${RECONCILIATION_LABELS.adjusted} It is now ${money(seen.totalMinor)}, not ${money(seen.shownTotalMinor)}.`;
 			return {
 				...BLANK,
 				// not "Confirm your gift". the donor pressed Donate on the step before this one and
@@ -2843,12 +2837,8 @@ export function createCard(
 		contributionTyped = true;
 		now().contributionField.onChange(contributionInput.value);
 	});
-	/**
-	 * the amount in the box committed, and what that did to the money said. `asked` is a donor who
-	 * typed since the last commit or pressed Enter: a refusal standing from before is said again only
-	 * for them, and Enter is a press, so it is said even where it is the same words (`repeated`).
-	 */
-	function commitContribution(asked: boolean, pressedEnter: boolean): void {
+	contributionInput.addEventListener('blur', () => {
+		const typed = contributionTyped;
 		contributionTyped = false;
 		if (now().state.step !== 'give') return;
 		const wasOn = now().contribution?.on === true;
@@ -2858,25 +2848,11 @@ export function createCard(
 		contributionInput.value = now().contributionField.value;
 		if (after === null) return;
 		if (wasOn && !after.on) contributionSays = CONTRIBUTION_REMOVED;
-		else if (!asked) return;
+		else if (!typed) return;
 		else if (after.refusal !== null) {
 			contributionSays = `${contributionRefusalWords(after.refusal, money)} `;
 		} else contributionSays = '';
-		if (pressedEnter) repeated = true;
 		update(now());
-	}
-	// Enter settles the amount as leaving the box does and spends nothing: the form's default button
-	// on this step is Donate, and a donor confirming a figure they typed has not asked to pay it.
-	contributionInput.addEventListener('keydown', (event) => {
-		if (event.key !== 'Enter' || event.isComposing) return;
-		event.preventDefault();
-		commitContribution(true, true);
-	});
-	// a caret leaving for Donate is the first half of a press, and the press says a refusal and the
-	// total itself; said here too, the donor hears it twice. Safari reports no `relatedTarget` for a
-	// button, so there it is still said twice.
-	contributionInput.addEventListener('blur', (event) => {
-		commitContribution(contributionTyped && event.relatedTarget !== submitButton, false);
 	});
 
 	// an `<output>`, and the only element on the card that is one. it carries `role="status"`
@@ -3225,10 +3201,9 @@ export function createCard(
 		// the flow took and holds on this step for the challenge token (`holding` in
 		// ./checkout.machine.ts), which reports itself busy on this control.
 		if (pressedOn !== 'give' || after.step !== 'give' || now().submitButton['aria-busy']) return;
+		pressed = true;
 		// a contribution outside the bounds is the first thing on the step the press was refused for,
-		// so the caret goes to its box, and the region says the refusal and the total without it. the
-		// payment box is left unmarked until a press reaches it: marked here, its refusal would stand
-		// in the region over the one the caret lands on.
+		// so the caret goes to its box, and the region says the refusal and the total without it.
 		const refusal = now().contribution?.refusal ?? null;
 		if (refusal !== null) {
 			contributionSays = `${contributionRefusalWords(refusal, money)} `;
@@ -3237,7 +3212,6 @@ export function createCard(
 			contributionInput.focus();
 			return;
 		}
-		pressed = true;
 		// said on every press rather than on a press that moved the caret. two ways it does not move
 		// and neither is knowable from the press: a host page's own `::part(payment)` rule outranks
 		// this element's (../custom-elements.json), so a page that sets `display: none` on the box
@@ -4697,8 +4671,7 @@ export function createCard(
 		//
 		// a contribution beside the gift is priced in the same sentence, the fee switch covering both
 		// (`estimateWithContribution` in ./fee.ts): covered, the sponsor receives the whole of it too;
-		// declined, it is named with what it nets where the rail can say, and as paying its share of
-		// the fee where it cannot.
+		// declined, it is named with what it nets, where the rail can say.
 		const declined = api.feeToggle.declinedFee ?? null;
 		const sponsorNet =
 			contributed > 0 && api.contribution?.declinedFee != null
@@ -4714,9 +4687,7 @@ export function createCard(
 							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`
 						: ''
 					: declined === null
-						? contributed > 0
-							? `${config.orgLegalName} pays the processing fee out of your ${money(fv.amountMinor)}, and ${sponsorShort} its share out of your ${money(contributed)} contribution.`
-							: `${config.orgLegalName} pays the processing fee out of your ${money(fv.amountMinor)}.`
+						? `${config.orgLegalName} pays the processing fee out of your ${money(fv.amountMinor)}.`
 						: `${config.orgLegalName} pays ${money(declined.feeMinor)} out of your gift and receives ${money(declined.netMinor)}.${sponsorNet}`;
 		updateFeeDecision(api, changeable, changeable ? consequence : '');
 		setText(totalFigure, coin?.total ?? money(totalMinor));

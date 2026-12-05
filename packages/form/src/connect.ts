@@ -308,8 +308,6 @@ export type State =
 			 * so the word on this screen names the rail the quote was actually minted on.
 			 */
 			readonly method: PaymentMethod;
-			/** present only where the quote left out the contribution it was sent, which is why the total moved. */
-			readonly contributionDropped?: true;
 	  }
 	| { readonly step: 'mandate'; readonly fv: FormValue; readonly quote: Quote }
 	| ({
@@ -878,8 +876,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						fv,
 						quote: context.quote,
 						reconciliation: context.reconciliation,
-						method: context.payer.method,
-						...(context.contributionDropped ? { contributionDropped: true } : {})
+						method: context.payer.method
 					};
 		case 'boot':
 		case 'resending':
