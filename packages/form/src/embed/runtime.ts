@@ -54,6 +54,9 @@ export function configUrl(origin: string, formId: string): string {
 	return `${origin}/api/v1/forms/${encodeURIComponent(formId)}/config`;
 }
 
+/** the embedded element starts no processor's script until a donor touches it (`touch` in ./surface.ts). */
+const HOLD_UNTIL_TOUCH = true;
+
 const UNREADABLE = 'This donation form could not be loaded.';
 
 /**
@@ -68,9 +71,11 @@ const UNREADABLE = 'This donation form could not be loaded.';
  * three are distinct on purpose: the request never completed, it completed with a status, or it
  * completed with a body that is not json.
  *
- * an abort is re-thrown untouched. the element aborts the read when it leaves the document or its
- * `form` attribute changes, and ../element.ts answers an aborted read by rendering nothing at all —
- * turning that into an `EmbedFailure` would paint a failure card for a form nobody is looking at.
+ * an abort is re-thrown untouched. the signal here is the one `shareReads` below owns, aborted only
+ * once every element waiting on this form id has aborted its own read; an element that gives up
+ * while others still wait is rejected by `shareReads` itself, and this read carries on for the
+ * rest. ../element.ts answers an aborted read by rendering nothing at all — turning that into an
+ * `EmbedFailure` would paint a failure card for a form nobody is looking at.
  */
 function createLoadConfig(origin: string | null): FormRuntime['loadConfig'] {
 	return async (formId, signal) => {
@@ -115,6 +120,63 @@ function createLoadConfig(origin: string | null): FormRuntime['loadConfig'] {
 			);
 		}
 		return parsed.value;
+	};
+}
+
+/**
+ * `read` shared by every element asking for one form id while a read of it is in flight.
+ *
+ * a page holding the same form eight times makes one request and every element is handed its
+ * answer, where eight different ids still make eight. the entry is dropped as soon as the read
+ * settles, failure included, or as soon as any element leaves it, so a Try again or a later
+ * element reads fresh rather than joining a read one element already gave up on. the shared
+ * request is aborted only when every element waiting on it has left: those still waiting get its
+ * answer, and each caller's own abort still rejects that caller alone, which is what `loadConfig`
+ * in ../element.ts needs to answer an aborted read with nothing.
+ */
+export function shareReads(read: FormRuntime['loadConfig']): FormRuntime['loadConfig'] {
+	const flights = new Map<
+		string,
+		{ promise: Promise<unknown>; abort: AbortController; waiting: number }
+	>();
+	return (formId, signal) => {
+		let flight = flights.get(formId);
+		if (flight === undefined) {
+			const abort = new AbortController();
+			const started = {
+				abort,
+				waiting: 0,
+				promise: read(formId, abort.signal).finally(() => {
+					if (flights.get(formId) === started) flights.delete(formId);
+				})
+			};
+			// a read nobody is still waiting on rejects unobserved, which is not a page error.
+			started.promise.catch(() => {});
+			flights.set(formId, started);
+			flight = started;
+		}
+		const joined = flight;
+		joined.waiting += 1;
+		return new Promise((resolve, reject) => {
+			const leave = (): void => {
+				joined.waiting -= 1;
+				if (flights.get(formId) === joined) flights.delete(formId);
+				if (joined.waiting === 0) joined.abort.abort();
+				reject(signal.reason);
+			};
+			if (signal.aborted) return leave();
+			signal.addEventListener('abort', leave, { once: true });
+			joined.promise.then(
+				(value) => {
+					signal.removeEventListener('abort', leave);
+					resolve(value);
+				},
+				(error) => {
+					signal.removeEventListener('abort', leave);
+					reject(error);
+				}
+			);
+		});
 	};
 }
 
@@ -194,7 +256,7 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 	};
 
 	return {
-		loadConfig: createLoadConfig(origin),
+		loadConfig: shareReads(createLoadConfig(origin)),
 		checkout: (config, mount, onRail, onUnavailable, boot, fund, ira) => {
 			// the return this gift is resuming, where this form is the one that sent the donor away.
 			// read here rather than where `post` is built, because the answer is per form and per
@@ -212,7 +274,8 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				onUnavailable,
 				fund,
 				undefined,
-				ira
+				ira,
+				HOLD_UNTIL_TOUCH
 			);
 			// the quote port, wrapped so the payment surface hears of the quote on the press and
 			// again once it lands — `quoteThrough` in ./surface.ts says why both.
@@ -252,7 +315,9 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				// the card letting go of the surface built for this configuration, and it is this
 				// surface's own: a second gift is a second call here, so a door shared between them
 				// would stop the live one on the orphan's behalf.
-				stop: surface.stop
+				stop: surface.stop,
+				// the donor's first touch, which is when the payment scripts start (`touch` in ./surface.ts).
+				touch: surface.touch
 			};
 		},
 		// the anti-abuse challenge, passed straight through. nothing is decided here for the same
