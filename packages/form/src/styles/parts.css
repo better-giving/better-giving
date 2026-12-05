@@ -1909,6 +1909,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * this sheet gives, and the outline is laid outside the border so the picked chip's edge is drawn
  * twice as thick, which still says picked where the user's palette makes `Highlight` and
  * `CanvasText` one colour.
+ *
+ * the focus ring's shadow is dropped here too and its outline is that same hairline, so the caret on
+ * the picked chip would draw nothing. the outline steps a border's width off the edge instead, the
+ * band and then the ring the focus block near the end of this sheet draws in every other mode.
  */
 @media (forced-colors: active) {
 	.contribution-chips > [part~='amount-option'][part~='selected'] {
@@ -1916,6 +1920,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 		border-color: Highlight;
 		outline-color: Highlight;
 		outline-offset: 0;
+	}
+
+	.contribution-chips > [part~='amount-option'][part~='selected']:has(:focus-visible) {
+		outline-offset: var(--_border);
 	}
 }
 

@@ -5387,8 +5387,13 @@ describe('the contribution row', () => {
 	}
 
 	/** a key pressed on a control, returning the event so a spec can ask whether it was cancelled. */
-	function key(node: HTMLElement, name: string): KeyboardEvent {
-		const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+	function key(node: HTMLElement, name: string, repeat = false): KeyboardEvent {
+		const event = new KeyboardEvent('keydown', {
+			key: name,
+			repeat,
+			bubbles: true,
+			cancelable: true
+		});
 		act(() => {
 			node.dispatchEvent(event);
 		});
@@ -5622,6 +5627,19 @@ describe('the contribution row', () => {
 		expect(screen(root).className).toContain('step-give');
 		expect(picked(root)).toEqual([]);
 		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
+	});
+
+	it('presses a chip once for a held Enter, and cancels the repeat so the browser submits nothing', async () => {
+		const { root } = await atReview();
+
+		key(chip(root, 1), 'Enter');
+		// one repeat, not two: a pair of toggles lands back on the pick and would hide them.
+		const repeat = key(chip(root, 1), 'Enter', true);
+		await settled();
+
+		expect(picked(root)).toEqual(['0.1']);
+		expect(said(root)).toBe('Contribution of $2.50 added. Total today is $28.64.');
+		expect(repeat.defaultPrevented).toBe(true);
 	});
 
 	it('takes the pick back with Space on its chip, and cancels the keyup firefox would click it again on', async () => {

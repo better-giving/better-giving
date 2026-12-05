@@ -520,6 +520,8 @@ function ContributionRow({
 										spaceOnPicked.current = event.key === ' ' && event.currentTarget.checked;
 										if (event.key !== 'Enter') return;
 										event.preventDefault();
+										// a held Enter is one press, not one per key repeat that picks and takes back in turn.
+										if (event.repeat) return;
 										event.currentTarget.click();
 									}}
 									// Space on the picked chip is pressed here, on its keyup, as a pointer press on it

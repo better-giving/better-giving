@@ -11218,6 +11218,33 @@ describe('the contribution row', () => {
 		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
 	});
 
+	// a touch scroll that starts on a chip or on Donate: the finger goes down and the browser takes
+	// the gesture as a scroll, so the press is cancelled, no click lands and the box keeps the caret.
+	it.each([
+		['a chip', (card: Mounted) => tile(card, 0).closest('label') as HTMLElement],
+		['Donate', (card: Mounted) => card.find('[part~="submit"]')]
+	])(
+		'settles the box when it is next left after a press on %s was cancelled',
+		async (_, target) => {
+			const card = await atReview({ config: SPONSORED });
+			press(tile(card, 2));
+			box(card).focus();
+			type(box(card), '0');
+			await settle();
+
+			const pressed = target(card);
+			pressed.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			pressed.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+			await settle();
+			expect(card.shadow.activeElement).toBe(box(card));
+
+			leave(box(card));
+			await settle();
+			expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+			expect(box(card).getAttribute('aria-invalid')).toBe('true');
+		}
+	);
+
 	it('presses a chip once for a held Enter, and cancels the repeat so the browser submits nothing', async () => {
 		const card = await atReview({ config: SPONSORED });
 		const enter = (repeat: boolean) =>
@@ -11527,5 +11554,17 @@ describe('the contribution row', () => {
 			'outline-color': 'Highlight',
 			'outline-offset': '0'
 		});
+
+		// the focus ring's shadow is dropped there too and its outline is the same `Highlight` hairline,
+		// so the caret on the picked chip is drawn as the ring is elsewhere: a band, then the outline.
+		const focused = forced
+			.map(
+				(block) =>
+					/\.contribution-chips > \[part~='amount-option'\]\[part~='selected'\]:has\(:focus-visible\)\s*\{([^}]*)\}/.exec(
+						block
+					)?.[1]
+			)
+			.find((rule) => rule !== undefined);
+		expect(focused?.replace(/\s+/g, ' ').trim()).toBe('outline-offset: var(--_border);');
 	});
 });

@@ -2825,10 +2825,10 @@ export function createCard(
 	/** whether the next pick of the pencil chip is a press on it, which takes the caret into the box. */
 	let customPressed = false;
 	/**
-	 * whether a pointer went down on a chip or on Donate since the caret last entered the box. a
-	 * browser takes the caret off the box on that press, before its click: the box's `blur` leaves
-	 * the box to the press, which says what it did. a pointer flag and not the newly focused element,
-	 * since Safari on macOS focuses no radio and no button on a click.
+	 * whether a pointer went down on a chip or on Donate, in a press not cancelled, since the caret
+	 * last entered the box. a browser takes the caret off the box on that press, before its click:
+	 * the box's `blur` leaves the box to the press, which says what it did. a pointer flag and not
+	 * the newly focused element, since Safari on macOS focuses no radio and no button on a click.
 	 */
 	let pressLeavingBox = false;
 
@@ -2923,6 +2923,11 @@ export function createCard(
 
 	contributionChips.addEventListener('pointerdown', () => {
 		pressLeavingBox = true;
+	});
+	// a touch scroll that starts on a chip or on Donate cancels the press: no click lands and the
+	// box keeps the caret, so its next blur is a real exit and settles it.
+	contributionChips.addEventListener('pointercancel', () => {
+		pressLeavingBox = false;
 	});
 	contributionInput.addEventListener('focus', () => {
 		pressLeavingBox = false;
@@ -3286,6 +3291,9 @@ export function createCard(
 	);
 	submitButton.addEventListener('pointerdown', () => {
 		pressLeavingBox = true;
+	});
+	submitButton.addEventListener('pointercancel', () => {
+		pressLeavingBox = false;
 	});
 	submitButton.addEventListener('click', () => {
 		const pressedOn = now().state.step;
