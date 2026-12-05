@@ -10,7 +10,7 @@ import type {
 	SessionOptionsLike
 } from './paypal';
 import type { ElementsLike, PaymentElementLike, PaymentSurface, StripeLike } from './stripe';
-import { createPaymentSurface, quoteThrough } from './surface';
+import { type ComposedPaymentSurface, createPaymentSurface, quoteThrough } from './surface';
 
 // the composer, driven through both real adapters with a plain object standing in for each
 // processor's SDK. what is worth asserting here is the composition itself — which adapter a reading
@@ -357,9 +357,9 @@ describe('holding every processor’s script back until a donor touches the form
 	// nothing, and the same surface starts every script on the touch that follows.
 	it.each([
 		['quoted', (s: PaymentSurface) => s.quoted(REQUEST, QUOTE)],
-		['offerFund', (s: PaymentSurface) => s.offerFund(true)],
-		['offerVenmo', (s: PaymentSurface) => s.offerVenmo(true)],
-		['offerIra', (s: PaymentSurface) => s.offerIra(true)]
+		['offerFund', (s: ComposedPaymentSurface) => s.offerFund(true)],
+		['offerVenmo', (s: ComposedPaymentSurface) => s.offerVenmo(true)],
+		['offerIra', (s: ComposedPaymentSurface) => s.offerIra(true)]
 	])('takes %s as no touch', async (_name, act) => {
 		const k = kit();
 		const { calls, seams } = counted(k);
