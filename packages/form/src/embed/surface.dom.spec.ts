@@ -202,7 +202,7 @@ async function composed(k: Kit, config: FormConfig = CONFIG) {
 		NO_FUND,
 		k.seams
 	);
-	for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
+	await new Promise<void>((resolve) => setTimeout(resolve, 0));
 	return surface;
 }
 
@@ -295,9 +295,9 @@ describe('holding every processor’s script back until a donor touches the form
 			undefined,
 			true
 		);
-	const turns = async () => {
-		for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
-	};
+	// a macrotask, so every chain of microtasks has drained: a fixed count of microtask turns lets an
+	// absence pass whenever the chain grows past it.
+	const turns = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 	it('starts no script and arms no deadline until the first touch', async () => {
 		const k = kit();
@@ -350,6 +350,47 @@ describe('holding every processor’s script back until a donor touches the form
 		await turns();
 		expect(counts).toEqual([1]);
 		expect(calls).toEqual({ stripe: 0, paypal: 0, chariot: 0, deadlines: 0 });
+		surface.stop();
+	});
+
+	// the pair for the touches below: an action no donor has reached a processor through starts
+	// nothing, and the same surface starts every script on the touch that follows.
+	it.each([
+		['quoted', (s: PaymentSurface) => s.quoted(REQUEST, QUOTE)],
+		['offerFund', (s: PaymentSurface) => s.offerFund(true)],
+		['offerVenmo', (s: PaymentSurface) => s.offerVenmo(true)],
+		['offerIra', (s: PaymentSurface) => s.offerIra(true)]
+	])('takes %s as no touch', async (_name, act) => {
+		const k = kit();
+		const { calls, seams } = counted(k);
+		const surface = build(k, seams);
+		act(surface);
+		await turns();
+		expect(calls).toEqual({ stripe: 0, paypal: 0, chariot: 0, deadlines: 0 });
+		surface.touch();
+		await turns();
+		expect(calls.stripe).toBe(1);
+		expect(calls.paypal).toBe(1);
+		expect(calls.chariot).toBe(1);
+		surface.stop();
+	});
+
+	// pins today's behavior: `confirm` touches before it looks for an adapter, so a gift on a rail with
+	// none (a coin, shares) starts the scripts too. what it answers is a re-read, never a refusal.
+	it('takes a confirmation on a rail with no adapter as a touch and answers indeterminate', async () => {
+		const k = kit();
+		const { calls, seams } = counted(k);
+		const surface = build(k, seams);
+		await turns();
+		expect(calls.stripe).toBe(0);
+		const outcome = await surface.confirm({
+			paymentToken: 'addr_x',
+			method: 'crypto',
+			mandateAccepted: false
+		});
+		expect(outcome).toEqual({ kind: 'indeterminate' });
+		await turns();
+		expect(calls.stripe).toBe(1);
 		surface.stop();
 	});
 

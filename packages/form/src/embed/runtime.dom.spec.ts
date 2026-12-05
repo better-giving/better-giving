@@ -1286,6 +1286,30 @@ describe('a page holding several forms', () => {
 		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 
+	// the element's capture listeners outlive a disconnect, so a touch on a host taken off the page
+	// reaches the checkout the teardown has dropped. it must start nothing.
+	it('plants no PayPal or Chariot script and loads no card script for a host removed before any touch', async () => {
+		const { hosts } = await page(['frm_a8x2k9'], {
+			served: {
+				providers: [
+					...SERVED.providers,
+					{ name: 'paypal', publishableKey: 'live_client_id' },
+					{ name: 'chariot', publishableKey: 'cid_x' }
+				],
+				paymentMethods: ['card', 'paypal', 'daf']
+			}
+		});
+		const host = hosts[0];
+		if (host === undefined) throw new Error('no host');
+		host.remove();
+		await settle();
+		host.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+		await settle();
+		expect(document.querySelector(`script[src^="${PAYPAL_CORE_URL}"]`)).toBeNull();
+		expect(document.querySelector(`script[src^="${CHARIOT_SCRIPT_URL}"]`)).toBeNull();
+		expect(loadStripe).not.toHaveBeenCalled();
+	});
+
 	it.each(['pointerup', 'focusin', 'keydown'])(
 		'takes a %s on the element as a touch',
 		async (type) => {

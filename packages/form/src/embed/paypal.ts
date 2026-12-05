@@ -1176,10 +1176,12 @@ export function createPaymentSurface(
 	 * deadline won, `ready` is `null` while the build may still be on its way to creating sessions,
 	 * and a teardown hung on the race would let go of a card whose sessions had not been made yet.
 	 *
-	 * disarmed wherever the build settles, which is every exit from it, and never armed once it has:
-	 * the two faults reported at boot end it before the touch that arms the timer. left standing,
-	 * the timer below would later mark this loader dead over a config that simply named no
-	 * processor for it.
+	 * disarmed wherever the build settles, which is every exit from it. a build that ended before the
+	 * touch (the two faults reported at boot) leaves `built` set, so the touch arms nothing. one that
+	 * ends at the touch itself, stopped or finding the script already reported dead, settles a few
+	 * microtasks after `arm` runs, so the timer is armed and then disarmed in the same turn and never
+	 * fires. left standing, the timer below would later mark this loader dead over a config that
+	 * simply named no processor for it.
 	 */
 	const building: Promise<Live | null> = build().then((live) => {
 		built = true;
