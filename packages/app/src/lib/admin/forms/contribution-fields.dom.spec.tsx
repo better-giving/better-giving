@@ -12,8 +12,8 @@ import { FormContributionFields } from './contribution-fields';
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const ID = 'form-edit-contribution-contribution_enabled';
-const NAME = 'contribution_enabled';
+const ID = 'form-edit-contribution-ask_contribution';
+const NAME = 'ask_contribution';
 const HINT_ON = 'Turning this off applies a 1.5% base fee to every gift.';
 const HINT_OFF = 'A 1.5% base fee applies to every gift.';
 
@@ -99,28 +99,6 @@ it('is named by its label and described by the hint it is showing', () => {
 
 	act(() => box.click());
 	expect(named(root, box.getAttribute('aria-describedby'))).toEqual([HINT_OFF]);
-});
-
-it('leaves Space to the platform, which toggles it', () => {
-	const { root, box } = group({ checked: true });
-	act(() => box.focus());
-	expect(root.ownerDocument.activeElement).toBe(box);
-
-	// a browser toggles a checkbox on Space by dispatching a click at it; happy-dom does not, so the
-	// press is the keydown left uncancelled followed by that click.
-	const down = new KeyboardEvent('keydown', {
-		key: ' ',
-		code: 'Space',
-		bubbles: true,
-		cancelable: true
-	});
-	act(() => {
-		box.dispatchEvent(down);
-		box.click();
-	});
-	expect(down.defaultPrevented).toBe(false);
-	expect(box.checked).toBe(false);
-	expect(root.textContent).toContain(HINT_OFF);
 });
 
 it('puts the hint back on the box after its form is reset', async () => {

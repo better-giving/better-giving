@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseContact } from '$lib/server/contacts/contact-input';
 import { postableId } from '$lib/server/db/accounts';
 import { createDb } from '$lib/server/db/client';
@@ -12,6 +12,7 @@ import { pullSponsorEvents } from '$lib/server/payouts/pull';
 import { soleProcessor } from '$lib/server/payments/processors.testing';
 import { refusing, type PaymentResult, type SponsorFeed } from '$lib/server/payments/provider';
 import { createSponsorProvider, sponsorEvent } from '$lib/server/payments/sponsor';
+import { recordReadiness } from '$lib/server/sponsor/readiness';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 import { mountRoutes } from '../route-request.testing';
@@ -833,21 +834,63 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 
 	it('ignores an older or equal revision and replaces the row with a newer one', async () => {
 		await deliver(availability(5));
+		const stored = await first(stmt(`select * from sponsor_readiness where id = 'sponsor'`));
+		expect(stored).toMatchObject({ revision: 5 });
 
 		for (const revision of [4, 5]) {
 			const response = await deliver(
-				availability(revision, { sponsor: { legal_name: 'Stale Sponsor', ein: '1' } })
+				availability(revision, {
+					sponsor: { legal_name: 'Stale Sponsor', ein: '1' },
+					contribution: { options: [0.5], starts_at: null }
+				})
 			);
 			expect(response.status, String(revision)).toBe(200);
 			expect((await response.json()) as Record<string, unknown>, String(revision)).toMatchObject({
 				outcome: 'ignored'
 			});
 		}
-		expect(JSON.parse((await storedReadiness())?.sponsor ?? 'null').legal_name).toBe('Sponsor Inc');
+		// every column, so a write that kept the sponsor but moved the contribution or the stamp shows.
+		expect(await first(stmt(`select * from sponsor_readiness where id = 'sponsor'`))).toEqual(
+			stored
+		);
 
 		const newer = await deliver(availability(6, { contribution: null }));
 		expect((await newer.json()) as Record<string, unknown>).toMatchObject({ outcome: 'updated' });
 		expect(await storedReadiness()).toMatchObject({ revision: 6, contribution: null });
+	});
+
+	it('answers incomplete, so the delivery is sent again, when the row cannot be stored', async () => {
+		// a negative revision is one the table's own check refuses, which no signed delivery carries.
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const result = await recordReadiness(
+			{ db: createDb(client) },
+			{
+				kind: 'availability',
+				id: 'evt_unstorable',
+				type: 'availability.changed',
+				occurredAt: NOW,
+				readiness: { revision: -1, sponsor: { legal_name: 'Sponsor Inc' }, contribution: null }
+			}
+		);
+
+		expect(result).toEqual({
+			ok: false,
+			reason: 'incomplete',
+			detail: 'readiness revision -1 could not be stored, so it is worth delivering again.'
+		});
+		expect(await storedReadiness()).toBeNull();
+		// the same call with a revision the table takes stores, so the refusal above was the revision's.
+		const stored = await recordReadiness(
+			{ db: createDb(client) },
+			{
+				kind: 'availability',
+				id: 'evt_storable',
+				type: 'availability.changed',
+				occurredAt: NOW,
+				readiness: { revision: 0, sponsor: { legal_name: 'Sponsor Inc' }, contribution: null }
+			}
+		);
+		expect(stored).toMatchObject({ ok: true, outcome: 'updated' });
 	});
 
 	it('stores a readiness body the pull reads, as a delivery stores it', async () => {
@@ -856,6 +899,22 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 
 		expect((await storedReadiness())?.revision).toBe(2);
 		expect(await cursor()).toBe(1);
+	});
+
+	it('passes a readiness body it cannot read, logged, so the pull goes on past it', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const unreadable = envelope(1, JSON.parse(availability(2, { contribution: [0.1] })));
+		const { sponsorFeed } = feed([unreadable, settled('po_after_readiness', 2)]);
+
+		await pullSponsorEvents(deps(partnerApi().provider, sponsorFeed), NOW);
+
+		expect(await cursor()).toBe(2);
+		expect(await payoutLines('settled:po_after_readiness')).toHaveLength(2);
+		expect(await storedReadiness()).toBeNull();
+		expect(logged).toHaveBeenCalledWith(
+			'the sponsor’s readiness body could not be read, so it is ignored:',
+			unreadable.payload.id
+		);
 	});
 });
 

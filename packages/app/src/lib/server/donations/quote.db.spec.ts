@@ -2814,8 +2814,24 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(requests[0]?.sponsored?.contributionOffered).toBe(false);
 	});
 
+	// a page opened before the switch went off still shows the row, so its donor is charged the gift
+	// rather than turned away (`mintQuote` in ./quote.ts: what the config serves narrows what is
+	// offered, never what is accepted).
+	it('charges the gift without the contribution where the form’s switch went off', async () => {
+		await askContribution(false);
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { coversFee: false, contributionMinor: 1_500 });
+
+		expect(requests[0]?.sponsored).toMatchObject({
+			amount: { gift: 10_000, giftFeeCover: 0, contribution: 0, contributionFeeCover: 0 },
+			contributionOffered: false
+		});
+		expect(result.ok && result.quote).toMatchObject({ totalMinor: 10_000, feeMinor: 0 });
+		expect(result.ok && 'contributionMinor' in result.quote).toBe(false);
+	});
+
 	it.each([
-		['the form’s switch is off', () => askContribution(false)],
 		['the sponsor states no contribution', () => storeReadiness(null)],
 		['no readiness is stored', () => run(stmt('delete from sponsor_readiness'))]
 	])('refuses a contribution and mints nothing where %s', async (_where, arrange) => {

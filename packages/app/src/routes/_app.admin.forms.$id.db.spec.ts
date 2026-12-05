@@ -578,6 +578,19 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 	);
 
 	it.each(['donation_page', 'campaign'] as const)(
+		'refuses the contribution switch on the row a %s owns, naming the page, and leaves it asking',
+		async (type) => {
+			const id = await pageOwned(type);
+			// an unticked box posts no key, so a write that reached the row would turn it off.
+			const { failure } = await post(CONTRIBUTION_FORM, id, {});
+			expect(failure?.status).toBe(404);
+			expect(failure?.message).toContain(OWNER_WORDS[type]);
+			expect(failure?.message).toContain('editor');
+			expect(await readFormAsksContribution(db, id)).toBe(true);
+		}
+	);
+
+	it.each(['donation_page', 'campaign'] as const)(
 		'refuses to archive the row a %s owns, naming the page, and leaves it serving',
 		async (type) => {
 			const id = await pageOwned(type);
@@ -593,12 +606,17 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 		const owned = [await pageOwned('donation_page'), await pageOwned('campaign')];
 		const before = await Promise.all(owned.map((id) => readForm(db, id)));
 
+		// unticked, so a write that reached a page's row too would turn that row off.
+		const off = await post(CONTRIBUTION_FORM, FORM_ID, {});
+		expect(off.redirect?.status).toBe(303);
 		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, ARCHIVE_FORM]) {
 			const { redirect } = await post(form, FORM_ID, submission(form));
 			expect(redirect?.status, form).toBe(303);
 		}
 		// the form's own writes landed, so the read below is of rows the same statements reached past.
 		expect((await readForm(db, FORM_ID))?.name).toBe('Gala 2026');
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
+		for (const id of owned) expect(await readFormAsksContribution(db, id), id).toBe(true);
 		expect(await Promise.all(owned.map((id) => readForm(db, id)))).toEqual(before);
 	});
 });
@@ -647,7 +665,7 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 	it('refuses every save and the archive as the fundraiser’s, never as stale, and writes nothing', async () => {
 		const id = await fundraiserOwned();
 		const before = await readForm(db, id);
-		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
+		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
 			const { failure } = await post(form, id, submission(form));
 			expect(failure?.status, form).toBe(404);
 			expect(failure?.message, form).toContain('the supporter fundraiser “Run for the shelter”');
@@ -984,7 +1002,7 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 		await archiveInPlace();
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM]) {
+		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
 			const { failure } = await post(form, FORM_ID, submission(form));
 			expect(failure?.status, form).toBe(400);
 			// a banner rather than a field error: no box on this screen is what went wrong. and the
@@ -1103,7 +1121,7 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 		await post(NAME_FORM, FORM_ID, submission(NAME_FORM));
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
+		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
 			const { failure } = await post(form, FORM_ID, submission(form), READY, {
 				version: String(tab.version)
 			});

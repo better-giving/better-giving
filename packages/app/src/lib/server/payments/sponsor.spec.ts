@@ -591,12 +591,20 @@ describe('what an event is about', () => {
 		['a negative revision', { revision: -1, sponsor: {} }],
 		['no sponsor object', { revision: 1, sponsor: 'Sponsor Inc' }],
 		['a contribution that is not an object', { revision: 1, sponsor: {}, contribution: [0.1] }]
-	])('refuses a readiness body with %s', async (_what, data) => {
-		const result = await provider(NO_FETCH).verifyEvent(
-			delivery(envelope('availability.changed', data))
-		);
-		expect(result.ok ? null : result.reason).toBe('invalid_request');
-	});
+	])(
+		'ignores a readiness body with %s, logged, so neither delivery nor pull stops on it',
+		async (_what, data) => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const result = await provider(NO_FETCH).verifyEvent(
+				delivery(envelope('availability.changed', data))
+			);
+			expect(result).toMatchObject({
+				ok: true,
+				value: { kind: 'ignored', type: 'availability.changed' }
+			});
+			expect(logged).toHaveBeenCalledOnce();
+		}
+	);
 
 	it.each([
 		'payment.failed',

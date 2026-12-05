@@ -30,6 +30,7 @@ import { cachedCoins } from '../forms/coin-cache';
 import { formNotFound, readPublishedConfig } from '../forms/published-config';
 import { cachedRails } from '../forms/rail-cache';
 import { readProgram } from '../programs/queries';
+import { readSponsorStanding } from '../sponsor/readiness';
 import { isDonationPageForm } from '../pages/donation-page';
 import { giftLinkOrigin, giftPageUrl } from '../matching/links';
 import { processorSetupFix, type Processors } from '../payments/factory';
@@ -415,11 +416,14 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	// whether the donor was shown the contribution row: the sponsor takes the gift and the config,
 	// built from the stored readiness and the form's own switch, served `contribution`. never read off
 	// the request. checked before the challenge, as the body is.
-	const offered =
-		deps.processors.forRail(submission.method).processor === 'sponsor' &&
-		config.contribution !== undefined;
-	const contributionRefused = refusedContribution(form, submission, offered);
+	const sponsorTakes = deps.processors.forRail(submission.method).processor === 'sponsor';
+	const offered = sponsorTakes && config.contribution !== undefined;
+	const contributionRefused = await refusedContribution(deps.db, form, submission, sponsorTakes);
 	if (contributionRefused !== null) return contributionRefused;
+	// a contribution the sponsor can take but the form's switch no longer asks for is one a page
+	// opened before the switch went off still showed: the gift is charged without it rather than
+	// turned away, as a withdrawn rail is above, and the quote names no `contributionMinor`.
+	const contributed = offered ? submission : { ...submission, contributionMinor: 0 };
 
 	const challenged = await challengeRefusal(deps, form, submission, attempt, origin);
 	if (challenged !== null) return challenged;
@@ -436,7 +440,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	// has already been looked up against the form's bounds; nothing they sent is charged.
 	const rule = config.feeRules[submission.method];
 	const priced = price(submission, rule);
-	const contribution = priceContribution(submission, rule);
+	const contribution = priceContribution(contributed, rule);
 	if (priced === null || contribution === null) {
 		return refuse(
 			form,
@@ -1473,19 +1477,22 @@ function priceContribution(
 }
 
 /**
- * a contribution this quote cannot take, refused rather than dropped (`QuoteRequest.contributionMinor`
- * in packages/form/src/v1.ts): one the form did not offer on this rail, one beside a gift that
- * repeats, which the sponsor does not take, and one beside a donor-advised fund gift, whose grant
- * total the fund's window has already fixed. `null` where there is none to refuse.
+ * a contribution the sponsor itself cannot take, refused rather than dropped
+ * (`QuoteRequest.contributionMinor` in packages/form/src/v1.ts): one on a rail the sponsor does not
+ * process, one where its stored readiness states none, one beside a gift that repeats, which the
+ * sponsor does not take, and one beside a donor-advised fund gift, whose grant total the fund's
+ * window has already fixed. the form's own switch refuses nothing here. `null` where there is none
+ * to refuse.
  */
-function refusedContribution(
+async function refusedContribution(
+	db: Db,
 	form: FormRecord,
 	submission: ParsedQuoteRequest,
-	offered: boolean
-): QuoteResult | null {
+	sponsorTakes: boolean
+): Promise<QuoteResult | null> {
 	const minor = submission.contributionMinor;
 	if (minor === 0) return null;
-	if (!offered) {
+	if (!sponsorTakes || ((await readSponsorStanding(db))?.contribution ?? null) === null) {
 		return refuse(
 			form,
 			'invalid_request',

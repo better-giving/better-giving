@@ -320,8 +320,14 @@ export function sponsorEvent(envelope: unknown): PaymentResult<PaymentEvent> {
 	}
 	if (type === 'availability.changed') {
 		const readiness = readinessOf(data);
-		if (readiness === null) return notAnEvent('a readiness body');
-		return { ok: true, value: { ...delivered, kind: 'availability', readiness } };
+		if (readiness !== null) {
+			return { ok: true, value: { ...delivered, kind: 'availability', readiness } };
+		}
+		// ignored rather than refused: a refusal holds the pull's cursor here every hour
+		// (../payouts/pull.ts), stopping every payment and payout behind it, and the sponsor's next
+		// revision replaces this one whole.
+		console.error('the sponsor’s readiness body could not be read, so it is ignored:', id);
+		return { ok: true, value: { ...delivered, kind: 'ignored' } };
 	}
 	// a failed or expired payment moved no money and a repeating gift is not taken through the
 	// sponsor: nothing here acts on them, nor on a type the contract adds later.

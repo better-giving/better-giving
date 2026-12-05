@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { POSTING_ACCOUNTS } from './accounts';
-import { first, run, stmt } from './database.testing';
+import { first, MIGRATIONS, openUnmigrated, rawSql, run, stmt } from './database.testing';
+import { applyMigrations } from './migrate';
 import { rejectionCode } from './rejection.testing';
 
 // what 0047 lets the schema hold: the one stored copy of the fiscal sponsor's readiness body, which
@@ -8,7 +9,7 @@ import { rejectionCode } from './rejection.testing';
 //
 // every probe runs against the committed `migrations/` applied to a real database
 // (./database.testing.ts). storage is per file, not per test, and the readiness table holds one row
-// at most, so each probe that writes that row deletes it again.
+// at most, so a probe that writes that row has it deleted after, pass or fail.
 
 const SPONSOR = `'{"legal_name":"Sponsor Inc","ein":"12-3456789","address":["1 Main St"],"deductibility_statement":"deductible","terms_url":"https://example.org/terms","privacy_url":"https://example.org/privacy"}'`;
 const CONTRIBUTION = `'{"options":[0.1,0.15,0.2],"starts_at":null}'`;
@@ -24,13 +25,14 @@ const insertReadiness = (id: string, revision: number, contribution = CONTRIBUTI
 const clear = () => run(stmt('delete from sponsor_readiness'));
 
 describe('the sponsor readiness copy', () => {
+	afterEach(clear);
+
 	it('stores the body with no contribution stated', async () => {
 		await insertReadiness('sponsor', 3, 'null');
 		const row = await first(
 			stmt(`select revision, contribution from sponsor_readiness where id = 'sponsor'`)
 		);
 		expect(row).toEqual({ revision: 3, contribution: null });
-		await clear();
 	});
 
 	it('is refused under any id but sponsor, so there is never a second copy', async () => {
@@ -43,7 +45,6 @@ describe('the sponsor readiness copy', () => {
 		await insertReadiness('sponsor', 1);
 		const chain = await rejectionCode(() => insertReadiness('sponsor', 2));
 		expect(chain).toContain('SQLITE_CONSTRAINT_PRIMARYKEY');
-		await clear();
 	});
 
 	it('is refused a negative revision', async () => {
@@ -106,5 +107,34 @@ describe("a form's contribution switch", () => {
 		const chain = await rejectionCode(() => insertForm('frm_asktwo00000001', 2));
 		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
 		expect(chain).toContain('form_ask_contribution_bool_check');
+	});
+});
+
+describe('0047 over forms that already exist', () => {
+	const MIGRATION = '0047_sponsor_readiness_and_form_contribution.sql';
+	const AT = MIGRATIONS.findIndex((m) => m.name === MIGRATION);
+
+	it('gives every form already there the switch on, keeping the rest of its row', async () => {
+		expect(AT).toBeGreaterThan(0);
+		const old = await openUnmigrated();
+		const on = rawSql(old);
+		await applyMigrations(old, MIGRATIONS.slice(0, AT));
+		for (const id of ['frm_before000000001', 'frm_before000000002']) {
+			await on.run(
+				stmt(
+					`insert into form (id, name, revenue_account_id, currency, created_at, updated_at)
+					 values (?, 'old form', ?, 'USD', 5, 6)`,
+					id,
+					POSTING_ACCOUNTS.donationsDeductible.id
+				)
+			);
+		}
+		const before = await on.all(stmt('select * from form order by id'));
+		expect(before).toHaveLength(2);
+
+		await applyMigrations(old, MIGRATIONS.slice(AT));
+
+		const after = await on.all(stmt('select * from form order by id'));
+		expect(after).toEqual(before.map((row) => ({ ...row, ask_contribution: 1 })));
 	});
 });
