@@ -295,8 +295,9 @@ function coins(value: unknown): readonly PayableCoin[] {
  * the contribution is the opposite judgement, dropped rather than refused: a form read without it
  * asks for the gift alone. it is read only beside a sponsor, because the sponsor is who receives it,
  * and dropped whole where any rate is not a fraction in [0, 1] or `startsAt` names no option: a row
- * offering fewer rates than the deployment set, or starting on one it does not show, is a different
- * question from the one served.
+ * offering fewer rates than the deployment set is a different question from the one served, and a
+ * suggested rate the row does not offer is a response that disagrees with itself. the card starts
+ * on no rate whatever `startsAt` says (./v1.ts), so the check is on the response and not on a pick.
  */
 function sponsorship(
 	sponsorValue: unknown,
@@ -328,6 +329,19 @@ function contribution(value: unknown): Pick<FormConfig, 'contribution'> {
 	return isRate(startsAt) && options.includes(startsAt)
 		? { contribution: { options, startsAt } }
 		: {};
+}
+
+/**
+ * `FormConfig.fiscalSponsorship` (./v1.ts) as a config carries it: `null` kept as `null`, a readable
+ * rate kept, and anything else, the key missing included, read as no key. a value that cannot be read
+ * is not taken as `null`, because `null` is the one reading that lets the card say the sponsor
+ * charges no platform fees.
+ */
+function fiscalSponsorship(source: Unknown): Pick<FormConfig, 'fiscalSponsorship'> {
+	const value = source.fiscalSponsorship;
+	if (value === null) return { fiscalSponsorship: null };
+	const rate = record(value)?.rate;
+	return isRate(rate) ? { fiscalSponsorship: { rate } } : {};
 }
 
 /**
@@ -414,6 +428,7 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		...(turnstileSiteKey === null ? {} : { turnstileSiteKey }),
 		...(altchaChallengeUrl === null ? {} : { altchaChallengeUrl }),
 		...(payableCoins.length === 0 ? {} : { coins: payableCoins }),
-		...sponsored
+		...sponsored,
+		...fiscalSponsorship(source)
 	};
 }

@@ -28,12 +28,18 @@ import {
 	type CheckoutMounts,
 	type Opening
 } from './machine';
-import { createReactPropTypes, type ReactApi } from './normalize';
+import { createReactPropTypes, type ReactApi, toReactApi } from './normalize';
 import { useBrandScope } from './page-root';
 import { IraPanel } from './pledge-block';
 import { AmountStep, type AmountRefs } from './steps/amount';
 import { DetailsStep, fieldProblem, type DetailsRefs } from './steps/details';
-import { GiveStep, readReceipt, Receipt, type ReceiptReading } from './steps/give';
+import {
+	contributionRefusalWords,
+	GiveStep,
+	readReceipt,
+	Receipt,
+	type ReceiptReading
+} from './steps/give';
 import {
 	BLANK,
 	EmployerAskBlock,
@@ -141,7 +147,12 @@ function visibleStep(state: State, last: Screen): Screen {
  * total it read out, the fields it asked for, or the employer ask's refusal — and it is said no
  * longer than that stands.
  */
-type News = { readonly words: string; readonly restating?: 'total' | 'fields' | 'ask' };
+type News = {
+	readonly words: string;
+	readonly restating?: 'total' | 'fields' | 'ask';
+	/** what `restating` names as it was said, where the words carry more than it. */
+	readonly restated?: string;
+};
 
 /** what a busy flow says out loud, which is not one sentence: a mint and a charge are different news. */
 function workingWords(state: State): string {
@@ -386,10 +397,10 @@ function CheckoutCard({
 		[live]
 	);
 	const [propTypes] = useState(createReactPropTypes);
-	const api = connect(snapshot, send, propTypes);
+	const api = toReactApi(connect(snapshot, send, propTypes));
 	/** the projection as it stands after a press, which is how a refusal is told from a move. */
 	const now = (): ReactApi =>
-		live === null ? api : connect(live.actor.getSnapshot(), send, propTypes);
+		live === null ? api : toReactApi(connect(live.actor.getSnapshot(), send, propTypes));
 
 	// ── the view's own state ─────────────────────────────────────────────────────────────────────
 
@@ -410,6 +421,12 @@ function CheckoutCard({
 		const only = sole.length === 1 ? sole[0] : undefined;
 		return only === undefined ? '' : formatFigure(Number(only.value), locale, currency);
 	});
+	/**
+	 * the contribution box's text as the donor typed it since they last left it, or `null`: the flow
+	 * holds the amount (`contributionField`), which reads `10` back as `10.00`, and a box rewritten as
+	 * it is typed in loses the caret.
+	 */
+	const [contributionTyped, setContributionTyped] = useState<string | null>(null);
 	/** whether the way past the presets is the one the donor is using. */
 	const [otherChosen, setOtherChosen] = useState(false);
 	/** whether the donor asked to tell someone about the gift, which changes nothing the flow checks. */
@@ -419,15 +436,22 @@ function CheckoutCard({
 	/**
 	 * a sentence one press asked for. a refusal or a one-time switch arrives on the snapshot it was
 	 * asked on and is kept from there as a `News`; a Copy's is kept by the heading it was pressed
-	 * under, in `on`, and a pledge's Copy by the notice it was pressed under too, in `over`.
+	 * under, in `on`, and a pledge's Copy by the notice it was pressed under too, in `over`. `quiet` is
+	 * a move of the total the press itself asks nobody to hear: a keystroke in the contribution box, or
+	 * the pencil chip picked over a rate, which drops that rate's amount from the total.
 	 */
 	const [shot, setShot] = useState<{
 		at: CheckoutSnapshot;
-		kind: 'details' | 'copy' | 'one-time' | 'ask' | 'custodian';
+		kind: 'details' | 'copy' | 'one-time' | 'ask' | 'custodian' | 'contribution' | 'quiet';
 		words?: string;
 		on?: string;
 		over?: string;
 	} | null>(null);
+	/**
+	 * the shot leaving the contribution box set for a refusal. it still stands only while `shot` is this
+	 * object: a keystroke, a pick or another press each set a shot of their own.
+	 */
+	const refusalSaidOnLeave = useRef<typeof shot>(null);
 	/** a commit, so a press that changed nothing else still gets its caret moved. */
 	const [, setTick] = useState(0);
 
@@ -798,6 +822,16 @@ function CheckoutCard({
 		figure !== kept.current.total.figure;
 
 	const feeBox = useRef<HTMLInputElement | null>(null);
+	const contributionBox = useRef<HTMLInputElement | null>(null);
+	// the donor's own text while it reads as the amount the flow holds; the flow's otherwise, which is
+	// a restored, seeded or settled amount.
+	const contributionFlowText = api.contributionField.box.value;
+	const contributionText =
+		contributionTyped !== null &&
+		parseMinor(contributionTyped, locale, currency) ===
+			parseMinor(contributionFlowText, locale, currency)
+			? contributionTyped
+			: contributionFlowText;
 	const amountRefs: AmountRefs = {
 		entry: useRef<HTMLInputElement | null>(null),
 		quantity: useRef<HTMLInputElement | null>(null),
@@ -906,6 +940,27 @@ function CheckoutCard({
 		// projects as `working` on both sides, and reading that as a refusal would mark a card
 		// mid-transaction. that press is dropped by the flow's shape and needs no message.
 		if (before !== 'give' || state.step !== 'give') return;
+		// a refused contribution, no amount or one past the cap, is what the flow refused the press
+		// for, ahead of the rail (`contributionRefusesPress` in @better-giving/form/machine): the caret
+		// goes to its box, and the region says the refusal and the total without it, again on every
+		// such press, unless leaving the box said it and it still stands: a pointer on Donate takes the
+		// caret out of the box before the click arrives.
+		const refusal = now().contribution?.refusal ?? null;
+		if (refusal !== null) {
+			const words = contributionRefusalWords(refusal, money);
+			const saidOnLeave =
+				refusalSaidOnLeave.current === shot && spent === 'contribution' && shot?.words === words;
+			if (!saidOnLeave) {
+				setShot({ at: read(), kind: 'contribution', words });
+				setNonce((at) => at + 1);
+			}
+			// said, so leaving the box with nothing typed since is no news (`onContributionLeave`).
+			setContributionTyped(null);
+			focusOn(contributionBox.current);
+			return;
+		}
+		// the flow took what was typed, so the box blurring as the caret moves on is no news either.
+		setContributionTyped(null);
 		setPressed(true);
 		// said on every press rather than on one that moved the caret: a host page cannot take this box
 		// off the screen here, but Safari on macOS still focuses no button on a click, so a mouse
@@ -966,6 +1021,81 @@ function CheckoutCard({
 	/** the fee decision; what it does to the total is said with every other move of it (`total`). */
 	function onFee(): void {
 		api.feeToggle.onClick();
+	}
+
+	/**
+	 * a contribution chip picked. a rate says what it added; the pencil chip says nothing until its box
+	 * is left, and a press on it — never an arrow key passing through — takes the caret into the box. a
+	 * pick the flow did not take, as while a press is held for the challenge, moved nothing: the
+	 * controlled chips go back to the flow's pick on the next render and nothing is said.
+	 */
+	function onContributionPick(index: number, pressed: boolean): void {
+		const before = api.state.step;
+		now().contributionGroup.options[index]?.onChange();
+		const after = now();
+		const option = after.contributionGroup.options[index];
+		if (before !== 'give' || after.state.step !== 'give' || option?.checked !== true) return;
+		if (option.value === 'custom') {
+			setShot({ at: read(), kind: 'quiet' });
+			if (pressed) focusOn(contributionBox.current);
+			return;
+		}
+		const minor = after.contribution?.minor ?? 0;
+		if (minor > 0) {
+			setShot({ at: read(), kind: 'contribution', words: copy.contributionAdded(money(minor)) });
+		}
+	}
+
+	/**
+	 * a click on a contribution chip, which is the picked one pressed again where the flow's pick,
+	 * read before the press is answered, is that chip: no change reports it, since the radio is
+	 * already checked. that press takes the pick back to nothing.
+	 */
+	function onContributionPress(index: number): void {
+		const before = now();
+		if (before.contributionGroup.options[index]?.checked !== true) return;
+		before.contributionClear.onClick();
+		const after = now();
+		if (before.state.step !== 'give' || after.state.step !== 'give') return;
+		if (after.contributionGroup.options.some((option) => option.checked)) return;
+		setShot({ at: read(), kind: 'contribution', words: copy.CONTRIBUTION_REMOVED });
+	}
+
+	/** a keystroke in the contribution box: counted in the total as it lands, and said by nothing. */
+	function onContributionText(text: string): void {
+		setContributionTyped(text);
+		api.contributionField.set(text);
+		setShot({ at: read(), kind: 'quiet' });
+	}
+
+	/**
+	 * the contribution box left, which is where the flow settles it: a box holding no amount, or one
+	 * past the cap, is refused, and the refusal said where it is new or the donor typed since it was
+	 * last said — a standing one left again untouched, by tabbing through or the window losing focus,
+	 * is no news. an amount taken is said as the total it comes to, and only where something was typed.
+	 * a box left for a chip by pointer is settled by the chip's press, which follows: refused here, it
+	 * would be drawn red and said for the length of the press and then contradicted.
+	 */
+	function onContributionLeave(forChip: boolean): void {
+		const typed = contributionTyped !== null;
+		setContributionTyped(null);
+		if (forChip || api.state.step !== 'give') return;
+		const refusedBefore = now().contribution?.refusal ?? null;
+		api.contributionField.commit();
+		const row = now().contribution;
+		if (row === null) return;
+		const says =
+			row.refusal !== null
+				? typed || refusedBefore === null
+					? contributionRefusalWords(row.refusal, money)
+					: null
+				: typed
+					? ''
+					: null;
+		if (says === null) return;
+		const said = { at: read(), kind: 'contribution' as const, words: says };
+		refusalSaidOnLeave.current = row.refusal !== null ? said : null;
+		setShot(said);
 	}
 
 	function onEntry(text: string): void {
@@ -1164,19 +1294,25 @@ function CheckoutCard({
 				? { words: askSaid, restating: 'ask' }
 				: arrival !== ''
 					? { words: arrival }
-					: totalMoved
-						? { words: reading?.words ?? '', restating: 'total' }
-						: offerArrived
-							? { words: oneTimeOffer }
-							: spent === 'one-time'
-								? { words: copy.MADE_ONE_TIME }
-								: null;
+					: spent === 'contribution' && reading !== null
+						? {
+								words: [shot?.words ?? '', reading.words].filter((part) => part !== '').join(' '),
+								restating: 'total',
+								restated: reading.words
+							}
+						: totalMoved && spent !== 'quiet'
+							? { words: reading?.words ?? '', restating: 'total' }
+							: offerArrived
+								? { words: oneTimeOffer }
+								: spent === 'one-time'
+									? { words: copy.MADE_ONE_TIME }
+									: null;
 	const restated = { total: reading?.words ?? '', fields: detailsRefusal, ask: askRefusal };
 	const prior = repeating ? null : kept.current.news;
 	const news =
 		prior !== null &&
 		prior.on === shown &&
-		(prior.restating === undefined || restated[prior.restating] === prior.words)
+		(prior.restating === undefined || restated[prior.restating] === (prior.restated ?? prior.words))
 			? prior
 			: null;
 	const words =
@@ -1235,7 +1371,22 @@ function CheckoutCard({
 	});
 
 	const receipt =
-		reading === null ? null : <Receipt reading={reading} onFee={() => onFee()} feeRef={feeBox} />;
+		reading === null ? null : (
+			<Receipt
+				reading={reading}
+				onFee={() => onFee()}
+				feeRef={feeBox}
+				contribution={{
+					group: api.contributionGroup,
+					onPick: onContributionPick,
+					onPress: onContributionPress,
+					text: contributionText,
+					onText: onContributionText,
+					onLeave: onContributionLeave,
+					boxRef: contributionBox
+				}}
+			/>
+		);
 
 	// ── the card ─────────────────────────────────────────────────────────────────────────────────
 

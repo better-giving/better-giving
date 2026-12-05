@@ -31,6 +31,7 @@ import {
 } from './v1';
 import { DEFAULT_SHAPE } from './views';
 import { EMPLOYER_CLASS } from './employer-ask';
+import { GLYPHS } from './glyph';
 import { TICKER_DEBOUNCE_MS } from './ticker-search';
 import { COIN_PRICE_FAILED, COIN_REFUSED } from './unit';
 import { createFormRuntime } from './embed/runtime';
@@ -3055,11 +3056,10 @@ describe('the review step', () => {
 		expect(box.checked).toBe(true);
 	});
 
-	// what a decision does is on the card rather than in an accessible name, which a sighted donor
-	// never reads. it is stated in both readings, because a donor declining is deciding where the fee
-	// comes from rather than declining an extra — and both readings name the fee, because the money
-	// is the whole of what the decision is about.
-	it('names the fee and what the org receives in both readings of the decision', async () => {
+	// what covering does is on the card rather than in an accessible name, which a sighted donor
+	// never reads. declined, the row says nothing: a sentence saying the nonprofit pays the fee out
+	// of the gift reads as the nonprofit charging fees.
+	it('says what covering adds while the fee is covered, and nothing while it is not', async () => {
 		const card = await atReview();
 		expect(shows(card, '.fee-note')).toBe(
 			'You add $1.06 so Acme Relief Fund receives the full $25.00.'
@@ -3067,19 +3067,13 @@ describe('the review step', () => {
 
 		press(card.find('.row.fee [part~="checkbox"]'));
 
-		// the deducted fee is the opposite quantity from the one above and not a rearrangement of it:
-		// 2.9% + 30c taken out of $25.00 is $1.03, where covering it costs the donor $1.06. neither
-		// sentence calls its figure "the fee", because the two figures are different and a donor
-		// reading both would see one named thing change price rather than change payer.
-		expect(shows(card, '.fee-note')).toBe(
-			'Acme Relief Fund pays $1.03 out of your gift and receives $23.97.'
-		);
+		expect(shows(card, '.fee-note')).toBe('');
+		expect(card.find('.row.fee [part~="checkbox"]').hasAttribute('aria-describedby')).toBe(false);
 	});
 
-	// the fee is priced per rail on both sides of the decision, so a donor who moves rails is told
-	// what that did to the money either way round. ach at 0.8% and no flat charge is a different
-	// number in both readings.
-	it('reprices both readings when the donor moves to another rail', async () => {
+	// the fee is priced per rail, so a donor who moves rails is told what covering now adds. ach at
+	// 0.8% and no flat charge is a different number.
+	it('reprices what covering adds when the donor moves to another rail', async () => {
 		const card = await atReview();
 		card.rail('ach');
 
@@ -3089,9 +3083,7 @@ describe('the review step', () => {
 
 		press(card.find('.row.fee [part~="checkbox"]'));
 
-		expect(shows(card, '.fee-note')).toBe(
-			'Acme Relief Fund pays $0.20 out of your gift and receives $24.80.'
-		);
+		expect(shows(card, '.fee-note')).toBe('');
 	});
 
 	// read out with the control rather than found by looking for it, the way a field's own sentence
@@ -3242,7 +3234,7 @@ describe('the review step', () => {
 	// the column holds what the donor pays, which is what every other figure in this receipt is: the
 	// gift above it and the total under it are both money leaving the donor's account. a declined fee
 	// adds nothing to that, so the column has nothing to add — and the row still says so, in the
-	// switch that names the decision and the line under it that prices both sides of it.
+	// switch that names the decision.
 	it('leaves the column empty for a fee the donor is not paying', async () => {
 		const card = await atReview();
 
@@ -3251,9 +3243,7 @@ describe('the review step', () => {
 		expect(card.find('.row.fee').hidden).toBe(false);
 		expect(card.find('.row.fee .figure').textContent).toBe('');
 		expect(card.text('.fee-decision')).toBe('Cover the processing fee');
-		expect(shows(card, '.fee-note')).toBe(
-			'Acme Relief Fund pays $1.03 out of your gift and receives $23.97.'
-		);
+		expect(shows(card, '.fee-note')).toBe('');
 	});
 
 	// and back again, on the same control: a decision a donor can only make once is a decision they
@@ -3293,16 +3283,12 @@ describe('the review step', () => {
 		expect(card.find('.row.fee [part~="checkbox"]').hasAttribute('aria-describedby')).toBe(false);
 	});
 
-	// the declined reading has a sentence that survives the missing price: it says where the fee
-	// comes from rather than what it costs, and that holds with no figure to name.
-	it('says where a declined fee comes from even where nothing priced it', async () => {
+	it('says nothing about a declined fee where nothing priced it either', async () => {
 		const card = await atUnpricedReview();
 
 		press(card.find('.row.fee [part~="checkbox"]'));
 
-		expect(shows(card, '.fee-note')).toBe(
-			'Acme Relief Fund pays the processing fee out of your $25.00.'
-		);
+		expect(shows(card, '.fee-note')).toBe('');
 	});
 
 	// 2.5.3. a donor driving this form by voice says the words they can see, so the name has to be
@@ -7917,6 +7903,20 @@ describe('a crypto gift', () => {
 		expect(action(card).textContent).toBe('Continue');
 	});
 
+	it('says nothing under the fee switch while the fee is not covered', async () => {
+		const card = await onCoin();
+		await throughDetails(card);
+		expect(shows(card, '.step-give .fee-note')).toMatch(/^You add about \$\d+\.\d\d toward/);
+
+		press(card.find('.step-give .row.fee [part~="checkbox"]'));
+		await settle();
+
+		expect(shows(card, '.step-give .fee-note')).toBe('');
+		expect(
+			card.find('.step-give .row.fee [part~="checkbox"]').hasAttribute('aria-describedby')
+		).toBe(false);
+	});
+
 	it('mints the address on the review step’s Continue, and not before', async () => {
 		const quotes: QuoteRequest[] = [];
 		const card = await onCoin('USDT', {
@@ -10693,5 +10693,880 @@ describe('the deductibility statement', () => {
 
 		expect(card.text('.unavailable-fix')).toContain('deductibilityStatement');
 		expect(card.all('.ds-block-note')).toHaveLength(0);
+	});
+});
+
+describe('the contribution row', () => {
+	/** a form given through a fiscal sponsor offering a tenth and a fifth: $2.50 and $5.00 on the $25 gift. */
+	const SPONSOR = { legalName: 'Better Giving, Inc.', ein: '12-3456789' };
+	const SPONSORED: FormConfig = {
+		...CONFIG,
+		sponsor: SPONSOR,
+		contribution: { options: [0.1, 0.2], startsAt: 0.1 }
+	};
+
+	const box = (card: Mounted) => card.find('#contribution-entry') as HTMLInputElement;
+	const tiles = (card: Mounted) =>
+		card.all('.row.contribution [role="radiogroup"] input') as HTMLInputElement[];
+	const tile = (card: Mounted, index: number) => tiles(card)[index] as HTMLInputElement;
+	const said = (card: Mounted) => card.text('[role="status"]');
+	/** ./styles/parts.css with its comments taken out, as the stylesheet sweeps read it. */
+	const contributionSheet = partStyles.replace(/\/\*[\s\S]*?\*\//g, '');
+
+	/** the caret leaving the box, which is where it is settled. */
+	function leave(node: HTMLElement): void {
+		node.dispatchEvent(new Event('blur'));
+	}
+
+	it('opens with every rate drawn and nothing picked, whatever the form starts at', async () => {
+		const card = await atReview({ config: SPONSORED });
+
+		const rows = card.all('[part~="summary"] > .row:not([hidden])').map((row) => row.className);
+		expect(rows).toEqual(['row', 'row contribution', 'row fee', 'row total']);
+		expect(shows(card, '.contribution-line > .row-label')).toBe('Support free fundraising tools');
+
+		// the group is named by the label on its line, which is the only name it carries.
+		const group = card.find('.row.contribution [role="radiogroup"]');
+		expect(group.getAttribute('aria-label')).toBeNull();
+		const namedBy = group.getAttribute('aria-labelledby') ?? '';
+		expect(card.text(`#${namedBy}`)).toBe('Support free fundraising tools');
+		// a chip states its percent alone; the amount is the summary's, once picked.
+		expect(
+			card
+				.all('.row.contribution [part~="amount-option"]')
+				.map((option) => [option.textContent, option.getAttribute('part')])
+		).toEqual([
+			['10%', 'amount-option'],
+			['20%', 'amount-option'],
+			['', 'amount-option']
+		]);
+		const pencil = card.find('.row.contribution [part~="amount-option"]:last-child svg');
+		expect(pencil.getAttribute('aria-hidden')).toBe('true');
+		expect([...pencil.querySelectorAll('path')].map((path) => path.getAttribute('d'))).toEqual([
+			...GLYPHS.pencil
+		]);
+		expect(tiles(card).map((input) => [input.type, input.name, input.checked])).toEqual([
+			['radio', 'contribution', false],
+			['radio', 'contribution', false],
+			['radio', 'contribution', false]
+		]);
+		expect(tile(card, 2).getAttribute('aria-label')).toBe('Custom amount');
+		// the box exists only while Custom is picked.
+		expect(card.find('.contribution-entry').hidden).toBe(true);
+		expect(shows(card, '#contribution-note')).toBe(
+			'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+		);
+		// no control on the line but the chips: nothing to remove a pick with beside the label.
+		expect(card.all('.contribution-line button')).toEqual([]);
+
+		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe('One-time gift');
+		expect(card.text('.row.total .figure')).toBe('$26.06');
+		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
+	});
+
+	it('shows the program the gift goes to, the gift and the sponsor row together once a rate is picked', async () => {
+		const card = await atReview({
+			config: { ...SPONSORED, program: { mode: 'pinned', name: 'Clean water' } }
+		});
+
+		press(tile(card, 0));
+		await settle();
+
+		const rows = card.all('[part~="summary"] > .row:not([hidden])').map((row) => row.className);
+		expect(rows).toEqual([
+			'row',
+			'row sponsor',
+			'row program',
+			'row contribution',
+			'row fee',
+			'row total'
+		]);
+		expect(card.text('.row.program .program-name')).toBe('Clean water');
+		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe(
+			'Donation for Acme Relief Fund'
+		);
+		expect(card.text('.row.sponsor')).toBe('Donation for Better Giving$2.50');
+	});
+
+	it('picks a rate: the chip edged, its amount on a sponsor row under the gift, the gift named, the total said', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(card.find('.row.fee [part~="checkbox"]'));
+		await settle();
+
+		press(tile(card, 1));
+		await settle();
+
+		expect(tile(card, 1).checked).toBe(true);
+		expect(
+			card.all('.row.contribution [part~="amount-option"]').map((o) => o.getAttribute('part'))
+		).toEqual(['amount-option', 'amount-option selected', 'amount-option']);
+		const rows = card.all('[part~="summary"] > .row:not([hidden])').map((row) => row.className);
+		expect(rows).toEqual(['row', 'row sponsor', 'row contribution', 'row fee', 'row total']);
+		expect(card.text('.row.sponsor')).toBe('Donation for Better Giving$5.00');
+		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe(
+			'Donation for Acme Relief Fund'
+		);
+		expect(card.text('.row.total .figure')).toBe('$30.00');
+		// the fee is not covered, so the fee row says nothing.
+		expect(card.find('#fee-note').hidden).toBe(true);
+		expect(shows(card, '#contribution-note')).toBe(
+			'Your contribution to Better Giving 501(c)(3) is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.'
+		);
+		expect(said(card)).toBe('Contribution of $5.00 added. Total today is $30.00.');
+		expect(card.find('.contribution-entry').hidden).toBe(true);
+	});
+
+	it.each([
+		['a click', (input: HTMLInputElement) => input.click()],
+		[
+			'Enter',
+			(input: HTMLInputElement) =>
+				input.dispatchEvent(
+					new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+				)
+		],
+		// a browser clicks a checked radio for no key, so the element presses it as Space is released.
+		[
+			'Space',
+			(input: HTMLInputElement) => {
+				input.dispatchEvent(
+					new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+				);
+				input.dispatchEvent(
+					new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true })
+				);
+			}
+		]
+	])(
+		'takes the picked tile back to nothing on %s, back to the gift and its covered fee',
+		async (_, again) => {
+			const card = await atReview({ config: SPONSORED });
+			press(tile(card, 0));
+			await settle();
+			expect(card.text('.row.total .figure')).toBe('$28.64');
+
+			again(tile(card, 0));
+			await settle();
+
+			expect(tiles(card).map((input) => input.checked)).toEqual([false, false, false]);
+			expect(card.find('.row.sponsor').hidden).toBe(true);
+			expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe('One-time gift');
+			expect(card.text('.row.total .figure')).toBe('$26.06');
+			expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
+		}
+	);
+
+	// happy-dom runs no implicit form submission, so the step and the quote stay put whether or not
+	// the keydown is cancelled: `defaultPrevented` is what proves the browser's Enter on a chip is
+	// never left to submit the form and spend the money.
+	it('cancels the Enter keydown that takes the pick back, so the browser submits nothing', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 0));
+		await settle();
+
+		const pressed = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+		tile(card, 0).dispatchEvent(pressed);
+
+		expect(pressed.defaultPrevented).toBe(true);
+	});
+
+	it('cancels the Space keyup that takes the pick back, so the browser presses the chip no second time', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 0));
+		await settle();
+
+		tile(card, 0).dispatchEvent(
+			new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+		);
+		const released = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+		tile(card, 0).dispatchEvent(released);
+
+		expect(released.defaultPrevented).toBe(true);
+	});
+
+	it('leaves the Space keyup on an unpicked chip uncancelled, so the browser picks it', async () => {
+		const card = await atReview({ config: SPONSORED });
+
+		tile(card, 0).dispatchEvent(
+			new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+		);
+		const released = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+		tile(card, 0).dispatchEvent(released);
+		await settle();
+
+		// a cancelled keyup is a pick the browser never makes; happy-dom makes none of its own.
+		expect(released.defaultPrevented).toBe(false);
+		expect(tiles(card).map((input) => input.checked)).toEqual([false, false, false]);
+	});
+
+	it('keeps every chip in one radio group, so they are one tab stop the arrows move within', async () => {
+		const card = await atReview({ config: SPONSORED });
+
+		const names = tiles(card).map((input) => input.getAttribute('name'));
+
+		expect(names).toHaveLength(3);
+		expect(names[0]).toMatch(/\S/);
+		expect(names).toEqual(Array(3).fill(names[0]));
+	});
+
+	it.each([
+		['5000', null],
+		['5000.01', 'Contributions can be up to $5,000.00.']
+	])('draws a box left at %s as %s', async (typed, refusal) => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		type(box(card), typed);
+		leave(box(card));
+		await settle();
+
+		if (refusal === null) {
+			expect(box(card).getAttribute('aria-invalid')).toBeNull();
+			expect(shows(card, '.row.sponsor > .figure')).toBe('$5,000.00');
+		} else {
+			expect(box(card).getAttribute('aria-invalid')).toBe('true');
+			expect(shows(card, '#contribution-problem')).toBe(refusal);
+		}
+	});
+
+	it('opens the box on a press of Custom with the caret in it, counts what is typed silently, and says the total once the box is left', async () => {
+		const card = await atReview({ config: SPONSORED });
+		card
+			.find('.row.contribution [part~="amount-option"]:last-child')
+			.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		press(tile(card, 2));
+		await settle();
+
+		expect(card.find('.contribution-entry').hidden).toBe(false);
+		expect(card.shadow.activeElement).toBe(box(card));
+		expect(box(card).value).toBe('');
+		expect(box(card).placeholder).toBe('Enter contribution amount');
+		expect(card.text('label[for="contribution-entry"]')).toBe('Contribution amount');
+		expect(box(card).getAttribute('aria-describedby')).toBe('contribution-note');
+		expect(said(card)).toBe('');
+
+		type(box(card), '10');
+		await settle();
+		expect(card.text('.row.total .figure')).toBe('$36.36');
+		expect(shows(card, '.row.sponsor > .figure')).toBe('$10.00');
+		expect(said(card)).toBe('');
+
+		leave(box(card));
+		await settle();
+		expect(box(card).value).toBe('10.00');
+		expect(said(card)).toBe('Total today is $36.36.');
+
+		press(tile(card, 0));
+		await settle();
+		expect(card.find('.contribution-entry').hidden).toBe(true);
+		expect(card.text('.row.total .figure')).toBe('$28.64');
+	});
+
+	it('opens the box on Custom, and a stale pointerdown on it does not take focus from the tiles', async () => {
+		const card = await atReview({ config: SPONSORED });
+		// a pointer that went down on Custom and was dragged off it chose nothing.
+		card
+			.find('.row.contribution [part~="amount-option"]:last-child')
+			.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		tile(card, 1).focus();
+		// a key pressed on another chip spends that press (`customPressed` in views.ts): the arrow key
+		// that moves a radio group's pick lands here first. happy-dom moves no focus and checks no
+		// radio on it, so the spec moves the focus itself and presses Custom after.
+		tile(card, 1).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		tile(card, 2).focus();
+		press(tile(card, 2));
+		await settle();
+
+		expect(card.find('.contribution-entry').hidden).toBe(false);
+		expect(card.shadow.activeElement).toBe(tile(card, 2));
+	});
+
+	it('takes the pills, then the box, then the fee switch, in that order on the keyboard', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		await settle();
+
+		const reachable = card
+			.all('.row.contribution input, .row.fee input')
+			.filter((node) => !node.closest('[hidden]'))
+			.map((node) => node.id || (node as HTMLInputElement).type);
+		expect(reachable).toEqual(['radio', 'radio', 'radio', 'contribution-entry', 'checkbox']);
+		expect(card.all('.row.contribution [tabindex], .row.fee [tabindex]')).toEqual([]);
+	});
+
+	it('takes a custom amount of one cent, and sends it as one minor unit', async () => {
+		const quoted: QuoteRequest[] = [];
+		const card = await atReview({
+			config: SPONSORED,
+			ports: {
+				quote: async (request) => {
+					quoted.push(request);
+					return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2607 };
+				}
+			}
+		});
+		press(tile(card, 2));
+		type(box(card), '0.01');
+		leave(box(card));
+		await settle();
+
+		expect(box(card).getAttribute('aria-invalid')).toBeNull();
+		expect(shows(card, '.row.sponsor > .figure')).toBe('$0.01');
+
+		card.find('[part~="submit"]').click();
+		await settle();
+		expect(quoted).toMatchObject([{ contributionMinor: 1 }]);
+	});
+
+	it.each([
+		['nothing', '', '', 'Enter at least $0.01.'],
+		['0', '0', '0.00', 'Enter at least $0.01.'],
+		['7500', '7500', '7500.00', 'Contributions can be up to $5,000.00.']
+	])(
+		'refuses %s on leaving the box and on Donate, with the caret sent to the box',
+		async (_, typed, held, words) => {
+			const quoted: QuoteRequest[] = [];
+			const card = await atReview({
+				config: SPONSORED,
+				ports: {
+					quote: async (request) => {
+						quoted.push(request);
+						return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+					}
+				}
+			});
+			press(tile(card, 2));
+			type(box(card), typed);
+			leave(box(card));
+			await settle();
+
+			// the pick stands, refused: the pencil chip is still the one picked and its box stays open.
+			expect(tile(card, 2).checked).toBe(true);
+			expect(card.find('.contribution-entry').hidden).toBe(false);
+			expect(box(card).value).toBe(held);
+			expect(box(card).getAttribute('aria-invalid')).toBe('true');
+			// the line under the box stays on screen under the refusal, so it still describes the box.
+			expect(box(card).getAttribute('aria-describedby')).toBe(
+				'contribution-problem contribution-note'
+			);
+			expect(shows(card, '#contribution-problem')).toBe(words);
+			expect(card.find('.contribution-entry > [part~="amount-input"]').getAttribute('part')).toBe(
+				'amount-input invalid'
+			);
+			// a refused amount never reaches the summary: no sponsor row, and the gift under its own name.
+			expect(card.find('.row.sponsor').hidden).toBe(true);
+			expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe('One-time gift');
+			expect(card.text('.row.total .figure')).toBe('$26.06');
+			expect(said(card)).toBe(`${words} Total today is $26.06.`);
+
+			card.find('[part~="submit"]').click();
+			await settle();
+
+			expect(quoted).toEqual([]);
+			expect(card.shadow.activeElement).toBe(box(card));
+			expect(shows(card, '#contribution-problem')).toBe(words);
+		}
+	);
+
+	it('refuses Donate over a pencil pick whose box was never typed in', async () => {
+		const quoted: QuoteRequest[] = [];
+		const card = await atReview({
+			config: SPONSORED,
+			ports: {
+				quote: async (request) => {
+					quoted.push(request);
+					return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+				}
+			}
+		});
+		press(tile(card, 2));
+		await settle();
+
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(quoted).toEqual([]);
+		expect(card.shadow.activeElement).toBe(box(card));
+		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+	});
+
+	it('takes a refused pencil pick back to nothing on a second press of the pencil', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		type(box(card), '0');
+		leave(box(card));
+		await settle();
+
+		tile(card, 2).click();
+		await settle();
+
+		expect(tiles(card).map((input) => input.checked)).toEqual([false, false, false]);
+		expect(card.find('.contribution-entry').hidden).toBe(true);
+		expect(card.find('#contribution-problem').hidden).toBe(true);
+		expect(shows(card, '#contribution-note')).toBe(
+			'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+		);
+		expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
+	});
+
+	// the refusal already stands on screen and was said once; leaving the box again with nothing
+	// typed, or the window losing focus, is no news.
+	it('says a standing refusal again on leaving the box only where the donor typed since', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		type(box(card), '0');
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+
+		card.find('.row.fee [part~="checkbox"]').click();
+		await settle();
+		expect(said(card)).toBe('Total today is $25.00.');
+
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Total today is $25.00.');
+		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
+
+		type(box(card), '0');
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $25.00.');
+	});
+
+	// Donate said the refusal, so what was typed before the press has been answered.
+	it('says a refusal Donate said once, not again on leaving the box with nothing typed since', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		type(box(card), '0');
+		card.find('[part~="submit"]').click();
+		await settle();
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+
+		card.find('.row.fee [part~="checkbox"]').click();
+		await settle();
+		expect(said(card)).toBe('Total today is $25.00.');
+
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Total today is $25.00.');
+		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
+	});
+
+	/**
+	 * a pointer press on `target` in a browser's order: the press goes down, the focused box loses
+	 * the caret, and only then the click lands. happy-dom's `.click()` blurs nothing, so the spec
+	 * dispatches the blur between them; `settle` runs at the gap a donor's held button opens.
+	 */
+	async function pointerPress(card: Mounted, target: HTMLElement): Promise<void> {
+		target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		target.dispatchEvent(new Event('mousedown', { bubbles: true }));
+		leave(box(card));
+		await settle();
+	}
+
+	it('says a refusal once on a pointer press of Donate, which takes the caret off the box first', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		box(card).focus();
+		type(box(card), '0');
+		await settle();
+
+		const submit = card.find('[part~="submit"]');
+		await pointerPress(card, submit);
+		expect(said(card)).toBe('');
+		expect(box(card).getAttribute('aria-invalid')).toBeNull();
+
+		submit.click();
+		await settle();
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+		expect(card.shadow.activeElement).toBe(box(card));
+	});
+
+	it.each([
+		['a rate', 0, 'Contribution of $2.50 added. Total today is $28.64.'],
+		['the pencil again', 2, 'Contribution removed. Total today is $26.06.']
+	])(
+		'says no refusal on leaving an empty box for a pointer press of %s, only what the press did',
+		async (_, index, words) => {
+			const card = await atReview({ config: SPONSORED });
+			press(tile(card, 2));
+			box(card).focus();
+			await settle();
+
+			await pointerPress(card, tile(card, index).closest('label') as HTMLElement);
+			expect(said(card)).toBe('');
+			expect(box(card).getAttribute('aria-invalid')).toBeNull();
+			expect(card.find('#contribution-problem').hidden).toBe(true);
+
+			tile(card, index).click();
+			await settle();
+			expect(said(card)).toBe(words);
+		}
+	);
+
+	it('still refuses on leaving the box by keyboard after a press on Donate that never landed', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		// a pointer that went down on Donate and was dragged off it pressed nothing.
+		card.find('[part~="submit"]').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		box(card).focus();
+		type(box(card), '0');
+
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+	});
+
+	// a touch scroll that starts on a chip or on Donate: the finger goes down and the browser takes
+	// the gesture as a scroll, so the press is cancelled, no click lands and the box keeps the caret.
+	it.each([
+		['a chip', (card: Mounted) => tile(card, 0).closest('label') as HTMLElement],
+		['Donate', (card: Mounted) => card.find('[part~="submit"]')]
+	])(
+		'settles the box when it is next left after a press on %s was cancelled',
+		async (_, target) => {
+			const card = await atReview({ config: SPONSORED });
+			press(tile(card, 2));
+			box(card).focus();
+			type(box(card), '0');
+			await settle();
+
+			const saidBefore = said(card);
+			const pressed = target(card);
+			pressed.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			pressed.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+			await settle();
+			expect(said(card)).toBe(saidBefore);
+			expect(box(card).getAttribute('aria-invalid')).not.toBe('true');
+
+			leave(box(card));
+			await settle();
+			expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+			expect(box(card).getAttribute('aria-invalid')).toBe('true');
+		}
+	);
+
+	it('presses a chip once for a held Enter, and cancels the repeat so the browser submits nothing', async () => {
+		const card = await atReview({ config: SPONSORED });
+		const enter = (repeat: boolean) =>
+			new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+
+		tile(card, 0).dispatchEvent(enter(false));
+		// one repeat, not two: a pair of toggles lands back on the pick and would hide them.
+		const repeat = enter(true);
+		tile(card, 0).dispatchEvent(repeat);
+		await settle();
+
+		expect(tiles(card).map((input) => input.checked)).toEqual([true, false, false]);
+		expect(said(card)).toBe('Contribution of $2.50 added. Total today is $28.64.');
+		expect(repeat.defaultPrevented).toBe(true);
+	});
+
+	it('covers the fee on the gift and the contribution in the one figure the element states for both', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 0));
+		await settle();
+
+		// $25.00 and $2.50 grossed up at 2.9% + 30¢.
+		expect(card.text('.row.fee .figure')).toBe('+ $1.14');
+		expect(card.text('#fee-note')).toBe(
+			'You add $1.14 so Acme Relief Fund receives the full $25.00 and Better Giving the full $2.50.'
+		);
+		expect(card.text('.row.total .figure')).toBe('$28.64');
+		expect(card.text('[part~="submit"]')).toBe('Donate $28.64');
+	});
+
+	it('draws no row on a rail the sponsor does not take, and draws it again on one it does', async () => {
+		const card = await atReview({
+			config: { ...SPONSORED, paymentMethods: ['card', 'ira_qcd'] }
+		});
+		press(tile(card, 0));
+		await settle();
+		expect(card.find('.row.contribution').hidden).toBe(false);
+
+		card.rail('ira_qcd');
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(true);
+		expect(card.text('.row.total .figure')).toBe('$25.00');
+		expect(card.text('[part~="submit"]')).toBe('Continue');
+
+		card.rail('card');
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(false);
+		expect(tile(card, 0).checked).toBe(true);
+		expect(card.text('.row.total .figure')).toBe('$28.64');
+	});
+
+	it.each([
+		['no sponsor', { ...CONFIG, contribution: { options: [0.1], startsAt: 0.1 } }],
+		['no contribution', { ...CONFIG, sponsor: SPONSOR }]
+	] as const)('draws no row on a form with %s', async (_, config) => {
+		const card = await atReview({ config });
+		expect(card.all('.row.contribution')).toHaveLength(0);
+		expect(card.text('.row.total .figure')).toBe('$26.06');
+	});
+
+	it('draws no row beside a repeating gift', async () => {
+		const card = await mount({ config: SPONSORED });
+		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		proceed(card);
+		type(card.find('#email'), 'donor@example.org');
+		type(card.find('#first-name'), 'Ada');
+		type(card.find('#last-name'), 'Lovelace');
+		proceed(card);
+		card.rail('card');
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(true);
+	});
+
+	it('keeps the sponsor row past the press, in the quote’s own figures, with the group gone', async () => {
+		// the server's total differs from the $28.64 shown, so the receipt is on the correction screen.
+		const card = await atReview({
+			config: SPONSORED,
+			ports: {
+				quote: async () => ({
+					paymentToken: 'pi_1_secret_x',
+					feeMinor: 150,
+					totalMinor: 2900,
+					contributionMinor: 250
+				})
+			}
+		});
+		press(tile(card, 0));
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(true);
+		expect(shows(card, '.row.sponsor')).toBe('Donation for Better Giving$2.50');
+		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe(
+			'Donation for Acme Relief Fund'
+		);
+		expect(shows(card, '.row.fee .figure')).toBe('+ $1.50');
+		expect(card.text('.row.total .figure')).toBe('$29.00');
+	});
+
+	it('draws no sponsor row past the press where nothing was picked', async () => {
+		const card = await atReview({
+			config: SPONSORED,
+			ports: {
+				quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 150, totalMinor: 2650 })
+			}
+		});
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(true);
+		expect(card.find('.row.sponsor').hidden).toBe(true);
+		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe('One-time gift');
+	});
+
+	it('shows the gift alone once a quote leaves the contribution out', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 0));
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(true);
+		expect(card.text('.row.total .figure')).toBe('$26.06');
+	});
+
+	// the flow takes no contribution event while a press is held for the challenge, so the row the
+	// donor decided on stays drawn as they left it and takes no input until the press is answered.
+	it('keeps the pick drawn and inert while the donor solves the challenge', async () => {
+		const card = await atReview({ config: SPONSORED, mints: false });
+		press(tile(card, 0));
+		await settle();
+		card.interactive(true);
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(false);
+		expect(tile(card, 0).checked).toBe(true);
+		expect(card.find('.row.contribution').inert).toBe(true);
+		const before = said(card);
+
+		press(tile(card, 2));
+		await settle();
+		press(tile(card, 1));
+		await settle();
+
+		// an applied press would end on tile 1, so only an ignored one leaves the starting pick.
+		expect(tiles(card).map((input) => input.checked)).toEqual([true, false, false]);
+		expect(said(card)).toBe(before);
+		expect(card.text('.row.total .figure')).toBe('$28.64');
+
+		// the puzzle put away is not the hold ending: the press still waits on its token, so the row
+		// stays inert and still takes nothing, rather than looking live and dropping presses.
+		card.interactive(false);
+		await settle();
+		expect(card.find('.row.contribution').inert).toBe(true);
+		press(tile(card, 2));
+		await settle();
+		expect(tiles(card).map((input) => input.checked)).toEqual([true, false, false]);
+		expect(card.text('.row.total .figure')).toBe('$28.64');
+	});
+
+	it('keeps an unpicked row on the card while the donor solves the challenge', async () => {
+		const card = await atReview({ config: SPONSORED, mints: false });
+		card.interactive(true);
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(false);
+		expect(tiles(card).map((input) => input.checked)).toEqual([false, false, false]);
+	});
+
+	it('draws no chip for a rate whose amount rounds to nothing', async () => {
+		// 2% of $25.00 is 50¢; a hundredth of a percent is a quarter of a cent, which is no amount.
+		const card = await atReview({
+			config: { ...SPONSORED, contribution: { options: [0.0001, 0.02, 0.1] } }
+		});
+		expect(card.all('.row.contribution [part~="amount-option"]').map((o) => o.textContent)).toEqual(
+			['2%', '10%', '']
+		);
+	});
+
+	// "charges no platform fees" is false where the platform charges a fiscal-sponsorship fee, so
+	// the sentence shows only where the config states that fee as null.
+	it.each([
+		[
+			'present and null',
+			{ fiscalSponsorship: null },
+			'Better Giving 501(c)(3) is a nonprofit and charges no platform fees. A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+		],
+		[
+			'a rate',
+			{ fiscalSponsorship: { rate: 0.029 } },
+			'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+		],
+		[
+			'missing',
+			{},
+			'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+		]
+	] as const)(
+		'says the sponsor charges no platform fees only where the fee is %s',
+		async (_, field, words) => {
+			const card = await atReview({ config: { ...SPONSORED, ...field } });
+			expect(shows(card, '#contribution-note')).toBe(words);
+			expect(card.all('#contribution-note a')).toEqual([]);
+		}
+	);
+
+	it('sets the sponsor’s name and 501(c)(3) in bold, as words and not a link, before and after a pick', async () => {
+		const card = await atReview({ config: { ...SPONSORED, fiscalSponsorship: null } });
+		const bold = () =>
+			card.all('#contribution-note .contribution-sponsor').map((n) => n.textContent);
+		expect(bold()).toEqual(['Better Giving 501(c)(3)']);
+
+		press(tile(card, 2));
+		await settle();
+
+		expect(shows(card, '#contribution-note')).toBe(
+			'Your contribution to Better Giving 501(c)(3) is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.'
+		);
+		expect(bold()).toEqual(['Better Giving 501(c)(3)']);
+		expect(card.all('#contribution-note a')).toEqual([]);
+		expect(contributionSheet).toMatch(
+			/\.contribution-sponsor\s*\{[^}]*font-weight:\s*var\(--_w-bold\)/
+		);
+	});
+
+	it('sets the nonprofit’s name alone at medium weight on the gift’s row, and the sponsor’s row in the label’s own', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 0));
+		await settle();
+
+		const gift = card.find('[part~="summary"] > .row:first-child > .row-label');
+		expect(gift.textContent).toBe('Donation for Acme Relief Fund');
+		expect([...gift.querySelectorAll('.recipient')].map((n) => n.textContent)).toEqual([
+			'Acme Relief Fund'
+		]);
+		expect(card.all('.row.sponsor .recipient')).toEqual([]);
+		expect(contributionSheet).toMatch(
+			/\.row-label > \.recipient\s*\{[^}]*font-weight:\s*var\(--_w-medium\)/
+		);
+
+		press(tile(card, 0));
+		await settle();
+		expect(card.all('[part~="summary"] .recipient')).toEqual([]);
+	});
+
+	it('says what covering adds on the gift and the contribution, and nothing once it is off', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 1));
+		await settle();
+		expect(card.text('#fee-note')).toBe(
+			'You add $1.21 so Acme Relief Fund receives the full $25.00 and Better Giving the full $5.00.'
+		);
+
+		press(card.find('.row.fee [part~="checkbox"]'));
+		await settle();
+		expect(shows(card, '#fee-note')).toBe('');
+	});
+
+	// the chips are drawn short and pressed tall: 24px at the default root with a 44px target that
+	// reaches half the 4px gap toward each neighbour, so two targets meet and neither overlaps.
+	it('draws the chips short, with a target the floor tall reaching half the gap each side', () => {
+		const sheet = contributionSheet;
+		const chip = /\.contribution-chips > \[part~='amount-option'\]\s*\{([^}]*)\}/.exec(sheet)?.[1];
+		const target = /\.contribution-chips > \[part~='amount-option'\]::before\s*\{([^}]*)\}/.exec(
+			sheet
+		)?.[1];
+		const gap = /\.contribution-chips\s*\{([^}]*)\}/.exec(sheet)?.[1];
+		expect(chip).toContain('block-size: calc(var(--_root-size) * 1.5)');
+		expect(chip).toContain('padding: 0 calc(var(--_root-size) * 0.375)');
+		expect(chip).toContain('font-size: var(--_t-sm)');
+		expect(chip).not.toContain('min-inline-size');
+		expect(gap).toContain('gap: calc(var(--_root-size) * 0.25)');
+		expect(target).toContain('inset-inline: calc(var(--_root-size) * -0.125)');
+		expect(target).toContain('block-size: var(--_row-min)');
+	});
+
+	// forced colours drop the picked chip's inset shadow and its brand edge and ink, which is every
+	// way it is drawn picked, and the base rule's transparent outline lies on the chip's own border.
+	// read from source: ./styles/parts.browser.spec.ts has no room for a sponsored review step.
+	it('draws the picked chip apart in forced colours with system colours alone', () => {
+		const forced = [
+			...contributionSheet.matchAll(/@media \(forced-colors: active\)\s*\{([\s\S]*?\}\s*)\}/g)
+		].map((block) => block[1] ?? '');
+		const picked = forced
+			.map(
+				(block) =>
+					/\.contribution-chips > \[part~='amount-option'\]\[part~='selected'\]\s*\{([^}]*)\}/.exec(
+						block
+					)?.[1]
+			)
+			.find((rule) => rule !== undefined);
+		expect(picked).toBeDefined();
+		const declarations = Object.fromEntries(
+			(picked ?? '')
+				.split(';')
+				.map((line) => line.split(':').map((part) => part.trim()))
+				.filter((pair): pair is [string, string] => pair[0] !== '' && pair[1] !== undefined)
+		);
+		expect(declarations).toEqual({
+			color: 'Highlight',
+			'border-color': 'Highlight',
+			'outline-color': 'Highlight',
+			'outline-offset': '0'
+		});
+
+		// the focus ring's shadow is dropped there too and its outline is the same `Highlight` hairline,
+		// so the caret on the picked chip is drawn as the ring is elsewhere: a band, then the outline.
+		const focused = forced
+			.map(
+				(block) =>
+					/\.contribution-chips > \[part~='amount-option'\]\[part~='selected'\]:has\(:focus-visible\)\s*\{([^}]*)\}/.exec(
+						block
+					)?.[1]
+			)
+			.find((rule) => rule !== undefined);
+		expect(focused?.replace(/\s+/g, ' ').trim()).toBe('outline-offset: var(--_border);');
 	});
 });

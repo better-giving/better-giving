@@ -2,8 +2,9 @@ import { createActor } from 'xstate';
 import { describe, expect, it } from 'vitest';
 import { checkoutMachine, ESTIMATE_DEBOUNCE_MS } from './checkout.machine';
 import { COIN_PRICE_FAILED } from './unit';
+import { readFormConfig } from './config';
 import type { CheckoutEvent } from './checkout.machine';
-import { connect, TOP_LEVEL_STATES, type PropTypes } from './connect';
+import { connect, sponsorShortName, TOP_LEVEL_STATES, type PropTypes } from './connect';
 import type { CheckoutPorts } from './ports';
 import { PAYMENT_METHODS, type FormConfig, type PaymentMethod, type QuoteRequest } from './v1';
 
@@ -1127,5 +1128,192 @@ describe('the pledge projection', () => {
 		answer();
 		await settle();
 		expect(get().state).toMatchObject({ step: 'pledged', phase: 'told' });
+	});
+});
+
+describe('the contribution projection', () => {
+	const SPONSORED: FormConfig = {
+		...CONFIG,
+		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+		contribution: { options: [0.1, 0.125], startsAt: 0.1 }
+	};
+
+	it.each([
+		['Better Giving, Inc.', 'Better Giving'],
+		['Better Giving Inc', 'Better Giving'],
+		['Open Hands Incorporated', 'Open Hands'],
+		['Cedar Fork Corp.', 'Cedar Fork'],
+		['Fiscal Partners LLC', 'Fiscal Partners'],
+		['Community Fund', 'Community Fund'],
+		['Inc.', 'Inc.']
+	])('calls %s %s on the card', (legalName, shortName) => {
+		expect(sponsorShortName(legalName)).toBe(shortName);
+	});
+
+	it('draws the row on the review step with every rate priced and nothing picked', () => {
+		const { get } = api(readyToSubmit, { config: SPONSORED });
+		expect(get().contribution).toEqual({
+			sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
+			minor: 0,
+			refusal: null,
+			noPlatformFee: false
+		});
+		expect(get().contributionGroup).toMatchObject({
+			name: 'contribution',
+			options: [
+				{ value: 0.1, label: '10%', checked: false },
+				{ value: 0.125, label: '12.5%', checked: false },
+				{ value: 'custom', label: 'Custom amount', checked: false }
+			]
+		});
+	});
+
+	it('picks from the group, and the clear control takes the pick back', () => {
+		const { get } = api(readyToSubmit, { config: SPONSORED });
+		type Group = { options: { checked: boolean; onChange: () => void }[] };
+		const group = () => get().contributionGroup as Group;
+
+		group().options[0]?.onChange();
+		expect(group().options.map((option) => option.checked)).toEqual([true, false, false]);
+		expect(get().contribution).toMatchObject({ minor: 250 });
+
+		(get().contributionClear as { onClick: () => void }).onClick();
+		expect(group().options.map((option) => option.checked)).toEqual([false, false, false]);
+		expect(get().contribution).toMatchObject({ minor: 0 });
+	});
+
+	it('reads what is typed into the custom box, ignores what is not an amount, and takes an emptied box as empty', () => {
+		const { actor, get } = api(readyToSubmit, { config: SPONSORED });
+		const field = () => get().contributionField as { onChange: (text: string) => void };
+		(get().contributionGroup as { options: { onChange: () => void }[] }).options[2]?.onChange();
+		expect(get().contributionField).toMatchObject({ name: 'contribution', value: '' });
+
+		field().onChange('12.5');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
+		expect(get().contributionField).toMatchObject({ value: '12.50' });
+		field().onChange('abc');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1250 });
+		field().onChange(' ');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
+		expect(get().contributionField).toMatchObject({ value: '' });
+	});
+
+	// "charges no platform fees" is false on a fiscally sponsored tenant, so only a config stating
+	// the fee as null lets the row say it.
+	it.each([
+		['present and null', { fiscalSponsorship: null }, true],
+		['a rate', { fiscalSponsorship: { rate: 0.029 } }, false],
+		['missing', {}, false]
+	] as const)(
+		'says the sponsor charges no platform fee only where the fee is %s',
+		(_, field, says) => {
+			const { get } = api(readyToSubmit, { config: { ...SPONSORED, ...field } });
+			expect(get().contribution).toMatchObject({ noPlatformFee: says });
+		}
+	);
+
+	it('states nothing where the card asks none', () => {
+		expect(api(readyToSubmit).get().contribution).toBeNull();
+		const monthly = api(
+			(send) => {
+				readyToSubmit(send);
+				send({ type: 'GO_TO_STEP', step: 'amount' } as never);
+				send({ type: 'SET_FREQUENCY', frequency: 'monthly' } as never);
+				send({ type: 'CONTINUE' } as never);
+				send({ type: 'CONTINUE' } as never);
+			},
+			{ config: SPONSORED }
+		);
+		expect(monthly.get().contribution).toBeNull();
+	});
+
+	it('reads the quote’s own contribution past the press, and none where it left one out', async () => {
+		const kept = api(
+			(send) => {
+				readyToSubmit(send);
+				send({ type: 'PICK_CONTRIBUTION', option: 0.1 } as never);
+				send({ type: 'SUBMIT' } as never);
+			},
+			{
+				config: SPONSORED,
+				ports: {
+					quote: async () => ({
+						paymentToken: 'pi_1_secret_x',
+						feeMinor: 114,
+						totalMinor: 2864,
+						contributionMinor: 250
+					}),
+					// held, so the projection is read on the screen past the press.
+					confirm: () => new Promise(() => {})
+				}
+			}
+		);
+		await settle();
+		expect(kept.get().state.step).toBe('working');
+		expect(kept.get().contribution).toMatchObject({ minor: 250, refusal: null });
+
+		const dropped = api(
+			(send) => {
+				readyToSubmit(send);
+				send({ type: 'PICK_CONTRIBUTION', option: 0.1 } as never);
+				send({ type: 'SUBMIT' } as never);
+			},
+			{ config: SPONSORED }
+		);
+		await settle();
+		expect(dropped.get().state.step).toBe('confirm');
+		expect(dropped.get().contribution).toBeNull();
+		expect(dropped.get().confirmButton).toMatchObject({ totalMinor: 2606 });
+	});
+});
+
+// the one claim this decides is the contribution line's "charges no platform fees", which is false
+// on a fiscally sponsored tenant: so only a field present and null says the tenant pays none, and
+// anything else reads as the field missing, which makes no claim.
+describe('the fiscal-sponsorship fee in a served config', () => {
+	const RESPONSE = {
+		formId: 'frm_a8x2k9',
+		providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }],
+		currency: 'usd',
+		suggestedAmountsMinor: [2500, 10_000],
+		minAmountMinor: 500,
+		maxAmountMinor: 5_000_000,
+		frequencies: ['one_time', 'monthly'],
+		paymentMethods: ['card', 'apple_pay'],
+		feeCoverage: 'optional',
+		feeRules: { card: { percent: 0.029, fixedMinor: 30 } },
+		locale: 'en-US',
+		orgLegalName: 'Acme Relief Fund',
+		ein: '12-3456789',
+		deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
+	};
+
+	it('reads the field present and null as a tenant charged no fiscal-sponsorship fee', () => {
+		expect(readFormConfig({ ...RESPONSE, fiscalSponsorship: null })).toHaveProperty(
+			'fiscalSponsorship',
+			null
+		);
+	});
+
+	it('reads a rate as a tenant charged one', () => {
+		const config = readFormConfig({ ...RESPONSE, fiscalSponsorship: { rate: 0.029 } });
+
+		expect(config?.fiscalSponsorship).toStrictEqual({ rate: 0.029 });
+	});
+
+	it('reads the field missing as no key at all', () => {
+		expect(readFormConfig(RESPONSE)).not.toHaveProperty('fiscalSponsorship');
+	});
+
+	it.each([
+		['a rate that is not a number', { rate: '0.029' }],
+		['a rate above the whole gift', { rate: 1.5 }],
+		['a record with no rate', {}],
+		['a value that is not a record', 0.029]
+	])('reads %s as the field missing, and still loads', (_, fiscalSponsorship) => {
+		const config = readFormConfig({ ...RESPONSE, fiscalSponsorship });
+
+		expect(config).not.toBeNull();
+		expect(config).not.toHaveProperty('fiscalSponsorship');
 	});
 });

@@ -7,6 +7,9 @@ import {
 	oneTimeIsOfferedInstead,
 	openFund,
 	pledgeIsOffered,
+	contributionMinor,
+	contributionRates,
+	shownTotalMinor,
 	stepIsReachable,
 	unitsOffered,
 	venmoIsOffered,
@@ -1811,6 +1814,10 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	MAKE_ONE_TIME: { type: 'MAKE_ONE_TIME' },
 	SET_CONTACT: { type: 'SET_CONTACT', email: 'donor@example.org' },
 	TOGGLE_FEE_COVERAGE: { type: 'TOGGLE_FEE_COVERAGE' },
+	PICK_CONTRIBUTION: { type: 'PICK_CONTRIBUTION', option: 'custom' },
+	CLEAR_CONTRIBUTION: { type: 'CLEAR_CONTRIBUTION' },
+	SET_CONTRIBUTION: { type: 'SET_CONTRIBUTION', amountMinor: 1000 },
+	COMMIT_CONTRIBUTION: { type: 'COMMIT_CONTRIBUTION' },
 	SET_CONSENT: { type: 'SET_CONSENT', consented: true },
 	SET_TURNSTILE_TOKEN: { type: 'SET_TURNSTILE_TOKEN', token: 'tk_x' },
 	SET_CHALLENGE_INTERACTIVE: { type: 'SET_CHALLENGE_INTERACTIVE', interactive: true },
@@ -4738,3 +4745,415 @@ describe('what the donor gives', () => {
 		expect(actor.getSnapshot().context.payerDraft.method).not.toBe('stock');
 	});
 });
+
+describe('the contribution row', () => {
+	/** a sponsored form offering a tenth and a fifth of the gift, which on the $25 gift `atDetails` decides are $2.50 and $5.00. */
+	const SPONSORED: FormConfig = {
+		...CONFIG,
+		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+		contribution: { options: [0.1, 0.2], startsAt: 0.1 }
+	};
+
+	function contributing(config: FormConfig = SPONSORED, options: HarnessOptions = {}) {
+		return readyToSubmit({ ...options, config });
+	}
+
+	it('opens with nothing picked, whatever the form starts at, and quotes the gift alone', async () => {
+		const { actor, calls } = contributing();
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
+		// $25.00 grossed up at 2.9% + 30¢.
+		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toHaveLength(1);
+		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
+	});
+
+	it('prices the covered fee on the gift and a picked rate together, and sends the rate’s amount', async () => {
+		const { actor, calls } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		// $25.00 and $2.50 grossed up at 2.9% + 30¢ is $28.64, where the gift alone is $26.06.
+		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 114, totalMinor: 2864 });
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ amountMinor: 2500, contributionMinor: 250 }]);
+	});
+
+	it('prices a rate half up, and offers no rate whose amount a quote would refuse', async () => {
+		const { actor, calls } = contributing({
+			...SPONSORED,
+			maxAmountMinor: 10_000_000,
+			// 12.5% of $25.00 is 312.5 minor units; 2% is 50¢; a hundredth of a percent is a quarter
+			// of a cent, which rounds to nothing.
+			contribution: { options: [0.0001, 0.02, 0.125, 1] }
+		});
+		expect(contributionRates(actor.getSnapshot().context.config, 2500)).toEqual([
+			{ rate: 0.02, minor: 50 },
+			{ rate: 0.125, minor: 313 },
+			{ rate: 1, minor: 2500 }
+		]);
+		// 100% of $6,000.00 is over the $5,000.00 a quote takes.
+		expect(contributionRates(actor.getSnapshot().context.config, 600_000)).toEqual([
+			{ rate: 0.0001, minor: 60 },
+			{ rate: 0.02, minor: 12_000 },
+			{ rate: 0.125, minor: 75_000 }
+		]);
+
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.0001 });
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
+
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.02 });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ contributionMinor: 50 }]);
+	});
+
+	it('keeps a picked rate across a walk back, priced on the gift as it now stands', () => {
+		const { actor } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 10_000 });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: 0.1 });
+		expect(contributionMinor(actor.getSnapshot().context)).toBe(1000);
+	});
+
+	it('undoes a picked rate the gift moved out of the row', () => {
+		const { actor } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.2 });
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		// a fifth of $30,000.00 is $6,000.00, over the $5,000.00 a quote takes.
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 3_000_000 });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
+	});
+
+	it('takes a pick back to nothing, the total back to the gift and its covered fee', async () => {
+		const { actor, calls } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.2 });
+		expect(shownTotal(actor)).toBe(3121);
+
+		actor.send({ type: 'CLEAR_CONTRIBUTION' });
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
+		expect(shownTotal(actor)).toBe(2606);
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
+	});
+
+	it('takes a typed amount only while Custom is picked, and opens Custom empty', async () => {
+		const { actor, calls } = contributing();
+		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
+		const before = actor.getSnapshot().context.contribution;
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+		expect(actor.getSnapshot().context.contribution).toBe(before);
+		expect(shownTotal(actor)).toBe(2500);
+
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		expect(actor.getSnapshot().context.contribution).toEqual({
+			pick: 'custom',
+			typedMinor: null,
+			refusal: null
+		});
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+		expect(shownTotal(actor)).toBe(3500);
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ contributionMinor: 1000 }]);
+	});
+
+	it('takes a custom amount of one cent, and sends it', async () => {
+		const { actor, calls } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1 });
+		actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ refusal: null });
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ contributionMinor: 1 }]);
+	});
+
+	it.each([
+		['emptied', null],
+		['zero', 0]
+	] as const)(
+		'counts a box %s as nothing while typed, and refuses it as missing once it is left, keeping Custom',
+		(_, amountMinor) => {
+			const { actor } = contributing();
+			actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+			actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+			actor.send({ type: 'SET_CONTRIBUTION', amountMinor });
+			expect(actor.getSnapshot().context.contribution).toMatchObject({
+				pick: 'custom',
+				refusal: null
+			});
+			expect(shownTotal(actor)).toBe(2500);
+
+			actor.send({ type: 'COMMIT_CONTRIBUTION' });
+			expect(actor.getSnapshot().context.contribution).toEqual({
+				pick: 'custom',
+				typedMinor: amountMinor,
+				refusal: 'missing'
+			});
+			expect(shownTotal(actor)).toBe(2500);
+
+			// the pencil pressed again takes the pick, and the refusal with it, back to nothing.
+			actor.send({ type: 'CLEAR_CONTRIBUTION' });
+			expect(actor.getSnapshot().context.contribution).toEqual({
+				pick: null,
+				typedMinor: null,
+				refusal: null
+			});
+		}
+	);
+
+	it.each([
+		['missing', 0],
+		['too_large', 500_001]
+	] as const)(
+		'refuses an amount %s on leaving the box and on the press, and sends nothing',
+		async (refusal, amountMinor) => {
+			const { actor, calls } = contributing();
+			actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+			actor.send({ type: 'SET_CONTRIBUTION', amountMinor });
+			// not counted while typed, and not refused until the box is left.
+			expect(shownTotal(actor)).toBe(2500);
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ refusal: null });
+
+			actor.send({ type: 'COMMIT_CONTRIBUTION' });
+			expect(actor.getSnapshot().context.contribution).toEqual({
+				pick: 'custom',
+				typedMinor: amountMinor,
+				refusal
+			});
+
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(actor.getSnapshot().value).toBe('give');
+			expect(calls.quote).toEqual([]);
+		}
+	);
+
+	it('takes 500_000 minor at the cap and refuses 500_001 one past it, on leaving the box and in the quote', async () => {
+		const at = contributing();
+		at.actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		at.actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500_000 });
+		at.actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(at.actor.getSnapshot().context.contribution).toMatchObject({ refusal: null });
+		at.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(at.calls.quote).toMatchObject([{ contributionMinor: 500_000 }]);
+
+		const past = contributing();
+		past.actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		past.actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500_001 });
+		past.actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(past.actor.getSnapshot().context.contribution).toMatchObject({ refusal: 'too_large' });
+		past.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(past.calls.quote).toEqual([]);
+	});
+
+	it('refuses the press itself for an amount typed and never left', async () => {
+		const { actor, calls } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500_001 });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(actor.getSnapshot().value).toBe('give');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ refusal: 'too_large' });
+		expect(calls.quote).toEqual([]);
+
+		// typing again takes the refusal back, and a good amount is sent.
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 100 });
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ refusal: null });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ contributionMinor: 100 }]);
+	});
+
+	it('refuses the press over a Custom pick whose box was never filled, and sends nothing', async () => {
+		const { actor, calls } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(actor.getSnapshot().value).toBe('give');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({
+			pick: 'custom',
+			refusal: 'missing'
+		});
+		expect(calls.quote).toEqual([]);
+	});
+
+	it.each([
+		['no sponsor', { ...CONFIG, contribution: { options: [0.1], startsAt: 0.1 } }],
+		[
+			'no contribution',
+			{ ...CONFIG, sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' } }
+		]
+	])('asks nothing on a form with %s', async (_, config) => {
+		const { actor, calls } = contributing(config);
+		expect(actor.getSnapshot().context.contribution).toBeNull();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
+	});
+
+	it('neither counts nor sends a contribution beside a repeating gift', async () => {
+		const { actor, calls } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
+	});
+
+	it.each(['daf', 'crypto', 'stock', 'ira_qcd'] as const)(
+		'neither counts nor takes a contribution on %s',
+		(method) => {
+			const { actor } = contributing({
+				...SPONSORED,
+				paymentMethods: ['card', method]
+			});
+			actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+			actor.send({ type: 'SET_METHOD', method });
+			expect(shownTotal(actor)).toBe(2500);
+			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.2 });
+			expect(shownTotal(actor)).toBe(2500);
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: 0.1 });
+		}
+	);
+
+	it('drops the contribution for good where the quote leaves out the one it was sent', async () => {
+		const { actor } = contributing(SPONSORED, {
+			// the sponsor withdrew it, or the form's switch went off after the page loaded.
+			quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 })
+		});
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(actor.getSnapshot().value).toBe('confirm');
+		expect(actor.getSnapshot().context.contribution).toBeNull();
+		expect(actor.getSnapshot().context.reconciliation).toMatchObject({
+			kind: 'adjusted',
+			shownTotalMinor: 2864,
+			totalMinor: 2606
+		});
+
+		actor.send({ type: 'BACK' });
+		expect(actor.getSnapshot().value).toBe('give');
+		expect(actor.getSnapshot().context.contribution).toBeNull();
+		expect(shownTotal(actor)).toBe(2606);
+	});
+
+	it('charges straight through on a quote that carries the contribution sent', async () => {
+		const { actor, calls } = contributing(SPONSORED, {
+			quote: async () => ({
+				paymentToken: 'pi_1_secret_x',
+				feeMinor: 114,
+				totalMinor: 2864,
+				contributionMinor: 250
+			})
+		});
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		await settle();
+		expect(calls.confirm).toHaveLength(1);
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: 0.1 });
+	});
+
+	it('ignores the row while a challenge is being solved, and sends the amount the press held', async () => {
+		const { actor, calls } = reviewed({ config: SPONSORED });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'SUBMIT' });
+		actor.send({ type: 'SET_CHALLENGE_INTERACTIVE', interactive: true });
+		expect(actor.getSnapshot().value).toBe('holding');
+		const held = actor.getSnapshot().context;
+
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.2 });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+		actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		actor.send({ type: 'CLEAR_CONTRIBUTION' });
+
+		expect(actor.getSnapshot().value).toBe('holding');
+		expect(actor.getSnapshot().context.contribution).toBe(held.contribution);
+		expect(actor.getSnapshot().context.estimate).toBe(held.estimate);
+
+		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_solved' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ amountMinor: 2500, contributionMinor: 250 }]);
+	});
+
+	it('keeps the draft and measures the total against a quote whose contribution differs from the one sent', async () => {
+		const { actor, calls } = contributing(SPONSORED, {
+			quote: async () => ({
+				paymentToken: 'pi_1_secret_x',
+				feeMinor: 110,
+				totalMinor: 2760,
+				contributionMinor: 100
+			})
+		});
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(calls.quote).toMatchObject([{ contributionMinor: 250 }]);
+		expect(actor.getSnapshot().value).toBe('confirm');
+		// the quote names a contribution, so the row is not dropped; the figure it states is the
+		// one the correction screen reads against the $28.64 the donor was shown.
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: 0.1 });
+		expect(actor.getSnapshot().context.reconciliation).toMatchObject({
+			kind: 'adjusted',
+			shownTotalMinor: 2864,
+			totalMinor: 2760
+		});
+	});
+
+	it('answers the row on the review step alone', () => {
+		const { actor } = atDetails({ config: SPONSORED });
+		const before = actor.getSnapshot();
+
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+		actor.send({ type: 'CLEAR_CONTRIBUTION' });
+
+		// every event was ignored: the draft is the one the step opened with, not one the events
+		// happened to leave looking the same.
+		expect(actor.getSnapshot().context.contribution).toBe(before.context.contribution);
+		expect(actor.getSnapshot().value).toBe(before.value);
+
+		// the same events move the draft on the review step, so the unchanged draft above is the
+		// step's doing and not a dead event.
+		const review = contributing();
+		review.actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		review.actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+		expect(review.actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1000 });
+		review.actor.send({ type: 'CLEAR_CONTRIBUTION' });
+		expect(review.actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
+	});
+});
+
+/** the figure the Donate button states, off the same expression the correction screen measures. */
+function shownTotal(actor: ReturnType<typeof harness>['actor']): number | null {
+	return shownTotalMinor(actor.getSnapshot().context);
+}

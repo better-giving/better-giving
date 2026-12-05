@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { isPledgeRail } from '@better-giving/form/embed/rails';
 import {
 	MAX_CONTRIBUTION_MINOR,
-	MIN_CONTRIBUTION_MINOR,
 	PAYMENT_METHODS,
 	TRIBUTE_KINDS,
 	type FormConfig
@@ -833,8 +832,9 @@ describe('parseQuoteRequest() — a contribution', () => {
 		});
 	});
 
-	// $1.00 and $5,000.00 are the two bounds, and both are inside.
-	it.each([MIN_CONTRIBUTION_MINOR, 1_500, MAX_CONTRIBUTION_MINOR])(
+	// one cent and $5,000.00 are the two bounds, and both are inside: a contribution rides along the
+	// gift and has no minimum of its own.
+	it.each([1, 99, 1_500, MAX_CONTRIBUTION_MINOR])(
 		'parses `contributionMinor` %j beside the gift it is charged on top of',
 		(contributionMinor) => {
 			expect(parseQuoteRequest(body({ contributionMinor }), CONFIG)).toMatchObject({
@@ -844,12 +844,12 @@ describe('parseQuoteRequest() — a contribution', () => {
 		}
 	);
 
-	it.each([[99], [500_001], [-100]])(
+	it.each([[500_001], [-100], [-1]])(
 		'refuses `contributionMinor` %j, naming the range',
 		(value) => {
 			const refused = refusal({ contributionMinor: value });
 			expect(refused.message).toBe(
-				`\`contributionMinor\` is ${value}, outside a contribution’s range of $1.00 to $5,000.00.`
+				`\`contributionMinor\` is ${value}, outside a contribution’s range of $0.01 to $5,000.00.`
 			);
 			expect(refused.fix).toBe(CONTRIBUTION_FIX);
 		}
@@ -869,7 +869,7 @@ describe('parseQuoteRequest() — a contribution', () => {
 });
 
 const CONTRIBUTION_FIX =
-	'Send the contribution in minor units as an integer from `100` ($1.00) to `500000` ' +
+	'Send the contribution in minor units as an integer from `1` ($0.01) to `500000` ' +
 	'($5,000.00), or send `0` or leave `contributionMinor` out for none.';
 
 /** a config serving a sponsor and a contribution offer, which does not make one takeable here. */
