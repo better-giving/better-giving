@@ -1791,9 +1791,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the contribution to the sponsor (`contributionRow` in ../views.ts), on the review step alone: a
  * group between hairlines of its own, in the rule the total is read against, holding one line —
  * the ask at its start and the chips at its end — the custom box under it while the pencil chip is
- * picked, then the refusal and who receives it. the fee row below draws no rule of its own beside
- * it, so one hairline parts the two. what a pick comes to is the summary's `.row.sponsor`, drawn as
- * the gift's row is.
+ * picked, then the refusal and the platform's line. the fee row below draws no rule of its own
+ * beside it, so one hairline parts the two. what a pick comes to is the summary's `.row.sponsor`,
+ * drawn as the gift's row is.
  */
 .row.contribution {
 	padding-block: var(--_sp2);
@@ -1820,18 +1820,20 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 .contribution-chips {
 	display: flex;
-	gap: var(--_sp2);
+	gap: calc(var(--_root-size) * 0.25);
 	margin-inline-start: auto;
 }
 
 /*
- * on the narrow card the label takes its line and the chips drop under it, at its start as the
- * card's other drops are. the card's width rather than the viewport's: the card is pasted into a
- * page whose width is not its own.
+ * below about 430px of content the label takes its line and the chips drop under it, at its start
+ * as the card's other drops are, picked or not, so a pick never moves them. the card's width rather
+ * than the viewport's: the card is pasted into a page whose width is not its own.
  *
- * raw-length-ok: the card's wide breakpoint in ./layout.css, as the tiles' query above states it.
+ * raw-length-ok: 26.25em of content (420px at the default root, so a 480px card's 422px clears it)
+ * inside `--_inset-wide` (1.75em) on each side; the condition reads the card's content box, as the
+ * wide breakpoint in ./layout.css states.
  */
-@container donate not (min-width: calc(26em - 2px)) {
+@container donate not (min-width: 29.75em) {
 	.contribution-line > .row-label {
 		flex-basis: 100%;
 	}
@@ -1849,14 +1851,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * input` above), so the press, the arrow keys and the name are the platform's.
  *
  * sized off the clamped root as the switch is (./tokens.css), so a host's own root moves neither:
- * 32px tall and 40px at least across at the default root.
+ * 24px tall with 6px each side of its words and a 4px gap at the default root, as wide as its words.
  */
 .contribution-chips > [part~='amount-option'] {
 	box-sizing: border-box;
-	block-size: calc(var(--_root-size) * 2);
+	block-size: calc(var(--_root-size) * 1.5);
 	min-block-size: 0;
-	min-inline-size: calc(var(--_root-size) * 2.5);
-	padding: 0 calc(var(--_sp3) - 2 * var(--_border));
+	padding: 0 calc(var(--_root-size) * 0.375);
 	background: transparent;
 	color: var(--_n11);
 	border: var(--_border) solid var(--_edge-control);
@@ -1869,7 +1870,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 .contribution-chips > [part~='amount-option']::before {
 	content: '';
 	position: absolute;
-	inset-inline: calc(var(--_root-size) * -0.25);
+	inset-inline: calc(var(--_root-size) * -0.125);
 	inset-block-start: 50%;
 	block-size: var(--_row-min);
 	margin-block-start: calc(var(--_row-min) / -2);
@@ -1897,10 +1898,24 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	block-size: var(--_glyph-among);
 }
 
-/* the refusal straight over who receives it, both a step under the box or the line. */
+/* the refusal straight over the platform's line, both a step under the box or the line. */
 .contribution-notes {
 	display: grid;
 	gap: calc(var(--_sp1) / 2);
+}
+
+/* the sponsor's name and "501(c)(3)" in the platform's line, set bold as the platform sets them. */
+.contribution-sponsor {
+	font-weight: var(--_w-bold);
+}
+
+/*
+ * the nonprofit's name on the gift's row beside a contribution, a step heavier than "Donation for"
+ * and the figure, so the row says whose gift it is. the sponsor's row under it stays at the label's
+ * own weight.
+ */
+.row-label > .recipient {
+	font-weight: var(--_w-medium);
 }
 
 /*

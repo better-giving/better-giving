@@ -93,11 +93,9 @@ import {
 } from 'xstate';
 import {
 	depositIsUsable,
-	estimateDeductedFee,
 	estimateWithContribution,
 	quoteIsUsable,
 	reconcile,
-	type DeductedFee,
 	type FeeEstimate,
 	type Reconciliation
 } from './fee';
@@ -133,7 +131,6 @@ import {
 	DONATION_STATES,
 	FREQUENCIES,
 	MAX_CONTRIBUTION_MINOR,
-	MIN_CONTRIBUTION_MINOR,
 	PAYMENT_METHODS,
 	type DonationStatus,
 	type FeeRule,
@@ -452,8 +449,11 @@ export type CheckoutContext = {
 	readonly pledgeIdRetaken: boolean;
 };
 
-/** which bound a contribution left outside `MIN_CONTRIBUTION_MINOR`..`MAX_CONTRIBUTION_MINOR` (./v1.ts) is past. */
-export type ContributionRefusal = 'too_small' | 'too_large';
+/**
+ * why a custom contribution is refused: `missing` is the box holding no amount, empty or 0, while
+ * Custom is picked, and `too_large` an amount past `MAX_CONTRIBUTION_MINOR` (./v1.ts).
+ */
+export type ContributionRefusal = 'missing' | 'too_large';
 
 /**
  * what the donor picked in the contribution row: one of `Contribution.options` (./v1.ts), as the
@@ -466,7 +466,7 @@ export type ContributionPick = number | 'custom';
  *
  * `pick` is `null` until the donor picks, which is how the row opens whatever `Contribution.startsAt`
  * says. `typedMinor` is the custom box, `null` while it is empty. `refusal` is set where the box was
- * left, or Donate pressed, over an amount outside the bounds, and cleared by the next keystroke.
+ * left, or Donate pressed, holding no amount or one past the cap, and cleared by the next keystroke.
  *
  * what it adds to the charge is `contributionMinor` below, never `typedMinor`.
  */
@@ -484,9 +484,9 @@ const UNPICKED: ContributionDraft = { pick: null, typedMinor: null, refusal: nul
  */
 const RAILS_WITHOUT_CONTRIBUTION: readonly PaymentMethod[] = ['daf', 'crypto', 'stock', 'ira_qcd'];
 
-/** the refusal an amount earns, or `null` for one a quote takes. */
-function contributionRefusalOf(minor: number): ContributionRefusal | null {
-	if (minor < MIN_CONTRIBUTION_MINOR) return 'too_small';
+/** the refusal an amount earns, or `null` for one a quote takes: a cent up to the cap. */
+function contributionRefusalOf(minor: number | null): ContributionRefusal | null {
+	if (minor === null || minor < 1) return 'missing';
 	return minor > MAX_CONTRIBUTION_MINOR ? 'too_large' : null;
 }
 
@@ -530,7 +530,7 @@ export function contributionIsAsked(context: CheckoutContext): boolean {
 /**
  * what the contribution adds to the charge now, in minor units: the picked rate's amount for the
  * gift, or the custom box's amount where it is one a quote takes, while the row is asked; 0
- * otherwise. an emptied box, an amount still being typed outside the bounds, and a refused one all
+ * otherwise. a box empty or at 0, an amount still being typed past the cap, and a refused one all
  * count as nothing. it is what the quote is sent (`quoteRequest`) and what the total states
  * (`shownTotalMinor`).
  */
@@ -543,19 +543,17 @@ export function contributionMinor(context: CheckoutContext): number {
 		return contributionRefusalOf(minor) === null ? minor : 0;
 	}
 	const typed = draft.typedMinor;
-	if (draft.refusal !== null || typed === null || typed === 0) return 0;
+	if (draft.refusal !== null || typed === null) return 0;
 	return contributionRefusalOf(typed) === null ? typed : 0;
 }
 
 /**
- * the draft once the custom box is left: empty or zero is the pick undone, and an amount outside
- * the bounds is refused, keeping what was typed. a rate pick has no box and is kept as it is.
+ * the draft once the custom box is left: empty, 0 or past the cap is refused, keeping the pick and
+ * what was typed. a rate pick has no box and is kept as it is.
  */
 function committedContribution(draft: ContributionDraft): ContributionDraft {
 	if (draft.pick !== 'custom') return draft;
-	const typed = draft.typedMinor;
-	if (typed === null || typed === 0) return UNPICKED;
-	return { ...draft, refusal: contributionRefusalOf(typed) };
+	return { ...draft, refusal: contributionRefusalOf(draft.typedMinor) };
 }
 
 /**
@@ -1093,9 +1091,8 @@ function flatTribute(tribute: FormValue['tribute']): Partial<QuoteRequest> {
  * wire JSON, as `currentEstimate` below notes, so this picks which rail is priced and promises
  * nothing about the price.
  *
- * the fee row states two readings of this rail's price — what covering adds and what declining
- * costs — and `declinedFee` below is the second. one expression for the rail, so the two readings
- * of it can never come from different rails.
+ * the fee row's estimate and the contribution row's rail (`contributionIsAsked`) both read this one
+ * expression, so the two can never stand on different rails.
  *
  * `undefined` where the config offers no rail at all, which no config the machine is handed ever is:
  * `parseConfig` in ./config.ts returns `null` on an empty `paymentMethods`, and a card that fails to
@@ -1140,43 +1137,6 @@ function currentEstimate(context: CheckoutContext): FeeEstimate | null {
 				feeMinor: priced.giftFeeMinor + priced.contributionFeeMinor,
 				totalMinor: priced.totalMinor
 			};
-}
-
-/**
- * what the processor would take out of the gift if the donor does not cover it, or `null` where
- * nothing can price it.
- *
- * the other half of what the fee switch decides, and the half no other figure on the card holds:
- * every number in the receipt is money leaving the donor, and this one is money the org never
- * receives. `estimateDeductedFee` in ./fee.ts is the arithmetic; the rail is the one `currentEstimate`
- * above prices against, so the two readings of the decision are always the same rail's.
- *
- * exported rather than assigned into context, and never assigned into `estimate`. nothing reconciles
- * this figure — see ./fee.ts — and `estimate` is read by `reconcile` as the record of what the donor
- * was shown, so a declining donor's absent estimate is what routes their correct gift past the
- * correction screen. ./connect.ts hands this to the row, which is the whole of where it goes.
- *
- * stated regardless of which way the switch is set: it is a fact about the rail rather than about
- * the decision, and which reading of it a donor sees is the row's to choose (./views.ts).
- */
-export function declinedFee(context: CheckoutContext): DeductedFee | null {
-	const { fv, config, payerDraft } = context;
-	const method = payerDraft.method ?? displayRail(config);
-	if (fv === null || method === undefined) return null;
-	const rule: FeeRule | undefined = config.feeRules[method];
-	return estimateDeductedFee(fv.amountMinor, rule);
-}
-
-/**
- * what the processor would take out of the contribution if the donor does not cover the fee, or
- * `null` where nothing can price it or nothing is contributed. `declinedFee` above's figure for the
- * contribution, on the same rail, and as display-only as that one.
- */
-export function declinedContributionFee(context: CheckoutContext): DeductedFee | null {
-	const method = context.payerDraft.method ?? displayRail(context.config);
-	const minor = contributionMinor(context);
-	if (method === undefined || minor === 0) return null;
-	return estimateDeductedFee(minor, context.config.feeRules[method]);
 }
 
 /**
@@ -1911,7 +1871,7 @@ export const checkoutMachine = setup({
 			);
 		},
 
-		/** a press over a contribution box holding an amount outside the bounds. */
+		/** a press over a contribution box holding no amount, or one past the cap. */
 		contributionRefusesPress: ({ context }) =>
 			context.contribution !== null &&
 			contributionIsAsked(context) &&
@@ -2800,7 +2760,7 @@ export const checkoutMachine = setup({
 				// through `holding`, which a held token passes straight through.
 				//
 				// the box is committed on the press as it is on leaving it, so an amount typed and never
-				// left is refused here, and an emptied one is the pick undone rather than a gift of 0.
+				// left is refused here, and so is a box left empty or at 0 while Custom is picked.
 				SUBMIT: [
 					{
 						guard: 'contributionRefusesPress',

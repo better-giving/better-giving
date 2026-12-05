@@ -52,13 +52,12 @@ import {
 } from './unit';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
 import type { AmountDecision, PayerField } from './value';
-import { RECONCILIATION_LABELS, type DeductedFee } from './fee';
+import { RECONCILIATION_LABELS } from './fee';
 import { currencySymbol, formatFigure, formatMinor, formatOffer, parseMinor } from './money';
 import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
 import {
 	FREQUENCY_LABELS,
 	MAX_CONTRIBUTION_MINOR,
-	MIN_CONTRIBUTION_MINOR,
 	NO_PROGRAM_LABEL,
 	PAYMENT_METHOD_LABELS,
 	type FormConfig,
@@ -128,8 +127,6 @@ type ButtonProps = {
 	readonly 'aria-busy': boolean;
 	readonly onClick: () => void;
 	readonly totalMinor?: number | null;
-	/** what the rail would take out of the gift, for the reading of the fee row that declines it. */
-	readonly declinedFee?: DeductedFee | null;
 	readonly pressed?: boolean;
 	readonly label?: string;
 	/** whether the flow would take a press on a mark on the step head. */
@@ -1308,10 +1305,36 @@ type News = {
 /** what the region says before the total when the contribution's pick is taken back. */
 const CONTRIBUTION_REMOVED = 'Contribution removed. ';
 
+/**
+ * the platform's line under the contribution group, word for word with the sponsor's short name for
+ * its own: one before a pick and one after, the pencil's included. the name and "501(c)(3)" are set
+ * bold and are words, not a link. the first sentence before a pick says the sponsor charges no
+ * platform fees, so it is drawn only where `noPlatformFee` says that is so (`ContributionView` in
+ * ./connect.ts).
+ */
+function contributionLine(
+	doc: Document,
+	sponsor: string,
+	picked: boolean,
+	noPlatformFee: boolean
+): (Node | string)[] {
+	const name = make(doc, 'span', { class: 'contribution-sponsor' }, [`${sponsor} 501(c)(3)`]);
+	if (picked) {
+		return [
+			'Your contribution to ',
+			name,
+			' is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.'
+		];
+	}
+	const ask =
+		'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.';
+	return noPlatformFee ? [name, ` is a nonprofit and charges no platform fees. ${ask}`] : [ask];
+}
+
 /** the sentence a refused contribution box shows under the row, and the region says. */
 function contributionRefusalWords(refusal: ContributionRefusal, money: (minor: number) => string) {
-	return refusal === 'too_small'
-		? `Contributions start at ${money(MIN_CONTRIBUTION_MINOR)}.`
+	return refusal === 'missing'
+		? `Enter at least ${money(1)}.`
 		: `Contributions can be up to ${money(MAX_CONTRIBUTION_MINOR)}.`;
 }
 
@@ -2728,11 +2751,11 @@ export function createCard(
 
 	// the contribution to the sponsor, where the card asks one: on the review step a group between
 	// hairlines of its own, one line with the ask at its start and the chips at its end, the custom
-	// box under it while the pencil chip is picked, then the refusal and who receives it. what a pick
-	// comes to is the summary's sponsor row (`sponsorRow` below), on every screen that charges one.
+	// box under it while the pencil chip is picked, then the refusal and the platform's line. what a
+	// pick comes to is the summary's sponsor row (`sponsorRow` below), on every screen that charges
+	// one.
 	// whether the group stands at all is `contribution` on the projection (./connect.ts).
-	const sponsorLegal = config.sponsor?.legalName ?? '';
-	const sponsorShort = sponsorShortName(sponsorLegal);
+	const sponsorShort = sponsorShortName(config.sponsor?.legalName ?? '');
 	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-label' }, [
 		'Support free fundraising tools'
 	]);
@@ -2784,9 +2807,9 @@ export function createCard(
 		id: 'contribution-problem',
 		hidden: true
 	});
-	const contributionNote = make(doc, 'p', { class: 'fee-note', id: 'contribution-note' }, [
-		`Goes to ${sponsorLegal}, a 501(c)(3), not to ${config.orgLegalName}, and keeps these tools free. It is separate from any processing fee. ${sponsorShort} sends its receipt. Tax-deductible to the extent allowed by law.`
-	]);
+	const contributionNote = make(doc, 'p', { class: 'fee-note', id: 'contribution-note' });
+	/** which of `contributionLine`'s readings the note holds, so a patch that keeps it writes nothing. */
+	let contributionNoteDrawn = '';
 	const contributionRow = make(doc, 'div', { class: 'row contribution', hidden: true }, [
 		make(doc, 'div', { class: 'contribution-line' }, [contributionName, contributionChips]),
 		contributionEntry,
@@ -2799,8 +2822,6 @@ export function createCard(
 		sponsorFigure
 	]);
 
-	/** what the contribution added when the caret last entered the box. */
-	let contributionAtFocus = 0;
 	/** whether the next pick of the pencil chip is a press on it, which takes the caret into the box. */
 	let customPressed = false;
 
@@ -2889,9 +2910,6 @@ export function createCard(
 		contributionChips.replaceChildren(...contributionOptions.map((option) => option.label));
 	}
 
-	contributionInput.addEventListener('focus', () => {
-		contributionAtFocus = now().contribution?.minor ?? 0;
-	});
 	// keystrokes are counted in the total as they land and said by nothing; leaving the box settles it.
 	contributionInput.addEventListener('input', () => {
 		contributionTyped = true;
@@ -2901,19 +2919,17 @@ export function createCard(
 		const typed = contributionTyped;
 		contributionTyped = false;
 		if (now().state.step !== 'give') return;
+		const refusedBefore = now().contribution?.refusal ?? null;
 		now().contributionField.onCommit?.();
 		const after = now().contribution;
 		// the amount as the row states it, `10` read back as `10.00`.
 		contributionInput.value = now().contributionField.value;
 		if (after === null) return;
-		const open = now().contributionGroup.options.some(
-			(option) => option.value === 'custom' && option.checked
-		);
-		if (!typed) contributionSays = null;
-		else if (after.refusal !== null) {
+		// a refusal is said where it is new or the donor typed since it was last said; an amount
+		// taken is said as the total it comes to, and only where something was typed.
+		if (after.refusal !== null && (typed || refusedBefore === null)) {
 			contributionSays = `${contributionRefusalWords(after.refusal, money)} `;
-		} else if (open) contributionSays = '';
-		else contributionSays = contributionAtFocus > 0 ? CONTRIBUTION_REMOVED : null;
+		} else contributionSays = typed && after.refusal === null ? '' : null;
 		update(now());
 	});
 
@@ -3265,8 +3281,9 @@ export function createCard(
 		// ./checkout.machine.ts), which reports itself busy on this control.
 		if (pressedOn !== 'give' || after.step !== 'give' || now().submitButton['aria-busy']) return;
 		pressed = true;
-		// a contribution outside the bounds is the first thing on the step the press was refused for,
-		// so the caret goes to its box, and the region says the refusal and the total without it.
+		// a refused contribution, no amount or one past the cap, is the first thing the press was
+		// refused for, so the caret goes to its box, and the region says the refusal and the total
+		// without it.
 		const refusal = now().contribution?.refusal ?? null;
 		if (refusal !== null) {
 			contributionSays = `${contributionRefusalWords(refusal, money)} `;
@@ -4569,7 +4586,7 @@ export function createCard(
 	 * it adds to the charge: 0 where the projection draws no contribution.
 	 *
 	 * deciding, the line with the pick edged, and the box while the pencil chip is picked; past the
-	 * review step, the sponsor row alone. the box is described by the recipient line, and
+	 * review step, the sponsor row alone. the box is described by the platform's line under it, and
 	 * by the refusal first while one stands, so nothing is described by a sentence that is not on
 	 * screen. the box's text is written only where it reads as a different amount from the flow's, so
 	 * a figure mid-typing keeps its caret.
@@ -4594,6 +4611,14 @@ export function createCard(
 			toggleAttribute(node.label, 'part', partWhen('amount-option', { selected: option.checked }));
 		});
 		const open = deciding && group.options.some((o) => o.value === 'custom' && o.checked);
+		const picked = group.options.some((o) => o.checked);
+		const reading = `${picked} ${view.noPlatformFee}`;
+		if (reading !== contributionNoteDrawn) {
+			contributionNoteDrawn = reading;
+			contributionNote.replaceChildren(
+				...contributionLine(doc, view.sponsor.shortName, picked, view.noPlatformFee)
+			);
+		}
 		const refusal = open ? view.refusal : null;
 		setHidden(contributionEntry, !open);
 		setText(contributionMessage, refusal === null ? '' : contributionRefusalWords(refusal, money));
@@ -4682,14 +4707,16 @@ export function createCard(
 		// the coin is valued when it arrives (`coinReview` in ./unit.ts); only the rows are this file's.
 		const coin = coinReviewOf(state);
 
-		// beside a contribution the account holds two gifts, so each names who receives it.
-		setText(
-			giftLabel,
-			coin?.giftLabel ??
-				(contributed > 0
-					? `Donation for ${config.orgLegalName}`
-					: `${FREQUENCY_LABELS[fv.frequency]} gift`)
-		);
+		// beside a contribution the account holds two gifts, so each names who receives it, and the
+		// nonprofit's name alone is set a step heavier than the words around it.
+		if (coin === undefined && contributed > 0) {
+			if (giftLabel.querySelector('.recipient')?.textContent !== config.orgLegalName) {
+				giftLabel.replaceChildren(
+					'Donation for ',
+					make(doc, 'span', { class: 'recipient' }, [config.orgLegalName])
+				);
+			}
+		} else setText(giftLabel, coin?.giftLabel ?? `${FREQUENCY_LABELS[fv.frequency]} gift`);
 		setText(giftFigure, coin?.gift ?? money(fv.amountMinor));
 		// the cause the donor chose, named. only a choice moves this line — a pinned name is the
 		// config's and was written at build — and a donor who chose none is told where the gift goes
@@ -4721,15 +4748,7 @@ export function createCard(
 			feeFigure,
 			coin !== undefined ? (coin.fee ?? '') : feeShown ? `+ ${money(feeMinor)}` : ''
 		);
-		// what the decision does to the money, priced both ways round: the money is the whole of what
-		// the switch is about, and a decision offered with a figure on one side only is one a donor
-		// cannot weigh.
-		//
-		// neither sentence calls its figure "the fee", and that is the constraint on any rewording of
-		// them. the two figures are different quantities — what covering costs the donor is the
-		// gross-up, what declining costs the org is the deduction (./fee.ts) — so one noun over both
-		// reads as one price changing when the switch moves, which is the one thing the switch does
-		// not do.
+		// what covering does to the money, said only while the fee is covered.
 		//
 		// the covered reading says the org receives the whole gift. the rule states one percentage and
 		// one flat charge, and a card priced above it — issued outside the account's country, or
@@ -4739,30 +4758,23 @@ export function createCard(
 		//
 		// a covered fee the rail has not priced states nothing: "receives the full $25.00" is true of
 		// the decision at that moment and reads as false, because the total beside it also says
-		// $25.00 and the line is the only thing on the row claiming anything is being added. the
-		// declined reading keeps a sentence there, because where the fee comes from holds with no
-		// figure to name.
+		// $25.00 and the line is the only thing on the row claiming anything is being added.
+		//
+		// a declined fee states nothing either, on every rail, a coin's included: a sentence saying
+		// the nonprofit pays the fee out of the gift reads as the nonprofit charging one.
 		//
 		// a contribution beside the gift is priced in the same sentence, the fee switch covering both
-		// (`estimateWithContribution` in ./fee.ts): covered, the sponsor receives the whole of it too;
-		// declined, it is named with what it nets, where the rail can say.
-		const declined = api.feeToggle.declinedFee ?? null;
-		const sponsorNet =
-			contributed > 0 && api.contribution?.declinedFee != null
-				? ` ${sponsorShort} receives ${money(api.contribution.declinedFee.netMinor)} of your contribution.`
-				: '';
+		// (`estimateWithContribution` in ./fee.ts), so the sponsor receives the whole of it too.
 		const consequence =
-			coin !== undefined
-				? (coin.feeLine ?? '')
-				: api.feeToggle.pressed === true
-					? feeShown
-						? contributed > 0
+			api.feeToggle.pressed !== true
+				? ''
+				: coin !== undefined
+					? (coin.feeLine ?? '')
+					: !feeShown
+						? ''
+						: contributed > 0
 							? `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)} and ${sponsorShort} the full ${money(contributed)}.`
-							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`
-						: ''
-					: declined === null
-						? `${config.orgLegalName} pays the processing fee out of your ${money(fv.amountMinor)}.`
-						: `${config.orgLegalName} pays ${money(declined.feeMinor)} out of your gift and receives ${money(declined.netMinor)}.${sponsorNet}`;
+							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`;
 		updateFeeDecision(api, changeable, changeable ? consequence : '');
 		setText(totalFigure, coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:

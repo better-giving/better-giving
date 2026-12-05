@@ -331,6 +331,19 @@ function contribution(value: unknown): Pick<FormConfig, 'contribution'> {
 }
 
 /**
+ * `FormConfig.fiscalSponsorship` (./v1.ts) as a config carries it: `null` kept as `null`, a readable
+ * rate kept, and anything else, the key missing included, read as no key. a value that cannot be read
+ * is not taken as `null`, because `null` is the one reading that lets the card say the sponsor
+ * charges no platform fees.
+ */
+function fiscalSponsorship(source: Unknown): Pick<FormConfig, 'fiscalSponsorship'> {
+	const value = source.fiscalSponsorship;
+	if (value === null) return { fiscalSponsorship: null };
+	const rate = record(value)?.rate;
+	return isRate(rate) ? { fiscalSponsorship: { rate } } : {};
+}
+
+/**
  * the mode every served config is read as, whatever it names.
  *
  * `FEE_COVERAGE_MODES` in ./v1.ts carries one member, so there is nothing to read off the
@@ -414,6 +427,7 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		...(turnstileSiteKey === null ? {} : { turnstileSiteKey }),
 		...(altchaChallengeUrl === null ? {} : { altchaChallengeUrl }),
 		...(payableCoins.length === 0 ? {} : { coins: payableCoins }),
-		...sponsored
+		...sponsored,
+		...fiscalSponsorship(source)
 	};
 }

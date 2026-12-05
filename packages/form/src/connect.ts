@@ -38,15 +38,13 @@
 // getters through `normalize` and adds no predicate of its own.
 
 import type { SnapshotFrom } from 'xstate';
-import type { AdjustedReconciliation, DeductedFee } from './fee';
+import type { AdjustedReconciliation } from './fee';
 import { minorUnitDigits, parseMinor } from './money';
 import {
 	coinEstimate,
 	contributionIsAsked,
 	contributionMinor,
 	contributionRates,
-	declinedContributionFee,
-	declinedFee,
 	pressesOnDetails,
 	unitsOffered,
 	missingAmount,
@@ -454,29 +452,19 @@ export type UnitView = {
  * the contribution row, where the card draws one: a choice on the review step, and an entry in the
  * account on every screen past it that charges one.
  *
- * `options` are the rates the row offers for the gift as it stands (`contributionRates` in
- * ./checkout.machine.ts), each with its percent as the card writes it and what it comes to; which
- * tile is picked is `contributionGroup`'s, and the custom box is open while its `'custom'` option is.
- * `minor` is what the row adds to the charge — the pick's amount while it counts on the review step
- * (`contributionMinor` in ./checkout.machine.ts), and the quote's own `contributionMinor` once one
- * is minted. `refusal` is the bound a left box or a pressed Donate found it past. `declinedFee` is
- * what the processor takes out of the contribution where the fee is not covered, display-only for
- * the reason `feeToggle`'s is. `sponsor` names who receives it, the short name off
- * `sponsorShortName` below.
+ * the chips are `contributionGroup`'s, and the custom box is open while its `'custom'` option is
+ * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
+ * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
+ * `contributionMinor` once one is minted. `refusal` is why a left box or a pressed Donate refused
+ * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` below.
+ * `noPlatformFee` is whether the row may say the sponsor charges no platform fees: only where the
+ * config states `fiscalSponsorship` as `null` (./v1.ts).
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
-	readonly options: readonly ContributionOption[];
 	readonly minor: number;
 	readonly refusal: ContributionRefusal | null;
-	readonly declinedFee: DeductedFee | null;
-};
-
-/** one rate tile: the rate as the config states it, its percent as written, and its amount. */
-export type ContributionOption = {
-	readonly rate: number;
-	readonly percent: string;
-	readonly minor: number;
+	readonly noPlatformFee: boolean;
 };
 
 /** the custom tile's name, which is the group's last option. */
@@ -540,17 +528,11 @@ function contributionView(snapshot: CheckoutSnapshot, state: State): Contributio
 	const minor =
 		context.quote === null ? contributionMinor(context) : (context.quote.contributionMinor ?? 0);
 	if (deciding ? !contributionIsAsked(context) : minor === 0) return null;
-	const giftMinor = context.fv?.amountMinor ?? 0;
 	return {
 		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
-		options: contributionRates(context.config, giftMinor).map(({ rate, minor: rateMinor }) => ({
-			rate,
-			percent: contributionPercent(rate, context.config),
-			minor: rateMinor
-		})),
 		minor,
 		refusal: deciding ? draft.refusal : null,
-		declinedFee: declinedContributionFee(context)
+		noPlatformFee: context.config.fiscalSponsorship === null
 	};
 }
 
@@ -1278,15 +1260,8 @@ export function connect<
 		// the pressed state comes from ./value.ts rather than a `?? true` here: the control and the
 		// figure it changes read one decision, and a bare default at either site is a control whose
 		// state can disagree with the money beside it.
-		//
-		// `declinedFee` is what the other setting costs, and it is the one figure this surface carries
-		// that no total is measured against: the processor takes it at Stripe after the gift settles
-		// and nothing in this repo ever reads it back. off `declinedFee` (./checkout.machine.ts) so it
-		// prices against the same rail the estimate does — and it is never `context.estimate`, which
-		// is the record of what the donor was shown and what `reconcile` reads.
 		feeToggle: button({
 			pressed: payerCoversFee(payerDraft),
-			declinedFee: declinedFee(context),
 			onClick: () => send({ type: 'TOGGLE_FEE_COVERAGE' })
 		}),
 

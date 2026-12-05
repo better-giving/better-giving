@@ -4785,26 +4785,29 @@ describe('the contribution row', () => {
 		const { actor, calls } = contributing({
 			...SPONSORED,
 			maxAmountMinor: 10_000_000,
-			// 12.5% of $25.00 is 312.5 minor units; 2% is 50¢, under $1.00.
-			contribution: { options: [0.02, 0.125, 1] }
+			// 12.5% of $25.00 is 312.5 minor units; 2% is 50¢; a hundredth of a percent is a quarter
+			// of a cent, which rounds to nothing.
+			contribution: { options: [0.0001, 0.02, 0.125, 1] }
 		});
 		expect(contributionRates(actor.getSnapshot().context.config, 2500)).toEqual([
+			{ rate: 0.02, minor: 50 },
 			{ rate: 0.125, minor: 313 },
 			{ rate: 1, minor: 2500 }
 		]);
 		// 100% of $6,000.00 is over the $5,000.00 a quote takes.
 		expect(contributionRates(actor.getSnapshot().context.config, 600_000)).toEqual([
+			{ rate: 0.0001, minor: 60 },
 			{ rate: 0.02, minor: 12_000 },
 			{ rate: 0.125, minor: 75_000 }
 		]);
 
-		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.02 });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.0001 });
 		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
 
-		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.125 });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.02 });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
-		expect(calls.quote).toMatchObject([{ contributionMinor: 313 }]);
+		expect(calls.quote).toMatchObject([{ contributionMinor: 50 }]);
 	});
 
 	it('keeps a picked rate across a walk back, priced on the gift as it now stands', () => {
@@ -4820,10 +4823,10 @@ describe('the contribution row', () => {
 
 	it('undoes a picked rate the gift moved out of the row', () => {
 		const { actor } = contributing();
-		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 0.2 });
 		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
-		// a tenth of $5.00 is 50¢.
-		actor.send({ type: 'SET_AMOUNT', amountMinor: 500 });
+		// a fifth of $30,000.00 is $6,000.00, over the $5,000.00 a quote takes.
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 3_000_000 });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
 		expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
@@ -4865,11 +4868,23 @@ describe('the contribution row', () => {
 		expect(calls.quote).toMatchObject([{ contributionMinor: 1000 }]);
 	});
 
+	it('takes a custom amount of one cent, and sends it', async () => {
+		const { actor, calls } = contributing();
+		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1 });
+		actor.send({ type: 'COMMIT_CONTRIBUTION' });
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ refusal: null });
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote).toMatchObject([{ contributionMinor: 1 }]);
+	});
+
 	it.each([
 		['emptied', null],
 		['zero', 0]
 	] as const)(
-		'counts a box %s as nothing while typed, and undoes the pick once it is left',
+		'counts a box %s as nothing while typed, and refuses it as missing once it is left, keeping Custom',
 		(_, amountMinor) => {
 			const { actor } = contributing();
 			actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
@@ -4884,6 +4899,15 @@ describe('the contribution row', () => {
 
 			actor.send({ type: 'COMMIT_CONTRIBUTION' });
 			expect(actor.getSnapshot().context.contribution).toEqual({
+				pick: 'custom',
+				typedMinor: amountMinor,
+				refusal: 'missing'
+			});
+			expect(shownTotal(actor)).toBe(2500);
+
+			// the pencil pressed again takes the pick, and the refusal with it, back to nothing.
+			actor.send({ type: 'CLEAR_CONTRIBUTION' });
+			expect(actor.getSnapshot().context.contribution).toEqual({
 				pick: null,
 				typedMinor: null,
 				refusal: null
@@ -4892,7 +4916,7 @@ describe('the contribution row', () => {
 	);
 
 	it.each([
-		['too_small', 50],
+		['missing', 0],
 		['too_large', 500_001]
 	] as const)(
 		'refuses an amount %s on leaving the box and on the press, and sends nothing',
@@ -4922,12 +4946,12 @@ describe('the contribution row', () => {
 	it('refuses the press itself for an amount typed and never left', async () => {
 		const { actor, calls } = contributing();
 		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
-		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 50 });
+		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 500_001 });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
 		expect(actor.getSnapshot().value).toBe('give');
-		expect(actor.getSnapshot().context.contribution).toMatchObject({ refusal: 'too_small' });
+		expect(actor.getSnapshot().context.contribution).toMatchObject({ refusal: 'too_large' });
 		expect(calls.quote).toEqual([]);
 
 		// typing again takes the refusal back, and a good amount is sent.
@@ -4938,13 +4962,17 @@ describe('the contribution row', () => {
 		expect(calls.quote).toMatchObject([{ contributionMinor: 100 }]);
 	});
 
-	it('takes an emptied box on the press as no contribution, and sends the gift alone', async () => {
+	it('refuses the press over a Custom pick whose box was never filled, and sends nothing', async () => {
 		const { actor, calls } = contributing();
 		actor.send({ type: 'PICK_CONTRIBUTION', option: 'custom' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
-		expect(calls.quote).toHaveLength(1);
-		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
+		expect(actor.getSnapshot().value).toBe('give');
+		expect(actor.getSnapshot().context.contribution).toMatchObject({
+			pick: 'custom',
+			refusal: 'missing'
+		});
+		expect(calls.quote).toEqual([]);
 	});
 
 	it.each([
