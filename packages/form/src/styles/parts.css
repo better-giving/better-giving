@@ -1867,6 +1867,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	line-height: 1;
 }
 
+/* the hosted page floors every tile at its field height (`.page :is([part~='amount-option'], …)` in
+   packages/app/src/lib/donate/page.css), which ties the rule above on specificity and loads after
+   it. a chip is a chip there too, so its floor is said once more at a higher one. */
+.row.contribution .contribution-chips > [part~='amount-option'] {
+	min-block-size: 0;
+}
+
 .contribution-chips > [part~='amount-option']::before {
 	content: '';
 	position: absolute;
