@@ -311,7 +311,9 @@ type LiveGroup = {
 };
 
 /**
- * the seam a spec reaches through, and nothing production passes.
+ * the seam a spec reaches through. the embedded element passes only `touched`, from
+ * `createPaymentSurface` in ./surface.ts, and the deployment's own donation page passes nothing; every
+ * other member stands in for the SDK or the clock and is a spec's alone.
  *
  * the same shape `StripeSeam` in `src/lib/server/payments/stripe.ts` holds, and for the same
  * reason: the mistakes worth catching are in what this module asks the SDK for, and the only
@@ -327,6 +329,11 @@ export type PaymentSeam = {
 	 * asserting against the patch instead of against this module.
 	 */
 	readonly delay?: (run: () => void, ms: number) => () => void;
+	/**
+	 * resolves on a donor's first touch of the form, and holds this adapter's script and its
+	 * deadline back until it does (`createPaymentSurface` in ./surface.ts). absent, it starts at once.
+	 */
+	readonly touched?: Promise<void>;
 };
 
 /**
@@ -561,8 +568,12 @@ export function createPaymentSurface(
 	/** whether the card that asked for this surface has let go of it. */
 	let stopped = false;
 
-	/** whether an earlier boot on this page already gave this loader the deadline and got nothing. */
-	const abandoned = unanswered.has(load);
+	/**
+	 * whether an earlier boot on this page already gave this loader the deadline and got nothing.
+	 * read at build and again at the touch: another form's deadline, started at its own touch, can
+	 * record the loader dead in between.
+	 */
+	let abandoned = unanswered.has(load);
 
 	/**
 	 * the provider's script, on the same clock its fields are.
@@ -582,12 +593,24 @@ export function createPaymentSurface(
 		abandoned || publishableKey === null
 			? Promise.resolve(null)
 			: new Promise((answer) => {
-					disarm = delay(() => {
-						disarm = null;
-						unanswered.add(load);
-						unavailable(noFieldsFix('its script never answered on this page, either way'));
-						answer(null);
-					}, MOUNT_DEADLINE_MS);
+					const begin = (): void => {
+						if (stopped) {
+							answer(null);
+							return;
+						}
+						if (unanswered.has(load)) {
+							abandoned = true;
+							answer(null);
+							return;
+						}
+						disarm = delay(() => {
+							disarm = null;
+							unanswered.add(load);
+							unavailable(noFieldsFix('its script never answered on this page, either way'));
+							answer(null);
+						}, MOUNT_DEADLINE_MS);
+						load(publishableKey).then(answered, () => answered(null));
+					};
 					const answered = (stripe: StripeLike | null): void => {
 						disarm?.();
 						disarm = null;
@@ -598,7 +621,8 @@ export function createPaymentSurface(
 						unanswered.delete(load);
 						answer(stripe);
 					};
-					load(publishableKey).then(answered, () => answered(null));
+					if (seam?.touched === undefined) begin();
+					else void seam.touched.then(begin);
 				});
 
 	const ready = started

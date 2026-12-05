@@ -540,7 +540,9 @@ const FUNDING: Readonly<Record<PaypalRail, string>> = Object.freeze({
 });
 
 /**
- * the seam a spec reaches through, and nothing production passes.
+ * the seam a spec reaches through. the embedded element passes only `touched`, from
+ * `createPaymentSurface` in ./surface.ts, and the deployment's own donation page passes nothing; every
+ * other member stands in for the SDK or the clock and is a spec's alone.
  *
  * the same shape `PaymentSeam` in ./stripe.ts holds, and the same argument: the mistakes worth
  * catching are in what this module asks the SDK for, and the only way to assert that is to let
@@ -553,6 +555,11 @@ export type PaypalSeam = {
 	readonly load?: (sdkUrl: string) => Promise<PaypalNamespaceLike | null>;
 	/** the timer the mount deadline is armed on, returning the cancel for it. */
 	readonly delay?: (run: () => void, ms: number) => () => void;
+	/**
+	 * resolves on a donor's first touch of the form, and holds this adapter's script and its
+	 * deadline back until it does (`createPaymentSurface` in ./surface.ts). absent, it starts at once.
+	 */
+	readonly touched?: Promise<void>;
 };
 
 /**
@@ -774,6 +781,8 @@ export function createPaymentSurface(
 	let announced = false;
 	/** cancels the mount deadline, where one is standing. */
 	let disarm: (() => void) | null = null;
+	/** whether the build has ended, so a touch landing after a boot-time fault arms no deadline. */
+	let built = false;
 	const unavailable = (fix: string): void => {
 		disarm?.();
 		disarm = null;
@@ -784,8 +793,19 @@ export function createPaymentSurface(
 
 	/** whether the card that asked for this surface has let go of it. */
 	let stopped = false;
-	/** whether an earlier boot on this page already gave this loader the deadline and got nothing. */
-	const abandoned = unanswered.has(load);
+	/**
+	 * reports, and answers true, where an earlier boot on this page already gave this loader the
+	 * deadline and got nothing. asked at build and again at the touch: another form's deadline,
+	 * started at its own touch, can record the loader dead in between, and `sharedNamespace` would
+	 * hand this one the same pending load.
+	 */
+	const reportedDead = (): boolean => {
+		if (!unanswered.has(load)) return false;
+		unavailable(
+			noButtonFix('its script had already been found dead on this page by an earlier attempt')
+		);
+		return true;
+	};
 
 	/** how the last attempt ended, which is the whole of what a re-read on this page can learn. */
 	let last: ConfirmOutcome | null = null;
@@ -1032,16 +1052,17 @@ export function createPaymentSurface(
 	}
 
 	async function build(): Promise<Live | null> {
-		if (abandoned) {
-			unavailable(
-				noButtonFix('its script had already been found dead on this page by an earlier attempt')
-			);
-			return null;
-		}
+		// a fault the config or the page already shows is reported at boot, touch or no touch, as
+		// ./stripe.ts and ./chariot.ts report theirs.
+		if (reportedDead()) return null;
 		if (clientId === null) {
 			unavailable(noButtonFix(`the served config names no ${PROVIDER_NAME} processor to start it`));
 			return null;
 		}
+		// nothing below starts the script before a donor has touched the form.
+		if (seam?.touched !== undefined) await seam.touched;
+		if (stopped) return null;
+		if (reportedDead()) return null;
 
 		let namespace: PaypalNamespaceLike | null;
 		try {
@@ -1156,25 +1177,36 @@ export function createPaymentSurface(
 	 * deadline won, `ready` is `null` while the build may still be on its way to creating sessions,
 	 * and a teardown hung on the race would let go of a card whose sessions had not been made yet.
 	 *
-	 * disarmed wherever the build settles, which is every exit from it — including the two that
-	 * return before the wait begins. left standing, the timer below would later mark this loader dead
-	 * over a config that simply named no processor for it.
+	 * disarmed wherever the build settles, which is every exit from it. a build that ended before the
+	 * touch (the two faults reported at boot) leaves `built` set, so the touch arms nothing. one that
+	 * ends at the touch itself, stopped or finding the script already reported dead, settles a few
+	 * microtasks after `arm` runs, so the timer is armed and then disarmed in the same turn and never
+	 * fires. left standing, the timer below would later mark this loader dead over a config that
+	 * simply named no processor for it.
 	 */
-	const building: Promise<Live | null> = build().then((built) => {
+	const building: Promise<Live | null> = build().then((live) => {
+		built = true;
 		disarm?.();
 		disarm = null;
-		return built;
+		return live;
 	});
 
 	const ready: Promise<Live | null> = Promise.race([
 		building,
 		new Promise<null>((answer) => {
-			disarm = delay(() => {
-				disarm = null;
-				unanswered.add(load);
-				unavailable(noButtonFix('it never finished starting on this page, either way'));
-				answer(null);
-			}, MOUNT_DEADLINE_MS);
+			const arm = (): void => {
+				// a build stopped or found dead at the touch returns before this runs, and `building`
+				// above settles after it, setting `built` and disarming the timer armed here.
+				if (built) return;
+				disarm = delay(() => {
+					disarm = null;
+					unanswered.add(load);
+					unavailable(noButtonFix('it never finished starting on this page, either way'));
+					answer(null);
+				}, MOUNT_DEADLINE_MS);
+			};
+			if (seam?.touched === undefined) arm();
+			else void seam.touched.then(arm);
 		})
 	]);
 
