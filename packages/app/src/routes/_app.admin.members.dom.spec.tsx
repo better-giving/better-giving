@@ -1,6 +1,6 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub } from 'react-router';
+import { createRoutesStub, Form, Link, Outlet, redirect, ScrollRestoration } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import Members from './_app.admin.members';
 
@@ -16,10 +16,26 @@ import Members from './_app.admin.members';
 // rungs, and nothing here re-asserts either.
 //
 // it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here reads a computed
-// style or a class. what is asserted is the words on the press and whether it can be pressed.
+// style or a class. the invitation cases assert the words on the press and whether it can be
+// pressed; the removal cases assert which element holds focus, the ids and labels of the controls,
+// and whether `window.scrollTo` was called.
+//
+// the removal cases further down run the screen over a loader and an action of this file's own, not
+// the route's: they prove which element the route names to take focus and which presses it keeps
+// from scrolling, and say nothing of the server half (the confirm parameter's parse, the redirect,
+// the member leaving the list). the stub loader hands rows over in the order a case gives them,
+// which is the order the neighbour rule reads. happy-dom does not make everything outside a shown
+// modal inert, so whether focus lands in a real browser (the card closing before focus moves, as
+// packages/operator/src/behaviour/Dialog.tsx orders it) is not asserted here, and /admin takes no
+// browser spec to assert it in. for the same reason, whether that focus call scrolls the page is
+// not asserted: the scrollTo spies below see only the router's own scroll reset.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// a removal case chains several `until` waits of up to 3s each, so the default 5s case timeout
+// would end a slow-but-passing run as "Test timed out" instead of on its assertion.
+vi.setConfig({ testTimeout: 20_000 });
 
 /**
  * mounts `tree` into a document that lives as long as the case, and hands back its root element.
@@ -134,4 +150,375 @@ it('withdraws the confirmation where the last request was refused instead', () =
 	const button = press(screen({ sentTo: 'sam@riverbanktrust.org', actionData: {} }));
 
 	expect(button.textContent).toBe('Send invitation');
+});
+
+type Member = { id: string; email: string; name: string | null; invited: boolean };
+
+const SCREEN = '/admin/members';
+
+const ACCEPTED = { id: 'user-2', email: 'ana@riverbanktrust.org', name: 'Ana', invited: false };
+const THIRD = { id: 'user-3', email: 'kim@riverbanktrust.org', name: 'Kim', invited: false };
+
+/**
+ * the page over a loader and an action standing in for the route's own, under a layout that draws
+ * the router's `ScrollRestoration` as ../root.tsx does, so a press runs the whole round: the
+ * removal takes the row away and redirects to the bare address, which is what the route's server
+ * half does.
+ */
+async function flow(
+	at: string,
+	rows: Member[],
+	options: { mayManage?: boolean } = {}
+): Promise<HTMLElement> {
+	const mayManage = options.mayManage ?? true;
+	let members = rows;
+	const Stub = createRoutesStub([
+		{
+			Component: () =>
+				createElement(
+					Fragment,
+					null,
+					createElement(ScrollRestoration),
+					// a navigation that does not ask to keep the place, for the cases that watch the window
+					// not move to prove they would see it move.
+					createElement(Link, { to: `${SCREEN}?top` }, 'Back to top'),
+					createElement(Outlet)
+				),
+			children: [
+				{
+					path: SCREEN,
+					Component: Members as never,
+					loader: ({ request }) => {
+						const asked = new URL(request.url).searchParams.get('confirm');
+						return {
+							mayManage,
+							members,
+							sentTo: null,
+							// the route's loader hands a member no row to ask about, whatever the address says.
+							removing: mayManage ? (members.find((member) => member.id === asked) ?? null) : null
+						};
+					},
+					action: async ({ request }) => {
+						const body = await request.formData();
+						members = members.filter((member) => member.id !== body.get('member_id'));
+						return redirect(SCREEN);
+					}
+				}
+			]
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [at] }));
+	await until(() => expect(root.querySelector(mayManage ? '#members-frame' : 'h1')).not.toBeNull());
+	return root;
+}
+
+/** waits for the router to commit what `check` expects, flushing React between looks. */
+async function until(check: () => void): Promise<void> {
+	// the default 1s is tight for a route mount plus loader, action and revalidate rounds under load.
+	await vi.waitFor(
+		async () => {
+			await settle();
+			check();
+		},
+		{ timeout: 3000 }
+	);
+}
+
+/** lets one macrotask pass, so a router call that trails the commit has landed before a read. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+/**
+ * holds a fixed 250ms margin before a read that something did not happen, so a scroll call that
+ * arrives later than one `settle` would still be seen by the spy.
+ */
+const quiet = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 250)));
+
+/** the one dialog on the page, wherever the top layer put it. */
+const card = () => document.querySelector('dialog');
+
+function control(within: Element | null | undefined, words: string): HTMLElement {
+	const found = [...(within?.querySelectorAll<HTMLElement>('a, button') ?? [])].find(
+		(element) => element.textContent === words
+	);
+	if (!found) throw new Error(`nothing reading ${words} to press`);
+	return found;
+}
+
+/** opens a row's card from its Remove and answers it, as a reader does. */
+async function remove(
+	root: HTMLElement,
+	who: { email: string },
+	confirm: string,
+	{ focusFirst = false } = {}
+): Promise<void> {
+	const own = root.querySelector<HTMLElement>(`a[aria-label="Remove ${who.email}"]`);
+	// a reader's press lands on a focused Remove, which happy-dom's click does not do on its own.
+	if (focusFirst) {
+		act(() => own?.focus());
+		// without this the focused-Yes cases would silently become the unfocused ones.
+		expect(document.activeElement).toBe(own);
+	}
+	await act(async () => own?.click());
+	await until(() => expect(card()).not.toBeNull());
+	await act(async () => control(card(), confirm).click());
+	await until(() => expect(removeOf(root, who)).toBeNull());
+	await until(() => expect(card()).toBeNull());
+}
+
+const removeOf = (root: HTMLElement, who: { email: string }) =>
+	root.querySelector(`a[aria-label="Remove ${who.email}"]`);
+
+it('lands focus on the next row’s Remove once a removed row takes its own away', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+
+	await remove(root, INVITED, 'Yes, remove this invitation');
+
+	await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
+});
+
+it('lands focus on the next row’s Remove when a middle row is removed, not the one before', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+
+	await remove(root, ACCEPTED, 'Yes, remove Ana');
+
+	await until(() => expect(document.activeElement).toBe(removeOf(root, THIRD)));
+});
+
+it('lands focus on the last row’s Remove when the removed row was the last', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+
+	await remove(root, THIRD, 'Yes, remove Kim');
+
+	await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
+});
+
+it('lands focus on the table’s frame when the list is left empty', async () => {
+	const root = await flow(SCREEN, [INVITED]);
+
+	await remove(root, INVITED, 'Yes, remove this invitation');
+
+	await until(() => expect(document.activeElement).toBe(root.querySelector('#members-frame')));
+});
+
+// the press a reader makes: the opener is the removed row's own Remove, which leaves the document
+// with the row, so the neighbour only gets focus if Dialog.tsx skips an opener no longer connected.
+it.each([
+	['the first row', INVITED, 'Yes, remove this invitation', ACCEPTED],
+	['a middle row', ACCEPTED, 'Yes, remove Ana', THIRD],
+	['the last row', THIRD, 'Yes, remove Kim', ACCEPTED]
+])(
+	'lands focus on the neighbour when Remove had focus and %s is answered Yes',
+	async (_, who, confirm, expected) => {
+		const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+
+		await remove(root, who, confirm, { focusFirst: true });
+
+		await until(() => expect(document.activeElement).toBe(removeOf(root, expected)));
+	}
+);
+
+it('draws no frame and no Remove for a member', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED], { mayManage: false });
+	// the rows are what a Remove would sit on, so wait for them before reading the absence.
+	await until(() => expect(root.textContent).toContain(ACCEPTED.email));
+	await settle();
+
+	expect(root.querySelector('#members-frame')).toBeNull();
+	expect(root.querySelector('a[aria-label^="Remove "]')).toBeNull();
+});
+
+/** a press that goes down and comes up on the ground outside the card's box. */
+async function pressGround(): Promise<void> {
+	const node = card();
+	if (node === null) throw new Error('no card to press around');
+	const outside = { bubbles: true, cancelable: true, clientX: -1, clientY: -1 };
+	await act(async () => node.dispatchEvent(new PointerEvent('pointerdown', outside)));
+	await act(async () => node.dispatchEvent(new MouseEvent('click', outside)));
+}
+
+// a card from a pasted address, or from a press Safari does not focus, has no opener to go back
+// to; the row it asked about still has its Remove, and a neighbour's would aim the next press at
+// a different colleague.
+it.each([
+	['Cancel', () => act(async () => control(card(), 'Cancel').click())],
+	[
+		'Escape',
+		() => act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })))
+	],
+	['a press on the ground', pressGround]
+])('lands focus back on the asked-about row’s Remove when %s leaves the card', async (_, leave) => {
+	const root = await flow(`${SCREEN}?confirm=${ACCEPTED.id}`, [INVITED, ACCEPTED, THIRD]);
+	await until(() => expect(card()).not.toBeNull());
+	expect(document.activeElement).not.toBe(removeOf(root, ACCEPTED));
+
+	await leave();
+
+	await until(() => expect(card()).toBeNull());
+	await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
+});
+
+const answers = [
+	['Cancel', () => act(async () => control(card(), 'Cancel').click())],
+	[
+		'Escape',
+		() => act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })))
+	]
+] as const;
+
+// the press a reader makes: Remove has focus first, so the card's opener is that control and not
+// nothing. the opener and the row's Remove are the same element here, so this proves the round trip
+// a reader takes and not which of the two Dialog.tsx picks; the case below separates them.
+it.each(answers)(
+	'lands focus back on the Remove that was pressed when %s leaves the card',
+	async (_, leave) => {
+		const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+		const own = removeOf(root, ACCEPTED) as HTMLElement;
+		act(() => own.focus());
+		expect(document.activeElement).toBe(own);
+
+		await act(async () => own.click());
+		await until(() => expect(card()).not.toBeNull());
+		expect(document.activeElement).toBe(card());
+		await leave();
+
+		await until(() => expect(card()).toBeNull());
+		await until(() => expect(document.activeElement).toBe(removeOf(root, ACCEPTED)));
+	}
+);
+
+// the opener wins over the row the screen names: the reader was on Back to top when the card for
+// Ana's row came up, so that is where they go back to, and only the opener branch of
+// packages/operator/src/behaviour/Dialog.tsx can put them there (the fallback names Ana's Remove).
+it.each(answers)(
+	'lands focus back on the control the reader was on when %s leaves the card',
+	async (_, leave) => {
+		const root = await flow(SCREEN, [INVITED, ACCEPTED, THIRD]);
+		const opener = control(root, 'Back to top');
+		act(() => opener.focus());
+		expect(document.activeElement).toBe(opener);
+
+		await act(async () =>
+			removeOf(root, ACCEPTED)?.dispatchEvent(
+				new MouseEvent('click', { bubbles: true, cancelable: true })
+			)
+		);
+		await until(() => expect(card()).not.toBeNull());
+		await leave();
+
+		await until(() => expect(card()).toBeNull());
+		await until(() => expect(document.activeElement).toBe(opener));
+	}
+);
+
+/** stands in for the window's scroll, which happy-dom does not draw but the router still calls. */
+function watchScroll() {
+	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	onTestFinished(() => scrolled.mockRestore());
+	return scrolled;
+}
+
+// the control the cases below lean on: without it, a spy that the router never reaches would let
+// every "does not scroll" case pass whatever the route asked.
+it('sends the window back to the top on a navigation that does not keep the place', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED]);
+	const scrolled = watchScroll();
+
+	await act(async () => control(root, 'Back to top').click());
+
+	await until(() => expect(scrolled).toHaveBeenCalledWith(0, 0));
+});
+
+it('does not send the window back to the top when a card is opened', async () => {
+	const root = await flow(SCREEN, [INVITED, ACCEPTED]);
+	const scrolled = watchScroll();
+
+	await act(async () =>
+		removeOf(root, INVITED)?.dispatchEvent(
+			new MouseEvent('click', { bubbles: true, cancelable: true })
+		)
+	);
+
+	await until(() => expect(card()).not.toBeNull());
+	await quiet();
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('does not send the window back to the top when Cancel closes the card', async () => {
+	const root = await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
+	await until(() => expect(card()).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await act(async () => control(card(), 'Cancel').click());
+
+	await until(() => expect(card()).toBeNull());
+	expect(removeOf(root, INVITED)).not.toBeNull();
+	await quiet();
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('does not send the window back to the top when the card is answered and the row leaves', async () => {
+	const root = await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
+	await until(() => expect(card()).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await act(async () => control(card(), 'Yes, remove this invitation').click());
+
+	await until(() => expect(removeOf(root, INVITED)).toBeNull());
+	await until(() => expect(card()).toBeNull());
+	await quiet();
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+// the same press as the case above, over a form without the flag: it must reach the spy, or that
+// case would pass whatever the route's Form asked.
+it('sends the window back to the top when an answered form redirects without keeping the place', async () => {
+	const Stub = createRoutesStub([
+		{
+			Component: () =>
+				createElement(Fragment, null, createElement(ScrollRestoration), createElement(Outlet)),
+			children: [
+				{
+					path: SCREEN,
+					Component: () =>
+						createElement(
+							Form,
+							{ method: 'post' },
+							createElement('button', { type: 'submit' }, 'Answer')
+						),
+					action: () => redirect(SCREEN)
+				}
+			]
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [SCREEN] }));
+	await until(() => expect(root.querySelector('button')).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await act(async () => control(root, 'Answer').click());
+
+	await until(() => expect(scrolled).toHaveBeenCalledWith(0, 0));
+});
+
+it('does not send the window back to the top when Escape dismisses the card', async () => {
+	await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
+	await until(() => expect(card()).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await act(async () => card()?.dispatchEvent(new Event('cancel', { cancelable: true })));
+
+	await until(() => expect(card()).toBeNull());
+	await quiet();
+	expect(scrolled).not.toHaveBeenCalled();
+});
+
+it('does not send the window back to the top when a press on the ground dismisses the card', async () => {
+	await flow(`${SCREEN}?confirm=${INVITED.id}`, [INVITED, ACCEPTED]);
+	await until(() => expect(card()).not.toBeNull());
+	const scrolled = watchScroll();
+
+	await pressGround();
+
+	await until(() => expect(card()).toBeNull());
+	await quiet();
+	expect(scrolled).not.toHaveBeenCalled();
 });

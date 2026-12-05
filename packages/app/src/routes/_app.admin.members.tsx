@@ -57,6 +57,16 @@ const SCREEN_TITLE = 'Members';
 /** the address this screen answers on, and the one a write redirects back to. */
 const SCREEN = '/admin/members';
 
+/** the table's scrolling frame, which takes focus when a removal leaves no row to land on. */
+const MEMBERS_FRAME_ID = 'members-frame';
+
+/**
+ * the element id a row's Remove is drawn with, which is where focus lands when a neighbouring row
+ * is removed, and when the card asking about this same row is cancelled or dismissed with no
+ * opener to go back to.
+ */
+const removeId = (memberId: string) => `remove-${memberId}`;
+
 /**
  * where a member changes their own password.
  *
@@ -370,7 +380,9 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 				</Section>
 			)}
 			<MemberPlane members={loaderData.members} mayManage={loaderData.mayManage} />
-			{loaderData.removing ? <RemoveCard row={loaderData.removing} /> : null}
+			{loaderData.removing ? (
+				<RemoveCard row={loaderData.removing} members={loaderData.members} />
+			) : null}
 		</Column>
 	);
 }
@@ -469,6 +481,8 @@ function MemberPlane({
 
 	return (
 		<DataTable
+			// a removal is the only press that sends focus to the frame, so only a deployer's is named.
+			frameId={mayManage ? MEMBERS_FRAME_ID : undefined}
 			// the count where there are rows to count, and the screen's own noun where there are
 			// none: `DataTable` draws no caption for an empty list and names the plane from the same
 			// string instead, so a table with nothing in it is still announced as one.
@@ -499,6 +513,9 @@ function MemberPlane({
 										as={Link}
 										size="sm"
 										to={`${SCREEN}?confirm=${encodeURIComponent(member.id)}`}
+										id={removeId(member.id)}
+										// opening the card is not leaving the place the reader was reading.
+										preventScrollReset
 										aria-label={`Remove ${member.email}`}
 									>
 										Remove
@@ -530,15 +547,38 @@ function MemberPlane({
  * enclosing it whether or not the card has been lifted into the top layer.
  */
 function RemoveCard({
-	row
+	row,
+	members
 }: {
 	readonly row: NonNullable<Route.ComponentProps['loaderData']['removing']>;
+	readonly members: Route.ComponentProps['loaderData']['members'];
 }) {
 	const navigate = useNavigate();
 	const card = row.invited ? invitedCard(row.email) : acceptedCard(row.name ?? row.email);
 
+	// where focus goes when the card comes down with no opener to go back to: a pasted address, a
+	// pointer press the browser did not focus, or a landed removal, whose row took its Remove with
+	// it. the row's own Remove while it stands, so a card left unanswered never aims the next press
+	// at another colleague; else the neighbour, named while the row is still on the list (the row
+	// after it, else the one before); else the table's frame. each is looked up when the card comes
+	// down, on the list the answer left.
+	const at = members.findIndex((member) => member.id === row.id);
+	const neighbour = members[at + 1] ?? members[at - 1];
+	const fallbackFocus = {
+		get current() {
+			const ids = neighbour === undefined ? [row.id] : [row.id, neighbour.id];
+			const standing = ids
+				.map((id) => document.getElementById(removeId(id)))
+				.find((el) => el !== null);
+			return standing ?? document.getElementById(MEMBERS_FRAME_ID);
+		}
+	};
+
 	return (
-		<Form method="post">
+		// the redirect that follows a removal keeps the scroll the reader had. this covers
+		// that redirect only: Cancel, Escape and a press on the ground leave the card through their
+		// own `preventScrollReset` below.
+		<Form method="post" preventScrollReset>
 			<input {...whichForm(REMOVE_FORM.id)} />
 			<input type="hidden" name="member_id" value={row.id} />
 			<Modal
@@ -549,10 +589,11 @@ function RemoveCard({
 				// a `Link` rather than an anchor, so leaving the card is a navigation the router
 				// handles rather than a full document load. it takes the secondary rank the library
 				// pairs a danger control with, and states no `variant` of its own to get it.
-				cancelProps={{ as: Link, to: SCREEN }}
+				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
 				// Escape and a press on the ground mean what Cancel means, and the state they are
 				// dismissing is on the address rather than in this component.
-				onDismiss={() => navigate(SCREEN)}
+				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
+				fallbackFocus={fallbackFocus}
 			>
 				{card.lines.map((line) => (
 					<p className="adm-prose" key={line}>
