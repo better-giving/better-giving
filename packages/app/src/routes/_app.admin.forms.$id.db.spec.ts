@@ -359,6 +359,15 @@ function submission(
 }
 
 /**
+ * the body a refused save posts. the contribution group posts unticked, since the row is seeded
+ * asking and a ticked body would leave it as it was: only an unticked one shows a write that
+ * reached the row.
+ */
+function refusedSubmission(form: string): Record<string, string | string[]> {
+	return form === CONTRIBUTION_FORM ? {} : submission(form);
+}
+
+/**
  * what a rejected write hands back, off the response the deployment would send.
  *
  * `message` is the sentence keyed to no box, which on this screen is what a group says when the row
@@ -666,7 +675,7 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		const id = await fundraiserOwned();
 		const before = await readForm(db, id);
 		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
-			const { failure } = await post(form, id, submission(form));
+			const { failure } = await post(form, id, refusedSubmission(form));
 			expect(failure?.status, form).toBe(404);
 			expect(failure?.message, form).toContain('the supporter fundraiser “Run for the shelter”');
 		}
@@ -674,6 +683,7 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		expect(failure?.status).toBe(404);
 		expect(failure?.message).toContain('the supporter fundraiser “Run for the shelter”');
 		expect(await readForm(db, id)).toEqual(before);
+		expect(await readFormAsksContribution(db, id)).toBe(true);
 	});
 });
 
@@ -1003,7 +1013,7 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 		const before = await readForm(db, FORM_ID);
 
 		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
-			const { failure } = await post(form, FORM_ID, submission(form));
+			const { failure } = await post(form, FORM_ID, refusedSubmission(form));
 			expect(failure?.status, form).toBe(400);
 			// a banner rather than a field error: no box on this screen is what went wrong. and the
 			// form is marked invalid whatever made it so — a rejection that still claimed to be valid
@@ -1013,6 +1023,7 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 			expect(failure?.errors, form).toEqual({});
 		}
 		expect(await readForm(db, FORM_ID)).toEqual(before);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
 
 	it('writes nothing for a body with nothing in it', async () => {
@@ -1122,13 +1133,14 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 		const before = await readForm(db, FORM_ID);
 
 		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
-			const { failure } = await post(form, FORM_ID, submission(form), READY, {
+			const { failure } = await post(form, FORM_ID, refusedSubmission(form), READY, {
 				version: String(tab.version)
 			});
 			expect(failure?.status, form).toBe(409);
 			expect(failure?.message, form).toContain(STALE);
 		}
 		expect(await readForm(db, FORM_ID)).toEqual(before);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
 
 	it('still says an archived form is archived, rather than that the tab is behind', async () => {

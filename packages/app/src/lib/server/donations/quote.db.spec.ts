@@ -2757,6 +2757,27 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(lines.map((line) => line.lineTotalMinor)).toEqual([10_330]);
 	});
 
+	// worked by hand on the ach rule (0.8%, no flat charge, capped at 500): the gift of 10_000 is
+	// charged 10_081, the 11_500 beside its contribution 11_593, and the 12 between the two fees is
+	// the contribution's cover. the card rule's 45 here would mean the rail's own rule went unread.
+	it('prices the contribution’s cover on the rail’s own fee rule, not the card’s', async () => {
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { method: 'ach', coversFee: true, contributionMinor: 1_500 });
+
+		expect(requests[0]?.sponsored).toMatchObject({
+			amount: { gift: 10_000, giftFeeCover: 81, contribution: 1_500, contributionFeeCover: 12 },
+			contributionOffered: true
+		});
+		expect(result.ok && result.quote).toMatchObject({
+			totalMinor: 11_593,
+			feeMinor: 93,
+			contributionMinor: 1_500
+		});
+		const [row] = await db.select().from(payment);
+		expect(row?.amountMinor).toBe(10_081);
+	});
+
 	it('prices the four parts with the fee declined: the contribution on top, no cover', async () => {
 		const { d, requests } = sponsorDeps();
 
@@ -2911,6 +2932,34 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		);
 		expect(requests).toHaveLength(0);
 	});
+
+	it.each([
+		['a gift that repeats', { frequency: 'monthly' }],
+		[
+			'a donor-advised fund grant',
+			{
+				method: 'daf',
+				authorizationId: 'cfe09e64-6a74-4dab-a565-361185a6f248',
+				authorizedMinor: 10_300
+			}
+		]
+	])(
+		'refuses, never drops, a contribution beside %s on a form whose switch is off',
+		async (_what, over) => {
+			await askContribution(false);
+			const { d, requests } = sponsorDeps();
+
+			const result = await mint(d, { ...over, contributionMinor: 1_500 });
+
+			expect(result.ok ? null : { reason: result.reason, message: result.message }).toEqual({
+				reason: 'invalid_request',
+				message:
+					'`contributionMinor` is 1500, and a contribution is taken beside a one-time gift alone, never one from a donor-advised fund.'
+			});
+			expect(requests).toHaveLength(0);
+			expect(await db.select().from(payment)).toHaveLength(0);
+		}
+	);
 
 	it('refuses a contribution on crypto, which the sponsor never takes, and mints nothing', async () => {
 		const { d, requests } = sponsorDeps();

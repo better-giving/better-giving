@@ -607,9 +607,9 @@ export type Quote = {
 	 * `totalMinor - feeMinor - contributionMinor`. with no contribution that is
 	 * `totalMinor - feeMinor`, the arithmetic every quote without one already answers to.
 	 *
-	 * absent on an answer to a request whose `QuoteRequest.contributionMinor` was non-zero: the form
-	 * no longer asks for a contribution, and the charge is the gift alone. a client shows the donor
-	 * this quote's own figures, not the contribution it sent.
+	 * absent too on an answer to a request whose non-zero `QuoteRequest.contributionMinor` the form's
+	 * own switch for asking a contribution no longer asks for: the charge is then the gift alone. a
+	 * client shows the donor this quote's own figures, not the contribution it sent.
 	 */
 	readonly contributionMinor?: number;
 };
@@ -842,11 +842,13 @@ export type QuoteRequest = {
 	 * is from `MIN_CONTRIBUTION_MINOR` to `MAX_CONTRIBUTION_MINOR`, and is taken only where the
 	 * config served `contribution`, beside a one-time gift that is not `daf`, on a rail the sponsor
 	 * processes. the endpoint refuses one with `invalid_request` where the sponsor cannot take it: on
-	 * a gift that repeats, on `daf`, on `crypto`, and on any rail the sponsor does not process. it
-	 * drops one, charging the gift alone, only where the form's own switch for asking a contribution
-	 * has gone off since the page loaded; the quote then names no `Quote.contributionMinor`. a stock or
-	 * `ira_qcd` pledge carries none, whatever a deployment can price: nothing is charged on one, so
-	 * the endpoint refuses a non-zero value on a pledge as its own answer.
+	 * a gift that repeats, on `daf`, on `crypto`, on any rail the sponsor does not process, and on a
+	 * sponsor rail where the sponsor states no contribution. it drops one, charging the gift alone,
+	 * where the sponsor can take it but the form's own switch for asking a contribution is off,
+	 * whether it went off after the page loaded or was never on; the quote then names no
+	 * `Quote.contributionMinor`. a stock or `ira_qcd` pledge carries none, whatever a deployment can
+	 * price: nothing is charged on one, so the endpoint refuses a non-zero value on a pledge as its
+	 * own answer.
 	 */
 	readonly contributionMinor?: number;
 };

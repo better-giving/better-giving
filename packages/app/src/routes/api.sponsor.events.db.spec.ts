@@ -868,8 +868,9 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 
 	it('keeps the stored sponsor when a newer revision names one a form would drop', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		await deliver(availability(1));
+		expect((await deliver(availability(1))).status).toBe(200);
 		const stored = await first(stmt(`select * from sponsor_readiness where id = 'sponsor'`));
+		expect(stored).toMatchObject({ revision: 1 });
 
 		const response = await deliver(
 			availability(2, { sponsor: { legal_name: 'Sponsor Inc', ein: 'pending' } })
@@ -1077,7 +1078,8 @@ describe('readPublishedConfig() — a site the sponsor’s readiness names', () 
 
 	it('serves neither, and the organisation’s own EIN, where a stored one outlives the sponsor’s keys', async () => {
 		await servedForm(true, '98-7654321');
-		await deliver(availability(1));
+		expect((await deliver(availability(1))).status).toBe(200);
+		expect(await storedReadiness()).toMatchObject({ revision: 1 });
 		const stripeOnly = {
 			...env,
 			STRIPE_SECRET_KEY: 'sk_test_spec',
@@ -1103,9 +1105,57 @@ describe('readPublishedConfig() — a site the sponsor’s readiness names', () 
 	it('serves no sponsor from a delivered one the form would drop, and asks for the EIN again', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		await servedForm(true);
-		await deliver(availability(1, { sponsor: { legal_name: 'Sponsor Inc', ein: 'pending' } }));
+		const response = await deliver(
+			availability(1, { sponsor: { legal_name: 'Sponsor Inc', ein: 'pending' } })
+		);
+		expect(response.status).toBe(200);
+		expect((await response.json()) as Record<string, unknown>).toMatchObject({
+			outcome: 'ignored'
+		});
 
 		const result = await served();
 		expect(result.ok ? 'served' : result.reason).toBe('org_profile_incomplete');
+	});
+
+	it.each([
+		['an EIN with no digit', { legal_name: 'Sponsor Inc', ein: 'pending' }],
+		['a blank legal name', { legal_name: '   ', ein: '12-3456789' }]
+	])(
+		'serves no sponsor from a stored row with %s, and asks for the EIN again',
+		async (_what, fields) => {
+			await servedForm(true);
+			await run(
+				stmt(
+					`insert into sponsor_readiness (id, revision, sponsor, contribution, updated_at)
+				 values ('sponsor', 1, ?, null, 0)`,
+					JSON.stringify({
+						...fields,
+						deductibility_statement: 'Sponsor Inc is a 501(c)(3); gifts are deductible.'
+					})
+				)
+			);
+
+			const result = await served();
+			expect(result.ok ? 'served' : result.reason).toBe('org_profile_incomplete');
+		}
+	);
+
+	it('serves the same stored row once its sponsor is one a form can read', async () => {
+		// the live half of the two cases above: the read is on, so their absence is the judging.
+		await servedForm(true);
+		await run(
+			stmt(
+				`insert into sponsor_readiness (id, revision, sponsor, contribution, updated_at)
+				 values ('sponsor', 1, ?, null, 0)`,
+				JSON.stringify({
+					legal_name: 'Sponsor Inc',
+					ein: '12-3456789',
+					deductibility_statement: 'Sponsor Inc is a 501(c)(3); gifts are deductible.'
+				})
+			)
+		);
+
+		const result = await served();
+		expect(result.ok ? result.config.sponsor?.legalName : result.reason).toBe('Sponsor Inc');
 	});
 });
