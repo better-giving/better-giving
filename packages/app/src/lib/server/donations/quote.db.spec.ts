@@ -12,11 +12,7 @@ import type {
 	RecurringGift
 } from '../payments/provider';
 import { estimateFee } from '@better-giving/form/fee';
-import {
-	PAYPAL_US_FEE_RULES_CHARITY,
-	PAYPAL_US_FEE_RULES_STANDARD,
-	STRIPE_US_FEE_RULES
-} from '../payments/fees';
+import { PAYPAL_US_FEE_RULES_CHARITY, PAYPAL_US_FEE_RULES_STANDARD } from '../payments/fees';
 import { edgeCache } from '../edge-cache.testing';
 import { processorsOf, soleProcessor } from '../payments/processors.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
@@ -2724,8 +2720,6 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		};
 		return { d, requests: scripted.requests };
 	}
-
-	const CARD = STRIPE_US_FEE_RULES.card;
 
 	// worked by hand on the card rule (2.9% + 30, grossed up so the gift arrives whole): the gift of
 	// 10_000 is charged 10_330, the 11_500 beside its contribution 11_875, and the 45 between them is
