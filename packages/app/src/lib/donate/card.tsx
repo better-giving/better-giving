@@ -438,7 +438,7 @@ function CheckoutCard({
 	 * asked on and is kept from there as a `News`; a Copy's is kept by the heading it was pressed
 	 * under, in `on`, and a pledge's Copy by the notice it was pressed under too, in `over`. `quiet` is
 	 * a move of the total the press itself asks nobody to hear: a keystroke in the contribution box, or
-	 * the pencil chip picked with its box still empty.
+	 * the pencil chip picked over a rate, which drops that rate's amount from the total.
 	 */
 	const [shot, setShot] = useState<{
 		at: CheckoutSnapshot;
@@ -946,6 +946,8 @@ function CheckoutCard({
 				kind: 'contribution',
 				words: contributionRefusalWords(refusal, money)
 			});
+			// said here, so leaving the box with nothing typed since is no news (`onContributionLeave`).
+			setContributionTyped(null);
 			setNonce((at) => at + 1);
 			focusOn(contributionBox.current);
 			return;

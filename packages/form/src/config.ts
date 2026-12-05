@@ -295,8 +295,9 @@ function coins(value: unknown): readonly PayableCoin[] {
  * the contribution is the opposite judgement, dropped rather than refused: a form read without it
  * asks for the gift alone. it is read only beside a sponsor, because the sponsor is who receives it,
  * and dropped whole where any rate is not a fraction in [0, 1] or `startsAt` names no option: a row
- * offering fewer rates than the deployment set, or starting on one it does not show, is a different
- * question from the one served.
+ * offering fewer rates than the deployment set is a different question from the one served, and a
+ * suggested rate the row does not offer is a response that disagrees with itself. the card starts
+ * on no rate whatever `startsAt` says (./v1.ts), so the check is on the response and not on a pick.
  */
 function sponsorship(
 	sponsorValue: unknown,

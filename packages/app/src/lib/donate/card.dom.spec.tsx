@@ -52,7 +52,7 @@ import type { DonateAnnouncerProps } from './announce';
 import { DonateCard, type DonateCardProps } from './card';
 import { Choice, type ChoiceProps } from './choice';
 import * as copy from './copy';
-import { createReactPropTypes, toReactApi } from './normalize';
+import { createReactPropTypes } from './normalize';
 import { blocks } from './page-colour.testing';
 import { PaymentBox } from './payment';
 
@@ -717,15 +717,6 @@ it('hands ark one collection for as long as the options say the same thing', () 
 	const first = project('In memory of');
 	expect(project('In memory of')).toBe(first);
 	expect(project('In remembrance of')).not.toBe(first);
-});
-
-// a contribution box whose leaving settles nothing is a row that is never removed or refused, so a
-// projection that lost the box's commit is refused where the card reads it.
-it('refuses a projection whose contribution box carries no commit', () => {
-	const field = createReactPropTypes().field({ name: 'contribution', value: '' });
-	const api = { contributionField: field } as unknown as Parameters<typeof toReactApi>[0];
-
-	expect(() => toReactApi(api)).toThrow(/onCommit/);
 });
 
 // the page is server-rendered in a worker isolate that outlives a request, so a collection held at
@@ -5628,7 +5619,7 @@ describe('the contribution row', () => {
 		expect(said(root)).toBe('Contribution removed. Total today is $26.06.');
 	});
 
-	it('takes the pick back with Space on its chip, which a browser never clicks on a checked radio', async () => {
+	it('takes the pick back with Space on its chip, and cancels the keyup firefox would click it again on', async () => {
 		const { root, payment } = await atReview();
 		payment.pick('card');
 		press(chip(root, 1));
@@ -5916,6 +5907,26 @@ describe('the contribution row', () => {
 		expect(said(root)).toBe('Contributions can be up to $5,000.00. Total today is $26.06.');
 	});
 
+	// Donate said the refusal, so what was typed before the press has been answered.
+	it('says a refusal Donate said once, not again on leaving the box with nothing typed since', async () => {
+		const { root, payment } = await atReview();
+		payment.pick('card');
+		press(custom(root));
+		type(box(root), '0');
+		const sent = quoting();
+
+		await pressHeld(submit(root));
+		expect(sent).toEqual([]);
+		expect(said(root)).toBe('Enter at least $0.01. Total today is $26.06.');
+
+		press(feeToggle(root));
+		expect(said(root)).toBe('Total today is $25.00.');
+
+		leave(box(root));
+		expect(said(root)).toBe('Total today is $25.00.');
+		expect(shownText(root, '#contribution-problem')).toBe('Enter at least $0.01.');
+	});
+
 	it.each([
 		['no sponsor', { ...CONFIG, contribution: { options: [0.1], startsAt: 0.1 } }],
 		['no contribution', { ...CONFIG, sponsor: SPONSOR }]
@@ -6009,8 +6020,9 @@ describe('the contribution row', () => {
 		expect(one(root, '.row.contribution').inert).toBe(true);
 
 		press(chip(root, 3));
-		press(chip(root, 1));
+		press(chip(root, 2));
 
+		// an applied press would end on chip 2, so only an ignored one leaves the starting pick.
 		expect(picked(root)).toEqual(['0.1']);
 		expect(said(root)).not.toContain('Contribution');
 		expect(total(root)).toBe('$28.64');

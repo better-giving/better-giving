@@ -2893,9 +2893,9 @@ export function createCard(
 				event.preventDefault();
 				input.click();
 			});
-			// a browser clicks a radio that is already checked for no key, so Space on the picked chip is
-			// pressed here, as a pointer press on it is. the keyup is cancelled: the press unchecks the
-			// radio, and firefox's own Space click, which runs after this listener, would pick it again.
+			// Space on the picked chip is pressed here on keyup, as a pointer press on it is. the keyup is
+			// cancelled: the press unchecks the radio, and firefox's own Space click, which runs after
+			// this listener, would pick it again.
 			input.addEventListener('keyup', (event) => {
 				if (event.key !== ' ' || !spaceOnPicked) return;
 				spaceOnPicked = false;
@@ -3289,6 +3289,8 @@ export function createCard(
 		const refusal = now().contribution?.refusal ?? null;
 		if (refusal !== null) {
 			contributionSays = `${contributionRefusalWords(refusal, money)} `;
+			// said here, so leaving the box with nothing typed since is no news (the box's `blur`).
+			contributionTyped = false;
 			repeated = true;
 			update(now());
 			contributionInput.focus();

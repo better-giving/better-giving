@@ -514,10 +514,9 @@ function ContributionRow({
 										event.preventDefault();
 										event.currentTarget.click();
 									}}
-									// a browser clicks a radio that is already checked for no key, so Space on the
-									// picked chip is pressed here, as a pointer press on it is. the keyup is cancelled:
-									// the press unchecks the radio, and firefox's own Space click, which runs after
-									// this listener, would pick it again.
+									// Space on the picked chip is pressed here, on its keyup, as a pointer press on it
+									// is. the keyup is cancelled: the press unchecks the radio, and firefox's own Space
+									// click, which runs after this listener, would pick it again.
 									onKeyUp={(event) => {
 										if (event.key !== ' ' || !spaceOnPicked.current) return;
 										spaceOnPicked.current = false;

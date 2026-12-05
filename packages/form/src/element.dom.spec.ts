@@ -10893,7 +10893,7 @@ describe('the contribution row', () => {
 		expect(card.text('.row.total .figure')).toBe('$28.64');
 	});
 
-	it('opens the box on Custom reached by the arrow keys without taking the caret out of the tiles', async () => {
+	it('opens the box on Custom, and a stale pointerdown on it does not take focus from the tiles', async () => {
 		const card = await atReview({ config: SPONSORED });
 		// a pointer that went down on Custom and was dragged off it chose nothing.
 		card
@@ -11064,6 +11064,25 @@ describe('the contribution row', () => {
 		expect(said(card)).toBe('Enter at least $0.01. Total today is $25.00.');
 	});
 
+	// Donate said the refusal, so what was typed before the press has been answered.
+	it('says a refusal Donate said once, not again on leaving the box with nothing typed since', async () => {
+		const card = await atReview({ config: SPONSORED });
+		press(tile(card, 2));
+		type(box(card), '0');
+		card.find('[part~="submit"]').click();
+		await settle();
+		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+
+		card.find('.row.fee [part~="checkbox"]').click();
+		await settle();
+		expect(said(card)).toBe('Total today is $25.00.');
+
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Total today is $25.00.');
+		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
+	});
+
 	it('covers the fee on the gift and the contribution in the one figure the element states for both', async () => {
 		const card = await atReview({ config: SPONSORED });
 		press(tile(card, 0));
@@ -11090,8 +11109,8 @@ describe('the contribution row', () => {
 		await settle();
 
 		expect(card.find('.row.contribution').hidden).toBe(true);
-		expect(card.text('.row.total .figure')).not.toBe('$28.64');
-		expect(card.text('[part~="submit"]')).not.toContain('$28.64');
+		expect(card.text('.row.total .figure')).toBe('$25.00');
+		expect(card.text('[part~="submit"]')).toBe('Continue');
 
 		card.rail('card');
 		await settle();
@@ -11191,11 +11210,12 @@ describe('the contribution row', () => {
 		expect(card.find('.row.contribution').inert).toBe(true);
 		const before = said(card);
 
+		press(tile(card, 2));
+		await settle();
 		press(tile(card, 1));
 		await settle();
-		press(tile(card, 0));
-		await settle();
 
+		// an applied press would end on tile 1, so only an ignored one leaves the starting pick.
 		expect(tiles(card).map((input) => input.checked)).toEqual([true, false, false]);
 		expect(said(card)).toBe(before);
 		expect(card.text('.row.total .figure')).toBe('$28.64');
@@ -11320,5 +11340,35 @@ describe('the contribution row', () => {
 		expect(gap).toContain('gap: calc(var(--_root-size) * 0.25)');
 		expect(target).toContain('inset-inline: calc(var(--_root-size) * -0.125)');
 		expect(target).toContain('block-size: var(--_row-min)');
+	});
+
+	// forced colours drop the picked chip's inset shadow and its brand edge and ink, which is every
+	// way it is drawn picked, and the base rule's transparent outline lies on the chip's own border.
+	// read from source: ./styles/parts.browser.spec.ts has no room for a sponsored review step.
+	it('draws the picked chip apart in forced colours with system colours alone', () => {
+		const forced = [
+			...contributionSheet.matchAll(/@media \(forced-colors: active\)\s*\{([\s\S]*?\}\s*)\}/g)
+		].map((block) => block[1] ?? '');
+		const picked = forced
+			.map(
+				(block) =>
+					/\.contribution-chips > \[part~='amount-option'\]\[part~='selected'\]\s*\{([^}]*)\}/.exec(
+						block
+					)?.[1]
+			)
+			.find((rule) => rule !== undefined);
+		expect(picked).toBeDefined();
+		const declarations = Object.fromEntries(
+			(picked ?? '')
+				.split(';')
+				.map((line) => line.split(':').map((part) => part.trim()))
+				.filter((pair): pair is [string, string] => pair[0] !== '' && pair[1] !== undefined)
+		);
+		expect(declarations).toEqual({
+			color: 'Highlight',
+			'border-color': 'Highlight',
+			'outline-color': 'Highlight',
+			'outline-offset': '0'
+		});
 	});
 });

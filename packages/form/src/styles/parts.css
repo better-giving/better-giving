@@ -1825,9 +1825,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * below about 430px of content the label takes its line and the chips drop under it, at its start
- * as the card's other drops are, picked or not, so a pick never moves them. the card's width rather
- * than the viewport's: the card is pasted into a page whose width is not its own.
+ * below 420px of content at the default root the label takes its line and the chips drop under
+ * it, at its start as the card's other drops are, picked or not, so a pick never moves them. the
+ * card's width rather than the viewport's: the card is pasted into a page whose width is not its
+ * own.
  *
  * raw-length-ok: 26.25em of content (420px at the default root, so a 480px card's 422px clears it)
  * inside `--_inset-wide` (1.75em) on each side; the condition reads the card's content box, as the
@@ -1898,6 +1899,24 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	color: var(--_a11);
 	border-color: var(--_p);
 	box-shadow: inset 0 0 0 var(--_border) var(--_p);
+}
+
+/*
+ * forced colours drop the inset shadow and repaint the brand's edge and ink in `CanvasText`, so a
+ * picked chip and an unpicked one are the same hairline, and the transparent outline of
+ * `[part~='amount-option'][part~='selected']` above lies on that hairline. `Highlight` is the
+ * mode's own word for a thing the user picked, for the reason the checkbox block near the end of
+ * this sheet gives, and the outline is laid outside the border so the picked chip's edge is drawn
+ * twice as thick, which still says picked where the user's palette makes `Highlight` and
+ * `CanvasText` one colour.
+ */
+@media (forced-colors: active) {
+	.contribution-chips > [part~='amount-option'][part~='selected'] {
+		color: Highlight;
+		border-color: Highlight;
+		outline-color: Highlight;
+		outline-offset: 0;
+	}
 }
 
 .contribution-glyph {
