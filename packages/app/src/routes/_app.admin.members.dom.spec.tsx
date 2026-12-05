@@ -16,7 +16,9 @@ import Members from './_app.admin.members';
 // rungs, and nothing here re-asserts either.
 //
 // it is not the browser spec CLAUDE.md bans over a dashboard screen: nothing here reads a computed
-// style or a class. what is asserted is the words on the press and whether it can be pressed.
+// style or a class. the invitation cases assert the words on the press and whether it can be
+// pressed; the removal cases assert which element holds focus, the ids and labels of the controls,
+// and whether `window.scrollTo` was called.
 //
 // the removal cases further down run the screen over a loader and an action of this file's own, not
 // the route's: they prove which element the route names to take focus and which presses it keeps
@@ -226,8 +228,8 @@ async function until(check: () => void): Promise<void> {
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 /**
- * waits long enough for a reset that trails the commit by a frame or several tasks, before a read
- * that something did not happen; a single `settle` would let a late scroll slip past.
+ * holds a fixed 250ms margin before a read that something did not happen, so a scroll call that
+ * arrives later than one `settle` would still be seen by the spy.
  */
 const quiet = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 250)));
 
