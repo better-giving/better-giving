@@ -574,6 +574,25 @@ export async function readFormAsksContribution(db: Db, id: string): Promise<bool
 	return row?.askContribution ?? null;
 }
 
+/**
+ * `readForm` and `readFormAsksContribution` from one select of the row, or `null` for an id no row
+ * has: the published config is read on a public, unauthenticated path, where a second query for the
+ * same row is one anybody on the internet can ask for (../../../routes/api.v1.forms.$id.config.ts).
+ */
+export async function readPublishedForm(
+	db: Db,
+	id: string
+): Promise<{ readonly stored: StoredForm; readonly asksContribution: boolean } | null> {
+	const [row] = await db
+		.select({ ...FORM_DETAIL_COLUMNS, askContribution: form.askContribution })
+		.from(form)
+		.where(eq(form.id, id))
+		.limit(1);
+	if (!row) return null;
+	const { askContribution, ...detail } = row;
+	return { stored: toRecord(detail), asksContribution: askContribution };
+}
+
 /** whether the form asks a donor for a contribution to the sponsor, which is one box and one write. */
 export async function updateFormAskContribution(
 	db: Db,

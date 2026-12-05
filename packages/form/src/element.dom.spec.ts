@@ -6940,8 +6940,21 @@ async function give(card: Mounted, value: string): Promise<void> {
 /** the one box a coin amount or a share count is typed in. */
 const quantity = (card: Mounted) => card.find('#quantity-entry') as HTMLInputElement;
 
-/** past the estimate's debounce (`ESTIMATE_DEBOUNCE_MS` in ./checkout.machine.ts) and its answer. */
-const priced = () => new Promise((resolve) => setTimeout(resolve, ESTIMATE_DEBOUNCE_MS + 20));
+/**
+ * past the estimate's debounce (`ESTIMATE_DEBOUNCE_MS` in ./checkout.machine.ts) and its answer. The
+ * clock is the fake one a describe installs with `useDebounceClock`, so no real time passes.
+ */
+const priced = () => vi.advanceTimersByTimeAsync(ESTIMATE_DEBOUNCE_MS);
+
+/** fake timers for a describe whose cases wait on a debounce, restored after each case. */
+function useDebounceClock(): void {
+	beforeEach(() => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+}
 
 /** the details step given and pressed on, from whichever first step the card is on. */
 async function throughDetails(card: Mounted): Promise<void> {
@@ -6954,6 +6967,7 @@ async function throughDetails(card: Mounted): Promise<void> {
 }
 
 describe('what the donor gives, on the first step', () => {
+	useDebounceClock();
 	const COINS: NonNullable<FormConfig['coins']> = [
 		{
 			coin: 'btc',
@@ -7083,7 +7097,7 @@ describe('what the donor gives, on the first step', () => {
 		await settle();
 		const box = unitPanel(card).querySelector('[role="combobox"]') as HTMLInputElement;
 		type(box, 'aa');
-		await new Promise((resolve) => setTimeout(resolve, TICKER_DEBOUNCE_MS + 20));
+		await vi.advanceTimersByTimeAsync(TICKER_DEBOUNCE_MS);
 		(
 			unitPanel(card).querySelector('[role="option"][data-value="stock:AAPL"]') as HTMLElement
 		).click();
@@ -7798,6 +7812,7 @@ describe('what the donor gives, on the first step', () => {
 });
 
 describe('a crypto gift', () => {
+	useDebounceClock();
 	const CRYPTO: FormConfig = {
 		...CONFIG,
 		paymentMethods: ['card', 'crypto'],
@@ -8226,7 +8241,7 @@ describe('a crypto gift', () => {
 			pill(card).click();
 			await settle();
 			type(unitPanel(card).querySelector('[role="combobox"]') as HTMLInputElement, 'aa');
-			await new Promise((resolve) => setTimeout(resolve, TICKER_DEBOUNCE_MS + 20));
+			await vi.advanceTimersByTimeAsync(TICKER_DEBOUNCE_MS);
 			(
 				unitPanel(card).querySelector('[role="option"][data-value="stock:AAPL"]') as HTMLElement
 			).click();
@@ -10538,6 +10553,8 @@ describe('a stock or IRA (QCD) pledge', () => {
 		};
 		/** the crypto address screen: the coin picked on the first step, then details and the review step's press. */
 		const atDeposit = async (status: CheckoutPorts['status']) => {
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			onTestFinished(() => void vi.useRealTimers());
 			const card = await mount({
 				config: ONE_COIN,
 				ports: { estimate: async () => 2500, quote: async () => BTC, status }
@@ -10587,8 +10604,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 				'crypto thank-you',
 				'Thank you',
 				async () => {
-					vi.useFakeTimers({ shouldAdvanceTime: true });
-					onTestFinished(() => void vi.useRealTimers());
 					const card = await atDeposit(async () => ({ state: 'received' }));
 					await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
 					return card;
@@ -10725,7 +10740,11 @@ describe('the contribution row', () => {
 		expect(shows(card, '.row.contribution > .figure')).toBe('');
 
 		const group = card.find('.row.contribution [role="radiogroup"]');
-		expect(group.getAttribute('aria-label')).toBe('Contribution amount');
+		// named by the line that asks, so a screen reader hears what the card shows.
+		expect(group.hasAttribute('aria-label')).toBe(false);
+		const ask = card.find(`#${group.getAttribute('aria-labelledby')}`);
+		expect(ask).toBe(card.find('.row.contribution > .row-label'));
+		expect(ask.textContent).toBe('Support free fundraising tools');
 		expect(
 			card
 				.all('.row.contribution [part~="amount-option"]')

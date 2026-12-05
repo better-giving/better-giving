@@ -86,6 +86,16 @@ function cell(root: HTMLElement, column: string, row = 0): HTMLElement {
 }
 
 describe('the columns', () => {
+	it('draws the message in the block that wraps it, its standing under it', () => {
+		const note = 'For the winter kitchen, in memory of my grandmother.';
+		const message = cell(screen({ donations: [gift({ note, noteStanding: 'shown' })] }), 'Message');
+		const block = message.querySelector(':scope > .adm-cell__whole');
+
+		expect(message.children).toHaveLength(1);
+		expect(block?.textContent).toBe(`${note}On the page`);
+		expect(block?.querySelector('.adm-cell__under')).not.toBeNull();
+	});
+
 	it('pins Donor first and puts Match beside it', () => {
 		const root = screen();
 

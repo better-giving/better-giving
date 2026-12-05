@@ -9,8 +9,13 @@ import { Mark } from '../status/Mark.jsx';
  * a column's `kind` is the reading its cells take. the registry's table
  * (packages/operator/src/registry/styles/table-css.usage.md) draws every cell one way — tabular
  * figures, never wrapping — and has one reading of its own, `ds-num`, which end-aligns a figure
- * column's head and cells. `count` and `money` are both that; `date` and `whole` wear nothing
- * and are drawn as prose, on one line like every registry cell; a column with no kind is prose.
+ * column's head and cells. `count` and `money` are both that; `date` wears nothing and is drawn as
+ * prose, on one line like every registry cell; a column with no kind is prose. `whole` is free
+ * text of any length — a donor's message — and its value is drawn in a block, `.adm-cell__whole`
+ * in packages/operator/src/styles/adm.css, which wraps it at the prose measure: the registry's
+ * table is `max-content` wide, so a wrap set on the cell alone still leaves it the text's
+ * one-line width, and wrapping such a column is the app's (table-css.usage.md, a column that
+ * wraps).
  *
  * the four stay four, because the name of a reading is what a screen writes down: a column of
  * gifts keyed `money` lines its figures up correctly and tells the next reader they are amounts.
@@ -129,15 +134,20 @@ const WORN = {
  * what a cell holds, and the classes its reading is drawn with: its own reading where it states
  * one, its column's kind where it does not, and nothing where the column has no kind either.
  *
+ * a `whole` value comes back inside its block, which is what the cell then holds.
+ *
  * @param {ReactNode | Cell} held
  * @param {CellKind | undefined} column
  * @returns {{ value: ReactNode, worn: readonly string[] }}
  */
 function read(held, column) {
-	if (held !== null && typeof held === 'object' && 'reading' in held) {
-		return { value: held.value, worn: WORN[held.reading] };
-	}
-	return { value: /** @type {ReactNode} */ (held), worn: WORN[column ?? 'prose'] };
+	const stated = held !== null && typeof held === 'object' && 'reading' in held;
+	const reading = stated ? held.reading : (column ?? 'prose');
+	const value = stated ? held.value : /** @type {ReactNode} */ (held);
+	return {
+		value: reading === 'whole' ? <div className="adm-cell__whole">{value}</div> : value,
+		worn: WORN[reading]
+	};
 }
 
 /* a wide data plane, drawn as the registry's table
@@ -179,8 +189,10 @@ function read(held, column) {
    exist, and a control in a later cell cannot be scrolled clear of it. the actions pinned at the
    frame's end take their share of the frame too, so the two are measured together: where they
    fill the frame, the first column scrolls with the rest (`adm-tableframe--unpinned` in
-   packages/operator/src/styles/adm.css) and the value is kept whole: the reader scrolls sideways
-   to reach it, never reads half of it.
+   packages/operator/src/styles/adm.css). pinned or not, the value is kept whole and wrapped at
+   the registry's cap on the first column (`100cqi - 8rem`, `100cqi - 20rem` beside end-pinned
+   actions from md up, never under 11rem, in packages/operator/src/registry/styles/table-css.css):
+   never clipped, never cut short.
 
    a screen that draws a heading over its list hands it back as `namedBy`, and that heading is then
    the name rather than the caption. a plane under a heading is named already: taking the caption's
@@ -224,8 +236,8 @@ export function DataTable({
 	// scrolled to. the room has to hold the widest control in the cells that scroll, with the inset
 	// `revealFocused` keeps clear on each side, or a keyboard arrival comes to rest under a pin; with
 	// no control there it still holds the two insets, so the columns between the pins show as more
-	// than a slit. the value is never cut to fit — it stays whole on one line and the row scrolls
-	// sideways, every column reachable.
+	// than a slit. the value is never cut to fit — it stays whole, wrapped at the registry's cap on
+	// the first column, and the row scrolls sideways, every column reachable.
 	const [pinned, setPinned] = useState(true);
 	/** @type {import('react').RefObject<HTMLDivElement | null>} */
 	const frame = useRef(null);

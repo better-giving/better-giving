@@ -611,10 +611,9 @@ function RowActions({
 	} as const;
 	return (
 		<>
-			{/* the two presses stay on one line, labels included: a cell of the table never wraps
-			    (packages/operator/src/registry/styles/table-css.usage.md, column order), so the column
-			    is as wide as its two presses and the table scrolls sideways rather than squeezing it. */}
-			<div className="adm-actions" style={{ flexWrap: 'nowrap' }}>
+			{/* the two presses stay on one line, as every table cell's presses do
+			    (`.adm-tableframe .adm-actions` in packages/operator/src/styles/adm.css). */}
+			<div className="adm-actions">
 				<Button
 					as="a"
 					href={page.openHref}

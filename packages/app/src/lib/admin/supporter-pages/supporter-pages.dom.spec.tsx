@@ -299,6 +299,16 @@ describe('the list', () => {
 		expect(host.querySelector('thead .adm-vh')?.closest('.ds-table-scroll')).toBe(plane);
 	});
 
+	// the presses stay on one line by the sheet's `.adm-tableframe .adm-actions` rule
+	// (packages/operator/src/styles/adm.css), which the style gates read; a style on the markup is
+	// one they cannot see.
+	it('draws the row’s presses with no style of their own', () => {
+		const { host } = mount();
+		const presses = row(host, 'Maya Reyes')?.querySelector('.adm-actions');
+		expect(presses).not.toBeNull();
+		expect(presses?.hasAttribute('style')).toBe(false);
+	});
+
 	it('says one page in the singular', () => {
 		const { host } = mount({ pages: [MAYA], total: 1 });
 		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(

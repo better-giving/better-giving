@@ -127,7 +127,9 @@ const OLDER_FAILED = 'Couldn’t load older messages. Try again.';
 /**
  * the columns in the order a row is read. the date is the row's header and what the plane pins:
  * two donors may show as the same name, so the day is what tells one message from another in a
- * list ordered by it. the action is the last column and `actions`, so the plane pins it at its end.
+ * list ordered by it. the message is `whole`, so it wraps at the prose measure rather than running
+ * its full length on one line. the action is the last column and `actions`, so the plane pins it
+ * at its end.
  */
 const COLUMNS = [
 	{ key: 'received', label: 'Date', kind: 'date' },

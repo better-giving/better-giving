@@ -12,8 +12,8 @@ import { applyMigrations } from './db/migrate';
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, '../../..');
 const PIN = 'https://donate.example.org';
-// a case runs the script up to twice inside the describe's 60s limit, so a hung child dies before the limit does.
-const CHILD_TIMEOUT = 25_000;
+// a case runs the script up to twice inside the describe's 120s limit, so a hung child dies before the limit does.
+const CHILD_TIMEOUT = 50_000;
 const ORG_FLAGS = [
 	'--registered-name',
 	'Riverbank Trust',
@@ -41,7 +41,7 @@ async function scratch() {
 
 /** the script as a child process with only `env`, so nothing of the test runner's own `DATABASE_URL` leaks in. */
 function script(args: readonly string[], env: Record<string, string>) {
-	return new Promise<{ code: number | null; stdout: string; stderr: string }>((done) => {
+	return new Promise<{ code: number | null; stdout: string; stderr: string }>((done, fail) => {
 		execFile(
 			process.execPath,
 			['scripts/provision.ts', ...args],
@@ -53,6 +53,15 @@ function script(args: readonly string[], env: Record<string, string>) {
 				killSignal: 'SIGKILL'
 			},
 			(error, stdout, stderr) => {
+				// a killed child has no exit code; say so rather than let `code: null` read as a product failure.
+				if (error?.killed) {
+					fail(
+						new Error(
+							`scripts/provision.ts was killed after the ${CHILD_TIMEOUT} ms child timeout (a slow vite start under load, not a refusal); stderr: ${stderr}`
+						)
+					);
+					return;
+				}
 				const code = error === null ? 0 : typeof error.code === 'number' ? error.code : null;
 				done({ code, stdout, stderr });
 			}
@@ -62,7 +71,7 @@ function script(args: readonly string[], env: Record<string, string>) {
 
 // each case starts vite in a child process, 2 to 5 seconds alone and longer beside the rest of the
 // suite, so the default five-second limit is not enough.
-describe('scripts/provision.ts', { timeout: 60_000 }, () => {
+describe('scripts/provision.ts', { timeout: 120_000 }, () => {
 	it('prints the link and the key on stdout and nothing on stderr, exits 0, and a rerun says already set up', async () => {
 		const made = await scratch();
 		const env = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };

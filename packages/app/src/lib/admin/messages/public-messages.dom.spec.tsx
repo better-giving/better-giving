@@ -104,6 +104,14 @@ describe('public messages, listed', () => {
 		expect(frame?.querySelector('thead th:last-child .adm-vh')?.textContent).toBe('Action');
 	});
 
+	// a note runs to 2,000 characters, and the registry's table is `max-content` wide: only a block
+	// inside the cell, capped by packages/operator/src/styles/adm.css, wraps it.
+	it('draws each message in the block that wraps it', () => {
+		const { host } = mount();
+
+		expect(row(host, 'Dev P.')?.querySelector('td .adm-cell__whole')?.textContent).toBe(DEV.note);
+	});
+
 	it('says one sentence and draws no table with none', () => {
 		const { host } = mount({ messages: [], total: 0 });
 		expect(

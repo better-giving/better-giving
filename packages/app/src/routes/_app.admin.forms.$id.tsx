@@ -82,8 +82,10 @@ import {
 	updateFormOrigins,
 	updateFormProgram
 } from '$lib/server/forms/queries';
+import { servesSponsor } from '$lib/server/forms/published-config';
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
+import { servedProcessors } from '$lib/server/payments/factory';
 import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
 import { readSites } from '$lib/server/sites/queries';
 import { readSponsorStanding } from '$lib/server/sponsor/readiness';
@@ -278,13 +280,24 @@ const STALE_SAVE =
 const WRITE_FAILED = 'Saving this group failed and nothing was changed. Try again.';
 
 /**
- * what the contribution group's save says on a deployment with no stored sponsor. the screen does
- * not draw that group then, so this answers a page drawn before the sponsor went or a hand-built
- * body. keyed to no box: no value of the switch is savable.
+ * what the contribution group's save says on a deployment with no sponsor serving: none stored, or
+ * its keys unset. the screen does not draw that group then, so this answers a page drawn before the
+ * sponsor went or a hand-built body. keyed to no box: no value of the switch is savable.
  */
 const NO_SPONSOR =
 	'Nothing was saved: this deployment has no fiscal sponsor, so there is no contribution to ask ' +
 	'donors for.';
+
+/**
+ * whether donors are shown the sponsor, and so whether the contribution switch changes anything they
+ * see: a stored readiness and the sponsor's keys, read the way the served config reads them.
+ */
+function sponsorServed(
+	sponsor: Awaited<ReturnType<typeof readSponsorStanding>>,
+	env: unknown
+): boolean {
+	return sponsor !== null && servesSponsor(servedProcessors(env));
+}
 
 /** what a refused archive says when the write threw. */
 const ARCHIVE_FAILED = 'Archiving this form failed and nothing was changed. Try again.';
@@ -477,8 +490,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		// the sixth is the contribution switch, which is on no page's settings and so not on `record`
 		// (`readFormAsksContribution` in `$lib/server/forms/queries.ts`).
 		//
-		// the seventh is the fiscal sponsor's stored readiness, whose presence alone draws that switch:
-		// with no sponsor there is no contribution to ask for.
+		// the seventh is the fiscal sponsor's stored readiness, which with the sponsor's keys draws that
+		// switch: with no sponsor serving there is no contribution to ask for.
 		[record, profile, sites, programs, owner, asksContribution, sponsor] = await Promise.all([
 			readForm(db, params.id),
 			readOrgProfile(db),
@@ -618,9 +631,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
 			// is worded for who can fix each line.
 			deployer: context.get(staff).id === STAFF_USER_ID,
-			// whether a fiscal sponsor is stored, which is what draws the contribution group. its save
-			// re-reads this, because a group left off the screen is markup and does not stop a POST.
-			sponsored: sponsor !== null,
+			// whether a fiscal sponsor is stored and its keys set, the test the served config shows donors
+			// a contribution on (`servesSponsor` in $lib/server/forms/published-config.ts), which is what
+			// draws the contribution group. its save re-reads this, because a group left off the screen is
+			// markup and does not stop a POST.
+			sponsored: sponsorServed(sponsor, context.get(platform).env),
 			// which group's save just landed here, so the confirmation is drawn on the button that did
 			// it rather than in a banner five buttons would share. `null` for a marker no group
 			// answers to; `$lib/admin/saved-section.ts` states why.
@@ -926,7 +941,7 @@ export async function action(args: Route.ActionArgs) {
 
 	/**
 	 * save whether this form asks the donor for a contribution to the sponsor, refused on a
-	 * deployment with no stored sponsor.
+	 * deployment with no sponsor serving.
 	 */
 	async function saveContribution({ context, params, request }: Route.ActionArgs, body: FormData) {
 		const id = params.id;
@@ -942,7 +957,9 @@ export async function action(args: Route.ActionArgs) {
 			console.error('reading the fiscal sponsor for the contribution save failed:', e);
 			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
 		}
-		if (sponsor === null) return invalid(400, submission.reject({ formErrors: [NO_SPONSOR] }));
+		if (!sponsorServed(sponsor, context.get(platform).env)) {
+			return invalid(400, submission.reject({ formErrors: [NO_SPONSOR] }));
+		}
 
 		const version = submittedVersion(body);
 		let saved: FormSave;

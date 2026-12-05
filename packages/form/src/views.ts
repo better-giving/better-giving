@@ -16,13 +16,7 @@
 // covered — every one of those is answered by ./connect.ts and read here. a predicate recomputed
 // in this file is the same answer derived twice, on a page nobody here can reach.
 
-import {
-	sponsorShortName,
-	type CheckoutApi,
-	type EmployerAsk,
-	type PropTypes,
-	type State
-} from './connect';
+import type { CheckoutApi, ContributionView, EmployerAsk, PropTypes, State } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
 import { createSelect } from './select';
 import { filledMark, glyph, officialMark, type FilledMarkName, type GlyphName } from './glyph';
@@ -2730,17 +2724,17 @@ export function createCard(
 	// review step a label line with the picked amount at its end, the rates and Custom as tiles on an
 	// amount tray with the custom box under them while Custom is picked, then the refusal and who
 	// receives it; past the review step an entry like the gift's. which reading stands, and whether
-	// the row stands at all, is `contribution` on the projection (./connect.ts).
-	const sponsorLegal = config.sponsor?.legalName ?? '';
-	const sponsorShort = sponsorShortName(sponsorLegal);
-	const contributionName = make(doc, 'span', { class: 'row-label' });
+	// the row stands at all, is `contribution` on the projection (./connect.ts), and so are the
+	// sponsor's names and each rate's percent.
+	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-ask' });
 	const contributionAmount = make(doc, 'span', { class: 'figure', hidden: true });
 	// a radio family, so the arrow keys move and pick within it and Tab passes it as one stop, and
-	// the platform lands that stop on the first tile while none is picked.
+	// the platform lands that stop on the first tile while none is picked. named by the line that
+	// asks, so what a screen reader hears is what the card shows.
 	const contributionTiles = make(doc, 'div', {
 		class: 'contribution-tiles',
 		role: 'radiogroup',
-		'aria-label': 'Contribution amount',
+		'aria-labelledby': 'contribution-ask',
 		'aria-describedby': 'contribution-note'
 	});
 	let contributionOptions: { label: HTMLElement; input: HTMLInputElement; minor: HTMLElement }[] =
@@ -2788,9 +2782,7 @@ export function createCard(
 		id: 'contribution-problem',
 		hidden: true
 	});
-	const contributionNote = make(doc, 'p', { class: 'fee-note', id: 'contribution-note' }, [
-		`Goes to ${sponsorLegal}, a 501(c)(3), not to ${config.orgLegalName}, and keeps these tools free. It is separate from any processing fee. ${sponsorShort} sends its receipt. Tax-deductible to the extent allowed by law.`
-	]);
+	const contributionNote = make(doc, 'p', { class: 'fee-note', id: 'contribution-note' });
 	const contributionRow = make(doc, 'div', { class: 'row contribution', hidden: true }, [
 		contributionName,
 		contributionAmount,
@@ -2819,7 +2811,7 @@ export function createCard(
 	 * the tiles, one per rate the projection offers and Custom last. built again only where the rates
 	 * offered change, which is a gift changed on an earlier step, never a press on this one.
 	 */
-	function buildContributionTiles(api: DomApi): void {
+	function buildContributionTiles(api: DomApi, view: ContributionView): void {
 		const group = api.contributionGroup;
 		const drawn = group.options.map((option) => String(option.value)).join(' ');
 		if (drawn === contributionRatesDrawn) return;
@@ -2835,7 +2827,7 @@ export function createCard(
 			const minor = make(doc, 'span', { class: 'contribution-minor' });
 			const label = make(doc, 'label', { part: part('amount-option') }, [
 				input,
-				make(doc, 'span', {}, [custom ? 'Custom' : (option.label ?? '')]),
+				make(doc, 'span', {}, [custom ? 'Custom' : (view.options[index]?.percent ?? '')]),
 				...(custom ? [] : [minor])
 			]);
 			// the picked tile pressed again is the pick taken back, which no `change` reports: the
@@ -4581,7 +4573,7 @@ export function createCard(
 		if (view === null) return 0;
 		const solving = api.state.step === 'give' && api.state.solving;
 		toggleAttribute(contributionRow, 'inert', solving ? '' : null);
-		buildContributionTiles(api);
+		buildContributionTiles(api, view);
 		const group = api.contributionGroup;
 		contributionOptions.forEach((node, index) => {
 			const option = group.options[index];
@@ -4593,13 +4585,18 @@ export function createCard(
 		});
 		const open = deciding && group.options.some((o) => o.value === 'custom' && o.checked);
 		const refusal = open ? view.refusal : null;
+		const { sponsor } = view;
 		setText(
 			contributionName,
-			deciding ? 'Support free fundraising tools' : `Donation for ${sponsorShort}`
+			deciding ? 'Support free fundraising tools' : `Donation for ${sponsor.shortName}`
 		);
 		setText(contributionAmount, view.minor > 0 ? `+ ${money(view.minor)}` : '');
 		setHidden(contributionAmount, view.minor === 0);
 		setHidden(contributionTray, !deciding);
+		setText(
+			contributionNote,
+			`Goes to ${sponsor.legalName}, a 501(c)(3), not to ${config.orgLegalName}, and keeps these tools free. It is separate from any processing fee. ${sponsor.shortName} sends its receipt. Tax-deductible to the extent allowed by law.`
+		);
 		setHidden(contributionNote, !deciding);
 		setHidden(contributionEntry, !open);
 		setText(contributionMessage, refusal === null ? '' : contributionRefusalWords(refusal, money));
@@ -4753,6 +4750,7 @@ export function createCard(
 		// (`estimateWithContribution` in ./fee.ts): covered, the sponsor receives the whole of it too;
 		// declined, it is named with what it nets, where the rail can say.
 		const declined = api.feeToggle.declinedFee ?? null;
+		const sponsorShort = api.contribution?.sponsor.shortName ?? '';
 		const sponsorNet =
 			contributed > 0 && api.contribution?.declinedFee != null
 				? ` ${sponsorShort} receives ${money(api.contribution.declinedFee.netMinor)} of your contribution.`

@@ -47,8 +47,9 @@ export const GIFTS_FRAME_ID = 'gifts-frame';
  * sequence.
  *
  * a `kind` is the reading a cell takes (packages/operator/src/components/data/DataTable.jsx): money
- * is end-aligned tabular figures, and a date, a whole message and a column with no kind are prose.
- * the registry's table keeps every cell on one line, the message included, and scrolls sideways.
+ * is end-aligned tabular figures, and a date and a column with no kind are prose. the registry's
+ * table keeps every cell on one line and scrolls sideways; the message, up to 2,000 characters, is
+ * `whole`, which wraps it at the prose measure.
  *
  * `Paid with` stands between the state and the source: the figure and its state are the money, how
  * it arrived qualifies both, and Source is where the gift came from. the header is the fundraiser's

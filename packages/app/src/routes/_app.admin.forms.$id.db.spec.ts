@@ -244,7 +244,11 @@ const READY: Record<string, string> = {
 	SMTP_PASSWORD: 'a-mail-password',
 	MAIL_FROM: 'donations@hopefoundation.org',
 	TURNSTILE_SITE_KEY: '0x4AAAAAAAAAAAAAAAAAAAAA',
-	TURNSTILE_SECRET_KEY: '0x4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+	TURNSTILE_SECRET_KEY: '0x4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+	// the stored sponsor the fixture writes serves only beside these (`servedProcessors` in
+	// $lib/server/payments/factory.ts), so with them the contribution group is on the screen.
+	SPONSOR_API_KEY: 'sponsor-api-key',
+	SPONSOR_EVENTS_SECRET: 'sponsor-events-secret'
 };
 
 /** a deployment set up with nothing: no keys, no mail, no spam protection. */
@@ -1054,6 +1058,20 @@ describe('/admin/forms/[id] — the contribution group, which a stored sponsor d
 		);
 		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
+
+	it('treats a stored sponsor whose keys are unset as no sponsor, since donors are not shown it', async () => {
+		// a readiness row is never deleted, so taking the keys out of `.env` leaves it stored.
+		const unkeyed = { ...READY, SPONSOR_API_KEY: '', SPONSOR_EVENTS_SECRET: '' };
+		expect((await runLoad({ vars: unkeyed })).sponsored).toBe(false);
+
+		const sent = await post(CONTRIBUTION_FORM, FORM_ID, {}, unkeyed);
+
+		expect(sent.failure?.status).toBe(400);
+		expect(sent.failure?.message).toBe(
+			'Nothing was saved: this deployment has no fiscal sponsor, so there is no contribution to ask donors for.'
+		);
+		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
+	});
 });
 
 describe('/admin/forms/[id] — a group that cannot be saved', () => {
@@ -1265,7 +1283,10 @@ describe('/admin/forms/[id] — Live while a blocker stands', () => {
 	it('does not offer Live while a processor’s payment notices are unset', async () => {
 		// Live is withheld the same way it is while no processor can take a gift.
 		// `formsReadiness` in $lib/server/forms/readiness.ts.
-		const loaded = await runLoad({ vars: { ...READY, STRIPE_WEBHOOK_SECRET: '' } });
+		// the sponsor's keys go too: with them set, the sponsor settles gifts and no processor line stands.
+		const loaded = await runLoad({
+			vars: { ...READY, STRIPE_WEBHOOK_SECRET: '', SPONSOR_API_KEY: '', SPONSOR_EVENTS_SECRET: '' }
+		});
 		expect(readinessLine(loaded, 'notices').severity).toBe('blocker');
 		expect(readinessLine(loaded, 'processor').severity).toBe('blocker');
 		expect(loaded.liveOffered).toBe(false);

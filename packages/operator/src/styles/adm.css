@@ -3611,8 +3611,9 @@
 	   suits a column that leaves room for the next one; a column as wide as the frame covers every
 	   other column, and no scroll position brings a control in a later cell out from under it.
 	   ../components/data/DataTable.jsx writes the class only when the column cannot fit, and the value
-	   stays whole on one line, so the reader scrolls to the rest of the row instead. this layer
-	   outranks the registry's, so `static` is all it takes to take the pin back. */
+	   stays whole, wrapped at the registry's cap on the first column, which this rule leaves in place,
+	   so the reader scrolls to the rest of the row instead. this layer outranks the registry's, so
+	   `static` is all it takes to take the pin back. */
 	.adm-tableframe--unpinned :is(th, td):first-child {
 		position: static;
 	}
@@ -3757,6 +3758,20 @@
 	.adm-cell__under {
 		display: block;
 		margin-block-start: var(--admin-space-2);
+	}
+
+	/* free text of any length in a cell — a donor's message, up to 2,000 characters — wrapped inside
+	   a block of its own (the `whole` reading in ../components/data/DataTable.jsx). the registry's
+	   table is `max-content` wide, so wrapping set on the cell alone leaves it its text's one-line
+	   width; the block is what the cap holds, as table-css.usage.md's "a column that wraps" asks of
+	   the app. the cell is as wide as the text up to the measure, a short message stays on one line,
+	   and an unbroken run — a pasted link — breaks anywhere rather than past the cap. the registry's
+	   example caps at `min(30rem, 100cqi - 8rem)`; no operator token names that frame-relative
+	   term, so the cap is the prose measure alone. */
+	.adm-cell__whole {
+		white-space: normal;
+		overflow-wrap: anywhere;
+		max-inline-size: var(--admin-measure-prose);
 	}
 
 	/* a row's words set back to the quiet ink while the record stands aside — a message hidden from
@@ -5239,6 +5254,14 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--admin-space-4);
+	}
+
+	/* a row's presses in a table cell stay on one line, labels included: a cell of the registry's
+	   table never wraps (../registry/styles/table-css.usage.md), so the column is as wide as its
+	   presses and the frame scrolls sideways rather than stacking them. `adm-tableframe` is the
+	   frame ../components/data/DataTable.jsx draws every table in. */
+	.adm-tableframe .adm-actions {
+		flex-wrap: nowrap;
 	}
 
 	/* a box on the row with the press that acts on it — one destination and one send, rather than a

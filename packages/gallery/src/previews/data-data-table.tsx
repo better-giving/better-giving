@@ -29,9 +29,9 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * the long plane and nowhere else; it is not drawn at all on an empty one, which the same condition
  * decides.
  *
- * the wide plane scrolls sideways with its first column pinned, so the long donor name and the long
- * note are what make it scroll: string length is what this element is written against, and a plane
- * that only ever holds short cells never shows the pin.
+ * the wide plane scrolls sideways with its first column pinned, so the long donor name, on one
+ * line, and the long note, wrapped at its measure, are what widen it: string length is what this
+ * element is written against, and a plane that only ever holds short cells never shows the pin.
  *
  * two of the planes are the header row a press sorts by, and they are two because a table is
  * sorted by one column at a time: the sorted column runs one way on the first and the other way on
@@ -60,11 +60,21 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * cell.
  *
  * the key list is the first column holding a name with no break in it — a pasted address, which
- * is a name an operator may give a key — beside two short ones. the name stays whole on one line,
- * wider than the frame at 1440 and at 375, so DataTable.jsx leaves that column unpinned
- * (`adm-tableframe--unpinned`) and it scrolls with the rest of the row. its Revoke column is a
- * row's actions, as the API keys screen draws it, so from md up it is pinned at the frame's end and
- * stays in view while the rest scrolls under it; below md it scrolls with the rest too.
+ * is a name an operator may give a key — beside two short ones. the name stays whole and wraps
+ * anywhere at the registry's cap on the first column (`100cqi - 8rem`, `100cqi - 20rem` beside
+ * pinned actions from md up, never under 11rem: packages/operator/src/registry/styles/table-css.css),
+ * so the column stays pinned at 1440 and at 375. its Revoke column is a row's actions, as the API
+ * keys screen draws it, so from md up it is pinned at the frame's end and stays in view while the
+ * rest scrolls under it; below md it scrolls with the rest too.
+ *
+ * the plane after it is the one that unpins. its first column holds the same unbroken address, so
+ * the cap leaves 8rem of the frame beside it, and a middle column holds a press wider than that
+ * room less the inset kept clear on each side. pinned, the address would cover the press at every
+ * scroll position, so DataTable.jsx leaves that column unpinned (`adm-tableframe--unpinned`) and it
+ * scrolls with the rest of the row, at 1440 and at 375 alike.
+ *
+ * the note column is `whole`: free text of any length, as a donor's message is, wrapped at the
+ * prose measure inside its cell rather than run out on one line.
  */
 
 const columns: readonly Column[] = [
@@ -72,7 +82,7 @@ const columns: readonly Column[] = [
 	{ key: 'donor', label: 'Donor' },
 	{ key: 'amount', label: 'Amount', kind: 'money' },
 	{ key: 'gifts', label: 'Gifts' },
-	{ key: 'note', label: 'Note' }
+	{ key: 'note', label: 'Note', kind: 'whole' }
 ];
 
 const rows: readonly Row[] = [
@@ -410,6 +420,44 @@ export default function DataDataTablePreview() {
 									Revoke
 								</Button>
 							)
+						}
+					}
+				]}
+			/>
+
+			{/* the plane that unpins: the address in the first column leaves 8rem of the frame, and
+			    Send the receipt again in the middle column is wider than that less two insets. */}
+			<DataTable
+				caption="2 gifts entered from a sheet."
+				columns={[
+					{ key: 'sheet', label: 'From the sheet' },
+					{ key: 'receipt', label: 'Receipt' },
+					{ key: 'amount', label: 'Amount', kind: 'money' }
+				]}
+				rows={[
+					{
+						id: 'gift_sheet_unbroken',
+						cells: {
+							sheet:
+								'https://sheets.example.org/spreadsheets/d/1Qx7Lm2Rt9Vh4Kp8Nw3Zc6Yb0Ej5Fg1Hd7Ks2Pa9Tr4Wm8Xn3Bq6Cv0Lz5Dy1Gu7Ji2Ko9Mf4Rs8Te3Hw6Pb0Nc5Qa1Vx7Zl2Yk9Dg4/edit#gid=0&range=A1:Z1000',
+							receipt: (
+								<Button size="sm" aria-label="Send the receipt again for the pasted address">
+									Send the receipt again
+								</Button>
+							),
+							amount: '£45.00'
+						}
+					},
+					{
+						id: 'gift_sheet_short',
+						cells: {
+							sheet: 'Reporting sheet',
+							receipt: (
+								<Button size="sm" aria-label="Send the receipt again for Reporting sheet">
+									Send the receipt again
+								</Button>
+							),
+							amount: '£1,250.00'
 						}
 					}
 				]}

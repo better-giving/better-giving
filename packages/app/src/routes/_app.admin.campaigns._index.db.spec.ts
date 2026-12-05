@@ -7,6 +7,7 @@ import { createDb, type Db } from '$lib/server/db/client';
 import { form, page } from '$lib/server/db/schema';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
+import { supporterFundraisersEnabled } from '$lib/server/org/queries';
 import { insertPage, SETTINGS } from '$lib/server/pages/page-row.testing';
 import { ORIGIN, signIn } from '../program-routes.testing';
 import { finishedDeployment } from '../page-routes.testing';
@@ -278,16 +279,26 @@ describe('the Supporter pages tab', () => {
 		expect(asked.campaigns.map((row) => row.name)).toEqual(['Winter coat drive']);
 	});
 
-	it('takes the setting’s save on this screen’s action', async () => {
-		const body = new FormData();
-		body.set(WHICH_FORM, 'supporter-setting');
-		const answered = await request(
-			new Request(`${ORIGIN}${LIST}`, { method: 'POST', headers: { cookie: session }, body }),
-			{ env: bindings }
-		);
+	it('saves the setting on this screen’s action, off when the box is unticked and on when it is ticked', async () => {
+		const save = (fields: Record<string, string>) => {
+			const body = new FormData();
+			body.set(WHICH_FORM, 'supporter-setting');
+			for (const [name, value] of Object.entries(fields)) body.set(name, value);
+			return request(
+				new Request(`${ORIGIN}${LIST}`, { method: 'POST', headers: { cookie: session }, body }),
+				{ env: bindings }
+			);
+		};
 
-		expect(answered.status).not.toBe(400);
-		expect(await answered.json()).not.toHaveProperty('error', expect.stringContaining(WHICH_FORM));
+		const off = await save({});
+		expect(off.status).toBe(200);
+		expect(await off.json()).toMatchObject({ saved: 'setting' });
+		expect(await supporterFundraisersEnabled(db)).toBe(false);
+
+		const on = await save({ enabled: 'on' });
+		expect(on.status).toBe(200);
+		expect(await on.json()).toMatchObject({ saved: 'setting' });
+		expect(await supporterFundraisersEnabled(db)).toBe(true);
 	});
 });
 
