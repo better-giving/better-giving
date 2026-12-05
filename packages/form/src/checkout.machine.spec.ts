@@ -5005,12 +5005,23 @@ describe('the contribution row', () => {
 
 	it('answers the row on the review step alone', () => {
 		const { actor } = atDetails({ config: SPONSORED });
+		const before = actor.getSnapshot();
+
 		actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
 		actor.send({ type: 'TOGGLE_CONTRIBUTION' });
-		expect(actor.getSnapshot().context.contribution).toMatchObject({
-			on: false,
-			typedMinor: null
-		});
+
+		// both events were ignored: the draft is the one the step opened with, not one two events
+		// happened to leave looking the same.
+		expect(actor.getSnapshot().context.contribution).toBe(before.context.contribution);
+		expect(actor.getSnapshot().value).toBe(before.value);
+
+		// the same two events move the draft on the review step, so the unchanged draft above is the
+		// step's doing and not a dead event.
+		const review = contributing();
+		review.actor.send({ type: 'SET_CONTRIBUTION', amountMinor: 1000 });
+		expect(review.actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: 1000 });
+		review.actor.send({ type: 'TOGGLE_CONTRIBUTION' });
+		expect(review.actor.getSnapshot().context.contribution).toMatchObject({ on: false });
 	});
 });
 

@@ -504,13 +504,16 @@ export function contributionFigure(minor: number, config: FormConfig): string {
 	}
 }
 
-/** the contribution row as a snapshot draws it, or `null` where it draws none. */
-function contributionView(snapshot: CheckoutSnapshot): ContributionView | null {
+/**
+ * the contribution row as a snapshot draws it, or `null` where it draws none. it is the decision
+ * wherever the projected step is the review step, which a press held for the challenge still is.
+ */
+function contributionView(snapshot: CheckoutSnapshot, state: State): ContributionView | null {
 	const { context } = snapshot;
 	const draft = context.contribution;
 	const sponsor = context.config.sponsor;
 	if (draft === null || sponsor === undefined) return null;
-	const deciding = snapshot.value === 'give';
+	const deciding = state.step === 'give';
 	const minor =
 		context.quote === null ? contributionMinor(context) : (context.quote.contributionMinor ?? 0);
 	if (deciding ? !contributionIsAsked(context) : minor === 0) return null;
@@ -989,6 +992,7 @@ export function connect<
 	const selectedFrequency: Frequency | undefined = draft.frequency;
 	/** which numbered step the donor is standing on, or `null` on a screen that is not one. */
 	const standingOn = numberedStepOf(snapshot);
+	const state = toState(snapshot);
 
 	/** every control reports busy and none of them reports disabled. */
 	const button = (props: GenericProps): T['button'] =>
@@ -999,7 +1003,7 @@ export function connect<
 	const estimate = coinEstimate(context);
 
 	return {
-		state: toState(snapshot),
+		state,
 
 		unit: {
 			pill: unitPill(config, offered, draft.unit),
@@ -1252,7 +1256,7 @@ export function connect<
 			onClick: () => send({ type: 'TOGGLE_FEE_COVERAGE' })
 		}),
 
-		contribution: contributionView(snapshot),
+		contribution: contributionView(snapshot, state),
 
 		contributionToggle: button({
 			pressed: context.contribution?.on ?? false,

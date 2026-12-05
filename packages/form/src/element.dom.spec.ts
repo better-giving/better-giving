@@ -10746,6 +10746,7 @@ describe('the contribution row', () => {
 
 		expect(card.find('.contribution-tray').hidden).toBe(true);
 		expect(card.find('#contribution-note').hidden).toBe(true);
+		expect(card.find('label[for="contribution-entry"]').hidden).toBe(true);
 		expect(card.text('.row.total .figure')).toBe('$26.06');
 		expect(card.text('#fee-note')).toBe(
 			'You add $1.06 so Acme Relief Fund receives the full $25.00.'
@@ -10823,7 +10824,10 @@ describe('the contribution row', () => {
 
 			expect(box(card).value).toBe(typed === '7500' ? '7500.00' : typed);
 			expect(box(card).getAttribute('aria-invalid')).toBe('true');
-			expect(box(card).getAttribute('aria-describedby')).toBe('contribution-problem');
+			// the recipient line stays on screen under the refusal, so it still describes the box.
+			expect(box(card).getAttribute('aria-describedby')).toBe(
+				'contribution-problem contribution-note'
+			);
 			expect(shows(card, '#contribution-problem')).toBe(words);
 			expect(card.find('.contribution-amount').getAttribute('part')).toBe('amount-input invalid');
 			expect(card.text('.row.total .figure')).toBe('$26.06');
@@ -10837,13 +10841,81 @@ describe('the contribution row', () => {
 		}
 	);
 
-	it('does not let Enter on the contribution switch reach the button that spends the money', async () => {
+	// the refusal already stands on screen and was said once; leaving the box again with nothing
+	// typed, or the window losing focus, is no news.
+	it('says a standing refusal again on leaving the box only where the donor typed since', async () => {
 		const card = await atReview({ config: SPONSORED });
+		type(box(card), '0.50');
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Contributions start at $1.00. Total today is $26.06.');
+
+		card.find('.row.fee [part~="checkbox"]').click();
+		await settle();
+		expect(said(card)).toBe('Total today is $25.00.');
+
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Total today is $25.00.');
+		expect(shows(card, '#contribution-problem')).toBe('Contributions start at $1.00.');
+
+		type(box(card), '0.75');
+		leave(box(card));
+		await settle();
+		expect(said(card)).toBe('Contributions start at $1.00. Total today is $25.00.');
+	});
+
+	it('does not let Enter on the contribution switch reach the button that spends the money', async () => {
+		const quotes: QuoteRequest[] = [];
+		const card = await atReview({
+			config: SPONSORED,
+			ports: {
+				quote: (request) => {
+					quotes.push(request);
+					return new Promise(() => {});
+				}
+			}
+		});
 		const pressed = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
 
 		toggle(card).dispatchEvent(pressed);
+		await settle();
 
 		expect(pressed.defaultPrevented).toBe(true);
+		expect(quotes).toEqual([]);
+		expect(card.find('.step-give').hidden).toBe(false);
+	});
+
+	it('covers the fee on a changed amount in the one figure the element states for both', async () => {
+		const card = await atReview({ config: SPONSORED });
+
+		type(box(card), '10');
+		await settle();
+
+		// $25.00 and $10.00 grossed up at 2.9% + 30¢.
+		expect(card.text('.row.fee .figure')).toBe('+ $1.36');
+		expect(card.text('.row.total .figure')).toBe('$36.36');
+	});
+
+	it('draws no row on a rail the sponsor does not take, and draws it again on one it does', async () => {
+		const card = await atReview({
+			config: { ...SPONSORED, paymentMethods: ['card', 'ira_qcd'] }
+		});
+		expect(card.find('.row.contribution').hidden).toBe(false);
+
+		card.rail('ira_qcd');
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(true);
+		expect(card.text('.row.total .figure')).not.toBe('$28.64');
+		expect(card.text('[part~="submit"]')).not.toContain('$28.64');
+
+		card.rail('card');
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(false);
+		expect(box(card).value).toBe('2.50');
+		expect(card.text('.row.total .figure')).toBe('$28.64');
 	});
 
 	it.each([
@@ -10889,6 +10961,7 @@ describe('the contribution row', () => {
 		expect(card.find('.row.contribution .fee-decision').hidden).toBe(true);
 		expect(shows(card, '.row.contribution > .row-label')).toBe('Contribution to Better Giving');
 		expect(shows(card, '.row.contribution > .figure')).toBe('+ $2.50');
+		expect(card.find('label[for="contribution-entry"]').hidden).toBe(true);
 		expect(shows(card, '.row.fee .figure')).toBe('+ $1.50');
 		expect(card.text('.row.total .figure')).toBe('$29.00');
 	});
@@ -10900,5 +10973,44 @@ describe('the contribution row', () => {
 
 		expect(card.find('.row.contribution').hidden).toBe(true);
 		expect(card.text('.row.total .figure')).toBe('$26.06');
+	});
+
+	// the flow takes no contribution event while a press is held for the challenge, so the row the
+	// donor decided on stays drawn as they left it and takes no input until the press is answered.
+	it('keeps the decision drawn and inert while the donor solves the challenge', async () => {
+		const card = await atReview({ config: SPONSORED, mints: false });
+		card.interactive(true);
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution .fee-decision').hidden).toBe(false);
+		expect(card.find('.contribution-tray').hidden).toBe(false);
+		expect(box(card).value).toBe('2.50');
+		expect(card.find('.row.contribution').inert).toBe(true);
+
+		press(toggle(card));
+		await settle();
+
+		expect((toggle(card) as HTMLInputElement).checked).toBe(true);
+		expect(said(card)).not.toContain('Contribution');
+		expect(card.text('.row.total .figure')).toBe('$28.64');
+
+		card.interactive(false);
+		await settle();
+		expect(card.find('.row.contribution').inert).toBe(false);
+	});
+
+	it('keeps a switched-off row on the card while the donor solves the challenge', async () => {
+		const card = await atReview({ config: SPONSORED, mints: false });
+		press(toggle(card));
+		await settle();
+		card.interactive(true);
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(card.find('.row.contribution').hidden).toBe(false);
+		expect(card.find('.row.contribution .fee-decision').hidden).toBe(false);
+		expect((toggle(card) as HTMLInputElement).checked).toBe(false);
+		expect(card.find('.contribution-tray').hidden).toBe(true);
 	});
 });

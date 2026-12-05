@@ -128,8 +128,27 @@ type Shapes = {
 	select: SelectProps;
 };
 
+/** the contribution box, whose leaving is where the flow settles it, so `commit` is never absent. */
+export type ContributionFieldProps = FieldProps & { readonly commit: () => void };
+
 /** the whole surface this page's card renders from. */
-export type ReactApi = CheckoutApi<Shapes>;
+export type ReactApi = Omit<CheckoutApi<Shapes>, 'contributionField'> & {
+	readonly contributionField: ContributionFieldProps;
+};
+
+/**
+ * `connect`'s answer as the card reads it. the flow hands `field` untyped props, so no type carries
+ * `onCommit` from `contributionField` in @better-giving/form/connect to here: a projection without it
+ * throws on the card's first render rather than leaving the box settling nothing.
+ */
+export function toReactApi(api: CheckoutApi<Shapes>): ReactApi {
+	const field = api.contributionField;
+	const { commit } = field;
+	if (commit === undefined) {
+		throw new Error('the contribution field carries no `onCommit` from connect');
+	}
+	return { ...api, contributionField: { ...field, commit } };
+}
 
 type CollectionOf = (
 	name: string,

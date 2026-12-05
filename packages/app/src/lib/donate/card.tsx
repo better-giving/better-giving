@@ -28,7 +28,7 @@ import {
 	type CheckoutMounts,
 	type Opening
 } from './machine';
-import { createReactPropTypes, type ReactApi } from './normalize';
+import { createReactPropTypes, type ReactApi, toReactApi } from './normalize';
 import { useBrandScope } from './page-root';
 import { IraPanel } from './pledge-block';
 import { AmountStep, type AmountRefs } from './steps/amount';
@@ -397,10 +397,10 @@ function CheckoutCard({
 		[live]
 	);
 	const [propTypes] = useState(createReactPropTypes);
-	const api = connect(snapshot, send, propTypes);
+	const api = toReactApi(connect(snapshot, send, propTypes));
 	/** the projection as it stands after a press, which is how a refusal is told from a move. */
 	const now = (): ReactApi =>
-		live === null ? api : connect(live.actor.getSnapshot(), send, propTypes);
+		live === null ? api : toReactApi(connect(live.actor.getSnapshot(), send, propTypes));
 
 	// ── the view's own state ─────────────────────────────────────────────────────────────────────
 
@@ -1015,10 +1015,14 @@ function CheckoutCard({
 	 */
 	function onContributionToggle(): void {
 		const before = api.state.step;
+		const wasOn = api.contribution?.on;
 		api.contributionToggle.onClick();
 		const after = now();
 		const row = after.contribution;
 		if (before !== 'give' || after.state.step !== 'give' || row === null) return;
+		// a press the flow did not take, as while one is held for the challenge, moved nothing: the
+		// controlled box goes back to the flow's setting on the next render and nothing is said.
+		if (row.on === wasOn) return;
 		const says = !row.on
 			? copy.CONTRIBUTION_REMOVED
 			: row.minor > 0
@@ -1037,24 +1041,25 @@ function CheckoutCard({
 	/**
 	 * the contribution box left, which is where the flow settles it: an empty box is the row removed,
 	 * an amount outside the bounds refused, and an amount typed since it was last left is the total
-	 * said once.
+	 * said once. a refusal already standing, left again with nothing typed since — tabbing through,
+	 * or the window losing focus — is no news.
 	 */
 	function onContributionLeave(): void {
 		const typed = contributionTyped !== null;
 		setContributionTyped(null);
 		if (api.state.step !== 'give') return;
 		const wasOn = api.contribution?.on === true;
-		api.contributionField.commit?.();
+		api.contributionField.commit();
 		const row = now().contribution;
 		if (row === null) return;
 		const says =
 			wasOn && !row.on
 				? copy.CONTRIBUTION_REMOVED
-				: row.refusal !== null
-					? contributionRefusalWords(row.refusal, money)
-					: typed
-						? ''
-						: null;
+				: !typed
+					? null
+					: row.refusal !== null
+						? contributionRefusalWords(row.refusal, money)
+						: '';
 		if (says !== null) setShot({ at: read(), kind: 'contribution', words: says });
 	}
 

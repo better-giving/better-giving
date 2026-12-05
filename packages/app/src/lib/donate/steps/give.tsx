@@ -104,6 +104,12 @@ export type ReceiptReading = {
 	readonly programName: string | null;
 	/** the contribution row, or `null` where none is drawn. */
 	readonly contribution: ContributionReading | null;
+	/**
+	 * whether a press is held on the review step while the donor solves the challenge (`solving` in
+	 * @better-giving/form/connect). the flow takes no contribution event in `holding`
+	 * (packages/form/src/checkout.machine.ts), so the row is inert and the decision stands as made.
+	 */
+	readonly solving: boolean;
 	readonly feeRowShown: boolean;
 	/** the fee switch's label, while the row is a decision. */
 	readonly feeSwitch: string;
@@ -163,6 +169,7 @@ export function readReceipt(
 			// an entry now whatever it was last time, and none where it added nothing.
 			contribution:
 				last.contribution !== null && last.contribution.minor > 0 ? last.contribution : null,
+			solving: false,
 			totalLabel: screen.totalLabel === '' ? last.totalLabel : screen.totalLabel,
 			receiptNote: screen.receiptNote,
 			// no screen reached without a gift value is one the flow answers a fee decision on, so the
@@ -218,6 +225,7 @@ export function readReceipt(
 			giftFigure: coin.gift,
 			programName,
 			contribution: null,
+			solving: false,
 			feeRowShown: true,
 			feeSwitch: coin.feeSwitch,
 			feeFigure: coin.fee ?? '',
@@ -278,6 +286,7 @@ export function readReceipt(
 		giftFigure: money(fv.amountMinor),
 		programName,
 		contribution,
+		solving: state.step === 'give' && state.solving,
 		feeRowShown: !pledging && (feeShown || changeable),
 		feeSwitch: copy.FEE_TOGGLE_LABEL,
 		feeFigure: feeShown ? `+ ${money(feeMinor)}` : '',
@@ -329,6 +338,7 @@ export function Receipt({ reading, onFee, feeRef, contribution }: ReceiptProps) 
 				<ContributionRow
 					row={reading.contribution}
 					deciding={reading.changeable}
+					solving={reading.solving}
 					controls={contribution}
 				/>
 			)}
@@ -423,17 +433,19 @@ export function Receipt({ reading, onFee, feeRef, contribution }: ReceiptProps) 
 function ContributionRow({
 	row,
 	deciding,
+	solving,
 	controls
 }: {
 	readonly row: ContributionReading;
 	readonly deciding: boolean;
+	readonly solving: boolean;
 	readonly controls: ContributionControls;
 }) {
 	const open = deciding && row.on;
 	const refused = open && row.refusal !== '';
 	const tailAt = row.decision.lastIndexOf(' ') + 1;
 	return (
-		<div className="row contribution">
+		<div className="row contribution" inert={solving}>
 			<span className="row-label" hidden={deciding}>
 				{row.entry}
 			</span>
@@ -475,7 +487,10 @@ function ContributionRow({
 						placeholder={row.placeholder}
 						value={controls.text}
 						aria-invalid={refused ? true : undefined}
-						aria-describedby={refused ? 'contribution-problem' : 'contribution-note'}
+						// the recipient line, and the refusal first while one stands: both are on screen.
+						aria-describedby={
+							refused ? 'contribution-problem contribution-note' : 'contribution-note'
+						}
 						onChange={(event) => controls.onText(event.currentTarget.value)}
 						onBlur={controls.onLeave}
 					/>
@@ -486,7 +501,7 @@ function ContributionRow({
 					)}
 				</div>
 			</div>
-			<label part={part('label')} className="vh" htmlFor="contribution-entry">
+			<label part={part('label')} className="vh" htmlFor="contribution-entry" hidden={!open}>
 				{copy.CONTRIBUTION_AMOUNT}
 			</label>
 			<p className="message" id="contribution-problem" hidden={!refused}>

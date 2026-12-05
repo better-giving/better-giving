@@ -2788,7 +2788,7 @@ export function createCard(
 	const contributionLabel = make(
 		doc,
 		'label',
-		{ part: part('label'), class: 'vh', for: 'contribution-entry' },
+		{ part: part('label'), class: 'vh', for: 'contribution-entry', hidden: true },
 		['Contribution amount']
 	);
 	const contributionMessage = make(doc, 'p', {
@@ -2815,9 +2815,16 @@ export function createCard(
 	]);
 	contributionCheck.addEventListener('change', () => {
 		const pressedOn = now().state.step;
+		const before = now().contribution?.on;
 		now().contributionToggle.onClick();
 		const after = now().contribution;
 		if (pressedOn !== 'give' || now().state.step !== 'give' || after === null) return;
+		// a press the flow did not take, as while one is held for the challenge, moved nothing: the
+		// box goes back to the flow's setting and nothing is said.
+		if (after.on === before) {
+			contributionCheck.checked = after.on;
+			return;
+		}
 		// the switch reports its own new setting; the region says what it did to the money. a row put
 		// back over an empty box moved nothing, so it says nothing.
 		if (!after.on) contributionSays = CONTRIBUTION_REMOVED;
@@ -2841,10 +2848,10 @@ export function createCard(
 		contributionInput.value = now().contributionField.value;
 		if (after === null) return;
 		if (wasOn && !after.on) contributionSays = CONTRIBUTION_REMOVED;
+		else if (!typed) return;
 		else if (after.refusal !== null) {
 			contributionSays = `${contributionRefusalWords(after.refusal, money)} `;
-		} else if (typed) contributionSays = '';
-		else return;
+		} else contributionSays = '';
 		update(now());
 	});
 
@@ -4499,19 +4506,25 @@ export function createCard(
 	 * draws none, and what it adds to the charge: 0 off the card.
 	 *
 	 * deciding, the switch and the box under the words; past the review step, an entry like the gift's.
-	 * the box is described by the refusal while one stands and by the recipient line otherwise, so
+	 * the box is described by the recipient line, and by the refusal first while one stands, so
 	 * nothing is described by a sentence that is not on screen. the box's text is written only where
 	 * it reads as a different amount from the flow's, so a figure mid-typing keeps its caret.
+	 *
+	 * inert while a held press waits on the donor solving the challenge: the flow takes no
+	 * contribution event in `holding` (./checkout.machine.ts), so the decision stands as it was made.
 	 */
 	function updateContribution(api: DomApi, deciding: boolean): number {
 		const view = api.contribution;
 		setHidden(contributionRow, view === null);
 		if (view === null) return 0;
+		const solving = api.state.step === 'give' && api.state.solving;
+		toggleAttribute(contributionRow, 'inert', solving ? '' : null);
 		const open = deciding && view.on;
 		const refusal = open ? view.refusal : null;
 		setHidden(contributionDecision, !deciding);
 		setHidden(contributionName, deciding);
 		setHidden(contributionTray, !open);
+		setHidden(contributionLabel, !open);
 		setHidden(contributionNote, !open);
 		setText(contributionAmount, deciding ? '' : `+ ${money(view.minor)}`);
 		setHidden(contributionAmount, deciding);
@@ -4521,7 +4534,7 @@ export function createCard(
 		toggleAttribute(
 			contributionInput,
 			'aria-describedby',
-			refusal === null ? 'contribution-note' : 'contribution-problem'
+			refusal === null ? 'contribution-note' : 'contribution-problem contribution-note'
 		);
 		toggleAttribute(
 			contributionBox,
@@ -4674,7 +4687,7 @@ export function createCard(
 							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`
 						: ''
 					: declined === null
-						? `${config.orgLegalName} pays the processing fee out of your ${money(fv.amountMinor)}.${sponsorNet}`
+						? `${config.orgLegalName} pays the processing fee out of your ${money(fv.amountMinor)}.`
 						: `${config.orgLegalName} pays ${money(declined.feeMinor)} out of your gift and receives ${money(declined.netMinor)}.${sponsorNet}`;
 		updateFeeDecision(api, changeable, changeable ? consequence : '');
 		setText(totalFigure, coin?.total ?? money(totalMinor));

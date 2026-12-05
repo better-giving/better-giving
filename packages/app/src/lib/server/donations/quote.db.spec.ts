@@ -3020,6 +3020,25 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		}
 	);
 
+	it('refuses a contribution beside a donor-advised fund grant while the sponsor states one', async () => {
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, {
+			method: 'daf',
+			authorizationId: 'cfe09e64-6a74-4dab-a565-361185a6f248',
+			authorizedMinor: 10_300,
+			contributionMinor: 1_500
+		});
+
+		expect(result.ok ? null : { reason: result.reason, message: result.message }).toEqual({
+			reason: 'invalid_request',
+			message:
+				'`contributionMinor` is 1500, and a contribution is taken beside a one-time gift alone, never one from a donor-advised fund.'
+		});
+		expect(requests).toHaveLength(0);
+		expect(await db.select().from(payment)).toHaveLength(0);
+	});
+
 	it('refuses a contribution on crypto, which the sponsor never takes, and mints nothing', async () => {
 		const { d, requests } = sponsorDeps();
 
