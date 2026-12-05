@@ -206,6 +206,128 @@ async function composed(k: Kit, config: FormConfig = CONFIG) {
 	return surface;
 }
 
+describe('holding every processor’s script back until a donor touches the form', () => {
+	afterEach(() => {
+		document.body.replaceChildren();
+	});
+
+	/** the kit's seams, with every load and every deadline counted. */
+	function counted(k: Kit) {
+		const calls = { stripe: 0, paypal: 0, chariot: 0, deadlines: 0 };
+		const seams = k.seams;
+		const delay = () => {
+			calls.deadlines += 1;
+			return () => {};
+		};
+		return {
+			calls,
+			seams: {
+				stripe: {
+					load: (key: string) => (
+						calls.stripe++, seams?.stripe?.load?.(key) ?? Promise.resolve(null)
+					),
+					delay
+				},
+				paypal: {
+					load: (url: string) => (
+						calls.paypal++, seams?.paypal?.load?.(url) ?? Promise.resolve(null)
+					),
+					delay
+				},
+				chariot: {
+					load: (doc: Document) => (
+						calls.chariot++, seams?.chariot?.load?.(doc) ?? Promise.resolve(false)
+					),
+					delay
+				}
+			} satisfies Parameters<typeof createPaymentSurface>[5]
+		};
+	}
+
+	const FUNDED: FormConfig = {
+		...CONFIG,
+		providers: [...CONFIG.providers, { name: 'chariot', publishableKey: 'cid_x' }],
+		paymentMethods: ['card', 'paypal', 'daf']
+	};
+
+	const build = (k: Kit, seams: Parameters<typeof createPaymentSurface>[5]) =>
+		createPaymentSurface(
+			FUNDED,
+			k.mount,
+			(rail) => k.rails.push(rail),
+			(failure) => k.unavailable.push(failure),
+			NO_FUND,
+			seams,
+			undefined,
+			true
+		);
+	const turns = async () => {
+		for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
+	};
+
+	it('starts no script and arms no deadline until the first touch', async () => {
+		const k = kit();
+		const { calls, seams } = counted(k);
+		const surface = build(k, seams);
+		await turns();
+		expect(calls).toEqual({ stripe: 0, paypal: 0, chariot: 0, deadlines: 0 });
+		expect(k.unavailable).toHaveLength(0);
+
+		surface.touch();
+		surface.touch();
+		await turns();
+		expect(calls.stripe).toBe(1);
+		expect(calls.paypal).toBe(1);
+		expect(calls.chariot).toBe(1);
+		surface.stop();
+	});
+
+	it('counts the rails off the config before any script has answered', () => {
+		const k = kit();
+		const counts: number[] = [];
+		const surface = build(k, counted(k).seams);
+		surface.rows((count) => counts.push(count));
+		expect(counts).toEqual([1]);
+		surface.stop();
+	});
+
+	it('treats a press that reaches a processor as a touch', async () => {
+		const k = kit();
+		const { calls, seams } = counted(k);
+		const surface = build(k, seams);
+		surface.quoting(REQUEST, Promise.resolve(QUOTE));
+		await turns();
+		expect(calls.stripe).toBe(1);
+		surface.stop();
+	});
+
+	it('lets a confirmation made at once after the touch wait for the script and complete', async () => {
+		const k = kit();
+		const { seams } = counted(k);
+		const surface = build(k, seams);
+		surface.touch();
+		const confirmed = surface.confirm({
+			paymentToken: 'pi_1_secret_x',
+			method: 'card',
+			mandateAccepted: false
+		});
+		await turns();
+		expect(await confirmed).toEqual({ kind: 'succeeded' });
+		expect(k.confirmations).toHaveLength(1);
+		surface.stop();
+	});
+
+	it('starts nothing for a surface stopped before any touch', async () => {
+		const k = kit();
+		const { calls, seams } = counted(k);
+		const surface = build(k, seams);
+		surface.stop();
+		surface.touch();
+		await turns();
+		expect(calls.stripe + calls.chariot).toBe(0);
+	});
+});
+
 describe('one payment surface over however many processors a config names', () => {
 	afterEach(() => {
 		document.body.replaceChildren();
@@ -298,7 +420,7 @@ describe('one payment surface over however many processors a config names', () =
 	// is before the IRA (QCD) option listed after it has been built.
 	it('says nothing when PayPal fails at once ahead of an option still to be built', async () => {
 		const k = kit();
-		createPaymentSurface(
+		const surface = createPaymentSurface(
 			{ ...CONFIG, providers: [], paymentMethods: ['paypal', 'ira_qcd'] },
 			k.mount,
 			(rail) => k.rails.push(rail),

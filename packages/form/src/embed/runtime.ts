@@ -119,6 +119,64 @@ function createLoadConfig(origin: string | null): FormRuntime['loadConfig'] {
 }
 
 /**
+ * `read` shared by every element asking for one form id while a read of it is in flight.
+ *
+ * a page holding the same form eight times makes one request and every element is handed its
+ * answer, where eight different ids still make eight. the entry is dropped as soon as the read
+ * settles, failure included, so a Try again reads fresh. the shared request is aborted only when
+ * every element waiting on it has left: one element's departure must not take the read away from
+ * the others, and each caller's own abort still rejects that caller alone, which is what
+ * `loadConfig` in ../element.ts needs to answer an aborted read with nothing.
+ */
+export function shareReads(read: FormRuntime['loadConfig']): FormRuntime['loadConfig'] {
+	const flights = new Map<
+		string,
+		{ promise: Promise<unknown>; abort: AbortController; waiting: number }
+	>();
+	return (formId, signal) => {
+		let flight = flights.get(formId);
+		if (flight === undefined) {
+			const abort = new AbortController();
+			const started = {
+				abort,
+				waiting: 0,
+				promise: read(formId, abort.signal).finally(() => {
+					if (flights.get(formId) === started) flights.delete(formId);
+				})
+			};
+			// a read nobody is still waiting on rejects unobserved, which is not a page error.
+			started.promise.catch(() => {});
+			flights.set(formId, started);
+			flight = started;
+		}
+		const joined = flight;
+		joined.waiting += 1;
+		return new Promise((resolve, reject) => {
+			const leave = (): void => {
+				joined.waiting -= 1;
+				if (joined.waiting === 0) {
+					if (flights.get(formId) === joined) flights.delete(formId);
+					joined.abort.abort();
+				}
+				reject(signal.reason);
+			};
+			if (signal.aborted) return leave();
+			signal.addEventListener('abort', leave, { once: true });
+			joined.promise.then(
+				(value) => {
+					signal.removeEventListener('abort', leave);
+					resolve(value);
+				},
+				(error) => {
+					signal.removeEventListener('abort', leave);
+					reject(error);
+				}
+			);
+		});
+	};
+}
+
+/**
  * a version 4 UUID (RFC 9562), the `pledgeId` a pledge's save carries.
  *
  * drawn from `crypto.getRandomValues`, the one `Crypto` member an insecure context keeps (MDN,
@@ -194,7 +252,7 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 	};
 
 	return {
-		loadConfig: createLoadConfig(origin),
+		loadConfig: shareReads(createLoadConfig(origin)),
 		checkout: (config, mount, onRail, onUnavailable, boot, fund, ira) => {
 			// the return this gift is resuming, where this form is the one that sent the donor away.
 			// read here rather than where `post` is built, because the answer is per form and per
@@ -212,7 +270,8 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				onUnavailable,
 				fund,
 				undefined,
-				ira
+				ira,
+				true
 			);
 			// the quote port, wrapped so the payment surface hears of the quote on the press and
 			// again once it lands — `quoteThrough` in ./surface.ts says why both.
@@ -252,7 +311,9 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				// the card letting go of the surface built for this configuration, and it is this
 				// surface's own: a second gift is a second call here, so a door shared between them
 				// would stop the live one on the orphan's behalf.
-				stop: surface.stop
+				stop: surface.stop,
+				// the donor's first touch, which is when the payment scripts start (`touch` in ./surface.ts).
+				touch: surface.touch
 			};
 		},
 		// the anti-abuse challenge, passed straight through. nothing is decided here for the same

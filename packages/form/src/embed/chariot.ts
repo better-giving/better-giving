@@ -96,6 +96,11 @@ export type ChariotSeam = {
 	readonly load?: (doc: Document) => Promise<boolean>;
 	/** the timer the mount deadline is armed on, returning the cancel for it. */
 	readonly delay?: (run: () => void, ms: number) => () => void;
+	/**
+	 * resolves on a donor's first touch of the form, and holds this adapter's script and its
+	 * deadline back until it does (`createPaymentSurface` in ./surface.ts). absent, it starts at once.
+	 */
+	readonly touched?: Promise<void>;
 };
 
 /**
@@ -306,24 +311,29 @@ export function createPaymentSurface(
 			unavailable(`the served config names no ${PROVIDER_NAME} processor to open it on`)
 		);
 	} else {
-		disarm = delay(() => {
-			disarm = null;
-			unavailable(
-				`${CHARIOT_SCRIPT_URL} did not register <${CHARIOT_TAG}> on this page, either way`
-			);
-		}, MOUNT_DEADLINE_MS);
-		void load(doc).then((answered) => {
-			disarm?.();
-			disarm = null;
-			if (!answered) {
-				unavailable(`${CHARIOT_SCRIPT_URL} did not register <${CHARIOT_TAG}> on this page`);
-				return;
-			}
-			// an answer after the deadline still draws the button: the donor has been told once, and a
-			// fund that turns up late is still a fund they can give from.
-			loaded = true;
-			settle();
-		});
+		const begin = (): void => {
+			if (stopped) return;
+			disarm = delay(() => {
+				disarm = null;
+				unavailable(
+					`${CHARIOT_SCRIPT_URL} did not register <${CHARIOT_TAG}> on this page, either way`
+				);
+			}, MOUNT_DEADLINE_MS);
+			void load(doc).then((answered) => {
+				disarm?.();
+				disarm = null;
+				if (!answered) {
+					unavailable(`${CHARIOT_SCRIPT_URL} did not register <${CHARIOT_TAG}> on this page`);
+					return;
+				}
+				// an answer after the deadline still draws the button: the donor has been told once, and a
+				// fund that turns up late is still a fund they can give from.
+				loaded = true;
+				settle();
+			});
+		};
+		if (seam?.touched === undefined) begin();
+		else void seam.touched.then(begin);
 	}
 
 	// the fund's window reports into the flow rather than through a confirmation, so neither of these

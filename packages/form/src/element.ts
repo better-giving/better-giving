@@ -174,6 +174,13 @@ export type FormCheckout = {
 	 */
 	readonly stop: () => void;
 	/**
+	 * the donor's first touch of this form: a pointer press, focus moving inside it, or a key press.
+	 *
+	 * a runtime that holds a payment provider's script back until a donor engages starts it here,
+	 * and may be told any number of times. absent, there is nothing to start.
+	 */
+	readonly touch?: () => void;
+	/**
 	 * whether this checkout is the one that tells the host page its gift went through, asked once,
 	 * on arrival at `success`.
 	 *
@@ -678,7 +685,21 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 */
 		#leaving: (() => void) | null = null;
 
+		/**
+		 * a donor's first touch of this form, told to the checkout so its payment scripts start then
+		 * and not at page view. one function, so adding it on every connection registers it once.
+		 */
+		#touched = (): void => {
+			this.#hasTouched = true;
+			this.#checkout?.touch?.();
+		};
+		/** whether a donor has touched this element, so a re-boot of it starts its scripts at once. */
+		#hasTouched = false;
+
 		connectedCallback(): void {
+			for (const type of ['pointerdown', 'focusin', 'keydown']) {
+				this.addEventListener(type, this.#touched, { capture: true, passive: true });
+			}
 			this.#stay();
 			// a seed that moved while the element was off the document reported nothing
 			this.#paintBrand();
@@ -1277,6 +1298,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				view.ira
 			);
 			this.#checkout = checkout;
+			if (this.#hasTouched) checkout.touch?.();
 			if (checkout.searchTickers !== undefined) searchTickers = checkout.searchTickers;
 			checkout.rows((count) => view.paymentRows(count));
 			const actor = createActor(checkoutMachine, { input: checkout.input });

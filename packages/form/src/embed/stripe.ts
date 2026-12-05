@@ -327,6 +327,11 @@ export type PaymentSeam = {
 	 * asserting against the patch instead of against this module.
 	 */
 	readonly delay?: (run: () => void, ms: number) => () => void;
+	/**
+	 * resolves on a donor's first touch of the form, and holds this adapter's script and its
+	 * deadline back until it does (`createPaymentSurface` in ./surface.ts). absent, it starts at once.
+	 */
+	readonly touched?: Promise<void>;
 };
 
 /**
@@ -582,12 +587,19 @@ export function createPaymentSurface(
 		abandoned || publishableKey === null
 			? Promise.resolve(null)
 			: new Promise((answer) => {
-					disarm = delay(() => {
-						disarm = null;
-						unanswered.add(load);
-						unavailable(noFieldsFix('its script never answered on this page, either way'));
-						answer(null);
-					}, MOUNT_DEADLINE_MS);
+					const begin = (): void => {
+						if (stopped) {
+							answer(null);
+							return;
+						}
+						disarm = delay(() => {
+							disarm = null;
+							unanswered.add(load);
+							unavailable(noFieldsFix('its script never answered on this page, either way'));
+							answer(null);
+						}, MOUNT_DEADLINE_MS);
+						load(publishableKey).then(answered, () => answered(null));
+					};
 					const answered = (stripe: StripeLike | null): void => {
 						disarm?.();
 						disarm = null;
@@ -598,7 +610,8 @@ export function createPaymentSurface(
 						unanswered.delete(load);
 						answer(stripe);
 					};
-					load(publishableKey).then(answered, () => answered(null));
+					if (seam?.touched === undefined) begin();
+					else void seam.touched.then(begin);
 				});
 
 	const ready = started

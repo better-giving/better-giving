@@ -553,6 +553,11 @@ export type PaypalSeam = {
 	readonly load?: (sdkUrl: string) => Promise<PaypalNamespaceLike | null>;
 	/** the timer the mount deadline is armed on, returning the cancel for it. */
 	readonly delay?: (run: () => void, ms: number) => () => void;
+	/**
+	 * resolves on a donor's first touch of the form, and holds this adapter's script and its
+	 * deadline back until it does (`createPaymentSurface` in ./surface.ts). absent, it starts at once.
+	 */
+	readonly touched?: Promise<void>;
 };
 
 /**
@@ -1032,6 +1037,8 @@ export function createPaymentSurface(
 	}
 
 	async function build(): Promise<Live | null> {
+		// nothing below starts the script before a donor has touched the form.
+		if (seam?.touched !== undefined) await seam.touched;
 		if (abandoned) {
 			unavailable(
 				noButtonFix('its script had already been found dead on this page by an earlier attempt')
@@ -1160,21 +1167,28 @@ export function createPaymentSurface(
 	 * return before the wait begins. left standing, the timer below would later mark this loader dead
 	 * over a config that simply named no processor for it.
 	 */
-	const building: Promise<Live | null> = build().then((built) => {
+	let built = false;
+	const building: Promise<Live | null> = build().then((live) => {
+		built = true;
 		disarm?.();
 		disarm = null;
-		return built;
+		return live;
 	});
 
 	const ready: Promise<Live | null> = Promise.race([
 		building,
 		new Promise<null>((answer) => {
-			disarm = delay(() => {
-				disarm = null;
-				unanswered.add(load);
-				unavailable(noButtonFix('it never finished starting on this page, either way'));
-				answer(null);
-			}, MOUNT_DEADLINE_MS);
+			const arm = (): void => {
+				if (built) return;
+				disarm = delay(() => {
+					disarm = null;
+					unanswered.add(load);
+					unavailable(noButtonFix('it never finished starting on this page, either way'));
+					answer(null);
+				}, MOUNT_DEADLINE_MS);
+			};
+			if (seam?.touched === undefined) arm();
+			else void seam.touched.then(arm);
 		})
 	]);
 

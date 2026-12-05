@@ -99,12 +99,51 @@ describe('reading a form configuration', () => {
 
 	// the element aborts the read when it leaves the document or its `form` attribute changes, and
 	// that only drops anything if the signal reaches the request.
-	it('passes the abort signal the element handed it through to the request', async () => {
-		const fetched = stubFetch(json({}));
+	it('passes the abort the element made through to the request', async () => {
+		const fetched = vi.fn(
+			(_url: unknown, init?: RequestInit) =>
+				new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+				})
+		);
+		vi.stubGlobal('fetch', fetched);
 		const reading = new AbortController();
-		await createFormRuntime(DEPLOYMENT, document).loadConfig('frm_a8x2k9', reading.signal);
-		const init = fetched.mock.calls[0]?.[1] as RequestInit | undefined;
-		expect(init?.signal).toBe(reading.signal);
+		const read = createFormRuntime(DEPLOYMENT, document).loadConfig('frm_a8x2k9', reading.signal);
+		await settle();
+		const signal = (fetched.mock.calls[0]?.[1] as RequestInit | undefined)?.signal;
+		expect(signal?.aborted).toBe(false);
+		reading.abort();
+		await expect(read).rejects.toBeDefined();
+		expect(signal?.aborted).toBe(true);
+	});
+
+	it('makes one request for one form id read by several elements, and one for each other id', async () => {
+		const fetched = vi.fn(async () => json({ formId: 'x' }));
+		vi.stubGlobal('fetch', fetched);
+		const runtime = createFormRuntime(DEPLOYMENT, document);
+		const bodies = await Promise.all([
+			runtime.loadConfig('frm_a', new AbortController().signal),
+			runtime.loadConfig('frm_a', new AbortController().signal),
+			runtime.loadConfig('frm_a', new AbortController().signal),
+			runtime.loadConfig('frm_b', new AbortController().signal)
+		]);
+		expect(bodies).toEqual([{ formId: 'x' }, { formId: 'x' }, { formId: 'x' }, { formId: 'x' }]);
+		expect(fetched).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads fresh after a failed read, and keeps the read for those still waiting when one leaves', async () => {
+		const runtime = createFormRuntime(DEPLOYMENT, document);
+		const fetched = vi.fn(async () => new Response('Not Found', { status: 404 }));
+		vi.stubGlobal('fetch', fetched);
+		await refusal(runtime.loadConfig('frm_a', new AbortController().signal));
+		fetched.mockImplementation(async () => json({ formId: 'x' }));
+		const leaving = new AbortController();
+		const first = runtime.loadConfig('frm_a', leaving.signal);
+		const second = runtime.loadConfig('frm_a', new AbortController().signal);
+		leaving.abort();
+		await expect(first).rejects.toBeDefined();
+		await expect(second).resolves.toEqual({ formId: 'x' });
+		expect(fetched).toHaveBeenCalledTimes(2);
 	});
 
 	// ../config.ts is what decides whether a body can be solicited on, and it treats the value as
@@ -873,5 +912,93 @@ describe('a donor coming back from their bank', () => {
 		startRuntime(document);
 
 		expect(window.location.search).toContain('payment_intent_client_secret=pi_1_secret_x');
+	});
+});
+
+describe('a page holding several forms', () => {
+	const SERVED = {
+		formId: 'frm_a8x2k9',
+		providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
+		currency: 'USD',
+		suggestedAmountsMinor: [2500],
+		minAmountMinor: 500,
+		maxAmountMinor: 5_000_000,
+		frequencies: ['one_time'],
+		paymentMethods: ['card'],
+		feeCoverage: 'optional',
+		feeRules: Object.fromEntries(
+			[
+				'card',
+				'ach',
+				'apple_pay',
+				'google_pay',
+				'paypal',
+				'venmo',
+				'daf',
+				'crypto',
+				'stock',
+				'ira_qcd'
+			].map((rail) => [rail, { percent: 0.01, fixedMinor: 0 }])
+		),
+		locale: 'en-US',
+		orgLegalName: 'Acme Relief Fund',
+		ein: '12-3456789',
+		deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
+	};
+
+	/** every start of the card processor's script, which its own loader is asked for. */
+	const loadStripe = vi.fn(async () => null);
+
+	/** hosts of one runtime of our own, so the tag the case before defined is not in the way. */
+	async function page(ids: readonly string[]) {
+		const fetched = vi.fn(async (url: unknown) =>
+			json({ ...SERVED, formId: String(url).split('/forms/')[1]?.split('/')[0] })
+		);
+		vi.stubGlobal('fetch', fetched);
+		const tag = `${DONATE_FORM_TAG}-page-${page.count++}`;
+		// modules loaded afresh: the provider's own loader remembers a script it has injected for the
+		// life of the module, so a case after one that touched a form would see none planted.
+		vi.resetModules();
+		// a return a case before left in the address would be a boot that resumes, which is a touch.
+		document.defaultView?.history.replaceState(null, '', '/');
+		loadStripe.mockClear();
+		vi.doMock('@stripe/stripe-js/pure', () => ({ loadStripe }));
+		const fresh = await import('./runtime');
+		const element = await import('../element');
+		element.defineDonateForm(fresh.createFormRuntime(DEPLOYMENT, document), tag);
+		const ready: string[] = [];
+		document.addEventListener('bg-donate:ready', (event) =>
+			ready.push((event as CustomEvent<{ formId: string }>).detail.formId)
+		);
+		const hosts = ids.map((id) => {
+			const host = document.createElement(tag);
+			host.setAttribute('form', id);
+			document.body.appendChild(host);
+			return host;
+		});
+		await settle();
+		await settle();
+		return { fetched, hosts, ready };
+	}
+	page.count = 0;
+
+	it('reads one form eight times over once, and tells every element it is ready', async () => {
+		const { fetched, ready } = await page(Array.from({ length: 8 }, () => 'frm_a8x2k9'));
+		expect(fetched).toHaveBeenCalledTimes(1);
+		expect(ready).toHaveLength(8);
+		expect(loadStripe).not.toHaveBeenCalled();
+	});
+
+	it('reads two different forms twice', async () => {
+		const { fetched } = await page(['frm_one', 'frm_two', 'frm_one']);
+		expect(fetched).toHaveBeenCalledTimes(2);
+	});
+
+	it('loads no payment script before a touch, and one after', async () => {
+		const { hosts } = await page(['frm_a8x2k9', 'frm_a8x2k9']);
+		expect(loadStripe).not.toHaveBeenCalled();
+		hosts[0]?.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+		await settle();
+		expect(loadStripe).toHaveBeenCalledTimes(1);
 	});
 });

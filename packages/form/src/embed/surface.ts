@@ -95,6 +95,12 @@ type Part = {
  * cadence are not. one listener; a second call replaces the first.
  */
 export type ComposedPaymentSurface = PaymentSurface & {
+	/**
+	 * the donor's first touch of the form, which starts every processor's script. told any number of
+	 * times; the first does the work. a press that needs a processor (`quoting`, `confirm`, `resume`)
+	 * is a touch too, so nothing that reaches a provider waits on an event that is never sent.
+	 */
+	touch(): void;
 	offerFund(offered: boolean): void;
 	/** `venmoIsOffered` in ../checkout.machine.ts, told on every reading, as `offerFund` is. */
 	offerVenmo(offered: boolean): void;
@@ -179,10 +185,25 @@ export function createPaymentSurface(
 	 * stands in. handed in rather than built here: the card owns what it says and where a refused
 	 * press puts the caret. a surface handed none draws no IRA (QCD) option.
 	 */
-	ira?: HTMLElement
+	ira?: HTMLElement,
+	/**
+	 * whether every processor's script waits for the donor's first touch (`touch` on the result).
+	 * the embedded element holds them back so a page view costs no provider script; the deployment's
+	 * own donation page, which has no `touch` to call, leaves them starting at once.
+	 */
+	holdUntilTouch = false
 ): ComposedPaymentSurface {
 	const doc = mount.ownerDocument;
 	const parts: Part[] = [];
+	// what holds each adapter's script back: every one is built now, so what the box lists comes off
+	// the config as it always did, and none starts its script or its deadline until this resolves.
+	let touch: () => void = () => {};
+	const touched = holdUntilTouch
+		? new Promise<void>((resolve) => {
+				touch = resolve;
+			})
+		: undefined;
+	const gate = touched === undefined ? {} : { touched };
 
 	/**
 	 * the first processor to say its surface never came up, held until there is nothing left to give
@@ -344,7 +365,7 @@ export function createPaymentSurface(
 				reported(part, rail);
 			},
 			heldAt(),
-			seams?.stripe
+			{ ...seams?.stripe, ...gate }
 		);
 		collapseInline = () => inline.collapse();
 		const part: Part = {
@@ -370,7 +391,7 @@ export function createPaymentSurface(
 			(rail) => reported(part, rail),
 			heldAt(),
 			unrepeatableAt(),
-			seams?.paypal
+			{ ...seams?.paypal, ...gate }
 		);
 		const part: Part = {
 			owns: isPaypalRail,
@@ -389,7 +410,10 @@ export function createPaymentSurface(
 	let offerFund: (offered: boolean) => void = () => {};
 	if (config.paymentMethods.some(isChariotRail)) {
 		const node = open();
-		const chariot = createChariotSurface(config, node, heldAt(), fund, seams?.chariot);
+		const chariot = createChariotSurface(config, node, heldAt(), fund, {
+			...seams?.chariot,
+			...gate
+		});
 		parts.push({
 			owns: isChariotRail,
 			surface: chariot,
@@ -431,6 +455,7 @@ export function createPaymentSurface(
 	let confirmed: Part | null = null;
 
 	const confirm: CheckoutPorts['confirm'] = async (input): Promise<ConfirmOutcome> => {
+		touch();
 		const part = parts.find((candidate) => candidate.owns(input.method));
 		// an adapter is built for every rail the box offers, which is every rail the config offers but
 		// `crypto` and `stock`: those are picked on the first step and never confirmed, since a coin
@@ -454,6 +479,7 @@ export function createPaymentSurface(
 	 * which is the direction that costs a re-read rather than a second charge.
 	 */
 	const resume: CheckoutPorts['resume'] = async (input): Promise<ConfirmOutcome> => {
+		touch();
 		if (confirmed !== null) return confirmed.surface.resume(input);
 		for (const part of parts) {
 			if (await part.claimsReturn()) return part.surface.resume(input);
@@ -465,6 +491,7 @@ export function createPaymentSurface(
 	return {
 		confirm,
 		resume,
+		touch: () => touch(),
 		offerFund: (offered) => offerFund(offered),
 		offerVenmo: (offered) => offerVenmo(offered),
 		offerIra: (offered) => offerIra(offered),
@@ -477,6 +504,7 @@ export function createPaymentSurface(
 			if (repeatingDown) next();
 		},
 		quoting(request, minted) {
+			touch();
 			for (const part of parts) part.surface.quoting(request, minted);
 		},
 		quoted(request, quote) {
