@@ -2726,26 +2726,26 @@ export function createCard(
 		update(now());
 	});
 
-	// the contribution to the sponsor, where the card asks one, between hairlines of its own: on the
-	// review step a label line with the picked amount at its end, the rates and Custom as tiles on an
-	// amount tray with the custom box under them while Custom is picked, then the refusal and who
-	// receives it; past the review step an entry like the gift's. which reading stands, and whether
-	// the row stands at all, is `contribution` on the projection (./connect.ts).
+	// the contribution to the sponsor, where the card asks one: on the review step a group between
+	// hairlines of its own, one line with the ask at its start and the chips at its end, the custom
+	// box under it while the pencil chip is picked, then the refusal and who receives it. what a pick
+	// comes to is the summary's sponsor row (`sponsorRow` below), on every screen that charges one.
+	// whether the group stands at all is `contribution` on the projection (./connect.ts).
 	const sponsorLegal = config.sponsor?.legalName ?? '';
 	const sponsorShort = sponsorShortName(sponsorLegal);
-	const contributionName = make(doc, 'span', { class: 'row-label' });
-	const contributionAmount = make(doc, 'span', { class: 'figure', hidden: true });
-	// a radio family, so the arrow keys move and pick within it and Tab passes it as one stop, and
-	// the platform lands that stop on the first tile while none is picked.
-	const contributionTiles = make(doc, 'div', {
-		class: 'contribution-tiles',
+	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-label' }, [
+		'Support free fundraising tools'
+	]);
+	// a radio family named by the line's label, so the arrow keys move and pick within it and Tab
+	// passes it as one stop, and the platform lands that stop on the first chip while none is picked.
+	const contributionChips = make(doc, 'div', {
+		class: 'contribution-chips',
 		role: 'radiogroup',
-		'aria-label': 'Contribution amount',
+		'aria-labelledby': 'contribution-label',
 		'aria-describedby': 'contribution-note'
 	});
-	let contributionOptions: { label: HTMLElement; input: HTMLInputElement; minor: HTMLElement }[] =
-		[];
-	/** the rates the tiles were built for, so a gift that changes them rebuilds the tiles. */
+	let contributionOptions: { label: HTMLElement; input: HTMLInputElement }[] = [];
+	/** the rates the chips were built for, so a gift that changes them rebuilds the chips. */
 	let contributionRatesDrawn = '';
 	const contributionInput = make(doc, 'input', {
 		id: 'contribution-entry',
@@ -2772,16 +2772,12 @@ export function createCard(
 				]
 	);
 	// a bare tray around the box, so it takes the free entry's own edge, refusal and ring standing
-	// alone (./styles/parts.css), inside the tray the tiles stand on.
+	// alone (./styles/parts.css), under the line at the group's full width.
 	const contributionEntry = make(doc, 'div', { class: 'bare contribution-entry', hidden: true }, [
 		contributionBox,
 		make(doc, 'label', { part: part('label'), class: 'vh', for: 'contribution-entry' }, [
 			'Contribution amount'
 		])
-	]);
-	const contributionTray = make(doc, 'div', { class: 'contribution-tray' }, [
-		contributionTiles,
-		contributionEntry
 	]);
 	const contributionMessage = make(doc, 'p', {
 		class: 'message',
@@ -2792,21 +2788,25 @@ export function createCard(
 		`Goes to ${sponsorLegal}, a 501(c)(3), not to ${config.orgLegalName}, and keeps these tools free. It is separate from any processing fee. ${sponsorShort} sends its receipt. Tax-deductible to the extent allowed by law.`
 	]);
 	const contributionRow = make(doc, 'div', { class: 'row contribution', hidden: true }, [
-		contributionName,
-		contributionAmount,
-		contributionTray,
-		contributionMessage,
-		contributionNote
+		make(doc, 'div', { class: 'contribution-line' }, [contributionName, contributionChips]),
+		contributionEntry,
+		make(doc, 'div', { class: 'contribution-notes' }, [contributionMessage, contributionNote])
+	]);
+	// what the contribution comes to, under the gift and named like it, while one counts.
+	const sponsorFigure = make(doc, 'span', { class: 'figure' });
+	const sponsorRow = make(doc, 'div', { class: 'row sponsor', hidden: true }, [
+		make(doc, 'span', { class: 'row-label' }, [`Donation for ${sponsorShort}`]),
+		sponsorFigure
 	]);
 
 	/** what the contribution added when the caret last entered the box. */
 	let contributionAtFocus = 0;
-	/** whether the next pick of Custom is a press on it, which takes the caret into the box. */
+	/** whether the next pick of the pencil chip is a press on it, which takes the caret into the box. */
 	let customPressed = false;
 
 	/**
 	 * a press the flow did not take — a held press waiting on the challenge, where the row is inert
-	 * and an engine may still deliver one — moved nothing: the tiles go back to the flow's pick.
+	 * and an engine may still deliver one — moved nothing: the chips go back to the flow's pick.
 	 */
 	function contributionPressTaken(pressedOn: string): boolean {
 		const after = now();
@@ -2816,10 +2816,11 @@ export function createCard(
 	}
 
 	/**
-	 * the tiles, one per rate the projection offers and Custom last. built again only where the rates
-	 * offered change, which is a gift changed on an earlier step, never a press on this one.
+	 * the chips, one per rate the projection offers showing its percent, and the pencil last, named
+	 * by its radio. built again only where the rates offered change, which is a gift changed on an
+	 * earlier step, never a press on this one.
 	 */
-	function buildContributionTiles(api: DomApi): void {
+	function buildContributionChips(api: DomApi): void {
 		const group = api.contributionGroup;
 		const drawn = group.options.map((option) => String(option.value)).join(' ');
 		if (drawn === contributionRatesDrawn) return;
@@ -2832,13 +2833,13 @@ export function createCard(
 				value: String(option.value),
 				'aria-label': custom ? option.label : undefined
 			});
-			const minor = make(doc, 'span', { class: 'contribution-minor' });
 			const label = make(doc, 'label', { part: part('amount-option') }, [
 				input,
-				make(doc, 'span', {}, [custom ? 'Custom' : (option.label ?? '')]),
-				...(custom ? [] : [minor])
+				custom
+					? glyph(doc, 'pencil', 'contribution-glyph')
+					: make(doc, 'span', {}, [option.label ?? ''])
 			]);
-			// the picked tile pressed again is the pick taken back, which no `change` reports: the
+			// the picked chip pressed again is the pick taken back, which no `change` reports: the
 			// click lands on a radio already checked. the flow's pick, read before the press is
 			// answered, is what says it was the picked one.
 			input.addEventListener('click', () => {
@@ -2862,7 +2863,7 @@ export function createCard(
 				if (custom && customPressed) contributionInput.focus();
 				customPressed = false;
 			});
-			// Enter presses a tile as Space does, rather than reaching the button that spends the money.
+			// Enter presses a chip as Space does, rather than reaching the button that spends the money.
 			let spaceOnPicked = false;
 			input.addEventListener('keydown', (event) => {
 				customPressed = custom && (event.key === ' ' || event.key === 'Enter');
@@ -2871,7 +2872,7 @@ export function createCard(
 				event.preventDefault();
 				input.click();
 			});
-			// a browser clicks a radio that is already checked for no key, so Space on the picked tile is
+			// a browser clicks a radio that is already checked for no key, so Space on the picked chip is
 			// pressed here, as a pointer press on it is.
 			input.addEventListener('keyup', (event) => {
 				if (event.key !== ' ' || !spaceOnPicked) return;
@@ -2883,9 +2884,9 @@ export function createCard(
 					customPressed = true;
 				});
 			}
-			return { label, input, minor };
+			return { label, input };
 		});
-		contributionTiles.replaceChildren(...contributionOptions.map((option) => option.label));
+		contributionChips.replaceChildren(...contributionOptions.map((option) => option.label));
 	}
 
 	contributionInput.addEventListener('focus', () => {
@@ -2961,8 +2962,9 @@ export function createCard(
 	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure]);
 	const summary = make(doc, 'div', { part: part('summary') }, [
 		make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]),
-		...(config.program === undefined ? [] : [programLine]),
 		// on the card only where the config asks a contribution, which is beside a sponsor alone.
+		...(config.sponsor === undefined || config.contribution === undefined ? [] : [sponsorRow]),
+		...(config.program === undefined ? [] : [programLine]),
 		...(config.sponsor === undefined || config.contribution === undefined ? [] : [contributionRow]),
 		feeRow,
 		totalRow,
@@ -4563,11 +4565,11 @@ export function createCard(
 	}
 
 	/**
-	 * the contribution row in the reading `deciding` names, or off the card where the projection
-	 * draws none, and what it adds to the charge: 0 off the card.
+	 * the contribution group while `deciding`, the sponsor row while a contribution counts, and what
+	 * it adds to the charge: 0 where the projection draws no contribution.
 	 *
-	 * deciding, the label line, the tiles with the pick raised, and the box while Custom is picked;
-	 * past the review step, an entry like the gift's. the box is described by the recipient line, and
+	 * deciding, the line with the pick edged, and the box while the pencil chip is picked; past the
+	 * review step, the sponsor row alone. the box is described by the recipient line, and
 	 * by the refusal first while one stands, so nothing is described by a sentence that is not on
 	 * screen. the box's text is written only where it reads as a different amount from the flow's, so
 	 * a figure mid-typing keeps its caret.
@@ -4577,30 +4579,22 @@ export function createCard(
 	 */
 	function updateContribution(api: DomApi, deciding: boolean): number {
 		const view = api.contribution;
-		setHidden(contributionRow, view === null);
+		setHidden(contributionRow, view === null || !deciding);
+		setHidden(sponsorRow, view === null || view.minor === 0);
 		if (view === null) return 0;
+		setText(sponsorFigure, money(view.minor));
 		const solving = api.state.step === 'give' && api.state.solving;
 		toggleAttribute(contributionRow, 'inert', solving ? '' : null);
-		buildContributionTiles(api);
+		buildContributionChips(api);
 		const group = api.contributionGroup;
 		contributionOptions.forEach((node, index) => {
 			const option = group.options[index];
 			if (option === undefined) return;
 			if (node.input.checked !== option.checked) node.input.checked = option.checked;
 			toggleAttribute(node.label, 'part', partWhen('amount-option', { selected: option.checked }));
-			const rate = view.options[index];
-			if (rate !== undefined) setText(node.minor, money(rate.minor));
 		});
 		const open = deciding && group.options.some((o) => o.value === 'custom' && o.checked);
 		const refusal = open ? view.refusal : null;
-		setText(
-			contributionName,
-			deciding ? 'Support free fundraising tools' : `Donation for ${sponsorShort}`
-		);
-		setText(contributionAmount, view.minor > 0 ? `+ ${money(view.minor)}` : '');
-		setHidden(contributionAmount, view.minor === 0);
-		setHidden(contributionTray, !deciding);
-		setHidden(contributionNote, !deciding);
 		setHidden(contributionEntry, !open);
 		setText(contributionMessage, refusal === null ? '' : contributionRefusalWords(refusal, money));
 		setHidden(contributionMessage, refusal === null);

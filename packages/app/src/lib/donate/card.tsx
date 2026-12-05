@@ -438,7 +438,7 @@ function CheckoutCard({
 	 * asked on and is kept from there as a `News`; a Copy's is kept by the heading it was pressed
 	 * under, in `on`, and a pledge's Copy by the notice it was pressed under too, in `over`. `quiet` is
 	 * a move of the total the press itself asks nobody to hear: a keystroke in the contribution box, or
-	 * Custom picked with its box still empty.
+	 * the pencil chip picked with its box still empty.
 	 */
 	const [shot, setShot] = useState<{
 		at: CheckoutSnapshot;
@@ -1014,10 +1014,10 @@ function CheckoutCard({
 	}
 
 	/**
-	 * a contribution tile picked. a rate says what it added; Custom says nothing until its box is left,
-	 * and a press on it — never an arrow key passing through — takes the caret into the box. a pick
-	 * the flow did not take, as while a press is held for the challenge, moved nothing: the controlled
-	 * tiles go back to the flow's pick on the next render and nothing is said.
+	 * a contribution chip picked. a rate says what it added; the pencil chip says nothing until its box
+	 * is left, and a press on it — never an arrow key passing through — takes the caret into the box. a
+	 * pick the flow did not take, as while a press is held for the challenge, moved nothing: the
+	 * controlled chips go back to the flow's pick on the next render and nothing is said.
 	 */
 	function onContributionPick(index: number, pressed: boolean): void {
 		const before = api.state.step;
@@ -1037,8 +1037,8 @@ function CheckoutCard({
 	}
 
 	/**
-	 * a click on a contribution tile, which is the picked one pressed again where the flow's pick,
-	 * read before the press is answered, is that tile: no change reports it, since the radio is
+	 * a click on a contribution chip, which is the picked one pressed again where the flow's pick,
+	 * read before the press is answered, is that chip: no change reports it, since the radio is
 	 * already checked. that press takes the pick back to nothing.
 	 */
 	function onContributionPress(index: number): void {
@@ -1059,7 +1059,7 @@ function CheckoutCard({
 	}
 
 	/**
-	 * the contribution box left, which is where the flow settles it: an empty box is the Custom pick
+	 * the contribution box left, which is where the flow settles it: an empty box is the pencil pick
 	 * undone, an amount outside the bounds refused, and an amount typed since it was last left is the
 	 * total said once. a refusal already standing, left again with nothing typed since — tabbing
 	 * through, or the window losing focus — is no news, and neither is an empty box that counted

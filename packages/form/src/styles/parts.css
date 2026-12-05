@@ -973,8 +973,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * every other on the card, so it takes the field's fill and the field's edge below.
  */
 .segment,
-.tiles:not(.bare),
-.contribution-tray {
+.tiles:not(.bare) {
 	position: relative;
 	border: var(--_border) solid var(--_n7);
 	border-radius: var(--_r-tray);
@@ -985,8 +984,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	background: var(--_n2);
 }
 
-.tiles:not(.bare),
-.contribution-tray {
+.tiles:not(.bare) {
 	background: var(--_n3);
 }
 
@@ -1790,60 +1788,119 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the contribution to the sponsor (`contributionRow` in ../views.ts). on the review step it is a
- * group between hairlines of its own, in the rule the total is read against: the label line with the
- * picked amount at its end, the tray under it a step further than the row's own gap, and the refusal
- * and who receives it a step under the tray. the fee row below draws no rule of its own there, so one
- * hairline parts the two. past the review step it is an entry like the gift's and carries no rule,
- * for the reason `.row.fee` gives against a second rule inside the block.
+ * the contribution to the sponsor (`contributionRow` in ../views.ts), on the review step alone: a
+ * group between hairlines of its own, in the rule the total is read against, holding one line —
+ * the ask at its start and the chips at its end — the custom box under it while the pencil chip is
+ * picked, then the refusal and who receives it. the fee row below draws no rule of its own beside
+ * it, so one hairline parts the two. what a pick comes to is the summary's `.row.sponsor`, drawn as
+ * the gift's row is.
  */
-.row.contribution:has(> .contribution-tray:not([hidden])) {
+.row.contribution {
 	padding-block: var(--_sp2);
 	border-block: var(--_border) solid var(--_n6);
+	row-gap: var(--_sp2);
 }
 
-.row.contribution:not([hidden]):has(> .contribution-tray:not([hidden])) + .row.fee {
+.row.contribution:not([hidden]) + .row.fee {
 	padding-block-start: 0;
 	border-block-start: 0;
 }
 
-.row.contribution > .contribution-tray,
-.row.contribution > .fee-note,
-.row.contribution > .message {
+.row.contribution > * {
 	grid-column: 1 / -1;
 }
 
-.row.contribution > .contribution-tray {
-	margin-block-start: var(--_sp1);
+.contribution-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--_sp1) var(--_sp3);
+}
+
+.contribution-chips {
+	display: flex;
+	gap: var(--_sp2);
+	margin-inline-start: auto;
 }
 
 /*
- * the amount tray's own surface (`.tiles:not(.bare)` above), holding the rate tiles and, while Custom
- * is picked, the box standing under them. four across at every width: three rates and Custom are one
- * row, and a tile holds a percent over a figure, which fits a quarter of the 375px card. the gap is
- * the tray's inset, so a picked tile stands off its neighbour by what it stands off the edge; no grid
- * lines are drawn between these tiles.
+ * on the narrow card the label takes its line and the chips drop under it, at its start as the
+ * card's other drops are. the card's width rather than the viewport's: the card is pasted into a
+ * page whose width is not its own.
+ *
+ * raw-length-ok: the card's wide breakpoint in ./layout.css, as the tiles' query above states it.
  */
-.contribution-tray {
-	display: grid;
-	gap: var(--_sp1);
+@container donate not (min-width: calc(26em - 2px)) {
+	.contribution-line > .row-label {
+		flex-basis: 100%;
+	}
+
+	.contribution-chips {
+		margin-inline-start: 0;
+	}
 }
 
-.contribution-tiles {
-	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: var(--_sp1);
-}
-
-/* the percent over what it comes to: the inset is the tray's, so two lines sit inside the tile. */
-.contribution-tiles > [part~='amount-option'] {
-	flex-direction: column;
-	padding: var(--_sp1);
-}
-
-.contribution-minor {
+/*
+ * a chip: the percent, or the pencil, in the quieter ink inside a control's hairline, with no
+ * fill. drawn shorter than the floor, and the floor is its target all the same: the overlay is the
+ * floor tall and reaches half the gap toward each neighbour, so two targets meet and neither
+ * overlaps. the radio covers the chip at zero opacity as on every option (`[part~='amount-option']
+ * input` above), so the press, the arrow keys and the name are the platform's.
+ *
+ * sized off the clamped root as the switch is (./tokens.css), so a host's own root moves neither:
+ * 32px tall and 40px at least across at the default root.
+ */
+.contribution-chips > [part~='amount-option'] {
+	box-sizing: border-box;
+	block-size: calc(var(--_root-size) * 2);
+	min-block-size: 0;
+	min-inline-size: calc(var(--_root-size) * 2.5);
+	padding: 0 calc(var(--_sp3) - 2 * var(--_border));
+	background: transparent;
 	color: var(--_n11);
+	border: var(--_border) solid var(--_edge-control);
+	border-radius: var(--_r-in);
 	font-size: var(--_t-sm);
+	font-weight: var(--_w-normal);
+	line-height: 1;
+}
+
+.contribution-chips > [part~='amount-option']::before {
+	content: '';
+	position: absolute;
+	inset-inline: calc(var(--_root-size) * -0.25);
+	inset-block-start: 50%;
+	block-size: var(--_row-min);
+	margin-block-start: calc(var(--_row-min) / -2);
+}
+
+.contribution-chips > [part~='amount-option']:hover,
+.contribution-chips > [part~='amount-option']:active {
+	background: transparent;
+	border-color: var(--_n8);
+}
+
+/*
+ * picked: the brand's edge, a pixel thicker as an inset shadow so nothing beside it moves, and the
+ * brand's text step. nothing is filled or raised — the chip is as quiet as the fee row it sits over.
+ */
+.contribution-chips > [part~='amount-option'][part~='selected'] {
+	background: transparent;
+	color: var(--_a11);
+	border-color: var(--_p);
+	box-shadow: inset 0 0 0 var(--_border) var(--_p);
+}
+
+.contribution-glyph {
+	inline-size: var(--_glyph-among);
+	block-size: var(--_glyph-among);
+}
+
+/* the refusal straight over who receives it, both a step under the box or the line. */
+.contribution-notes {
+	display: grid;
+	gap: calc(var(--_sp1) / 2);
 }
 
 /*
@@ -3325,6 +3382,18 @@ button.step-dot:focus-visible .step-mark {
 		0 0 0 var(--_border) var(--_n1),
 		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring),
 		var(--_lift);
+}
+
+/*
+ * a picked contribution chip, whose `box-shadow` is spent on its thickened edge: the edge kept, the
+ * band of `--_n1` outside it and the ring outside that, the construction of a control the primary
+ * marks. an unpicked chip takes the single ring of the first rule in this block.
+ */
+.contribution-chips > [part~='amount-option'][part~='selected']:has(:focus-visible) {
+	box-shadow:
+		inset 0 0 0 var(--_border) var(--_p),
+		0 0 0 var(--_border) var(--_n1),
+		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
 }
 
 /*

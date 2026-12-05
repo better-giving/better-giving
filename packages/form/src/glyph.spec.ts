@@ -18,4 +18,13 @@ describe('the glyph set', () => {
 		// a pin, as play's above: the paths of https://lucide.dev/icons/trending-up, checked by eye.
 		expect(GLYPHS['trending-up']).toEqual(['M16 7h6v6', 'm22 7-8.5 8.5-5-5L2 17']);
 	});
+
+	it("carries lucide's pencil as the contribution's custom chip draws it", () => {
+		// a pin, as play's above: the paths of https://lucide.dev/icons/pencil, lucide-react 1.34.0
+		// `dist/esm/icons/pencil.mjs`, checked by eye.
+		expect(GLYPHS.pencil).toEqual([
+			'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
+			'm15 5 4 4'
+		]);
+	});
 });

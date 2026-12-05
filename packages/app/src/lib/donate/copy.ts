@@ -250,22 +250,19 @@ export function sponsorReceives(sponsor: string, net: string): string {
 // word. the sponsor's names are the served config's (`sponsor.legalName`, and `sponsorShortName` in
 // @better-giving/form/connect), never written here.
 
-/** the row's label line while it is a choice, on the review step. */
+/** the label at the start of the group's line, which names the chips' radio group too. */
 export const CONTRIBUTION_LABEL = 'Support free fundraising tools';
 
 /**
  * a gift's row named for who receives it, wherever the account holds two: the gift row for the
- * organisation, and the contribution's entry past the review step for the sponsor.
+ * organisation, and the sponsor row under it for the sponsor.
  */
 export function donationFor(recipient: string): string {
 	return `Donation for ${recipient}`;
 }
 
-/** the name of the tiles' group, and of the custom box, which has no visible label of its own. */
+/** the custom box's name, which it has no visible label to carry. */
 export const CONTRIBUTION_AMOUNT = 'Contribution amount';
-
-/** the custom tile's visible word; its accessible name is the projection's option label. */
-export const CONTRIBUTION_CUSTOM = 'Custom';
 
 export const CONTRIBUTION_PLACEHOLDER = 'Enter contribution amount';
 
@@ -284,10 +281,10 @@ export function contributionRefusal(refusal: ContributionRefusal, bound: string)
 		: `Contributions can be up to ${bound}.`;
 }
 
-/** said before the total when the picked tile is pressed again, or a box that counted is left empty. */
+/** said before the total when the picked chip is pressed again, or a box that counted is left empty. */
 export const CONTRIBUTION_REMOVED = 'Contribution removed.';
 
-/** said before the total when a rate's tile is picked. */
+/** said before the total when a rate's chip is picked. */
 export function contributionAdded(amount: string): string {
 	return `Contribution of ${amount} added.`;
 }

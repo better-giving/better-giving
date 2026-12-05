@@ -14,7 +14,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 /**
  * lucide's icons (https://lucide.dev, ISC), by their key here and lucide's name beside it where the two
  * differ:`chevron` (`chevron-down`), `search`, `tick` (`check`), `copy`, `alert` (`circle-alert`),
- * `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`, `arrow-right`, `mail`, `link` and `play`, each
+ * `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`, `arrow-right`, `mail`, `link`, `play` and `pencil`, each
  * drawn in `currentColor` at its source's own stroke. a circle or a rect is written as the path it describes.
  *
  * exported as data as well as through `glyph` below: the deployment's donor page draws its blocks
@@ -67,6 +67,11 @@ export const GLYPHS = {
 		'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z',
 		'M14 2v4a2 2 0 0 0 2 2h4',
 		'm9 15 2 2 4-4'
+	],
+	// the contribution's custom chip (`buildContributionTiles` in ./views.ts).
+	pencil: [
+		'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
+		'm15 5 4 4'
 	]
 } as const;
 
