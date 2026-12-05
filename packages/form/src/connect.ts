@@ -39,9 +39,12 @@
 
 import type { SnapshotFrom } from 'xstate';
 import type { AdjustedReconciliation } from './fee';
+import { minorUnitDigits, parseMinor } from './money';
 import {
 	coinEstimate,
-	declinedFee,
+	contributionIsAsked,
+	contributionMinor,
+	contributionRates,
 	pressesOnDetails,
 	unitsOffered,
 	missingAmount,
@@ -53,6 +56,7 @@ import {
 	type checkoutMachine,
 	type CheckoutEvent,
 	type CoinRefusal,
+	type ContributionRefusal,
 	type EmployerRefusal,
 	type Failure,
 	type NumberedStep
@@ -275,6 +279,12 @@ export type State =
 			 */
 			readonly solving: boolean;
 			/**
+			 * whether a press is held on this step for the challenge token (`holding` in
+			 * ./checkout.machine.ts), whether or not a puzzle is showing: the flow takes no
+			 * contribution event then, so a renderer keeps that row inert until the hold ends.
+			 */
+			readonly held: boolean;
+			/**
 			 * the donor is on the `ira_qcd` rail with no custodian named, which a press is refused for
 			 * (`custodianIsMissing` in ./value.ts). a renderer marks the box off this once a press asks.
 			 */
@@ -444,6 +454,94 @@ export type UnitView = {
 	readonly returned: boolean;
 };
 
+/**
+ * the contribution row, where the card draws one: a choice on the review step, and an entry in the
+ * account on every screen past it that charges one.
+ *
+ * the chips are `contributionGroup`'s, and the custom box is open while its `'custom'` option is
+ * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
+ * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
+ * `contributionMinor` once one is minted. `refusal` is why a left box or a pressed Donate refused
+ * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` below.
+ * `noPlatformFee` is whether the row may say the sponsor charges no platform fees: only where the
+ * config states `fiscalSponsorship` as `null` (./v1.ts).
+ */
+export type ContributionView = {
+	readonly sponsor: { readonly legalName: string; readonly shortName: string };
+	readonly minor: number;
+	readonly refusal: ContributionRefusal | null;
+	readonly noPlatformFee: boolean;
+};
+
+/** the custom chip's name, which is the group's last option. */
+const CUSTOM_CONTRIBUTION_LABEL = 'Custom amount';
+
+/** a corporate designation closing a legal name, with the comma before it. */
+const CORPORATE_SUFFIX =
+	/,?\s+(?:inc\.?|incorporated|corp\.?|corporation|llc|l\.l\.c\.|ltd\.?|limited)$/i;
+
+/**
+ * the name a sponsor goes by on the card: its legal name less one closing corporate designation —
+ * "Better Giving, Inc." is "Better Giving". the legal name itself where nothing is left without it.
+ */
+export function sponsorShortName(legalName: string): string {
+	const name = legalName.trim();
+	const short = name.replace(CORPORATE_SUFFIX, '').trim();
+	return short === '' ? name : short;
+}
+
+/**
+ * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads
+ * `10.00` as the row's figures do, latin digits and no grouping for the reasons `formatFigure` in
+ * ./money.ts gives — `parseMinor` reads it back.
+ */
+export function contributionFigure(minor: number, config: FormConfig): string {
+	const digits = minorUnitDigits(config.locale, config.currency);
+	const options = {
+		numberingSystem: 'latn',
+		useGrouping: false,
+		minimumFractionDigits: digits,
+		maximumFractionDigits: digits
+	} as const;
+	const major = minor / 10 ** digits;
+	try {
+		return new Intl.NumberFormat(config.locale, options).format(major);
+	} catch {
+		return major.toFixed(digits);
+	}
+}
+
+/** a rate as a chip writes it: `0.1` is `10%`, `0.125` is `12.5%`, in latin digits. */
+function contributionPercent(rate: number, config: FormConfig): string {
+	const options = { style: 'percent', numberingSystem: 'latn', maximumFractionDigits: 2 } as const;
+	try {
+		return new Intl.NumberFormat(config.locale, options).format(rate);
+	} catch {
+		return `${Math.round(rate * 10_000) / 100}%`;
+	}
+}
+
+/**
+ * the contribution row as a snapshot draws it, or `null` where it draws none. it is the choice
+ * wherever the projected step is the review step, which a press held for the challenge still is.
+ */
+function contributionView(snapshot: CheckoutSnapshot, state: State): ContributionView | null {
+	const { context } = snapshot;
+	const draft = context.contribution;
+	const sponsor = context.config.sponsor;
+	if (draft === null || sponsor === undefined) return null;
+	const deciding = state.step === 'give';
+	const minor =
+		context.quote === null ? contributionMinor(context) : (context.quote.contributionMinor ?? 0);
+	if (deciding ? !contributionIsAsked(context) : minor === 0) return null;
+	return {
+		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
+		minor,
+		refusal: deciding ? draft.refusal : null,
+		noPlatformFee: context.config.fiscalSponsorship === null
+	};
+}
+
 /** the whole surface a host renders from. */
 export type CheckoutApi<
 	T extends { button: unknown; group: unknown; field: unknown; select: unknown }
@@ -515,6 +613,23 @@ export type CheckoutApi<
 	readonly toldButton: T['button'];
 	readonly consentToggle: T['button'];
 	readonly feeToggle: T['button'];
+	/** the contribution row, or `null` where the card draws none — see `ContributionView`. */
+	readonly contribution: ContributionView | null;
+	/**
+	 * the contribution row's chips, one radio family named `contribution`: a rate per
+	 * `contribution.options`, valued at the rate, then `'custom'`, which opens the box. `checked` is
+	 * the pick, none at the start, and `onChange` picks.
+	 */
+	readonly contributionGroup: T['group'];
+	/** the picked chip pressed again: takes the pick back to nothing. */
+	readonly contributionClear: T['button'];
+	/**
+	 * the custom box: `value` is the amount it holds as text (`''` while empty), `onChange` takes
+	 * what was typed, and `onCommit` is the box being left, where an amount is refused, an empty box
+	 * included, and the pick kept. text nothing can read as an amount is not sent, so the last amount
+	 * stands.
+	 */
+	readonly contributionField: T['field'];
 	readonly submitButton: T['button'];
 	readonly confirmButton: T['button'];
 	readonly acceptMandateButton: T['button'];
@@ -751,6 +866,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						payerComplete: payerIsComplete(context),
 						oneTimeInstead: oneTimeIsOfferedInstead(snapshot),
 						solving: step === 'holding' && context.challengeInteractive,
+						held: step === 'holding',
 						custodianMissing: custodianIsMissing(context.payerDraft),
 						custodianRefused: context.custodianRefused,
 						...(context.payerDraft.method === undefined
@@ -900,6 +1016,7 @@ export function connect<
 	const selectedFrequency: Frequency | undefined = draft.frequency;
 	/** which numbered step the donor is standing on, or `null` on a screen that is not one. */
 	const standingOn = numberedStepOf(snapshot);
+	const state = toState(snapshot);
 
 	/** every control reports busy and none of them reports disabled. */
 	const button = (props: GenericProps): T['button'] =>
@@ -910,7 +1027,7 @@ export function connect<
 	const estimate = coinEstimate(context);
 
 	return {
-		state: toState(snapshot),
+		state,
 
 		unit: {
 			pill: unitPill(config, offered, draft.unit),
@@ -1151,16 +1268,49 @@ export function connect<
 		// the pressed state comes from ./value.ts rather than a `?? true` here: the control and the
 		// figure it changes read one decision, and a bare default at either site is a control whose
 		// state can disagree with the money beside it.
-		//
-		// `declinedFee` is what the other setting costs, and it is the one figure this surface carries
-		// that no total is measured against: the processor takes it at Stripe after the gift settles
-		// and nothing in this repo ever reads it back. off `declinedFee` (./checkout.machine.ts) so it
-		// prices against the same rail the estimate does — and it is never `context.estimate`, which
-		// is the record of what the donor was shown and what `reconcile` reads.
 		feeToggle: button({
 			pressed: payerCoversFee(payerDraft),
-			declinedFee: declinedFee(context),
 			onClick: () => send({ type: 'TOGGLE_FEE_COVERAGE' })
+		}),
+
+		contribution: contributionView(snapshot, state),
+
+		contributionGroup: normalize.group({
+			name: 'contribution',
+			options: [
+				...contributionRates(config, context.fv?.amountMinor ?? 0).map(({ rate }) => ({
+					value: rate,
+					label: contributionPercent(rate, config),
+					checked: context.contribution?.pick === rate,
+					onChange: () => send({ type: 'PICK_CONTRIBUTION', option: rate })
+				})),
+				{
+					value: 'custom',
+					label: CUSTOM_CONTRIBUTION_LABEL,
+					checked: context.contribution?.pick === 'custom',
+					onChange: () => send({ type: 'PICK_CONTRIBUTION', option: 'custom' })
+				}
+			]
+		}),
+
+		contributionClear: button({ onClick: () => send({ type: 'CLEAR_CONTRIBUTION' }) }),
+
+		contributionField: normalize.field({
+			name: 'contribution',
+			inputMode: 'decimal',
+			value:
+				context.contribution?.typedMinor == null
+					? ''
+					: contributionFigure(context.contribution.typedMinor, config),
+			onChange: (text: string) => {
+				if (text.trim() === '') {
+					send({ type: 'SET_CONTRIBUTION', amountMinor: null });
+					return;
+				}
+				const amountMinor = parseMinor(text, config.locale, config.currency);
+				if (amountMinor !== null) send({ type: 'SET_CONTRIBUTION', amountMinor });
+			},
+			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })
 		}),
 
 		// the submit control restates the money it will spend — the fee-inclusive total, on the

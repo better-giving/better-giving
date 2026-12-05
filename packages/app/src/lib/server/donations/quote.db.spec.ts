@@ -11,7 +11,7 @@ import type {
 	PaymentResult,
 	RecurringGift
 } from '../payments/provider';
-import { estimateFee } from '@better-giving/form/fee';
+import { estimateFee, estimateWithContribution } from '@better-giving/form/fee';
 import { PAYPAL_US_FEE_RULES_CHARITY, PAYPAL_US_FEE_RULES_STANDARD } from '../payments/fees';
 import { edgeCache } from '../edge-cache.testing';
 import { processorsOf, soleProcessor } from '../payments/processors.testing';
@@ -2796,16 +2796,52 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(row?.amountMinor).toBe(10_000);
 	});
 
-	it.each([100, 500_000])('takes a contribution of %j minor units, at the bound', async (minor) => {
+	it.each([1, 99, 500_000])(
+		'takes a contribution of %j minor units, within the bounds',
+		async (minor) => {
+			const { d, requests } = sponsorDeps();
+
+			const result = await mint(d, { contributionMinor: minor });
+
+			expect(result.ok && result.quote.contributionMinor).toBe(minor);
+			expect(requests[0]?.sponsored?.amount.contribution).toBe(minor);
+		}
+	);
+
+	// worked by hand on the card rule (2.9% + 30, grossed up): the gift of 5_025 is charged 5_206, and
+	// the 5_026 beside a one-cent contribution 5_208, so the cent carries a whole cent of cover and
+	// the donor's total is the gift, its cover, the cent and the cent's cover.
+	it('charges a one-cent contribution its own whole cent of cover, and the sponsor receives it', async () => {
 		const { d, requests } = sponsorDeps();
 
-		const result = await mint(d, { contributionMinor: minor });
+		const result = await mint(d, { amountMinor: 5_025, coversFee: true, contributionMinor: 1 });
 
-		expect(result.ok && result.quote.contributionMinor).toBe(minor);
-		expect(requests[0]?.sponsored?.amount.contribution).toBe(minor);
+		expect(requests[0]?.sponsored).toMatchObject({
+			amount: { gift: 5_025, giftFeeCover: 181, contribution: 1, contributionFeeCover: 1 },
+			contributionOffered: true
+		});
+		expect(result.ok && result.quote).toMatchObject({
+			totalMinor: 5_208,
+			feeMinor: 182,
+			contributionMinor: 1
+		});
+		const [row] = await db.select().from(payment);
+		expect(row?.amountMinor).toBe(5_206);
 	});
 
-	it.each([99, 500_001])('mints nothing for a contribution of %j minor units', async (minor) => {
+	it('agrees with the element’s own estimate for a one-cent contribution with the fee covered', async () => {
+		const { d, requests } = sponsorDeps();
+		const rule = { percent: 0.029, fixedMinor: 30 };
+		const shown = estimateWithContribution(5_025, 1, rule);
+
+		const result = await mint(d, { amountMinor: 5_025, coversFee: true, contributionMinor: 1 });
+
+		expect(shown).toEqual({ giftFeeMinor: 181, contributionFeeMinor: 1, totalMinor: 5_208 });
+		expect(requests[0]?.sponsored?.amount.contributionFeeCover).toBe(shown?.contributionFeeMinor);
+		expect(result.ok && result.quote.totalMinor).toBe(shown?.totalMinor);
+	});
+
+	it.each([-1, 500_001])('mints nothing for a contribution of %j minor units', async (minor) => {
 		const { d, requests } = sponsorDeps();
 
 		const result = await mint(d, { contributionMinor: minor });
@@ -2825,6 +2861,24 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		});
 		if (!result.ok) throw new Error('the quote was refused');
 		expect(result.quote).not.toHaveProperty('contributionMinor');
+	});
+
+	// the "send 0 for none" arm of `contributionMinor`: a covered fee grosses the gift up alone, as
+	// the gift of 10_000 is charged 10_330 on the card rule, with no contribution or cover beside it.
+	it('mints a quote with no contribution for a contribution of 0, the fee covered', async () => {
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { coversFee: true, contributionMinor: 0 });
+
+		expect(requests[0]?.sponsored).toMatchObject({
+			amount: { gift: 10_000, giftFeeCover: 330, contribution: 0, contributionFeeCover: 0 },
+			contributionOffered: true
+		});
+		if (!result.ok) throw new Error('the quote was refused');
+		expect(result.quote).toMatchObject({ totalMinor: 10_330, feeMinor: 330 });
+		expect(result.quote).not.toHaveProperty('contributionMinor');
+		const [row] = await db.select().from(payment);
+		expect(row?.amountMinor).toBe(10_330);
 	});
 
 	it('tells the sponsor no row was shown on a form whose switch is off', async () => {
@@ -2895,32 +2949,89 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(gift?.feeMinor).toBe(330);
 	});
 
-	it('refuses, never drops, a contribution where the switch is off and the sponsor states none', async () => {
-		await askContribution(false);
-		await storeReadiness(null);
-		const { d, requests } = sponsorDeps();
-
-		const result = await mint(d, { contributionMinor: 1_500 });
-
-		expect(result.ok ? null : result.reason).toBe('invalid_request');
-		expect(requests).toHaveLength(0);
-		expect(await db.select().from(payment)).toHaveLength(0);
-	});
-
+	// a page opened before the sponsor withdrew its contribution still shows the row, so its donor is
+	// charged the gift rather than turned away, as where the switch went off above.
 	it.each([
 		['the sponsor states no contribution', () => storeReadiness(null)],
-		['no readiness is stored', () => run(stmt('delete from sponsor_readiness'))]
-	])('refuses a contribution and mints nothing where %s', async (_where, arrange) => {
+		['no readiness is stored', () => run(stmt('delete from sponsor_readiness'))],
+		[
+			'the switch is off and the sponsor states none',
+			async () => {
+				await askContribution(false);
+				await storeReadiness(null);
+			}
+		]
+	])('charges the gift without the contribution where %s', async (_where, arrange) => {
 		await arrange();
 		const { d, requests } = sponsorDeps();
 
-		const result = await mint(d, { contributionMinor: 1_500 });
+		const result = await mint(d, { coversFee: false, contributionMinor: 1_500 });
 
-		expect(result.ok ? null : { reason: result.reason, message: result.message }).toEqual({
-			reason: 'invalid_request',
-			message:
-				'`contributionMinor` is 1500, and this form offers no contribution on `method` `card`.'
+		expect(requests[0]?.sponsored).toMatchObject({
+			amount: { gift: 10_000, giftFeeCover: 0, contribution: 0, contributionFeeCover: 0 },
+			contributionOffered: false
 		});
+		if (!result.ok) throw new Error('the quote was refused');
+		expect(result.quote).toMatchObject({ totalMinor: 10_000, feeMinor: 0 });
+		expect(result.quote).not.toHaveProperty('contributionMinor');
+		const [row] = await db.select().from(payment);
+		expect(row?.amountMinor).toBe(10_000);
+	});
+
+	it('charges the gift and its own cover, no contribution cover, where the sponsor withdrew its contribution and the fee is covered', async () => {
+		await storeReadiness(null);
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { coversFee: true, contributionMinor: 1_500 });
+
+		expect(requests[0]?.sponsored).toMatchObject({
+			amount: { gift: 10_000, giftFeeCover: 330, contribution: 0, contributionFeeCover: 0 },
+			contributionOffered: false
+		});
+		if (!result.ok) throw new Error('the quote was refused');
+		expect(result.quote).toMatchObject({ totalMinor: 10_330, feeMinor: 330 });
+		expect(result.quote).not.toHaveProperty('contributionMinor');
+		const [row] = await db.select().from(payment);
+		expect(row?.amountMinor).toBe(10_330);
+	});
+
+	it.each([
+		['a gift that repeats', { frequency: 'monthly' }],
+		[
+			'a donor-advised fund grant',
+			{
+				method: 'daf',
+				authorizationId: 'cfe09e64-6a74-4dab-a565-361185a6f248',
+				authorizedMinor: 10_300
+			}
+		]
+	])(
+		'refuses, never drops, a contribution beside %s where the sponsor states none',
+		async (_what, over) => {
+			await storeReadiness(null);
+			const { d, requests } = sponsorDeps();
+
+			const result = await mint(d, { ...over, contributionMinor: 1_500 });
+
+			expect(result.ok ? null : { reason: result.reason, message: result.message }).toEqual({
+				reason: 'invalid_request',
+				message:
+					'`contributionMinor` is 1500, and a contribution is taken beside a one-time gift alone, never one from a donor-advised fund.'
+			});
+			expect(requests).toHaveLength(0);
+			expect(await db.select().from(payment)).toHaveLength(0);
+		}
+	);
+
+	it('refuses a contribution on crypto where the sponsor states none', async () => {
+		await storeReadiness(null);
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { method: 'crypto', coin: 'xrp', contributionMinor: 1_500 });
+
+		expect(result.ok ? null : result.message).toBe(
+			'`contributionMinor` is 1500, and this form offers no contribution on `method` `crypto`.'
+		);
 		expect(requests).toHaveLength(0);
 	});
 
@@ -2962,6 +3073,25 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 			expect(await db.select().from(payment)).toHaveLength(0);
 		}
 	);
+
+	it('refuses a contribution beside a donor-advised fund grant while the sponsor states one', async () => {
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, {
+			method: 'daf',
+			authorizationId: 'cfe09e64-6a74-4dab-a565-361185a6f248',
+			authorizedMinor: 10_300,
+			contributionMinor: 1_500
+		});
+
+		expect(result.ok ? null : { reason: result.reason, message: result.message }).toEqual({
+			reason: 'invalid_request',
+			message:
+				'`contributionMinor` is 1500, and a contribution is taken beside a one-time gift alone, never one from a donor-advised fund.'
+		});
+		expect(requests).toHaveLength(0);
+		expect(await db.select().from(payment)).toHaveLength(0);
+	});
 
 	it('refuses a contribution on crypto, which the sponsor never takes, and mints nothing', async () => {
 		const { d, requests } = sponsorDeps();

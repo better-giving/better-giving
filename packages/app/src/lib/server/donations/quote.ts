@@ -30,7 +30,6 @@ import { cachedCoins } from '../forms/coin-cache';
 import { formNotFound, readPublishedConfig } from '../forms/published-config';
 import { cachedRails } from '../forms/rail-cache';
 import { readProgram } from '../programs/queries';
-import { readSponsorStanding } from '../sponsor/readiness';
 import { isDonationPageForm } from '../pages/donation-page';
 import { giftLinkOrigin, giftPageUrl } from '../matching/links';
 import { processorSetupFix, type Processors } from '../payments/factory';
@@ -420,11 +419,12 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	const sponsorTakes = deps.processors.forRail(submission.method).processor === 'sponsor';
 	const offered =
 		sponsorTakes && config.contribution !== undefined && takesContributionBeside(submission);
-	const contributionRefused = await refusedContribution(deps.db, form, submission, sponsorTakes);
+	const contributionRefused = refusedContribution(form, submission, sponsorTakes);
 	if (contributionRefused !== null) return contributionRefused;
-	// a contribution the sponsor can take but the form's switch no longer asks for is one a page
-	// opened before the switch went off still showed: the gift is charged without it rather than
-	// turned away, as a withdrawn rail is above, and the quote names no `contributionMinor`.
+	// a contribution the sponsor can take but the config no longer serves, because the form's switch
+	// went off or the sponsor's stored readiness withdrew it, is one a page opened before then still
+	// showed: the gift is charged without it rather than turned away, as a withdrawn rail is above,
+	// and the quote names no `contributionMinor`.
 	const contributed = offered ? submission : { ...submission, contributionMinor: 0 };
 
 	const challenged = await challengeRefusal(deps, form, submission, attempt, origin);
@@ -1482,20 +1482,20 @@ function priceContribution(
 /**
  * a contribution the sponsor itself cannot take, refused rather than dropped
  * (`QuoteRequest.contributionMinor` in packages/form/src/v1.ts): one on a rail the sponsor does not
- * process, one where its stored readiness states none, one beside a gift that repeats, which the
- * sponsor does not take, and one beside a donor-advised fund gift, whose grant total the fund's
- * window has already fixed. the form's own switch refuses nothing here. `null` where there is none
- * to refuse.
+ * process, one beside a gift that repeats, which the sponsor does not take, and one beside a
+ * donor-advised fund gift, whose grant total the fund's window has already fixed. neither the form's
+ * own switch nor a stored readiness that states no contribution refuses anything here: `mintQuote`
+ * drops such a contribution after this check, charging the gift without it. `null` where there is
+ * none to refuse.
  */
-async function refusedContribution(
-	db: Db,
+function refusedContribution(
 	form: FormRecord,
 	submission: ParsedQuoteRequest,
 	sponsorTakes: boolean
-): Promise<QuoteResult | null> {
+): QuoteResult | null {
 	const minor = submission.contributionMinor;
 	if (minor === 0) return null;
-	if (!sponsorTakes || ((await readSponsorStanding(db))?.contribution ?? null) === null) {
+	if (!sponsorTakes) {
 		return refuse(
 			form,
 			'invalid_request',

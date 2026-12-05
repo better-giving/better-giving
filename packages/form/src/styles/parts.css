@@ -1788,6 +1788,172 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
+ * the contribution to the sponsor (`contributionRow` in ../views.ts), on the review step alone: a
+ * group between hairlines of its own, in the rule the total is read against, holding one line —
+ * the ask at its start and the chips at its end — the custom box under it while the pencil chip is
+ * picked, then the refusal and the platform's line. the fee row below draws no rule of its own
+ * beside it, so one hairline parts the two. what a pick comes to is the summary's `.row.sponsor`,
+ * drawn as the gift's row is.
+ */
+.row.contribution {
+	padding-block: var(--_sp2);
+	border-block: var(--_border) solid var(--_n6);
+	row-gap: var(--_sp2);
+}
+
+.row.contribution:not([hidden]) + .row.fee {
+	padding-block-start: 0;
+	border-block-start: 0;
+}
+
+.row.contribution > * {
+	grid-column: 1 / -1;
+}
+
+.contribution-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--_sp1) var(--_sp3);
+}
+
+.contribution-chips {
+	display: flex;
+	gap: calc(var(--_root-size) * 0.25);
+	margin-inline-start: auto;
+}
+
+/*
+ * below 420px of content at the default root the label takes its line and the chips drop under
+ * it, at its start as the card's other drops are, picked or not, so a pick never moves them. the
+ * card's width rather than the viewport's: the card is pasted into a page whose width is not its
+ * own.
+ *
+ * raw-length-ok: 26.25em of content (420px at the default root, so a 480px card's 422px clears it)
+ * inside `--_inset-wide` (1.75em) on each side; the condition reads the card's content box, as the
+ * wide breakpoint in ./layout.css states.
+ */
+@container donate not (min-width: 29.75em) {
+	.contribution-line > .row-label {
+		flex-basis: 100%;
+	}
+
+	.contribution-chips {
+		margin-inline-start: 0;
+	}
+}
+
+/*
+ * a chip: the percent, or the pencil, in the quieter ink inside a control's hairline, with no
+ * fill. drawn shorter than the floor, and the floor is its target all the same: the overlay is the
+ * floor tall and reaches half the gap toward each neighbour, so two targets meet and neither
+ * overlaps. the radio covers the chip at zero opacity as on every option (`[part~='amount-option']
+ * input` above), so the press, the arrow keys and the name are the platform's.
+ *
+ * sized off the clamped root as the switch is (./tokens.css), so a host's own root moves neither:
+ * 24px tall with 6px each side of its words and a 4px gap at the default root, as wide as its words.
+ */
+.contribution-chips > [part~='amount-option'] {
+	box-sizing: border-box;
+	block-size: calc(var(--_root-size) * 1.5);
+	min-block-size: 0;
+	padding: 0 calc(var(--_root-size) * 0.375);
+	background: transparent;
+	color: var(--_n11);
+	border: var(--_border) solid var(--_edge-control);
+	border-radius: var(--_r-in);
+	font-size: var(--_t-sm);
+	font-weight: var(--_w-normal);
+	line-height: 1;
+}
+
+/* the hosted page floors every tile at its field height (`.page :is([part~='amount-option'], …)` in
+   packages/app/src/lib/donate/page.css), which ties the rule above on specificity and loads after
+   it. a chip is a chip there too, so its floor is said once more at a higher one. */
+.row.contribution .contribution-chips > [part~='amount-option'] {
+	min-block-size: 0;
+}
+
+.contribution-chips > [part~='amount-option']::before {
+	content: '';
+	position: absolute;
+	inset-inline: calc(var(--_root-size) * -0.125);
+	inset-block-start: 50%;
+	block-size: var(--_row-min);
+	margin-block-start: calc(var(--_row-min) / -2);
+}
+
+.contribution-chips > [part~='amount-option']:hover,
+.contribution-chips > [part~='amount-option']:active {
+	background: transparent;
+	border-color: var(--_n8);
+}
+
+/*
+ * picked: the brand's edge, a pixel thicker as an inset shadow so nothing beside it moves, and the
+ * brand's text step. nothing is filled or raised — the chip is as quiet as the fee row it sits over.
+ */
+.contribution-chips > [part~='amount-option'][part~='selected'] {
+	background: transparent;
+	color: var(--_a11);
+	border-color: var(--_p);
+	box-shadow: inset 0 0 0 var(--_border) var(--_p);
+}
+
+/*
+ * forced colours drop the inset shadow and repaint the brand's edge and ink in `CanvasText`, so a
+ * picked chip and an unpicked one are the same hairline, and the transparent outline of
+ * `[part~='amount-option'][part~='selected']` above lies on that hairline. `Highlight` is the
+ * mode's own word for a thing the user picked, for the reason the checkbox block near the end of
+ * this sheet gives, and the outline is laid outside the border so the picked chip's edge is drawn
+ * twice as thick, which still says picked where the user's palette makes `Highlight` and
+ * `CanvasText` one colour.
+ *
+ * the focus ring's shadow is dropped here too and its outline is `--_focus-width` wide, a hairline
+ * like `--_border`, so the focus ring on the picked chip would draw nothing. the outline steps a
+ * border's width off the edge instead, the band and then the ring the focus block near the end of
+ * this sheet draws in every other mode.
+ */
+@media (forced-colors: active) {
+	.contribution-chips > [part~='amount-option'][part~='selected'] {
+		color: Highlight;
+		border-color: Highlight;
+		outline-color: Highlight;
+		outline-offset: 0;
+	}
+
+	.contribution-chips > [part~='amount-option'][part~='selected']:has(:focus-visible) {
+		outline-offset: var(--_border);
+	}
+}
+
+.contribution-glyph {
+	inline-size: var(--_glyph-among);
+	block-size: var(--_glyph-among);
+}
+
+/* the refusal straight over the platform's line, both a step under the box or the line. */
+.contribution-notes {
+	display: grid;
+	gap: calc(var(--_sp1) / 2);
+}
+
+/* the sponsor's name and "501(c)(3)" in the platform's line, set bold as the platform sets them. */
+.contribution-sponsor {
+	font-weight: var(--_w-bold);
+}
+
+/*
+ * the nonprofit's name on the gift's row beside a contribution, a step heavier than "Donation for"
+ * and the figure, so the row says whose gift it is. the sponsor's row under it stays at the label's
+ * own weight.
+ */
+.row-label > .recipient {
+	font-weight: var(--_w-medium);
+}
+
+/*
  * a total that is not the one the donor pressed Donate on. the block is marked rather than the
  * figure alone, and it stays marked: the news is on the screen for as long as the figure is, so a
  * donor who looked away at the wrong moment has not missed it. attention rather than danger —
@@ -3266,6 +3432,18 @@ button.step-dot:focus-visible .step-mark {
 		0 0 0 var(--_border) var(--_n1),
 		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring),
 		var(--_lift);
+}
+
+/*
+ * a picked contribution chip, whose `box-shadow` is spent on its thickened edge: the edge kept, the
+ * band of `--_n1` outside it and the ring outside that, the construction of a control the primary
+ * marks. an unpicked chip takes the single ring of the first rule in this block.
+ */
+.contribution-chips > [part~='amount-option'][part~='selected']:has(:focus-visible) {
+	box-shadow:
+		inset 0 0 0 var(--_border) var(--_p),
+		0 0 0 var(--_border) var(--_n1),
+		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
 }
 
 /*

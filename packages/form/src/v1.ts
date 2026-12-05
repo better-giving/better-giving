@@ -142,14 +142,16 @@ export type Sponsor = { readonly legalName: string; readonly ein: string };
 export type Contribution = {
 	/**
 	 * rates of the gift, as fractions. a custom amount is always allowed beside them. the amount a
-	 * rate comes to is sent as `QuoteRequest.contributionMinor`, which is bounded by
-	 * `MIN_CONTRIBUTION_MINOR` and `MAX_CONTRIBUTION_MINOR`; the server does not round one that
-	 * falls outside them.
+	 * rate comes to is sent as `QuoteRequest.contributionMinor`, a whole number of minor units no
+	 * larger than `MAX_CONTRIBUTION_MINOR`; the server does not round one past it.
 	 */
 	readonly options: readonly number[];
-	/** the option the row starts on. absent is a row that starts off. */
+	/** the partner's suggested rate. the row starts with nothing picked whatever this says. */
 	readonly startsAt?: number;
 };
+
+/** the fiscal-sponsorship fee an organisation pays on every gift, as a fraction of it. */
+export type FiscalSponsorship = { readonly rate: number };
 
 /**
  * how the donor is asked to cover the processing fee.
@@ -493,10 +495,16 @@ export type FormConfig = {
 	 *
 	 * a deployment offers one only beside a `sponsor`. ./config.ts drops one that arrives without a
 	 * sponsor, or whose rates it cannot read, and the form asks for the gift alone. what a quote
-	 * takes and refuses is `QuoteRequest.contributionMinor`'s, within `MIN_CONTRIBUTION_MINOR` and
-	 * `MAX_CONTRIBUTION_MINOR`.
+	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`.
 	 */
 	readonly contribution?: Contribution;
+	/**
+	 * the fee the platform charges this organisation as a fiscally sponsored nonprofit, on every gift
+	 * whatever the contribution comes to: `{ rate }` where it is charged one, `null` where it is not,
+	 * and absent where the deployment has not been told. only `null` lets the contribution row say
+	 * the sponsor charges no platform fees; ./config.ts reads a value it cannot read as absent.
+	 */
+	readonly fiscalSponsorship?: FiscalSponsorship | null;
 };
 
 /**
@@ -608,8 +616,9 @@ export type Quote = {
 	 * `totalMinor - feeMinor`, the arithmetic every quote without one already answers to.
 	 *
 	 * absent too on an answer to a request whose non-zero `QuoteRequest.contributionMinor` the form's
-	 * own switch for asking a contribution no longer asks for: the charge is then the gift alone. a
-	 * client shows the donor this quote's own figures, not the contribution it sent.
+	 * own switch for asking a contribution no longer asks for, or the sponsor no longer states: the
+	 * charge is then the gift alone. a client shows the donor this quote's own figures, not the
+	 * contribution it sent.
 	 */
 	readonly contributionMinor?: number;
 };
@@ -655,11 +664,6 @@ export type Pledge =
 			readonly mailingAddress: string;
 	  };
 
-/**
- * the smallest non-zero `QuoteRequest.contributionMinor` a quote takes, in minor units: $1.00. a
- * value between 0 and this is refused, not rounded.
- */
-export const MIN_CONTRIBUTION_MINOR = 100;
 /**
  * the largest `QuoteRequest.contributionMinor` a quote takes, in minor units: $5,000.00. a value
  * above this is refused, not rounded.
@@ -839,16 +843,16 @@ export type QuoteRequest = {
 	 *
 	 * `amountMinor` keeps meaning the gift alone. the quote charges the contribution on top, so the
 	 * gift is still `Quote.totalMinor - Quote.feeMinor - Quote.contributionMinor`. a non-zero value
-	 * is from `MIN_CONTRIBUTION_MINOR` to `MAX_CONTRIBUTION_MINOR`, and is taken only where the
+	 * is a whole number up to `MAX_CONTRIBUTION_MINOR`, and is taken only where the
 	 * config served `contribution`, beside a one-time gift that is not `daf`, on a rail the sponsor
 	 * processes. the endpoint refuses one with `invalid_request` where the sponsor cannot take it: on
-	 * a gift that repeats, on `daf`, on `crypto`, on any rail the sponsor does not process, and on a
-	 * sponsor rail where the sponsor states no contribution. it drops one, charging the gift alone,
-	 * where the sponsor can take it but the form's own switch for asking a contribution is off,
-	 * whether it went off after the page loaded or was never on; the quote then names no
-	 * `Quote.contributionMinor`. a stock or `ira_qcd` pledge carries none, whatever a deployment can
-	 * price: nothing is charged on one, so the endpoint refuses a non-zero value on a pledge as its
-	 * own answer.
+	 * a gift that repeats, on `daf`, on `crypto` and on any rail the sponsor does not process. it
+	 * drops one, charging the gift alone, on a rail the sponsor processes where the config would no
+	 * longer serve `contribution`: the form's own switch for asking a contribution is off, or the
+	 * sponsor states no contribution, whether that changed after the page loaded or was never so;
+	 * the quote then names no `Quote.contributionMinor`. a stock or `ira_qcd` pledge carries none,
+	 * whatever a deployment can price: nothing is charged on one, so the endpoint refuses a non-zero
+	 * value on a pledge as its own answer.
 	 */
 	readonly contributionMinor?: number;
 };

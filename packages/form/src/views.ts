@@ -16,7 +16,14 @@
 // covered — every one of those is answered by ./connect.ts and read here. a predicate recomputed
 // in this file is the same answer derived twice, on a page nobody here can reach.
 
-import type { CheckoutApi, EmployerAsk, PropTypes, State } from './connect';
+import {
+	sponsorShortName,
+	type CheckoutApi,
+	type EmployerAsk,
+	type PropTypes,
+	type State
+} from './connect';
+import type { ContributionRefusal } from './checkout.machine';
 import { createSelect } from './select';
 import { filledMark, glyph, officialMark, type FilledMarkName, type GlyphName } from './glyph';
 import type { OfficialMarkName } from './official-marks';
@@ -45,11 +52,12 @@ import {
 } from './unit';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
 import type { AmountDecision, PayerField } from './value';
-import { RECONCILIATION_LABELS, type DeductedFee } from './fee';
+import { RECONCILIATION_LABELS } from './fee';
 import { currencySymbol, formatFigure, formatMinor, formatOffer, parseMinor } from './money';
 import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
 import {
 	FREQUENCY_LABELS,
+	MAX_CONTRIBUTION_MINOR,
 	NO_PROGRAM_LABEL,
 	PAYMENT_METHOD_LABELS,
 	type FormConfig,
@@ -94,6 +102,8 @@ type FieldProps = {
 	readonly maxLength?: number;
 	readonly value: string;
 	readonly onChange: (value: string) => void;
+	/** the box being left, where a field has something to settle then (`contributionField`). */
+	readonly onCommit?: () => void;
 };
 
 /**
@@ -117,8 +127,6 @@ type ButtonProps = {
 	readonly 'aria-busy': boolean;
 	readonly onClick: () => void;
 	readonly totalMinor?: number | null;
-	/** what the rail would take out of the gift, for the reading of the fee row that declines it. */
-	readonly declinedFee?: DeductedFee | null;
 	readonly pressed?: boolean;
 	readonly label?: string;
 	/** whether the flow would take a press on a mark on the step head. */
@@ -1287,7 +1295,48 @@ const PAYMENT_HEADING = 'payment-heading';
  * it read out, the fields it asked for, or the employer ask's refusal — and it is said no longer
  * than that stands.
  */
-type News = { readonly words: string; readonly restating?: 'total' | 'fields' | 'ask' };
+type News = {
+	readonly words: string;
+	readonly restating?: 'total' | 'fields' | 'ask';
+	/** what `restating` names as it was said, where the words carry more than it. */
+	readonly restated?: string;
+};
+
+/** what the region says before the total when the contribution's pick is taken back. */
+const CONTRIBUTION_REMOVED = 'Contribution removed. ';
+
+/**
+ * the platform's line under the contribution group, word for word with the sponsor's short name for
+ * its own: one before a pick and one after, the pencil's included. the name and "501(c)(3)" are set
+ * bold and are words, not a link. the first sentence before a pick says the sponsor charges no
+ * platform fees, so it is drawn only where `noPlatformFee` says that is so (`ContributionView` in
+ * ./connect.ts).
+ */
+function contributionLine(
+	doc: Document,
+	sponsor: string,
+	picked: boolean,
+	noPlatformFee: boolean
+): (Node | string)[] {
+	const name = make(doc, 'span', { class: 'contribution-sponsor' }, [`${sponsor} 501(c)(3)`]);
+	if (picked) {
+		return [
+			'Your contribution to ',
+			name,
+			' is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.'
+		];
+	}
+	const ask =
+		'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.';
+	return noPlatformFee ? [name, ` is a nonprofit and charges no platform fees. ${ask}`] : [ask];
+}
+
+/** the sentence a refused contribution box shows under the row, and the region says. */
+function contributionRefusalWords(refusal: ContributionRefusal, money: (minor: number) => string) {
+	return refusal === 'missing'
+		? `Enter at least ${money(1)}.`
+		: `Contributions can be up to ${money(MAX_CONTRIBUTION_MINOR)}.`;
+}
 
 /** the whole card, and everything that patches it. */
 export type CardView = {
@@ -1502,6 +1551,15 @@ export function createCard(
 	 * the patch it asks for, which says so on the region — see `oneTimeButton` below.
 	 */
 	let madeOneTime = false;
+	/**
+	 * what the region says before the total once the contribution row moved it: a rate picked, a pick
+	 * taken back, a box left holding a new amount (nothing before the total), or refused. `null` where
+	 * it did not move. set by the row's tiles and box and by a refused Donate, spent by the patch they
+	 * ask for.
+	 */
+	let contributionSays: string | null = null;
+	/** whether the contribution box was typed in since it was last left. */
+	let contributionTyped = false;
 	/**
 	 * the sentence the region is holding for the heading it was said under, or nothing.
 	 *
@@ -2691,6 +2749,216 @@ export function createCard(
 		update(now());
 	});
 
+	// the contribution to the sponsor, where the card asks one: on the review step a group between
+	// hairlines of its own, one line with the ask at its start and the chips at its end, the custom
+	// box under it while the pencil chip is picked, then the refusal and the platform's line. what a
+	// pick comes to is the summary's sponsor row (`sponsorRow` below), on every screen that charges
+	// one.
+	// whether the group stands at all is `contribution` on the projection (./connect.ts).
+	const sponsorShort = sponsorShortName(config.sponsor?.legalName ?? '');
+	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-label' }, [
+		'Support free fundraising tools'
+	]);
+	// a radio family named by the line's label, so the arrow keys move and pick within it and Tab
+	// passes it as one stop, and the platform lands that stop on the first chip while none is picked.
+	const contributionChips = make(doc, 'div', {
+		class: 'contribution-chips',
+		role: 'radiogroup',
+		'aria-labelledby': 'contribution-label',
+		'aria-describedby': 'contribution-note'
+	});
+	let contributionOptions: { label: HTMLElement; input: HTMLInputElement }[] = [];
+	/** the rates the chips were built for, so a gift that changes them rebuilds the chips. */
+	let contributionRatesDrawn = '';
+	const contributionInput = make(doc, 'input', {
+		id: 'contribution-entry',
+		type: 'text',
+		inputmode: 'decimal',
+		autocomplete: 'off',
+		placeholder: 'Enter contribution amount',
+		'aria-describedby': 'contribution-note'
+	});
+	// the free entry's marks (`entryTile` above): the symbol in front where the locale writes one, and
+	// the code behind where it writes none, so the currency is stated once either way.
+	const contributionBox = make(
+		doc,
+		'div',
+		{ part: part('amount-input') },
+		symbol === code
+			? [
+					contributionInput,
+					make(doc, 'span', { class: 'adorn-trail', 'aria-hidden': 'true' }, [code])
+				]
+			: [
+					make(doc, 'span', { class: 'adorn-lead', 'aria-hidden': 'true' }, [symbol]),
+					contributionInput
+				]
+	);
+	// a bare tray around the box, so it takes the free entry's own edge, refusal and ring standing
+	// alone (./styles/parts.css), under the line at the group's full width.
+	const contributionEntry = make(doc, 'div', { class: 'bare contribution-entry', hidden: true }, [
+		contributionBox,
+		make(doc, 'label', { part: part('label'), class: 'vh', for: 'contribution-entry' }, [
+			'Contribution amount'
+		])
+	]);
+	const contributionMessage = make(doc, 'p', {
+		class: 'message',
+		id: 'contribution-problem',
+		hidden: true
+	});
+	const contributionNote = make(doc, 'p', { class: 'fee-note', id: 'contribution-note' });
+	/** which of `contributionLine`'s readings the note holds, so a patch that keeps it writes nothing. */
+	let contributionNoteDrawn = '';
+	const contributionRow = make(doc, 'div', { class: 'row contribution', hidden: true }, [
+		make(doc, 'div', { class: 'contribution-line' }, [contributionName, contributionChips]),
+		contributionEntry,
+		make(doc, 'div', { class: 'contribution-notes' }, [contributionMessage, contributionNote])
+	]);
+	// what the contribution comes to, under the gift and named like it, while one counts.
+	const sponsorFigure = make(doc, 'span', { class: 'figure' });
+	const sponsorRow = make(doc, 'div', { class: 'row sponsor', hidden: true }, [
+		make(doc, 'span', { class: 'row-label' }, [`Donation for ${sponsorShort}`]),
+		sponsorFigure
+	]);
+
+	/** whether the next pick of the pencil chip is a press on it, which takes the caret into the box. */
+	let customPressed = false;
+	/**
+	 * whether a pointer went down on a chip or on Donate, in a press not cancelled, since the caret
+	 * last entered the box. a browser takes the caret off the box on that press, before its click:
+	 * the box's `blur` leaves the box to the press, which says what it did. a pointer flag and not
+	 * the newly focused element, since Safari on macOS focuses no radio and no button on a click.
+	 */
+	let pressLeavingBox = false;
+
+	/**
+	 * a press the flow did not take — a held press waiting on the challenge, where the row is inert
+	 * and an engine may still deliver one — moved nothing: the chips go back to the flow's pick.
+	 */
+	function contributionPressTaken(pressedOn: string): boolean {
+		const after = now();
+		if (pressedOn === 'give' && after.state.step === 'give' && !after.state.held) return true;
+		update(after);
+		return false;
+	}
+
+	/**
+	 * the chips, one per rate the projection offers showing its percent, and the pencil last, named
+	 * by its radio. built again only where the rates offered change, which is a gift changed on an
+	 * earlier step, never a press on this one.
+	 */
+	function buildContributionChips(api: DomApi): void {
+		const group = api.contributionGroup;
+		const drawn = group.options.map((option) => String(option.value)).join(' ');
+		if (drawn === contributionRatesDrawn) return;
+		contributionRatesDrawn = drawn;
+		contributionOptions = group.options.map((option, index) => {
+			const custom = option.value === 'custom';
+			const input = make(doc, 'input', {
+				type: 'radio',
+				name: group.name,
+				value: String(option.value),
+				'aria-label': custom ? option.label : undefined
+			});
+			const label = make(doc, 'label', { part: part('amount-option') }, [
+				input,
+				custom
+					? glyph(doc, 'pencil', 'contribution-glyph')
+					: make(doc, 'span', {}, [option.label ?? ''])
+			]);
+			// the picked chip pressed again is the pick taken back, which no `change` reports: the
+			// click lands on a radio already checked. the flow's pick, read before the press is
+			// answered, is what says it was the picked one.
+			input.addEventListener('click', () => {
+				const pressedOn = now().state.step;
+				if (now().contributionGroup.options[index]?.checked !== true) return;
+				now().contributionClear.onClick();
+				if (!contributionPressTaken(pressedOn)) return;
+				contributionSays = CONTRIBUTION_REMOVED;
+				update(now());
+			});
+			input.addEventListener('change', () => {
+				if (!input.checked) return;
+				const pressedOn = now().state.step;
+				now().contributionGroup.options[index]?.onChange();
+				if (!contributionPressTaken(pressedOn)) return;
+				const after = now().contribution;
+				if (!custom && after !== null && after.minor > 0) {
+					contributionSays = `Contribution of ${money(after.minor)} added. `;
+				}
+				update(now());
+				if (custom && customPressed) contributionInput.focus();
+				customPressed = false;
+			});
+			// Enter presses a chip as Space does, rather than reaching the button that spends the money.
+			let spaceOnPicked = false;
+			input.addEventListener('keydown', (event) => {
+				customPressed = custom && (event.key === ' ' || event.key === 'Enter');
+				spaceOnPicked = event.key === ' ' && input.checked;
+				if (event.key !== 'Enter') return;
+				event.preventDefault();
+				// a held Enter is one press, not one per key repeat that picks and takes back in turn.
+				if (event.repeat) return;
+				input.click();
+			});
+			// Space on the picked chip is pressed here on keyup, as a pointer press on it is. the keyup is
+			// cancelled: the press unchecks the radio, and firefox's own Space click, which runs after
+			// this listener, would pick it again.
+			input.addEventListener('keyup', (event) => {
+				if (event.key !== ' ' || !spaceOnPicked) return;
+				spaceOnPicked = false;
+				event.preventDefault();
+				input.click();
+			});
+			if (custom) {
+				label.addEventListener('pointerdown', () => {
+					customPressed = true;
+				});
+			}
+			return { label, input };
+		});
+		contributionChips.replaceChildren(...contributionOptions.map((option) => option.label));
+	}
+
+	contributionChips.addEventListener('pointerdown', () => {
+		pressLeavingBox = true;
+	});
+	// a touch scroll that starts on a chip or on Donate cancels the press: no click lands and the
+	// box keeps the caret, so its next blur is a real exit and settles it.
+	contributionChips.addEventListener('pointercancel', () => {
+		pressLeavingBox = false;
+	});
+	contributionInput.addEventListener('focus', () => {
+		pressLeavingBox = false;
+	});
+	// keystrokes are counted in the total as they land and said by nothing; leaving the box settles it.
+	contributionInput.addEventListener('input', () => {
+		contributionTyped = true;
+		now().contributionField.onChange(contributionInput.value);
+	});
+	contributionInput.addEventListener('blur', () => {
+		// left uncommitted, so nothing turns red under a press that replaces the pick or refuses it
+		// itself (Donate's click below). a press dragged off answers nothing; the box is settled the
+		// next time it is left, as the caret has to come back into it first.
+		if (pressLeavingBox) return;
+		const typed = contributionTyped;
+		contributionTyped = false;
+		if (now().state.step !== 'give') return;
+		const refusedBefore = now().contribution?.refusal ?? null;
+		now().contributionField.onCommit?.();
+		const after = now().contribution;
+		// the amount as the row states it, `10` read back as `10.00`.
+		contributionInput.value = now().contributionField.value;
+		if (after === null) return;
+		// a refusal is said where it is new or the donor typed since it was last said; an amount
+		// taken is said as the total it comes to, and only where something was typed.
+		if (after.refusal !== null && (typed || refusedBefore === null)) {
+			contributionSays = `${contributionRefusalWords(after.refusal, money)} `;
+		} else contributionSays = typed && after.refusal === null ? '' : null;
+		update(now());
+	});
+
 	// an `<output>`, and the only element on the card that is one. it carries `role="status"`
 	// implicitly, which is the whole reason: the fee decision rewrites this figure without changing
 	// the screen and without moving the caret, and the patch that rewrites it says nothing — the box
@@ -2736,7 +3004,10 @@ export function createCard(
 	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure]);
 	const summary = make(doc, 'div', { part: part('summary') }, [
 		make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]),
+		// on the card only where the config asks a contribution, which is beside a sponsor alone.
+		...(config.sponsor === undefined || config.contribution === undefined ? [] : [sponsorRow]),
 		...(config.program === undefined ? [] : [programLine]),
+		...(config.sponsor === undefined || config.contribution === undefined ? [] : [contributionRow]),
 		feeRow,
 		totalRow,
 		receiptNote
@@ -3018,6 +3289,12 @@ export function createCard(
 		{ part: part('action', 'submit'), class: REGISTRY_CLASS.action, type: 'button' },
 		[submitLabel, spinner(doc)]
 	);
+	submitButton.addEventListener('pointerdown', () => {
+		pressLeavingBox = true;
+	});
+	submitButton.addEventListener('pointercancel', () => {
+		pressLeavingBox = false;
+	});
 	submitButton.addEventListener('click', () => {
 		const pressedOn = now().state.step;
 		now().submitButton.onClick();
@@ -3036,6 +3313,19 @@ export function createCard(
 		// ./checkout.machine.ts), which reports itself busy on this control.
 		if (pressedOn !== 'give' || after.step !== 'give' || now().submitButton['aria-busy']) return;
 		pressed = true;
+		// a refused contribution, no amount or one past the cap, is the first thing the press was
+		// refused for, so the caret goes to its box, and the region says the refusal and the total
+		// without it.
+		const refusal = now().contribution?.refusal ?? null;
+		if (refusal !== null) {
+			contributionSays = `${contributionRefusalWords(refusal, money)} `;
+			// said here, so leaving the box with nothing typed since is no news (the box's `blur`).
+			contributionTyped = false;
+			repeated = true;
+			update(now());
+			contributionInput.focus();
+			return;
+		}
 		// said on every press rather than on a press that moved the caret. two ways it does not move
 		// and neither is knowable from the press: a host page's own `::part(payment)` rule outranks
 		// this element's (../custom-elements.json), so a page that sets `display: none` on the box
@@ -3886,7 +4176,13 @@ export function createCard(
 								? { words: MADE_ONE_TIME }
 								: flipped
 									? { words: totalWords, restating: 'total' }
-									: null;
+									: contributionSays !== null
+										? {
+												words: `${contributionSays}${totalWords}`,
+												restating: 'total',
+												restated: totalWords
+											}
+										: null;
 		// nothing is worked on while a held press waits on the donor solving the puzzle.
 		const spoken =
 			standing !== ''
@@ -3906,7 +4202,7 @@ export function createCard(
 		else if (retitled) held = { words: `${screen.heading}.`, on: heading };
 		else if (
 			held?.on !== heading ||
-			(held.restating !== undefined && restated[held.restating] !== held.words)
+			(held.restating !== undefined && restated[held.restating] !== (held.restated ?? held.words))
 		) {
 			held = null;
 		}
@@ -3916,6 +4212,7 @@ export function createCard(
 		askSays = false;
 		flipped = false;
 		madeOneTime = false;
+		contributionSays = null;
 
 		// last, and after the step it lands in has been un-hidden: a heading inside a `hidden`
 		// subtree is not focusable, and a caret that failed to land is the defect this exists for.
@@ -4319,6 +4616,69 @@ export function createCard(
 	}
 
 	/**
+	 * the contribution group while `deciding`, the sponsor row while a contribution counts, and what
+	 * it adds to the charge: 0 where the projection draws no contribution.
+	 *
+	 * deciding, the line with the pick edged, and the box while the pencil chip is picked; past the
+	 * review step, the sponsor row alone. the box is described by the platform's line under it, and
+	 * by the refusal first while one stands, so nothing is described by a sentence that is not on
+	 * screen. the box's text is written only where it reads as a different amount from the flow's, so
+	 * a figure mid-typing keeps its caret.
+	 *
+	 * inert for as long as a press is held for the challenge token, a puzzle showing or not: the flow
+	 * takes no contribution event in `holding` (./checkout.machine.ts), so the pick stands as it was
+	 * made until the hold ends.
+	 */
+	function updateContribution(api: DomApi, deciding: boolean): number {
+		const view = api.contribution;
+		setHidden(contributionRow, view === null || !deciding);
+		setHidden(sponsorRow, view === null || view.minor === 0);
+		if (view === null) return 0;
+		setText(sponsorFigure, money(view.minor));
+		const pressHeld = api.state.step === 'give' && api.state.held;
+		toggleAttribute(contributionRow, 'inert', pressHeld ? '' : null);
+		buildContributionChips(api);
+		const group = api.contributionGroup;
+		contributionOptions.forEach((node, index) => {
+			const option = group.options[index];
+			if (option === undefined) return;
+			if (node.input.checked !== option.checked) node.input.checked = option.checked;
+			toggleAttribute(node.label, 'part', partWhen('amount-option', { selected: option.checked }));
+		});
+		const open = deciding && group.options.some((o) => o.value === 'custom' && o.checked);
+		const picked = group.options.some((o) => o.checked);
+		const reading = `${picked} ${view.noPlatformFee}`;
+		if (reading !== contributionNoteDrawn) {
+			contributionNoteDrawn = reading;
+			contributionNote.replaceChildren(
+				...contributionLine(doc, view.sponsor.shortName, picked, view.noPlatformFee)
+			);
+		}
+		const refusal = open ? view.refusal : null;
+		setHidden(contributionEntry, !open);
+		setText(contributionMessage, refusal === null ? '' : contributionRefusalWords(refusal, money));
+		setHidden(contributionMessage, refusal === null);
+		toggleAttribute(contributionInput, 'aria-invalid', refusal === null ? null : 'true');
+		toggleAttribute(
+			contributionInput,
+			'aria-describedby',
+			refusal === null ? 'contribution-note' : 'contribution-problem contribution-note'
+		);
+		toggleAttribute(
+			contributionBox,
+			'part',
+			partWhen('amount-input', { invalid: refusal !== null })
+		);
+		const held = api.contributionField.value;
+		if (
+			parseMinor(contributionInput.value, locale, currency) !== parseMinor(held, locale, currency)
+		) {
+			contributionInput.value = held;
+		}
+		return view.minor;
+	}
+
+	/**
 	 * the receipt, and the sentence its total would be read out as.
 	 *
 	 * the sentence is returned rather than said here, because what a patch says out loud is one
@@ -4354,14 +4714,18 @@ export function createCard(
 			// left to the branch that has figures: a control this branch never touched would render,
 			// and would render holding whatever the last screen with figures put in it.
 			updateFeeDecision(api, false, '');
+			updateContribution(api, false);
 			return '';
 		}
 
 		const totalMinor = authoritative ?? api.submitButton.totalMinor ?? fv.amountMinor;
-		// the fee is the difference between what the flow says will be charged and the gift it is
-		// charged on. neither number is recomputed here: both come off the projection, so the
-		// receipt row and the control that spends the money cannot state amounts a unit apart.
-		const feeMinor = totalMinor - fv.amountMinor;
+		// what the contribution adds, which is a figure of its own in the column and no part of the fee.
+		const contributed = updateContribution(api, state.step === 'give');
+		// the fee is the difference between what the flow says will be charged and the gift and
+		// contribution it is charged on. no number is recomputed here: all three come off the
+		// projection, so the receipt row and the control that spends the money cannot state amounts a
+		// unit apart.
+		const feeMinor = totalMinor - fv.amountMinor - contributed;
 		const feeShown = feeMinor > 0;
 		// the fee decision is the review step's, because that is the only step whose press the flow
 		// answers `TOGGLE_FEE_COVERAGE` on (./checkout.machine.ts). the receipt travels past it onto
@@ -4378,7 +4742,16 @@ export function createCard(
 		// the coin is valued when it arrives (`coinReview` in ./unit.ts); only the rows are this file's.
 		const coin = coinReviewOf(state);
 
-		setText(giftLabel, coin?.giftLabel ?? `${FREQUENCY_LABELS[fv.frequency]} gift`);
+		// beside a contribution the account holds two gifts, so each names who receives it, and the
+		// nonprofit's name alone is set a step heavier than the words around it.
+		if (coin === undefined && contributed > 0) {
+			if (giftLabel.querySelector('.recipient')?.textContent !== config.orgLegalName) {
+				giftLabel.replaceChildren(
+					'Donation for ',
+					make(doc, 'span', { class: 'recipient' }, [config.orgLegalName])
+				);
+			}
+		} else setText(giftLabel, coin?.giftLabel ?? `${FREQUENCY_LABELS[fv.frequency]} gift`);
 		setText(giftFigure, coin?.gift ?? money(fv.amountMinor));
 		// the cause the donor chose, named. only a choice moves this line — a pinned name is the
 		// config's and was written at build — and a donor who chose none is told where the gift goes
@@ -4410,15 +4783,7 @@ export function createCard(
 			feeFigure,
 			coin !== undefined ? (coin.fee ?? '') : feeShown ? `+ ${money(feeMinor)}` : ''
 		);
-		// what the decision does to the money, priced both ways round: the money is the whole of what
-		// the switch is about, and a decision offered with a figure on one side only is one a donor
-		// cannot weigh.
-		//
-		// neither sentence calls its figure "the fee", and that is the constraint on any rewording of
-		// them. the two figures are different quantities — what covering costs the donor is the
-		// gross-up, what declining costs the org is the deduction (./fee.ts) — so one noun over both
-		// reads as one price changing when the switch moves, which is the one thing the switch does
-		// not do.
+		// what covering does to the money, said only while the fee is covered.
 		//
 		// the covered reading says the org receives the whole gift. the rule states one percentage and
 		// one flat charge, and a card priced above it — issued outside the account's country, or
@@ -4428,20 +4793,23 @@ export function createCard(
 		//
 		// a covered fee the rail has not priced states nothing: "receives the full $25.00" is true of
 		// the decision at that moment and reads as false, because the total beside it also says
-		// $25.00 and the line is the only thing on the row claiming anything is being added. the
-		// declined reading keeps a sentence there, because where the fee comes from holds with no
-		// figure to name.
-		const declined = api.feeToggle.declinedFee ?? null;
+		// $25.00 and the line is the only thing on the row claiming anything is being added.
+		//
+		// a declined fee states nothing either, on every rail, a coin's included: a sentence saying
+		// the nonprofit pays the fee out of the gift reads as the nonprofit charging one.
+		//
+		// a contribution beside the gift is priced in the same sentence, the fee switch covering both
+		// (`estimateWithContribution` in ./fee.ts), so the sponsor receives the whole of it too.
 		const consequence =
-			coin !== undefined
-				? (coin.feeLine ?? '')
-				: api.feeToggle.pressed === true
-					? feeShown
-						? `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`
-						: ''
-					: declined === null
-						? `${config.orgLegalName} pays the processing fee out of your ${money(fv.amountMinor)}.`
-						: `${config.orgLegalName} pays ${money(declined.feeMinor)} out of your gift and receives ${money(declined.netMinor)}.`;
+			api.feeToggle.pressed !== true
+				? ''
+				: coin !== undefined
+					? (coin.feeLine ?? '')
+					: !feeShown
+						? ''
+						: contributed > 0
+							? `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)} and ${sponsorShort} the full ${money(contributed)}.`
+							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`;
 		updateFeeDecision(api, changeable, changeable ? consequence : '');
 		setText(totalFigure, coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:

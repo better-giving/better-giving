@@ -4,7 +4,6 @@ import {
 	FREQUENCIES,
 	MAX_CONTRIBUTION_MINOR,
 	MAX_CUSTODIAN,
-	MIN_CONTRIBUTION_MINOR,
 	TRIBUTE_KINDS,
 	type Frequency,
 	type FormConfig,
@@ -409,30 +408,28 @@ const COVERS_FEE = z.boolean({
 	error: (issue) => `\`coversFee\` is ${describe(issue.input)}, which is not a boolean.`
 });
 
-const CONTRIBUTION_RANGE = `${formatMinor(MIN_CONTRIBUTION_MINOR, 'USD')} to ${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}`;
+const CONTRIBUTION_RANGE = `${formatMinor(1, 'USD')} to ${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}`;
 
 /**
- * the donor's contribution: absent or `0` for none, else a whole number of minor units within
- * `MIN_CONTRIBUTION_MINOR` and `MAX_CONTRIBUTION_MINOR` (packages/form/src/v1.ts). checked against
- * the bounds alone; whether the form offers one at all is a fact about the deployment, not the body.
+ * the donor's contribution: absent or `0` for none, else a whole number of minor units from `1` up
+ * to `MAX_CONTRIBUTION_MINOR` (packages/form/src/v1.ts). a contribution rides on the gift's charge,
+ * so it needs no floor above `1`. checked against the bounds alone; whether the form offers one at
+ * all is a fact about the deployment, not the body.
  */
 const CONTRIBUTION = z
 	.int({
 		error: (issue) =>
 			`\`contributionMinor\` is ${describe(issue.input)}, which is not a whole number of minor units.`
 	})
-	.refine(
-		(minor) => minor === 0 || (minor >= MIN_CONTRIBUTION_MINOR && minor <= MAX_CONTRIBUTION_MINOR),
-		{
-			error: (issue) =>
-				`\`contributionMinor\` is ${String(issue.input)}, outside a contribution’s range of ${CONTRIBUTION_RANGE}.`
-		}
-	)
+	.refine((minor) => minor >= 0 && minor <= MAX_CONTRIBUTION_MINOR, {
+		error: (issue) =>
+			`\`contributionMinor\` is ${String(issue.input)}, outside a contribution’s range of ${CONTRIBUTION_RANGE}.`
+	})
 	.optional();
 
 const CONTRIBUTION_FIX =
-	`Send the contribution in minor units as an integer from \`${MIN_CONTRIBUTION_MINOR}\` ` +
-	`(${formatMinor(MIN_CONTRIBUTION_MINOR, 'USD')}) to \`${MAX_CONTRIBUTION_MINOR}\` ` +
+	`Send the contribution in minor units as an integer from \`1\` ` +
+	`(${formatMinor(1, 'USD')}) to \`${MAX_CONTRIBUTION_MINOR}\` ` +
 	`(${formatMinor(MAX_CONTRIBUTION_MINOR, 'USD')}), or send \`0\` or leave \`contributionMinor\` out for none.`;
 
 /**
