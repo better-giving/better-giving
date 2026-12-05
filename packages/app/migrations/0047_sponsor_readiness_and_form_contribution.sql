@@ -5,8 +5,6 @@
 -- `form` gains `ask_contribution`, on unless staff turn it off. `src/lib/server/db/schema.ts`
 -- argues each beside `sponsorReadiness` and `form`.
 --
--- `STRICT` is hand-written onto the table.
---
 -- `form` is not rebuilt: one native `ADD COLUMN` with its check on the column, which sqlite tests
 -- against every form already there. `form` has children (`donation`, `page`), so the rebuild
 -- drizzle-kit drafts for a check would `DROP TABLE form` under them. the check is unqualified, so it

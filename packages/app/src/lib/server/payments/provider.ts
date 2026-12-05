@@ -1075,7 +1075,7 @@ export type PayoutEvent = VerifiedDelivery & {
 
 /**
  * the sponsor's readiness body, as the verified body states it — an exception to
- * `VerifiedDelivery`'s rule for `PayoutEvent`'s reason: the sponsor publishes no read of it per
+ * `VerifiedDelivery`'s rule, for the reason `PayoutEvent` gives: the sponsor publishes no read of it per
  * event, and the body is what is stored.
  */
 export type AvailabilityEvent = VerifiedDelivery & {

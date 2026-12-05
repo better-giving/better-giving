@@ -2743,12 +2743,12 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 			feeMinor: 375,
 			contributionMinor: 1_500
 		});
-		// the site's payment and gift are the gift and its cover: the contribution is the sponsor's.
+		// the site's payment is the gift and its cover: the contribution is the sponsor's.
 		const [row] = await db.select().from(payment);
 		expect(row?.amountMinor).toBe(10_330);
 		const [gift] = await db.select().from(donation);
 		expect(gift?.feeMinor).toBe(330);
-		// the gift's total and its line are the gift and its cover; the contribution is on neither.
+		// the gift's total and its one line are the same: the contribution is on neither.
 		expect(gift?.totalMinor).toBe(10_330);
 		const lines = await db
 			.select()

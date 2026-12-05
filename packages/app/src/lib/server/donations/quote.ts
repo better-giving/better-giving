@@ -413,10 +413,10 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	const unusable = await unusablePageProgram(deps.db, form, attempt, submission.pageProgramId);
 	if (unusable !== null) return unusable;
 
-	// whether the donor was shown the contribution row: the sponsor takes the gift and the config,
-	// built from the stored readiness and the form's own switch, served `contribution`, and the gift is
-	// one a contribution is taken beside. never read off the request. checked before the challenge, as
-	// the body is.
+	// whether the donor was shown the contribution row: the sponsor takes the gift, the served config
+	// carried `contribution` (built from the stored readiness and the form's own switch), and a
+	// contribution is taken beside this gift. never read off the request. checked before the
+	// challenge, as the body is.
 	const sponsorTakes = deps.processors.forRail(submission.method).processor === 'sponsor';
 	const offered =
 		sponsorTakes && config.contribution !== undefined && takesContributionBeside(submission);
