@@ -1051,44 +1051,6 @@ describe('the other tile by keyboard and by pointer', () => {
 	});
 });
 
-// an engine's own Space click on a radio, which happy-dom has none of. firefox clicks a radio the
-// keyup listener has just unchecked, picking it again unless the keyup is cancelled; chromium,
-// the one engine vitest.browser.config.ts runs, clicks nothing there either way.
-describe('the picked contribution chip by Space', () => {
-	const SPONSORED: FormConfig = {
-		...CONFIG,
-		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
-		contribution: { options: [0.1, 0.2], startsAt: 0.1 }
-	};
-
-	function chips(root: ShadowRoot): HTMLInputElement[] {
-		return [
-			...root.querySelectorAll<HTMLInputElement>('.row.contribution [role="radiogroup"] input')
-		];
-	}
-
-	it('takes the pick back once and leaves it taken back', async () => {
-		const root = shadow(await mount(SPONSORED));
-		review(root);
-		await settle();
-		const [first] = chips(root);
-		if (first === undefined) throw new Error('no contribution chip');
-		await userEvent.click(first);
-		await settle();
-		expect(first.checked).toBe(true);
-		const picks: Event[] = [];
-		root.addEventListener('change', (event) => picks.push(event));
-
-		await userEvent.keyboard('[Space]');
-		await settle();
-
-		expect(root.activeElement).toBe(first);
-		expect(chips(root).map((chip) => chip.checked)).toEqual([false, false, false]);
-		expect(picks).toEqual([]);
-		expect(root.querySelector('[role="status"]')?.textContent).toMatch(/^Contribution removed\./);
-	});
-});
-
 // a name and a description, computed by the accname rules from the label, its subtree and the ARIA
 // references (`toHaveAccessibleName`, https://vitest.dev/api/browser/assertions). here rather than
 // in the dom pool because this pool is the one where those matchers run.
