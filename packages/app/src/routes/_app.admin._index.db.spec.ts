@@ -458,7 +458,10 @@ async function namedForm(name: string): Promise<string> {
 	return id;
 }
 
-/** a settled gift made at `at`, through `formId` and under `recurringId` where given. */
+/**
+ * a gift made at `at`, through `formId` and under `recurringId` where given, whose one inbound
+ * attempt is `status` — `succeeded` unless a case says otherwise. its id.
+ */
 async function settledGift(
 	at: Date,
 	options: {
@@ -467,8 +470,9 @@ async function settledGift(
 		recurringId?: string;
 		amountMinor?: number;
 		provider?: string;
+		status?: 'succeeded' | 'failed' | 'pending';
 	} = {}
-): Promise<void> {
+): Promise<string> {
 	const contactId = nextId();
 	await run(
 		stmt(
@@ -496,15 +500,17 @@ async function settledGift(
 		stmt(
 			`insert into payment (id, donation_id, amount_minor, currency, direction, method, status,
 		                      occurred_at, created_at, provider, provider_txn_id)
-		 values (?, ?, ?, 'USD', 'inbound', 'card', 'succeeded', ?, 0, ?, ?)`,
+		 values (?, ?, ?, 'USD', 'inbound', 'card', ?, ?, 0, ?, ?)`,
 			nextId(),
 			donationId,
 			amountMinor,
+			options.status ?? 'succeeded',
 			at.getTime(),
 			options.provider ?? null,
 			options.provider === undefined ? null : `txn_${nextId()}`
 		)
 	);
+	return donationId;
 }
 
 /** the instant `days` before the clock. */
@@ -558,6 +564,21 @@ describe('/admin load — the balance of a hosted site', () => {
 			expect(loaded.balance).toEqual({ failed: true });
 			expect(loaded.raisedMonth).toBe('$0.00');
 		}
+	});
+
+	it('logs what the sponsor said on a refusal, and never the key', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		sponsorAnswers(() =>
+			Response.json({ code: 'key_invalid', title: 'Unknown key' }, { status: 401 })
+		);
+
+		await runLoad(HOSTED());
+
+		const line = logged.mock.calls.map((args) => args.join(' ')).join('\n');
+		expect(line).toContain('not_configured');
+		expect(line).toContain('401 `key_invalid`: Unknown key');
+		expect(line).not.toContain('spk_test');
+		logged.mockRestore();
 	});
 
 	it('holds a good answer for the next load and never a failed one', async () => {
@@ -681,6 +702,33 @@ describe('/admin load — recent gifts', () => {
 
 		expect((await runLoad()).recentGifts.map((row) => row.donorName)).toEqual(['Also settled']);
 	});
+
+	it('finds the completed gifts behind a burst of newer ones that did not complete', async () => {
+		for (let day = 7; day >= 3; day--) await settledGift(daysAgo(day), { donor: `Donor ${day}` });
+		const refunded = await settledGift(daysAgo(2), { donor: 'Refunded' });
+		await run(
+			stmt(
+				`insert into payment (id, donation_id, amount_minor, currency, direction, method, status,
+			                      occurred_at, created_at)
+			 values (?, ?, 5000, 'USD', 'refund', 'card', 'succeeded', ?, 0)`,
+				nextId(),
+				refunded,
+				daysAgo(2).getTime()
+			)
+		);
+		// more declines than the gifts list's own page holds, all newer than every completed gift.
+		for (let i = 0; i < 60; i++) {
+			await settledGift(daysAgo(1), { donor: 'Declined', status: i % 2 ? 'failed' : 'pending' });
+		}
+
+		expect((await runLoad()).recentGifts.map((row) => row.donorName)).toEqual([
+			'Donor 3',
+			'Donor 4',
+			'Donor 5',
+			'Donor 6',
+			'Donor 7'
+		]);
+	});
 });
 
 describe('/admin load — no gift in 7 days', () => {
@@ -713,6 +761,20 @@ describe('/admin load — raised by form over 30 days', () => {
 		expect((await runLoad()).byForm).toEqual([
 			{ formId, name: 'Winter coat drive', raisedMinor: 5_000 }
 		]);
+	});
+
+	it('names a form archived since its gifts, and leaves only a gift through no form unnamed', async () => {
+		const formId = await namedForm('Spring appeal');
+		await settledGift(daysAgo(3), { formId, amountMinor: 5_000, provider: 'sponsor' });
+		await settledGift(daysAgo(4), { amountMinor: 2_000, provider: 'sponsor' });
+		await run(stmt(`update form set status = 'archived', archived_at = 0 where id = ?`, formId));
+
+		expect((await runLoad()).byForm).toEqual(
+			expect.arrayContaining([
+				{ formId, name: 'Spring appeal', raisedMinor: 5_000 },
+				{ formId: null, name: null, raisedMinor: 2_000 }
+			])
+		);
 	});
 
 	it('carries no byForm key on a hosted site', async () => {

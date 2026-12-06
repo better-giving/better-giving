@@ -23,7 +23,7 @@ import {
 	quietWindow,
 	sameDaysWindows
 } from '$lib/server/dashboard/comparison';
-import { holdsAnyForm, readForms } from '$lib/server/forms/queries';
+import { holdsAnyForm, readFormNames } from '$lib/server/forms/queries';
 import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
 import { overMonths } from '$lib/server/months';
 import { readSponsorBalanceCached } from '$lib/server/payments/sponsor';
@@ -115,7 +115,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 		if (apiKey === undefined) return null;
 		const read = await readSponsorBalanceCached({ apiKey, fetch }, now);
 		if (!read.ok) {
-			console.error('reading the sponsor balance failed:', read.reason);
+			console.error('reading the sponsor balance failed:', read.reason, read.detail);
 			return { failed: true as const };
 		}
 		const balance = read.value;
@@ -149,7 +149,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 		readRecentGifts(db),
 		readGiftCollectedTimesWithin(db, quietWindow(now)),
 		hosted ? null : readRaisedByFormWithin(db, byFormWindow),
-		hosted ? null : readForms(db, 'include')
+		hosted ? null : readFormNames(db)
 	]);
 	// guarded on its own, and the handler is attached in the same turn the read is started so the
 	// rejection is never an unhandled one when the five above throw first.
@@ -170,7 +170,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 	let recent: Awaited<typeof screen>[6];
 	let collectedTimes: Awaited<typeof screen>[7];
 	let byFormRaised: Awaited<typeof screen>[8];
-	let formRows: Awaited<typeof screen>[9];
+	let formNames: Awaited<typeof screen>[9];
 	try {
 		[
 			raised,
@@ -182,7 +182,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 			recent,
 			collectedTimes,
 			byFormRaised,
-			formRows
+			formNames
 		] = await screen;
 	} catch (e) {
 		console.error('loading the dashboard failed:', e);
@@ -207,7 +207,6 @@ export async function loader({ context }: Route.LoaderArgs) {
 		raisedMinor: sumOf(raisedBefore.map((row) => row.raisedMinor)),
 		gifts: sumOf(giftsBefore.map((row) => row.gifts))
 	};
-	const formNames = new Map((formRows ?? []).map((row) => [row.id, row.name]));
 	const balanceRead = await balance;
 
 	return {
@@ -234,14 +233,14 @@ export async function loader({ context }: Route.LoaderArgs) {
 			repeating: gift.repeating
 		})),
 		noGiftInSevenDays: noGiftInSevenDays(collectedTimes, now),
-		// raised over the last 30 days by form, on a self-hosted site only. a gift through no form,
-		// and a form no longer listed, carry a null name.
+		// raised over the last 30 days by form, on a self-hosted site only. a gift through no form
+		// carries a null name; an archived form keeps its own.
 		...(byFormRaised === null
 			? {}
 			: {
 					byForm: byFormRaised.map((row) => ({
 						formId: row.formId,
-						name: row.formId === null ? null : (formNames.get(row.formId) ?? null),
+						name: row.formId === null ? null : (formNames?.get(row.formId) ?? null),
 						raisedMinor: row.raisedMinor
 					}))
 				}),

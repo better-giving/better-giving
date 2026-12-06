@@ -62,6 +62,7 @@ import { projectTribute } from '../../donations/tributes';
 // during an open dispute: it counts that withdrawal as nothing sent back yet, since a win returns
 // it. a change to the rule here is a change to the `case when` there, and a
 // screen calling a gift `pending` while the donor file counts it is the failure that costs.
+// `completedGift` below says the `completed` state in SQL as well, inside this file.
 //
 // no writes. a gift is written by ./record.ts, which composes four tables in one `batch()` and is
 // named for that; this file is the other half the name left room for. `contact` is not read here
@@ -587,21 +588,11 @@ export async function listDonations(
 	db: Db,
 	filter: DonationListFilter = {}
 ): Promise<DonationPage> {
-	const rows = await db
-		.select({ ...DONATION_COLUMNS, match: MATCH_COLUMNS })
-		.from(donation)
-		// left, because a gift credited to no cause is the ordinary one and an inner join would
-		// answer with a page holding only the gifts that name one. nothing deletes from `program`
-		// (../programs/queries.ts), so a gift naming a cause always finds its name.
-		.leftJoin(program, eq(donation.programId, program.id))
-		// left, for the same reason: staff-entered money in hand names no form (`donation.form_id`).
-		.leftJoin(form, eq(donation.formId, form.id))
-		// left for the same reason: a gift recorded before matching has no row. one per gift at most
-		// (`gift_match_donation_id_idx`), so the join adds no row.
-		.leftJoin(giftMatch, eq(giftMatch.donationId, donation.id))
-		.where(filter.match === undefined ? undefined : matchFilterWhere(filter.match))
-		.orderBy(desc(donation.receivedAt), desc(donation.id))
-		.limit(DONATION_LIST_LIMIT + 1);
+	const rows = await selectDonations(
+		db,
+		filter.match === undefined ? undefined : matchFilterWhere(filter.match),
+		DONATION_LIST_LIMIT + 1
+	);
 
 	// newest first by stored instant, so the row the cap drops is the oldest of the ones fetched and
 	// "only the most recent 50 are shown" is true of that order. the page re-sorts the kept rows by
@@ -610,9 +601,42 @@ export async function listDonations(
 	const page = rows.slice(0, DONATION_LIST_LIMIT);
 	const hasMore = rows.length > DONATION_LIST_LIMIT;
 
-	if (page.length === 0) return { donations: [], hasMore };
+	return { donations: await projectDonations(db, page), hasMore };
+}
 
-	const ids = page.map((row) => row.id);
+/** the gifts `where` admits, newest first, at most `limit` — the first of `listDonations`' reads. */
+function selectDonations(db: Db, where: SQL | undefined, limit: number) {
+	return (
+		db
+			.select({ ...DONATION_COLUMNS, match: MATCH_COLUMNS })
+			.from(donation)
+			// left, because a gift credited to no cause is the ordinary one and an inner join would
+			// answer with a page holding only the gifts that name one. nothing deletes from `program`
+			// (../programs/queries.ts), so a gift naming a cause always finds its name.
+			.leftJoin(program, eq(donation.programId, program.id))
+			// left, for the same reason: staff-entered money in hand names no form (`donation.form_id`).
+			.leftJoin(form, eq(donation.formId, form.id))
+			// left for the same reason: a gift recorded before matching has no row. one per gift at most
+			// (`gift_match_donation_id_idx`), so the join adds no row.
+			.leftJoin(giftMatch, eq(giftMatch.donationId, donation.id))
+			.where(where)
+			.orderBy(desc(donation.receivedAt), desc(donation.id))
+			.limit(limit)
+	);
+}
+
+/**
+ * `rows` as a screen shows them, in the order given — the other two of `listDonations`' reads. the
+ * ids bound into them are as many as `rows`, which is what keeps a caller under
+ * `SQLITE_MAX_VARIABLE_NUMBER` (see `DONATION_LIST_LIMIT`).
+ */
+async function projectDonations(
+	db: Db,
+	rows: Awaited<ReturnType<typeof selectDonations>>
+): Promise<DonationListRow[]> {
+	if (rows.length === 0) return [];
+
+	const ids = rows.map((row) => row.id);
 	const [attempts, names] = await Promise.all([
 		db
 			.select(ATTEMPT_COLUMNS)
@@ -621,7 +645,7 @@ export async function listDonations(
 			.where(inArray(payment.donationId, ids)),
 		readContactNames(
 			db,
-			page.map((row) => row.contactId)
+			rows.map((row) => row.contactId)
 		)
 	]);
 
@@ -632,45 +656,68 @@ export async function listDonations(
 		else byDonation.set(attempt.donationId, [attempt]);
 	}
 
-	return {
-		donations: page.map(
-			({ contactId, recurringId, tributeKind, tributeHonoree, match, ...row }) => {
-				const attempts = byDonation.get(row.id) ?? [];
-				const deciding = decidingAttempt(attempts);
-				return {
-					...row,
-					// a gift whose donor row is missing is unreachable — `donation.contact_id` is NOT NULL
-					// and its foreign key is `NO ACTION`, so the parent cannot be deleted out from under it.
-					// the fallback is here because the lookup is a `Map`, and a blank cell would be a worse
-					// answer to a state that cannot happen than a word saying so.
-					donorName: names.get(contactId) ?? 'Unknown donor',
-					status: projectStatus(attempts),
-					rail: projectRail(attempts),
-					providerTxnId: deciding?.providerTxnId ?? null,
-					providerReference: deciding?.providerReference ?? null,
-					coinReceived: projectCoinReceived(attempts),
-					repeating: recurringId !== null,
-					tribute: projectTribute(tributeKind, tributeHonoree),
-					match: match === null ? null : { status: matchStatus(match), employer: match.employer }
-				};
-			}
-		),
-		hasMore
-	};
+	return rows.map(({ contactId, recurringId, tributeKind, tributeHonoree, match, ...row }) => {
+		const attempts = byDonation.get(row.id) ?? [];
+		const deciding = decidingAttempt(attempts);
+		return {
+			...row,
+			// a gift whose donor row is missing is unreachable — `donation.contact_id` is NOT NULL
+			// and its foreign key is `NO ACTION`, so the parent cannot be deleted out from under it.
+			// the fallback is here because the lookup is a `Map`, and a blank cell would be a worse
+			// answer to a state that cannot happen than a word saying so.
+			donorName: names.get(contactId) ?? 'Unknown donor',
+			status: projectStatus(attempts),
+			rail: projectRail(attempts),
+			providerTxnId: deciding?.providerTxnId ?? null,
+			providerReference: deciding?.providerReference ?? null,
+			coinReceived: projectCoinReceived(attempts),
+			repeating: recurringId !== null,
+			tribute: projectTribute(tributeKind, tributeHonoree),
+			match: match === null ? null : { status: matchStatus(match), employer: match.employer }
+		};
+	});
 }
 
 /** how many completed gifts the dashboard's recent list states. */
 export const RECENT_GIFT_LIMIT = 5;
 
 /**
- * the newest completed gifts, at most `RECENT_GIFT_LIMIT`: `listDonations`' own page, newest first,
- * narrowed to the gifts whose status is `completed`. the narrowing is in TypeScript because the
- * status is a projection (`projectStatus`), so a deployment whose newest `DONATION_LIST_LIMIT`
- * gifts hold fewer than five completed ones lists fewer.
+ * the outer `donation` row is `completed` as `projectStatus` above decides it, said in SQL: a
+ * succeeded inbound attempt, no succeeded refund, and no open dispute on any of its attempts.
+ * `payment_amount_minor_positive_check` is what makes the first the same fact as "collected > 0"
+ * there. it keeps agreeing with that function by hand; `readRecentGifts` still confirms every row
+ * with it, so a drift here lists fewer gifts and never a wrong one.
+ */
+function completedGift(db: Db): SQL | undefined {
+	const attemptsOfGift = (where: SQL | undefined) =>
+		db
+			.select({ one: sql`1` })
+			.from(payment)
+			.where(and(eq(payment.donationId, donation.id), where));
+	return and(
+		exists(attemptsOfGift(and(eq(payment.direction, 'inbound'), eq(payment.status, 'succeeded')))),
+		notExists(
+			attemptsOfGift(and(eq(payment.direction, 'refund'), eq(payment.status, 'succeeded')))
+		),
+		notExists(
+			db
+				.select({ one: sql`1` })
+				.from(payment)
+				.innerJoin(dispute, eq(dispute.paymentId, payment.id))
+				.where(and(eq(payment.donationId, donation.id), isNull(dispute.outcome)))
+		)
+	);
+}
+
+/**
+ * the newest completed gifts, at most `RECENT_GIFT_LIMIT`, newest first. narrowed in SQL
+ * (`completedGift` above) rather than off `listDonations`' page, so any number of newer gifts that
+ * did not complete — a burst of declines, abandoned crypto invoices, open pledges — cannot crowd
+ * them out.
  */
 export async function readRecentGifts(db: Db): Promise<DonationListRow[]> {
-	const { donations } = await listDonations(db);
-	return donations.filter((gift) => gift.status === 'completed').slice(0, RECENT_GIFT_LIMIT);
+	const rows = await selectDonations(db, completedGift(db), RECENT_GIFT_LIMIT);
+	return (await projectDonations(db, rows)).filter((gift) => gift.status === 'completed');
 }
 
 /**
