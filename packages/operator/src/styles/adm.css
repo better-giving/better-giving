@@ -5175,10 +5175,24 @@
 		padding-inline: var(--admin-space-4);
 	}
 
-	/* the registry state card centres its action at the action's own width, which is the press's: an
-	   action holding the box takes the card's width so the address is not squeezed to the press. */
+	/* the registry state card centres its action at the action's own width, which is the press's.
+	   an action holding the box takes the card's width so the address is not squeezed to the press,
+	   and is then a centred column of its own: the press keeps the place and the look it had before
+	   it was refused, and the box stands under it a gap away, the one the card puts between its title
+	   and its action. */
 	.adm-dash__action:has(> .adm-dash__link) {
 		inline-size: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--admin-space-4);
+	}
+
+	/* the refused words stand over the resting face, which is wider, and start at its leading edge as
+	   the tick does: in a centred action that reads as the words jumping left. they centre in the
+	   press instead, where the resting words were. */
+	.adm-dash__action .adm-copyface__outcome:not(:has(> svg)) {
+		justify-self: center;
 	}
 
 	.adm-dash__flag {

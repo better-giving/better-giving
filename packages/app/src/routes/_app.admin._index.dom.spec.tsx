@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
@@ -469,6 +470,65 @@ describe('the dashboard of a new site', () => {
 		expect(root.querySelector('.ds-state-card [aria-live]')?.textContent).toContain(
 			'The link is shown below this button, to copy by hand.'
 		);
+	});
+
+	/** the refused press of an empty card's worded copy, and the box the refusal shows. */
+	function afterRefusal(root: HTMLElement, card: string) {
+		const action = root.querySelector(`${card} .ds-state-card-action`);
+		const copy = action?.querySelector('button');
+		const shown = action?.querySelector('input[aria-label="Donation page link"]');
+		return { action, copy, shown };
+	}
+
+	it.each([
+		['the Recent gifts card', 'section[aria-labelledby="dashboard-recent"]', () => fresh],
+		[
+			'the By form card',
+			'section[aria-labelledby="dashboard-by-form"]',
+			() => selfHosted({ byForm: [] })
+		]
+	])(
+		'keeps the press where it was and the box under it, after a refused press in %s',
+		async (_name, card, load) => {
+			refusingClipboard();
+			const root = await dashboard(load());
+			const before = afterRefusal(root, card);
+			expect(before.action?.children).toHaveLength(2);
+			const words = before.copy?.textContent;
+
+			await press(before.copy);
+
+			const { action, copy, shown } = afterRefusal(root, card);
+			// the same button, with only its words changed: it is still a direct child of the action,
+			// and the box is the action's last child, a sibling of the button and not inside any row.
+			expect(copy).toBe(before.copy);
+			// both faces stay in the one cell, the resting words held invisible so the width is kept.
+			expect(copy?.getAttribute('aria-label')).toBe('Copy blocked');
+			expect(copy?.textContent).toContain('Copy blocked');
+			expect(words).toBe('Copy donation page link');
+			expect(copy?.parentElement).toBe(action);
+			expect(shown?.parentElement).toBe(action);
+			expect(action?.lastElementChild).toBe(shown);
+			expect(copy?.contains(shown ?? null)).toBe(false);
+		}
+	);
+
+	it('stacks the refused press and its box as a centred column a state-card gap apart', () => {
+		// the sheet is not loaded in this runtime, so the rule that keeps the press in place is read as
+		// text: a full-width action that is a centred column, with the card's own 8px gap.
+		const css = readFileSync('../operator/src/styles/adm.css', 'utf8');
+		const rule = /\.adm-dash__action:has\(> \.adm-dash__link\) \{([^}]*)\}/.exec(css)?.[1] ?? '';
+
+		expect(rule).toMatch(/inline-size: 100%/);
+		expect(rule).toMatch(/flex-direction: column/);
+		expect(rule).toMatch(/align-items: center/);
+		expect(rule).toMatch(/gap: var\(--admin-space-4\)/);
+		// and the refused words centre in the press, where the resting words were, not at its leading edge.
+		const words =
+			/\.adm-dash__action \.adm-copyface__outcome:not\(:has\(> svg\)\) \{([^}]*)\}/.exec(
+				css
+			)?.[1] ?? '';
+		expect(words).toMatch(/justify-self: center/);
 	});
 
 	it('shows the link beside the header’s copy control when the clipboard refuses', async () => {
