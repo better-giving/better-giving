@@ -157,7 +157,7 @@ import type { PostableAccountId } from './postable';
 //    deferred so far, as sqlite's source does
 //    (https://github.com/sqlite/sqlite/blob/master/src/pragma.c), so the commit checks
 //    nothing and a rebuild that left child rows pointing at nothing — a copy step skipped,
-//    a row not copied — commits with them orphaned. every rebuild file therefore carries
+//    a row not copied — commits with them orphaned. every rebuild file after `0047` therefore carries
 //    its own guard, as the last statements before the closing `=false` (after every
 //    rename, index drop and recreated trigger): a one-column table
 //    whose `CHECK` demands that `count(*)` of `pragma_foreign_key_check` is 0, filled and

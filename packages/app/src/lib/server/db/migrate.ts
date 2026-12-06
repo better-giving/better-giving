@@ -25,8 +25,8 @@ import type { Client } from '@libsql/client';
 // the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). every
 // rebuild file after 0047 must carry the same check as a guard of its own
 // (./rebuild-guard.db.spec.ts). the guard refuses only on a runner that wraps the whole file in
-// one transaction and rolls it back on the first error, as this one does; fed to `sqlite3` without
-// a `BEGIN`, every statement autocommits, so a file is applied only through this module.
+// one transaction and rolls it back on the first error, as this one does; the `sqlite3`
+// command line carries on past a failed statement, so a file is applied only through this module.
 // for the files up to 0047, this is the only check.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
