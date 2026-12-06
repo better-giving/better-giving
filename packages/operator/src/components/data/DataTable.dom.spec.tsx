@@ -14,7 +14,7 @@ import { type Column, DataTable, type Row } from './DataTable.jsx';
 // registry's frame and its name, the row headers it pins, the class that ends a figure column and
 // the one that pins the actions, and the name on the `<table>` element. the sheet that draws them is
 // ../../registry/styles/table-css.css, and ../../styles/plane-contains.spec.ts reads that sheet for the
-// frame, the pin and the first column's cap; the rest of the markup/sheet fit is not checked.
+// frame, the pin and the first column's cap; no spec checks the rest of the fit between markup and sheet.
 //
 // a component spec is `.tsx` and both pools collect either extension — ../forms/Field.dom.spec.tsx
 // says why.
