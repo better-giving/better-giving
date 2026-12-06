@@ -221,6 +221,139 @@ export async function readSponsorFeed(
 	return { ok: true, value: { events, next: last, more } };
 }
 
+/** the sponsor's *Balance* (`GET /balance`): what the dashboard's balance card states. */
+export type SponsorBalance = {
+	/** the code every figure below is minor units of. */
+	readonly currency: string;
+	readonly asOf: Date;
+	/** what the next payout would pay. */
+	readonly availableMinor: number;
+	/** grants not yet settled. */
+	readonly pendingMinor: number;
+	readonly savingsMinor: number;
+	readonly investmentsMinor: number;
+	/** `null` where nothing is due: below the minimum, or no payout method. */
+	readonly nextPayout: { readonly date: string; readonly amountMinor: number } | null;
+	readonly payoutMinimumMinor: number;
+	/** the nonprofit's payouts page on the sponsor's site. */
+	readonly manageUrl: string;
+};
+
+/** a dashboard is waiting on the answer, so the wait is shorter than a donor's (`TIMEOUT_MS`). */
+const BALANCE_TIMEOUT_MS = 5_000;
+
+/**
+ * `GET /balance`, one read, not cached: the body validated into a `SponsorBalance`, and anything
+ * else (a timeout, a refusal, a body that is not the contract's) as a failure the caller states as
+ * "balance unavailable".
+ */
+export async function readSponsorBalance(
+	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>
+): Promise<PaymentResult<SponsorBalance>> {
+	let response: Response;
+	try {
+		response = await credentials.fetch(`${SPONSOR_API_URL}/balance`, {
+			method: 'GET',
+			headers: { authorization: `Bearer ${credentials.apiKey}`, accept: 'application/json' },
+			signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS)
+		});
+	} catch (error) {
+		// inline, not `unreachable()`: its "whether it took effect" sentence is a write's, and a
+		// read changes nothing.
+		return {
+			ok: false,
+			reason: 'unreachable',
+			detail: `No answer came back from the sponsor. The transport said: ${messageOf(error)}`
+		};
+	}
+	let body: unknown = null;
+	try {
+		body = await response.json();
+	} catch {
+		body = null;
+	}
+	if (response.status !== 200) return refusal({ status: response.status, body });
+	const balance = balanceOf(body);
+	return balance === null ? unreadable('the balance') : { ok: true, value: balance };
+}
+
+function balanceOf(body: unknown): SponsorBalance | null {
+	const currency = stringField(body, 'currency');
+	const asOf = dateOf(stringField(body, 'as_of'));
+	const manageUrl = stringField(body, 'manage_url');
+	const available = field(body, 'available_minor');
+	const pending = field(body, 'pending_minor');
+	const savings = field(body, 'savings_minor');
+	const investments = field(body, 'investments_minor');
+	const minimum = field(body, 'payout_minimum_minor');
+	if (
+		currency === null ||
+		asOf === null ||
+		manageUrl === null ||
+		!isMinor(available) ||
+		!isMinor(pending) ||
+		!isMinor(savings) ||
+		!isMinor(investments) ||
+		!isMinor(minimum)
+	) {
+		return null;
+	}
+	const due = field(body, 'next_payout') ?? null;
+	let nextPayout: SponsorBalance['nextPayout'] = null;
+	if (due !== null) {
+		const date = stringField(due, 'date');
+		const amount = field(due, 'amount_minor');
+		if (date === null || dateOf(date) === null || !isMinor(amount)) return null;
+		nextPayout = { date, amountMinor: amount };
+	}
+	return {
+		currency: currency.toUpperCase(),
+		asOf,
+		availableMinor: available,
+		pendingMinor: pending,
+		savingsMinor: savings,
+		investmentsMinor: investments,
+		nextPayout,
+		payoutMinimumMinor: minimum,
+		manageUrl
+	};
+}
+
+/**
+ * how long a good balance answer stands (./sponsor.spec.ts: "holds a good answer for a minute and
+ * asks again after it").
+ */
+const BALANCE_TTL_MS = 60_000;
+
+/**
+ * the answers `readSponsorBalanceCached` holds, by the key that asked. an answer and never a client
+ * built from configuration, so a module-scope map is not the singleton AGENTS.md → Runtime bans;
+ * it is in process because the app runs as one process (AGENTS.md → Storage).
+ */
+const balances = new Map<string, { readonly at: number; readonly value: SponsorBalance }>();
+
+/** forgets every held answer, for a spec that starts from an empty cache. */
+export function forgetSponsorBalances(): void {
+	balances.clear();
+}
+
+/**
+ * `readSponsorBalance`, with a good answer held for a minute. a failed read is never held, so the
+ * next load asks again.
+ */
+export async function readSponsorBalanceCached(
+	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	now: Date
+): Promise<PaymentResult<SponsorBalance>> {
+	const held = balances.get(credentials.apiKey);
+	if (held !== undefined && now.getTime() - held.at < BALANCE_TTL_MS && now.getTime() >= held.at) {
+		return { ok: true, value: held.value };
+	}
+	const read = await readSponsorBalance(credentials);
+	if (read.ok) balances.set(credentials.apiKey, { at: now.getTime(), value: read.value });
+	return read;
+}
+
 function isSeq(value: unknown): value is number {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
