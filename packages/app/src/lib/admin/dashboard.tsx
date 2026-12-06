@@ -451,7 +451,7 @@ function EmptyCard({ title, action }: { title: string; action: ReactNode }) {
 	return (
 		<div className="ds-state-card">
 			<p className="ds-state-card-title">{title}</p>
-			<div className="ds-state-card-action">{action}</div>
+			<div className="ds-state-card-action adm-dash__action">{action}</div>
 		</div>
 	);
 }
@@ -755,8 +755,9 @@ function RaisedCard({ data }: { data: DashboardData }) {
 // ---------- by form (self-hosted) -----------------------------------------------------------
 
 function ByFormCard({ data }: { data: DashboardData }) {
-	const rows = [...(data.byForm ?? [])].sort((a, b) => b.raisedMinor - a.raisedMinor);
-	if (rows.length === 0) return null;
+	// a hosted site has no list at all; a self-hosted one always has the card, empty or not.
+	if (data.byForm === undefined) return null;
+	const rows = [...data.byForm].sort((a, b) => b.raisedMinor - a.raisedMinor);
 	const total = rows.reduce((sum, row) => sum + row.raisedMinor, 0);
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-by-form">
@@ -771,35 +772,44 @@ function ByFormCard({ data }: { data: DashboardData }) {
 					</Link>
 				</span>
 			</div>
-			<ul className="adm-dash__ranked" aria-label="Raised by form over 30 days">
-				{rows.map((row) => {
-					const share = shareOf(row.raisedMinor, total);
-					return (
-						<li key={row.formId ?? 'none'} className="adm-dash__rank">
-							<span className="adm-dash__rank-name">{row.name ?? 'No form'}</span>
-							<span className="adm-dash__rank-amount adm-num">
-								{formatMinor(row.raisedMinor, data.currency)}
-							</span>
-							<span className="adm-dash__rank-share adm-num">{`${Math.round(share)}%`}</span>
-							<span className="ds-split-bar-track adm-dash__rank-track" aria-hidden="true">
-								<i
-									className="ds-split-bar-seg"
-									data-tone="strong"
-									style={{ '--ds-split': share } as CSSProperties}
-								/>
-								{/* the rest of what was raised, so the share is a share of a whole and not a full bar. */}
-								{share < 100 ? (
+			{rows.length === 0 ? (
+				<EmptyCard
+					title="Forms with a gift in the last 30 days appear here"
+					action={<CopyWithBox url={data.donateUrl} />}
+				/>
+			) : (
+				<ul className="adm-dash__ranked" aria-label="Raised by form over 30 days">
+					{rows.map((row) => {
+						const share = shareOf(row.raisedMinor, total);
+						return (
+							<li key={row.formId ?? 'none'} className="adm-dash__rank">
+								<span className="adm-dash__rank-name">{row.name ?? 'No form'}</span>
+								<span className="adm-dash__rank-amount adm-num">
+									{formatMinor(row.raisedMinor, data.currency)}
+								</span>
+								<span className="adm-dash__rank-share adm-num">{`${Math.round(share)}%`}</span>
+								<span className="ds-split-bar-track adm-dash__rank-track" aria-hidden="true">
 									<i
 										className="ds-split-bar-seg"
-										data-tone="soft"
-										style={{ '--ds-split': Math.round((100 - share) * 100) / 100 } as CSSProperties}
+										data-tone="strong"
+										style={{ '--ds-split': share } as CSSProperties}
 									/>
-								) : null}
-							</span>
-						</li>
-					);
-				})}
-			</ul>
+									{/* the rest of what was raised, so the share is a share of a whole and not a full bar. */}
+									{share < 100 ? (
+										<i
+											className="ds-split-bar-seg"
+											data-tone="soft"
+											style={
+												{ '--ds-split': Math.round((100 - share) * 100) / 100 } as CSSProperties
+											}
+										/>
+									) : null}
+								</span>
+							</li>
+						);
+					})}
+				</ul>
+			)}
 		</section>
 	);
 }
@@ -815,47 +825,62 @@ export function initialsOf(name: string): string {
 }
 
 /**
- * the donation page's address, copied from the header or from an empty card. where the clipboard
- * refuses, the address stands beside the press that was refused, in a box that can be selected, so
- * the reader never has to look for it.
+ * the copy press for the donation page's address. where the clipboard refuses, the caller shows
+ * `LinkBox`: the press never draws it, since a press in a header row has no room to grow into and
+ * a box put there would cover its own "Copy blocked".
  */
-function CopyLink({ url, worded }: { url: string; worded: boolean }) {
-	const [refused, setRefused] = useState(false);
+function CopyPress({
+	url,
+	onBlocked,
+	worded
+}: {
+	url: string;
+	onBlocked: () => void;
+	worded: boolean;
+}) {
 	const name = 'Copy donation page link';
+	return worded ? (
+		<CopyControl
+			text={url}
+			wording={name}
+			wayOut="The link is shown below this button, to copy by hand."
+			onBlocked={onBlocked}
+			copied="Link copied"
+		/>
+	) : (
+		<CopyControl text={url} label={name} copied="Link copied" onBlocked={onBlocked} />
+	);
+}
+
+/** the address in a readonly box that selects itself on focus, on a line of its own. */
+function LinkBox({ url }: { url: string }) {
+	return (
+		<input
+			type="text"
+			readOnly
+			value={url}
+			aria-label="Donation page link"
+			className="ds-field-input adm-field__box adm-dash__link"
+			onFocus={(event) => event.currentTarget.select()}
+		/>
+	);
+}
+
+/** the worded press of an empty card, with the box under it where the clipboard refuses. */
+function CopyWithBox({ url }: { url: string }) {
+	const [refused, setRefused] = useState(false);
 	return (
 		<>
-			{worded ? (
-				<CopyControl
-					text={url}
-					wording={name}
-					wayOut="The link is shown next to this button, to copy by hand."
-					onBlocked={() => setRefused(true)}
-					copied="Link copied"
-				/>
-			) : (
-				<CopyControl
-					text={url}
-					label={name}
-					copied="Link copied"
-					onBlocked={() => setRefused(true)}
-				/>
-			)}
-			{refused ? (
-				<input
-					type="text"
-					readOnly
-					value={url}
-					aria-label="Donation page link"
-					className="ds-field-input adm-field__box adm-dash__link"
-					onFocus={(event) => event.currentTarget.select()}
-				/>
-			) : null}
+			<CopyPress url={url} worded onBlocked={() => setRefused(true)} />
+			{refused ? <LinkBox url={url} /> : null}
 		</>
 	);
 }
 
 function RecentGifts({ data }: { data: DashboardData }) {
 	const day = useDay();
+	// the refused press is in the head's row, so its box stands under the head, on its own line.
+	const [refused, setRefused] = useState(false);
 	const tipBase = useId();
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-recent">
@@ -869,7 +894,7 @@ function RecentGifts({ data }: { data: DashboardData }) {
 							<Described tip="No gift in 7 days" tone="attention" className="adm-dash__flag" named>
 								<Mark name="triangle-alert" label="No gift in 7 days" />
 							</Described>
-							<CopyLink url={data.donateUrl} worded={false} />
+							<CopyPress url={data.donateUrl} worded={false} onBlocked={() => setRefused(true)} />
 						</>
 					) : null}
 					{data.recentGifts.length > 0 ? (
@@ -879,10 +904,11 @@ function RecentGifts({ data }: { data: DashboardData }) {
 					) : null}
 				</span>
 			</div>
+			{refused && data.noGiftInSevenDays ? <LinkBox url={data.donateUrl} /> : null}
 			{data.recentGifts.length === 0 ? (
 				<EmptyCard
 					title="Gifts appear here after the first one"
-					action={<CopyLink url={data.donateUrl} worded />}
+					action={<CopyWithBox url={data.donateUrl} />}
 				/>
 			) : (
 				<ul className="ds-list-rows" aria-label="Recent gifts">
@@ -1051,6 +1077,8 @@ function Cards({ data }: { data: DashboardData }) {
 /** the screen: its heading with the page's actions, and the cards. */
 export function DashboardScreen({ data }: { data: DashboardData }) {
 	useTips();
+	// the header's press cannot hold the box, so it stands under the header, the column's width.
+	const [refused, setRefused] = useState(false);
 	return (
 		// one column and the column is what spaces it: every block below carries no margin of its own.
 		// the wide measure, because two columns of cards stand side by side in it.
@@ -1059,7 +1087,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
 				title={SCREEN_TITLE}
 				primary={
 					<div className="adm-dash__actions">
-						<CopyLink url={data.donateUrl} worded={false} />
+						<CopyPress url={data.donateUrl} worded={false} onBlocked={() => setRefused(true)} />
 						{isFlagged(data.monthToDate) ? null : (
 							<Button as={Link} to={NEW_CAMPAIGN}>
 								New campaign
@@ -1068,6 +1096,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
 					</div>
 				}
 			/>
+			{refused ? <LinkBox url={data.donateUrl} /> : null}
 			{data.hasForms ? null : (
 				<p>
 					No donation forms yet. <Link to={href('/admin/forms/new')}>Create a donation form</Link>

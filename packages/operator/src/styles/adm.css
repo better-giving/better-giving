@@ -5159,12 +5159,26 @@
 		font-size: var(--admin-label-size);
 	}
 
-	/* where the clipboard refused, the address beside the press that was refused. */
+	/* where the clipboard refused, the address on a line of its own at the width of what it stands
+	   in: under a header, or under the press of an empty card. nothing in the row of the press that
+	   was refused moves or is covered. */
 	.adm-dash__link {
-		/* raw-length-ok: the box's basis is a shape rather than a measure — the width under which it
-		   wraps to a line of its own rather than squeezing the address beside the press. */
-		flex: 1 1 14rem;
+		inline-size: 100%;
 		min-inline-size: 0;
+	}
+
+	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
+	   for the words "Copy blocked", which a square cannot hold: they ran past the box, and past the
+	   page's edge from the header. with no mark in it the press takes the width its words need. */
+	:is(.adm-dash__actions, .adm-dash__aside) .adm-btn--sm:not(:has(> svg)) {
+		inline-size: auto;
+		padding-inline: var(--admin-space-4);
+	}
+
+	/* the registry state card centres its action at the action's own width, which is the press's: an
+	   action holding the box takes the card's width so the address is not squeezed to the press. */
+	.adm-dash__action:has(> .adm-dash__link) {
+		inline-size: 100%;
 	}
 
 	.adm-dash__flag {

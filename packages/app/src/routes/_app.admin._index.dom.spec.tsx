@@ -299,10 +299,29 @@ describe('the dashboard of a self-hosted site', () => {
 		expect(all?.getAttribute('aria-label')).toBe('All forms');
 	});
 
-	it('leaves By form out where nothing was raised in 30 days', async () => {
+	it('keeps By form where no gift is inside 30 days, as the registry empty card with its action', async () => {
 		const root = await dashboard(selfHosted({ byForm: [] }));
 
+		expect(headings(root)).toContain('By form');
+		const card = root.querySelector('section[aria-labelledby="dashboard-by-form"]');
+		// the head keeps its words and its way through.
+		expect(card?.querySelector('.adm-dash__head')?.textContent).toBe('By form30 daysAll');
+		expect(card?.querySelector('a[href="/admin/forms"]')?.getAttribute('aria-label')).toBe(
+			'All forms'
+		);
+		const empty = card?.querySelector('.ds-state-card');
+		expect(empty?.textContent).toBe(
+			'Forms with a gift in the last 30 days appear hereCopy donation page link'
+		);
+		expect(empty?.className).toBe('ds-state-card');
+		expect(card?.querySelector('.adm-dash__ranked')).toBe(null);
+	});
+
+	it('draws no By form card on a hosted site', async () => {
+		const root = await dashboard(data());
+
 		expect(headings(root)).not.toContain('By form');
+		expect(root.querySelector('.adm-dash__ranked')).toBe(null);
 	});
 });
 
@@ -448,7 +467,7 @@ describe('the dashboard of a new site', () => {
 		expect(shown?.closest('.ds-state-card')).toBe(copy?.closest('.ds-state-card'));
 		expect(root.querySelector('code')).toBe(null);
 		expect(root.querySelector('.ds-state-card [aria-live]')?.textContent).toContain(
-			'The link is shown next to this button, to copy by hand.'
+			'The link is shown below this button, to copy by hand.'
 		);
 	});
 
@@ -461,8 +480,32 @@ describe('the dashboard of a new site', () => {
 
 		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
 		expect(shown?.value).toBe('https://give.example/');
-		expect(shown?.parentElement).toBe(copy?.parentElement);
+		// not in the row of the press that was refused: it stands under the page header, whole width.
+		expect(shown?.closest('.adm-dash__actions')).toBe(null);
+		expect(shown?.parentElement?.contains(copy ?? null)).toBe(true);
 		// pressing the box selects the address for the reader to copy.
+		shown?.focus();
+		expect(shown?.selectionEnd).toBe(shown?.value.length);
+	});
+
+	it('shows the link under a card’s head, outside its aside row, when its copy press is refused', async () => {
+		refusingClipboard();
+		const root = await dashboard(data({ noGiftInSevenDays: true }));
+
+		const card = root.querySelector('section[aria-labelledby="dashboard-recent"]');
+		const copy = card?.querySelector(
+			'.adm-dash__aside button[aria-label="Copy donation page link"]'
+		);
+		expect(copy).not.toBe(null);
+		await press(copy);
+
+		const shown = card?.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
+		expect(shown?.value).toBe('https://give.example/');
+		// the aside row holds the flag, the press and All and nothing else: nothing in it moves or is covered.
+		expect(card?.querySelector('.adm-dash__aside input')).toBe(null);
+		expect(shown?.closest('.adm-dash__head')).toBe(null);
+		// directly under the head, as the card's own next element.
+		expect(shown?.previousElementSibling?.classList.contains('adm-dash__head')).toBe(true);
 		shown?.focus();
 		expect(shown?.selectionEnd).toBe(shown?.value.length);
 	});
