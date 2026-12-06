@@ -487,7 +487,6 @@ describe('the rule over migrations/', () => {
 		).toContain(CUT_OFF);
 	});
 
-	// vacuous while no file follows CUT_OFF: it starts to bind with the first rebuild after it.
 	it('holds for every rebuild file after the cut-off (vacuous until one exists)', () => {
 		expect(unguardedAfterCutOff(MIGRATIONS)).toEqual([]);
 	});
