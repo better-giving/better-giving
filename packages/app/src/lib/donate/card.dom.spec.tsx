@@ -5454,8 +5454,8 @@ describe('the contribution row', () => {
 		expect(total(root)).toBe('$26.06');
 	});
 
-	// the platform's line, word for word, with the sponsor's short name; its first sentence says the
-	// sponsor charges no platform fees.
+	// the platform's line, word for word, with the sponsor's short name; before a pick its first
+	// sentence says the sponsor charges no platform fees, and once a rate is picked THANKS replaces it.
 	const ASK =
 		'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.';
 	const THANKS =

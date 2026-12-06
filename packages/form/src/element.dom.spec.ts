@@ -10852,6 +10852,9 @@ describe('the contribution row', () => {
 			expect(card.find('.row.sponsor').hidden).toBe(true);
 			expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe('One-time gift');
 			expect(card.text('.row.total .figure')).toBe('$26.06');
+			expect(shows(card, '#contribution-note')).toBe(
+				'Better Giving 501(c)(3) is a nonprofit and charges no platform fees. A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+			);
 			expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
 		}
 	);

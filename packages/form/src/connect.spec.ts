@@ -1151,7 +1151,7 @@ describe('the contribution projection', () => {
 
 	it('draws the row on the review step with every rate priced and nothing picked', () => {
 		const { get } = api(readyToSubmit, { config: SPONSORED });
-		expect(get().contribution).toEqual({
+		expect(get().contribution).toStrictEqual({
 			sponsor: { legalName: 'Better Giving, Inc.', shortName: 'Better Giving' },
 			minor: 0,
 			refusal: null
@@ -1194,11 +1194,6 @@ describe('the contribution projection', () => {
 		field().onChange(' ');
 		expect(actor.getSnapshot().context.contribution).toMatchObject({ typedMinor: null });
 		expect(get().contributionField).toMatchObject({ value: '' });
-	});
-
-	it('draws the row from the sponsor alone, with nothing else in the config', () => {
-		const { get } = api(readyToSubmit, { config: SPONSORED });
-		expect(Object.keys(get().contribution ?? {}).sort()).toEqual(['minor', 'refusal', 'sponsor']);
 	});
 
 	it('states nothing where the card asks none', () => {
