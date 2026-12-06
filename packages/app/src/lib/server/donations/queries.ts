@@ -388,11 +388,7 @@ type DonationRow = Pick<
  * about `recurring_id`: a pointer in a browser payload that nothing renders is a column reaching a
  * browser by accident. the pointer is not selected at all — the join is what answers this.
  */
-type DonationSelection = DonationRow & {
-	readonly programName: string | null;
-	/** what the form the gift was made through is called, or `null` for a gift made through none. */
-	readonly formName: string | null;
-};
+type DonationSelection = DonationRow & { readonly programName: string | null };
 
 /**
  * the columns above, as drizzle needs them named.
@@ -417,8 +413,7 @@ const DONATION_COLUMNS = {
 	tributeHonoree: donation.tributeHonoree,
 	// off the join below rather than off `donation`, which is the whole reason `DonationSelection`
 	// exists beside `DonationRow`: the row carries `program_id` and the page renders a name.
-	programName: program.name,
-	formName: form.name
+	programName: program.name
 } satisfies Record<keyof DonationSelection, SQLiteColumn>;
 
 /**
@@ -614,8 +609,6 @@ function selectDonations(db: Db, where: SQL | undefined, limit: number) {
 			// answer with a page holding only the gifts that name one. nothing deletes from `program`
 			// (../programs/queries.ts), so a gift naming a cause always finds its name.
 			.leftJoin(program, eq(donation.programId, program.id))
-			// left, for the same reason: staff-entered money in hand names no form (`donation.form_id`).
-			.leftJoin(form, eq(donation.formId, form.id))
 			// left for the same reason: a gift recorded before matching has no row. one per gift at most
 			// (`gift_match_donation_id_idx`), so the join adds no row.
 			.leftJoin(giftMatch, eq(giftMatch.donationId, donation.id))
@@ -625,6 +618,9 @@ function selectDonations(db: Db, where: SQL | undefined, limit: number) {
 	);
 }
 
+/** one row of `selectDonations`, which is what `projectDonations` reads. */
+type SelectedDonation = Awaited<ReturnType<typeof selectDonations>>[number];
+
 /**
  * `rows` as a screen shows them, in the order given — the other two of `listDonations`' reads. the
  * ids bound into them are as many as `rows`, which is what keeps a caller under
@@ -632,7 +628,7 @@ function selectDonations(db: Db, where: SQL | undefined, limit: number) {
  */
 async function projectDonations(
 	db: Db,
-	rows: Awaited<ReturnType<typeof selectDonations>>
+	rows: readonly SelectedDonation[]
 ): Promise<DonationListRow[]> {
 	if (rows.length === 0) return [];
 
@@ -714,11 +710,34 @@ function completedGift(db: Db): SQL | undefined {
  * (`completedGift` above) rather than off `listDonations`' page, so any number of newer gifts that
  * did not complete — a burst of declines, abandoned crypto invoices, open pledges — cannot crowd
  * them out.
+ *
+ * the same read as `selectDonations`, plus the form's name, which only the dashboard renders: the
+ * gifts list joins no `form` for a name it would drop.
  */
-export async function readRecentGifts(db: Db): Promise<DonationListRow[]> {
-	const rows = await selectDonations(db, completedGift(db), RECENT_GIFT_LIMIT);
-	return (await projectDonations(db, rows)).filter((gift) => gift.status === 'completed');
+export async function readRecentGifts(db: Db): Promise<RecentGift[]> {
+	const rows = await db
+		.select({ ...DONATION_COLUMNS, formName: form.name, match: MATCH_COLUMNS })
+		.from(donation)
+		// left on all three, as `selectDonations` argues for the first and last; a gift staff entered
+		// as money in hand names no form (`donation.form_id`). the join does not ask whether the form
+		// is archived or a page's, so a gift through one still shows its name.
+		.leftJoin(program, eq(donation.programId, program.id))
+		.leftJoin(form, eq(donation.formId, form.id))
+		.leftJoin(giftMatch, eq(giftMatch.donationId, donation.id))
+		.where(completedGift(db))
+		.orderBy(desc(donation.receivedAt), desc(donation.id))
+		.limit(RECENT_GIFT_LIMIT);
+	const gifts = await projectDonations(db, rows);
+	return gifts.flatMap((gift, i) =>
+		gift.status === 'completed' ? [{ ...gift, formName: rows[i]?.formName ?? null }] : []
+	);
 }
+
+/** one of the dashboard's recent gifts: a gifts-list row and the name of the form it came through. */
+export type RecentGift = DonationListRow & {
+	/** what the form the gift was made through is called, or `null` for a gift made through none. */
+	readonly formName: string | null;
+};
 
 /**
  * when each gift whose money first moved inside `window` did so, in epoch milliseconds: the gifts

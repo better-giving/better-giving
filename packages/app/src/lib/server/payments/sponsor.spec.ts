@@ -797,12 +797,18 @@ describe('readSponsorBalance', () => {
 		expect(result).toMatchObject({ ok: false, reason });
 	});
 
-	it('fails on a timeout', async () => {
-		const fetch = (async () => {
+	it('fails on a timeout, and asks fetch for one with a live abort signal', async () => {
+		let signal: AbortSignal | null | undefined;
+		const fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+			signal = init?.signal;
 			throw new DOMException('timed out', 'TimeoutError');
 		}) as typeof globalThis.fetch;
+
 		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+
 		expect(result.ok ? null : result.reason).toBe('unreachable');
+		expect(signal).toBeInstanceOf(AbortSignal);
+		expect(signal?.aborted).toBe(false);
 	});
 });
 
