@@ -78,6 +78,20 @@ beforeAll(async () => {
 	session = await signIn();
 });
 
+// the clock is fixed for every case, in the middle of a month at midday, so no case reads a
+// different month or day for being run at midnight or on the last day of one. `Date` only: timers
+// and the database driver's own I/O stay real. the session outlives the clock it was signed in
+// under only by days, so one is signed in under each clock.
+const NOW = new Date('2026-12-15T12:00:00Z');
+beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(NOW);
+	session = await signIn();
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
+
 beforeEach(async () => {
 	// children first — every FK in this schema is `NO ACTION`. the auth tables are left alone: the
 	// session is signed in once and every case here is about figures rather than about who reads
@@ -187,7 +201,7 @@ const HOSTED: () => Env = () => ({
 
 const BALANCE_BODY = {
 	currency: 'USD',
-	as_of: new Date().toISOString(),
+	as_of: '2026-12-15T11:00:00.000Z',
 	available_minor: 124038,
 	pending_minor: 31240,
 	savings_minor: 100,
@@ -783,6 +797,7 @@ describe('/admin load — the balance of a hosted site', () => {
 
 		const before = Date.now();
 		const first = await runLoad(HOSTED());
+		vi.setSystemTime(before + 60_000);
 		const between = Date.now();
 		const second = await runLoad(HOSTED());
 		const after = Date.now();
@@ -899,18 +914,6 @@ describe('/admin load — this month against the same days of the last', () => {
 });
 
 describe('/admin load — this month against the same days of the last, at a fixed clock', () => {
-	// `Date` only: timers, and the database driver's own I/O, stay real. the session outlives the
-	// clock it was signed in under only by days, so one is signed in under each clock.
-	beforeEach(async () => {
-		vi.useFakeTimers({ toFake: ['Date'] });
-		vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
-		session = await signIn();
-	});
-	afterEach(async () => {
-		vi.useRealTimers();
-		session = await signIn();
-	});
-
 	it('names the two spans the comparison reads, through the day now is in', async () => {
 		expect((await runLoad()).span).toEqual({
 			year: 2026,

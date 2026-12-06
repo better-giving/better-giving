@@ -2,7 +2,15 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CopyControl } from '@better-giving/operator/components/controls/CopyControl';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { type CSSProperties, type ReactNode, Suspense, useEffect, useId, useState } from 'react';
+import {
+	type CSSProperties,
+	type ReactNode,
+	Suspense,
+	useEffect,
+	useId,
+	useRef,
+	useState
+} from 'react';
 import { Await, href, Link, useRevalidator } from 'react-router';
 import { formatMinor } from '$lib/donations/money';
 import { ScreenHeading } from './crumbs';
@@ -135,7 +143,8 @@ function Tip({
 }
 
 /**
- * a figure or a word with a tip of more words, which a screen reader hears as its description. a
+ * a figure or a word with a tip of more words, which a screen reader hears as its description and
+ * a keyboard user opens by focusing it, as a pointer user does by hovering. a
  * `named` one has no words of its own to add to: its tip is its accessible name already, so the
  * tip is hidden from a reader and nothing is said twice.
  */
@@ -155,14 +164,19 @@ function Described({
 	const id = useId();
 	return (
 		<>
-			<span
+			{/* a button that does nothing when pressed, as the registry's own glyph and bar buttons are
+			    (list-row-css, month-bars-css): the tip's script opens a tip on the keyboard focus of
+			    a control, and a figure's words are one a keyboard user can reach and a screen reader
+			    hears described. */}
+			<button
+				type="button"
 				aria-describedby={named ? undefined : id}
 				data-ds-tip={named ? id : undefined}
-				className={className}
+				className={`adm-dash__tipped${className === undefined ? '' : ` ${className}`}`}
 				data-tone={tone}
 			>
 				{children}
-			</span>
+			</button>
 			<Tip id={id} hidden={named}>
 				{tip}
 			</Tip>
@@ -229,17 +243,27 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 	if (tone === 'was') {
 		return (
 			<>
-				<span className="ds-delta" data-tone="was" aria-describedby={id}>
+				<button
+					type="button"
+					className="ds-delta adm-dash__tipped"
+					data-tone="was"
+					aria-describedby={id}
+				>
 					<span>was</span>
 					<span>{value}</span>
-				</span>
+				</button>
 				<Tip id={id}>{tip}</Tip>
 			</>
 		);
 	}
 	return (
 		<>
-			<span className="ds-delta" data-tone={tone} aria-describedby={id}>
+			<button
+				type="button"
+				className="ds-delta adm-dash__tipped"
+				data-tone={tone}
+				aria-describedby={id}
+			>
 				{direction === undefined ? null : (
 					<>
 						<Mark
@@ -251,7 +275,7 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 				)}
 				<span>{value}</span>
 				{baseline === undefined ? null : <span>{baseline}</span>}
-			</span>
+			</button>
 			<Tip id={id}>{tip}</Tip>
 		</>
 	);
@@ -345,6 +369,8 @@ function TickBar({
 					aria-valuenow={Math.min(Math.max(value, 0), max)}
 					aria-valuetext={text}
 					aria-describedby={id}
+					// biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so its tip opens from the keyboard, as the bars of month-bars-css are.
+					tabIndex={0}
 				>
 					{Array.from({ length: TICKS }, (_, tick) => (
 						// the tick's place is its identity: the row has no other name for one.
@@ -424,7 +450,7 @@ function MonthBars({
 /** state-card: a card that says what will appear, with the one action that fills it. */
 function EmptyCard({ title, action }: { title: string; action: ReactNode }) {
 	return (
-		<div className="ds-state-card adm-dash__empty">
+		<div className="ds-state-card">
 			<p className="ds-state-card-title">{title}</p>
 			<div className="ds-state-card-action">{action}</div>
 		</div>
@@ -432,11 +458,10 @@ function EmptyCard({ title, action }: { title: string; action: ReactNode }) {
 }
 
 /** skeleton-css shapes, still and named by their container. */
-const Line = ({ chars, accent }: { chars?: number; accent?: true }) => (
+const Line = ({ chars }: { chars?: number }) => (
 	<span
 		className="ds-skeleton-line"
 		aria-hidden="true"
-		data-tone={accent ? 'accent' : undefined}
 		style={chars === undefined ? undefined : ({ '--ds-chars': chars } as CSSProperties)}
 	/>
 );
@@ -445,20 +470,6 @@ const Figure = ({ chars }: { chars: number }) => (
 		className="ds-skeleton-figure"
 		aria-hidden="true"
 		style={{ '--ds-chars': chars } as CSSProperties}
-	/>
-);
-
-const Block = ({ height, round }: { height: string; round?: true }) => (
-	<span
-		className="ds-skeleton-block"
-		aria-hidden="true"
-		data-round={round ? '' : undefined}
-		style={
-			{
-				'--ds-skeleton-h': height,
-				...(round ? { '--ds-skeleton-w': height } : {})
-			} as CSSProperties
-		}
 	/>
 );
 
@@ -479,36 +490,29 @@ function BalanceHead({ children }: { children?: ReactNode }) {
 
 function BalanceSkeleton() {
 	return (
-		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-balance">
-			<h2 id="dashboard-balance" className="ds-sr-only">
-				Balance
-			</h2>
-			<div
-				className="ds-skeleton adm-dash__card-in"
-				role="status"
-				aria-busy="true"
-				aria-label="Loading the balance"
-			>
-				<Line chars={8} />
-				<Figure chars={9} />
-				<Line />
-				<div className="adm-dash__facts">
-					<Line chars={9} />
-					<Line chars={9} />
-					<Line chars={9} />
-				</div>
+		<div
+			className="ds-skeleton adm-dash__card-in"
+			role="status"
+			aria-busy="true"
+			aria-label="Loading the balance"
+		>
+			<Line chars={8} />
+			<Figure chars={9} />
+			<Line />
+			<div className="adm-dash__facts">
+				<Line chars={9} />
+				<Line chars={9} />
+				<Line chars={9} />
 			</div>
-		</section>
+		</div>
 	);
 }
 
-function BalanceFailed() {
+/** the card of a balance that could not be read: a dash, and Retry, which keeps the reader on the card. */
+function BalanceFailed({ keepFocus }: { keepFocus: () => void }) {
 	const revalidator = useRevalidator();
 	return (
-		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-balance">
-			<h2 id="dashboard-balance" className="ds-sr-only">
-				Balance
-			</h2>
+		<>
 			<BalanceHead />
 			<div className="adm-dash__retry">
 				<Described tip="Balance unavailable" className="adm-dash__figure" tone="attention" named>
@@ -518,13 +522,18 @@ function BalanceFailed() {
 				</Described>
 				<Button
 					type="button"
-					onClick={() => void revalidator.revalidate()}
+					onClick={() => {
+						// the press is about to be replaced by the skeleton, and a focused element that leaves the
+						// page drops focus on the body: the card is the one thing that stays.
+						keepFocus();
+						void revalidator.revalidate();
+					}}
 					aria-busy={revalidator.state === 'loading' ? true : undefined}
 				>
 					Retry
 				</Button>
 			</div>
-		</section>
+		</>
 	);
 }
 
@@ -542,10 +551,7 @@ function BalanceCard({ balance }: { balance: Extract<BalanceView, { failed: fals
 		{ key: 'investments', label: 'Investments', minor: balance.investmentsMinor }
 	].filter((fact) => fact.minor > 0);
 	return (
-		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-balance">
-			<h2 id="dashboard-balance" className="ds-sr-only">
-				Balance
-			</h2>
+		<>
 			<BalanceHead>
 				<Described tip={`As of ${full}`} tone={balance.stale ? 'attention' : undefined}>
 					<time dateTime={balance.asOf}>{time}</time>
@@ -624,7 +630,7 @@ function BalanceCard({ balance }: { balance: Extract<BalanceView, { failed: fals
 				<span className="ds-sr-only"> (opens in a new tab)</span>
 				<Mark name="external-link" />
 			</a>
-		</section>
+		</>
 	);
 }
 
@@ -634,12 +640,28 @@ function BalanceCard({ balance }: { balance: Extract<BalanceView, { failed: fals
  * so the boundary is keyed on the read: each load's `at` mounts a new one, which shows its skeleton.
  */
 function Balance({ balance, at }: { balance: Promise<BalanceView>; at: string | undefined }) {
+	const card = useRef<HTMLElement>(null);
+	const keepFocus = () => card.current?.focus();
 	return (
-		<Suspense key={at} fallback={<BalanceSkeleton />}>
-			<Await resolve={balance} errorElement={<BalanceFailed />}>
-				{(read) => (read.failed ? <BalanceFailed /> : <BalanceCard balance={read} />)}
-			</Await>
-		</Suspense>
+		// the card itself never remounts, so a focus placed on it survives a Retry's skeleton and the
+		// answer after it.
+		<section
+			ref={card}
+			tabIndex={-1}
+			className="ds-card adm-dash__card"
+			aria-labelledby="dashboard-balance"
+		>
+			<h2 id="dashboard-balance" className="ds-sr-only">
+				Balance
+			</h2>
+			<Suspense key={at} fallback={<BalanceSkeleton />}>
+				<Await resolve={balance} errorElement={<BalanceFailed keepFocus={keepFocus} />}>
+					{(read) =>
+						read.failed ? <BalanceFailed keepFocus={keepFocus} /> : <BalanceCard balance={read} />
+					}
+				</Await>
+			</Suspense>
+		</section>
 	);
 }
 
@@ -789,35 +811,46 @@ export function initialsOf(name: string): string {
 	return `${first}${last}`.toUpperCase();
 }
 
-/** the donation page's address, copied from the header or from an empty card. */
-function CopyLink({
-	url,
-	onBlocked,
-	worded
-}: {
-	url: string;
-	onBlocked: () => void;
-	worded: boolean;
-}) {
-	return worded ? (
-		<CopyControl
-			text={url}
-			wording="Copy donation form link"
-			wayOut="The link is printed at the foot of this page."
-			onBlocked={onBlocked}
-			copied="Link copied"
-		/>
-	) : (
-		<CopyControl
-			text={url}
-			label="Copy donation form link"
-			copied="Link copied"
-			onBlocked={onBlocked}
-		/>
+/**
+ * the donation page's address, copied from the header or from an empty card. where the clipboard
+ * refuses, the address stands beside the press that was refused, in a box that can be selected, so
+ * the reader never has to look for it.
+ */
+function CopyLink({ url, worded }: { url: string; worded: boolean }) {
+	const [refused, setRefused] = useState(false);
+	return (
+		<>
+			{worded ? (
+				<CopyControl
+					text={url}
+					wording="Copy donation page link"
+					wayOut="The link is shown next to this button, to copy by hand."
+					onBlocked={() => setRefused(true)}
+					copied="Link copied"
+				/>
+			) : (
+				<CopyControl
+					text={url}
+					label="Copy donation page link"
+					copied="Link copied"
+					onBlocked={() => setRefused(true)}
+				/>
+			)}
+			{refused ? (
+				<input
+					type="text"
+					readOnly
+					value={url}
+					aria-label="Donation page link"
+					className="ds-field-input adm-field__box adm-dash__link"
+					onFocus={(event) => event.currentTarget.select()}
+				/>
+			) : null}
+		</>
 	);
 }
 
-function RecentGifts({ data, onBlocked }: { data: DashboardData; onBlocked: () => void }) {
+function RecentGifts({ data }: { data: DashboardData }) {
 	const day = useDay();
 	const tipBase = useId();
 	return (
@@ -832,7 +865,7 @@ function RecentGifts({ data, onBlocked }: { data: DashboardData; onBlocked: () =
 							<Described tip="No gift in 7 days" tone="attention" className="adm-dash__flag" named>
 								<Mark name="triangle-alert" label="No gift in 7 days" />
 							</Described>
-							<CopyLink url={data.donateUrl} onBlocked={onBlocked} worded={false} />
+							<CopyLink url={data.donateUrl} worded={false} />
 						</>
 					) : null}
 					{data.recentGifts.length > 0 ? (
@@ -845,7 +878,7 @@ function RecentGifts({ data, onBlocked }: { data: DashboardData; onBlocked: () =
 			{data.recentGifts.length === 0 ? (
 				<EmptyCard
 					title="Gifts appear here after the first one"
-					action={<CopyLink url={data.donateUrl} onBlocked={onBlocked} worded />}
+					action={<CopyLink url={data.donateUrl} worded />}
 				/>
 			) : (
 				<ul className="ds-list-rows" aria-label="Recent gifts">
@@ -995,7 +1028,7 @@ function Stats({ data }: { data: DashboardData }) {
 // ---------- the page --------------------------------------------------------------------------
 
 /** the cards: a hosted site leads with its balance, a self-hosted one with what it raised. */
-function Cards({ data, onBlocked }: { data: DashboardData; onBlocked: () => void }) {
+function Cards({ data }: { data: DashboardData }) {
 	return (
 		<div className="adm-dash">
 			<div className="adm-dash__col">
@@ -1004,7 +1037,7 @@ function Cards({ data, onBlocked }: { data: DashboardData; onBlocked: () => void
 				<ByFormCard data={data} />
 			</div>
 			<div className="adm-dash__col">
-				<RecentGifts data={data} onBlocked={onBlocked} />
+				<RecentGifts data={data} />
 				<Stats data={data} />
 			</div>
 		</div>
@@ -1014,9 +1047,6 @@ function Cards({ data, onBlocked }: { data: DashboardData; onBlocked: () => void
 /** the screen: its heading with the page's actions, and the cards. */
 export function DashboardScreen({ data }: { data: DashboardData }) {
 	useTips();
-	// the clipboard refused: the address is printed so it can be taken by hand.
-	const [refused, setRefused] = useState(false);
-	const onBlocked = () => setRefused(true);
 	return (
 		// one column and the column is what spaces it: every block below carries no margin of its own.
 		// the wide measure, because two columns of cards stand side by side in it.
@@ -1025,7 +1055,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
 				title={SCREEN_TITLE}
 				primary={
 					<div className="adm-dash__actions">
-						<CopyLink url={data.donateUrl} onBlocked={onBlocked} worded={false} />
+						<CopyLink url={data.donateUrl} worded={false} />
 						{isFlagged(data.monthToDate) ? null : (
 							<Button as={Link} to={NEW_CAMPAIGN}>
 								New campaign
@@ -1039,71 +1069,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
 					No donation forms yet. <Link to={href('/admin/forms/new')}>Create a donation form</Link>
 				</p>
 			)}
-			<Cards data={data} onBlocked={onBlocked} />
-			{refused ? (
-				<p>
-					Donation form link: <code>{data.donateUrl}</code>
-				</p>
-			) : null}
+			<Cards data={data} />
 		</Column>
-	);
-}
-
-/** the whole page as shapes the size of its content, still, until the first data lands. */
-export function DashboardSkeleton() {
-	return (
-		<Column wide>
-			<ScreenHeading title={SCREEN_TITLE} />
-			<DashboardPlaceholder />
-		</Column>
-	);
-}
-
-function DashboardPlaceholder() {
-	return (
-		<div
-			className="ds-skeleton adm-dash"
-			role="status"
-			aria-busy="true"
-			aria-label="Loading the dashboard"
-		>
-			<div className="adm-dash__col">
-				<div className="ds-card adm-dash__card">
-					<Line chars={8} accent />
-					<Figure chars={9} />
-					<Line accent />
-					<div className="adm-dash__facts">
-						<Line chars={9} accent />
-						<Line chars={9} accent />
-						<Line chars={9} accent />
-					</div>
-				</div>
-				<div className="ds-card adm-dash__card">
-					<Line chars={14} />
-					<Line chars={7} />
-					<Block height="10rem" />
-				</div>
-			</div>
-			<div className="adm-dash__col">
-				<div className="ds-card adm-dash__card">
-					<Line chars={10} />
-					{Array.from({ length: 5 }, (_, row) => (
-						<div key={row} className="adm-dash__skeleton-row">
-							<Block height="2rem" round />
-							<Line chars={12} />
-							<Line chars={5} />
-						</div>
-					))}
-				</div>
-				<div className="ds-card adm-dash__card">
-					{Array.from({ length: 4 }, (_, row) => (
-						<div key={row} className="adm-dash__skeleton-row">
-							<Line chars={14} />
-							<Line chars={4} />
-						</div>
-					))}
-				</div>
-			</div>
-		</div>
 	);
 }
