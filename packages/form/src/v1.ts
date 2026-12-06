@@ -150,9 +150,6 @@ export type Contribution = {
 	readonly startsAt?: number;
 };
 
-/** the fiscal-sponsorship fee an organisation pays on every gift, as a fraction of it. */
-export type FiscalSponsorship = { readonly rate: number };
-
 /**
  * how the donor is asked to cover the processing fee.
  *
@@ -498,13 +495,6 @@ export type FormConfig = {
 	 * takes and refuses is `QuoteRequest.contributionMinor`'s, up to `MAX_CONTRIBUTION_MINOR`.
 	 */
 	readonly contribution?: Contribution;
-	/**
-	 * the fee the platform charges this organisation as a fiscally sponsored nonprofit, on every gift
-	 * whatever the contribution comes to: `{ rate }` where it is charged one, `null` where it is not,
-	 * and absent where the deployment has not been told. only `null` lets the contribution row say
-	 * the sponsor charges no platform fees; ./config.ts reads a value it cannot read as absent.
-	 */
-	readonly fiscalSponsorship?: FiscalSponsorship | null;
 };
 
 /**

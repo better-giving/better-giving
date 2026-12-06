@@ -10754,7 +10754,7 @@ describe('the contribution row', () => {
 		// the box exists only while Custom is picked.
 		expect(card.find('.contribution-entry').hidden).toBe(true);
 		expect(shows(card, '#contribution-note')).toBe(
-			'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+			'Better Giving 501(c)(3) is a nonprofit and charges no platform fees. A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
 		);
 		// no control on the line but the chips: nothing to remove a pick with beside the label.
 		expect(card.all('.contribution-line button')).toEqual([]);
@@ -10852,6 +10852,9 @@ describe('the contribution row', () => {
 			expect(card.find('.row.sponsor').hidden).toBe(true);
 			expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe('One-time gift');
 			expect(card.text('.row.total .figure')).toBe('$26.06');
+			expect(shows(card, '#contribution-note')).toBe(
+				'Better Giving 501(c)(3) is a nonprofit and charges no platform fees. A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+			);
 			expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
 		}
 	);
@@ -11104,7 +11107,7 @@ describe('the contribution row', () => {
 		expect(card.find('.contribution-entry').hidden).toBe(true);
 		expect(card.find('#contribution-problem').hidden).toBe(true);
 		expect(shows(card, '#contribution-note')).toBe(
-			'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
+			'Better Giving 501(c)(3) is a nonprofit and charges no platform fees. A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
 		);
 		expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
 	});
@@ -11431,35 +11434,16 @@ describe('the contribution row', () => {
 		);
 	});
 
-	// "charges no platform fees" is false where the platform charges a fiscal-sponsorship fee, so
-	// the sentence shows only where the config states that fee as null.
-	it.each([
-		[
-			'present and null',
-			{ fiscalSponsorship: null },
+	it('says the sponsor charges no platform fees, then asks, before a pick', async () => {
+		const card = await atReview({ config: SPONSORED });
+		expect(shows(card, '#contribution-note')).toBe(
 			'Better Giving 501(c)(3) is a nonprofit and charges no platform fees. A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
-		],
-		[
-			'a rate',
-			{ fiscalSponsorship: { rate: 0.029 } },
-			'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
-		],
-		[
-			'missing',
-			{},
-			'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
-		]
-	] as const)(
-		'says the sponsor charges no platform fees only where the fee is %s',
-		async (_, field, words) => {
-			const card = await atReview({ config: { ...SPONSORED, ...field } });
-			expect(shows(card, '#contribution-note')).toBe(words);
-			expect(card.all('#contribution-note a')).toEqual([]);
-		}
-	);
+		);
+		expect(card.all('#contribution-note a')).toEqual([]);
+	});
 
 	it('sets the sponsor’s name and 501(c)(3) in bold, as words and not a link, before and after a pick', async () => {
-		const card = await atReview({ config: { ...SPONSORED, fiscalSponsorship: null } });
+		const card = await atReview({ config: SPONSORED });
 		const bold = () =>
 			card.all('#contribution-note .contribution-sponsor').map((n) => n.textContent);
 		expect(bold()).toEqual(['Better Giving 501(c)(3)']);
