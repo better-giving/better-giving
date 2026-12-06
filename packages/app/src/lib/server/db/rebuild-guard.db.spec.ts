@@ -21,7 +21,7 @@ const GUARD_DROP = `DROP TABLE \`__fk_guard\`;--> statement-breakpoint
 /** the guard as CONTRIBUTING.md gives it, from its `CREATE` to its `DROP`; the closing `=false` follows. */
 const GUARD = GUARD_CREATE + GUARD_FILL + GUARD_DROP;
 
-/** the newest file on main when the guard landed; the rule covers every file after it. */
+/** the last file written before the guard existed; the rule covers every file after it. */
 const CUT_OFF = '0047_sponsor_readiness_and_form_contribution.sql';
 
 const PARENT: Migration = {
@@ -234,9 +234,16 @@ const number = (name: string): number => Number.parseInt(name.slice(0, 4), 10);
 
 const isAfterCutOff = (name: string): boolean => number(name) > number(CUT_OFF);
 
-describe('the rule over migrations/', () => {
-	const after = MIGRATIONS.filter((m) => isAfterCutOff(m.name));
+/** one `<name> <why>` line per rebuild file after the cut-off that lacks the guard. */
+const unguardedAfterCutOff = (migrations: Migration[]): string[] =>
+	migrations
+		.filter((m) => isAfterCutOff(m.name))
+		.flatMap((m) => {
+			const why = missingGuard(m.sql);
+			return why ? [`${m.name} ${why}`] : [];
+		});
 
+describe('the rule over migrations/', () => {
 	it.each([
 		['0048_next.sql', true],
 		['0100_later.sql', true],
@@ -265,11 +272,20 @@ describe('the rule over migrations/', () => {
 
 	// vacuous while no file follows CUT_OFF: it starts to bind with the first rebuild after it.
 	it('holds for every rebuild file after the cut-off (vacuous until one exists)', () => {
-		const failures = after.flatMap((m) => {
-			const why = missingGuard(m.sql);
-			return why ? [`${m.name} ${why}`] : [];
-		});
-		expect(failures).toEqual([]);
+		expect(unguardedAfterCutOff(MIGRATIONS)).toEqual([]);
+	});
+
+	it('reports an unguarded rebuild after the cut-off by name, and skips guarded ones and those at or before it', () => {
+		const files = [
+			rebuild('0046_before.sql', COPY, ''),
+			rebuild('0047_a_collision.sql', COPY, ''),
+			rebuild('0048_unguarded.sql', COPY, ''),
+			rebuild('0049_guarded.sql', COPY, GUARD),
+			{ name: '0050_no_rebuild.sql', sql: 'CREATE TABLE t (id TEXT) STRICT;' }
+		];
+		expect(unguardedAfterCutOff(files)).toEqual([
+			'0048_unguarded.sql has no __fk_guard table that refuses a nonzero orphan count'
+		]);
 	});
 
 	it('reports the real rebuild files before the cut-off, which predate the guard', () => {

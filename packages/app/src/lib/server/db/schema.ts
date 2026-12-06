@@ -153,13 +153,12 @@ import type { PostableAccountId } from './postable';
 //    the deferral lasts to the end of the file's transaction. the closing `=false` is
 //    not optional: the rename does not take back the violations the drop counted, so
 //    without it the commit fails with every row resolving. the `=false` clears
-//    the violations deferred so far, as sqlite's source does
-//    (https://github.com/sqlite/sqlite/blob/master/src/pragma.c), so the commit checks
+//    the violations deferred so far (https://github.com/sqlite/sqlite/blob/master/src/pragma.c), so the commit checks
 //    nothing and a rebuild that left child rows pointing at nothing — a copy step
 //    skipped, a row not copied — commits with them orphaned. every rebuild file after
 //    `0047` therefore carries its own guard, as the last statements before the closing
 //    `=false`: a one-column table whose `CHECK` demands that `count(*)` of
-//    `pragma_foreign_key_check` is 0, filled and dropped in the file (CONTRIBUTING.md ->
+//    `pragma_foreign_key_check` is 0, filled and dropped in the file (CONTRIBUTING.md →
 //    Migrations has the block and where it refuses, and `rebuild-guard.db.spec.ts` gates
 //    every rebuild file after `0047`). the files up to `0047` carry no guard and rely on
 //    `applyMigrations`'s check alone, which in this repository runs after every file, so
