@@ -5170,7 +5170,7 @@
 	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
 	   for the words "Copy blocked", which a square cannot hold: they ran past the box, and past the
 	   page's edge from the header. with no mark in it the press takes the width its words need. */
-	:is(.adm-dash__actions, .adm-dash__aside) .adm-btn--sm:not(:has(> svg)) {
+	:is(.adm-dash__actions, .adm-dash__aside) .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
 		inline-size: auto;
 		padding-inline: var(--admin-space-4);
 	}
