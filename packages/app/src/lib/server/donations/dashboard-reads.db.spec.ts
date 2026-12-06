@@ -15,7 +15,8 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // TypeScript, so its describe states every refund and dispute shape once and holds the two to the
 // same answer: the gifts list's status says `completed` exactly where the recent list has the gift.
 // that table catches SQL too narrow only: `readRecentGifts` re-filters on `completed`, so a row the
-// SQL wrongly lets through is dropped there, and the crowd-out tests below are what pin SQL too wide.
+// SQL wrongly lets through is dropped there, and the tests below that put more than
+// `RECENT_GIFT_LIMIT` newer non-completed gifts ahead of the completed ones are what pin SQL too wide.
 // the route's own spec (routes/_app.admin._index.db.spec.ts) composes these reads with a clock;
 // the window edges and the name lookup are pinned here, where an instant is a literal.
 //
