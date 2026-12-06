@@ -10,6 +10,5 @@ describe('a screen title', () => {
 		const title = screenTitle('Gifts', [{ id: 'routes/_app', loaderData: { orgName: 'Hope' } }]);
 
 		expect(title).toBe('Gifts');
-		expect(title).not.toMatch(/[·•|/–—-]/);
 	});
 });

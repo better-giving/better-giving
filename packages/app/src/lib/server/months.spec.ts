@@ -46,7 +46,8 @@ describe('a year of monthly totals', () => {
 			'2026-08',
 			'2026-09'
 		]);
-		expect(run.points[runMonths(NOW).findIndex((at) => monthKey(at) === '2025-12')]).toBe(7);
+		// index 2 is '2025-12' in the literal list above, not looked up through the function under test.
+		expect(run.points[2]).toBe(7);
 	});
 
 	it('stands each month in its own bucket and leaves the rest at nought', () => {

@@ -75,7 +75,6 @@ beforeAll(async () => {
 	}
 	revenueAccountId = account.id;
 	bindings = await finishSetup(PASSWORD);
-	session = await signIn();
 });
 
 // the clock is fixed for every case, in the middle of a month at midday, so no case reads a
@@ -94,8 +93,8 @@ afterEach(() => {
 
 beforeEach(async () => {
 	// children first — every FK in this schema is `NO ACTION`. the auth tables are left alone: the
-	// session is signed in once and every case here is about figures rather than about who reads
-	// them.
+	// session is signed in by the clock hook above and every case here is about figures rather than
+	// about who reads them.
 	await run(stmt('delete from ledger_entry'));
 	await run(stmt('delete from entry_group'));
 	await run(stmt('delete from dispute'));
@@ -948,17 +947,25 @@ describe('/admin load — this month against the same days of the last, at a fix
 		}
 	);
 
-	it('clamps the earlier span to a shorter month’s own last day', async () => {
-		vi.setSystemTime(new Date('2027-03-31T12:00:00Z'));
-		session = await signIn();
+	// the earlier span ends on the same day number, cut to the earlier month's own last day.
+	it.each([
+		['Mar 31 into a 28-day February', '2027-03-31T12:00:00Z', 'Mar', 31, 'Feb', 28],
+		['Mar 31 into a 29-day leap February', '2028-03-31T12:00:00Z', 'Mar', 31, 'Feb', 29],
+		['Dec 31 into a 30-day November', '2026-12-31T12:00:00Z', 'Dec', 31, 'Nov', 30]
+	])(
+		'clamps the earlier span to a shorter month’s own last day: %s',
+		async (_name, instant, month, through, previousMonth, previousThrough) => {
+			vi.setSystemTime(new Date(instant));
+			session = await signIn();
 
-		expect((await runLoad()).span).toMatchObject({
-			month: 'Mar',
-			through: 31,
-			previousMonth: 'Feb',
-			previousThrough: 28
-		});
-	});
+			expect((await runLoad()).span).toMatchObject({
+				month,
+				through,
+				previousMonth,
+				previousThrough
+			});
+		}
+	);
 
 	it('counts what falls in each window and leaves out what falls past it', async () => {
 		const at = (iso: string) => new Date(iso);

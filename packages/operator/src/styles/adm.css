@@ -5161,6 +5161,8 @@
 
 	/* where the clipboard refused, the address beside the press that was refused. */
 	.adm-dash__link {
+		/* raw-length-ok: the box's basis is a shape rather than a measure — the width under which it
+		   wraps to a line of its own rather than squeezing the address beside the press. */
 		flex: 1 1 14rem;
 		min-inline-size: 0;
 	}
