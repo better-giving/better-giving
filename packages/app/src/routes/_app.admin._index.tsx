@@ -42,8 +42,10 @@ import type { Route } from './+types/_app.admin._index';
 // **the books are what every figure is derived from and never the face of the screen.** there is
 // no table of accounts here and no figure carries an account's name: what the processor kept and
 // what is left after it are off this screen entirely, and nothing stands in their place. every
-// figure is a `SUM` or a `COUNT` taken on the request — no column, no cache, no stored total
-// (CLAUDE.md → Bans).
+// figure the database gives is a `SUM` or a `COUNT` taken on the request — no column, no cache, no
+// stored total (AGENTS.md → Ledger, gifts, and schema). a hosted site's balance is not the
+// database's: it is the sponsor's answer, read through the sponsor balance cache
+// ($lib/server/payments/sponsor.ts).
 //
 // three failure modes, which is the one thing on this screen that is not a projection. every
 // database read but one is the screen: the money, the gifts, the donor summary, the donor count,
@@ -55,8 +57,8 @@ import type { Route } from './+types/_app.admin._index';
 // than drawing a nought in its place. a hosted site's balance is the sponsor's answer and never the
 // database's, and a failed one is a value (`{ failed: true }`), never the error boundary.
 //
-// the loader carries the balance, the month so far, the newest gifts, the quiet week and the
-// per-form split, and the page does not draw them.
+// the loader returns `monthToDate`, `recentGifts` and `noGiftInSevenDays` on every site, `balance`
+// on a hosted site only and `byForm` on a self-hosted site only; the page reads none of the five.
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Dashboard';
