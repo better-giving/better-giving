@@ -14,16 +14,20 @@ import type { Client } from '@libsql/client';
 // split across transactions would fail on any database holding the rows it moves. nothing here
 // splits a file or reads a statement's shape: the file goes to the database whole.
 //
-// **a file is recorded by filename, and a recorded one is never sent again.** the table is
-// `d1_migrations`, in the statement the Cloudflare flavor's wrangler creates it with (README.md →
-// On Cloudflare), so a database exported from a deployment of that flavor arrives here with its applied list intact and resumes rather than replays.
-// a file edited after it was applied therefore never re-runs (AGENTS.md → Never).
+// **a file is recorded by filename, and a recorded one is never sent again.** a file edited after
+// it was applied therefore never re-runs (AGENTS.md → Never). the table is `d1_migrations`, in the
+// statement the Cloudflare flavor's wrangler creates it with
+// (https://github.com/cloudflare/workers-sdk/blob/wrangler%404.171.0/packages/wrangler/src/d1/migrations/helpers.ts#L146-L152),
+// so a database exported from a deployment of that flavor arrives here with its applied list
+// intact and resumes rather than replays. that flavor lives outside this repository and applies
+// its migrations with wrangler.
 //
 // **before the commit, `PRAGMA foreign_key_check` must come back empty.** a rebuild's closing
 // `defer_foreign_keys=false` clears the violations deferred so far, so the commit itself checks
 // nothing: a copy that lost a parent row would commit its children orphaned. the check is the step
-// the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter), done here
-// once per file rather than written into each.
+// the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). a rebuild file
+// after 0047 carries the check as a guard of its own, which runs inside the file and so refuses
+// before this one does; CONTRIBUTING.md → Migrations states the guard, its cut-off and its error.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
 // is written against the schema the ones before it leave, so carrying on past one would apply files

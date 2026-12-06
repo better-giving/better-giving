@@ -43,6 +43,10 @@
   outline-color: var(--ring);
   font-family: inherit;
   font-weight: 700;
+  /* a label never wraps, and a squeezed row shrinks what sits beside the
+     button: ds-btn-sm's min-inline-size pin replaces the min-content floor */
+  white-space: nowrap;
+  flex-shrink: 0;
   padding-block: calc(var(--ds-spacing) * 2 - var(--ds-btn-edge));
   padding-inline: calc(var(--ds-spacing) * 6);
   font-size: var(--ds-text-sm);
