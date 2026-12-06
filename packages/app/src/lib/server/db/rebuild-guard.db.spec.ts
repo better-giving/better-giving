@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS, openUnmigrated } from './database.testing';
-import { applyMigrations, type Migration } from './migrate';
+import type { Client } from '@libsql/client';
+import type { Migration } from './migrate';
+import { rejectionCode } from './rejection.testing';
 
 // the foreign key guard every rebuild migration carries (CONTRIBUTING.md -> Migrations, and rule 2
 // in ./schema.ts). a rebuild's closing `PRAGMA defer_foreign_keys=false` can discard the
@@ -8,11 +10,15 @@ import { applyMigrations, type Migration } from './migrate';
 // runs `applyMigrations`'s check before the commit, would commit a lost parent row's children
 // orphaned. the guard is plain SQL inside the file, so the file refuses an orphan wherever it runs.
 
-/** the guard as CONTRIBUTING.md gives it, ending at the closing `=false` that follows it. */
-const GUARD = `CREATE TABLE \`__fk_guard\` (\`orphans\` integer NOT NULL, CONSTRAINT "foreign_keys_point_at_nothing" CHECK("orphans" = 0)) STRICT;--> statement-breakpoint
-INSERT INTO \`__fk_guard\` (\`orphans\`) SELECT count(*) FROM pragma_foreign_key_check;--> statement-breakpoint
-DROP TABLE \`__fk_guard\`;--> statement-breakpoint
+const GUARD_CREATE = `CREATE TABLE \`__fk_guard\` (\`orphans\` integer NOT NULL, CONSTRAINT "foreign_keys_point_at_nothing" CHECK("orphans" = 0)) STRICT;--> statement-breakpoint
 `;
+const GUARD_FILL = `INSERT INTO \`__fk_guard\` (\`orphans\`) SELECT count(*) FROM pragma_foreign_key_check;--> statement-breakpoint
+`;
+const GUARD_DROP = `DROP TABLE \`__fk_guard\`;--> statement-breakpoint
+`;
+
+/** the guard as CONTRIBUTING.md gives it, ending at the closing `=false` that follows it. */
+const GUARD = GUARD_CREATE + GUARD_FILL + GUARD_DROP;
 
 /** the newest file on main when the guard landed; the rule covers every file after it. */
 const CUT_OFF = '0047_sponsor_readiness_and_form_contribution.sql';
@@ -38,73 +44,47 @@ ${guard}PRAGMA defer_foreign_keys=false;`
 const COPY = 'INSERT INTO __new_parent (id) SELECT id FROM parent;--> statement-breakpoint';
 
 /**
- * a client whose write transactions answer `PRAGMA foreign_key_check` with no rows, so
- * `applyMigrations` commits exactly what the file allows: the way a host applying the files with its
- * own tool does.
+ * applies each file the way a host's own tool does: one write transaction per file, the file's SQL
+ * run as is, a commit after it, and no `PRAGMA foreign_key_check` of `applyMigrations`'s before the
+ * commit. a file that throws is rolled back.
  */
-function withoutHostCheck<T extends object>(client: T): T {
-	return new Proxy(client, {
-		get(target, key) {
-			if (key !== 'transaction') {
-				const value = Reflect.get(target, key, target);
-				return typeof value === 'function' ? value.bind(target) : value;
-			}
-			return async (...args: unknown[]) => {
-				const tx = await (
-					target as { transaction: (...a: unknown[]) => Promise<Record<string, unknown>> }
-				).transaction(...args);
-				return new Proxy(tx, {
-					get(inner, name) {
-						const value = Reflect.get(inner, name, inner);
-						if (name === 'execute') {
-							return async (stmt: unknown) =>
-								stmt === 'PRAGMA foreign_key_check'
-									? { rows: [] }
-									: (value as (s: unknown) => unknown).call(inner, stmt);
-						}
-						return typeof value === 'function' ? value.bind(inner) : value;
-					}
-				});
-			};
+async function applyLikeAHost(client: Client, migrations: Migration[]): Promise<void> {
+	for (const { sql } of migrations) {
+		const tx = await client.transaction('write');
+		try {
+			await tx.executeMultiple(sql);
+			await tx.commit();
+		} catch (error) {
+			await tx.rollback();
+			throw error;
+		} finally {
+			tx.close();
 		}
-	});
+	}
 }
 
 describe('the in-file foreign key guard', () => {
-	it('refuses a rebuild that loses a parent row, rolls the file back and does not record it', async () => {
+	it('refuses a rebuild that loses a parent row by its own check, and rolls the file back', async () => {
 		const client = await openUnmigrated();
 		const lossy = rebuild('0001_lossy.sql', '', GUARD);
 
-		await expect(applyMigrations(withoutHostCheck(client), [PARENT, lossy])).rejects.toThrow(
-			/0001_lossy\.sql/
-		);
+		const refusal = await rejectionCode(() => applyLikeAHost(client, [PARENT, lossy]));
 
+		expect(refusal).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(refusal).toContain('foreign_keys_point_at_nothing');
 		const parents = await client.execute('SELECT id FROM parent');
 		expect(parents.rows.map((r) => r.id)).toEqual(['p']);
 		const objects = await client.execute(
 			`SELECT name FROM sqlite_schema WHERE name IN ('__new_parent', '__fk_guard')`
 		);
 		expect(objects.rows).toEqual([]);
-		const recorded = await client.execute('SELECT name FROM d1_migrations');
-		expect(recorded.rows.map((r) => r.name)).toEqual(['0000_parent.sql']);
-	});
-
-	it('names the check that refused', async () => {
-		const client = await openUnmigrated();
-		const lossy = rebuild('0001_lossy.sql', '', GUARD);
-
-		const failure = await applyMigrations(withoutHostCheck(client), [PARENT, lossy]).catch(
-			(e: Error) => e
-		);
-
-		expect(String((failure as Error).cause)).toContain('foreign_keys_point_at_nothing');
 	});
 
 	it('is what refuses: the same file without it commits the orphan when the host never checks', async () => {
 		const client = await openUnmigrated();
 		const unguarded = rebuild('0001_lossy.sql', '', '');
 
-		await applyMigrations(withoutHostCheck(client), [PARENT, unguarded]);
+		await applyLikeAHost(client, [PARENT, unguarded]);
 
 		const orphans = await client.execute('PRAGMA foreign_key_check');
 		expect(orphans.rows).toHaveLength(1);
@@ -114,13 +94,10 @@ describe('the in-file foreign key guard', () => {
 		const client = await openUnmigrated();
 		const keeping = rebuild('0001_keeping.sql', COPY, GUARD);
 
-		expect(await applyMigrations(withoutHostCheck(client), [PARENT, keeping])).toEqual([
-			'0000_parent.sql',
-			'0001_keeping.sql'
-		]);
+		await applyLikeAHost(client, [PARENT, keeping]);
 
 		const objects = await client.execute(
-			`SELECT name FROM sqlite_schema WHERE name LIKE '%fk_guard%' OR name LIKE '__new_%'`
+			String.raw`SELECT name FROM sqlite_schema WHERE name LIKE '%fk\_guard%' ESCAPE '\' OR name LIKE '\_\_new\_%' ESCAPE '\'`
 		);
 		expect(objects.rows).toEqual([]);
 		const children = await client.execute('SELECT parent_id FROM child');
@@ -128,9 +105,16 @@ describe('the in-file foreign key guard', () => {
 	});
 });
 
-/** why `file` fails the rule, or null: a rebuild file's guard sits after its last rename, before its closing `=false`. */
-function missingGuard(sql: string): string | null {
-	if (!/PRAGMA\s+defer_foreign_keys\s*=\s*true/i.test(sql)) return null;
+const stripComments = (sql: string): string =>
+	sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+
+/** why `sql` fails the rule, or null: a rebuild's guard sits after its last rename, before its closing `=false`. */
+function missingGuard(raw: string): string | null {
+	const sql = stripComments(raw);
+	if (!/__new_|RENAME\s+TO/i.test(sql)) return null;
+	if (!/PRAGMA\s+defer_foreign_keys\s*=\s*true/i.test(sql)) {
+		return 'rebuilds a table without PRAGMA defer_foreign_keys=true';
+	}
 	const closing = sql.search(
 		/PRAGMA\s+defer_foreign_keys\s*=\s*false(?![\s\S]*PRAGMA\s+defer_foreign_keys\s*=\s*false)/i
 	);
@@ -151,11 +135,20 @@ function missingGuard(sql: string): string | null {
 	return create > lastRename ? null : 'puts its guard before the last rename';
 }
 
+const real = (prefix: string): string => {
+	const found = MIGRATIONS.find((m) => m.name.startsWith(prefix));
+	if (!found) throw new Error(`no migration starting ${prefix} on disk`);
+	return found.sql;
+};
+
 describe('the rule over migrations/', () => {
 	const after = MIGRATIONS.filter((m) => m.name > CUT_OFF);
 
 	it('names a cut-off that is a file on main', () => {
-		expect(MIGRATIONS.map((m) => m.name)).toContain(CUT_OFF);
+		expect(
+			MIGRATIONS.map((m) => m.name),
+			`${CUT_OFF} is gone (a squash?): re-point CUT_OFF at the newest file the guard does not cover`
+		).toContain(CUT_OFF);
 	});
 
 	it('holds for every rebuild file after the cut-off', () => {
@@ -164,6 +157,15 @@ describe('the rule over migrations/', () => {
 			return why ? [`${m.name} ${why}`] : [];
 		});
 		expect(failures).toEqual([]);
+	});
+
+	it('reports the real rebuild files before the cut-off, which predate the guard', () => {
+		expect(missingGuard(real('0042_'))).toMatch(/no guard/);
+		expect(missingGuard(real('0044_'))).toMatch(/no guard/);
+	});
+
+	it('leaves a real file that rebuilds nothing alone', () => {
+		expect(missingGuard(real('0047_'))).toBeNull();
 	});
 
 	it('passes a rebuild fixture with the guard', () => {
@@ -181,7 +183,56 @@ describe('the rule over migrations/', () => {
 		expect(missingGuard(early)).toMatch(/before the last rename/);
 	});
 
-	it('skips a file that defers nothing', () => {
+	it('fails a fixture that never closes the deferral with =false', () => {
+		const open = rebuild('x.sql', COPY, GUARD).sql.replace('PRAGMA defer_foreign_keys=false;', '');
+		expect(missingGuard(open)).toMatch(/never closes it/);
+	});
+
+	it('fails a fixture that fills the guard before creating it', () => {
+		const guard = GUARD_FILL + GUARD_CREATE + GUARD_DROP;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+	});
+
+	it('fails a fixture that drops the guard before filling it', () => {
+		const guard = GUARD_CREATE + GUARD_DROP + GUARD_FILL;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+	});
+
+	it('fails a fixture whose check does not demand zero orphans', () => {
+		const guard = GUARD.replace('"orphans" = 0', '"orphans" <> 0');
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+	});
+
+	it('fails a fixture whose guard is commented out with --', () => {
+		const commented = GUARD.trimEnd()
+			.split('\n')
+			.map((line) => `-- ${line}`)
+			.join('\n');
+		const guard = `${commented}\n`;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+	});
+
+	it('fails a fixture whose guard sits in a block comment', () => {
+		const guard = `/*\n${GUARD}*/\n`;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+	});
+
+	it('fails a rebuild that keeps the emitted foreign_keys=OFF instead of deferring', () => {
+		const emitted = rebuild('x.sql', COPY, GUARD).sql.replace(
+			'PRAGMA defer_foreign_keys=true;',
+			'PRAGMA foreign_keys=OFF;'
+		);
+		expect(missingGuard(emitted)).toMatch(/without PRAGMA defer_foreign_keys=true/);
+	});
+
+	it('fails a rebuild with no pragma at all', () => {
+		const bare = `CREATE TABLE __new_t (id TEXT) STRICT;
+			DROP TABLE t;
+			ALTER TABLE __new_t RENAME TO t;`;
+		expect(missingGuard(bare)).toMatch(/without PRAGMA defer_foreign_keys=true/);
+	});
+
+	it('skips a file that rebuilds nothing', () => {
 		expect(missingGuard('CREATE TABLE t (id TEXT) STRICT;')).toBeNull();
 	});
 });

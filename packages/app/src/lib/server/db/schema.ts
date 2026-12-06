@@ -161,9 +161,12 @@ import type { PostableAccountId } from './postable';
 //    its own guard, between its last rename and the closing `=false`: a one-column table
 //    whose `CHECK` demands that `count(*)` of `pragma_foreign_key_check` is 0, filled and
 //    dropped in the file (CONTRIBUTING.md -> Migrations has the block, and
-//    `rebuild-guard.db.spec.ts` gates every file after `0047`). the file's transaction then
-//    fails on an orphan wherever it runs, `applyMigrations`'s own check in ./migrate.ts
-//    being only the self-hosted second line. a rebuild's rows are also read back by
+//    `rebuild-guard.db.spec.ts` gates every file after `0047`; the files up to it carry no
+//    guard and rely on `applyMigrations`'s check alone). a failed `CHECK` aborts only its own
+//    statement, so on a runner that stops at the first error and rolls the file back the
+//    transaction fails on an orphan; a runner that carries on past an error would run the
+//    `DROP` and the closing `=false` and commit it. `applyMigrations`'s own check in
+//    ./migrate.ts is the self-hosted second line. a rebuild's rows are also read back by
 //    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing". D1's docs
 //    (https://developers.cloudflare.com/d1/sql-api/foreign-keys/) say `=off` discards
 //    outstanding violations, as sqlite does. that the guard runs on a remote D1 database,
