@@ -463,14 +463,11 @@ export type UnitView = {
  * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
  * `contributionMinor` once one is minted. `refusal` is why a left box or a pressed Donate refused
  * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` below.
- * `noPlatformFee` is whether the row may say the sponsor charges no platform fees: only where the
- * config states `fiscalSponsorship` as `null` (./v1.ts).
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
 	readonly minor: number;
 	readonly refusal: ContributionRefusal | null;
-	readonly noPlatformFee: boolean;
 };
 
 /** the custom chip's name, which is the group's last option. */
@@ -537,8 +534,7 @@ function contributionView(snapshot: CheckoutSnapshot, state: State): Contributio
 	return {
 		sponsor: { legalName: sponsor.legalName, shortName: sponsorShortName(sponsor.legalName) },
 		minor,
-		refusal: deciding ? draft.refusal : null,
-		noPlatformFee: context.config.fiscalSponsorship === null
+		refusal: deciding ? draft.refusal : null
 	};
 }
 

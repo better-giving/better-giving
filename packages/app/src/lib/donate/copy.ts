@@ -256,8 +256,7 @@ export const CONTRIBUTION_PLACEHOLDER = 'Enter contribution amount';
 
 // the platform's line under the group, in pieces around the sponsor's name, which is set bold: one
 // reading before a pick and one after, the pencil's included. `CONTRIBUTION_NO_FEES` follows the
-// name only where `noPlatformFee` (@better-giving/form/connect) says the sponsor charges none; the
-// line before a pick otherwise starts at `CONTRIBUTION_ASK`.
+// name before a pick, then `CONTRIBUTION_ASK`.
 
 /** the sponsor's name as the line sets it bold: its short name and "501(c)(3)". */
 export function contributionSponsor(sponsorShortName: string): string {
