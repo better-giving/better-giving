@@ -1,0 +1,70 @@
+/* the registry's tick bar as plain css, no tailwind: progress toward a target
+   drawn as a row of ticks, the figure above it ("$18.80 of $50.00") and the
+   whole percent at its end ("38%"). calm: the ticks reached are --accent-9 and
+   the rest --gray-6, never a warning or a success tone. reads only the
+   variables the `variables` item declares. tick-bar-css.test.tsx renders the
+   React `TickBar` beside it and asserts the same computed look in light and
+   dark, for the default and example themes.
+
+   the spacing step, the type sizes and the weight live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. */
+.ds-tick-bar {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
+  --ds-text-xs-lh: calc(1 / 0.75);
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-medium: 500;
+  display: grid;
+  gap: calc(var(--ds-spacing) * 1.5);
+}
+.ds-tick-bar-text {
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.ds-tick-bar-row {
+  display: flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 3);
+}
+/* the progressbar: 20px high, the ticks sharing its width, 2px between them */
+.ds-tick-bar-ticks {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  gap: calc(var(--ds-spacing) * 0.5);
+  block-size: calc(var(--ds-spacing) * 5);
+}
+.ds-tick-bar-tick {
+  flex: 1 1 0;
+  border-radius: 1px;
+  background-color: var(--gray-6);
+}
+.ds-tick-bar-tick[data-on] {
+  background-color: var(--accent-9);
+}
+/* "38%": as wide as "100%", so the ticks do not move as it grows */
+.ds-tick-bar-percent {
+  flex: none;
+  min-inline-size: 4ch;
+  text-align: end;
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
+  font-variant-numeric: tabular-nums;
+  color: var(--gray-11);
+}
+
+/* forced colors repaint the fills: the ticks reached in Highlight, the rest
+   in GrayText */
+@media (forced-colors: active) {
+  .ds-tick-bar-tick {
+    background-color: GrayText;
+  }
+  .ds-tick-bar-tick[data-on] {
+    background-color: Highlight;
+  }
+}

@@ -1,0 +1,51 @@
+/* the registry's delta as plain css, no tailwind: a change in an arrow, a value
+   and a one-word baseline ("12% vs Nov"), or a small "was 2" with no arrow.
+   neutral and good are both --accent-11; flagged is --warning-11, semibold,
+   with the arrow down. no green. reads only the variables the `variables`
+   item declares. delta-css.test.tsx renders the React `Delta` beside it and
+   asserts the same computed look in light and dark, for the default and
+   example themes.
+
+   the spacing step, the type size and the weights live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. */
+.ds-delta {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-semibold: 600;
+  display: inline-flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 1);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--accent-11);
+}
+.ds-delta[data-tone="flagged"] {
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--warning-11);
+}
+/* the small base form, "was 2": gray, no arrow */
+.ds-delta[data-tone="was"] {
+  color: var(--gray-11);
+}
+/* the arrow is the size of the text beside it */
+.ds-delta-arrow {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+}
+/* "Up" or "Down" for assistive technology only */
+.ds-delta-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border-width: 0;
+}

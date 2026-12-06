@@ -1,0 +1,61 @@
+/* the registry's skeleton as plain css, no tailwind: still blocks, no shimmer
+   and no animation, each the size of the content it stands for, inside a
+   container that is aria-busy and named. a line is one line of the text around
+   it, a figure one line of a big number, a block any box. reads only the
+   variables the `variables` item declares. skeleton-css.test.tsx renders the
+   React `Skeleton` beside it and asserts the same computed look in light and
+   dark, for the default and example themes.
+
+   the type size lives only in tailwind's theme; it is declared here under a
+   ds- name with the same value, and the test holds it equal. */
+.ds-skeleton {
+  --ds-text-4xl: calc(2.25 * var(--ds-rem, 1rem));
+  --ds-text-4xl-lh: calc(2.5 / 2.25);
+}
+.ds-skeleton-line,
+.ds-skeleton-figure,
+.ds-skeleton-block {
+  display: block;
+  max-inline-size: 100%;
+  border-radius: var(--radius);
+  background-color: var(--gray-3);
+}
+/* on an accent card: a step darker, as the card's own fill is */
+.ds-skeleton-line[data-tone="accent"],
+.ds-skeleton-figure[data-tone="accent"],
+.ds-skeleton-block[data-tone="accent"] {
+  background-color: var(--accent-5);
+}
+/* a line of the text it stands for: 70% of the line's height, centred in it,
+   as wide as the characters it stands for (the page sets --ds-chars) */
+.ds-skeleton-line {
+  inline-size: calc(var(--ds-chars, 8) * 1ch);
+  block-size: 0.7lh;
+  margin-block: 0.15lh;
+}
+/* a big figure: 80% of one line of the 36px size, centred in it */
+.ds-skeleton-figure {
+  inline-size: calc(var(--ds-chars, 8) * 1ch);
+  font-size: var(--ds-text-4xl);
+  line-height: var(--ds-text-4xl-lh);
+  block-size: 0.8lh;
+  margin-block: 0.1lh;
+}
+/* any box: the page sets its size (--ds-skeleton-w, --ds-skeleton-h) */
+.ds-skeleton-block {
+  inline-size: var(--ds-skeleton-w, 100%);
+  block-size: var(--ds-skeleton-h, calc(10 * var(--ds-rem, 1rem)));
+}
+.ds-skeleton-block[data-round] {
+  border-radius: calc(infinity * 1px);
+}
+
+/* forced colors repaint the fills to nothing: a ring keeps each block's size */
+@media (forced-colors: active) {
+  .ds-skeleton-line,
+  .ds-skeleton-figure,
+  .ds-skeleton-block {
+    outline: 1px solid GrayText;
+    outline-offset: -1px;
+  }
+}

@@ -1,4 +1,5 @@
 import {
+	ArrowDown,
 	ArrowLeft,
 	ArrowUp,
 	ArrowUpRight,
@@ -66,6 +67,7 @@ import {
 	Unplug,
 	UserPlus,
 	Users,
+	Wallet,
 	Webhook,
 	X
 } from 'lucide-react';
@@ -87,6 +89,7 @@ import {
 // it stands with — lucide strokes with `currentColor` — and a company's logo is two colours of its
 // own that belong to no tone ladder. ./Brand.jsx draws that, from an image.
 export const GLYPHS = {
+	'arrow-down': ArrowDown,
 	'arrow-left': ArrowLeft,
 	'arrow-up': ArrowUp,
 	'arrow-up-right': ArrowUpRight,
@@ -154,6 +157,7 @@ export const GLYPHS = {
 	unplug: Unplug,
 	'user-plus': UserPlus,
 	users: Users,
+	wallet: Wallet,
 	webhook: Webhook,
 	x: X
 };
