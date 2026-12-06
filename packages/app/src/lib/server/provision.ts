@@ -10,6 +10,7 @@ import {
 	setupKeyInsert
 } from './connector/keys';
 import { createDb, type Db } from './db/client';
+import { applyMigrations, type Migration } from './db/migrate';
 import { openDatabase } from './db/open';
 import { causeChain, sqliteResultCode } from './db/rejection';
 import { parseFormInput } from './forms/form-input';
@@ -18,10 +19,12 @@ import { parseOrgProfile } from './org/org-input';
 import { newOrgProfileStatement, readOrgProfile } from './org/queries';
 import { addSitesStatements, readSites } from './sites/queries';
 
-// `pnpm db:provision`: the facts a person types on the setup screens, written in one go with nobody at
-// a terminal, so a hosting layer or a deploy script can make a deployment's first organisation. the
-// script (../../../scripts/provision.ts) is the loading and the printing around `runProvision`
-// below; the database is the one `DATABASE_URL` names.
+// the provision command: the facts a person types on the setup screens, written in one go with
+// nobody at a terminal, so a hosting layer or a deploy script can make a deployment's first
+// organisation. the entry (../../../server/provision-main.ts) reads the migrations and does the
+// printing around `runProvision` below; the database is the one `DATABASE_URL` names. a
+// setup applies the migrations it is given first, the same ones the migrate command applies and
+// idempotent, so an empty file is enough; a `--rotate-connector-key` run applies none.
 //
 // what a run writes, in one `batch()` so a throw leaves nothing half-made: the organisation's
 // details (the same parse the Organisation details screen runs, written as an insert that fails
@@ -54,10 +57,10 @@ const FLAGS = {
 } as const;
 
 const USAGE = [
-	'usage: pnpm db:provision --registered-name <name> --tax-id <ein> --address <street> --city <city>',
+	'usage: scripts/provision.ts --registered-name <name> --tax-id <ein> --address <street> --city <city>',
 	'         --country <country> --notification-email <address> --member-email <address>',
 	'         --website <https://give.example.org>',
-	'       pnpm db:provision --rotate-connector-key',
+	'       scripts/provision.ts --rotate-connector-key',
 	'',
 	'The database is the one DATABASE_URL names, and the invitation link is built on BETTER_AUTH_URL.'
 ].join('\n');
@@ -257,6 +260,8 @@ function masked(key: Pick<ListedConnection, 'prefix' | 'lastFour'>): string {
 	return `${key.prefix}…${key.lastFour}`;
 }
 
+const noMigrations = async (): Promise<readonly Migration[]> => [];
+
 export type ProvisionRun =
 	| { readonly ok: true; readonly lines: readonly string[] }
 	| { readonly ok: false; readonly message: string; readonly status: 1 | 2 };
@@ -264,12 +269,16 @@ export type ProvisionRun =
 /**
  * the command, from its arguments and the environment to the lines it prints, so a spec drives it
  * without a process. `1` is a refusal or a missing value, `2` an invocation it cannot read, as
- * `setupWebhook` (./payments/webhook-setup.ts) answers.
+ * `setupWebhook` (./payments/webhook-setup.ts) answers. `migrations` is called only by a setup,
+ * once the arguments, `DATABASE_URL` and the pin read, and what it answers is applied to the
+ * database before anything else is read or written; a call that rejects is a status-1 line. with
+ * none, and always for `--rotate-connector-key`, the database must already be migrated.
  */
 export async function runProvision(
 	argv: readonly string[],
 	env: Readonly<Record<string, string | undefined>>,
-	now = new Date()
+	now = new Date(),
+	migrations: () => Promise<readonly Migration[]> = noMigrations
 ): Promise<ProvisionRun> {
 	let flags: Record<string, string | boolean | undefined>;
 	try {
@@ -288,8 +297,11 @@ export async function runProvision(
 		};
 	}
 
-	// a rotate prints no link, so it never reads the pin.
-	if (flags['rotate-connector-key'] === true) return withDatabase(url, (db) => rotated(db, now));
+	// a rotate prints no link, so it never reads the pin, and it never migrates: it is the run made
+	// against a live deployment, where an upgrade's migrations are the migrate command's, after a
+	// backup (DEPLOY.md).
+	if (flags['rotate-connector-key'] === true)
+		return withDatabase(url, noMigrations, (db) => rotated(db, now));
 
 	const pin = readPin(readAuthEnv(env));
 	if (!pin.ok) return { ok: false, message: pin.message, status: 1 };
@@ -309,7 +321,7 @@ export async function runProvision(
 		const value = flags[name];
 		return typeof value === 'string' ? value : '';
 	};
-	return withDatabase(url, async (db) =>
+	return withDatabase(url, migrations, async (db) =>
 		report(
 			await provisionSite(
 				db,
@@ -331,22 +343,47 @@ export async function runProvision(
 }
 
 /**
- * `work` on the database at `url`, closed after; a throw is a status-1 message naming its causes,
- * or the migrate command where a table the schema has is missing.
+ * `work` on the database at `url` once the migrations `readMigrations` answers are applied, closed
+ * after. a migration that fails is a status-1 message naming the file and its causes, and so is a
+ * throw from `work`, except a missing table where `readMigrations` answered none: that one sends
+ * the operator to the migrate command.
  */
 async function withDatabase(
 	url: string,
+	readMigrations: () => Promise<readonly Migration[]>,
 	work: (db: Db) => Promise<ProvisionRun>
 ): Promise<ProvisionRun> {
+	let migrations: readonly Migration[];
+	try {
+		migrations = await readMigrations();
+	} catch (error) {
+		return {
+			ok: false,
+			message: `The migrations could not be read: ${causeChain(error).join(': ')}`,
+			status: 1
+		};
+	}
 	let client: Awaited<ReturnType<typeof openDatabase>> | undefined;
 	try {
 		client = await openDatabase(url);
+		if (migrations.length > 0) {
+			try {
+				await applyMigrations(client, migrations);
+			} catch (error) {
+				return {
+					ok: false,
+					message: `The migrations could not be applied: ${causeChain(error).join('\n  ')}`,
+					status: 1
+				};
+			}
+		}
 		return await work(createDb(client));
 	} catch (error) {
-		if (isMissingTable(error)) {
+		// once migrations ran, the migrate command would apply the same ones and nothing more.
+		if (migrations.length === 0 && isMissingTable(error)) {
 			return {
 				ok: false,
-				message: 'This database is not migrated: run `pnpm db:migrate` first.',
+				message: 'This database is not migrated: run the migrate command first.',
 				status: 1
 			};
 		}
@@ -371,7 +408,7 @@ async function rotated(db: Db, now: Date): Promise<ProvisionRun> {
 	if ((await readOrgProfile(db)) === null) {
 		return {
 			ok: false,
-			message: 'Nothing is set up here yet: run `pnpm db:provision` with the organisation first.',
+			message: 'Nothing is set up here yet: run the provision command with the organisation first.',
 			status: 1
 		};
 	}
@@ -402,9 +439,9 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 			lines: [
 				`Already set up for ${outcome.organisation}. Nothing was changed.`,
 				outcome.connectorKey === null
-					? 'No connector key from setup is live. `pnpm db:provision --rotate-connector-key` mints one.'
+					? 'No connector key from setup is live. The provision command with `--rotate-connector-key` mints one.'
 					: `A connector key from setup exists (${masked(outcome.connectorKey)}). ` +
-						'It is not shown again; `pnpm db:provision --rotate-connector-key` replaces a lost one.'
+						'It is not shown again; the provision command with `--rotate-connector-key` replaces a lost one.'
 			]
 		};
 	}
