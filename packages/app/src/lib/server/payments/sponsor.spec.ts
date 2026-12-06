@@ -1,7 +1,14 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IntentRequest } from './provider';
-import { createSponsorProvider, readSponsorFeed, sponsorEvent } from './sponsor';
+import {
+	createSponsorProvider,
+	forgetSponsorBalances,
+	readSponsorBalance,
+	readSponsorBalanceCached,
+	readSponsorFeed,
+	sponsorEvent
+} from './sponsor';
 
 // the sponsor adapter, driven through the `fetch` it is handed: what it sends is what the sponsor
 // would receive, and what it answers is read off a scripted reply.
@@ -676,5 +683,110 @@ describe('readSponsorFeed', () => {
 		}) as typeof globalThis.fetch;
 		const result = await readSponsorFeed({ apiKey: 'spk_test', fetch }, 0);
 		expect(result.ok ? null : result.reason).toBe('unreachable');
+	});
+});
+
+const BALANCE = {
+	currency: 'USD',
+	as_of: '2026-12-05T16:03:00.000Z',
+	available_minor: 124038,
+	pending_minor: 31240,
+	savings_minor: 1840277,
+	investments_minor: 4291530,
+	next_payout: { date: '2026-12-09', amount_minor: 124038 },
+	payout_minimum_minor: 5000,
+	manage_url: 'https://better.giving/payouts'
+};
+
+describe('readSponsorBalance', () => {
+	it('asks GET /balance with the key and reads the contract body', async () => {
+		const { fetch, calls } = scripted([{ status: 200, json: BALANCE }]);
+
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+
+		expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/balance');
+		expect(calls[0]?.method).toBe('GET');
+		expect(calls[0]?.headers.get('authorization')).toBe('Bearer spk_test');
+		expect(result).toEqual({
+			ok: true,
+			value: {
+				currency: 'USD',
+				asOf: new Date('2026-12-05T16:03:00.000Z'),
+				availableMinor: 124038,
+				pendingMinor: 31240,
+				savingsMinor: 1840277,
+				investmentsMinor: 4291530,
+				nextPayout: { date: '2026-12-09', amountMinor: 124038 },
+				payoutMinimumMinor: 5000,
+				manageUrl: 'https://better.giving/payouts'
+			}
+		});
+	});
+
+	it('reads a null next payout', async () => {
+		const { fetch } = scripted([{ status: 200, json: { ...BALANCE, next_payout: null } }]);
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+		expect(result).toMatchObject({ ok: true, value: { nextPayout: null } });
+	});
+
+	it.each([
+		['a refusal', { status: 500, json: { code: 'provider_error' } }],
+		['a rejected key', { status: 401, json: { code: 'key_invalid' } }],
+		[
+			'a body with a figure missing',
+			{ status: 200, json: { ...BALANCE, pending_minor: undefined } }
+		],
+		['a fractional figure', { status: 200, json: { ...BALANCE, available_minor: 12.5 } }],
+		['a negative figure', { status: 200, json: { ...BALANCE, savings_minor: -1 } }],
+		['an as_of that is no date', { status: 200, json: { ...BALANCE, as_of: 'yesterday' } }],
+		[
+			'a next payout with no amount',
+			{ status: 200, json: { ...BALANCE, next_payout: { date: '2026-12-09' } } }
+		],
+		['a body that is not an object', { status: 200, json: 'ok' }]
+	])('fails on %s', async (_what, reply) => {
+		const { fetch } = scripted([reply]);
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+		expect(result.ok).toBe(false);
+	});
+
+	it('fails on a timeout', async () => {
+		const fetch = (async () => {
+			throw new DOMException('timed out', 'TimeoutError');
+		}) as typeof globalThis.fetch;
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+		expect(result.ok ? null : result.reason).toBe('unreachable');
+	});
+});
+
+describe('readSponsorBalanceCached', () => {
+	beforeEach(() => forgetSponsorBalances());
+
+	it('holds a good answer for a minute and asks again after it', async () => {
+		const { fetch, calls } = scripted([
+			{ status: 200, json: BALANCE },
+			{ status: 200, json: { ...BALANCE, available_minor: 1 } }
+		]);
+		const credentials = { apiKey: 'spk_test', fetch };
+		const start = new Date('2026-12-05T12:00:00Z');
+
+		await readSponsorBalanceCached(credentials, start);
+		const within = await readSponsorBalanceCached(credentials, new Date(start.getTime() + 59_999));
+		expect(calls).toHaveLength(1);
+		expect(within).toMatchObject({ ok: true, value: { availableMinor: 124038 } });
+
+		const after = await readSponsorBalanceCached(credentials, new Date(start.getTime() + 60_000));
+		expect(calls).toHaveLength(2);
+		expect(after).toMatchObject({ ok: true, value: { availableMinor: 1 } });
+	});
+
+	it('never holds a failed read', async () => {
+		const { fetch, calls } = scripted([{ status: 503 }, { status: 200, json: BALANCE }]);
+		const credentials = { apiKey: 'spk_test', fetch };
+		const at = new Date('2026-12-05T12:00:00Z');
+
+		expect((await readSponsorBalanceCached(credentials, at)).ok).toBe(false);
+		expect((await readSponsorBalanceCached(credentials, at)).ok).toBe(true);
+		expect(calls).toHaveLength(2);
 	});
 });

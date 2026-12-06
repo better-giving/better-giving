@@ -10,12 +10,25 @@ import { formatMinor } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { readDonorSummary, readUnarchivedContactCount } from '$lib/server/contacts/queries';
 import { loadFailed } from '$lib/server/db/load-failure';
-import { readGiftsByMonth } from '$lib/server/donations/queries';
-import { holdsAnyForm } from '$lib/server/forms/queries';
-import { readRaisedByMonth } from '$lib/server/ledger/queries';
+import {
+	readGiftCollectedTimesWithin,
+	readGiftsByFormWithin,
+	readGiftsByMonth,
+	readRecentGifts
+} from '$lib/server/donations/queries';
+import {
+	judgeBalance,
+	judgeMonthToDate,
+	noGiftInSevenDays,
+	quietWindow,
+	sameDaysWindows
+} from '$lib/server/dashboard/comparison';
+import { holdsAnyForm, readForms } from '$lib/server/forms/queries';
+import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
 import { overMonths } from '$lib/server/months';
+import { readSponsorBalanceCached } from '$lib/server/payments/sponsor';
 import { readActiveRecurringCount } from '$lib/server/recurring/queries';
-import { database } from '../context';
+import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin._index';
 
 // the staff home: the state of giving in one look, and nothing an operator has to press to see.
@@ -38,6 +51,11 @@ import type { Route } from './+types/_app.admin._index';
 // act on. the commitments are a count over a table of their own and are guarded alone — that
 // read failing costs one figure, and the screen says which rather than drawing a nought in its
 // place.
+//
+// the loader also carries what the page will draw from next (a hosted site's balance, the month so
+// far against the same days of last month, the newest completed gifts, a quiet week, and a
+// self-hosted site's per-form split). the balance is a read of its own and a failed one is a value
+// (`{ failed: true }`), never the error boundary. nothing on the page draws these yet.
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Dashboard';
@@ -67,20 +85,71 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
+/** how far back the self-hosted view's per-form split reads. */
+const BY_FORM_DAYS = 30;
+
 export async function loader({ context }: Route.LoaderArgs) {
+	const sumOf = (rows: readonly number[]) => rows.reduce((total, n) => total + n, 0);
 	const db = context.get(database);
+	const { env } = context.get(platform);
 	// **the clock is read once, here.** every figure on this screen is derived against it, so two
 	// of them cannot straddle a month change mid-render — a headline naming September beside a run
 	// whose last bucket is October is a screen disagreeing with itself, and it happens on exactly
 	// one request a month.
 	const now = new Date();
+	const hosted = env.SPONSOR_API_KEY !== undefined;
+	const { current, previous } = sameDaysWindows(now);
+	const byFormWindow = {
+		from: new Date(now.getTime() - BY_FORM_DAYS * 86_400_000),
+		before: new Date(now.getTime() + 1)
+	};
 
+	// the balance of a hosted site, or `{ failed: true }` where it could not be had: a timeout, a
+	// refusal and a body that is not the contract's all read the same, and none reaches the error
+	// boundary. minor units through, in the payload's own `currency`. `null` for a site with no
+	// stored sponsor key, which makes no read. it is started first so the sponsor's answer is awaited
+	// beside the database's, and it never rejects.
+	// declared inside the loader so the browser bundle holds no reference to the server modules.
+	const readBalance = async () => {
+		const apiKey = env.SPONSOR_API_KEY;
+		if (apiKey === undefined) return null;
+		const read = await readSponsorBalanceCached({ apiKey, fetch }, now);
+		if (!read.ok) {
+			console.error('reading the sponsor balance failed:', read.reason);
+			return { failed: true as const };
+		}
+		const balance = read.value;
+		return {
+			failed: false as const,
+			currency: balance.currency,
+			availableMinor: balance.availableMinor,
+			pendingMinor: balance.pendingMinor,
+			savingsMinor: balance.savingsMinor,
+			investmentsMinor: balance.investmentsMinor,
+			nextPayout: balance.nextPayout,
+			payoutMinimumMinor: balance.payoutMinimumMinor,
+			asOf: balance.asOf.toISOString(),
+			manageUrl: balance.manageUrl,
+			...judgeBalance(balance, now)
+		};
+	};
+	const balance = readBalance();
 	const screen = Promise.all([
 		readRaisedByMonth(db),
 		readGiftsByMonth(db),
 		readDonorSummary(db, now),
 		readUnarchivedContactCount(db),
-		holdsAnyForm(db)
+		holdsAnyForm(db),
+		Promise.all([
+			readRaisedByFormWithin(db, current),
+			readGiftsByFormWithin(db, current),
+			readRaisedByFormWithin(db, previous),
+			readGiftsByFormWithin(db, previous)
+		]),
+		readRecentGifts(db),
+		readGiftCollectedTimesWithin(db, quietWindow(now)),
+		hosted ? null : readRaisedByFormWithin(db, byFormWindow),
+		hosted ? null : readForms(db, 'include')
 	]);
 	// guarded on its own, and the handler is attached in the same turn the read is started so the
 	// rejection is never an unhandled one when the five above throw first.
@@ -97,8 +166,24 @@ export async function loader({ context }: Route.LoaderArgs) {
 	let donors: Awaited<ReturnType<typeof readDonorSummary>>;
 	let donorCount: number;
 	let hasForms: boolean;
+	let sameDays: Awaited<typeof screen>[5];
+	let recent: Awaited<typeof screen>[6];
+	let collectedTimes: Awaited<typeof screen>[7];
+	let byFormRaised: Awaited<typeof screen>[8];
+	let formRows: Awaited<typeof screen>[9];
 	try {
-		[raised, gifts, donors, donorCount, hasForms] = await screen;
+		[
+			raised,
+			gifts,
+			donors,
+			donorCount,
+			hasForms,
+			sameDays,
+			recent,
+			collectedTimes,
+			byFormRaised,
+			formRows
+		] = await screen;
 	} catch (e) {
 		console.error('loading the dashboard failed:', e);
 		loadFailed('The dashboard');
@@ -113,7 +198,53 @@ export async function loader({ context }: Route.LoaderArgs) {
 		now
 	);
 
+	const [raisedNow, giftsNow, raisedBefore, giftsBefore] = sameDays;
+	const monthToDate = {
+		raisedMinor: sumOf(raisedNow.map((row) => row.raisedMinor)),
+		gifts: sumOf(giftsNow.map((row) => row.gifts))
+	};
+	const sameDaysLastMonth = {
+		raisedMinor: sumOf(raisedBefore.map((row) => row.raisedMinor)),
+		gifts: sumOf(giftsBefore.map((row) => row.gifts))
+	};
+	const formNames = new Map((formRows ?? []).map((row) => [row.id, row.name]));
+	const balanceRead = await balance;
+
 	return {
+		// minor units of `FORM_CURRENCY`, for every figure below that is not `balance`, whose own
+		// `currency` is the payload's and never this one.
+		currency: FORM_CURRENCY,
+		// the sponsor's balance, only on a hosted site: the key is absent on a self-hosted one.
+		...(balanceRead === null ? {} : { balance: balanceRead }),
+		// this month so far against the same elapsed days of last month, and the two judgements the
+		// page only draws. the days are UTC, as the months are.
+		monthToDate: {
+			...monthToDate,
+			previous: sameDaysLastMonth,
+			...judgeMonthToDate(monthToDate, sameDaysLastMonth)
+		},
+		// the newest five completed gifts, amounts in minor units of each gift's own currency.
+		recentGifts: recent.map((gift) => ({
+			id: gift.id,
+			donorName: gift.donorName,
+			formName: gift.formName,
+			receivedAt: gift.receivedAt.toISOString(),
+			amountMinor: gift.totalMinor,
+			currency: gift.currency,
+			repeating: gift.repeating
+		})),
+		noGiftInSevenDays: noGiftInSevenDays(collectedTimes, now),
+		// raised over the last 30 days by form, on a self-hosted site only. a gift through no form,
+		// and a form no longer listed, carry a null name.
+		...(byFormRaised === null
+			? {}
+			: {
+					byForm: byFormRaised.map((row) => ({
+						formId: row.formId,
+						name: row.formId === null ? null : (formNames.get(row.formId) ?? null),
+						raisedMinor: row.raisedMinor
+					}))
+				}),
 		// the month by name rather than the words "this month". a period nobody named is the one
 		// thing a screen of figures cannot show, and naming it costs no sentence.
 		month: MONTH_NAME.format(now),

@@ -22,6 +22,7 @@ import { type TimeWindow, withinWindow } from '../ledger/queries';
 import {
 	dispute,
 	donation,
+	form,
 	giftMatch,
 	payment,
 	program,
@@ -386,7 +387,11 @@ type DonationRow = Pick<
  * about `recurring_id`: a pointer in a browser payload that nothing renders is a column reaching a
  * browser by accident. the pointer is not selected at all — the join is what answers this.
  */
-type DonationSelection = DonationRow & { readonly programName: string | null };
+type DonationSelection = DonationRow & {
+	readonly programName: string | null;
+	/** what the form the gift was made through is called, or `null` for a gift made through none. */
+	readonly formName: string | null;
+};
 
 /**
  * the columns above, as drizzle needs them named.
@@ -411,7 +416,8 @@ const DONATION_COLUMNS = {
 	tributeHonoree: donation.tributeHonoree,
 	// off the join below rather than off `donation`, which is the whole reason `DonationSelection`
 	// exists beside `DonationRow`: the row carries `program_id` and the page renders a name.
-	programName: program.name
+	programName: program.name,
+	formName: form.name
 } satisfies Record<keyof DonationSelection, SQLiteColumn>;
 
 /**
@@ -588,6 +594,8 @@ export async function listDonations(
 		// answer with a page holding only the gifts that name one. nothing deletes from `program`
 		// (../programs/queries.ts), so a gift naming a cause always finds its name.
 		.leftJoin(program, eq(donation.programId, program.id))
+		// left, for the same reason: staff-entered money in hand names no form (`donation.form_id`).
+		.leftJoin(form, eq(donation.formId, form.id))
 		// left for the same reason: a gift recorded before matching has no row. one per gift at most
 		// (`gift_match_donation_id_idx`), so the join adds no row.
 		.leftJoin(giftMatch, eq(giftMatch.donationId, donation.id))
@@ -649,6 +657,33 @@ export async function listDonations(
 		),
 		hasMore
 	};
+}
+
+/** how many completed gifts the dashboard's recent list states. */
+export const RECENT_GIFT_LIMIT = 5;
+
+/**
+ * the newest completed gifts, at most `RECENT_GIFT_LIMIT`: `listDonations`' own page, newest first,
+ * narrowed to the gifts whose status is `completed`. the narrowing is in TypeScript because the
+ * status is a projection (`projectStatus`), so a deployment whose newest `DONATION_LIST_LIMIT`
+ * gifts hold fewer than five completed ones lists fewer.
+ */
+export async function readRecentGifts(db: Db): Promise<DonationListRow[]> {
+	const { donations } = await listDonations(db);
+	return donations.filter((gift) => gift.status === 'completed').slice(0, RECENT_GIFT_LIMIT);
+}
+
+/**
+ * when each gift whose money first moved inside `window` did so, in epoch milliseconds: the gifts
+ * `readGiftsByMonth` counts, one value each, for a caller that buckets them itself.
+ */
+export async function readGiftCollectedTimesWithin(db: Db, window: TimeWindow): Promise<number[]> {
+	const collected = firstCollected(db);
+	const rows = await db
+		.select({ at: collected.firstAt })
+		.from(collected)
+		.where(withinWindow(collected.firstAt, window));
+	return rows.map((row) => row.at);
 }
 
 /** one month's gift count, as the grouped read hands it back. */

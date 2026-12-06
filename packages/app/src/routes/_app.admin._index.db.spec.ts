@@ -1,11 +1,12 @@
 import { uuidv7 } from 'uuidv7';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { donationRevenueAccount, postableId } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
 import { post, postingStatements, type PostingInput } from '$lib/server/ledger/posting';
 import { SERIES_MONTHS } from '$lib/server/months';
+import { forgetSponsorBalances } from '$lib/server/payments/sponsor';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
@@ -105,14 +106,60 @@ type Loaded = {
 	series: { points: number[]; first: string; last: string };
 	donors: { total: number; thisMonth: number };
 	hasForms: boolean;
+	currency: string;
+	balance?: Record<string, unknown>;
+	monthToDate: {
+		raisedMinor: number;
+		gifts: number;
+		previous: { raisedMinor: number; gifts: number };
+		tinyBase: boolean;
+		problem: boolean;
+	};
+	recentGifts: {
+		donorName: string;
+		formName: string | null;
+		receivedAt: string;
+		amountMinor: number;
+		currency: string;
+		repeating: boolean;
+	}[];
+	noGiftInSevenDays: boolean;
+	byForm?: { formId: string | null; name: string | null; raisedMinor: number }[];
 };
 
 /** the loader's answer, off one request through the chain the deployment serves it under. */
-async function runLoad(): Promise<Loaded> {
-	const response = await request(new Request(`${ORIGIN}/admin`, { headers: { cookie: session } }));
+async function runLoad(env: Env = bindings): Promise<Loaded> {
+	const response = await request(new Request(`${ORIGIN}/admin`, { headers: { cookie: session } }), {
+		env
+	});
 	expect(response.status).toBe(200);
 	return (await response.json()) as Loaded;
 }
+
+/** a hosted site's environment: the sponsor's key is stored. */
+const HOSTED: () => Env = () => ({ ...bindings, SPONSOR_API_KEY: 'spk_test' });
+
+const BALANCE_BODY = {
+	currency: 'USD',
+	as_of: new Date().toISOString(),
+	available_minor: 124038,
+	pending_minor: 31240,
+	savings_minor: 100,
+	investments_minor: 200,
+	next_payout: { date: '2026-12-09', amount_minor: 124038 },
+	payout_minimum_minor: 5000,
+	manage_url: 'https://better.giving/payouts'
+};
+
+/** the global `fetch` the balance read makes its call through, answering as scripted. */
+function sponsorAnswers(respond: () => Response | Promise<Response>) {
+	const fake = vi.fn(async () => respond());
+	vi.stubGlobal('fetch', fake);
+	return fake;
+}
+
+beforeEach(() => forgetSponsorBalances());
+afterEach(() => vi.unstubAllGlobals());
 
 let sequence = 0;
 
@@ -392,5 +439,285 @@ describe('/admin load — whether the deployment has a donation form', () => {
 		await donationForm();
 
 		expect((await runLoad()).hasForms).toBe(true);
+	});
+});
+
+/** a form with a name, and the id. */
+async function namedForm(name: string): Promise<string> {
+	const id = nextId();
+	await run(
+		stmt(
+			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
+		                   suggested_amounts, allowed_origins, created_at, updated_at)
+		 values (?, ?, 'live', ?, 'USD', 500, 1000000, '[]', '[]', 0, 0)`,
+			id,
+			name,
+			revenueAccountId
+		)
+	);
+	return id;
+}
+
+/** a settled gift made at `at`, through `formId` and under `recurringId` where given. */
+async function settledGift(
+	at: Date,
+	options: {
+		donor?: string;
+		formId?: string;
+		recurringId?: string;
+		amountMinor?: number;
+		provider?: string;
+	} = {}
+): Promise<void> {
+	const contactId = nextId();
+	await run(
+		stmt(
+			`insert into contact (id, kind, display_name, attributes, created_at, updated_at)
+		 values (?, 'individual', ?, '{}', 0, 0)`,
+			contactId,
+			options.donor ?? 'Ada Okafor'
+		)
+	);
+	const donationId = nextId();
+	const amountMinor = options.amountMinor ?? 5_000;
+	await run(
+		stmt(
+			`insert into donation (id, contact_id, total_minor, currency, received_at, created_at, form_id, recurring_id)
+		 values (?, ?, ?, 'USD', ?, 0, ?, ?)`,
+			donationId,
+			contactId,
+			amountMinor,
+			at.getTime(),
+			options.formId ?? null,
+			options.recurringId ?? null
+		)
+	);
+	await run(
+		stmt(
+			`insert into payment (id, donation_id, amount_minor, currency, direction, method, status,
+		                      occurred_at, created_at, provider, provider_txn_id)
+		 values (?, ?, ?, 'USD', 'inbound', 'card', 'succeeded', ?, 0, ?, ?)`,
+			nextId(),
+			donationId,
+			amountMinor,
+			at.getTime(),
+			options.provider ?? null,
+			options.provider === undefined ? null : `txn_${nextId()}`
+		)
+	);
+}
+
+/** the instant `days` before the clock. */
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+
+describe('/admin load — the balance of a hosted site', () => {
+	it('reads it from the sponsor with the stored key and returns it in minor units', async () => {
+		const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
+
+		const loaded = await runLoad(HOSTED());
+
+		expect(fake).toHaveBeenCalledTimes(1);
+		const call = fake.mock.calls[0] as unknown as [string, RequestInit];
+		expect(call[0]).toBe('https://better.giving/api/partner/v1/balance');
+		expect(new Headers(call[1].headers).get('authorization')).toBe('Bearer spk_test');
+		expect(loaded.balance).toMatchObject({
+			failed: false,
+			currency: 'USD',
+			availableMinor: 124038,
+			pendingMinor: 31240,
+			nextPayout: { date: '2026-12-09', amountMinor: 124038 },
+			payoutMinimumMinor: 5000,
+			stale: false,
+			noNextPayout: false
+		});
+	});
+
+	it('flags a stale as_of and a missing next payout from the payload', async () => {
+		sponsorAnswers(() =>
+			Response.json({
+				...BALANCE_BODY,
+				as_of: daysAgo(2).toISOString(),
+				next_payout: null
+			})
+		);
+
+		expect((await runLoad(HOSTED())).balance).toMatchObject({ stale: true, noNextPayout: true });
+	});
+
+	it('answers the failed state, never the error boundary, on a refusal, a bad body or a timeout', async () => {
+		for (const respond of [
+			() => new Response('nope', { status: 500 }),
+			() => Response.json({ ...BALANCE_BODY, available_minor: 'a lot' }),
+			() => {
+				throw new DOMException('timed out', 'TimeoutError');
+			}
+		]) {
+			forgetSponsorBalances();
+			sponsorAnswers(respond);
+			const loaded = await runLoad(HOSTED());
+			expect(loaded.balance).toEqual({ failed: true });
+			expect(loaded.raisedMonth).toBe('$0.00');
+		}
+	});
+
+	it('holds a good answer for the next load and never a failed one', async () => {
+		const fake = sponsorAnswers(() => new Response(null, { status: 503 }));
+		await runLoad(HOSTED());
+		await runLoad(HOSTED());
+		expect(fake).toHaveBeenCalledTimes(2);
+
+		fake.mockImplementation(async () => Response.json(BALANCE_BODY));
+		await runLoad(HOSTED());
+		await runLoad(HOSTED());
+		expect(fake).toHaveBeenCalledTimes(3);
+	});
+
+	it('makes no read and carries no balance key on a self-hosted site', async () => {
+		const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
+
+		const loaded = await runLoad();
+
+		expect(fake).not.toHaveBeenCalled();
+		expect('balance' in loaded).toBe(false);
+	});
+});
+
+describe('/admin load — this month against the same days of the last', () => {
+	it('sums the raised figure and the gifts of each side and judges them', async () => {
+		await raised(monthAt(0), 4_000_00);
+		await raised(monthAt(-1), 100_00);
+		await gift(monthAt(0));
+		await gift(monthAt(-1));
+
+		const { monthToDate } = await runLoad();
+
+		expect(monthToDate).toMatchObject({
+			raisedMinor: 4_000_00,
+			gifts: 1,
+			previous: { raisedMinor: 100_00, gifts: 1 },
+			tinyBase: true,
+			problem: false
+		});
+	});
+
+	it('flags a problem when last month held at least $200 and this has raised under 60% of it', async () => {
+		await raised(monthAt(-1), 1_000_00);
+		await raised(monthAt(0), 500_00);
+
+		expect((await runLoad()).monthToDate).toMatchObject({ problem: true });
+	});
+
+	it('reads a first-of-the-month deployment with nothing on either side as noughts', async () => {
+		expect((await runLoad()).monthToDate).toEqual({
+			raisedMinor: 0,
+			gifts: 0,
+			previous: { raisedMinor: 0, gifts: 0 },
+			tinyBase: true,
+			problem: false
+		});
+	});
+});
+
+describe('/admin load — recent gifts', () => {
+	it('lists the newest five completed gifts, newest first, with form, amount and repeat', async () => {
+		const formId = await namedForm('Winter coat drive');
+		const planId = nextId();
+		const contactId = nextId();
+		await run(
+			stmt(
+				`insert into contact (id, kind, display_name, attributes, created_at, updated_at)
+			 values (?, 'individual', 'Plan Donor', '{}', 0, 0)`,
+				contactId
+			)
+		);
+		await run(
+			stmt(
+				`insert into recurring_plan (id, contact_id, form_id, amount_minor, currency, interval,
+			                             status, provider, provider_subscription_id,
+			                             provider_customer_id, started_at, next_charge_at, ended_at,
+			                             created_at, updated_at)
+			 values (?, ?, ?, 2500, 'USD', 'monthly', 'active', 'stripe', ?, ?, 0, null, null, 0, 0)`,
+				planId,
+				contactId,
+				formId,
+				`sub_${planId}`,
+				`cus_${planId}`
+			)
+		);
+		for (let day = 7; day >= 1; day--) {
+			await settledGift(daysAgo(day), {
+				donor: `Donor ${day}`,
+				...(day === 1 ? { formId } : {}),
+				...(day === 2 ? { recurringId: planId } : {}),
+				amountMinor: day * 1_000
+			});
+		}
+
+		const { recentGifts } = await runLoad();
+
+		expect(recentGifts.map((row) => row.donorName)).toEqual([
+			'Donor 1',
+			'Donor 2',
+			'Donor 3',
+			'Donor 4',
+			'Donor 5'
+		]);
+		expect(recentGifts[0]).toMatchObject({
+			formName: 'Winter coat drive',
+			amountMinor: 1_000,
+			currency: 'USD',
+			repeating: false
+		});
+		expect(recentGifts[0]?.receivedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+		expect(recentGifts[1]).toMatchObject({ formName: null, repeating: true });
+	});
+
+	it('leaves out a gift that has not completed', async () => {
+		await settledGift(daysAgo(1), { donor: 'Settled' });
+		await run(
+			stmt(`update payment set status = 'pending' where donation_id in (select id from donation)`)
+		);
+		await settledGift(daysAgo(2), { donor: 'Also settled' });
+
+		expect((await runLoad()).recentGifts.map((row) => row.donorName)).toEqual(['Also settled']);
+	});
+});
+
+describe('/admin load — no gift in 7 days', () => {
+	it('is true after a gift in each of the four weeks before and none since', async () => {
+		for (const days of [9, 16, 23, 30]) await settledGift(daysAgo(days));
+
+		expect((await runLoad()).noGiftInSevenDays).toBe(true);
+	});
+
+	it('is false with a gift in the last 7 days', async () => {
+		for (const days of [2, 9, 16, 23, 30]) await settledGift(daysAgo(days));
+
+		expect((await runLoad()).noGiftInSevenDays).toBe(false);
+	});
+
+	it('is false when one of the four weeks before held none', async () => {
+		for (const days of [9, 16, 30]) await settledGift(daysAgo(days));
+
+		expect((await runLoad()).noGiftInSevenDays).toBe(false);
+	});
+});
+
+describe('/admin load — raised by form over 30 days', () => {
+	it('lists each form with the money raised through it on a self-hosted site', async () => {
+		const formId = await namedForm('Winter coat drive');
+		await settledGift(daysAgo(3), { formId, amountMinor: 5_000, provider: 'sponsor' });
+		// a gift older than the 30 days is out of the window.
+		await settledGift(daysAgo(40), { formId, amountMinor: 7_000, provider: 'sponsor' });
+
+		expect((await runLoad()).byForm).toEqual([
+			{ formId, name: 'Winter coat drive', raisedMinor: 5_000 }
+		]);
+	});
+
+	it('carries no byForm key on a hosted site', async () => {
+		sponsorAnswers(() => Response.json(BALANCE_BODY));
+
+		expect('byForm' in (await runLoad(HOSTED()))).toBe(false);
 	});
 });
