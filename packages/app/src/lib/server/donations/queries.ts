@@ -53,16 +53,15 @@ import { projectTribute } from '../../donations/tributes';
 // `readRaisedThroughForm` in ../ledger/queries.ts names both as well, as the path from a form to its
 // entries in the books, and counts money only as the ledger holds it.
 //
-// **those reads say in SQL what `projectStatus` below says in TypeScript, and the three have to
-// keep agreeing** — a succeeded inbound attempt collects, a succeeded refund takes back, every
-// other attempt counts for nothing. the summary spends only the first of those, because a count of
-// donors is not money and a refund takes nothing off one. `disputed` is the one state they need
-// not mirror: it names no money, and what a dispute withdrew is already a succeeded refund row
-// that the sums take off. `refundStands` below is the one read that parts from them on purpose,
+// **those reads, and `completedGift` below, say in SQL what `projectStatus` below says in
+// TypeScript, and every one of them has to keep agreeing with it** — a succeeded inbound attempt
+// collects, a succeeded refund takes back, every other attempt counts for nothing. the summary
+// spends only the first of those, because a count of donors is not money and a refund takes
+// nothing off one. `disputed` is the one state they need not mirror: it names no money, and what
+// a dispute withdrew is already a succeeded refund row that the sums take off. `refundStands` below is the one read that parts from them on purpose,
 // during an open dispute: it counts that withdrawal as nothing sent back yet, since a win returns
-// it. a change to the rule here is a change to the `case when` there, and a
+// it. a change to the rule here is a change to the `case when` there and to `completedGift`, and a
 // screen calling a gift `pending` while the donor file counts it is the failure that costs.
-// `completedGift` below says the `completed` state in SQL as well, inside this file.
 //
 // no writes. a gift is written by ./record.ts, which composes four tables in one `batch()` and is
 // named for that; this file is the other half the name left room for. `contact` is not read here
@@ -684,25 +683,26 @@ export const RECENT_GIFT_LIMIT = 5;
  * there. it keeps agreeing with that function by hand; `readRecentGifts` still confirms every row
  * with it, so a drift here lists fewer gifts and never a wrong one.
  */
-function completedGift(db: Db): SQL | undefined {
-	const attemptsOfGift = (where: SQL | undefined) =>
+function completedGift(db: Db): SQL {
+	const succeededAttempts = (direction: Payment['direction']) =>
 		db
 			.select({ one: sql`1` })
 			.from(payment)
-			.where(and(eq(payment.donationId, donation.id), where));
-	return and(
-		exists(attemptsOfGift(and(eq(payment.direction, 'inbound'), eq(payment.status, 'succeeded')))),
-		notExists(
-			attemptsOfGift(and(eq(payment.direction, 'refund'), eq(payment.status, 'succeeded')))
-		),
-		notExists(
-			db
-				.select({ one: sql`1` })
-				.from(payment)
-				.innerJoin(dispute, eq(dispute.paymentId, payment.id))
-				.where(and(eq(payment.donationId, donation.id), isNull(dispute.outcome)))
-		)
-	);
+			.where(
+				and(
+					eq(payment.donationId, donation.id),
+					eq(payment.direction, direction),
+					eq(payment.status, 'succeeded')
+				)
+			);
+	const openDispute = db
+		.select({ one: sql`1` })
+		.from(payment)
+		.innerJoin(dispute, eq(dispute.paymentId, payment.id))
+		.where(and(eq(payment.donationId, donation.id), isNull(dispute.outcome)));
+	return sql`(${exists(succeededAttempts('inbound'))}
+		and ${notExists(succeededAttempts('refund'))}
+		and ${notExists(openDispute)})`;
 }
 
 /**

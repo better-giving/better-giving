@@ -19,7 +19,8 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // clock, and the two ways the screen can be short of a figure.
 //
 // which month a gift falls in is pinned to the millisecond one layer down, in
-// $lib/server/ledger/queries.db.spec.ts and $lib/server/donations/queries.db.spec.ts —
+// $lib/server/ledger/queries.db.spec.ts and $lib/server/donations/queries.db.spec.ts, and the
+// window edges of the dashboard's own reads in $lib/server/donations/dashboard-reads.db.spec.ts —
 // the loader reads the run against the clock the deployment is running on, so a case here states
 // instants relative to that clock rather than fixed ones.
 //
@@ -627,6 +628,28 @@ describe('/admin load — the balance of a hosted site', () => {
 		expect(loaded.raisedMonth).toBe('$0.00');
 	});
 
+	it('releases the dashboard with the failed state and every figure when the sponsor hangs past its timeout', async () => {
+		// the real timeout is 5 seconds; a signal that aborts a tick later stands in for it.
+		vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+			const controller = new AbortController();
+			setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), 1);
+			return controller.signal;
+		});
+		vi.stubGlobal(
+			'fetch',
+			(_input: RequestInfo | URL, init?: RequestInit) =>
+				new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+				})
+		);
+		await raised(monthAt(0), 4_000_00);
+
+		const loaded = await runLoad(HOSTED());
+
+		expect(loaded.balance).toEqual({ failed: true });
+		expect(loaded.raisedMonth).toBe('$4,000.00');
+	});
+
 	it('logs what the sponsor said on a refusal, and never the key', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		sponsorAnswers(() =>
@@ -742,7 +765,7 @@ describe('/admin load — this month against the same days of the last', () => {
 		expect((await runLoad()).monthToDate).toMatchObject({ problem: true });
 	});
 
-	it('reads a first-of-the-month deployment with nothing on either side as noughts', async () => {
+	it('reads a deployment with nothing on either side as noughts', async () => {
 		expect((await runLoad()).monthToDate).toEqual({
 			raisedMinor: 0,
 			gifts: 0,

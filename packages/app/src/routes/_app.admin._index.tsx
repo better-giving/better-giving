@@ -17,6 +17,7 @@ import {
 	readRecentGifts
 } from '$lib/server/donations/queries';
 import {
+	byFormWindow,
 	judgeBalance,
 	judgeMonthToDate,
 	noGiftInSevenDays,
@@ -88,9 +89,6 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-/** how far back the self-hosted view's per-form split reads. */
-const BY_FORM_DAYS = 30;
-
 export async function loader({ context }: Route.LoaderArgs) {
 	const sumOf = (rows: readonly number[]) => rows.reduce((total, n) => total + n, 0);
 	const db = context.get(database);
@@ -104,17 +102,12 @@ export async function loader({ context }: Route.LoaderArgs) {
 	const apiKey = sponsorApiKey(env);
 	const hosted = apiKey !== null;
 	const { current, previous } = sameDaysWindows(now);
-	const byFormWindow = {
-		from: new Date(now.getTime() - BY_FORM_DAYS * 86_400_000),
-		before: new Date(now.getTime() + 1)
-	};
 
 	// the balance of a hosted site, or `{ failed: true }` where it could not be had: a timeout, a
 	// refusal and a body that is not the contract's all read the same, and none reaches the error
 	// boundary. minor units through, in the payload's own `currency`. `null` for a self-hosted
 	// site, which makes no read. it is started first so the sponsor's answer is awaited
 	// beside the database's, and it never rejects.
-	// declared inside the loader so the browser bundle holds no reference to the server modules.
 	const readBalance = async () => {
 		if (apiKey === null) return null;
 		const read = await readSponsorBalanceCached({ apiKey, fetch }, now);
@@ -125,15 +118,8 @@ export async function loader({ context }: Route.LoaderArgs) {
 		const balance = read.value;
 		return {
 			failed: false as const,
-			currency: balance.currency,
-			availableMinor: balance.availableMinor,
-			pendingMinor: balance.pendingMinor,
-			savingsMinor: balance.savingsMinor,
-			investmentsMinor: balance.investmentsMinor,
-			nextPayout: balance.nextPayout,
-			payoutMinimumMinor: balance.payoutMinimumMinor,
+			...balance,
 			asOf: balance.asOf.toISOString(),
-			manageUrl: balance.manageUrl,
 			...judgeBalance(balance, now)
 		};
 	};
@@ -152,7 +138,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 		]),
 		readRecentGifts(db),
 		readGiftCollectedTimesWithin(db, quietWindow(now)),
-		hosted ? null : readRaisedByFormWithin(db, byFormWindow),
+		hosted ? null : readRaisedByFormWithin(db, byFormWindow(now)),
 		hosted ? null : readFormNames(db)
 	]);
 	// guarded on its own, and the handler is attached in the same turn the read is started so the

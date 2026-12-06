@@ -810,6 +810,129 @@ describe('readSponsorBalance', () => {
 		expect(signal).toBeInstanceOf(AbortSignal);
 		expect(signal?.aborted).toBe(false);
 	});
+
+	it('says no answer came back, without the write-only "whether it took effect" sentence', async () => {
+		const fetch = (async () => {
+			throw new TypeError('fetch   failed\n');
+		}) as typeof globalThis.fetch;
+
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+
+		expect(result).toEqual({
+			ok: false,
+			reason: 'unreachable',
+			detail: 'No answer came back from the sponsor. The transport said: fetch failed'
+		});
+	});
+
+	describe('a sponsor that never answers', () => {
+		// `AbortSignal.timeout` runs on a timer fake timers do not reach, so it is stood in for by one
+		// that aborts on the faked clock after the same `ms` it is asked for.
+		beforeEach(() => {
+			vi.useFakeTimers();
+			vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+				const controller = new AbortController();
+				setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), ms);
+				return controller.signal;
+			});
+		});
+		afterEach(() => vi.useRealTimers());
+
+		const hangs = (async (_input: RequestInfo | URL, init?: RequestInit) =>
+			new Promise<Response>((_resolve, reject) => {
+				init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+			})) as typeof globalThis.fetch;
+
+		it('is let go as unreachable at 5 seconds, not before', async () => {
+			let settled = false;
+			const read = readSponsorBalance({ apiKey: 'spk_test', fetch: hangs }).then((result) => {
+				settled = true;
+				return result;
+			});
+
+			await vi.advanceTimersByTimeAsync(4_999);
+			expect(settled).toBe(false);
+
+			await vi.advanceTimersByTimeAsync(1);
+			expect(await read).toEqual({
+				ok: false,
+				reason: 'unreachable',
+				detail: 'No answer came back from the sponsor. The transport said: timed out'
+			});
+		});
+	});
+
+	it('reads a fresh account, every figure zero and no payout due', async () => {
+		const { fetch } = scripted([
+			{
+				status: 200,
+				json: {
+					...BALANCE,
+					available_minor: 0,
+					pending_minor: 0,
+					savings_minor: 0,
+					investments_minor: 0,
+					next_payout: null
+				}
+			}
+		]);
+
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+
+		expect(result).toMatchObject({
+			ok: true,
+			value: {
+				availableMinor: 0,
+				pendingMinor: 0,
+				savingsMinor: 0,
+				investmentsMinor: 0,
+				nextPayout: null
+			}
+		});
+	});
+
+	it('reads a next payout of zero as a payout', async () => {
+		const { fetch } = scripted([
+			{ status: 200, json: { ...BALANCE, next_payout: { date: '2026-12-09', amount_minor: 0 } } }
+		]);
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+		expect(result).toMatchObject({
+			ok: true,
+			value: { nextPayout: { date: '2026-12-09', amountMinor: 0 } }
+		});
+	});
+
+	it('fails on a figure past the safe integers', async () => {
+		const { fetch } = scripted([
+			{ status: 200, json: { ...BALANCE, available_minor: Number.MAX_SAFE_INTEGER + 2 } }
+		]);
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+		expect(result).toMatchObject({ ok: false, reason: 'provider_error' });
+	});
+
+	it('fails on a 200 whose body is not JSON, naming the shape it could not read', async () => {
+		const fetch = (async () =>
+			new Response('<html>maintenance</html>', { status: 200 })) as typeof globalThis.fetch;
+
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+
+		expect(result).toEqual({
+			ok: false,
+			reason: 'provider_error',
+			detail: 'The sponsor answered with the balance in a shape this app cannot read.'
+		});
+	});
+
+	it.each([
+		['a 403', 403],
+		['a 429', 429],
+		['a 502', 502]
+	])('fails, never ok, on %s with no body', async (_what, status) => {
+		const { fetch } = scripted([{ status }]);
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+		expect(result.ok).toBe(false);
+		expect(result.ok ? null : result.detail).toContain(`refused the call with ${status}`);
+	});
 });
 
 describe('readSponsorBalanceCached', () => {
@@ -876,5 +999,41 @@ describe('readSponsorBalanceCached', () => {
 
 		expect(calls).toHaveLength(2);
 		expect(behind).toMatchObject({ ok: true, value: { availableMinor: 1 } });
+	});
+
+	it('answers the failure, not the expired answer, when the refresh after a minute fails, and asks again', async () => {
+		const { fetch, calls } = scripted([
+			{ status: 200, json: BALANCE },
+			{ status: 503 },
+			{ status: 200, json: { ...BALANCE, available_minor: 7 } }
+		]);
+		const credentials = { apiKey: 'spk_test', fetch };
+		const start = new Date('2026-12-05T12:00:00Z');
+		const later = (ms: number) => new Date(start.getTime() + ms);
+
+		await readSponsorBalanceCached(credentials, start);
+		const failed = await readSponsorBalanceCached(credentials, later(60_000));
+		const retried = await readSponsorBalanceCached(credentials, later(60_001));
+
+		expect(failed).toMatchObject({ ok: false, reason: 'provider_error' });
+		expect(retried).toMatchObject({ ok: true, value: { availableMinor: 7 } });
+		expect(calls).toHaveLength(3);
+	});
+
+	// today's behaviour, by design: two loads that both miss both read, and the later answer is held.
+	it('lets two loads that both miss each make the read', async () => {
+		const { fetch, calls } = scripted([
+			{ status: 200, json: BALANCE },
+			{ status: 200, json: { ...BALANCE, available_minor: 1 } }
+		]);
+		const credentials = { apiKey: 'spk_test', fetch };
+		const at = new Date('2026-12-05T12:00:00Z');
+
+		await Promise.all([
+			readSponsorBalanceCached(credentials, at),
+			readSponsorBalanceCached(credentials, at)
+		]);
+
+		expect(calls).toHaveLength(2);
 	});
 });

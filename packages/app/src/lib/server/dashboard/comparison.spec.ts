@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SponsorBalance } from '../payments/sponsor';
 import {
+	byFormWindow,
 	judgeBalance,
 	judgeMonthToDate,
 	noGiftInSevenDays,
@@ -158,5 +159,19 @@ describe('quietWindow', () => {
 		const { from, before } = quietWindow(now);
 		expect(from?.toISOString()).toBe('2026-11-01T12:00:00.000Z');
 		expect(before?.toISOString()).toBe('2026-12-06T12:00:00.001Z');
+	});
+});
+
+describe('byFormWindow', () => {
+	it('runs from 30 days back through now, now included', () => {
+		const now = new Date('2026-12-06T12:00:00Z');
+		const { from, before } = byFormWindow(now);
+		expect(from?.toISOString()).toBe('2026-11-06T12:00:00.000Z');
+		expect(before?.toISOString()).toBe('2026-12-06T12:00:00.001Z');
+	});
+
+	it('is 30 days back, not a calendar month: 31 March reaches 1 March', () => {
+		const { from } = byFormWindow(new Date('2026-03-31T00:00:00Z'));
+		expect(from?.toISOString()).toBe('2026-03-01T00:00:00.000Z');
 	});
 });

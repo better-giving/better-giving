@@ -829,6 +829,16 @@ describe('the sponsor', () => {
 		expect(sponsorApiKey({ SPONSOR_API_KEY: 'spk_notarealkey' })).toBeNull();
 	});
 
+	it.each([
+		['a secret only', { SPONSOR_EVENTS_SECRET: SPONSOR_HELD.SPONSOR_EVENTS_SECRET }],
+		['a blank secret', { ...SPONSOR_HELD, SPONSOR_EVENTS_SECRET: '  ' }],
+		['a blank key and a blank secret', { SPONSOR_API_KEY: ' ', SPONSOR_EVENTS_SECRET: ' ' }],
+		['an empty environment', {}],
+		['no environment object', null]
+	])('hands no sponsor key from %s', (_what, source) => {
+		expect(sponsorApiKey(source)).toBeNull();
+	});
+
 	it('leaves crypto on NOWPayments where the sponsor is on', () => {
 		const held = { ...NOWPAYMENTS_HELD, ...SPONSOR_HELD };
 		expect(createPaymentProviders(held).forRail('crypto').processor).toBe('nowpayments');

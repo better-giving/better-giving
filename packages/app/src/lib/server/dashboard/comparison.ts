@@ -67,7 +67,11 @@ export function judgeMonthToDate(
 	};
 }
 
-/** the two balance problems the contract's body decides on its own. */
+/**
+ * the two balance problems the sponsor's answer shows with no other read: `stale`, an `asOf` more
+ * than a day behind `now`, and `noNextPayout`, an available balance at or above the payout minimum
+ * with no payout due.
+ */
 export function judgeBalance(
 	balance: SponsorBalance,
 	now: Date
@@ -83,12 +87,25 @@ export function judgeBalance(
 /** the five weeks the quiet check reads: the last seven days and the four before them. */
 const QUIET_WEEKS = 5;
 
-/** the span `noGiftInSevenDays` reads, which the caller reads the collection instants of. */
-export function quietWindow(now: Date): TimeWindow {
+/** the `days` before `now`, through `now` itself: `before` is exclusive, so it ends 1ms past `now`. */
+function trailingDays(now: Date, days: number): TimeWindow {
 	return {
-		from: new Date(now.getTime() - QUIET_WEEKS * 7 * DAY_MS),
+		from: new Date(now.getTime() - days * DAY_MS),
 		before: new Date(now.getTime() + 1)
 	};
+}
+
+/** the span `noGiftInSevenDays` reads, which the caller reads the collection instants of. */
+export function quietWindow(now: Date): TimeWindow {
+	return trailingDays(now, QUIET_WEEKS * 7);
+}
+
+/** how far back the self-hosted view's per-form split reads. */
+const BY_FORM_DAYS = 30;
+
+/** the span the self-hosted view's per-form split reads. */
+export function byFormWindow(now: Date): TimeWindow {
+	return trailingDays(now, BY_FORM_DAYS);
 }
 
 /**

@@ -258,7 +258,12 @@ export async function readSponsorBalance(
 			signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS)
 		});
 	} catch (error) {
-		return unreachable(error);
+		// not `unreachable`: a read changes nothing, so whether it took effect is no question.
+		return {
+			ok: false,
+			reason: 'unreachable',
+			detail: `No answer came back from the sponsor. The transport said: ${messageOf(error)}`
+		};
 	}
 	let body: unknown = null;
 	try {
@@ -313,7 +318,7 @@ function balanceOf(body: unknown): SponsorBalance | null {
 	};
 }
 
-/** how long a good balance answer stands, the contract's: 1 minute. */
+/** how long a good balance answer stands (./sponsor.spec.ts: "holds a good answer for a minute"). */
 const BALANCE_TTL_MS = 60_000;
 
 /**
