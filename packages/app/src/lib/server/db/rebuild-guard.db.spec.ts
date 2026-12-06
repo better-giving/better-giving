@@ -211,7 +211,9 @@ describe('the in-file foreign key guard', () => {
 	it('lets a guard filled with INSERT OR IGNORE commit the orphan: the ignore swallows the refusal', async () => {
 		const client = await openUnmigrated();
 		// no DROP, so the table the fill wrote to survives the commit for the spec to read.
-		const ignoring = GUARD_CREATE + GUARD_FILL.replace('INSERT INTO', 'INSERT OR IGNORE INTO');
+		const ignoringFill = GUARD_FILL.replace('INSERT INTO', 'INSERT OR IGNORE INTO');
+		expect(ignoringFill).not.toBe(GUARD_FILL);
+		const ignoring = GUARD_CREATE + ignoringFill;
 
 		await applyLikeAHost(client, [PARENT, rebuild('0001_lossy.sql', '', ignoring)]);
 
@@ -222,6 +224,22 @@ describe('the in-file foreign key guard', () => {
 		expect(orphans.rows.map((r) => ({ table: r.table, parent: r.parent }))).toEqual([
 			{ table: 'child', parent: 'parent' }
 		]);
+	});
+
+	it('refuses the same DROP-less guard when its fill is a plain INSERT: the control for the ignore', async () => {
+		const client = await openUnmigrated();
+		await applyLikeAHost(client, [PARENT]);
+
+		const refusal = await rejectionCode(() =>
+			applyLikeAHost(client, [rebuild('0001_lossy.sql', '', GUARD_CREATE + GUARD_FILL)])
+		);
+
+		expect(refusal).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(refusal).toContain('foreign_keys_point_at_nothing');
+		const objects = await client.execute(
+			`SELECT name FROM sqlite_schema WHERE name = '__fk_guard'`
+		);
+		expect(objects.rows).toEqual([]);
 	});
 
 	it('is defeated by ignore_check_constraints=ON: the CHECK stops refusing and the orphan commits', async () => {
@@ -310,7 +328,7 @@ function missingGuard(raw: string): string | null {
 	);
 	if (closing < 0) return 'sets defer_foreign_keys=true and never closes it with =false';
 	const create = sql.search(
-		/CREATE\s+TABLE\s+`?__fk_guard`?[^;]*CHECK\s*\(\s*"?orphans"?\s*=\s*0\s*\)/i
+		/CREATE\s+TABLE\s+`?__fk_guard`?[^;]*CONSTRAINT\s+"?foreign_keys_point_at_nothing"?\s+CHECK\s*\(\s*"?orphans"?\s*=\s*0\s*\)\s*\)\s*STRICT\b/i
 	);
 	// the whole statement, ending at `pragma_foreign_key_check;`: a table argument, a WHERE or a
 	// LIMIT after it narrows the check to less than the database, and `OR IGNORE` swallows its refusal.
@@ -352,10 +370,20 @@ function missingGuard(raw: string): string | null {
 
 const NO_GUARD = 'has no __fk_guard table that refuses a nonzero orphan count';
 
-const real = (prefix: string): string => {
-	const found = MIGRATIONS.find((m) => m.name.startsWith(prefix));
-	if (!found) throw new Error(`no migration starting ${prefix} on disk`);
+const REBUILD_0042 = '0042_stock_and_ira_qcd_pledges.sql';
+const REBUILD_0044 = '0044_sponsor_payouts.sql';
+
+const real = (name: string): string => {
+	const found = MIGRATIONS.find((m) => m.name === name);
+	if (!found) throw new Error(`no migration named ${name} on disk`);
 	return found.sql;
+};
+
+/** `file` with `guard` pasted before its last closing `PRAGMA defer_foreign_keys=false`. */
+const withGuard = (file: string, guard: string): string => {
+	const closing = file.lastIndexOf('PRAGMA defer_foreign_keys=false');
+	expect(closing).toBeGreaterThan(0);
+	return `${file.slice(0, closing)}${guard}${file.slice(closing)}`;
 };
 
 /** the numeric prefix, so `0047_a` and `0047_z` are the same number whatever their letters sort to. */
@@ -371,6 +399,70 @@ const unguardedAfterCutOff = (migrations: Migration[]): string[] =>
 			const why = missingGuard(m.sql);
 			return why ? [`${m.name} ${why}`] : [];
 		});
+
+describe('the real 0044 rebuild with the documented guard pasted last', () => {
+	/** the chain before 0044, applied and seeded with a ledger line whose group the rebuild recreates. */
+	async function seededBefore0044(): Promise<{ client: Client; before: Migration[] }> {
+		const client = await openUnmigrated();
+		const before = MIGRATIONS.filter((m) => m.name < REBUILD_0044);
+		await applyMigrations(client, before);
+		const account = await client.execute('SELECT id FROM account WHERE is_postable = 1 LIMIT 1');
+		await client.execute({
+			sql: `INSERT INTO entry_group (id, source_type, source_id, currency, occurred_at, created_at)
+				VALUES ('g', 'adjustment', 's', 'USD', 1, 1)`,
+			args: []
+		});
+		await client.execute({
+			sql: `INSERT INTO ledger_entry (id, entry_group_id, account_id, amount_minor) VALUES ('l', 'g', ?, 100)`,
+			args: [account.rows[0]?.id as string]
+		});
+		return { client, before };
+	}
+
+	const guarded = (copyStripped: boolean): Migration => {
+		const file = withGuard(real(REBUILD_0044), GUARD);
+		const copy = /INSERT INTO `__new_entry_group`[^\n]*?--> statement-breakpoint\n/;
+		const sql = copyStripped ? file.replace(copy, '') : file;
+		expect(sql === file).toBe(!copyStripped);
+		return { name: REBUILD_0044, sql };
+	};
+
+	it('commits through applyMigrations on a seeded chain, leaving no guard object and the ledger line', async () => {
+		const { client, before } = await seededBefore0044();
+
+		const applied = await applyMigrations(client, [...before, guarded(false)]);
+
+		expect(applied).toEqual([REBUILD_0044]);
+		const guardObjects = await client.execute(
+			`SELECT name FROM sqlite_schema WHERE name = '__fk_guard'`
+		);
+		expect(guardObjects.rows).toEqual([]);
+		const lines = await client.execute('SELECT entry_group_id FROM ledger_entry');
+		expect(lines.rows.map((r) => r.entry_group_id)).toEqual(['g']);
+		const groups = await client.execute('SELECT id FROM entry_group');
+		expect(groups.rows.map((r) => r.id)).toEqual(['g']);
+	});
+
+	it('refuses by its own CHECK when a copy loses the group a ledger line names, and records nothing', async () => {
+		const { client, before } = await seededBefore0044();
+
+		const failure = await applyMigrations(client, [...before, guarded(true)]).catch(
+			(error: unknown) => error
+		);
+
+		expect((failure as Error).message).toBe(`migration ${REBUILD_0044} was not applied`);
+		const cause = await rejectionCode(() => Promise.reject((failure as Error).cause));
+		expect(cause).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(cause).toContain('foreign_keys_point_at_nothing');
+		const recorded = await client.execute({
+			sql: 'SELECT name FROM d1_migrations WHERE name = ?',
+			args: [REBUILD_0044]
+		});
+		expect(recorded.rows).toEqual([]);
+		const groups = await client.execute('SELECT id FROM entry_group');
+		expect(groups.rows.map((r) => r.id)).toEqual(['g']);
+	});
+});
 
 describe('the rule over migrations/', () => {
 	it.each([
@@ -420,20 +512,16 @@ describe('the rule over migrations/', () => {
 	});
 
 	it('reports the real rebuild files before the cut-off, which predate the guard', () => {
-		expect(missingGuard(real('0042_'))).toBe(NO_GUARD);
-		expect(missingGuard(real('0044_'))).toBe(NO_GUARD);
+		expect(missingGuard(real(REBUILD_0042))).toBe(NO_GUARD);
+		expect(missingGuard(real(REBUILD_0044))).toBe(NO_GUARD);
 	});
 
 	it('passes the real 0044 rebuild once the guard is pasted before its closing =false', () => {
-		const file = real('0044_');
-		const closing = file.lastIndexOf('PRAGMA defer_foreign_keys=false');
-		expect(closing).toBeGreaterThan(0);
-		const guarded = `${file.slice(0, closing)}${GUARD}${file.slice(closing)}`;
-		expect(missingGuard(guarded)).toBeNull();
+		expect(missingGuard(withGuard(real(REBUILD_0044), GUARD))).toBeNull();
 	});
 
 	it('leaves a real file that rebuilds nothing alone', () => {
-		expect(missingGuard(real('0047_'))).toBeNull();
+		expect(missingGuard(real(CUT_OFF))).toBeNull();
 	});
 
 	it('passes a rebuild fixture with the guard', () => {
@@ -548,6 +636,15 @@ END;--> statement-breakpoint
 
 	it('fails a fixture whose check does not demand zero orphans', () => {
 		const guard = GUARD.replace('"orphans" = 0', '"orphans" <> 0');
+		expect(guard).not.toBe(GUARD);
+		expect(missingGuard(rebuild('x.sql', COPY, GUARD).sql)).toBeNull();
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toBe(NO_GUARD);
+	});
+
+	it.each([
+		['renames its constraint', GUARD.replace('foreign_keys_point_at_nothing', 'orphans_are_fine')],
+		['drops the STRICT suffix', GUARD.replace(') STRICT;', ');')]
+	])('fails a fixture whose guard table %s', (_label, guard) => {
 		expect(guard).not.toBe(GUARD);
 		expect(missingGuard(rebuild('x.sql', COPY, GUARD).sql)).toBeNull();
 		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toBe(NO_GUARD);

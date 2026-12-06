@@ -159,8 +159,8 @@ import type { PostableAccountId } from './postable';
 //    violations deferred so far (https://github.com/sqlite/sqlite/blob/version-3.45.1/src/pragma.c#L1134),
 //    so the commit checks nothing and a rebuild that left child rows pointing at nothing
 //    — a copy step skipped, a row not copied — commits with them orphaned.
-//    `applyMigrations` checks foreign keys before its commit (./migrate.ts), and newer
-//    rebuild files also carry a foreign key guard of their own (CONTRIBUTING.md →
+//    `applyMigrations` checks foreign keys before its commit (./migrate.ts), and a
+//    rebuild file after 0047 carries a foreign key guard of its own (CONTRIBUTING.md →
 //    Migrations). a rebuild's rows are also read back by
 //    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing".
 //    two caveats on the deferral. it resets at every commit, so it covers one
