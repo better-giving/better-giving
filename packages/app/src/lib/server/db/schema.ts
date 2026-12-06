@@ -161,7 +161,7 @@ import type { PostableAccountId } from './postable';
 //    `=false`: a one-column table whose `CHECK` demands that `count(*)` of
 //    `pragma_foreign_key_check` is 0, filled and dropped in the file (CONTRIBUTING.md ->
 //    Migrations has the block and where it refuses, and `rebuild-guard.db.spec.ts` gates
-//    every file after `0047`). the files up to `0047` carry no guard and rely on
+//    every rebuild file after `0047`). the files up to `0047` carry no guard and rely on
 //    `applyMigrations`'s check alone, which in this repository runs after every file, so
 //    the guard is there for a runner outside it, such as the Cloudflare flavor's wrangler.
 //    the guard's `INSERT` stays plain: `OR IGNORE` would skip the refused row and pass. a
