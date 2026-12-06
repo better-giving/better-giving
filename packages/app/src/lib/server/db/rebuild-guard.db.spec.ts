@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS, openUnmigrated } from './database.testing';
 import type { Client } from '@libsql/client';
@@ -63,6 +64,24 @@ async function applyLikeAHost(client: Client, migrations: Migration[]): Promise<
 	}
 }
 
+/** the guard as CONTRIBUTING.md's fenced `sql` block gives it, indentation removed. */
+const documentedGuard = (): string => {
+	const doc = readFileSync(new URL('../../../../../../CONTRIBUTING.md', import.meta.url), 'utf8');
+	const block = /```sql\n((?:[^\n]*\n)*?[^\n]*__fk_guard(?:[^\n]*\n)*?)\s*```/.exec(doc);
+	if (!block?.[1]) throw new Error('CONTRIBUTING.md has no fenced sql block holding the guard');
+	return `${block[1]
+		.split('\n')
+		.map((line) => line.trim())
+		.filter(Boolean)
+		.join('\n')}\n`;
+};
+
+describe('the guard constant', () => {
+	it('is the guard CONTRIBUTING.md tells a rebuild to paste', () => {
+		expect(documentedGuard()).toBe(GUARD);
+	});
+});
+
 describe('the in-file foreign key guard', () => {
 	it('refuses a rebuild that loses a parent row by its own check, and rolls the file back', async () => {
 		const client = await openUnmigrated();
@@ -123,12 +142,18 @@ function missingGuard(raw: string): string | null {
 	const create = before.search(
 		/CREATE\s+TABLE\s+`?__fk_guard`?[^;]*CHECK\s*\(\s*"?orphans"?\s*=\s*0\s*\)/i
 	);
+	// the whole statement, ending at `pragma_foreign_key_check;`: a table argument, a WHERE or a
+	// LIMIT after it narrows the check to less than the database, and `OR IGNORE` swallows its refusal.
 	const fill = before.search(
-		/INSERT\s+INTO\s+`?__fk_guard`?[^;]*SELECT\s+count\(\*\)\s+FROM\s+pragma_foreign_key_check/i
+		/INSERT\s+INTO\s+`?__fk_guard`?\s*\(\s*`?orphans`?\s*\)\s+SELECT\s+count\(\*\)\s+FROM\s+pragma_foreign_key_check\s*;/i
 	);
-	const drop = before.search(/DROP\s+TABLE\s+`?__fk_guard`?/i);
-	if (create < 0 || fill < create || drop < fill) {
+	const drop = /DROP\s+TABLE\s+`?__fk_guard`?\s*;?/i.exec(before);
+	if (create < 0 || fill < create || !drop || drop.index < fill) {
 		return 'has no guard (create, fill from pragma_foreign_key_check, drop) before its closing =false';
+	}
+	// a statement after the guard that changes data could orphan a row the guard already counted.
+	if (/\b(INSERT|UPDATE|DELETE|DROP)\b/i.test(before.slice(drop.index + drop[0].length))) {
+		return 'changes data between its guard and its closing =false';
 	}
 	const renames = [...before.matchAll(/RENAME\s+TO/gi)];
 	const lastRename = renames.length > 0 ? (renames[renames.length - 1]?.index ?? -1) : -1;
@@ -151,7 +176,8 @@ describe('the rule over migrations/', () => {
 		).toContain(CUT_OFF);
 	});
 
-	it('holds for every rebuild file after the cut-off', () => {
+	// vacuous while no file follows CUT_OFF: it starts to bind with the first rebuild after it.
+	it('holds for every rebuild file after the cut-off (vacuous until one exists)', () => {
 		const failures = after.flatMap((m) => {
 			const why = missingGuard(m.sql);
 			return why ? [`${m.name} ${why}`] : [];
@@ -201,6 +227,31 @@ describe('the rule over migrations/', () => {
 	it('fails a fixture whose check does not demand zero orphans', () => {
 		const guard = GUARD.replace('"orphans" = 0', '"orphans" <> 0');
 		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+	});
+
+	it.each([
+		['one table only', "pragma_foreign_key_check('t');", 'pragma_foreign_key_check'],
+		['a WHERE 0', 'pragma_foreign_key_check WHERE 0;', 'pragma_foreign_key_check'],
+		['a LIMIT 0', 'pragma_foreign_key_check LIMIT 0;', 'pragma_foreign_key_check']
+	])('fails a fixture whose guard counts %s', (_label, from) => {
+		const guard = GUARD_CREATE + GUARD_FILL.replace(/pragma_foreign_key_check;/, from) + GUARD_DROP;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+	});
+
+	it('fails a fixture whose guard fills with INSERT OR IGNORE', () => {
+		const guard =
+			GUARD_CREATE + GUARD_FILL.replace('INSERT INTO', 'INSERT OR IGNORE INTO') + GUARD_DROP;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+	});
+
+	it.each([
+		'INSERT INTO parent (id) VALUES ("x");',
+		'UPDATE parent SET id = "x";',
+		'DELETE FROM parent;',
+		'DROP TABLE child;'
+	])('fails a fixture with %s between the guard and the closing =false', (statement) => {
+		const guard = `${GUARD}${statement}--> statement-breakpoint\n`;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/between its guard/);
 	});
 
 	it('fails a fixture whose guard is commented out with --', () => {

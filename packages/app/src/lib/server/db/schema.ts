@@ -161,17 +161,16 @@ import type { PostableAccountId } from './postable';
 //    its own guard, between its last rename and the closing `=false`: a one-column table
 //    whose `CHECK` demands that `count(*)` of `pragma_foreign_key_check` is 0, filled and
 //    dropped in the file (CONTRIBUTING.md -> Migrations has the block, and
-//    `rebuild-guard.db.spec.ts` gates every file after `0047`; the files up to it carry no
-//    guard and rely on `applyMigrations`'s check alone). a failed `CHECK` aborts only its own
-//    statement, so on a runner that stops at the first error and rolls the file back the
-//    transaction fails on an orphan; a runner that carries on past an error would run the
-//    `DROP` and the closing `=false` and commit it. `applyMigrations`'s own check in
-//    ./migrate.ts is the self-hosted second line. a rebuild's rows are also read back by
-//    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing". D1's docs
-//    (https://developers.cloudflare.com/d1/sql-api/foreign-keys/) say `=off` discards
-//    outstanding violations, as sqlite does. that the guard runs on a remote D1 database,
-//    `pragma_foreign_key_check` as a table-valued function included, is proven only by a
-//    remote apply.
+//    `rebuild-guard.db.spec.ts` gates every file after `0047`; the files up to `0047` carry
+//    no guard and rely on `applyMigrations`'s check alone). AGENTS.md -> Schema routes both
+//    commands that touch a production schema through ./migrate.ts, whose own check runs
+//    after every file; the guard is the backstop for a file applied by hand or by any
+//    runner other than `applyMigrations`. a failed `CHECK` aborts only its own statement,
+//    so on a runner that stops at the first error and rolls the file back the transaction
+//    fails on an orphan; a runner that carries on past an error would run the `DROP` and
+//    the closing `=false` and commit it. the guard's `INSERT` stays plain: `OR IGNORE`
+//    would skip the refused row and pass. a rebuild's rows are also read back by
+//    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing".
 //    two caveats on the replacement. it resets at every commit, so it covers one
 //    transaction and must be re-set if a rebuild is ever split across files. and
 //    `ON DELETE CASCADE` is never deferrable — a cascade is an action, not a violation,
