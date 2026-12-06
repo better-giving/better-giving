@@ -1,3 +1,4 @@
+import { createStaticHandler, type LoaderFunction, type MiddlewareFunction } from 'react-router';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '$lib/server/auth';
@@ -8,7 +9,9 @@ import { post, postingStatements, type PostingInput } from '$lib/server/ledger/p
 import { SERIES_MONTHS } from '$lib/server/months';
 import { DONATION_LIST_LIMIT } from '$lib/server/donations/queries';
 import { forgetSponsorBalances } from '$lib/server/payments/sponsor';
-import { mountRoutes, type RouteRequester } from '../route-request.testing';
+import { requestContext } from '../request-context';
+import { queryDocument } from '../route-request.testing';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as dashboard from './_app.admin._index';
@@ -24,18 +27,36 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // the loader reads the run against the clock the deployment is running on, so a case here states
 // instants relative to that clock rather than fixed ones.
 //
-// the chain is mounted rather than the loader called, which is ../route-request.testing.ts's
+// the chain is queried rather than the loader called, which is ../route-request.testing.ts's
 // pattern: the session gate is a `middleware` on ./_app.tsx, so a loader called on its own is a
 // loader with the gate above it never run.
 
 /** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 
+/** the dashboard's route id, which keys its loader data. */
+const DASHBOARD_ID = 'dashboard';
+
+/** the layout and the dashboard under it, as the router mounts them. */
+const handler = createStaticHandler([
+	{
+		id: 'layout',
+		middleware: layout.middleware as unknown as MiddlewareFunction[],
+		loader: layout.loader as unknown as LoaderFunction,
+		children: [
+			{
+				id: DASHBOARD_ID,
+				path: 'admin',
+				loader: dashboard.loader as unknown as LoaderFunction
+			}
+		]
+	}
+]);
+
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */
 const PASSWORD = 'a-long-enough-password';
 
 let db: Db;
-let request: RouteRequester;
 let bindings: Env;
 let session: string;
 
@@ -54,18 +75,26 @@ beforeAll(async () => {
 	}
 	revenueAccountId = account.id;
 	bindings = await finishSetup(PASSWORD);
-	const mounted = mountRoutes([
-		{ path: undefined, module: layout },
-		{ path: 'admin', module: dashboard }
-	]);
-	request = (incoming, options) => mounted(incoming, { env: bindings, ...options });
+});
+
+// the clock is fixed for every case, in the middle of a month at midday, so no case reads a
+// different month or day for being run at midnight or on the last day of one. `Date` only: timers
+// and the database driver's own I/O stay real. the session outlives the clock it was signed in
+// under only by days, so one is signed in under each clock.
+const NOW = new Date('2026-12-15T12:00:00Z');
+beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(NOW);
 	session = await signIn();
+});
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 beforeEach(async () => {
 	// children first — every FK in this schema is `NO ACTION`. the auth tables are left alone: the
-	// session is signed in once and every case here is about figures rather than about who reads
-	// them.
+	// session is signed in by the clock hook above and every case here is about figures rather than
+	// about who reads them.
 	await run(stmt('delete from ledger_entry'));
 	await run(stmt('delete from entry_group'));
 	await run(stmt('delete from dispute'));
@@ -106,11 +135,20 @@ type Loaded = {
 	raisedAll: string;
 	giftsMonth: number;
 	recurringActive: number | null;
-	series: { points: number[]; first: string; last: string };
+	series: { points: number[]; labels: string[] };
+	span: {
+		year: number;
+		month: string;
+		through: number;
+		previousMonth: string;
+		previousThrough: number;
+	};
+	donateUrl: string;
 	donors: { total: number; thisMonth: number };
 	hasForms: boolean;
 	currency: string;
 	balance?: Record<string, unknown>;
+	balanceAt?: string;
 	monthToDate: {
 		raisedMinor: number;
 		gifts: number;
@@ -130,13 +168,27 @@ type Loaded = {
 	byForm?: { formId: string | null; name: string | null; raisedMinor: number }[];
 };
 
-/** the loader's answer, off one request through the chain the deployment serves it under. */
-async function runLoad(env: Env = bindings): Promise<Loaded> {
-	const response = await request(new Request(`${ORIGIN}/admin`, { headers: { cookie: session } }), {
-		env
-	});
-	expect(response.status).toBe(200);
-	return (await response.json()) as Loaded;
+/** one document request through the chain, answered as the router's own context, whatever its status. */
+function requestDashboard(env: Env = bindings, url = `${ORIGIN}/admin`) {
+	return queryDocument(
+		handler,
+		new Request(url, { headers: { cookie: session } }),
+		requestContext({ env, deferred: createDeferredWork(), client })
+	);
+}
+
+/**
+ * the loader's answer, off one document request through the chain the deployment serves it under.
+ * the balance is the promise the page streams, settled here, since a spec reads what the page is
+ * handed once it has landed.
+ */
+async function runLoad(env: Env = bindings, url = `${ORIGIN}/admin`): Promise<Loaded> {
+	const answered = await requestDashboard(env, url);
+	expect(answered.statusCode).toBe(200);
+	const { balance, ...rest } = answered.loaderData[DASHBOARD_ID] as Omit<Loaded, 'balance'> & {
+		balance?: Promise<Record<string, unknown>>;
+	};
+	return balance === undefined ? rest : { ...rest, balance: await balance };
 }
 
 /** a hosted site's environment: both values the sponsor rail requires (payments/factory.ts). */
@@ -148,7 +200,7 @@ const HOSTED: () => Env = () => ({
 
 const BALANCE_BODY = {
 	currency: 'USD',
-	as_of: new Date().toISOString(),
+	as_of: '2026-12-15T11:00:00.000Z',
 	available_minor: 124038,
 	pending_minor: 31240,
 	savings_minor: 100,
@@ -318,9 +370,6 @@ describe('/admin load — the figures a month is read for', () => {
 		await raised(monthAt(-3), 1_000_00);
 
 		const loaded = await runLoad();
-		expect(loaded.month).toBe(
-			new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date())
-		);
 		expect(loaded.raisedMonth).toBe('$2,500.00');
 		expect(loaded.raisedAll).toBe('$3,500.00');
 	});
@@ -337,6 +386,23 @@ describe('/admin load — the figures a month is read for', () => {
 		expect(loaded.series.points.at(-1)).toBe(300_00);
 		expect(loaded.raisedAll).toBe('$1,300.00');
 		expect(loaded.series.points.reduce((sum, n) => sum + n, 0)).toBe(400_00);
+		// the names of those months are pinned to a fixed instant below.
+		expect(loaded.series.labels).toHaveLength(SERIES_MONTHS);
+	});
+
+	it('names the donation page by the address the dashboard was asked on', async () => {
+		// `/`, the donation page itself: `/donate` is only its old address's redirect (./donate.tsx).
+		expect((await runLoad()).donateUrl).toBe(`${ORIGIN}/`);
+	});
+
+	it('names the donation page on the pinned https origin when the request reached the server over http', async () => {
+		// a TLS-terminating proxy hands the server a plain http request (`publishedOrigin` in
+		// $lib/server/auth/env.ts), and a link copied off it would send a donor over http.
+		const loaded = await runLoad(
+			{ ...bindings, BETTER_AUTH_URL: ORIGIN },
+			`http://${new URL(ORIGIN).host}/admin`
+		);
+		expect(loaded.donateUrl).toBe(`${ORIGIN}/`);
 	});
 
 	it('counts the standing commitments that are still collecting', async () => {
@@ -412,6 +478,39 @@ describe('/admin load — a read that fails on its own', () => {
 			await run(stmt('alter table recurring_plan_hidden rename to recurring_plan'));
 		}
 	});
+});
+
+describe('/admin load — a screen read that fails', () => {
+	// the reads a card of noughts would hide: the books, the gifts, the donors, whether a form exists.
+	it.each([
+		['the books', 'ledger_entry'],
+		['the payments', 'payment'],
+		['the donors', 'contact'],
+		['the forms', 'form']
+	])(
+		'answers the error boundary rather than zeros when %s cannot be read',
+		async (_what, table) => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			await raised(monthAt(0), 500_00);
+			await run(stmt(`alter table ${table} rename to ${table}_hidden`));
+			try {
+				const answered = await requestDashboard();
+
+				expect(answered.statusCode).toBe(500);
+				expect(answered.loaderData[DASHBOARD_ID]).toBeUndefined();
+				// no route here exports an error boundary, so the error is keyed to the layout above it.
+				expect(Object.values(answered.errors ?? {})).toEqual([
+					expect.objectContaining({
+						status: 500,
+						data: expect.stringContaining('The dashboard could not be loaded.')
+					})
+				]);
+				expect(logged).toHaveBeenCalledWith('loading the dashboard failed:', expect.anything());
+			} finally {
+				await run(stmt(`alter table ${table}_hidden rename to ${table}`));
+			}
+		}
+	);
 });
 
 describe('/admin load — whether the deployment has a donation form', () => {
@@ -650,6 +749,22 @@ describe('/admin load — the balance of a hosted site', () => {
 		expect(loaded.raisedMonth).toBe('$4,000.00');
 	});
 
+	it('hands the page the dashboard while the sponsor read is still pending', async () => {
+		// a fetch that never answers: the page may only be drawn at once if the loader returns with
+		// the balance still a promise, so the sponsor's wait is never on the critical path.
+		vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
+		await raised(monthAt(0), 4_000_00);
+
+		const answered = await requestDashboard(HOSTED());
+
+		expect(answered.statusCode).toBe(200);
+		const data = answered.loaderData[DASHBOARD_ID] as Loaded & { balance: Promise<unknown> };
+		expect(data.raisedMonth).toBe('$4,000.00');
+		expect(data.balance).toBeInstanceOf(Promise);
+		const pending = Symbol('pending');
+		expect(await Promise.race([data.balance, Promise.resolve(pending)])).toBe(pending);
+	}, 2_000);
+
 	it('logs what the sponsor said on a refusal, and never the key', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		sponsorAnswers(() =>
@@ -676,6 +791,26 @@ describe('/admin load — the balance of a hosted site', () => {
 		expect(fake).toHaveBeenCalledTimes(3);
 	});
 
+	it('stamps each read with the instant the load started it, so a retry is a new read to the page', async () => {
+		sponsorAnswers(() => Response.json(BALANCE_BODY));
+
+		const before = Date.now();
+		const first = await runLoad(HOSTED());
+		vi.setSystemTime(before + 60_000);
+		const between = Date.now();
+		const second = await runLoad(HOSTED());
+		const after = Date.now();
+
+		const at = (loaded: Loaded) => {
+			expect(loaded.balanceAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+			return Date.parse(loaded.balanceAt ?? '');
+		};
+		expect(at(first)).toBeGreaterThanOrEqual(before);
+		expect(at(first)).toBeLessThanOrEqual(between);
+		expect(at(second)).toBeGreaterThanOrEqual(between);
+		expect(at(second)).toBeLessThanOrEqual(after);
+	});
+
 	it('makes no read and carries no balance key on a self-hosted site', async () => {
 		const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
 
@@ -683,6 +818,7 @@ describe('/admin load — the balance of a hosted site', () => {
 
 		expect(fake).not.toHaveBeenCalled();
 		expect('balance' in loaded).toBe(false);
+		expect('balanceAt' in loaded).toBe(false);
 	});
 
 	it.each([
@@ -777,17 +913,59 @@ describe('/admin load — this month against the same days of the last', () => {
 });
 
 describe('/admin load — this month against the same days of the last, at a fixed clock', () => {
-	// `Date` only: timers, and the database driver's own I/O, stay real. the session outlives the
-	// clock it was signed in under only by days, so one is signed in under each clock.
-	beforeEach(async () => {
-		vi.useFakeTimers({ toFake: ['Date'] });
-		vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
-		session = await signIn();
+	it('names the two spans the comparison reads, through the day now is in', async () => {
+		expect((await runLoad()).span).toEqual({
+			year: 2026,
+			month: 'Dec',
+			through: 15,
+			previousMonth: 'Nov',
+			previousThrough: 15
+		});
 	});
-	afterEach(async () => {
-		vi.useRealTimers();
-		session = await signIn();
-	});
+
+	// the loader's own `now` and the spec's expectation come from the one instant set here, so a
+	// month boundary cannot put them in different months.
+	it.each([
+		['the first instant of a month', '2027-01-01T00:00:00Z', 'January', 'Jan', 'Feb', 'Dec', 1],
+		['the last second of a month', '2026-12-31T23:59:59Z', 'December', 'Dec', 'Jan', 'Nov', 31]
+	])(
+		'names the month, the run and the spans from %s',
+		async (_when, instant, month, short, firstLabel, previousShort, through) => {
+			vi.setSystemTime(new Date(instant));
+			session = await signIn();
+			await raised(new Date(instant), 700_00);
+
+			const loaded = await runLoad();
+
+			expect(loaded.month).toBe(month);
+			expect(loaded.raisedMonth).toBe('$700.00');
+			expect(loaded.series.labels).toHaveLength(SERIES_MONTHS);
+			expect(loaded.series.labels.at(0)).toBe(firstLabel);
+			expect(loaded.series.labels.at(-1)).toBe(short);
+			expect(loaded.series.points.at(-1)).toBe(700_00);
+			expect(loaded.span).toMatchObject({ month: short, previousMonth: previousShort, through });
+		}
+	);
+
+	// the earlier span ends on the same day number, cut to the earlier month's own last day.
+	it.each([
+		['Mar 31 into a 28-day February', '2027-03-31T12:00:00Z', 'Mar', 31, 'Feb', 28],
+		['Mar 31 into a 29-day leap February', '2028-03-31T12:00:00Z', 'Mar', 31, 'Feb', 29],
+		['Dec 31 into a 30-day November', '2026-12-31T12:00:00Z', 'Dec', 31, 'Nov', 30]
+	])(
+		'clamps the earlier span to a shorter month’s own last day: %s',
+		async (_name, instant, month, through, previousMonth, previousThrough) => {
+			vi.setSystemTime(new Date(instant));
+			session = await signIn();
+
+			expect((await runLoad()).span).toMatchObject({
+				month,
+				through,
+				previousMonth,
+				previousThrough
+			});
+		}
+	);
 
 	it('counts what falls in each window and leaves out what falls past it', async () => {
 		const at = (iso: string) => new Date(iso);

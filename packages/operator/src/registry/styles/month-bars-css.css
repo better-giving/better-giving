@@ -1,0 +1,100 @@
+/* the registry's month bars as plain css, no tailwind: one bar per period on
+   one shared scale, a finished period solid, an unfinished one dashed, an empty
+   one no bar at all, the first and last labels under the axis. each period is
+   a list item holding a button that names it and carries its tooltip. reads
+   only the variables the `variables` item declares. month-bars-css.test.tsx
+   renders the React `MonthBars` beside it and asserts the same computed look
+   in light and dark, for the default and example themes.
+
+   the spacing step and the type size live only in tailwind's theme; they are
+   declared here under ds- names with the same values, and the test holds them
+   equal. */
+.ds-month-bars {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
+  --ds-text-xs-lh: calc(1 / 0.75);
+  display: grid;
+  gap: calc(var(--ds-spacing) * 2);
+}
+.ds-month-bars-plot {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ds-spacing);
+  block-size: calc(var(--ds-spacing) * 40);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-month-bars-period {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  block-size: 100%;
+}
+/* an empty period: no bar, a 2px line on the axis so the place is still there */
+.ds-month-bars-period[data-empty] {
+  background:
+    linear-gradient(var(--gray-6), var(--gray-6)) bottom / 100% 2px no-repeat;
+}
+/* the whole column is the target, so a short bar is as easy to reach as a tall
+   one */
+.ds-month-bars-hit {
+  display: flex;
+  align-items: flex-end;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+.ds-month-bars-hit:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* the bar's height is its share of the largest period (the page sets --ds-bar,
+   a percentage) */
+.ds-month-bars-bar {
+  inline-size: 100%;
+  block-size: var(--ds-bar, 0%);
+  background-color: var(--accent-5);
+  border-block-start: 3px solid var(--accent-9);
+  border-start-start-radius: 2px;
+  border-start-end-radius: 2px;
+}
+/* the period still running: a lighter fill and a dashed edge */
+.ds-month-bars-bar[data-unfinished] {
+  background-color: var(--accent-3);
+  border: 1.5px dashed var(--accent-9);
+  border-block-end: 0;
+}
+.ds-month-bars-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
+  color: var(--gray-11);
+}
+/* the last label is the running period */
+.ds-month-bars-axis > [data-now] {
+  color: var(--accent-11);
+}
+
+/* forced colors repaint the fills: the bars in the system ink, the unfinished
+   one keeps its dashed edge, the empty line in GrayText */
+@media (forced-colors: active) {
+  .ds-month-bars-bar {
+    background-color: Canvas;
+    border-block-start-color: Highlight;
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .ds-month-bars-bar[data-unfinished] {
+    border-color: Highlight;
+  }
+  .ds-month-bars-period[data-empty] {
+    background: linear-gradient(GrayText, GrayText) bottom / 100% 2px no-repeat;
+  }
+}

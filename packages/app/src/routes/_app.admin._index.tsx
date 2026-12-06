@@ -1,13 +1,8 @@
-import { Series } from '@better-giving/operator/components/data/Series';
-import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
-import { Column } from '@better-giving/operator/components/shell/Layout';
-import { Banner } from '@better-giving/operator/components/status/Banner';
-import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { href, Link } from 'react-router';
-import { ScreenHeading } from '$lib/admin/crumbs';
+import { DashboardScreen, SCREEN_TITLE } from '$lib/admin/dashboard';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formatMinor } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
+import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
 import { readDonorSummary, readUnarchivedContactCount } from '$lib/server/contacts/queries';
 import { loadFailed } from '$lib/server/db/load-failure';
 import {
@@ -16,9 +11,9 @@ import {
 	readGiftsByMonth,
 	readRecentGifts
 } from '$lib/server/donations/queries';
+import { readBalance } from '$lib/server/dashboard/balance';
 import {
 	byFormWindow,
-	judgeBalance,
 	judgeMonthToDate,
 	noGiftInSevenDays,
 	quietWindow,
@@ -26,9 +21,8 @@ import {
 } from '$lib/server/dashboard/comparison';
 import { holdsAnyForm, readFormNames } from '$lib/server/forms/queries';
 import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
-import { overMonths } from '$lib/server/months';
+import { monthStart, overMonths, runMonths } from '$lib/server/months';
 import { sponsorApiKey } from '$lib/server/payments/factory';
-import { readSponsorBalanceCached } from '$lib/server/payments/sponsor';
 import { readActiveRecurringCount } from '$lib/server/recurring/queries';
 import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin._index';
@@ -41,10 +35,10 @@ import type { Route } from './+types/_app.admin._index';
 // list, with a way through to it.
 //
 // **the books are what every figure is derived from and never the face of the screen.** there is
-// no table of accounts here and no figure carries an account's name: what the processor kept and
-// what is left after it are off this screen entirely, and nothing stands in their place. every
-// figure the database gives is a `SUM` or a `COUNT` taken on the request — no column, no cache, no
-// stored total (AGENTS.md → Ledger, gifts, and schema). a hosted site's balance is not the
+// no table of accounts here and no figure carries an account's name: the ledger's accounts for what
+// the processor kept and what is left after it are off this screen entirely. every figure the
+// database gives is a `SUM` or a `COUNT` taken on the request — no column, no cache, no stored
+// total (AGENTS.md → Ledger, gifts, and schema). a hosted site's balance is not the
 // database's: it is the sponsor's answer, read through the sponsor balance cache
 // ($lib/server/payments/sponsor.ts).
 //
@@ -59,10 +53,10 @@ import type { Route } from './+types/_app.admin._index';
 // database's, and a failed one is a value (`{ failed: true }`), never the error boundary.
 //
 // the loader returns `monthToDate`, `recentGifts` and `noGiftInSevenDays` on every site, `balance`
-// on a hosted site only and `byForm` on a self-hosted site only; the page reads none of the five.
-
-/** the screen's name, in its heading and in the document title. */
-const SCREEN_TITLE = 'Dashboard';
+// on a hosted site only and `byForm` on a self-hosted site only. `balance` is a promise the page
+// streams: the page is drawn at once and the balance card holds a skeleton until it lands. a
+// hosted site leads with the balance and a self-hosted one with what it raised in the month
+// ($lib/admin/dashboard.tsx draws both).
 
 /**
  * the month the headline names, spelled out — 'September'.
@@ -78,18 +72,18 @@ const SCREEN_TITLE = 'Dashboard';
  */
 const MONTH_NAME = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
 
-/** how a month is spelled under either end of the run — 'Oct 2025'. the donor screen's own. */
-const MONTH_LABEL = new Intl.DateTimeFormat('en-US', {
-	month: 'short',
-	year: 'numeric',
-	timeZone: 'UTC'
-});
+/** a short month name in UTC, for the windows and the bars: 'Dec'. */
+const SHORT_MONTH = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-export async function loader({ context }: Route.LoaderArgs) {
+/** the days of the month `start` opens. */
+const daysInMonth = (start: Date) =>
+	new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+
+export async function loader({ context, request }: Route.LoaderArgs) {
 	const sumOf = (rows: readonly number[]) => rows.reduce((total, n) => total + n, 0);
 	const db = context.get(database);
 	const { env } = context.get(platform);
@@ -103,30 +97,12 @@ export async function loader({ context }: Route.LoaderArgs) {
 	const hosted = apiKey !== null;
 	const { current, previous } = sameDaysWindows(now);
 
-	// the balance of a hosted site, or `{ failed: true }` where it could not be had: a timeout, a
-	// refusal and a body that is not the contract's all read the same, and none reaches the error
-	// boundary. minor units through, in the payload's own `currency`. `null` for a self-hosted
-	// site, which makes no read. it is started first so the sponsor's answer is awaited
-	// beside the database's, and it never rejects.
-	const readBalance = async () => {
-		if (apiKey === null) return null;
-		const read = await readSponsorBalanceCached({ apiKey, fetch }, now);
-		if (!read.ok) {
-			console.error('reading the sponsor balance failed:', read.reason, read.detail);
-			return { failed: true as const };
-		}
-		const balance = read.value;
-		return {
-			failed: false as const,
-			// every `SponsorBalance` field reaches the browser. a new one fails the whole-balance
-			// `toEqual` in ./_app.admin._index.db.spec.ts ("reads it from the sponsor with the stored
-			// key and returns it in minor units") until it is chosen there.
-			...balance,
-			asOf: balance.asOf.toISOString(),
-			...judgeBalance(balance, now)
-		};
-	};
-	const balance = readBalance();
+	// the balance of a hosted site, streamed: the page draws at once and the balance card holds its
+	// skeleton until this lands. it resolves to `{ failed: true }` on a timeout, a refusal, a body
+	// that is not the contract's and anything else thrown, and never rejects, so a slow or failed
+	// sponsor reaches neither the error boundary nor an unhandled rejection. minor units through, in
+	// the payload's own `currency`. absent for a self-hosted site, which makes no read.
+	const balance = apiKey === null ? null : readBalance(apiKey, now);
 	const screen = Promise.all([
 		readRaisedByMonth(db),
 		readGiftsByMonth(db),
@@ -200,14 +176,14 @@ export async function loader({ context }: Route.LoaderArgs) {
 		raisedMinor: sumOf(raisedBefore.map((row) => row.raisedMinor)),
 		gifts: sumOf(giftsBefore.map((row) => row.gifts))
 	};
-	const balanceRead = await balance;
-
 	return {
 		// minor units of `FORM_CURRENCY`, for every figure below that is not `balance`, whose own
 		// `currency` is the payload's and never this one.
 		currency: FORM_CURRENCY,
-		// the sponsor's balance, only on a hosted site: the key is absent on a self-hosted one.
-		...(balanceRead === null ? {} : { balance: balanceRead }),
+		// the sponsor's balance, a promise, only on a hosted site: the key is absent on a self-hosted
+		// one. `balanceAt` is the instant this load started the read, new on every load, so a
+		// revalidation reads to the page as a read of its own rather than the last one's answer.
+		...(balance === null ? {} : { balance, balanceAt: now.toISOString() }),
 		// this month so far against the same elapsed days of last month, and the two judgements the
 		// page only draws. the days are UTC, as the months are.
 		monthToDate: {
@@ -250,13 +226,27 @@ export async function loader({ context }: Route.LoaderArgs) {
 		// `null` is the one read that could not be answered, and the screen draws a word in its
 		// slot rather than a nought — nought is a figure and would read as "none holds one".
 		recurringActive: await commitments,
-		// the run and its two ends, crossing as words rather than as instants on the same terms as
-		// every other formatted value here.
+		// the run, one short month name per bar, crossing as words rather than as instants on the
+		// same terms as every other formatted value here. the first and the last are the two ends the
+		// bars label.
 		series: {
 			points: money.points,
-			first: MONTH_LABEL.format(money.firstMonth),
-			last: MONTH_LABEL.format(money.lastMonth)
+			labels: runMonths(now).map((at) => SHORT_MONTH.format(at))
 		},
+		// the two spans the comparison names, in words: 'Dec 1–5' is `month` and `through` of this
+		// month, 'Nov 1–5' is `previousMonth` and `previousThrough`, the last clamped to a shorter
+		// month's own last day as `sameDaysWindows` clamps its window.
+		span: {
+			year: now.getUTCFullYear(),
+			month: SHORT_MONTH.format(now),
+			through: now.getUTCDate(),
+			previousMonth: SHORT_MONTH.format(monthStart(now, -1)),
+			previousThrough: Math.min(now.getUTCDate(), daysInMonth(monthStart(now, -1)))
+		},
+		// the donation page's address, which the header's copy control and the empty gifts card copy:
+		// `/` on the published origin, never the request's own, which is plain http behind a
+		// TLS-terminating proxy (`publishedOrigin` in $lib/server/auth/env.ts).
+		donateUrl: new URL('/', publishedOrigin(new URL(request.url), readPin(readAuthEnv(env)))).href,
 		// total is every unarchived contact, the donors screen's All donors count
 		// (`readDonorViewCounts` in $lib/server/contacts/queries.ts; `readUnarchivedContactCount`
 		// is that figure without reading `recurring_plan`). the two screens never state a
@@ -272,65 +262,5 @@ export async function loader({ context }: Route.LoaderArgs) {
 // what this page owes is that an operator opening the deployment can see how giving stands without
 // pressing anything.
 export default function Dashboard({ loaderData }: Route.ComponentProps) {
-	const { month, raisedMonth, raisedAll, giftsMonth, recurringActive, series, donors, hasForms } =
-		loaderData;
-
-	return (
-		// one column and the column is what spaces it: every block below carries no margin of its
-		// own. the narrow measure, because nothing here is a table plane.
-		<Column>
-			<ScreenHeading title={SCREEN_TITLE} />
-			{/* attention and not blocker: one figure is missing and nothing on this deployment is
-			    stopped by it. the word, and nothing under it — what is said is which figure could
-			    not be read, and the errand for fixing it is not on this screen. */}
-			{recurringActive === null ? (
-				<Banner tone="attention" word="Recurring gifts could not be read" />
-			) : null}
-
-			{hasForms ? null : (
-				<p>
-					No donation forms yet. <Link to={href('/admin/forms/new')}>Create a donation form</Link>
-				</p>
-			)}
-
-			{/* the headline card. the cards are composed here rather than mounted: `.adm-headline`
-			    is a modifier on the record card and that card's own part draws a head, which three
-			    figures standing side by side have none of — packages/operator/src/styles/adm.css
-			    argues it at the rule. */}
-			<div className="adm-record adm-headline">
-				<StatedValue display num label={`Raised in ${month}`} value={raisedMonth} />
-				<StatedValue num label={`Gifts in ${month}`} value={giftsMonth} />
-				{/* the word takes no tabular figures: they set the digits wider than the letters
-				    around them, and there are no digits here to line up with anything. */}
-				<StatedValue
-					num={recurringActive === null ? undefined : true}
-					label="Active recurring gifts"
-					value={recurringActive ?? <StatusWord>Unavailable</StatusWord>}
-				/>
-			</div>
-
-			<div className="adm-record adm-year">
-				<StatedValue num label="Raised all time" value={raisedAll} />
-				<Series
-					label="Raised, last 12 months"
-					points={series.points}
-					first={series.first}
-					last={series.last}
-				/>
-			</div>
-
-			{/* the pair the donor card stands in, holding one card: the row is what a second card
-			    arrives into. */}
-			<div className="adm-cardpair">
-				<div className="adm-record adm-donors">
-					<StatedValue num label="Total donors" value={donors.total} />
-					<StatedValue num label="New this month" value={donors.thisMonth} />
-					{/* a link and not a button: it goes to an address and changes nothing. */}
-					<Link className="adm-donors__through" to={href('/admin/donors')}>
-						All donors
-					</Link>
-				</div>
-			</div>
-		</Column>
-	);
+	return <DashboardScreen data={loaderData} />;
 }

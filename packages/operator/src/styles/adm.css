@@ -5004,46 +5004,264 @@
 		gap: var(--admin-space-6);
 	}
 
-	/* ---------- the dashboard's cards ---------------------------------------------------
+	/* ---------- the dashboard ------------------------------------------------------------
 
-	   three more arrangements of `.adm-record`, and the pair two of those cards stand in. the three
-	   are written here for the reason `.adm-summary` above is: all any of them does is rearrange
-	   what the card already draws, and this layer is declared last, so each takes the card's gap
-	   without raising its specificity to say so. the step is the one between blocks rather than
-	   between the rows of a list, because what stands in each is two or three blocks side by side.
-	   none of them mounts packages/operator/src/components/data/RecordCard.jsx: that part draws a
-	   head, and these are blocks with nothing over them.
+	   the dashboard is two columns of registry cards (card-css's `ds-card`, state-card-css's empty
+	   card, list-row-css's rows, split-bar-css, tick-bar-css, month-bars-css, delta-css and
+	   skeleton-css), and what is written here is only how they are arranged: the columns, the head
+	   of each card, the hero's facts, the stat rows and By form's ranked row. nothing here redraws a
+	   part the registry draws. one column at the floor and two from the wide breakpoint, stated in
+	   the query at the foot of this layer, where the left column takes the larger share.
 
-	   each states its floor here and its turn in one of the two queries at the foot of this layer —
-	   the three cards at the middle breakpoint and the pair at the wide one, which each rule says
-	   for itself below. */
+	   the card's own padding is the card body's step, and its gap the step between blocks. the
+	   registry card has no hero tone yet, so the hero is a plain card that only stands first. */
+	.adm-dash {
+		display: grid;
+		gap: var(--admin-space-6);
+		align-items: start;
+	}
 
-	/* the headline card: the figure the screen is read for, and the two counts beside it. one
-	   column at the floor and three above — the figure keeps the leftover width and the two counts
-	   take what they read at. three figures abreast on a phone leaves none of them room to be
-	   read. */
-	.adm-headline {
+	.adm-dash__col {
+		display: grid;
+		gap: var(--admin-space-6);
+		min-inline-size: 0;
+	}
+
+	.adm-dash__card {
+		display: grid;
+		gap: var(--admin-space-6);
+		padding: var(--admin-space-7);
+		min-inline-size: 0;
+	}
+
+	.adm-dash__card-in {
+		display: grid;
 		gap: var(--admin-space-6);
 	}
 
-	/* the year card: a figure and the series it is the sum of. one column at the floor and two
-	   above, for the reason `.adm-summary` turns at the same width — a series beside a figure on a
-	   phone is too narrow to have a shape at all. */
-	.adm-year {
+	/* a figure or a word a tip belongs to is a button so a keyboard reaches it, and it draws as the
+	   text it holds: no box, no fill, and the focus ring the sheet gives every focusable thing. */
+	.adm-dash__tipped {
+		display: inline-flex;
+		align-items: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-family: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+		line-height: inherit;
+		color: inherit;
+		text-align: inherit;
+		cursor: default;
+	}
+
+	/* the head of a card: what it is on the leading side, and what is true of it on the other. */
+	.adm-dash__head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--admin-space-4) var(--admin-space-6);
+		font-size: var(--admin-label-size);
+		font-weight: var(--admin-label-weight);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-dash__label {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-4);
+	}
+
+	/* a card's heading is a head's words, not a heading's size. */
+	.adm-dash__title {
+		font-family: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+		margin: 0;
+	}
+
+	.adm-dash__aside {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--admin-space-4) var(--admin-space-6);
+	}
+
+	/* the figure a card is read for, at the rank kept for it. */
+	.adm-dash__figure {
+		font-size: var(--admin-headline-size);
+		font-weight: var(--admin-headline-weight);
+		line-height: var(--admin-headline-lh);
+		color: var(--admin-ink);
+	}
+
+	/* warm ink marks a problem and nothing else on this screen: the attention tone, never a fill. */
+	.adm-dash [data-tone='attention'] {
+		color: var(--admin-tone-attention-ink);
+	}
+
+	/* the header's two presses in the one slot the page header gives its primary, which stretches
+	   its single child across the row under 40rem: the presses stay their own width at its end. */
+	.adm-dash__actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--admin-space-4);
+	}
+
+	.adm-dash__retry {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--admin-space-6);
 	}
 
-	/* the donor card: two figures and the way through to the file they are counted from. one column
-	   at the floor and two above. */
-	.adm-donors {
-		gap: var(--admin-space-6);
+	.adm-dash__facts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: start;
+		gap: var(--admin-space-6) var(--admin-space-9);
+		margin: 0;
 	}
 
-	/* the way through keeps a row of its own across both figures and stands at the leading edge
-	   rather than stretching: a link on the end of a row of figures reads as a third figure, and an
-	   underline drawn the width of a grid cell reads as a rule under the card. */
-	.adm-donors__through {
+	.adm-dash__fact {
+		display: grid;
+		gap: var(--admin-space-3);
+		font-size: var(--admin-label-size);
+		color: var(--admin-ink-2);
+	}
+
+	/* the tick bar is the fact: it takes the row. */
+	.adm-dash__fact--wide {
+		flex: 1 1 100%;
+	}
+
+	/* a fact's value at rest is quiet; the one the card is read for, the next payout, is the value rank. */
+	.adm-dash__fact-value {
+		font-size: var(--admin-value-size);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-dash__fact-value--strong {
+		font-weight: var(--admin-value-weight);
+		color: var(--admin-ink);
+	}
+
+	.adm-dash__manage {
 		justify-self: start;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-3);
+		font-size: var(--admin-label-size);
+	}
+
+	/* where the clipboard refused, the address on a line of its own at the width of what it stands
+	   in: under a header, or under the press of an empty card. nothing in the row of the press that
+	   was refused moves or is covered. */
+	.adm-dash__link {
+		inline-size: 100%;
+		min-inline-size: 0;
+	}
+
+	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
+	   for the words "Copy blocked", which a square cannot hold: they ran past the box, and past the
+	   page's edge from the header. with no mark in it the press takes the width its words need. */
+	:is(.adm-dash__actions, .adm-dash__aside) .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
+		inline-size: auto;
+		padding-inline: var(--admin-space-4);
+	}
+
+	/* the registry state card centres its action at the action's own width, which is the press's: an
+	   action holding the box takes the card's width so the address is not squeezed to the press. */
+	.adm-dash__action:has(> .adm-dash__link) {
+		inline-size: 100%;
+	}
+
+	.adm-dash__flag {
+		display: inline-flex;
+	}
+
+	/* the stat rows: the label and its mark, the change, then the figure, the figures in one column. */
+	.adm-dash__stats {
+		display: grid;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.adm-dash__stat {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: var(--admin-space-6);
+		padding-block: var(--admin-space-5);
+		border-block-start: var(--admin-rule);
+		font-size: var(--admin-label-size);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-dash__stat:first-child {
+		border-block-start: 0;
+		padding-block-start: 0;
+	}
+
+	.adm-dash__stat:last-child {
+		padding-block-end: 0;
+	}
+
+	/* a count is the value rank; the figure the books are summed to is a quiet one. */
+	.adm-dash__stat-value {
+		justify-self: end;
+		font-size: var(--admin-value-size);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-dash__stat-value--strong {
+		font-weight: var(--admin-value-weight);
+		color: var(--admin-ink);
+	}
+
+	/* by form: a name and its amount and share on one line, the share drawn under them as the split
+	   bar's own track. the rows are ranked by the screen, largest first. */
+	.adm-dash__ranked {
+		display: grid;
+		gap: var(--admin-space-6);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.adm-dash__rank {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		align-items: baseline;
+		gap: var(--admin-space-3) var(--admin-space-6);
+	}
+
+	.adm-dash__rank-name {
+		font-size: var(--admin-body-size);
+		color: var(--admin-ink);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-dash__rank-amount {
+		justify-self: end;
+		font-size: var(--admin-value-size);
+		color: var(--admin-ink);
+	}
+
+	.adm-dash__rank-share {
+		justify-self: end;
+		font-size: var(--admin-caption-size);
+		color: var(--admin-ink-2);
+	}
+
+	.adm-dash__rank-track {
+		grid-column: 1 / -1;
 	}
 
 	/* two record cards abreast, and it is not `.adm-pair` in the layer above: that one is two boxes
@@ -5301,7 +5519,7 @@
 		}
 
 		/* the elements whose arrangement changes here rather than at the shell's width: a paired
-		   decision, a setting row, a summary card and the dashboard's three all stack at the floor
+		   decision, a setting row and a summary card all stack at the floor
 		   and turn at this one. */
 		.adm-pair--side {
 			grid-template-columns: 1fr 1fr;
@@ -5314,34 +5532,6 @@
 		.adm-summary {
 			grid-template-columns: auto auto minmax(0, 1fr);
 			align-items: start;
-		}
-
-		/* the headline card turns the other way round: the figure it is read for takes the leftover
-		   width and the two counts beside it take what their own values need. one top edge across
-		   all three, for the reason the summary card states — a figure pulled down to the height of
-		   what is beside it reads as a block with a hole above it, and the two rules below share
-		   that. */
-		.adm-headline {
-			grid-template-columns: minmax(0, 1fr) auto auto;
-			align-items: start;
-		}
-
-		/* the figure takes the width its own value needs and the series takes what is left, which
-		   is the track that has a shape to fill. */
-		.adm-year {
-			grid-template-columns: auto minmax(0, 1fr);
-			align-items: start;
-		}
-
-		/* two figures, each as wide as its own value: neither is a track with anything to fill, so
-		   a `1fr` here would stretch a count across half the card. */
-		.adm-donors {
-			grid-template-columns: auto auto;
-			align-items: start;
-		}
-
-		.adm-donors__through {
-			grid-column: 1 / -1;
 		}
 
 		/* a pair of fields is one row of two columns here, so the only thing its row gutter can
@@ -5389,6 +5579,11 @@
 	}
 
 	@media (min-width: 64rem) {
+		/* the dashboard's two columns, the larger share to the hero and the chart. */
+		.adm-dash {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		}
+
 		/* the one arrangement on a page that waits for this width rather than the middle one: two
 		   cards abreast are worth having only once the page has the width of a desk. both tracks may
 		   shrink past their content, so a long row inside either card wraps instead of pushing the
