@@ -199,7 +199,7 @@ describe('the dashboard of a hosted site with a next payout', () => {
 		expect(rows[0]?.querySelector('.ds-list-row-amount')?.textContent).toBe('$75.00');
 		expect(rows[0]?.querySelector('.ds-list-row-glyph')).toBe(null);
 		expect(rows[1]?.querySelector('.ds-list-row-glyph')?.getAttribute('aria-label')).toBe(
-			'Monthly'
+			'Recurring'
 		);
 		// the title and the second line each stand in a text span, so a long name wraps in its column.
 		expect(rows[2]?.querySelectorAll('.ds-list-row-text')).toHaveLength(2);

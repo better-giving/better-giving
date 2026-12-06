@@ -903,13 +903,13 @@ function RecentGifts({ data }: { data: DashboardData }) {
 												<button
 													type="button"
 													className="ds-list-row-glyph"
-													aria-label="Monthly"
+													aria-label="Recurring"
 													data-ds-tip={tip}
 												>
 													<Mark name="repeat" />
 												</button>
 												<Tip id={tip} hidden>
-													Monthly
+													Recurring
 												</Tip>
 											</>
 										) : null}
