@@ -30,12 +30,23 @@ describe('a table plane', () => {
 		expect(ruleOf(sheet('adm.css'), '.adm-table__note').get('white-space')).toBe('normal');
 	});
 
-	it('draws the unpinned frame’s first column as a static cell, undoing the registry’s pin', () => {
-		// DataTable writes `adm-tableframe--unpinned` when the first column cannot fit beside the
-		// rest; happy-dom has no cascade, so this rule is what takes the pin back.
-		expect(
-			ruleOf(sheet('adm.css'), '.adm-tableframe--unpinned :is(th, td):first-child').get('position')
-		).toBe('static');
+	it('keeps the first column pinned and caps it at the frame less 8rem, wrapping a long value', () => {
+		// the registry's rules, read from its copy: DataTable adds nothing over them.
+		const firsts = rulesIn(registry).filter(
+			({ selector }) =>
+				selector.startsWith('.ds-table-scroll') && selector.includes(':is(th, td):first-child:not(')
+		);
+		const table = rulesIn(registry).find(
+			({ selector, stated }) =>
+				selector === '.ds-table-scroll > .ds-table' && stated.has('inline-size')
+		);
+		expect(table?.stated.get('inline-size')).toBe('max-content');
+		const stated = (property: string) => firsts.find((rule) => rule.stated.has(property));
+		expect(stated('position')?.stated.get('position')).toBe('sticky');
+		const cap = stated('overflow-wrap');
+		expect(cap?.stated.get('overflow-wrap')).toBe('anywhere');
+		expect(cap?.stated.get('max-inline-size')).toContain('100cqi');
+		expect(cap?.stated.get('white-space')).toBe('normal');
 	});
 
 	describe('wears one focus ring, the registry’s outline', () => {

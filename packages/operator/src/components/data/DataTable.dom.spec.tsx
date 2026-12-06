@@ -1,5 +1,5 @@
 import { act, useState } from 'react';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { sheet } from '../../styles/sheet-rule.testing';
 import { mount, render } from '../render.testing';
 import { Mark, type MarkName } from '../status/Mark.jsx';
@@ -120,21 +120,6 @@ function laidOut(layout: Layout): (next: Layout) => void {
 			}
 		});
 	};
-}
-
-/** `--admin-space-5` as tokens.css states it, in rem and in the pixels happy-dom's 16px root makes of it. */
-const INSET_REM = Number(/--admin-space-5:\s*([\d.]+)rem/.exec(sheet('tokens.css'))?.[1]);
-const INSET = INSET_REM * 16;
-
-/**
- * `--admin-space-5`, the inset the pin's room is measured against, at tokens.css's own value. it is
- * stated on the frame's own selector because happy-dom inherits no custom property from an ancestor.
- */
-function insetStated() {
-	const tokens = document.createElement('style');
-	tokens.textContent = `.ds-table-scroll { --admin-space-5: ${INSET_REM}rem; }`;
-	document.head.append(tokens);
-	onTestFinished(() => tokens.remove());
 }
 
 describe('a table mounted into a document', () => {
@@ -1059,13 +1044,13 @@ describe('a control inside the frame taking the keyboard', () => {
 	});
 });
 
-describe('a first column as wide as its frame', () => {
+describe('a first column holding a long value', () => {
+	const LONG = 'grace.hopper.navy.retired.admiral@very-long-subdomain.example.org';
 	const WITH_ACTIONS: readonly Column[] = [
 		{ key: 'donor', label: 'Donor' },
 		{ key: 'amount', label: 'Amount', kind: 'money' },
 		{ key: 'press', label: 'Actions', actions: true }
 	];
-	const LONG = 'grace.hopper.navy.retired.admiral@very-long-subdomain.example.org';
 	const ROWS: readonly Row[] = [
 		{
 			id: 'gift-grace',
@@ -1073,135 +1058,36 @@ describe('a first column as wide as its frame', () => {
 		}
 	];
 
-	/**
-	 * the first column's width, which this pool cannot measure: a head or a cell that is first in its
-	 * row reports `first`, a span row's one cell the whole table, and every other cell nothing.
-	 */
-	function firstColumn(first: number) {
-		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-			this: Element
-		) {
-			return { width: this.matches('tr > :first-child') ? first : 0 } as DOMRect;
-		});
-	}
-
-	/**
-	 * what the sheet does to the cell, read off the class the table wrote. happy-dom has no cascade,
-	 * so the `static` the sheet gives an unpinned frame's first column is restated here, and the
-	 * sheet's own rule is pinned in ../../styles/plane-contains.spec.ts.
-	 */
-	function stickyWhere() {
-		const real = window.getComputedStyle;
-		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
-			el.matches('td, th')
-				? ({
-						position:
-							el.matches('tr > :first-child') && el.closest('.adm-tableframe--unpinned') === null
-								? 'sticky'
-								: 'static'
-					} as CSSStyleDeclaration)
-				: real(el, pseudo)
-		);
-	}
-
-	const render375 = () => {
-		const resize = laidOut({ frame: 333, table: 1285 });
+	it('leaves the pin, the cap and the wrap to the registry’s table, whole in the cell', () => {
 		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: ROWS });
-		return { root, resize, frame: root.querySelector<HTMLElement>('.ds-table-scroll') };
-	};
+		const frame = root.querySelector('.ds-table-scroll');
 
-	it('leaves no pinned column, and keeps the value whole', () => {
-		firstColumn(428);
-		const { root, frame } = render375();
-
-		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-		// whole and on one line: the value is the cell's text, with no clipping, ellipsis or break rule
-		// written on the markup, and the registry's no-wrap is untouched.
+		// the cap (`100cqi - 8rem`, at least 11rem) and the pin act on a `ds-table` directly inside the
+		// frame, which is the frame's inline-size container; happy-dom has no cascade, so the rules are
+		// read from the registry's sheet (../../styles/plane-contains.spec.ts) and the markup here.
+		expect(frame?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
+		expect(frame?.querySelector(':scope > table.ds-table')).not.toBeNull();
 		expect(root.querySelector('tbody th')?.textContent).toBe(LONG);
 		expect(root.querySelector('[style]')).toBeNull();
 	});
 
-	// each outcome beside its opposite: the pin starts drawn, so a "keeps it" case alone would pass
-	// with `measure` never running.
-	it.each([
-		{ first: 428, unpinned: true },
-		{ first: 176, unpinned: false }
-	])(
-		'a first column $first wide in a 333 frame leaves unpinned: $unpinned',
-		({ first, unpinned }) => {
-			firstColumn(first);
-			const { frame } = render375();
-
-			expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(unpinned);
-		}
-	);
-
-	it('keeps the pin while the frame shows two insets beside it, and drops it a pixel past that', () => {
-		// two insets is the least of the other columns the pin leaves in view.
-		insetStated();
-		firstColumn(333 - 2 * INSET);
-		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
-
-		firstColumn(333 - 2 * INSET + 1);
-		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-	});
-
-	it('follows the frame: a column that fits a desktop frame is unpinned at a phone’s', () => {
-		firstColumn(428);
-		const { frame, resize } = render375();
-		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-
-		resize({ frame: 1102, table: 1286 });
-		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
-
-		resize({ frame: 333, table: 1285 });
-		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-	});
-
-	it('judges the head as well as the cells, so a wide head alone drops the pin', () => {
+	it('pads a focused action against the pinned first column’s width', () => {
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+		const real = window.getComputedStyle;
+		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+			el.matches('td, th')
+				? ({
+						position: el.matches('tr > :first-child') ? 'sticky' : 'static'
+					} as CSSStyleDeclaration)
+				: real(el, pseudo)
+		);
 		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
 			this: Element
 		) {
-			return { width: this.matches('thead th:first-child') ? 428 : 100 } as DOMRect;
+			return { width: this.matches('tr > :first-child') ? 176 : 0 } as DOMRect;
 		});
-		expect(render375().frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
-	});
-
-	it('does not read an empty list’s span row as a wide first column', () => {
-		// the span row's one cell is the table wide and is never pinned, so it says nothing of the column.
-		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-			this: Element
-		) {
-			return { width: this.matches('tbody td') ? 960 : 120 } as DOMRect;
-		});
-		laidOut({ frame: 333, table: 960 });
-		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, empty: 'None.' });
-
-		expect(
-			root.querySelector('.ds-table-scroll')?.classList.contains('adm-tableframe--unpinned')
-		).toBe(false);
-	});
-
-	it('lets a focused action scroll all the way in, with no pinned cell to pad against', () => {
-		// the defect: with the pin wider than the frame the frame's scroll padding is as wide as the
-		// frame, and no scroll position clears it. unpinned, only the inset pads.
-		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
-		stickyWhere();
-		firstColumn(428);
-		const { root, frame } = render375();
-		const control = root.querySelector('tbody td:last-child button') as HTMLElement;
-
-		act(() => control.focus());
-
-		expect(frame?.style.scrollPaddingInlineStart).toBe('var(--admin-space-5)');
-		expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
-	});
-
-	it('still pads against a pinned column that fits', () => {
-		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
-		stickyWhere();
-		firstColumn(176);
-		const { root, frame } = render375();
+		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: ROWS });
+		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
 		const control = root.querySelector('tbody td:last-child button') as HTMLElement;
 
 		act(() => control.focus());
@@ -1211,205 +1097,8 @@ describe('a first column as wide as its frame', () => {
 	});
 });
 
-describe('a first column beside actions pinned at the frame’s end', () => {
-	const WITH_ACTIONS: readonly Column[] = [
-		{ key: 'supporter', label: 'Supporter' },
-		{ key: 'page', label: 'Page' },
-		{ key: 'press', label: 'Actions', actions: true }
-	];
-	const ROWS: readonly Row[] = [
-		{
-			id: 'maya',
-			cells: {
-				supporter: 'maya.reyes.long.address@example.org',
-				page: 'Riverside half marathon',
-				press: <button type="button">Remove</button>
-			}
-		}
-	];
-
-	/**
-	 * the first and last columns' widths, and whether the last is pinned — the registry pins it only
-	 * from md up, which this pool cannot match a query against.
-	 */
-	function ends(widths: { first: number; last: number }, lastPinned: boolean) {
-		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-			this: Element
-		) {
-			const width = this.matches('tr > :first-child')
-				? widths.first
-				: this.matches('tr > :last-child')
-					? widths.last
-					: 0;
-			return { width } as DOMRect;
-		});
-		const real = window.getComputedStyle;
-		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
-			el.matches('td, th')
-				? ({
-						position:
-							(lastPinned && el.matches('tr > :last-child')) ||
-							(el.matches('tr > :first-child') && el.closest('.adm-tableframe--unpinned') === null)
-								? 'sticky'
-								: 'static'
-					} as CSSStyleDeclaration)
-				: real(el, pseudo)
-		);
-	}
-
-	const render800 = () => {
-		laidOut({ frame: 800, table: 1300 });
-		const root = render(DataTable, { caption: 'Supporters', columns: WITH_ACTIONS, rows: ROWS });
-		return root.querySelector<HTMLElement>('.ds-table-scroll');
-	};
-
-	// 500 + 350 > 800, so the sum is what drops the pin; with the actions scrolling, the same widths
-	// leave the first column alone, and only a measurement can tell the two apart.
-	it.each([
-		{ where: 'pinned from md up', lastPinned: true, unpinned: true },
-		{ where: 'scrolling below md', lastPinned: false, unpinned: false }
-	])(
-		'with the actions $where, 500 and 350 in 800 leaves unpinned: $unpinned',
-		({ lastPinned, unpinned }) => {
-			// each fits alone; pinned together they overlap, and every middle column slides under both.
-			ends({ first: 500, last: 350 }, lastPinned);
-			expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(unpinned);
-		}
-	);
-
-	// no control scrolls between the pins, and two insets is the least left in view; a column 20
-	// wider leaves a slit. one render per case, since `ends` spies `getComputedStyle`.
-	it.each([
-		{ first: 800 - 350 - 2 * INSET, unpinned: false },
-		{ first: 800 - 350 - 2 * INSET + 1, unpinned: true },
-		{ first: 800 - 350 - 2 * INSET + 20, unpinned: true }
-	])(
-		'beside 350 of actions in 800, a first column of $first leaves unpinned: $unpinned',
-		({ first, unpinned }) => {
-			insetStated();
-			ends({ first, last: 350 }, true);
-			expect(render800()?.classList.contains('adm-tableframe--unpinned')).toBe(unpinned);
-		}
-	);
-});
-
-describe('a first column leaving too little room for a control beside it', () => {
-	// the room a pinned first column leaves is where a focused control is scrolled to, between the
-	// pinned cell and the frame's edge with `--admin-space-5` clear of each, so the pin holds only
-	// while that room fits the widest control in the cells that scroll.
-	const COLUMNS_WITH_PRESS: readonly Column[] = [
-		{ key: 'supporter', label: 'Supporter' },
-		{ key: 'page', label: 'Page' },
-		{ key: 'press', label: 'Actions', actions: true }
-	];
-	const ROWS: readonly Row[] = [
-		{
-			id: 'maya',
-			cells: {
-				supporter: 'maya.reyes@example.org',
-				page: 'Riverside half marathon',
-				press: <button type="button">Hide page</button>
-			}
-		}
-	];
-
-	/**
-	 * the first column at `first`, every control at `control`, and the end column pinned at `end`
-	 * where one is given, with the inset stated.
-	 */
-	function measured(widths: { first: number; control: number; end?: number }) {
-		const endPinned = widths.end !== undefined;
-		insetStated();
-		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-			this: Element
-		) {
-			const width = this.matches('tr > :first-child')
-				? widths.first
-				: endPinned && this.matches('tr > :last-child')
-					? (widths.end ?? 0)
-					: this.matches('a, button')
-						? widths.control
-						: 0;
-			return { width } as DOMRect;
-		});
-		const real = window.getComputedStyle;
-		vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
-			el.matches('td, th')
-				? ({
-						position:
-							(endPinned && el.matches('tr > :last-child')) ||
-							(el.matches('tr > :first-child') && el.closest('.adm-tableframe--unpinned') === null)
-								? 'sticky'
-								: 'static'
-					} as CSSStyleDeclaration)
-				: real(el, pseudo)
-		);
-	}
-
-	const unpinned = (rows: readonly Row[] = ROWS, frame = 340) => {
-		laidOut({ frame, table: 900 });
-		const root = render(DataTable, { caption: 'Supporters', columns: COLUMNS_WITH_PRESS, rows });
-		return root.querySelector('.ds-table-scroll')?.classList.contains('adm-tableframe--unpinned');
-	};
-
-	it('drops the pin where the room left is narrower than a control and its two insets', () => {
-		// a phone's frame, a column as wide as an address, and a press the keyboard reaches: 60px is
-		// left, and the 80px press would come to rest under the pinned cell.
-		measured({ first: 280, control: 80 });
-		expect(unpinned()).toBe(true);
-	});
-
-	// the room holds the 80px control and both insets exactly at the first row, and not a pixel more.
-	it.each([
-		{ first: 340 - 80 - 2 * INSET, drops: false },
-		{ first: 340 - 80 - 2 * INSET + 1, drops: true }
-	])('at a first column of $first px of 340, drops the pin: $drops', ({ first, drops }) => {
-		measured({ first, control: 80 });
-		expect(unpinned()).toBe(drops);
-	});
-
-	// nothing focusable outside the first column: two insets is the least that keeps the pin, and 4px
-	// less would show the other columns as a slit.
-	it.each([
-		{ first: 340 - 2 * INSET, drops: false },
-		{ first: 340 - 2 * INSET + 4, drops: true }
-	])(
-		'with no control between the pins, a first column of $first of 340 drops the pin: $drops',
-		({ first, drops }) => {
-			const plain: readonly Row[] = [
-				{ id: 'maya', cells: { supporter: 'maya.reyes@example.org', page: 'Riverside' } }
-			];
-			measured({ first, control: 80 });
-			expect(unpinned(plain)).toBe(drops);
-		}
-	);
-
-	it('counts no control in a pinned cell, which is always in view', () => {
-		// the press sits in the end column, pinned from md up: 50px is left and nothing scrolls into it.
-		// paired with the first case, which drops the pin at the same room for a press that scrolls.
-		measured({ first: 400, control: 80, end: 350 });
-		expect(unpinned(ROWS, 800)).toBe(false);
-	});
-
-	it('counts no control in the first column either', () => {
-		// paired with the first case: the same 60px of room, with the only press inside the pin.
-		measured({ first: 280, control: 80 });
-		const rows: readonly Row[] = [
-			{
-				id: 'maya',
-				cells: { supporter: <a href="/maya">maya.reyes@example.org</a>, page: 'Riverside' }
-			}
-		];
-		expect(unpinned(rows)).toBe(false);
-	});
-});
-
 describe('a table whose rows change under a frame that keeps its size', () => {
-	// a table narrower than its frame is drawn at the frame's width (`min-inline-size: 100%` in the
-	// registry's sheet), so new rows can widen the first column with no box changing size and no
-	// resize reported.
 	const NARROW = 'Ada';
-	const WIDE = 'grace.hopper.navy.retired.admiral@very-long-subdomain.example.org';
 	const rowsNamed = (name: string): readonly Row[] => [
 		{ id: 'one', cells: { received: '2026-07-04', donor: name, amount: '£5.00' } }
 	];
@@ -1445,29 +1134,5 @@ describe('a table whose rows change under a frame that keeps its size', () => {
 
 		expect(built).toHaveBeenCalledTimes(1);
 		expect(read).not.toHaveBeenCalled();
-	});
-
-	it('measures the pin again when the rows are swapped', async () => {
-		insetStated();
-		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-			this: Element
-		) {
-			const first = this.matches('tbody tr > :first-child');
-			return { width: first && this.textContent === WIDE ? 340 : first ? 60 : 0 } as DOMRect;
-		});
-		laidOut({ frame: 340, table: 340 });
-		const { root, again } = mount(DataTable, {
-			caption: 'Gifts',
-			columns: BY_DONOR,
-			rows: rowsNamed(NARROW)
-		});
-		const frame = root.querySelector('.ds-table-scroll');
-		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(false);
-
-		again({ caption: 'Gifts', columns: BY_DONOR, rows: rowsNamed(WIDE) });
-		// the redrawn cells are reported as a mutation, which the document delivers as a microtask.
-		await act(async () => {});
-
-		expect(frame?.classList.contains('adm-tableframe--unpinned')).toBe(true);
 	});
 });

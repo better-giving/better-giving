@@ -172,15 +172,9 @@ function read(held, column) {
    `frameId`: a frame a screen sends focus to keeps `tabindex="-1"` so the landing can take it
    (packages/app/src/lib/admin/donations/waiting-pledges.tsx lands Mark received's there).
 
-   the first column stays pinned only while it leaves part of the frame showing other columns —
-   at least the `--admin-space-5` inset on each side that a focused control is kept clear by. a
-   long unbroken value — an email, a destination address — can make that column as wide as a
-   phone's frame, and a pinned column that wide hides every other column with nothing to say they
-   exist, and a control in a later cell cannot be scrolled clear of it. the actions pinned at the
-   frame's end take their share of the frame too, so the two are measured together: where they
-   fill the frame, the first column scrolls with the rest (`adm-tableframe--unpinned` in
-   packages/operator/src/styles/adm.css) and the value is kept whole: the reader scrolls sideways
-   to reach it, never reads half of it.
+   the first column is always pinned, and the registry caps it and wraps a long value inside it
+   (packages/operator/src/registry/styles/table-css.usage.md), so a long email or address never
+   widens it past the frame and every other column stays reachable by scrolling sideways.
 
    a screen that draws a heading over its list hands it back as `namedBy`, and that heading is then
    the name rather than the caption. a plane under a heading is named already: taking the caption's
@@ -218,15 +212,6 @@ export function DataTable({
 	// held only against null, it draws an empty line and a step above the plane with no control on it.
 	const pressed = press != null && press !== false;
 	const [wide, setWide] = useState(true);
-	// whether the first column is pinned. it is drawn pinned, as the registry asks, until it and the
-	// end-pinned actions are measured to leave too little of the frame between them: pins that wide
-	// cover every other column, overlap each other, and leave a control in a later cell nowhere to be
-	// scrolled to. the room has to hold the widest control in the cells that scroll, with the inset
-	// `revealFocused` keeps clear on each side, or a keyboard arrival comes to rest under a pin; with
-	// no control there it still holds the two insets, so the columns between the pins show as more
-	// than a slit. the value is never cut to fit — it stays whole on one line and the row scrolls
-	// sideways, every column reachable.
-	const [pinned, setPinned] = useState(true);
 	/** @type {import('react').RefObject<HTMLDivElement | null>} */
 	const frame = useRef(null);
 	useEffect(() => {
@@ -236,29 +221,6 @@ export function DataTable({
 			// an unlaid-out frame (no width at all) says nothing about the table, so it keeps its stop.
 			if (el.clientWidth === 0) return;
 			setWide(el.scrollWidth > el.clientWidth);
-			// the head and the first row of cells that is not a span: a span row's one cell is the whole
-			// table wide and is never pinned. a column is one width, so these agree unless the table has
-			// no row to read, and then the head alone says.
-			const row = [...el.querySelectorAll('tbody tr')].find((r) => r.children.length > 1);
-			const first = widest([el.querySelector('thead th'), row?.firstElementChild]);
-			// the last column counts only where the sheet pins it, which it does from md up alone.
-			const end = widest(
-				[el.querySelector('thead th:last-child:not(:first-child)'), row?.lastElementChild].filter(
-					(cell) => cell != null && getComputedStyle(cell).position === 'sticky'
-				)
-			);
-			const room = el.clientWidth - first - end;
-			const control = widest(
-				[...el.querySelectorAll(FOCUSABLE)].filter((node) => {
-					const cell = node.closest('th, td');
-					return (
-						cell !== null &&
-						cell !== cell.parentElement?.firstElementChild &&
-						!(end > 0 && cell === cell.parentElement?.lastElementChild)
-					);
-				})
-			);
-			setPinned(room >= control + 2 * insetWidth(el));
 		};
 		const sizes = new ResizeObserver(measure);
 		sizes.observe(el);
@@ -307,11 +269,7 @@ export function DataTable({
 			<div
 				ref={frame}
 				id={frameId}
-				className={[
-					'adm-tableframe ds-table-scroll',
-					pinEnd ? 'ds-table-scroll-pin-end' : '',
-					pinned ? '' : 'adm-tableframe--unpinned'
-				]
+				className={['adm-tableframe ds-table-scroll', pinEnd ? 'ds-table-scroll-pin-end' : '']
 					.filter(Boolean)
 					.join(' ')}
 				tabIndex={wide ? 0 : frameId !== undefined ? -1 : undefined}
@@ -463,23 +421,6 @@ function revealFocused(event) {
 /** the gap kept clear past a pinned cell and the frame's edge around a focused control. */
 const INSET = '--admin-space-5';
 
-/** what the keyboard can land on inside a cell. */
-const FOCUSABLE =
-	'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
-
-/**
- * `INSET` in pixels, read off the token as tokens.css states it: in `rem`, or in `px`.
- *
- * @param {Element} el
- */
-function insetWidth(el) {
-	const value = getComputedStyle(el).getPropertyValue(INSET).trim();
-	const length = Number.parseFloat(value);
-	if (Number.isNaN(length)) return 0;
-	if (!value.endsWith('rem')) return length;
-	return length * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-}
-
 /**
  * how far a pinned cell reaches into the frame plus the ring's inset, as a scroll padding; the
  * inset alone where the cell is not pinned or holds the focused control itself.
@@ -492,13 +433,4 @@ function pinnedWidth(cell, focused) {
 	if (cell === undefined || cell.contains(focused)) return inset;
 	if (getComputedStyle(cell).position !== 'sticky') return inset;
 	return `calc(${cell.getBoundingClientRect().width}px + ${inset})`;
-}
-
-/**
- * the widest of the cells given, which are one column's head and cell; nothing where there are none.
- *
- * @param {readonly (Element | null | undefined)[]} cells
- */
-function widest(cells) {
-	return Math.max(0, ...cells.map((cell) => cell?.getBoundingClientRect().width ?? 0));
 }
