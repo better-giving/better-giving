@@ -23,16 +23,10 @@ import type { Client } from '@libsql/client';
 // **before the commit, `PRAGMA foreign_key_check` must come back empty.** a rebuild's closing
 // `defer_foreign_keys=false` clears the violations deferred so far, so the commit itself checks
 // nothing: a copy that lost a parent row would commit its children orphaned. the check is the step
-// the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). the files up
-// to 0047 rely on it alone, as does every file that rebuilds nothing. every rebuild file after 0047
-// also carries the check as a guard of its own (./rebuild-guard.db.spec.ts), for a runner that wraps
-// a file in one transaction and runs no check. the guard runs inside the file, so here it refuses
-// first: the error is `SQLITE_CONSTRAINT_CHECK` naming `foreign_keys_point_at_nothing`, no table is
-// named, and `applyOne`'s check never runs. `PRAGMA foreign_key_check` on a scratch copy of the
-// database lists the tables. whether the guard works under the Cloudflare flavor's wrangler is
-// partly unverified: only whether D1 accepts the table-valued `pragma_foreign_key_check` is open.
-// CONTRIBUTING.md → Migrations says where the guard refuses, where it cannot, and what one apply on
-// that flavor must settle.
+// the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). newer rebuild
+// files also carry the check as a guard of their own, which runs inside the file and so refuses
+// before this one does. whether that guard holds under the Cloudflare flavor's wrangler is partly
+// unverified; CONTRIBUTING.md → Migrations states the guard, its cut-off, its error and what is open.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
 // is written against the schema the ones before it leave, so carrying on past one would apply files

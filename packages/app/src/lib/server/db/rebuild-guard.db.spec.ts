@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS, openUnmigrated } from './database.testing';
 import type { Client } from '@libsql/client';
-import type { Migration } from './migrate';
+import { applyMigrations, type Migration } from './migrate';
 import { causeChain } from './rejection';
 import { rejectionCode } from './rejection.testing';
 
@@ -172,6 +172,21 @@ describe('the in-file foreign key guard', () => {
 		expect(orphans.rows.map((r) => ({ table: r.table, parent: r.parent }))).toEqual([
 			{ table: 'child', parent: 'parent' }
 		]);
+	});
+
+	it('refuses through applyMigrations before its own foreign key check, leaving the file unrecorded', async () => {
+		const client = await openUnmigrated();
+		const lossy = rebuild('0001_lossy.sql', '', GUARD);
+
+		const failure = await applyMigrations(client, [PARENT, lossy]).catch((error: unknown) => error);
+
+		expect(failure).toBeInstanceOf(Error);
+		expect((failure as Error).message).toBe('migration 0001_lossy.sql was not applied');
+		const cause = await rejectionCode(() => Promise.reject((failure as Error).cause));
+		expect(cause).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(cause).toContain('foreign_keys_point_at_nothing');
+		const recorded = await client.execute('SELECT name FROM d1_migrations');
+		expect(recorded.rows.map((r) => r.name)).toEqual(['0000_parent.sql']);
 	});
 
 	it('lets a rebuild that copies every row pass, leaving no guard object behind', async () => {

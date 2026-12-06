@@ -159,17 +159,10 @@ import type { PostableAccountId } from './postable';
 //    violations deferred so far (https://github.com/sqlite/sqlite/blob/version-3.45.1/src/pragma.c#L1134),
 //    so the commit checks nothing and a rebuild that left child rows pointing at nothing
 //    — a copy step skipped, a row not copied — commits with them orphaned.
-//    `applyMigrations` checks foreign keys before its commit (./migrate.ts), and the files
-//    up to `0047` rely on that check alone. a runner outside this repository has no such
-//    check, so every rebuild file after `0047` carries its own guard, as the last
-//    statements before the closing `=false`: a one-column table whose `CHECK` demands that
-//    `count(*)` of `pragma_foreign_key_check` is 0, filled and dropped in the file.
-//    CONTRIBUTING.md → Migrations has the block, where it refuses, and what is unverified
-//    on the Cloudflare flavor; `rebuild-guard.db.spec.ts` gates every rebuild file after
-//    `0047`.
-//    the guard's `INSERT` stays plain: `OR IGNORE` would skip the refused row and pass. a
-//    rebuild's rows are also read back by `newest-migration.db.spec.ts`'s "leaves no
-//    foreign key pointing at nothing".
+//    `applyMigrations` checks foreign keys before its commit (./migrate.ts), and newer
+//    rebuild files also carry a foreign key guard of their own (CONTRIBUTING.md →
+//    Migrations). a rebuild's rows are also read back by
+//    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing".
 //    two caveats on the deferral. it resets at every commit, so it covers one
 //    transaction and must be re-set if a rebuild is ever split across files. and
 //    `ON DELETE CASCADE` is never deferrable — a cascade is an action, not a violation,
