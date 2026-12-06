@@ -1,22 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import type { SponsorBalance } from '../payments/sponsor';
-import { judgeBalance, judgeMonthToDate, noGiftInSevenDays, sameDaysWindows } from './comparison';
+import {
+	judgeBalance,
+	judgeMonthToDate,
+	noGiftInSevenDays,
+	quietWindow,
+	sameDaysWindows
+} from './comparison';
 
 const DAY = 86_400_000;
 
 describe('sameDaysWindows', () => {
-	it('compares Dec 1-5 against Nov 1-5, each through the end of its fifth day', () => {
+	it('compares Dec 1 to now against Nov 1 to the same instant of Nov 5', () => {
 		const { current, previous } = sameDaysWindows(new Date('2026-12-05T10:00:00Z'));
 		expect(current.from?.toISOString()).toBe('2026-12-01T00:00:00.000Z');
 		expect(current.before?.toISOString()).toBe('2026-12-06T00:00:00.000Z');
 		expect(previous.from?.toISOString()).toBe('2026-11-01T00:00:00.000Z');
-		expect(previous.before?.toISOString()).toBe('2026-11-06T00:00:00.000Z');
+		expect(previous.before?.toISOString()).toBe('2026-11-05T10:00:00.001Z');
 	});
 
-	it('reads one day of each on the first day of a month', () => {
-		const { current, previous } = sameDaysWindows(new Date('2026-12-01T00:00:00Z'));
-		expect(current.before?.toISOString()).toBe('2026-12-02T00:00:00.000Z');
-		expect(previous.before?.toISOString()).toBe('2026-11-02T00:00:00.000Z');
+	it('ends last month at the hour now has reached on the first, not at the end of its first day', () => {
+		const { previous } = sameDaysWindows(new Date('2026-12-01T03:00:00Z'));
+		expect(previous.from?.toISOString()).toBe('2026-11-01T00:00:00.000Z');
+		expect(previous.before?.toISOString()).toBe('2026-11-01T03:00:00.001Z');
 	});
 
 	it('clamps to the last day of a shorter previous month', () => {
@@ -31,7 +37,28 @@ describe('sameDaysWindows', () => {
 		expect(march.previous.before?.toISOString()).toBe('2026-03-01T00:00:00.000Z');
 		const january = sameDaysWindows(new Date('2027-01-03T00:00:00Z'));
 		expect(january.previous.from?.toISOString()).toBe('2026-12-01T00:00:00.000Z');
-		expect(january.previous.before?.toISOString()).toBe('2026-12-04T00:00:00.000Z');
+		expect(january.previous.before?.toISOString()).toBe('2026-12-03T00:00:00.001Z');
+	});
+
+	it('clamps March 30 against a 29-day leap February', () => {
+		const leap = sameDaysWindows(new Date('2028-03-30T00:00:00Z'));
+		expect(leap.previous.before?.toISOString()).toBe('2028-03-01T00:00:00.000Z');
+		const onTheLastDay = sameDaysWindows(new Date('2028-03-29T00:00:00Z'));
+		expect(onTheLastDay.previous.before?.toISOString()).toBe('2028-02-29T00:00:00.001Z');
+	});
+
+	it('finds no problem at a steady rate early on the second', () => {
+		const now = new Date('2026-12-02T01:00:00Z');
+		const { current, previous } = sameDaysWindows(now);
+		// $100 for every whole hour each side has run.
+		const atSteadyRate = (from: Date | null, to: Date) => {
+			const hours = Math.floor((to.getTime() - (from?.getTime() ?? 0)) / 3_600_000);
+			return { raisedMinor: hours * 100_00, gifts: hours };
+		};
+		const thisMonth = atSteadyRate(current.from, now);
+		const lastMonth = atSteadyRate(previous.from, previous.before ?? now);
+		expect(lastMonth).toEqual(thisMonth);
+		expect(judgeMonthToDate(thisMonth, lastMonth).problem).toBe(false);
 	});
 });
 
@@ -80,6 +107,11 @@ describe('judgeBalance', () => {
 		);
 	});
 
+	it('reads a balance dated ahead of the clock as fresh', () => {
+		const ahead = balance({ asOf: new Date(NOW.getTime() + 3 * DAY) });
+		expect(judgeBalance(ahead, NOW).stale).toBe(false);
+	});
+
 	it('has no next payout only at or above the minimum with none scheduled', () => {
 		const none = { nextPayout: null };
 		expect(judgeBalance(balance({ ...none, availableMinor: 4_999 }), NOW).noNextPayout).toBe(false);
@@ -111,5 +143,14 @@ describe('noGiftInSevenDays', () => {
 
 	it('is false for a site with no gifts', () => {
 		expect(noGiftInSevenDays([], NOW)).toBe(false);
+	});
+});
+
+describe('quietWindow', () => {
+	it('runs from five weeks back through now, now included', () => {
+		const now = new Date('2026-12-06T12:00:00Z');
+		const { from, before } = quietWindow(now);
+		expect(from?.toISOString()).toBe('2026-11-01T12:00:00.000Z');
+		expect(before?.toISOString()).toBe('2026-12-06T12:00:00.001Z');
 	});
 });

@@ -729,25 +729,72 @@ describe('readSponsorBalance', () => {
 		expect(result).toMatchObject({ ok: true, value: { nextPayout: null } });
 	});
 
+	it('upper-cases the currency code the sponsor sends', async () => {
+		const { fetch } = scripted([{ status: 200, json: { ...BALANCE, currency: 'eur' } }]);
+		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
+		expect(result).toMatchObject({ ok: true, value: { currency: 'EUR' } });
+	});
+
 	it.each([
-		['a refusal', { status: 500, json: { code: 'provider_error' } }],
-		['a rejected key', { status: 401, json: { code: 'key_invalid' } }],
+		['a refusal', { status: 500, json: { code: 'provider_error' } }, 'provider_error'],
+		['a rejected key', { status: 401, json: { code: 'key_invalid' } }, 'not_configured'],
 		[
 			'a body with a figure missing',
-			{ status: 200, json: { ...BALANCE, pending_minor: undefined } }
+			{ status: 200, json: { ...BALANCE, pending_minor: undefined } },
+			'provider_error'
 		],
-		['a fractional figure', { status: 200, json: { ...BALANCE, available_minor: 12.5 } }],
-		['a negative figure', { status: 200, json: { ...BALANCE, savings_minor: -1 } }],
-		['an as_of that is no date', { status: 200, json: { ...BALANCE, as_of: 'yesterday' } }],
+		[
+			'a fractional figure',
+			{ status: 200, json: { ...BALANCE, available_minor: 12.5 } },
+			'provider_error'
+		],
+		[
+			'a negative figure',
+			{ status: 200, json: { ...BALANCE, savings_minor: -1 } },
+			'provider_error'
+		],
+		[
+			'a figure sent as a string',
+			{ status: 200, json: { ...BALANCE, available_minor: '124038' } },
+			'provider_error'
+		],
+		[
+			'an as_of that is no date',
+			{ status: 200, json: { ...BALANCE, as_of: 'yesterday' } },
+			'provider_error'
+		],
+		['an empty currency', { status: 200, json: { ...BALANCE, currency: '' } }, 'provider_error'],
+		[
+			'an empty manage_url',
+			{ status: 200, json: { ...BALANCE, manage_url: '' } },
+			'provider_error'
+		],
 		[
 			'a next payout with no amount',
-			{ status: 200, json: { ...BALANCE, next_payout: { date: '2026-12-09' } } }
+			{ status: 200, json: { ...BALANCE, next_payout: { date: '2026-12-09' } } },
+			'provider_error'
 		],
-		['a body that is not an object', { status: 200, json: 'ok' }]
-	])('fails on %s', async (_what, reply) => {
+		[
+			'a next payout with a fractional amount',
+			{
+				status: 200,
+				json: { ...BALANCE, next_payout: { date: '2026-12-09', amount_minor: 10.5 } }
+			},
+			'provider_error'
+		],
+		[
+			'a next payout date that is no date',
+			{
+				status: 200,
+				json: { ...BALANCE, next_payout: { date: 'soon', amount_minor: 124038 } }
+			},
+			'provider_error'
+		],
+		['a body that is not an object', { status: 200, json: 'ok' }, 'provider_error']
+	])('fails on %s', async (_what, reply, reason) => {
 		const { fetch } = scripted([reply]);
 		const result = await readSponsorBalance({ apiKey: 'spk_test', fetch });
-		expect(result.ok).toBe(false);
+		expect(result).toMatchObject({ ok: false, reason });
 	});
 
 	it('fails on a timeout', async () => {
@@ -788,5 +835,40 @@ describe('readSponsorBalanceCached', () => {
 		expect((await readSponsorBalanceCached(credentials, at)).ok).toBe(false);
 		expect((await readSponsorBalanceCached(credentials, at)).ok).toBe(true);
 		expect(calls).toHaveLength(2);
+	});
+
+	it('holds an answer per key and never serves one key another’s', async () => {
+		const { fetch, calls } = scripted([
+			{ status: 200, json: BALANCE },
+			{ status: 200, json: { ...BALANCE, available_minor: 1 } }
+		]);
+		const at = new Date('2026-12-05T12:00:00Z');
+
+		const first = await readSponsorBalanceCached({ apiKey: 'spk_one', fetch }, at);
+		const second = await readSponsorBalanceCached({ apiKey: 'spk_two', fetch }, at);
+		const firstAgain = await readSponsorBalanceCached({ apiKey: 'spk_one', fetch }, at);
+
+		expect(calls.map((call) => call.headers.get('authorization'))).toEqual([
+			'Bearer spk_one',
+			'Bearer spk_two'
+		]);
+		expect(first).toMatchObject({ ok: true, value: { availableMinor: 124038 } });
+		expect(second).toMatchObject({ ok: true, value: { availableMinor: 1 } });
+		expect(firstAgain).toMatchObject({ ok: true, value: { availableMinor: 124038 } });
+	});
+
+	it('reads again when the clock is behind the held answer', async () => {
+		const { fetch, calls } = scripted([
+			{ status: 200, json: BALANCE },
+			{ status: 200, json: { ...BALANCE, available_minor: 1 } }
+		]);
+		const credentials = { apiKey: 'spk_test', fetch };
+		const start = new Date('2026-12-05T12:00:00Z');
+
+		await readSponsorBalanceCached(credentials, start);
+		const behind = await readSponsorBalanceCached(credentials, new Date(start.getTime() - 1_000));
+
+		expect(calls).toHaveLength(2);
+		expect(behind).toMatchObject({ ok: true, value: { availableMinor: 1 } });
 	});
 });

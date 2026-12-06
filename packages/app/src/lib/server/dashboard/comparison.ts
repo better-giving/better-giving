@@ -26,19 +26,23 @@ export const PROBLEM_BASE_MINOR = 200_00;
 const AS_OF_STALE_MS = 24 * 60 * 60_000;
 
 /**
- * the days of this month so far and the same count of days of the last: through the end of `now`'s
- * UTC day, and from the first of last month through that day number, clamped to the last day of a
- * shorter month (the 31st against a 30-day month reads all of it).
+ * this month so far and the same span of the last: this month through the end of `now`'s UTC day,
+ * and last month from its first through the instant as far into it as `now` is into this one, so a
+ * steady rate reads the same on both sides at any hour. a shorter last month is read whole (the
+ * 31st against a 30-day month reads all of it). `before` is exclusive, so last month's side ends
+ * one millisecond past that instant to hold a gift at it, as `now`'s own would be held.
  */
 export function sameDaysWindows(now: Date): { current: TimeWindow; previous: TimeWindow } {
-	const day = now.getUTCDate();
 	const thisStart = monthStart(now, 0);
 	const previousStart = monthStart(now, -1);
-	const through = (start: Date, nextStart: Date): Date =>
-		new Date(Math.min(start.getTime() + day * DAY_MS, nextStart.getTime()));
+	const elapsed = now.getTime() - thisStart.getTime();
+	const endOfToday = thisStart.getTime() + now.getUTCDate() * DAY_MS;
 	return {
-		current: { from: thisStart, before: through(thisStart, monthStart(now, 1)) },
-		previous: { from: previousStart, before: through(previousStart, thisStart) }
+		current: { from: thisStart, before: new Date(endOfToday) },
+		previous: {
+			from: previousStart,
+			before: new Date(Math.min(previousStart.getTime() + elapsed + 1, thisStart.getTime()))
+		}
 	};
 }
 

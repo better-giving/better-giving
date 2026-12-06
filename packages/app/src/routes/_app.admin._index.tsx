@@ -26,6 +26,7 @@ import {
 import { holdsAnyForm, readFormNames } from '$lib/server/forms/queries';
 import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
 import { overMonths } from '$lib/server/months';
+import { sponsorApiKey } from '$lib/server/payments/factory';
 import { readSponsorBalanceCached } from '$lib/server/payments/sponsor';
 import { readActiveRecurringCount } from '$lib/server/recurring/queries';
 import { database, platform } from '../context';
@@ -44,18 +45,18 @@ import type { Route } from './+types/_app.admin._index';
 // figure is a `SUM` or a `COUNT` taken on the request — no column, no cache, no stored total
 // (CLAUDE.md → Bans).
 //
-// six reads and two failure modes, which is the one thing on this screen that is not a
-// projection. five of them are the screen: the money, the gifts, the donor summary, the donor
-// count and whether any form exists fail as one and land the reader on the error boundary,
-// because a card of noughts over a deployment that has taken gifts is a figure an operator would
-// act on. the commitments are a count over a table of their own and are guarded alone — that
-// read failing costs one figure, and the screen says which rather than drawing a nought in its
-// place.
+// three failure modes, which is the one thing on this screen that is not a projection. every
+// database read but one is the screen: the money, the gifts, the donor summary, the donor count,
+// whether any form exists, the month so far against the same days of last month, the newest
+// completed gifts, the quiet-week instants and a self-hosted site's per-form split fail as one and
+// land the reader on the error boundary, because a card of noughts over a deployment that has taken
+// gifts is a figure an operator would act on. the commitments are a count over a table of their
+// own and are guarded alone — that read failing costs one figure, and the screen says which rather
+// than drawing a nought in its place. a hosted site's balance is the sponsor's answer and never the
+// database's, and a failed one is a value (`{ failed: true }`), never the error boundary.
 //
-// the loader also carries what the page will draw from next (a hosted site's balance, the month so
-// far against the same days of last month, the newest completed gifts, a quiet week, and a
-// self-hosted site's per-form split). the balance is a read of its own and a failed one is a value
-// (`{ failed: true }`), never the error boundary. nothing on the page draws these yet.
+// of those, the page does not draw the balance, the month so far, the newest gifts, the quiet week
+// or the per-form split yet; the loader carries them for the page to draw from next.
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Dashboard';
@@ -97,7 +98,9 @@ export async function loader({ context }: Route.LoaderArgs) {
 	// whose last bucket is October is a screen disagreeing with itself, and it happens on exactly
 	// one request a month.
 	const now = new Date();
-	const hosted = env.SPONSOR_API_KEY !== undefined;
+	// hosted by the rule payments turns the sponsor rail on by, so the two never disagree.
+	const apiKey = sponsorApiKey(env);
+	const hosted = apiKey !== null;
 	const { current, previous } = sameDaysWindows(now);
 	const byFormWindow = {
 		from: new Date(now.getTime() - BY_FORM_DAYS * 86_400_000),
@@ -106,13 +109,12 @@ export async function loader({ context }: Route.LoaderArgs) {
 
 	// the balance of a hosted site, or `{ failed: true }` where it could not be had: a timeout, a
 	// refusal and a body that is not the contract's all read the same, and none reaches the error
-	// boundary. minor units through, in the payload's own `currency`. `null` for a site with no
-	// stored sponsor key, which makes no read. it is started first so the sponsor's answer is awaited
+	// boundary. minor units through, in the payload's own `currency`. `null` for a self-hosted
+	// site, which makes no read. it is started first so the sponsor's answer is awaited
 	// beside the database's, and it never rejects.
 	// declared inside the loader so the browser bundle holds no reference to the server modules.
 	const readBalance = async () => {
-		const apiKey = env.SPONSOR_API_KEY;
-		if (apiKey === undefined) return null;
+		if (apiKey === null) return null;
 		const read = await readSponsorBalanceCached({ apiKey, fetch }, now);
 		if (!read.ok) {
 			console.error('reading the sponsor balance failed:', read.reason, read.detail);
@@ -152,7 +154,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 		hosted ? null : readFormNames(db)
 	]);
 	// guarded on its own, and the handler is attached in the same turn the read is started so the
-	// rejection is never an unhandled one when the five above throw first.
+	// rejection is never an unhandled one when the screen's reads above throw first.
 	const commitments = readActiveRecurringCount(db).then(
 		(active) => active,
 		(e) => {

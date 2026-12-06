@@ -6,6 +6,7 @@ import { donationRevenueAccount, postableId } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
 import { post, postingStatements, type PostingInput } from '$lib/server/ledger/posting';
 import { SERIES_MONTHS } from '$lib/server/months';
+import { DONATION_LIST_LIMIT } from '$lib/server/donations/queries';
 import { forgetSponsorBalances } from '$lib/server/payments/sponsor';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
@@ -66,6 +67,7 @@ beforeEach(async () => {
 	// them.
 	await run(stmt('delete from ledger_entry'));
 	await run(stmt('delete from entry_group'));
+	await run(stmt('delete from dispute'));
 	await run(stmt('delete from payment'));
 	await run(stmt('delete from gift_match'));
 	await run(stmt('delete from donation'));
@@ -136,8 +138,12 @@ async function runLoad(env: Env = bindings): Promise<Loaded> {
 	return (await response.json()) as Loaded;
 }
 
-/** a hosted site's environment: the sponsor's key is stored. */
-const HOSTED: () => Env = () => ({ ...bindings, SPONSOR_API_KEY: 'spk_test' });
+/** a hosted site's environment: both values the sponsor rail requires (payments/factory.ts). */
+const HOSTED: () => Env = () => ({
+	...bindings,
+	SPONSOR_API_KEY: 'spk_test',
+	SPONSOR_EVENTS_SECRET: 'whsec_bm90YXJlYWxzZWNyZXQ='
+});
 
 const BALANCE_BODY = {
 	currency: 'USD',
@@ -159,7 +165,10 @@ function sponsorAnswers(respond: () => Response | Promise<Response>) {
 }
 
 beforeEach(() => forgetSponsorBalances());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
 
 let sequence = 0;
 
@@ -470,6 +479,7 @@ async function settledGift(
 		recurringId?: string;
 		amountMinor?: number;
 		provider?: string;
+		currency?: string;
 		status?: 'succeeded' | 'failed' | 'pending';
 	} = {}
 ): Promise<string> {
@@ -484,13 +494,15 @@ async function settledGift(
 	);
 	const donationId = nextId();
 	const amountMinor = options.amountMinor ?? 5_000;
+	const currency = options.currency ?? 'USD';
 	await run(
 		stmt(
 			`insert into donation (id, contact_id, total_minor, currency, received_at, created_at, form_id, recurring_id)
-		 values (?, ?, ?, 'USD', ?, 0, ?, ?)`,
+		 values (?, ?, ?, ?, ?, 0, ?, ?)`,
 			donationId,
 			contactId,
 			amountMinor,
+			currency,
 			at.getTime(),
 			options.formId ?? null,
 			options.recurringId ?? null
@@ -500,10 +512,11 @@ async function settledGift(
 		stmt(
 			`insert into payment (id, donation_id, amount_minor, currency, direction, method, status,
 		                      occurred_at, created_at, provider, provider_txn_id)
-		 values (?, ?, ?, 'USD', 'inbound', 'card', ?, ?, 0, ?, ?)`,
+		 values (?, ?, ?, ?, 'inbound', 'card', ?, ?, 0, ?, ?)`,
 			nextId(),
 			donationId,
 			amountMinor,
+			currency,
 			options.status ?? 'succeeded',
 			at.getTime(),
 			options.provider ?? null,
@@ -511,6 +524,37 @@ async function settledGift(
 		)
 	);
 	return donationId;
+}
+
+/** a refund attempt on a gift, in the state a case is about. */
+async function refundOf(
+	donationId: string,
+	status: 'succeeded' | 'pending' | 'failed' | 'cancelled'
+): Promise<void> {
+	await run(
+		stmt(
+			`insert into payment (id, donation_id, amount_minor, currency, direction, method, status,
+		                      occurred_at, created_at)
+		 values (?, ?, 1000, 'USD', 'refund', 'card', ?, ?, 0)`,
+			nextId(),
+			donationId,
+			status,
+			Date.now()
+		)
+	);
+}
+
+/** a dispute on a gift's one inbound attempt: open, or closed with `outcome`. */
+async function disputeOn(donationId: string, outcome: 'won' | null = null): Promise<void> {
+	await run(
+		stmt(
+			`insert into dispute (payment_id, outcome, closed_at, created_at, updated_at)
+		 select id, ?, ?, 0, 0 from payment where donation_id = ? and direction = 'inbound'`,
+			outcome,
+			outcome === null ? null : Date.now(),
+			donationId
+		)
+	);
 }
 
 /** the instant `days` before the clock. */
@@ -526,16 +570,29 @@ describe('/admin load — the balance of a hosted site', () => {
 		const call = fake.mock.calls[0] as unknown as [string, RequestInit];
 		expect(call[0]).toBe('https://better.giving/api/partner/v1/balance');
 		expect(new Headers(call[1].headers).get('authorization')).toBe('Bearer spk_test');
-		expect(loaded.balance).toMatchObject({
+		expect(loaded.balance).toEqual({
 			failed: false,
 			currency: 'USD',
 			availableMinor: 124038,
 			pendingMinor: 31240,
+			savingsMinor: 100,
+			investmentsMinor: 200,
 			nextPayout: { date: '2026-12-09', amountMinor: 124038 },
 			payoutMinimumMinor: 5000,
+			asOf: BALANCE_BODY.as_of,
+			manageUrl: 'https://better.giving/payouts',
 			stale: false,
 			noNextPayout: false
 		});
+	});
+
+	it('states the balance in the sponsor’s currency and every other figure in the form’s', async () => {
+		sponsorAnswers(() => Response.json({ ...BALANCE_BODY, currency: 'eur' }));
+
+		const loaded = await runLoad(HOSTED());
+
+		expect(loaded.balance).toMatchObject({ failed: false, currency: 'EUR' });
+		expect(loaded.currency).toBe('USD');
 	});
 
 	it('flags a stale as_of and a missing next payout from the payload', async () => {
@@ -578,7 +635,6 @@ describe('/admin load — the balance of a hosted site', () => {
 		expect(line).toContain('not_configured');
 		expect(line).toContain('401 `key_invalid`: Unknown key');
 		expect(line).not.toContain('spk_test');
-		logged.mockRestore();
 	});
 
 	it('holds a good answer for the next load and never a failed one', async () => {
@@ -600,6 +656,37 @@ describe('/admin load — the balance of a hosted site', () => {
 
 		expect(fake).not.toHaveBeenCalled();
 		expect('balance' in loaded).toBe(false);
+	});
+
+	it.each([
+		['an empty key', (): Env => ({ ...HOSTED(), SPONSOR_API_KEY: '' })],
+		[
+			'a key without the events secret',
+			(): Env => {
+				const { SPONSOR_EVENTS_SECRET: _, ...keyOnly } = HOSTED();
+				return keyOnly;
+			}
+		]
+	])(
+		'reads %s as self-hosted, as payments does: no balance read, and the per-form split',
+		async (_, env) => {
+			const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
+
+			const loaded = await runLoad(env());
+
+			expect(fake).not.toHaveBeenCalled();
+			expect('balance' in loaded).toBe(false);
+			expect(loaded.byForm).toEqual([]);
+		}
+	);
+
+	it('sends the key trimmed, as payments reads it', async () => {
+		const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
+
+		await runLoad({ ...HOSTED(), SPONSOR_API_KEY: ' spk_test\n' });
+
+		const call = fake.mock.calls[0] as unknown as [string, RequestInit];
+		expect(new Headers(call[1].headers).get('authorization')).toBe('Bearer spk_test');
 	});
 });
 
@@ -635,6 +722,45 @@ describe('/admin load — this month against the same days of the last', () => {
 			previous: { raisedMinor: 0, gifts: 0 },
 			tinyBase: true,
 			problem: false
+		});
+	});
+});
+
+describe('/admin load — this month against the same days of the last, at a fixed clock', () => {
+	// Date only: timers, and the database driver's own I/O, stay real. the session outlives the
+	// clock it was signed in under only by days, so one is signed in under each clock.
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+		session = await signIn();
+	});
+	afterEach(async () => {
+		vi.useRealTimers();
+		session = await signIn();
+	});
+
+	it('counts what falls in each window and leaves out what falls past it', async () => {
+		const at = (iso: string) => new Date(iso);
+		// this month: through the end of Dec 15, so later today is in and Dec 16 is out.
+		await raised(at('2026-12-10T08:00:00Z'), 100_00);
+		await gift(at('2026-12-10T08:00:00Z'));
+		await raised(at('2026-12-15T18:00:00Z'), 10_00);
+		await raised(at('2026-12-16T00:00:00Z'), 900_00);
+		await gift(at('2026-12-20T08:00:00Z'));
+		// last month: through the same hour of Nov 15, so Nov 15 at 18:00 and Nov 20 are out.
+		await raised(at('2026-11-10T08:00:00Z'), 200_00);
+		await gift(at('2026-11-10T08:00:00Z'));
+		await raised(at('2026-11-15T11:59:00Z'), 5_00);
+		await raised(at('2026-11-15T18:00:00Z'), 700_00);
+		await raised(at('2026-11-20T08:00:00Z'), 800_00);
+		await gift(at('2026-11-20T08:00:00Z'));
+
+		expect((await runLoad()).monthToDate).toEqual({
+			raisedMinor: 110_00,
+			gifts: 1,
+			previous: { raisedMinor: 205_00, gifts: 1 },
+			tinyBase: true,
+			problem: true
 		});
 	});
 });
@@ -703,6 +829,47 @@ describe('/admin load — recent gifts', () => {
 		expect((await runLoad()).recentGifts.map((row) => row.donorName)).toEqual(['Also settled']);
 	});
 
+	it('lists a gift in another currency in its own', async () => {
+		await settledGift(daysAgo(1), { donor: 'Euro donor', currency: 'EUR', amountMinor: 7_000 });
+		await settledGift(daysAgo(2), { donor: 'Dollar donor' });
+
+		const { recentGifts, currency } = await runLoad();
+
+		expect(currency).toBe('USD');
+		expect(recentGifts.map((row) => [row.donorName, row.currency, row.amountMinor])).toEqual([
+			['Euro donor', 'EUR', 7_000],
+			['Dollar donor', 'USD', 5_000]
+		]);
+	});
+
+	it('does not let a newer gift with an open dispute take a place among five completed', async () => {
+		for (let day = 7; day >= 3; day--) await settledGift(daysAgo(day), { donor: `Donor ${day}` });
+		await disputeOn(await settledGift(daysAgo(1), { donor: 'Disputed' }));
+
+		expect((await runLoad()).recentGifts.map((row) => row.donorName)).toEqual([
+			'Donor 3',
+			'Donor 4',
+			'Donor 5',
+			'Donor 6',
+			'Donor 7'
+		]);
+	});
+
+	it('lists a gift whose dispute has closed', async () => {
+		await disputeOn(await settledGift(daysAgo(1), { donor: 'Won' }), 'won');
+
+		expect((await runLoad()).recentGifts.map((row) => row.donorName)).toEqual(['Won']);
+	});
+
+	it.each(['pending', 'failed', 'cancelled'] as const)(
+		'lists a gift whose refund is %s',
+		async (status) => {
+			await refundOf(await settledGift(daysAgo(1), { donor: 'Refund tried' }), status);
+
+			expect((await runLoad()).recentGifts.map((row) => row.donorName)).toEqual(['Refund tried']);
+		}
+	);
+
 	it('finds the completed gifts behind a burst of newer ones that did not complete', async () => {
 		for (let day = 7; day >= 3; day--) await settledGift(daysAgo(day), { donor: `Donor ${day}` });
 		const refunded = await settledGift(daysAgo(2), { donor: 'Refunded' });
@@ -717,7 +884,7 @@ describe('/admin load — recent gifts', () => {
 			)
 		);
 		// more declines than the gifts list's own page holds, all newer than every completed gift.
-		for (let i = 0; i < 60; i++) {
+		for (let i = 0; i < DONATION_LIST_LIMIT + 1; i++) {
 			await settledGift(daysAgo(1), { donor: 'Declined', status: i % 2 ? 'failed' : 'pending' });
 		}
 
@@ -749,6 +916,14 @@ describe('/admin load — no gift in 7 days', () => {
 
 		expect((await runLoad()).noGiftInSevenDays).toBe(false);
 	});
+
+	it('is not broken by a gift in the last 7 days that never settled', async () => {
+		for (const days of [9, 16, 23, 30]) await settledGift(daysAgo(days));
+		await settledGift(daysAgo(2), { status: 'pending' });
+		await settledGift(daysAgo(3), { status: 'failed' });
+
+		expect((await runLoad()).noGiftInSevenDays).toBe(true);
+	});
 });
 
 describe('/admin load — raised by form over 30 days', () => {
@@ -769,12 +944,11 @@ describe('/admin load — raised by form over 30 days', () => {
 		await settledGift(daysAgo(4), { amountMinor: 2_000, provider: 'sponsor' });
 		await run(stmt(`update form set status = 'archived', archived_at = 0 where id = ?`, formId));
 
-		expect((await runLoad()).byForm).toEqual(
-			expect.arrayContaining([
-				{ formId, name: 'Spring appeal', raisedMinor: 5_000 },
-				{ formId: null, name: null, raisedMinor: 2_000 }
-			])
-		);
+		const byForm = (await runLoad()).byForm ?? [];
+		expect(byForm.toSorted((a, b) => b.raisedMinor - a.raisedMinor)).toEqual([
+			{ formId, name: 'Spring appeal', raisedMinor: 5_000 },
+			{ formId: null, name: null, raisedMinor: 2_000 }
+		]);
 	});
 
 	it('carries no byForm key on a hosted site', async () => {
