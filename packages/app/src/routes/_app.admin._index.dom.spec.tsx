@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { BalanceView, DashboardData } from '$lib/admin/dashboard';
-import Dashboard, { HydrateFallback } from './_app.admin._index';
+import Dashboard, { meta } from './_app.admin._index';
 
 // what the dashboard draws from what the loader hands it, state by state: a hosted site with a next
 // payout, a self-hosted one, a balance below the payout minimum, a site with no gifts, a failed
@@ -219,7 +219,7 @@ describe('the dashboard of a hosted site with a next payout', () => {
 		expect(root.querySelector('h1')?.className).toContain('ds-sr-only');
 		expect(root.querySelectorAll('a[href="/admin/campaigns?new"]')).toHaveLength(1);
 		expect(root.querySelector('.ds-page-actions button')?.getAttribute('aria-label')).toBe(
-			'Copy donation form link'
+			'Copy donation page link'
 		);
 	});
 
@@ -385,38 +385,64 @@ describe('the dashboard of a new site', () => {
 
 		const cards = [...root.querySelectorAll('.ds-state-card')].map((card) => card.textContent);
 		expect(cards[0]).toBe('Raised per month appears hereNew campaign');
-		expect(cards[1]).toBe('Gifts appear here after the first oneCopy donation form link');
+		expect(cards[1]).toBe('Gifts appear here after the first oneCopy donation page link');
 		expect(root.querySelector('.ds-month-bars')).toBe(null);
 		expect(root.querySelector('.ds-list-rows')).toBe(null);
 	});
 
-	it('prints the link, named, at the foot of the page when the clipboard refuses, and says so', async () => {
-		// happy-dom has no clipboard; this one refuses.
+	/** a clipboard that refuses, which happy-dom has none of, and a clock the announcement's zero timer runs on. */
+	function refusingClipboard() {
 		Object.defineProperty(navigator, 'clipboard', {
 			value: { writeText: () => Promise.reject(new Error('permission refused')) },
 			configurable: true
 		});
+		vi.useFakeTimers();
 		onTestFinished(() => {
+			vi.useRealTimers();
 			Reflect.deleteProperty(navigator, 'clipboard');
 		});
-		const root = await dashboard(fresh);
-		expect(root.querySelector('code')).toBe(null);
+	}
 
-		const copy = root.querySelector<HTMLButtonElement>('.ds-state-card button');
-		// the refusal and the control's zero-delay announcement after it.
+	/** presses a copy control and lets the refusal and the control's announcement land. */
+	async function press(copy: Element | null | undefined) {
 		await act(async () => {
-			copy?.click();
-			await new Promise((settle) => setTimeout(settle, 10));
+			(copy as HTMLButtonElement | null | undefined)?.click();
+			await vi.advanceTimersByTimeAsync(10);
 		});
+	}
 
-		const printed = root.querySelector('code');
-		expect(printed?.parentElement?.textContent).toBe(
-			'Donation form link: https://give.example/donate'
-		);
-		expect(printed?.closest('.adm-dash')).toBe(null);
+	it('shows the link beside the empty card’s copy control when the clipboard refuses, and says so', async () => {
+		refusingClipboard();
+		const root = await dashboard(fresh);
+		expect(root.querySelector('input[aria-label="Donation page link"]')).toBe(null);
+
+		const copy = root.querySelector('.ds-state-card-action button');
+		await press(copy);
+
+		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
+		expect(shown?.value).toBe('https://give.example/donate');
+		expect(shown?.readOnly).toBe(true);
+		// beside the press that was refused, in the same card, and nowhere at the foot of the page.
+		expect(shown?.closest('.ds-state-card')).toBe(copy?.closest('.ds-state-card'));
+		expect(root.querySelector('code')).toBe(null);
 		expect(root.querySelector('.ds-state-card [aria-live]')?.textContent).toContain(
-			'The link is printed at the foot of this page.'
+			'The link is shown next to this button, to copy by hand.'
 		);
+	});
+
+	it('shows the link beside the header’s copy control when the clipboard refuses', async () => {
+		refusingClipboard();
+		const root = await dashboard(fresh);
+
+		const copy = root.querySelector('.adm-dash__actions button');
+		await press(copy);
+
+		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
+		expect(shown?.value).toBe('https://give.example/donate');
+		expect(shown?.parentElement).toBe(copy?.parentElement);
+		// pressing the box selects the address for the reader to copy.
+		shown?.focus();
+		expect(shown?.selectionEnd).toBe(shown?.value.length);
 	});
 
 	it('shows no change on a month with nothing in it on either side', async () => {
@@ -498,11 +524,15 @@ describe('the dashboard when the balance read failed', () => {
 			root.querySelector('[aria-label="Loading the balance"]')?.getAttribute('aria-busy')
 		).toBe('true');
 		expect(button(root, 'Retry')).toBe(undefined);
+		// the press left the page, and focus stays on the balance card rather than falling to the body.
+		const card = root.querySelector('section[aria-labelledby="dashboard-balance"]');
+		expect(document.activeElement).toBe(card);
 
 		await act(async () => land(GOOD_BALANCE));
 
 		expect(root.querySelector('[aria-label="Loading the balance"]')).toBe(null);
 		expect(text(root)).toContain('$1,240.38');
+		expect(document.activeElement).toBe(card);
 	});
 });
 
@@ -579,17 +609,6 @@ describe('the dashboard with a problem flagged', () => {
 });
 
 describe('the dashboard while it loads', () => {
-	it('is one still, named, busy status of shapes the size of the page', async () => {
-		const Stub = createRoutesStub([{ path: '/admin', Component: HydrateFallback }]);
-		const root = await mount(createElement(Stub, { initialEntries: ['/admin'] }));
-
-		const status = root.querySelector('[role="status"]');
-		expect(status?.getAttribute('aria-busy')).toBe('true');
-		expect(status?.getAttribute('aria-label')).toBe('Loading the dashboard');
-		expect(root.querySelectorAll('.ds-skeleton-line').length).toBeGreaterThan(5);
-		expect(text(root)).toBe('Dashboard');
-	});
-
 	it('draws the page at once and only the balance card as a skeleton until the read lands', async () => {
 		let land: (balance: BalanceView) => void = () => {};
 		const pending = new Promise<BalanceView>((resolve) => {
@@ -608,6 +627,46 @@ describe('the dashboard while it loads', () => {
 
 		expect(root.querySelector('[aria-label="Loading the balance"]')).toBe(null);
 		expect(text(root)).toContain('$1,240.38');
+	});
+
+	it('never draws a balance skeleton on a self-hosted site', async () => {
+		const root = await dashboard(selfHosted());
+
+		expect(root.querySelector('.ds-skeleton')).toBe(null);
+		expect(root.querySelector('[role="status"][aria-busy]')).toBe(null);
+	});
+});
+
+describe('the dashboard’s tips', () => {
+	it('opens each figure’s tip from the keyboard: the figure is a button its tip belongs to', async () => {
+		const root = await dashboard(data());
+
+		const tipped = [...root.querySelectorAll('[aria-describedby], [data-ds-tip]')];
+		expect(tipped.length).toBeGreaterThan(8);
+		for (const el of tipped) {
+			// a control the script opens a tip for on focus: a button, or the tick bar's own progressbar.
+			expect(
+				el.tagName === 'BUTTON' || el.getAttribute('tabindex') === '0',
+				`${el.outerHTML.slice(0, 80)} is not focusable`
+			).toBe(true);
+			const id = el.getAttribute('aria-describedby') ?? el.getAttribute('data-ds-tip');
+			expect(root.querySelector(`.ds-tip[id="${id}"]`), `no tip for ${id}`).not.toBe(null);
+		}
+	});
+
+	it('makes the tick bar’s progressbar focusable for its tip', async () => {
+		const root = await dashboard(
+			data({
+				balance: Promise.resolve({
+					...GOOD_BALANCE,
+					availableMinor: 1880,
+					nextPayout: null,
+					payoutMinimumMinor: 5000
+				})
+			})
+		);
+
+		expect(root.querySelector('[role="progressbar"]')?.getAttribute('tabindex')).toBe('0');
 	});
 });
 
@@ -661,4 +720,13 @@ describe('the dashboard in every state', () => {
 			expect(words.length).toBeGreaterThan(100);
 		}
 	);
+
+	it('writes the document title as the screen’s name alone, with no joiner', () => {
+		const title = meta({
+			matches: [{ id: 'routes/_app', loaderData: { orgName: 'Lantern Street Pantry' } }]
+		} as never);
+
+		expect(title).toEqual([{ title: 'Dashboard' }]);
+		expect(JSON.stringify(title)).not.toMatch(/[·•|/–—]| - /);
+	});
 });

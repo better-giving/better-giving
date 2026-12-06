@@ -1,4 +1,4 @@
-import { DashboardScreen, DashboardSkeleton, SCREEN_TITLE } from '$lib/admin/dashboard';
+import { DashboardScreen, SCREEN_TITLE } from '$lib/admin/dashboard';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formatMinor } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
@@ -263,9 +263,4 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 // pressing anything.
 export default function Dashboard({ loaderData }: Route.ComponentProps) {
 	return <DashboardScreen data={loaderData} />;
-}
-
-/** the page as shapes the size of its content, while the first load is in flight. */
-export function HydrateFallback() {
-	return <DashboardSkeleton />;
 }

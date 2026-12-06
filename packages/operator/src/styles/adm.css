@@ -5039,6 +5039,23 @@
 		gap: var(--admin-space-6);
 	}
 
+	/* a figure or a word a tip belongs to is a button so a keyboard reaches it, and it draws as the
+	   text it holds: no box, no fill, and the focus ring the sheet gives every focusable thing. */
+	.adm-dash__tipped {
+		display: inline-flex;
+		align-items: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-family: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+		line-height: inherit;
+		color: inherit;
+		text-align: inherit;
+		cursor: default;
+	}
+
 	/* the head of a card: what it is on the leading side, and what is true of it on the other. */
 	.adm-dash__head {
 		display: flex;
@@ -5090,6 +5107,7 @@
 	   its single child across the row under 40rem: the presses stay their own width at its end. */
 	.adm-dash__actions {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: flex-end;
 		gap: var(--admin-space-4);
@@ -5141,12 +5159,10 @@
 		font-size: var(--admin-label-size);
 	}
 
-	/* an empty card sits inside a card, so it draws no second edge and no fill of its own. */
-	.adm-dash__empty {
-		background: none;
-		border-style: dashed;
-		align-items: start;
-		text-align: start;
+	/* where the clipboard refused, the address beside the press that was refused. */
+	.adm-dash__link {
+		flex: 1 1 14rem;
+		min-inline-size: 0;
 	}
 
 	.adm-dash__flag {
@@ -5230,14 +5246,6 @@
 
 	.adm-dash__rank-track {
 		grid-column: 1 / -1;
-	}
-
-	/* the loading page's rows: a shape, and the lines beside it. */
-	.adm-dash__skeleton-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--admin-space-6);
 	}
 
 	/* two record cards abreast, and it is not `.adm-pair` in the layer above: that one is two boxes
