@@ -138,26 +138,28 @@ function missingGuard(raw: string): string | null {
 		/PRAGMA\s+defer_foreign_keys\s*=\s*false(?![\s\S]*PRAGMA\s+defer_foreign_keys\s*=\s*false)/i
 	);
 	if (closing < 0) return 'sets defer_foreign_keys=true and never closes it with =false';
-	const before = sql.slice(0, closing);
-	const create = before.search(
+	const create = sql.search(
 		/CREATE\s+TABLE\s+`?__fk_guard`?[^;]*CHECK\s*\(\s*"?orphans"?\s*=\s*0\s*\)/i
 	);
 	// the whole statement, ending at `pragma_foreign_key_check;`: a table argument, a WHERE or a
 	// LIMIT after it narrows the check to less than the database, and `OR IGNORE` swallows its refusal.
-	const fill = before.search(
+	const fill = sql.search(
 		/INSERT\s+INTO\s+`?__fk_guard`?\s*\(\s*`?orphans`?\s*\)\s+SELECT\s+count\(\*\)\s+FROM\s+pragma_foreign_key_check\s*;/i
 	);
-	const drop = /DROP\s+TABLE\s+`?__fk_guard`?\s*;?/i.exec(before);
-	if (create < 0 || fill < create || !drop || drop.index < fill) {
+	const drop = /DROP\s+TABLE\s+`?__fk_guard`?\s*;?/i.exec(sql);
+	if (create < 0 || fill < create || !drop || drop.index < fill || drop.index > closing) {
 		return 'has no guard (create, fill from pragma_foreign_key_check, drop) before its closing =false';
 	}
+	// a file with two rebuilds shares one deferral, so a second rebuild's rename can follow the closing
+	// `=false`: every rename in the file, wherever it sits, must come before the guard.
+	const renames = [...sql.matchAll(/RENAME\s+TO/gi)];
+	const lastRename = renames.length > 0 ? (renames[renames.length - 1]?.index ?? -1) : -1;
+	if (create < lastRename) return 'puts its guard before the last rename';
 	// a statement after the guard that changes data could orphan a row the guard already counted.
-	if (/\b(INSERT|UPDATE|DELETE|DROP)\b/i.test(before.slice(drop.index + drop[0].length))) {
+	if (/\b(INSERT|UPDATE|DELETE|DROP)\b/i.test(sql.slice(drop.index + drop[0].length))) {
 		return 'changes data between its guard and its closing =false';
 	}
-	const renames = [...before.matchAll(/RENAME\s+TO/gi)];
-	const lastRename = renames.length > 0 ? (renames[renames.length - 1]?.index ?? -1) : -1;
-	return create > lastRename ? null : 'puts its guard before the last rename';
+	return null;
 }
 
 const real = (prefix: string): string => {
@@ -166,8 +168,23 @@ const real = (prefix: string): string => {
 	return found.sql;
 };
 
+/** the numeric prefix, so `0047_a` and `0047_z` are the same number whatever their letters sort to. */
+const number = (name: string): number => Number.parseInt(name.slice(0, 4), 10);
+
+const isAfterCutOff = (name: string): boolean => number(name) > number(CUT_OFF);
+
 describe('the rule over migrations/', () => {
-	const after = MIGRATIONS.filter((m) => m.name > CUT_OFF);
+	const after = MIGRATIONS.filter((m) => isAfterCutOff(m.name));
+
+	it.each([
+		['0048_next.sql', true],
+		['0100_later.sql', true],
+		['0047_a_collision.sql', false],
+		['0047_z_collision.sql', false],
+		['0046_before.sql', false]
+	])('counts %s after the cut-off: %s', (name, expected) => {
+		expect(isAfterCutOff(name)).toBe(expected);
+	});
 
 	it('names a cut-off that is a file on main', () => {
 		expect(
@@ -207,6 +224,48 @@ describe('the rule over migrations/', () => {
 			${GUARD}ALTER TABLE a RENAME TO b;
 			PRAGMA defer_foreign_keys=false;`;
 		expect(missingGuard(early)).toMatch(/before the last rename/);
+	});
+
+	// drizzle wraps only a file's first rebuild, so a second one shares the one deferral.
+	const secondRebuild = `CREATE TABLE __new_child (id TEXT PRIMARY KEY, parent_id TEXT NOT NULL REFERENCES parent(id)) STRICT;--> statement-breakpoint
+INSERT INTO __new_child SELECT id, parent_id FROM child;--> statement-breakpoint
+DROP TABLE child;--> statement-breakpoint
+ALTER TABLE __new_child RENAME TO child;--> statement-breakpoint
+`;
+	/** the first rebuild, then the second, each followed by the guard where `guardAfter` says. */
+	const twoRebuilds = (guardAfter: 'first' | 'second'): string => {
+		const first = rebuild('x.sql', COPY, guardAfter === 'first' ? GUARD : '').sql;
+		return first.replace(
+			'PRAGMA defer_foreign_keys=false;',
+			`${secondRebuild}${guardAfter === 'second' ? GUARD : ''}PRAGMA defer_foreign_keys=false;`
+		);
+	};
+
+	it('passes two rebuilds with the guard last', () => {
+		expect(missingGuard(twoRebuilds('second'))).toBeNull();
+	});
+
+	it('fails two rebuilds with the guard between them', () => {
+		expect(missingGuard(twoRebuilds('first'))).toMatch(/before the last rename/);
+	});
+
+	it("fails a second rebuild that follows the first one's guard and closing =false", () => {
+		const closedEarly = `${rebuild('x.sql', COPY, GUARD).sql}\n${secondRebuild}`;
+		expect(missingGuard(closedEarly)).toMatch(/before the last rename/);
+	});
+
+	it('fails a guard placed after the closing =false', () => {
+		const late = `${rebuild('x.sql', COPY, '').sql}\n${GUARD}`;
+		expect(missingGuard(late)).toMatch(/no guard/);
+	});
+
+	it('passes a rebuild that recreates triggers before its guard', () => {
+		const trigger = `CREATE TRIGGER t_guard BEFORE INSERT ON parent
+BEGIN
+	SELECT RAISE(ABORT, 'no');
+END;--> statement-breakpoint
+`;
+		expect(missingGuard(rebuild('x.sql', COPY, `${trigger}${GUARD}`).sql)).toBeNull();
 	});
 
 	it('fails a fixture that never closes the deferral with =false', () => {
