@@ -1308,16 +1308,10 @@ const CONTRIBUTION_REMOVED = 'Contribution removed. ';
 /**
  * the platform's line under the contribution group, word for word with the sponsor's short name for
  * its own: one before a pick and one after, the pencil's included. the name and "501(c)(3)" are set
- * bold and are words, not a link. the first sentence before a pick says the sponsor charges no
- * platform fees, so it is drawn only where `noPlatformFee` says that is so (`ContributionView` in
- * ./connect.ts).
+ * bold and are words, not a link. before a pick the line says the sponsor charges no platform
+ * fees, then asks.
  */
-function contributionLine(
-	doc: Document,
-	sponsor: string,
-	picked: boolean,
-	noPlatformFee: boolean
-): (Node | string)[] {
+function contributionLine(doc: Document, sponsor: string, picked: boolean): (Node | string)[] {
 	const name = make(doc, 'span', { class: 'contribution-sponsor' }, [`${sponsor} 501(c)(3)`]);
 	if (picked) {
 		return [
@@ -1328,7 +1322,7 @@ function contributionLine(
 	}
 	const ask =
 		'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.';
-	return noPlatformFee ? [name, ` is a nonprofit and charges no platform fees. ${ask}`] : [ask];
+	return [name, ` is a nonprofit and charges no platform fees. ${ask}`];
 }
 
 /** the sentence a refused contribution box shows under the row, and the region says. */
@@ -4647,12 +4641,10 @@ export function createCard(
 		});
 		const open = deciding && group.options.some((o) => o.value === 'custom' && o.checked);
 		const picked = group.options.some((o) => o.checked);
-		const reading = `${picked} ${view.noPlatformFee}`;
+		const reading = String(picked);
 		if (reading !== contributionNoteDrawn) {
 			contributionNoteDrawn = reading;
-			contributionNote.replaceChildren(
-				...contributionLine(doc, view.sponsor.shortName, picked, view.noPlatformFee)
-			);
+			contributionNote.replaceChildren(...contributionLine(doc, view.sponsor.shortName, picked));
 		}
 		const refusal = open ? view.refusal : null;
 		setHidden(contributionEntry, !open);

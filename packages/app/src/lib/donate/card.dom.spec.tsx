@@ -5455,32 +5455,23 @@ describe('the contribution row', () => {
 	});
 
 	// the platform's line, word for word, with the sponsor's short name; its first sentence says the
-	// sponsor charges no platform fees, which only a config stating `fiscalSponsorship` as `null` lets
-	// it say (`ContributionView.noPlatformFee` in @better-giving/form/connect).
+	// sponsor charges no platform fees.
 	const ASK =
 		'A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.';
 	const THANKS =
 		'Your contribution to Better Giving 501(c)(3) is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.';
 	const note = (root: HTMLElement) => shownText(root, '#contribution-note');
 
-	it.each([
-		[
-			'charged no fiscal-sponsorship fee',
-			null,
-			`Better Giving 501(c)(3) is a nonprofit and charges no platform fees. ${ASK}`
-		],
-		['charged a fiscal-sponsorship fee', { rate: 0.029 }, ASK],
-		['not told either way', undefined, ASK]
-	] as const)('asks under the group, on a deployment %s', async (_, fiscalSponsorship, words) => {
-		const { root } = await atReview(
-			fiscalSponsorship === undefined ? SPONSORED : { ...SPONSORED, fiscalSponsorship }
-		);
+	it('says the sponsor charges no platform fees, then asks, before a pick', async () => {
+		const { root } = await atReview(SPONSORED);
 
-		expect(note(root)).toBe(words);
+		expect(note(root)).toBe(
+			`Better Giving 501(c)(3) is a nonprofit and charges no platform fees. ${ASK}`
+		);
 	});
 
 	it('sets the sponsor and 501(c)(3) bold as words, never a link', async () => {
-		const { root } = await atReview({ ...SPONSORED, fiscalSponsorship: null });
+		const { root } = await atReview(SPONSORED);
 
 		expect(
 			every(root, '#contribution-note > .contribution-sponsor').map((n) => n.textContent)
@@ -5502,7 +5493,7 @@ describe('the contribution row', () => {
 	] as const)(
 		'thanks the donor under the group once %s is picked, and asks again once it is cleared',
 		async (_, at) => {
-			const { root } = await atReview({ ...SPONSORED, fiscalSponsorship: null });
+			const { root } = await atReview(SPONSORED);
 
 			press(chip(root, at));
 			expect(note(root)).toBe(THANKS);

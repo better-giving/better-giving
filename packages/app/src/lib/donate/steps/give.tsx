@@ -53,11 +53,6 @@ export type ContributionReading = {
 	readonly figure: string;
 	/** the sponsor's short name, which the platform's line under the group names. */
 	readonly sponsor: string;
-	/**
-	 * whether the line before a pick may say the sponsor charges no platform fees
-	 * (`ContributionView.noPlatformFee` in @better-giving/form/connect).
-	 */
-	readonly noPlatformFee: boolean;
 	/** the sentence under a refused box, `''` where none is refused. */
 	readonly refusal: string;
 	/** the currency's mark in front of the box, or `null` where the locale writes none. */
@@ -92,7 +87,6 @@ function readContribution(
 		minor: view.minor,
 		figure: money(view.minor),
 		sponsor: shortName,
-		noPlatformFee: view.noPlatformFee,
 		refusal: view.refusal === null ? '' : contributionRefusalWords(view.refusal, money),
 		lead: symbol === code ? null : symbol,
 		trail: symbol === code ? code : null
@@ -602,7 +596,7 @@ function ContributionRow({
 					{refused ? row.refusal : ''}
 				</p>
 				<p className="fee-note" id="contribution-note">
-					<PlatformLine sponsor={row.sponsor} picked={picked} noPlatformFee={row.noPlatformFee} />
+					<PlatformLine sponsor={row.sponsor} picked={picked} />
 				</p>
 			</div>
 		</div>
@@ -613,15 +607,7 @@ function ContributionRow({
  * the platform's line under the contribution group (`contributionLine` in
  * packages/form/src/views.ts), the sponsor's name and "501(c)(3)" set bold as words.
  */
-function PlatformLine({
-	sponsor,
-	picked,
-	noPlatformFee
-}: {
-	readonly sponsor: string;
-	readonly picked: boolean;
-	readonly noPlatformFee: boolean;
-}) {
+function PlatformLine({ sponsor, picked }: { readonly sponsor: string; readonly picked: boolean }) {
 	const name = <span className="contribution-sponsor">{copy.contributionSponsor(sponsor)}</span>;
 	if (picked) {
 		return (
@@ -632,7 +618,6 @@ function PlatformLine({
 			</>
 		);
 	}
-	if (!noPlatformFee) return copy.CONTRIBUTION_ASK;
 	return (
 		<>
 			{name}
