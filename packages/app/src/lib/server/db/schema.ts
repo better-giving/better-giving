@@ -158,23 +158,15 @@ import type { PostableAccountId } from './postable';
 //    nothing and a rebuild that left child rows pointing at nothing — a copy step
 //    skipped, a row not copied — commits with them orphaned. every rebuild file after
 //    `0047` therefore carries its own guard, as the last statements before the closing
-//    `=false` (after every rename, index drop and recreated trigger): a one-column table
-//    whose `CHECK` demands that `count(*)` of `pragma_foreign_key_check` is 0, filled
-//    and dropped in the file (CONTRIBUTING.md -> Migrations has the block, and
-//    `rebuild-guard.db.spec.ts` gates every file after `0047`; the files up to `0047`
-//    carry no guard and rely on `applyMigrations`'s check alone). AGENTS.md -> Schema
-//    routes both commands that touch a production schema through ./migrate.ts, whose own
-//    check runs after every file, so in this repository the guard refuses nothing that
-//    check would not: it is there for a runner outside it that wraps a file in one
-//    transaction and runs no check, such as the Cloudflare flavor's wrangler. a failed
-//    `CHECK` aborts only its own statement, so the guard refuses only where the runner
-//    wraps the whole file in one transaction and rolls it back on the first error. a
-//    runner that carries on would run the `DROP` and the closing `=false` and commit the
-//    orphans, and `sqlite3 <db> < file.sql` autocommits every statement, so in this
-//    repository a file reaches a database only through ./migrate.ts. the guard's
-//    `INSERT` stays plain: `OR IGNORE` would skip the refused row and pass. a rebuild's
-//    rows are also read back by
-//    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing".
+//    `=false`: a one-column table whose `CHECK` demands that `count(*)` of
+//    `pragma_foreign_key_check` is 0, filled and dropped in the file (CONTRIBUTING.md ->
+//    Migrations has the block and where it refuses, and `rebuild-guard.db.spec.ts` gates
+//    every file after `0047`). the files up to `0047` carry no guard and rely on
+//    `applyMigrations`'s check alone, which in this repository runs after every file, so
+//    the guard is there for a runner outside it, such as the Cloudflare flavor's wrangler.
+//    the guard's `INSERT` stays plain: `OR IGNORE` would skip the refused row and pass. a
+//    rebuild's rows are also read back by `newest-migration.db.spec.ts`'s "leaves no
+//    foreign key pointing at nothing".
 //    two caveats on the replacement. it resets at every commit, so it covers one
 //    transaction and must be re-set if a rebuild is ever split across files. and
 //    `ON DELETE CASCADE` is never deferrable — a cascade is an action, not a violation,

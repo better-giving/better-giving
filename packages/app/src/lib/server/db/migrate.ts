@@ -18,21 +18,16 @@ import type { Client } from '@libsql/client';
 // it was applied therefore never re-runs (AGENTS.md → Never). the table is `d1_migrations`, in the
 // statement the Cloudflare flavor's wrangler creates it with, so a database exported from a
 // deployment of that flavor arrives here with its applied list intact and resumes rather than
-// replays. that flavor lives outside this repository and applies its migrations with wrangler
-// there; nothing in this repository runs wrangler.
+// replays. that flavor lives outside this repository and applies its migrations with wrangler.
 //
 // **before the commit, `PRAGMA foreign_key_check` must come back empty.** a rebuild's closing
 // `defer_foreign_keys=false` clears the violations deferred so far, so the commit itself checks
 // nothing: a copy that lost a parent row would commit its children orphaned. the check is the step
 // the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). every
-// rebuild file after 0047 must carry the same check as a guard of its own
-// (./rebuild-guard.db.spec.ts). inside this repository that guard refuses nothing this check would
-// not: it is there for a runner outside it that wraps a file in one transaction and runs no check,
-// such as the Cloudflare flavor's wrangler. the guard refuses only on a runner that wraps the whole
-// file in one transaction and rolls it back on the first error, as this one does; the `sqlite3`
-// command line autocommits each statement, so the copy, drop and rename are committed before the
-// guard fails, and it carries on past a failed statement, so in this repository a file reaches a
-// database only through this module. for the files up to 0047, this is the only check.
+// rebuild file after 0047 also carries the check as a guard of its own (./rebuild-guard.db.spec.ts),
+// for a runner that wraps a file in one transaction and runs no check, such as the Cloudflare
+// flavor's wrangler; CONTRIBUTING.md → Migrations says where the guard refuses and where it cannot.
+// for the files up to 0047, this is the only check.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
 // is written against the schema the ones before it leave, so carrying on past one would apply files
