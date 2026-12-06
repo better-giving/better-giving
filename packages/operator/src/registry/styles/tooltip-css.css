@@ -1,0 +1,114 @@
+/* the registry's tooltip as plain css, no tailwind: the floating tip a
+   control's name or hint shows in, drawn as the React `Tooltip` draws it: the
+   floating fill, a 1px hairline edge, the floating shadow, the card corner,
+   16px inside, an arrow on the edge facing the control and the popup motion.
+   reads only the variables the `variables` item declares.
+   tooltip-css.test.tsx renders the React tip beside it and asserts the same
+   computed look in light and dark, for the default and example themes.
+
+   the tip is a popover="manual" element, so it sits in the top layer and no
+   ancestor's overflow clips it; tooltip-css.js opens and closes it and, where
+   the browser lacks anchor positioning, places it. the spacing step and the
+   easing live only in tailwind's theme; they are declared here under ds-
+   names with the same values, and the test holds them equal. */
+.ds-tip {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* the arrow is a square of this side turned 45deg and centred on the tip's
+     outer edge; the tip stands 4px off the control past the arrow's half,
+     as the React tip's gutter does */
+  --ds-tip-arrow: calc(var(--ds-spacing) * 2.5);
+  --ds-tip-gap: calc(var(--ds-spacing) + var(--ds-tip-arrow) / 2);
+  --ds-tip-edge: calc(var(--ds-spacing) * 2);
+  /* where the arrow points, from the tip's inline start edge: the script's
+     to set, the tip's corner until it has */
+  --ds-tip-center: 0px;
+  box-sizing: border-box;
+  /* a popover's own box, undone: it is placed by the anchor or the script,
+     never centred, and it must not scroll, or the arrow would be cut */
+  position: fixed;
+  inset: auto;
+  overflow: visible;
+  /* clear of the control on the block axis, and of the viewport's edge on the
+     inline axis */
+  margin-block: var(--ds-tip-gap);
+  margin-inline: var(--ds-tip-edge);
+  padding: calc(var(--ds-spacing) * 4);
+  inline-size: max-content;
+  /* the containing block, not 100vw: it is the viewport less a scrollbar,
+     whether the tip is fixed to it or anchored in a span-all area */
+  max-inline-size: calc(100% - 2 * var(--ds-tip-edge));
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background-color: var(--popover);
+  color: var(--gray-12);
+  box-shadow: var(--shadow-floating);
+  /* never focusable and never in the pointer's way */
+  pointer-events: none;
+
+  /* the popup motion: in at --duration-fast easing out, out the same way. the
+     exit keeps the tip in the top layer until it has faded (overlay and
+     display, discrete); a browser without that drops it at once */
+  transform-origin: 50% calc(var(--ds-tip-gap) * -1);
+  opacity: 0;
+  scale: 0.95;
+  transition-property: opacity, scale, overlay, display;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+  transition-behavior: allow-discrete;
+}
+.ds-tip:popover-open {
+  opacity: 1;
+  scale: none;
+}
+@starting-style {
+  .ds-tip:popover-open {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+.ds-tip[data-side="above"] {
+  transform-origin: 50% calc(100% + var(--ds-tip-gap));
+}
+
+/* under the control, centred on it, and
+   above it where there is no room below. the script sets position-anchor */
+@supports (position-area: block-end) {
+  .ds-tip {
+    position-area: block-end;
+    justify-self: anchor-center;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+/* the arrow, a turned square on the edge facing the control, its two outer
+   sides drawn in the hairline over the tip's own edge. it points at the
+   control's centre, kept off the corner: the script sets --ds-tip-center, the
+   distance from the tip's inline start edge to the control's middle */
+.ds-tip::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  inline-size: var(--ds-tip-arrow);
+  block-size: var(--ds-tip-arrow);
+  inset-block-start: calc(var(--ds-tip-arrow) / -2 - 1px);
+  inset-inline-start: clamp(
+    var(--radius-card),
+    calc(var(--ds-tip-center) - var(--ds-tip-arrow) / 2),
+    calc(100% - var(--radius-card) - var(--ds-tip-arrow))
+  );
+  border: 0 solid var(--hairline);
+  border-block-start-width: 1px;
+  border-inline-start-width: 1px;
+  background-color: var(--popover);
+  rotate: 45deg;
+}
+.ds-tip:dir(rtl)::before {
+  rotate: -45deg;
+}
+.ds-tip[data-side="above"]::before {
+  inset-block: auto calc(var(--ds-tip-arrow) / -2 - 1px);
+  border-width: 0;
+  border-block-end-width: 1px;
+  border-inline-end-width: 1px;
+}

@@ -1,3 +1,4 @@
+import { createStaticHandler, type LoaderFunction, type MiddlewareFunction } from 'react-router';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '$lib/server/auth';
@@ -8,7 +9,9 @@ import { post, postingStatements, type PostingInput } from '$lib/server/ledger/p
 import { SERIES_MONTHS } from '$lib/server/months';
 import { DONATION_LIST_LIMIT } from '$lib/server/donations/queries';
 import { forgetSponsorBalances } from '$lib/server/payments/sponsor';
-import { mountRoutes, type RouteRequester } from '../route-request.testing';
+import { requestContext } from '../request-context';
+import { queryDocument } from '../route-request.testing';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as dashboard from './_app.admin._index';
@@ -24,18 +27,36 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // the loader reads the run against the clock the deployment is running on, so a case here states
 // instants relative to that clock rather than fixed ones.
 //
-// the chain is mounted rather than the loader called, which is ../route-request.testing.ts's
+// the chain is queried rather than the loader called, which is ../route-request.testing.ts's
 // pattern: the session gate is a `middleware` on ./_app.tsx, so a loader called on its own is a
 // loader with the gate above it never run.
 
 /** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
 const ORIGIN = 'https://give.example';
 
+/** the dashboard's route id, which keys its loader data. */
+const DASHBOARD_ID = 'dashboard';
+
+/** the layout and the dashboard under it, as the router mounts them. */
+const handler = createStaticHandler([
+	{
+		id: 'layout',
+		middleware: layout.middleware as unknown as MiddlewareFunction[],
+		loader: layout.loader as unknown as LoaderFunction,
+		children: [
+			{
+				id: DASHBOARD_ID,
+				path: 'admin',
+				loader: dashboard.loader as unknown as LoaderFunction
+			}
+		]
+	}
+]);
+
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */
 const PASSWORD = 'a-long-enough-password';
 
 let db: Db;
-let request: RouteRequester;
 let bindings: Env;
 let session: string;
 
@@ -54,11 +75,6 @@ beforeAll(async () => {
 	}
 	revenueAccountId = account.id;
 	bindings = await finishSetup(PASSWORD);
-	const mounted = mountRoutes([
-		{ path: undefined, module: layout },
-		{ path: 'admin', module: dashboard }
-	]);
-	request = (incoming, options) => mounted(incoming, { env: bindings, ...options });
 	session = await signIn();
 });
 
@@ -106,7 +122,15 @@ type Loaded = {
 	raisedAll: string;
 	giftsMonth: number;
 	recurringActive: number | null;
-	series: { points: number[]; first: string; last: string };
+	series: { points: number[]; labels: string[] };
+	span: {
+		year: number;
+		month: string;
+		through: number;
+		previousMonth: string;
+		previousThrough: number;
+	};
+	donateUrl: string;
 	donors: { total: number; thisMonth: number };
 	hasForms: boolean;
 	currency: string;
@@ -130,13 +154,22 @@ type Loaded = {
 	byForm?: { formId: string | null; name: string | null; raisedMinor: number }[];
 };
 
-/** the loader's answer, off one request through the chain the deployment serves it under. */
+/**
+ * the loader's answer, off one document request through the chain the deployment serves it under.
+ * the balance is the promise the page streams, settled here, since a spec reads what the page is
+ * handed once it has landed.
+ */
 async function runLoad(env: Env = bindings): Promise<Loaded> {
-	const response = await request(new Request(`${ORIGIN}/admin`, { headers: { cookie: session } }), {
-		env
-	});
-	expect(response.status).toBe(200);
-	return (await response.json()) as Loaded;
+	const answered = await queryDocument(
+		handler,
+		new Request(`${ORIGIN}/admin`, { headers: { cookie: session } }),
+		requestContext({ env, deferred: createDeferredWork(), client })
+	);
+	expect(answered.statusCode).toBe(200);
+	const { balance, ...rest } = answered.loaderData[DASHBOARD_ID] as Omit<Loaded, 'balance'> & {
+		balance?: Promise<Record<string, unknown>>;
+	};
+	return balance === undefined ? rest : { ...rest, balance: await balance };
 }
 
 /** a hosted site's environment: both values the sponsor rail requires (payments/factory.ts). */
@@ -337,6 +370,15 @@ describe('/admin load — the figures a month is read for', () => {
 		expect(loaded.series.points.at(-1)).toBe(300_00);
 		expect(loaded.raisedAll).toBe('$1,300.00');
 		expect(loaded.series.points.reduce((sum, n) => sum + n, 0)).toBe(400_00);
+		// one short month name per bar, the last the month now is in.
+		expect(loaded.series.labels).toHaveLength(SERIES_MONTHS);
+		expect(loaded.series.labels.at(-1)).toBe(
+			new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(new Date())
+		);
+	});
+
+	it('names the donation page by the address the dashboard was asked on', async () => {
+		expect((await runLoad()).donateUrl).toBe(`${ORIGIN}/donate`);
 	});
 
 	it('counts the standing commitments that are still collecting', async () => {
@@ -787,6 +829,28 @@ describe('/admin load — this month against the same days of the last, at a fix
 	afterEach(async () => {
 		vi.useRealTimers();
 		session = await signIn();
+	});
+
+	it('names the two spans the comparison reads, through the day now is in', async () => {
+		expect((await runLoad()).span).toEqual({
+			year: 2026,
+			month: 'Dec',
+			through: 15,
+			previousMonth: 'Nov',
+			previousThrough: 15
+		});
+	});
+
+	it('clamps the earlier span to a shorter month’s own last day', async () => {
+		vi.setSystemTime(new Date('2027-03-31T12:00:00Z'));
+		session = await signIn();
+
+		expect((await runLoad()).span).toMatchObject({
+			month: 'Mar',
+			through: 31,
+			previousMonth: 'Feb',
+			previousThrough: 28
+		});
 	});
 
 	it('counts what falls in each window and leaves out what falls past it', async () => {
