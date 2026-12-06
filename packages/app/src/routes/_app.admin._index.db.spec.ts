@@ -777,7 +777,7 @@ describe('/admin load — this month against the same days of the last', () => {
 });
 
 describe('/admin load — this month against the same days of the last, at a fixed clock', () => {
-	// Date only: timers, and the database driver's own I/O, stay real. the session outlives the
+	// `Date` only: timers, and the database driver's own I/O, stay real. the session outlives the
 	// clock it was signed in under only by days, so one is signed in under each clock.
 	beforeEach(async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });

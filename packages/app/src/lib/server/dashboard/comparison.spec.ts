@@ -85,7 +85,7 @@ describe('judgeMonthToDate', () => {
 		expect(judgeMonthToDate(of(0, 0), of(20_000, 9))).toEqual({ tinyBase: false, problem: true });
 	});
 
-	// today's behaviour, an open product call: a base can be both tiny (fewer than 5 gifts) and a
+	// an open product call: a base can be both tiny (fewer than 5 gifts) and a
 	// problem ($200 or more, under 60% raised), and both flags are returned.
 	it('returns both tinyBase and problem for a $200 base of 4 gifts with nothing raised', () => {
 		expect(judgeMonthToDate(of(0, 0), of(20_000, 4))).toEqual({ tinyBase: true, problem: true });

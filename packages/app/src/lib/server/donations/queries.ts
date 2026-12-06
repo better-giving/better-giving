@@ -58,9 +58,9 @@ import { projectTribute } from '../../donations/tributes';
 // collects, a succeeded refund takes back, every other attempt counts for nothing. the summary
 // spends only the first of those, because a count of donors is not money and a refund takes
 // nothing off one. `disputed` is the one state they need not mirror: it names no money, and what
-// a dispute withdrew is already a succeeded refund row that the sums take off. `refundStands` below is the one read that parts from them on purpose,
-// during an open dispute: it counts that withdrawal as nothing sent back yet, since a win returns
-// it. a change to the rule here is a change to the `case when` there and to `completedGift`, and a
+// a dispute withdrew is already a succeeded refund row that the sums take off. `refundStands`
+// below is the one read that parts from them on purpose, during an open dispute: it counts that
+// withdrawal as nothing sent back yet, since a win returns it. a change to the rule here is a change to the `case when` there and to `completedGift`, and a
 // screen calling a gift `pending` while the donor file counts it is the failure that costs.
 //
 // no writes. a gift is written by ./record.ts, which composes four tables in one `batch()` and is

@@ -1020,7 +1020,7 @@ describe('readSponsorBalanceCached', () => {
 		expect(calls).toHaveLength(3);
 	});
 
-	// today's behaviour, by design: two loads that both miss both read, and the later answer is held.
+	// by design: two loads that both miss both read, and the later answer is held.
 	it('lets two loads that both miss each make the read', async () => {
 		const { fetch, calls } = scripted([
 			{ status: 200, json: BALANCE },
