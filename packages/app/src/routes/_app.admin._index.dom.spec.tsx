@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { BalanceView, DashboardData } from '$lib/admin/dashboard';
 import Dashboard, { meta } from './_app.admin._index';
 
@@ -12,6 +12,15 @@ import Dashboard, { meta } from './_app.admin._index';
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// the viewer's zone is the runtime's (`useViewerZone`), so every case that does not name a zone
+// reads UTC rather than the machine's: 'Dec 5' is Dec 5 wherever the suite runs.
+beforeEach(() => {
+	vi.stubEnv('TZ', 'UTC');
+});
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 
 /**
  * mounts `tree` into a document that lives as long as the case, and hands back its root element.
@@ -80,7 +89,7 @@ function data(over: Partial<DashboardData> = {}): DashboardData {
 			labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 		},
 		span: { year: 2026, month: 'Dec', through: 5, previousMonth: 'Nov', previousThrough: 5 },
-		donateUrl: 'https://give.example/donate',
+		donateUrl: 'https://give.example/',
 		donors: { total: 412, thisMonth: 11 },
 		hasForms: true,
 		balance: Promise.resolve(GOOD_BALANCE),
@@ -230,6 +239,22 @@ describe('the dashboard of a hosted site with a next payout', () => {
 			'All donations'
 		);
 	});
+
+	it('reads Balance once: the heading is heard and the drawn word is not', async () => {
+		const root = await dashboard(data());
+
+		const card = root.querySelector('section[aria-labelledby="dashboard-balance"]');
+		const words = document.createTreeWalker(card as Node, NodeFilter.SHOW_TEXT);
+		const heard: string[] = [];
+		for (let node = words.nextNode(); node !== null; node = words.nextNode()) {
+			if (node.textContent?.trim() !== 'Balance') continue;
+			if (node.parentElement?.closest('[aria-hidden="true"]') === null) {
+				heard.push(node.parentElement.tagName);
+			}
+		}
+		expect(heard).toEqual(['H2']);
+		expect(card?.querySelector('.adm-dash__head .adm-dash__label')?.textContent).toBe('Balance');
+	});
 });
 
 describe('the dashboard in a viewer zone other than UTC', () => {
@@ -237,9 +262,6 @@ describe('the dashboard in a viewer zone other than UTC', () => {
 		// the zone is the browser's (`useViewerZone`), which this runtime reads off TZ. Kiritimati is
 		// UTC+14, so 10:00Z on Dec 5 is midnight on Dec 6 there and 16:03Z is 6:03 AM on Dec 6.
 		vi.stubEnv('TZ', 'Pacific/Kiritimati');
-		onTestFinished(() => {
-			vi.unstubAllEnvs();
-		});
 		const root = await dashboard(data());
 
 		const rows = [...root.querySelectorAll('.ds-list-row')];
@@ -420,7 +442,7 @@ describe('the dashboard of a new site', () => {
 		await press(copy);
 
 		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
-		expect(shown?.value).toBe('https://give.example/donate');
+		expect(shown?.value).toBe('https://give.example/');
 		expect(shown?.readOnly).toBe(true);
 		// beside the press that was refused, in the same card, and nowhere at the foot of the page.
 		expect(shown?.closest('.ds-state-card')).toBe(copy?.closest('.ds-state-card'));
@@ -438,7 +460,7 @@ describe('the dashboard of a new site', () => {
 		await press(copy);
 
 		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
-		expect(shown?.value).toBe('https://give.example/donate');
+		expect(shown?.value).toBe('https://give.example/');
 		expect(shown?.parentElement).toBe(copy?.parentElement);
 		// pressing the box selects the address for the reader to copy.
 		shown?.focus();
@@ -561,6 +583,20 @@ describe('the dashboard with a problem flagged', () => {
 		]);
 	});
 
+	it('draws each delta as the registry’s own element inside its tip’s button, never as the button', async () => {
+		const root = await dashboard(data(problem));
+
+		const deltas = [...root.querySelectorAll('.ds-delta')];
+		expect(deltas.length).toBeGreaterThan(1);
+		for (const delta of deltas) {
+			// the button's reset is in the layout layer, after the registry's: on one element it would
+			// draw a flagged drop in the neutral ink and weight.
+			expect(delta.tagName).toBe('SPAN');
+			expect(delta.classList.contains('adm-dash__tipped')).toBe(false);
+			expect(delta.parentElement?.matches('button.adm-dash__tipped[aria-describedby]')).toBe(true);
+		}
+	});
+
 	it('puts New campaign beside the delta and not in the header too', async () => {
 		const root = await dashboard(data(problem));
 
@@ -654,6 +690,55 @@ describe('the dashboard’s tips', () => {
 		}
 	});
 
+	/**
+	 * the platform's popover, which happy-dom has none of: `showPopover` and `hidePopover` mark the
+	 * tip the way the browser's top layer would, and `:popover-open` answers from that mark.
+	 */
+	function popoverLayer() {
+		const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+		const matches = Element.prototype.matches;
+		proto.showPopover = function (this: HTMLElement) {
+			this.setAttribute('data-popover-open', '');
+		};
+		proto.hidePopover = function (this: HTMLElement) {
+			this.removeAttribute('data-popover-open');
+		};
+		Element.prototype.matches = function (this: Element, selector: string) {
+			return selector === ':popover-open'
+				? this.hasAttribute('data-popover-open')
+				: matches.call(this, selector);
+		} as typeof Element.prototype.matches;
+		onTestFinished(() => {
+			Reflect.deleteProperty(proto, 'showPopover');
+			Reflect.deleteProperty(proto, 'hidePopover');
+			Element.prototype.matches = matches;
+		});
+	}
+
+	it('opens a figure’s tip when keyboard focus reaches it, and Escape closes it', async () => {
+		popoverLayer();
+		const root = await dashboard(data());
+		const figure = root.querySelector<HTMLButtonElement>('button[aria-describedby]');
+		const id = figure?.getAttribute('aria-describedby') ?? '';
+		const tip = root.querySelector(`.ds-tip[id="${id}"]`);
+		expect(tip, `no tip for ${id}`).not.toBe(null);
+		// layout is zero in happy-dom, and the script closes a tip whose control draws no box.
+		if (figure === null) throw new Error('no figure with a tip');
+		figure.getClientRects = () => [{}] as unknown as DOMRectList;
+
+		// the script is a dynamic import the page makes after it mounts, so the first focus can land
+		// before it listens: each try is a fresh focus, and none passes unless the script loaded and wired.
+		await vi.waitFor(() => {
+			figure?.blur();
+			figure?.focus();
+			expect(tip?.hasAttribute('data-popover-open')).toBe(true);
+		});
+
+		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+		expect(tip?.hasAttribute('data-popover-open')).toBe(false);
+	});
+
 	it('makes the tick bar’s progressbar focusable for its tip', async () => {
 		const root = await dashboard(
 			data({
@@ -727,6 +812,5 @@ describe('the dashboard in every state', () => {
 		} as never);
 
 		expect(title).toEqual([{ title: 'Dashboard' }]);
-		expect(JSON.stringify(title)).not.toMatch(/[·•|/–—]| - /);
 	});
 });

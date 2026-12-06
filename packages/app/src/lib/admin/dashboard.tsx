@@ -237,20 +237,22 @@ type DeltaProps = {
 	tip: string;
 };
 
-/** delta-css: a change, each fact its own element. */
+/**
+ * delta-css: a change, each fact its own element. the delta is a span inside the button its tip
+ * belongs to and never the button itself: `.adm-dash__tipped` resets the type and the ink in the
+ * layout layer, which packages/app/src/app.css orders after the registry's, so on one element it
+ * would draw a flagged drop in the neutral ink and weight.
+ */
 function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 	const id = useId();
 	if (tone === 'was') {
 		return (
 			<>
-				<button
-					type="button"
-					className="ds-delta adm-dash__tipped"
-					data-tone="was"
-					aria-describedby={id}
-				>
-					<span>was</span>
-					<span>{value}</span>
+				<button type="button" className="adm-dash__tipped" aria-describedby={id}>
+					<span className="ds-delta" data-tone="was">
+						<span>was</span>
+						<span>{value}</span>
+					</span>
 				</button>
 				<Tip id={id}>{tip}</Tip>
 			</>
@@ -258,23 +260,20 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 	}
 	return (
 		<>
-			<button
-				type="button"
-				className="ds-delta adm-dash__tipped"
-				data-tone={tone}
-				aria-describedby={id}
-			>
-				{direction === undefined ? null : (
-					<>
-						<Mark
-							name={direction === 'up' ? 'arrow-up' : 'arrow-down'}
-							className="ds-delta-arrow"
-						/>
-						<span className="ds-delta-hidden">{direction === 'up' ? 'Up' : 'Down'}</span>
-					</>
-				)}
-				<span>{value}</span>
-				{baseline === undefined ? null : <span>{baseline}</span>}
+			<button type="button" className="adm-dash__tipped" aria-describedby={id}>
+				<span className="ds-delta" data-tone={tone}>
+					{direction === undefined ? null : (
+						<>
+							<Mark
+								name={direction === 'up' ? 'arrow-up' : 'arrow-down'}
+								className="ds-delta-arrow"
+							/>
+							<span className="ds-delta-hidden">{direction === 'up' ? 'Up' : 'Down'}</span>
+						</>
+					)}
+					<span>{value}</span>
+					{baseline === undefined ? null : <span>{baseline}</span>}
+				</span>
 			</button>
 			<Tip id={id}>{tip}</Tip>
 		</>
@@ -475,11 +474,15 @@ const Figure = ({ chars }: { chars: number }) => (
 
 // ---------- the balance card ----------------------------------------------------------------
 
-/** the card's head: what it is and, where there is one, when it was read. */
+/**
+ * the card's head: what it is and, where there is one, when it was read. its word is hidden from a
+ * reader, who has heard it already as the card's heading: the heading stands outside the read, so
+ * the skeleton, which draws no head, keeps it too.
+ */
 function BalanceHead({ children }: { children?: ReactNode }) {
 	return (
 		<div className="adm-dash__head">
-			<span className="adm-dash__label">
+			<span className="adm-dash__label" aria-hidden="true">
 				<Mark name="wallet" />
 				Balance
 			</span>
@@ -818,12 +821,13 @@ export function initialsOf(name: string): string {
  */
 function CopyLink({ url, worded }: { url: string; worded: boolean }) {
 	const [refused, setRefused] = useState(false);
+	const name = 'Copy donation page link';
 	return (
 		<>
 			{worded ? (
 				<CopyControl
 					text={url}
-					wording="Copy donation page link"
+					wording={name}
 					wayOut="The link is shown next to this button, to copy by hand."
 					onBlocked={() => setRefused(true)}
 					copied="Link copied"
@@ -831,7 +835,7 @@ function CopyLink({ url, worded }: { url: string; worded: boolean }) {
 			) : (
 				<CopyControl
 					text={url}
-					label="Copy donation page link"
+					label={name}
 					copied="Link copied"
 					onBlocked={() => setRefused(true)}
 				/>
