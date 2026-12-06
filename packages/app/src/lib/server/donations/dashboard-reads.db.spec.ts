@@ -302,7 +302,7 @@ describe('readRecentGifts', () => {
 			await attempt(
 				await gift(100_000 + i),
 				'inbound',
-				unsettled[i % unsettled.length],
+				unsettled[i % unsettled.length] ?? 'pending',
 				100_000 + i
 			);
 		}
