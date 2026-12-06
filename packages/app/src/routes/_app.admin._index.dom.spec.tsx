@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub } from 'react-router';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { createRoutesStub, useLoaderData } from 'react-router';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { BalanceView, DashboardData } from '$lib/admin/dashboard';
 import Dashboard, { HydrateFallback } from './_app.admin._index';
 
@@ -147,7 +147,8 @@ describe('the dashboard of a hosted site with a next payout', () => {
 		const root = await dashboard(data());
 
 		const manage = root.querySelector<HTMLAnchorElement>('a[href="https://better.giving/payouts"]');
-		expect(manage?.textContent).toBe('Manage payouts on better.giving');
+		expect(manage?.textContent).toBe('Manage payouts on better.giving (opens in a new tab)');
+		expect(manage?.querySelector('.ds-sr-only')?.textContent).toBe(' (opens in a new tab)');
 		expect(manage?.target).toBe('_blank');
 		expect(manage?.rel).toContain('noopener');
 		expect(text(root)).toContain('As of Dec 5, 2026');
@@ -221,6 +222,32 @@ describe('the dashboard of a hosted site with a next payout', () => {
 			'Copy donation form link'
 		);
 	});
+
+	it('names the All link by where it goes', async () => {
+		const root = await dashboard(data());
+
+		expect(root.querySelector('a[href="/admin/donations"]')?.getAttribute('aria-label')).toBe(
+			'All donations'
+		);
+	});
+});
+
+describe('the dashboard in a viewer zone other than UTC', () => {
+	it('writes the gift dates and the balance instant on the viewer’s own day', async () => {
+		// the zone is the browser's (`useViewerZone`), which this runtime reads off TZ. Kiritimati is
+		// UTC+14, so 10:00Z on Dec 5 is midnight on Dec 6 there and 16:03Z is 6:03 AM on Dec 6.
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
+		const root = await dashboard(data());
+
+		const rows = [...root.querySelectorAll('.ds-list-row')];
+		expect(rows[0]?.querySelector('.ds-list-row-date')?.textContent).toBe('Dec 6');
+		expect(rows[1]?.querySelector('.ds-list-row-date')?.textContent).toBe('Dec 5');
+		expect(text(root)).toContain('As of Dec 6, 2026');
+		expect(text(root)).not.toContain('As of Dec 5, 2026');
+	});
 });
 
 describe('the dashboard of a self-hosted site', () => {
@@ -245,6 +272,9 @@ describe('the dashboard of a self-hosted site', () => {
 			'No form$495.0013%'
 		]);
 		expect(text(root)).toContain('30 days');
+		const all = root.querySelector('a[href="/admin/forms"]');
+		expect(all?.textContent).toBe('All');
+		expect(all?.getAttribute('aria-label')).toBe('All forms');
 	});
 
 	it('leaves By form out where nothing was raised in 30 days', async () => {
@@ -360,6 +390,35 @@ describe('the dashboard of a new site', () => {
 		expect(root.querySelector('.ds-list-rows')).toBe(null);
 	});
 
+	it('prints the link, named, at the foot of the page when the clipboard refuses, and says so', async () => {
+		// happy-dom has no clipboard; this one refuses.
+		Object.defineProperty(navigator, 'clipboard', {
+			value: { writeText: () => Promise.reject(new Error('permission refused')) },
+			configurable: true
+		});
+		onTestFinished(() => {
+			Reflect.deleteProperty(navigator, 'clipboard');
+		});
+		const root = await dashboard(fresh);
+		expect(root.querySelector('code')).toBe(null);
+
+		const copy = root.querySelector<HTMLButtonElement>('.ds-state-card button');
+		// the refusal and the control's zero-delay announcement after it.
+		await act(async () => {
+			copy?.click();
+			await new Promise((settle) => setTimeout(settle, 10));
+		});
+
+		const printed = root.querySelector('code');
+		expect(printed?.parentElement?.textContent).toBe(
+			'Donation form link: https://give.example/donate'
+		);
+		expect(printed?.closest('.adm-dash')).toBe(null);
+		expect(root.querySelector('.ds-state-card [aria-live]')?.textContent).toContain(
+			'The link is printed at the foot of this page.'
+		);
+	});
+
 	it('shows no change on a month with nothing in it on either side', async () => {
 		const root = await dashboard(fresh);
 
@@ -409,6 +468,41 @@ describe('the dashboard when the balance read failed', () => {
 
 		expect(root.querySelector('[aria-label="Balance unavailable"]')).not.toBe(null);
 		expect(headings(root)).toContain('Raised in December');
+	});
+
+	it('draws the skeleton again on Retry until the new read lands', async () => {
+		let land: (balance: BalanceView) => void = () => {};
+		const retried = new Promise<BalanceView>((resolve) => {
+			land = resolve;
+		});
+		const loads = [
+			data({ balance: Promise.resolve({ failed: true }), balanceAt: '2026-12-05T16:03:00.000Z' }),
+			data({ balance: retried, balanceAt: '2026-12-05T16:04:00.000Z' })
+		];
+		let load = 0;
+		const Stub = createRoutesStub([
+			{
+				path: '/admin',
+				// the route's own loader is the db spec's; this one hands over each load in turn.
+				loader: () => loads[Math.min(load++, loads.length - 1)],
+				HydrateFallback: () => null,
+				Component: () => createElement(Dashboard as never, { loaderData: useLoaderData() })
+			}
+		]);
+		const root = await mount(createElement(Stub, { initialEntries: ['/admin'] }));
+		expect(button(root, 'Retry')).not.toBe(undefined);
+
+		await act(async () => (button(root, 'Retry') as HTMLButtonElement).click());
+
+		expect(
+			root.querySelector('[aria-label="Loading the balance"]')?.getAttribute('aria-busy')
+		).toBe('true');
+		expect(button(root, 'Retry')).toBe(undefined);
+
+		await act(async () => land(GOOD_BALANCE));
+
+		expect(root.querySelector('[aria-label="Loading the balance"]')).toBe(null);
+		expect(text(root)).toContain('$1,240.38');
 	});
 });
 

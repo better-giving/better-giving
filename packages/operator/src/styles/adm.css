@@ -5014,8 +5014,7 @@
 	   the query at the foot of this layer, where the left column takes the larger share.
 
 	   the card's own padding is the card body's step, and its gap the step between blocks. the
-	   registry card has no hero tone yet, so the balance card is a plain card and `--balance`
-	   states only that it stands first. */
+	   registry card has no hero tone yet, so the hero is a plain card that only stands first. */
 	.adm-dash {
 		display: grid;
 		gap: var(--admin-space-6);

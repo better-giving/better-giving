@@ -135,6 +135,7 @@ type Loaded = {
 	hasForms: boolean;
 	currency: string;
 	balance?: Record<string, unknown>;
+	balanceAt?: string;
 	monthToDate: {
 		raisedMinor: number;
 		gifts: number;
@@ -154,17 +155,22 @@ type Loaded = {
 	byForm?: { formId: string | null; name: string | null; raisedMinor: number }[];
 };
 
+/** one document request through the chain, answered as the router's own context, whatever its status. */
+function requestDashboard(env: Env = bindings, url = `${ORIGIN}/admin`) {
+	return queryDocument(
+		handler,
+		new Request(url, { headers: { cookie: session } }),
+		requestContext({ env, deferred: createDeferredWork(), client })
+	);
+}
+
 /**
  * the loader's answer, off one document request through the chain the deployment serves it under.
  * the balance is the promise the page streams, settled here, since a spec reads what the page is
  * handed once it has landed.
  */
-async function runLoad(env: Env = bindings): Promise<Loaded> {
-	const answered = await queryDocument(
-		handler,
-		new Request(`${ORIGIN}/admin`, { headers: { cookie: session } }),
-		requestContext({ env, deferred: createDeferredWork(), client })
-	);
+async function runLoad(env: Env = bindings, url = `${ORIGIN}/admin`): Promise<Loaded> {
+	const answered = await requestDashboard(env, url);
 	expect(answered.statusCode).toBe(200);
 	const { balance, ...rest } = answered.loaderData[DASHBOARD_ID] as Omit<Loaded, 'balance'> & {
 		balance?: Promise<Record<string, unknown>>;
@@ -351,9 +357,6 @@ describe('/admin load — the figures a month is read for', () => {
 		await raised(monthAt(-3), 1_000_00);
 
 		const loaded = await runLoad();
-		expect(loaded.month).toBe(
-			new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date())
-		);
 		expect(loaded.raisedMonth).toBe('$2,500.00');
 		expect(loaded.raisedAll).toBe('$3,500.00');
 	});
@@ -370,15 +373,23 @@ describe('/admin load — the figures a month is read for', () => {
 		expect(loaded.series.points.at(-1)).toBe(300_00);
 		expect(loaded.raisedAll).toBe('$1,300.00');
 		expect(loaded.series.points.reduce((sum, n) => sum + n, 0)).toBe(400_00);
-		// one short month name per bar, the last the month now is in.
+		// the names of those months are pinned to a fixed instant below.
 		expect(loaded.series.labels).toHaveLength(SERIES_MONTHS);
-		expect(loaded.series.labels.at(-1)).toBe(
-			new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(new Date())
-		);
 	});
 
 	it('names the donation page by the address the dashboard was asked on', async () => {
-		expect((await runLoad()).donateUrl).toBe(`${ORIGIN}/donate`);
+		// `/`, the donation page itself: `/donate` is only its old address's redirect (./donate.tsx).
+		expect((await runLoad()).donateUrl).toBe(`${ORIGIN}/`);
+	});
+
+	it('names the donation page on the pinned https origin when the request reached the server over http', async () => {
+		// a TLS-terminating proxy hands the server a plain http request (`publishedOrigin` in
+		// $lib/server/auth/env.ts), and a link copied off it would send a donor over http.
+		const loaded = await runLoad(
+			{ ...bindings, BETTER_AUTH_URL: ORIGIN },
+			`http://${new URL(ORIGIN).host}/admin`
+		);
+		expect(loaded.donateUrl).toBe(`${ORIGIN}/`);
 	});
 
 	it('counts the standing commitments that are still collecting', async () => {
@@ -454,6 +465,39 @@ describe('/admin load — a read that fails on its own', () => {
 			await run(stmt('alter table recurring_plan_hidden rename to recurring_plan'));
 		}
 	});
+});
+
+describe('/admin load — a screen read that fails', () => {
+	// the reads a card of noughts would hide: the books, the gifts, the donors, whether a form exists.
+	it.each([
+		['the books', 'ledger_entry'],
+		['the payments', 'payment'],
+		['the donors', 'contact'],
+		['the forms', 'form']
+	])(
+		'answers the error boundary rather than zeros when %s cannot be read',
+		async (_what, table) => {
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			await raised(monthAt(0), 500_00);
+			await run(stmt(`alter table ${table} rename to ${table}_hidden`));
+			try {
+				const answered = await requestDashboard();
+
+				expect(answered.statusCode).toBe(500);
+				expect(answered.loaderData[DASHBOARD_ID]).toBeUndefined();
+				// no route here exports an error boundary, so the error is keyed to the layout above it.
+				expect(Object.values(answered.errors ?? {})).toEqual([
+					expect.objectContaining({
+						status: 500,
+						data: expect.stringContaining('The dashboard could not be loaded.')
+					})
+				]);
+				expect(logged).toHaveBeenCalledWith('loading the dashboard failed:', expect.anything());
+			} finally {
+				await run(stmt(`alter table ${table}_hidden rename to ${table}`));
+			}
+		}
+	);
 });
 
 describe('/admin load — whether the deployment has a donation form', () => {
@@ -692,6 +736,22 @@ describe('/admin load — the balance of a hosted site', () => {
 		expect(loaded.raisedMonth).toBe('$4,000.00');
 	});
 
+	it('hands the page the dashboard while the sponsor read is still pending', async () => {
+		// a fetch that never answers: the page may only be drawn at once if the loader returns with
+		// the balance still a promise, so the sponsor's wait is never on the critical path.
+		vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
+		await raised(monthAt(0), 4_000_00);
+
+		const answered = await requestDashboard(HOSTED());
+
+		expect(answered.statusCode).toBe(200);
+		const data = answered.loaderData[DASHBOARD_ID] as Loaded & { balance: Promise<unknown> };
+		expect(data.raisedMonth).toBe('$4,000.00');
+		expect(data.balance).toBeInstanceOf(Promise);
+		const pending = Symbol('pending');
+		expect(await Promise.race([data.balance, Promise.resolve(pending)])).toBe(pending);
+	}, 2_000);
+
 	it('logs what the sponsor said on a refusal, and never the key', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		sponsorAnswers(() =>
@@ -718,6 +778,25 @@ describe('/admin load — the balance of a hosted site', () => {
 		expect(fake).toHaveBeenCalledTimes(3);
 	});
 
+	it('stamps each read with the instant the load started it, so a retry is a new read to the page', async () => {
+		sponsorAnswers(() => Response.json(BALANCE_BODY));
+
+		const before = Date.now();
+		const first = await runLoad(HOSTED());
+		const between = Date.now();
+		const second = await runLoad(HOSTED());
+		const after = Date.now();
+
+		const at = (loaded: Loaded) => {
+			expect(loaded.balanceAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+			return Date.parse(loaded.balanceAt ?? '');
+		};
+		expect(at(first)).toBeGreaterThanOrEqual(before);
+		expect(at(first)).toBeLessThanOrEqual(between);
+		expect(at(second)).toBeGreaterThanOrEqual(between);
+		expect(at(second)).toBeLessThanOrEqual(after);
+	});
+
 	it('makes no read and carries no balance key on a self-hosted site', async () => {
 		const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
 
@@ -725,6 +804,7 @@ describe('/admin load — the balance of a hosted site', () => {
 
 		expect(fake).not.toHaveBeenCalled();
 		expect('balance' in loaded).toBe(false);
+		expect('balanceAt' in loaded).toBe(false);
 	});
 
 	it.each([
@@ -840,6 +920,30 @@ describe('/admin load — this month against the same days of the last, at a fix
 			previousThrough: 15
 		});
 	});
+
+	// the loader's own `now` and the spec's expectation come from the one instant set here, so a
+	// month boundary cannot put them in different months.
+	it.each([
+		['the first instant of a month', '2027-01-01T00:00:00Z', 'January', 'Jan', 'Feb', 'Dec', 1],
+		['the last second of a month', '2026-12-31T23:59:59Z', 'December', 'Dec', 'Jan', 'Nov', 31]
+	])(
+		'names the month, the run and the spans from %s',
+		async (_when, instant, month, short, firstLabel, previousShort, through) => {
+			vi.setSystemTime(new Date(instant));
+			session = await signIn();
+			await raised(new Date(instant), 700_00);
+
+			const loaded = await runLoad();
+
+			expect(loaded.month).toBe(month);
+			expect(loaded.raisedMonth).toBe('$700.00');
+			expect(loaded.series.labels).toHaveLength(SERIES_MONTHS);
+			expect(loaded.series.labels.at(0)).toBe(firstLabel);
+			expect(loaded.series.labels.at(-1)).toBe(short);
+			expect(loaded.series.points.at(-1)).toBe(700_00);
+			expect(loaded.span).toMatchObject({ month: short, previousMonth: previousShort, through });
+		}
+	);
 
 	it('clamps the earlier span to a shorter month’s own last day', async () => {
 		vi.setSystemTime(new Date('2027-03-31T12:00:00Z'));
