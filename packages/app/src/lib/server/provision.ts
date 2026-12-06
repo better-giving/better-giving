@@ -22,9 +22,9 @@ import { addSitesStatements, readSites } from './sites/queries';
 // the provision command: the facts a person types on the setup screens, written in one go with
 // nobody at a terminal, so a hosting layer or a deploy script can make a deployment's first
 // organisation. the entry (../../../server/provision-main.ts) is where it reads the migrations from
-// and the printing around `runProvision` below; the database is the one `DATABASE_URL` names. a run
-// applies the migrations it is given first, the same ones the migrate command applies and
-// idempotent, so an empty file is enough.
+// and the printing around `runProvision` below; the database is the one `DATABASE_URL` names. a
+// setup applies the migrations it is given first, the same ones the migrate command applies and
+// idempotent, so an empty file is enough; a `--rotate-connector-key` run applies none.
 //
 // what a run writes, in one `batch()` so a throw leaves nothing half-made: the organisation's
 // details (the same parse the Organisation details screen runs, written as an insert that fails
@@ -260,6 +260,8 @@ function masked(key: Pick<ListedConnection, 'prefix' | 'lastFour'>): string {
 	return `${key.prefix}…${key.lastFour}`;
 }
 
+const noMigrations = async (): Promise<readonly Migration[]> => [];
+
 export type ProvisionRun =
 	| { readonly ok: true; readonly lines: readonly string[] }
 	| { readonly ok: false; readonly message: string; readonly status: 1 | 2 };
@@ -267,15 +269,16 @@ export type ProvisionRun =
 /**
  * the command, from its arguments and the environment to the lines it prints, so a spec drives it
  * without a process. `1` is a refusal or a missing value, `2` an invocation it cannot read, as
- * `setupWebhook` (./payments/webhook-setup.ts) answers. `migrations` is called only once the
- * arguments parse, and what it answers is applied to the database before anything else is read or
- * written; a call that rejects is a status-1 line. with none, the database must already be migrated.
+ * `setupWebhook` (./payments/webhook-setup.ts) answers. `migrations` is called only by a setup,
+ * once the arguments, `DATABASE_URL` and the pin read, and what it answers is applied to the
+ * database before anything else is read or written; a call that rejects is a status-1 line. with
+ * none, and always for `--rotate-connector-key`, the database must already be migrated.
  */
 export async function runProvision(
 	argv: readonly string[],
 	env: Readonly<Record<string, string | undefined>>,
 	now = new Date(),
-	migrations: () => Promise<readonly Migration[]> = async () => []
+	migrations: () => Promise<readonly Migration[]> = noMigrations
 ): Promise<ProvisionRun> {
 	let flags: Record<string, string | boolean | undefined>;
 	try {
@@ -294,9 +297,11 @@ export async function runProvision(
 		};
 	}
 
-	// a rotate prints no link, so it never reads the pin.
+	// a rotate prints no link, so it never reads the pin, and it never migrates: it is the run made
+	// against a live deployment, where an upgrade's migrations are the migrate command's, after a
+	// backup (DEPLOY.md).
 	if (flags['rotate-connector-key'] === true)
-		return withDatabase(url, migrations, (db) => rotated(db, now));
+		return withDatabase(url, noMigrations, (db) => rotated(db, now));
 
 	const pin = readPin(readAuthEnv(env));
 	if (!pin.ok) return { ok: false, message: pin.message, status: 1 };
@@ -339,8 +344,9 @@ export async function runProvision(
 
 /**
  * `work` on the database at `url` once the migrations `readMigrations` answers are applied, closed
- * after; a throw is a status-1 message naming its causes, or the migrate command where a table the
- * schema has is missing.
+ * after. a migration that fails is a status-1 message naming the file and its causes, and so is a
+ * throw from `work`, except a missing table where `readMigrations` answered none: that one is
+ * the migrate command.
  */
 async function withDatabase(
 	url: string,
@@ -360,10 +366,21 @@ async function withDatabase(
 	let client: Awaited<ReturnType<typeof openDatabase>> | undefined;
 	try {
 		client = await openDatabase(url);
-		if (migrations.length > 0) await applyMigrations(client, migrations);
+		if (migrations.length > 0) {
+			try {
+				await applyMigrations(client, migrations);
+			} catch (error) {
+				return {
+					ok: false,
+					message: `The migrations could not be applied: ${causeChain(error).join('\n  ')}`,
+					status: 1
+				};
+			}
+		}
 		return await work(createDb(client));
 	} catch (error) {
-		if (isMissingTable(error)) {
+		// once migrations ran, the migrate command would apply the same ones and nothing more.
+		if (migrations.length === 0 && isMissingTable(error)) {
 			return {
 				ok: false,
 				message: 'This database is not migrated: run the migrate command first.',

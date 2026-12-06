@@ -1,7 +1,7 @@
 /**
  * the provisioning command itself: runs `runProvision` with `process.argv`, `process.env` and a
- * reader of `../migrations`, and prints. `scripts/provision.ts` is this file in a checkout,
- * loaded through vite; in the production image it is this file bundled (`Dockerfile`), so there is
+ * reader of `../migrations`, and prints. in a checkout `scripts/provision.ts` loads this file
+ * through vite; in the production image it is this file bundled (`Dockerfile`), so there is
  * one implementation of the command and two ways to load it. what a run does is
  * ../src/lib/server/provision.ts's header.
  */

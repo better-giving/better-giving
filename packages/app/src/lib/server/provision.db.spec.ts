@@ -78,6 +78,15 @@ async function counts(client: Awaited<ReturnType<typeof scratch>>['client']) {
 
 const NOTHING = { profile: 0, forms: 0, sites: 0, invitations: 0, keys: 0 };
 
+/** a migrations reader for a run that must not read one: a call is a status-1 line no case expects. */
+const unread = () => Promise.reject(new Error('the migrations were read'));
+
+/** how many tables `client`'s file holds, `d1_migrations` among them once a migration ran. */
+async function tableCount(client: Awaited<ReturnType<typeof openUnmigrated>>) {
+	const tables = await client.execute("select count(*) n from sqlite_master where type = 'table'");
+	return Number(tables.rows[0]?.n);
+}
+
 /** every row of the five tables a run writes, whole, so a rerun that rewrote a value shows. */
 async function contents(client: Awaited<ReturnType<typeof scratch>>['client']) {
 	const all = async (sql: string) => (await client.execute(sql)).rows.map((row) => ({ ...row }));
@@ -266,7 +275,7 @@ describe('db:provision refusals', () => {
 		expect(run).toMatchObject({ ok: false, status: 1 });
 	});
 
-	it('answers migrations it cannot read with one status-1 line, and leaves the database unopened', async () => {
+	it('answers migrations it cannot read with one status-1 line, and writes nothing to the database', async () => {
 		const empty = await openUnmigrated();
 		const unreadable = Object.assign(
 			new Error("ENOENT: no such file or directory, scandir '/app/migrations'"),
@@ -286,8 +295,7 @@ describe('db:provision refusals', () => {
 				"The migrations could not be read: ENOENT: no such file or directory, scandir '/app/migrations'",
 			status: 1
 		});
-		const tables = await empty.execute("select count(*) n from sqlite_master where type = 'table'");
-		expect(Number(tables.rows[0]?.n)).toBe(0);
+		expect(await tableCount(empty)).toBe(0);
 	});
 
 	it('sends a database that has not been migrated to the migrate command, for a setup and a rotate alike', async () => {
@@ -301,6 +309,56 @@ describe('db:provision refusals', () => {
 		expect(await runProvision(['--rotate-connector-key'], { DATABASE_URL: url })).toEqual(answer);
 	});
 
+	it('sends an empty file to the migrate command when the reader answers no migrations', async () => {
+		const empty = await openUnmigrated();
+
+		const run = await runProvision(
+			ARGS,
+			{ DATABASE_URL: await fileUrl(empty), BETTER_AUTH_URL: PIN },
+			new Date(),
+			async () => []
+		);
+
+		expect(run).toEqual({
+			ok: false,
+			message: 'This database is not migrated: run the migrate command first.',
+			status: 1
+		});
+		expect(await tableCount(empty)).toBe(0);
+	});
+
+	it('names the missing table, not the migrate command, when the migrations it applied lack one', async () => {
+		const empty = await openUnmigrated();
+
+		const run = await runProvision(
+			ARGS,
+			{ DATABASE_URL: await fileUrl(empty), BETTER_AUTH_URL: PIN },
+			new Date(),
+			async () => [{ name: '0000_only.sql', sql: 'CREATE TABLE other (id INTEGER) STRICT' }]
+		);
+
+		expect(run).toMatchObject({ ok: false, status: 1 });
+		expect(run.ok ? '' : run.message).toContain('\n  no such table: org_profile');
+	});
+
+	it('rotates without reading or applying migrations, so an empty file is still sent to the migrate command', async () => {
+		const empty = await openUnmigrated();
+
+		const run = await runProvision(
+			['--rotate-connector-key'],
+			{ DATABASE_URL: await fileUrl(empty) },
+			new Date(),
+			unread
+		);
+
+		expect(run).toEqual({
+			ok: false,
+			message: 'This database is not migrated: run the migrate command first.',
+			status: 1
+		});
+		expect(await tableCount(empty)).toBe(0);
+	});
+
 	it('applies the migrations it is given to an empty file first, then provisions it, and a rerun changes nothing', async () => {
 		const empty = await openUnmigrated();
 		const own = { DATABASE_URL: await fileUrl(empty), BETTER_AUTH_URL: PIN };
@@ -308,7 +366,8 @@ describe('db:provision refusals', () => {
 		const first = await runProvision(ARGS, own, new Date(), async () => MIGRATIONS);
 		expect(first).toMatchObject({ ok: true });
 		expect(first.ok ? first.lines.join('\n') : '').toContain('Set up Riverbank Trust.');
-		expect(await counts(empty)).toMatchObject({ profile: 1, forms: 1 });
+		const setUp = { profile: 1, forms: 1, sites: 2, invitations: 1, keys: 1 };
+		expect(await counts(empty)).toEqual(setUp);
 
 		const second = await runProvision(ARGS, own, new Date(), async () => MIGRATIONS);
 		expect(second.ok ? second.lines.join('\n') : '').toContain(
@@ -317,8 +376,32 @@ describe('db:provision refusals', () => {
 		expect(second.ok ? second.lines[1] : '').toMatch(
 			/^A connector key from setup exists \(.+\)\. It is not shown again; the provision command with `--rotate-connector-key` replaces a lost one\.$/
 		);
-		expect(await counts(empty)).toMatchObject({ profile: 1, forms: 1 });
+		expect(await counts(empty)).toEqual(setUp);
 	});
+
+	it.each([
+		['a syntax error', 'ALTER TABL form ADD x TEXT', 'near "TABL": syntax error'],
+		['a table the file lacks', 'ALTER TABLE nope ADD x TEXT', 'no such table: nope']
+	])(
+		'answers a migration that fails on %s with the file and its causes, never the migrate command',
+		async (_name, sql, cause) => {
+			const made = await scratch();
+
+			const run = await runProvision(
+				ARGS,
+				{ DATABASE_URL: made.url, BETTER_AUTH_URL: PIN },
+				new Date(),
+				async () => [...MIGRATIONS, { name: '9999_bad.sql', sql }]
+			);
+
+			expect(run).toEqual({
+				ok: false,
+				message: `The migrations could not be applied: migration 9999_bad.sql was not applied\n  SQLITE_ERROR: ${cause}\n  SQLITE_ERROR\n  ${cause}`,
+				status: 1
+			});
+			expect(await counts(made.client)).toEqual(NOTHING);
+		}
+	);
 
 	it('refuses a website that would take the sites list past its cap, and writes nothing', async () => {
 		const made = await scratch();
@@ -354,7 +437,6 @@ describe('db:provision invocation errors', () => {
 		'answers status 2 with the usage for %s, reads no migrations, and writes nothing',
 		async (_name, args) => {
 			const made = await scratch();
-			const unread = () => Promise.reject(new Error('the migrations were read'));
 			const run = await runProvision(
 				args,
 				{ DATABASE_URL: made.url, BETTER_AUTH_URL: PIN },
@@ -366,6 +448,29 @@ describe('db:provision invocation errors', () => {
 			expect(await counts(made.client)).toEqual(NOTHING);
 		}
 	);
+
+	it('answers DATABASE_URL unset with status 1 and reads no migrations', async () => {
+		const run = await runProvision(ARGS, { BETTER_AUTH_URL: PIN }, new Date(), unread);
+		expect(run).toEqual({
+			ok: false,
+			message: 'DATABASE_URL is not set. It names the database file, as a file: URL.',
+			status: 1
+		});
+	});
+
+	it('answers a BETTER_AUTH_URL naming no origin with status 1, reads no migrations, and writes nothing', async () => {
+		const made = await scratch();
+		const run = await runProvision(
+			ARGS,
+			{ DATABASE_URL: made.url, BETTER_AUTH_URL: 'localhost:8787' },
+			new Date(),
+			unread
+		);
+		expect(run).toMatchObject({ ok: false, status: 1 });
+		expect(run.ok ? '' : run.message).toContain('BETTER_AUTH_URL');
+		expect(run.ok ? '' : run.message).not.toContain('the migrations were read');
+		expect(await counts(made.client)).toEqual(NOTHING);
+	});
 
 	it('does not set an organisation up when the rotate flag comes with the organisation flags', async () => {
 		const made = await scratch();

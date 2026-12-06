@@ -150,4 +150,19 @@ describe('scripts/provision.ts', { timeout: 60_000 }, () => {
 		expect(run.stderr).toBe('');
 		expect(run.stdout).toMatch(/^Connector key .*: bgc_[A-Za-z0-9_-]{43}$/m);
 	});
+
+	it('rotates without migrating: an empty file exits 1 and is left empty', async () => {
+		const empty = await openUnmigrated();
+		const list = await empty.execute('pragma database_list');
+
+		const run = await script(['--rotate-connector-key'], {
+			DATABASE_URL: pathToFileURL(String(list.rows[0]?.file)).href
+		});
+
+		expect(run.code).toBe(1);
+		expect(run.stdout).toBe('');
+		expect(run.stderr).toBe('This database is not migrated: run the migrate command first.\n');
+		const tables = await empty.execute("select count(*) n from sqlite_master where type = 'table'");
+		expect(Number(tables.rows[0]?.n)).toBe(0);
+	});
 });
