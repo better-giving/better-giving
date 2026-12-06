@@ -3607,16 +3607,6 @@
 		box-shadow: none;
 	}
 
-	/* a first column left to scroll with the rest. the registry pins it at the frame's start, which
-	   suits a column that leaves room for the next one; a column as wide as the frame covers every
-	   other column, and no scroll position brings a control in a later cell out from under it.
-	   ../components/data/DataTable.jsx writes the class only when the column cannot fit, and the value
-	   stays whole on one line, so the reader scrolls to the rest of the row instead. this layer
-	   outranks the registry's, so `static` is all it takes to take the pin back. */
-	.adm-tableframe--unpinned :is(th, td):first-child {
-		position: static;
-	}
-
 	/* the line above a plane: the sentence counting its rows, and the one press acting on what it
 	   counts. the press is the screen's own element and this rule only places it, so a plane that
 	   states no press is this line with one child and draws the same as it always did.
