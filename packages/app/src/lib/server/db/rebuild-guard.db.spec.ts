@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MIGRATIONS, openUnmigrated } from './database.testing';
 import type { Client } from '@libsql/client';
 import type { Migration } from './migrate';
+import { causeChain } from './rejection';
 import { rejectionCode } from './rejection.testing';
 
 // the foreign key guard every rebuild migration carries (CONTRIBUTING.md → Migrations, and rule 2
@@ -99,7 +100,8 @@ async function schemaAndRows(client: Client) {
  * a runner that logs a failed statement and carries on: each statement of the file on its own, an
  * error swallowed, then the commit.
  */
-async function applyCarryingOn(client: Client, migrations: Migration[]): Promise<void> {
+async function applyCarryingOn(client: Client, migrations: Migration[]): Promise<string[]> {
+	const swallowed: string[] = [];
 	for (const { sql } of migrations) {
 		const tx = await client.transaction('write');
 		try {
@@ -107,8 +109,9 @@ async function applyCarryingOn(client: Client, migrations: Migration[]): Promise
 				if (statement.replace(/[\s;]+/g, '') === '') continue;
 				try {
 					await tx.execute(statement);
-				} catch {
-					// swallowed, the way a runner that carries on does
+				} catch (error) {
+					// swallowed, the way a runner that carries on does; kept so a spec reads what failed
+					swallowed.push(causeChain(error).join(' <- '));
 				}
 			}
 			await tx.commit();
@@ -116,7 +119,29 @@ async function applyCarryingOn(client: Client, migrations: Migration[]): Promise
 			tx.close();
 		}
 	}
+	return swallowed;
 }
+
+describe('the connection a file runs on', () => {
+	it('enforces foreign keys, so the orphan specs below run against a database that checks them', async () => {
+		const client = await openUnmigrated();
+		await applyLikeAHost(client, [PARENT]);
+
+		// the second transaction of the client, after one has closed: the connection a later file gets.
+		const tx = await client.transaction('write');
+		try {
+			const setting = await tx.execute('PRAGMA foreign_keys');
+			expect(setting.rows.map((r) => r.foreign_keys)).toEqual([1]);
+			const refusal = await rejectionCode(() =>
+				tx.execute(`INSERT INTO child VALUES ('o', 'gone')`)
+			);
+			expect(refusal).toContain('SQLITE_CONSTRAINT_FOREIGNKEY');
+		} finally {
+			await tx.rollback();
+			tx.close();
+		}
+	});
+});
 
 describe('the in-file foreign key guard', () => {
 	it('refuses a rebuild that loses a parent row by its own check, and rolls the file back', async () => {
@@ -170,11 +195,14 @@ describe('the in-file foreign key guard', () => {
 
 	it('lets a guard filled with INSERT OR IGNORE commit the orphan: the ignore swallows the refusal', async () => {
 		const client = await openUnmigrated();
-		const ignoring =
-			GUARD_CREATE + GUARD_FILL.replace('INSERT INTO', 'INSERT OR IGNORE INTO') + GUARD_DROP;
+		// no DROP, so the table the fill wrote to survives the commit for the spec to read.
+		const ignoring = GUARD_CREATE + GUARD_FILL.replace('INSERT INTO', 'INSERT OR IGNORE INTO');
 
 		await applyLikeAHost(client, [PARENT, rebuild('0001_lossy.sql', '', ignoring)]);
 
+		// the fill ran and its row was refused silently: a plain INSERT would have rolled the file back.
+		const filled = await client.execute('SELECT count(*) AS n FROM __fk_guard');
+		expect(filled.rows.map((r) => r.n)).toEqual([0]);
 		const orphans = await client.execute('PRAGMA foreign_key_check');
 		expect(orphans.rows.map((r) => ({ table: r.table, parent: r.parent }))).toEqual([
 			{ table: 'child', parent: 'parent' }
@@ -183,7 +211,8 @@ describe('the in-file foreign key guard', () => {
 
 	it('is defeated by ignore_check_constraints=ON: the CHECK stops refusing and the orphan commits', async () => {
 		const client = await openUnmigrated();
-		const lossy = rebuild('0001_lossy.sql', '', GUARD);
+		// no DROP, so the row the fill wrote survives the commit for the spec to read.
+		const lossy = rebuild('0001_lossy.sql', '', GUARD_CREATE + GUARD_FILL);
 		const ignoring = {
 			...lossy,
 			sql: `PRAGMA ignore_check_constraints=ON;--> statement-breakpoint\n${lossy.sql}`
@@ -191,6 +220,9 @@ describe('the in-file foreign key guard', () => {
 
 		await applyLikeAHost(client, [PARENT, ignoring]);
 
+		// the fill counted the orphan and the CHECK let the nonzero count in.
+		const filled = await client.execute('SELECT orphans FROM __fk_guard');
+		expect(filled.rows.map((r) => r.orphans)).toEqual([1]);
 		const orphans = await client.execute('PRAGMA foreign_key_check');
 		expect(orphans.rows.map((r) => ({ table: r.table, parent: r.parent }))).toEqual([
 			{ table: 'child', parent: 'parent' }
@@ -201,8 +233,12 @@ describe('the in-file foreign key guard', () => {
 		const client = await openUnmigrated();
 		await applyLikeAHost(client, [PARENT]);
 
-		await applyCarryingOn(client, [rebuild('0001_lossy.sql', '', GUARD)]);
+		const swallowed = await applyCarryingOn(client, [rebuild('0001_lossy.sql', '', GUARD)]);
 
+		// the guard's fill is the one failure, and it was the CHECK that refused.
+		expect(swallowed).toHaveLength(1);
+		expect(swallowed[0]).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(swallowed[0]).toContain('foreign_keys_point_at_nothing');
 		const orphans = await client.execute('PRAGMA foreign_key_check');
 		expect(orphans.rows.map((r) => ({ table: r.table, parent: r.parent }))).toEqual([
 			{ table: 'child', parent: 'parent' }

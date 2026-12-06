@@ -133,9 +133,10 @@ import type { PostableAccountId } from './postable';
 //        INSERT into __new_account(...,"sort_key") SELECT ...,"sort_key" from account
 //    where `"sort_key"` does not exist on the old table. this repo's client is built
 //    with `DQS=0`, so that statement raises `no such column` and the migration rolls
-//    back (CONTRIBUTING.md → Migrations). D1 has sqlite's double-quoted-string-literal
-//    fallback enabled, so on the Cloudflare flavor it does not error: every row
-//    silently gets the text 'sort_key'.
+//    back (CONTRIBUTING.md → Migrations). on the Cloudflare flavor it may not error:
+//    if D1 keeps sqlite's double-quoted-string-literal fallback on, every row silently
+//    gets the text 'sort_key'. that D1 keeps it on is unverified; no Cloudflare page
+//    says either way (https://sqlite.org/quirks.html#dblquote describes the fallback).
 //
 // 2. if a generated migration rebuilds a table, hand-edit its pragmas.
 //    drizzle-kit wraps a rebuild in `PRAGMA foreign_keys=OFF` / `=ON`. sqlite documents
@@ -155,7 +156,7 @@ import type { PostableAccountId } from './postable';
 //    the deferral lasts to the end of the file's transaction. the closing `=false` is
 //    not optional: the rename does not take back the violations the drop counted, so
 //    without it the commit fails with every row resolving. the `=false` clears the
-//    violations deferred so far (https://github.com/sqlite/sqlite/blob/master/src/pragma.c),
+//    violations deferred so far (https://github.com/sqlite/sqlite/blob/version-3.45.1/src/pragma.c#L1134),
 //    so the commit checks nothing and a rebuild that left child rows pointing at nothing
 //    — a copy step skipped, a row not copied — commits with them orphaned.
 //    `applyMigrations` checks foreign keys before its commit (./migrate.ts), and the files
