@@ -22,8 +22,10 @@ import type { Client } from '@libsql/client';
 // **before the commit, `PRAGMA foreign_key_check` must come back empty.** a rebuild's closing
 // `defer_foreign_keys=false` clears the violations deferred so far, so the commit itself checks
 // nothing: a copy that lost a parent row would commit its children orphaned. the check is the step
-// the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter), done here
-// once per file rather than written into each.
+// the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). every
+// rebuild file after 0047 also carries the same check as a guard of its own
+// (./rebuild-guard.db.spec.ts), because a host that applies the files with its own tool never
+// runs this one; for the files before it, this is the only check.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
 // is written against the schema the ones before it leave, so carrying on past one would apply files

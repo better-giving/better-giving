@@ -157,14 +157,18 @@ import type { PostableAccountId } from './postable';
 //    deferred so far, as sqlite's source does
 //    (https://github.com/sqlite/sqlite/blob/master/src/pragma.c), so the commit checks
 //    nothing and a rebuild that left child rows pointing at nothing — a copy step skipped,
-//    a row not copied — commits with them orphaned. the guard is
-//    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing",
-//    which reads `pragma_foreign_key_check` after applying every migration the test
-//    deployment has not, file by file, over seeded rows. D1's docs
-//    (https://developers.cloudflare.com/d1/sql-api/foreign-keys/) say instead that `=off`
-//    with violations outstanding fails with `FOREIGN KEY constraint failed`; which of the
-//    two a remote database does is proven only by a remote apply over rows the rebuild
-//    moves.
+//    a row not copied — commits with them orphaned. every rebuild file therefore carries
+//    its own guard, between its last rename and the closing `=false`: a one-column table
+//    whose `CHECK` demands that `count(*)` of `pragma_foreign_key_check` is 0, filled and
+//    dropped in the file (CONTRIBUTING.md -> Migrations has the block, and
+//    `rebuild-guard.db.spec.ts` gates every file after `0047`). the file's transaction then
+//    fails on an orphan wherever it runs, `applyMigrations`'s own check in ./migrate.ts
+//    being only the self-hosted second line. a rebuild's rows are also read back by
+//    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing". D1's docs
+//    (https://developers.cloudflare.com/d1/sql-api/foreign-keys/) say `=off` discards
+//    outstanding violations, as sqlite does. that the guard runs on a remote D1 database,
+//    `pragma_foreign_key_check` as a table-valued function included, is proven only by a
+//    remote apply.
 //    two caveats on the replacement. it resets at every commit, so it covers one
 //    transaction and must be re-set if a rebuild is ever split across files. and
 //    `ON DELETE CASCADE` is never deferrable — a cascade is an action, not a violation,
