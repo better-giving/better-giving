@@ -164,11 +164,14 @@ import type { PostableAccountId } from './postable';
 //    `rebuild-guard.db.spec.ts` gates every file after `0047`; the files up to `0047` carry
 //    no guard and rely on `applyMigrations`'s check alone). AGENTS.md -> Schema routes both
 //    commands that touch a production schema through ./migrate.ts, whose own check runs
-//    after every file; the guard is the backstop for a file applied by hand or by any
-//    runner other than `applyMigrations`. a failed `CHECK` aborts only its own statement,
-//    so on a runner that stops at the first error and rolls the file back the transaction
-//    fails on an orphan; a runner that carries on past an error would run the `DROP` and
-//    the closing `=false` and commit it. the guard's `INSERT` stays plain: `OR IGNORE`
+//    after every file. a failed
+//    `CHECK` aborts only its own statement, so the guard refuses only where the runner
+//    wraps the whole file in one transaction and rolls it back on the first error. a
+//    runner that carries on would run the `DROP` and the closing `=false` and commit the
+//    orphans, and `sqlite3 <db> < file.sql` autocommits every statement, so the copy,
+//    drop and rename are committed before the guard fails. by hand the file goes in as
+//    `BEGIN;`, `.read`, `COMMIT;` under `sqlite3 -bail` (CONTRIBUTING.md -> Migrations
+//    has the line). the guard's `INSERT` stays plain: `OR IGNORE`
 //    would skip the refused row and pass. a rebuild's rows are also read back by
 //    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing".
 //    two caveats on the replacement. it resets at every commit, so it covers one

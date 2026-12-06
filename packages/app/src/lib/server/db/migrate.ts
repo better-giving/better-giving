@@ -24,9 +24,10 @@ import type { Client } from '@libsql/client';
 // nothing: a copy that lost a parent row would commit its children orphaned. the check is the step
 // the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). every
 // rebuild file after 0047 must carry the same check as a guard of its own
-// (./rebuild-guard.db.spec.ts): AGENTS.md → Schema routes both commands that touch a production
-// schema through this module, and the guard is the backstop for a file applied by hand or by any
-// runner other than `applyMigrations`. for the files up to 0047, this is the only check.
+// (./rebuild-guard.db.spec.ts). the guard refuses only on a runner that wraps the whole file in
+// one transaction and rolls it back on the first error, as this one does; fed to `sqlite3` without
+// a `BEGIN`, every statement autocommits (CONTRIBUTING.md → Migrations gives the by-hand line).
+// for the files up to 0047, this is the only check.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
 // is written against the schema the ones before it leave, so carrying on past one would apply files
