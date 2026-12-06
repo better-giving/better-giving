@@ -131,9 +131,9 @@ import type { PostableAccountId } from './postable';
 //    `created_at` — makes drizzle-kit emit the create-copy-drop-rename table
 //    rebuild, and its copy step is
 //        INSERT into __new_account(...,"sort_key") SELECT ...,"sort_key" from account
-//    where `"sort_key"` does not exist on the old table. this client is built with
-//    `DQS=0`, so the copy raises `no such column` and the migration rolls back
-//    (CONTRIBUTING.md → Migrations).
+//    where `"sort_key"` does not exist on the old table. D1 has sqlite's
+//    double-quoted-string-literal fallback enabled, so this does not error: every
+//    row silently gets the text 'sort_key'.
 //
 // 2. if a generated migration rebuilds a table, hand-edit its pragmas.
 //    drizzle-kit wraps a rebuild in `PRAGMA foreign_keys=OFF` / `=ON`. sqlite documents
@@ -158,17 +158,15 @@ import type { PostableAccountId } from './postable';
 //    — a copy step skipped, a row not copied — commits with them orphaned. every rebuild
 //    file after `0047` therefore carries its own guard, as the last statements before the
 //    closing `=false`: a one-column table whose `CHECK` demands that `count(*)` of
-//    `pragma_foreign_key_check` is 0, filled and dropped in the file (CONTRIBUTING.md →
-//    Migrations has the block and where it refuses, and `rebuild-guard.db.spec.ts` gates
-//    every rebuild file after `0047`). the files up to `0047` carry no guard and rely on
-//    `applyMigrations`'s check alone, which in this repository runs after every file, so
-//    the guard is there for a runner outside it. whether it covers the Cloudflare
-//    flavor's wrangler is unverified (CONTRIBUTING.md → Migrations says what one apply
-//    there must settle before the first guarded file ships).
+//    `pragma_foreign_key_check` is 0, filled and dropped in the file. CONTRIBUTING.md →
+//    Migrations has the block, where it refuses, and what is unverified on the Cloudflare
+//    flavor; `rebuild-guard.db.spec.ts` gates every rebuild file after `0047`. the files up
+//    to `0047` rely on `applyMigrations`'s check alone (./migrate.ts), so the guard is
+//    there for a runner outside this repository.
 //    the guard's `INSERT` stays plain: `OR IGNORE` would skip the refused row and pass. a
 //    rebuild's rows are also read back by `newest-migration.db.spec.ts`'s "leaves no
 //    foreign key pointing at nothing".
-//    two caveats on the replacement. it resets at every commit, so it covers one
+//    two caveats on the deferral. it resets at every commit, so it covers one
 //    transaction and must be re-set if a rebuild is ever split across files. and
 //    `ON DELETE CASCADE` is never deferrable — a cascade is an action, not a violation,
 //    so it fires during the rebuild's implicit delete and empties the child table, leaving
