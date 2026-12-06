@@ -60,9 +60,10 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * cell.
  *
  * the key list is the first column holding a name with no break in it — a pasted address, which
- * is a name an operator may give a key — beside two short ones. the name stays whole on one line,
- * wider than the frame at 1440 and at 375, so DataTable.jsx leaves that column unpinned
- * (`adm-tableframe--unpinned`) and it scrolls with the rest of the row. its Revoke column is a
+ * is a name an operator may give a key — beside two short ones. the column stays pinned, and the
+ * registry caps it and wraps the name anywhere past its cap
+ * (packages/operator/src/registry/styles/table-css.usage.md), so at 1440 and at 375 the name is
+ * read whole over several lines and the next column starts inside the frame. its Revoke column is a
  * row's actions, as the API keys screen draws it, so from md up it is pinned at the frame's end and
  * stays in view while the rest scrolls under it; below md it scrolls with the rest too.
  */
