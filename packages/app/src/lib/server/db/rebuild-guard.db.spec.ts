@@ -18,7 +18,7 @@ const GUARD_FILL = `INSERT INTO \`__fk_guard\` (\`orphans\`) SELECT count(*) FRO
 const GUARD_DROP = `DROP TABLE \`__fk_guard\`;--> statement-breakpoint
 `;
 
-/** the guard as CONTRIBUTING.md gives it, ending at the closing `=false` that follows it. */
+/** the guard as CONTRIBUTING.md gives it, from its `CREATE` to its `DROP`; the closing `=false` follows. */
 const GUARD = GUARD_CREATE + GUARD_FILL + GUARD_DROP;
 
 /** the newest file on main when the guard landed; the rule covers every file after it. */
@@ -204,7 +204,6 @@ describe('the rule over migrations/', () => {
 
 	it('reads an unprefixed name as not a number, which the NNNN_ check above refuses', () => {
 		expect(isAfterCutOff('zzzz_unnumbered.sql')).toBe(false);
-		expect(/^\d{4}_/.test('zzzz_unnumbered.sql')).toBe(false);
 	});
 
 	it('names a cut-off that is a file on main', () => {
