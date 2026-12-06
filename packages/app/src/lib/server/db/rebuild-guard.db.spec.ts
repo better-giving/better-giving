@@ -5,7 +5,7 @@ import type { Client } from '@libsql/client';
 import type { Migration } from './migrate';
 import { rejectionCode } from './rejection.testing';
 
-// the foreign key guard every rebuild migration carries (CONTRIBUTING.md -> Migrations, and rule 2
+// the foreign key guard every rebuild migration carries (CONTRIBUTING.md → Migrations, and rule 2
 // in ./schema.ts). a rebuild's closing `PRAGMA defer_foreign_keys=false` can discard the
 // violations deferred so far, so a host that applies the files with its own tool, and never
 // runs `applyMigrations`'s check before the commit, would commit a lost parent row's children
