@@ -249,6 +249,16 @@ export function stripeUnreadableReason(source: unknown): StripeUnreadableReason 
 }
 
 /**
+ * the sponsor's API key, trimmed, where the sponsor rail is on, and `null` where it is off: the test
+ * {@link createPaymentProviders} turns that rail on by, so a screen asking whether the site is
+ * sponsor-hosted gets the answer payments acts on. `source` is the raw platform env.
+ */
+export function sponsorApiKey(source: unknown): string | null {
+	const env = read(source);
+	return env !== null && configuredFor(env, 'sponsor') ? (env.SPONSOR_API_KEY ?? null) : null;
+}
+
+/**
  * the variables this deployment cannot call one processor without, whatever it currently holds.
  *
  * the list {@link Processors.unset} filters, exported for the one caller that has no env to filter

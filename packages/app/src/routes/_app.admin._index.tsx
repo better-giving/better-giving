@@ -10,12 +10,27 @@ import { formatMinor } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { readDonorSummary, readUnarchivedContactCount } from '$lib/server/contacts/queries';
 import { loadFailed } from '$lib/server/db/load-failure';
-import { readGiftsByMonth } from '$lib/server/donations/queries';
-import { holdsAnyForm } from '$lib/server/forms/queries';
-import { readRaisedByMonth } from '$lib/server/ledger/queries';
+import {
+	readGiftCollectedTimesWithin,
+	readGiftsByFormWithin,
+	readGiftsByMonth,
+	readRecentGifts
+} from '$lib/server/donations/queries';
+import {
+	byFormWindow,
+	judgeBalance,
+	judgeMonthToDate,
+	noGiftInSevenDays,
+	quietWindow,
+	sameDaysWindows
+} from '$lib/server/dashboard/comparison';
+import { holdsAnyForm, readFormNames } from '$lib/server/forms/queries';
+import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
 import { overMonths } from '$lib/server/months';
+import { sponsorApiKey } from '$lib/server/payments/factory';
+import { readSponsorBalanceCached } from '$lib/server/payments/sponsor';
 import { readActiveRecurringCount } from '$lib/server/recurring/queries';
-import { database } from '../context';
+import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin._index';
 
 // the staff home: the state of giving in one look, and nothing an operator has to press to see.
@@ -28,16 +43,23 @@ import type { Route } from './+types/_app.admin._index';
 // **the books are what every figure is derived from and never the face of the screen.** there is
 // no table of accounts here and no figure carries an account's name: what the processor kept and
 // what is left after it are off this screen entirely, and nothing stands in their place. every
-// figure is a `SUM` or a `COUNT` taken on the request — no column, no cache, no stored total
-// (CLAUDE.md → Bans).
+// figure the database gives is a `SUM` or a `COUNT` taken on the request — no column, no cache, no
+// stored total (AGENTS.md → Ledger, gifts, and schema). a hosted site's balance is not the
+// database's: it is the sponsor's answer, read through the sponsor balance cache
+// ($lib/server/payments/sponsor.ts).
 //
-// six reads and two failure modes, which is the one thing on this screen that is not a
-// projection. five of them are the screen: the money, the gifts, the donor summary, the donor
-// count and whether any form exists fail as one and land the reader on the error boundary,
-// because a card of noughts over a deployment that has taken gifts is a figure an operator would
-// act on. the commitments are a count over a table of their own and are guarded alone — that
-// read failing costs one figure, and the screen says which rather than drawing a nought in its
-// place.
+// three failure modes, which is the one thing on this screen that is not a projection. every
+// database read but one is the screen: the money, the gifts, the donor summary, the donor count,
+// whether any form exists, the month so far against the same days of last month, the newest
+// completed gifts, the quiet-week instants and a self-hosted site's per-form split fail as one and
+// land the reader on the error boundary, because a card of noughts over a deployment that has taken
+// gifts is a figure an operator would act on. the commitments are a count over a table of their
+// own and are guarded alone — that read failing costs one figure, and the screen says which rather
+// than drawing a nought in its place. a hosted site's balance is the sponsor's answer and never the
+// database's, and a failed one is a value (`{ failed: true }`), never the error boundary.
+//
+// the loader returns `monthToDate`, `recentGifts` and `noGiftInSevenDays` on every site, `balance`
+// on a hosted site only and `byForm` on a self-hosted site only; the page reads none of the five.
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Dashboard';
@@ -68,22 +90,62 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export async function loader({ context }: Route.LoaderArgs) {
+	const sumOf = (rows: readonly number[]) => rows.reduce((total, n) => total + n, 0);
 	const db = context.get(database);
+	const { env } = context.get(platform);
 	// **the clock is read once, here.** every figure on this screen is derived against it, so two
 	// of them cannot straddle a month change mid-render — a headline naming September beside a run
 	// whose last bucket is October is a screen disagreeing with itself, and it happens on exactly
 	// one request a month.
 	const now = new Date();
+	// hosted by the rule payments turns the sponsor rail on by, so the two never disagree.
+	const apiKey = sponsorApiKey(env);
+	const hosted = apiKey !== null;
+	const { current, previous } = sameDaysWindows(now);
 
+	// the balance of a hosted site, or `{ failed: true }` where it could not be had: a timeout, a
+	// refusal and a body that is not the contract's all read the same, and none reaches the error
+	// boundary. minor units through, in the payload's own `currency`. `null` for a self-hosted
+	// site, which makes no read. it is started first so the sponsor's answer is awaited
+	// beside the database's, and it never rejects.
+	const readBalance = async () => {
+		if (apiKey === null) return null;
+		const read = await readSponsorBalanceCached({ apiKey, fetch }, now);
+		if (!read.ok) {
+			console.error('reading the sponsor balance failed:', read.reason, read.detail);
+			return { failed: true as const };
+		}
+		const balance = read.value;
+		return {
+			failed: false as const,
+			// every `SponsorBalance` field reaches the browser. a new one fails the whole-balance
+			// `toEqual` in ./_app.admin._index.db.spec.ts ("reads it from the sponsor with the stored
+			// key and returns it in minor units") until it is chosen there.
+			...balance,
+			asOf: balance.asOf.toISOString(),
+			...judgeBalance(balance, now)
+		};
+	};
+	const balance = readBalance();
 	const screen = Promise.all([
 		readRaisedByMonth(db),
 		readGiftsByMonth(db),
 		readDonorSummary(db, now),
 		readUnarchivedContactCount(db),
-		holdsAnyForm(db)
+		holdsAnyForm(db),
+		Promise.all([
+			readRaisedByFormWithin(db, current),
+			readGiftsByFormWithin(db, current),
+			readRaisedByFormWithin(db, previous),
+			readGiftsByFormWithin(db, previous)
+		]),
+		readRecentGifts(db),
+		readGiftCollectedTimesWithin(db, quietWindow(now)),
+		hosted ? null : readRaisedByFormWithin(db, byFormWindow(now)),
+		hosted ? null : readFormNames(db)
 	]);
 	// guarded on its own, and the handler is attached in the same turn the read is started so the
-	// rejection is never an unhandled one when the five above throw first.
+	// rejection is never an unhandled one when the screen's reads above throw first.
 	const commitments = readActiveRecurringCount(db).then(
 		(active) => active,
 		(e) => {
@@ -97,8 +159,24 @@ export async function loader({ context }: Route.LoaderArgs) {
 	let donors: Awaited<ReturnType<typeof readDonorSummary>>;
 	let donorCount: number;
 	let hasForms: boolean;
+	let sameDays: Awaited<typeof screen>[5];
+	let recent: Awaited<typeof screen>[6];
+	let collectedTimes: Awaited<typeof screen>[7];
+	let byFormRaised: Awaited<typeof screen>[8];
+	let formNames: Awaited<typeof screen>[9];
 	try {
-		[raised, gifts, donors, donorCount, hasForms] = await screen;
+		[
+			raised,
+			gifts,
+			donors,
+			donorCount,
+			hasForms,
+			sameDays,
+			recent,
+			collectedTimes,
+			byFormRaised,
+			formNames
+		] = await screen;
 	} catch (e) {
 		console.error('loading the dashboard failed:', e);
 		loadFailed('The dashboard');
@@ -113,7 +191,52 @@ export async function loader({ context }: Route.LoaderArgs) {
 		now
 	);
 
+	const [raisedNow, giftsNow, raisedBefore, giftsBefore] = sameDays;
+	const monthToDate = {
+		raisedMinor: sumOf(raisedNow.map((row) => row.raisedMinor)),
+		gifts: sumOf(giftsNow.map((row) => row.gifts))
+	};
+	const sameDaysLastMonth = {
+		raisedMinor: sumOf(raisedBefore.map((row) => row.raisedMinor)),
+		gifts: sumOf(giftsBefore.map((row) => row.gifts))
+	};
+	const balanceRead = await balance;
+
 	return {
+		// minor units of `FORM_CURRENCY`, for every figure below that is not `balance`, whose own
+		// `currency` is the payload's and never this one.
+		currency: FORM_CURRENCY,
+		// the sponsor's balance, only on a hosted site: the key is absent on a self-hosted one.
+		...(balanceRead === null ? {} : { balance: balanceRead }),
+		// this month so far against the same elapsed days of last month, and the two judgements the
+		// page only draws. the days are UTC, as the months are.
+		monthToDate: {
+			...monthToDate,
+			previous: sameDaysLastMonth,
+			...judgeMonthToDate(monthToDate, sameDaysLastMonth)
+		},
+		// the newest five completed gifts, amounts in minor units of each gift's own currency.
+		recentGifts: recent.map((gift) => ({
+			id: gift.id,
+			donorName: gift.donorName,
+			formName: gift.formName,
+			receivedAt: gift.receivedAt.toISOString(),
+			amountMinor: gift.totalMinor,
+			currency: gift.currency,
+			repeating: gift.repeating
+		})),
+		noGiftInSevenDays: noGiftInSevenDays(collectedTimes, now),
+		// raised over `byFormWindow` ($lib/server/dashboard/comparison.ts) by form, on a self-hosted
+		// site only. a gift through no form carries a null name; an archived form keeps its own.
+		...(byFormRaised === null
+			? {}
+			: {
+					byForm: byFormRaised.map((row) => ({
+						formId: row.formId,
+						name: row.formId === null ? null : (formNames?.get(row.formId) ?? null),
+						raisedMinor: row.raisedMinor
+					}))
+				}),
 		// the month by name rather than the words "this month". a period nobody named is the one
 		// thing a screen of figures cannot show, and naming it costs no sentence.
 		month: MONTH_NAME.format(now),

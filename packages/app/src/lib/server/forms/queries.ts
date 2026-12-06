@@ -146,6 +146,16 @@ export async function readForms(
 	}));
 }
 
+/**
+ * what every form is called, by id — archived forms and a page's own included, unlike `readForms`
+ * above: this answers what a gift's money came through, and a form archived since its gifts still
+ * took them. every row and no filter, on the table-size note `readForms` cites.
+ */
+export async function readFormNames(db: Db): Promise<Map<string, string>> {
+	const rows = await db.select({ id: form.id, name: form.name }).from(form);
+	return new Map(rows.map((row) => [row.id, row.name]));
+}
+
 /** whether `readForms` would list anything, on its own predicate and with one row read. */
 export async function holdsAnyForm(db: Db): Promise<boolean> {
 	const rows = await db
