@@ -149,7 +149,7 @@ import type { PostableAccountId } from './postable';
 //    atomically, but it is `pnpm db:migrate` that fails, ahead of the server, so a fork
 //    that hits it cannot bring its database forward at all. replace the emitted pair with
 //        PRAGMA defer_foreign_keys=true;  ...rebuild...  PRAGMA defer_foreign_keys=false;
-//    which D1 honours: the `DROP` no longer fails on the rows pointing at the table, and
+//    under which the `DROP` no longer fails on the rows pointing at the table, and
 //    the deferral lasts to the end of the file's transaction. the closing `=false` is
 //    not optional: the rename does not take back the violations the drop counted, so
 //    without it the commit fails with every row resolving. locally it clears the
@@ -164,13 +164,16 @@ import type { PostableAccountId } from './postable';
 //    `rebuild-guard.db.spec.ts` gates every file after `0047`; the files up to `0047`
 //    carry no guard and rely on `applyMigrations`'s check alone). AGENTS.md -> Schema
 //    routes both commands that touch a production schema through ./migrate.ts, whose own
-//    check runs after every file. a failed `CHECK` aborts only its own statement, so the
-//    guard refuses only where the runner wraps the whole file in one transaction and
-//    rolls it back on the first error. a runner that carries on would run the `DROP` and
-//    the closing `=false` and commit the orphans, and `sqlite3 <db> < file.sql`
-//    autocommits every statement, so in this repository a file reaches a database only
-//    through ./migrate.ts. the guard's `INSERT` stays plain: `OR IGNORE` would skip the
-//    refused row and pass. a rebuild's rows are also read back by
+//    check runs after every file, so in this repository the guard refuses nothing that
+//    check would not: it is there for a runner outside it that wraps a file in one
+//    transaction and runs no check, such as the Cloudflare flavor's wrangler. a failed
+//    `CHECK` aborts only its own statement, so the guard refuses only where the runner
+//    wraps the whole file in one transaction and rolls it back on the first error. a
+//    runner that carries on would run the `DROP` and the closing `=false` and commit the
+//    orphans, and `sqlite3 <db> < file.sql` autocommits every statement, so in this
+//    repository a file reaches a database only through ./migrate.ts. the guard's
+//    `INSERT` stays plain: `OR IGNORE` would skip the refused row and pass. a rebuild's
+//    rows are also read back by
 //    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing".
 //    two caveats on the replacement. it resets at every commit, so it covers one
 //    transaction and must be re-set if a rebuild is ever split across files. and

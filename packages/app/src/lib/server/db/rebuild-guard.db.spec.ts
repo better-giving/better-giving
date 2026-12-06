@@ -67,7 +67,8 @@ async function applyLikeAHost(client: Client, migrations: Migration[]): Promise<
 /** the guard as CONTRIBUTING.md's fenced `sql` block gives it, indentation removed. */
 const documentedGuard = (): string => {
 	const doc = readFileSync(new URL('../../../../../../CONTRIBUTING.md', import.meta.url), 'utf8');
-	const block = /```sql\n((?:[^\n]*\n)*?[^\n]*__fk_guard(?:[^\n]*\n)*?)\s*```/.exec(doc);
+	// the fence whose first statement creates the guard table, up to the next fence.
+	const block = /```sql\n\s*(CREATE TABLE `__fk_guard`[\s\S]*?)\n\s*```/.exec(doc);
 	if (!block?.[1]) throw new Error('CONTRIBUTING.md has no fenced sql block holding the guard');
 	return `${block[1]
 		.split('\n')
@@ -106,7 +107,9 @@ describe('the in-file foreign key guard', () => {
 		await applyLikeAHost(client, [PARENT, unguarded]);
 
 		const orphans = await client.execute('PRAGMA foreign_key_check');
-		expect(orphans.rows).toHaveLength(1);
+		expect(orphans.rows.map((r) => ({ table: r.table, parent: r.parent }))).toEqual([
+			{ table: 'child', parent: 'parent' }
+		]);
 	});
 
 	it('lets a rebuild that copies every row pass, leaving no guard object behind', async () => {
@@ -164,8 +167,8 @@ function missingGuard(raw: string): string | null {
 	if (/\bCREATE\s+(?:TEMP(?:ORARY)?\s+)?(?:UNIQUE\s+)?(?:TRIGGER|INDEX)\b/i.test(afterGuard)) {
 		return 'recreates a trigger or index between its guard and its closing =false';
 	}
-	if (/\b(?:INSERT|UPDATE|DELETE|DROP|REPLACE\s+INTO)\b/i.test(afterGuard)) {
-		return 'changes data between its guard and its closing =false';
+	if (afterGuard.replace(/[\s;]+/g, '') !== '') {
+		return 'has a statement between its guard and its closing =false';
 	}
 	return null;
 }
@@ -192,6 +195,16 @@ describe('the rule over migrations/', () => {
 		['0046_before.sql', false]
 	])('counts %s after the cut-off: %s', (name, expected) => {
 		expect(isAfterCutOff(name)).toBe(expected);
+	});
+
+	it('names every migration NNNN_, so none escapes the cut-off as NaN', () => {
+		const misnamed = MIGRATIONS.map((m) => m.name).filter((name) => !/^\d{4}_/.test(name));
+		expect(misnamed).toEqual([]);
+	});
+
+	it('reads an unprefixed name as not a number, which the NNNN_ check above refuses', () => {
+		expect(isAfterCutOff('zzzz_unnumbered.sql')).toBe(false);
+		expect(/^\d{4}_/.test('zzzz_unnumbered.sql')).toBe(false);
 	});
 
 	it('names a cut-off that is a file on main', () => {
@@ -362,10 +375,18 @@ END;--> statement-breakpoint
 		'UPDATE parent SET id = "x";',
 		'DELETE FROM parent;',
 		'DROP TABLE child;',
-		'REPLACE INTO parent (id) VALUES ("x");'
+		'REPLACE INTO parent (id) VALUES ("x");',
+		'CREATE TABLE extra (id TEXT) STRICT;',
+		'CREATE VIEW parent_ids AS SELECT id FROM parent;',
+		'ALTER TABLE parent ADD COLUMN note TEXT;'
 	])('fails a fixture with %s between the guard and the closing =false', (statement) => {
 		const guard = `${GUARD}${statement}--> statement-breakpoint\n`;
 		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/between its guard/);
+	});
+
+	it('fails a rename after the guard, as a guard before the last rename', () => {
+		const guard = `${GUARD}ALTER TABLE parent RENAME TO parent2;--> statement-breakpoint\n`;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/before the last rename/);
 	});
 
 	it('fails a fixture whose guard is commented out with --', () => {
