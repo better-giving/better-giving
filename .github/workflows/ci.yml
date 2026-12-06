@@ -144,8 +144,8 @@ jobs:
           load: true
           tags: better-giving:ci
 
-      # the run uses only the image, with no network for the provisioning run: one command takes an
-      # empty database file to a site (packages/app/server/provision-main.ts), and the server
+      # only the image runs, and the provisioning run has no network: one command takes an empty
+      # database file to a site (packages/app/server/provision-main.ts), and the server
       # started on that same file answers. `/` is a 404 page until the operator publishes the
       # donation page, so the check is that the server answered a page, not that gifts open.
       - name: provision an empty database, then serve it
