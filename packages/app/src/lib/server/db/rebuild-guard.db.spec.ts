@@ -147,16 +147,24 @@ function missingGuard(raw: string): string | null {
 		/INSERT\s+INTO\s+`?__fk_guard`?\s*\(\s*`?orphans`?\s*\)\s+SELECT\s+count\(\*\)\s+FROM\s+pragma_foreign_key_check\s*;/i
 	);
 	const drop = /DROP\s+TABLE\s+`?__fk_guard`?\s*;?/i.exec(sql);
-	if (create < 0 || fill < create || !drop || drop.index < fill || drop.index > closing) {
-		return 'has no guard (create, fill from pragma_foreign_key_check, drop) before its closing =false';
-	}
+	if (create < 0) return 'has no __fk_guard table that refuses a nonzero orphan count';
+	if (fill < 0) return 'never fills __fk_guard from the whole of pragma_foreign_key_check';
+	if (fill < create) return 'fills __fk_guard before creating it';
+	if (!drop) return 'never drops __fk_guard';
+	if (drop.index < fill) return 'drops __fk_guard before filling it';
+	if (drop.index > closing) return 'leaves __fk_guard past its closing =false';
 	// a file with two rebuilds shares one deferral, so a second rebuild's rename can follow the closing
 	// `=false`: every rename in the file, wherever it sits, must come before the guard.
 	const renames = [...sql.matchAll(/RENAME\s+TO/gi)];
 	const lastRename = renames.length > 0 ? (renames[renames.length - 1]?.index ?? -1) : -1;
 	if (create < lastRename) return 'puts its guard before the last rename';
-	// a statement after the guard that changes data could orphan a row the guard already counted.
-	if (/\b(INSERT|UPDATE|DELETE|DROP)\b/i.test(sql.slice(drop.index + drop[0].length))) {
+	// the guard follows every recreated trigger and index, and nothing after it changes data: a later
+	// statement could orphan a row the guard already counted or leave an object it did not see.
+	const afterGuard = sql.slice(drop.index + drop[0].length, closing);
+	if (/\bCREATE\s+(?:TEMP(?:ORARY)?\s+)?(?:UNIQUE\s+)?(?:TRIGGER|INDEX)\b/i.test(afterGuard)) {
+		return 'recreates a trigger or index between its guard and its closing =false';
+	}
+	if (/\b(?:INSERT|UPDATE|DELETE|DROP|REPLACE\s+INTO)\b/i.test(afterGuard)) {
 		return 'changes data between its guard and its closing =false';
 	}
 	return null;
@@ -203,8 +211,16 @@ describe('the rule over migrations/', () => {
 	});
 
 	it('reports the real rebuild files before the cut-off, which predate the guard', () => {
-		expect(missingGuard(real('0042_'))).toMatch(/no guard/);
-		expect(missingGuard(real('0044_'))).toMatch(/no guard/);
+		expect(missingGuard(real('0042_'))).toMatch(/no __fk_guard table/);
+		expect(missingGuard(real('0044_'))).toMatch(/no __fk_guard table/);
+	});
+
+	it('passes the real 0044 rebuild once the guard is pasted before its closing =false', () => {
+		const file = real('0044_');
+		const closing = file.lastIndexOf('PRAGMA defer_foreign_keys=false');
+		expect(closing).toBeGreaterThan(0);
+		const guarded = `${file.slice(0, closing)}${GUARD}${file.slice(closing)}`;
+		expect(missingGuard(guarded)).toBeNull();
 	});
 
 	it('leaves a real file that rebuilds nothing alone', () => {
@@ -216,7 +232,7 @@ describe('the rule over migrations/', () => {
 	});
 
 	it('fails a rebuild fixture without it', () => {
-		expect(missingGuard(rebuild('x.sql', COPY, '').sql)).toMatch(/no guard/);
+		expect(missingGuard(rebuild('x.sql', COPY, '').sql)).toMatch(/no __fk_guard table/);
 	});
 
 	it('fails a fixture whose guard sits before the last rename', () => {
@@ -256,7 +272,7 @@ ALTER TABLE __new_child RENAME TO child;--> statement-breakpoint
 
 	it('fails a guard placed after the closing =false', () => {
 		const late = `${rebuild('x.sql', COPY, '').sql}\n${GUARD}`;
-		expect(missingGuard(late)).toMatch(/no guard/);
+		expect(missingGuard(late)).toMatch(/past its closing/);
 	});
 
 	it('passes a rebuild that recreates triggers before its guard', () => {
@@ -268,6 +284,35 @@ END;--> statement-breakpoint
 		expect(missingGuard(rebuild('x.sql', COPY, `${trigger}${GUARD}`).sql)).toBeNull();
 	});
 
+	it('fails a rebuild that recreates a trigger after its guard', () => {
+		const trigger = `CREATE TRIGGER t_guard BEFORE INSERT ON parent
+BEGIN
+	SELECT RAISE(ABORT, 'no');
+END;--> statement-breakpoint
+`;
+		expect(missingGuard(rebuild('x.sql', COPY, `${GUARD}${trigger}`).sql)).toMatch(
+			/recreates a trigger or index/
+		);
+	});
+
+	it.each([
+		'CREATE INDEX parent_label_idx ON parent (label);',
+		'CREATE UNIQUE INDEX parent_label_uniq ON parent (label);'
+	])('fails a fixture with %s after the guard', (statement) => {
+		const guard = `${GUARD}${statement}--> statement-breakpoint\n`;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/recreates a trigger or index/);
+	});
+
+	it('passes a rebuild that recreates an index before its guard', () => {
+		const index = 'CREATE INDEX parent_label_idx ON parent (label);--> statement-breakpoint\n';
+		expect(missingGuard(rebuild('x.sql', COPY, `${index}${GUARD}`).sql)).toBeNull();
+	});
+
+	it('passes a rebuild whose reference data follows the closing =false', () => {
+		const seeded = `${rebuild('x.sql', COPY, GUARD).sql}\n--> statement-breakpoint\nINSERT INTO parent (id) VALUES ('seed');`;
+		expect(missingGuard(seeded)).toBeNull();
+	});
+
 	it('fails a fixture that never closes the deferral with =false', () => {
 		const open = rebuild('x.sql', COPY, GUARD).sql.replace('PRAGMA defer_foreign_keys=false;', '');
 		expect(missingGuard(open)).toMatch(/never closes it/);
@@ -275,17 +320,26 @@ END;--> statement-breakpoint
 
 	it('fails a fixture that fills the guard before creating it', () => {
 		const guard = GUARD_FILL + GUARD_CREATE + GUARD_DROP;
-		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(
+			/fills __fk_guard before creating/
+		);
 	});
 
 	it('fails a fixture that drops the guard before filling it', () => {
 		const guard = GUARD_CREATE + GUARD_DROP + GUARD_FILL;
-		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(
+			/drops __fk_guard before filling/
+		);
+	});
+
+	it('fails a fixture that never drops the guard', () => {
+		const guard = GUARD_CREATE + GUARD_FILL;
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/never drops/);
 	});
 
 	it('fails a fixture whose check does not demand zero orphans', () => {
 		const guard = GUARD.replace('"orphans" = 0', '"orphans" <> 0');
-		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no __fk_guard table/);
 	});
 
 	it.each([
@@ -294,20 +348,21 @@ END;--> statement-breakpoint
 		['a LIMIT 0', 'pragma_foreign_key_check LIMIT 0;', 'pragma_foreign_key_check']
 	])('fails a fixture whose guard counts %s', (_label, from) => {
 		const guard = GUARD_CREATE + GUARD_FILL.replace(/pragma_foreign_key_check;/, from) + GUARD_DROP;
-		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/never fills/);
 	});
 
 	it('fails a fixture whose guard fills with INSERT OR IGNORE', () => {
 		const guard =
 			GUARD_CREATE + GUARD_FILL.replace('INSERT INTO', 'INSERT OR IGNORE INTO') + GUARD_DROP;
-		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/never fills/);
 	});
 
 	it.each([
 		'INSERT INTO parent (id) VALUES ("x");',
 		'UPDATE parent SET id = "x";',
 		'DELETE FROM parent;',
-		'DROP TABLE child;'
+		'DROP TABLE child;',
+		'REPLACE INTO parent (id) VALUES ("x");'
 	])('fails a fixture with %s between the guard and the closing =false', (statement) => {
 		const guard = `${GUARD}${statement}--> statement-breakpoint\n`;
 		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/between its guard/);
@@ -319,12 +374,12 @@ END;--> statement-breakpoint
 			.map((line) => `-- ${line}`)
 			.join('\n');
 		const guard = `${commented}\n`;
-		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no __fk_guard table/);
 	});
 
 	it('fails a fixture whose guard sits in a block comment', () => {
 		const guard = `/*\n${GUARD}*/\n`;
-		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no guard/);
+		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/no __fk_guard table/);
 	});
 
 	it('fails a rebuild that keeps the emitted foreign_keys=OFF instead of deferring', () => {

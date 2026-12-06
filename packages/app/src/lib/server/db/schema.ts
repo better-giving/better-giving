@@ -138,40 +138,39 @@ import type { PostableAccountId } from './postable';
 // 2. if a generated migration rebuilds a table, hand-edit its pragmas.
 //    drizzle-kit wraps a rebuild in `PRAGMA foreign_keys=OFF` / `=ON`. sqlite documents
 //    that pragma as a no-op inside a transaction, and the whole migration runs in one:
-//    `applyMigrations` in ./migrate.ts sends each file whole inside one write transaction.
-//    so the rebuild's
-//    `DROP TABLE account` fails with FOREIGN KEY constraint failed. two ways in: a
-//    separate child table holding rows that point at the dropped table, and — the one
-//    live today — the self-reference, which fails specifically because drizzle renders
-//    the new table's FK as `REFERENCES account(id)`, i.e. the table it is about to
-//    drop, leaving the copied 4110/4120 rows pointing at it. (a rebuild whose FK
-//    targeted `__new_account` instead would survive; drizzle does not emit that.)
-//    so this is live today, not a future problem. it aborts
+//    `applyMigrations` in ./migrate.ts sends each file whole inside one write
+//    transaction. so the rebuild's `DROP TABLE account` fails with FOREIGN KEY
+//    constraint failed. two ways in: a separate child table holding rows that point at
+//    the dropped table, and — the one live today — the self-reference, which fails
+//    specifically because drizzle renders the new table's FK as `REFERENCES
+//    account(id)`, i.e. the table it is about to drop, leaving the copied 4110/4120 rows
+//    pointing at it. (a rebuild whose FK targeted `__new_account` instead would survive;
+//    drizzle does not emit that.) so this is live today, not a future problem. it aborts
 //    atomically, but it is `pnpm db:migrate` that fails, ahead of the server, so a fork
 //    that hits it cannot bring its database forward at all. replace the emitted pair with
 //        PRAGMA defer_foreign_keys=true;  ...rebuild...  PRAGMA defer_foreign_keys=false;
 //    which D1 honours: the `DROP` no longer fails on the rows pointing at the table, and
-//    the deferral lasts to the end of the file's transaction. the closing `=false` is not
-//    optional: the rename does not take back the violations the drop counted, so without
-//    it the commit fails with every row resolving. locally it clears the violations
-//    deferred so far, as sqlite's source does
+//    the deferral lasts to the end of the file's transaction. the closing `=false` is
+//    not optional: the rename does not take back the violations the drop counted, so
+//    without it the commit fails with every row resolving. locally it clears the
+//    violations deferred so far, as sqlite's source does
 //    (https://github.com/sqlite/sqlite/blob/master/src/pragma.c), so the commit checks
-//    nothing and a rebuild that left child rows pointing at nothing — a copy step skipped,
-//    a row not copied — commits with them orphaned. every rebuild file after `0047` therefore carries
-//    its own guard, as the last statements before the closing `=false` (after every
-//    rename, index drop and recreated trigger): a one-column table
-//    whose `CHECK` demands that `count(*)` of `pragma_foreign_key_check` is 0, filled and
-//    dropped in the file (CONTRIBUTING.md -> Migrations has the block, and
-//    `rebuild-guard.db.spec.ts` gates every file after `0047`; the files up to `0047` carry
-//    no guard and rely on `applyMigrations`'s check alone). AGENTS.md -> Schema routes both
-//    commands that touch a production schema through ./migrate.ts, whose own check runs
-//    after every file. a failed `CHECK` aborts only its own statement, so the guard
-//    refuses only where the runner wraps the whole file in one transaction and rolls it
-//    back on the first error. a runner that carries on would run the `DROP` and the
-//    closing `=false` and commit the orphans, and `sqlite3 <db> < file.sql` autocommits
-//    every statement, so a file reaches a database only through ./migrate.ts. the guard's
-//    `INSERT` stays plain: `OR IGNORE`
-//    would skip the refused row and pass. a rebuild's rows are also read back by
+//    nothing and a rebuild that left child rows pointing at nothing — a copy step
+//    skipped, a row not copied — commits with them orphaned. every rebuild file after
+//    `0047` therefore carries its own guard, as the last statements before the closing
+//    `=false` (after every rename, index drop and recreated trigger): a one-column table
+//    whose `CHECK` demands that `count(*)` of `pragma_foreign_key_check` is 0, filled
+//    and dropped in the file (CONTRIBUTING.md -> Migrations has the block, and
+//    `rebuild-guard.db.spec.ts` gates every file after `0047`; the files up to `0047`
+//    carry no guard and rely on `applyMigrations`'s check alone). AGENTS.md -> Schema
+//    routes both commands that touch a production schema through ./migrate.ts, whose own
+//    check runs after every file. a failed `CHECK` aborts only its own statement, so the
+//    guard refuses only where the runner wraps the whole file in one transaction and
+//    rolls it back on the first error. a runner that carries on would run the `DROP` and
+//    the closing `=false` and commit the orphans, and `sqlite3 <db> < file.sql`
+//    autocommits every statement, so in this repository a file reaches a database only
+//    through ./migrate.ts. the guard's `INSERT` stays plain: `OR IGNORE` would skip the
+//    refused row and pass. a rebuild's rows are also read back by
 //    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing".
 //    two caveats on the replacement. it resets at every commit, so it covers one
 //    transaction and must be re-set if a rebuild is ever split across files. and

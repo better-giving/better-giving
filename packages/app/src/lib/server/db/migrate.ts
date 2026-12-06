@@ -14,10 +14,12 @@ import type { Client } from '@libsql/client';
 // split across transactions would fail on any database holding the rows it moves. nothing here
 // splits a file or reads a statement's shape: the file goes to the database whole.
 //
-// **a file is recorded by filename, and a recorded one is never sent again.** the table is
-// `d1_migrations`, in the statement the Cloudflare flavor's wrangler creates it with (README.md →
-// On Cloudflare), so a database exported from a deployment of that flavor arrives here with its applied list intact and resumes rather than replays.
-// a file edited after it was applied therefore never re-runs (AGENTS.md → Never).
+// **a file is recorded by filename, and a recorded one is never sent again.** a file edited after
+// it was applied therefore never re-runs (AGENTS.md → Never). the table is `d1_migrations`, in the
+// statement the Cloudflare flavor's wrangler creates it with, so a database exported from a
+// deployment of that flavor arrives here with its applied list intact and resumes rather than
+// replays. that flavor lives outside this repository and applies its migrations with wrangler
+// there; nothing in this repository runs wrangler.
 //
 // **before the commit, `PRAGMA foreign_key_check` must come back empty.** a rebuild's closing
 // `defer_foreign_keys=false` clears the violations deferred so far, so the commit itself checks
@@ -25,9 +27,9 @@ import type { Client } from '@libsql/client';
 // the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). every
 // rebuild file after 0047 must carry the same check as a guard of its own
 // (./rebuild-guard.db.spec.ts). the guard refuses only on a runner that wraps the whole file in
-// one transaction and rolls it back on the first error, as this one does; the `sqlite3`
-// command line carries on past a failed statement, so a file is applied only through this module.
-// for the files up to 0047, this is the only check.
+// one transaction and rolls it back on the first error, as this one does; the `sqlite3` command
+// line carries on past a failed statement, so in this repository a file reaches a database only
+// through this module. for the files up to 0047, this is the only check.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
 // is written against the schema the ones before it leave, so carrying on past one would apply files
