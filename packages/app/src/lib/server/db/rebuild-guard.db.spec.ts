@@ -175,6 +175,22 @@ describe('the in-file foreign key guard', () => {
 		expect(refusal).toContain('foreign_keys_point_at_nothing');
 		expect(await schemaAndRows(client)).toEqual(before);
 	});
+
+	it('is what refuses a pre-existing orphan: the same file without it commits and leaves the orphan', async () => {
+		const client = await openUnmigrated();
+		await applyLikeAHost(client, [PARENT]);
+		await client.executeMultiple(
+			`PRAGMA foreign_keys=OFF; INSERT INTO child VALUES ('o', 'gone'); PRAGMA foreign_keys=ON;`
+		);
+
+		await applyLikeAHost(client, [rebuild('0001_keeping.sql', COPY, '')]);
+
+		const orphans = await client.execute('PRAGMA foreign_key_check');
+		expect(orphans.rows.map((r) => ({ table: r.table, parent: r.parent }))).toEqual([
+			{ table: 'child', parent: 'parent' }
+		]);
+		expect((await schemaAndRows(client)).parentColumns).toEqual(['id', 'label']);
+	});
 });
 
 const stripComments = (sql: string): string =>

@@ -25,11 +25,9 @@ import type { Client } from '@libsql/client';
 // nothing: a copy that lost a parent row would commit its children orphaned. the check is the step
 // the 12-step rebuild ends with (https://sqlite.org/lang_altertable.html#otheralter). every
 // rebuild file after 0047 also carries the check as a guard of its own (./rebuild-guard.db.spec.ts),
-// for a runner that wraps a file in one transaction and runs no check. that it covers the Cloudflare
-// flavor's wrangler is unverified: nothing has applied a guarded file on D1, whose docs list only the
-// bare `PRAGMA foreign_key_check`, and wrangler's one transaction per file is assumed. one apply on
-// that flavor over rows a rebuild moves, before the first guarded file ships, settles both;
-// CONTRIBUTING.md → Migrations says where the guard refuses and where it cannot.
+// for a runner that wraps a file in one transaction and runs no check. whether it covers the
+// Cloudflare flavor's wrangler is unverified; CONTRIBUTING.md → Migrations says where the guard
+// refuses, where it cannot, and what one apply on that flavor must settle.
 // for the files up to 0047, this is the only check.
 //
 // **the run stops at the first file that fails, and that file leaves nothing behind.** each file
