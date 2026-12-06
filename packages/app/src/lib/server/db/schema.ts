@@ -131,9 +131,9 @@ import type { PostableAccountId } from './postable';
 //    `created_at` — makes drizzle-kit emit the create-copy-drop-rename table
 //    rebuild, and its copy step is
 //        INSERT into __new_account(...,"sort_key") SELECT ...,"sort_key" from account
-//    where `"sort_key"` does not exist on the old table. D1 has sqlite's
-//    double-quoted-string-literal fallback enabled, so this does not error: every
-//    row silently gets the text 'sort_key'.
+//    where `"sort_key"` does not exist on the old table. this client is built with
+//    `DQS=0`, so the copy raises `no such column` and the migration rolls back
+//    (CONTRIBUTING.md → Migrations).
 //
 // 2. if a generated migration rebuilds a table, hand-edit its pragmas.
 //    drizzle-kit wraps a rebuild in `PRAGMA foreign_keys=OFF` / `=ON`. sqlite documents
@@ -155,9 +155,9 @@ import type { PostableAccountId } from './postable';
 //    without it the commit fails with every row resolving. the `=false` clears the
 //    violations deferred so far (https://github.com/sqlite/sqlite/blob/master/src/pragma.c),
 //    so the commit checks nothing and a rebuild that left child rows pointing at nothing
-//    — a copy step skipped, a row not copied — commits with them orphaned. every rebuild file after
-//    `0047` therefore carries its own guard, as the last statements before the closing
-//    `=false`: a one-column table whose `CHECK` demands that `count(*)` of
+//    — a copy step skipped, a row not copied — commits with them orphaned. every rebuild
+//    file after `0047` therefore carries its own guard, as the last statements before the
+//    closing `=false`: a one-column table whose `CHECK` demands that `count(*)` of
 //    `pragma_foreign_key_check` is 0, filled and dropped in the file (CONTRIBUTING.md →
 //    Migrations has the block and where it refuses, and `rebuild-guard.db.spec.ts` gates
 //    every rebuild file after `0047`). the files up to `0047` carry no guard and rely on

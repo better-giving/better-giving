@@ -206,6 +206,15 @@ function missingGuard(raw: string): string | null {
 	if (!drop) return 'never drops __fk_guard';
 	if (drop.index < fill) return 'drops __fk_guard before filling it';
 	if (drop.index > closing) return 'leaves __fk_guard past its closing =false';
+	// create, fill and drop are three statements and nothing else: one between them can orphan a
+	// row the count already passed, or change what it counted.
+	const guardStatements = sql
+		.slice(create, drop.index + drop[0].length)
+		.split(';')
+		.filter((statement) => statement.trim() !== '');
+	if (guardStatements.length !== 3) {
+		return 'has a statement inside its guard, between the create and the drop of __fk_guard';
+	}
 	// a file with two rebuilds shares one deferral, so a second rebuild's rename can follow the closing
 	// `=false`: every rename in the file, wherever it sits, must come before the guard.
 	const renames = [...sql.matchAll(/RENAME\s+TO/gi)];
@@ -448,6 +457,17 @@ END;--> statement-breakpoint
 		const guard = `${GUARD}${statement}--> statement-breakpoint\n`;
 		expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/between its guard/);
 	});
+
+	it.each([
+		['between its create and fill', (s: string) => GUARD_CREATE + s + GUARD_FILL + GUARD_DROP],
+		['between its fill and drop', (s: string) => GUARD_CREATE + GUARD_FILL + s + GUARD_DROP]
+	])(
+		'fails a fixture with a statement %s: it can orphan a row the count already passed',
+		(_label, place) => {
+			const guard = place('DELETE FROM parent;--> statement-breakpoint\n');
+			expect(missingGuard(rebuild('x.sql', COPY, guard).sql)).toMatch(/inside its guard/);
+		}
+	);
 
 	it('fails a rename after the guard, as a guard before the last rename', () => {
 		const guard = `${GUARD}ALTER TABLE parent RENAME TO parent2;--> statement-breakpoint\n`;
