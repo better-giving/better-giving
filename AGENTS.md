@@ -87,7 +87,7 @@ Configuration values and processor keys are environment variables, set in `.env`
 
 **Forms.** Every `/admin` action and every form-seeding loader parses through `packages/app/src/lib/server/conform.ts`. Every box a form states must arrive. An emptied repeater submits no key, and an unticked checkbox submits no key: for both, absence is the value. A body that nests a value is refused. Schemas stay flat.
 
-**Schema.** Single-tenant: no `org_id`. No mechanism may let an org add a column. Migrations are never an app-boot side effect. One path touches a production schema: `packages/app/scripts/migrate.ts`, run as `pnpm db:migrate` or `docker compose run --rm migrate`.
+**Schema.** Single-tenant: no `org_id`. No mechanism may let an org add a column. Migrations are never an app-boot side effect. Two commands touch a production schema, both through the one migrate module (`packages/app/src/lib/server/db/migrate.ts`): `packages/app/scripts/migrate.ts`, run as `pnpm db:migrate` or `docker compose run --rm migrate`, and the provision command, which applies pending migrations before it provisions (`node scripts/provision.ts` in the image, `pnpm db:provision` in a checkout).
 
 ## Never
 
