@@ -1,4 +1,5 @@
 import { globSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { stripComments } from './raw-values';
 import { classesDrawnIn } from './vocabulary';
@@ -133,5 +134,17 @@ describe('the registry component sheets', () => {
 		expect(
 			spelled.filter(({ name }) => !drawn.has(name)).map(({ file, name }) => `${file} ${name}`)
 		).toEqual([]);
+	});
+});
+
+// the tooltip's script is not imported by a sheet: a screen imports it by this export key, so a
+// rename of the key in package.json breaks only the screen that spells it, at build time.
+describe('the registry tooltip script', () => {
+	it('resolves by the export key the screens import', () => {
+		const resolved = createRequire(import.meta.url).resolve(
+			'@better-giving/operator/registry/styles/tooltip-css.js'
+		);
+
+		expect(resolved).toBe(new URL('../registry/styles/tooltip-css.js', import.meta.url).pathname);
 	});
 });

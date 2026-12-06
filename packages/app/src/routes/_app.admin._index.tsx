@@ -2,6 +2,7 @@ import { DashboardScreen, DashboardSkeleton, SCREEN_TITLE } from '$lib/admin/das
 import { screenTitle } from '$lib/admin/screen-title';
 import { formatMinor } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
+import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
 import { readDonorSummary, readUnarchivedContactCount } from '$lib/server/contacts/queries';
 import { loadFailed } from '$lib/server/db/load-failure';
 import {
@@ -20,7 +21,7 @@ import {
 } from '$lib/server/dashboard/comparison';
 import { holdsAnyForm, readFormNames } from '$lib/server/forms/queries';
 import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
-import { monthStart, overMonths, SERIES_MONTHS } from '$lib/server/months';
+import { monthStart, overMonths, runMonths } from '$lib/server/months';
 import { sponsorApiKey } from '$lib/server/payments/factory';
 import { readActiveRecurringCount } from '$lib/server/recurring/queries';
 import { database, platform } from '../context';
@@ -34,10 +35,10 @@ import type { Route } from './+types/_app.admin._index';
 // list, with a way through to it.
 //
 // **the books are what every figure is derived from and never the face of the screen.** there is
-// no table of accounts here and no figure carries an account's name: what the processor kept and
-// what is left after it are off this screen entirely, and nothing stands in their place. every
-// figure the database gives is a `SUM` or a `COUNT` taken on the request — no column, no cache, no
-// stored total (AGENTS.md → Ledger, gifts, and schema). a hosted site's balance is not the
+// no table of accounts here and no figure carries an account's name: the ledger's accounts for what
+// the processor kept and what is left after it are off this screen entirely. every figure the
+// database gives is a `SUM` or a `COUNT` taken on the request — no column, no cache, no stored
+// total (AGENTS.md → Ledger, gifts, and schema). a hosted site's balance is not the
 // database's: it is the sponsor's answer, read through the sponsor balance cache
 // ($lib/server/payments/sponsor.ts).
 //
@@ -179,8 +180,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		// minor units of `FORM_CURRENCY`, for every figure below that is not `balance`, whose own
 		// `currency` is the payload's and never this one.
 		currency: FORM_CURRENCY,
-		// the sponsor's balance, a promise, only on a hosted site: the key is absent on a self-hosted one.
-		...(balance === null ? {} : { balance }),
+		// the sponsor's balance, a promise, only on a hosted site: the key is absent on a self-hosted
+		// one. `balanceAt` is the instant this load started the read, new on every load, so a
+		// revalidation reads to the page as a read of its own rather than the last one's answer.
+		...(balance === null ? {} : { balance, balanceAt: now.toISOString() }),
 		// this month so far against the same elapsed days of last month, and the two judgements the
 		// page only draws. the days are UTC, as the months are.
 		monthToDate: {
@@ -228,9 +231,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		// bars label.
 		series: {
 			points: money.points,
-			labels: money.points.map((_, i) =>
-				SHORT_MONTH.format(monthStart(now, i - (SERIES_MONTHS - 1)))
-			)
+			labels: runMonths(now).map((at) => SHORT_MONTH.format(at))
 		},
 		// the two spans the comparison names, in words: 'Dec 1–5' is `month` and `through` of this
 		// month, 'Nov 1–5' is `previousMonth` and `previousThrough`, the last clamped to a shorter
@@ -242,8 +243,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			previousMonth: SHORT_MONTH.format(monthStart(now, -1)),
 			previousThrough: Math.min(now.getUTCDate(), daysInMonth(monthStart(now, -1)))
 		},
-		// the donation page's address, which the header's copy control and the empty gifts card copy.
-		donateUrl: new URL('/donate', request.url).href,
+		// the donation page's address, which the header's copy control and the empty gifts card copy:
+		// `/` on the published origin, never the request's own, which is plain http behind a
+		// TLS-terminating proxy (`publishedOrigin` in $lib/server/auth/env.ts).
+		donateUrl: new URL('/', publishedOrigin(new URL(request.url), readPin(readAuthEnv(env)))).href,
 		// total is every unarchived contact, the donors screen's All donors count
 		// (`readDonorViewCounts` in $lib/server/contacts/queries.ts; `readUnarchivedContactCount`
 		// is that figure without reading `recurring_plan`). the two screens never state a

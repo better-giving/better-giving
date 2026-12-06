@@ -42,10 +42,14 @@ export type BalanceView =
 			readonly noNextPayout: boolean;
 	  };
 
-/** what the loader hands the page. `balance` is present on a hosted site only, `byForm` on a self-hosted one. */
+/**
+ * what the loader hands the page. `balance` and `balanceAt`, the instant that load began the read,
+ * are present on a hosted site only, `byForm` on a self-hosted one.
+ */
 export type DashboardData = {
 	readonly currency: string;
 	readonly balance?: Promise<BalanceView>;
+	readonly balanceAt?: string;
 	readonly monthToDate: {
 		readonly raisedMinor: number;
 		readonly gifts: number;
@@ -443,6 +447,7 @@ const Figure = ({ chars }: { chars: number }) => (
 		style={{ '--ds-chars': chars } as CSSProperties}
 	/>
 );
+
 const Block = ({ height, round }: { height: string; round?: true }) => (
 	<span
 		className="ds-skeleton-block"
@@ -474,10 +479,7 @@ function BalanceHead({ children }: { children?: ReactNode }) {
 
 function BalanceSkeleton() {
 	return (
-		<section
-			className="ds-card adm-dash__card adm-dash__balance"
-			aria-labelledby="dashboard-balance"
-		>
+		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-balance">
 			<h2 id="dashboard-balance" className="ds-sr-only">
 				Balance
 			</h2>
@@ -503,10 +505,7 @@ function BalanceSkeleton() {
 function BalanceFailed() {
 	const revalidator = useRevalidator();
 	return (
-		<section
-			className="ds-card adm-dash__card adm-dash__balance"
-			aria-labelledby="dashboard-balance"
-		>
+		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-balance">
 			<h2 id="dashboard-balance" className="ds-sr-only">
 				Balance
 			</h2>
@@ -543,10 +542,7 @@ function BalanceCard({ balance }: { balance: Extract<BalanceView, { failed: fals
 		{ key: 'investments', label: 'Investments', minor: balance.investmentsMinor }
 	].filter((fact) => fact.minor > 0);
 	return (
-		<section
-			className="ds-card adm-dash__card adm-dash__balance"
-			aria-labelledby="dashboard-balance"
-		>
+		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-balance">
 			<h2 id="dashboard-balance" className="ds-sr-only">
 				Balance
 			</h2>
@@ -625,16 +621,21 @@ function BalanceCard({ balance }: { balance: Extract<BalanceView, { failed: fals
 				rel="noopener noreferrer"
 			>
 				Manage payouts on better.giving
+				<span className="ds-sr-only"> (opens in a new tab)</span>
 				<Mark name="external-link" />
 			</a>
 		</section>
 	);
 }
 
-/** the hosted hero: the page is drawn and the card holds its skeleton until the sponsor answers. */
-function Balance({ balance }: { balance: Promise<BalanceView> }) {
+/**
+ * the hosted hero: the page is drawn and the card holds its skeleton until the sponsor answers. a
+ * revalidation runs in a transition, and a boundary that has shown its content keeps it through one,
+ * so the boundary is keyed on the read: each load's `at` mounts a new one, which shows its skeleton.
+ */
+function Balance({ balance, at }: { balance: Promise<BalanceView>; at: string | undefined }) {
 	return (
-		<Suspense fallback={<BalanceSkeleton />}>
+		<Suspense key={at} fallback={<BalanceSkeleton />}>
 			<Await resolve={balance} errorElement={<BalanceFailed />}>
 				{(read) => (read.failed ? <BalanceFailed /> : <BalanceCard balance={read} />)}
 			</Await>
@@ -677,16 +678,13 @@ function raisedDelta(data: DashboardData) {
 	);
 }
 
-function RaisedCard({ data, hero }: { data: DashboardData; hero: boolean }) {
+function RaisedCard({ data }: { data: DashboardData }) {
 	const { span, series } = data;
 	const flagged = isFlagged(data.monthToDate);
 	const empty = series.points.every((points) => points === 0);
 	const running = `${spanText(span.month, span.through)}: ${formatMinor(data.monthToDate.raisedMinor, data.currency)} so far`;
 	return (
-		<section
-			className={`ds-card adm-dash__card${hero ? ' adm-dash__balance' : ''}`}
-			aria-labelledby="dashboard-raised"
-		>
+		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-raised">
 			<div className="adm-dash__head">
 				<h2 id="dashboard-raised" className="adm-dash__label adm-dash__title">
 					<Mark name="hand-heart" />
@@ -743,7 +741,9 @@ function ByFormCard({ data }: { data: DashboardData }) {
 				</h2>
 				<span className="adm-dash__aside">
 					<span>30 days</span>
-					<Link to={href('/admin/forms')}>All</Link>
+					<Link to={href('/admin/forms')} aria-label="All forms">
+						All
+					</Link>
 				</span>
 			</div>
 			<ul className="adm-dash__ranked" aria-label="Raised by form over 30 days">
@@ -803,7 +803,7 @@ function CopyLink({
 		<CopyControl
 			text={url}
 			wording="Copy donation form link"
-			wayOut="The address is printed under this card."
+			wayOut="The link is printed at the foot of this page."
 			onBlocked={onBlocked}
 			copied="Link copied"
 		/>
@@ -835,7 +835,11 @@ function RecentGifts({ data, onBlocked }: { data: DashboardData; onBlocked: () =
 							<CopyLink url={data.donateUrl} onBlocked={onBlocked} worded={false} />
 						</>
 					) : null}
-					{data.recentGifts.length > 0 ? <Link to={href('/admin/donations')}>All</Link> : null}
+					{data.recentGifts.length > 0 ? (
+						<Link to={href('/admin/donations')} aria-label="All donations">
+							All
+						</Link>
+					) : null}
 				</span>
 			</div>
 			{data.recentGifts.length === 0 ? (
@@ -992,12 +996,11 @@ function Stats({ data }: { data: DashboardData }) {
 
 /** the cards: a hosted site leads with its balance, a self-hosted one with what it raised. */
 function Cards({ data, onBlocked }: { data: DashboardData; onBlocked: () => void }) {
-	const hosted = data.balance !== undefined;
 	return (
 		<div className="adm-dash">
 			<div className="adm-dash__col">
-				{data.balance === undefined ? null : <Balance balance={data.balance} />}
-				<RaisedCard data={data} hero={!hosted} />
+				{data.balance === undefined ? null : <Balance balance={data.balance} at={data.balanceAt} />}
+				<RaisedCard data={data} />
 				<ByFormCard data={data} />
 			</div>
 			<div className="adm-dash__col">
@@ -1037,7 +1040,11 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
 				</p>
 			)}
 			<Cards data={data} onBlocked={onBlocked} />
-			{refused ? <code>{data.donateUrl}</code> : null}
+			{refused ? (
+				<p>
+					Donation form link: <code>{data.donateUrl}</code>
+				</p>
+			) : null}
 		</Column>
 	);
 }
@@ -1061,7 +1068,7 @@ function DashboardPlaceholder() {
 			aria-label="Loading the dashboard"
 		>
 			<div className="adm-dash__col">
-				<div className="ds-card adm-dash__card adm-dash__balance">
+				<div className="ds-card adm-dash__card">
 					<Line chars={8} accent />
 					<Figure chars={9} />
 					<Line accent />

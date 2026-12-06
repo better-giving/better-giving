@@ -23,6 +23,14 @@ export function monthStart(now: Date, offset: number): Date {
 	return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
 }
 
+/**
+ * the first instant of each month in the run, oldest first, ending at the month `now` is in. the
+ * one list `overMonths` below buckets by, so a label formatted from it names the bar it sits under.
+ */
+export function runMonths(now: Date): Date[] {
+	return Array.from({ length: SERIES_MONTHS }, (_, i) => monthStart(now, i - (SERIES_MONTHS - 1)));
+}
+
 /** one month's figure, as a grouped read hands it back. */
 export type MonthTotal = { month: string; total: number };
 
@@ -56,10 +64,7 @@ export function overMonths(rows: readonly MonthTotal[], now: Date): MonthlyRun {
 	return {
 		total: rows.reduce((sum, row) => sum + row.total, 0),
 		thisMonth: byMonth.get(monthKey(now)) ?? 0,
-		points: Array.from(
-			{ length: SERIES_MONTHS },
-			(_, i) => byMonth.get(monthKey(monthStart(now, i - (SERIES_MONTHS - 1)))) ?? 0
-		),
+		points: runMonths(now).map((at) => byMonth.get(monthKey(at)) ?? 0),
 		firstMonth: monthStart(now, -(SERIES_MONTHS - 1)),
 		lastMonth: monthStart(now, 0)
 	};

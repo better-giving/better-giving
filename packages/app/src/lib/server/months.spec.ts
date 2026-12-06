@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthKey, monthStart, overMonths, SERIES_MONTHS } from './months';
+import { monthKey, monthStart, overMonths, runMonths, SERIES_MONTHS } from './months';
 
 // the run is twelve, and every case below states its months as keys rather than as instants: what
 // a screen draws is what `strftime('%Y-%m', …)` grouped, and a case that built its own dates would
@@ -27,6 +27,26 @@ describe('a year of monthly totals', () => {
 		expect(run.points).toHaveLength(SERIES_MONTHS);
 		expect(monthKey(run.lastMonth)).toBe('2026-09');
 		expect(monthKey(run.firstMonth)).toBe('2025-10');
+	});
+
+	it('names the month of each bucket, oldest first, as the run cuts them', () => {
+		const run = overMonths([{ month: '2025-12', total: 7 }], NOW);
+
+		expect(runMonths(NOW).map(monthKey)).toEqual([
+			'2025-10',
+			'2025-11',
+			'2025-12',
+			'2026-01',
+			'2026-02',
+			'2026-03',
+			'2026-04',
+			'2026-05',
+			'2026-06',
+			'2026-07',
+			'2026-08',
+			'2026-09'
+		]);
+		expect(run.points[runMonths(NOW).findIndex((at) => monthKey(at) === '2025-12')]).toBe(7);
 	});
 
 	it('stands each month in its own bucket and leaves the rest at nought', () => {
