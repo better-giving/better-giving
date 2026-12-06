@@ -21,8 +21,8 @@ import { addSitesStatements, readSites } from './sites/queries';
 
 // the provision command: the facts a person types on the setup screens, written in one go with
 // nobody at a terminal, so a hosting layer or a deploy script can make a deployment's first
-// organisation. the entry (../../../server/provision-main.ts) is where it reads the migrations from
-// and the printing around `runProvision` below; the database is the one `DATABASE_URL` names. a
+// organisation. the entry (../../../server/provision-main.ts) reads the migrations and does the
+// printing around `runProvision` below; the database is the one `DATABASE_URL` names. a
 // setup applies the migrations it is given first, the same ones the migrate command applies and
 // idempotent, so an empty file is enough; a `--rotate-connector-key` run applies none.
 //
@@ -345,8 +345,8 @@ export async function runProvision(
 /**
  * `work` on the database at `url` once the migrations `readMigrations` answers are applied, closed
  * after. a migration that fails is a status-1 message naming the file and its causes, and so is a
- * throw from `work`, except a missing table where `readMigrations` answered none: that one is
- * the migrate command.
+ * throw from `work`, except a missing table where `readMigrations` answered none: that one sends
+ * the operator to the migrate command.
  */
 async function withDatabase(
 	url: string,

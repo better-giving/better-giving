@@ -6,7 +6,7 @@
  * it applies the pending migrations first, so an empty database file is enough.
  *
  * on a deployed host: `docker compose run --rm app node scripts/provision.ts <the same flags>`,
- * which runs the bundle the image carries (../server/provision-main.ts), with no checkout and no vite.
+ * which runs the bundle the image carries, with no checkout and no vite.
  *
  * everything it prints is on stdout, including the invitation link and the connector key, each shown
  * once and never again; pnpm adds its own banner there unless silenced, which the root `db:provision`
