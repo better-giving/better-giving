@@ -32,6 +32,8 @@ docker compose up -d
 
 `docker compose build` once, and again after an upgrade. `up` does not rebuild. `migrate` applies every committed migration the database has not recorded, then exits. With Compose the server never runs one on start, so the migration is always a step you take. On Fly it does, on each start ([Fly.io](#flyio)). Safe to rerun: applied migrations skip.
 
+To make the first organisation without the setup screens, run `docker compose run --rm app node scripts/provision.ts --registered-name … --tax-id … --address … --city … --country … --notification-email … --member-email … --website https://give.example.org`. It applies pending migrations first, so it works on an empty database file, and prints the invitation link and connector key once (`packages/app/src/lib/server/provision.ts`).
+
 The app answers on the host's port 3000, or on `BETTER_GIVING_PORT` from `.env`. Sign in at `/login` as `admin`. The database is `better-giving.db` on the named volume `data`, mounted at `/data`. It survives `docker compose down` and every rebuild. `docker compose down -v` deletes it.
 
 Build on the machine that runs it. `compose.yaml` builds from your checkout and does not pull an image. A push to `main` publishes `ghcr.io/better-giving/better-giving` tagged `main` and by commit sha. A tag matching `v*` publishes that tag and the commit sha, and never moves `:main`. Nothing is published as `:latest`. The package is private, so `docker pull` from a machine that is not signed in to GHCR with access to it is refused.

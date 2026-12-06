@@ -6,7 +6,7 @@ import { MIGRATIONS, openUnmigrated } from './db/database.testing';
 import { applyMigrations } from './db/migrate';
 
 // the real entry, `scripts/provision.ts`, run as the `db:provision` script runs it (`node
-// scripts/provision.ts`, from this package) against a migrated libSQL file: what `runProvision`'s
+// scripts/provision.ts`, from this package) against a libSQL file: what `runProvision`'s
 // specs cannot see is the script's own wiring: `process.argv`, `process.env`, stdout against stderr,
 // and the exit status. `provision.db.spec.ts` holds the command's behaviour; this holds only that.
 
@@ -85,6 +85,22 @@ describe('scripts/provision.ts', { timeout: 60_000 }, () => {
 		expect(second.stderr).toBe('');
 		expect(second.stdout).toContain('Already set up for Riverbank Trust. Nothing was changed.');
 		expect(second.stdout).not.toMatch(/token=|bgc_[A-Za-z0-9_-]{43}/);
+	});
+
+	it('migrates an empty database file itself, then provisions it', async () => {
+		const empty = await openUnmigrated();
+		const list = await empty.execute('pragma database_list');
+
+		const run = await script([...ORG_FLAGS, '--website', 'https://give.riverbank.example'], {
+			DATABASE_URL: pathToFileURL(String(list.rows[0]?.file)).href,
+			BETTER_AUTH_URL: PIN
+		});
+
+		expect(run.code).toBe(0);
+		expect(run.stderr).toBe('');
+		expect(run.stdout).toMatch(/^Connector key .*: bgc_[A-Za-z0-9_-]{43}$/m);
+		const rows = await empty.execute('select count(*) n from org_profile');
+		expect(Number(rows.rows[0]?.n)).toBe(1);
 	});
 
 	it('prints a refusal on stderr with exit 1, and nothing on stdout', async () => {

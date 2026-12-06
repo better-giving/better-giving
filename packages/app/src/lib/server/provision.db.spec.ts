@@ -277,6 +277,22 @@ describe('db:provision refusals', () => {
 		expect(await runProvision(['--rotate-connector-key'], { DATABASE_URL: url })).toEqual(answer);
 	});
 
+	it('applies the migrations it is given to an empty file first, then provisions it, and a rerun changes nothing', async () => {
+		const empty = await openUnmigrated();
+		const own = { DATABASE_URL: await fileUrl(empty), BETTER_AUTH_URL: PIN };
+
+		const first = await runProvision(ARGS, own, new Date(), MIGRATIONS);
+		expect(first).toMatchObject({ ok: true });
+		expect(first.ok ? first.lines.join('\n') : '').toContain('Set up Riverbank Trust.');
+		expect(await counts(empty)).toMatchObject({ profile: 1, forms: 1 });
+
+		const second = await runProvision(ARGS, own, new Date(), MIGRATIONS);
+		expect(second.ok ? second.lines.join('\n') : '').toContain(
+			'Already set up for Riverbank Trust.'
+		);
+		expect(await counts(empty)).toMatchObject({ profile: 1, forms: 1 });
+	});
+
 	it('refuses a website that would take the sites list past its cap, and writes nothing', async () => {
 		const made = await scratch();
 		const full = parseSites(

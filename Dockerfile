@@ -19,24 +19,30 @@ FROM base AS build
 COPY . .
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
 	pnpm install --frozen-lockfile --store-dir /pnpm-store
-# setup-webhook.ts as one module, the workspace packages it imports inlined from source, so the
+# setup-webhook.ts and provision-main.ts each as one module, the workspace packages they import inlined from source, so the
 # runtime stage carries no workspace package but the app. a package packages/app resolves stays a
 # bare import for the runtime stage's node_modules to answer; one only a workspace package declares
 # is inlined too. configFile: false because vite.config.ts builds the react-router app.
+# provision-main.ts's graph is written with the `$lib` alias, which vite.config.ts declares and
+# configFile: false drops, so that build names it.
 RUN cd packages/app && node --input-type=module <<'EOF'
+import { resolve } from 'node:path';
 import { build } from 'vite';
-await build({
-	configFile: false,
-	publicDir: false,
-	logLevel: 'warn',
-	ssr: { noExternal: [/^@better-giving\//] },
-	build: {
-		ssr: 'scripts/setup-webhook.ts',
-		target: 'node22',
-		outDir: '/setup-webhook',
-		emptyOutDir: true
-	}
-});
+for (const [entry, name] of [['scripts/setup-webhook.ts', 'setup-webhook'], ['server/provision-main.ts', 'provision-main']]) {
+	await build({
+		configFile: false,
+		publicDir: false,
+		logLevel: 'warn',
+		resolve: { alias: [{ find: '$lib', replacement: resolve('src/lib') }] },
+		ssr: { noExternal: [/^@better-giving\//] },
+		build: {
+			ssr: entry,
+			target: 'node22',
+			outDir: `/bundles/${name}`,
+			emptyOutDir: true
+		}
+	});
+}
 EOF
 # empty unless the image build passes one; version-define.ts reads it into the bundle.
 ARG BETTER_GIVING_VERSION
@@ -77,10 +83,13 @@ COPY --from=build /repo/packages/app/migrations ./migrations
 COPY --from=build /repo/packages/app/scripts/migrate.ts /repo/packages/app/scripts/backup.ts ./scripts/
 # javascript under the .ts name DEPLOY.md and the Payments screen print; node finds no types to
 # strip.
-COPY --from=build /setup-webhook/setup-webhook.js ./scripts/setup-webhook.ts
-# loads the bundle against this stage's node_modules, so an import nothing here answers fails the
-# build (exit 1) rather than an operator's run. with no name the script prints its usage, exit 2.
+COPY --from=build /bundles/setup-webhook/setup-webhook.js ./scripts/setup-webhook.ts
+COPY --from=build /bundles/provision-main/provision-main.js ./scripts/provision.ts
+# loads each bundle against this stage's node_modules, so an import nothing here answers fails the
+# build (exit 1) rather than an operator's run. with no arguments each prints its usage, exit 2.
+# provision.ts reads ../migrations beside it, which is copied above.
 RUN node scripts/setup-webhook.ts || [ $? -eq 2 ]
+RUN node scripts/provision.ts || [ $? -eq 2 ]
 USER node
 EXPOSE 3000
 # exec form: no shell sits in front of node, so the SIGTERM compose's init forwards reaches node,

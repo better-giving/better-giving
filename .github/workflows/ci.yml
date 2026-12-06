@@ -141,3 +141,40 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          load: true
+          tags: better-giving:ci
+
+      # the image alone, no checkout and no network for the provisioning run: one command takes an
+      # empty database file to a site (packages/app/scripts/provision-main.ts), and the server
+      # started on that same file answers. `/` is a 404 page until the operator publishes the
+      # donation page, so the check is that the server answered a page, not that gifts open.
+      - name: provision an empty database, then serve it
+        run: |
+          set -euo pipefail
+          docker volume create smoke-data
+          out="$(docker run --rm --network none -v smoke-data:/data \
+            -e BETTER_AUTH_URL=https://donate.example.org better-giving:ci \
+            node scripts/provision.ts --registered-name 'Example Pantry' --tax-id 12-3456789 \
+            --address '1 Example St' --city Springfield --country 'United States' \
+            --notification-email giving@example.org --member-email nadia@example.org \
+            --website https://give.example.org)"
+          echo "$out" | sed -E 's/(token=|bgc_)[A-Za-z0-9_-]+/\1…/'
+          grep -q '^Set up Example Pantry\.$' <<<"$out"
+          grep -Eq '^Invitation link .*: https://donate\.example\.org/join\?token=[0-9a-f]{64}$' <<<"$out"
+          grep -Eq '^Connector key .*: bgc_[A-Za-z0-9_-]{43}$' <<<"$out"
+          docker run -d --name smoke -p 3000:3000 -v smoke-data:/data \
+            -e BETTER_AUTH_URL=https://donate.example.org \
+            -e ADMIN_PASSWORD=example-password-123 \
+            -e BETTER_AUTH_SECRET=example-secret-example-secret-123456 \
+            -e SMTP_HOST=smtp.example.org -e SMTP_PORT=465 -e SMTP_USERNAME=example \
+            -e SMTP_PASSWORD=example -e MAIL_FROM=donations@example.org better-giving:ci
+          for _ in $(seq 30); do curl -fs -o /dev/null localhost:3000/login && break; sleep 1; done
+          home="$(curl -s -o /tmp/home.html -w '%{http_code}' localhost:3000/)"
+          admin="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' localhost:3000/admin)"
+          echo "/ $home, /admin $admin"
+          [ "$home" = 404 ] && grep -q 'This page is not taking gifts right now' /tmp/home.html
+          [ "$admin" = '303 http://localhost:3000/login?next=%2Fadmin' ]
+
+      - name: server log
+        if: failure()
+        run: docker logs smoke
