@@ -175,7 +175,8 @@ function read(held, column) {
 
    the first column is always pinned, and the registry caps it and wraps a long value inside it
    (packages/operator/src/registry/styles/table-css.usage.md), so a long email or address never
-   widens it past the frame and every other column stays reachable by scrolling sideways.
+   widens it past the frame and every other column stays reachable by scrolling sideways, down to
+   the registry's 11rem floor for that column in a frame narrower than about 19rem.
 
    a screen that draws a heading over its list hands it back as `namedBy`, and that heading is then
    the name rather than the caption. a plane under a heading is named already: taking the caption's

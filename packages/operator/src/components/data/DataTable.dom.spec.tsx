@@ -1094,7 +1094,7 @@ describe('a first column holding a long value', () => {
 	});
 });
 
-describe('a table whose rows change under a frame that keeps its size', () => {
+describe('a table re-rendered with fresh arrays of the same rows', () => {
 	const NARROW = 'Ada';
 	const rowsNamed = (name: string): readonly Row[] => [
 		{ id: 'one', cells: { received: '2026-07-04', donor: name, amount: '£5.00' } }
