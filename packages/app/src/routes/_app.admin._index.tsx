@@ -55,8 +55,8 @@ import type { Route } from './+types/_app.admin._index';
 // than drawing a nought in its place. a hosted site's balance is the sponsor's answer and never the
 // database's, and a failed one is a value (`{ failed: true }`), never the error boundary.
 //
-// of those, the page does not draw the balance, the month so far, the newest gifts, the quiet week
-// or the per-form split yet; the loader carries them for the page to draw from next.
+// the loader carries the balance, the month so far, the newest gifts, the quiet week and the
+// per-form split, and the page does not draw them.
 
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Dashboard';
