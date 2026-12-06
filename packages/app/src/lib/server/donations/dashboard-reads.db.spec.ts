@@ -14,6 +14,8 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // `readRecentGifts` narrows in SQL (`completedGift` in ./queries.ts) what `projectStatus` decides in
 // TypeScript, so its describe states every refund and dispute shape once and holds the two to the
 // same answer: the gifts list's status says `completed` exactly where the recent list has the gift.
+// that table catches SQL too narrow only: `readRecentGifts` re-filters on `completed`, so a row the
+// SQL wrongly lets through is dropped there, and the crowd-out tests below are what pin SQL too wide.
 // the route's own spec (routes/_app.admin._index.db.spec.ts) composes these reads with a clock;
 // the window edges and the name lookup are pinned here, where an instant is a literal.
 //
@@ -146,7 +148,7 @@ async function completed(at: number): Promise<string> {
 	return id;
 }
 
-describe('readRecentGifts agrees with the gifts list on which gifts are completed', () => {
+describe('readRecentGifts lists every gift the gifts list calls completed, and no other', () => {
 	// each shape is built on a gift with one succeeded inbound attempt of 10000, and names the
 	// status `projectStatus` gives it; the recent list holds it only where that is `completed`.
 	const shapes: readonly [
@@ -286,6 +288,34 @@ describe('readRecentGifts', () => {
 		for (let i = 0; i < RECENT_GIFT_LIMIT + 1; i++) {
 			const id = await gift(100_000 + i);
 			await dispute(await attempt(id, 'inbound', 'succeeded', 100_000 + i));
+		}
+
+		expect((await readRecentGifts(db)).map((row) => row.id)).toEqual(older.toReversed());
+	});
+
+	it(`finds the ${RECENT_GIFT_LIMIT} completed gifts behind more than ${RECENT_GIFT_LIMIT} newer ones whose inbound attempt never succeeded`, async () => {
+		const older: string[] = [];
+		for (let at = 1; at <= RECENT_GIFT_LIMIT; at++) older.push(await completed(at * 1_000));
+		const unsettled = ['pending', 'failed', 'cancelled'] as const;
+		for (let i = 0; i < RECENT_GIFT_LIMIT + 1; i++) {
+			await attempt(
+				await gift(100_000 + i),
+				'inbound',
+				unsettled[i % unsettled.length],
+				100_000 + i
+			);
+		}
+
+		expect((await readRecentGifts(db)).map((row) => row.id)).toEqual(older.toReversed());
+	});
+
+	it(`finds the ${RECENT_GIFT_LIMIT} completed gifts behind more than ${RECENT_GIFT_LIMIT} newer ones whose open dispute sits on a refund row`, async () => {
+		const older: string[] = [];
+		for (let at = 1; at <= RECENT_GIFT_LIMIT; at++) older.push(await completed(at * 1_000));
+		for (let i = 0; i < RECENT_GIFT_LIMIT + 1; i++) {
+			const id = await completed(100_000 + i);
+			// cancelled, so no succeeded refund excludes the gift: only the open dispute does
+			await dispute(await attempt(id, 'refund', 'cancelled', 100_000 + i));
 		}
 
 		expect((await readRecentGifts(db)).map((row) => row.id)).toEqual(older.toReversed());

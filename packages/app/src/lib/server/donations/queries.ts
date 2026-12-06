@@ -57,11 +57,13 @@ import { projectTribute } from '../../donations/tributes';
 // TypeScript, and every one of them has to keep agreeing with it** — a succeeded inbound attempt
 // collects, a succeeded refund takes back, every other attempt counts for nothing. the summary
 // spends only the first of those, because a count of donors is not money and a refund takes
-// nothing off one. `disputed` is the one state they need not mirror: it names no money, and what
-// a dispute withdrew is already a succeeded refund row that the sums take off. `refundStands`
+// nothing off one. `disputed` is the one state the sums need not mirror: it names no money, and
+// what a dispute withdrew is already a succeeded refund row that they take off. `completedGift`
+// mirrors it all the same, since a gift with an open dispute is not `completed`. `refundStands`
 // below is the one read that parts from them on purpose, during an open dispute: it counts that
-// withdrawal as nothing sent back yet, since a win returns it. a change to the rule here is a change to the `case when` there and to `completedGift`, and a
-// screen calling a gift `pending` while the donor file counts it is the failure that costs.
+// withdrawal as nothing sent back yet, since a win returns it. a change to the rule here is a
+// change to the `case when` there and to `completedGift`, and a screen calling a gift `pending`
+// while the donor file counts it is the failure that costs.
 //
 // no writes. a gift is written by ./record.ts, which composes four tables in one `batch()` and is
 // named for that; this file is the other half the name left room for. `contact` is not read here

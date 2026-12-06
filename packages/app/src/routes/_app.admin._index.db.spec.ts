@@ -1000,11 +1000,13 @@ describe('/admin load — raised by form over 30 days', () => {
 	it('lists each form with the money raised through it on a self-hosted site', async () => {
 		const formId = await namedForm('Winter coat drive');
 		await settledGift(daysAgo(3), { formId, amountMinor: 5_000, provider: 'sponsor' });
-		// a gift older than the 30 days is out of the window.
-		await settledGift(daysAgo(40), { formId, amountMinor: 7_000, provider: 'sponsor' });
+		// a day either side of the 30-day edge: the clock is real here, so the margin is a day, not the ms.
+		await settledGift(daysAgo(29), { formId, amountMinor: 1_000, provider: 'sponsor' });
+		await settledGift(daysAgo(31), { formId, amountMinor: 7_000, provider: 'sponsor' });
+		await settledGift(daysAgo(40), { formId, amountMinor: 9_000, provider: 'sponsor' });
 
 		expect((await runLoad()).byForm).toEqual([
-			{ formId, name: 'Winter coat drive', raisedMinor: 5_000 }
+			{ formId, name: 'Winter coat drive', raisedMinor: 6_000 }
 		]);
 	});
 

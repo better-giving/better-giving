@@ -258,7 +258,8 @@ export async function readSponsorBalance(
 			signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS)
 		});
 	} catch (error) {
-		// not `unreachable`: a read changes nothing, so whether it took effect is no question.
+		// inline, not `unreachable()`: its "whether it took effect" sentence is a write's, and a
+		// read changes nothing.
 		return {
 			ok: false,
 			reason: 'unreachable',
@@ -318,7 +319,10 @@ function balanceOf(body: unknown): SponsorBalance | null {
 	};
 }
 
-/** how long a good balance answer stands (./sponsor.spec.ts: "holds a good answer for a minute"). */
+/**
+ * how long a good balance answer stands (./sponsor.spec.ts: "holds a good answer for a minute and
+ * asks again after it").
+ */
 const BALANCE_TTL_MS = 60_000;
 
 /**

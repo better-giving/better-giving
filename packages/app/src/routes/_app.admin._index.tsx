@@ -118,6 +118,9 @@ export async function loader({ context }: Route.LoaderArgs) {
 		const balance = read.value;
 		return {
 			failed: false as const,
+			// every `SponsorBalance` field reaches the browser. a new one fails the whole-balance
+			// `toEqual` in ./_app.admin._index.db.spec.ts ("reads it from the sponsor with the stored
+			// key and returns it in minor units") until it is chosen there.
 			...balance,
 			asOf: balance.asOf.toISOString(),
 			...judgeBalance(balance, now)
@@ -223,8 +226,8 @@ export async function loader({ context }: Route.LoaderArgs) {
 			repeating: gift.repeating
 		})),
 		noGiftInSevenDays: noGiftInSevenDays(collectedTimes, now),
-		// raised over the last 30 days by form, on a self-hosted site only. a gift through no form
-		// carries a null name; an archived form keeps its own.
+		// raised over `byFormWindow` ($lib/server/dashboard/comparison.ts) by form, on a self-hosted
+		// site only. a gift through no form carries a null name; an archived form keeps its own.
 		...(byFormRaised === null
 			? {}
 			: {
