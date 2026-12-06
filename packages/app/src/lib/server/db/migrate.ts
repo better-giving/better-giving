@@ -3,9 +3,10 @@ import { join } from 'node:path';
 import type { Client } from '@libsql/client';
 
 // the committed `migrations/*.sql` applied to a libSQL database. `pnpm db:migrate`
-// (../../../../scripts/migrate.ts) runs it ahead of the server, and every `*.db.spec.ts` gets its
-// schema from it (./database.testing.ts), so the SQL under test is the SQL that ships. nothing in
-// the app imports it: migrations are never a boot side effect (AGENTS.md → Schema).
+// (../../../../scripts/migrate.ts) runs it ahead of the server, the provision command runs it on the
+// file it provisions (../provision.ts), and every `*.db.spec.ts` gets its schema from it
+// (./database.testing.ts), so the SQL under test is the SQL that ships. the server never imports it:
+// migrations are never a boot side effect (AGENTS.md → Schema).
 //
 // **a file and the row that records it commit together, in one transaction.** a file's own
 // `PRAGMA defer_foreign_keys` lasts to the end of the current transaction, and the rebuild
