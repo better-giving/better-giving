@@ -13,6 +13,9 @@ const registry = stripComments(
 	readFileSync(new URL('../registry/styles/table-css.css', import.meta.url), 'utf8')
 );
 
+/** a declared value with the whitespace a reflow moves inside parentheses removed. */
+const tight = (value: string | undefined) => value?.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+
 describe('a table plane', () => {
 	it('scrolls sideways in its own box', () => {
 		expect(ruleOf(registry, '.ds-table-scroll').get('overflow-x')).toBe('auto');
@@ -41,12 +44,25 @@ describe('a table plane', () => {
 				selector === '.ds-table-scroll > .ds-table' && stated.has('inline-size')
 		);
 		expect(table?.stated.get('inline-size')).toBe('max-content');
+		expect(firsts.length).toBeGreaterThan(0);
 		const stated = (property: string) => firsts.find((rule) => rule.stated.has(property));
 		expect(stated('position')?.stated.get('position')).toBe('sticky');
+		// `cqi` reads the nearest inline-size container, which is the frame.
+		expect(ruleOf(registry, '.ds-table-scroll').get('container-type')).toBe('inline-size');
 		const cap = stated('overflow-wrap');
 		expect(cap?.stated.get('overflow-wrap')).toBe('anywhere');
-		expect(cap?.stated.get('max-inline-size')).toContain('100cqi');
 		expect(cap?.stated.get('white-space')).toBe('normal');
+		// 32 steps is 8rem, 44 is 11rem: the frame less 8rem, never under 11rem.
+		expect(tight(cap?.stated.get('max-inline-size'))).toBe(
+			'max(calc(var(--ds-spacing) * 44), calc(100cqi - var(--ds-spacing) * 32))'
+		);
+		// a table with an actions column pins its last column too, and leaves it 20rem (80 steps).
+		const pinEnd = firsts.find(({ selector }) =>
+			selector.startsWith('.ds-table-scroll-pin-end > .ds-table :is(th, td):first-child:not(')
+		);
+		expect(tight(pinEnd?.stated.get('max-inline-size'))).toBe(
+			'max(calc(var(--ds-spacing) * 44), calc(100cqi - var(--ds-spacing) * 80))'
+		);
 	});
 
 	describe('wears one focus ring, the registry’s outline', () => {

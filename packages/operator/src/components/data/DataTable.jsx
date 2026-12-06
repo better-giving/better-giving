@@ -8,9 +8,10 @@ import { Mark } from '../status/Mark.jsx';
 /**
  * a column's `kind` is the reading its cells take. the registry's table
  * (packages/operator/src/registry/styles/table-css.usage.md) draws every cell one way — tabular
- * figures, never wrapping — and has one reading of its own, `ds-num`, which end-aligns a figure
- * column's head and cells. `count` and `money` are both that; `date` and `whole` wear nothing
- * and are drawn as prose, on one line like every registry cell; a column with no kind is prose.
+ * figures, never wrapping except in the first column, which the registry caps and wraps past its
+ * cap — and has one reading of its own, `ds-num`, which end-aligns a figure column's head and cells.
+ * `count` and `money` are both that; `date` and `whole` wear nothing and are drawn as prose, on one
+ * line like every registry cell outside the first column; a column with no kind is prose.
  *
  * the four stay four, because the name of a reading is what a screen writes down: a column of
  * gifts keyed `money` lines its figures up correctly and tells the next reader they are amounts.
@@ -225,17 +226,8 @@ export function DataTable({
 		const sizes = new ResizeObserver(measure);
 		sizes.observe(el);
 		for (const child of el.children) sizes.observe(child);
-		// a table narrower than its frame is drawn at the frame's width (`min-inline-size: 100%` in
-		// packages/operator/src/registry/styles/table-css.css), so new rows can widen the first column
-		// with no observed box changing size. the drawn cells changing is what earns a measure, not a
-		// render: screens build `rows` inline, and react writes the DOM only where the output differs.
-		const drawn = new MutationObserver(measure);
-		drawn.observe(el, { childList: true, subtree: true, characterData: true });
 		measure();
-		return () => {
-			sizes.disconnect();
-			drawn.disconnect();
-		};
+		return () => sizes.disconnect();
 	}, []);
 	// a listener on the frame rather than `onFocus`: the frame draws no role when it has no name, and
 	// a focus handler on a roleless `div` reads to the linter as a control made of a static element.

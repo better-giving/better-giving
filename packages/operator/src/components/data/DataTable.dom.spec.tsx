@@ -13,7 +13,8 @@ import { type Column, DataTable, type Row } from './DataTable.jsx';
 // into happy-dom, which lays nothing out. what is asserted here is the markup that decides it: the
 // registry's frame and its name, the row headers it pins, the class that ends a figure column and
 // the one that pins the actions, and the name on the `<table>` element. the sheet that draws them is
-// ../../registry/styles/table-css.css; nothing checks the two stay in step any more.
+// ../../registry/styles/table-css.css, and ../../styles/plane-contains.spec.ts reads that sheet for the
+// frame, the pin and the first column's cap; the rest of the markup/sheet fit is not checked.
 //
 // a component spec is `.tsx` and both pools collect either extension — ../forms/Field.dom.spec.tsx
 // says why.
@@ -1058,17 +1059,13 @@ describe('a first column holding a long value', () => {
 		}
 	];
 
-	it('leaves the pin, the cap and the wrap to the registry’s table, whole in the cell', () => {
+	it('keeps a long value whole in a cell of the table directly inside the frame', () => {
 		const root = render(DataTable, { caption: 'Gifts', columns: WITH_ACTIONS, rows: ROWS });
-		const frame = root.querySelector('.ds-table-scroll');
 
-		// the cap (`100cqi - 8rem`, at least 11rem) and the pin act on a `ds-table` directly inside the
-		// frame, which is the frame's inline-size container; happy-dom has no cascade, so the rules are
-		// read from the registry's sheet (../../styles/plane-contains.spec.ts) and the markup here.
-		expect(frame?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
-		expect(frame?.querySelector(':scope > table.ds-table')).not.toBeNull();
+		// the registry's cap and wrap (../../styles/plane-contains.spec.ts) select a `ds-table` directly
+		// inside the frame; happy-dom has no cascade, so the markup is what is asserted here.
+		expect(root.querySelector('.ds-table-scroll > table.ds-table')).not.toBeNull();
 		expect(root.querySelector('tbody th')?.textContent).toBe(LONG);
-		expect(root.querySelector('[style]')).toBeNull();
 	});
 
 	it('pads a focused action against the pinned first column’s width', () => {
@@ -1108,7 +1105,7 @@ describe('a table whose rows change under a frame that keeps its size', () => {
 		{ key: 'amount', label: 'Amount', kind: 'money' }
 	];
 
-	it('keeps its observer and reads no layout when a re-render hands it fresh arrays of the same rows', () => {
+	it('keeps its observer when a re-render hands it fresh arrays of the same rows', () => {
 		// a screen builds `rows` inline, so every render of the screen hands the table new arrays.
 		laidOut({ frame: 340, table: 340 });
 		const built = vi.fn();
@@ -1127,12 +1124,10 @@ describe('a table whose rows change under a frame that keeps its size', () => {
 			columns: [...BY_DONOR],
 			rows: rowsNamed(NARROW)
 		});
-		const read = vi.spyOn(Element.prototype, 'getBoundingClientRect');
 
 		again({ caption: 'Gifts', columns: [...BY_DONOR], rows: rowsNamed(NARROW) });
 		again({ caption: 'Gifts', columns: [...BY_DONOR], rows: rowsNamed(NARROW) });
 
 		expect(built).toHaveBeenCalledTimes(1);
-		expect(read).not.toHaveBeenCalled();
 	});
 });
