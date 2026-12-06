@@ -136,7 +136,7 @@ describe('scripts/provision.ts', { timeout: 60_000 }, () => {
 
 		expect(run.code).toBe(2);
 		expect(run.stdout).toBe('');
-		expect(run.stderr).toContain('usage: pnpm db:provision');
+		expect(run.stderr).toContain('usage: scripts/provision.ts --registered-name');
 	});
 
 	it('rotates through its argv: the new key is on stdout and exit is 0', async () => {

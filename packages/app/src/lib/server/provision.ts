@@ -19,11 +19,12 @@ import { parseOrgProfile } from './org/org-input';
 import { newOrgProfileStatement, readOrgProfile } from './org/queries';
 import { addSitesStatements, readSites } from './sites/queries';
 
-// `pnpm db:provision`: the facts a person types on the setup screens, written in one go with nobody at
-// a terminal, so a hosting layer or a deploy script can make a deployment's first organisation. the
-// entry (../../../server/provision-main.ts) is the migrations it reads and the printing around
-// `runProvision` below; the database is the one `DATABASE_URL` names. a run applies the migrations it
-// is given first, the same ones `pnpm db:migrate` applies and idempotent, so an empty file is enough.
+// the provision command: the facts a person types on the setup screens, written in one go with
+// nobody at a terminal, so a hosting layer or a deploy script can make a deployment's first
+// organisation. the entry (../../../server/provision-main.ts) is where it reads the migrations from
+// and the printing around `runProvision` below; the database is the one `DATABASE_URL` names. a run
+// applies the migrations it is given first, the same ones the migrate command applies and
+// idempotent, so an empty file is enough.
 //
 // what a run writes, in one `batch()` so a throw leaves nothing half-made: the organisation's
 // details (the same parse the Organisation details screen runs, written as an insert that fails
@@ -56,10 +57,10 @@ const FLAGS = {
 } as const;
 
 const USAGE = [
-	'usage: pnpm db:provision --registered-name <name> --tax-id <ein> --address <street> --city <city>',
+	'usage: scripts/provision.ts --registered-name <name> --tax-id <ein> --address <street> --city <city>',
 	'         --country <country> --notification-email <address> --member-email <address>',
 	'         --website <https://give.example.org>',
-	'       pnpm db:provision --rotate-connector-key',
+	'       scripts/provision.ts --rotate-connector-key',
 	'',
 	'The database is the one DATABASE_URL names, and the invitation link is built on BETTER_AUTH_URL.'
 ].join('\n');
@@ -266,14 +267,15 @@ export type ProvisionRun =
 /**
  * the command, from its arguments and the environment to the lines it prints, so a spec drives it
  * without a process. `1` is a refusal or a missing value, `2` an invocation it cannot read, as
- * `setupWebhook` (./payments/webhook-setup.ts) answers. `migrations`, when given, are applied to the
- * database before anything else is read or written; without them the database must already be migrated.
+ * `setupWebhook` (./payments/webhook-setup.ts) answers. `migrations` is called only once the
+ * arguments parse, and what it answers is applied to the database before anything else is read or
+ * written; a call that rejects is a status-1 line. with none, the database must already be migrated.
  */
 export async function runProvision(
 	argv: readonly string[],
 	env: Readonly<Record<string, string | undefined>>,
 	now = new Date(),
-	migrations: readonly Migration[] = []
+	migrations: () => Promise<readonly Migration[]> = async () => []
 ): Promise<ProvisionRun> {
 	let flags: Record<string, string | boolean | undefined>;
 	try {
@@ -336,14 +338,25 @@ export async function runProvision(
 }
 
 /**
- * `work` on the database at `url` once `migrations` are applied, closed after; a throw is a status-1 message naming its causes,
- * or the migrate command where a table the schema has is missing.
+ * `work` on the database at `url` once the migrations `readMigrations` answers are applied, closed
+ * after; a throw is a status-1 message naming its causes, or the migrate command where a table the
+ * schema has is missing.
  */
 async function withDatabase(
 	url: string,
-	migrations: readonly Migration[],
+	readMigrations: () => Promise<readonly Migration[]>,
 	work: (db: Db) => Promise<ProvisionRun>
 ): Promise<ProvisionRun> {
+	let migrations: readonly Migration[];
+	try {
+		migrations = await readMigrations();
+	} catch (error) {
+		return {
+			ok: false,
+			message: `The migrations could not be read: ${causeChain(error).join(': ')}`,
+			status: 1
+		};
+	}
 	let client: Awaited<ReturnType<typeof openDatabase>> | undefined;
 	try {
 		client = await openDatabase(url);
@@ -353,7 +366,7 @@ async function withDatabase(
 		if (isMissingTable(error)) {
 			return {
 				ok: false,
-				message: 'This database is not migrated: run `pnpm db:migrate` first.',
+				message: 'This database is not migrated: run the migrate command first.',
 				status: 1
 			};
 		}
@@ -378,7 +391,7 @@ async function rotated(db: Db, now: Date): Promise<ProvisionRun> {
 	if ((await readOrgProfile(db)) === null) {
 		return {
 			ok: false,
-			message: 'Nothing is set up here yet: run `pnpm db:provision` with the organisation first.',
+			message: 'Nothing is set up here yet: run the provision command with the organisation first.',
 			status: 1
 		};
 	}
@@ -409,9 +422,9 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 			lines: [
 				`Already set up for ${outcome.organisation}. Nothing was changed.`,
 				outcome.connectorKey === null
-					? 'No connector key from setup is live. `pnpm db:provision --rotate-connector-key` mints one.'
+					? 'No connector key from setup is live. The provision command with `--rotate-connector-key` mints one.'
 					: `A connector key from setup exists (${masked(outcome.connectorKey)}). ` +
-						'It is not shown again; `pnpm db:provision --rotate-connector-key` replaces a lost one.'
+						'It is not shown again; the provision command with `--rotate-connector-key` replaces a lost one.'
 			]
 		};
 	}

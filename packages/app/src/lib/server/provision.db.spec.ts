@@ -17,7 +17,7 @@ import { parseSites } from './sites/site-input';
 
 // a db spec because what is asserted is which rows a real run writes and that a second run writes
 // none: the command opens the file `DATABASE_URL` names, so each case is given a file of its own,
-// migrated the way `pnpm db:migrate` migrates it.
+// migrated the way the migrate command migrates it.
 
 const ARGS = [
 	'--registered-name',
@@ -266,11 +266,35 @@ describe('db:provision refusals', () => {
 		expect(run).toMatchObject({ ok: false, status: 1 });
 	});
 
-	it('sends a database that has not been migrated to `pnpm db:migrate`, for a setup and a rotate alike', async () => {
+	it('answers migrations it cannot read with one status-1 line, and leaves the database unopened', async () => {
+		const empty = await openUnmigrated();
+		const unreadable = Object.assign(
+			new Error("ENOENT: no such file or directory, scandir '/app/migrations'"),
+			{ code: 'ENOENT' }
+		);
+
+		const run = await runProvision(
+			ARGS,
+			{ DATABASE_URL: await fileUrl(empty), BETTER_AUTH_URL: PIN },
+			new Date(),
+			() => Promise.reject(unreadable)
+		);
+
+		expect(run).toEqual({
+			ok: false,
+			message:
+				"The migrations could not be read: ENOENT: no such file or directory, scandir '/app/migrations'",
+			status: 1
+		});
+		const tables = await empty.execute("select count(*) n from sqlite_master where type = 'table'");
+		expect(Number(tables.rows[0]?.n)).toBe(0);
+	});
+
+	it('sends a database that has not been migrated to the migrate command, for a setup and a rotate alike', async () => {
 		const url = await fileUrl(await openUnmigrated());
 		const answer = {
 			ok: false,
-			message: 'This database is not migrated: run `pnpm db:migrate` first.',
+			message: 'This database is not migrated: run the migrate command first.',
 			status: 1
 		};
 		expect(await runProvision(ARGS, { DATABASE_URL: url, BETTER_AUTH_URL: PIN })).toEqual(answer);
@@ -281,14 +305,17 @@ describe('db:provision refusals', () => {
 		const empty = await openUnmigrated();
 		const own = { DATABASE_URL: await fileUrl(empty), BETTER_AUTH_URL: PIN };
 
-		const first = await runProvision(ARGS, own, new Date(), MIGRATIONS);
+		const first = await runProvision(ARGS, own, new Date(), async () => MIGRATIONS);
 		expect(first).toMatchObject({ ok: true });
 		expect(first.ok ? first.lines.join('\n') : '').toContain('Set up Riverbank Trust.');
 		expect(await counts(empty)).toMatchObject({ profile: 1, forms: 1 });
 
-		const second = await runProvision(ARGS, own, new Date(), MIGRATIONS);
+		const second = await runProvision(ARGS, own, new Date(), async () => MIGRATIONS);
 		expect(second.ok ? second.lines.join('\n') : '').toContain(
 			'Already set up for Riverbank Trust.'
+		);
+		expect(second.ok ? second.lines[1] : '').toMatch(
+			/^A connector key from setup exists \(.+\)\. It is not shown again; the provision command with `--rotate-connector-key` replaces a lost one\.$/
 		);
 		expect(await counts(empty)).toMatchObject({ profile: 1, forms: 1 });
 	});
@@ -311,7 +338,9 @@ describe('db:provision refusals', () => {
 		const made = await scratch();
 		const run = await runProvision(['--rotate-connector-key'], { DATABASE_URL: made.url });
 		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain('Nothing is set up here yet');
+		expect(run.ok ? '' : run.message).toBe(
+			'Nothing is set up here yet: run the provision command with the organisation first.'
+		);
 		expect(await counts(made.client)).toEqual(NOTHING);
 	});
 });
@@ -321,13 +350,22 @@ describe('db:provision invocation errors', () => {
 		['no arguments', []],
 		['an unknown flag', ['--registered-nme', 'Riverbank Trust']],
 		['a positional argument', [...ARGS, 'extra']]
-	])('answers status 2 with the usage for %s, and writes nothing', async (_name, args) => {
-		const made = await scratch();
-		const run = await runProvision(args, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
-		expect(run).toMatchObject({ ok: false, status: 2 });
-		expect(run.ok ? '' : run.message).toContain('usage: pnpm db:provision');
-		expect(await counts(made.client)).toEqual(NOTHING);
-	});
+	])(
+		'answers status 2 with the usage for %s, reads no migrations, and writes nothing',
+		async (_name, args) => {
+			const made = await scratch();
+			const unread = () => Promise.reject(new Error('the migrations were read'));
+			const run = await runProvision(
+				args,
+				{ DATABASE_URL: made.url, BETTER_AUTH_URL: PIN },
+				new Date(),
+				unread
+			);
+			expect(run).toMatchObject({ ok: false, status: 2 });
+			expect(run.ok ? '' : run.message).toContain('usage: scripts/provision.ts --registered-name');
+			expect(await counts(made.client)).toEqual(NOTHING);
+		}
+	);
 
 	it('does not set an organisation up when the rotate flag comes with the organisation flags', async () => {
 		const made = await scratch();
@@ -336,7 +374,9 @@ describe('db:provision invocation errors', () => {
 			BETTER_AUTH_URL: PIN
 		});
 		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain('Nothing is set up here yet');
+		expect(run.ok ? '' : run.message).toBe(
+			'Nothing is set up here yet: run the provision command with the organisation first.'
+		);
 		expect(await counts(made.client)).toEqual(NOTHING);
 	});
 });
@@ -455,7 +495,7 @@ describe('db:provision on a database that is already set up', () => {
 		if (!rerun.ok) throw new Error(rerun.message);
 		expect(rerun.lines).toEqual([
 			'Already set up for Riverbank Trust. Nothing was changed.',
-			'No connector key from setup is live. `pnpm db:provision --rotate-connector-key` mints one.'
+			'No connector key from setup is live. The provision command with `--rotate-connector-key` mints one.'
 		]);
 		expect(await contents(made.client)).toEqual(written);
 	});
@@ -481,7 +521,7 @@ describe('db:provision on a database that is already set up', () => {
 		if (!run.ok) throw new Error(run.message);
 		expect(run.lines).toEqual([
 			'Already set up for Hand Made Trust. Nothing was changed.',
-			'No connector key from setup is live. `pnpm db:provision --rotate-connector-key` mints one.'
+			'No connector key from setup is live. The provision command with `--rotate-connector-key` mints one.'
 		]);
 		expect(await counts(made.client)).toEqual({ ...NOTHING, profile: 1 });
 	});
