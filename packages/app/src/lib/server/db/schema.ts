@@ -152,8 +152,8 @@ import type { PostableAccountId } from './postable';
 //    under which the `DROP` no longer fails on the rows pointing at the table, and
 //    the deferral lasts to the end of the file's transaction. the closing `=false` is
 //    not optional: the rename does not take back the violations the drop counted, so
-//    without it the commit fails with every row resolving. locally it clears the
-//    violations deferred so far, as sqlite's source does
+//    without it the commit fails with every row resolving. the `=false` clears
+//    the violations deferred so far, as sqlite's source does
 //    (https://github.com/sqlite/sqlite/blob/master/src/pragma.c), so the commit checks
 //    nothing and a rebuild that left child rows pointing at nothing — a copy step
 //    skipped, a row not copied — commits with them orphaned. every rebuild file after
@@ -163,7 +163,11 @@ import type { PostableAccountId } from './postable';
 //    Migrations has the block and where it refuses, and `rebuild-guard.db.spec.ts` gates
 //    every rebuild file after `0047`). the files up to `0047` carry no guard and rely on
 //    `applyMigrations`'s check alone, which in this repository runs after every file, so
-//    the guard is there for a runner outside it, such as the Cloudflare flavor's wrangler.
+//    the guard is there for a runner outside it. that it covers the Cloudflare flavor's
+//    wrangler is unverified: D1's docs list only the bare `PRAGMA foreign_key_check`, not
+//    the table-valued form the guard selects from, and wrangler's one transaction per
+//    file is assumed. one apply on that flavor over rows a rebuild moves, before the
+//    first guarded file ships, settles both.
 //    the guard's `INSERT` stays plain: `OR IGNORE` would skip the refused row and pass. a
 //    rebuild's rows are also read back by `newest-migration.db.spec.ts`'s "leaves no
 //    foreign key pointing at nothing".

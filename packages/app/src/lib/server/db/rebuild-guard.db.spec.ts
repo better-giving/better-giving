@@ -83,17 +83,31 @@ describe('the guard constant', () => {
 	});
 });
 
+/** the parent's column names and both tables' rows, to compare before and after a file that rolls back. */
+async function schemaAndRows(client: Client) {
+	const columns = await client.execute(`SELECT name FROM pragma_table_info('parent') ORDER BY cid`);
+	const parents = await client.execute('SELECT id FROM parent ORDER BY id');
+	const children = await client.execute('SELECT id, parent_id FROM child ORDER BY id');
+	return {
+		parentColumns: columns.rows.map((r) => r.name),
+		parents: parents.rows.map((r) => r.id),
+		children: children.rows.map((r) => ({ id: r.id, parent_id: r.parent_id }))
+	};
+}
+
 describe('the in-file foreign key guard', () => {
 	it('refuses a rebuild that loses a parent row by its own check, and rolls the file back', async () => {
 		const client = await openUnmigrated();
 		const lossy = rebuild('0001_lossy.sql', '', GUARD);
+		await applyLikeAHost(client, [PARENT]);
+		const before = await schemaAndRows(client);
 
-		const refusal = await rejectionCode(() => applyLikeAHost(client, [PARENT, lossy]));
+		const refusal = await rejectionCode(() => applyLikeAHost(client, [lossy]));
 
 		expect(refusal).toContain('SQLITE_CONSTRAINT_CHECK');
 		expect(refusal).toContain('foreign_keys_point_at_nothing');
-		const parents = await client.execute('SELECT id FROM parent');
-		expect(parents.rows.map((r) => r.id)).toEqual(['p']);
+		expect(await schemaAndRows(client)).toEqual(before);
+		expect(before.parentColumns).toEqual(['id']);
 		const objects = await client.execute(
 			`SELECT name FROM sqlite_schema WHERE name IN ('__new_parent', '__fk_guard')`
 		);
@@ -124,6 +138,42 @@ describe('the in-file foreign key guard', () => {
 		expect(objects.rows).toEqual([]);
 		const children = await client.execute('SELECT parent_id FROM child');
 		expect(children.rows.map((r) => r.parent_id)).toEqual(['p']);
+		const parents = await client.execute('SELECT id, label FROM parent');
+		expect(parents.rows.map((r) => ({ id: r.id, label: r.label }))).toEqual([
+			{ id: 'p', label: null }
+		]);
+		expect((await schemaAndRows(client)).parentColumns).toEqual(['id', 'label']);
+	});
+
+	it('lets a guard filled with INSERT OR IGNORE commit the orphan: the ignore swallows the refusal', async () => {
+		const client = await openUnmigrated();
+		const ignoring =
+			GUARD_CREATE + GUARD_FILL.replace('INSERT INTO', 'INSERT OR IGNORE INTO') + GUARD_DROP;
+
+		await applyLikeAHost(client, [PARENT, rebuild('0001_lossy.sql', '', ignoring)]);
+
+		const orphans = await client.execute('PRAGMA foreign_key_check');
+		expect(orphans.rows.map((r) => ({ table: r.table, parent: r.parent }))).toEqual([
+			{ table: 'child', parent: 'parent' }
+		]);
+	});
+
+	it('refuses a rebuild that copies every row when an orphan was already there, and rolls it back', async () => {
+		const client = await openUnmigrated();
+		await applyLikeAHost(client, [PARENT]);
+		await client.executeMultiple(
+			`PRAGMA foreign_keys=OFF; INSERT INTO child VALUES ('o', 'gone'); PRAGMA foreign_keys=ON;`
+		);
+		expect((await client.execute('PRAGMA foreign_key_check')).rows).toHaveLength(1);
+		const before = await schemaAndRows(client);
+
+		const refusal = await rejectionCode(() =>
+			applyLikeAHost(client, [rebuild('0001_keeping.sql', COPY, GUARD)])
+		);
+
+		expect(refusal).toContain('SQLITE_CONSTRAINT_CHECK');
+		expect(refusal).toContain('foreign_keys_point_at_nothing');
+		expect(await schemaAndRows(client)).toEqual(before);
 	});
 });
 
