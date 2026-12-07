@@ -43,9 +43,10 @@ import { addSitesStatements, readSites } from './sites/queries';
 //
 // a hosted site's setup names its first team with `--members`, Better Giving's members list as
 // `[{"email": …, "money": true}]`, one invitation each, in place of `--member-email`'s one address;
-// `money` is the invitation's money access, which the member keeps on joining. it also hands over Better Giving's
-// sign-in client (`--platform-url`, `--platform-client-id`, `--platform-client-secret`), stored as
-// ./auth/platform-client.ts has it. the client and a sent connector key are what a run against a
+// `money` is the invitation's money access, which the member keeps on joining. it also hands over
+// Better Giving's sign-in client (`--platform-url`, `--platform-client-id`,
+// `--platform-client-secret`), stored as ./auth/platform-client.ts has it. the client and a sent
+// connector key are what a run against a
 // set-up database writes besides a rotate: each provisioning puts both in place of the stored ones,
 // except a key that is already the live setup key, which is left as it is, and a key stored here
 // before and revoked, which is refused before anything is written.
@@ -341,7 +342,6 @@ export async function provisionSite(
 			email,
 			now,
 			invitedBy: null,
-			// the member's own `money` choice: a site's first team holds money access as named here.
 			moneyAccess: member.money
 		});
 		if (!invitation.ok) {

@@ -81,8 +81,8 @@ import type { Route } from './+types/_app.admin.members';
 // STAFF_USER_ID` — read twice, once by the loader so a member is offered neither control and once
 // by the action so a hand-written POST is refused. that session acts as `UNRESTRICTED` for invite
 // and remove: no one's money access is consulted there. the access switch is drawn on a hosted site
-// only, and a self-hosted POST naming it is checked against the viewer's own money access. the deployer's row is not on the list at all and
-// `removeMember` refuses it by id besides.
+// only, and a self-hosted POST naming it is checked against the viewer's own money access. the
+// deployer's row is not on the list at all and `removeMember` refuses it by id besides.
 //
 // this screen reports at the control the operator pressed, never in a band at the head: Send
 // invitation is a `SaveButton` and draws its own confirmation, and a refused invitation is the
@@ -320,9 +320,9 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	// and back out of lives, and because nothing on this screen has to hold it between two
 	// requests — the same shape ./_app.admin.forms.$id.tsx's archive takes.
 	//
-	// a self-hosted member is handed no removal card at all. a hosted viewer is handed any listed row, marked
-	// with whether the rules would let them remove it: the screen draws no card for a row they may
-	// not remove, except the one still holding the refusal its press was answered with.
+	// a self-hosted member is handed no removal card at all. a hosted viewer is handed any listed
+	// row, marked with whether the rules would let them remove it: the screen draws no card for a
+	// row they may not remove, except the one still holding the refusal its press was answered with.
 	const asked = url.searchParams.get('confirm');
 
 	// the header that burns the marker rides on the response that publishes it, so a reload
@@ -380,7 +380,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
  *
  * a hosted site lets every member act and leaves who may do what to the money-access rules, which
  * the writes ask inside their own statements; a self-hosted site keeps the deployer's session as
- * the one gate, and that session acts as `UNRESTRICTED` for invite and remove, since nobody's access is consulted there.
+ * the one gate, and that session acts as `UNRESTRICTED` for invite and remove, since nobody's
+ * access is consulted there.
  */
 export async function action(args: Route.ActionArgs) {
 	const body = await args.request.formData();
