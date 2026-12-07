@@ -85,10 +85,11 @@ export { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // address — ./members.ts refuses that identifier by name before the auth layer is asked, and
 // `.env` is where the value is changed.
 //
-// a hosted site's OpenID provider is the one HTTP surface better-auth endpoints answer, and it is
-// served the same way: its four routes (`src/routes/[.]well-known.openid-configuration.ts` and
-// `src/routes/oauth2.*.ts`) each check the request and answer through `auth.api` endpoints of the jwt or
-// oidc-provider plugin (authorize also reads the session), on an instance only those routes build (./provider.ts).
+// a hosted site's OpenID provider is the one HTTP surface that better-auth endpoints answer, and
+// it is served the same way: its four routes (`src/routes/[.]well-known.openid-configuration.ts`
+// and `src/routes/oauth2.*.ts`) each check the request, then answer through `auth.api` endpoints of
+// the jwt or oidc-provider plugin (authorize also reads the session), on an instance only those
+// routes build (./provider.ts).
 //
 // two ways in and one gate behind them. a member's session row is a session row like the
 // deployer's, so ./gate.ts resolves it with no branch and every screen under `src/routes/_app.tsx`

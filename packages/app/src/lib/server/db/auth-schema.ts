@@ -49,11 +49,11 @@ import { uuidv7 } from 'uuidv7';
 // hashed with better-auth's own scrypt, which needs the paid plan's 30 s budget
 // — DEPLOY.md is where a fork reads which plan it is on.
 //
-// timestamps on the four better-auth tables carry no drizzle default and no
+// timestamps on the better-auth tables carry no drizzle default and no
 // `$onUpdateFn`. that is the opposite of the domain tables in ./schema.ts on
 // purpose: better-auth writes `createdAt` and `updatedAt` itself on every insert
 // and update, so a default here would be dead code and an `$onUpdateFn` would
-// race the value better-auth just computed. the two tables this file owns are
+// race the value better-auth just computed. the tables this file owns are
 // written by this app and say so at their own columns. the encoding is the
 // project's throughout — integer unix ms UTC, never text ISO-8601.
 // ---------------------------------------------------------------------------
