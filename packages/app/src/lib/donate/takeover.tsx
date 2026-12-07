@@ -666,8 +666,8 @@ export function TakeoverScreen({
 			<p className="message" hidden={screen.failure === ''}>
 				{screen.failure}
 			</p>
-			{/* the node `GiveStep` (./steps/give.tsx) draws over the press, drawn here over the instructions a gift in kind
-			    is committed from. */}
+			{/* the node `GiveStep` (./steps/give.tsx) draws over the press, drawn here over the
+			    instructions a gift in kind is committed from. */}
 			{screen.statement === '' ? null : <p className="ds-block-note">{screen.statement}</p>}
 			<PledgeBlock screen={screen.pledge} onCopied={onCopied} />
 			{/*

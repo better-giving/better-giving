@@ -1155,9 +1155,8 @@ describe('the deductibility statement on the screens a gift in kind is committed
 		[...root.querySelectorAll('.ds-block-note')].map((note) => note.textContent);
 	/** whether the first match of `first` stands before the first match of `second` in the screen. */
 	const precedes = (root: HTMLElement, first: string, second: string) =>
-		((root.querySelector(first)?.compareDocumentPosition(root.querySelector(second) as Node) ?? 0) &
-			Node.DOCUMENT_POSITION_FOLLOWING) !==
-		0;
+		root.querySelector(first)?.compareDocumentPosition(root.querySelector(second) as Node) ===
+		Node.DOCUMENT_POSITION_FOLLOWING;
 	const STOCK_PLEDGE: Pledge = {
 		id: 'p1',
 		method: 'stock',
@@ -1251,6 +1250,22 @@ describe('the deductibility statement on the screens a gift in kind is committed
 		expect(precedes(root, '.ds-block-note', '.pledge')).toBe(true);
 	});
 
+	it('draws it through the telling and refused phases of a pledge', () => {
+		for (const pledge of [STOCK_PLEDGE, IRA_PLEDGE]) {
+			const { host, show } = stage(pending(pledge));
+			const note = host.querySelector('.ds-block-note');
+
+			show({ step: 'pledged', pledge, phase: 'telling', refused: false });
+			expect(notes(host)).toEqual([STATEMENT]);
+			expect(precedes(host, '.ds-block-note', '.pledge')).toBe(true);
+
+			show({ step: 'pledged', pledge, phase: 'pending', refused: true });
+			expect(notes(host)).toEqual([STATEMENT]);
+			expect(precedes(host, '.ds-block-note', '.pledge')).toBe(true);
+			expect(host.querySelector('.ds-block-note')).toBe(note);
+		}
+	});
+
 	it('draws no node where the statement is empty', () => {
 		const blank = { ...SERVED, deductibilityStatement: '' };
 
@@ -1276,6 +1291,15 @@ describe('the deductibility statement on the screens a gift in kind is committed
 		expect(notes(host)).toEqual([STATEMENT]);
 
 		show({ step: 'pledged', pledge: STOCK_PLEDGE, phase: 'told', refused: false });
+
+		expect(notes(host)).toEqual([]);
+	});
+
+	it('takes it off the screen when an IRA pledge is told, on the same mount', () => {
+		const { host, show } = stage(pending(IRA_PLEDGE));
+		expect(notes(host)).toEqual([STATEMENT]);
+
+		show({ step: 'pledged', pledge: IRA_PLEDGE, phase: 'told', refused: false });
 
 		expect(notes(host)).toEqual([]);
 	});

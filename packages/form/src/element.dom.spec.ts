@@ -7497,10 +7497,9 @@ describe('what the donor gives, on the first step', () => {
 			CONFIG.deductibilityStatement
 		]);
 		const note = card.find('.takeover .ds-block-note');
-		expect(
-			note.compareDocumentPosition(card.find('.takeover .pledge')) &
-				Node.DOCUMENT_POSITION_FOLLOWING
-		).not.toBe(0);
+		expect(note.compareDocumentPosition(card.find('.takeover .pledge'))).toBe(
+			Node.DOCUMENT_POSITION_FOLLOWING
+		);
 
 		// telling the organisation commits the gift, and the thank-you states no statement.
 		primary(card).click();
@@ -8563,8 +8562,17 @@ describe('a crypto gift', () => {
 
 	it('keeps the one statement node, unmoved, while the reading repaints an unchanged address', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
-		const { card } = await atAddress();
+		let reads = 0;
+		const { card } = await atAddress(USDT, 'USDT', {
+			ports: {
+				status: async () => {
+					reads += 1;
+					return { state: 'waiting' };
+				}
+			}
+		});
 		const note = card.find('.takeover .ds-block-note');
+		const readsBefore = reads;
 		const moves: MutationRecord[] = [];
 		const watch = new MutationObserver((records) => moves.push(...records));
 		watch.observe(card.find('.takeover'), { childList: true });
@@ -8573,6 +8581,8 @@ describe('a crypto gift', () => {
 		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS * 3);
 		moves.push(...watch.takeRecords());
 
+		// the poll did read, so the empty `moves` is a repaint that left the node alone.
+		expect(reads - readsBefore).toBeGreaterThanOrEqual(3);
 		expect(heading(card)).toBe('Send your gift');
 		expect(card.all('.takeover .ds-block-note')).toEqual([note]);
 		expect(moves).toEqual([]);
@@ -10055,10 +10065,39 @@ describe('a stock or IRA (QCD) pledge', () => {
 			CONFIG.deductibilityStatement
 		]);
 		expect(
-			card
-				.find('.takeover .ds-block-note')
-				.compareDocumentPosition(card.find('.takeover .pledge')) & Node.DOCUMENT_POSITION_FOLLOWING
-		).not.toBe(0);
+			card.find('.takeover .ds-block-note').compareDocumentPosition(card.find('.takeover .pledge'))
+		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+	});
+
+	// the one node stands through the telling press and a refused one on a mount, and the thank-you
+	// that follows takes it away.
+	it('keeps the statement through telling and a refused press, and drops it on the thank-you', async () => {
+		let refuse: (reason: Error) => void = () => {};
+		let answer: () => Promise<void> = () =>
+			new Promise<void>((_resolve, reject) => {
+				refuse = reject;
+			});
+		const card = await iraPending({ told: () => answer() });
+		const statement = () => card.all('.takeover .ds-block-note').map((note) => note.textContent);
+		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
+
+		// in flight: the press is held and the told call has not answered.
+		primary(card).click();
+		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
+		expect(heading(card)).toBe('Your IRA (QCD) gift is pending');
+
+		// the in-flight press is refused: the notice stands over the same screen.
+		refuse(new TypeError('Failed to fetch'));
+		await settle();
+		expect(notice(card)).toHaveLength(1);
+		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
+
+		answer = async () => {};
+		primary(card).click();
+		await settle();
+
+		expect(heading(card)).toBe('Thank you');
+		expect(statement()).toEqual([]);
 	});
 
 	it('copies a value and says so on its control and on the region', async () => {
