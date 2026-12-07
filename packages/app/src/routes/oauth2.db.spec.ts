@@ -1,0 +1,496 @@
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { safeNext } from '$lib/server/auth';
+import { platformClientStatement } from '$lib/server/auth/platform-client';
+import { client } from '$lib/server/db/database.testing';
+import { createDb } from '$lib/server/db/client';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
+import { readEnv } from '$lib/server/runtime/env';
+import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
+import { requestContext } from '../request-context';
+import * as discovery from './[.]well-known.openid-configuration';
+import { signInAsDeployer, signInAsMember } from '../staff-session.testing';
+import * as authorize from './oauth2.authorize';
+import * as jwks from './oauth2.jwks';
+import * as token from './oauth2.token';
+
+// a hosted site as Better Giving's OpenID provider, driven through the route modules the way a
+// request reaches them. a db spec because the client, the signing keys and the codes are rows.
+
+const SITE = 'https://hope-water.better.giving';
+const PLATFORM = 'https://better.giving';
+const CLIENT_ID = 'bg-platform-client';
+const CLIENT_SECRET = 'platform-client-secret-of-real-length-0123456789';
+
+const db = createDb(client);
+
+/** a hosted site's bindings: the sponsor rail on, which is what hosted means here. */
+const HOSTED = readEnv(
+	{
+		SPONSOR_API_KEY: 'spk_test',
+		SPONSOR_EVENTS_SECRET: 'whsec_test',
+		BETTER_AUTH_SECRET: 'ab'.repeat(32)
+	},
+	specRateLimiters()
+);
+const SELF_HOSTED = readEnv({ BETTER_AUTH_SECRET: 'ab'.repeat(32) }, specRateLimiters());
+
+/** provisioning's write of Better Giving's client. */
+async function provision(clientId: string, clientSecret: string): Promise<void> {
+	const { statement } = await platformClientStatement(
+		db,
+		{ platformUrl: PLATFORM, clientId, clientSecret },
+		new Date()
+	);
+	await db.batch([statement]);
+}
+
+await provision(CLIENT_ID, CLIENT_SECRET);
+
+type Args = {
+	request: Request;
+	context: ReturnType<typeof requestContext>;
+	params: object;
+	url: URL;
+};
+
+function args(path: string, env: Env, init?: RequestInit): Args {
+	const request = new Request(`${SITE}${path}`, init);
+	return {
+		request,
+		context: requestContext({ env, deferred: createDeferredWork(), client }),
+		params: {},
+		url: new URL(request.url)
+	};
+}
+
+/** a loader's answer, a thrown `Response` included. */
+async function answer(run: () => Promise<Response>): Promise<Response> {
+	try {
+		return await run();
+	} catch (thrown) {
+		if (thrown instanceof Response) return thrown;
+		throw thrown;
+	}
+}
+
+describe('discovery', () => {
+	it('answers the provider’s configuration on a hosted site', async () => {
+		const response = await answer(
+			() =>
+				discovery.loader(
+					args('/.well-known/openid-configuration', HOSTED) as never
+				) as Promise<Response>
+		);
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as Record<string, unknown>;
+		expect(body).toMatchObject({
+			issuer: SITE,
+			authorization_endpoint: `${SITE}/oauth2/authorize`,
+			token_endpoint: `${SITE}/oauth2/token`,
+			jwks_uri: `${SITE}/oauth2/jwks`,
+			response_types_supported: ['code'],
+			grant_types_supported: ['authorization_code'],
+			code_challenge_methods_supported: ['S256'],
+			scopes_supported: ['openid', 'email', 'profile'],
+			id_token_signing_alg_values_supported: ['RS256']
+		});
+		expect(body).not.toHaveProperty('registration_endpoint');
+		expect(body).not.toHaveProperty('userinfo_endpoint');
+	});
+
+	it('is a 404 on a self-hosted site', async () => {
+		const response = await answer(
+			() =>
+				discovery.loader(
+					args('/.well-known/openid-configuration', SELF_HOSTED) as never
+				) as Promise<Response>
+		);
+		expect(response.status).toBe(404);
+	});
+});
+
+describe('JWKS', () => {
+	it('answers one RS256 public key on a hosted site, and no private part', async () => {
+		const response = await answer(() => jwks.loader(args('/oauth2/jwks', HOSTED) as never));
+		expect(response.status).toBe(200);
+		const { keys } = (await response.json()) as { keys: Record<string, unknown>[] };
+		expect(keys).toHaveLength(1);
+		expect(keys[0]).toMatchObject({ kty: 'RSA', alg: 'RS256' });
+		expect(keys[0]).toHaveProperty('kid');
+		expect(keys[0]).not.toHaveProperty('d');
+	});
+
+	it('is a 404 on a self-hosted site', async () => {
+		const response = await answer(() => jwks.loader(args('/oauth2/jwks', SELF_HOSTED) as never));
+		expect(response.status).toBe(404);
+	});
+});
+
+const VERIFIER = 'a-pkce-code-verifier-that-is-at-least-forty-three-characters-long';
+const REDIRECT = `${PLATFORM}/auth/site/callback`;
+
+function base64url(bytes: ArrayBuffer | Uint8Array): string {
+	return Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString(
+		'base64url'
+	);
+}
+
+async function s256(verifier: string): Promise<string> {
+	return base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+}
+
+/** Better Giving's authorize request, as its sign-in sends the browser here. */
+async function authorizeQuery(overrides: Record<string, string | null> = {}): Promise<string> {
+	const query: Record<string, string | null> = {
+		response_type: 'code',
+		client_id: CLIENT_ID,
+		redirect_uri: REDIRECT,
+		scope: 'openid email profile',
+		state: 'state-from-better-giving',
+		code_challenge: await s256(VERIFIER),
+		code_challenge_method: 'S256',
+		...overrides
+	};
+	const params = new URLSearchParams();
+	for (const [name, value] of Object.entries(query)) if (value !== null) params.set(name, value);
+	return `/oauth2/authorize?${params}`;
+}
+
+async function authorizeAs(cookie: string | null, path: string): Promise<Response> {
+	const headers = new Headers({ 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' });
+	if (cookie !== null) headers.set('cookie', cookie);
+	// a navigation, so better-auth answers a redirect and never its fetch-mode JSON.
+	return answer(
+		() => authorize.loader(args(path, HOSTED, { headers }) as never) as Promise<Response>
+	);
+}
+
+/** Better Giving exchanging a code, its client authenticated with HTTP Basic. */
+async function exchange(
+	fields: Record<string, string>,
+	credentials: { id: string; secret: string } = { id: CLIENT_ID, secret: CLIENT_SECRET }
+): Promise<Response> {
+	const basic = Buffer.from(`${credentials.id}:${credentials.secret}`).toString('base64');
+	return answer(() =>
+		token.action(
+			args('/oauth2/token', HOSTED, {
+				method: 'POST',
+				headers: {
+					authorization: `Basic ${basic}`,
+					'content-type': 'application/x-www-form-urlencoded'
+				},
+				body: new URLSearchParams({
+					grant_type: 'authorization_code',
+					redirect_uri: REDIRECT,
+					code_verifier: VERIFIER,
+					...fields
+				})
+			}) as never
+		)
+	);
+}
+
+/** the claims of an ID token whose signature verifies against this site's JWKS. */
+async function verifiedClaims(idToken: string): Promise<Record<string, unknown>> {
+	const [header, payload, signature] = idToken.split('.') as [string, string, string];
+	const { kid, alg } = JSON.parse(Buffer.from(header, 'base64url').toString()) as {
+		kid: string;
+		alg: string;
+	};
+	expect(alg).toBe('RS256');
+	const listed = (await (
+		await answer(() => jwks.loader(args('/oauth2/jwks', HOSTED) as never))
+	).json()) as { keys: (JsonWebKey & { kid: string })[] };
+	const jwk = listed.keys.find((key) => key.kid === kid);
+	expect(jwk).toBeDefined();
+	const { kid: _kid, alg: _alg, ...material } = jwk as JsonWebKey & { kid: string };
+	const key = await crypto.subtle.importKey(
+		'jwk',
+		material,
+		{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+		false,
+		['verify']
+	);
+	const valid = await crypto.subtle.verify(
+		'RSASSA-PKCS1-v1_5',
+		key,
+		Buffer.from(signature, 'base64url'),
+		new TextEncoder().encode(`${header}.${payload}`)
+	);
+	expect(valid).toBe(true);
+	return JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<string, unknown>;
+}
+
+const deployment = { env: HOSTED, password: 'the-deployers-own-password', origin: SITE };
+const memberCookie = await signInAsMember(db, deployment);
+const staffCookie = await signInAsDeployer(db, deployment);
+
+describe('the code flow', () => {
+	it('gives a signed-in member’s browser a code, and Better Giving an ID token for it', async () => {
+		const sent = await authorizeAs(memberCookie, await authorizeQuery());
+		expect(sent.status).toBe(302);
+		const back = new URL(sent.headers.get('location') ?? '');
+		expect(`${back.origin}${back.pathname}`).toBe(REDIRECT);
+		expect(back.searchParams.get('state')).toBe('state-from-better-giving');
+		const code = back.searchParams.get('code');
+		expect(code).toBeTruthy();
+
+		const exchanged = await exchange({ code: code ?? '' });
+		expect(exchanged.status).toBe(200);
+		const body = (await exchanged.json()) as Record<string, unknown>;
+		expect(body).not.toHaveProperty('refresh_token');
+		const claims = await verifiedClaims(String(body.id_token));
+		expect(claims).toMatchObject({
+			iss: SITE,
+			aud: CLIENT_ID,
+			email: 'nadia@riverbanktrust.org',
+			email_verified: true
+		});
+		expect(typeof claims.sub).toBe('string');
+	});
+
+	it('spends a code once', async () => {
+		const sent = await authorizeAs(memberCookie, await authorizeQuery());
+		const code = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
+		expect((await exchange({ code })).status).toBe(200);
+		const again = await exchange({ code });
+		expect(again.status).toBe(401);
+		expect(await again.json()).toMatchObject({ error: 'invalid_grant' });
+	});
+});
+
+/** where a refusal sent the browser, as Better Giving's callback reads it. */
+function refusedTo(response: Response): { error: string | null; state: string | null; at: string } {
+	expect(response.status).toBe(302);
+	const back = new URL(response.headers.get('location') ?? '');
+	expect(back.searchParams.get('code')).toBeNull();
+	return {
+		at: `${back.origin}${back.pathname}`,
+		error: back.searchParams.get('error'),
+		state: back.searchParams.get('state')
+	};
+}
+
+describe('what authorize refuses', () => {
+	it('answers a redirect that is not Better Giving’s callback with a 400, and sends nobody there', async () => {
+		const response = await authorizeAs(
+			memberCookie,
+			await authorizeQuery({ redirect_uri: `${PLATFORM}/auth/site/callback/../elsewhere` })
+		);
+		expect(response.status).toBe(400);
+		expect(response.headers.get('location')).toBeNull();
+		expect(await response.json()).toMatchObject({ error: 'invalid_request' });
+	});
+
+	it('answers another client with a 400', async () => {
+		const response = await authorizeAs(
+			memberCookie,
+			await authorizeQuery({ client_id: 'some-other-client' })
+		);
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: 'invalid_client' });
+	});
+
+	it('refuses a request with no state', async () => {
+		const refused = refusedTo(
+			await authorizeAs(memberCookie, await authorizeQuery({ state: null }))
+		);
+		expect(refused).toEqual({ at: REDIRECT, error: 'invalid_request', state: null });
+	});
+
+	it.each([
+		['no challenge', { code_challenge: null, code_challenge_method: null }],
+		['a plain challenge', { code_challenge: VERIFIER, code_challenge_method: 'plain' }],
+		['a challenge with no method', { code_challenge_method: null }]
+	])('refuses %s', async (_, overrides) => {
+		const refused = refusedTo(await authorizeAs(memberCookie, await authorizeQuery(overrides)));
+		expect(refused).toEqual({
+			at: REDIRECT,
+			error: 'invalid_request',
+			state: 'state-from-better-giving'
+		});
+	});
+
+	it('refuses a scope beyond openid email profile', async () => {
+		const refused = refusedTo(
+			await authorizeAs(memberCookie, await authorizeQuery({ scope: 'openid offline_access' }))
+		);
+		expect(refused.error).toBe('invalid_scope');
+	});
+
+	it('refuses the deployer’s staff credential with access_denied', async () => {
+		const refused = refusedTo(await authorizeAs(staffCookie, await authorizeQuery()));
+		expect(refused).toEqual({
+			at: REDIRECT,
+			error: 'access_denied',
+			state: 'state-from-better-giving'
+		});
+	});
+
+	it('sends a browser with no session to the site’s own login, which resumes this request', async () => {
+		const path = await authorizeQuery();
+		const response = await authorizeAs(null, path);
+		expect(response.status).toBe(302);
+		const login = new URL(response.headers.get('location') ?? '', SITE);
+		expect(login.pathname).toBe('/login');
+		expect(login.searchParams.get('next')).toBe(path);
+		expect(safeNext(login.searchParams.get('next'))).toBe(path);
+	});
+});
+
+describe('what the token endpoint refuses', () => {
+	async function freshCode(): Promise<string> {
+		const sent = await authorizeAs(memberCookie, await authorizeQuery());
+		return new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
+	}
+
+	it('refuses an exchange with no PKCE verifier', async () => {
+		const response = await exchange({ code: await freshCode(), code_verifier: '' });
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: 'invalid_request' });
+	});
+
+	it('refuses a verifier that does not match the challenge', async () => {
+		const response = await exchange({
+			code: await freshCode(),
+			code_verifier: `${VERIFIER}-not-the-one`
+		});
+		expect(response.status).toBe(401);
+		expect((await response.json()) as object).not.toHaveProperty('id_token');
+	});
+
+	it('refuses another client', async () => {
+		const response = await exchange(
+			{ code: await freshCode() },
+			{ id: 'some-other-client', secret: CLIENT_SECRET }
+		);
+		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({ error: 'invalid_client' });
+	});
+
+	it('refuses a wrong secret', async () => {
+		const response = await exchange(
+			{ code: await freshCode() },
+			{ id: CLIENT_ID, secret: 'not-the-secret' }
+		);
+		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({ error: 'invalid_client' });
+	});
+
+	it('refuses a redirect other than the one the code was issued for', async () => {
+		const response = await exchange({
+			code: await freshCode(),
+			redirect_uri: `${PLATFORM}/elsewhere`
+		});
+		expect(response.status).toBe(401);
+	});
+
+	it('serves no refresh grant', async () => {
+		const response = await exchange({ grant_type: 'refresh_token', refresh_token: 'anything' });
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: 'unsupported_grant_type' });
+	});
+
+	it('is a 404 on a self-hosted site', async () => {
+		const response = await answer(() =>
+			token.action(args('/oauth2/token', SELF_HOSTED, { method: 'POST' }) as never)
+		);
+		expect(response.status).toBe(404);
+	});
+
+	it('takes the client in the body as well as in HTTP Basic', async () => {
+		const response = await answer(() =>
+			token.action(
+				args('/oauth2/token', HOSTED, {
+					method: 'POST',
+					headers: { 'content-type': 'application/x-www-form-urlencoded' },
+					body: new URLSearchParams({
+						grant_type: 'authorization_code',
+						redirect_uri: REDIRECT,
+						code_verifier: VERIFIER,
+						client_id: CLIENT_ID,
+						client_secret: CLIENT_SECRET
+					})
+				}) as never
+			)
+		);
+		// no code: a refusal past the client check, which is what this case is about.
+		expect(await response.json()).not.toMatchObject({ error: 'invalid_client' });
+	});
+});
+
+describe('a new provisioning', () => {
+	const NEW_ID = 'bg-platform-client-2';
+	const NEW_SECRET = 'the-replacement-secret-better-giving-minted-0123456789';
+
+	afterAll(async () => {
+		await provision(CLIENT_ID, CLIENT_SECRET);
+	});
+
+	it('replaces the client, and the old one stops working', async () => {
+		const code = new URL(
+			(await authorizeAs(memberCookie, await authorizeQuery())).headers.get('location') ?? ''
+		).searchParams.get('code');
+		await provision(NEW_ID, NEW_SECRET);
+
+		const old = await exchange({ code: code ?? '' });
+		expect(old.status).toBe(401);
+		expect(await old.json()).toMatchObject({ error: 'invalid_client' });
+		expect((await authorizeAs(memberCookie, await authorizeQuery())).status).toBe(400);
+
+		const sent = await authorizeAs(memberCookie, await authorizeQuery({ client_id: NEW_ID }));
+		const fresh = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
+		expect((await exchange({ code: fresh }, { id: NEW_ID, secret: CLIENT_SECRET })).status).toBe(
+			401
+		);
+		const again = new URL(
+			(await authorizeAs(memberCookie, await authorizeQuery({ client_id: NEW_ID }))).headers.get(
+				'location'
+			) ?? ''
+		).searchParams.get('code');
+		expect((await exchange({ code: again ?? '' }, { id: NEW_ID, secret: NEW_SECRET })).status).toBe(
+			200
+		);
+	});
+});
+
+describe('the client secret', () => {
+	it('is in no answer, no log line and no row', async () => {
+		const logged: unknown[] = [];
+		const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+			vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
+				logged.push(...line);
+			})
+		);
+		try {
+			const bodies: string[] = [];
+			const keep = async (response: Response) => {
+				bodies.push(await response.clone().text(), JSON.stringify([...response.headers]));
+				return response;
+			};
+			await keep(
+				await answer(
+					() =>
+						discovery.loader(
+							args('/.well-known/openid-configuration', HOSTED) as never
+						) as Promise<Response>
+				)
+			);
+			const sent = await keep(await authorizeAs(memberCookie, await authorizeQuery()));
+			const code = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
+			await keep(await exchange({ code }));
+			await keep(await exchange({ code }));
+			await keep(await exchange({ code }, { id: CLIENT_ID, secret: 'not-the-secret' }));
+
+			const rows = await client.execute('select * from auth_platform_client');
+			const stored = JSON.stringify(rows.rows);
+
+			for (const text of [...bodies, stored, ...logged.map((line) => String(line))]) {
+				expect(text).not.toContain(CLIENT_SECRET);
+			}
+			expect(stored).toContain(CLIENT_ID);
+		} finally {
+			for (const spy of spies) spy.mockRestore();
+		}
+	});
+});

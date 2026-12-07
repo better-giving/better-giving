@@ -2,7 +2,12 @@ import { isIP } from 'node:net';
 import { parseArgs } from 'node:util';
 import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { readAuthEnv, readPin } from './auth/env';
-import { prepareInvitation } from './auth/invitations';
+import { normaliseEmail, type PreparedInvitation, prepareInvitation } from './auth/invitations';
+import {
+	type PlatformClientInput,
+	platformClientStatement,
+	platformOrigin
+} from './auth/platform-client';
 import {
 	type ListedConnection,
 	readSetupKey,
@@ -33,6 +38,13 @@ import { addSitesStatements, readSites } from './sites/queries';
 // same two statements `inviteMember` makes), and the one connector key a setup mints
 // (`setupKeyInsert` in ./connector/keys.ts).
 //
+// a hosted site's setup names its first team with `--members`, Better Giving's members list as
+// `[{"email": …, "money": true}]`, one invitation each, in place of `--member-email`'s one address;
+// `money` is carried on the outcome and stored nowhere yet. it also hands over Better Giving's
+// sign-in client (`--platform-url`, `--platform-client-id`, `--platform-client-secret`), stored as
+// ./auth/platform-client.ts has it, and that is the one write a run against a set-up database makes
+// besides a rotate: each provisioning replaces the client.
+//
 // what it leaves alone, and says so: payments, mail and Turnstile keys are `.env`'s, as AGENTS.md →
 // Boundaries has it. the starter form is made `live`, which is a status and not a claim that gifts
 // can be taken: whether they can is the readiness read's (./forms/readiness.ts), and it answers from
@@ -52,14 +64,20 @@ const FLAGS = {
 	country: { type: 'string' },
 	'notification-email': { type: 'string' },
 	'member-email': { type: 'string' },
+	members: { type: 'string' },
 	website: { type: 'string' },
+	'platform-url': { type: 'string' },
+	'platform-client-id': { type: 'string' },
+	'platform-client-secret': { type: 'string' },
 	'rotate-connector-key': { type: 'boolean' }
 } as const;
 
 const USAGE = [
 	'usage: scripts/provision.ts --registered-name <name> --tax-id <ein> --address <street> --city <city>',
-	'         --country <country> --notification-email <address> --member-email <address>',
+	'         --country <country> --notification-email <address>',
+	'         (--member-email <address> | --members \'[{"email": "<address>", "money": true}]\')',
 	'         --website <https://give.example.org>',
+	'         [--platform-url <https://…> --platform-client-id <id> --platform-client-secret <secret>]',
 	'       scripts/provision.ts --rotate-connector-key',
 	'',
 	'The database is the one DATABASE_URL names, and the invitation link is built on BETTER_AUTH_URL.'
@@ -91,11 +109,25 @@ export type ProvisionRequest = {
 	readonly city: string;
 	readonly country: string;
 	readonly notificationEmail: string;
-	readonly memberEmail: string;
+	/** the first team, each invited. */
+	readonly members: readonly ProvisionMember[];
 	readonly website: string;
+	/** Better Giving's sign-in client, on a hosted site's provisioning. */
+	readonly platformClient?: PlatformClientInput | undefined;
 };
 
+/**
+ * one of the first team. `money` is whether Better Giving admits them to the organisation's money
+ * pages; it is on the outcome and not yet stored.
+ */
+export type ProvisionMember = { readonly email: string; readonly money: boolean };
+
+/** the most members one provisioning invites: Better Giving's members list's own ceiling. */
+export const MAX_PROVISIONED_MEMBERS = 500;
+
 type Problem = { readonly flag: string; readonly message: string };
+
+type Invited = { readonly email: string; readonly link: string; readonly expiresAt: Date };
 
 export type ProvisionOutcome =
 	| {
@@ -103,17 +135,38 @@ export type ProvisionOutcome =
 			readonly organisation: string;
 			readonly formId: string;
 			readonly origins: readonly string[];
-			readonly member: string;
-			readonly invitationLink: string;
-			readonly invitationExpiresAt: Date;
+			/** the team as stored, addresses normalised, in the order given. */
+			readonly members: readonly ProvisionMember[];
+			readonly invitations: readonly Invited[];
 			readonly connectorKey: string;
+			/** the sign-in client's id, where one was handed over. */
+			readonly platformClientId: string | null;
 	  }
 	| {
 			readonly kind: 'present';
 			readonly organisation: string;
 			readonly connectorKey: ListedConnection | null;
+			/** the id of the sign-in client this run put in place of the stored one. */
+			readonly platformClientId: string | null;
 	  }
 	| { readonly kind: 'refused'; readonly problems: readonly Problem[] };
+
+/** why `input` cannot be stored as the sign-in client, by flag; empty where it can. */
+function platformClientProblems(input: PlatformClientInput): Problem[] {
+	const problems: Problem[] = [];
+	if (platformOrigin(input.platformUrl) === null) {
+		problems.push({
+			flag: '--platform-url',
+			message: 'must be an https address, like https://better.giving'
+		});
+	}
+	if (!input.clientId.trim())
+		problems.push({ flag: '--platform-client-id', message: 'is required' });
+	if (!input.clientSecret.trim()) {
+		problems.push({ flag: '--platform-client-secret', message: 'is required' });
+	}
+	return problems;
+}
 
 /**
  * the website as the origins a form is embedded from: the origin as given and its `www.` sibling,
@@ -131,11 +184,29 @@ function readWebsite(value: string): { origins: string[] } | { problem: string }
 	return { origins: [url.origin, ...sibling] };
 }
 
-/** the `present` outcome where the database has a profile, or `null` where it has none. */
-async function alreadySetUp(db: Db): Promise<ProvisionOutcome | null> {
+/**
+ * the `present` outcome where the database has a profile, with `platformClient` put in place of the
+ * stored client where one is given, or `null` where it has none.
+ */
+async function alreadySetUp(
+	db: Db,
+	platformClient: PlatformClientInput | undefined,
+	now: Date
+): Promise<ProvisionOutcome | null> {
 	const profile = await readOrgProfile(db);
 	if (profile === null) return null;
-	return { kind: 'present', organisation: profile.legalName, connectorKey: await readSetupKey(db) };
+	if (platformClient !== undefined) {
+		const problems = platformClientProblems(platformClient);
+		if (problems.length > 0) return { kind: 'refused', problems };
+		const { statement } = await platformClientStatement(db, platformClient, now);
+		await db.batch([statement]);
+	}
+	return {
+		kind: 'present',
+		organisation: profile.legalName,
+		connectorKey: await readSetupKey(db),
+		platformClientId: platformClient?.clientId ?? null
+	};
 }
 
 /**
@@ -149,7 +220,7 @@ export async function provisionSite(
 	linkOrigin: string,
 	now = new Date()
 ): Promise<ProvisionOutcome> {
-	const present = await alreadySetUp(db);
+	const present = await alreadySetUp(db, request.platformClient, now);
 	if (present !== null) return present;
 
 	const problems: Problem[] = [];
@@ -203,27 +274,45 @@ export async function provisionSite(
 		});
 	}
 
-	const invitation = await prepareInvitation(db, {
-		email: request.memberEmail,
-		now,
-		invitedBy: null
-	});
-	if (!invitation.ok) {
-		problems.push({
-			flag: '--member-email',
-			message:
-				invitation.reason === 'member'
-					? 'already signs in here'
-					: 'must be an email address, like name@example.org'
-		});
+	const members: ProvisionMember[] = [];
+	const invitations: Extract<PreparedInvitation, { ok: true }>[] = [];
+	if (request.members.length === 0) {
+		problems.push({ flag: '--members', message: 'must name at least one member' });
+	}
+	if (request.members.length > MAX_PROVISIONED_MEMBERS) {
+		problems.push({ flag: '--members', message: `can name at most ${MAX_PROVISIONED_MEMBERS}` });
+	}
+	for (const member of request.members) {
+		const email = normaliseEmail(member.email);
+		if (members.some((m) => m.email === email)) {
+			refuse({ members: `names ${email} twice` });
+			continue;
+		}
+		const invitation = await prepareInvitation(db, { email, now, invitedBy: null });
+		if (!invitation.ok) {
+			refuse({
+				members:
+					invitation.reason === 'member'
+						? 'already signs in here'
+						: 'must be an email address, like name@example.org'
+			});
+			continue;
+		}
+		members.push({ email: invitation.email, money: member.money });
+		invitations.push(invitation);
 	}
 
-	if (!org.ok || !form.ok || !invitation.ok || problems.length > 0) {
-		return { kind: 'refused', problems };
-	}
+	const platformClient = request.platformClient;
+	if (platformClient !== undefined) problems.push(...platformClientProblems(platformClient));
+
+	if (!org.ok || !form.ok || problems.length > 0) return { kind: 'refused', problems };
 
 	const formInsert = ownedFormInsert(db, form.value);
 	const key = setupKeyInsert(db, now);
+	const client =
+		platformClient === undefined
+			? []
+			: [(await platformClientStatement(db, platformClient, now)).statement];
 	try {
 		await db.batch([
 			// a plain insert, first: a run that read no profile and lost the race to another one
@@ -231,12 +320,13 @@ export async function provisionSite(
 			newOrgProfileStatement(db, org.value),
 			formInsert.statement,
 			...addSitesStatements(db, added, stored.length),
-			...invitation.statements,
-			key.statement
+			...invitations.flatMap((invitation) => invitation.statements),
+			key.statement,
+			...client
 		]);
 	} catch (error) {
 		if (sqliteResultCode(error) !== 'SQLITE_CONSTRAINT_PRIMARYKEY') throw error;
-		const present = await alreadySetUp(db);
+		const present = await alreadySetUp(db, platformClient, now);
 		if (present === null) throw error;
 		return present;
 	}
@@ -246,12 +336,16 @@ export async function provisionSite(
 		organisation: org.value.legalName,
 		formId: formInsert.id,
 		origins,
-		member: invitation.email,
-		// `/join` is the page the Members screen's invitation link opens too
-		// (../../routes/_app.admin.members.tsx).
-		invitationLink: `${linkOrigin}/join?token=${invitation.token}`,
-		invitationExpiresAt: invitation.expiresAt,
-		connectorKey: key.key
+		members,
+		invitations: invitations.map((invitation) => ({
+			email: invitation.email,
+			// `/join` is the page the Members screen's invitation link opens too
+			// (../../routes/_app.admin.members.tsx).
+			link: `${linkOrigin}/join?token=${invitation.token}`,
+			expiresAt: invitation.expiresAt
+		})),
+		connectorKey: key.key,
+		platformClientId: platformClient?.clientId ?? null
 	};
 }
 
@@ -321,25 +415,80 @@ export async function runProvision(
 		const value = flags[name];
 		return typeof value === 'string' ? value : '';
 	};
-	return withDatabase(url, migrations, async (db) =>
-		report(
-			await provisionSite(
-				db,
-				{
-					registeredName: text('registered-name'),
-					taxId: text('tax-id'),
-					address: text('address'),
-					city: text('city'),
-					country: text('country'),
-					notificationEmail: text('notification-email'),
-					memberEmail: text('member-email'),
-					website: text('website')
-				},
-				linkOrigin,
-				now
-			)
+	const team = readTeam(flags.members, flags['member-email']);
+	if ('problem' in team) return report({ kind: 'refused', problems: [team.problem] });
+	const platformFlags = ['platform-url', 'platform-client-id', 'platform-client-secret'] as const;
+	const platformClient = platformFlags.some((name) => flags[name] !== undefined)
+		? {
+				platformUrl: text('platform-url'),
+				clientId: text('platform-client-id'),
+				clientSecret: text('platform-client-secret')
+			}
+		: undefined;
+
+	return withDatabase(url, migrations, async (db) => {
+		const outcome = await provisionSite(
+			db,
+			{
+				registeredName: text('registered-name'),
+				taxId: text('tax-id'),
+				address: text('address'),
+				city: text('city'),
+				country: text('country'),
+				notificationEmail: text('notification-email'),
+				members: team.members,
+				website: text('website'),
+				platformClient
+			},
+			linkOrigin,
+			now
+		);
+		// a team given as one address is refused under the flag it was given with.
+		if (outcome.kind === 'refused' && flags.members === undefined) {
+			return report({
+				kind: 'refused',
+				problems: outcome.problems.map((problem) =>
+					problem.flag === '--members' ? { ...problem, flag: '--member-email' } : problem
+				)
+			});
+		}
+		return report(outcome);
+	});
+}
+
+/**
+ * the first team from `--members`, Better Giving's list as JSON, or from `--member-email`, one
+ * address with money access. one of the two, never both; with neither, one blank address, which
+ * the invitation refuses under `--member-email`.
+ */
+function readTeam(
+	list: string | boolean | undefined,
+	single: string | boolean | undefined
+): { readonly members: readonly ProvisionMember[] } | { readonly problem: Problem } {
+	const problem = (message: string) => ({ problem: { flag: '--members', message } });
+	if (list === undefined) {
+		return { members: [{ email: typeof single === 'string' ? single : '', money: true }] };
+	}
+	if (single !== undefined) return problem('is given in place of --member-email, never beside it');
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(String(list));
+	} catch {
+		return problem('must be a JSON list, like [{"email": "name@example.org", "money": true}]');
+	}
+	if (
+		!Array.isArray(parsed) ||
+		!parsed.every(
+			(entry: unknown) =>
+				typeof entry === 'object' &&
+				entry !== null &&
+				typeof (entry as Record<string, unknown>).email === 'string' &&
+				typeof (entry as Record<string, unknown>).money === 'boolean'
 		)
-	);
+	) {
+		return problem('must be a list of {"email": "…", "money": true or false}');
+	}
+	return { members: parsed as ProvisionMember[] };
 }
 
 /**
@@ -437,7 +586,9 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 		return {
 			ok: true,
 			lines: [
-				`Already set up for ${outcome.organisation}. Nothing was changed.`,
+				outcome.platformClientId === null
+					? `Already set up for ${outcome.organisation}. Nothing was changed.`
+					: `Already set up for ${outcome.organisation}. Better Giving's sign-in client is now ${outcome.platformClientId}, in place of the one before it; nothing else was changed.`,
 				outcome.connectorKey === null
 					? 'No connector key from setup is live. The provision command with `--rotate-connector-key` mints one.'
 					: `A connector key from setup exists (${masked(outcome.connectorKey)}). ` +
@@ -445,13 +596,18 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 			]
 		};
 	}
+	const invited = outcome.invitations.map((invitation) => invitation.email);
 	return {
 		ok: true,
 		lines: [
 			`Set up ${outcome.organisation}.`,
-			`Created: the organisation's details; a donation form (${outcome.formId}) allowed on ${outcome.origins.join(' and ')}; those sites on the sites list; an invitation for ${outcome.member}; one connector key.`,
+			`Created: the organisation's details; a donation form (${outcome.formId}) allowed on ${outcome.origins.join(' and ')}; those sites on the sites list; ${invited.length === 1 ? 'an invitation' : 'invitations'} for ${invited.join(', ')}; one connector key${outcome.platformClientId === null ? '' : `; Better Giving's sign-in client ${outcome.platformClientId}`}.`,
 			'Left alone: payments, mail and Turnstile keys, which are set in .env.',
-			`Invitation link (shown once, good until ${outcome.invitationExpiresAt.toISOString()}): ${outcome.invitationLink}`,
+			...outcome.invitations.map((invitation) =>
+				outcome.invitations.length === 1
+					? `Invitation link (shown once, good until ${invitation.expiresAt.toISOString()}): ${invitation.link}`
+					: `Invitation link for ${invitation.email} (shown once, good until ${invitation.expiresAt.toISOString()}): ${invitation.link}`
+			),
 			`Connector key (shown once, keep it): ${outcome.connectorKey}`
 		]
 	};

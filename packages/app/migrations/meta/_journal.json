@@ -337,6 +337,13 @@
       "when": 1796446812667,
       "tag": "0047_sponsor_readiness_and_form_contribution",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1796645755751,
+      "tag": "0048_hosted_openid_provider",
+      "breakpoints": true
     }
   ]
 }

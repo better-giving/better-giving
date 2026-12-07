@@ -1,0 +1,88 @@
+import { LOGIN_PATH, NEXT_PARAM, STAFF_USER_ID } from '$lib/server/auth';
+import { providerForRequest } from '$lib/server/auth/provider';
+import { PROVIDER_SCOPES } from '$lib/server/auth/provider-plugins';
+import { redirect } from 'react-router';
+import type { Route } from './+types/oauth2.authorize';
+
+// where Better Giving sends a member's browser to sign in through this site. 404 where the site
+// serves no provider (`providerForRequest` in $lib/server/auth/provider.ts).
+//
+// this route checks the request before better-auth's `oAuth2authorize` sees it, and hands that
+// endpoint only the parameters it checked:
+//   - a client id or redirect other than Better Giving's is answered here, a 400, and never
+//     redirected: the address to redirect to is the thing in doubt.
+//   - from there every refusal goes back to the registered redirect, as RFC 6749 §4.1.2.1 has it:
+//     no `state`, a response type but `code`, a scope but `openid email profile`, no S256 PKCE
+//     challenge, and the deployer's own credential, which is never a member (`access_denied`).
+//   - nobody signed in goes to `/login`, with this request as its `next`, so signing in lands back
+//     here and every check above runs again for whoever signed in.
+// `prompt` and `max_age` are not passed on: with either, better-auth would send the browser to its
+// own login resume, which ./provider-plugins.ts takes out.
+
+const FORWARDED = [
+	'response_type',
+	'client_id',
+	'redirect_uri',
+	'scope',
+	'state',
+	'code_challenge',
+	'code_challenge_method',
+	'nonce'
+] as const;
+
+export async function loader({ context, request, url }: Route.LoaderArgs) {
+	const provider = await providerForRequest(context, url);
+	if (provider === null) throw new Response(null, { status: 404 });
+	const { auth, client } = provider;
+	const query = url.searchParams;
+
+	if (query.get('client_id') !== client.clientId) {
+		return Response.json(
+			{ error: 'invalid_client', error_description: 'this site has no such client' },
+			{ status: 400 }
+		);
+	}
+	if (query.get('redirect_uri') !== client.redirectUri) {
+		return Response.json(
+			{ error: 'invalid_request', error_description: 'redirect_uri is not registered' },
+			{ status: 400 }
+		);
+	}
+
+	const state = query.get('state');
+	const refuse = (error: string, description: string) => {
+		const back = new URL(client.redirectUri);
+		back.searchParams.set('error', error);
+		back.searchParams.set('error_description', description);
+		if (state) back.searchParams.set('state', state);
+		return redirect(back.toString(), 302);
+	};
+
+	if (!state) return refuse('invalid_request', 'state is required');
+	if (query.get('response_type') !== 'code') {
+		return refuse('unsupported_response_type', 'only response_type=code is served');
+	}
+	const scopes = (query.get('scope') ?? '').split(' ').filter(Boolean);
+	if (scopes.some((scope) => !(PROVIDER_SCOPES as readonly string[]).includes(scope))) {
+		return refuse('invalid_scope', `scopes served: ${PROVIDER_SCOPES.join(' ')}`);
+	}
+	if (!query.get('code_challenge') || query.get('code_challenge_method') !== 'S256') {
+		return refuse('invalid_request', 'a PKCE code_challenge with method S256 is required');
+	}
+
+	const session = await auth.api.getSession({ headers: request.headers });
+	if (session === null) {
+		const resume = `${url.pathname}${url.search}`;
+		return redirect(`${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(resume)}`, 302);
+	}
+	if (session.user.id === STAFF_USER_ID) {
+		return refuse('access_denied', 'the deployer’s credential is not a member');
+	}
+
+	const checked: Record<string, string> = {};
+	for (const name of FORWARDED) {
+		const value = query.get(name);
+		if (value !== null) checked[name] = value;
+	}
+	return auth.api.oAuth2authorize({ query: checked, headers: request.headers, request });
+}

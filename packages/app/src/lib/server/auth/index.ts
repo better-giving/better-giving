@@ -6,9 +6,18 @@ import { betterAuth } from 'better-auth/minimal';
 import { uuidv7 } from 'uuidv7';
 import type { Db } from '$lib/server/db/client';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
-import { authAccount, authSession, authUser, authVerification } from '$lib/server/db/auth-schema';
+import {
+	authAccount,
+	authJwks,
+	authOauthAccessToken,
+	authOauthConsent,
+	authSession,
+	authUser,
+	authVerification
+} from '$lib/server/db/auth-schema';
 import { type AuthEnv, isLoopbackHost, pinnedOrigin } from './env';
 import { MEMBER_PASSWORD_MIN_LENGTH } from './invitations';
+import { providerPlugins, type ProviderRuntime } from './provider-plugins';
 import { deleteResetLinks } from './reset-links';
 import { staffCredentialPlugin } from './staff-plugin';
 
@@ -76,6 +85,11 @@ export { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // address — ./members.ts refuses that identifier by name before the auth layer is asked, and
 // `.env` is where the value is changed.
 //
+// a hosted site's OpenID provider is the one HTTP surface better-auth endpoints answer, and it is
+// served the same way: its four routes (`src/routes/[.]well-known.openid-configuration.ts` and
+// `src/routes/oauth2.*.ts`) each check the request and call one `auth.api` endpoint of the jwt or
+// oidc-provider plugin, on an instance only those routes build (./provider.ts).
+//
 // two ways in and one gate behind them. a member's session row is a session row like the
 // deployer's, so ./gate.ts resolves it with no branch and every screen under `src/routes/_app.tsx`
 // is reached the same way by either.
@@ -118,6 +132,12 @@ export interface AuthRuntime {
 	readonly passwordReset?: {
 		send(input: { readonly email: string; readonly token: string }): Promise<void>;
 	};
+	/**
+	 * Better Giving's client and this site's issuer, supplied by `providerForRequest` (./provider.ts)
+	 * for a provider route and by no other caller, so the jwt and oidc-provider plugins are on that
+	 * one instance and on no other.
+	 */
+	readonly provider?: ProviderRuntime;
 }
 
 /**
@@ -289,7 +309,16 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 			 * also why the sign-up ./invitations.ts performs cannot join the `batch()` that
 			 * stamps the invitation, and why that module orders the two the way it does.
 			 */
-			schema: { authUser, authSession, authAccount, authVerification }
+			schema: {
+				authUser,
+				authSession,
+				authAccount,
+				authVerification,
+				// the provider's (./provider-plugins.ts), resolved only on an instance that has it.
+				authJwks,
+				authOauthAccessToken,
+				authOauthConsent
+			}
 		}),
 
 		/**
@@ -537,7 +566,10 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 		// cookies an endpoint set asks for them — `auth.api.<endpoint>({ …, returnHeaders: true })`
 		// hands back `{ headers, response }` — and appends them to the response it is returning.
 		// `staffGate` in ./gate.ts is the one that does it for `getSession`'s rolling refresh.
-		plugins: [staffCredentialPlugin({ db, env })]
+		plugins: [
+			staffCredentialPlugin({ db, env }),
+			...(runtime.provider ? providerPlugins(runtime.provider) : [])
+		]
 	});
 }
 
