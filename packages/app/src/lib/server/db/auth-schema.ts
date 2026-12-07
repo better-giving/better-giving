@@ -32,7 +32,7 @@ import { uuidv7 } from 'uuidv7';
 // provider. the fourth is written by two flows only: the mailed password reset a
 // member asks for, through `auth.api.requestPasswordReset` and
 // `auth.api.resetPassword` called from a route's own action, and the provider's
-// authorization codes (`src/lib/server/auth/provider.ts`). no route mounts
+// authorization codes (`src/routes/oauth2.authorize.ts`). no route mounts
 // better-auth's router, so its endpoints answer nothing over HTTP and those calls
 // are the only way a row is ever written — `src/lib/server/auth/index.ts` argues
 // it and `src/routes.spec.ts` holds it against the route tree. three tables in
@@ -202,7 +202,7 @@ export const authAccount = sqliteTable(
  *
  * a hosted site's OpenID provider keeps its authorization codes here too: `identifier` is the
  * code, `value` the JSON better-auth's oidc-provider plugin writes, and the token exchange deletes
- * the row (`src/lib/server/auth/provider.ts`). a code carries no `reset-password:` prefix, so no
+ * the row (`src/routes/oauth2.token.ts`). a code carries no `reset-password:` prefix, so no
  * reset-link delete reaches one.
  *
  * no foreign key on `value`, where a reader expects one: better-auth's own schema declares none,
@@ -344,7 +344,7 @@ export const authMemberInvitation = sqliteTable(
 /**
  * the keys a hosted site signs Better Giving's ID tokens with. better-auth's jwt plugin's `jwks`
  * model, written by that plugin the first time a key is asked for and read by the JWKS answer
- * (`src/lib/server/auth/provider.ts`). `private_key` is the JWK encrypted under the signing key
+ * (`src/routes/oauth2.jwks.ts`). `private_key` is the JWK encrypted under the signing key
  * `resolveAuthSecret` answers. that is `BETTER_AUTH_SECRET` when set and otherwise the
  * `auth_signing_key` row in this same file, so only a set `BETTER_AUTH_SECRET` keeps a database
  * copy from signing tokens.

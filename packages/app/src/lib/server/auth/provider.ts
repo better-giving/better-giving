@@ -9,8 +9,8 @@ import { resolveAuthSecret } from './signing-key';
 // a hosted site as the OpenID provider Better Giving signs its members in through. the routes are
 // `src/routes/[.]well-known.openid-configuration.ts` and `src/routes/oauth2.*.ts`; each asks
 // `providerForRequest` below and answers 404 where it is `null`, so a self-hosted site serves
-// none of it. better-auth's router stays unmounted: each route calls one `auth.api` endpoint
-// with what it has already checked.
+// none of it. better-auth's router stays unmounted: each route answers through `auth.api` with
+// what it has already checked.
 
 /**
  * the auth instance a provider route answers with, or `null` where this site serves no provider:

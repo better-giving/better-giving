@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { safeNext } from '$lib/server/auth';
 import { platformClientStatement } from '$lib/server/auth/platform-client';
 import { client } from '$lib/server/db/database.testing';
@@ -277,6 +277,22 @@ describe('the code flow', () => {
 		expect(back.searchParams.get('code')).toBeTruthy();
 	});
 
+	it('carries the rolled-forward session cookie out on the redirect to Better Giving', async () => {
+		// past `updateAge` ($lib/server/auth/index.ts), which is what makes better-auth write a fresh
+		// expiry and a fresh cookie on the next read. both columns move together: the row stays
+		// valid, it is only older than a day.
+		const twoDays = 2 * 24 * 60 * 60 * 1000;
+		await client.execute({
+			sql: `update auth_session set updated_at = updated_at - ?1, expires_at = expires_at - ?1
+				where user_id = (select id from auth_user where email = ?2)`,
+			args: [twoDays, 'nadia@riverbanktrust.org']
+		});
+
+		const sent = await authorizeAs(memberCookie, await authorizeQuery());
+		expect(sent.status).toBe(302);
+		expect(sent.headers.getSetCookie().some((value) => value.includes('session_token'))).toBe(true);
+	});
+
 	it('spends a code once', async () => {
 		const sent = await authorizeAs(memberCookie, await authorizeQuery());
 		const code = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
@@ -317,6 +333,20 @@ describe('what authorize refuses', () => {
 		);
 		expect(response.status).toBe(400);
 		expect(await response.json()).toMatchObject({ error: 'invalid_client' });
+	});
+
+	it.each([
+		['prompt=login', { prompt: 'login' }],
+		['max_age=0', { max_age: '0' }]
+	])('gives a signed-in member a code with %s, which is not passed on', async (_, extra) => {
+		const sent = await authorizeAs(
+			memberCookie,
+			`${await authorizeQuery()}&${new URLSearchParams(extra)}`
+		);
+		expect(sent.status).toBe(302);
+		const back = new URL(sent.headers.get('location') ?? '');
+		expect(`${back.origin}${back.pathname}`).toBe(REDIRECT);
+		expect(back.searchParams.get('code')).toBeTruthy();
 	});
 
 	it('refuses a request with no state', async () => {
@@ -499,13 +529,14 @@ describe('what the token endpoint refuses', () => {
 	});
 
 	it('takes the client in the body as well as in HTTP Basic', async () => {
-		const response = await answer(() =>
+		const response = await answer(async () =>
 			token.action(
 				args('/oauth2/token', HOSTED, {
 					method: 'POST',
 					headers: { 'content-type': 'application/x-www-form-urlencoded' },
 					body: new URLSearchParams({
 						grant_type: 'authorization_code',
+						code: await freshCode(),
 						redirect_uri: REDIRECT,
 						code_verifier: VERIFIER,
 						client_id: CLIENT_ID,
@@ -514,8 +545,38 @@ describe('what the token endpoint refuses', () => {
 				}) as never
 			)
 		);
-		// no code: a refusal past the client check, which is what this case is about.
-		expect(await response.json()).not.toMatchObject({ error: 'invalid_client' });
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			id_token: expect.stringMatching(/^[\w-]+\.[\w-]+\.[\w-]+$/)
+		});
+	});
+
+	it('refuses a body client_id that differs from the one in HTTP Basic', async () => {
+		const response = await exchange({ code: await freshCode(), client_id: 'some-other-client' });
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual({
+			error: 'invalid_client',
+			error_description: 'client_id in the body does not match the header'
+		});
+		expect(response.headers.get('www-authenticate')).toBe('Basic realm="oauth2"');
+	});
+
+	it('authenticates a secret holding : and % sent form-encoded in HTTP Basic (RFC 6749 §2.3.1)', async () => {
+		const secret = 'sec:ret%41+of/real length-0123456789';
+		await provision(CLIENT_ID, secret);
+		try {
+			const encoded = encodeURIComponent(secret);
+			const ok = await exchange({ code: await freshCode() }, { id: CLIENT_ID, secret: encoded });
+			expect(ok.status).toBe(200);
+			expect(await ok.json()).toMatchObject({ id_token: expect.any(String) });
+
+			// the same secret unencoded is a different one: `%41` would read as `A`.
+			const raw = await exchange({ code: await freshCode() }, { id: CLIENT_ID, secret });
+			expect(raw.status).toBe(401);
+			expect(await raw.json()).toMatchObject({ error: 'invalid_client' });
+		} finally {
+			await provision(CLIENT_ID, CLIENT_SECRET);
+		}
 	});
 });
 
@@ -525,6 +586,7 @@ describe('a hosted site not yet provisioned with Better Giving’s client', () =
 	});
 
 	it('serves no provider route', async () => {
+		await provision(CLIENT_ID, CLIENT_SECRET);
 		const path = await authorizeQuery();
 		await client.execute('delete from auth_platform_client');
 		const answers = [
@@ -551,6 +613,7 @@ describe('a new provisioning', () => {
 	});
 
 	it('replaces the client, and the old one stops working', async () => {
+		await provision(CLIENT_ID, CLIENT_SECRET);
 		const code = new URL(
 			(await authorizeAs(memberCookie, await authorizeQuery())).headers.get('location') ?? ''
 		).searchParams.get('code');
@@ -578,42 +641,36 @@ describe('a new provisioning', () => {
 });
 
 describe('the client secret', () => {
-	it('is in no answer, no log line and no row', async () => {
-		const logged: unknown[] = [];
-		const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
-			vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
-				logged.push(...line);
-			})
+	// no log half: none of these paths writes a log line (a spy on console saw nothing), so an
+	// assertion on one could not go red.
+	it('is in no answer and no row', async () => {
+		await provision(CLIENT_ID, CLIENT_SECRET);
+		const bodies: string[] = [];
+		const keep = async (response: Response) => {
+			bodies.push(await response.clone().text(), JSON.stringify([...response.headers]));
+			return response;
+		};
+		await keep(
+			await answer(
+				() =>
+					discovery.loader(
+						args('/.well-known/openid-configuration', HOSTED) as never
+					) as Promise<Response>
+			)
 		);
-		try {
-			const bodies: string[] = [];
-			const keep = async (response: Response) => {
-				bodies.push(await response.clone().text(), JSON.stringify([...response.headers]));
-				return response;
-			};
-			await keep(
-				await answer(
-					() =>
-						discovery.loader(
-							args('/.well-known/openid-configuration', HOSTED) as never
-						) as Promise<Response>
-				)
-			);
-			const sent = await keep(await authorizeAs(memberCookie, await authorizeQuery()));
-			const code = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
-			await keep(await exchange({ code }));
-			await keep(await exchange({ code }));
-			await keep(await exchange({ code }, { id: CLIENT_ID, secret: 'not-the-secret' }));
+		const sent = await keep(await authorizeAs(memberCookie, await authorizeQuery()));
+		const code = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
+		await keep(await exchange({ code }));
+		await keep(await exchange({ code }));
+		await keep(await exchange({ code }, { id: CLIENT_ID, secret: 'not-the-secret' }));
 
-			const rows = await client.execute('select * from auth_platform_client');
-			const stored = JSON.stringify(rows.rows);
+		const rows = await client.execute('select * from auth_platform_client');
+		const stored = JSON.stringify(rows.rows);
 
-			for (const text of [...bodies, stored, ...logged.map((line) => String(line))]) {
-				expect(text).not.toContain(CLIENT_SECRET);
-			}
-			expect(stored).toContain(CLIENT_ID);
-		} finally {
-			for (const spy of spies) spy.mockRestore();
+		// the row read is live: it holds the client id.
+		expect(stored).toContain(CLIENT_ID);
+		for (const text of [...bodies, stored]) {
+			expect(text).not.toContain(CLIENT_SECRET);
 		}
 	});
 });

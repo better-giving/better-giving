@@ -18,7 +18,7 @@ import type { Route } from './+types/oauth2.authorize';
 //   - nobody signed in goes to `/login`, with this request as its `next`, so signing in lands back
 //     here and every check above runs again for whoever signed in.
 // `prompt` and `max_age` are not passed on: with either, better-auth would send the browser to its
-// own login resume, which ./provider-plugins.ts takes out.
+// own login resume, which $lib/server/auth/provider-plugins.ts takes out.
 
 const FORWARDED = [
 	'response_type',
@@ -72,13 +72,28 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		return refuse('invalid_request', 'a PKCE code_challenge with method S256 is required');
 	}
 
-	const session = await auth.api.getSession({ headers: request.headers });
+	// `returnHeaders` because better-auth rolls the session forward on read, past `updateAge`
+	// ($lib/server/auth/index.ts), with a fresh cookie nothing else copies onto the response. dropped,
+	// a member who reaches this site only to sign in to Better Giving is signed out seven days after
+	// signing in however often they came back (the same read in $lib/server/auth/gate.ts).
+	const { headers: sessionHeaders, response: session } = await auth.api.getSession({
+		headers: request.headers,
+		returnHeaders: true
+	});
+	const withSessionCookies = (response: Response) => {
+		for (const cookie of sessionHeaders.getSetCookie()) {
+			response.headers.append('set-cookie', cookie);
+		}
+		return response;
+	};
 	if (session === null) {
 		const resume = `${url.pathname}${url.search}`;
-		return redirect(`${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(resume)}`, 302);
+		return withSessionCookies(
+			redirect(`${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(resume)}`, 302)
+		);
 	}
 	if (session.user.id === STAFF_USER_ID) {
-		return refuse('access_denied', 'the deployer’s credential is not a member');
+		return withSessionCookies(refuse('access_denied', 'the deployer’s credential is not a member'));
 	}
 
 	const checked: Record<string, string> = {};
@@ -92,9 +107,12 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	// throws its 302, which React Router's client follows to the cross-origin callback as a document.
 	const headers = new Headers(request.headers);
 	headers.set('sec-fetch-mode', 'navigate');
-	return auth.api.oAuth2authorize({
-		query: checked,
-		headers,
-		request: new Request(request.url, { headers })
-	});
+	return withSessionCookies(
+		await auth.api.oAuth2authorize({
+			query: checked,
+			headers,
+			request: new Request(request.url, { headers }),
+			asResponse: true
+		})
+	);
 }

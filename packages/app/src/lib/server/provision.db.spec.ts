@@ -712,7 +712,7 @@ const TEAM = [
 const HOSTED_ARGS = [...without(ARGS, '--member-email'), '--members', JSON.stringify(TEAM)];
 
 describe('db:provision with the team as a list', () => {
-	it('invites every member, keeps whether each has money access, and prints a link for each', async () => {
+	it('invites every member and prints a link for each', async () => {
 		const made = await scratch();
 		const db = createDb(made.client);
 		const run = await runProvision(HOSTED_ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
@@ -729,7 +729,9 @@ describe('db:provision with the team as a list', () => {
 				email
 			});
 		}
+	});
 
+	it('reports each member’s lowercased address and money flag in its outcome', async () => {
 		const outcome = await provisionSite(
 			createDb((await scratch()).client),
 			{ ...REQUEST, members: TEAM },
