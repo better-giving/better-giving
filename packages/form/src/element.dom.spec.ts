@@ -7414,6 +7414,12 @@ describe('what the donor gives, on the first step', () => {
 		expect(
 			card.find('.takeover .ds-block-note').nextElementSibling?.classList.contains('deposit')
 		).toBe(true);
+
+		// leaving the address takes the one reused node out of the screen.
+		card.find('.takeover > .foot > [part~="action-quiet"]').click();
+		await settle();
+
+		expect(card.all('.takeover .ds-block-note')).toEqual([]);
 	});
 
 	it('goes back to step 1 from the address on Change what you give, with the caret on the pill', async () => {
@@ -7490,6 +7496,18 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
 			CONFIG.deductibilityStatement
 		]);
+		const note = card.find('.takeover .ds-block-note');
+		expect(
+			note.compareDocumentPosition(card.find('.takeover .pledge')) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).not.toBe(0);
+
+		// telling the organisation commits the gift, and the thank-you states no statement.
+		primary(card).click();
+		await settle();
+
+		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
+		expect(card.all('.takeover .ds-block-note')).toEqual([]);
 	});
 
 	describe('a stock press held on a widget asking the donor', () => {
