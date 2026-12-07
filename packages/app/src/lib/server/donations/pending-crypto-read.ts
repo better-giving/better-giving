@@ -65,8 +65,8 @@ type PendingCryptoReadDeps = {
 
 /**
  * reads back every pending crypto payment minted at least thirty minutes before `now` whose address
- * closed less than a day before it, and settles each. `now` is the run's scheduled time. one payment's
- * fault does not stop the rest; a read NOWPayments did not answer does.
+ * closed less than a day before it, and settles each. `now` is the run's start. one payment's fault
+ * does not stop the rest; a read NOWPayments did not answer does.
  */
 export async function readPendingCryptoGifts(
 	deps: PendingCryptoReadDeps,
@@ -157,7 +157,14 @@ export async function nextCryptoReadDue(db: Db, now: Date): Promise<Date | null>
 	const [earliest] = await db
 		.select({ at: sql<number | null>`min(${triedOrMinted})` })
 		.from(payment)
-		.where(pendingNowpayments(now));
+		.where(
+			and(
+				pendingNowpayments(now),
+				// passes every row but one minted after `now`, whose insert rings the group again: the
+				// bound is what keeps the read on the partial index by time.
+				lte(payment.createdAt, now)
+			)
+		);
 	return earliest?.at == null ? null : new Date(earliest.at + IPN_GRACE_MS);
 }
 

@@ -67,7 +67,7 @@ import type { Posting } from '../ledger/posting';
 // each row before it that no run has ever sent: `attempts = 0`, because a run counts the attempt as
 // it claims the row, before anything leaves (./deliver.ts). a reversal moves with its gift: queued
 // where the gift is queued, and dropped where the gift's row is. no lower bound on how far back:
-// the queue is paced by the delivery's own cron and backoff (./deliver.ts), not by this.
+// the queue is paced by the delivery's own doorbell and backoff (./deliver.ts), not by this.
 //
 // **what a move keeps is what a second send could duplicate.** a `sent` row is finished. a row
 // with an attempt behind it — one a run holds now, or one whose run died after the post landed —

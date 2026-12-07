@@ -5,8 +5,8 @@ import { publishedOrigin, readAuthEnv, readPin } from '../auth/env';
 
 /**
  * the origin a gift page is linked on, and whether it is the one `BETTER_AUTH_URL` pins. only a
- * pinned origin is one a scheduled run, which has no request, can name too, so only then does
- * anything promise mail a scheduled run sends (the pack's reminder, ./pack.ts).
+ * pinned origin is one a background run, which has no request, can name too, so only then does
+ * anything promise mail a background run sends (the pack's reminder, ./pack.ts).
  */
 export type GiftOrigin = { readonly origin: string; readonly pinned: boolean };
 

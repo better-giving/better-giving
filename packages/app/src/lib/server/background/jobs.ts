@@ -153,7 +153,10 @@ function booksOrigin(env: Env): string | null {
 	return pin.ok ? pin.origin : null;
 }
 
-/** a hosted site's pull of what its fiscal sponsor holds past the cursor it keeps, as a backstop to the signed updates. */
+/**
+ * a hosted site's pull of what its fiscal sponsor holds past the cursor it keeps, as a backstop to
+ * the signed updates.
+ */
 function pullSponsor(env: Env, db: Db, now: Date): Promise<void> {
 	const apiKey = env.SPONSOR_API_KEY;
 	if (apiKey === undefined) return Promise.resolve();

@@ -1,4 +1,4 @@
-// what the minute cron's one invocation may spend, each feed's share of it, and the pace each feed
+// what one background run's invocation may spend, each feed's share of it, and the pace each feed
 // claims at. src/worker.ts runs ../accounting/deliver.ts, ../zapier/deliver.ts and
 // ../webhooks/deliver.ts side by side in that invocation, so every limit below is theirs together,
 // and a feed sized alone is sized wrong.
@@ -47,10 +47,13 @@
 // {@link paceOf}, so a feed whose run starts spending more per row fails until its cost here is
 // restated, and its number in the table with it where its share no longer pays for its pace.
 
-/** a feed the minute cron delivers: Zapier's hooks, webhook destinations, and QuickBooks. */
+/** a feed an outbox run delivers: Zapier's hooks, webhook destinations, and QuickBooks. */
 export type Feed = 'zapier' | 'webhooks' | 'books';
 
-/** rows each feed claims in one run, which the minute schedule makes its rate a minute. */
+/**
+ * rows each feed claims in one run, which the doorbell's ring a minute on while rows stay owed
+ * makes its rate a minute.
+ */
 export type Pace = Readonly<Record<Feed, number>>;
 
 /** one invocation's limits. */
@@ -77,10 +80,13 @@ export const HEADROOM = 0.1;
 /** how long an answer a pace is sized for takes. */
 export const ANSWER_MS = 3_000;
 
-/** how often the cron runs, and so how long a run's claim has before the next run claims. */
+/**
+ * how long a run's claim has before another run may claim its rows: the minute the doorbell rings
+ * again at while rows stay owed (../background/run.ts).
+ */
 const RUN_EVERY_MS = 60_000;
 
-/** one feed's share of the minute cron's invocation. */
+/** one feed's share of a run's invocation. */
 export type Share = {
 	/** requests in flight at once. */
 	readonly lanes: number;
@@ -151,7 +157,7 @@ export const ACCOUNTING_RUN_COST: RunCost = {
 	answersPerRow: 2
 };
 
-/** every feed the minute cron runs: its share, and what its run costs. */
+/** every feed an outbox run delivers: its share, and what its run costs. */
 export const MINUTE_RUN = {
 	zapier: { lanes: 2, external: 2_000, queries: 240 },
 	webhooks: { lanes: 2, external: 1_600, queries: 340 },

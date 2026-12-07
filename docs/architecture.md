@@ -2,7 +2,7 @@
 
 One deployment is one organisation. The database has no organisation id (`AGENTS.md` → Schema). A second organisation is another deployment: a fork, or another checkout with its own database.
 
-The running process is a Node server, React Router with `ssr: true`, in one container. `Dockerfile` builds that image. `compose.yaml` runs it. On Fly.io, `fly.toml` mounts one volume at `/data` and sets `auto_stop_machines` to `off`, so the machine stays up. The rate limiter, the response cache, and the background doorbells live in that process, so a second replica doubles every limit, serves a cache the first never cleared, and runs every background job twice (`compose.yaml`). Scaling is [Deployment](../DEPLOY.md#flyio).
+The running process is a Node server, React Router with `ssr: true`, in one container. `Dockerfile` builds that image. `compose.yaml` runs it. On Fly.io, `fly.toml` mounts one volume at `/data` and sets `auto_stop_machines` to `off`, so the machine stays up. The rate limiter, the response cache, and the background doorbells live in that process, so a second replica doubles every limit, serves a cache the first never cleared, and wakes background runs on both, which only the outbox leases keep from sending a row twice (`compose.yaml`). Scaling is [Deployment](../DEPLOY.md#flyio).
 
 The database is one SQLite file, opened with `@libsql/client` on a `file:` URL. `createClient` and `PRAGMA journal_mode = WAL` are in `packages/app/src/lib/server/db/open.ts`. `DATABASE_URL`, `PORT`, and `HOST` for a container come from `compose.yaml` or `fly.toml`. WAL needs a local disk.
 

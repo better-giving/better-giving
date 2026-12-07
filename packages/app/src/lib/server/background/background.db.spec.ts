@@ -1,17 +1,21 @@
+import type { InStatement } from '@libsql/client';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../db/client';
 import { all, client, run, stmt } from '../db/database.testing';
+import { rejectionCode } from '../db/rejection.testing';
+import { createDb } from '../db/client';
 import { createDeferredWork } from '../runtime/deferred';
 import type { JobGroup } from './doorbell';
 import { type Clock, startInProcess } from './in-process';
 import type { Jobs, OwedJob } from './jobs';
+import { ringLater } from './run';
 
 // background work on doorbells, over a real database file and a clock the spec holds: a write rings
 // and the send runs with no tick, a read and a run's own write ring nothing, a failed send's retry
 // rings at its due time, a run that makes no progress backs off, a restart arms from
-// `job_doorbell`, and an idle site arms nothing but the sweep. the senders are stand-ins whose due
-// time the spec sets; each real sender's read is held beside its own code.
+// `job_doorbell` and rings what is owed, and an idle site arms nothing but the sweep. the senders
+// are stand-ins whose due time the spec sets; each real sender's read is held beside its own code.
 
 const START = Date.parse('2026-12-07T12:00:00.000Z');
 const MINUTE = 60_000;
@@ -112,11 +116,32 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-function boot(senders: Parameters<typeof jobsOf>[0], clockOf = manualClock(deferred)) {
+/**
+ * the spec's client, with `beforeDueRead` awaited before each read of the doorbells that have come
+ * due, so a spec can fail that read or hold it.
+ */
+function clientWith(beforeDueRead: () => Promise<void>): typeof client {
+	return new Proxy(client, {
+		get(target, key) {
+			if (key !== 'execute') return Reflect.get(target, key, target);
+			return async (statement: InStatement) => {
+				const text = typeof statement === 'string' ? statement : statement.sql;
+				if (/^select .* from "job_doorbell" where/.test(text)) await beforeDueRead();
+				return target.execute(statement);
+			};
+		}
+	});
+}
+
+function boot(
+	senders: Parameters<typeof jobsOf>[0],
+	clockOf = manualClock(deferred),
+	on: typeof client = client
+) {
 	const { jobs, sweeps } = jobsOf(senders);
 	const background = startInProcess({
 		env: {} as Env,
-		client,
+		client: on,
 		deferred,
 		jobs,
 		clock: clockOf.clock
@@ -146,9 +171,11 @@ describe('a write rings the group it feeds', () => {
 
 		await background.client.execute('select * from org_profile');
 		await background.client.execute(`update org_profile set legal_name = 'x' where id = 'nobody'`);
-		await expect(
-			background.client.execute(`insert into org_profile (id, legal_name) values ('other', 'x')`)
-		).rejects.toThrow();
+		expect(
+			await rejectionCode(() =>
+				background.client.execute(`insert into org_profile (id, legal_name) values ('other', 'x')`)
+			)
+		).toContain('SQLITE_CONSTRAINT_NOTNULL');
 		await deferred.settled();
 
 		expect(match.runs).toBe(0);
@@ -271,10 +298,12 @@ describe('a run leaves the doorbell for what is still owed', () => {
 		expect(await doorbells()).toContainEqual(['match', MINUTE]);
 	});
 
-	it('leaves one doorbell, the earlier, when two runs claim it together', async () => {
-		const first = sender();
+	it('leaves one doorbell, the earlier, when two runs claim it together, and runs at the earlier time', async () => {
+		const first = sender(async (job) => {
+			if (job.runs === 3) job.due = null;
+		});
 		first.due = START + 10 * MINUTE;
-		const { background } = boot({ match: first });
+		const { background, time } = boot({ match: first });
 		await background.start();
 		await deferred.settled();
 		await writeProfile(background.client);
@@ -285,6 +314,64 @@ describe('a run leaves the doorbell for what is still owed', () => {
 
 		const rows = (await doorbells()).filter(([group]) => group === 'match');
 		expect(rows).toEqual([['match', 3 * MINUTE]]);
+
+		// the timer armed for the later row is replaced: the retry runs at three minutes, once.
+		await time.advance(3 * MINUTE - 1);
+		expect(first.runs).toBe(2);
+		await time.advance(1);
+		expect(first.runs).toBe(3);
+		await time.advance(7 * MINUTE);
+		expect(first.runs).toBe(3);
+	});
+
+	it('gives the claim back where the transport refuses the ring, so the next run can claim it', async () => {
+		const refusal = new Error('no queue');
+		const refusing = { ring: async () => Promise.reject(refusal) };
+		const at = new Date(START);
+
+		await expect(ringLater('match', createDb(client), refusing, at, 5 * MINUTE)).rejects.toBe(
+			refusal
+		);
+
+		expect(await doorbells()).toEqual([]);
+		const accepting = { ring: async () => {} };
+		await ringLater('match', createDb(client), accepting, at, 5 * MINUTE);
+		expect(await doorbells()).toEqual([['match', 5 * MINUTE]]);
+	});
+
+	it('logs that a doorbell could not be left, and rings the next write’s as usual', async () => {
+		const match = sender();
+		const failing = new Proxy(client, {
+			get(target, key) {
+				if (key !== 'execute') return Reflect.get(target, key, target);
+				return async (statement: InStatement) => {
+					const text = typeof statement === 'string' ? statement : statement.sql;
+					if (refusing && /^select min\(/.test(text)) throw new Error('SQLITE_IOERR');
+					return target.execute(statement);
+				};
+			}
+		});
+		let refusing = false;
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { background, time } = boot({ match }, manualClock(deferred), failing);
+		await background.start();
+		await deferred.settled();
+
+		// owed only now, so the start's pass rang nothing for it and the write's run must.
+		match.due = START + 5 * MINUTE;
+		refusing = true;
+		await writeProfile(background.client);
+		await deferred.settled();
+
+		expect(logged).toHaveBeenCalledWith('the match doorbell could not be left', expect.any(Error));
+		expect((await doorbells()).map(([group]) => group)).toEqual(['sweep']);
+
+		refusing = false;
+		await background.client.execute(`update org_profile set legal_name = 'a' where id = 'default'`);
+		await deferred.settled();
+		expect(await doorbells()).toContainEqual(['match', 5 * MINUTE]);
+		await time.advance(5 * MINUTE);
+		expect(match.runs).toBe(3);
 	});
 });
 
@@ -305,6 +392,24 @@ describe('the sweep', () => {
 		await deferred.settled();
 		expect(time.armed()).toBe(1);
 
+		await time.advance(DAY);
+		expect(sweeps.runs).toBe(2);
+		expect(await doorbells()).toEqual([['sweep', 2 * DAY]]);
+	});
+
+	it('is armed again when a read of the due doorbells throws', async () => {
+		let failing = false;
+		const flaky = clientWith(async () => {
+			if (!failing) return;
+			failing = false;
+			throw new Error('SQLITE_IOERR');
+		});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { background, sweeps, time } = boot({}, manualClock(deferred), flaky);
+		await background.start();
+		await deferred.settled();
+
+		failing = true;
 		await time.advance(DAY);
 		expect(sweeps.runs).toBe(2);
 		expect(await doorbells()).toEqual([['sweep', 2 * DAY]]);
@@ -372,6 +477,97 @@ describe('a restart', () => {
 
 		await second.time.advance(10 * MINUTE);
 		expect(after.runs).toBe(1);
+	});
+
+	it('rings each group owed within the day, though the sweep’s row is held', async () => {
+		const first = boot({});
+		await first.background.start();
+		await deferred.settled();
+		first.background.stop();
+		expect(await doorbells()).toEqual([['sweep', DAY]]);
+
+		// a key set in `.env` before the restart leaves a group owed with no ring behind it.
+		const match = sender(async (job) => {
+			job.due = null;
+		});
+		match.due = START;
+		const crypto = sender();
+		crypto.due = START + 5 * HOUR;
+		const second = boot({ match, crypto });
+		await second.background.start();
+		await deferred.settled();
+
+		expect(second.sweeps.runs).toBe(0);
+		expect(match.runs).toBe(1);
+		expect(await doorbells()).toContainEqual(['crypto', 5 * HOUR]);
+	});
+
+	it('starts no run once stopped, though a read of the due doorbells was in flight', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let holding = false;
+		let reached = false;
+		const held = clientWith(async () => {
+			if (!holding) return;
+			reached = true;
+			await gate;
+		});
+		const { background, sweeps, time } = boot({}, manualClock(deferred), held);
+		await background.start();
+		await deferred.settled();
+
+		holding = true;
+		const advanced = time.advance(DAY);
+		await vi.waitFor(() => expect(reached).toBe(true));
+		background.stop();
+		release();
+		await advanced;
+
+		expect(sweeps.runs).toBe(1);
+	});
+
+	it('starts no run when a timer already dequeued fires after stop', async () => {
+		const match = sender(async (job) => {
+			job.due = job.runs === 1 ? START + 5 * MINUTE : null;
+		});
+		const manual = manualClock(deferred);
+		// a timer the clock has already handed to its callback cannot be cleared.
+		const uncancellable = { ...manual.clock, clearTimeout: () => {} };
+		const { background, sweeps, time } = boot({ match }, { ...manual, clock: uncancellable });
+		await background.start();
+		await deferred.settled();
+		await writeProfile(background.client);
+		await deferred.settled();
+		expect(match.runs).toBe(1);
+
+		background.stop();
+		await time.advance(5 * MINUTE);
+
+		expect(match.runs).toBe(1);
+		expect(sweeps.runs).toBe(1);
+	});
+
+	it('does not rerun a group whose run was in flight when stopped', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const match = sender(async (job) => {
+			if (job.runs === 1) await gate;
+		});
+		const { background } = boot({ match });
+		await background.start();
+		await deferred.settled();
+		await writeProfile(background.client);
+		await background.client.execute(`update org_profile set legal_name = 'a' where id = 'default'`);
+
+		background.stop();
+		release();
+		await deferred.settled();
+
+		expect(match.runs).toBe(1);
 	});
 
 	it('stops arming once stopped', async () => {

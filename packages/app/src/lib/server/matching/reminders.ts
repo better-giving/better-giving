@@ -9,7 +9,8 @@ import { inBooks } from './match';
 import type { PackDeps } from './pack';
 
 // the one reminder, three days after the pack was sent, while the gift is not filed, matched or
-// voided. the `match` job group (src/lib/server/background/jobs.ts) runs the sweep, woken at the earliest reminder due.
+// voided. the `match` job group (src/lib/server/background/jobs.ts) runs the sweep, woken at the
+// earliest reminder due.
 //
 // it survives a restart because the due time is the row's (`reminder_due_at`, armed by the pack's
 // claim, `sendOwedPack` in ./pack.ts), never a timer, and it sends once because the claim decides:

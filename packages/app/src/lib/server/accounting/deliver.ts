@@ -34,7 +34,7 @@ import { readSendable } from './record';
 // the outbox, delivered: what reads `quickbooks_sync` and sends what it names.
 //
 // it is ../donations/pending-crypto-read.ts for the books — the same shape, for the same reasons: a
-// bound on what one run reads, a deadline measured against the run's own scheduled time, one row's
+// bound on what one run reads, a deadline measured against the run's own start, one row's
 // fault not stopping the rest, and a fault the whole backlog is behind ending the run. what is
 // different is that this table is a queue rather than a recovery read, so a row here carries where
 // it got to, and every run that moves it is this one.
@@ -47,8 +47,8 @@ import { readSendable } from './record';
 // ---------------------------------------------------------------------------
 // a run sends only what it claimed, and that is the whole of why a gift is posted once.
 //
-// the cron fires every minute and a run can outlast a minute, so two runs over one backlog is
-// ordinary. `leased_until` is what keeps them apart (../db/schema.ts): a row is taken by the
+// a transport may run a group twice at once (../background/doorbell.ts), so two runs over one
+// backlog is ordinary. `leased_until` is what keeps them apart (../db/schema.ts): a row is taken by the
 // update's own `where` — due, and held by nobody — and only what that update *returns* is sent.
 // the second run's update matches nothing and it sends nothing. there is no read of the row in
 // front of that write, because the ledger's rule is that no invariant is enforced by an atomic
@@ -148,24 +148,25 @@ export type AccountingDeliveryDeps = {
 	/** the mail transport the failure notice rides. its failures are reported, never raised. */
 	readonly email: EmailProvider;
 	/**
-	 * where this deployment answers, or null where nothing states it — a cron run has no request to
+	 * where this deployment answers, or null where nothing states it — a background run has no request to
 	 * read one off — and the notice then names the QuickBooks part of Books by its path.
 	 */
 	readonly origin: string | null;
 };
 
 /**
- * no send starts this long after the run's scheduled time.
+ * no send starts this long after the run's start.
  *
  * the doorbell runs this at most once at a time, and rings again a minute on while rows stay owed
- * (src/lib/server/background/run.ts), so a run that kept sending past the minute would hold the next
- * one back; the margin left under the minute is for the send already under way. what is not reached is read on the next run, because
- * nothing here is finished by a run ending — the row is still `pending` and still owed.
+ * (src/lib/server/background/run.ts), so a run that kept sending past the minute would hold the
+ * next one back; the margin left under the minute is for the send already under way. what is not
+ * reached is read on the next run, because nothing here is finished by a run ending — the row is
+ * still `pending` and still owed.
  */
 const RUN_DEADLINE_MS = 20_000;
 
 /**
- * how long a claimed row is the claiming run's alone, measured from that run's scheduled time.
+ * how long a claimed row is the claiming run's alone, measured from that run's start.
  *
  * it covers a send still in flight and nothing longer: this is what a gift waits when the run
  * holding it died before it could write anything.
@@ -455,7 +456,7 @@ export type QueuedEntryResult =
  * **the row is claimed before anything is sent**, by the update's own `where` — so a second run
  * over the same row claims nothing and sends nothing, and this one posts the gift once.
  *
- * `now` is the run's scheduled time and is what the row's `updated_at` is set to, so the backoff is
+ * `now` is the run's start and is what the row's `updated_at` is set to, so the backoff is
  * measured against the clock the next run reads rather than against whenever the write landed.
  *
  * the sweep below is what calls it. a retry on Books does not: ./backlog.ts puts every
@@ -643,7 +644,7 @@ async function land(
 /**
  * every entry group whose wait is over, sent, and an operator told where the backlog is stuck.
  *
- * `now` is the run's scheduled time. a run sends this feed's pace (../outbox/budget.ts), in the
+ * `now` is the run's start. a run sends this feed's pace (../outbox/budget.ts), in the
  * order {@link dueRows} takes them. one row's fault does not stop the rest; a fault the whole
  * backlog is behind does, and leaves every row unsent for the next run to read again.
  */

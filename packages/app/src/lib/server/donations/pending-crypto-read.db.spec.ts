@@ -575,9 +575,7 @@ describe('nextCryptoReadDue()', () => {
 		await readPendingCryptoGifts(deps(), NOW);
 
 		expect(await statusOf(gift.paymentId)).toBe('pending');
-		const due = await nextCryptoReadDue(db, NOW);
-		expect(due?.getTime()).toBeGreaterThanOrEqual(NOW.getTime() + 30 * MINUTE);
-		expect(due?.getTime()).toBeLessThan(Date.now() + 30 * MINUTE + 1);
+		expect(await nextCryptoReadDue(db, NOW)).toEqual(new Date(NOW.getTime() + 30 * MINUTE));
 		// a run a minute on finds nothing owed, so no read is spent on it.
 		const asked = serving({ [PAYMENT_ID]: read(gift.donationId, {}) });
 		await readPendingCryptoGifts(deps(), new Date(NOW.getTime() + MINUTE));

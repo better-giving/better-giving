@@ -125,6 +125,16 @@ export async function ringLater(
 async function sweep(db: Db, deps: RunDeps, clock: () => Date): Promise<void> {
 	await ringLater('sweep', db, deps.transport, clock(), DAY_MS);
 	await logThrow('sweep', deps.jobs.sweep(db, clock()));
+	await ringOwedGroups(db, deps, clock);
+	console.log(`database size: ${await deps.databaseBytes()} bytes`);
+}
+
+/** a doorbell for each group owed within the day, at its due time, or now where it is overdue. */
+export async function ringOwedGroups(
+	db: Db,
+	deps: Pick<RunDeps, 'jobs' | 'transport'>,
+	clock: () => Date
+): Promise<void> {
 	for (const group of OUTBOX_GROUPS) {
 		const due = clock();
 		const at = await deps.jobs[group].nextDue(db, due);
@@ -132,5 +142,4 @@ async function sweep(db: Db, deps: RunDeps, clock: () => Date): Promise<void> {
 		const wait = Math.max(0, at.getTime() - due.getTime());
 		if (wait <= DAY_MS) await ringLater(group, db, deps.transport, due, wait);
 	}
-	console.log(`database size: ${await deps.databaseBytes()} bytes`);
 }

@@ -7,7 +7,7 @@ import { nextWebhookDue } from '../webhooks/deliver';
 import { nextZapierDue } from '../zapier/deliver';
 
 // when the earliest owed send could run: for a host that wakes this deployment when work is due
-// rather than every minute. a self-hosted deployment runs the same reads through its own doorbells
+// rather than on a clock. a self-hosted deployment runs the same reads through its own doorbells
 // (../background/jobs.ts, and `createJobs` there adds the two a hosted site leaves to its platform).
 //
 // each sender owns the rule for its own rows and exports the read beside it, over the same

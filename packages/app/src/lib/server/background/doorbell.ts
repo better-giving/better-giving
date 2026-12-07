@@ -58,7 +58,7 @@ const GROUPS_OF_TABLE: Readonly<
 
 export type DoorbellDeps = {
 	readonly transport: DoorbellTransport;
-	/** the ring runs here, after the response, so a write never waits on the transport. */
+	/** the ring runs here once the write commits, so a write never waits on the transport. */
 	readonly deferred: Deferred;
 	/** the group a run is running: its own writes ring nothing. */
 	readonly running?: JobGroup;

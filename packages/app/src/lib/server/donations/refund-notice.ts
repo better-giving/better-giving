@@ -27,11 +27,11 @@ import { alert, type MailDeps } from './delivery';
 //
 // the column is cleared here once nothing more is owed: the notice went, there is nobody to send
 // it to, the donor's address is refused, a second run's send of it may have gone, or its week is
-// up. every other way out leaves it set, and `sendOwedRefundNotices` below sends it again. the row owes from the moment it is written rather
-// than from a failure, so a delivery killed between its commit and its send leaves the notice
-// owed; what keeps the run and the delivery from both sending one is `NOTICE_GRACE_MS`. a clear
-// that fails after the send went costs the donor a second copy, which is the better of the two
-// ways to be wrong about an email.
+// up. every other way out leaves it set, and `sendOwedRefundNotices` below sends it again. the row
+// owes from the moment it is written rather than from a failure, so a delivery killed between its
+// commit and its send leaves the notice owed; what keeps the run and the delivery from both sending
+// one is `NOTICE_GRACE_MS`. a clear that fails after the send went costs the donor a second copy,
+// which is the better of the two ways to be wrong about an email.
 //
 // an address is refused when the transport cannot hand it to a host (`invalid_message`) or the
 // host refuses the mailbox itself (`addressRefused` on `SendResult` in ../email/provider.ts): no
@@ -56,7 +56,7 @@ import { alert, type MailDeps } from './delivery';
 
 /**
  * how long the delivery that wrote a refund has for its own send before a run reads the notice as
- * owed — one half-hourly run, far past anything one delivery spends on it.
+ * owed — half an hour, far past anything one delivery spends on it.
  */
 const NOTICE_GRACE_MS = 30 * 60_000;
 
@@ -115,7 +115,7 @@ export async function sendRefundNotice(deps: MailDeps, target: RefundNoticeTarge
 
 /**
  * sends every notice still owed on a refund written between a week and half an hour before `now`,
- * the run's scheduled time, and gives up on one whose week is up.
+ * the run's start, and gives up on one whose week is up.
  *
  * one that does not go and is still owed is logged, never alerted: the delivery that wrote the
  * refund told staff already, and a run every half hour would tell them again each time. one the
@@ -138,8 +138,6 @@ export async function sendOwedRefundNotices(deps: MailDeps, now: Date): Promise<
 		.innerJoin(gift, eq(gift.id, payment.parentPaymentId))
 		.where(
 			and(
-				eq(payment.direction, 'refund'),
-				eq(payment.status, 'succeeded'),
 				owedAt(now),
 				// a refund written inside the grace is never due, whatever its stamp: the bound is what
 				// keeps the read on the refunds' index by time.

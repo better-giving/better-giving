@@ -17,8 +17,9 @@ import {
 // and handed whole to `replaceTickers` (./tickers.ts), which writes only the rows that changed. a
 // donor's ticker search fires it where the list held has gone a day without a change
 // (`refreshTickersOnRead`), and so does the Stocks Save on /admin/payments, which also fires it
-// where no list is held (`refreshTickersIfStale`). there is no timer. two runs may overlap, and `replaceTickers` takes the second as it does the first. a host that serves many
-// sites fetches the files once and hands every site the same list as `source`.
+// where no list is held (`refreshTickersIfStale`). there is no timer. two runs may overlap, and
+// `replaceTickers` takes the second as it does the first. a host that serves many sites fetches the
+// files once and hands every site the same list as `source`.
 //
 // sec.gov answers 403 to a request whose User-Agent names no contact
 // (https://www.sec.gov/os/accessing-edgar-data), so the contact is the notification address saved

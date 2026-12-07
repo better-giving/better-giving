@@ -75,7 +75,7 @@ export function createAccountingProvider(source: unknown, db: Db): AccountingPro
  * "there are no books to send to yet", both are a person's to fix, and ./deliver.ts
  * reads the reason to decide that the whole backlog is behind it — so the run ends with no row
  * marked and no email sent. a deployment that will never connect QuickBooks is the common case, and
- * a delivery that mailed about it every minute would be this app reporting a deliberate absence as
+ * a delivery that mailed about it on every run would be this app reporting a deliberate absence as
  * an outage.
  */
 function unconfigured(unset: readonly (keyof ConfigEnv)[]): AccountingProvider {

@@ -36,12 +36,12 @@ const PAGES_PER_RUN = 10;
 const CURSOR_ID = 'sponsor';
 
 /**
- * applies every sponsor event past the stored cursor. `now` is the run's scheduled time, stamped on
+ * applies every sponsor event past the stored cursor. `now` is the run's start, stamped on
  * the cursor row.
  */
 export async function pullSponsorEvents(deps: SettleDeps, now: Date): Promise<void> {
 	if (deps.provider.processor !== 'sponsor') return;
-	// the read's key, handed here by the cron run: the pull is the one caller that reads the feed.
+	// the read's key, handed here by the sweep: the pull is the one caller that reads the feed.
 	const read = deps.sponsorFeed;
 	if (read === undefined) return;
 
