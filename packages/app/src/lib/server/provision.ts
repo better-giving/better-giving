@@ -209,6 +209,14 @@ async function alreadySetUp(
 	};
 }
 
+/** why `email` cannot be invited, naming it: a list's refusals are one line per address. */
+function invitationProblem(email: string, reason: 'member' | 'invalid_email'): string {
+	if (reason === 'member') return `${email} already signs in here`;
+	return email === ''
+		? 'must be an email address, like name@example.org'
+		: `${email} is not an email address`;
+}
+
 /**
  * sets up the deployment's first organisation from `request`, or says why it cannot, or reports it
  * is already set up and changes nothing. `linkOrigin` is the address the invitation link is built
@@ -279,10 +287,12 @@ export async function provisionSite(
 	if (request.members.length === 0) {
 		problems.push({ flag: '--members', message: 'must name at least one member' });
 	}
-	if (request.members.length > MAX_PROVISIONED_MEMBERS) {
+	// a list past the ceiling is refused whole, and none of its entries is read.
+	const pastCeiling = request.members.length > MAX_PROVISIONED_MEMBERS;
+	if (pastCeiling) {
 		problems.push({ flag: '--members', message: `can name at most ${MAX_PROVISIONED_MEMBERS}` });
 	}
-	for (const member of request.members) {
+	for (const member of pastCeiling ? [] : request.members) {
 		const email = normaliseEmail(member.email);
 		if (members.some((m) => m.email === email)) {
 			refuse({ members: `names ${email} twice` });
@@ -290,12 +300,7 @@ export async function provisionSite(
 		}
 		const invitation = await prepareInvitation(db, { email, now, invitedBy: null });
 		if (!invitation.ok) {
-			refuse({
-				members:
-					invitation.reason === 'member'
-						? 'already signs in here'
-						: 'must be an email address, like name@example.org'
-			});
+			refuse({ members: invitationProblem(email, invitation.reason) });
 			continue;
 		}
 		members.push({ email: invitation.email, money: member.money });

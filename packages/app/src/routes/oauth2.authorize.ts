@@ -12,8 +12,9 @@ import type { Route } from './+types/oauth2.authorize';
 //   - a client id or redirect other than Better Giving's is answered here, a 400, and never
 //     redirected: the address to redirect to is the thing in doubt.
 //   - from there every refusal goes back to the registered redirect, as RFC 6749 §4.1.2.1 has it:
-//     no `state`, a response type but `code`, a scope but `openid email profile`, no S256 PKCE
-//     challenge, and the deployer's own credential, which is never a member (`access_denied`).
+//     no `state`, a response type but `code`, a scope without `openid` or beyond `openid email
+//     profile` (better-auth issues an ID token only for `openid`), no S256 PKCE challenge, and
+//     the deployer's own credential, which is never a member (`access_denied`).
 //   - nobody signed in goes to `/login`, with this request as its `next`, so signing in lands back
 //     here and every check above runs again for whoever signed in.
 // `prompt` and `max_age` are not passed on: with either, better-auth would send the browser to its
@@ -66,6 +67,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	if (scopes.some((scope) => !(PROVIDER_SCOPES as readonly string[]).includes(scope))) {
 		return refuse('invalid_scope', `scopes served: ${PROVIDER_SCOPES.join(' ')}`);
 	}
+	if (!scopes.includes('openid')) return refuse('invalid_scope', 'openid is required');
 	if (!query.get('code_challenge') || query.get('code_challenge_method') !== 'S256') {
 		return refuse('invalid_request', 'a PKCE code_challenge with method S256 is required');
 	}
@@ -84,5 +86,15 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		const value = query.get(name);
 		if (value !== null) checked[name] = value;
 	}
-	return auth.api.oAuth2authorize({ query: checked, headers: request.headers, request });
+	// better-auth answers a `sec-fetch-mode: cors` request with JSON naming the redirect, never a
+	// 302. React Router follows the login action's redirect client-side, so a member who signed in
+	// reaches this loader as a fetch of `/oauth2/authorize.data`; asked as a navigation, better-auth
+	// throws its 302, which React Router's client follows to the cross-origin callback as a document.
+	const headers = new Headers(request.headers);
+	headers.set('sec-fetch-mode', 'navigate');
+	return auth.api.oAuth2authorize({
+		query: checked,
+		headers,
+		request: new Request(request.url, { headers })
+	});
 }

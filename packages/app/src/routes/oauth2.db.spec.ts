@@ -156,10 +156,21 @@ async function authorizeQuery(overrides: Record<string, string | null> = {}): Pr
 	return `/oauth2/authorize?${params}`;
 }
 
-async function authorizeAs(cookie: string | null, path: string): Promise<Response> {
-	const headers = new Headers({ 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' });
+/**
+ * a browser asking authorize: a document navigation unless `fetched`, which is React Router
+ * following the login action's redirect client-side, as `GET /oauth2/authorize.data`.
+ */
+async function authorizeAs(
+	cookie: string | null,
+	path: string,
+	{ fetched = false } = {}
+): Promise<Response> {
+	const headers = new Headers(
+		fetched
+			? { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }
+			: { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+	);
 	if (cookie !== null) headers.set('cookie', cookie);
-	// a navigation, so better-auth answers a redirect and never its fetch-mode JSON.
 	return answer(
 		() => authorize.loader(args(path, HOSTED, { headers }) as never) as Promise<Response>
 	);
@@ -221,13 +232,15 @@ async function verifiedClaims(idToken: string): Promise<Record<string, unknown>>
 	return JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<string, unknown>;
 }
 
+const NONCE = 'n-0S6_WzA2Mj';
+
 const deployment = { env: HOSTED, password: 'the-deployers-own-password', origin: SITE };
 const memberCookie = await signInAsMember(db, deployment);
 const staffCookie = await signInAsDeployer(db, deployment);
 
 describe('the code flow', () => {
 	it('gives a signed-in member’s browser a code, and Better Giving an ID token for it', async () => {
-		const sent = await authorizeAs(memberCookie, await authorizeQuery());
+		const sent = await authorizeAs(memberCookie, await authorizeQuery({ nonce: NONCE }));
 		expect(sent.status).toBe(302);
 		const back = new URL(sent.headers.get('location') ?? '');
 		expect(`${back.origin}${back.pathname}`).toBe(REDIRECT);
@@ -240,13 +253,28 @@ describe('the code flow', () => {
 		const body = (await exchanged.json()) as Record<string, unknown>;
 		expect(body).not.toHaveProperty('refresh_token');
 		const claims = await verifiedClaims(String(body.id_token));
+		const member = await client.execute({
+			sql: 'select id from auth_user where email = ?',
+			args: ['nadia@riverbanktrust.org']
+		});
 		expect(claims).toMatchObject({
 			iss: SITE,
 			aud: CLIENT_ID,
 			email: 'nadia@riverbanktrust.org',
-			email_verified: true
+			email_verified: true,
+			nonce: NONCE,
+			sub: member.rows[0]?.id
 		});
-		expect(typeof claims.sub).toBe('string');
+		expect(claims.sub).toEqual(expect.stringMatching(/.+/));
+	});
+
+	it('sends the member on to the callback when React Router fetches authorize after sign-in', async () => {
+		const sent = await authorizeAs(memberCookie, await authorizeQuery(), { fetched: true });
+		expect(sent.status).toBe(302);
+		const back = new URL(sent.headers.get('location') ?? '');
+		expect(`${back.origin}${back.pathname}`).toBe(REDIRECT);
+		expect(back.searchParams.get('state')).toBe('state-from-better-giving');
+		expect(back.searchParams.get('code')).toBeTruthy();
 	});
 
 	it('spends a code once', async () => {
@@ -311,11 +339,36 @@ describe('what authorize refuses', () => {
 		});
 	});
 
+	it.each([
+		['the implicit flow', 'token'],
+		['an id_token response', 'id_token']
+	])('refuses %s with unsupported_response_type', async (_, responseType) => {
+		const refused = refusedTo(
+			await authorizeAs(memberCookie, await authorizeQuery({ response_type: responseType }))
+		);
+		expect(refused).toEqual({
+			at: REDIRECT,
+			error: 'unsupported_response_type',
+			state: 'state-from-better-giving'
+		});
+	});
+
 	it('refuses a scope beyond openid email profile', async () => {
 		const refused = refusedTo(
 			await authorizeAs(memberCookie, await authorizeQuery({ scope: 'openid offline_access' }))
 		);
 		expect(refused.error).toBe('invalid_scope');
+	});
+
+	it('refuses a scope without openid, which would get no ID token', async () => {
+		const refused = refusedTo(
+			await authorizeAs(memberCookie, await authorizeQuery({ scope: 'email profile' }))
+		);
+		expect(refused).toEqual({
+			at: REDIRECT,
+			error: 'invalid_scope',
+			state: 'state-from-better-giving'
+		});
 	});
 
 	it('refuses the deployer’s staff credential with access_denied', async () => {
@@ -325,6 +378,18 @@ describe('what authorize refuses', () => {
 			error: 'access_denied',
 			state: 'state-from-better-giving'
 		});
+	});
+
+	it('is a 404 on a self-hosted site', async () => {
+		const response = await answer(
+			async () =>
+				authorize.loader(
+					args(await authorizeQuery(), SELF_HOSTED, {
+						headers: { cookie: memberCookie }
+					}) as never
+				) as Promise<Response>
+		);
+		expect(response.status).toBe(404);
 	});
 
 	it('sends a browser with no session to the site’s own login, which resumes this request', async () => {
@@ -356,7 +421,9 @@ describe('what the token endpoint refuses', () => {
 			code_verifier: `${VERIFIER}-not-the-one`
 		});
 		expect(response.status).toBe(401);
-		expect((await response.json()) as object).not.toHaveProperty('id_token');
+		const refusal = (await response.json()) as object;
+		expect(refusal).toMatchObject({ error: 'invalid_request' });
+		expect(refusal).not.toHaveProperty('id_token');
 	});
 
 	it('refuses another client', async () => {
@@ -383,6 +450,7 @@ describe('what the token endpoint refuses', () => {
 			redirect_uri: `${PLATFORM}/elsewhere`
 		});
 		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({ error: 'invalid_client' });
 	});
 
 	it('serves no refresh grant', async () => {
@@ -396,6 +464,38 @@ describe('what the token endpoint refuses', () => {
 			token.action(args('/oauth2/token', SELF_HOSTED, { method: 'POST' }) as never)
 		);
 		expect(response.status).toBe(404);
+	});
+
+	it('marks every answer no-store, better-auth’s own refusals among them', async () => {
+		const code = await freshCode();
+		const answers = [
+			await exchange({ code }),
+			await exchange({ code }),
+			await exchange({ code: await freshCode(), redirect_uri: `${PLATFORM}/elsewhere` }),
+			await exchange({ code: await freshCode() }, { id: CLIENT_ID, secret: 'not-the-secret' }),
+			await exchange({ grant_type: 'refresh_token' })
+		];
+		expect(answers.map((response) => response.status)).toEqual([200, 401, 401, 401, 400]);
+		for (const response of answers) {
+			expect(response.headers.get('cache-control')).toBe('no-store');
+		}
+	});
+
+	it('names the Basic scheme on an invalid_client answered to HTTP Basic', async () => {
+		const refusals = [
+			await exchange(
+				{ code: await freshCode() },
+				{ id: 'some-other-client', secret: CLIENT_SECRET }
+			),
+			await exchange({ code: await freshCode() }, { id: CLIENT_ID, secret: 'not-the-secret' })
+		];
+		for (const response of refusals) {
+			expect(response.status).toBe(401);
+			expect(await response.clone().json()).toMatchObject({ error: 'invalid_client' });
+			expect(response.headers.get('www-authenticate')).toBe('Basic realm="oauth2"');
+		}
+		const spent = await exchange({ code: 'no-such-code' });
+		expect(spent.headers.get('www-authenticate')).toBeNull();
 	});
 
 	it('takes the client in the body as well as in HTTP Basic', async () => {
@@ -416,6 +516,29 @@ describe('what the token endpoint refuses', () => {
 		);
 		// no code: a refusal past the client check, which is what this case is about.
 		expect(await response.json()).not.toMatchObject({ error: 'invalid_client' });
+	});
+});
+
+describe('a hosted site not yet provisioned with Better Giving’s client', () => {
+	afterAll(async () => {
+		await provision(CLIENT_ID, CLIENT_SECRET);
+	});
+
+	it('serves no provider route', async () => {
+		const path = await authorizeQuery();
+		await client.execute('delete from auth_platform_client');
+		const answers = [
+			await answer(
+				() =>
+					discovery.loader(
+						args('/.well-known/openid-configuration', HOSTED) as never
+					) as Promise<Response>
+			),
+			await answer(() => jwks.loader(args('/oauth2/jwks', HOSTED) as never)),
+			await authorizeAs(memberCookie, path),
+			await exchange({ code: 'any-code' })
+		];
+		expect(answers.map((response) => response.status)).toEqual([404, 404, 404, 404]);
 	});
 });
 

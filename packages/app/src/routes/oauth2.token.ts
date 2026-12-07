@@ -10,13 +10,33 @@ import type { Route } from './+types/oauth2.token';
 // `unsupported_grant_type`, which keeps better-auth's refresh grant unserved. the secret is checked
 // by better-auth against the stored hash, the code is spent on the first exchange whatever its
 // outcome, and the PKCE verifier is required.
+//
+// every answer is `no-store`, and an `invalid_client` answered to HTTP Basic names the scheme in
+// `WWW-Authenticate` (RFC 6749 §5.2), better-auth's own refusals included.
 
 /** a token endpoint's refusal (RFC 6749 §5.2). */
 function refusal(status: number, error: string, description: string): Response {
-	return Response.json(
-		{ error, error_description: description },
-		{ status, headers: { 'cache-control': 'no-store' } }
-	);
+	return Response.json({ error, error_description: description }, { status });
+}
+
+/** `response` with the headers RFC 6749 §5.1 and §5.2 ask of every token answer. */
+async function sealed(response: Response, basic: boolean): Promise<Response> {
+	const headers = new Headers(response.headers);
+	headers.set('cache-control', 'no-store');
+	if (basic && response.status === 401) {
+		const body: unknown = await response
+			.clone()
+			.json()
+			.catch(() => null);
+		if ((body as { error?: unknown } | null)?.error === 'invalid_client') {
+			headers.set('www-authenticate', 'Basic realm="oauth2"');
+		}
+	}
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers
+	});
 }
 
 /** the `client_id:client_secret` pair HTTP Basic carries, or `null` where it carries none. */
@@ -55,12 +75,18 @@ async function readFields(request: Request): Promise<Record<string, string> | nu
 export async function action({ context, request, url }: Route.ActionArgs) {
 	const provider = await providerForRequest(context, url);
 	if (provider === null) throw new Response(null, { status: 404 });
-	const { auth, client } = provider;
+	const basic = basicCredentials(request.headers.get('authorization'));
+	return sealed(await exchange(provider, request, basic), basic !== null);
+}
 
+async function exchange(
+	{ auth, client }: NonNullable<Awaited<ReturnType<typeof providerForRequest>>>,
+	request: Request,
+	basic: { id: string; secret: string } | null
+): Promise<Response> {
 	const fields = await readFields(request);
 	if (fields === null) return refusal(400, 'invalid_request', 'the body is not a form or JSON');
 
-	const basic = basicCredentials(request.headers.get('authorization'));
 	if (basic !== null && fields.client_id !== undefined && fields.client_id !== basic.id) {
 		return refusal(401, 'invalid_client', 'client_id in the body does not match the header');
 	}

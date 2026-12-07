@@ -2,7 +2,6 @@ import { pathToFileURL } from 'node:url';
 import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readInvitation } from './auth/invitations';
-import { hashClientSecret } from './auth/platform-client';
 import { STAFF_USER_EMAIL } from './auth';
 import { findLiveKey } from './connector/keys';
 import { beforeNextBatch } from './db/batch.testing';
@@ -12,7 +11,12 @@ import { applyMigrations } from './db/migrate';
 import { sqliteResultCode } from './db/rejection';
 import { parseOrgProfile } from './org/org-input';
 import { saveOrgProfile } from './org/queries';
-import { type ProvisionRequest, provisionSite, runProvision } from './provision';
+import {
+	MAX_PROVISIONED_MEMBERS,
+	type ProvisionRequest,
+	provisionSite,
+	runProvision
+} from './provision';
 import { replaceSites } from './sites/queries';
 import { parseSites } from './sites/site-input';
 
@@ -489,8 +493,12 @@ describe('db:provision invocation errors', () => {
 
 describe('db:provision member refusals', () => {
 	it.each([
-		['the deployer’s own sign-in', STAFF_USER_EMAIL, '--member-email: already signs in here'],
-		['an address that is not one', 'nadia', '--member-email: must be an email address']
+		[
+			'the deployer’s own sign-in',
+			STAFF_USER_EMAIL,
+			`--member-email: ${STAFF_USER_EMAIL} already signs in here`
+		],
+		['an address that is not one', 'nadia', '--member-email: nadia is not an email address']
 	])('refuses %s and writes nothing', async (_name, email, sentence) => {
 		const made = await scratch();
 		const args = withFlag(ARGS, '--member-email', email);
@@ -754,6 +762,40 @@ describe('db:provision with the team as a list', () => {
 		expect(await counts(made.client)).toEqual(NOTHING);
 	});
 
+	it('names each address of the list it refuses, one line apiece', async () => {
+		const made = await scratch();
+		const team = [
+			{ email: 'nadia', money: true },
+			{ email: 'omar', money: false },
+			{ email: STAFF_USER_EMAIL, money: false }
+		];
+		const args = withFlag(HOSTED_ARGS, '--members', JSON.stringify(team));
+		const run = await runProvision(args, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
+		const lines = (run.ok ? '' : run.message).split('\n');
+		expect(lines).toEqual(
+			expect.arrayContaining([
+				'  --members: nadia is not an email address',
+				'  --members: omar is not an email address',
+				`  --members: ${STAFF_USER_EMAIL} already signs in here`
+			])
+		);
+	});
+
+	it('refuses a list past its ceiling before reading any entry of it', async () => {
+		const made = await scratch();
+		const team = Array.from({ length: MAX_PROVISIONED_MEMBERS + 1 }, (_, i) => ({
+			email: `entry-${i}`,
+			money: false
+		}));
+		const args = withFlag(HOSTED_ARGS, '--members', JSON.stringify(team));
+		const run = await runProvision(args, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
+		const members = (run.ok ? '' : run.message)
+			.split('\n')
+			.filter((line) => line.startsWith('  --members:'));
+		expect(members).toEqual([`  --members: can name at most ${MAX_PROVISIONED_MEMBERS}`]);
+		expect(await counts(made.client)).toEqual(NOTHING);
+	});
+
 	it('refuses --members beside --member-email', async () => {
 		const made = await scratch();
 		const run = await runProvision([...ARGS, '--members', JSON.stringify(TEAM)], {
@@ -767,6 +809,10 @@ describe('db:provision with the team as a list', () => {
 });
 
 const PLATFORM_SECRET = 'platform-client-secret-of-real-length-0123456789';
+// sha-256 of PLATFORM_SECRET, from `sha256sum`, so the stored hash is checked against no code of ours.
+const PLATFORM_SECRET_SHA256 = 'affab46c2b6b8f38a97d627e95d6113f6fcbc3af43a02878a275a2c66d95717c';
+const REPLACEMENT_SECRET_SHA256 =
+	'4fd9dc085be513fced298776bed0108e559fda3eb5a779f8de39838d9975930a';
 const PLATFORM_FLAGS = [
 	'--platform-url',
 	'https://better.giving',
@@ -797,7 +843,7 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 		expect(rows[0]).toMatchObject({
 			client_id: 'bg-platform-client',
 			platform_url: 'https://better.giving',
-			secret_hash: await hashClientSecret(PLATFORM_SECRET)
+			secret_hash: PLATFORM_SECRET_SHA256
 		});
 		expect(JSON.stringify(rows)).not.toContain(PLATFORM_SECRET);
 	});
@@ -827,7 +873,7 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 		expect(await storedClient(made.client)).toEqual([
 			expect.objectContaining({
 				client_id: 'bg-platform-client-2',
-				secret_hash: await hashClientSecret('the-replacement-secret')
+				secret_hash: REPLACEMENT_SECRET_SHA256
 			})
 		]);
 		expect(await contents(made.client)).toEqual(written);
@@ -849,8 +895,20 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 		});
 		expect(run).toMatchObject({ ok: false, status: 1 });
 		expect(run.ok ? '' : run.message).toContain(sentence);
-		expect(run.ok ? '' : run.message).not.toContain(PLATFORM_SECRET);
 		expect(await counts(made.client)).toEqual(NOTHING);
 		expect(await storedClient(made.client)).toEqual([]);
+	});
+
+	it.each([
+		['no id', without(PLATFORM_FLAGS, '--platform-client-id')],
+		['an http address', withFlag(PLATFORM_FLAGS, '--platform-url', 'http://better.giving')]
+	])('does not echo the secret in the refusal of a client with %s', async (_name, flags) => {
+		const made = await scratch();
+		const run = await runProvision([...HOSTED_ARGS, ...flags], {
+			DATABASE_URL: made.url,
+			BETTER_AUTH_URL: PIN
+		});
+		expect(run.ok).toBe(false);
+		expect(run.ok ? '' : run.message).not.toContain(PLATFORM_SECRET);
 	});
 });
