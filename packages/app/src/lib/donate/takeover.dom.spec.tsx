@@ -1277,6 +1277,39 @@ describe('the deductibility statement on the screens a gift in kind is committed
 		).toEqual([]);
 	});
 
+	it('draws no node where the statement is empty on an IRA pledge', () => {
+		const blank = { ...SERVED, deductibilityStatement: '' };
+
+		expect(notes(draw(pending(IRA_PLEDGE), blank))).toEqual([]);
+	});
+
+	it.each<[string, State]>([
+		['verification closed', { step: 'verificationExpired' }],
+		['card thank-you', { step: 'success' }],
+		['crypto thank-you', { step: 'success', method: 'crypto' }],
+		['failure', { step: 'failed', message: 'Your card was declined.' }],
+		[
+			'correction',
+			{
+				step: 'confirm',
+				fv: { amountMinor: 2500, frequency: 'monthly', programId: null },
+				quote: { paymentToken: 'pi_1', feeMinor: 106, totalMinor: 2606 },
+				reconciliation: {
+					kind: 'adjusted',
+					shownTotalMinor: 2575,
+					totalMinor: 2606,
+					deltaMinor: 31
+				},
+				method: 'card'
+			}
+		],
+		['processing', { step: 'processing', method: 'ach' }],
+		['indeterminate', { step: 'indeterminate' }],
+		['verification', { step: 'awaitingVerification', deadline: null }]
+	])('draws no node on the %s screen with a statement served', (_screen, state) => {
+		expect(notes(draw(state, SERVED))).toEqual([]);
+	});
+
 	it('draws it on no screen after the gift is committed', () => {
 		const told = draw(
 			{ step: 'pledged', pledge: STOCK_PLEDGE, phase: 'told', refused: false },
