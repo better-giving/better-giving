@@ -5,7 +5,7 @@ import { jobDoorbell } from '../db/schema';
 import type { Deferred } from '../runtime/deferred';
 import { type DoorbellTransport, type JobGroup, ringingClient } from './doorbell';
 import { createJobs, type Jobs } from './jobs';
-import { ringOwedGroups, runJobGroup } from './run';
+import { DAY_MS, ringOwedGroups, runJobGroup } from './run';
 
 // the self-hosted transport: the one Node process is the queue's consumer. a ring with no delay
 // starts the group's run on the deferred-work tracker (../runtime/deferred.ts) once the write
@@ -144,10 +144,24 @@ export function startInProcess(deps: InProcessDeps): InProcessBackground {
 				.where(lte(jobDoorbell.ringsAt, new Date(clock.now())));
 			for (const row of due) {
 				// a row a run claimed again since is left: it names the later time.
-				const taken = await db
-					.delete(jobDoorbell)
-					.where(and(eq(jobDoorbell.jobGroup, row.jobGroup), eq(jobDoorbell.ringsAt, row.ringsAt)))
-					.returning({ jobGroup: jobDoorbell.jobGroup });
+				const same = and(
+					eq(jobDoorbell.jobGroup, row.jobGroup),
+					eq(jobDoorbell.ringsAt, row.ringsAt)
+				);
+				// the sweep's row is taken by moving it a day on, so a sweep run that throws before its
+				// own `ringLater` (./run.ts) still leaves tomorrow's; nothing but a restart rings a
+				// missing one.
+				const taken =
+					row.jobGroup === 'sweep'
+						? await db
+								.update(jobDoorbell)
+								.set({ ringsAt: new Date(clock.now() + DAY_MS) })
+								.where(same)
+								.returning({ jobGroup: jobDoorbell.jobGroup })
+						: await db
+								.delete(jobDoorbell)
+								.where(same)
+								.returning({ jobGroup: jobDoorbell.jobGroup });
 				if (taken.length > 0) requestRun(row.jobGroup as JobGroup);
 			}
 		} finally {

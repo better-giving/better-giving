@@ -17,7 +17,7 @@ import {
 import { exchangeFile, fundFile, ok, secStandIn, wholeFiles } from './ticker-refresh.testing';
 import { replaceTickers, searchTickers, type TickerRow } from './tickers';
 
-// the daily ticker refresh against a real database, with sec.gov stood in by a function that
+// the ticker refresh against a real database, with sec.gov stood in by a function that
 // answers each of the two files from what the case hands it (./ticker-refresh.testing.ts).
 
 const NOW = new Date('2026-11-21T04:20:00.000Z');
@@ -500,7 +500,7 @@ describe('refreshTickers', () => {
 	});
 
 	// both runs read an empty list before either writes, so neither deletes what the other lists: the
-	// outcome is the two lists combined, each symbol at the last writer's row, until the next daily run
+	// outcome is the two lists combined, each symbol at the last writer's row, until the next refresh
 	// brings the list to one source (./ticker-refresh.ts header).
 	it('combines two overlapping runs that fetched different lists, at the last writer’s row for a symbol both list, indexed once each', async () => {
 		let release = () => {};
@@ -730,15 +730,30 @@ describe('refreshTickersOnRead()', () => {
 	async function read(
 		deferred: ReturnType<typeof createDeferredWork>,
 		sec: ReturnType<typeof secStandIn>,
-		at: Date
+		at: Date,
+		email = recordingEmail().email
 	) {
-		refreshTickersOnRead(
-			deferred,
-			{ db, fetch: sec.fetch, email: recordingEmail().email, mailFrom: MAIL_FROM },
-			at
-		);
+		refreshTickersOnRead(deferred, { db, fetch: sec.fetch, email, mailFrom: MAIL_FROM }, at);
 		await deferred.settled();
 	}
+
+	it('alerts at most once a day while the refresh keeps failing, though it tries each hour', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const deferred = createDeferredWork();
+		const refused = () =>
+			secStandIn({ exchange: { status: 403, body: {} }, fund: ok(fundFile(1)) });
+		const { email, sent } = recordingEmail();
+
+		await read(deferred, refused(), NOW, email);
+		const later = refused();
+		await read(deferred, later, new Date(NOW.getTime() + 23 * HOUR), email);
+		expect(later.requests.length).toBeGreaterThan(0);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.text).not.toContain('tomorrow');
+
+		await read(deferred, refused(), new Date(NOW.getTime() + 24 * HOUR), email);
+		expect(sent).toHaveLength(2);
+	});
 
 	it('refreshes a list over a day old behind the read, on the deferred tracker', async () => {
 		const sec = wholeFiles();

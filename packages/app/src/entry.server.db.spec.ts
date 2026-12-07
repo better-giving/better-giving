@@ -52,7 +52,7 @@ const env = readEnv({}, specRateLimiters());
 // a db spec over a whole request rather than over `handleRequest`, because which answers are
 // documents is react router's decision and not this app's: a resource route's `Response` and a
 // `.data` answer never reach ./entry.server.tsx at all, so the only way to hold "a json answer
-// carries no policy" is to send the request through the same `createRequestHandler` ./worker.ts
+// carries no policy" is to send the request through the same `createRequestHandler` ./server/app.ts
 // calls. the build it is handed is assembled here from the real modules — entry, root and each
 // route — because the one `virtual:react-router/server-build` names is written by the vite plugin
 // and this pool runs no build (../vitest.config.ts).

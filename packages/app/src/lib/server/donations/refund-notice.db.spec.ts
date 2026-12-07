@@ -675,7 +675,7 @@ describe('sendOwedRefundNotices()', () => {
 		expect(mail.sent).toHaveLength(51);
 	});
 
-	it('starts no notice once the run is ten minutes past its scheduled time', async () => {
+	it('starts no notice once the run is ten minutes past its start', async () => {
 		await orgProfile();
 		await owedRefund(REFUND_ID, 2_500);
 		const now = Date.now() - 10 * 60_000;

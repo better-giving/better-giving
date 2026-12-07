@@ -175,7 +175,7 @@ const NO_WALLETS = 'This release asks the sponsor nothing about wallet hosts.';
 const NO_COINS = 'Crypto gifts do not go through the sponsor.';
 
 /**
- * `GET /events?after=<seq>`, this site's events in commit order — the hourly pull's read, where a
+ * `GET /events?after=<seq>`, this site's events in commit order — the pull's read, where a
  * delivery was missed (`SPONSOR_EVENTS_SECRET` signs what arrives, and this read is what its key
  * authenticates instead). the envelopes are handed over unread: the caller reads each through
  * `sponsorEvent`. an empty page that says more follow is `unreadable`, as is one whose sequence

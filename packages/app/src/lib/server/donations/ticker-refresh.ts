@@ -53,7 +53,10 @@ export type TickerRefreshDeps = {
  */
 const FRESH_FOR_MS = 10 * 60_000;
 
-/** a Stocks Save fetches again once the list held has gone this long without a change. */
+/**
+ * a Stocks Save or a donor's search fetches again once the list held has gone this long without a
+ * change.
+ */
 const STALE_AFTER_MS = 24 * 60 * 60_000;
 
 /**
@@ -121,12 +124,19 @@ class ShrunkListError extends Error {
 	}
 }
 
+/** what a run does with a failure: `tellOperator`, unless the caller holds alerts back. */
+type OnFailure = (deps: TickerRefreshDeps, error: unknown) => Promise<void>;
+
 /**
- * the daily run: while the stock rail is on, gets the list (both SEC files, or `deps.source`) and
+ * one refresh: while the stock rail is on, gets the list (both SEC files, or `deps.source`) and
  * brings the stored one to it. with the rail off nothing is fetched and nothing written. never
  * throws: a failure leaves the list a donor searches as it was and alerts the operator.
  */
-export async function refreshTickers(deps: TickerRefreshDeps, now: Date): Promise<void> {
+export function refreshTickers(deps: TickerRefreshDeps, now: Date): Promise<void> {
+	return refresh(deps, now, tellOperator);
+}
+
+async function refresh(deps: TickerRefreshDeps, now: Date, onFailure: OnFailure): Promise<void> {
 	try {
 		if (!(await readPledgeRails(deps.db)).stock.enabled) return;
 		// a row changed within `FRESH_FOR_MS`: skipped. an unchanged list's stamp is its last change,
@@ -143,7 +153,7 @@ export async function refreshTickers(deps: TickerRefreshDeps, now: Date): Promis
 		if (fetched.length * 2 < held) throw new ShrunkListError(fetched.length, held);
 		await replaceTickers(deps.db, fetched, now);
 	} catch (error) {
-		await tellOperator(deps, error);
+		await onFailure(deps, error);
 	}
 }
 
@@ -153,34 +163,62 @@ export async function refreshTickers(deps: TickerRefreshDeps, now: Date): Promis
  * Stocks Save on /admin/payments starts a fetch rather than leave every stock gift refused until a
  * donor's search finds the list stale. a list changed within the day is left. never throws.
  */
-export async function refreshTickersIfStale(deps: TickerRefreshDeps, now: Date): Promise<void> {
+export function refreshTickersIfStale(deps: TickerRefreshDeps, now: Date): Promise<void> {
+	return refreshIfStale(deps, now, tellOperator);
+}
+
+async function refreshIfStale(
+	deps: TickerRefreshDeps,
+	now: Date,
+	onFailure: OnFailure
+): Promise<void> {
 	try {
 		const newestAt = await tickersNewestAt(deps.db);
 		if (newestAt !== null && now.getTime() - newestAt.getTime() < STALE_AFTER_MS) return;
 	} catch (error) {
-		await tellOperator(deps, error);
+		await onFailure(deps, error);
 		return;
 	}
-	await refreshTickers(deps, now);
+	await refresh(deps, now, onFailure);
 }
 
 /** the shortest wait between two tries of a read-triggered refresh by one process. */
 const READ_RETRY_MS = 60 * 60_000;
 
+/** the shortest wait between two alerts from a read-triggered refresh by one process. */
+const READ_ALERT_MS = 24 * 60 * 60_000;
+
 /** when each process last tried a read-triggered refresh, keyed by its deferred-work tracker. */
 const lastReadTry = new WeakMap<Deferred, number>();
+
+/** when each process last alerted for a read-triggered refresh, keyed the same way. */
+const lastReadAlert = new WeakMap<Deferred, number>();
 
 /**
  * `refreshTickersIfStale` on the process's deferred-work tracker, for a donor's ticker search: the
  * answer comes from the list held, and a list over a day old is fetched behind it. a list that
  * changes nothing keeps its stamp, so one process tries at most once an hour (`READ_RETRY_MS`)
- * rather than on every search while the SEC's files stand still.
+ * rather than on every search while the SEC's files stand still, and a failure that lasts alerts
+ * at most once a day (`READ_ALERT_MS`); the tries between are logged.
  */
 export function refreshTickersOnRead(deferred: Deferred, deps: TickerRefreshDeps, now: Date): void {
 	const last = lastReadTry.get(deferred);
 	if (last !== undefined && now.getTime() - last < READ_RETRY_MS) return;
 	lastReadTry.set(deferred, now.getTime());
-	deferred.waitUntil(refreshTickersIfStale(deps, now));
+	deferred.waitUntil(
+		refreshIfStale(deps, now, async (_, error) => {
+			const alerted = lastReadAlert.get(deferred);
+			if (alerted !== undefined && now.getTime() - alerted < READ_ALERT_MS) {
+				console.error(
+					'the stock ticker list did not refresh again; the operator was alerted within the day',
+					error
+				);
+				return;
+			}
+			lastReadAlert.set(deferred, now.getTime());
+			await tellOperator(deps, error);
+		})
+	);
 }
 
 async function fetchTickers(deps: TickerRefreshDeps, userAgent: string): Promise<TickerRow[]> {
@@ -248,7 +286,8 @@ async function tellOperator(deps: TickerRefreshDeps, error: unknown): Promise<vo
 			headline: 'The stock ticker list did not refresh',
 			body:
 				'Donors giving stock search the list this site last fetched from the SEC, which stays ' +
-				'as it was. The next try is tomorrow.',
+				'as it was. It’s fetched again behind a donor’s search, at most once an hour, and when ' +
+				'Stocks is saved in Payments.',
 			facts,
 			action: 'If this repeats, send this email to whoever set up this site.'
 		});

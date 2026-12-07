@@ -32,7 +32,7 @@ const env = readEnv({}, specRateLimiters());
 
 const FORM_ID = 'frm_cryptoread00001';
 const PAYMENT_ID = '5745459419';
-/** the run's scheduled time, taken from the clock so the read's deadline is measured from it. */
+/** the time the run started at, taken from the clock so the read's deadline is measured from it. */
 const NOW = new Date();
 const MINUTE = 60_000;
 

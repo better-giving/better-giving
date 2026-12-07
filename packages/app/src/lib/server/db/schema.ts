@@ -4255,7 +4255,7 @@ export const jobDoorbell = sqliteTable('job_doorbell', {
 });
 
 /**
- * how far a hosted site's hourly pull has applied its fiscal sponsor's event feed: the sponsor
+ * how far a hosted site's pull has applied its fiscal sponsor's event feed: the sponsor
  * numbers each site's events in commit order, and `seq` is the last one applied through.
  *
  * exactly one row, ever, and the check below is what makes that true rather than a habit —

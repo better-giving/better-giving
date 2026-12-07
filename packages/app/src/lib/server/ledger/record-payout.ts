@@ -5,7 +5,7 @@ import { payoutReturnedPosting, payoutSettledPosting } from './payouts';
 import { PostingError } from './posting';
 
 // books a sponsor's payout event: `settleEvent` in ../donations/settle.ts hands every `payout`
-// kind here, from a webhook delivery (`/api/sponsor/events`) or from the hourly pull
+// kind here, from a webhook delivery (`/api/sponsor/events`) or from the sweep's pull
 // (../payouts/pull.ts). a settled payout is grant income and a returned one is part of it going
 // back; the two entries are ./payouts.ts's, and this file owns only the write.
 //

@@ -10,7 +10,7 @@ import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.test
 import { signInWithLink } from './links';
 import { PENDING_PAGE_KEEP_MS, sweepSupporterLeftovers } from './sweep';
 
-// the hourly sweep of what a supporter's sign-in leaves behind, against the real tables.
+// the daily sweep of what a supporter's sign-in leaves behind, against the real tables.
 
 let db: Db;
 beforeAll(() => {

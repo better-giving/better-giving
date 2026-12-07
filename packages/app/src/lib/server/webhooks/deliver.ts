@@ -94,14 +94,14 @@ import { signedHeaders } from './sign';
 //
 // **a deleted destination's rows are dropped.** a run reads each destination's address and secret
 // once, after its claim, so the rows it already holds when the destination is edited or deleted
-// are still posted, to the address it read, until its lease runs out ({@link LEASE_MS} from its
-// scheduled time), and each lands the answer it got. a delete drops the rows no run holds
+// are still posted, to the address it read, until its lease runs out ({@link LEASE_MS} from the
+// time it started at), and each lands the answer it got. a delete drops the rows no run holds
 // (`dropOwedStatement`); every row a run held then is dropped by the standing sweep each claim
 // commits ahead of itself, once no run holds it. a failure on a deleted destination neither marks
 // nor pauses it.
 //
-// the run's scheduled time decides what is due and when a failure is next due, so steps line up
-// with the cron; the wall clock stamps each attempt's `webhook-timestamp` and `delivered_at`, the
+// the time a run started at (`now`) decides what is due and when a failure is next due, one time
+// for every row it claims; the wall clock stamps each attempt's `webhook-timestamp` and `delivered_at`, the
 // moment it was actually made.
 
 /**
@@ -178,10 +178,10 @@ const LONGEST_ASK_MS = Math.max(...WEBHOOK_RETRY_SCHEDULE_MS);
  */
 export const WEBHOOK_POST_TIMEOUT_MS = 15_000;
 
-/** posts in flight at once: this feed's share of the minute cron's connections (../outbox/budget.ts). */
+/** posts in flight at once: this feed's share of a run's connections (../outbox/budget.ts). */
 const POSTS_AT_ONCE = MINUTE_RUN.webhooks.lanes;
 
-/** how long a claimed row is the claiming run's alone, from that run's scheduled time. */
+/** how long a claimed row is the claiming run's alone, from the time that run started at. */
 const LEASE_MS = 2 * 60_000;
 
 const outbox = defineOutbox({
@@ -215,7 +215,7 @@ function pausedDestination(db: Db, destinationId: string) {
 }
 
 /**
- * one delivery run at `now`, the cron's scheduled time: claim what is due, render it, post it, and
+ * one delivery run at `now`, the time it started at: claim what is due, render it, post it, and
  * write where each row landed. a fault reading or writing the database throws, and the rows it
  * held come back when their lease does.
  */

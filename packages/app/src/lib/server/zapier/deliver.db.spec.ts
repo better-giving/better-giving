@@ -18,7 +18,7 @@ import { all, client, first, run, stmt } from '$lib/server/db/database.testing';
 //
 // every gift is settled through `zapierStatements`, the statement the money path splices in, so
 // the rows a run reads are the rows production writes. the clock is the run's `now`: each run is
-// handed a time, the way the cron hands it `scheduledTime`. the one exception is a 429's delay in
+// handed a time, the way ../background/run.ts hands it the time it started at. the one exception is a 429's delay in
 // seconds, which counts from the answer, on the wall clock.
 
 /** the hash of the key every subscribe here is verified under, the live `zapier` api_key's. */
@@ -688,7 +688,7 @@ describe('sendDueZapierEvents()', () => {
 		const zapier = hooksAnswering(() => (up ? 200 : new TypeError('Network connection lost.')));
 		const start = Date.now() + 1_000;
 
-		// the cron's every-minute runs across the outage.
+		// a run a minute across the outage.
 		for (let minute = 0; minute < 15; minute++) {
 			await sendDueZapierEvents({ db, fetch: zapier.fetch }, new Date(start + minute * MINUTE));
 		}
@@ -981,7 +981,7 @@ describe('sendDueZapierEvents()', () => {
 
 	/**
 	 * runs one after another until one claims nothing, each posting no more than a claim's worth,
-	 * as the cron's minutes would.
+	 * as a run a minute would.
 	 */
 	async function drain(zapier: ReturnType<typeof hooksAnswering>): Promise<void> {
 		for (;;) {
@@ -1201,7 +1201,7 @@ describe('sendDueZapierEvents()', () => {
 		await settle();
 		await run(stmt('update zapier_delivery set next_attempt_at = 0'));
 		const zapier = hooksAnswering();
-		// a run whose scheduled time is so far behind the clock that its lease is nearly spent.
+		// a run whose start is so far behind the clock that its lease is nearly spent.
 		const late = Date.now() - 2 * MINUTE + 5_000;
 
 		await sendDueZapierEvents({ db, fetch: zapier.fetch }, new Date(late));

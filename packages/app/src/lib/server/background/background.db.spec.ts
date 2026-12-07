@@ -415,6 +415,35 @@ describe('the sweep', () => {
 		expect(await doorbells()).toEqual([['sweep', 2 * DAY]]);
 	});
 
+	it('keeps its row a day on when its run throws before leaving one', async () => {
+		let busy = false;
+		const refusing = new Proxy(client, {
+			get(target, key) {
+				if (key !== 'execute') return Reflect.get(target, key, target);
+				return async (statement: InStatement) => {
+					const text = typeof statement === 'string' ? statement : statement.sql;
+					if (busy && /^insert into "job_doorbell"/.test(text)) throw new Error('SQLITE_BUSY');
+					return target.execute(statement);
+				};
+			}
+		});
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { background, sweeps, time } = boot({}, manualClock(deferred), refusing);
+		await background.start();
+		await deferred.settled();
+
+		busy = true;
+		await time.advance(DAY);
+		expect(logged).toHaveBeenCalledWith('the sweep doorbell could not be left', expect.any(Error));
+		expect(sweeps.runs).toBe(1);
+		expect(await doorbells()).toEqual([['sweep', 2 * DAY]]);
+
+		busy = false;
+		await time.advance(DAY);
+		expect(sweeps.runs).toBe(2);
+		expect(await doorbells()).toEqual([['sweep', 3 * DAY]]);
+	});
+
 	it('rings each group owed within the day at its due time', async () => {
 		const crypto = sender();
 		crypto.due = START + 5 * HOUR;

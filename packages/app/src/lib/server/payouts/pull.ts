@@ -20,7 +20,7 @@ import { sponsorEvent } from '../payments/sponsor';
 // (`sponsorEvent` in ../payments/sponsor.ts) reads the same on every run, so the pull stops there
 // each hour, logged and mailed to nobody, and applies nothing past it. every other answer —
 // posted, already in the books, ignored, told to staff — moves the cursor past the event. a read
-// the sponsor did not answer ends the run, logged only: an hourly run that could not reach the
+// the sponsor did not answer ends the run, logged only: a daily run that could not reach the
 // sponsor is a sponsor outage, not something to mail.
 //
 // a gift or a payout arrives twice — once by delivery, once through this read — and that is the

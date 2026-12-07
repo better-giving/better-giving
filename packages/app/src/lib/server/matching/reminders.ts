@@ -36,7 +36,7 @@ export const REMINDER_RETRY_AFTER_MS = 60 * 60_000;
 export const REMINDERS_PER_RUN = 50;
 
 const UNPINNED =
-	'employer match reminders are due and none was sent: a scheduled run has no request to name the ' +
+	'employer match reminders are due and none was sent: a background run has no request to name the ' +
 	"gift page on, so BETTER_AUTH_URL in .env has to pin this deployment's address (.env.example).";
 
 /**

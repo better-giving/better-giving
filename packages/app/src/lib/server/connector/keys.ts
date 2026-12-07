@@ -12,7 +12,7 @@ import { type ConnectorKey, connectorCode, connectorKey, photoLink } from '../db
 // code intercepted after the connector redeemed it is worth nothing.
 // every value is stored as its SHA-256 and compared by that hash, so nothing read out of the
 // database admits a request. a key ends by Disconnect, by the connector letting it go,
-// or by the hourly sweep once it has gone `IDLE_KEY_REVOKE_MS` unused: the connector drops a chat's
+// or by the daily sweep once it has gone `IDLE_KEY_REVOKE_MS` unused: the connector drops a chat's
 // connection when its refresh token lapses after the same ninety days, and a key it no longer holds
 // would otherwise stay live, and listed as connected, forever. the setup key is the exception to the
 // sweep, since no chat holds it and nothing lapses it.

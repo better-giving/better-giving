@@ -33,7 +33,7 @@ import { all, client, run, stmt } from '$lib/server/db/database.testing';
 // `failed(...)` so the two cannot disagree about what a reason is called.
 
 const MINUTE = 60_000;
-/** the run's scheduled time. taken from the clock, because a run's deadline is measured from it. */
+/** the time the run started at. taken from the clock, because a run's deadline is measured from it. */
 const NOW = new Date();
 /**
  * when a fixture's queue row was written.
