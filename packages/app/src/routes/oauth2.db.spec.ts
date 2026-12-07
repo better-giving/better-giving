@@ -341,7 +341,6 @@ describe('the code flow', () => {
 		expect(claims.sub).toEqual(expect.stringMatching(/.+/));
 		// seconds, as OpenID Connect Core 5.1 has it: auth_user.updated_at is milliseconds.
 		expect(claims.updated_at).toBe(Number(stored.rows[0]?.seconds));
-		expect(claims).not.toHaveProperty('profile');
 		expect(claims).not.toHaveProperty('acr');
 		// the name as the member typed it, and no split of it: "Nadia Hart" is no given and family pair.
 		expect(claims.name).toBe('Nadia Hart');

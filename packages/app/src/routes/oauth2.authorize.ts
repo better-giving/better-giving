@@ -114,8 +114,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		code_challenge_method: 'S256',
 		...(nonce === null ? {} : { nonce })
 	} as const;
-	// better-auth answers a `sec-fetch-mode: cors` request, or one whose `accept` names
-	// `application/json`, with JSON naming the redirect, never a 302. React Router follows the login
+	// better-auth answers a `sec-fetch-mode: cors` request with JSON naming the redirect,
+	// never a 302. React Router follows the login
 	// action's redirect client-side, so a member who signed in reaches this loader as a fetch of
 	// `/oauth2/authorize.data`; asked as a navigation, better-auth throws its 302, which React
 	// Router's client follows to the cross-origin callback as a document.

@@ -134,7 +134,7 @@ export interface AuthRuntime {
 		send(input: { readonly email: string; readonly token: string }): Promise<void>;
 	};
 	/**
-	 * Better Giving's client and this site's issuer, supplied by `providerForRequest` (./provider.ts)
+	 * this site's issuer, supplied by `providerForRequest` (./provider.ts)
 	 * for a provider route and by no other caller, so the jwt and oauth provider plugins are on that
 	 * one instance and on no other.
 	 */
@@ -254,7 +254,7 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 	 *
 	 * `x-forwarded-host` is not consulted: better-auth honours forwarded headers only
 	 * when `advanced.trustedProxyHeaders` is set, and it is not. that is also why
-	 * `baseURL: { allowedHosts }` is deliberately unused — on 1.6.25 that path defaults
+	 * `baseURL: { allowedHosts }` is deliberately unused — on 1.6.35 that path defaults
 	 * `trustedProxyHeaders` to `true`, which would trust an attacker-supplied header.
 	 *
 	 * a pin is read by `pinnedOrigin` (./env.ts), so its origin and not the value as typed is

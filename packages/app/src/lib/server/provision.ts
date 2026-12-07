@@ -223,7 +223,8 @@ function refusedKey(): ProvisionOutcome {
  * the `present` outcome where the database has a profile, with the sign-in client and the connector
  * key Better Giving sent put in place of the stored ones, or `null` where it has none. a key that is
  * already the live setup key is not rotated; one whose hash is on another row is refused, and so is
- * one another run stored and ended while this one was storing it.
+ * one another run stored and ended while this one was storing it. the key is settled before the
+ * client is written, so every refusal leaves the stored client as it was.
  */
 async function alreadySetUp(
 	db: Db,
@@ -234,29 +235,26 @@ async function alreadySetUp(
 	if (profile === null) return null;
 	const problems = hostedProblems(request);
 	if (problems.length > 0) return { kind: 'refused', problems };
-	// read before the client is written, so a key already on another row is refused with the stored
-	// client in place. a key another run stores and ends while this one writes is refused below,
-	// after the client was replaced.
-	const standing =
-		request.connectorKey === undefined ? null : await sentKeyStanding(db, request.connectorKey);
-	if (standing === 'taken') return refusedKey();
-	if (request.platformClient !== undefined) {
-		const { statement } = await platformClientStatement(db, request.platformClient, now);
-		await db.batch([statement]);
-	}
+	// a key already on another row is refused here, and one another run stores and ends while this
+	// one rotates is refused below; both return before the client is written.
 	const sent = request.connectorKey;
+	const standing = sent === undefined ? null : await sentKeyStanding(db, sent);
+	if (standing === 'taken') return refusedKey();
 	let replaced = false;
 	if (standing === 'new' && sent !== undefined) {
-		replaced = true;
 		try {
 			await rotateSetupKey(db, now, sent);
+			replaced = true;
 		} catch (error) {
 			if (sqliteResultCode(error) !== 'SQLITE_CONSTRAINT_UNIQUE') throw error;
 			// another run stored this key between the read and the batch, which rolled back whole: the
 			// key stands if that run left it live, and was already spent if not.
-			replaced = false;
 			if ((await sentKeyStanding(db, sent)) !== 'live') return refusedKey();
 		}
+	}
+	if (request.platformClient !== undefined) {
+		const { statement } = await platformClientStatement(db, request.platformClient, now);
+		await db.batch([statement]);
 	}
 	return {
 		kind: 'present',

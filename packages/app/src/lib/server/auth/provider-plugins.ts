@@ -71,7 +71,7 @@ export type ProviderRuntime = {
 export function providerPlugins({ issuer }: ProviderRuntime) {
 	const provider = oauthProvider({
 		loginPage: LOGIN_PATH,
-		// unreached: the one client skips consent.
+		// unreached: the authorize route passes no `prompt`, and the one client skips consent.
 		consentPage: LOGIN_PATH,
 		scopes: [...PROVIDER_SCOPES],
 		grantTypes: ['authorization_code'],
@@ -97,7 +97,8 @@ export function providerPlugins({ issuer }: ProviderRuntime) {
 		// the plugin's default is ten hours.
 		idTokenExpiresIn: 3600,
 		// the plugin's refresh-token and consent models have no table and are never reached: no
-		// refresh token is issued, and the one client skips consent.
+		// refresh token is issued, and the authorize route (`src/routes/oauth2.authorize.ts`) passes no
+		// `prompt`, the only way the plugin redirects to its consent page for a client that skips it.
 		schema: {
 			oauthClient: { modelName: 'authOauthClient' },
 			oauthAccessToken: { modelName: 'authOauthAccessToken' }
