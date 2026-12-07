@@ -20,10 +20,10 @@ import { eachAtMost } from '../each-at-most';
 // (../background/doorbell.ts), so two runs over one backlog is ordinary. the claim is a single
 // UPDATE whose own `where` takes rows owed (`status = 'pending'`), due (`next_attempt_at` reached)
 // and held by nobody, the longest-waiting first, at most `claims` of them; only what it *returns*
-// is the run's, and a second run's claim matches none of them. there is no read in front of that write (../ledger/posting.ts:
-// no invariant is enforced by an atomic read-then-write). the rows are chosen by an `in` over a
-// limited select, because D1 has no `UPDATE … LIMIT`. how many rows a claim may take is the feed's
-// pace (./budget.ts), handed to each claim.
+// is the run's, and a second run's claim matches none of them. there is no read in front of that
+// write (../ledger/posting.ts: no invariant is enforced by an atomic read-then-write). the rows are
+// chosen by an `in` over a limited select, because D1 has no `UPDATE … LIMIT`. how many rows a claim
+// may take is the feed's pace (./budget.ts), handed to each claim.
 //
 // **where the feed names the column a row's receiver is in, a claim takes every receiver's
 // longest-waiting row before any receiver's next**, so a receiver with a backlog shares a claim

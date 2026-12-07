@@ -18,8 +18,8 @@ import { all, client, first, run, stmt } from '$lib/server/db/database.testing';
 //
 // every gift is settled through `zapierStatements`, the statement the money path splices in, so
 // the rows a run reads are the rows production writes. the clock is the run's `now`: each run is
-// handed a time, the way ../background/run.ts hands it the time it started at. the one exception is a 429's delay in
-// seconds, which counts from the answer, on the wall clock.
+// handed a time, the way ../background/run.ts hands it the time it started at. the one exception is
+// a 429's delay in seconds, which counts from the answer, on the wall clock.
 
 /** the hash of the key every subscribe here is verified under, the live `zapier` api_key's. */
 const KEY_HASH = 'a'.repeat(64);

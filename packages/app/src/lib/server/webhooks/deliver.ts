@@ -101,8 +101,8 @@ import { signedHeaders } from './sign';
 // nor pauses it.
 //
 // the time a run started at (`now`) decides what is due and when a failure is next due, one time
-// for every row it claims; the wall clock stamps each attempt's `webhook-timestamp` and `delivered_at`, the
-// moment it was actually made.
+// for every row it claims; the wall clock stamps each attempt's `webhook-timestamp` and
+// `delivered_at`, the moment it was actually made.
 
 /**
  * why a destination was paused: every post to it failed for {@link DESTINATION_PAUSE_AFTER_MS}, or

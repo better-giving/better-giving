@@ -48,8 +48,8 @@ import { readSendable } from './record';
 // a run sends only what it claimed, and that is the whole of why a gift is posted once.
 //
 // a transport may run a group twice at once (../background/doorbell.ts), so two runs over one
-// backlog is ordinary. `leased_until` is what keeps them apart (../db/schema.ts): a row is taken by the
-// update's own `where` — due, and held by nobody — and only what that update *returns* is sent.
+// backlog is ordinary. `leased_until` is what keeps them apart (../db/schema.ts): a row is taken by
+// the update's own `where` — due, and held by nobody — and only what that update *returns* is sent.
 // the second run's update matches nothing and it sends nothing. there is no read of the row in
 // front of that write, because the ledger's rule is that no invariant is enforced by an atomic
 // read-then-write (../ledger/posting.ts), and this one could not be: Intuit's request id is kept
