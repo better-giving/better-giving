@@ -27,18 +27,19 @@ import { uuidv7 } from 'uuidv7';
 //     `auth_*` is not theirs to model.
 //
 // which models exist here: `user`, `session`, `account` and `verification` —
-// better-auth's whole core schema — and the jwt and oidc-provider plugins'
-// `jwks`, `oauthAccessToken` and `oauthConsent`, for a hosted site's OpenID
+// better-auth's whole core schema — and the jwt and oauth provider plugins'
+// `jwks`, `oauthClient` and `oauthAccessToken`, for a hosted site's OpenID
 // provider. the fourth is written by two flows only: the mailed password reset a
 // member asks for, through `auth.api.requestPasswordReset` and
 // `auth.api.resetPassword` called from a route's own action, and the provider's
 // authorization codes (`src/routes/oauth2.authorize.ts`). no route mounts
 // better-auth's router, so its endpoints answer nothing over HTTP and those calls
 // are the only way a row is ever written — `src/lib/server/auth/index.ts` argues
-// it and `src/routes.spec.ts` holds it against the route tree. three tables in
-// this file are ours rather than better-auth's — `auth_signing_key`,
-// `auth_member_invitation` and `auth_platform_client` — so read their doc
-// comments before treating the `auth_` prefix as meaning "generated".
+// it and `src/routes.spec.ts` holds it against the route tree. two tables in
+// this file are ours rather than better-auth's — `auth_signing_key` and
+// `auth_member_invitation` — so read their doc comments before treating the
+// `auth_` prefix as meaning "generated". `auth_oauth_client` is better-auth's
+// shape, written by provisioning rather than by better-auth.
 //
 // `auth_account` holds a password hash while the deployer's credential has
 // none, and the two are one argument read against two budgets.
@@ -201,7 +202,7 @@ export const authAccount = sqliteTable(
  * identifier it was handed and this table is its shape, not ours.
  *
  * a hosted site's OpenID provider keeps its authorization codes here too: `identifier` is the
- * code, `value` the JSON better-auth's oidc-provider plugin writes, and the token exchange deletes
+ * code's SHA-256, `value` the JSON the oauth provider plugin writes, and the token exchange deletes
  * the row (`src/routes/oauth2.token.ts`). a code carries no `reset-password:` prefix, so no
  * reset-link delete reaches one.
  *
@@ -359,81 +360,98 @@ export const authJwks = sqliteTable('auth_jwks', {
 });
 
 /**
- * one code exchanged at the token endpoint. better-auth's oidc-provider `oauthAccessToken` model,
- * written by that exchange and read by nothing this deployment serves: no userinfo endpoint and no
- * refresh grant are routed (`src/lib/server/auth/provider.ts`), so the ID token beside it is what
- * Better Giving keeps.
+ * Better Giving's OpenID Connect client at this site: the oauth provider plugin's `oauthClient`
+ * model, which it reads by `client_id` at authorize and at the token exchange. written by
+ * provisioning alone, never by better-auth, whose client endpoints no route calls
+ * (`src/lib/server/auth/platform-client.ts`). exactly one row, `id = 'default'`, which a new
+ * provisioning overwrites, so the client it replaced stops working at once.
  *
- * no foreign keys, where better-auth declares two. `client_id` names Better Giving's client, which
- * is the `auth_platform_client` row and no `oauthApplication` table, and a cascade on `user_id`
- * would be a third entry on `strict.db.spec.ts`' allowlist for rows nothing reads.
+ * `client_secret` is a SHA-256 of the secret, so this file holds nothing that passes the token
+ * endpoint's client check; the secret itself is in Better Giving's store and nowhere here. the
+ * array columns hold JSON text, the form better-auth's sqlite adapter reads them in. no foreign
+ * key on `user_id`: the row names no user.
+ */
+export const authOauthClient = sqliteTable(
+	'auth_oauth_client',
+	{
+		id: text('id').primaryKey(),
+		clientId: text('client_id').notNull(),
+		/** 64 lowercase hex characters. */
+		clientSecret: text('client_secret'),
+		disabled: integer('disabled', { mode: 'boolean' }).default(false),
+		skipConsent: integer('skip_consent', { mode: 'boolean' }),
+		enableEndSession: integer('enable_end_session', { mode: 'boolean' }),
+		subjectType: text('subject_type'),
+		scopes: text('scopes'),
+		userId: text('user_id'),
+		createdAt: at('created_at'),
+		updatedAt: at('updated_at'),
+		name: text('name'),
+		uri: text('uri'),
+		icon: text('icon'),
+		contacts: text('contacts'),
+		tos: text('tos'),
+		policy: text('policy'),
+		softwareId: text('software_id'),
+		softwareVersion: text('software_version'),
+		softwareStatement: text('software_statement'),
+		/** a JSON array holding Better Giving's callback, compared byte for byte. */
+		redirectUris: text('redirect_uris').notNull(),
+		postLogoutRedirectUris: text('post_logout_redirect_uris'),
+		tokenEndpointAuthMethod: text('token_endpoint_auth_method'),
+		grantTypes: text('grant_types'),
+		responseTypes: text('response_types'),
+		public: integer('public', { mode: 'boolean' }),
+		type: text('type'),
+		requirePKCE: integer('require_pkce', { mode: 'boolean' }),
+		referenceId: text('reference_id'),
+		metadata: text('metadata')
+	},
+	(t) => [
+		uniqueIndex('auth_oauth_client_client_id_idx').on(t.clientId),
+		index('auth_oauth_client_user_id_idx').on(t.userId),
+		check('auth_oauth_client_id_check', sql`${t.id} = 'default'`),
+		check('auth_oauth_client_client_secret_check', sql`length(${t.clientSecret}) = 64`),
+		check('auth_oauth_client_disabled_bool_check', sql`${t.disabled} in (0, 1)`),
+		check('auth_oauth_client_skip_consent_bool_check', sql`${t.skipConsent} in (0, 1)`),
+		check('auth_oauth_client_enable_end_session_bool_check', sql`${t.enableEndSession} in (0, 1)`),
+		check('auth_oauth_client_public_bool_check', sql`${t.public} in (0, 1)`),
+		check('auth_oauth_client_require_pkce_bool_check', sql`${t.requirePKCE} in (0, 1)`)
+	]
+);
+
+/**
+ * the opaque access token the token endpoint mints beside each ID token: the oauth provider
+ * plugin's `oauthAccessToken` model, written by that exchange and read by nothing this deployment
+ * serves, since no userinfo, introspection or revocation endpoint is routed
+ * (`src/lib/server/auth/provider.ts`). `token` is its SHA-256, never the token.
+ *
+ * no foreign keys, where better-auth declares four. a provisioning that changes `client_id` would
+ * be refused by one on `auth_oauth_client`, and a cascade on `user_id` or `session_id` would be a
+ * third entry on `strict.db.spec.ts`' allowlist for rows nothing reads. no refresh token is ever
+ * issued, so `refresh_id` stays null.
  */
 export const authOauthAccessToken = sqliteTable(
 	'auth_oauth_access_token',
 	{
 		id: text('id').primaryKey(),
-		accessToken: text('access_token').notNull(),
-		refreshToken: text('refresh_token').notNull(),
-		accessTokenExpiresAt: at('access_token_expires_at').notNull(),
-		refreshTokenExpiresAt: at('refresh_token_expires_at').notNull(),
+		token: text('token').notNull(),
 		clientId: text('client_id').notNull(),
+		sessionId: text('session_id'),
 		userId: text('user_id'),
-		scopes: text('scopes').notNull(),
+		referenceId: text('reference_id'),
+		refreshId: text('refresh_id'),
+		expiresAt: at('expires_at').notNull(),
 		createdAt: at('created_at').notNull(),
-		updatedAt: at('updated_at').notNull()
+		/** a JSON array of the granted scopes. */
+		scopes: text('scopes').notNull()
 	},
 	(t) => [
-		uniqueIndex('auth_oauth_access_token_access_token_idx').on(t.accessToken),
-		uniqueIndex('auth_oauth_access_token_refresh_token_idx').on(t.refreshToken),
-		index('auth_oauth_access_token_user_id_idx').on(t.userId)
-	]
-);
-
-/**
- * better-auth's oidc-provider `oauthConsent` model. every authorize reads it and nothing writes it:
- * Better Giving's client skips consent, so no consent is ever recorded. no foreign keys, for
- * `auth_oauth_access_token`'s reason.
- */
-export const authOauthConsent = sqliteTable(
-	'auth_oauth_consent',
-	{
-		id: text('id').primaryKey(),
-		clientId: text('client_id').notNull(),
-		userId: text('user_id').notNull(),
-		scopes: text('scopes').notNull(),
-		createdAt: at('created_at').notNull(),
-		updatedAt: at('updated_at').notNull(),
-		consentGiven: integer('consent_given', { mode: 'boolean' }).notNull()
-	},
-	(t) => [
-		check('auth_oauth_consent_consent_given_bool_check', sql`${t.consentGiven} in (0, 1)`),
-		index('auth_oauth_consent_user_id_idx').on(t.userId)
-	]
-);
-
-/**
- * Better Giving's OpenID Connect client at this site, as provisioning hands it over. ours, not
- * better-auth's, for `auth_signing_key`'s reason. exactly one row, `id = 'default'`, which a new
- * provisioning overwrites, so the client it replaced stops working at once
- * (`src/lib/server/auth/platform-client.ts`).
- *
- * `secret_hash` is a SHA-256 of the secret, so this file holds nothing that passes the token
- * endpoint's client check; the secret itself is in Better Giving's store and nowhere here.
- */
-export const authPlatformClient = sqliteTable(
-	'auth_platform_client',
-	{
-		id: text('id').primaryKey(),
-		clientId: text('client_id').notNull(),
-		/** 64 lowercase hex characters. */
-		secretHash: text('secret_hash').notNull(),
-		/** Better Giving's origin; its callback under it is the one redirect the client may use. */
-		platformUrl: text('platform_url').notNull(),
-		createdAt: at('created_at').notNull()
-	},
-	(t) => [
-		check('auth_platform_client_id_check', sql`${t.id} = 'default'`),
-		check('auth_platform_client_secret_hash_check', sql`length(${t.secretHash}) = 64`)
+		uniqueIndex('auth_oauth_access_token_token_idx').on(t.token),
+		index('auth_oauth_access_token_client_id_idx').on(t.clientId),
+		index('auth_oauth_access_token_session_id_idx').on(t.sessionId),
+		index('auth_oauth_access_token_user_id_idx').on(t.userId),
+		index('auth_oauth_access_token_refresh_id_idx').on(t.refreshId)
 	]
 );
 

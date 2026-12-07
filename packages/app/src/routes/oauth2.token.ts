@@ -4,12 +4,11 @@ import type { Route } from './+types/oauth2.token';
 // where Better Giving exchanges a code for an ID token, server to server. 404 where the site
 // serves no provider (`providerForRequest` in $lib/server/auth/provider.ts).
 //
-// the body is read here, once, and the client is checked before better-auth's `oAuth2token` is
-// asked: another client id is `invalid_client` here, since better-auth would look it up in an
-// `oauthApplication` table this site does not have, and any grant but `authorization_code` is
-// `unsupported_grant_type`, which keeps better-auth's refresh grant unserved. the secret is checked
-// by better-auth against the stored hash, the code is spent by any exchange better-auth reads it
-// for, whatever its outcome, and the PKCE verifier is required.
+// the body is read here, once, and the client is checked before better-auth's `oauth2Token` is
+// asked: another client id is `invalid_client` here, and any grant but `authorization_code` is
+// `unsupported_grant_type`. the secret is checked by better-auth against the stored hash, the code
+// is spent by any exchange better-auth reads it for, whatever its outcome, and the PKCE verifier is
+// required.
 //
 // every answer is `no-store`, and an `invalid_client` answered to HTTP Basic names the scheme in
 // `WWW-Authenticate` (RFC 6749 §5.2), better-auth's own refusals included.
@@ -99,8 +98,13 @@ async function exchange(
 		return refusal(400, 'unsupported_grant_type', 'only authorization_code is served');
 	}
 
-	return auth.api.oAuth2token({
-		body: { ...fields, client_id: clientId, client_secret: clientSecret },
+	return auth.api.oauth2Token({
+		body: {
+			...fields,
+			grant_type: 'authorization_code',
+			client_id: clientId,
+			client_secret: clientSecret
+		},
 		headers: request.headers,
 		asResponse: true
 	});

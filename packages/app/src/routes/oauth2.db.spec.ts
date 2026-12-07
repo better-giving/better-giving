@@ -107,8 +107,19 @@ describe('discovery', () => {
 			scopes_supported: ['openid', 'email', 'profile'],
 			id_token_signing_alg_values_supported: ['RS256']
 		});
-		expect(body).not.toHaveProperty('registration_endpoint');
-		expect(body).not.toHaveProperty('userinfo_endpoint');
+		for (const unserved of [
+			'registration_endpoint',
+			'userinfo_endpoint',
+			'end_session_endpoint',
+			'introspection_endpoint',
+			'revocation_endpoint',
+			'acr_values_supported'
+		]) {
+			expect(body).not.toHaveProperty(unserved);
+		}
+		expect(body.claims_supported).not.toContain('given_name');
+		expect(body.claims_supported).not.toContain('family_name');
+		expect(body.claims_supported).toContain('updated_at');
 	});
 
 	it('names the pinned origin as issuer when the request arrives at another', async () => {
@@ -614,8 +625,10 @@ describe('what the token endpoint refuses', () => {
 			code: await freshCode(),
 			redirect_uri: `${PLATFORM}/elsewhere`
 		});
-		expect(response.status).toBe(401);
-		expect(await response.json()).toMatchObject({ error: 'invalid_client' });
+		expect(response.status).toBe(400);
+		const refusal = (await response.json()) as object;
+		expect(refusal).toMatchObject({ error: 'invalid_request' });
+		expect(refusal).not.toHaveProperty('id_token');
 	});
 
 	it('takes a JSON body', async () => {
@@ -686,7 +699,7 @@ describe('what the token endpoint refuses', () => {
 			await exchange({ code: await freshCode() }, { id: CLIENT_ID, secret: 'not-the-secret' }),
 			await exchange({ grant_type: 'refresh_token' })
 		];
-		expect(answers.map((response) => response.status)).toEqual([200, 401, 401, 401, 400]);
+		expect(answers.map((response) => response.status)).toEqual([200, 401, 400, 401, 400]);
 		for (const response of answers) {
 			expect(response.headers.get('cache-control')).toBe('no-store');
 		}
@@ -769,7 +782,7 @@ describe('a hosted site not yet provisioned with Better Giving’s client', () =
 	it('serves no provider route', async () => {
 		await provision(CLIENT_ID, CLIENT_SECRET);
 		const path = await authorizeQuery();
-		await client.execute('delete from auth_platform_client');
+		await client.execute('delete from auth_oauth_client');
 		const answers = [
 			await answer(
 				() =>
@@ -845,7 +858,7 @@ describe('the client secret', () => {
 		await keep(await exchange({ code }));
 		await keep(await exchange({ code }, { id: CLIENT_ID, secret: 'not-the-secret' }));
 
-		const rows = await client.execute('select * from auth_platform_client');
+		const rows = await client.execute('select * from auth_oauth_client');
 		const stored = JSON.stringify(rows.rows);
 
 		// the row read is live: it holds the client id.

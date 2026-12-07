@@ -206,10 +206,24 @@ function readWebsite(value: string): { origins: string[] } | { problem: string }
 	return { origins: [url.origin, ...sibling] };
 }
 
+/** the refusal of a connector key whose hash is on a row that is not the live setup key. */
+function refusedKey(): ProvisionOutcome {
+	return {
+		kind: 'refused',
+		problems: [
+			{
+				flag: '--connector-key',
+				message: 'has been stored here before and cannot be stored again: send a new one'
+			}
+		]
+	};
+}
+
 /**
  * the `present` outcome where the database has a profile, with the sign-in client and the connector
  * key Better Giving sent put in place of the stored ones, or `null` where it has none. a key that is
- * already the live setup key is not rotated; one whose hash is on another row is refused.
+ * already the live setup key is not rotated; one whose hash is on another row is refused, and so is
+ * one another run stored and ended while this one was storing it.
  */
 async function alreadySetUp(
 	db: Db,
@@ -223,28 +237,31 @@ async function alreadySetUp(
 	// read before the client is written, so a refused key leaves the stored client in place.
 	const standing =
 		request.connectorKey === undefined ? null : await sentKeyStanding(db, request.connectorKey);
-	if (standing === 'taken') {
-		return {
-			kind: 'refused',
-			problems: [
-				{
-					flag: '--connector-key',
-					message: 'has been stored here before and cannot be stored again: send a new one'
-				}
-			]
-		};
-	}
+	if (standing === 'taken') return refusedKey();
 	if (request.platformClient !== undefined) {
 		const { statement } = await platformClientStatement(db, request.platformClient, now);
 		await db.batch([statement]);
 	}
-	if (standing === 'new') await rotateSetupKey(db, now, request.connectorKey);
+	const sent = request.connectorKey;
+	let replaced = false;
+	if (standing === 'new' && sent !== undefined) {
+		replaced = true;
+		try {
+			await rotateSetupKey(db, now, sent);
+		} catch (error) {
+			if (sqliteResultCode(error) !== 'SQLITE_CONSTRAINT_UNIQUE') throw error;
+			// another run stored this key between the read and the batch, which rolled back whole: the
+			// key stands if that run left it live, and was already spent if not.
+			replaced = false;
+			if ((await sentKeyStanding(db, sent)) !== 'live') return refusedKey();
+		}
+	}
 	return {
 		kind: 'present',
 		organisation: profile.legalName,
 		connectorKey: await readSetupKey(db),
 		platformClientId: request.platformClient?.clientId ?? null,
-		connectorKeyReplaced: standing === 'new'
+		connectorKeyReplaced: replaced
 	};
 }
 

@@ -825,7 +825,7 @@ const PLATFORM_FLAGS = [
 ];
 
 async function storedClient(client: Awaited<ReturnType<typeof scratch>>['client']) {
-	return (await client.execute('select * from auth_platform_client')).rows.map((row) => ({
+	return (await client.execute('select * from auth_oauth_client')).rows.map((row) => ({
 		...row
 	}));
 }
@@ -844,8 +844,9 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
 			client_id: 'bg-platform-client',
-			platform_url: 'https://better.giving',
-			secret_hash: PLATFORM_SECRET_SHA256
+			redirect_uris: '["https://better.giving/auth/site/callback"]',
+			client_secret: PLATFORM_SECRET_SHA256,
+			skip_consent: 1
 		});
 		expect(JSON.stringify(rows)).not.toContain(PLATFORM_SECRET);
 	});
@@ -875,7 +876,7 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 		expect(await storedClient(made.client)).toEqual([
 			expect.objectContaining({
 				client_id: 'bg-platform-client-2',
-				secret_hash: REPLACEMENT_SECRET_SHA256
+				client_secret: REPLACEMENT_SECRET_SHA256
 			})
 		]);
 		expect(await contents(made.client)).toEqual(written);
@@ -969,8 +970,8 @@ describe('db:provision trims Better Giving’s client once', () => {
 		expect(await storedClient(made.client)).toEqual([
 			expect.objectContaining({
 				client_id: 'bg-platform-client',
-				platform_url: 'https://better.giving',
-				secret_hash: PLATFORM_SECRET_SHA256
+				redirect_uris: '["https://better.giving/auth/site/callback"]',
+				client_secret: PLATFORM_SECRET_SHA256
 			})
 		]);
 		expect(run.lines.join('\n')).toContain('bg-platform-client.');
@@ -980,6 +981,7 @@ describe('db:provision trims Better Giving’s client once', () => {
 /** a connector key in this site's format, as Better Giving mints one for a hosted site. */
 const SENT_KEY = `bgc_${'A'.repeat(21)}${'b'.repeat(22)}`;
 const RESENT_KEY = `bgc_${'C'.repeat(21)}${'d'.repeat(22)}`;
+const THIRD_KEY = `bgc_${'E'.repeat(21)}${'f'.repeat(22)}`;
 
 describe('db:provision with the connector key Better Giving sent', () => {
 	it('stores only its hash, mints none, and prints it nowhere', async () => {
@@ -1067,6 +1069,43 @@ describe('db:provision with the connector key Better Giving sent', () => {
 		expect(inner?.kind).toBe('created');
 		expect(outer).toMatchObject({ kind: 'present', connectorKeyReplaced: false });
 		expect(await counts(made.client)).toMatchObject({ keys: 1 });
+	});
+
+	it('answers the run that lost a race to store the same new key as already stored', async () => {
+		const made = await scratch();
+		const db = createDb(made.client);
+		const first = await provisionSite(db, { ...REQUEST, connectorKey: SENT_KEY }, PIN);
+		expect(first.kind).toBe('created');
+		const request = { ...REQUEST, connectorKey: RESENT_KEY };
+		let inner: Awaited<ReturnType<typeof provisionSite>> | undefined;
+		beforeNextBatch(db, async () => {
+			inner = await provisionSite(db, request, PIN);
+		});
+		const outer = await provisionSite(db, request, PIN);
+
+		expect(inner).toMatchObject({ kind: 'present', connectorKeyReplaced: true });
+		expect(outer).toMatchObject({ kind: 'present', connectorKeyReplaced: false });
+		expect(await findLiveKey(db, RESENT_KEY)).toMatchObject({ allowedBy: 'setup' });
+		expect(await findLiveKey(db, SENT_KEY)).toBeNull();
+	});
+
+	it('refuses the run that lost a race to store a key the other run has since ended', async () => {
+		const made = await scratch();
+		const db = createDb(made.client);
+		const first = await provisionSite(db, { ...REQUEST, connectorKey: SENT_KEY }, PIN);
+		expect(first.kind).toBe('created');
+		const request = { ...REQUEST, connectorKey: RESENT_KEY };
+		beforeNextBatch(db, async () => {
+			await provisionSite(db, request, PIN);
+			await provisionSite(db, { ...REQUEST, connectorKey: THIRD_KEY }, PIN);
+		});
+		const outer = await provisionSite(db, request, PIN);
+
+		expect(outer).toMatchObject({
+			kind: 'refused',
+			problems: [expect.objectContaining({ flag: '--connector-key' })]
+		});
+		expect(await findLiveKey(db, THIRD_KEY)).toMatchObject({ allowedBy: 'setup' });
 	});
 
 	it('refuses a key not in this site’s format, naming the flag, and writes nothing', async () => {

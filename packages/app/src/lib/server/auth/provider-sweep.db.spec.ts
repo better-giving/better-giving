@@ -19,14 +19,11 @@ beforeEach(async () => {
 async function token(id: string, expiresAt: number): Promise<void> {
 	await run(
 		stmt(
-			`insert into auth_oauth_access_token (id, access_token, refresh_token, access_token_expires_at,
-			 refresh_token_expires_at, client_id, user_id, scopes, created_at, updated_at)
-			 values (?, ?, ?, ?, ?, 'bg-platform-client', null, 'openid', 0, 0)`,
+			`insert into auth_oauth_access_token (id, token, client_id, expires_at, created_at, scopes)
+			 values (?, ?, 'bg-platform-client', ?, 0, '["openid"]')`,
 			id,
 			`access-${id}`,
-			`refresh-${id}`,
-			expiresAt,
-			LATER
+			expiresAt
 		)
 	);
 }

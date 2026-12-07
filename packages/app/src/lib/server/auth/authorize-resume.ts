@@ -1,4 +1,5 @@
 import { safeNext } from './next';
+import { AUTHORIZE_PATH } from './provider-plugins';
 
 // where Better Giving's sign-in resumes for a member who first has to accept their invitation.
 // `src/routes/oauth2.authorize.ts` finds no session and sends the browser to `/login?next=`; a
@@ -11,7 +12,6 @@ import { safeNext } from './next';
 // ever send a browser to a request authorize checks again in full. `__Host-` on https, so a sibling
 // host cannot plant one with `Domain=`.
 
-const AUTHORIZE_PATH = '/oauth2/authorize';
 const MAX_AGE_SECONDS = 60 * 60;
 
 function cookieName(secure: boolean): string {

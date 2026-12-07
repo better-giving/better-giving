@@ -13,7 +13,7 @@ import type { Route } from './+types/oauth2.authorize';
 // where Better Giving sends a member's browser to sign in through this site. 404 where the site
 // serves no provider (`providerForRequest` in $lib/server/auth/provider.ts).
 //
-// this route checks the request before better-auth's `oAuth2authorize` sees it, and hands that
+// this route checks the request before better-auth's `oauth2Authorize` sees it, and hands that
 // endpoint only the parameters it checked:
 //   - a client id or redirect other than Better Giving's is answered here, a 400, and never
 //     redirected: the address to redirect to is the thing in doubt.
@@ -24,19 +24,9 @@ import type { Route } from './+types/oauth2.authorize';
 //   - nobody signed in goes to `/login`, with this request as its `next`, so signing in lands back
 //     here and every check above runs again for whoever signed in; accepting an invitation at
 //     `/join` lands back here too ($lib/server/auth/authorize-resume.ts).
-// `prompt` and `max_age` are not passed on: with either, better-auth would send the browser to its
-// own login resume, which $lib/server/auth/provider-plugins.ts takes out.
-
-const FORWARDED = [
-	'response_type',
-	'client_id',
-	'redirect_uri',
-	'scope',
-	'state',
-	'code_challenge',
-	'code_challenge_method',
-	'nonce'
-] as const;
+// `prompt` and `max_age` are not passed on: better-auth reads no `max_age`, and with `prompt` it
+// would send the browser to its own login resume, which $lib/server/auth/provider-plugins.ts takes
+// out.
 
 export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const provider = await providerForRequest(context, url);
@@ -75,7 +65,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		return refuse('invalid_scope', `scopes served: ${PROVIDER_SCOPES.join(' ')}`);
 	}
 	if (!scopes.includes('openid')) return refuse('invalid_scope', 'openid is required');
-	if (!query.get('code_challenge') || query.get('code_challenge_method') !== 'S256') {
+	const challenge = query.get('code_challenge');
+	if (!challenge || query.get('code_challenge_method') !== 'S256') {
 		return refuse('invalid_request', 'a PKCE code_challenge with method S256 is required');
 	}
 
@@ -109,11 +100,17 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		return withSessionCookies(refuse('access_denied', 'the deployer’s credential is not a member'));
 	}
 
-	const checked: Record<string, string> = {};
-	for (const name of FORWARDED) {
-		const value = query.get(name);
-		if (value !== null) checked[name] = value;
-	}
+	const nonce = query.get('nonce');
+	const checked = {
+		response_type: 'code',
+		client_id: client.clientId,
+		redirect_uri: client.redirectUri,
+		scope: scopes.join(' '),
+		state,
+		code_challenge: challenge,
+		code_challenge_method: 'S256',
+		...(nonce === null ? {} : { nonce })
+	} as const;
 	// better-auth answers a `sec-fetch-mode: cors` request with JSON naming the redirect, never a
 	// 302. React Router follows the login action's redirect client-side, so a member who signed in
 	// reaches this loader as a fetch of `/oauth2/authorize.data`; asked as a navigation, better-auth
@@ -121,7 +118,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const headers = new Headers(request.headers);
 	headers.set('sec-fetch-mode', 'navigate');
 	return withSessionCookies(
-		await auth.api.oAuth2authorize({
+		await auth.api.oauth2Authorize({
 			query: checked,
 			headers,
 			request: new Request(request.url, { headers }),
