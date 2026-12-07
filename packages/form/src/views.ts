@@ -658,9 +658,10 @@ type Takeover = {
 	/** the thank-you's employer ask under the receipt (./employer-ask.ts), on the one screen that has it. */
 	readonly employer: EmployerAskScreen | null;
 	/**
-	 * the served deductibility statement, as served, on the screens where the donor commits a gift in
-	 * kind (the address a coin is sent to, a pledge's transfer instructions), where the review step
-	 * that draws it for every other rail is not the last screen; `''` draws no node.
+	 * the served deductibility statement, as served, on the screens a gift in kind is committed from
+	 * (the address a coin is sent to, a pledge's transfer instructions). the review step that draws it
+	 * for the other rails (`giveStep`, in this file) is not the last screen of a coin or IRA gift
+	 * and is never reached by a stock gift; `''` draws no node.
 	 */
 	readonly statement: string;
 };
