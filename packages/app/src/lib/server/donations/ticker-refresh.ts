@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Db } from '../db/client';
 import { alert } from '../email/alert';
 import type { EmailProvider } from '../email/provider';
+import type { Deferred } from '../runtime/deferred';
 import { readOrgProfile } from '../org/queries';
 import { readPledgeRails } from '../payments/pledge-rails';
 import {
@@ -12,11 +13,11 @@ import {
 	tickersNewestAt
 } from './tickers';
 
-// the stock step's ticker list, fetched from the SEC's two public files once a day while the stock
-// rail is on, and handed whole to `replaceTickers` (./tickers.ts), which writes only the rows that
-// changed. ../../../cron-runs.ts fires it, and the Stocks Save on /admin/payments fires it where no
-// list is held or the one held has gone a day without a change (`refreshTickersIfStale`). two runs
-// may overlap, and `replaceTickers` takes the second as it does the first. a host that serves many
+// the stock step's ticker list, fetched from the SEC's two public files while the stock rail is on,
+// and handed whole to `replaceTickers` (./tickers.ts), which writes only the rows that changed. a
+// donor's ticker search fires it where the list held has gone a day without a change
+// (`refreshTickersOnRead`), and so does the Stocks Save on /admin/payments, which also fires it
+// where no list is held (`refreshTickersIfStale`). there is no timer. two runs may overlap, and `replaceTickers` takes the second as it does the first. a host that serves many
 // sites fetches the files once and hands every site the same list as `source`.
 //
 // sec.gov answers 403 to a request whose User-Agent names no contact
@@ -44,10 +45,10 @@ export type TickerRefreshDeps = {
 
 /**
  * a list whose newest row is younger than this is not fetched again. the stamp moves only when a
- * row changes (`tickersNewestAt` in ./tickers.ts), so a restart around 04:20 skips the fetch only
- * after a run that changed the list; after a run that changed nothing it fetches both files again.
- * minutes, not hours: a Stocks Save's first fill lands at any hour, and the next 04:20 run must
- * refresh it however late the evening before it was stored.
+ * row changes (`tickersNewestAt` in ./tickers.ts), so a restart skips the fetch only after a
+ * run that changed the list; after a run that changed nothing it fetches both files again. minutes,
+ * not hours: a Stocks Save's first fill lands at any hour, and the next read must refresh it however
+ * late the evening before it was stored.
  */
 const FRESH_FOR_MS = 10 * 60_000;
 
@@ -148,8 +149,8 @@ export async function refreshTickers(deps: TickerRefreshDeps, now: Date): Promis
 /**
  * `refreshTickers`, where no list has been stored or the one held has gone a day without a change:
  * a stock pledge on a ticker the list does not hold is refused (`mintPledge` in ./quote.ts), so the
- * Stocks Save on /admin/payments starts a fetch rather than leave every stock gift refused until the
- * next 04:20 run. a list changed within the day is that run's to refresh. never throws.
+ * Stocks Save on /admin/payments starts a fetch rather than leave every stock gift refused until a
+ * donor's search finds the list stale. a list changed within the day is left. never throws.
  */
 export async function refreshTickersIfStale(deps: TickerRefreshDeps, now: Date): Promise<void> {
 	try {
@@ -160,6 +161,25 @@ export async function refreshTickersIfStale(deps: TickerRefreshDeps, now: Date):
 		return;
 	}
 	await refreshTickers(deps, now);
+}
+
+/** the shortest wait between two tries of a read-triggered refresh by one process. */
+const READ_RETRY_MS = 60 * 60_000;
+
+/** when each process last tried a read-triggered refresh, keyed by its deferred-work tracker. */
+const lastReadTry = new WeakMap<Deferred, number>();
+
+/**
+ * `refreshTickersIfStale` on the process's deferred-work tracker, for a donor's ticker search: the
+ * answer comes from the list held, and a list over a day old is fetched behind it. a list that
+ * changes nothing keeps its stamp, so one process tries at most once an hour (`READ_RETRY_MS`)
+ * rather than on every search while the SEC's files stand still.
+ */
+export function refreshTickersOnRead(deferred: Deferred, deps: TickerRefreshDeps, now: Date): void {
+	const last = lastReadTry.get(deferred);
+	if (last !== undefined && now.getTime() - last < READ_RETRY_MS) return;
+	lastReadTry.set(deferred, now.getTime());
+	deferred.waitUntil(refreshTickersIfStale(deps, now));
 }
 
 async function fetchTickers(deps: TickerRefreshDeps, userAgent: string): Promise<TickerRow[]> {

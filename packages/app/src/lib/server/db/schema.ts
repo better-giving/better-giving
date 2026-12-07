@@ -1868,7 +1868,16 @@ export const payment = sqliteTable(
 		 * unsure stops owing it (../donations/refund-notice.ts); null where no run has. read only
 		 * while `notice_owed_since` is set, and, like it, a record of an email and never of money.
 		 */
-		noticeMaybeSentAt: at('notice_maybe_sent_at')
+		noticeMaybeSentAt: at('notice_maybe_sent_at'),
+		/**
+		 * when a background job last tried this row, so the job's next try is due a fixed wait after
+		 * it rather than every run: the read-back of a pending crypto gift
+		 * (`readPendingCryptoGifts` in ../donations/pending-crypto-read.ts) and the retry of an owed
+		 * refund notice (`sendOwedRefundNotices` in ../donations/refund-notice.ts) stamp it, and
+		 * `nextCryptoReadDue` and `nextRefundNoticeDue` read it. null on a row no job has tried. a
+		 * record of a try and never of money: no total reads it.
+		 */
+		lastTriedAt: at('last_tried_at')
 	},
 	(t) => [
 		check('payment_direction_check', enumCheck(t.direction, PAYMENT_DIRECTIONS)),
@@ -4225,6 +4234,21 @@ export const ticker = sqliteTable(
 		check('ticker_fund_has_no_name_check', sql`${t.kind} <> 'fund' or ${t.name} is null`)
 	]
 );
+
+/**
+ * the one delayed doorbell each background job group keeps: when the process is next to run that
+ * group (../background/doorbell.ts). a row is the durable queue the in-process transport arms its
+ * timer from (../background/in-process.ts), so a restart loses no ring. at most one row per group,
+ * and the earlier time wins where two runs finishing together both claim it.
+ *
+ * the group names are `JOB_GROUPS` in ../background/doorbell.ts and are not constrained here, since
+ * a row is only a hint: the owed rows themselves are the truth, and every sender claims its rows by
+ * lease.
+ */
+export const jobDoorbell = sqliteTable('job_doorbell', {
+	jobGroup: text('job_group').primaryKey(),
+	ringsAt: at('rings_at').notNull()
+});
 
 export type Ticker = typeof ticker.$inferSelect;
 export type NewTicker = typeof ticker.$inferInsert;

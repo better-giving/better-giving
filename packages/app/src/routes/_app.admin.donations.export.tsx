@@ -404,12 +404,15 @@ export default function ExportEntries({ loaderData }: Route.ComponentProps) {
 	useEffect(() => {
 		if (pressed === null) return;
 		const release = () => setPressed(null);
-		const looking = setInterval(() => {
+		let looking: ReturnType<typeof setTimeout> | undefined;
+		const look = () => {
 			if (pressAnswered(pressed.token)) release();
-		}, PRESS_LOOK_MS);
+			else looking = setTimeout(look, PRESS_LOOK_MS);
+		};
+		looking = setTimeout(look, PRESS_LOOK_MS);
 		const bound = setTimeout(release, PRESS_HOLD_MS);
 		return () => {
-			clearInterval(looking);
+			clearTimeout(looking);
 			clearTimeout(bound);
 		};
 	}, [pressed]);

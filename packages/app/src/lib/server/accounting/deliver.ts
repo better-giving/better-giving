@@ -157,9 +157,9 @@ export type AccountingDeliveryDeps = {
 /**
  * no send starts this long after the run's scheduled time.
  *
- * the in-process scheduler fires this every minute (`CRON_RUNS` in ../../../cron-runs.ts), so a
- * run that kept sending past the minute would overlap the next one; the margin left under the
- * minute is for the send already under way. what is not reached is read on the next run, because
+ * the doorbell runs this at most once at a time, and rings again a minute on while rows stay owed
+ * (src/lib/server/background/run.ts), so a run that kept sending past the minute would hold the next
+ * one back; the margin left under the minute is for the send already under way. what is not reached is read on the next run, because
  * nothing here is finished by a run ending — the row is still `pending` and still owed.
  */
 const RUN_DEADLINE_MS = 20_000;

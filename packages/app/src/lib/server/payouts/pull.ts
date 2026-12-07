@@ -5,7 +5,7 @@ import { settleEvent } from '../donations/settle';
 import type { SettleDeps } from '../donations/delivery';
 import { sponsorEvent } from '../payments/sponsor';
 
-// the hourly pull of a hosted site's sponsor events: `0 * * * *` in src/cron-runs.ts.
+// the pull of a hosted site's sponsor events, run by the daily sweep (src/lib/server/background/run.ts).
 //
 // a delivery carries what the sponsor saw when it sent it, and one that never arrived is never
 // sent again — so once an hour this asks the sponsor for every event past the one it has applied

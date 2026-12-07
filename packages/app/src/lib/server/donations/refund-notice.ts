@@ -15,7 +15,10 @@ import { refundStands } from './queries';
 import { alert, type MailDeps } from './delivery';
 
 // the donor's notice of a refund: sent once the batch that recorded the refund commits, and sent
-// again by a scheduled run for as long as it is owed.
+// again by a background run for as long as it is owed. the run is the `refunds` job group
+// (src/lib/server/background/jobs.ts): a notice is due `NOTICE_GRACE_MS` after its refund was
+// written and again that long after each run's try (`payment.last_tried_at`), which
+// `nextRefundNoticeDue` reports to the doorbell that wakes the group.
 //
 // ./reverse.ts is the first caller, and it calls this only on the delivery whose batch wrote the
 // refund row: a redelivery is answered `already_posted` above it. that batch writes the row with
@@ -24,8 +27,7 @@ import { alert, type MailDeps } from './delivery';
 //
 // the column is cleared here once nothing more is owed: the notice went, there is nobody to send
 // it to, the donor's address is refused, a second run's send of it may have gone, or its week is
-// up. every other way out leaves it set, and `sendOwedRefundNotices` below, on src/worker.ts's
-// `15 * * * *` and `45 * * * *`, sends it again. the row owes from the moment it is written rather
+// up. every other way out leaves it set, and `sendOwedRefundNotices` below sends it again. the row owes from the moment it is written rather
 // than from a failure, so a delivery killed between its commit and its send leaves the notice
 // owed; what keeps the run and the delivery from both sending one is `NOTICE_GRACE_MS`. a clear
 // that fails after the send went costs the donor a second copy, which is the better of the two
@@ -72,16 +74,15 @@ const NOTICE_WINDOW_MS = 7 * 24 * 60 * 60_000;
 const GIVE_UP_READ_MS = 24 * 60 * 60_000;
 
 /**
- * notices sent per run, oldest first, one after another. a run has its invocation to itself
- * (src/cron-runs.ts), and a notice costs one SMTP connection and six D1 queries — the
- * donor, the organisation, the gift's figures and the clear or stamp — so fifty is a few hundred of
- * Workers Paid's 1,000 queries an invocation (../outbox/budget.ts's `LIMITS`) and one connection
- * at a time.
+ * notices sent per run, oldest first, one after another. a notice costs one SMTP connection and six
+ * D1 queries — the donor, the organisation, the gift's figures and the clear or stamp — so fifty is
+ * a few hundred of Workers Paid's 1,000 queries an invocation (../outbox/budget.ts's `LIMITS`) and
+ * one connection at a time.
  */
 const NOTICES_PER_RUN = 50;
 
 /**
- * no notice starts this long after the run's scheduled time: a cron invocation is killed at fifteen
+ * no notice starts this long after the run's start: a hosted invocation is killed at fifteen
  * minutes of wall clock, and the margin is for an SMTP wait already under way.
  */
 const RUN_DEADLINE_MS = 10 * 60_000;
@@ -139,9 +140,11 @@ export async function sendOwedRefundNotices(deps: MailDeps, now: Date): Promise<
 			and(
 				eq(payment.direction, 'refund'),
 				eq(payment.status, 'succeeded'),
-				isNotNull(payment.noticeOwedSince),
+				owedAt(now),
+				// a refund written inside the grace is never due, whatever its stamp: the bound is what
+				// keeps the read on the refunds' index by time.
 				lte(payment.createdAt, new Date(now.getTime() - NOTICE_GRACE_MS)),
-				gt(payment.createdAt, new Date(now.getTime() - NOTICE_WINDOW_MS - GIVE_UP_READ_MS))
+				sql`${triedOrWritten} <= ${now.getTime() - NOTICE_GRACE_MS}`
 			)
 		)
 		.orderBy(asc(payment.createdAt), asc(payment.id))
@@ -155,6 +158,8 @@ export async function sendOwedRefundNotices(deps: MailDeps, now: Date): Promise<
 			await giveUp(deps, target);
 			continue;
 		}
+		// stamped before the try, so a send that never returns is tried again a grace on, not at once.
+		await deps.db.update(payment).set({ lastTriedAt: now }).where(eq(payment.id, target.refundId));
 		const unsent = await attempt(deps, target, {
 			by: 'run',
 			maybeSent: target.maybeSentAt !== null
@@ -163,6 +168,32 @@ export async function sendOwedRefundNotices(deps: MailDeps, now: Date): Promise<
 		if (unsent.owed) report(`${unsent.alert.headline}:`, JSON.stringify(unsent.alert.facts));
 		else await tell(deps, unsent.alert);
 	}
+}
+
+/** the refunds a run reads at `now`: a notice owed whose week, and the day a run has to give up on it, is not past. */
+function owedAt(now: Date) {
+	return and(
+		eq(payment.direction, 'refund'),
+		eq(payment.status, 'succeeded'),
+		isNotNull(payment.noticeOwedSince),
+		gt(payment.createdAt, new Date(now.getTime() - NOTICE_WINDOW_MS - GIVE_UP_READ_MS))
+	);
+}
+
+/** when a refund's notice was last tried by a run, else when the refund was written. */
+const triedOrWritten = sql`coalesce(${payment.lastTriedAt}, ${payment.createdAt})`;
+
+/**
+ * when the next run is due: `NOTICE_GRACE_MS` after the earliest-tried owed notice was last tried,
+ * or its refund written where no run has tried it, or null where none is owed. a time at or before
+ * `now` is a notice owed now.
+ */
+export async function nextRefundNoticeDue(db: Db, now: Date): Promise<Date | null> {
+	const [earliest] = await db
+		.select({ at: sql<number | null>`min(${triedOrWritten})` })
+		.from(payment)
+		.where(owedAt(now));
+	return earliest?.at == null ? null : new Date(earliest.at + NOTICE_GRACE_MS);
 }
 
 /**

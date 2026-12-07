@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { createDb, type Db } from '../db/client';
 import { client, openUnmigrated, run, stmt } from '../db/database.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
+import { createDeferredWork } from '../runtime/deferred';
 import { saveProfile } from '../org/profile.testing';
 import { disablePledgeRail, enablePledgeRail } from '../payments/pledge-rails';
 import {
@@ -10,6 +11,7 @@ import {
 	FUND_FILE_URL,
 	refreshTickers,
 	refreshTickersIfStale,
+	refreshTickersOnRead,
 	TICKER_REFRESH_TIMEOUT_MS
 } from './ticker-refresh';
 import { exchangeFile, fundFile, ok, secStandIn, wholeFiles } from './ticker-refresh.testing';
@@ -720,5 +722,52 @@ describe('refreshTickersIfStale', () => {
 			'The stock ticker list did not refresh:',
 			'the alert that the ticker list did not refresh was not sent'
 		]);
+	});
+});
+
+describe('refreshTickersOnRead()', () => {
+	/** a read at `at`, the refresh it starts settled. */
+	async function read(
+		deferred: ReturnType<typeof createDeferredWork>,
+		sec: ReturnType<typeof secStandIn>,
+		at: Date
+	) {
+		refreshTickersOnRead(
+			deferred,
+			{ db, fetch: sec.fetch, email: recordingEmail().email, mailFrom: MAIL_FROM },
+			at
+		);
+		await deferred.settled();
+	}
+
+	it('refreshes a list over a day old behind the read, on the deferred tracker', async () => {
+		const sec = wholeFiles();
+
+		await read(createDeferredWork(), sec, NOW);
+
+		expect(sec.requests.length).toBeGreaterThan(0);
+	});
+
+	it('fetches nothing for a list changed within the day', async () => {
+		await holdOldList(23 * HOUR);
+		const sec = wholeFiles();
+
+		await read(createDeferredWork(), sec, NOW);
+
+		expect(sec.requests).toEqual([]);
+	});
+
+	it('tries at most once an hour in a process, whatever the SEC’s files hold', async () => {
+		const deferred = createDeferredWork();
+		const first = wholeFiles();
+		await read(deferred, first, NOW);
+		await holdOldList(2 * 24 * HOUR);
+		const again = wholeFiles();
+
+		await read(deferred, again, new Date(NOW.getTime() + HOUR - 1));
+		expect(again.requests).toEqual([]);
+
+		await read(deferred, again, new Date(NOW.getTime() + HOUR));
+		expect(again.requests.length).toBeGreaterThan(0);
 	});
 });

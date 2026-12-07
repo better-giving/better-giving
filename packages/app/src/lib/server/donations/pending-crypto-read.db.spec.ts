@@ -9,10 +9,14 @@ import type { EmailMessage, EmailProvider } from '../email/provider';
 import { createPaymentProviders } from '../payments/factory';
 import { soleProcessor } from '../payments/processors.testing';
 import type { PaymentProvider } from '../payments/provider';
-import { ipnHasSettledAGift, readPendingCryptoGifts } from './pending-crypto-read';
+import {
+	ipnHasSettledAGift,
+	nextCryptoReadDue,
+	readPendingCryptoGifts
+} from './pending-crypto-read';
 import { recordDonation } from './record';
 import { settleDelivery } from './settle';
-import { CRON_RUNS } from '../../../cron-runs';
+import { createJobs } from '../background/jobs';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
@@ -541,12 +545,61 @@ describe('readPendingCryptoGifts() on a deployment holding no NOWPayments key', 
 	});
 });
 
-describe('the half-hourly scheduled run', () => {
+describe('nextCryptoReadDue()', () => {
+	it('reads null where no gift is pending', async () => {
+		expect(await nextCryptoReadDue(db, NOW)).toBeNull();
+	});
+
+	it('is due thirty minutes after the earliest pending gift was minted', async () => {
+		await pendingCrypto({
+			ageMinutes: 10,
+			validUntil: new Date(NOW.getTime() + 60 * MINUTE)
+		});
+		await pendingCrypto({
+			providerTxnId: '5745459420',
+			ageMinutes: 40,
+			validUntil: new Date(NOW.getTime() + 60 * MINUTE)
+		});
+
+		expect(await nextCryptoReadDue(db, NOW)).toEqual(new Date(NOW.getTime() - 10 * MINUTE));
+	});
+
+	it('is due thirty minutes after its last read, with no clock to read it at', async () => {
+		const gift = await pendingCrypto({
+			ageMinutes: 60,
+			validUntil: new Date(NOW.getTime() + 60 * MINUTE)
+		});
+		serving({ [PAYMENT_ID]: read(gift.donationId, {}) });
+		expect(await nextCryptoReadDue(db, NOW)).toEqual(new Date(NOW.getTime() - 30 * MINUTE));
+
+		await readPendingCryptoGifts(deps(), NOW);
+
+		expect(await statusOf(gift.paymentId)).toBe('pending');
+		const due = await nextCryptoReadDue(db, NOW);
+		expect(due?.getTime()).toBeGreaterThanOrEqual(NOW.getTime() + 30 * MINUTE);
+		expect(due?.getTime()).toBeLessThan(Date.now() + 30 * MINUTE + 1);
+		// a run a minute on finds nothing owed, so no read is spent on it.
+		const asked = serving({ [PAYMENT_ID]: read(gift.donationId, {}) });
+		await readPendingCryptoGifts(deps(), new Date(NOW.getTime() + MINUTE));
+		expect(asked).toEqual([]);
+	});
+
+	it('reads null for a gift a day past its address closing', async () => {
+		await pendingCrypto({
+			ageMinutes: 26 * 60,
+			validUntil: new Date(NOW.getTime() - 24 * 60 * MINUTE)
+		});
+
+		expect(await nextCryptoReadDue(db, NOW)).toBeNull();
+	});
+});
+
+describe('the crypto job group', () => {
 	it('settles a pending crypto gift from the env the run was handed', async () => {
 		const gift = await pendingCrypto();
 		serving({ [PAYMENT_ID]: read(gift.donationId, { payment_status: 'expired' }) });
 
-		await CRON_RUNS['*/30 * * * *']?.({ ...env, ...NOWPAYMENTS_ENV }, db, NOW);
+		await createJobs({ ...env, ...NOWPAYMENTS_ENV }).crypto.run(db, NOW);
 
 		expect(await statusOf(gift.paymentId)).toBe('cancelled');
 	});

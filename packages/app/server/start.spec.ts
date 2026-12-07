@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StartRefused, startServer } from './start.ts';
 
 // the production half of the server, over a stand-in for build/server/index.js: what is under test
-// is the order shutdown takes the scheduler, the deferred work and the database in, and a real
+// is the order shutdown takes the doorbell, the deferred work and the database in, and a real
 // build is a vite build no test run orders ahead of itself. the stand-in exports the three names
 // ./start.ts reads from the bundle, and ../src/server/app.spec.ts holds the real entry to them.
 
@@ -27,9 +27,14 @@ export function startRefusal(env) {
 export function createApp() {
 	return async () => new Response('stand-in');
 }
-export function startCron(runtime) {
-	runtime.deferred.waitUntil(globalThis.cronProbe.run);
-	return { stop: globalThis.cronProbe.stop };
+export function createBackground(runtime) {
+	return {
+		runtime,
+		background: {
+			start: async () => runtime.deferred.waitUntil(globalThis.cronProbe.run),
+			stop: globalThis.cronProbe.stop
+		}
+	};
 }
 `;
 
@@ -48,7 +53,7 @@ afterEach(() => {
 });
 
 describe('shutdown', () => {
-	it('stops the scheduler, then waits for a run in flight before closing the database', async () => {
+	it('stops the doorbell, then waits for a run in flight before closing the database', async () => {
 		const order: string[] = [];
 		let finish: () => void = () => {};
 		const run = new Promise<void>((resolve) => {
@@ -56,7 +61,7 @@ describe('shutdown', () => {
 		}).then(() => {
 			order.push('run ended');
 		});
-		globalThis.cronProbe = { run, stop: () => order.push('scheduler stopped') };
+		globalThis.cronProbe = { run, stop: () => order.push('doorbell stopped') };
 		const client = createClient({ url: ':memory:' });
 		const close = client.close.bind(client);
 		vi.spyOn(client, 'close').mockImplementation(() => {
@@ -75,11 +80,11 @@ describe('shutdown', () => {
 		});
 		const stopping = started.shutdown();
 		await new Promise((resolve) => setTimeout(resolve, 20));
-		expect(order).toEqual(['scheduler stopped']);
+		expect(order).toEqual(['doorbell stopped']);
 
 		finish();
 		await stopping;
-		expect(order).toEqual(['scheduler stopped', 'run ended', 'database closed']);
+		expect(order).toEqual(['doorbell stopped', 'run ended', 'database closed']);
 	});
 });
 

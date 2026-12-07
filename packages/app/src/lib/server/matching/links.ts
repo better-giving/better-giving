@@ -18,7 +18,7 @@ export function giftPageUrl(origin: GiftOrigin, token: string): string {
 /**
  * the origin a gift page is linked on: the one `BETTER_AUTH_URL` pins, else the host the request
  * arrived on, each published as `publishedOrigin` in ../auth/env.ts publishes one. a run with no
- * request — the scheduler's — has only the pin, and `null` where none is pinned: such a run cannot
+ * request — a background run — has only the pin, and `null` where none is pinned: such a run cannot
  * name the page, and the caller sends nothing that would need it.
  */
 export function giftLinkOrigin(env: unknown, requestUrl: URL | null): GiftOrigin | null {

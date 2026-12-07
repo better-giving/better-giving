@@ -61,7 +61,7 @@ const FILED_FORM = defineForm({
 
 export async function loader({ context, params }: Route.LoaderArgs) {
 	const db = context.get(database);
-	// the origin the scheduled sweep names the page on (src/cron-runs.ts), which it sends nothing without.
+	// the origin the background sweeps name the page on (src/lib/server/background/jobs.ts), which it sends nothing without.
 	const swept = giftLinkOrigin(context.get(platform).env, null) !== null;
 	const [gift, profile, logo] = await Promise.all([
 		readGiftPage(db, params.token, swept),
