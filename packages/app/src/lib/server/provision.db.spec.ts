@@ -1,8 +1,10 @@
 import { pathToFileURL } from 'node:url';
 import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { readInvitation } from './auth/invitations';
-import { STAFF_USER_EMAIL } from './auth';
+import { createAuth, STAFF_USER_EMAIL } from './auth';
+import { readInvitation, redeemInvitation } from './auth/invitations';
+import { holdsMoneyAccess } from './auth/money-access';
+import { resolveAuthSecret } from './auth/signing-key';
 import { findLiveKey } from './connector/keys';
 import { beforeNextBatch } from './db/batch.testing';
 import { createDb } from './db/client';
@@ -183,6 +185,37 @@ describe('db:provision', () => {
 		expect(await contents(client)).toEqual(written);
 		// the key is named by its prefix and last four, and only those.
 		expect(reprinted).toMatch(/\(bgc_.{4}….{4}\)/);
+	});
+
+	/** so the new site has somebody who can grant money access to the next member. */
+	it('makes its invited member a money-access holder once they accept', async () => {
+		const own = await scratch();
+		const done = await runProvision(ARGS, { ...env, DATABASE_URL: own.url });
+		if (!done.ok) throw new Error(done.message);
+		const token = /token=([0-9a-f]{64})$/m.exec(done.lines.join('\n'))?.[1] ?? '';
+		const db = createDb(own.client);
+		const signingKey = await resolveAuthSecret(db, {});
+		if (!signingKey.ok) throw new Error(signingKey.cause);
+
+		// the first accepted member holds when none does, so redeeming alone cannot tell whether
+		// provision sent the access: the written invitation is what carries it.
+		const written = await own.client.execute('select money_access from auth_member_invitation');
+		expect(written.rows.map((row) => Number(row.money_access))).toEqual([1]);
+
+		const redeemed = await redeemInvitation(
+			db,
+			createAuth(db, {}, { secret: signingKey.secret, requestOrigin: PIN }),
+			{
+				token,
+				name: 'Nadia',
+				password: 'a-long-enough-member-password',
+				headers: new Headers({ origin: PIN }),
+				now: new Date()
+			}
+		);
+		if (!redeemed.ok) throw new Error(`expected a member, got ${redeemed.reason}`);
+
+		expect(await holdsMoneyAccess(db, redeemed.user.id)).toBe(true);
 	});
 
 	it('rotates the key on request: one new key printed once, the old one revoked', async () => {

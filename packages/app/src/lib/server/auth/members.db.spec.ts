@@ -9,13 +9,22 @@ import {
 } from '$lib/server/db/auth-schema';
 import type { Auth } from './index';
 import { createAuth } from './index';
-import { inviteMember, MEMBER_PASSWORD_MIN_LENGTH, redeemInvitation } from './invitations';
+import {
+	inviteMember,
+	MEMBER_PASSWORD_MIN_LENGTH,
+	prepareInvitation,
+	redeemInvitation,
+	revokeInvitation
+} from './invitations';
+import { holdsMoneyAccess, refusalAfter } from './money-access';
+import { losesAccessBeforeWrite } from './money-access.testing';
 import {
 	changeMemberPassword,
 	listMembers,
 	removeMember,
 	requestPasswordReset,
 	resetMemberPassword,
+	setMoneyAccess,
 	signInMember
 } from './members';
 import { resolveAuthSecret } from './signing-key';
@@ -70,7 +79,12 @@ beforeEach(async () => {
 
 /** a colleague who has accepted, as the `auth_user` id their session points at. */
 async function member(email: string, name = 'Priya'): Promise<string> {
-	const invited = await inviteMember(db, { email, now: NOW, invitedBy: null });
+	const invited = await inviteMember(db, {
+		email,
+		now: NOW,
+		actor: STAFF_USER_ID,
+		moneyAccess: false
+	});
 	if (!invited.ok) throw new Error(`expected an invitation, got ${invited.reason}`);
 
 	const redeemed = await redeemInvitation(db, auth, {
@@ -82,6 +96,52 @@ async function member(email: string, name = 'Priya'): Promise<string> {
 	});
 	if (!redeemed.ok) throw new Error(`expected a member, got ${redeemed.reason}`);
 	return redeemed.user.id;
+}
+
+/** a colleague who accepted an invitation sent with money access on, as their `auth_user` id. */
+async function holder(email: string, name = 'Priya'): Promise<string> {
+	const prepared = await prepareInvitation(db, {
+		email,
+		now: NOW,
+		invitedBy: null,
+		moneyAccess: true
+	});
+	if (!prepared.ok) throw new Error(`expected an invitation, got ${prepared.reason}`);
+	await db.batch(prepared.statements);
+
+	const redeemed = await redeemInvitation(db, auth, {
+		token: prepared.token,
+		name,
+		password: PASSWORD,
+		headers: new Headers({ origin: ORIGIN }),
+		now: NOW
+	});
+	if (!redeemed.ok) throw new Error(`expected a member, got ${redeemed.reason}`);
+	return redeemed.user.id;
+}
+
+/** the id of the open invitation at one address. */
+async function invitationAt(email: string): Promise<string> {
+	const [row] = await db
+		.select({ id: authMemberInvitation.id })
+		.from(authMemberInvitation)
+		.where(eq(authMemberInvitation.email, email));
+	if (!row) throw new Error(`no invitation at ${email}`);
+	return row.id;
+}
+
+async function authUserCount(): Promise<number> {
+	return (await db.select({ id: authUser.id }).from(authUser)).length;
+}
+
+/** every invitation row for one address, revoked or not. */
+function invitationRows(email: string) {
+	return db.select().from(authMemberInvitation).where(eq(authMemberInvitation.email, email));
+}
+
+/** each listed row's address and access, which is what every money-access write changes. */
+async function accessList() {
+	return (await listMembers(db, NOW)).map(({ email, moneyAccess }) => ({ email, moneyAccess }));
 }
 
 /** the reset link a member is mailed when they ask for one, once the background has settled. */
@@ -137,11 +197,29 @@ describe('listMembers', () => {
 
 	it('carries accepted colleagues and outstanding invitations in one list, by address', async () => {
 		await member('priya@example.org', 'Priya');
-		await inviteMember(db, { email: 'ana@example.org', now: NOW, invitedBy: null });
+		await inviteMember(db, {
+			email: 'ana@example.org',
+			now: NOW,
+			actor: STAFF_USER_ID,
+			moneyAccess: false
+		});
 
 		expect(await listMembers(db, NOW)).toEqual([
-			{ id: expect.any(String), email: 'ana@example.org', name: null, invited: true },
-			{ id: expect.any(String), email: 'priya@example.org', name: 'Priya', invited: false }
+			{
+				id: expect.any(String),
+				email: 'ana@example.org',
+				name: null,
+				invited: true,
+				moneyAccess: false
+			},
+			{
+				id: expect.any(String),
+				email: 'priya@example.org',
+				name: 'Priya',
+				invited: false,
+				// the site's first member holds access whatever the invitation carried.
+				moneyAccess: true
+			}
 		]);
 	});
 
@@ -153,7 +231,8 @@ describe('listMembers', () => {
 		const invited = await inviteMember(db, {
 			email: 'ana@example.org',
 			now: NOW,
-			invitedBy: null
+			actor: STAFF_USER_ID,
+			moneyAccess: false
 		});
 		if (!invited.ok) throw new Error('expected an invitation');
 
@@ -173,6 +252,8 @@ describe('listMembers', () => {
 
 describe('removeMember', () => {
 	it('deletes the member, their credential and every session they held', async () => {
+		// a holder first, so priya joins without access and the deployer may remove her.
+		await holder('ana@example.org', 'Ana');
 		const id = await member('priya@example.org');
 		const signedIn = await signInMember(auth, {
 			email: 'priya@example.org',
@@ -183,7 +264,10 @@ describe('removeMember', () => {
 		const cookie = cookieHeader(signedIn.cookies);
 		expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).not.toBeNull();
 
-		expect(await removeMember(db, { id, now: NOW })).toEqual({ ok: true, removed: 'member' });
+		expect(await removeMember(db, { id, actor: STAFF_USER_ID, now: NOW })).toEqual({
+			ok: true,
+			removed: 'member'
+		});
 
 		expect(await db.select().from(authUser).where(eq(authUser.id, id))).toEqual([]);
 		// both by cascade, which is a clause in a hand-edited migration and therefore worth
@@ -205,13 +289,15 @@ describe('removeMember', () => {
 		const invited = await inviteMember(db, {
 			email: 'priya@example.org',
 			now: NOW,
-			invitedBy: null
+			actor: STAFF_USER_ID,
+			moneyAccess: false
 		});
 		if (!invited.ok) throw new Error('expected an invitation');
 		const colleague = await inviteMember(db, {
 			email: 'ana@example.org',
 			now: NOW,
-			invitedBy: null
+			actor: STAFF_USER_ID,
+			moneyAccess: false
 		});
 		if (!colleague.ok) throw new Error('expected an invitation');
 		const id = '019fb1c4-0000-7000-8000-00000000dead';
@@ -224,7 +310,10 @@ describe('removeMember', () => {
 			updatedAt: NOW
 		});
 
-		expect(await removeMember(db, { id, now: NOW })).toEqual({ ok: true, removed: 'member' });
+		expect(await removeMember(db, { id, actor: STAFF_USER_ID, now: NOW })).toEqual({
+			ok: true,
+			removed: 'member'
+		});
 
 		const redeemed = await redeemInvitation(db, auth, {
 			token: invited.token,
@@ -252,10 +341,14 @@ describe('removeMember', () => {
 	 * as any dead link does, rather than as a deployment fault.
 	 */
 	it('ends a reset link the removed member was mailed', async () => {
+		await holder('ana@example.org', 'Ana');
 		const id = await member('priya@example.org');
 		const token = await resetLinkFor('priya@example.org');
 
-		expect(await removeMember(db, { id, now: NOW })).toEqual({ ok: true, removed: 'member' });
+		expect(await removeMember(db, { id, actor: STAFF_USER_ID, now: NOW })).toEqual({
+			ok: true,
+			removed: 'member'
+		});
 
 		expect(await resetMemberPassword(auth, { token, newPassword: NEW_PASSWORD })).toEqual({
 			ok: false,
@@ -267,7 +360,8 @@ describe('removeMember', () => {
 		const invited = await inviteMember(db, {
 			email: 'ana@example.org',
 			now: NOW,
-			invitedBy: null
+			actor: STAFF_USER_ID,
+			moneyAccess: false
 		});
 		if (!invited.ok) throw new Error('expected an invitation');
 		const [row] = await db
@@ -276,7 +370,7 @@ describe('removeMember', () => {
 			.where(eq(authMemberInvitation.email, 'ana@example.org'));
 		if (!row) throw new Error('no invitation row');
 
-		expect(await removeMember(db, { id: row.id, now: NOW })).toEqual({
+		expect(await removeMember(db, { id: row.id, actor: STAFF_USER_ID, now: NOW })).toEqual({
 			ok: true,
 			removed: 'invitation'
 		});
@@ -297,7 +391,7 @@ describe('removeMember', () => {
 			updatedAt: NOW
 		});
 
-		expect(await removeMember(db, { id: STAFF_USER_ID, now: NOW })).toEqual({
+		expect(await removeMember(db, { id: STAFF_USER_ID, actor: STAFF_USER_ID, now: NOW })).toEqual({
 			ok: false,
 			reason: 'staff'
 		});
@@ -306,7 +400,11 @@ describe('removeMember', () => {
 
 	it('answers unknown for an id that is neither', async () => {
 		expect(
-			await removeMember(db, { id: '019fb1c4-0000-7000-8000-000000000000', now: NOW })
+			await removeMember(db, {
+				id: '019fb1c4-0000-7000-8000-000000000000',
+				actor: STAFF_USER_ID,
+				now: NOW
+			})
 		).toEqual({ ok: false, reason: 'unknown' });
 	});
 });
@@ -521,5 +619,320 @@ describe('changeMemberPassword', () => {
 		).toEqual([]);
 		const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
 		expect(session?.user.id).toBe(STAFF_USER_ID);
+	});
+});
+
+describe('money access', () => {
+	it('lets a holder invite with access on, and the member it becomes holds it', async () => {
+		const priya = await holder('priya@example.org');
+
+		const invited = await inviteMember(db, {
+			email: 'ana@example.org',
+			now: NOW,
+			actor: priya,
+			moneyAccess: true
+		});
+		if (!invited.ok) throw new Error(`expected an invitation, got ${invited.reason}`);
+		const redeemed = await redeemInvitation(db, auth, {
+			token: invited.token,
+			name: 'Ana',
+			password: PASSWORD,
+			headers: new Headers({ origin: ORIGIN }),
+			now: NOW
+		});
+		if (!redeemed.ok) throw new Error(`expected a member, got ${redeemed.reason}`);
+
+		expect(await holdsMoneyAccess(db, redeemed.user.id)).toBe(true);
+	});
+
+	it('refuses an invitation with access on from a member or deployer without it, writing nothing', async () => {
+		await holder('priya@example.org');
+		const ana = await member('ana@example.org', 'Ana');
+
+		for (const actor of [ana, STAFF_USER_ID]) {
+			expect(
+				await inviteMember(db, {
+					email: 'sam@example.org',
+					now: NOW,
+					actor,
+					moneyAccess: true
+				})
+			).toEqual({ ok: false, reason: 'not-holder' });
+		}
+		expect(
+			await db
+				.select()
+				.from(authMemberInvitation)
+				.where(eq(authMemberInvitation.email, 'sam@example.org'))
+		).toEqual([]);
+	});
+
+	it('refuses a non-holder turning access on, for a member or an invitation', async () => {
+		await holder('priya@example.org');
+		const ana = await member('ana@example.org', 'Ana');
+		await inviteMember(db, { email: 'sam@example.org', now: NOW, actor: ana, moneyAccess: false });
+		const sam = await invitationAt('sam@example.org');
+
+		for (const actor of [ana, STAFF_USER_ID]) {
+			expect(await setMoneyAccess(db, { id: ana, actor, on: true, now: NOW })).toEqual({
+				ok: false,
+				reason: 'not-holder'
+			});
+			expect(await setMoneyAccess(db, { id: sam, actor, on: true, now: NOW })).toEqual({
+				ok: false,
+				reason: 'not-holder'
+			});
+		}
+		expect(await accessList()).toEqual([
+			{ email: 'ana@example.org', moneyAccess: false },
+			{ email: 'priya@example.org', moneyAccess: true },
+			{ email: 'sam@example.org', moneyAccess: false }
+		]);
+	});
+
+	it('lets a holder turn a member’s access on and off', async () => {
+		const priya = await holder('priya@example.org');
+		const ana = await member('ana@example.org', 'Ana');
+
+		expect(await setMoneyAccess(db, { id: ana, actor: priya, on: true, now: NOW })).toEqual({
+			ok: true,
+			target: 'member'
+		});
+		expect(await holdsMoneyAccess(db, ana)).toBe(true);
+		expect(await setMoneyAccess(db, { id: ana, actor: priya, on: false, now: NOW })).toEqual({
+			ok: true,
+			target: 'member'
+		});
+		expect(await holdsMoneyAccess(db, ana)).toBe(false);
+	});
+
+	it('lets a holder turn a pending invitation’s access on and off', async () => {
+		const priya = await holder('priya@example.org');
+		await inviteMember(db, {
+			email: 'sam@example.org',
+			now: NOW,
+			actor: priya,
+			moneyAccess: false
+		});
+		const sam = await invitationAt('sam@example.org');
+
+		expect(await setMoneyAccess(db, { id: sam, actor: priya, on: true, now: NOW })).toEqual({
+			ok: true,
+			target: 'invitation'
+		});
+		expect((await accessList())[1]).toEqual({ email: 'sam@example.org', moneyAccess: true });
+		expect(await setMoneyAccess(db, { id: sam, actor: priya, on: false, now: NOW })).toEqual({
+			ok: true,
+			target: 'invitation'
+		});
+		expect((await accessList())[1]).toEqual({ email: 'sam@example.org', moneyAccess: false });
+	});
+
+	it('refuses a non-holder removing a member or an invitation with access, and leaves both', async () => {
+		const priya = await holder('priya@example.org');
+		await holder('ana@example.org', 'Ana');
+		const sam = await member('sam@example.org', 'Sam');
+		await inviteMember(db, { email: 'kim@example.org', now: NOW, actor: priya, moneyAccess: true });
+		const kim = await invitationAt('kim@example.org');
+
+		for (const actor of [sam, STAFF_USER_ID]) {
+			expect(await removeMember(db, { id: priya, actor, now: NOW })).toEqual({
+				ok: false,
+				reason: 'not-holder'
+			});
+			expect(await removeMember(db, { id: kim, actor, now: NOW })).toEqual({
+				ok: false,
+				reason: 'not-holder'
+			});
+		}
+		expect(await listMembers(db, NOW)).toHaveLength(4);
+	});
+
+	it('lets anyone remove a member or an invitation without access', async () => {
+		await holder('priya@example.org');
+		const sam = await member('sam@example.org', 'Sam');
+		await inviteMember(db, { email: 'kim@example.org', now: NOW, actor: sam, moneyAccess: false });
+		const kim = await invitationAt('kim@example.org');
+
+		expect(await removeMember(db, { id: kim, actor: sam, now: NOW })).toEqual({
+			ok: true,
+			removed: 'invitation'
+		});
+		expect(await removeMember(db, { id: sam, actor: STAFF_USER_ID, now: NOW })).toEqual({
+			ok: true,
+			removed: 'member'
+		});
+		expect(await accessList()).toEqual([{ email: 'priya@example.org', moneyAccess: true }]);
+		expect(await authUserCount()).toBe(1);
+		expect(await invitationRows('kim@example.org')).toMatchObject([{ revokedAt: NOW }]);
+	});
+
+	it('lets a holder revoke an invitation that carries access', async () => {
+		const priya = await holder('priya@example.org');
+		await inviteMember(db, { email: 'kim@example.org', now: NOW, actor: priya, moneyAccess: true });
+		const kim = await invitationAt('kim@example.org');
+
+		expect(await removeMember(db, { id: kim, actor: priya, now: NOW })).toEqual({
+			ok: true,
+			removed: 'invitation'
+		});
+		expect(await accessList()).toEqual([{ email: 'priya@example.org', moneyAccess: true }]);
+	});
+
+	it('answers unknown to an access change for an id that is no member and no open invitation', async () => {
+		const priya = await holder('priya@example.org');
+		await member('ana@example.org', 'Ana'); // leaves an accepted invitation behind
+		const accepted = await invitationAt('ana@example.org');
+		await inviteMember(db, {
+			email: 'kim@example.org',
+			now: NOW,
+			actor: priya,
+			moneyAccess: false
+		});
+		const kim = await invitationAt('kim@example.org');
+		await removeMember(db, { id: kim, actor: priya, now: NOW });
+
+		for (const id of [accepted, kim, '019fb1c4-0000-7000-8000-000000000000']) {
+			expect(await setMoneyAccess(db, { id, actor: priya, on: true, now: NOW })).toEqual({
+				ok: false,
+				reason: 'unknown'
+			});
+		}
+	});
+
+	// the actor holds access at the read and not at the write, so the answer is `lost-access`.
+	describe('a holder who loses access while pressing', () => {
+		it('is refused removing a member with access, who stays', async () => {
+			const priya = await holder('priya@example.org');
+			const ana = await holder('ana@example.org', 'Ana');
+			// a third holder, so the target is no last holder and only the actor's access decides.
+			await holder('sam@example.org', 'Sam');
+			const racing = createDb(losesAccessBeforeWrite(client, priya));
+
+			expect(await removeMember(racing, { id: ana, actor: priya, now: NOW })).toEqual({
+				ok: false,
+				reason: 'lost-access'
+			});
+			expect(await holdsMoneyAccess(db, ana)).toBe(true);
+			expect(await listMembers(db, NOW)).toHaveLength(3);
+		});
+
+		it('is refused turning another member’s access on', async () => {
+			const priya = await holder('priya@example.org');
+			const ana = await member('ana@example.org', 'Ana');
+			const racing = createDb(losesAccessBeforeWrite(client, priya));
+
+			expect(await setMoneyAccess(racing, { id: ana, actor: priya, on: true, now: NOW })).toEqual({
+				ok: false,
+				reason: 'lost-access'
+			});
+			expect(await holdsMoneyAccess(db, ana)).toBe(false);
+		});
+
+		it('is refused revoking an invitation that carries access, which stays live', async () => {
+			const priya = await holder('priya@example.org');
+			await inviteMember(db, {
+				email: 'kim@example.org',
+				now: NOW,
+				actor: priya,
+				moneyAccess: true
+			});
+			const kim = await invitationAt('kim@example.org');
+			const racing = createDb(losesAccessBeforeWrite(client, priya));
+
+			expect(await revokeInvitation(racing, { id: kim, actor: priya, now: NOW })).toEqual({
+				ok: false,
+				reason: 'lost-access'
+			});
+			expect(await invitationRows('kim@example.org')).toMatchObject([{ revokedAt: null }]);
+		});
+	});
+
+	// the write guards are asked inside the statement, behind a read that answers first; these call
+	// the helpers that name the refusal when the write matched nothing.
+	describe('naming a refused write', () => {
+		it('names last-holder for an actor who still holds access, and lost-access or not-holder for one who does not', async () => {
+			const priya = await holder('priya@example.org');
+			const ana = await member('ana@example.org', 'Ana');
+
+			expect(await refusalAfter(db, priya, true)).toBe('last-holder');
+			expect(await refusalAfter(db, priya, false)).toBe('last-holder');
+			expect(await refusalAfter(db, ana, true)).toBe('lost-access');
+			expect(await refusalAfter(db, ana, false)).toBe('not-holder');
+			expect(await refusalAfter(db, STAFF_USER_ID, true)).toBe('lost-access');
+		});
+	});
+
+	/**
+	 * an invitation carrying access is a member who may never arrive, so it does not stand in for
+	 * the last accepted holder.
+	 */
+	it('keeps the last accepted holder’s access and row, even with an access invitation pending', async () => {
+		const priya = await holder('priya@example.org');
+		await inviteMember(db, { email: 'kim@example.org', now: NOW, actor: priya, moneyAccess: true });
+
+		expect(await setMoneyAccess(db, { id: priya, actor: priya, on: false, now: NOW })).toEqual({
+			ok: false,
+			reason: 'last-holder'
+		});
+		expect(await removeMember(db, { id: priya, actor: priya, now: NOW })).toEqual({
+			ok: false,
+			reason: 'last-holder'
+		});
+		expect(await accessList()).toEqual([
+			{ email: 'kim@example.org', moneyAccess: true },
+			{ email: 'priya@example.org', moneyAccess: true }
+		]);
+	});
+
+	/** a refused removal leaves the reset link a removal would have ended. */
+	it('leaves a refused removal’s reset link working', async () => {
+		const priya = await holder('priya@example.org');
+		const token = await resetLinkFor('priya@example.org');
+
+		expect(await removeMember(db, { id: priya, actor: priya, now: NOW })).toEqual({
+			ok: false,
+			reason: 'last-holder'
+		});
+		expect(await resetMemberPassword(auth, { token, newPassword: NEW_PASSWORD })).toEqual({
+			ok: true
+		});
+	});
+
+	it('lets a holder turn off their own access while another holder remains, and no further', async () => {
+		const priya = await holder('priya@example.org');
+		const ana = await holder('ana@example.org', 'Ana');
+
+		expect(await setMoneyAccess(db, { id: priya, actor: priya, on: false, now: NOW })).toEqual({
+			ok: true,
+			target: 'member'
+		});
+		expect(await setMoneyAccess(db, { id: ana, actor: ana, on: false, now: NOW })).toEqual({
+			ok: false,
+			reason: 'last-holder'
+		});
+		expect(await removeMember(db, { id: ana, actor: priya, now: NOW })).toEqual({
+			ok: false,
+			reason: 'not-holder'
+		});
+		expect(await holdsMoneyAccess(db, ana)).toBe(true);
+	});
+
+	it('lets a holder remove another holder while one remains', async () => {
+		const priya = await holder('priya@example.org');
+		const ana = await holder('ana@example.org', 'Ana');
+
+		expect(await removeMember(db, { id: ana, actor: priya, now: NOW })).toEqual({
+			ok: true,
+			removed: 'member'
+		});
+	});
+
+	it('refuses to change the deployer’s row, whose authority is not this column', async () => {
+		const priya = await holder('priya@example.org');
+
+		expect(
+			await setMoneyAccess(db, { id: STAFF_USER_ID, actor: priya, on: true, now: NOW })
+		).toEqual({ ok: false, reason: 'staff' });
 	});
 });

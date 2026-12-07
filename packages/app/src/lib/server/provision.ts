@@ -43,7 +43,7 @@ import { addSitesStatements, readSites } from './sites/queries';
 //
 // a hosted site's setup names its first team with `--members`, Better Giving's members list as
 // `[{"email": …, "money": true}]`, one invitation each, in place of `--member-email`'s one address;
-// `money` is carried on the outcome and stored nowhere yet. it also hands over Better Giving's
+// `money` is the invitation's money access, which the member keeps on joining. it also hands over Better Giving's
 // sign-in client (`--platform-url`, `--platform-client-id`, `--platform-client-secret`), stored as
 // ./auth/platform-client.ts has it. the client and a sent connector key are what a run against a
 // set-up database writes besides a rotate: each provisioning puts both in place of the stored ones,
@@ -128,7 +128,7 @@ export type ProvisionRequest = {
 
 /**
  * one of the first team. `money` is whether Better Giving admits them to the organisation's money
- * pages; it is on the outcome and not yet stored.
+ * pages; it is on the outcome and is the access their invitation carries.
  */
 export type ProvisionMember = { readonly email: string; readonly money: boolean };
 
@@ -337,7 +337,13 @@ export async function provisionSite(
 			refuse({ members: `names ${email} twice` });
 			continue;
 		}
-		const invitation = await prepareInvitation(db, { email, now, invitedBy: null });
+		const invitation = await prepareInvitation(db, {
+			email,
+			now,
+			invitedBy: null,
+			// the member's own `money` choice: a site's first team holds money access as named here.
+			moneyAccess: member.money
+		});
 		if (!invitation.ok) {
 			refuse({ members: invitationProblem(email, invitation.reason) });
 			continue;

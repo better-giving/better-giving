@@ -1,5 +1,7 @@
+import type { Client } from '@libsql/client';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAuth, inviteMember, redeemInvitation } from '$lib/server/auth';
+import { losesAccessBeforeWrite } from '$lib/server/auth/money-access.testing';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -58,13 +60,23 @@ const MAIL_CONFIGURED = {
  */
 const MAIL_UNREACHABLE = { ...MAIL_CONFIGURED, SMTP_HOST: 'localhost' };
 
-function deployed(mail: Record<string, string> = MAIL_CONFIGURED) {
+/** the two values that make a site hosted: the sponsor rail's (`sponsorApiKey` in payments/factory.ts). */
+const HOSTED = {
+	SPONSOR_API_KEY: 'spk_test',
+	SPONSOR_EVENTS_SECRET: 'whsec_bm90YXJlYWxzZWNyZXQ='
+};
+
+function deployed(
+	mail: Record<string, string> = MAIL_CONFIGURED,
+	site: Record<string, string> = {}
+) {
 	return {
 		...env,
 		ADMIN_PASSWORD: PASSWORD,
 		STRIPE_SECRET_KEY: 'sk_test_x',
 		STRIPE_PUBLISHABLE_KEY: 'pk_test_x',
-		...mail
+		...mail,
+		...site
 	} as unknown as Env;
 }
 
@@ -123,7 +135,12 @@ async function signInAsDeployer(): Promise<string> {
  * hand-written `auth_user` row with no credential behind it is not the thing being told apart.
  */
 async function signInAsMember(email: string): Promise<string> {
-	const invited = await inviteMember(db, { email, now: new Date(), invitedBy: null });
+	const invited = await inviteMember(db, {
+		email,
+		now: new Date(),
+		actor: STAFF_USER_ID,
+		moneyAccess: false
+	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 
 	const redeemed = await redeemInvitation(db, await authInstance(), {
@@ -155,7 +172,12 @@ function asCookieHeader(setCookies: readonly string[]): string {
 
 /** a live invitation for one address, minted the way the screen mints it. */
 async function invitationFor(email: string): Promise<string> {
-	const invited = await inviteMember(db, { email, now: new Date(), invitedBy: null });
+	const invited = await inviteMember(db, {
+		email,
+		now: new Date(),
+		actor: STAFF_USER_ID,
+		moneyAccess: false
+	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	return invited.token;
 }
@@ -166,16 +188,46 @@ async function visit(
 	search = '',
 	mail: Record<string, string> = MAIL_CONFIGURED
 ): Promise<{
+	hosted: false;
 	mayManage: boolean;
-	members: { id: string; email: string; name: string | null; invited: boolean }[];
+	members: Row[];
 	sentTo: string | null;
-	removing: { id: string; email: string; name: string | null; invited: boolean } | null;
+	removing: Row | null;
 }> {
 	const response = await request(
 		new Request(`${ORIGIN}${SCREEN}${search}`, { headers: { cookie } }),
 		{
 			env: deployed(mail)
 		}
+	);
+	expect(response.status).toBe(200);
+	return await response.json();
+}
+
+type Row = {
+	id: string;
+	email: string;
+	name: string | null;
+	invited: boolean;
+	moneyAccess: boolean;
+};
+
+/** the loader's answer on a hosted site. */
+async function visitHosted(
+	cookie: string,
+	search = ''
+): Promise<{
+	hosted: true;
+	members: Row[];
+	holdsAccess: boolean;
+	lastHolderId: string | null;
+	ownPassword: boolean;
+	sentTo: string | null;
+	removing: (Row & { removable: boolean }) | null;
+}> {
+	const response = await request(
+		new Request(`${ORIGIN}${SCREEN}${search}`, { headers: { cookie } }),
+		{ env: deployed(MAIL_CONFIGURED, HOSTED) }
 	);
 	expect(response.status).toBe(200);
 	return await response.json();
@@ -285,7 +337,17 @@ async function sessionsFor(email: string): Promise<number> {
 function post(
 	cookie: string,
 	body: FormData,
-	{ search = '', mail = MAIL_CONFIGURED }: { search?: string; mail?: Record<string, string> } = {}
+	{
+		search = '',
+		mail = MAIL_CONFIGURED,
+		hosted = false,
+		through
+	}: {
+		search?: string;
+		mail?: Record<string, string>;
+		hosted?: boolean;
+		through?: Client;
+	} = {}
 ): Promise<Response> {
 	return request(
 		new Request(`${ORIGIN}${SCREEN}${search}`, {
@@ -293,7 +355,7 @@ function post(
 			headers: { cookie, origin: ORIGIN },
 			body
 		}),
-		{ env: deployed(mail) }
+		{ env: deployed(mail, hosted ? HOSTED : {}), ...(through ? { client: through } : {}) }
 	);
 }
 
@@ -353,7 +415,7 @@ describe('POST /admin/members — inviting a colleague', () => {
 
 		const answer = await post(staffSession, inviteBody('nadia@riverbanktrust.org'));
 
-		expect(answer.status).toBe(400);
+		expect(answer.status).toBe(409);
 		expect(await underTheBox(answer)).toEqual(['This address can already sign in here.']);
 		expect(await liveInvitations()).toBe(0);
 	});
@@ -430,6 +492,36 @@ describe('POST /admin/members — removing a colleague', () => {
 		expect(answer.headers.get('location')).toBe(SCREEN);
 	});
 
+	/**
+	 * a self-hosted site has no money-access rules, so the deployer removes a row whatever its access
+	 * says — including the one member holding it, which a hosted site would keep.
+	 */
+	it('removes a member and an invitation carrying money access', async () => {
+		await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		await invitationFor('sam@riverbanktrust.org');
+		await run(stmt('update auth_member_invitation set money_access = 1'));
+		const listed = await visit(staffSession);
+
+		for (const row of listed.members) {
+			const answer = await post(staffSession, removeBody(row.id));
+			expect(answer.status).toBe(303);
+		}
+
+		expect((await visit(staffSession)).members).toEqual([]);
+	});
+
+	/** a self-hosted site has no switch, so a body asking for access invites without it. */
+	it('invites without money access whatever the body asks', async () => {
+		await post(staffSession, accessInviteBody('sam@riverbanktrust.org'), {
+			mail: MAIL_UNREACHABLE
+		});
+
+		expect((await visit(staffSession)).members).toMatchObject([
+			{ email: 'sam@riverbanktrust.org', moneyAccess: false }
+		]);
+	});
+
 	/** the deployer is the deployment, and the id is refused by name rather than by the list. */
 	it('refuses the deployer’s own row, which the list never showed', async () => {
 		const answer = await post(staffSession, removeBody(STAFF_USER_ID));
@@ -455,5 +547,367 @@ describe('POST /admin/members — a press that is not the deployer’s', () => {
 		// and neither press did anything.
 		expect(await liveInvitations()).toBe(0);
 		expect(await sessionsFor('nadia@riverbanktrust.org')).toBe(1);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// a hosted site, where money access decides who may do what (`$lib/server/auth/money-access.ts`).
+
+/** turns one member's money access on. */
+async function grantAccess(email: string): Promise<void> {
+	await run(stmt('update auth_user set money_access = 1 where email = ?', email));
+}
+
+/** the id a row is listed under. */
+async function idOf(email: string): Promise<string> {
+	const row = (await visitHosted(staffSession)).members.find((m) => m.email === email);
+	if (!row) throw new Error(`no row lists ${email}`);
+	return row.id;
+}
+
+describe('GET /admin/members on a hosted site — who holds money access', () => {
+	it('lists each row with its access, says whether the viewer holds it, and names the last holder', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		await invitationFor('sam@riverbanktrust.org');
+
+		const screen = await visitHosted(nadia);
+
+		expect(screen.hosted).toBe(true);
+		expect(screen.holdsAccess).toBe(true);
+		expect(screen.members.map((m) => [m.email, m.moneyAccess])).toEqual([
+			['nadia@riverbanktrust.org', true],
+			['sam@riverbanktrust.org', false]
+		]);
+		expect(screen.lastHolderId).toBe(await idOf('nadia@riverbanktrust.org'));
+	});
+
+	it('names no last holder while two members hold access, and offers either row for removal', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await signInAsSecondMember('wally@riverbanktrust.org');
+		await grantAccess('wally@riverbanktrust.org');
+		const wallyId = await idOf('wally@riverbanktrust.org');
+		const nadiaId = await idOf('nadia@riverbanktrust.org');
+
+		const screen = await visitHosted(nadia);
+
+		expect(screen.members.filter((m) => m.moneyAccess).map((m) => m.id)).toEqual([
+			nadiaId,
+			wallyId
+		]);
+		expect(screen.lastHolderId).toBeNull();
+		expect((await visitHosted(nadia, `?confirm=${wallyId}`)).removing).toMatchObject({
+			id: wallyId,
+			removable: true
+		});
+		expect((await visitHosted(nadia, `?confirm=${nadiaId}`)).removing).toMatchObject({
+			id: nadiaId,
+			removable: true
+		});
+	});
+
+	it('still names the one accepted holder when an invitation carrying access sits beside them', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await invitationFor('priya@riverbanktrust.org');
+		await run(stmt('update auth_member_invitation set money_access = 1'));
+		const nadiaId = await idOf('nadia@riverbanktrust.org');
+
+		const screen = await visitHosted(nadia, `?confirm=${nadiaId}`);
+
+		expect(screen.members.map((m) => [m.email, m.moneyAccess])).toEqual([
+			['nadia@riverbanktrust.org', true],
+			['priya@riverbanktrust.org', true]
+		]);
+		expect(screen.lastHolderId).toBe(nadiaId);
+		expect(screen.removing).toMatchObject({ id: nadiaId, removable: false });
+	});
+
+	// a member's password is theirs to change; the deployer's is `ADMIN_PASSWORD`, set in `.env`.
+	it('offers a member their own password and the deployer none', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+
+		expect((await visitHosted(nadia)).ownPassword).toBe(true);
+		expect((await visitHosted(staffSession)).ownPassword).toBe(false);
+	});
+});
+
+function accessBody(id: string, on: boolean): FormData {
+	const body = new FormData();
+	body.set('__form_id__', 'members-access');
+	body.set('member_id', id);
+	if (on) body.set('money_access', 'on');
+	return body;
+}
+
+function accessInviteBody(email: string): FormData {
+	const body = inviteBody(email);
+	body.set('money_access', 'on');
+	return body;
+}
+
+/** a second colleague, accepted, holding a session of their own. */
+async function signInAsSecondMember(email: string): Promise<string> {
+	const invited = await inviteMember(db, {
+		email,
+		now: new Date(),
+		actor: STAFF_USER_ID,
+		moneyAccess: false
+	});
+	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
+	const redeemed = await redeemInvitation(db, await authInstance(), {
+		token: invited.token,
+		name: 'Wally Ng',
+		password: MEMBER_PASSWORD,
+		headers: new Headers({ origin: ORIGIN }),
+		now: new Date()
+	});
+	if (!redeemed.ok) throw new Error(`the fixture could not redeem ${email}: ${redeemed.reason}`);
+	return asCookieHeader([...redeemed.cookies]);
+}
+
+async function accessOf(email: string): Promise<boolean | undefined> {
+	return (await visitHosted(staffSession)).members.find((m) => m.email === email)?.moneyAccess;
+}
+
+/**
+ * the site's first member, who holds money access by `redeemInvitation`'s rule
+ * ($lib/server/auth/invitations.ts), so a colleague redeemed after them joins without it.
+ */
+async function firstHolder(): Promise<void> {
+	await signInAsMember('ana@riverbanktrust.org');
+}
+
+describe('POST /admin/members on a hosted site — a member without money access', () => {
+	it('may invite without access and remove a row without it', async () => {
+		await firstHolder();
+		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
+		await invitationFor('dana@riverbanktrust.org');
+
+		const invited = await post(wally, inviteBody('sam@riverbanktrust.org'), {
+			hosted: true,
+			mail: MAIL_UNREACHABLE
+		});
+		const removed = await post(wally, removeBody(await idOf('dana@riverbanktrust.org')), {
+			hosted: true
+		});
+
+		// the send failed, which is the mail and not the rules: the row was written.
+		expect(invited.status).toBe(500);
+		expect(removed.status).toBe(303);
+		expect((await visitHosted(wally)).members.map((m) => m.email)).toEqual([
+			'ana@riverbanktrust.org',
+			'sam@riverbanktrust.org',
+			'wally@riverbanktrust.org'
+		]);
+	});
+
+	it('cannot turn access on, for a member or an invitation', async () => {
+		await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
+		await invitationFor('dana@riverbanktrust.org');
+
+		for (const email of ['wally@riverbanktrust.org', 'dana@riverbanktrust.org']) {
+			const id = await idOf(email);
+			const answer = await post(wally, accessBody(id, true), { hosted: true });
+
+			expect(answer.status).toBe(403);
+			const reply = (await answer.json()) as {
+				memberId: string;
+				form: { result: { error?: Record<string, string[]> } };
+			};
+			expect(reply.memberId).toBe(id);
+			expect(reply.form.result.error?.['']).toEqual([
+				'Not saved. Only members with money access can do that.'
+			]);
+			expect(await accessOf(email)).toBe(false);
+		}
+	});
+
+	it('cannot send an invitation carrying access', async () => {
+		await firstHolder();
+		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
+
+		const answer = await post(wally, accessInviteBody('sam@riverbanktrust.org'), { hosted: true });
+
+		expect(answer.status).toBe(403);
+		expect(await underTheBox(answer)).toEqual([
+			'Not saved. Only members with money access can do that.'
+		]);
+		expect(await liveInvitations()).toBe(0);
+	});
+
+	it('cannot remove a member or an invitation that has access', async () => {
+		await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
+		await invitationFor('priya@riverbanktrust.org');
+		await run(stmt('update auth_member_invitation set money_access = 1'));
+
+		for (const email of ['nadia@riverbanktrust.org', 'priya@riverbanktrust.org']) {
+			const answer = await post(wally, removeBody(await idOf(email)), { hosted: true });
+
+			expect(answer.status).toBe(403);
+			expect(await formRefusal(answer)).toBe(
+				'Not saved. Only members with money access can do that.'
+			);
+		}
+		expect((await visitHosted(wally)).members).toHaveLength(3);
+	});
+
+	it('is told a row that has access is not one it may remove', async () => {
+		await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
+		const nadiaId = await idOf('nadia@riverbanktrust.org');
+
+		const screen = await visitHosted(wally, `?confirm=${nadiaId}`);
+
+		expect(screen.holdsAccess).toBe(false);
+		expect(screen.removing).toMatchObject({ id: nadiaId, removable: false });
+	});
+
+	it('is told a row without access is one it may remove', async () => {
+		await firstHolder();
+		await signInAsMember('nadia@riverbanktrust.org');
+		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
+		const nadiaId = await idOf('nadia@riverbanktrust.org');
+
+		const screen = await visitHosted(wally, `?confirm=${nadiaId}`);
+
+		expect(screen.removing).toMatchObject({ id: nadiaId, removable: true });
+	});
+
+	/** the deployer's session holds no money access on a hosted site, so it is a non-holder too. */
+	it('includes the deployer’s session', async () => {
+		await firstHolder();
+		await signInAsMember('nadia@riverbanktrust.org');
+
+		const answer = await post(
+			staffSession,
+			accessBody(await idOf('nadia@riverbanktrust.org'), true),
+			{ hosted: true }
+		);
+
+		expect(answer.status).toBe(403);
+		expect(await accessOf('nadia@riverbanktrust.org')).toBe(false);
+	});
+});
+
+describe('POST /admin/members on a hosted site — a member holding money access', () => {
+	it('turns another member’s access on, and the answer names the row', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		await signInAsSecondMember('wally@riverbanktrust.org');
+		const wallyId = await idOf('wally@riverbanktrust.org');
+
+		const answer = await post(nadia, accessBody(wallyId, true), { hosted: true });
+
+		expect(answer.status).toBe(200);
+		expect(await answer.json()).toEqual({ accessSet: { memberId: wallyId, on: true } });
+		expect(await accessOf('wally@riverbanktrust.org')).toBe(true);
+	});
+
+	it('sends an invitation carrying access, which the list shows', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+
+		await post(nadia, accessInviteBody('priya@riverbanktrust.org'), {
+			hosted: true,
+			mail: MAIL_UNREACHABLE
+		});
+
+		const priya = (await visitHosted(nadia)).members.find(
+			(m) => m.email === 'priya@riverbanktrust.org'
+		);
+		expect(priya).toMatchObject({ invited: true, moneyAccess: true });
+	});
+
+	it('cannot turn off the last accepted holder’s access, even with an access invitation pending', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		await invitationFor('priya@riverbanktrust.org');
+		await run(stmt('update auth_member_invitation set money_access = 1'));
+		const nadiaId = await idOf('nadia@riverbanktrust.org');
+
+		const answer = await post(nadia, accessBody(nadiaId, false), { hosted: true });
+
+		expect(answer.status).toBe(409);
+		expect(await formRefusal(answer)).toBe(
+			'Not saved. They are the last member with money access. Give another member who has ' +
+				'joined access first.'
+		);
+		expect(await accessOf('nadia@riverbanktrust.org')).toBe(true);
+	});
+
+	it('cannot remove the last accepted holder, even with an access invitation pending', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		await invitationFor('priya@riverbanktrust.org');
+		await run(stmt('update auth_member_invitation set money_access = 1'));
+		const nadiaId = await idOf('nadia@riverbanktrust.org');
+
+		const answer = await post(nadia, removeBody(nadiaId), {
+			hosted: true,
+			search: `?confirm=${nadiaId}`
+		});
+
+		expect(answer.status).toBe(409);
+		expect(await formRefusal(answer)).toContain('They are the last member with money access.');
+		expect(await sessionsFor('nadia@riverbanktrust.org')).toBe(1);
+		// the revalidated read still names the asked row, so the card that asked can say why.
+		expect((await visitHosted(nadia, `?confirm=${nadiaId}`)).removing).toMatchObject({
+			id: nadiaId,
+			removable: false
+		});
+	});
+
+	it('is refused once its own access has gone, though the screen it pressed on was a holder’s', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await grantAccess('nadia@riverbanktrust.org');
+		await signInAsSecondMember('wally@riverbanktrust.org');
+		await grantAccess('wally@riverbanktrust.org');
+		const wallyId = await idOf('wally@riverbanktrust.org');
+		// gone before the press: the action re-asks, so this is `not-holder`, worded as for any
+		// non-holder. gone between the action's read and its write is the next case.
+		await run(
+			stmt('update auth_user set money_access = 0 where email = ?', 'nadia@riverbanktrust.org')
+		);
+
+		const answer = await post(nadia, accessBody(wallyId, false), { hosted: true });
+
+		expect(answer.status).toBe(403);
+		expect(await formRefusal(answer)).toBe(
+			'Not saved. Only members with money access can do that.'
+		);
+		expect(await accessOf('wally@riverbanktrust.org')).toBe(true);
+	});
+});
+
+describe('POST /admin/members on a hosted site — access lost mid-press', () => {
+	it('refuses an invitation carrying access in the lost-access wording, and writes none', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		const nadiaId = await idOf('nadia@riverbanktrust.org');
+
+		const answer = await post(nadia, accessInviteBody('priya@riverbanktrust.org'), {
+			hosted: true,
+			through: losesAccessBeforeWrite(client, nadiaId)
+		});
+
+		expect(answer.status).toBe(403);
+		expect(await underTheBox(answer)).toEqual(['Not saved. You no longer have money access.']);
+		expect(await liveInvitations()).toBe(0);
+		expect(await accessOf('nadia@riverbanktrust.org')).toBe(false);
+	});
+});
+
+describe('POST /admin/members on a hosted site — the address', () => {
+	it('refuses a value that is not an address in the hosted wording', async () => {
+		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
+
+		const answer = await post(wally, inviteBody('not-an-address'), { hosted: true });
+
+		expect(answer.status).toBe(400);
+		expect(await underTheBox(answer)).toEqual(['This isn’t a valid email address.']);
 	});
 });

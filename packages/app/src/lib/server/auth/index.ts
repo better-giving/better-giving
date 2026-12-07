@@ -34,16 +34,25 @@ export {
 	revokeInvitation,
 	type InvitationReading,
 	type InviteResult,
-	type RedeemResult
+	type RedeemResult,
+	type RevokeResult
 } from './invitations';
+export {
+	type Actor,
+	holdsMoneyAccess,
+	type MoneyAccessRefusal,
+	UNRESTRICTED
+} from './money-access';
 export {
 	changeMemberPassword,
 	listMembers,
 	removeMember,
 	requestPasswordReset,
 	resetMemberPassword,
+	setMoneyAccess,
 	signInMember,
 	type MemberRow,
+	type MoneyAccessResult,
 	type MemberSignIn,
 	type PasswordChange,
 	type PasswordReset,
@@ -332,7 +341,16 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 		 * a growing fundraising schema can plausibly want, and the rule is that anything
 		 * better-auth owns starts with `auth_` (`db/auth-schema.ts`).
 		 */
-		user: { modelName: 'authUser' },
+		user: {
+			modelName: 'authUser',
+			// declared so better-auth's sign-up writes the column and `auth.spec.ts` knows it.
+			// `input: false`: no sign-up body sets a permission; `redeemInvitation` copies the
+			// invitation's onto the new member, or grants it while no other member holds it
+			// (./invitations.ts).
+			additionalFields: {
+				moneyAccess: { type: 'boolean', required: false, defaultValue: false, input: false }
+			}
+		},
 		session: {
 			modelName: 'authSession',
 			// stated rather than inherited: this is a security knob a fork operator has to

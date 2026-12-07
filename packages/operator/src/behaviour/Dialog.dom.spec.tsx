@@ -93,6 +93,64 @@ describe('the shell over the dialog', () => {
 		expect(onDismiss).toHaveBeenCalledTimes(1);
 	});
 
+	/** a card whose submit is in flight once the button is pressed: busy arrives after the mount. */
+	function Submitting({ onDismiss }: { readonly onDismiss: () => void }) {
+		const [busy, setBusy] = useState(false);
+		return (
+			<Modal
+				title="Invite a member"
+				busy={busy}
+				commit="Send invitation"
+				commitProps={{ type: 'button', onClick: () => setBusy(true) }}
+				onDismiss={onDismiss}
+			/>
+		);
+	}
+
+	it('answers neither Escape nor a press on the ground once busy, and holds the key itself', () => {
+		const onDismiss = vi.fn();
+		const root = render(Submitting, { onDismiss });
+		const dialog = dialogIn(root);
+
+		// the same three presses on the card before its submit starts, so each assertion below is the
+		// busy card's doing: the key goes through and the other two reach the caller.
+		const idleKey = new KeyboardEvent('keydown', {
+			key: 'Escape',
+			bubbles: true,
+			cancelable: true
+		});
+		dialog.dispatchEvent(idleKey);
+		dialog.dispatchEvent(new Event('cancel', { bubbles: false, cancelable: true }));
+		press(dialog, [400, 400], [400, 400]);
+		expect(idleKey.defaultPrevented).toBe(false);
+		expect(onDismiss).toHaveBeenCalledTimes(2);
+		onDismiss.mockClear();
+
+		const submit = [...dialog.querySelectorAll('button')].find(
+			(control) => control.textContent === 'Send invitation'
+		);
+		if (submit === undefined) throw new Error('the dialog drew no submit');
+		act(() => submit.click());
+		expect(dialog.hasAttribute('data-busy')).toBe(true);
+
+		const cancel = new Event('cancel', { bubbles: false, cancelable: true });
+		dialog.dispatchEvent(cancel);
+		const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+		dialog.dispatchEvent(key);
+		press(dialog, [400, 400], [400, 400]);
+
+		expect(cancel.defaultPrevented).toBe(true);
+		expect(key.defaultPrevented).toBe(true);
+		expect(onDismiss).not.toHaveBeenCalled();
+		expect(dialog.open).toBe(true);
+	});
+
+	it('draws the registry’s bare 512px box for a card that holds a form', () => {
+		const root = render(Modal, { title: 'Invite a member', size: 'sm', onDismiss: () => {} });
+
+		expect(dialogIn(root).className).toBe('ds-dialog');
+	});
+
 	it('does not read a press that went down before the card was lifted as one on the ground', () => {
 		// a question drawn in the server's markup is pressable before the lift: a press that went
 		// down on the page under its ground reaches the element only as the click it ends in.

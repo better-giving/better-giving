@@ -4,27 +4,62 @@ import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
 import { DataTable } from '@better-giving/operator/components/data/DataTable';
-import { Field } from '@better-giving/operator/components/forms/Field';
-import { Column, Section } from '@better-giving/operator/components/shell/Layout';
+import { Field, FieldMessage } from '@better-giving/operator/components/forms/Field';
+import { Column, Section, Stack } from '@better-giving/operator/components/shell/Layout';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
-import { data, Form, Link, redirect, useNavigate, useNavigation } from 'react-router';
+import {
+	type FormEvent,
+	type MouseEvent,
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState
+} from 'react';
+import {
+	data,
+	Form,
+	Link,
+	redirect,
+	type ShouldRevalidateFunctionArgs,
+	useFetcher,
+	useNavigate,
+	useNavigation
+} from 'react-router';
 import { z } from 'zod';
 import { buttonState } from '$lib/admin/save-button-state';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { APP_NAME, screenTitle } from '$lib/admin/screen-title';
-import { type AdminActionData, boxProps, useAdminForm, whichForm } from '$lib/admin/use-admin-form';
-import { defineForm, WHICH_FORM } from '$lib/forms/definition';
-import { inviteMember, listMembers, removeMember, STAFF_USER_ID } from '$lib/server/auth';
+import {
+	type AdminActionData,
+	boxProps,
+	resultFor,
+	useAdminForm,
+	whichForm
+} from '$lib/admin/use-admin-form';
+import { defineForm, type RejectionStatus, WHICH_FORM } from '$lib/forms/definition';
+import {
+	type Actor,
+	inviteMember,
+	listMembers,
+	type MemberRow,
+	type MoneyAccessRefusal,
+	removeMember,
+	STAFF_USER_ID,
+	setMoneyAccess,
+	UNRESTRICTED
+} from '$lib/server/auth';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import { sponsorApiKey } from '$lib/server/payments/factory';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.members';
 
-// who can sign in to this deployment besides the deployer, and the two presses that change it.
+// who can sign in to this deployment besides the deployer, and the presses that change it.
 //
 // the reads and the writes are `$lib/server/auth/invitations.ts` and `.../members.ts`; the only
 // job here is turning a request into one of them and a refusal into a sentence. **nothing about
@@ -34,16 +69,19 @@ import type { Route } from './+types/_app.admin.members';
 // link, because the host a deployment answers on is a fact about the request rather than about
 // the invitation.
 //
-// **who may invite and remove is the deployer's session and no other, and that is a decision
-// rather than a law.** it is one predicate — `context.get(staff).id === STAFF_USER_ID` — read
-// twice, once by the loader so a member is offered neither control and once by the action so a
-// hand-written POST is refused. `inviteMember` records who invited and reads it for nothing
-// (`invitations.ts` says so), so widening this to every member is deleting the predicate rather
-// than growing a role.
+// **a hosted site and a self-hosted one decide who may act differently**, told apart by
+// `sponsorApiKey`, the test payments turns the sponsor rail on by. on a hosted site every member
+// may invite and remove, and money access decides the rest: only a holder turns it on or off,
+// sends an invitation carrying it, or removes a row that has it, and the last accepted holder keeps
+// it. those rules are `$lib/server/auth/money-access.ts`'s, asked inside each write; the loader
+// reads the same rows only to say which controls to draw.
 //
-// **there is no self-removal rule and none is needed.** the deployer's row is not on the list at
-// all and `removeMember` refuses it by id besides, and no member can reach the press — so the row
-// a person could aim at themselves does not exist on either side of the decision above.
+// **on a self-hosted site, who may invite and remove is the deployer's session and no other, and
+// that is a decision rather than a law.** it is one predicate — `context.get(staff).id ===
+// STAFF_USER_ID` — read twice, once by the loader so a member is offered neither control and once
+// by the action so a hand-written POST is refused. that session acts as `UNRESTRICTED`: no one's
+// money access is consulted there. the deployer's row is not on the list at all and
+// `removeMember` refuses it by id besides.
 //
 // this screen reports at the control the operator pressed, never in a band at the head: Send
 // invitation is a `SaveButton` and draws its own confirmation, and a refused invitation is the
@@ -67,6 +105,29 @@ const MEMBERS_FRAME_ID = 'members-frame';
  */
 const removeId = (memberId: string) => `remove-${memberId}`;
 
+/** the element id a row's access switch is drawn with, where focus lands when a pressed row leaves. */
+const accessId = (memberId: string) => `access-${memberId}`;
+
+/**
+ * where focus goes when the row at `at` in `ids` has taken the control that held it, or may yet: the
+ * row's own control while it stands, else the nearest row that still draws one, walking out a step at
+ * a time with the row after ahead of the row before, else the table's frame. each control is looked
+ * up by `controlId` on the page as it stands at the call.
+ */
+function nearestStanding(
+	ids: readonly string[],
+	at: number,
+	controlId: (memberId: string) => string
+): HTMLElement | null {
+	const nearness = (i: number) => (i > at ? 2 * (i - at) - 1 : 2 * (at - i));
+	const standing = ids
+		.map((id, i) => ({ id, rank: nearness(i) }))
+		.sort((a, b) => a.rank - b.rank)
+		.map(({ id }) => document.getElementById(controlId(id)))
+		.find((el) => el !== null);
+	return standing ?? document.getElementById(MEMBERS_FRAME_ID);
+}
+
 /**
  * where a member changes their own password.
  *
@@ -83,14 +144,15 @@ const MISSING = 'required';
 const MAX_EMAIL_LENGTH = 254;
 
 /**
- * the two forms this screen carries, as the literals a body names itself with.
+ * the three forms this screen carries, as the literals a body names itself with.
  *
- * one `action` and two submissions, told apart by the box `whichForm` writes into each `<form>` —
+ * one `action` and three submissions, told apart by the box `whichForm` writes into each `<form>` —
  * the mechanism is the seam's and `$lib/server/conform.ts`'s header is where it is argued.
  */
 const INVITE_FORM_ID = 'members-invite';
 const REMOVE_FORM_ID = 'members-remove';
-const SCREEN_FORMS = [INVITE_FORM_ID, REMOVE_FORM_ID] as const;
+const ACCESS_FORM_ID = 'members-access';
+const SCREEN_FORMS = [INVITE_FORM_ID, REMOVE_FORM_ID, ACCESS_FORM_ID] as const;
 
 /**
  * the invite, which states one box.
@@ -103,6 +165,9 @@ const SCREEN_FORMS = [INVITE_FORM_ID, REMOVE_FORM_ID] as const;
  * whether the value is an address at all is `inviteMember`'s answer and not a rule here, so that
  * one module decides what this deployment can create an account for; what it answers with lands
  * under this box.
+ *
+ * `money_access` is the hosted modal's switch, a checkbox and absent when off. a self-hosted site
+ * invites without access whatever the body says.
  */
 const INVITE_FORM = defineForm({
 	id: INVITE_FORM_ID,
@@ -112,7 +177,8 @@ const INVITE_FORM = defineForm({
 			.trim()
 			.toLowerCase()
 			.min(1, { error: MISSING })
-			.max(MAX_EMAIL_LENGTH, { error: `must be at most ${MAX_EMAIL_LENGTH} characters` })
+			.max(MAX_EMAIL_LENGTH, { error: `must be at most ${MAX_EMAIL_LENGTH} characters` }),
+		money_access: z.boolean().default(false)
 	})
 });
 
@@ -126,14 +192,24 @@ const INVITE_FORM = defineForm({
  * it is not a capability: `removeMember` refuses the deployer's id by name and every other id is a
  * row this list would have shown.
  */
+const MEMBER_ID = z
+	.string({ error: MISSING })
+	.min(1, { error: MISSING })
+	.max(64, { error: 'must be at most 64 characters' });
+
 const REMOVE_FORM = defineForm({
 	id: REMOVE_FORM_ID,
-	schema: z.object({
-		member_id: z
-			.string({ error: MISSING })
-			.min(1, { error: MISSING })
-			.max(64, { error: 'must be at most 64 characters' })
-	})
+	schema: z.object({ member_id: MEMBER_ID })
+});
+
+/**
+ * one row's money access, on a hosted site: the row's own fetcher posts it on each press of its
+ * switch, `money_access` being the position asked for (a checkbox, absent when off). the id is a
+ * member's or an open invitation's, which `setMoneyAccess` tells apart.
+ */
+const ACCESS_FORM = defineForm({
+	id: ACCESS_FORM_ID,
+	schema: z.object({ member_id: MEMBER_ID, money_access: z.boolean().default(false) })
 });
 
 /**
@@ -149,6 +225,42 @@ const INVITE_REFUSALS = {
 	invalid_email: 'This is not an email address an invitation could be sent to.'
 } as const;
 
+/** the hosted screen's wording of the same two. */
+const HOSTED_INVITE_REFUSALS = {
+	...INVITE_REFUSALS,
+	invalid_email: 'This isn’t a valid email address.'
+} as const;
+
+/**
+ * the status each answers with. `member` is a 409 so the list is read again: the address may have
+ * accepted its invitation since the page was drawn, and its row still says invited.
+ */
+const INVITE_REFUSAL_STATUS = {
+	member: 409,
+	invalid_email: 400
+} as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
+
+/**
+ * what a write the money-access rules refused says, on a hosted site
+ * (`$lib/server/auth/money-access.ts`). the screen offers a non-holder no control the rules
+ * would refuse, so `not-holder` is a hand-written body, or a holder whose access went before
+ * they pressed.
+ */
+const MONEY_ACCESS_REFUSALS: Record<MoneyAccessRefusal, string> = {
+	'not-holder': 'Not saved. Only members with money access can do that.',
+	'last-holder':
+		'Not saved. They are the last member with money access. Give another member who has joined ' +
+		'access first.',
+	'lost-access': 'Not saved. You no longer have money access.'
+};
+
+/** the status each refusal answers with: a rule about the actor, or about the site's state. */
+const MONEY_ACCESS_STATUS = {
+	'not-holder': 403,
+	'lost-access': 403,
+	'last-holder': 409
+} as const satisfies Record<MoneyAccessRefusal, RejectionStatus>;
+
 /**
  * what a mail that did not go says, in the same place.
  *
@@ -162,14 +274,14 @@ const SEND_FAILED =
 	'send the invitation again.';
 
 /**
- * what a POST from a member's session is answered with.
+ * what a POST from a member's session is answered with, on a self-hosted site.
  *
- * this screen draws neither control for a member, so a body that arrives is one this app's markup
- * could not have sent and no box on the screen is what went wrong. it comes back as a form-level
- * refusal all the same, because every rejection in /admin does — a hand-built failure response
- * from a module that holds a form is what `packages/app/form-rules.spec.ts` refuses, and the
- * reason it refuses one is that the status and the form's own state have to agree. a 4xx body in
- * this app is read by an agent (CLAUDE.md), so the sentence names the rule.
+ * this screen draws neither control for a member there, so a body that arrives is one this app's
+ * markup could not have sent and no box on the screen is what went wrong. it comes back as a
+ * form-level refusal all the same, because every rejection in /admin does — a hand-built failure
+ * response from a module that holds a form is what `packages/app/form-rules.spec.ts` refuses, and
+ * the reason it refuses one is that the status and the form's own state have to agree. the sentence
+ * names the rule, since no box on the screen can.
  */
 const NOT_THE_DEPLOYER =
 	'Only the deployer’s session may invite or remove members on this deployment. Sign in with ' +
@@ -186,11 +298,9 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 
 export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const db = context.get(database);
-
-	// one predicate, read here and again at the action. the screen not drawing a control is not
-	// what withholds the press — the action is — and this is the half that keeps a member from
-	// being offered something they would then be refused.
-	const mayManage = context.get(staff).id === STAFF_USER_ID;
+	const viewer = context.get(staff).id;
+	// hosted by the rule payments turns the sponsor rail on by, as the dashboard reads it.
+	const hosted = sponsorApiKey(context.get(platform).env) !== null;
 
 	const members = await listMembers(db, new Date());
 
@@ -209,60 +319,109 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	// and back out of lives, and because nothing on this screen has to hold it between two
 	// requests — the same shape ./_app.admin.forms.$id.tsx's archive takes.
 	//
-	// never offered to a member, whatever the address says: the action would refuse the press, so a
-	// card asking about it is a question with one wrong answer.
-	const asked = mayManage ? url.searchParams.get('confirm') : null;
+	// a self-hosted member is handed no removal card at all. a hosted viewer is handed any listed row, marked
+	// with whether the rules would let them remove it: the screen draws no card for a row they may
+	// not remove, except the one still holding the refusal its press was answered with.
+	const asked = url.searchParams.get('confirm');
+
+	// the header that burns the marker rides on the response that publishes it, so a reload
+	// reports nothing. a `Set-Cookie` from a loader is sent without this route exporting
+	// `headers` — react router preserves that one header on its own.
+	const init = landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } };
+
+	if (!hosted) {
+		// one predicate, read here and again at the action. the screen not drawing a control is not
+		// what withholds the press — the action is — and this is the half that keeps a member from
+		// being offered something they would then be refused.
+		const mayManage = viewer === STAFF_USER_ID;
+		return data(
+			{
+				hosted: false as const,
+				mayManage,
+				members,
+				sentTo,
+				removing: mayManage ? (members.find((row) => row.id === asked) ?? null) : null
+			},
+			init
+		);
+	}
+
+	// the drawing half of the rules `$lib/server/auth/money-access.ts` states, read off the same
+	// rows: only an accepted member counts toward the last holder, and the deployer is never one.
+	const holders = members.filter((row) => !row.invited && row.moneyAccess);
+	const holdsAccess = holders.some((row) => row.id === viewer);
+	const lastHolderId = holders.length === 1 ? (holders[0]?.id ?? null) : null;
+	const removable = (row: MemberRow) =>
+		row.id !== lastHolderId && (holdsAccess || !row.moneyAccess);
+	const askedRow = members.find((row) => row.id === asked);
 
 	return data(
 		{
-			mayManage,
+			hosted: true as const,
 			members,
+			holdsAccess,
+			lastHolderId,
+			// the deployer's session has no member password to change: theirs is `ADMIN_PASSWORD`,
+			// and ./_app.admin.members_.password.tsx refuses that session.
+			ownPassword: viewer !== STAFF_USER_ID,
 			sentTo,
-			removing: members.find((row) => row.id === asked) ?? null
+			removing: askedRow === undefined ? null : { ...askedRow, removable: removable(askedRow) }
 		},
-		// the header that burns the marker rides on the response that publishes it, so a reload
-		// reports nothing. a `Set-Cookie` from a loader is sent without this route exporting
-		// `headers` — react router preserves that one header on its own.
-		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
+		init
 	);
 }
 
 /**
- * both writes this screen performs.
+ * every write this screen performs.
  *
  * **the request body is read exactly once, here, by the action that owns it** — `parseForm` reads
  * what it returns and nothing above this route may.
+ *
+ * a hosted site lets every member act and leaves who may do what to the money-access rules, which
+ * the writes ask inside their own statements; a self-hosted site keeps the deployer's session as
+ * the one gate, and that session acts as `UNRESTRICTED`, since nobody's access is consulted there.
  */
 export async function action(args: Route.ActionArgs) {
 	const body = await args.request.formData();
 
-	// which of this screen's two forms the body came from, read before anything else: what a
-	// refusal is answered under is the form it was submitted from, the gate below included.
+	// which of this screen's forms the body came from, read before anything else: what a refusal is
+	// answered under is the form it was submitted from, the gate below included.
 	const submitted = submittedForm(body, SCREEN_FORMS);
 
-	// the one gate over both arms. see this module's header for why it is the deployer's session
-	// rather than a role. `unread` because nothing has been parsed against the schema yet and there
-	// is nothing in the body that is wrong — the refusal is about who pressed.
-	if (args.context.get(staff).id !== STAFF_USER_ID) {
-		// the two calls rather than one over a chosen form: `unread` is generic in the schema, and a
-		// form picked by a ternary reaches it as a union no call can be resolved against.
-		return submitted === INVITE_FORM_ID
-			? invalid(403, unread(INVITE_FORM, NOT_THE_DEPLOYER))
-			: invalid(403, unread(REMOVE_FORM, NOT_THE_DEPLOYER));
+	const viewer = args.context.get(staff).id;
+	const hosted = sponsorApiKey(args.context.get(platform).env) !== null;
+
+	// the one gate over a self-hosted site's arms. see this module's header for why it is the
+	// deployer's session rather than a role. `unread` because nothing has been parsed against the
+	// schema yet and there is nothing in the body that is wrong — the refusal is about who pressed.
+	if (!hosted && viewer !== STAFF_USER_ID) {
+		// one call per form rather than one over a chosen form: `unread` is generic in the schema,
+		// and a form picked by a ternary reaches it as a union no call can be resolved against.
+		switch (submitted) {
+			case INVITE_FORM_ID:
+				return invalid(403, unread(INVITE_FORM, NOT_THE_DEPLOYER));
+			case REMOVE_FORM_ID:
+				return invalid(403, unread(REMOVE_FORM, NOT_THE_DEPLOYER));
+			case ACCESS_FORM_ID:
+				return invalid(403, unread(ACCESS_FORM, NOT_THE_DEPLOYER));
+		}
 	}
+
+	const actor: Actor = hosted ? viewer : UNRESTRICTED;
 
 	switch (submitted) {
 		case INVITE_FORM_ID:
 			return invite(args, body);
 		case REMOVE_FORM_ID:
 			return remove(args, body);
+		case ACCESS_FORM_ID:
+			return setAccess(args, body);
 	}
 
-	// the two arms are declared inside the action rather than beside it, and it is not a style
-	// choice: react router strips a route's `action` from the bundle it ships and strips nothing
-	// else, so a module-scope helper reaching `$lib/server/**` puts the database driver and this
-	// deployment's secrets into the browser — with the export that used it dropped and the helper
-	// still there.
+	// the arms are declared inside the action rather than beside it, and it is not a style choice:
+	// react router strips a route's `action` from the bundle it ships and strips nothing else, so a
+	// module-scope helper reaching `$lib/server/**` puts the database driver and this deployment's
+	// secrets into the browser — with the export that used it dropped and the helper still there.
 	// ../routes.spec.ts is what holds that, over the module graph rather than over a rule.
 
 	/**
@@ -289,12 +448,22 @@ export async function action(args: Route.ActionArgs) {
 		const minted = await inviteMember(db, {
 			email,
 			now: new Date(),
-			invitedBy: context.get(staff).id
+			actor,
+			moneyAccess: hosted && submission.value.money_access
 		});
 		if (!minted.ok) {
+			const refusedAccess = minted.reason === 'not-holder' || minted.reason === 'lost-access';
 			return invalid(
-				400,
-				submission.reject({ fieldErrors: { email: [INVITE_REFUSALS[minted.reason]] } })
+				refusedAccess ? MONEY_ACCESS_STATUS[minted.reason] : INVITE_REFUSAL_STATUS[minted.reason],
+				submission.reject({
+					fieldErrors: {
+						email: [
+							refusedAccess
+								? MONEY_ACCESS_REFUSALS[minted.reason]
+								: (hosted ? HOSTED_INVITE_REFUSALS : INVITE_REFUSALS)[minted.reason]
+						]
+					}
+				})
 			);
 		}
 
@@ -340,31 +509,102 @@ export async function action(args: Route.ActionArgs) {
 
 		const removal = await removeMember(context.get(database), {
 			id: submission.value.member_id,
+			actor,
 			now: new Date()
 		});
 
-		// the deployer's own id, which no control on this screen can name: the list leaves that row
-		// out, so a body carrying it is hand-written and gets the same kind of answer a body naming
-		// no form gets.
-		if (!removal.ok && removal.reason === 'staff') {
-			return invalid(400, submission.reject({ formErrors: [STAFF_KEPT] }));
+		if (!removal.ok) {
+			switch (removal.reason) {
+				// the deployer's own id, which no control on this screen can name: the list leaves
+				// that row out, so a body carrying it is hand-written and gets the same kind of answer
+				// a body naming no form gets.
+				case 'staff':
+					return invalid(400, submission.reject({ formErrors: [STAFF_KEPT] }));
+				// `unknown` is answered as a removal: a second press of the same button is the
+				// ordinary way to reach it, and the row is gone either way.
+				case 'unknown':
+					break;
+				// refused by the money-access rules, answered on the card that asked: `?confirm=`
+				// survives the post, and the screen keeps the card up while this refusal stands
+				// though the list read after it marks the row unremovable.
+				default:
+					return invalid(
+						MONEY_ACCESS_STATUS[removal.reason],
+						submission.reject({ formErrors: [MONEY_ACCESS_REFUSALS[removal.reason]] })
+					);
+			}
 		}
 
-		// `unknown` lands here with the rest, and that is the answer rather than a gap: a second
-		// press of the same button is the ordinary way to reach it, and the row is gone either way.
 		// the redirect drops `?confirm=` with it, so the card closes on the list it changed.
 		return redirect(SCREEN, 303);
 	}
+
+	/**
+	 * one row's money access, from that row's own fetcher. the answer names the row either way, and
+	 * a success is data rather than a redirect: a fetcher does not navigate, and its revalidation
+	 * redraws the list.
+	 */
+	async function setAccess({ context }: Route.ActionArgs, body: FormData) {
+		const submission = parseForm(body, ACCESS_FORM);
+		if (!submission.ok) return invalid(400, submission.reject());
+		const memberId = submission.value.member_id;
+
+		const set = await setMoneyAccess(context.get(database), {
+			id: memberId,
+			actor: viewer,
+			on: submission.value.money_access,
+			now: new Date()
+		});
+		if (set.ok) return { accessSet: { memberId, on: submission.value.money_access } };
+
+		switch (set.reason) {
+			// the deployer's row, or a row gone since the list was drawn: nothing to say about it
+			// beyond the failure, and the list `shouldRevalidate` reads again after a 404 takes a gone
+			// row off it.
+			case 'staff':
+			case 'unknown':
+				return invalid(404, submission.reject(), { memberId });
+			default:
+				return invalid(
+					MONEY_ACCESS_STATUS[set.reason],
+					submission.reject({ formErrors: [MONEY_ACCESS_REFUSALS[set.reason]] }),
+					{ memberId }
+				);
+		}
+	}
+}
+
+/** the answers after which the list on screen is no longer the one stored. */
+const LIST_MOVED = new Set([403, 404, 409, 500]);
+
+/**
+ * the list is read again after an answer that leaves it stale, which react router skips for any
+ * status of 400 or more by default. a 403 or 409 means the rules moved under the screen — the
+ * viewer's access went, or the row became the last holder — and the controls it draws have to stop
+ * offering the press. a 409 is also an invitation to an address that can sign in by now, whose row
+ * has to stop saying invited. a 404 is a press on a row gone since the list was drawn, which has to
+ * leave it. a 500 is an invitation whose mail did not go, after a pending row was written that the
+ * list has to show.
+ */
+export function shouldRevalidate({
+	actionStatus,
+	defaultShouldRevalidate
+}: ShouldRevalidateFunctionArgs) {
+	return actionStatus !== undefined && LIST_MOVED.has(actionStatus)
+		? true
+		: defaultShouldRevalidate;
 }
 
 export default function Members({ loaderData, actionData }: Route.ComponentProps) {
+	if (loaderData.hosted) return <HostedMembers data={loaderData} actionData={actionData} />;
+	const mayManage = loaderData.mayManage;
 	return (
 		// nothing wraps the plane: a plain element between the column and it is one the column can
 		// never make narrower than the whole table, so the page scrolls sideways instead of the
 		// plane and the pinned column goes with it.
 		<Column wide>
 			<ScreenHeading title={SCREEN_TITLE} />
-			{loaderData.mayManage ? (
+			{mayManage ? (
 				<InviteSection sentTo={loaderData.sentTo} actionData={actionData} />
 			) : (
 				// a member is offered one control on this screen and it is about themselves, in the
@@ -379,12 +619,50 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 					</div>
 				</Section>
 			)}
-			<MemberPlane members={loaderData.members} mayManage={loaderData.mayManage} />
+			<MemberPlane members={loaderData.members} mayManage={mayManage} />
 			{loaderData.removing ? (
 				<RemoveCard row={loaderData.removing} members={loaderData.members} />
 			) : null}
 		</Column>
 	);
+}
+
+/**
+ * whether the invitation is still out, and the submit handler that marks a send begun.
+ *
+ * this form's own submission and not any submission on the screen: the removal posts from the card
+ * and would otherwise mark the press busy while it ran. a refusal in `LIST_MOVED` is handed over in
+ * the same update that starts the list's re-read, with the press's body still attached, so the send
+ * is answered from the moment a rejection of this form that was not on the page at the press
+ * stands. a landing redirects and brings no rejection — the one standing from an earlier press stays
+ * until the page redraws — so it is out until then.
+ */
+function useInviteSending(actionData: AdminActionData) {
+	const navigation = useNavigation();
+	const [atPress, setAtPress] = useState<{ readonly answer: AdminActionData } | null>(null);
+	const posting = navigation.formData?.get(WHICH_FORM) === INVITE_FORM.id;
+	const answered =
+		atPress !== null &&
+		actionData !== atPress.answer &&
+		resultFor(INVITE_FORM, actionData) !== undefined;
+	return {
+		sending: posting && !answered,
+		pressed: () => setAtPress({ answer: actionData })
+	};
+}
+
+/** a form's props, with `pressed` told of every submit before the form's own handler takes it. */
+function telling<P extends { readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void }>(
+	props: P,
+	pressed: () => void
+): P {
+	return {
+		...props,
+		onSubmit: (event: FormEvent<HTMLFormElement>) => {
+			pressed();
+			props.onSubmit(event);
+		}
+	};
 }
 
 /**
@@ -409,12 +687,7 @@ function InviteSection({
 	readonly actionData: AdminActionData;
 }) {
 	const [form, fields] = useAdminForm(INVITE_FORM, actionData);
-	const navigation = useNavigation();
-
-	// this form's own submission and not any submission on the screen: the removal posts from the
-	// card and would otherwise mark this press busy and take its confirmation off the row while it
-	// ran.
-	const sending = navigation.formData?.get(WHICH_FORM) === INVITE_FORM.id;
+	const { sending, pressed } = useInviteSending(actionData);
 
 	// `!actionData` for the reason ./_app.admin.forms.$id.tsx gives: a refused write is answered
 	// with a rejection rather than a redirect, so the marker the last landing published is still on
@@ -433,7 +706,7 @@ function InviteSection({
 			<h2>Invite someone</h2>
 			{/* no `action` attribute, so this posts to the address the operator is standing on and
 			    leaves `?confirm=` alone. */}
-			<Form method="post" {...getFormProps(form)}>
+			<Form method="post" {...telling(getFormProps(form), pressed)}>
 				<input {...whichForm(INVITE_FORM.id)} />
 				<Field
 					{...boxProps(fields.email)}
@@ -470,6 +743,10 @@ const COLUMNS = [
 	{ key: 'remove', label: 'Remove', actions: true }
 ];
 
+/** what the list is named on either plane: its count, and the screen's own noun when it is empty. */
+const listName = (count: number) =>
+	count > 0 ? `${count} ${count === 1 ? 'member' : 'members'}.` : SCREEN_TITLE;
+
 function MemberPlane({
 	members,
 	mayManage
@@ -483,14 +760,9 @@ function MemberPlane({
 		<DataTable
 			// a removal is the only press that sends focus to the frame, so only a deployer's is named.
 			frameId={mayManage ? MEMBERS_FRAME_ID : undefined}
-			// the count where there are rows to count, and the screen's own noun where there are
-			// none: `DataTable` draws no caption for an empty list and names the plane from the same
-			// string instead, so a table with nothing in it is still announced as one.
-			caption={
-				members.length > 0
-					? `${members.length} ${members.length === 1 ? 'member' : 'members'}.`
-					: SCREEN_TITLE
-			}
+			// `DataTable` draws no caption for an empty list and names the plane from the same string
+			// instead, so a table with nothing in it is still announced as one.
+			caption={listName(members.length)}
 			columns={columns}
 			rows={members.map((member) => ({
 				// the row's own id, which is what keys it and what the remove link names. it is a
@@ -548,10 +820,13 @@ function MemberPlane({
  */
 function RemoveCard({
 	row,
-	members
+	members,
+	refusal
 }: {
 	readonly row: NonNullable<Route.ComponentProps['loaderData']['removing']>;
 	readonly members: Route.ComponentProps['loaderData']['members'];
+	/** what the money-access rules answered the press with, on a hosted site. */
+	readonly refusal?: string | undefined;
 }) {
 	const navigate = useNavigate();
 	const card = row.invited ? invitedCard(row.email) : acceptedCard(row.name ?? row.email);
@@ -559,20 +834,28 @@ function RemoveCard({
 	// where focus goes when the card comes down with no opener to go back to: a pasted address, a
 	// pointer press the browser did not focus, or a landed removal, whose row took its Remove with
 	// it. the row's own Remove while it stands, so a card left unanswered never aims the next press
-	// at another colleague; else the neighbour, named while the row is still on the list (the row
-	// after it, else the one before); else the table's frame. each is looked up when the card comes
+	// at another colleague; else the nearest Remove (`nearestStanding`) — on a hosted list a row with
+	// access offers a viewer without it none, so the next row may have nothing to land on. the rows
+	// are named while the row is still on the list, and each Remove is looked up when the card comes
 	// down, on the list the answer left.
-	const at = members.findIndex((member) => member.id === row.id);
-	const neighbour = members[at + 1] ?? members[at - 1];
+	const ids = members.map((member) => member.id);
+	const at = ids.indexOf(row.id);
 	const fallbackFocus = {
 		get current() {
-			const ids = neighbour === undefined ? [row.id] : [row.id, neighbour.id];
-			const standing = ids
-				.map((id) => document.getElementById(removeId(id)))
-				.find((el) => el !== null);
-			return standing ?? document.getElementById(MEMBERS_FRAME_ID);
+			return nearestStanding(ids, at, removeId);
 		}
 	};
+
+	// a refused press takes "Yes, remove" off the card, since pressing it again is refused again, and
+	// the focus it held goes to the way out rather than to the page under the card.
+	const closeId = useId();
+	useEffect(() => {
+		if (refusal === undefined) return;
+		const held = document.activeElement;
+		if (held === null || held === document.body || !held.isConnected) {
+			document.getElementById(closeId)?.focus();
+		}
+	}, [refusal, closeId]);
 
 	return (
 		// the redirect that follows a removal keeps the scroll the reader had. this covers
@@ -583,13 +866,21 @@ function RemoveCard({
 			<input type="hidden" name="member_id" value={row.id} />
 			<Modal
 				title={card.title}
-				danger={card.confirm}
-				dangerProps={{ type: 'submit' }}
-				cancel="Cancel"
 				// a `Link` rather than an anchor, so leaving the card is a navigation the router
-				// handles rather than a full document load. it takes the secondary rank the library
-				// pairs a danger control with, and states no `variant` of its own to get it.
-				cancelProps={{ as: Link, to: SCREEN, preventScrollReset: true }}
+				// handles rather than a full document load. beside a danger control it takes the
+				// secondary rank the library pairs with one, and states no `variant` of its own to get
+				// it; alone, it is the card's one way out.
+				{...(refusal === undefined
+					? {
+							danger: card.confirm,
+							dangerProps: { type: 'submit' },
+							cancel: 'Cancel',
+							cancelProps: { as: Link, to: SCREEN, preventScrollReset: true }
+						}
+					: {
+							exit: 'Close',
+							exitProps: { as: Link, to: SCREEN, preventScrollReset: true, id: closeId }
+						})}
 				// Escape and a press on the ground mean what Cancel means, and the state they are
 				// dismissing is on the address rather than in this component.
 				onDismiss={() => navigate(SCREEN, { preventScrollReset: true })}
@@ -600,6 +891,7 @@ function RemoveCard({
 						{line}
 					</p>
 				))}
+				{refusal === undefined ? null : <FieldMessage>{refusal}</FieldMessage>}
 			</Modal>
 		</Form>
 	);
@@ -625,4 +917,519 @@ function invitedCard(email: string) {
 		],
 		confirm: 'Yes, remove this invitation'
 	};
+}
+
+/** the loader's answer on a hosted site, and one row of its list. */
+type HostedData = Extract<Route.ComponentProps['loaderData'], { hosted: true }>;
+type HostedRow = HostedData['members'][number];
+
+/** the press that opens the invite card, which hands focus back to it when there is no opener. */
+const ADD_ID = 'members-add';
+
+const HAS_ACCESS = 'Has access';
+const NO_ACCESS = 'No access';
+const ACCESS_CAPTION = 'Money access';
+const NOT_SAVED = 'Not saved. Try again.';
+const LAST_HOLDER_HINT = 'Give another member who has joined access first.';
+const VIEWER_HINT =
+	'Only members with money access can change access or remove someone who has it.';
+
+/** the name a row's Remove is announced by: the row it drops, and which kind of row that is. */
+const removeName = (row: HostedRow) =>
+	row.invited ? `Remove the invitation to ${row.email}` : `Remove ${row.email}`;
+
+/**
+ * the hosted screen: the list first, one Add press under it, and the invite in a card
+ * that press opens.
+ *
+ * what each viewer is offered is read off the loader's `holdsAccess` and `lastHolderId`, the same
+ * rows the action's rules (`$lib/server/auth/money-access.ts`) decide by — so a control drawn here is
+ * one the action would take, and a control left off is one it would refuse.
+ *
+ * one table at every width: from 40rem a fixed-column table, so no state of a cell
+ * moves a column, and under it each row stacked, its access and its Remove on one line — the
+ * reflow is `.adm-members` in packages/operator/src/styles/adm.css. the roles are written out
+ * because a table drawn as blocks loses them in WebKit.
+ */
+function HostedMembers({
+	data: { members, holdsAccess, lastHolderId, ownPassword, sentTo, removing },
+	actionData
+}: {
+	readonly data: HostedData;
+	readonly actionData: Route.ComponentProps['actionData'];
+}) {
+	const [adding, setAdding] = useState(false);
+	const closeInvite = useCallback(() => setAdding(false), []);
+	const noteId = useId();
+	const accessHeadId = useId();
+	const lockHintId = useId();
+	// the card has closed on the list the invitation changed, so the row is the confirmation and
+	// this is the same fact said to a reader whose focus went back to the press that opened it. the
+	// region empties while the card is up, so a second invitation's sentence is a change again.
+	const sentSaid =
+		!adding && sentTo !== null && !actionData
+			? 'Invitation sent. It is on the list, marked Invited.'
+			: '';
+
+	// a row pressed after it had gone is answered with a 404 and leaves the list read after it,
+	// taking the switch that held the focus; the focus goes to the nearest switch still standing, as
+	// a landed removal's goes to the nearest Remove. keyed off a row leaving, with the focus lost.
+	const shown = useRef(members);
+	useEffect(() => {
+		const before = shown.current;
+		shown.current = members;
+		const held = document.activeElement;
+		if (held !== null && held !== document.body && held.isConnected) return;
+		const at = before.findIndex((row) => !members.some((now) => now.id === row.id));
+		if (at === -1) return;
+		nearestStanding(
+			before.map((row) => row.id),
+			at,
+			accessId
+		)?.focus();
+	}, [members]);
+	// a refused removal leaves the row unremovable on the list read after it, and the card stays up
+	// to say why until Close takes `?confirm=` away.
+	const removeRefusal = resultFor(REMOVE_FORM, actionData)?.error?.['']?.[0];
+
+	return (
+		// `Column wide`, written out to carry `.adm-members__screen`: the heading, the list and Add
+		// stand a step further apart than a column's blocks do.
+		<div className="adm-column adm-column--wide adm-stack adm-members__screen">
+			<ScreenHeading title={SCREEN_TITLE} />
+			{ownPassword ? (
+				<Section>
+					<div className="adm-actions">
+						<Button as={Link} to={PASSWORD_SCREEN}>
+							Change your password
+						</Button>
+					</div>
+				</Section>
+			) : null}
+			<Stack tight>
+				{holdsAccess ? null : (
+					<p className="adm-members__note" id={noteId}>
+						{VIEWER_HINT}
+					</p>
+				)}
+				<table
+					// biome-ignore lint/a11y/noRedundantRoles: under 40rem the table is drawn as blocks, and WebKit drops a table's roles with its display.
+					role="table"
+					className="ds-table adm-members"
+					id={MEMBERS_FRAME_ID}
+					// the landing a removal falls back to when it leaves no row (`RemoveCard`).
+					tabIndex={-1}
+					aria-label={listName(members.length)}
+					aria-describedby={holdsAccess ? undefined : noteId}
+				>
+					<colgroup>
+						<col className="adm-members__col-email" />
+						<col className="adm-members__col-access" />
+						<col className="adm-members__col-name" />
+						<col className="adm-members__col-status" />
+						<col className="adm-members__col-remove" />
+					</colgroup>
+					{/* no roles written here: under 40rem the head is not drawn at all,
+					    and the switches still take their names from it. */}
+					<thead>
+						<tr>
+							<th scope="col">Email</th>
+							<th scope="col" id={accessHeadId}>
+								{ACCESS_CAPTION}
+							</th>
+							<th scope="col">Name</th>
+							<th scope="col">Status</th>
+							<th scope="col" className="adm-members__remove">
+								Remove
+							</th>
+						</tr>
+					</thead>
+					{/* biome-ignore lint/a11y/noRedundantRoles: as the table's. */}
+					<tbody role="rowgroup">
+						{members.map((row) => (
+							<HostedMemberRow
+								key={row.id}
+								row={row}
+								holdsAccess={holdsAccess}
+								lastHolder={row.id === lastHolderId}
+								accessHeadId={accessHeadId}
+								lockHintId={lockHintId}
+							/>
+						))}
+						{members.length === 0 ? (
+							// biome-ignore lint/a11y/noRedundantRoles: as the table's.
+							<tr role="row">
+								{/* biome-ignore lint/a11y/noRedundantRoles: as the table's. */}
+								<td role="cell" colSpan={5}>
+									No members yet
+								</td>
+							</tr>
+						) : null}
+					</tbody>
+				</table>
+			</Stack>
+			<div className="adm-actions">
+				<Button
+					variant="primary"
+					id={ADD_ID}
+					aria-haspopup="dialog"
+					onClick={() => setAdding(true)}
+				>
+					Add
+				</Button>
+				{/* mounted empty, so the sentence is a change a reader hears. */}
+				<p role="status" className="adm-vh">
+					{sentSaid}
+				</p>
+			</div>
+			{adding ? (
+				<InviteCard holdsAccess={holdsAccess} actionData={actionData} onClose={closeInvite} />
+			) : null}
+			{removing && (removing.removable || removeRefusal !== undefined) ? (
+				<RemoveCard row={removing} members={members} refusal={removeRefusal} />
+			) : null}
+		</div>
+	);
+}
+
+/**
+ * one person on the hosted list. a holder gets the switch on every row, locked on the last holder's;
+ * a viewer without access gets the word, and no Remove on a row that has access.
+ */
+function HostedMemberRow({
+	row,
+	holdsAccess,
+	lastHolder,
+	accessHeadId,
+	lockHintId
+}: {
+	readonly row: HostedRow;
+	readonly holdsAccess: boolean;
+	readonly lastHolder: boolean;
+	readonly accessHeadId: string;
+	readonly lockHintId: string;
+}) {
+	const headId = useId();
+	const word = row.moneyAccess ? HAS_ACCESS : NO_ACCESS;
+	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
+	// by the words drawn in its place.
+	const press = useAccessPress(row, lastHolder);
+
+	return (
+		// biome-ignore lint/a11y/noRedundantRoles: as the table's, in `HostedMembers`.
+		<tr role="row">
+			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
+			<th scope="row" role="rowheader" id={headId}>
+				{row.email}
+			</th>
+			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
+			<td role="cell" className="adm-members__access">
+				{holdsAccess ? (
+					<AccessSwitch
+						row={row}
+						press={press}
+						labelledBy={`${accessHeadId} ${headId}`}
+						lockHintId={lastHolder ? lockHintId : undefined}
+					/>
+				) : (
+					<AccessWords word={word} refusal={press.refusal} />
+				)}
+			</td>
+			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
+			<td role="cell" className="adm-members__name">
+				{row.name}
+			</td>
+			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
+			<td role="cell" className="adm-members__status">
+				{row.invited ? <StatusWord secondary>Invited</StatusWord> : null}
+			</td>
+			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
+			<td role="cell" className="adm-members__remove">
+				{!holdsAccess && row.moneyAccess ? null : lastHolder ? (
+					// a press that stays focusable so the hint it is described by is read; the action
+					// refuses the removal whatever the markup sends.
+					<Button
+						type="button"
+						size="sm"
+						id={removeId(row.id)}
+						aria-disabled
+						aria-describedby={lockHintId}
+						aria-label={removeName(row)}
+					>
+						Remove
+					</Button>
+				) : (
+					<Button
+						as={Link}
+						size="sm"
+						to={`${SCREEN}?confirm=${encodeURIComponent(row.id)}`}
+						id={removeId(row.id)}
+						preventScrollReset
+						aria-label={removeName(row)}
+					>
+						Remove
+					</Button>
+				)}
+			</td>
+		</tr>
+	);
+}
+
+/** each row's access press goes through a fetcher of its own, so rows save side by side. */
+const accessKey = (memberId: string) => `members-access-${memberId}`;
+
+/**
+ * a row's access press as it stands: whether it is out, whether it is saving, and the sentence a
+ * refused press was answered with. a refusal names its rule at `form.result.error['']`; a row gone
+ * since the list was drawn is answered with none, and is told to try again like any other press
+ * that did not land.
+ *
+ * the press is out until the list read after the answer lands, and the fetcher holds the answer for
+ * that whole read: a refusal is shown from its arrival, and the press is saving only while no
+ * refusal stands — through the read after a press that landed, so the switch keeps the asked
+ * position until the list carries it.
+ *
+ * a refusal answers the row as the list read after it drew it: once the row's access or its being
+ * the last holder moves on from that, the refusal is dropped, so its sentence does not outlive its
+ * reason.
+ */
+function useAccessPress(row: HostedRow, lastHolder: boolean) {
+	const fetcher = useFetcher<AdminActionData>({ key: accessKey(row.id) });
+	const out = fetcher.state !== 'idle';
+	const rowState = `${row.moneyAccess}:${lastHolder}`;
+	const [answered, setAnswered] = useState<{
+		readonly answer: AdminActionData;
+		readonly rowState: string;
+	} | null>(null);
+	const settled = fetcher.state === 'idle' ? fetcher.data : undefined;
+	if (settled !== undefined && answered?.answer !== settled) {
+		setAnswered({ answer: settled, rowState });
+	}
+	const outlived =
+		settled !== undefined && answered?.answer === settled && answered.rowState !== rowState;
+	const refusal =
+		fetcher.state !== 'submitting' && fetcher.data?.form && !outlived
+			? (resultFor(ACCESS_FORM, fetcher.data)?.error?.['']?.[0] ?? NOT_SAVED)
+			: null;
+	const saving = out && refusal === null;
+	return { fetcher, out, saving, refusal };
+}
+
+/**
+ * a row's access as words, for a viewer without access. a press refused because the viewer's own
+ * access went is answered by a list read again without the switch that was pressed, so the
+ * sentence is drawn here in its place, and takes the focus the switch held when it left the page.
+ */
+function AccessWords({
+	word,
+	refusal
+}: {
+	readonly word: string;
+	readonly refusal: string | null;
+}) {
+	const said = useRef<HTMLParagraphElement>(null);
+	useEffect(() => {
+		if (refusal === null) return;
+		const held = document.activeElement;
+		if (held === null || held === document.body || !held.isConnected) said.current?.focus();
+	}, [refusal]);
+
+	return (
+		<>
+			<span className="adm-members__caption">{ACCESS_CAPTION}</span>
+			<span className="adm-members__switchline">{word}</span>
+			{refusal === null ? null : (
+				<p className="adm-members__refused" tabIndex={-1} ref={said}>
+					{refusal}
+				</p>
+			)}
+		</>
+	);
+}
+
+/**
+ * one row's money access, applied on the press: the switch posts that row alone and shows where it
+ * is going while it goes. it stays focusable and turns away a second press while one is out; a
+ * refused press snaps back to the stored position, says why, and the next press retries it.
+ *
+ * the position is the stored one unless a press is saving, and then it is the position asked
+ * for — read off the fetcher's own body, which it keeps through the revalidation that follows, so
+ * the switch never flickers back between the answer and the list that carries it.
+ */
+function AccessSwitch({
+	row,
+	press: { fetcher, out, saving, refusal },
+	labelledBy,
+	lockHintId
+}: {
+	readonly row: HostedRow;
+	readonly press: ReturnType<typeof useAccessPress>;
+	readonly labelledBy: string;
+	/** set on the last holder's row: the switch is locked on and described by this hint. */
+	readonly lockHintId: string | undefined;
+}) {
+	const alertId = useId();
+	const on = saving && fetcher.formData ? fetcher.formData.has('money_access') : row.moneyAccess;
+
+	return (
+		<>
+			<span className="adm-members__caption" aria-hidden="true">
+				{ACCESS_CAPTION}
+			</span>
+			<span className="adm-members__switchline">
+				<input
+					type="checkbox"
+					// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its checked state itself, and the registry's switch writes no `aria-checked` (switch-css.usage.md).
+					role="switch"
+					className="ds-switch ds-switch-sm"
+					id={accessId(row.id)}
+					checked={on}
+					aria-labelledby={labelledBy}
+					aria-describedby={lockHintId ?? (refusal === null ? undefined : alertId)}
+					aria-disabled={lockHintId === undefined ? undefined : true}
+					aria-busy={out || undefined}
+					// controlled, so a press turned away here leaves the switch where it was.
+					onChange={(event) => {
+						if (out || lockHintId !== undefined) return;
+						const body = new FormData();
+						body.set(WHICH_FORM, ACCESS_FORM.id);
+						body.set('member_id', row.id);
+						if (event.currentTarget.checked) body.set('money_access', 'on');
+						fetcher.submit(body, { method: 'post' });
+					}}
+				/>
+				{saving || refusal !== null ? null : (
+					<span aria-hidden="true">{on ? HAS_ACCESS : NO_ACCESS}</span>
+				)}
+				{/* both regions stay mounted, so what arrives in them is a change a reader hears. */}
+				<span role="status" className="adm-members__saving">
+					{saving ? 'Saving…' : ''}
+				</span>
+				<span role="alert" id={alertId} className="adm-members__refused">
+					{refusal ?? ''}
+				</span>
+			</span>
+			{lockHintId === undefined ? null : (
+				<p className="adm-members__why" id={lockHintId}>
+					{LAST_HOLDER_HINT}
+				</p>
+			)}
+		</>
+	);
+}
+
+/**
+ * the invite card: the address, its hint, and for a holder the access the invitation carries — off at
+ * every opening, since the card mounts fresh each time.
+ *
+ * the send is a navigation, and the card stays mounted through it: a refusal comes back as this
+ * form's rejection and is drawn under the box, and a landing redirects with no rejection, which
+ * is what closes the card. a rejection already standing when the card opened belongs to an earlier
+ * opening, so the box is not seeded from it.
+ */
+function InviteCard({
+	holdsAccess,
+	actionData,
+	onClose
+}: {
+	readonly holdsAccess: boolean;
+	readonly actionData: AdminActionData;
+	readonly onClose: () => void;
+}) {
+	const [stale] = useState(() => actionData);
+	const answer = actionData === stale ? undefined : actionData;
+	const [form, fields] = useAdminForm(INVITE_FORM, answer);
+	const { sending, pressed } = useInviteSending(actionData);
+	const switchLabelId = useId();
+	const switchHintId = useId();
+	const emailId = fields.email.id;
+
+	// the send ending with no rejection of this form is the landing.
+	const wasSending = useRef(false);
+	useEffect(() => {
+		if (wasSending.current && !sending && resultFor(INVITE_FORM, actionData) === undefined) {
+			onClose();
+		}
+		wasSending.current = sending;
+	}, [sending, actionData, onClose]);
+
+	// a refusal arrives as a new answer, and the box it names takes the focus with it.
+	useEffect(() => {
+		if (resultFor(INVITE_FORM, answer)?.error?.email) document.getElementById(emailId)?.focus();
+	}, [answer, emailId]);
+
+	return (
+		<Form method="post" preventScrollReset {...telling(getFormProps(form), pressed)}>
+			<input {...whichForm(INVITE_FORM.id)} />
+			<Modal
+				title="Invite a member"
+				// the registry's bare box, 512px from 40rem: this card holds a form, not a confirm.
+				size="sm"
+				// Cancel first and Send invitation last, stacked with Send at the bottom under 40rem.
+				actions="primary-last"
+				// Escape, a press on the ground and Cancel leave the card open while the send is in
+				// flight: a refusal arriving after it had closed would have nowhere to be shown.
+				busy={sending}
+				commit="Send invitation"
+				commitProps={{
+					type: 'submit',
+					'aria-disabled': sending,
+					'aria-busy': sending,
+					onClick: (event: MouseEvent<HTMLButtonElement>) => {
+						if (sending) event.preventDefault();
+					}
+				}}
+				cancel="Cancel"
+				cancelProps={{
+					type: 'button',
+					'aria-disabled': sending || undefined,
+					onClick: () => {
+						if (!sending) onClose();
+					}
+				}}
+				onDismiss={onClose}
+				initialFocus={{
+					get current() {
+						return document.getElementById(emailId);
+					}
+				}}
+				fallbackFocus={{
+					get current() {
+						return document.getElementById(ADD_ID);
+					}
+				}}
+			>
+				<div className="adm-stack">
+					<Field
+						{...boxProps(fields.email)}
+						label="Email address"
+						type="email"
+						autoComplete="off"
+						required
+						placeholder="name@example.org"
+						hint="They sign in on this site."
+					/>
+					{holdsAccess ? (
+						<label className="adm-members__switchfield">
+							<span className="ds-switch-label" id={switchLabelId}>
+								{ACCESS_CAPTION}
+							</span>
+							<input
+								type="checkbox"
+								// biome-ignore lint/a11y/useAriaPropsForRole: as the row's switch.
+								role="switch"
+								className="ds-switch ds-switch-sm"
+								name="money_access"
+								aria-labelledby={switchLabelId}
+								aria-describedby={switchHintId}
+							/>
+							<span className="ds-switch-hint" id={switchHintId}>
+								Payouts, banking, savings, investments and referrals on better.giving.
+							</span>
+						</label>
+					) : null}
+				</div>
+			</Modal>
+		</Form>
+	);
 }

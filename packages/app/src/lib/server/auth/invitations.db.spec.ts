@@ -13,12 +13,16 @@ import { createAuth } from './index';
 import {
 	INVITATION_LIFETIME_MS,
 	MEMBER_PASSWORD_MIN_LENGTH,
+	invitationRefusal,
 	inviteMember,
 	prepareInvitation,
 	readInvitation,
 	redeemInvitation,
-	revokeInvitation
+	revokeInvitation,
+	setInvitationMoneyAccess
 } from './invitations';
+import { UNRESTRICTED } from './money-access';
+import { losesAccessBeforeWrite } from './money-access.testing';
 import { resolveAuthSecret } from './signing-key';
 import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 import { client, run, stmt } from '$lib/server/db/database.testing';
@@ -35,6 +39,9 @@ const ORIGIN = 'https://give.example';
 const PASSWORD = 'a-long-enough-member-password';
 
 const NOW = new Date('2026-02-01T12:00:00.000Z');
+
+/** a member holding money access. */
+const HOLDER_ID = '019fb1c4-0000-7000-8000-00000000a11a';
 
 let db: Db;
 let auth: Auth;
@@ -56,9 +63,22 @@ beforeEach(async () => {
 
 /** an invitation for one address, or a failure naming what came back instead. */
 async function invite(email: string, now: Date = NOW): Promise<{ token: string; expiresAt: Date }> {
-	const result = await inviteMember(db, { email, now, invitedBy: null });
+	const result = await inviteMember(db, { email, now, actor: STAFF_USER_ID, moneyAccess: false });
 	if (!result.ok) throw new Error(`expected an invitation, got ${result.reason}`);
 	return { token: result.token, expiresAt: result.expiresAt };
+}
+
+/** an invitation carrying money access, written the way provision writes the first member's. */
+async function inviteWithAccess(email: string): Promise<{ token: string }> {
+	const prepared = await prepareInvitation(db, {
+		email,
+		now: NOW,
+		invitedBy: null,
+		moneyAccess: true
+	});
+	if (!prepared.ok) throw new Error(`expected an invitation, got ${prepared.reason}`);
+	await db.batch(prepared.statements);
+	return { token: prepared.token };
 }
 
 /** every invitation row for one address, newest write last. */
@@ -73,6 +93,19 @@ async function seedStaffUser(): Promise<void> {
 		name: 'Staff',
 		email: STAFF_USER_EMAIL,
 		emailVerified: true,
+		createdAt: NOW,
+		updatedAt: NOW
+	});
+}
+
+/** an accepted member holding money access, at `HOLDER_ID`. */
+async function seedHolder(): Promise<void> {
+	await db.insert(authUser).values({
+		id: HOLDER_ID,
+		name: 'Ana',
+		email: 'ana@example.org',
+		emailVerified: true,
+		moneyAccess: true,
 		createdAt: NOW,
 		updatedAt: NOW
 	});
@@ -148,7 +181,8 @@ describe('inviteMember', () => {
 		const prepared = await prepareInvitation(db, {
 			email: '  Priya@Example.ORG  ',
 			now: NOW,
-			invitedBy: null
+			invitedBy: null,
+			moneyAccess: false
 		});
 		if (!prepared.ok) throw new Error(`expected an invitation, got ${prepared.reason}`);
 		expect(prepared.email).toBe('priya@example.org');
@@ -179,6 +213,94 @@ describe('inviteMember', () => {
 		});
 	});
 
+	// the deployer holds no access (./money-access.ts), so a re-invite is no way around
+	// `revokeInvitation` refusing them an invitation that carries it.
+	it('refuses a non-holder re-inviting over an invitation that carries money access', async () => {
+		const { token } = await inviteWithAccess('priya@example.org');
+
+		expect(
+			await inviteMember(db, {
+				email: 'priya@example.org',
+				now: NOW,
+				actor: STAFF_USER_ID,
+				moneyAccess: false
+			})
+		).toEqual({ ok: false, reason: 'not-holder' });
+		const rows = await rowsFor('priya@example.org');
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ moneyAccess: true, revokedAt: null });
+		expect(await readInvitation(db, { token, now: NOW })).toMatchObject({ ok: true });
+	});
+
+	it('lets a holder re-invite over an invitation that carries money access', async () => {
+		await seedHolder();
+		const first = await inviteWithAccess('priya@example.org');
+
+		const second = await inviteMember(db, {
+			email: 'priya@example.org',
+			now: NOW,
+			actor: HOLDER_ID,
+			moneyAccess: false
+		});
+
+		expect(second).toMatchObject({ ok: true });
+		expect(await readInvitation(db, { token: first.token, now: NOW })).toEqual({ ok: false });
+	});
+
+	// the holder question is asked once before the batch and again inside it; these lose the access
+	// between the two, so only the in-statement half can refuse.
+	it('takes back an invitation with access on when the sender loses access before it lands', async () => {
+		await seedHolder();
+		const racing = createDb(losesAccessBeforeWrite(client, HOLDER_ID));
+
+		expect(
+			await inviteMember(racing, {
+				email: 'priya@example.org',
+				now: NOW,
+				actor: HOLDER_ID,
+				moneyAccess: true
+			})
+		).toEqual({ ok: false, reason: 'lost-access' });
+		expect(await rowsFor('priya@example.org')).toEqual([]);
+	});
+
+	it('leaves the old invitation live when the sender loses access before a re-invite lands', async () => {
+		await seedHolder();
+		const first = await inviteWithAccess('priya@example.org');
+		const racing = createDb(losesAccessBeforeWrite(client, HOLDER_ID));
+
+		expect(
+			await inviteMember(racing, {
+				email: 'priya@example.org',
+				now: NOW,
+				actor: HOLDER_ID,
+				moneyAccess: false
+			})
+		).toEqual({ ok: false, reason: 'lost-access' });
+		expect(await rowsFor('priya@example.org')).toMatchObject([
+			{ moneyAccess: true, revokedAt: null }
+		]);
+		expect(await readInvitation(db, { token: first.token, now: NOW })).toMatchObject({ ok: true });
+	});
+
+	// a self-hosted site consults no one's access, so the deployer's re-invite is the repair for a
+	// first member's lost link (`provisionSite` writes that one with access on).
+	it('lets an unrestricted actor re-invite over an invitation that carries money access', async () => {
+		const first = await inviteWithAccess('priya@example.org');
+
+		const second = await inviteMember(db, {
+			email: 'priya@example.org',
+			now: NOW,
+			actor: UNRESTRICTED,
+			moneyAccess: false
+		});
+
+		expect(second).toMatchObject({ ok: true });
+		expect(await readInvitation(db, { token: first.token, now: NOW })).toEqual({ ok: false });
+		const live = (await rowsFor('priya@example.org')).filter((row) => row.revokedAt === null);
+		expect(live).toMatchObject([{ moneyAccess: false, invitedBy: STAFF_USER_ID }]);
+	});
+
 	it('refuses an address that already signs in here', async () => {
 		const { token } = await invite('priya@example.org');
 		await redeemInvitation(db, auth, {
@@ -190,7 +312,12 @@ describe('inviteMember', () => {
 		});
 
 		expect(
-			await inviteMember(db, { email: 'priya@example.org', now: NOW, invitedBy: null })
+			await inviteMember(db, {
+				email: 'priya@example.org',
+				now: NOW,
+				actor: STAFF_USER_ID,
+				moneyAccess: false
+			})
 		).toEqual({ ok: false, reason: 'member' });
 	});
 
@@ -199,7 +326,14 @@ describe('inviteMember', () => {
 	it('refuses the deployer’s own identifier', async () => {
 		await seedStaffUser();
 
-		expect(await inviteMember(db, { email: STAFF_USER_EMAIL, now: NOW, invitedBy: null })).toEqual({
+		expect(
+			await inviteMember(db, {
+				email: STAFF_USER_EMAIL,
+				now: NOW,
+				actor: STAFF_USER_ID,
+				moneyAccess: false
+			})
+		).toEqual({
 			ok: false,
 			reason: 'member'
 		});
@@ -207,7 +341,14 @@ describe('inviteMember', () => {
 	});
 
 	it('refuses a value that is not an address, before any mail is composed', async () => {
-		expect(await inviteMember(db, { email: 'not an address', now: NOW, invitedBy: null })).toEqual({
+		expect(
+			await inviteMember(db, {
+				email: 'not an address',
+				now: NOW,
+				actor: STAFF_USER_ID,
+				moneyAccess: false
+			})
+		).toEqual({
 			ok: false,
 			reason: 'invalid_email'
 		});
@@ -219,7 +360,8 @@ describe('inviteMember', () => {
 		await inviteMember(db, {
 			email: 'priya@example.org',
 			now: NOW,
-			invitedBy: '019fb1c4-0000-7000-8000-000000000000'
+			actor: '019fb1c4-0000-7000-8000-000000000000',
+			moneyAccess: false
 		});
 
 		const [row] = await rowsFor('priya@example.org');
@@ -253,13 +395,15 @@ describe('readInvitation', () => {
 		const [row] = await rowsFor('priya@example.org');
 		if (!row) throw new Error('no invitation row');
 
-		expect(await revokeInvitation(db, { id: row.id, now: NOW })).toBe(true);
+		expect(await revokeInvitation(db, { id: row.id, actor: STAFF_USER_ID, now: NOW })).toEqual({
+			ok: true
+		});
 		expect(await readInvitation(db, { token, now: NOW })).toEqual({ ok: false });
 	});
 });
 
 describe('revokeInvitation', () => {
-	it('answers false for one that was already used', async () => {
+	it('answers unknown for one that was already used', async () => {
 		const { token } = await invite('priya@example.org');
 		await redeemInvitation(db, auth, {
 			token,
@@ -271,13 +415,84 @@ describe('revokeInvitation', () => {
 		const [row] = await rowsFor('priya@example.org');
 		if (!row) throw new Error('no invitation row');
 
-		expect(await revokeInvitation(db, { id: row.id, now: NOW })).toBe(false);
+		expect(await revokeInvitation(db, { id: row.id, actor: STAFF_USER_ID, now: NOW })).toEqual({
+			ok: false,
+			reason: 'unknown'
+		});
 	});
 
-	it('answers false for an id nobody minted', async () => {
+	it('answers unknown for an id nobody minted', async () => {
 		expect(
-			await revokeInvitation(db, { id: '019fb1c4-0000-7000-8000-000000000000', now: NOW })
-		).toBe(false);
+			await revokeInvitation(db, {
+				id: '019fb1c4-0000-7000-8000-000000000000',
+				actor: STAFF_USER_ID,
+				now: NOW
+			})
+		).toEqual({ ok: false, reason: 'unknown' });
+	});
+});
+
+// the guards below are asked inside the write, behind a pre-read in `setMoneyAccess` and
+// `removeMember` that answers first; called directly, nothing shadows them.
+describe('setInvitationMoneyAccess', () => {
+	it('sets the access of an open invitation for a holder', async () => {
+		await seedHolder();
+		await invite('priya@example.org');
+		const [row] = await rowsFor('priya@example.org');
+		if (!row) throw new Error('no invitation row');
+
+		expect(await setInvitationMoneyAccess(db, { id: row.id, actor: HOLDER_ID, on: true })).toBe(
+			true
+		);
+		expect(await rowsFor('priya@example.org')).toMatchObject([{ moneyAccess: true }]);
+	});
+
+	it('writes nothing for an actor who holds no access', async () => {
+		await seedHolder();
+		await invite('priya@example.org');
+		const [row] = await rowsFor('priya@example.org');
+		if (!row) throw new Error('no invitation row');
+
+		expect(await setInvitationMoneyAccess(db, { id: row.id, actor: STAFF_USER_ID, on: true })).toBe(
+			false
+		);
+		expect(await rowsFor('priya@example.org')).toMatchObject([{ moneyAccess: false }]);
+	});
+
+	it('writes nothing for an invitation that was revoked', async () => {
+		await seedHolder();
+		await invite('priya@example.org');
+		const [row] = await rowsFor('priya@example.org');
+		if (!row) throw new Error('no invitation row');
+		await revokeInvitation(db, { id: row.id, actor: HOLDER_ID, now: NOW });
+
+		expect(await setInvitationMoneyAccess(db, { id: row.id, actor: HOLDER_ID, on: true })).toBe(
+			false
+		);
+		expect(await rowsFor('priya@example.org')).toMatchObject([{ moneyAccess: false }]);
+	});
+});
+
+describe('invitationRefusal', () => {
+	it('answers unknown for an id that is no open invitation, whoever asked', async () => {
+		await invite('priya@example.org');
+		const [row] = await rowsFor('priya@example.org');
+		if (!row) throw new Error('no invitation row');
+		await revokeInvitation(db, { id: row.id, actor: STAFF_USER_ID, now: NOW });
+
+		for (const id of [row.id, '019fb1c4-0000-7000-8000-000000000000']) {
+			expect(await invitationRefusal(db, id, true)).toBe('unknown');
+			expect(await invitationRefusal(db, id, false)).toBe('unknown');
+		}
+	});
+
+	it('answers lost-access for an open invitation when access was held, not-holder when it was not', async () => {
+		await invite('priya@example.org');
+		const [row] = await rowsFor('priya@example.org');
+		if (!row) throw new Error('no invitation row');
+
+		expect(await invitationRefusal(db, row.id, true)).toBe('lost-access');
+		expect(await invitationRefusal(db, row.id, false)).toBe('not-holder');
 	});
 });
 
@@ -331,6 +546,99 @@ describe('redeemInvitation', () => {
 		expect(user?.emailVerified).toBe(true);
 	});
 
+	it('carries the invitation’s money access onto the member it becomes', async () => {
+		// a holder exists, so priya's access can only have come from her invitation.
+		await seedHolder();
+		const prepared = await prepareInvitation(db, {
+			email: 'priya@example.org',
+			now: NOW,
+			invitedBy: null,
+			moneyAccess: true
+		});
+		if (!prepared.ok) throw new Error(`expected an invitation, got ${prepared.reason}`);
+		await db.batch(prepared.statements);
+		const { token: without } = await invite('sam@example.org');
+
+		await redeem(prepared.token);
+		await redeemInvitation(db, auth, {
+			token: without,
+			name: 'Sam',
+			password: PASSWORD,
+			headers: new Headers({ origin: ORIGIN }),
+			now: NOW
+		});
+
+		const users = await db
+			.select({ email: authUser.email, moneyAccess: authUser.moneyAccess })
+			.from(authUser)
+			.orderBy(authUser.email);
+		expect(users).toEqual([
+			{ email: 'ana@example.org', moneyAccess: true },
+			{ email: 'priya@example.org', moneyAccess: true },
+			{ email: 'sam@example.org', moneyAccess: false }
+		]);
+	});
+
+	/** the access provision sent ran out with its link, and nobody is left who could grant it. */
+	it('makes the member a holder while the site has none, whatever the invitation carried', async () => {
+		await inviteWithAccess('priya@example.org');
+		const later = new Date(NOW.getTime() + INVITATION_LIFETIME_MS);
+		const { token } = await invite('priya@example.org', later);
+
+		expect(await redeem(token, { now: later })).toMatchObject({ ok: true });
+
+		const [user] = await db.select().from(authUser).where(eq(authUser.email, 'priya@example.org'));
+		expect(user?.moneyAccess).toBe(true);
+	});
+
+	it('gives no access from an invitation without it once a member holds access', async () => {
+		await seedHolder();
+		const { token } = await invite('priya@example.org');
+
+		expect(await redeem(token)).toMatchObject({ ok: true });
+
+		const [user] = await db.select().from(authUser).where(eq(authUser.email, 'priya@example.org'));
+		expect(user?.moneyAccess).toBe(false);
+	});
+
+	it('does not count the deployer’s row as a holder', async () => {
+		await seedStaffUser();
+		const { token } = await invite('priya@example.org');
+
+		expect(await redeem(token)).toMatchObject({ ok: true });
+
+		const [user] = await db.select().from(authUser).where(eq(authUser.email, 'priya@example.org'));
+		expect(user?.moneyAccess).toBe(true);
+	});
+
+	/** a holder can change an invitation's access while the colleague is on the form. */
+	it('carries the access the invitation holds when the redeem lands, not when it began', async () => {
+		await seedHolder();
+		const { token } = await invite('priya@example.org');
+		const [row] = await rowsFor('priya@example.org');
+		if (!row) throw new Error('no invitation row');
+
+		await redeemInvitation(
+			db,
+			signUpThen(() =>
+				db
+					.update(authMemberInvitation)
+					.set({ moneyAccess: true })
+					.where(eq(authMemberInvitation.id, row.id))
+			),
+			{
+				token,
+				name: 'Priya',
+				password: PASSWORD,
+				headers: new Headers({ origin: ORIGIN }),
+				now: NOW
+			}
+		);
+
+		const [user] = await db.select().from(authUser).where(eq(authUser.email, 'priya@example.org'));
+		expect(user?.moneyAccess).toBe(true);
+	});
+
 	it('stamps the invitation as accepted', async () => {
 		const { token } = await invite('priya@example.org');
 		await redeem(token);
@@ -357,7 +665,7 @@ describe('redeemInvitation', () => {
 		const revoked = await invite('lee@example.org');
 		const [row] = await rowsFor('lee@example.org');
 		if (!row) throw new Error('no invitation row');
-		await revokeInvitation(db, { id: row.id, now: NOW });
+		await revokeInvitation(db, { id: row.id, actor: STAFF_USER_ID, now: NOW });
 		expect(await redeem(revoked.token)).toEqual({ ok: false, reason: 'link' });
 
 		expect(await redeem('ab'.repeat(32))).toEqual({ ok: false, reason: 'link' });
@@ -372,7 +680,9 @@ describe('redeemInvitation', () => {
 		const { token } = await invite('priya@example.org');
 		const [row] = await rowsFor('priya@example.org');
 		if (!row) throw new Error('no invitation row');
-		const revokedMidRedeem = signUpThen(() => revokeInvitation(db, { id: row.id, now: NOW }));
+		const revokedMidRedeem = signUpThen(() =>
+			revokeInvitation(db, { id: row.id, actor: STAFF_USER_ID, now: NOW })
+		);
 
 		const result = await redeemInvitation(db, revokedMidRedeem, {
 			token,
@@ -434,7 +744,7 @@ describe('redeemInvitation', () => {
 
 		const result = await redeemInvitation(
 			createDb(loneUserDeleteFails(client)),
-			signUpThen(() => revokeInvitation(db, { id: row.id, now: NOW })),
+			signUpThen(() => revokeInvitation(db, { id: row.id, actor: STAFF_USER_ID, now: NOW })),
 			{
 				token,
 				name: 'Priya',

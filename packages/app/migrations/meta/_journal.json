@@ -344,6 +344,13 @@
       "when": 1796645755751,
       "tag": "0048_hosted_openid_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796658110832,
+      "tag": "0049_member_money_access",
+      "breakpoints": true
     }
   ]
 }

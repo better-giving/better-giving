@@ -1,19 +1,30 @@
 import { APIError } from 'better-auth/api';
-import { asc, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, notExists, or } from 'drizzle-orm';
 import type { Db } from '$lib/server/db/client';
 import { authMemberInvitation, authUser } from '$lib/server/db/auth-schema';
 import type { Auth } from './index';
 import {
+	invitationRefusal,
 	isAddress,
 	liveInvitations,
 	normaliseEmail,
 	revokeInvitation,
-	revokeInvitationsThenDeleteUser
+	revokeInvitationsThenDeleteUser,
+	setInvitationMoneyAccess
 } from './invitations';
+import {
+	type Actor,
+	anotherHolder,
+	holds,
+	holdsMoneyAccess,
+	type MoneyAccessRefusal,
+	refusalAfter,
+	UNRESTRICTED
+} from './money-access';
 import { deleteResetLinks, resetLinksDeletion } from './reset-links';
 import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 
-// who can sign in besides the deployer, and the two things /admin/members does to that list.
+// who can sign in besides the deployer, and what /admin/members does to that list.
 //
 // the deployer is not on it. their row is the fixed singleton at `STAFF_USER_ID`
 // (./staff-plugin.ts) with no password in the database and no way to remove it, so it is not a
@@ -21,8 +32,9 @@ import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // rows with a remove button would invite exactly the press this module refuses.
 //
 // ./invitations.ts owns everything about becoming a member; this file owns the list, the way out,
-// and the two ways a member's own password changes: `changeMemberPassword` for one who can sign in,
-// and `requestPasswordReset` with `resetMemberPassword` for one who cannot. what the two modules
+// each row's money access (`setMoneyAccess`, under the rules in ./money-access.ts), and the two
+// ways a member's own password changes: `changeMemberPassword` for one who can sign in, and
+// `requestPasswordReset` with `resetMemberPassword` for one who cannot. what the two modules
 // share is what "live" means for an invitation and what an address is, both stated once, there.
 //
 // **nothing here sends mail and nothing here builds a link**, the same split ./invitations.ts's
@@ -47,6 +59,8 @@ export interface MemberRow {
 	readonly email: string;
 	readonly name: string | null;
 	readonly invited: boolean;
+	/** a member's own access, or the access an invitation's member will start with. */
+	readonly moneyAccess: boolean;
 }
 
 /**
@@ -62,12 +76,21 @@ export interface MemberRow {
 export async function listMembers(db: Db, now: Date): Promise<MemberRow[]> {
 	const [members, invitations] = await db.batch([
 		db
-			.select({ id: authUser.id, email: authUser.email, name: authUser.name })
+			.select({
+				id: authUser.id,
+				email: authUser.email,
+				name: authUser.name,
+				moneyAccess: authUser.moneyAccess
+			})
 			.from(authUser)
 			.where(ne(authUser.id, STAFF_USER_ID))
 			.orderBy(asc(authUser.email)),
 		db
-			.select({ id: authMemberInvitation.id, email: authMemberInvitation.email })
+			.select({
+				id: authMemberInvitation.id,
+				email: authMemberInvitation.email,
+				moneyAccess: authMemberInvitation.moneyAccess
+			})
 			.from(authMemberInvitation)
 			.where(liveInvitations(now))
 			.orderBy(asc(authMemberInvitation.email))
@@ -85,8 +108,9 @@ export type RemoveResult =
 	 * `staff` — the deployer's row, which is the deployment rather than a member.
 	 * `unknown` — no member and no live invitation under that id. a second press of the same
 	 *   button is the ordinary way to reach it.
+	 * `not-holder` / `last-holder` / `lost-access` — the money-access rules (./money-access.ts).
 	 */
-	| { readonly ok: false; readonly reason: 'staff' | 'unknown' };
+	| { readonly ok: false; readonly reason: 'staff' | 'unknown' | MoneyAccessRefusal };
 
 /**
  * takes a colleague off the list, whether they had accepted or not.
@@ -113,21 +137,100 @@ export type RemoveResult =
  * rather than a query, and the row cannot be reached through the list either — `listMembers`
  * excludes it. both, because a route that took an id from a form is a route that can be posted an
  * id the list never showed.
+ *
+ * **anyone may remove a row without money access; only a holder may remove one with it, and never
+ * the last accepted holder** — an invitation carrying access does not count, since its member may
+ * never arrive. `actor` is the signed-in member's id or `STAFF_USER_ID`, who holds no access, or
+ * `UNRESTRICTED`, whom none of this binds. the rule is a guard inside the `batch()`, on the revoke
+ * and the delete, and the reset links go only once the delete has landed, so it is decided where
+ * the write lands (./money-access.ts).
  */
 export async function removeMember(
 	db: Db,
-	input: { readonly id: string; readonly now: Date }
+	input: { readonly id: string; readonly actor: Actor; readonly now: Date }
 ): Promise<RemoveResult> {
 	if (input.id === STAFF_USER_ID) return { ok: false, reason: 'staff' };
 
+	const { actor } = input;
+	const held = actor === UNRESTRICTED || (await holdsMoneyAccess(db, actor));
 	const [, deleted] = await db.batch([
-		...revokeInvitationsThenDeleteUser(db, { userId: input.id, now: input.now }),
-		resetLinksDeletion(db, input.id)
+		...revokeInvitationsThenDeleteUser(db, {
+			userId: input.id,
+			guard: actor === UNRESTRICTED ? undefined : mayLoseAccess(db, input.id, actor),
+			now: input.now
+		}),
+		// after the delete, so "the user is gone" is its guard: a refused delete leaves the links.
+		resetLinksDeletion(db, input.id, {
+			onlyIf: notExists(
+				db.select({ id: authUser.id }).from(authUser).where(eq(authUser.id, input.id))
+			)
+		})
 	]);
 	if (deleted.length > 0) return { ok: true, removed: 'member' };
+	if (actor !== UNRESTRICTED && (await isMember(db, input.id))) {
+		return { ok: false, reason: await refusalAfter(db, actor, held) };
+	}
 
-	const revoked = await revokeInvitation(db, { id: input.id, now: input.now });
-	return revoked ? { ok: true, removed: 'invitation' } : { ok: false, reason: 'unknown' };
+	const revoked = await revokeInvitation(db, input);
+	return revoked.ok ? { ok: true, removed: 'invitation' } : revoked;
+}
+
+export type MoneyAccessResult =
+	| { readonly ok: true; readonly target: 'member' | 'invitation' }
+	/**
+	 * `staff` — the deployer's row, whose authority is `STAFF_USER_ID` and never this column.
+	 * `unknown` — no member and no open invitation under that id.
+	 * `not-holder` / `last-holder` / `lost-access` — the money-access rules (./money-access.ts).
+	 */
+	| { readonly ok: false; readonly reason: 'staff' | 'unknown' | MoneyAccessRefusal };
+
+/**
+ * turns money access on or off for a member, or for the member an open invitation will become —
+ * one id and two tables, as `removeMember` takes them.
+ *
+ * only a holder may, and the last accepted holder's access cannot be turned off, their own
+ * included. both are asked inside the update, so a holder whose access went while they pressed
+ * gets `lost-access`.
+ */
+export async function setMoneyAccess(
+	db: Db,
+	input: { readonly id: string; readonly actor: string; readonly on: boolean; readonly now: Date }
+): Promise<MoneyAccessResult> {
+	if (input.id === STAFF_USER_ID) return { ok: false, reason: 'staff' };
+	if (!(await holdsMoneyAccess(db, input.actor))) return { ok: false, reason: 'not-holder' };
+
+	const updated = await db
+		.update(authUser)
+		.set({ moneyAccess: input.on, updatedAt: input.now })
+		.where(
+			and(
+				eq(authUser.id, input.id),
+				holds(db, input.actor),
+				input.on ? undefined : anotherHolder(db, input.id)
+			)
+		)
+		.returning({ id: authUser.id });
+	if (updated.length > 0) return { ok: true, target: 'member' };
+	if (await isMember(db, input.id)) {
+		return { ok: false, reason: await refusalAfter(db, input.actor, true) };
+	}
+
+	if (await setInvitationMoneyAccess(db, input)) return { ok: true, target: 'invitation' };
+	return { ok: false, reason: await invitationRefusal(db, input.id, true) };
+}
+
+/** inside a statement: `userId` may lose money access at `actor`'s hand and still leave a holder. */
+function mayLoseAccess(db: Db, userId: string, actor: string) {
+	return or(eq(authUser.moneyAccess, false), and(holds(db, actor), anotherHolder(db, userId)));
+}
+
+async function isMember(db: Db, id: string): Promise<boolean> {
+	const rows = await db
+		.select({ id: authUser.id })
+		.from(authUser)
+		.where(eq(authUser.id, id))
+		.limit(1);
+	return rows.length > 0;
 }
 
 export type MemberSignIn =

@@ -30,6 +30,18 @@ const Control = /** @type {(props: Record<string, unknown>) => ReactNode} */ (
  * @property {ReactNode} [children]
  * @property {boolean | undefined} [alert] a question that interrupts what the reader was doing and
  *   wants an answer before they go on — a confirm — exposed as `alertdialog` rather than `dialog`.
+ * @property {'panel' | 'sm' | undefined} [size] the registry's box size from 40rem: `panel`, 448px,
+ *   for a prompt or a confirm, and the default; `sm`, 512px, the registry's bare `ds-dialog`, for a
+ *   card that holds a form. under 40rem both are 90% of the viewport.
+ * @property {'act-first' | 'primary-last' | undefined} [actions] the order of a `commit` card's
+ *   row. `act-first`, the default, is the header's "two arrangements" rule. `primary-last` is
+ *   the registry's own footer, `ds-dialog-foot` holding `ds-dialog-actions`
+ *   (../../registry/styles/dialog-css.usage.md): `cancel` first and the commit last, at the row's
+ *   end, and under 40rem the two stacked full width with the commit at the bottom. it is for a
+ *   card that holds a form whose canvas draws it so, never a confirm.
+ * @property {boolean | undefined} [busy] a submit from the card is in flight: the element carries
+ *   `data-busy`, and ../../behaviour/Dialog.tsx answers neither Escape nor a press on the ground
+ *   while it does (../../registry/styles/dialog-css.usage.md, Behavior).
  * @property {boolean | undefined} [inPage] which of the two presentations this is drawn in,
  *   defaulting to the one the server sends: an open, whole, non-modal card standing where the
  *   lifted one will, on the ground `.adm-dialog--inline` in packages/operator/src/styles/adm.css
@@ -50,9 +62,9 @@ const Control = /** @type {(props: Record<string, unknown>) => ReactNode} */ (
  * @property {ComponentProps<'dialog'>['onClick'] | undefined} [onClick]
  */
 
-/* the card, in the two presentations one element has. the box is the registry's `ds-dialog` at its
- * `ds-dialog-panel` size, the one for prompts and confirms, and the surface inside it is its
- * `ds-dialog-surface` (packages/operator/src/registry/styles/dialog-css.css).
+/* the card, in the two presentations one element has. the box is the registry's `ds-dialog`, at its
+ * `ds-dialog-panel` size for prompts and confirms unless `size` says otherwise, and the surface
+ * inside it is its `ds-dialog-surface` (packages/operator/src/registry/styles/dialog-css.css).
  *
  * **nothing here decides whether the dialog exists.** it is a `dialog` the server renders `open`,
  * so a screen puts one in its markup from an action result or from a parameter on the URL and
@@ -99,7 +111,10 @@ const Control = /** @type {(props: Record<string, unknown>) => ReactNode} */ (
  * every confirm, and either way there is no `exit` — a card that asks has its act and its way out.
  *
  * the "once" arrangement has exactly one way out: no close mark, no cancel — used for a secret
- * shown once and never again. */
+ * shown once and never again.
+ *
+ * a card that holds a form may opt out of act-first with `actions="primary-last"`, the registry's
+ * order; a confirm never does. */
 /**
  * @template {ElementType} [C='button']
  * @template {ElementType} [X='button']
@@ -112,6 +127,9 @@ export function Dialog({
 	titleId,
 	children,
 	alert = false,
+	size = 'panel',
+	actions = 'act-first',
+	busy = false,
 	inPage = true,
 	exit = 'Done',
 	exitProps,
@@ -131,6 +149,8 @@ export function Dialog({
 	   than the question alone. a card with no body is described by nothing. */
 	const body = `${heading}-body`;
 	const hasBody = children !== undefined && children !== null && children !== false;
+	const box = size === 'panel' ? 'ds-dialog ds-dialog-panel' : 'ds-dialog';
+	const primaryLast = actions === 'primary-last' && commit !== undefined && commit !== null;
 	return (
 		// biome-ignore lint/a11y/useKeyWithClickEvents: what this carries is a press on the ground outside the card, and the keyboard already spells that act — Escape reaches this element as `cancel`, which ../../behaviour/Dialog.tsx answers with the same dismissal.
 		<dialog
@@ -138,9 +158,8 @@ export function Dialog({
 			open
 			tabIndex={-1}
 			role={alert ? 'alertdialog' : undefined}
-			className={
-				inPage ? 'ds-dialog ds-dialog-panel adm-dialog--inline' : 'ds-dialog ds-dialog-panel'
-			}
+			className={inPage ? `${box} adm-dialog--inline` : box}
+			data-busy={busy ? '' : undefined}
 			aria-labelledby={heading}
 			aria-describedby={hasBody ? body : undefined}
 			onCancel={onCancel}
@@ -153,23 +172,34 @@ export function Dialog({
 						{children}
 					</div>
 				) : null}
-				<div className="adm-dialog__actions">
-					{danger ? (
-						<Control variant="danger" {...(dangerProps ?? {})}>
-							{danger}
-						</Control>
-					) : commit ? (
-						<Control variant="primary" {...(commitProps ?? {})}>
-							{commit}
-						</Control>
-					) : null}
-					{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
-					{!danger && !commit ? (
-						<Control variant="primary" {...(exitProps ?? {})}>
-							{exit}
-						</Control>
-					) : null}
-				</div>
+				{primaryLast ? (
+					<div className="ds-dialog-foot">
+						<div className="ds-dialog-actions">
+							{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
+							<Control variant="primary" {...(commitProps ?? {})}>
+								{commit}
+							</Control>
+						</div>
+					</div>
+				) : (
+					<div className="adm-dialog__actions">
+						{danger ? (
+							<Control variant="danger" {...(dangerProps ?? {})}>
+								{danger}
+							</Control>
+						) : commit ? (
+							<Control variant="primary" {...(commitProps ?? {})}>
+								{commit}
+							</Control>
+						) : null}
+						{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
+						{!danger && !commit ? (
+							<Control variant="primary" {...(exitProps ?? {})}>
+								{exit}
+							</Control>
+						) : null}
+					</div>
+				)}
 			</div>
 		</dialog>
 	);

@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createAuth, inviteMember, redeemInvitation, signInMember } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
@@ -121,7 +122,12 @@ async function signInAsDeployer(): Promise<string> {
  * with no `auth_account` behind it is the deployer's shape, which is the case being told apart.
  */
 async function signInAsMember(email: string = MEMBER): Promise<string> {
-	const invited = await inviteMember(db, { email, now: new Date(), invitedBy: null });
+	const invited = await inviteMember(db, {
+		email,
+		now: new Date(),
+		actor: STAFF_USER_ID,
+		moneyAccess: false
+	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 
 	const redeemed = await redeemInvitation(db, await authInstance(), {

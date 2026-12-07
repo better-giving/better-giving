@@ -1,4 +1,5 @@
 import type { Client } from '@libsql/client';
+import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { ADMIN_USERNAME } from '@better-giving/operator/admin-password';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -132,7 +133,12 @@ async function makeMember(email: string): Promise<void> {
 		{ secret: signingKey.secret, requestOrigin: ORIGIN }
 	);
 
-	const invited = await inviteMember(db, { email, now: new Date(), invitedBy: null });
+	const invited = await inviteMember(db, {
+		email,
+		now: new Date(),
+		actor: STAFF_USER_ID,
+		moneyAccess: false
+	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	const redeemed = await redeemInvitation(db, auth, {
 		token: invited.token,
