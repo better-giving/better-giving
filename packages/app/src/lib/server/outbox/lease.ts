@@ -22,7 +22,7 @@ import { eachAtMost } from '../each-at-most';
 // and held by nobody, the longest-waiting first, at most `claims` of them; only what it *returns*
 // is the run's, and a second run's claim matches none of them. there is no read in front of that
 // write (../ledger/posting.ts: no invariant is enforced by an atomic read-then-write). the rows are
-// chosen by an `in` over a limited select, because SQLite's `UPDATE` takes no `LIMIT` by default.
+// chosen by an `in` over a limited select, because sqlite's `UPDATE` takes no `LIMIT` by default.
 // how many rows a claim may take is the feed's pace (./budget.ts), handed to each claim.
 //
 // **where the feed names the column a row's receiver is in, a claim takes every receiver's
