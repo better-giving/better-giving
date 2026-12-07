@@ -1144,3 +1144,210 @@ describe('a saved pledge’s screens', () => {
 		});
 	});
 });
+
+// the served deductibility statement on the screens a gift in kind is committed from, which never
+// reach the review step's press where `GiveStep` draws it (packages/app/src/lib/donate/steps/give.tsx).
+describe('the deductibility statement on the screens a gift in kind is committed from', () => {
+	const STATEMENT =
+		'  Helping Hands is a 501(c)(3); gifts are deductible to the extent the law allows.  ';
+	const SERVED: FormConfig = { ...COINS, deductibilityStatement: STATEMENT };
+	const notes = (root: HTMLElement) =>
+		[...root.querySelectorAll('.ds-block-note')].map((note) => note.textContent);
+	/** whether the first match of `first` stands before the first match of `second` in the screen. */
+	const precedes = (root: HTMLElement, first: string, second: string) =>
+		root.querySelector(first)?.compareDocumentPosition(root.querySelector(second) as Node) ===
+		Node.DOCUMENT_POSITION_FOLLOWING;
+	const STOCK_PLEDGE: Pledge = {
+		id: 'p1',
+		method: 'stock',
+		reference: 'CFCP-AAPL-7Q2D',
+		receiptTo: 'maya.okafor@example.org',
+		ticker: 'AAPL',
+		shares: '50',
+		deliverTo: 'Harbor Street Securities',
+		dtcNumber: '0164',
+		accountNumber: 'Z12-345678',
+		accountName: 'Helping Hands'
+	};
+
+	/**
+	 * a screen kept mounted so a later state can be drawn on it, with the deposit node the element
+	 * stands beside the press where one is given.
+	 */
+	function stage(first: State, deposit: HTMLElement | null = null) {
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const mounted = createRoot(host);
+		const show = (state: State) => {
+			act(() => {
+				mounted.render(
+					<TakeoverScreen
+						screen={takeoverFor(state, SERVED, money)}
+						hidden={false}
+						busy={false}
+						receipt={null}
+						headingRef={createRef<HTMLHeadingElement>()}
+						sectionRef={createRef<HTMLElement>()}
+						deposit={deposit}
+						employer={null}
+						onPrimary={() => {}}
+						onSecondary={() => {}}
+						onCopied={() => {}}
+						challengeMount={createRef<HTMLDivElement>()}
+					/>
+				);
+			});
+		};
+		show(first);
+		onTestFinished(() => {
+			act(() => {
+				mounted.unmount();
+			});
+			host.remove();
+		});
+		return { host, show };
+	}
+	const pending = (pledge: Pledge): State => ({
+		step: 'pledged',
+		pledge,
+		phase: 'pending',
+		refused: false
+	});
+	const IRA_PLEDGE: Pledge = {
+		id: 'p2',
+		method: 'ira_qcd',
+		reference: 'CFCP-IRA-4K9M',
+		receiptTo: 'maya.okafor@example.org',
+		amountMinor: 10_000,
+		custodian: 'Fidelity Investments',
+		payeeName: 'Cedar Fork Community Pantry Inc.',
+		ein: '47-3829105',
+		mailingAddress: '412 Alder Lane, Suite 3\nCedar Fork, OR 97330'
+	};
+
+	it('draws it once, as served, directly over the address a coin is sent to', () => {
+		const deposit = document.createElement('div');
+		deposit.className = 'deposit';
+		const { host } = stage(AWAITING, deposit);
+
+		expect(notes(host)).toEqual([STATEMENT]);
+		expect(precedes(host, '.ds-block-note', '.deposit')).toBe(true);
+		expect(precedes(host, '.deposit', '.action-label')).toBe(true);
+	});
+
+	it('draws it once, as served, over a pending stock pledge’s instructions', () => {
+		const root = draw(pending(STOCK_PLEDGE), SERVED);
+
+		expect(notes(root)).toEqual([STATEMENT]);
+		expect(precedes(root, '.ds-block-note', '.pledge')).toBe(true);
+		expect(precedes(root, '.ds-block-note', '.action-label')).toBe(true);
+	});
+
+	it('draws it once, as served, over a pending IRA pledge’s instructions', () => {
+		const root = draw(pending(IRA_PLEDGE), SERVED);
+
+		expect(notes(root)).toEqual([STATEMENT]);
+		expect(precedes(root, '.ds-block-note', '.pledge')).toBe(true);
+	});
+
+	it('draws it through the telling and refused phases of a pledge', () => {
+		for (const pledge of [STOCK_PLEDGE, IRA_PLEDGE]) {
+			const { host, show } = stage(pending(pledge));
+			const note = host.querySelector('.ds-block-note');
+
+			show({ step: 'pledged', pledge, phase: 'telling', refused: false });
+			expect(notes(host)).toEqual([STATEMENT]);
+			expect(precedes(host, '.ds-block-note', '.pledge')).toBe(true);
+
+			show({ step: 'pledged', pledge, phase: 'pending', refused: true });
+			expect(notes(host)).toEqual([STATEMENT]);
+			expect(precedes(host, '.ds-block-note', '.pledge')).toBe(true);
+			expect(host.querySelector('.ds-block-note')).toBe(note);
+		}
+	});
+
+	it('draws no node where the statement is empty', () => {
+		const blank = { ...SERVED, deductibilityStatement: '' };
+
+		expect(notes(draw(AWAITING, blank))).toEqual([]);
+		expect(
+			notes(
+				draw({ step: 'pledged', pledge: STOCK_PLEDGE, phase: 'pending', refused: false }, blank)
+			)
+		).toEqual([]);
+	});
+
+	it('draws no node where the statement is empty on an IRA pledge', () => {
+		const blank = { ...SERVED, deductibilityStatement: '' };
+
+		expect(notes(draw(pending(IRA_PLEDGE), blank))).toEqual([]);
+	});
+
+	it.each<[string, State]>([
+		['verification closed', { step: 'verificationExpired' }],
+		['card thank-you', { step: 'success' }],
+		['crypto thank-you', { step: 'success', method: 'crypto' }],
+		['failure', { step: 'failed', message: 'Your card was declined.' }],
+		[
+			'correction',
+			{
+				step: 'confirm',
+				fv: { amountMinor: 2500, frequency: 'monthly', programId: null },
+				quote: { paymentToken: 'pi_1', feeMinor: 106, totalMinor: 2606 },
+				reconciliation: {
+					kind: 'adjusted',
+					shownTotalMinor: 2575,
+					totalMinor: 2606,
+					deltaMinor: 31
+				},
+				method: 'card'
+			}
+		],
+		['processing', { step: 'processing', method: 'ach' }],
+		['indeterminate', { step: 'indeterminate' }],
+		['verification', { step: 'awaitingVerification', deadline: null }]
+	])('draws no node on the %s screen with a statement served', (_screen, state) => {
+		expect(notes(draw(state, SERVED))).toEqual([]);
+	});
+
+	it('draws it on no screen after the gift is committed', () => {
+		const told = draw(
+			{ step: 'pledged', pledge: STOCK_PLEDGE, phase: 'told', refused: false },
+			SERVED
+		);
+
+		expect(notes(told)).toEqual([]);
+	});
+
+	it('takes it off the screen when the pledge is told, on the same mount', () => {
+		const { host, show } = stage(pending(STOCK_PLEDGE));
+		expect(notes(host)).toEqual([STATEMENT]);
+
+		show({ step: 'pledged', pledge: STOCK_PLEDGE, phase: 'told', refused: false });
+
+		expect(notes(host)).toEqual([]);
+	});
+
+	it('takes it off the screen when an IRA pledge is told, on the same mount', () => {
+		const { host, show } = stage(pending(IRA_PLEDGE));
+		expect(notes(host)).toEqual([STATEMENT]);
+
+		show({ step: 'pledged', pledge: IRA_PLEDGE, phase: 'told', refused: false });
+
+		expect(notes(host)).toEqual([]);
+	});
+
+	it('keeps the deposit node in place as the statement comes and goes on the same mount', () => {
+		const deposit = document.createElement('div');
+		deposit.className = 'deposit';
+		const { host, show } = stage({ step: 'depositExpired' }, deposit);
+		expect(notes(host)).toEqual([]);
+
+		show(AWAITING);
+
+		expect(notes(host)).toEqual([STATEMENT]);
+		expect(host.contains(deposit)).toBe(true);
+		expect(precedes(host, '.ds-block-note', '.deposit')).toBe(true);
+		expect(precedes(host, '.deposit', '.action-label')).toBe(true);
+	});
+});

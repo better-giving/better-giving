@@ -7407,6 +7407,19 @@ describe('what the donor gives, on the first step', () => {
 		expect(steps.slice(-2)).toEqual(['give', 'step takeover']);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Send your gift');
 		expect(quotes.map((request) => [request.method, request.coin])).toEqual([['crypto', 'btc']]);
+		// the statement stands once on the address screen, over the address the coin is sent to.
+		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
+		expect(
+			card.find('.takeover .ds-block-note').nextElementSibling?.classList.contains('deposit')
+		).toBe(true);
+
+		// leaving the address takes the one reused node out of the screen.
+		card.find('.takeover > .foot > [part~="action-quiet"]').click();
+		await settle();
+
+		expect(card.all('.takeover .ds-block-note')).toEqual([]);
 	});
 
 	it('goes back to step 1 from the address on Change what you give, with the caret on the pill', async () => {
@@ -7478,6 +7491,22 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.find('.step-give').hidden).toBe(true);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
 		expect(saved).toHaveLength(1);
+		// the review step never showed the statement, so the pending screen does, once, over the
+		// transfer instructions.
+		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
+		const note = card.find('.takeover .ds-block-note');
+		expect(note.compareDocumentPosition(card.find('.takeover .pledge'))).toBe(
+			Node.DOCUMENT_POSITION_FOLLOWING
+		);
+
+		// telling the organisation commits the gift, and the thank-you states no statement.
+		primary(card).click();
+		await settle();
+
+		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
+		expect(card.all('.takeover .ds-block-note')).toEqual([]);
 	});
 
 	describe('a stock press held on a widget asking the donor', () => {
@@ -8516,6 +8545,58 @@ describe('a crypto gift', () => {
 		);
 		expect(card.find('.deposit').hidden).toBe(true);
 		expect(card.find('.takeover > .foot > [part~="action-quiet"]').hidden).toBe(true);
+	});
+
+	it('takes the statement off the screen with the address once its send-by passes', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(VALID_UNTIL).getTime() - 1000 });
+		const { card } = await atAddress(USDT, 'USDT', { ports: { now: () => Date.now() } });
+		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(heading(card)).toBe('Checking for your gift');
+		expect(card.all('.takeover .ds-block-note')).toEqual([]);
+	});
+
+	it('keeps the one statement node, unmoved, while the reading repaints an unchanged address', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		let reads = 0;
+		const { card } = await atAddress(USDT, 'USDT', {
+			ports: {
+				status: async () => {
+					reads += 1;
+					return { state: 'waiting' };
+				}
+			}
+		});
+		const note = card.find('.takeover .ds-block-note');
+		const readsBefore = reads;
+		const moves: MutationRecord[] = [];
+		const watch = new MutationObserver((records) => moves.push(...records));
+		watch.observe(card.find('.takeover'), { childList: true });
+		onTestFinished(() => watch.disconnect());
+
+		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS * 3);
+		moves.push(...watch.takeRecords());
+
+		// the poll did read, so the empty `moves` is a repaint that left the node alone.
+		expect(reads - readsBefore).toBeGreaterThanOrEqual(3);
+		expect(heading(card)).toBe('Send your gift');
+		expect(card.all('.takeover .ds-block-note')).toEqual([note]);
+		expect(moves).toEqual([]);
+	});
+
+	it('draws the statement on the address screen as served, padding kept', async () => {
+		const served = '  Gifts & grants <b>are</b> deductible.  ';
+		const { card } = await atAddress(USDT, 'USDT', {
+			config: { ...CRYPTO, deductibilityStatement: served }
+		});
+
+		const note = card.find('.takeover .ds-block-note');
+		expect(note.textContent).toBe(served);
+		expect(note.querySelector('b')).toBeNull();
 	});
 
 	it('says the address closing, and the address expiring, to a caret on the heading', async () => {
@@ -9975,6 +10056,50 @@ describe('a stock or IRA (QCD) pledge', () => {
 		);
 		expect(card.find('.receipt-slot').hidden).toBe(true);
 		expect(disabled(card)).toEqual([]);
+	});
+
+	it('shows the statement once on the IRA (QCD) pending screen, over the instructions', async () => {
+		const card = await iraPending();
+
+		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
+		expect(
+			card.find('.takeover .ds-block-note').compareDocumentPosition(card.find('.takeover .pledge'))
+		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+	});
+
+	// the one node stands through the telling press and a refused one on a mount, and the thank-you
+	// that follows takes it away.
+	it('keeps the statement through telling and a refused press, and drops it on the thank-you', async () => {
+		let refuse: (reason: Error) => void = () => {};
+		let answer: () => Promise<void> = () =>
+			new Promise<void>((_resolve, reject) => {
+				refuse = reject;
+			});
+		const card = await iraPending({ told: () => answer() });
+		const statement = () => card.all('.takeover .ds-block-note').map((note) => note.textContent);
+		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
+
+		// in flight: the press is held and the told call has not answered. settle first, so the card has
+		// drawn the telling phase rather than the pending screen the click left.
+		primary(card).click();
+		await settle();
+		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
+		expect(heading(card)).toBe('Your IRA (QCD) gift is pending');
+
+		// the in-flight press is refused: the notice stands over the same screen.
+		refuse(new TypeError('Failed to fetch'));
+		await settle();
+		expect(notice(card)).toHaveLength(1);
+		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
+
+		answer = async () => {};
+		primary(card).click();
+		await settle();
+
+		expect(heading(card)).toBe('Thank you');
+		expect(statement()).toEqual([]);
 	});
 
 	it('copies a value and says so on its control and on the region', async () => {
