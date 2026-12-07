@@ -255,12 +255,11 @@ export const authVerification = sqliteTable(
  * that this row is not inert, and the reason it is a row is the mint rather than the
  * grant.
  *
- * rotation logs the admin out and voids any unspent connect address. on a hosted site it also
- * strands the keys in `auth_jwks`, which are encrypted under this value, so the token endpoint
- * fails until that table is emptied. it is two statements against the database file, with the
- * value from `openssl rand -hex 32` (the second only on a hosted site):
+ * rotation logs the admin out, voids any unspent connect address, and does nothing
+ * else: the keys in `auth_jwks` are encrypted under `BETTER_AUTH_SECRET` and never under
+ * this row. it is one statement against the database file, with the value from
+ * `openssl rand -hex 32`:
  *   UPDATE auth_signing_key SET value = '<64 hex characters>' WHERE id = 'default'
- *   DELETE FROM auth_jwks
  *
  * that generates the replacement on the operator's machine on purpose. the migration mints
  * the first one with `randomblob(32)`, because it runs before the server exists and
@@ -344,10 +343,10 @@ export const authMemberInvitation = sqliteTable(
 /**
  * the keys a hosted site signs Better Giving's ID tokens with. better-auth's jwt plugin's `jwks`
  * model, written by that plugin the first time a key is asked for and read by the JWKS answer
- * (`src/routes/oauth2.jwks.ts`). `private_key` is the JWK encrypted under the signing key
- * `resolveAuthSecret` answers. that is `BETTER_AUTH_SECRET` when set and otherwise the
- * `auth_signing_key` row in this same file, so only a set `BETTER_AUTH_SECRET` keeps a database
- * copy from signing tokens.
+ * (`src/routes/oauth2.jwks.ts`). `private_key` is the JWK encrypted under `BETTER_AUTH_SECRET`,
+ * which the provider refuses to serve without (`providerForRequest` in
+ * `src/lib/server/auth/provider.ts`), so a copy of the database file signs nothing. changing that
+ * variable strands these keys until `DELETE FROM auth_jwks` (docs/configuration.md).
  */
 export const authJwks = sqliteTable('auth_jwks', {
 	id: text('id').primaryKey(),

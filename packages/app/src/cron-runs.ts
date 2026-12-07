@@ -1,6 +1,7 @@
 import { sendDueEntries } from '$lib/server/accounting/deliver';
 import { createAccountingProvider } from '$lib/server/accounting/factory';
 import { pinnedOrigin, readAuthEnv, readPin } from '$lib/server/auth/env';
+import { sweepProviderLeftovers } from '$lib/server/auth/provider-sweep';
 import { readConfigEnv } from '$lib/server/config/env';
 import { sweepConnectorLeftovers } from '$lib/server/connector/keys';
 import type { Db } from '$lib/server/db/client';
@@ -26,8 +27,8 @@ import { readSponsorFeed } from '$lib/server/payments/sponsor';
  *
  * every thirty minutes, the crypto gifts no IPN settled are read back. at a quarter past and a
  * quarter to, in a run of their own, the donor notices of refunds that did not send are sent
- * again; at a quarter past, the connector's and the supporters' spent links, codes and sessions
- * are swept with them. at 04:20 each day, while the stock rail is on, the stock step's ticker list
+ * again; at a quarter past, the connector's and the supporters' spent links, codes and sessions,
+ * and the OpenID provider's expired access tokens and codes, are swept with them. at 04:20 each day, while the stock rail is on, the stock step's ticker list
  * is fetched again from the SEC and the rows that changed are written
  * ($lib/server/donations/ticker-refresh.ts). every hour, a hosted site reads back what its
  * fiscal sponsor holds past the cursor it keeps, so a delivery that never arrived is not lost
@@ -63,7 +64,8 @@ export const CRON_RUNS: Readonly<Record<string, (env: Env, db: Db, now: Date) =>
 		allRun([
 			owedRefundNotices(env, db, now),
 			sweepConnectorLeftovers(db, now),
-			sweepSupporterLeftovers(db, now)
+			sweepSupporterLeftovers(db, now),
+			sweepProviderLeftovers(db, now)
 		]),
 	'45 * * * *': (env, db, now) => owedRefundNotices(env, db, now),
 

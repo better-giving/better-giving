@@ -1,5 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { safeNext } from '$lib/server/auth';
+import {
+	authorizeResumeCookie,
+	clearAuthorizeResume,
+	readAuthorizeResume
+} from '$lib/server/auth/authorize-resume';
 import { platformClientStatement } from '$lib/server/auth/platform-client';
 import { client } from '$lib/server/db/database.testing';
 import { createDb } from '$lib/server/db/client';
@@ -327,6 +332,10 @@ describe('the code flow', () => {
 		expect(Number.isInteger(claims.updated_at)).toBe(true);
 		expect(claims).not.toHaveProperty('profile');
 		expect(claims).not.toHaveProperty('acr');
+		// the name as the member typed it, and no split of it: "Nadia Al Rashid" is no given and family pair.
+		expect(claims.name).toBe('Nadia Hart');
+		expect(claims).not.toHaveProperty('given_name');
+		expect(claims).not.toHaveProperty('family_name');
 		const now = Math.floor(Date.now() / 1000);
 		expect(claims.exp).toEqual(expect.any(Number));
 		expect(claims.iat).toEqual(expect.any(Number));
@@ -513,6 +522,23 @@ describe('what authorize refuses', () => {
 		expect(login.pathname).toBe('/login');
 		expect(login.searchParams.get('next')).toBe(path);
 		expect(safeNext(login.searchParams.get('next'))).toBe(path);
+	});
+
+	// a member yet to accept their invitation opens the mailed /join link instead of signing in,
+	// and that page reads this cookie to land them back here (./join.db.spec.ts).
+	it('leaves this request for /join, and ends it once a session arrives', async () => {
+		const path = await authorizeQuery();
+		const unsigned = await authorizeAs(null, path);
+		const kept = unsigned.headers
+			.getSetCookie()
+			.find((value) => value.startsWith('__Host-bg_authorize_resume='));
+		expect(kept).toBe(authorizeResumeCookie(path, true));
+		expect(readAuthorizeResume(new Headers({ cookie: kept?.split(';', 1)[0] ?? '' }), true)).toBe(
+			path
+		);
+
+		const signedIn = await authorizeAs(`${memberCookie}; ${kept?.split(';', 1)[0]}`, path);
+		expect(signedIn.headers.getSetCookie()).toContain(clearAuthorizeResume(true));
 	});
 });
 
@@ -801,5 +827,36 @@ describe('the client secret', () => {
 		for (const text of [...bodies, stored]) {
 			expect(text).not.toContain(CLIENT_SECRET);
 		}
+	});
+});
+
+describe('a hosted site with no BETTER_AUTH_SECRET', () => {
+	// the signing key falls back to the `auth_signing_key` row, which a copy of the database file
+	// carries, so the provider is never served on it.
+	const UNKEYED = readEnv(
+		{ SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: 'whsec_test' },
+		specRateLimiters()
+	);
+
+	it('refuses every provider route with a 503 naming the variable, and mints no key', async () => {
+		const before = (await client.execute('select count(*) n from auth_jwks')).rows[0]?.n;
+		const answers = [
+			await answer(
+				() =>
+					discovery.loader(
+						args('/.well-known/openid-configuration', UNKEYED) as never
+					) as Promise<Response>
+			),
+			await answer(() => jwks.loader(args('/oauth2/jwks', UNKEYED) as never)),
+			(await answer(async () =>
+				authorize.loader(args(await authorizeQuery(), UNKEYED) as never)
+			)) as Response,
+			await answer(() => token.action(args('/oauth2/token', UNKEYED, { method: 'POST' }) as never))
+		];
+		for (const refused of answers) {
+			expect(refused.status).toBe(503);
+			expect(await refused.text()).toContain('BETTER_AUTH_SECRET');
+		}
+		expect((await client.execute('select count(*) n from auth_jwks')).rows[0]?.n).toBe(before);
 	});
 });

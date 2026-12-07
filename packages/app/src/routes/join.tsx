@@ -22,6 +22,7 @@ import {
 	signInRateLimitMessage
 } from '$lib/server/api/rate-limit';
 import { createAuth, readAuthEnv, readInvitation, redeemInvitation } from '$lib/server/auth';
+import { clearAuthorizeResume, readAuthorizeResume } from '$lib/server/auth/authorize-resume';
 import { resolveAuthSecret, SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
@@ -241,13 +242,18 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 		}
 	}
 
-	// straight to the dashboard rather than to a destination on the url: nobody was turned away
-	// from anywhere to get here, and the link came from an email rather than from the gate.
-	const response = redirect('/admin', 303);
+	// to the dashboard rather than to a destination on the url: the link came from an email rather
+	// than from the gate. the one exception is Better Giving's sign-in, which a hosted site's
+	// authorize left in a cookie before sending this browser to sign in
+	// ($lib/server/auth/authorize-resume.ts): accepting finishes that sign-in.
+	const secure = cookiesSecure(request);
+	const resume = readAuthorizeResume(request.headers, secure);
+	const response = redirect(resume ?? '/admin', 303);
+	if (resume !== null) response.headers.append('set-cookie', clearAuthorizeResume(secure));
 	for (const cookie of redeemed.cookies) response.headers.append('set-cookie', cookie);
 	// a colleague who sets a password is signed in by the same step, so this browser is staff's too
 	// ($lib/staff-marker.ts).
-	response.headers.append('set-cookie', staffMarkerCookie(cookiesSecure(request)));
+	response.headers.append('set-cookie', staffMarkerCookie(secure));
 	return response;
 }
 

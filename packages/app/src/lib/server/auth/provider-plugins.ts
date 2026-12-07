@@ -48,14 +48,18 @@ export function providerPlugins({ client, issuer }: ProviderRuntime) {
 		storeClientSecret: { hash: hashClientSecret },
 		// spread last over the ID token's claims (oidc-provider/index.mjs in better-auth 1.6.25), so
 		// it overrides the plugin's own: OIDC Core 5.1 makes `updated_at` epoch seconds, `profile` is
-		// a profile page this site has none of, and `acr` is an assurance level it never
-		// established. `undefined` drops a claim from the signed JSON.
+		// a profile page this site has none of, `acr` is an assurance level it never established,
+		// and `given_name` and `family_name` are the display name's first and second words, which
+		// is nobody's family name for certain; `name` stays as typed. `undefined` drops a claim from the
+		// signed JSON, and from userinfo, which this hook feeds too.
 		getAdditionalUserInfoClaim: (user, scopes) => ({
 			updated_at: scopes.includes('profile')
 				? Math.floor(new Date(user.updatedAt).getTime() / 1000)
 				: undefined,
 			profile: undefined,
-			acr: undefined
+			acr: undefined,
+			given_name: undefined,
+			family_name: undefined
 		}),
 		trustedClients: [
 			{

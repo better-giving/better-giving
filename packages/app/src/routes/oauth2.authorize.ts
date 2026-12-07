@@ -1,5 +1,11 @@
 import { LOGIN_PATH, NEXT_PARAM, STAFF_USER_ID } from '$lib/server/auth';
+import {
+	authorizeResumeCookie,
+	clearAuthorizeResume,
+	readAuthorizeResume
+} from '$lib/server/auth/authorize-resume';
 import { providerForRequest } from '$lib/server/auth/provider';
+import { cookiesSecure } from '$lib/server/runtime/cookie-scheme';
 import { PROVIDER_SCOPES } from '$lib/server/auth/provider-plugins';
 import { redirect } from 'react-router';
 import type { Route } from './+types/oauth2.authorize';
@@ -16,7 +22,8 @@ import type { Route } from './+types/oauth2.authorize';
 //     profile` (better-auth issues an ID token only for `openid`), no S256 PKCE challenge, and
 //     the deployer's own credential, which is never a member (`access_denied`).
 //   - nobody signed in goes to `/login`, with this request as its `next`, so signing in lands back
-//     here and every check above runs again for whoever signed in.
+//     here and every check above runs again for whoever signed in; accepting an invitation at
+//     `/join` lands back here too ($lib/server/auth/authorize-resume.ts).
 // `prompt` and `max_age` are not passed on: with either, better-auth would send the browser to its
 // own login resume, which $lib/server/auth/provider-plugins.ts takes out.
 
@@ -80,17 +87,23 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		headers: request.headers,
 		returnHeaders: true
 	});
+	const secure = cookiesSecure(request);
 	const withSessionCookies = (response: Response) => {
 		for (const cookie of sessionHeaders.getSetCookie()) {
 			response.headers.append('set-cookie', cookie);
+		}
+		// a session ends the wait for `/join` that the branch below starts.
+		if (session !== null && readAuthorizeResume(request.headers, secure) !== null) {
+			response.headers.append('set-cookie', clearAuthorizeResume(secure));
 		}
 		return response;
 	};
 	if (session === null) {
 		const resume = `${url.pathname}${url.search}`;
-		return withSessionCookies(
-			redirect(`${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(resume)}`, 302)
-		);
+		const toLogin = redirect(`${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(resume)}`, 302);
+		// for a member who accepts their invitation at `/join` instead of signing in.
+		toLogin.headers.append('set-cookie', authorizeResumeCookie(resume, secure));
+		return withSessionCookies(toLogin);
 	}
 	if (session.user.id === STAFF_USER_ID) {
 		return withSessionCookies(refuse('access_denied', 'the deployer’s credential is not a member'));

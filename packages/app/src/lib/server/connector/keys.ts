@@ -6,8 +6,10 @@ import { type ConnectorKey, connectorCode, connectorKey, photoLink } from '../db
 
 // the connector's key, the code that becomes it, and the end of both. a key is minted only here,
 // by `redeemCode` for a code the Allow screen issued (`issueCode`) within the last `CODE_TTL_MS`,
-// or by `setupKeyInsert` for the one key a deployment's own setup hands its hosting layer once; the
-// code is single-use, so a code intercepted after the connector redeemed it is worth nothing.
+// or by `setupKeyInsert` for the one key a self-hosted deployment's own setup hands its hosting
+// layer once. a hosted site's setup key is Better Giving's, minted there and sent with
+// provisioning, and `setupKeyInsert` stores its hash and mints none. the code is single-use, so a
+// code intercepted after the connector redeemed it is worth nothing.
 // every value is stored as its SHA-256 and compared by that hash, so nothing read out of the
 // database admits a request. a key ends by Disconnect, by the connector letting it go,
 // or by the hourly sweep once it has gone `IDLE_KEY_REVOKE_MS` unused: the connector drops a chat's
@@ -102,9 +104,11 @@ export const SETUP_KEY_ALLOWED_BY = 'setup';
  * the insert of a setup key, unexecuted for the caller's `batch()`, and the plaintext it stores the
  * hash of. the same columns `redeemCode` writes, from no code: the caller is the deployment's own
  * command, which holds no Allow code and no staff session. nothing reads the plaintext back.
+ * `sent` is the key Better Giving minted for a hosted site, stored in place of a new one; the
+ * caller has held it to `CONNECTOR_KEY_SHAPE`.
  */
-export function setupKeyInsert(db: Db, now: Date) {
-	const key = `bgc_${randomToken()}`;
+export function setupKeyInsert(db: Db, now: Date, sent?: string) {
+	const key = sent ?? `bgc_${randomToken()}`;
 	const id = uuidv7();
 	return {
 		id,
@@ -136,14 +140,19 @@ export async function readSetupKey(db: Db): Promise<ListedConnection | null> {
  * that names the live keys by predicate rather than by a read ahead of it: a failure leaves the old
  * key admitting, and of two rotates that overlap, the later batch revokes the earlier one's key, so
  * exactly one stays live. `revokedBy` is `dashboard` here as a fixed label: the column holds only
- * `dashboard` or `connector`, and a rotate is run from a terminal, not the dashboard.
+ * `dashboard` or `connector`, and a rotate is run from a terminal, not the dashboard. `sent` is
+ * Better Giving's key for a hosted site, put in place as `setupKeyInsert` stores it.
  */
-export async function rotateSetupKey(db: Db, now = new Date()): Promise<MintedConnectorKey> {
+export async function rotateSetupKey(
+	db: Db,
+	now = new Date(),
+	sent?: string
+): Promise<MintedConnectorKey> {
 	const liveSetupKey = and(
 		eq(connectorKey.allowedBy, SETUP_KEY_ALLOWED_BY),
 		isNull(connectorKey.revokedAt)
 	);
-	const minted = setupKeyInsert(db, now);
+	const minted = setupKeyInsert(db, now, sent);
 	await db.batch([
 		// the links first: once the key is revoked, `liveSetupKey` no longer names it.
 		db

@@ -5,6 +5,7 @@ import { sendOwedRefundNotices } from '$lib/server/donations/refund-notice';
 import { refreshTickers } from '$lib/server/donations/ticker-refresh';
 import { sendUnsentPacks } from '$lib/server/matching/pack';
 import { sendDueReminders } from '$lib/server/matching/reminders';
+import { sweepProviderLeftovers } from '$lib/server/auth/provider-sweep';
 import { sweepSupporterLeftovers } from '$lib/server/supporters/sweep';
 import { parseCron } from '$lib/server/runtime/scheduler';
 import { sendDueWebhooks } from '$lib/server/webhooks/deliver';
@@ -25,6 +26,7 @@ import type { Db } from '$lib/server/db/client';
 // what time — their own behaviour is held by
 // $lib/server/donations/pending-crypto-read.db.spec.ts,
 // $lib/server/donations/refund-notice.db.spec.ts, $lib/server/supporters/sweep.db.spec.ts,
+// $lib/server/auth/provider-sweep.db.spec.ts,
 // $lib/server/matching/reminders.db.spec.ts, $lib/server/matching/pack.db.spec.ts,
 // $lib/server/accounting/deliver.db.spec.ts, $lib/server/zapier/deliver.db.spec.ts,
 // $lib/server/webhooks/deliver.db.spec.ts and $lib/server/donations/ticker-refresh.db.spec.ts,
@@ -47,6 +49,9 @@ vi.mock('$lib/server/matching/reminders', () => ({
 }));
 vi.mock('$lib/server/matching/pack', () => ({
 	sendUnsentPacks: vi.fn(async () => {})
+}));
+vi.mock('$lib/server/auth/provider-sweep', () => ({
+	sweepProviderLeftovers: vi.fn(async () => {})
 }));
 vi.mock('$lib/server/supporters/sweep', () => ({
 	sweepSupporterLeftovers: vi.fn(async () => {})
@@ -90,6 +95,7 @@ const JOBS = [
 	readPendingCryptoGifts,
 	sendOwedRefundNotices,
 	sweepSupporterLeftovers,
+	sweepProviderLeftovers,
 	sendDueReminders,
 	sendUnsentPacks,
 	sendDueEntries,
@@ -158,6 +164,12 @@ describe('which run an expression reaches', () => {
 		await fires('15 * * * *');
 
 		expect(sweepSupporterLeftovers).toHaveBeenCalledExactlyOnceWith(db, SCHEDULED_AT);
+	});
+
+	it('sweeps the OpenID provider’s expired access tokens and codes at a quarter past, from the run’s own time', async () => {
+		await fires('15 * * * *');
+
+		expect(sweepProviderLeftovers).toHaveBeenCalledExactlyOnceWith(db, SCHEDULED_AT);
 	});
 
 	it('refreshes the stock ticker list once a day at 04:20, handing it MAIL_FROM for sec.gov', async () => {

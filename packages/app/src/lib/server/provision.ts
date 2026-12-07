@@ -12,7 +12,8 @@ import {
 	type ListedConnection,
 	readSetupKey,
 	rotateSetupKey,
-	setupKeyInsert
+	setupKeyInsert,
+	CONNECTOR_KEY_SHAPE
 } from './connector/keys';
 import { createDb, type Db } from './db/client';
 import { applyMigrations, type Migration } from './db/migrate';
@@ -36,14 +37,15 @@ import { addSitesStatements, readSites } from './sites/queries';
 // where a profile exists), the starter form, the website's two sites added to the deployment's list
 // and on that form's `allowed_origins`, the first member's invitation (the same refusals and the
 // same two statements `inviteMember` makes), and the one connector key a setup mints
-// (`setupKeyInsert` in ./connector/keys.ts).
+// (`setupKeyInsert` in ./connector/keys.ts), or on a hosted site the one Better Giving minted and
+// sent with `--connector-key`, stored as its hash with none minted.
 //
 // a hosted site's setup names its first team with `--members`, Better Giving's members list as
 // `[{"email": …, "money": true}]`, one invitation each, in place of `--member-email`'s one address;
 // `money` is carried on the outcome and stored nowhere yet. it also hands over Better Giving's
 // sign-in client (`--platform-url`, `--platform-client-id`, `--platform-client-secret`), stored as
-// ./auth/platform-client.ts has it, and that is the one write a run against a set-up database makes
-// besides a rotate: each provisioning replaces the client.
+// ./auth/platform-client.ts has it. the client and a sent connector key are what a run against a
+// set-up database writes besides a rotate: each provisioning puts both in place of the stored ones.
 //
 // what it leaves alone, and says so: payments, mail and Turnstile keys are `.env`'s, as AGENTS.md →
 // Boundaries has it. the starter form is made `live`, which is a status and not a claim that gifts
@@ -51,9 +53,10 @@ import { addSitesStatements, readSites } from './sites/queries';
 // the processor keys the deployer sets.
 //
 // **a database that has an organisation profile is already set up**, and a run against it changes
-// nothing and prints no link and no key: the profile is the one row nothing deletes, so it is what a
-// rerun reads, where the connector key or the invitation could have been revoked or have expired. a
-// lost key is replaced by `--rotate-connector-key`, which is the only other write.
+// nothing but what Better Giving sent again (above) and prints no link and no key: the profile is
+// the one row nothing deletes, so it is what a rerun reads, where the connector key or the
+// invitation could have been revoked or have expired. a lost key is replaced by
+// `--rotate-connector-key`, which is the only other write.
 
 /** the flags the command reads. */
 const FLAGS = {
@@ -69,6 +72,7 @@ const FLAGS = {
 	'platform-url': { type: 'string' },
 	'platform-client-id': { type: 'string' },
 	'platform-client-secret': { type: 'string' },
+	'connector-key': { type: 'string' },
 	'rotate-connector-key': { type: 'boolean' }
 } as const;
 
@@ -78,6 +82,7 @@ const USAGE = [
 	'         (--member-email <address> | --members \'[{"email": "<address>", "money": true}]\')',
 	'         --website <https://give.example.org>',
 	'         [--platform-url <https://…> --platform-client-id <id> --platform-client-secret <secret>]',
+	'         [--connector-key <bgc_… from Better Giving>]',
 	'       scripts/provision.ts --rotate-connector-key',
 	'',
 	'The database is the one DATABASE_URL names, and the invitation link is built on BETTER_AUTH_URL.'
@@ -114,6 +119,8 @@ export type ProvisionRequest = {
 	readonly website: string;
 	/** Better Giving's sign-in client, on a hosted site's provisioning. */
 	readonly platformClient?: PlatformClientInput | undefined;
+	/** the connector key Better Giving minted, on a hosted site's provisioning; none is minted here. */
+	readonly connectorKey?: string | undefined;
 };
 
 /**
@@ -138,7 +145,8 @@ export type ProvisionOutcome =
 			/** the team as stored, addresses normalised, in the order given. */
 			readonly members: readonly ProvisionMember[];
 			readonly invitations: readonly Invited[];
-			readonly connectorKey: string;
+			/** the key this run minted, or `null` where it stored the one Better Giving sent. */
+			readonly connectorKey: string | null;
 			/** the sign-in client's id, where one was handed over. */
 			readonly platformClientId: string | null;
 	  }
@@ -148,21 +156,32 @@ export type ProvisionOutcome =
 			readonly connectorKey: ListedConnection | null;
 			/** the id of the sign-in client this run put in place of the stored one. */
 			readonly platformClientId: string | null;
+			/** whether this run put the key Better Giving sent in place of the stored setup key. */
+			readonly connectorKeyReplaced: boolean;
 	  }
 	| { readonly kind: 'refused'; readonly problems: readonly Problem[] };
 
-/** why `input` cannot be stored as the sign-in client, by flag; empty where it can. */
-function platformClientProblems(input: PlatformClientInput): Problem[] {
+/** why what Better Giving sent cannot be stored, by flag; empty where it can. */
+function hostedProblems(
+	request: Pick<ProvisionRequest, 'platformClient' | 'connectorKey'>
+): Problem[] {
 	const problems: Problem[] = [];
+	if (request.connectorKey !== undefined && !CONNECTOR_KEY_SHAPE.test(request.connectorKey)) {
+		problems.push({
+			flag: '--connector-key',
+			message: 'must be a connector key from Better Giving: bgc_ and 43 characters'
+		});
+	}
+	const input = request.platformClient;
+	if (input === undefined) return problems;
 	if (platformOrigin(input.platformUrl) === null) {
 		problems.push({
 			flag: '--platform-url',
 			message: 'must be an https address, like https://better.giving'
 		});
 	}
-	if (!input.clientId.trim())
-		problems.push({ flag: '--platform-client-id', message: 'is required' });
-	if (!input.clientSecret.trim()) {
+	if (!input.clientId) problems.push({ flag: '--platform-client-id', message: 'is required' });
+	if (!input.clientSecret) {
 		problems.push({ flag: '--platform-client-secret', message: 'is required' });
 	}
 	return problems;
@@ -185,27 +204,29 @@ function readWebsite(value: string): { origins: string[] } | { problem: string }
 }
 
 /**
- * the `present` outcome where the database has a profile, with `platformClient` put in place of the
- * stored client where one is given, or `null` where it has none.
+ * the `present` outcome where the database has a profile, with the sign-in client and the connector
+ * key Better Giving sent put in place of the stored ones, or `null` where it has none.
  */
 async function alreadySetUp(
 	db: Db,
-	platformClient: PlatformClientInput | undefined,
+	request: Pick<ProvisionRequest, 'platformClient' | 'connectorKey'>,
 	now: Date
 ): Promise<ProvisionOutcome | null> {
 	const profile = await readOrgProfile(db);
 	if (profile === null) return null;
-	if (platformClient !== undefined) {
-		const problems = platformClientProblems(platformClient);
-		if (problems.length > 0) return { kind: 'refused', problems };
-		const { statement } = await platformClientStatement(db, platformClient, now);
+	const problems = hostedProblems(request);
+	if (problems.length > 0) return { kind: 'refused', problems };
+	if (request.platformClient !== undefined) {
+		const { statement } = await platformClientStatement(db, request.platformClient, now);
 		await db.batch([statement]);
 	}
+	if (request.connectorKey !== undefined) await rotateSetupKey(db, now, request.connectorKey);
 	return {
 		kind: 'present',
 		organisation: profile.legalName,
 		connectorKey: await readSetupKey(db),
-		platformClientId: platformClient?.clientId ?? null
+		platformClientId: request.platformClient?.clientId ?? null,
+		connectorKeyReplaced: request.connectorKey !== undefined
 	};
 }
 
@@ -228,7 +249,7 @@ export async function provisionSite(
 	linkOrigin: string,
 	now = new Date()
 ): Promise<ProvisionOutcome> {
-	const present = await alreadySetUp(db, request.platformClient, now);
+	const present = await alreadySetUp(db, request, now);
 	if (present !== null) return present;
 
 	const problems: Problem[] = [];
@@ -308,12 +329,12 @@ export async function provisionSite(
 	}
 
 	const platformClient = request.platformClient;
-	if (platformClient !== undefined) problems.push(...platformClientProblems(platformClient));
+	problems.push(...hostedProblems(request));
 
 	if (!org.ok || !form.ok || problems.length > 0) return { kind: 'refused', problems };
 
 	const formInsert = ownedFormInsert(db, form.value);
-	const key = setupKeyInsert(db, now);
+	const key = setupKeyInsert(db, now, request.connectorKey);
 	const client =
 		platformClient === undefined
 			? []
@@ -331,7 +352,7 @@ export async function provisionSite(
 		]);
 	} catch (error) {
 		if (sqliteResultCode(error) !== 'SQLITE_CONSTRAINT_PRIMARYKEY') throw error;
-		const present = await alreadySetUp(db, platformClient, now);
+		const present = await alreadySetUp(db, request, now);
 		if (present === null) throw error;
 		return present;
 	}
@@ -349,7 +370,7 @@ export async function provisionSite(
 			link: `${linkOrigin}/join?token=${invitation.token}`,
 			expiresAt: invitation.expiresAt
 		})),
-		connectorKey: key.key,
+		connectorKey: request.connectorKey === undefined ? key.key : null,
 		platformClientId: platformClient?.clientId ?? null
 	};
 }
@@ -422,14 +443,18 @@ export async function runProvision(
 	};
 	const team = readTeam(flags.members, flags['member-email']);
 	if ('problem' in team) return report({ kind: 'refused', problems: [team.problem] });
+	// trimmed here, once: a pasted value's stray newline would otherwise be stored, and every
+	// sign-in after it refused as `invalid_client`.
 	const platformFlags = ['platform-url', 'platform-client-id', 'platform-client-secret'] as const;
 	const platformClient = platformFlags.some((name) => flags[name] !== undefined)
 		? {
-				platformUrl: text('platform-url'),
-				clientId: text('platform-client-id'),
-				clientSecret: text('platform-client-secret')
+				platformUrl: text('platform-url').trim(),
+				clientId: text('platform-client-id').trim(),
+				clientSecret: text('platform-client-secret').trim()
 			}
 		: undefined;
+	const connectorKey =
+		flags['connector-key'] === undefined ? undefined : text('connector-key').trim();
 
 	return withDatabase(url, migrations, async (db) => {
 		const outcome = await provisionSite(
@@ -443,7 +468,8 @@ export async function runProvision(
 				notificationEmail: text('notification-email'),
 				members: team.members,
 				website: text('website'),
-				platformClient
+				platformClient,
+				connectorKey
 			},
 			linkOrigin,
 			now
@@ -591,9 +617,7 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 		return {
 			ok: true,
 			lines: [
-				outcome.platformClientId === null
-					? `Already set up for ${outcome.organisation}. Nothing was changed.`
-					: `Already set up for ${outcome.organisation}. Better Giving's sign-in client is now ${outcome.platformClientId}, in place of the one before it; nothing else was changed.`,
+				presentLine(outcome),
 				outcome.connectorKey === null
 					? 'No connector key from setup is live. The provision command with `--rotate-connector-key` mints one.'
 					: `A connector key from setup exists (${masked(outcome.connectorKey)}). ` +
@@ -613,7 +637,22 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 					? `Invitation link (shown once, good until ${invitation.expiresAt.toISOString()}): ${invitation.link}`
 					: `Invitation link for ${invitation.email} (shown once, good until ${invitation.expiresAt.toISOString()}): ${invitation.link}`
 			),
-			`Connector key (shown once, keep it): ${outcome.connectorKey}`
+			outcome.connectorKey === null
+				? 'Connector key: the one Better Giving sent, stored as its hash and not shown.'
+				: `Connector key (shown once, keep it): ${outcome.connectorKey}`
 		]
 	};
+}
+
+/** what a run against a set-up database changed: nothing, or what Better Giving sent again. */
+function presentLine(outcome: Extract<ProvisionOutcome, { kind: 'present' }>): string {
+	const replaced = [
+		...(outcome.platformClientId === null
+			? []
+			: [`Better Giving's sign-in client is now ${outcome.platformClientId}`]),
+		...(outcome.connectorKeyReplaced ? ['the connector key is now the one Better Giving sent'] : [])
+	];
+	return replaced.length === 0
+		? `Already set up for ${outcome.organisation}. Nothing was changed.`
+		: `Already set up for ${outcome.organisation}. ${replaced.join(', and ')}, in place of the one before; nothing else was changed.`;
 }

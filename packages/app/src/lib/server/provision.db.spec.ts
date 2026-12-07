@@ -949,3 +949,80 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 		expect(run.ok ? '' : run.message).not.toContain(PLATFORM_SECRET);
 	});
 });
+
+describe('db:provision trims Better Giving’s client once', () => {
+	it('stores the id, the secret’s hash and the origin without the whitespace a paste carries', async () => {
+		const made = await scratch();
+		const padded = [
+			'--platform-url',
+			'  https://better.giving/ \n',
+			'--platform-client-id',
+			' bg-platform-client\t',
+			'--platform-client-secret',
+			` ${PLATFORM_SECRET}\n`
+		];
+		const run = await runProvision([...HOSTED_ARGS, ...padded], {
+			DATABASE_URL: made.url,
+			BETTER_AUTH_URL: PIN
+		});
+		if (!run.ok) throw new Error(run.message);
+		expect(await storedClient(made.client)).toEqual([
+			expect.objectContaining({
+				client_id: 'bg-platform-client',
+				platform_url: 'https://better.giving',
+				secret_hash: PLATFORM_SECRET_SHA256
+			})
+		]);
+		expect(run.lines.join('\n')).toContain('bg-platform-client.');
+	});
+});
+
+/** a connector key in this site's format, as Better Giving mints one for a hosted site. */
+const SENT_KEY = `bgc_${'A'.repeat(21)}${'b'.repeat(22)}`;
+const RESENT_KEY = `bgc_${'C'.repeat(21)}${'d'.repeat(22)}`;
+
+describe('db:provision with the connector key Better Giving sent', () => {
+	it('stores only its hash, mints none, and prints it nowhere', async () => {
+		const made = await scratch();
+		const run = await runProvision([...HOSTED_ARGS, '--connector-key', SENT_KEY], {
+			DATABASE_URL: made.url,
+			BETTER_AUTH_URL: PIN
+		});
+		if (!run.ok) throw new Error(run.message);
+		expect(run.lines.join('\n')).not.toContain(SENT_KEY);
+		expect(run.lines.join('\n')).not.toMatch(/bgc_[A-Za-z0-9_-]{43}/);
+		const keys = (await made.client.execute('select * from connector_key')).rows;
+		expect(keys).toHaveLength(1);
+		expect(JSON.stringify(keys)).not.toContain(SENT_KEY);
+		expect(await findLiveKey(createDb(made.client), SENT_KEY)).toMatchObject({
+			allowedBy: 'setup'
+		});
+	});
+
+	it('puts a resent key in place of the stored one on a database that is set up', async () => {
+		const made = await scratch();
+		const own = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
+		const first = await runProvision([...HOSTED_ARGS, '--connector-key', SENT_KEY], own);
+		if (!first.ok) throw new Error(first.message);
+
+		const again = await runProvision([...HOSTED_ARGS, '--connector-key', RESENT_KEY], own);
+		if (!again.ok) throw new Error(again.message);
+
+		expect(again.lines.join('\n')).not.toContain(RESENT_KEY);
+		const db = createDb(made.client);
+		expect(await findLiveKey(db, SENT_KEY)).toBeNull();
+		expect(await findLiveKey(db, RESENT_KEY)).toMatchObject({ allowedBy: 'setup' });
+	});
+
+	it('refuses a key not in this site’s format, naming the flag, and writes nothing', async () => {
+		const made = await scratch();
+		const run = await runProvision([...HOSTED_ARGS, '--connector-key', 'not-a-key'], {
+			DATABASE_URL: made.url,
+			BETTER_AUTH_URL: PIN
+		});
+		expect(run).toMatchObject({ ok: false, status: 1 });
+		expect(run.ok ? '' : run.message).toContain('--connector-key:');
+		expect(run.ok ? '' : run.message).not.toContain('not-a-key');
+		expect(await counts(made.client)).toEqual(NOTHING);
+	});
+});
