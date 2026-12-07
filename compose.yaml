@@ -1,4 +1,4 @@
-# one container and one database file. the in-process rate limiter, cache and scheduler are correct
+# one container and one database file. the in-process rate limiter, cache and doorbells are correct
 # only while exactly one replica runs, so `app` is never scaled.
 #
 #   cp .env.example .env                 # then fill it in
@@ -32,7 +32,7 @@ services:
     volumes:
       - data:/data
     restart: unless-stopped
-    # SIGTERM drains the scheduler, open requests, deferred work, then the database (server/start.ts).
+    # SIGTERM drains the doorbell timer, open requests, deferred work, then the database (server/start.ts).
     stop_grace_period: 30s
 
   migrate:

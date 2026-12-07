@@ -59,7 +59,7 @@ const DEPLOYED = {
 
 let db: Db;
 
-/** what react router hands a handler, built the way src/worker.ts builds it for a real request. */
+/** what react router hands a handler, built the way src/server/app.ts builds it for a real request. */
 function args(request: Request, deployed: typeof DEPLOYED = DEPLOYED): Route.LoaderArgs {
 	return {
 		request,

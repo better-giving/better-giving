@@ -1,7 +1,7 @@
-// what the minute cron's one invocation may spend, each feed's share of it, and the pace each feed
-// claims at. src/worker.ts runs ../accounting/deliver.ts, ../zapier/deliver.ts and
-// ../webhooks/deliver.ts side by side in that invocation, so every limit below is theirs together,
-// and a feed sized alone is sized wrong.
+// what one background run's invocation may spend, each feed's share of it, and the pace each feed
+// claims at. ../accounting/deliver.ts, ../zapier/deliver.ts and ../webhooks/deliver.ts are three
+// job groups (../background/jobs.ts) whose runs may overlap, so every limit below is theirs
+// together, and a feed sized alone is sized wrong.
 //
 // **the per-invocation limits are Workers Paid's**
 // (https://developers.cloudflare.com/workers/platform/limits/ and
@@ -47,10 +47,13 @@
 // {@link paceOf}, so a feed whose run starts spending more per row fails until its cost here is
 // restated, and its number in the table with it where its share no longer pays for its pace.
 
-/** a feed the minute cron delivers: Zapier's hooks, webhook destinations, and QuickBooks. */
+/** a feed an outbox run delivers: Zapier's hooks, webhook destinations, and QuickBooks. */
 export type Feed = 'zapier' | 'webhooks' | 'books';
 
-/** rows each feed claims in one run, which the minute schedule makes its rate a minute. */
+/**
+ * rows each feed claims in one run. a run that leaves rows owed rings again a minute on, but each
+ * new row rings its group at once, so a burst of gifts can run a feed back to back.
+ */
 export type Pace = Readonly<Record<Feed, number>>;
 
 /** one invocation's limits. */
@@ -77,10 +80,13 @@ export const HEADROOM = 0.1;
 /** how long an answer a pace is sized for takes. */
 export const ANSWER_MS = 3_000;
 
-/** how often the cron runs, and so how long a run's claim has before the next run claims. */
+/**
+ * the time a pace is sized for: the minute a run that leaves rows owed rings again at
+ * (../background/run.ts).
+ */
 const RUN_EVERY_MS = 60_000;
 
-/** one feed's share of the minute cron's invocation. */
+/** one feed's share of a run's invocation. */
 export type Share = {
 	/** requests in flight at once. */
 	readonly lanes: number;
@@ -151,7 +157,7 @@ export const ACCOUNTING_RUN_COST: RunCost = {
 	answersPerRow: 2
 };
 
-/** every feed the minute cron runs: its share, and what its run costs. */
+/** every feed an outbox run delivers: its share, and what its run costs. */
 export const MINUTE_RUN = {
 	zapier: { lanes: 2, external: 2_000, queries: 240 },
 	webhooks: { lanes: 2, external: 1_600, queries: 340 },
@@ -171,5 +177,5 @@ export function paceOf(share: Share, cost: RunCost): number {
 	return Math.floor((share.lanes * RUN_EVERY_MS) / (ANSWER_MS * cost.answersPerRow));
 }
 
-/** each feed's claim in one run, which the minute schedule makes its rate a minute. */
+/** each feed's claim in one run. */
 export const PACE: Pace = { zapier: 40, webhooks: 40, books: 10 };

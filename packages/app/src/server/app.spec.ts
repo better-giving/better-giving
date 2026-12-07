@@ -3,12 +3,10 @@ import { MIN_ADMIN_PASSWORD_LENGTH } from '@better-giving/operator/admin-passwor
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COOKIE_SCHEME_HEADER, cookiesSecure } from '$lib/server/runtime/cookie-scheme';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
-import { createApp, startCron, startRefusal } from './app';
+import { createApp, createBackground, startRefusal } from './app';
 
 // this module is the server bundle's entry (../../vite.config.ts), so what it exports is what
 // ../../server/start.ts can reach in build/server/index.js.
-
-const cron = vi.hoisted(() => ({ minute: vi.fn(async () => {}) }));
 
 /** the request each call of the app handed the router, which answers nothing of its own. */
 const routed = vi.hoisted(() => [] as Request[]);
@@ -21,11 +19,6 @@ vi.mock(import('react-router'), async (actual) => ({
 	}
 }));
 
-vi.mock(import('../cron-runs'), () => ({
-	CRON_RUNS: { '* * * * *': cron.minute },
-	allRun: vi.fn()
-}));
-
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(new Date('2026-10-19T11:59:30.000Z'));
@@ -35,24 +28,19 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-describe('the scheduled runs the bundle starts', () => {
-	it('fire the cron table with the env, a database handle and the minute', async () => {
+describe('the background work the bundle starts', () => {
+	it('hands the app a client that rings the doorbell, and stops its timer', () => {
 		const env = { BETTER_AUTH_URL: 'https://donate.example.org' } as unknown as Env;
 		const deferred = createDeferredWork(vi.fn());
 		const client = createClient({ url: ':memory:' });
-		vi.spyOn(console, 'log').mockImplementation(() => {});
 
-		const scheduler = startCron({ env, deferred, client });
-		await vi.advanceTimersByTimeAsync(60_000);
-		await deferred.settled();
-		scheduler.stop();
+		const { runtime, background } = createBackground({ env, deferred, client });
+		background.stop();
 		client.close();
 
-		expect(cron.minute).toHaveBeenCalledExactlyOnceWith(
-			env,
-			expect.objectContaining({ batch: expect.any(Function) }),
-			new Date('2026-10-19T12:00:00.000Z')
-		);
+		expect(runtime.client).not.toBe(client);
+		expect(runtime.env).toBe(env);
+		expect(runtime.deferred).toBe(deferred);
 	});
 });
 

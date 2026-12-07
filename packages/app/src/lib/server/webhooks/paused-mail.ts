@@ -22,8 +22,8 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * the hook that mails a pause. `origin` is where this deployment answers, or null where nothing
- * states it — a cron run has no request to read one off — and the mail then names the page by its
- * path.
+ * states it — a background run has no request to read one off — and the mail then names the page by
+ * its path.
  */
 export function mailPause(
 	deps: MailDeps & { readonly origin: string | null }

@@ -11,7 +11,7 @@ How to run a deployment. What each environment value means is [Configuration](do
 
 One install serves one organisation. A second organisation is another install, with its own database ([Architecture](docs/architecture.md)).
 
-**One container, never scaled.** The rate limits, the cache, and the scheduled runs live in the one process. A second replica splits them, as Architecture describes.
+**One container, never scaled.** The rate limits, the cache, and the background work live in the one process. A second replica splits them, as Architecture describes.
 
 The dashboard opens after the first step below. A screen says so wherever something can't work yet. **Every value lives in `.env`**. A changed `.env` takes effect when the container is recreated:
 
@@ -38,7 +38,7 @@ The app answers on the host's port 3000, or on `BETTER_GIVING_PORT` from `.env`.
 
 Build on the machine that runs it. `compose.yaml` builds from your checkout and does not pull an image. A push to `main` publishes `ghcr.io/better-giving/better-giving` tagged `main` and by commit sha. A tag matching `v*` publishes that tag and the commit sha, and never moves `:main`. Nothing is published as `:latest`. The package is private, so `docker pull` from a machine that is not signed in to GHCR with access to it is refused.
 
-**Stopping is graceful.** `docker compose stop` (or `down`) sends `SIGTERM`: the scheduler stops, open requests finish, work still running after a response (a scheduled run included) settles, and the database closes. Compose waits 30 seconds before it kills the process (`compose.yaml`).
+**Stopping is graceful.** `docker compose stop` (or `down`) sends `SIGTERM`: the doorbell timer stops, open requests finish, work still running after a response (a background run included) settles, and the database closes. Compose waits 30 seconds before it kills the process (`compose.yaml`).
 
 ## 2. Your address
 
@@ -81,9 +81,11 @@ Payments shows whether notices are set and whether the processor still has them 
 
 Nothing shows a refused PayPal delivery either. PayPal's own developer dashboard lists the deliveries it attempted. Re-running `setup-webhook paypal` is the answer on doubt ([PayPal](docs/configuration.md#paypal)).
 
-## Scheduled runs
+## Background work
 
-The server runs its own schedule, `CRON_RUNS` in `packages/app/src/cron-runs.ts`, on UTC minutes: every minute it sends what the deployment owes to QuickBooks, Zapier, and webhook destinations; every thirty minutes it reads back crypto gifts no notification settled; at a quarter past and a quarter to it resends refund notices that did not send. A minute the process was down for is not replayed. The next run picks up whatever is still owed. Each minute's run sends up to 40 Zapier events, 40 webhook deliveries, and 10 QuickBooks entries (`PACE` in `packages/app/src/lib/server/outbox/budget.ts`), so a backlog drains over several minutes.
+The server keeps no clock. Work runs when work is owed. A write that leaves something owed rings a doorbell for the group of jobs that sends it, and the process starts that group's run once the write commits, without the request waiting on it: QuickBooks, Zapier and webhook destinations, employer match reminders and packs, the read-back of crypto gifts no notification settled, and refund notices that did not send (`packages/app/src/lib/server/background`). A send that fails, and anything owed later, such as a reminder that falls due in three days, gets a delayed doorbell at the time it is due. A group that makes no progress is tried again after a minute, then after longer, up to an hour. Each run sends up to 40 Zapier events, 40 webhook deliveries, and 10 QuickBooks entries (`PACE` in `packages/app/src/lib/server/outbox/budget.ts`), so a backlog drains over several runs. A run that leaves more owed rings again a minute on, but each new gift rings its groups at once, so a burst of gifts can run them back to back rather than a minute apart.
+
+The delayed doorbells are rows in the `job_doorbell` table, so a restart loses none: the process arms from them on start and runs what fell due while it was down. Start also rings each group owed within the next day, so a key set in `.env` before a restart, or a ring lost to the last shutdown, runs then. A daily sweep, rung on start whenever its row is missing, finds anything a lost ring left behind, rings each group owed within the next day, and clears the connector's, supporters' and sign-in provider's spent links, codes and sessions, and connector keys unused for 90 days. It also pulls the fiscal sponsor's feed when `SPONSOR_API_KEY` is set, and logs the database's size. The stock ticker list is refreshed behind a donor's search once it has gone a day without a change.
 
 ## Backups
 
@@ -181,7 +183,7 @@ The deploy creates the volume `better_giving_data`, mounted at `/data`. The size
 
 Deploy prints `WARN DATABASE_URL may be a potentially sensitive environment variable` because that name sits in `[env]`. The value in `fly.toml` is the file path `file:/data/better-giving.db`, and the warning is harmless.
 
-The Machine stays up because `auto_stop_machines` is `off` in `fly.toml`. The scheduled runs are in-process ([Scheduled runs](#scheduled-runs)). A minute the process was down for is not replayed.
+The Machine stays up because `auto_stop_machines` is `off` in `fly.toml`. The background work is in-process ([Background work](#background-work)). What fell due while the process was down runs when it starts.
 
 On each start the Machine applies migrations, then replaces that process with the server, so `SIGTERM` reaches the drain in `packages/app/server/index.ts`. A release command runs in a temporary Machine with no volume, so it cannot migrate this file. A migration that fails exits before the server listens, and the deploy's check fails. The check is `GET /login`, with `grace_period` of 30 seconds for that migration. When a deploy fails the check while migrations are still applying, raise `grace_period` on that check in `fly.toml`.
 

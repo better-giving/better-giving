@@ -26,7 +26,7 @@ import {
 } from './budget';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
-// each outbox run at its costliest, counted against its share of the minute cron's invocation
+// each outbox run at its costliest, counted against its share of a run's invocation
 // (./budget.ts): every database query the run makes through a real libSQL file, and every external subrequest
 // through the `fetch` and the mail transport it is handed — the QuickBooks adapter's `fetch` is the
 // global one, stubbed here, and ../../../../vitest.config.ts sets `unstubGlobals`. what

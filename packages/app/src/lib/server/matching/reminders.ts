@@ -9,7 +9,8 @@ import { inBooks } from './match';
 import type { PackDeps } from './pack';
 
 // the one reminder, three days after the pack was sent, while the gift is not filed, matched or
-// voided. `CRON_RUNS` in src/cron-runs.ts runs the sweep on a schedule of its own.
+// voided. the `match` job group (src/lib/server/background/jobs.ts) runs the sweep, woken at the
+// earliest reminder due.
 //
 // it survives a restart because the due time is the row's (`reminder_due_at`, armed by the pack's
 // claim, `sendOwedPack` in ./pack.ts), never a timer, and it sends once because the claim decides:
@@ -35,7 +36,7 @@ export const REMINDER_RETRY_AFTER_MS = 60 * 60_000;
 export const REMINDERS_PER_RUN = 50;
 
 const UNPINNED =
-	'employer match reminders are due and none was sent: a scheduled run has no request to name the ' +
+	'employer match reminders are due and none was sent: a background run has no request to name the ' +
 	"gift page on, so BETTER_AUTH_URL in .env has to pin this deployment's address (.env.example).";
 
 /**
@@ -80,7 +81,7 @@ export async function nextReminderDue(deps: PackDeps): Promise<Date | null> {
 
 /**
  * every reminder due by `now`, claimed and sent. one that faults is logged and stops none of the
- * others; only the read itself throwing reaches the run, whose log the scheduler writes.
+ * others; only the read itself throwing reaches the run, whose log the background run writes.
  */
 export async function sendDueReminders(deps: PackDeps, now: Date): Promise<void> {
 	const origin = deps.giftOrigin;

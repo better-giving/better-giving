@@ -1,9 +1,12 @@
 import { corsHeaders, preflightResponse } from '$lib/server/api/cors';
+import { readConfigEnv } from '$lib/server/config/env';
+import { refreshTickersOnRead } from '$lib/server/donations/ticker-refresh';
 import { searchTickers } from '$lib/server/donations/tickers';
+import { createEmailProvider } from '$lib/server/email/factory';
 import { formNotFound } from '$lib/server/forms/published-config';
 import { readForm, readFormOrigins } from '$lib/server/forms/queries';
 import { readPledgeRails } from '$lib/server/payments/pledge-rails';
-import { database } from '../context';
+import { database, platform } from '../context';
 import type { Route } from './+types/api.v1.forms.$id.tickers';
 
 // the stock step's ticker search: what a donor types as `?q=`, answered from the list
@@ -19,7 +22,8 @@ import type { Route } from './+types/api.v1.forms.$id.tickers';
 // an id nothing matches answers the config read's 404, without a CORS echo for another site
 // (./api.v1.forms.$id.config.ts). a form whose stock rail is off, and a query outside 1 to
 // `QUERY_LENGTH_MAX` characters, answer an empty list rather than a refusal: the donation form
-// draws no results either way.
+// draws no results either way. a search on a list over a day old starts a refresh behind its answer
+// (`refreshTickersOnRead`), so no timer keeps the list.
 //
 // `Cache-Control: no-store` from `corsHeaders`: the answer turns over when the stock rail is
 // switched off on /admin/payments, and a browser's copy of it is out of reach once kept.
@@ -46,6 +50,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 	const rails = await readPledgeRails(db);
 	if (!rails.stock.enabled) return Response.json([], { headers });
 
+	// the list is refreshed behind this answer when it has gone a day without a change.
+	const { env, deferred } = context.get(platform);
+	refreshTickersOnRead(
+		deferred,
+		{ db, fetch, email: createEmailProvider(env), mailFrom: readConfigEnv(env).MAIL_FROM ?? null },
+		new Date()
+	);
 	const found = await searchTickers(db, query, RESULTS_MAX);
 	return Response.json(
 		found.map(({ symbol, name }) => ({ symbol, name })),

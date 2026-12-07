@@ -20,7 +20,7 @@ import { employerNamed, PACK_TRIES, sendOwedPack, sendUnsentPacks } from './pack
 const CONTACT_ID = '019fb800-0000-7000-8000-000000000001';
 const NO_EMAIL_CONTACT_ID = '019fb800-0000-7000-8000-000000000002';
 const ORIGIN = 'https://give.example.org';
-/** the origin `BETTER_AUTH_URL` pins, which the scheduled runs name too (`giftLinkOrigin`). */
+/** the origin `BETTER_AUTH_URL` pins, which the background runs name too (`giftLinkOrigin`). */
 const PINNED = { origin: ORIGIN, pinned: true };
 const T0 = new Date('2026-11-12T12:00:00.000Z');
 
@@ -328,7 +328,7 @@ describe('the pack', () => {
 		});
 	});
 
-	// no scheduled run can name the page on a request's host, so the sweep could never send one.
+	// no background run can name the page on a request's host, so none could ever send one.
 	it('promises and arms no reminder where the origin is a request’s and not the pin', async () => {
 		const mail = mailer();
 

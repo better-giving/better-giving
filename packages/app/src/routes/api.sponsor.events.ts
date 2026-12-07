@@ -16,7 +16,7 @@ import type { Route } from './+types/api.sponsor.events';
 // the sponsor's side (`SPONSOR_EVENTS_SECRET` is what signs each delivery). it is outside
 // `/api/v1` for the reason the other four callbacks are.
 //
-// a delivery that never arrived is not lost: the hourly pull reads what the sponsor holds
+// a delivery that never arrived is not lost: the daily sweep's pull reads what the sponsor holds
 // ($lib/server/payouts/pull.ts), so the two reach `settleEvent` with the same event and the second
 // writes nothing. an outcome that only tells staff tells them again.
 

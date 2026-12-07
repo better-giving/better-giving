@@ -21,7 +21,7 @@ const env = readEnv({}, specRateLimiters());
 // route serves, and react router's own `.data` address for a list. each is answered by the surface
 // as JSON, behind the same key check as the lists.
 //
-// the `.data` cases go through `createRequestHandler`, the call ../worker.ts makes, because which
+// the `.data` cases go through `createRequestHandler`, the call ../server/app.ts makes, because which
 // requests take react router's single-fetch path is its server runtime's decision and not the
 // route's: `queryRoute` (../route-request.testing.ts) never takes it. the build is assembled from
 // the real modules, as ../entry.server.db.spec.ts assembles its own.

@@ -15,7 +15,7 @@ import {
 	type RateLimit,
 	type RateLimiterName
 } from '../src/lib/server/runtime/rate-limiter.ts';
-import type { Scheduler } from '../src/lib/server/runtime/scheduler.ts';
+import type { InProcessBackground } from '../src/lib/server/background/in-process.ts';
 import type { App } from '../src/server/app.ts';
 import { type HeaderRule, headersFor, parseHeaders } from './static-headers.ts';
 
@@ -25,7 +25,8 @@ import { type HeaderRule, headersFor, parseHeaders } from './static-headers.ts';
 // build/client/. in development the router is loaded through vite on every request, so an edit is
 // the next request's code, and vite's own middleware serves the modules the browser asks for.
 //
-// the scheduled runs (`startCron`, from the same bundle) fire in production only. `pnpm dev` fires
+// background work (`createBackground`, from the same bundle) runs in production only: a write that
+// leaves work owed rings a doorbell, and the process runs the group it names. `pnpm dev` rings
 // none, so a contributor's database is written by nobody but them.
 
 export interface StartOptions {
@@ -48,8 +49,8 @@ export interface Started {
 	/** the address the server listens on, e.g. `http://127.0.0.1:5321`. */
 	readonly url: string;
 	/**
-	 * stops the scheduled runs and taking connections, lets every open request finish, waits for
-	 * every piece of work handed to `waitUntil` (a scheduled run in flight included), then closes
+	 * stops the doorbell timer and taking connections, lets every open request finish, waits for
+	 * every piece of work handed to `waitUntil` (a background run in flight included), then closes
 	 * the database client.
 	 */
 	shutdown(): Promise<void>;
@@ -88,7 +89,7 @@ export async function startServer(options: StartOptions): Promise<Started> {
 	const server = createServer();
 	let vite: ViteDevServer | undefined;
 	let app: () => Promise<App>;
-	let startCron: (() => Scheduler) | undefined;
+	let background: InProcessBackground | undefined;
 
 	if (mode === 'development') {
 		const { createServer: createViteServer } = await import('vite');
@@ -110,9 +111,10 @@ export async function startServer(options: StartOptions): Promise<Started> {
 		)) as typeof import('../src/server/app.ts');
 		const refusal = built.startRefusal(runtime.env);
 		if (refusal !== null) throw new StartRefused(refusal);
-		const once = built.createApp(runtime, trustedProxyHeader);
+		const wired = built.createBackground(runtime);
+		background = wired.background;
+		const once = built.createApp(wired.runtime, trustedProxyHeader);
 		app = async () => once;
-		startCron = () => built.startCron(runtime);
 	}
 
 	const routed = createRequestListener(async (request, peer) =>
@@ -138,14 +140,14 @@ export async function startServer(options: StartOptions): Promise<Started> {
 			resolve();
 		});
 	});
-	const cron = startCron?.();
+	await background?.start();
 	const { address, port } = server.address() as AddressInfo;
 	const host = address.includes(':') ? `[${address}]` : address;
 
 	return {
 		url: `http://${host}:${port}`,
 		async shutdown() {
-			cron?.stop();
+			background?.stop();
 			const closed = new Promise<void>((resolve) => server.close(() => resolve()));
 			server.closeIdleConnections();
 			await closed;

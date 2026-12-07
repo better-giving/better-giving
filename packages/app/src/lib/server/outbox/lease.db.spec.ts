@@ -462,7 +462,7 @@ describe("a run's last start", () => {
 	it('starts no row once the run is past its last start, and finishes the one under way', async () => {
 		const scheduled = Date.now();
 		await owe(backlog(3, scheduled));
-		// a last start two seconds after the scheduled time: the lease less the attempt and the
+		// a last start two seconds after the run's start: the lease less the attempt and the
 		// ten seconds after an answer.
 		const claim = await outboxOf({ lanes: 1, leaseMs: 22 * SECOND }).claim(
 			db,

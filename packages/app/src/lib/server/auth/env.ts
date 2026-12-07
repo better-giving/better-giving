@@ -25,11 +25,11 @@ export interface AuthEnv {
 	 * it settles four things outside auth: the address a QuickBooks connection is
 	 * registered at and exchanged against, which Intuit compares byte for byte
 	 * (../accounting/connect-link.ts), and the dashboard link in the mail a paused webhook
-	 * destination sends from a cron run, which has no request to derive one from
+	 * destination sends from a background run, which has no request to derive one from
 	 * (../webhooks/paused-mail.ts), both through `pinnedOrigin` below; and the sign-in link
 	 * mailed to a supporter, which is not mailed at all while it is unset
 	 * (`supporterLinkOrigin` in ../supporters/area.ts). a gift page's address is built on it too
-	 * where set, and the employer match reminder, sent from a cron run, is not sent while it is
+	 * where set, and the employer match reminder, sent from a background run, is not sent while it is
 	 * unset (`giftLinkOrigin` in ../matching/links.ts).
 	 */
 	readonly BETTER_AUTH_URL?: string;

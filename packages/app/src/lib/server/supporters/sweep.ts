@@ -42,7 +42,7 @@ export const PENDING_PAGE_KEEP_MS = 7 * 24 * 60 * 60_000;
  * refuses one no longer stored. and every fundraiser still pending `PENDING_PAGE_KEEP_MS` after
  * its start, with its links, its settings row and its photo (`unconfirmedPageStatements`). last,
  * every supporter none of that leaves anything of (`abandonedSupporter`). one batch; a throw is the
- * scheduler's to log.
+ * background run's to log.
  */
 export async function sweepSupporterLeftovers(db: Db, now: Date): Promise<void> {
 	const unheld = await unheldImagesMadeBefore(db, new Date(now.getTime() - UNHELD_PHOTO_KEEP_MS));

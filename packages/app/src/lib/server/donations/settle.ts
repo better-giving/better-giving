@@ -319,7 +319,7 @@ export async function settleEvent(deps: SettleDeps, event: PaymentEvent): Promis
 	if (event.kind === 'reversal') return reverseDelivery(deps, event);
 
 	// a payout names no transaction to settle: it is booked from its own body by
-	// ../ledger/record-payout.ts, which the sponsor's delivery route and its hourly pull both reach.
+	// ../ledger/record-payout.ts, which the sponsor's delivery route and its sweep pull both reach.
 	if (event.kind === 'payout') return recordPayout(deps, event);
 
 	// the sponsor's readiness names no transaction either: ../sponsor/readiness.ts stores its body,

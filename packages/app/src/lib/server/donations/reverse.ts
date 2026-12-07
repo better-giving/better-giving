@@ -1364,7 +1364,7 @@ async function reinstate(
  * nobody is told. the sponsor bears the fee and the books never held the gift, so there is nothing
  * to correct. `ignored`, never `not_yet`: the sponsor's reversal is read live (`readReversal` in
  * ../payments/sponsor.ts), so the opening's own event reads won too, and a `not_yet` would stop the
- * hourly pull (../payouts/pull.ts) at it on every run.
+ * sweep's pull (../payouts/pull.ts) at it on every run.
  */
 function wonUnheardForDonee(reversal: WonDisputeRead): SettleResult {
 	return {

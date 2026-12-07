@@ -36,7 +36,7 @@ import { all, client, first, run, stmt } from '$lib/server/db/database.testing';
 //
 // every gift is settled through `webhookStatements`, the statement the money path splices in, so
 // the rows a run reads are the rows production writes. the clock is faked for `Date` alone: a run
-// is handed its scheduled time the way the cron hands it `scheduledTime`, and the wall clock is set
+// is handed the time it started at, as ../background/run.ts hands it, and the wall clock is set
 // to the same moment, since the lease and the attempt's `webhook-timestamp` read it.
 //
 // a post is verified here by the Standard Webhooks algorithm as the spec states it
@@ -88,8 +88,8 @@ async function runAt(
 }
 
 /**
- * every run the cron would make up to `until` that has something due, each at the first minute
- * boundary at or after its earliest row falls due, as the minute cron fires.
+ * a run a minute up to `until` wherever something is due, each at the first minute boundary at
+ * or after its earliest row falls due.
  */
 async function runThrough(
 	until: Date,

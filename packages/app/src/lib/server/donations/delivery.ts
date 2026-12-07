@@ -127,7 +127,7 @@ export type SettleFailure = (typeof SETTLE_FAILURES)[number];
 export type SettleDeps = MailDeps & {
 	readonly provider: PaymentProvider;
 	/**
-	 * the sponsor's feed, where this run is its hourly pull (../../payouts/pull.ts): reads the events
+	 * the sponsor's feed, where this run is the sweep's pull (../../payouts/pull.ts): reads the events
 	 * after a sequence. absent on every delivery route, which acts on the body it was sent.
 	 */
 	readonly sponsorFeed?: (after: number) => Promise<PaymentResult<SponsorFeed>>;

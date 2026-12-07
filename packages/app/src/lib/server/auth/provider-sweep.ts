@@ -7,7 +7,7 @@ import { authOauthAccessToken, authVerification } from '$lib/server/db/auth-sche
  * which nothing this site serves reads anyway (./provider-plugins.ts), and every expired
  * `auth_verification` row whose identifier does not start `reset-password:`, which on this site is
  * an authorization code no exchange spent. a reset link keeps its own deletes (./reset-links.ts).
- * run with the hourly sweeps in `CRON_RUNS` (src/cron-runs.ts). one batch, and never rejects.
+ * run with the daily sweep (src/lib/server/background/run.ts). one batch, and never rejects.
  */
 export async function sweepProviderLeftovers(db: Db, now = new Date()): Promise<void> {
 	try {

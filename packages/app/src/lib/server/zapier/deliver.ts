@@ -94,13 +94,13 @@ export type ZapierDeliveryDeps = {
 	readonly fetch: typeof fetch;
 };
 
-/** posts in flight at once: this feed's share of the minute cron's connections (../outbox/budget.ts). */
+/** posts in flight at once: this feed's share of a run's connections (../outbox/budget.ts). */
 const POSTS_AT_ONCE = MINUTE_RUN.zapier.lanes;
 
 /** how long a hook is given to answer before the post counts as failed. */
 export const POST_TIMEOUT_MS = 10_000;
 
-/** how long a claimed row is the claiming run's alone, from that run's scheduled time. */
+/** how long a claimed row is the claiming run's alone, from the time that run started at. */
 const LEASE_MS = 2 * 60_000;
 
 const BACKOFF_FIRST_MS = 60_000;
@@ -139,7 +139,7 @@ export function backoffMs(attempts: number): number {
 }
 
 /**
- * one delivery run at `now`, the cron's scheduled time: claim what is due, render it, post it, and
+ * one delivery run at `now`, the time it started at: claim what is due, render it, post it, and
  * write where each row landed. a fault reading or writing the database throws, and the rows it
  * held come back when their lease does.
  */

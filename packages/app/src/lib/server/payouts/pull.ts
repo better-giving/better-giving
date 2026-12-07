@@ -5,7 +5,7 @@ import { settleEvent } from '../donations/settle';
 import type { SettleDeps } from '../donations/delivery';
 import { sponsorEvent } from '../payments/sponsor';
 
-// the hourly pull of a hosted site's sponsor events: `0 * * * *` in src/cron-runs.ts.
+// the pull of a hosted site's sponsor events, run by the daily sweep (src/lib/server/background/run.ts).
 //
 // a delivery carries what the sponsor saw when it sent it, and one that never arrived is never
 // sent again — so once an hour this asks the sponsor for every event past the one it has applied
@@ -20,7 +20,7 @@ import { sponsorEvent } from '../payments/sponsor';
 // (`sponsorEvent` in ../payments/sponsor.ts) reads the same on every run, so the pull stops there
 // each hour, logged and mailed to nobody, and applies nothing past it. every other answer —
 // posted, already in the books, ignored, told to staff — moves the cursor past the event. a read
-// the sponsor did not answer ends the run, logged only: an hourly run that could not reach the
+// the sponsor did not answer ends the run, logged only: a daily run that could not reach the
 // sponsor is a sponsor outage, not something to mail.
 //
 // a gift or a payout arrives twice — once by delivery, once through this read — and that is the
@@ -36,12 +36,12 @@ const PAGES_PER_RUN = 10;
 const CURSOR_ID = 'sponsor';
 
 /**
- * applies every sponsor event past the stored cursor. `now` is the run's scheduled time, stamped on
+ * applies every sponsor event past the stored cursor. `now` is the run's start, stamped on
  * the cursor row.
  */
 export async function pullSponsorEvents(deps: SettleDeps, now: Date): Promise<void> {
 	if (deps.provider.processor !== 'sponsor') return;
-	// the read's key, handed here by the cron run: the pull is the one caller that reads the feed.
+	// the read's key, handed here by the sweep: the pull is the one caller that reads the feed.
 	const read = deps.sponsorFeed;
 	if (read === undefined) return;
 
