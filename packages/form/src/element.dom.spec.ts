@@ -10081,8 +10081,10 @@ describe('a stock or IRA (QCD) pledge', () => {
 		const statement = () => card.all('.takeover .ds-block-note').map((note) => note.textContent);
 		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
 
-		// in flight: the press is held and the told call has not answered.
+		// in flight: the press is held and the told call has not answered. settle first, so the card has
+		// drawn the telling phase rather than the pending screen the click left.
 		primary(card).click();
+		await settle();
 		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
 		expect(heading(card)).toBe('Your IRA (QCD) gift is pending');
 
