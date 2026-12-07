@@ -93,11 +93,14 @@ export function providerPlugins({ issuer }: ProviderRuntime) {
 		// both warn that a discovery document must be served at the issuer. the openid one is
 		// `src/routes/[.]well-known.openid-configuration.ts`; the oauth one is not served.
 		silenceWarnings: { oauthAuthServerConfig: true, openidConfig: true },
+		// the ID token is the credential Better Giving signs a member in with, and is spent at once;
+		// the plugin's default is ten hours.
+		idTokenExpiresIn: 3600,
+		// the plugin's refresh-token and consent models have no table and are never reached: no
+		// refresh token is issued, and the one client skips consent.
 		schema: {
 			oauthClient: { modelName: 'authOauthClient' },
-			oauthRefreshToken: { modelName: 'authOauthRefreshToken' },
-			oauthAccessToken: { modelName: 'authOauthAccessToken' },
-			oauthConsent: { modelName: 'authOauthConsent' }
+			oauthAccessToken: { modelName: 'authOauthAccessToken' }
 		}
 	});
 	return [

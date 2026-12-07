@@ -366,7 +366,8 @@ export const authJwks = sqliteTable('auth_jwks', {
  * (`src/lib/server/auth/platform-client.ts`). exactly one row, `id = 'default'`, which a new
  * provisioning overwrites, so the client it replaced stops working at once.
  *
- * `client_secret` is a SHA-256 of the secret, so this file holds nothing that passes the token
+ * `client_secret` is a SHA-256 of the secret as 64 lowercase hex characters (`hashClientSecret`
+ * in `src/lib/server/auth/platform-client.ts`), so this file holds nothing that passes the token
  * endpoint's client check; the secret itself is in Better Giving's store and nowhere here. the
  * array columns hold JSON text, the form better-auth's sqlite adapter reads them in. no foreign
  * key on `user_id`: the row names no user.
@@ -424,12 +425,13 @@ export const authOauthClient = sqliteTable(
  * the opaque access token the token endpoint mints beside each ID token: the oauth provider
  * plugin's `oauthAccessToken` model, written by that exchange and read by nothing this deployment
  * serves, since no userinfo, introspection or revocation endpoint is routed
- * (`src/lib/server/auth/provider.ts`). `token` is its SHA-256, never the token.
+ * (`src/lib/server/auth/provider.ts`). `token` is the plugin's SHA-256 of it, base64url with no
+ * padding (43 characters), never the token.
  *
  * no foreign keys, where better-auth declares four. a provisioning that changes `client_id` would
- * be refused by one on `auth_oauth_client`, and a cascade on `user_id` or `session_id` would be a
- * third entry on `strict.db.spec.ts`' allowlist for rows nothing reads. no refresh token is ever
- * issued, so `refresh_id` stays null.
+ * be refused by one on `auth_oauth_client`, and the plugin's `set null` on `session_id`, or a
+ * cascade on `user_id`, would be an on-delete action `strict.db.spec.ts` refuses outside its
+ * allowlist, for rows nothing reads. no refresh token is ever issued, so `refresh_id` stays null.
  */
 export const authOauthAccessToken = sqliteTable(
 	'auth_oauth_access_token',

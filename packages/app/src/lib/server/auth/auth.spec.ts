@@ -565,9 +565,9 @@ describe('the provider’s models', () => {
 			verification: 'authVerification',
 			jwks: 'authJwks',
 			oauthClient: 'authOauthClient',
-			oauthRefreshToken: 'authOauthRefreshToken',
+			oauthRefreshToken: 'oauthRefreshToken',
 			oauthAccessToken: 'authOauthAccessToken',
-			oauthConsent: 'authOauthConsent'
+			oauthConsent: 'oauthConsent'
 		});
 		expect(schemaTableNames()).not.toContain('auth_oauth_refresh_token');
 		expect(schemaTableNames()).not.toContain('auth_oauth_consent');

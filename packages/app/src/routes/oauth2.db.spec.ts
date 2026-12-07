@@ -326,6 +326,10 @@ describe('the code flow', () => {
 			sql: 'select id from auth_user where email = ?',
 			args: ['nadia@riverbanktrust.org']
 		});
+		const stored = await client.execute({
+			sql: 'select floor(updated_at / 1000) as seconds from auth_user where email = ?',
+			args: ['nadia@riverbanktrust.org']
+		});
 		expect(claims).toMatchObject({
 			iss: SITE,
 			aud: CLIENT_ID,
@@ -335,8 +339,8 @@ describe('the code flow', () => {
 			sub: member.rows[0]?.id
 		});
 		expect(claims.sub).toEqual(expect.stringMatching(/.+/));
-		expect(claims.updated_at).toEqual(expect.any(Number));
-		expect(Number.isInteger(claims.updated_at)).toBe(true);
+		// seconds, as OpenID Connect Core 5.1 has it: auth_user.updated_at is milliseconds.
+		expect(claims.updated_at).toBe(Number(stored.rows[0]?.seconds));
 		expect(claims).not.toHaveProperty('profile');
 		expect(claims).not.toHaveProperty('acr');
 		// the name as the member typed it, and no split of it: "Nadia Hart" is no given and family pair.
@@ -349,6 +353,23 @@ describe('the code flow', () => {
 		expect(claims.exp as number).toBeGreaterThan(now);
 		expect(claims.iat as number).toBeLessThanOrEqual(now);
 		expect(claims.exp as number).toBeGreaterThan(claims.iat as number);
+		expect((claims.exp as number) - (claims.iat as number)).toBe(3600);
+	});
+
+	it('leaves updated_at out of an ID token for a code asked with no profile scope', async () => {
+		const sent = await authorizeAs(
+			memberCookie,
+			await authorizeQuery({ scope: 'openid email', nonce: NONCE })
+		);
+		const code = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
+		expect(code).toBeTruthy();
+		const exchanged = await exchange({ code });
+		expect(exchanged.status).toBe(200);
+		const claims = await verifiedClaims(
+			String(((await exchanged.json()) as { id_token: string }).id_token)
+		);
+		expect(claims).toMatchObject({ email: 'nadia@riverbanktrust.org', email_verified: true });
+		expect(claims).not.toHaveProperty('updated_at');
 	});
 
 	it('signs an ID token with the pinned issuer when the request arrives at another origin', async () => {
@@ -407,6 +428,8 @@ function refusedTo(response: Response): { error: string | null; state: string | 
 	expect(response.status).toBe(302);
 	const back = new URL(response.headers.get('location') ?? '');
 	expect(back.searchParams.get('code')).toBeNull();
+	// RFC 9207: a refusal names the issuer it came from.
+	expect(back.searchParams.get('iss')).toBe(SITE);
 	return {
 		at: `${back.origin}${back.pathname}`,
 		error: back.searchParams.get('error'),

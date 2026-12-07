@@ -234,7 +234,9 @@ async function alreadySetUp(
 	if (profile === null) return null;
 	const problems = hostedProblems(request);
 	if (problems.length > 0) return { kind: 'refused', problems };
-	// read before the client is written, so a refused key leaves the stored client in place.
+	// read before the client is written, so a key already on another row is refused with the stored
+	// client in place. a key another run stores and ends while this one writes is refused below,
+	// after the client was replaced.
 	const standing =
 		request.connectorKey === undefined ? null : await sentKeyStanding(db, request.connectorKey);
 	if (standing === 'taken') return refusedKey();

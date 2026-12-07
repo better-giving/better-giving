@@ -48,11 +48,14 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	}
 
 	const state = query.get('state');
+	// `iss` on every refusal, as RFC 9207 §2 has it once discovery advertises
+	// `authorization_response_iss_parameter_supported`, which the plugin's discovery does.
 	const refuse = (error: string, description: string) => {
 		const back = new URL(client.redirectUri);
 		back.searchParams.set('error', error);
 		back.searchParams.set('error_description', description);
 		if (state) back.searchParams.set('state', state);
+		back.searchParams.set('iss', provider.issuer);
 		return redirect(back.toString(), 302);
 	};
 
@@ -111,10 +114,11 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		code_challenge_method: 'S256',
 		...(nonce === null ? {} : { nonce })
 	} as const;
-	// better-auth answers a `sec-fetch-mode: cors` request with JSON naming the redirect, never a
-	// 302. React Router follows the login action's redirect client-side, so a member who signed in
-	// reaches this loader as a fetch of `/oauth2/authorize.data`; asked as a navigation, better-auth
-	// throws its 302, which React Router's client follows to the cross-origin callback as a document.
+	// better-auth answers a `sec-fetch-mode: cors` request, or one whose `accept` names
+	// `application/json`, with JSON naming the redirect, never a 302. React Router follows the login
+	// action's redirect client-side, so a member who signed in reaches this loader as a fetch of
+	// `/oauth2/authorize.data`; asked as a navigation, better-auth throws its 302, which React
+	// Router's client follows to the cross-origin callback as a document.
 	const headers = new Headers(request.headers);
 	headers.set('sec-fetch-mode', 'navigate');
 	return withSessionCookies(
