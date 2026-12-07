@@ -47,7 +47,7 @@ Run from the repo root. These are the commands CI runs (`.github/workflows/ci.ym
 | docker-build | builds the root `Dockerfile` and pushes nothing |
 
 - Format a path with `pnpm exec biome format --write <paths>`. CI's format check does not write.
-- `pnpm design:check` runs in CI's test job after `pnpm test`, on Node 24, and needs the network: it fetches the registry's CLI and fails when a copied file was edited, is missing, or is behind the registry.
+- `pnpm design:check` runs in CI's test job after `pnpm test`, on Node 24, and needs the network: it fetches the registry's CLI and fails when a copied file was edited or is missing, and warns when one is behind the registry.
 - `pnpm test` does not run `test:browser`.
 - A full `pnpm test` is about five minutes on a 4-core machine. A one-file run is `pnpm --filter @better-giving/app exec vitest --run <path>`.
 - `pnpm build` builds the app: `packages/form` into its `dist/`, `packages/app/scripts/stage-embed.js` copies that into `packages/app/static/`, then `vite build`. Drop or reorder the middle step and the build stays green while `/embed.js` 404s.
