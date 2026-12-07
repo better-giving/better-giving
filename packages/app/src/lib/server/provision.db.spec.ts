@@ -1014,6 +1014,61 @@ describe('db:provision with the connector key Better Giving sent', () => {
 		expect(await findLiveKey(db, RESENT_KEY)).toMatchObject({ allowedBy: 'setup' });
 	});
 
+	it('changes nothing when the key sent again is the one already stored', async () => {
+		const made = await scratch();
+		const own = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
+		const first = await runProvision([...HOSTED_ARGS, '--connector-key', SENT_KEY], own);
+		if (!first.ok) throw new Error(first.message);
+
+		const again = await runProvision([...HOSTED_ARGS, '--connector-key', SENT_KEY], own);
+		if (!again.ok) throw new Error(again.message);
+
+		expect(again.lines[0]).toBe('Already set up for Riverbank Trust. Nothing was changed.');
+		expect((await made.client.execute('select revoked_at from connector_key')).rows).toEqual([
+			expect.objectContaining({ revoked_at: null })
+		]);
+		expect(await findLiveKey(createDb(made.client), SENT_KEY)).toMatchObject({
+			allowedBy: 'setup'
+		});
+	});
+
+	it('refuses a key that was stored and revoked, naming the flag, and writes nothing', async () => {
+		const made = await scratch();
+		const own = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
+		for (const key of [SENT_KEY, RESENT_KEY]) {
+			const run = await runProvision([...HOSTED_ARGS, '--connector-key', key], own);
+			if (!run.ok) throw new Error(run.message);
+		}
+
+		const run = await runProvision(
+			[...HOSTED_ARGS, ...PLATFORM_FLAGS, '--connector-key', SENT_KEY],
+			own
+		);
+
+		expect(run).toMatchObject({ ok: false, status: 1 });
+		expect(run.ok ? '' : run.message).toContain('--connector-key:');
+		expect(run.ok ? '' : run.message).not.toContain(SENT_KEY);
+		expect(await storedClient(made.client)).toEqual([]);
+		expect(await findLiveKey(createDb(made.client), RESENT_KEY)).toMatchObject({
+			allowedBy: 'setup'
+		});
+	});
+
+	it('answers the run that lost a first-setup race with the same key as set up', async () => {
+		const made = await scratch();
+		const db = createDb(made.client);
+		const request = { ...REQUEST, connectorKey: SENT_KEY };
+		let inner: Awaited<ReturnType<typeof provisionSite>> | undefined;
+		beforeNextBatch(db, async () => {
+			inner = await provisionSite(db, request, PIN);
+		});
+		const outer = await provisionSite(db, request, PIN);
+
+		expect(inner?.kind).toBe('created');
+		expect(outer).toMatchObject({ kind: 'present', connectorKeyReplaced: false });
+		expect(await counts(made.client)).toMatchObject({ keys: 1 });
+	});
+
 	it('refuses a key not in this site’s format, naming the flag, and writes nothing', async () => {
 		const made = await scratch();
 		const run = await runProvision([...HOSTED_ARGS, '--connector-key', 'not-a-key'], {

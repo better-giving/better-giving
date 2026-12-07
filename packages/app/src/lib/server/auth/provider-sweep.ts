@@ -4,10 +4,10 @@ import { authOauthAccessToken, authVerification } from '$lib/server/db/auth-sche
 
 /**
  * deletes what the OpenID provider left that admits nothing: access tokens past their expiry,
- * which nothing this site serves reads anyway (./provider-plugins.ts), and authorization codes
- * past theirs, which no exchange spent. a reset link is not a code and keeps its own deletes
- * (./reset-links.ts). run with the hourly sweeps in `CRON_RUNS` (src/cron-runs.ts). one batch,
- * and never rejects.
+ * which nothing this site serves reads anyway (./provider-plugins.ts), and every expired
+ * `auth_verification` row whose identifier does not start `reset-password:`, which on this site is
+ * an authorization code no exchange spent. a reset link keeps its own deletes (./reset-links.ts).
+ * run with the hourly sweeps in `CRON_RUNS` (src/cron-runs.ts). one batch, and never rejects.
  */
 export async function sweepProviderLeftovers(db: Db, now = new Date()): Promise<void> {
 	try {

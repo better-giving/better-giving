@@ -12,6 +12,7 @@ import {
 	type ListedConnection,
 	readSetupKey,
 	rotateSetupKey,
+	sentKeyStanding,
 	setupKeyInsert,
 	CONNECTOR_KEY_SHAPE
 } from './connector/keys';
@@ -45,7 +46,9 @@ import { addSitesStatements, readSites } from './sites/queries';
 // `money` is carried on the outcome and stored nowhere yet. it also hands over Better Giving's
 // sign-in client (`--platform-url`, `--platform-client-id`, `--platform-client-secret`), stored as
 // ./auth/platform-client.ts has it. the client and a sent connector key are what a run against a
-// set-up database writes besides a rotate: each provisioning puts both in place of the stored ones.
+// set-up database writes besides a rotate: each provisioning puts both in place of the stored ones,
+// except a key that is already the live setup key, which is left as it is, and a key stored here
+// before and revoked, which is refused before anything is written.
 //
 // what it leaves alone, and says so: payments, mail and Turnstile keys are `.env`'s, as AGENTS.md →
 // Boundaries has it. the starter form is made `live`, which is a status and not a claim that gifts
@@ -205,7 +208,8 @@ function readWebsite(value: string): { origins: string[] } | { problem: string }
 
 /**
  * the `present` outcome where the database has a profile, with the sign-in client and the connector
- * key Better Giving sent put in place of the stored ones, or `null` where it has none.
+ * key Better Giving sent put in place of the stored ones, or `null` where it has none. a key that is
+ * already the live setup key is not rotated; one whose hash is on another row is refused.
  */
 async function alreadySetUp(
 	db: Db,
@@ -216,17 +220,31 @@ async function alreadySetUp(
 	if (profile === null) return null;
 	const problems = hostedProblems(request);
 	if (problems.length > 0) return { kind: 'refused', problems };
+	// read before the client is written, so a refused key leaves the stored client in place.
+	const standing =
+		request.connectorKey === undefined ? null : await sentKeyStanding(db, request.connectorKey);
+	if (standing === 'taken') {
+		return {
+			kind: 'refused',
+			problems: [
+				{
+					flag: '--connector-key',
+					message: 'has been stored here before and cannot be stored again: send a new one'
+				}
+			]
+		};
+	}
 	if (request.platformClient !== undefined) {
 		const { statement } = await platformClientStatement(db, request.platformClient, now);
 		await db.batch([statement]);
 	}
-	if (request.connectorKey !== undefined) await rotateSetupKey(db, now, request.connectorKey);
+	if (standing === 'new') await rotateSetupKey(db, now, request.connectorKey);
 	return {
 		kind: 'present',
 		organisation: profile.legalName,
 		connectorKey: await readSetupKey(db),
 		platformClientId: request.platformClient?.clientId ?? null,
-		connectorKeyReplaced: request.connectorKey !== undefined
+		connectorKeyReplaced: standing === 'new'
 	};
 }
 

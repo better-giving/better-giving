@@ -1,10 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { safeNext } from '$lib/server/auth';
-import {
-	authorizeResumeCookie,
-	clearAuthorizeResume,
-	readAuthorizeResume
-} from '$lib/server/auth/authorize-resume';
+import { authorizeResumeCookie, readAuthorizeResume } from '$lib/server/auth/authorize-resume';
 import { platformClientStatement } from '$lib/server/auth/platform-client';
 import { client } from '$lib/server/db/database.testing';
 import { createDb } from '$lib/server/db/client';
@@ -332,7 +328,7 @@ describe('the code flow', () => {
 		expect(Number.isInteger(claims.updated_at)).toBe(true);
 		expect(claims).not.toHaveProperty('profile');
 		expect(claims).not.toHaveProperty('acr');
-		// the name as the member typed it, and no split of it: "Nadia Al Rashid" is no given and family pair.
+		// the name as the member typed it, and no split of it: "Nadia Hart" is no given and family pair.
 		expect(claims.name).toBe('Nadia Hart');
 		expect(claims).not.toHaveProperty('given_name');
 		expect(claims).not.toHaveProperty('family_name');
@@ -532,13 +528,43 @@ describe('what authorize refuses', () => {
 		const kept = unsigned.headers
 			.getSetCookie()
 			.find((value) => value.startsWith('__Host-bg_authorize_resume='));
-		expect(kept).toBe(authorizeResumeCookie(path, true));
+		// the flags are literals: a browser honours these, not the helper that builds them.
+		expect(kept?.split('; ').slice(1)).toEqual([
+			'Path=/',
+			'Max-Age=3600',
+			'HttpOnly',
+			'SameSite=Lax',
+			'Secure'
+		]);
+		expect(kept).not.toMatch(/domain/i);
+		expect(decodeURIComponent(kept?.split(';', 1)[0]?.split('=')[1] ?? '')).toBe(path);
 		expect(readAuthorizeResume(new Headers({ cookie: kept?.split(';', 1)[0] ?? '' }), true)).toBe(
 			path
 		);
 
 		const signedIn = await authorizeAs(`${memberCookie}; ${kept?.split(';', 1)[0]}`, path);
-		expect(signedIn.headers.getSetCookie()).toContain(clearAuthorizeResume(true));
+		expect(signedIn.headers.getSetCookie()).toContain(
+			'__Host-bg_authorize_resume=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure'
+		);
+	});
+
+	it('sends no clear for a session that arrives with no resume cookie', async () => {
+		const signedIn = await authorizeAs(memberCookie, await authorizeQuery());
+		expect(
+			signedIn.headers.getSetCookie().filter((v) => v.includes('bg_authorize_resume'))
+		).toEqual([]);
+	});
+
+	it('clears the resume cookie when it refuses the deployer’s staff credential', async () => {
+		const path = await authorizeQuery();
+		const refused = await authorizeAs(
+			`${staffCookie}; ${authorizeResumeCookie(path, true).split(';', 1)[0]}`,
+			path
+		);
+		expect(refusedTo(refused).error).toBe('access_denied');
+		expect(refused.headers.getSetCookie()).toContain(
+			'__Host-bg_authorize_resume=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure'
+		);
 	});
 });
 

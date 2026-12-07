@@ -8,7 +8,7 @@ import { Banner } from '@better-giving/operator/components/status/Banner';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import type { ReactNode } from 'react';
-import { Form, Link, redirect, useNavigation } from 'react-router';
+import { Form, Link, redirect, useFormAction, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { LOGS_SAY_WHY } from '$lib/deployment-logs';
@@ -306,8 +306,14 @@ function AcceptForm({
 	readonly actionData: Route.ComponentProps['actionData'];
 }) {
 	const [form, fields] = useAdminForm(ACCEPT_FORM, actionData);
+	// the whole navigation the press started and not its `submitting` half: an accept answers with a
+	// redirect, and through the loading phase after it (authorize's `.data` fetch, then the hop to
+	// Better Giving) a second press posts a spent token, is answered `link`, and lands on the
+	// dead-link screen with the resume cookie already cleared. `useFormAction` is the address the
+	// form posts to, `?token=` included, and it stays on the navigation through that phase.
 	const navigation = useNavigation();
-	const setting = navigation.state === 'submitting';
+	const here = useFormAction();
+	const setting = navigation.state !== 'idle' && navigation.formAction === here;
 
 	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
 	// a box is under that box and is the field's own.
@@ -356,8 +362,17 @@ function AcceptForm({
 					<div className="adm-actions">
 						{/* busy and still reachable: a disabled control leaves the tab order, so
 						    switching this one off at the moment it is pressed throws the focus that
-						    pressed it to the document body. */}
-						<Button variant="primary" aria-busy={setting || undefined}>
+						    pressed it to the document body. a second press while the first is in
+						    flight is stopped in the handler, because `aria-disabled` only announces
+						    the control as unavailable and stops no press. */}
+						<Button
+							variant="primary"
+							aria-disabled={setting || undefined}
+							aria-busy={setting || undefined}
+							onClick={(event) => {
+								if (setting) event.preventDefault();
+							}}
+						>
 							Set password and sign in
 						</Button>
 					</div>

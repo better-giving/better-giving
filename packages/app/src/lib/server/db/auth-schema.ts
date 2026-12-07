@@ -255,10 +255,12 @@ export const authVerification = sqliteTable(
  * that this row is not inert, and the reason it is a row is the mint rather than the
  * grant.
  *
- * rotation logs the admin out, voids any unspent connect address, and does nothing
- * else: the keys in `auth_jwks` are encrypted under `BETTER_AUTH_SECRET` and never under
- * this row. it is one statement against the database file, with the value from
- * `openssl rand -hex 32`:
+ * the row is read only where the env holds no `BETTER_AUTH_SECRET` (`resolveAuthSecret` in
+ * `../auth/signing-key.ts`): in-process tests and scripts. the server refuses to start without
+ * that variable (`REQUIRED_ENV_VARS` in `../runtime/env.ts`), so on a running server changing
+ * this row changes nothing, and signing everyone out is a change to `BETTER_AUTH_SECRET`. the keys
+ * in `auth_jwks` are encrypted under `BETTER_AUTH_SECRET` and never under this row. a new value is
+ * one statement against the database file, with the value from `openssl rand -hex 32`:
  *   UPDATE auth_signing_key SET value = '<64 hex characters>' WHERE id = 'default'
  *
  * that generates the replacement on the operator's machine on purpose. the migration mints

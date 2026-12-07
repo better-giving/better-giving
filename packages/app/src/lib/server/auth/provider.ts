@@ -14,7 +14,7 @@ import { readPlatformClient } from './platform-client';
 /** the answer every provider route gives a hosted site with no `BETTER_AUTH_SECRET`. */
 export const PROVIDER_NEEDS_SECRET =
 	'This site signs Better Giving sign-ins only with `BETTER_AUTH_SECRET` set. Set it in .env ' +
-	'(`openssl rand -base64 32`) and restart the server; it also signs everyone out once.';
+	'(`openssl rand -base64 32`) and restart the server.';
 
 /**
  * the auth instance a provider route answers with, or `null` where this site serves no provider:

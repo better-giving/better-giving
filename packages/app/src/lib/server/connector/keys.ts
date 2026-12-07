@@ -136,6 +136,21 @@ export async function readSetupKey(db: Db): Promise<ListedConnection | null> {
 }
 
 /**
+ * where `sent` already stands: `live` when it is the live setup key, `taken` when its hash is on any
+ * other row, revoked ones included, since `connector_key_key_hash_idx` in ../db/schema.ts is unique
+ * across them and refuses its insert; `new` otherwise.
+ */
+export async function sentKeyStanding(db: Db, sent: string): Promise<'live' | 'taken' | 'new'> {
+	const [row] = await db
+		.select({ allowedBy: connectorKey.allowedBy, revokedAt: connectorKey.revokedAt })
+		.from(connectorKey)
+		.where(eq(connectorKey.keyHash, hashOf(sent)))
+		.limit(1);
+	if (row === undefined) return 'new';
+	return row.allowedBy === SETUP_KEY_ALLOWED_BY && row.revokedAt === null ? 'live' : 'taken';
+}
+
+/**
  * revokes every live setup key, ends the photo links they handed out, and mints one, in one batch
  * that names the live keys by predicate rather than by a read ahead of it: a failure leaves the old
  * key admitting, and of two rotates that overlap, the later batch revokes the earlier one's key, so
