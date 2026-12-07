@@ -276,6 +276,19 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// in for all of it is the delivery being verified against the raw body, checked before anything
 	// is parsed — which is also why none is under a layout at all, held below.
 	...Object.keys(PROCESSOR_CALLBACKS),
+	// a hosted site's OpenID provider, which Better Giving signs the organisation's members in
+	// through ($lib/server/auth/provider.ts), and a 404 on every other site. discovery and the keys
+	// are public by the protocol: an OpenID client reads both before it holds anything, and they
+	// answer addresses and public keys. authorize is a browser's, which holds this site's session
+	// or is sent to /login to get one; it answers only Better Giving's client at its one callback,
+	// with PKCE and a `state`, and refuses the deployer's credential. the token exchange is Better
+	// Giving's server's, which holds no session: what stands in is its client secret, checked
+	// against the stored hash, a single-use code and its PKCE verifier. none is metered: a code is
+	// 32 random characters and the secret is Better Giving's, so an attempt buys nothing to guess.
+	'routes/[.]well-known.openid-configuration.ts',
+	'routes/oauth2.jwks.ts',
+	'routes/oauth2.authorize.ts',
+	'routes/oauth2.token.ts',
 	// where connecting a QuickBooks company begins, opened by the deployer's own browser from an
 	// address the Connect press on Books minted. what stops an outsider connecting their own books
 	// and taking this organisation's gifts into them is the session on the press that mints the

@@ -6,7 +6,11 @@ import type { Db } from '$lib/server/db/client';
 import * as schema from '$lib/server/db/schema';
 import {
 	authAccount,
+	authJwks,
 	authMemberInvitation,
+	authOauthAccessToken,
+	authOauthConsent,
+	authPlatformClient,
 	authSession,
 	authSigningKey,
 	authUser,
@@ -56,11 +60,15 @@ const KEPT_MODELS = {
 } as const;
 
 /**
- * the two tables in the `auth_` namespace this app owns rather than better-auth
+ * the three tables in the `auth_` namespace this app owns rather than better-auth
  * (`db/auth-schema.ts`). the prefix rule there promises that a future better-auth table cannot
  * land on one of them, and these are the names that promise is about.
  */
-const OURS_IN_THE_AUTH_NAMESPACE = { authSigningKey, authMemberInvitation } as const;
+const OURS_IN_THE_AUTH_NAMESPACE = {
+	authSigningKey,
+	authMemberInvitation,
+	authPlatformClient
+} as const;
 
 /** every SQL table name reachable from the schema entry point, auth and domain alike. */
 function schemaTableNames(): Set<string> {
@@ -363,9 +371,9 @@ describe('model naming', () => {
 	});
 
 	/**
-	 * the other half of the prefix rule in `db/auth-schema.ts`: two tables sit in the `auth_`
+	 * the other half of the prefix rule in `db/auth-schema.ts`: three tables sit in the `auth_`
 	 * namespace that better-auth does not own, and a version that started declaring a model
-	 * resolving to either would write into one of them.
+	 * resolving to one of them would write into it.
 	 *
 	 * `auth_member_invitation` is the one this exists for. better-auth's organization plugin has a
 	 * table called `invitation`, which under the prefix rule is `auth_invitation` — near enough
@@ -527,4 +535,72 @@ describe('schema coverage', () => {
 			}
 		}
 	});
+});
+
+/** the tables behind the models a provider instance adds (./provider-plugins.ts). */
+const PROVIDER_MODELS = {
+	jwks: authJwks,
+	oauthAccessToken: authOauthAccessToken,
+	oauthConsent: authOauthConsent
+} as const;
+
+/** an instance as a provider route builds it. */
+function providerAuth() {
+	return createAuth({} as Db, TEST_ENV, {
+		secret: TEST_SECRET,
+		requestOrigin: DEPLOYED_ORIGIN,
+		provider: {
+			client: {
+				clientId: 'bg-platform-client',
+				secretHash: 'ab'.repeat(32),
+				redirectUri: 'https://better.giving/auth/site/callback'
+			},
+			issuer: DEPLOYED_ORIGIN
+		}
+	});
+}
+
+describe('the provider’s models', () => {
+	it('prefixes each, and leaves oauthApplication with no table, since the routes never ask for it', async () => {
+		const ctx = await providerAuth().$context;
+		expect(
+			Object.fromEntries(Object.entries(ctx.tables).map(([k, t]) => [k, t.modelName]))
+		).toEqual({
+			user: 'authUser',
+			session: 'authSession',
+			account: 'authAccount',
+			verification: 'authVerification',
+			jwks: 'authJwks',
+			oauthApplication: 'authOauthApplication',
+			oauthAccessToken: 'authOauthAccessToken',
+			oauthConsent: 'authOauthConsent'
+		});
+		expect(schemaTableNames()).not.toContain('auth_oauth_application');
+	});
+
+	it.each(Object.entries(PROVIDER_MODELS))(
+		'provides every column better-auth declares on %s',
+		async (model, table) => {
+			const ctx = await providerAuth().$context;
+			const declared = mustDeclare(ctx.tables, model);
+			const columns = getTableColumns(table as never) as Record<
+				string,
+				{ notNull: boolean; hasDefault: boolean }
+			>;
+			const expected = new Set(['id']);
+			for (const [field, attributes] of Object.entries(declared.fields)) {
+				const key = attributes.fieldName ?? field;
+				expected.add(key);
+				const column = columns[key];
+				expect(column, `${model}.${key} is missing from the drizzle table`).toBeDefined();
+				if (column && attributes.required !== false) {
+					expect(column.notNull, `${model}.${key} should be NOT NULL`).toBe(true);
+				}
+				if (column && attributes.required === false) {
+					expect(column.notNull === false || column.hasDefault).toBe(true);
+				}
+			}
+			expect(Object.keys(columns).filter((key) => !expected.has(key))).toEqual([]);
+		}
+	);
 });

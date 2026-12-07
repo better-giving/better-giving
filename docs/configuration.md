@@ -30,7 +30,7 @@ One install serves one organisation. The profile below is that organisation's. A
 | Name | What it is |
 | --- | --- |
 | `ADMIN_PASSWORD` | The deployer's sign-in at `/login`, username `admin`. At least 12 characters (`packages/operator/src/admin-password.ts`): `openssl rand -base64 24` |
-| `BETTER_AUTH_SECRET` | The key that signs sign-in sessions: `openssl rand -base64 32`. Changing it signs everyone out |
+| `BETTER_AUTH_SECRET` | The key that signs sign-in sessions: `openssl rand -base64 32`. Changing it signs everyone out, and on a hosted site also run `DELETE FROM auth_jwks` so Better Giving's sign-in keeps working |
 
 The server refuses to start without either, or on a password under 12 characters, and says why. `ADMIN_PASSWORD` is the deployer's credential. Keep it in a password manager: recovery is whoever holds `.env`. Colleagues are invited from `/admin/members`, set their own, and reset a forgotten one from the sign-in page. That reset never reaches this credential. A colleague sees forms, gifts, donors, and the books. Settings, Payments, the sites list, and QuickBooks are the deployer's alone (`packages/app/src/lib/admin/destinations.ts`).
 
