@@ -8548,6 +8548,47 @@ describe('a crypto gift', () => {
 		expect(card.find('.takeover > .foot > [part~="action-quiet"]').hidden).toBe(true);
 	});
 
+	it('takes the statement off the screen with the address once its send-by passes', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(VALID_UNTIL).getTime() - 1000 });
+		const { card } = await atAddress(USDT, 'USDT', { ports: { now: () => Date.now() } });
+		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(heading(card)).toBe('Checking for your gift');
+		expect(card.all('.takeover .ds-block-note')).toEqual([]);
+	});
+
+	it('keeps the one statement node, unmoved, while the reading repaints an unchanged address', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const { card } = await atAddress();
+		const note = card.find('.takeover .ds-block-note');
+		const moves: MutationRecord[] = [];
+		const watch = new MutationObserver((records) => moves.push(...records));
+		watch.observe(card.find('.takeover'), { childList: true });
+		onTestFinished(() => watch.disconnect());
+
+		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS * 3);
+		moves.push(...watch.takeRecords());
+
+		expect(heading(card)).toBe('Send your gift');
+		expect(card.all('.takeover .ds-block-note')).toEqual([note]);
+		expect(moves).toEqual([]);
+	});
+
+	it('draws the statement on the address screen as served, padding kept', async () => {
+		const served = '  Gifts & grants <b>are</b> deductible.  ';
+		const { card } = await atAddress(USDT, 'USDT', {
+			config: { ...CRYPTO, deductibilityStatement: served }
+		});
+
+		const note = card.find('.takeover .ds-block-note');
+		expect(note.textContent).toBe(served);
+		expect(note.querySelector('b')).toBeNull();
+	});
+
 	it('says the address closing, and the address expiring, to a caret on the heading', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(VALID_UNTIL).getTime() - 1000 });
 		const closing = await atAddress(USDT, 'USDT', { ports: { now: () => Date.now() } });
@@ -10005,6 +10046,19 @@ describe('a stock or IRA (QCD) pledge', () => {
 		);
 		expect(card.find('.receipt-slot').hidden).toBe(true);
 		expect(disabled(card)).toEqual([]);
+	});
+
+	it('shows the statement once on the IRA (QCD) pending screen, over the instructions', async () => {
+		const card = await iraPending();
+
+		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
+		expect(
+			card
+				.find('.takeover .ds-block-note')
+				.compareDocumentPosition(card.find('.takeover .pledge')) & Node.DOCUMENT_POSITION_FOLLOWING
+		).not.toBe(0);
 	});
 
 	it('copies a value and says so on its control and on the region', async () => {
