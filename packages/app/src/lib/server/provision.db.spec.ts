@@ -764,6 +764,19 @@ describe('db:provision with the team as a list', () => {
 		}
 	});
 
+	it('stores each member’s own money access on their invitation', async () => {
+		const made = await scratch();
+		const run = await runProvision(HOSTED_ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
+		if (!run.ok) throw new Error(run.message);
+		const stored = await made.client.execute(
+			'select email, money_access from auth_member_invitation order by email'
+		);
+		expect(stored.rows.map((row) => [row.email, Number(row.money_access)])).toEqual([
+			['nadia@riverbank.example', 1],
+			['omar@riverbank.example', 0]
+		]);
+	});
+
 	it('reports each member’s lowercased address and money flag in its outcome', async () => {
 		const outcome = await provisionSite(
 			createDb((await scratch()).client),

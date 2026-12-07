@@ -532,7 +532,7 @@ describe('POST /admin/members — removing a colleague', () => {
 });
 
 describe('POST /admin/members — a press that is not the deployer’s', () => {
-	it('is refused before the body is read, whichever form it names', async () => {
+	it('is refused for invite and remove before the action acts', async () => {
 		const memberSession = await signInAsMember('nadia@riverbanktrust.org');
 		const listed = await visit(staffSession);
 		const row = listed.members[0];

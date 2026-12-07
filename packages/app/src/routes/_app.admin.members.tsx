@@ -79,8 +79,9 @@ import type { Route } from './+types/_app.admin.members';
 // **on a self-hosted site, who may invite and remove is the deployer's session and no other, and
 // that is a decision rather than a law.** it is one predicate — `context.get(staff).id ===
 // STAFF_USER_ID` — read twice, once by the loader so a member is offered neither control and once
-// by the action so a hand-written POST is refused. that session acts as `UNRESTRICTED`: no one's
-// money access is consulted there. the deployer's row is not on the list at all and
+// by the action so a hand-written POST is refused. that session acts as `UNRESTRICTED` for invite
+// and remove: no one's money access is consulted there. the access switch is drawn on a hosted site
+// only, and a self-hosted POST naming it is checked against the viewer's own money access. the deployer's row is not on the list at all and
 // `removeMember` refuses it by id besides.
 //
 // this screen reports at the control the operator pressed, never in a band at the head: Send
@@ -379,7 +380,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
  *
  * a hosted site lets every member act and leaves who may do what to the money-access rules, which
  * the writes ask inside their own statements; a self-hosted site keeps the deployer's session as
- * the one gate, and that session acts as `UNRESTRICTED`, since nobody's access is consulted there.
+ * the one gate, and that session acts as `UNRESTRICTED` for invite and remove, since nobody's access is consulted there.
  */
 export async function action(args: Route.ActionArgs) {
 	const body = await args.request.formData();
