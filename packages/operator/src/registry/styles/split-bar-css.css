@@ -1,0 +1,112 @@
+/* the registry's split bar as plain css, no tailwind: one bar of two or more
+   segments that add up to a whole, and under it a legend that gives each
+   segment its name and its figure, each in its own place. reads only the
+   variables the `variables` item declares. split-bar-css.test.tsx renders the
+   React `SplitBar` beside it and asserts the same computed look in light and
+   dark, for the default and example themes.
+
+   the spacing step, the type sizes and the weight live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. */
+.ds-split-bar {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
+  --ds-text-xs-lh: calc(1 / 0.75);
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-medium: 500;
+  display: grid;
+  gap: calc(var(--ds-spacing) * 3);
+}
+
+/* the bar: 8px high, each segment as wide as its share of the whole (the
+   page sets --ds-split on the segment to its percent of the whole,
+   value / sum * 100: grow factors summing under 1 leave the track part
+   empty), 2px between them */
+.ds-split-bar-track {
+  display: flex;
+  gap: calc(var(--ds-spacing) * 0.5);
+  block-size: calc(var(--ds-spacing) * 2);
+}
+/* nothing to split: the whole bar is one empty track */
+.ds-split-bar-track[data-empty] {
+  border-radius: calc(infinity * 1px);
+  background-color: var(--gray-4);
+}
+.ds-split-bar-seg {
+  flex: var(--ds-split, 1) 1 0;
+  min-inline-size: 0;
+  border-radius: calc(infinity * 1px);
+}
+.ds-split-bar-seg,
+.ds-split-bar-swatch {
+  background-color: var(--accent-9);
+}
+.ds-split-bar-seg[data-tone="soft"],
+.ds-split-bar-swatch[data-tone="soft"] {
+  background-color: var(--accent-5);
+}
+.ds-split-bar-seg[data-tone="quiet"],
+.ds-split-bar-swatch[data-tone="quiet"] {
+  background-color: var(--gray-7);
+}
+
+/* the legend: one item per segment, side by side while they fit */
+.ds-split-bar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 8);
+  margin: 0;
+}
+.ds-split-bar-item {
+  display: grid;
+  gap: calc(var(--ds-spacing) * 0.5);
+  margin: 0;
+}
+.ds-split-bar-name {
+  display: flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 1.5);
+  margin: 0;
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
+  color: var(--gray-11);
+}
+.ds-split-bar-swatch {
+  flex: none;
+  inline-size: calc(var(--ds-spacing) * 2);
+  block-size: calc(var(--ds-spacing) * 2);
+  border-radius: calc(infinity * 1px);
+}
+/* under its name, in line with the name's text: the swatch and its gap */
+.ds-split-bar-figure {
+  margin: 0;
+  padding-inline-start: calc(var(--ds-spacing) * 3.5);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--gray-12);
+}
+
+/* under forced colors the fills are repainted: the segments in the system
+   ink, told apart by their width and the legend, the empty track by a ring */
+@media (forced-colors: active) {
+  .ds-split-bar-seg,
+  .ds-split-bar-swatch {
+    background-color: CanvasText;
+  }
+  .ds-split-bar-seg[data-tone="soft"],
+  .ds-split-bar-swatch[data-tone="soft"] {
+    background-color: Highlight;
+  }
+  .ds-split-bar-seg[data-tone="quiet"],
+  .ds-split-bar-swatch[data-tone="quiet"] {
+    background-color: GrayText;
+  }
+  .ds-split-bar-track[data-empty] {
+    background-color: transparent;
+    outline: 1px solid GrayText;
+    outline-offset: -1px;
+  }
+}

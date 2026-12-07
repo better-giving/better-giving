@@ -173,9 +173,7 @@ describe('the Home page edit page', () => {
 		const matches = [
 			{ id: 'routes/_app', loaderData: { orgName: 'Riverbank Trust' } }
 		] as unknown as Parameters<typeof meta>[0]['matches'];
-		expect(meta({ matches } as Parameters<typeof meta>[0])).toEqual([
-			{ title: 'Home page · Riverbank Trust' }
-		]);
+		expect(meta({ matches } as Parameters<typeof meta>[0])).toEqual([{ title: 'Home page' }]);
 	});
 
 	it('offers Reset to default only while the page holds edits', async () => {

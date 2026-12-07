@@ -1,4 +1,5 @@
 import { globSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { stripComments } from './raw-values';
 import { classesDrawnIn } from './vocabulary';
@@ -72,7 +73,14 @@ const COMPONENT_SHEETS = [
 	'app-shell-css',
 	'text-button-css',
 	'tabs-css',
-	'table-css'
+	'table-css',
+	'tooltip-css',
+	'split-bar-css',
+	'tick-bar-css',
+	'month-bars-css',
+	'delta-css',
+	'skeleton-css',
+	'list-row-css'
 ];
 
 /** the specifiers a sheet `@import`s into the `registry` layer. */
@@ -111,8 +119,9 @@ describe('the registry component sheets', () => {
 			...globSync('../app/src/lib/admin/**/*.tsx'),
 			...globSync('../gallery/src/previews/*.tsx')
 		].filter((file) => !file.includes('.spec.'));
+		// a custom property the sheets read (`--ds-split`, `--ds-bar`) is not a class and is no match.
 		const spelled = [...components, ...screens].flatMap((file) =>
-			[...stripComments(readFileSync(file, 'utf8')).matchAll(/\bds-[a-z][\w-]*/g)].map(
+			[...stripComments(readFileSync(file, 'utf8')).matchAll(/(?<![\w-])ds-[a-z][\w-]*/g)].map(
 				([name]) => ({ file, name })
 			)
 		);
@@ -125,5 +134,17 @@ describe('the registry component sheets', () => {
 		expect(
 			spelled.filter(({ name }) => !drawn.has(name)).map(({ file, name }) => `${file} ${name}`)
 		).toEqual([]);
+	});
+});
+
+// the tooltip's script is not imported by a sheet: a screen imports it by this export key, so a
+// rename of the key in package.json breaks only the screen that spells it, at build time.
+describe('the registry tooltip script', () => {
+	it('resolves by the export key the screens import', () => {
+		const resolved = createRequire(import.meta.url).resolve(
+			'@better-giving/operator/registry/styles/tooltip-css.js'
+		);
+
+		expect(resolved).toBe(new URL('../registry/styles/tooltip-css.js', import.meta.url).pathname);
 	});
 });
