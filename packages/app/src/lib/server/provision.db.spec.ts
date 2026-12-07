@@ -882,6 +882,41 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 	});
 
 	it.each([
+		[
+			'a blank secret',
+			withFlag(PLATFORM_FLAGS, '--platform-client-secret', ''),
+			'--platform-client-secret:'
+		],
+		[
+			'an http address',
+			withFlag(PLATFORM_FLAGS, '--platform-url', 'http://better.giving'),
+			'--platform-url:'
+		]
+	])(
+		'refuses a client with %s on a database that is set up, and leaves the stored client as it was',
+		async (_name, flags, sentence) => {
+			const made = await scratch();
+			const first = await runProvision([...HOSTED_ARGS, ...PLATFORM_FLAGS], {
+				DATABASE_URL: made.url,
+				BETTER_AUTH_URL: PIN
+			});
+			if (!first.ok) throw new Error(first.message);
+			const stored = await storedClient(made.client);
+			expect(stored).toHaveLength(1);
+			const written = await contents(made.client);
+
+			const run = await runProvision([...HOSTED_ARGS, ...flags], {
+				DATABASE_URL: made.url,
+				BETTER_AUTH_URL: PIN
+			});
+			expect(run).toMatchObject({ ok: false, status: 1 });
+			expect(run.ok ? '' : run.message).toContain(sentence);
+			expect(await storedClient(made.client)).toEqual(stored);
+			expect(await contents(made.client)).toEqual(written);
+		}
+	);
+
+	it.each([
 		['no secret', without(PLATFORM_FLAGS, '--platform-client-secret'), '--platform-client-secret:'],
 		['no id', without(PLATFORM_FLAGS, '--platform-client-id'), '--platform-client-id:'],
 		[

@@ -8,8 +8,8 @@ import type { Route } from './+types/oauth2.token';
 // asked: another client id is `invalid_client` here, since better-auth would look it up in an
 // `oauthApplication` table this site does not have, and any grant but `authorization_code` is
 // `unsupported_grant_type`, which keeps better-auth's refresh grant unserved. the secret is checked
-// by better-auth against the stored hash, the code is spent on the first exchange whatever its
-// outcome, and the PKCE verifier is required.
+// by better-auth against the stored hash, the code is spent by any exchange better-auth reads it
+// for, whatever its outcome, and the PKCE verifier is required.
 //
 // every answer is `no-store`, and an `invalid_client` answered to HTTP Basic names the scheme in
 // `WWW-Authenticate` (RFC 6749 §5.2), better-auth's own refusals included.

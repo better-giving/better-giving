@@ -32,6 +32,18 @@ const HOSTED = readEnv(
 	},
 	specRateLimiters()
 );
+/** the same site with `BETTER_AUTH_URL` pinned to its public address. */
+const PINNED = readEnv(
+	{
+		SPONSOR_API_KEY: 'spk_test',
+		SPONSOR_EVENTS_SECRET: 'whsec_test',
+		BETTER_AUTH_SECRET: 'ab'.repeat(32),
+		BETTER_AUTH_URL: SITE
+	},
+	specRateLimiters()
+);
+/** where a TLS-terminating proxy's upstream request arrives, which is not the public address. */
+const UPSTREAM = 'http://127.0.0.1:3000';
 const SELF_HOSTED = readEnv({ BETTER_AUTH_SECRET: 'ab'.repeat(32) }, specRateLimiters());
 
 /** provisioning's write of Better Giving's client. */
@@ -53,8 +65,8 @@ type Args = {
 	url: URL;
 };
 
-function args(path: string, env: Env, init?: RequestInit): Args {
-	const request = new Request(`${SITE}${path}`, init);
+function args(path: string, env: Env, init?: RequestInit, origin: string = SITE): Args {
+	const request = new Request(`${origin}${path}`, init);
 	return {
 		request,
 		context: requestContext({ env, deferred: createDeferredWork(), client }),
@@ -96,6 +108,41 @@ describe('discovery', () => {
 		});
 		expect(body).not.toHaveProperty('registration_endpoint');
 		expect(body).not.toHaveProperty('userinfo_endpoint');
+	});
+
+	it('names the pinned origin as issuer when the request arrives at another', async () => {
+		const response = await answer(
+			() =>
+				discovery.loader(
+					args('/.well-known/openid-configuration', PINNED, undefined, UPSTREAM) as never
+				) as Promise<Response>
+		);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			issuer: SITE,
+			authorization_endpoint: `${SITE}/oauth2/authorize`,
+			token_endpoint: `${SITE}/oauth2/token`,
+			jwks_uri: `${SITE}/oauth2/jwks`
+		});
+	});
+
+	it('names an https issuer when an unpinned request arrives over plain http', async () => {
+		const response = await answer(
+			() =>
+				discovery.loader(
+					args(
+						'/.well-known/openid-configuration',
+						HOSTED,
+						undefined,
+						'http://hope-water.better.giving'
+					) as never
+				) as Promise<Response>
+		);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			issuer: SITE,
+			token_endpoint: `${SITE}/oauth2/token`
+		});
 	});
 
 	it('is a 404 on a self-hosted site', async () => {
@@ -163,7 +210,11 @@ async function authorizeQuery(overrides: Record<string, string | null> = {}): Pr
 async function authorizeAs(
 	cookie: string | null,
 	path: string,
-	{ fetched = false } = {}
+	{
+		fetched = false,
+		env = HOSTED,
+		origin = SITE
+	}: { fetched?: boolean; env?: Env; origin?: string } = {}
 ): Promise<Response> {
 	const headers = new Headers(
 		fetched
@@ -172,31 +223,37 @@ async function authorizeAs(
 	);
 	if (cookie !== null) headers.set('cookie', cookie);
 	return answer(
-		() => authorize.loader(args(path, HOSTED, { headers }) as never) as Promise<Response>
+		() => authorize.loader(args(path, env, { headers }, origin) as never) as Promise<Response>
 	);
 }
 
 /** Better Giving exchanging a code, its client authenticated with HTTP Basic. */
 async function exchange(
 	fields: Record<string, string>,
-	credentials: { id: string; secret: string } = { id: CLIENT_ID, secret: CLIENT_SECRET }
+	credentials: { id: string; secret: string } = { id: CLIENT_ID, secret: CLIENT_SECRET },
+	{ env = HOSTED, origin = SITE }: { env?: Env; origin?: string } = {}
 ): Promise<Response> {
 	const basic = Buffer.from(`${credentials.id}:${credentials.secret}`).toString('base64');
 	return answer(() =>
 		token.action(
-			args('/oauth2/token', HOSTED, {
-				method: 'POST',
-				headers: {
-					authorization: `Basic ${basic}`,
-					'content-type': 'application/x-www-form-urlencoded'
+			args(
+				'/oauth2/token',
+				env,
+				{
+					method: 'POST',
+					headers: {
+						authorization: `Basic ${basic}`,
+						'content-type': 'application/x-www-form-urlencoded'
+					},
+					body: new URLSearchParams({
+						grant_type: 'authorization_code',
+						redirect_uri: REDIRECT,
+						code_verifier: VERIFIER,
+						...fields
+					})
 				},
-				body: new URLSearchParams({
-					grant_type: 'authorization_code',
-					redirect_uri: REDIRECT,
-					code_verifier: VERIFIER,
-					...fields
-				})
-			}) as never
+				origin
+			) as never
 		)
 	);
 }
@@ -266,6 +323,32 @@ describe('the code flow', () => {
 			sub: member.rows[0]?.id
 		});
 		expect(claims.sub).toEqual(expect.stringMatching(/.+/));
+		expect(claims.updated_at).toEqual(expect.any(Number));
+		expect(Number.isInteger(claims.updated_at)).toBe(true);
+		expect(claims).not.toHaveProperty('profile');
+		expect(claims).not.toHaveProperty('acr');
+		const now = Math.floor(Date.now() / 1000);
+		expect(claims.exp).toEqual(expect.any(Number));
+		expect(claims.iat).toEqual(expect.any(Number));
+		expect(claims.exp as number).toBeGreaterThan(now);
+		expect(claims.iat as number).toBeLessThanOrEqual(now);
+		expect(claims.exp as number).toBeGreaterThan(claims.iat as number);
+	});
+
+	it('signs an ID token with the pinned issuer when the request arrives at another origin', async () => {
+		const sent = await authorizeAs(memberCookie, await authorizeQuery({ nonce: NONCE }), {
+			env: PINNED,
+			origin: UPSTREAM
+		});
+		expect(sent.status).toBe(302);
+		const code = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
+		expect(code).toBeTruthy();
+		const exchanged = await exchange({ code }, undefined, { env: PINNED, origin: UPSTREAM });
+		expect(exchanged.status).toBe(200);
+		const claims = await verifiedClaims(
+			String(((await exchanged.json()) as { id_token: string }).id_token)
+		);
+		expect(claims).toMatchObject({ iss: SITE, aud: CLIENT_ID });
 	});
 
 	it('sends the member on to the callback when React Router fetches authorize after sign-in', async () => {
@@ -481,6 +564,52 @@ describe('what the token endpoint refuses', () => {
 		});
 		expect(response.status).toBe(401);
 		expect(await response.json()).toMatchObject({ error: 'invalid_client' });
+	});
+
+	it('takes a JSON body', async () => {
+		const response = await answer(async () =>
+			token.action(
+				args('/oauth2/token', HOSTED, {
+					method: 'POST',
+					headers: {
+						authorization: `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64')}`,
+						'content-type': 'application/json'
+					},
+					body: JSON.stringify({
+						grant_type: 'authorization_code',
+						code: await freshCode(),
+						redirect_uri: REDIRECT,
+						code_verifier: VERIFIER
+					})
+				}) as never
+			)
+		);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			id_token: expect.stringMatching(/^[\w-]+\.[\w-]+\.[\w-]+$/)
+		});
+	});
+
+	it('refuses a body that is neither a form nor JSON', async () => {
+		const response = await answer(async () =>
+			token.action(
+				args('/oauth2/token', HOSTED, {
+					method: 'POST',
+					headers: {
+						authorization: `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64')}`,
+						'content-type': 'text/plain'
+					},
+					body: new URLSearchParams({
+						grant_type: 'authorization_code',
+						code: await freshCode(),
+						redirect_uri: REDIRECT,
+						code_verifier: VERIFIER
+					}).toString()
+				}) as never
+			)
+		);
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: 'invalid_request' });
 	});
 
 	it('serves no refresh grant', async () => {
