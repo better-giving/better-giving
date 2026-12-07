@@ -1,13 +1,14 @@
-// `pnpm design:check`: fails when a file copied from the design registry was edited, is missing,
-// or is behind the registry. bg-design.json at the repository root lists the copied items.
+// `pnpm design:check`: fails when a file copied from the design registry was edited or is missing,
+// and warns when a copy is behind the registry. bg-design.json at the repository root lists the
+// copied items.
 //
 // two locks are checked. bg-design.json holds what packages/operator copied, and
 // packages/form/bg-design.json holds what packages/form copied: the form may import nothing from
 // packages/operator (AGENTS.md → Workspace), so it keeps its own copies beside its own source, and
 // the CLI takes one `dir` per lock.
 //
-// `--strict` is what makes an item that is only behind the registry fail: without it `diff --check`
-// warns and exits 0 for that case and fails only for an edited or missing file.
+// `diff --check` runs without `--strict`, so an item that is only behind the registry warns and exits 0
+// (a registry release landing mid-PR must not turn CI red); it fails only for an edited or missing file.
 //
 // the `bg-design` CLI is one file the registry serves itself (https://design.better.giving/registry/cli.mjs,
 // Node 24, no dependencies), so it is fetched into a temporary directory for each run rather than
@@ -106,16 +107,12 @@ try {
 	const cli = join(dir, 'cli.mjs');
 	writeFileSync(cli, source);
 	for (const lock of LOCKS) {
-		const result = spawnSync(
-			process.execPath,
-			[cli, 'diff', '--check', '--strict', '--lock', lock],
-			{
-				stdio: 'inherit',
-				cwd: ROOT,
-				// each lock's own `dir` is the truth; the CLI would let BG_DESIGN_DIR override it.
-				env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'BG_DESIGN_DIR'))
-			}
-		);
+		const result = spawnSync(process.execPath, [cli, 'diff', '--check', '--lock', lock], {
+			stdio: 'inherit',
+			cwd: ROOT,
+			// each lock's own `dir` is the truth; the CLI would let BG_DESIGN_DIR override it.
+			env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'BG_DESIGN_DIR'))
+		});
 		if (result.status === null) {
 			console.error(
 				`design:check could not run the bg-design CLI (${result.error?.message ?? `killed by ${result.signal}`}).`
