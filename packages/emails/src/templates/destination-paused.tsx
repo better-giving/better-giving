@@ -25,9 +25,9 @@ import { FOOTER } from './admin-alert';
 //
 // pure, the same as the alert: a model in, a subject and a body out. the address of the
 // destination's own page, where it is resumed, is handed in as a path and the origin it sits on,
-// because only the sender knows whether this deployment's own address is known at all — a background run
-// has no request to read it off. with no origin the page is named by its path, since a relative
-// href is broken in every inbox.
+// because only the sender knows whether this deployment's own address is known at all — a
+// background run has no request to read it off. with no origin the page is named by its path,
+// since a relative href is broken in every inbox.
 
 export type PauseCause =
 	| { readonly reason: 'failing'; readonly days: number }
