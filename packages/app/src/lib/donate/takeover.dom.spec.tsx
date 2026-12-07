@@ -1144,3 +1144,67 @@ describe('a saved pledge’s screens', () => {
 		});
 	});
 });
+
+// the served deductibility statement on the screens a gift in kind is committed from, which never
+// reach the review step's press where `GiveStep` draws it (packages/app/src/lib/donate/steps/give.tsx).
+describe('the deductibility statement on the screens a gift in kind is committed from', () => {
+	const STATEMENT =
+		'  Helping Hands is a 501(c)(3); gifts are deductible to the extent the law allows.  ';
+	const SERVED: FormConfig = { ...COINS, deductibilityStatement: STATEMENT };
+	const notes = (root: HTMLElement) =>
+		[...root.querySelectorAll('.ds-block-note')].map((note) => note.textContent);
+	/** whether the first match of `first` stands before the first match of `second` in the screen. */
+	const precedes = (root: HTMLElement, first: string, second: string) =>
+		((root.querySelector(first)?.compareDocumentPosition(root.querySelector(second) as Node) ?? 0) &
+			Node.DOCUMENT_POSITION_FOLLOWING) !==
+		0;
+	const STOCK_PLEDGE: Pledge = {
+		id: 'p1',
+		method: 'stock',
+		reference: 'CFCP-AAPL-7Q2D',
+		receiptTo: 'maya.okafor@example.org',
+		ticker: 'AAPL',
+		shares: '50',
+		deliverTo: 'Harbor Street Securities',
+		dtcNumber: '0164',
+		accountNumber: 'Z12-345678',
+		accountName: 'Helping Hands'
+	};
+
+	it('draws it once, as served, over the address a coin is sent to', () => {
+		const root = draw(AWAITING, SERVED);
+
+		expect(notes(root)).toEqual([STATEMENT]);
+		expect(precedes(root, '.ds-block-note', '.action-label')).toBe(true);
+	});
+
+	it('draws it once, as served, over a pending stock pledge’s instructions', () => {
+		const root = draw(
+			{ step: 'pledged', pledge: STOCK_PLEDGE, phase: 'pending', refused: false },
+			SERVED
+		);
+
+		expect(notes(root)).toEqual([STATEMENT]);
+		expect(precedes(root, '.ds-block-note', '.action-label')).toBe(true);
+	});
+
+	it('draws no node where the statement is empty', () => {
+		const blank = { ...SERVED, deductibilityStatement: '' };
+
+		expect(notes(draw(AWAITING, blank))).toEqual([]);
+		expect(
+			notes(
+				draw({ step: 'pledged', pledge: STOCK_PLEDGE, phase: 'pending', refused: false }, blank)
+			)
+		).toEqual([]);
+	});
+
+	it('draws it on no screen after the gift is committed', () => {
+		const told = draw(
+			{ step: 'pledged', pledge: STOCK_PLEDGE, phase: 'told', refused: false },
+			SERVED
+		);
+
+		expect(notes(told)).toEqual([]);
+	});
+});

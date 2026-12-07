@@ -657,6 +657,12 @@ type Takeover = {
 	readonly secondaryNote: string;
 	/** the thank-you's employer ask under the receipt (./employer-ask.ts), on the one screen that has it. */
 	readonly employer: EmployerAskScreen | null;
+	/**
+	 * the served deductibility statement, as served, on the screens where the donor commits a gift in
+	 * kind (the address a coin is sent to, a pledge's transfer instructions), where the review step
+	 * that draws it for every other rail is not the last screen; `''` draws no node.
+	 */
+	readonly statement: string;
 };
 
 const BLANK: Takeover = {
@@ -679,7 +685,8 @@ const BLANK: Takeover = {
 	secondaryNote: '',
 	employer: null,
 	pledge: null,
-	secondaryLink: null
+	secondaryLink: null,
+	statement: ''
 };
 
 /**
@@ -733,6 +740,7 @@ function pledgedScreen(
 			: 'Ask your custodian to send this gift using the details below. Your gift counts when it arrives.',
 		// not while the next press is in flight, so a second refusal arrives into a cleared region.
 		announce: notice === null || state.phase === 'telling' ? '' : spoken(notice),
+		statement: config.deductibilityStatement,
 		pledge: {
 			notice,
 			summary,
@@ -1039,6 +1047,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 			return {
 				...BLANK,
 				heading: 'Send your gift',
+				statement: config.deductibilityStatement,
 				deposit: depositScreen(state, config, money),
 				secondary: { label: CHANGE_WHAT_YOU_GIVE },
 				secondaryNote: `Also sent to ${state.email}.`
@@ -3421,6 +3430,10 @@ export function createCard(
 	// card's one region (`announce` on the `failed` screen above), and a sentence that speaks from
 	// here as well is the same decline read out twice.
 	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
+	// the statement the served config carries, drawn as served over the instructions a gift in kind
+	// is committed from, as `giveStep` draws it over the press for every other rail. it is in the
+	// tree only while a screen states one: an empty statement draws no node.
+	const statementNote = make(doc, 'p', { class: 'ds-block-note' });
 	// a Copy's outcome is said on the card's region, again on every press: the words do not change.
 	// it is `held` under the heading it was pressed under, because the reading loop patches the
 	// card every few seconds.
@@ -4511,6 +4524,12 @@ export function createCard(
 		setHidden(deadlineBlock, screen.deadline === '');
 		setText(failureMessage, screen.failure);
 		setHidden(failureMessage, screen.failure === '');
+		if (screen.statement === '') statementNote.remove();
+		else {
+			setText(statementNote, screen.statement);
+			if (statementNote.parentElement !== takeover)
+				takeover.insertBefore(statementNote, depositBlock.root);
+		}
 		depositBlock.update(screen.deposit);
 		setText(primaryNote, screen.primaryNote);
 		setHidden(primaryNote, screen.primaryNote === '');

@@ -81,6 +81,12 @@ export type Takeover = {
 	readonly secondaryNote: string;
 	/** the thank-you's employer ask under the receipt, on the one screen that makes it. */
 	readonly employer: EmployerAskScreen | null;
+	/**
+	 * the served deductibility statement, as served, on the screens where the donor commits a gift in
+	 * kind (the address a coin is sent to, a pledge's transfer instructions), where the review step
+	 * that draws it for every other rail is not the last screen; `''` draws no node.
+	 */
+	readonly statement: string;
 };
 
 /** where the employer ask stands and what it says, as packages/form/src/employer-ask.ts draws it. */
@@ -117,7 +123,8 @@ export const BLANK: Takeover = {
 	secondaryLink: null,
 	pledge: null,
 	secondaryNote: '',
-	employer: null
+	employer: null,
+	statement: ''
 };
 
 /**
@@ -349,6 +356,7 @@ export function takeoverFor(
 			return {
 				...BLANK,
 				heading: copy.SEND_HEADING,
+				statement: config.deductibilityStatement,
 				deposit: depositScreen(state, config, money),
 				secondary: { label: CHANGE_WHAT_YOU_GIVE },
 				secondaryNote: copy.detailsSentTo(state.email)
@@ -488,6 +496,7 @@ function pledgedScreen(
 		body: stock ? copy.STOCK_PENDING_BODY : copy.IRA_PENDING_BODY,
 		// not while the next press is in flight, so a second refusal arrives into a cleared region.
 		announce: notice === null || state.phase === 'telling' ? '' : spoken(notice),
+		statement: config.deductibilityStatement,
 		pledge: {
 			notice,
 			summary,
@@ -656,6 +665,9 @@ export function TakeoverScreen({
 			<p className="message" hidden={screen.failure === ''}>
 				{screen.failure}
 			</p>
+			{/* the node `GiveStep` draws over the press, over the instructions a gift in kind is committed
+			    from; the address block is moved in after it, before the primary. */}
+			{screen.statement === '' ? null : <p className="ds-block-note">{screen.statement}</p>}
 			<PledgeBlock screen={screen.pledge} onCopied={onCopied} />
 			{/*
 			 * Enter reaches this control only where the screen says the press submits the gift. the two

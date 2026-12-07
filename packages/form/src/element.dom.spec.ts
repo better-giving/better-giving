@@ -7407,6 +7407,13 @@ describe('what the donor gives, on the first step', () => {
 		expect(steps.slice(-2)).toEqual(['give', 'step takeover']);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Send your gift');
 		expect(quotes.map((request) => [request.method, request.coin])).toEqual([['crypto', 'btc']]);
+		// the statement stands once on the address screen, over the address the coin is sent to.
+		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
+		expect(
+			card.find('.takeover .ds-block-note').nextElementSibling?.classList.contains('deposit')
+		).toBe(true);
 	});
 
 	it('goes back to step 1 from the address on Change what you give, with the caret on the pill', async () => {
@@ -7478,6 +7485,11 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.find('.step-give').hidden).toBe(true);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
 		expect(saved).toHaveLength(1);
+		// the review step never showed the statement, so the pending screen does, once, over the
+		// transfer instructions.
+		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
+			CONFIG.deductibilityStatement
+		]);
 	});
 
 	describe('a stock press held on a widget asking the donor', () => {
