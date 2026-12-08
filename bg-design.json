@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "6.2.0",
+  "registryVersion": "6.4.0",
   "items": {
     "app-shell-css": {
       "version": "3.0.1",
@@ -95,10 +95,10 @@
       }
     },
     "menu-css": {
-      "version": "1.1.1",
+      "version": "1.1.2",
       "files": {
         "styles/menu-css.css": "3143aedc955e431c9e778ffd5ee37cf83b965f977b4a4bfb73329e684b32385d",
-        "styles/menu-css.usage.md": "3ab64927f9f6d1fbd8ea841de01ead7bbaa29c65f99f70b13c1aff72e0ceeef6"
+        "styles/menu-css.usage.md": "1c8163f2a48652b830484000462caf1fda2fa48cbfdeaaaa7eb3a19f4c30b55e"
       }
     },
     "month-bars-css": {
@@ -214,10 +214,10 @@
       }
     },
     "table-css": {
-      "version": "1.2.3",
+      "version": "1.2.4",
       "files": {
         "styles/table-css.css": "82a84421851a4ffe3780e19f20cd91ae51828fc9f80451dfe048992561826fc0",
-        "styles/table-css.usage.md": "1f89b0a0443404754a2ff3549ebfd54b28108513dcca31e449ce98bbe66cc2db"
+        "styles/table-css.usage.md": "a58266005e7e68f1e1da272e9169fc0343606895274927b81c52e07f5830ebfd"
       }
     },
     "tabs-css": {
