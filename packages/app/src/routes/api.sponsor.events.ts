@@ -20,6 +20,23 @@ import type { Route } from './+types/api.sponsor.events';
 // ($lib/server/payouts/pull.ts), so the two reach `settleEvent` with the same event and the second
 // writes nothing. an outcome that only tells staff tells them again.
 
+/**
+ * what the sponsor is told: only 204 stops it, and anything else, 409 `not_yet` included, is sent
+ * again for 72 hours. 204, with no body, answers an event applied, repeated or ignored, and a
+ * signed test event the sponsor sends before it enables the endpoint.
+ *
+ * - 401, the signature: `webhook-id`, `webhook-timestamp` and `webhook-signature` were not all
+ *   there, the timestamp was more than five minutes off, or no signature verified against
+ *   `SPONSOR_EVENTS_SECRET`. nothing in the body is believed, and the sponsor's dashboard shows it
+ *   as a failed delivery. the answer names no secret.
+ * - 409, `not_yet`: the event names a payment the sponsor reads back as still `pending`, or a
+ *   refund or dispute of a gift not settled here yet. nothing was written, and the sponsor sends
+ *   it again (`not_yet` in $lib/server/donations/delivery.ts).
+ * - 503, verified and something this deployment depends on did not answer — the sponsor
+ *   unreachable, a read that did not come back, a write the database refused. repeating it is safe:
+ *   `entry_group_source_idx` and `payment_provider_txn_idx` in $lib/server/db/schema.ts make the
+ *   identical write a no-op.
+ */
 export async function action({ context, request }: Route.ActionArgs): Promise<Response> {
 	if (request.method !== 'POST') return methodNotAllowed(request.method);
 
@@ -40,10 +57,16 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 	if (result.ok) {
 		// 409: the event names a gift not settled here yet. nothing was written, so the sponsor
 		// sends it again, and the pull's cursor stays before it.
-		const status = result.outcome === 'not_yet' ? 409 : 200;
-		return Response.json({ outcome: result.outcome, message: result.detail }, { status });
+		if (result.outcome === 'not_yet') {
+			return Response.json({ outcome: result.outcome, message: result.detail }, { status: 409 });
+		}
+		return new Response(null, { status: 204 });
 	}
-	return Response.json({ message: result.detail }, { status: FAILURE_STATUS[result.reason] });
+	if (result.reason === 'unverified') {
+		// the detail names the secret's variable, which the sponsor's dashboard has no use for.
+		return Response.json({ message: 'The delivery’s signature did not verify.' }, { status: 401 });
+	}
+	return Response.json({ message: result.detail }, { status: 503 });
 }
 
 /** a `GET`, `HEAD` or `OPTIONS` — `loader` in ./api.paypal.webhook.ts argues why it is written. */
@@ -63,21 +86,3 @@ function methodNotAllowed(method: string): Response {
 		{ status: 405, headers: { allow: 'POST', 'cache-control': 'no-store' } }
 	);
 }
-
-/**
- * what the sponsor is told: a 2xx stops it and anything else, 409 `not_yet` included, is sent
- * again, as ./api.stripe.webhook.ts argues.
- *
- * - 400, the signature: `webhook-id`, `webhook-timestamp` and `webhook-signature` were not all
- *   there, the timestamp was more than five minutes off, or no signature verified against
- *   `SPONSOR_EVENTS_SECRET`. nothing in the body is believed, and the sponsor's dashboard shows it
- *   as a failed delivery.
- * - 409, `not_yet`: the event names a payment the sponsor reads back as still `pending`, or a
- *   refund or dispute of a gift not settled here yet. nothing was written, and the sponsor sends
- *   it again (`not_yet` in $lib/server/donations/delivery.ts).
- * - 503, verified and something this deployment depends on did not answer — the sponsor
- *   unreachable, a read that did not come back, a write the database refused. repeating it is safe:
- *   `entry_group_source_idx` and `payment_provider_txn_idx` in $lib/server/db/schema.ts make the
- *   identical write a no-op.
- */
-const FAILURE_STATUS = { unverified: 400, incomplete: 503 } as const;
