@@ -90,4 +90,4 @@ function methodNotAllowed(method: string): Response {
  *   make the identical write a no-op — `entry_group_source_idx` refuses a posting already made, and
  *   `payment_provider_txn_idx` the payment row a repeat deposit or a reversal writes.
  */
-const FAILURE_STATUS = { unverified: 400, incomplete: 503 } as const;
+const FAILURE_STATUS = { unverified: 400, unreadable: 400, incomplete: 503 } as const;

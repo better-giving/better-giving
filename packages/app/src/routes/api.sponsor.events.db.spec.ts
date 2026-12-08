@@ -542,6 +542,10 @@ function configured(): Env {
 	return { ...env, SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: SECRET } as Env;
 }
 
+// the whole of every 401's body: it names no secret and no variable, so the sponsor's dashboard
+// shows nothing about how this deployment is configured.
+const SIGNATURE_REFUSED = { message: 'The delivery’s signature did not verify.' };
+
 /** one delivery of `body`, signed with `secret`, stamped `at`. */
 function deliver(body: string, secret = SECRET, at = Math.floor(Date.now() / 1000)) {
 	const headers = new Headers(deliveryHeaders(secret, body, at));
@@ -654,6 +658,7 @@ describe('POST /api/sponsor/events', () => {
 		});
 
 		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual(SIGNATURE_REFUSED);
 		expect(await payoutLines('settled:po_sent_b')).toEqual([]);
 		expect(await payoutLines('settled:po_signed_a')).toEqual([]);
 	});
@@ -670,6 +675,7 @@ describe('POST /api/sponsor/events', () => {
 			});
 
 			expect(response.status).toBe(401);
+			expect(await response.json()).toEqual(SIGNATURE_REFUSED);
 			expect(await payoutLines('settled:po_headerless')).toEqual([]);
 		}
 	);
@@ -691,7 +697,7 @@ describe('POST /api/sponsor/events', () => {
 		const response = await deliver(body, other);
 
 		expect(response.status).toBe(401);
-		expect(JSON.stringify(await response.json())).not.toContain('SPONSOR_EVENTS_SECRET');
+		expect(await response.json()).toEqual(SIGNATURE_REFUSED);
 	});
 
 	it('refuses a delivery stamped more than five minutes ago, signed or not', async () => {
@@ -699,6 +705,25 @@ describe('POST /api/sponsor/events', () => {
 		const response = await deliver(body, SECRET, Math.floor(Date.now() / 1000) - 301);
 
 		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual(SIGNATURE_REFUSED);
+	});
+
+	it('answers 400 with what it could not read for a signed event in a shape it cannot read', async () => {
+		const response = await deliver(
+			JSON.stringify({
+				id: 'evt_unreadable_1',
+				seq: 1,
+				type: 'payout.settled',
+				created_at: '2026-11-27T10:00:00Z',
+				data: {}
+			})
+		);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			message: 'The sponsor’s event carried a payout in a shape this app cannot read.'
+		});
+		expect(await payoutGroups()).toBe(0);
 	});
 
 	it('answers 405 to a GET, with Allow: POST', async () => {

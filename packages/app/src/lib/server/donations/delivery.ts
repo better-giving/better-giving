@@ -24,8 +24,8 @@ import {
 // stated here once, they cannot drift, and no writer has to import another to say "posted".
 
 /**
- * what one delivery did, all of which are answered 200 but `not_yet`, which the sponsor's route
- * answers 409.
+ * what one delivery did, all of which are answered 2xx — 204 on the sponsor's route, 200 on the
+ * others — but `not_yet`, which the sponsor's route answers 409.
  *
  *   ignored        — a delivery this app subscribes to nothing for, one about a repeating gift
  *                    this deployment holds no record of, a refund or a dispute that has moved no
@@ -104,15 +104,15 @@ export type SettleResult =
 	| { readonly ok: false; readonly reason: SettleFailure; readonly detail: string };
 
 /**
- * why a delivery was not dealt with. both are answered non-2xx, and the processor retries either
- * way — the difference is the sentence in its own delivery log, which is where an operator with a
+ * why a delivery was not dealt with. all are answered non-2xx, and the processor retries each —
+ * the difference is the sentence in its own delivery log, which is where an operator with a
  * misconfigured secret actually looks.
  *
- *   unverified — the signature did not check out, so the body was not read; or it did, and the
- *                body names nothing a delivery has to.
+ *   unverified — the signature did not check out, so the body was not read.
+ *   unreadable — the signature checked out, and the body names nothing a delivery has to.
  *   incomplete — everything verified and something this app depends on did not answer.
  */
-export const SETTLE_FAILURES = ['unverified', 'incomplete'] as const;
+export const SETTLE_FAILURES = ['unverified', 'unreadable', 'incomplete'] as const;
 export type SettleFailure = (typeof SETTLE_FAILURES)[number];
 
 /**

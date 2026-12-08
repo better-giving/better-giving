@@ -135,4 +135,4 @@ function methodNotAllowed(method: string): Response {
  * no `Retry-After`. the processor's schedule is its own and it backs off across three days; a
  * header from here would either be ignored or would be this app guessing at somebody else's queue.
  */
-const FAILURE_STATUS = { unverified: 400, incomplete: 503 } as const;
+const FAILURE_STATUS = { unverified: 400, unreadable: 400, incomplete: 503 } as const;
