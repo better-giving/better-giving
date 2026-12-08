@@ -33,9 +33,10 @@ import type { Route } from './+types/api.sponsor.events';
  *   there, the timestamp was more than five minutes off, or no signature verified against
  *   `SPONSOR_EVENTS_SECRET`. nothing in the body is believed, and the sponsor's dashboard shows it
  *   as a failed delivery. the answer names no secret.
- * - 409, `not_yet`: the event names a payment the sponsor reads back as still `pending`, or a
- *   refund or dispute of a gift not settled here yet. nothing was written, and the sponsor sends
- *   it again (`not_yet` in $lib/server/donations/delivery.ts).
+ * - 409, `not_yet`, the one answer with a body (`outcome` and `message`): the event names a
+ *   payment the sponsor reads back as still `pending`, or a refund or dispute of a gift not settled
+ *   here yet. nothing was written, and the sponsor sends it again (`not_yet` in
+ *   $lib/server/donations/delivery.ts).
  * - 503, verified and something this deployment depends on did not answer — the sponsor
  *   unreachable, a read that did not come back, a write the database refused. repeating it is safe:
  *   `entry_group_source_idx` and `payment_provider_txn_idx` in $lib/server/db/schema.ts make the
@@ -67,7 +68,9 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 		return new Response(null, { status: 204 });
 	}
 	// an unverified delivery's detail names the secret's variable, which the sponsor's dashboard has
-	// no use for.
+	// no use for, so it goes to this server's log, where whoever runs the deployment looks.
+	if (result.reason === 'unverified')
+		console.error('a sponsor delivery was refused:', result.detail);
 	const message = result.reason === 'unverified' ? SIGNATURE_REFUSED : result.detail;
 	return Response.json({ message }, { status: FAILURE_STATUS[result.reason] });
 }
