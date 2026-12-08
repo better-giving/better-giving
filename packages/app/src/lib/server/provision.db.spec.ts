@@ -1098,7 +1098,7 @@ describe('db:provision with the connector key Better Giving sent', () => {
 		expect(await storedClient(made.client)).toEqual([
 			expect.objectContaining({
 				client_id: 'bg-platform-client-2',
-				client_secret: '4fd9dc085be513fced298776bed0108e559fda3eb5a779f8de39838d9975930a'
+				client_secret: REPLACEMENT_SECRET_SHA256
 			})
 		]);
 		expect(await findLiveKey(db, RESENT_KEY)).toMatchObject({ allowedBy: 'setup' });

@@ -369,7 +369,7 @@ export const authJwks = sqliteTable('auth_jwks', {
  * `client_secret` is a SHA-256 of the secret as 64 lowercase hex characters (`hashClientSecret`
  * in `src/lib/server/auth/platform-client.ts`), so this file holds nothing that passes the token
  * endpoint's client check; the secret itself is in Better Giving's store and nowhere here. the
- * array columns hold JSON text, the form better-auth's sqlite adapter reads them in. no foreign
+ * array columns hold JSON text, the form the drizzle adapter reads them in. no foreign
  * key on `user_id`: the row names no user.
  */
 export const authOauthClient = sqliteTable(
