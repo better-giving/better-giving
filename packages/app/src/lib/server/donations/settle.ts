@@ -297,9 +297,10 @@ export async function settleDelivery(
 			return { ok: false, reason: 'incomplete', detail: verified.detail };
 		}
 		// every other terminal refusal is a delivery that verified and cannot be read into an event,
-		// answered 200 because a redelivery reads the same, so the alert is the only sign a
-		// settlement was dropped. `internal_error` is the one left in the logs alone: a provider that
-		// could not be built answers every call with it, an unsigned body's verification included.
+		// answered 2xx (204 on the sponsor route, 200 on the others) because a redelivery reads the
+		// same, so the alert is the only sign a settlement
+		// was dropped. `internal_error` is the one left in the logs alone: a provider that could not
+		// be built answers every call with it, an unsigned body's verification included.
 		if (verified.reason !== 'internal_error') await unreadableDelivery(deps, verified.detail);
 		return { ok: true, outcome: 'unactionable', detail: verified.detail };
 	}
