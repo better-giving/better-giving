@@ -123,6 +123,8 @@ describe('a supporter session', () => {
 		});
 		const cleared = await endSupporterSession(db, request);
 		expect(cleared).toMatch(/^__Host-bg_supporter_session=;.*Max-Age=0.*; Secure/);
+		expect(cleared).toMatch(/; Path=\/(;|$)/);
+		expect(cleared).not.toMatch(/; Domain=/i);
 		expect(await readSupporterSession(db, request, NOW)).toBeNull();
 	});
 });
@@ -176,7 +178,18 @@ describe('the supporter cookie on loopback http', () => {
 		expect(await readSupporterSession(db, request, NOW)).toMatchObject({
 			supporterId: SUPPORTER_ID
 		});
-		expect(await endSupporterSession(db, request)).toMatch(/^bg_supporter_session=;/);
+		expect(await endSupporterSession(db, request)).toMatch(/^bg_supporter_session=;.*Max-Age=0/);
+	});
+
+	it('keeps the bare name on an unpinned non-loopback http host too', async () => {
+		const set = await startSupporterSession(
+			db,
+			new Request('http://give.example/fundraise/open'),
+			SUPPORTER_ID,
+			NOW
+		);
+		expect(set).toMatch(/^bg_supporter_session=/);
+		expect(set).not.toMatch(/; Secure/);
 	});
 
 	it('ignores a __Host- cookie presented there', async () => {

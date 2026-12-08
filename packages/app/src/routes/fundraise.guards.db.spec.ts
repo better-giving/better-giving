@@ -815,7 +815,9 @@ describe('signing out', () => {
 		);
 		expect(out.location).toBe('/fundraise/sign-in');
 		browser.take(out);
-		expect(out.headers.getSetCookie().join()).toMatch(/^__Host-bg_supporter_session=;/);
+		expect(out.headers.getSetCookie()).toContainEqual(
+			expect.stringMatching(/^__Host-bg_supporter_session=;.*Max-Age=0.*; Secure/)
+		);
 		expect(browser.has(supporterSessionCookieName(true))).toBe(false);
 		expect((await ownPages(kept)).location).toBe('/fundraise/sign-in');
 	});
