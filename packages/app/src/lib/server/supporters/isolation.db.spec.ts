@@ -137,7 +137,7 @@ describe('the supporter cookie on https', () => {
 		);
 		expect(set).toMatch(/^__Host-bg_supporter_session=/);
 		expect(set).toMatch(/; Secure/);
-		expect(set).toMatch(/; Path=\//);
+		expect(set).toMatch(/; Path=\/(;|$)/);
 		expect(set).toMatch(/; HttpOnly/);
 		expect(set).toMatch(/; SameSite=Lax/);
 		expect(set).not.toMatch(/; Domain=/i);

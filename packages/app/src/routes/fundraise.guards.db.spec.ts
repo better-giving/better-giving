@@ -323,6 +323,7 @@ describe('a mailed link', () => {
 		const reopened = await openLink(token);
 		again.take(reopened);
 		expect(reopened.location).toBe('/fundraise/sign-in');
+		expect(reopened.headers.getSetCookie().join()).not.toContain('bg_supporter_session');
 		expect(again.has(supporterSessionCookieName(true))).toBe(false);
 		const landed = await call(
 			signIn.loader,
@@ -814,6 +815,7 @@ describe('signing out', () => {
 		);
 		expect(out.location).toBe('/fundraise/sign-in');
 		browser.take(out);
+		expect(out.headers.getSetCookie().join()).toMatch(/^__Host-bg_supporter_session=;/);
 		expect(browser.has(supporterSessionCookieName(true))).toBe(false);
 		expect((await ownPages(kept)).location).toBe('/fundraise/sign-in');
 	});

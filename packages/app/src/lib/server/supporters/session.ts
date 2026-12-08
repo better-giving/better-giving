@@ -14,7 +14,8 @@ import { hashToken, mintToken } from './token';
  * the cookie's name for a response that is `secure` (`cookiesSecure` in ../runtime/cookie-scheme.ts).
  * `__Host-` on https, so a sibling host cannot plant one with `Domain=`, as ../auth/authorize-resume.ts
  * does for its own; the bare name wherever `cookiesSecure` is false (loopback, an http pin, an
- * unpinned http connection), since a browser refuses a `Secure` cookie there. a reader looks only for the name its own request's scheme gives. better-auth names its own
+ * unpinned http connection), since a browser refuses a `Secure` cookie there. a reader looks only
+ * for the name its own request's scheme gives. better-auth names its own
  * `better-auth.session_token`, so the two never share a name.
  */
 export function supporterSessionCookieName(secure: boolean): string {
@@ -67,8 +68,11 @@ export async function startSupporterSession(
 }
 
 /** the cookie's token, or null where the request carries none this module wrote. */
-async function presentedToken(request: Request): Promise<string | null> {
-	const value: unknown = await cookieFor(request).parse(request.headers.get('Cookie'));
+async function presentedToken(
+	request: Request,
+	cookie = cookieFor(request)
+): Promise<string | null> {
+	const value: unknown = await cookie.parse(request.headers.get('Cookie'));
 	return typeof value === 'string' && value !== '' ? value : null;
 }
 
@@ -108,9 +112,10 @@ export async function requireSupporter(
 
 /** ends this request's session, whatever state it is in, and the `Set-Cookie` value that clears it. */
 export async function endSupporterSession(db: Db, request: Request): Promise<string> {
-	const token = await presentedToken(request);
+	const cookie = cookieFor(request);
+	const token = await presentedToken(request, cookie);
 	if (token !== null) {
 		await db.delete(supporterSession).where(eq(supporterSession.tokenHash, hashToken(token)));
 	}
-	return cookieFor(request).serialize('', { maxAge: 0 });
+	return cookie.serialize('', { maxAge: 0 });
 }

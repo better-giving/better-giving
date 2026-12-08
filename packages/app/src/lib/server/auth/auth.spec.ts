@@ -138,7 +138,7 @@ describe('createAuth configuration', () => {
 	 * the guard on a deployment running with no `BETTER_AUTH_URL` pin.
 	 *
 	 * better-auth derives both the `Secure` attribute and its own `__Secure-` cookie
-	 * name prefix (which this server replaces with `__Host-`) from one value, and with no
+	 * name prefix from one value, and with no
 	 * `baseURL` string to read a scheme off it falls back to `NODE_ENV === 'production'` —
 	 * which the server never sets itself, only the image does (`Dockerfile`). so the
 	 * prefix and the attribute are stated off the origin, and this is what proves they took.

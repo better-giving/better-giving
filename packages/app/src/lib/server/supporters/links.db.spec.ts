@@ -212,7 +212,7 @@ describe('opening a link', () => {
 		const opened = await open(await mailedToken());
 		if (!opened.ok) throw new Error('the link was refused');
 		expect(opened.setCookie).toMatch(/^__Host-bg_supporter_session=/);
-		expect(opened.setCookie).toMatch(/; Path=\//);
+		expect(opened.setCookie).toMatch(/; Path=\/(;|$)/);
 		expect(opened.setCookie).not.toMatch(/; Domain=/i);
 		expect(opened.setCookie).toMatch(/; HttpOnly/);
 		expect(opened.setCookie).toMatch(/; Secure/);
