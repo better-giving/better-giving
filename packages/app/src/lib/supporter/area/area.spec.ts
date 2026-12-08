@@ -85,6 +85,7 @@ describe('the registry classes the screens wear', () => {
 				'notice-card-css.css',
 				'state-card-css.css',
 				'table-css.css',
+				'text-button-css.css',
 				'file-dropzone-css.css',
 				'spam-check-css.css',
 				'dialog-css.css',
