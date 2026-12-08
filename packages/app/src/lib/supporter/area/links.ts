@@ -6,6 +6,7 @@ import registryProgress from '@better-giving/operator/registry/styles/progress-c
 import registrySpamCheck from '@better-giving/operator/registry/styles/spam-check-css.css?url';
 import registryStateCard from '@better-giving/operator/registry/styles/state-card-css.css?url';
 import registryTable from '@better-giving/operator/registry/styles/table-css.css?url';
+import registryTextButton from '@better-giving/operator/registry/styles/text-button-css.css?url';
 import { donorPageLinks, SITE_CHROME_SHEETS } from '$lib/donate/plain-page';
 import area from './area.css?url';
 
@@ -26,6 +27,7 @@ export function supporterAreaLinks() {
 			registryNoticeCard,
 			registryStateCard,
 			registryTable,
+			registryTextButton,
 			registryDropzone,
 			registrySpamCheck,
 			registryDialog,

@@ -98,7 +98,7 @@ export function CheckEmail({
 					>
 						{waiting ? `Send again in ${clock(left)}` : 'Send it again'}
 					</button>
-					<a className="sa-link" href={differentAddressHref}>
+					<a className="ds-text-btn" href={differentAddressHref}>
 						Use a different address
 					</a>
 				</Form>
