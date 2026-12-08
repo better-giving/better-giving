@@ -106,7 +106,8 @@ export type SettleResult =
 /**
  * why a delivery was not dealt with. all are answered non-2xx, and the processor retries each —
  * the difference is the sentence in its own delivery log, which is where an operator with a
- * misconfigured secret actually looks.
+ * misconfigured secret actually looks. the sponsor's route withholds an `unverified` detail from
+ * that log and writes it to this server's own (`action` in ../../../routes/api.sponsor.events.ts).
  *
  *   unverified — the signature did not check out, so the body was not read.
  *   unreadable — the signature checked out, and the body names nothing a delivery has to.
