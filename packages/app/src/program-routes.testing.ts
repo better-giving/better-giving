@@ -16,7 +16,7 @@ const env = readEnv({}, specRateLimiters());
 // `*.spec.*` and nothing else (./routes.ts). a helper put beside the routes it serves would be
 // served.
 
-/** the origin every request in these files arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in these files arrives on. not loopback, so the cookie is `__Host-`. */
 export const ORIGIN = 'https://donations.example.workers.dev';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

@@ -7,7 +7,7 @@ import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { createRateLimiter } from '$lib/server/runtime/rate-limiter';
 import { type LinkMail, readOpeningLink, requestSignInLink, signInWithLink } from './links';
-import { readSupporterSession, SUPPORTER_SESSION_COOKIE } from './session';
+import { readSupporterSession, supporterSessionCookieName } from './session';
 
 // the emailed one-time link: who is mailed one, and what opening it does, against the real tables.
 
@@ -199,7 +199,7 @@ describe('opening a link', () => {
 		const opened = await open(token);
 		if (!opened.ok) throw new Error('the link was refused');
 		// the cookie's value is the token as react router encodes it, so read it back with its own parser.
-		const value = await createCookie(SUPPORTER_SESSION_COOKIE).parse(
+		const value = await createCookie(supporterSessionCookieName(true)).parse(
 			opened.setCookie.split(';', 1)[0] ?? ''
 		);
 		expect(value).toEqual(expect.any(String));
@@ -208,9 +208,12 @@ describe('opening a link', () => {
 		]);
 	});
 
-	it('sets the cookie HttpOnly, Secure and SameSite=Lax', async () => {
+	it('sets the cookie __Host- named, HttpOnly, Secure, Path=/, SameSite=Lax and with no Domain', async () => {
 		const opened = await open(await mailedToken());
 		if (!opened.ok) throw new Error('the link was refused');
+		expect(opened.setCookie).toMatch(/^__Host-bg_supporter_session=/);
+		expect(opened.setCookie).toMatch(/; Path=\/(;|$)/);
+		expect(opened.setCookie).not.toMatch(/; Domain=/i);
 		expect(opened.setCookie).toMatch(/; HttpOnly/);
 		expect(opened.setCookie).toMatch(/; Secure/);
 		expect(opened.setCookie).toMatch(/; SameSite=Lax/);
@@ -225,6 +228,7 @@ describe('opening a link', () => {
 		);
 		if (!opened.ok) throw new Error('the link was refused');
 		expect(opened.setCookie).not.toMatch(/; Secure/);
+		expect(opened.setCookie).toMatch(/^bg_supporter_session=/);
 	});
 
 	it('works once', async () => {

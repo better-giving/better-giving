@@ -482,9 +482,9 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 			/**
 			 * stated explicitly, and it has to be.
 			 *
-			 * better-auth derives both the `Secure` attribute and the `__Secure-` cookie
-			 * name prefix from one value, and with no `baseURL` string to read a scheme off
-			 * it falls back to `NODE_ENV === 'production'`
+			 * better-auth derives both the `Secure` attribute and its own `__Secure-` cookie name
+			 * prefix from one value, and with no `baseURL` string to read a scheme off it falls
+			 * back to `NODE_ENV === 'production'`
 			 * (`better-auth/dist/cookies/index.mjs`). better-auth reads it at runtime through a
 			 * proxy that no build-time replacement reaches, so it is whatever the process
 			 * inherited: the image sets it (`Dockerfile`), and `pnpm dev` or any other start may
@@ -495,9 +495,10 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 			 * off the loopback origin the name is `__Host-`, which a browser holds to `Secure`,
 			 * `Path=/` and no `Domain`, so a sibling host cannot plant or overwrite it with a
 			 * `Domain=` cookie of the same name, as it could a `__Secure-` one. the only prefix
-			 * better-auth adds is `__Secure-`, put in front of whatever name is set, and its cookie
-			 * reader does not look for `__Host-`, so `useSecureCookies` stays off and
-			 * `hostCookies` names the four session cookies itself, with `secure` set on each.
+			 * better-auth adds is `__Secure-`, put in front of whatever name is set, so turning
+			 * `useSecureCookies` on would make the name `__Secure-__Host-…`, which a browser holds
+			 * to `__Secure-` rules only. it stays off and `hostCookies` names the four session
+			 * cookies itself, with `secure` set on each.
 			 * on a loopback origin outside production neither prefix is used, because a browser
 			 * refuses both over plain http, and a sign-in there would never stick
 			 * (runtime/cookie-scheme.ts).

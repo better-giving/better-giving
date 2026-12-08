@@ -11,10 +11,16 @@ import { hashToken, mintToken } from './token';
 // staff session opens no supporter page — `isolation.db.spec.ts` holds both.
 
 /**
- * the cookie's name. better-auth names its own `better-auth.session_token`, with a `__Secure-`
- * prefix off loopback (../auth/index.ts), so the two never share a name.
+ * the cookie's name for a response that is `secure` (`cookiesSecure` in ../runtime/cookie-scheme.ts).
+ * `__Host-` on https, so a sibling host cannot plant one with `Domain=`, the prefix
+ * ../auth/authorize-resume.ts gives its own; the bare name wherever `cookiesSecure` is false (an
+ * http pin, an unpinned http connection), since a browser refuses a `Secure` cookie there. a
+ * reader looks only for the name its own request's scheme gives. better-auth names its own
+ * `better-auth.session_token`, so the two never share a name.
  */
-export const SUPPORTER_SESSION_COOKIE = 'bg_supporter_session';
+export function supporterSessionCookieName(secure: boolean): string {
+	return secure ? '__Host-bg_supporter_session' : 'bg_supporter_session';
+}
 
 /** how long a session lasts from the link that opened it; signing in again starts a fresh one. */
 const SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
@@ -23,14 +29,19 @@ const SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
  * `sameSite: 'lax'` so the cookie rides the top-level navigation a mailed link is, which `strict`
  * would withhold. `secure` is stated per response (`cookiesSecure` in ../runtime/cookie-scheme.ts),
  * as ../flash.ts and ./resend-ticket.ts state theirs: a deployment served over plain http, on any
- * host, gets a cookie the browser keeps.
+ * host, gets a cookie the browser keeps. a `__Host-` name needs `Secure`, `Path=/` and no `Domain`,
+ * and this sets no `Domain`.
  */
-const cookie = createCookie(SUPPORTER_SESSION_COOKIE, {
-	path: '/',
-	httpOnly: true,
-	sameSite: 'lax',
-	maxAge: SESSION_LIFETIME_SECONDS
-});
+function cookieFor(request: Request) {
+	const secure = cookiesSecure(request);
+	return createCookie(supporterSessionCookieName(secure), {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure,
+		maxAge: SESSION_LIFETIME_SECONDS
+	});
+}
 
 /** the signed-in supporter, as a supporter screen may know them. */
 export type SignedInSupporter = {
@@ -53,11 +64,14 @@ export async function startSupporterSession(
 		createdAt: now,
 		expiresAt: new Date(now.getTime() + SESSION_LIFETIME_SECONDS * 1000)
 	});
-	return cookie.serialize(token, { secure: cookiesSecure(request) });
+	return cookieFor(request).serialize(token);
 }
 
 /** the cookie's token, or null where the request carries none this module wrote. */
-async function presentedToken(request: Request): Promise<string | null> {
+async function presentedToken(
+	request: Request,
+	cookie = cookieFor(request)
+): Promise<string | null> {
 	const value: unknown = await cookie.parse(request.headers.get('Cookie'));
 	return typeof value === 'string' && value !== '' ? value : null;
 }
@@ -98,9 +112,10 @@ export async function requireSupporter(
 
 /** ends this request's session, whatever state it is in, and the `Set-Cookie` value that clears it. */
 export async function endSupporterSession(db: Db, request: Request): Promise<string> {
-	const token = await presentedToken(request);
+	const cookie = cookieFor(request);
+	const token = await presentedToken(request, cookie);
 	if (token !== null) {
 		await db.delete(supporterSession).where(eq(supporterSession.tokenHash, hashToken(token)));
 	}
-	return cookie.serialize('', { maxAge: 0, secure: cookiesSecure(request) });
+	return cookie.serialize('', { maxAge: 0 });
 }

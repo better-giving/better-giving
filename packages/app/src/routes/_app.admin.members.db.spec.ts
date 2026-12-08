@@ -24,7 +24,7 @@ const env = readEnv({}, specRateLimiters());
 // serve any child while a set-up job is outstanding (./_app.tsx). `smtp` decides what the mail
 // variables hold, which is the one deploy-time value this screen's own action spends.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** the address this screen answers on. */

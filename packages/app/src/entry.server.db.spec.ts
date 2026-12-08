@@ -66,7 +66,7 @@ const env = readEnv({}, specRateLimiters());
 /** the one `www` host a donor page frames beyond the processors': a pressed play's player. */
 const YOUTUBE_PLAYER = 'https://www.youtube-nocookie.com';
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */
