@@ -12,7 +12,7 @@ import { authOauthAccessToken, authVerification } from '$lib/server/db/auth-sche
 export async function sweepProviderLeftovers(db: Db, now = new Date()): Promise<void> {
 	try {
 		await db.batch([
-			db.delete(authOauthAccessToken).where(lt(authOauthAccessToken.accessTokenExpiresAt, now)),
+			db.delete(authOauthAccessToken).where(lt(authOauthAccessToken.expiresAt, now)),
 			db
 				.delete(authVerification)
 				.where(

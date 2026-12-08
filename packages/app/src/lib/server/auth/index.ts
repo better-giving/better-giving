@@ -10,7 +10,7 @@ import {
 	authAccount,
 	authJwks,
 	authOauthAccessToken,
-	authOauthConsent,
+	authOauthClient,
 	authSession,
 	authUser,
 	authVerification
@@ -88,7 +88,7 @@ export { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // a hosted site's OpenID provider is the one HTTP surface that better-auth endpoints answer, and
 // it is served the same way: its four routes (`src/routes/[.]well-known.openid-configuration.ts`
 // and `src/routes/oauth2.*.ts`) each check the request, then answer through `auth.api` endpoints of
-// the jwt or oidc-provider plugin (authorize also reads the session), on an instance only those
+// the jwt or oauth provider plugin (authorize also reads the session), on an instance only those
 // routes build (./provider.ts).
 //
 // two ways in and one gate behind them. a member's session row is a session row like the
@@ -134,9 +134,9 @@ export interface AuthRuntime {
 		send(input: { readonly email: string; readonly token: string }): Promise<void>;
 	};
 	/**
-	 * Better Giving's client and this site's issuer, supplied by `providerForRequest` (./provider.ts)
-	 * for a provider route and by no other caller, so the jwt and oidc-provider plugins are on that
-	 * one instance and on no other.
+	 * this site's issuer, supplied by `providerForRequest` (./provider.ts) for a provider route and
+	 * by no other caller, so the jwt and oauth provider plugins are on that one instance and on no
+	 * other.
 	 */
 	readonly provider?: ProviderRuntime;
 }
@@ -254,7 +254,7 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 	 *
 	 * `x-forwarded-host` is not consulted: better-auth honours forwarded headers only
 	 * when `advanced.trustedProxyHeaders` is set, and it is not. that is also why
-	 * `baseURL: { allowedHosts }` is deliberately unused — on 1.6.25 that path defaults
+	 * `baseURL: { allowedHosts }` is deliberately unused — on 1.6.35 that path defaults
 	 * `trustedProxyHeaders` to `true`, which would trust an attacker-supplied header.
 	 *
 	 * a pin is read by `pinnedOrigin` (./env.ts), so its origin and not the value as typed is
@@ -317,8 +317,8 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 				authVerification,
 				// the provider's (./provider-plugins.ts), resolved only on an instance that has it.
 				authJwks,
-				authOauthAccessToken,
-				authOauthConsent
+				authOauthClient,
+				authOauthAccessToken
 			}
 		}),
 

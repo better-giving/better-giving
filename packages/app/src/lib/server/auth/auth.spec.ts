@@ -9,8 +9,7 @@ import {
 	authJwks,
 	authMemberInvitation,
 	authOauthAccessToken,
-	authOauthConsent,
-	authPlatformClient,
+	authOauthClient,
 	authSession,
 	authSigningKey,
 	authUser,
@@ -60,14 +59,13 @@ const KEPT_MODELS = {
 } as const;
 
 /**
- * the three tables in the `auth_` namespace this app owns rather than better-auth
+ * the two tables in the `auth_` namespace this app owns rather than better-auth
  * (`db/auth-schema.ts`). the prefix rule there promises that a future better-auth table cannot
  * land on one of them, and these are the names that promise is about.
  */
 const OURS_IN_THE_AUTH_NAMESPACE = {
 	authSigningKey,
-	authMemberInvitation,
-	authPlatformClient
+	authMemberInvitation
 } as const;
 
 /** every SQL table name reachable from the schema entry point, auth and domain alike. */
@@ -371,7 +369,7 @@ describe('model naming', () => {
 	});
 
 	/**
-	 * the other half of the prefix rule in `db/auth-schema.ts`: three tables sit in the `auth_`
+	 * the other half of the prefix rule in `db/auth-schema.ts`: two tables sit in the `auth_`
 	 * namespace that better-auth does not own, and a version that started declaring a model
 	 * resolving to one of them would write into it.
 	 *
@@ -540,8 +538,8 @@ describe('schema coverage', () => {
 /** the tables behind the models a provider instance adds (./provider-plugins.ts). */
 const PROVIDER_MODELS = {
 	jwks: authJwks,
-	oauthAccessToken: authOauthAccessToken,
-	oauthConsent: authOauthConsent
+	oauthClient: authOauthClient,
+	oauthAccessToken: authOauthAccessToken
 } as const;
 
 /** an instance as a provider route builds it. */
@@ -549,19 +547,14 @@ function providerAuth() {
 	return createAuth({} as Db, TEST_ENV, {
 		secret: TEST_SECRET,
 		requestOrigin: DEPLOYED_ORIGIN,
-		provider: {
-			client: {
-				clientId: 'bg-platform-client',
-				secretHash: 'ab'.repeat(32),
-				redirectUri: 'https://better.giving/auth/site/callback'
-			},
-			issuer: DEPLOYED_ORIGIN
-		}
+		provider: { issuer: DEPLOYED_ORIGIN }
 	});
 }
 
 describe('the provider’s models', () => {
-	it('prefixes each, and leaves oauthApplication with no table, since the routes never ask for it', async () => {
+	// no refresh token is issued and the one client skips consent (./provider-plugins.ts), so
+	// nothing asks for those two models.
+	it('prefixes each, and leaves oauthRefreshToken and oauthConsent with no table', async () => {
 		const ctx = await providerAuth().$context;
 		expect(
 			Object.fromEntries(Object.entries(ctx.tables).map(([k, t]) => [k, t.modelName]))
@@ -571,11 +564,22 @@ describe('the provider’s models', () => {
 			account: 'authAccount',
 			verification: 'authVerification',
 			jwks: 'authJwks',
-			oauthApplication: 'authOauthApplication',
+			oauthClient: 'authOauthClient',
+			oauthRefreshToken: 'oauthRefreshToken',
 			oauthAccessToken: 'authOauthAccessToken',
-			oauthConsent: 'authOauthConsent'
+			oauthConsent: 'oauthConsent'
 		});
-		expect(schemaTableNames()).not.toContain('auth_oauth_application');
+		expect(schemaTableNames()).not.toContain('auth_oauth_refresh_token');
+		expect(schemaTableNames()).not.toContain('auth_oauth_consent');
+	});
+
+	// its after-hook resumes an authorize on any call that sets a session cookie, past the checks
+	// in `src/routes/oauth2.authorize.ts`.
+	it('runs none of the oauth provider’s hooks', async () => {
+		const ctx = await providerAuth().$context;
+		const plugin = ctx.options.plugins?.find((p) => p.id === 'oauth-provider');
+		expect(plugin).toBeDefined();
+		expect(plugin?.hooks).toBeUndefined();
 	});
 
 	it.each(Object.entries(PROVIDER_MODELS))(
