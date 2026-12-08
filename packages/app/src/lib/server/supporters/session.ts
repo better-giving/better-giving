@@ -13,8 +13,8 @@ import { hashToken, mintToken } from './token';
 /**
  * the cookie's name for a response that is `secure` (`cookiesSecure` in ../runtime/cookie-scheme.ts).
  * `__Host-` on https, so a sibling host cannot plant one with `Domain=`, as ../auth/authorize-resume.ts
- * does for its own; the bare name on loopback and plain http, where a browser refuses a `Secure`
- * cookie. a reader looks only for the name its own request's scheme gives. better-auth names its own
+ * does for its own; the bare name wherever `cookiesSecure` is false (loopback, an http pin, an
+ * unpinned http connection), since a browser refuses a `Secure` cookie there. a reader looks only for the name its own request's scheme gives. better-auth names its own
  * `better-auth.session_token`, so the two never share a name.
  */
 export function supporterSessionCookieName(secure: boolean): string {
@@ -32,10 +32,12 @@ const SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
  * and this sets no `Domain`.
  */
 function cookieFor(request: Request) {
-	return createCookie(supporterSessionCookieName(cookiesSecure(request)), {
+	const secure = cookiesSecure(request);
+	return createCookie(supporterSessionCookieName(secure), {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
+		secure,
 		maxAge: SESSION_LIFETIME_SECONDS
 	});
 }
@@ -61,7 +63,7 @@ export async function startSupporterSession(
 		createdAt: now,
 		expiresAt: new Date(now.getTime() + SESSION_LIFETIME_SECONDS * 1000)
 	});
-	return cookieFor(request).serialize(token, { secure: cookiesSecure(request) });
+	return cookieFor(request).serialize(token);
 }
 
 /** the cookie's token, or null where the request carries none this module wrote. */
@@ -110,5 +112,5 @@ export async function endSupporterSession(db: Db, request: Request): Promise<str
 	if (token !== null) {
 		await db.delete(supporterSession).where(eq(supporterSession.tokenHash, hashToken(token)));
 	}
-	return cookieFor(request).serialize('', { maxAge: 0, secure: cookiesSecure(request) });
+	return cookieFor(request).serialize('', { maxAge: 0 });
 }
