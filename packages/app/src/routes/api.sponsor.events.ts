@@ -33,7 +33,7 @@ import type { Route } from './+types/api.sponsor.events';
  *   there, the timestamp was more than five minutes off, or no signature verified against
  *   `SPONSOR_EVENTS_SECRET`. nothing in the body is believed, and the sponsor's dashboard shows it
  *   as a failed delivery. the answer names no secret.
- * - 409, `not_yet`, the one answer with a body (`outcome` and `message`): the event names a
+ * - 409, `not_yet`, the one answer whose body carries `outcome` beside `message`: the event names a
  *   payment the sponsor reads back as still `pending`, or a refund or dispute of a gift not settled
  *   here yet. nothing was written, and the sponsor sends it again (`not_yet` in
  *   $lib/server/donations/delivery.ts).

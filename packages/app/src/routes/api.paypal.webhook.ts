@@ -122,7 +122,8 @@ function methodNotAllowed(method: string): Response {
  * this deployment never recorded are all things a second delivery would reach identically, so
  * asking for one buys days of retries and an endpoint PayPal marks as failing.
  *
- * - 400, the signature. either the delivery carried none of the five headers PayPal signs with, or
+ * - 400, the signature — or, once it verified, a body that names nothing a delivery has to. on a
+ *   signature, either the delivery carried none of the five headers PayPal signs with, or
  *   PayPal declined to vouch for it — so nothing in the body may be believed, including whether it
  *   came from PayPal at all. non-2xx rather than 200 because of who reads it: a deployment whose
  *   `PAYPAL_WEBHOOK_ID` is another listener's shows up as failed deliveries in PayPal's own
