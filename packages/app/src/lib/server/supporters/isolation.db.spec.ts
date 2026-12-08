@@ -178,7 +178,9 @@ describe('the supporter cookie on loopback http', () => {
 		expect(await readSupporterSession(db, request, NOW)).toMatchObject({
 			supporterId: SUPPORTER_ID
 		});
-		expect(await endSupporterSession(db, request)).toMatch(/^bg_supporter_session=;.*Max-Age=0/);
+		const cleared = await endSupporterSession(db, request);
+		expect(cleared).toMatch(/^bg_supporter_session=;.*Max-Age=0/);
+		expect(cleared).not.toMatch(/; Secure/);
 	});
 
 	it('keeps the bare name on an unpinned non-loopback http host too', async () => {
@@ -217,6 +219,9 @@ describe('the supporter cookie on an http pin', () => {
 			supporterId: SUPPORTER_ID
 		});
 		expect(await readSupporterSession(db, pinnedHttp(await supporterCookie()), NOW)).toBeNull();
+		const cleared = await endSupporterSession(db, pinnedHttp(bare));
+		expect(cleared).toMatch(/^bg_supporter_session=;.*Max-Age=0/);
+		expect(cleared).not.toMatch(/; Secure/);
 	});
 });
 
