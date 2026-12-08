@@ -134,9 +134,9 @@ export interface AuthRuntime {
 		send(input: { readonly email: string; readonly token: string }): Promise<void>;
 	};
 	/**
-	 * this site's issuer, supplied by `providerForRequest` (./provider.ts)
-	 * for a provider route and by no other caller, so the jwt and oauth provider plugins are on that
-	 * one instance and on no other.
+	 * this site's issuer, supplied by `providerForRequest` (./provider.ts) for a provider route and
+	 * by no other caller, so the jwt and oauth provider plugins are on that one instance and on no
+	 * other.
 	 */
 	readonly provider?: ProviderRuntime;
 }
