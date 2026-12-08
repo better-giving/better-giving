@@ -105,7 +105,8 @@ describe('discovery', () => {
 			grant_types_supported: ['authorization_code'],
 			code_challenge_methods_supported: ['S256'],
 			scopes_supported: ['openid', 'email', 'profile'],
-			id_token_signing_alg_values_supported: ['RS256']
+			id_token_signing_alg_values_supported: ['RS256'],
+			authorization_response_iss_parameter_supported: true
 		});
 		for (const unserved of [
 			'registration_endpoint',
@@ -113,7 +114,10 @@ describe('discovery', () => {
 			'end_session_endpoint',
 			'introspection_endpoint',
 			'revocation_endpoint',
-			'acr_values_supported'
+			'acr_values_supported',
+			'introspection_endpoint_auth_methods_supported',
+			'revocation_endpoint_auth_methods_supported',
+			'prompt_values_supported'
 		]) {
 			expect(body).not.toHaveProperty(unserved);
 		}
