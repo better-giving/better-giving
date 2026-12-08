@@ -874,9 +874,13 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 			[
 				...HOSTED_ARGS,
 				...withFlag(
-					withFlag(PLATFORM_FLAGS, '--platform-client-id', 'bg-platform-client-2'),
-					'--platform-client-secret',
-					'the-replacement-secret'
+					withFlag(
+						withFlag(PLATFORM_FLAGS, '--platform-client-id', 'bg-platform-client-2'),
+						'--platform-client-secret',
+						'the-replacement-secret'
+					),
+					'--platform-url',
+					'https://other.example'
 				)
 			],
 			{ DATABASE_URL: made.url, BETTER_AUTH_URL: PIN }
@@ -886,7 +890,9 @@ describe('db:provision and Better Giving’s sign-in client', () => {
 		expect(await storedClient(made.client)).toEqual([
 			expect.objectContaining({
 				client_id: 'bg-platform-client-2',
-				client_secret: REPLACEMENT_SECRET_SHA256
+				client_secret: REPLACEMENT_SECRET_SHA256,
+				redirect_uris: '["https://other.example/auth/site/callback"]',
+				skip_consent: 1
 			})
 		]);
 		expect(await contents(made.client)).toEqual(written);
