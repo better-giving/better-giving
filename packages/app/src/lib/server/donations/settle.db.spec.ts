@@ -1322,6 +1322,22 @@ describe('settleDelivery() — a delivery this app cannot act on', () => {
 		expect(mail.sent).toHaveLength(0);
 	});
 
+	it('refuses a verified body naming nothing to act on as unreadable, not unverified, and mails nobody', async () => {
+		const mail = mailer();
+		const detail = 'The sponsor’s event carried a payout in a shape this app cannot read.';
+
+		const result = await settleDelivery(
+			deps({
+				email: mail.port,
+				provider: provider({ ok: false, reason: 'invalid_request', detail })
+			}),
+			DELIVERY
+		);
+
+		expect(result).toEqual({ ok: false, reason: 'unreadable', detail });
+		expect(mail.sent).toHaveLength(0);
+	});
+
 	/**
 	 * a delivery that verified and that the adapter cannot read into an event — a resource shape it
 	 * does not read, a body naming no event. answered 200, since every redelivery reads the same, so

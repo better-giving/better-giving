@@ -285,17 +285,22 @@ export async function settleDelivery(
 		// deployment reads as healthy while every settlement is silently dropped, and nothing
 		// anywhere reports it. no alert goes with it: this endpoint is public, so an unverified
 		// delivery is anyone's, and mailing on one is a way to send mail from outside. a verified body
-		// naming nothing to act on (`invalid_request`) is answered the same way, for the same operator.
-		if (verified.reason === 'bad_signature' || verified.reason === 'invalid_request') {
+		// naming nothing to act on (`invalid_request`) is refused without mail too, as `unreadable`,
+		// so its answer does not say the signature failed.
+		if (verified.reason === 'bad_signature') {
 			return { ok: false, reason: 'unverified', detail: verified.detail };
+		}
+		if (verified.reason === 'invalid_request') {
+			return { ok: false, reason: 'unreadable', detail: verified.detail };
 		}
 		if (isRetryable(verified.reason)) {
 			return { ok: false, reason: 'incomplete', detail: verified.detail };
 		}
 		// every other terminal refusal is a delivery that verified and cannot be read into an event,
-		// answered 200 because a redelivery reads the same, so the alert is the only sign a
-		// settlement was dropped. `internal_error` is the one left in the logs alone: a provider that
-		// could not be built answers every call with it, an unsigned body's verification included.
+		// answered 2xx (204 on the sponsor route, 200 on the others) because a redelivery reads the
+		// same, so the alert is the only sign a settlement
+		// was dropped. `internal_error` is the one left in the logs alone: a provider that could not
+		// be built answers every call with it, an unsigned body's verification included.
 		if (verified.reason !== 'internal_error') await unreadableDelivery(deps, verified.detail);
 		return { ok: true, outcome: 'unactionable', detail: verified.detail };
 	}

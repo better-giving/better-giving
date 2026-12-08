@@ -542,6 +542,10 @@ function configured(): Env {
 	return { ...env, SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: SECRET } as Env;
 }
 
+// the whole of every 401's body: it names no secret and no variable, so the sponsor's dashboard
+// shows nothing about how this deployment is configured.
+const SIGNATURE_REFUSED = { message: 'The delivery’s signature did not verify.' };
+
 /** one delivery of `body`, signed with `secret`, stamped `at`. */
 function deliver(body: string, secret = SECRET, at = Math.floor(Date.now() / 1000)) {
 	const headers = new Headers(deliveryHeaders(secret, body, at));
@@ -552,10 +556,8 @@ describe('POST /api/sponsor/events', () => {
 	it('books a settled payout as grant income off bank cash', async () => {
 		const response = await deliver(JSON.stringify(settled('po_delivered', 1).payload));
 
-		expect(response.status).toBe(200);
-		expect((await response.json()) as Record<string, unknown>).toMatchObject({
-			outcome: 'updated'
-		});
+		expect(response.status).toBe(204);
+		expect(await response.text()).toBe('');
 		expect(await payoutLines('settled:po_delivered')).toEqual([
 			{ account_id: postableId('bankCash'), amount_minor: 50_000 },
 			{ account_id: postableId('grantIncome'), amount_minor: -50_000 }
@@ -569,11 +571,9 @@ describe('POST /api/sponsor/events', () => {
 		const once = await deliver(body);
 		const again = await deliver(body, SECRET, Math.floor(Date.now() / 1000) + 1);
 
-		expect(once.status).toBe(200);
-		expect(again.status).toBe(200);
-		expect((await again.json()) as Record<string, unknown>).toMatchObject({
-			outcome: 'already_posted'
-		});
+		expect(once.status).toBe(204);
+		expect(again.status).toBe(204);
+		expect(await again.text()).toBe('');
 		const lines = await payoutLines('returned:ret_delivered');
 		expect(lines).toHaveLength(2);
 		expect(lines).toEqual(
@@ -584,17 +584,46 @@ describe('POST /api/sponsor/events', () => {
 		);
 	});
 
-	it('answers 200 unactionable and posts nothing for a payout the ledger refuses', async () => {
+	it('answers 204 and posts nothing for a payout the ledger refuses', async () => {
 		const response = await deliver(
 			JSON.stringify(refusedPayout('po_refused_route', 1, { currency: 'us' }).payload)
 		);
 
-		expect(response.status).toBe(200);
-		expect((await response.json()) as Record<string, unknown>).toMatchObject({
-			outcome: 'unactionable',
-			message: expect.stringContaining('bad_currency')
-		});
+		expect(response.status).toBe(204);
+		expect(await response.text()).toBe('');
 		expect(await payoutGroups()).toBe(0);
+	});
+
+	it('answers a signed test event 204 with no body, and posts nothing', async () => {
+		const response = await deliver(
+			JSON.stringify({
+				id: 'evt_test_1',
+				seq: 0,
+				type: 'test',
+				created_at: '2026-11-27T10:00:00Z',
+				data: {}
+			})
+		);
+
+		expect(response.status).toBe(204);
+		expect(await response.text()).toBe('');
+		expect(await payoutGroups()).toBe(0);
+	});
+
+	it('accepts a delivery carrying two signatures when only one is made with the secret', async () => {
+		const body = JSON.stringify(settled('po_rotation', 1).payload);
+		const at = Math.floor(Date.now() / 1000);
+		const old = `whsec_${Buffer.alloc(32, 9).toString('base64')}`;
+		const headers = new Headers(deliveryHeaders(SECRET, body, at));
+		const stale = deliveryHeaders(old, body, at)['webhook-signature'];
+		headers.set('webhook-signature', `${stale} ${headers.get('webhook-signature')}`);
+
+		const response = await route(new Request(ADDRESS, { method: 'POST', headers, body }), {
+			env: configured()
+		});
+
+		expect(response.status).toBe(204);
+		expect(await payoutLines('settled:po_rotation')).toHaveLength(2);
 	});
 
 	it.each([
@@ -615,7 +644,7 @@ describe('POST /api/sponsor/events', () => {
 
 		const response = await deliver(body);
 
-		expect(response.status).toBe(200);
+		expect(response.status).toBe(204);
 		expect(await payoutLines(`settled:${payoutId}`)).toHaveLength(2);
 	});
 
@@ -628,7 +657,8 @@ describe('POST /api/sponsor/events', () => {
 			env: configured()
 		});
 
-		expect(response.status).toBe(400);
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual(SIGNATURE_REFUSED);
 		expect(await payoutLines('settled:po_sent_b')).toEqual([]);
 		expect(await payoutLines('settled:po_signed_a')).toEqual([]);
 	});
@@ -644,10 +674,8 @@ describe('POST /api/sponsor/events', () => {
 				env: configured()
 			});
 
-			expect(response.status).toBe(400);
-			expect((await response.json()) as Record<string, unknown>).toMatchObject({
-				message: expect.stringContaining('carried no')
-			});
+			expect(response.status).toBe(401);
+			expect(await response.json()).toEqual(SIGNATURE_REFUSED);
 			expect(await payoutLines('settled:po_headerless')).toEqual([]);
 		}
 	);
@@ -657,11 +685,9 @@ describe('POST /api/sponsor/events', () => {
 		const once = await deliver(body);
 		const again = await deliver(body, SECRET, Math.floor(Date.now() / 1000) + 1);
 
-		expect(once.status).toBe(200);
-		expect(again.status).toBe(200);
-		expect((await again.json()) as Record<string, unknown>).toMatchObject({
-			outcome: 'already_posted'
-		});
+		expect(once.status).toBe(204);
+		expect(again.status).toBe(204);
+		expect(await again.text()).toBe('');
 		expect(await payoutLines('settled:po_twice')).toHaveLength(2);
 	});
 
@@ -670,17 +696,34 @@ describe('POST /api/sponsor/events', () => {
 		const other = `whsec_${Buffer.alloc(32, 9).toString('base64')}`;
 		const response = await deliver(body, other);
 
-		expect(response.status).toBe(400);
-		expect((await response.json()) as Record<string, unknown>).toMatchObject({
-			message: expect.stringContaining('SPONSOR_EVENTS_SECRET')
-		});
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual(SIGNATURE_REFUSED);
 	});
 
 	it('refuses a delivery stamped more than five minutes ago, signed or not', async () => {
 		const body = JSON.stringify(settled('po_stale', 1).payload);
 		const response = await deliver(body, SECRET, Math.floor(Date.now() / 1000) - 301);
 
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual(SIGNATURE_REFUSED);
+	});
+
+	it('answers 400 with what it could not read for a signed event in a shape it cannot read', async () => {
+		const response = await deliver(
+			JSON.stringify({
+				id: 'evt_unreadable_1',
+				seq: 1,
+				type: 'payout.settled',
+				created_at: '2026-11-27T10:00:00Z',
+				data: {}
+			})
+		);
+
 		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			message: 'The sponsor’s event carried a payout in a shape this app cannot read.'
+		});
+		expect(await payoutGroups()).toBe(0);
 	});
 
 	it('answers 405 to a GET, with Allow: POST', async () => {
@@ -764,7 +807,7 @@ describe('POST /api/sponsor/events — a gift the sponsor took', () => {
 			globalThis.fetch = original;
 		}
 
-		expect(response.status).toBe(200);
+		expect(response.status).toBe(204);
 		expect(
 			(await first(stmt(`select status from payment where provider_txn_id = 'pay_route'`)))?.status
 		).toBe('succeeded');
@@ -814,10 +857,7 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 	it('stores a signed availability.changed delivery’s sponsor and contribution as received', async () => {
 		const response = await deliver(availability(3));
 
-		expect(response.status).toBe(200);
-		expect((await response.json()) as Record<string, unknown>).toMatchObject({
-			outcome: 'updated'
-		});
+		expect(response.status).toBe(204);
 		const row = await storedReadiness();
 		expect(row?.revision).toBe(3);
 		expect(JSON.parse(row?.sponsor ?? 'null')).toEqual({
@@ -851,10 +891,7 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 					contribution: { options: [0.5], starts_at: null }
 				})
 			);
-			expect(response.status, String(revision)).toBe(200);
-			expect((await response.json()) as Record<string, unknown>, String(revision)).toMatchObject({
-				outcome: 'ignored'
-			});
+			expect(response.status, String(revision)).toBe(204);
 		}
 		// every column, so a write that kept the sponsor but moved the contribution or the stamp shows.
 		expect(await first(stmt(`select * from sponsor_readiness where id = 'sponsor'`))).toEqual(
@@ -862,13 +899,13 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 		);
 
 		const newer = await deliver(availability(6, { contribution: null }));
-		expect((await newer.json()) as Record<string, unknown>).toMatchObject({ outcome: 'updated' });
+		expect(newer.status).toBe(204);
 		expect(await storedReadiness()).toMatchObject({ revision: 6, contribution: null });
 	});
 
 	it('keeps the stored sponsor when a newer revision names one a form would drop', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		expect((await deliver(availability(1))).status).toBe(200);
+		expect((await deliver(availability(1))).status).toBe(204);
 		const stored = await first(stmt(`select * from sponsor_readiness where id = 'sponsor'`));
 		expect(stored).toMatchObject({ revision: 1 });
 
@@ -876,10 +913,7 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 			availability(2, { sponsor: { legal_name: 'Sponsor Inc', ein: 'pending' } })
 		);
 
-		expect(response.status).toBe(200);
-		expect((await response.json()) as Record<string, unknown>).toMatchObject({
-			outcome: 'ignored'
-		});
+		expect(response.status).toBe(204);
 		expect(await first(stmt(`select * from sponsor_readiness where id = 'sponsor'`))).toEqual(
 			stored
 		);
@@ -942,19 +976,16 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 			await run(stmt('drop trigger refuse_readiness'));
 		}
 		// the same delivery once the table takes it stores, so the 503 was the write's.
-		expect((await deliver(availability(3))).status).toBe(200);
+		expect((await deliver(availability(3))).status).toBe(204);
 		expect((await storedReadiness())?.revision).toBe(3);
 	});
 
-	it('answers 200 and stores nothing for a signed delivery whose readiness body is unreadable', async () => {
+	it('answers 204 and stores nothing for a signed delivery whose readiness body is unreadable', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const response = await deliver(availability(3, { contribution: [0.1] }));
 
-		expect(response.status).toBe(200);
-		expect((await response.json()) as Record<string, unknown>).toMatchObject({
-			outcome: 'ignored'
-		});
+		expect(response.status).toBe(204);
 		expect(await storedReadiness()).toBeNull();
 		expect(logged).toHaveBeenCalled();
 	});
@@ -1078,7 +1109,7 @@ describe('readPublishedConfig() — a site the sponsor’s readiness names', () 
 
 	it('serves neither, and the organisation’s own EIN, where a stored one outlives the sponsor’s keys', async () => {
 		await servedForm(true, '98-7654321');
-		expect((await deliver(availability(1))).status).toBe(200);
+		expect((await deliver(availability(1))).status).toBe(204);
 		expect(await storedReadiness()).toMatchObject({ revision: 1 });
 		const stripeOnly = {
 			...env,
@@ -1108,10 +1139,7 @@ describe('readPublishedConfig() — a site the sponsor’s readiness names', () 
 		const response = await deliver(
 			availability(1, { sponsor: { legal_name: 'Sponsor Inc', ein: 'pending' } })
 		);
-		expect(response.status).toBe(200);
-		expect((await response.json()) as Record<string, unknown>).toMatchObject({
-			outcome: 'ignored'
-		});
+		expect(response.status).toBe(204);
 
 		const result = await served();
 		expect(result.ok ? 'served' : result.reason).toBe('org_profile_incomplete');

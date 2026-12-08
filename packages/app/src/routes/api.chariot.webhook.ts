@@ -84,7 +84,8 @@ function methodNotAllowed(method: string): Response {
  * event `id` or `category` — because a second delivery would reach each of them identically.
  *
  * - 400, the signature: `chariot-webhook-signature` missing, unreadable, or not computed with
- *   `CHARIOT_WEBHOOK_SECRET`. nothing in the body may be believed, and a non-2xx is what shows a
+ *   `CHARIOT_WEBHOOK_SECRET`; also a verified body that names nothing a delivery has to. on a
+ *   signature, nothing in the body may be believed, and a non-2xx is what shows a
  *   deployment holding the wrong secret as failing deliveries on Chariot's side.
  * - 503, verified or not yet checkable and something this deployment depends on did not answer —
  *   no secret or key set, Get Grant unreachable, a write the database refused. repeating it is
@@ -92,4 +93,4 @@ function methodNotAllowed(method: string): Response {
  *   write a no-op — `entry_group_source_idx` refuses a posting already made, and
  *   `payment_provider_txn_idx` the refund row a cancelled grant writes, under `<grant id>:canceled`.
  */
-const FAILURE_STATUS = { unverified: 400, incomplete: 503 } as const;
+const FAILURE_STATUS = { unverified: 400, unreadable: 400, incomplete: 503 } as const;
