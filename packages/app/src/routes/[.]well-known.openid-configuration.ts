@@ -1,4 +1,5 @@
 import { providerForRequest } from '$lib/server/auth/provider';
+import { discoveryDocument } from '$lib/server/auth/provider-plugins';
 import type { Route } from './+types/[.]well-known.openid-configuration';
 
 // the OpenID provider's discovery document, at the site root where an OpenID client looks for it.
@@ -7,5 +8,6 @@ import type { Route } from './+types/[.]well-known.openid-configuration';
 export async function loader({ context, url }: Route.LoaderArgs) {
 	const provider = await providerForRequest(context, url);
 	if (provider === null) throw new Response(null, { status: 404 });
-	return provider.auth.api.getOpenIdConfig({ asResponse: true });
+	const served = await provider.auth.api.getOpenIdConfig();
+	return Response.json(discoveryDocument(served, provider.issuer));
 }

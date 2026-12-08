@@ -10,7 +10,7 @@ import {
 	authAccount,
 	authJwks,
 	authOauthAccessToken,
-	authOauthConsent,
+	authOauthClient,
 	authSession,
 	authUser,
 	authVerification
@@ -97,7 +97,7 @@ export { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // a hosted site's OpenID provider is the one HTTP surface that better-auth endpoints answer, and
 // it is served the same way: its four routes (`src/routes/[.]well-known.openid-configuration.ts`
 // and `src/routes/oauth2.*.ts`) each check the request, then answer through `auth.api` endpoints of
-// the jwt or oidc-provider plugin (authorize also reads the session), on an instance only those
+// the jwt or oauth provider plugin (authorize also reads the session), on an instance only those
 // routes build (./provider.ts).
 //
 // two ways in and one gate behind them. a member's session row is a session row like the
@@ -143,9 +143,9 @@ export interface AuthRuntime {
 		send(input: { readonly email: string; readonly token: string }): Promise<void>;
 	};
 	/**
-	 * Better Giving's client and this site's issuer, supplied by `providerForRequest` (./provider.ts)
-	 * for a provider route and by no other caller, so the jwt and oidc-provider plugins are on that
-	 * one instance and on no other.
+	 * this site's issuer, supplied by `providerForRequest` (./provider.ts) for a provider route and
+	 * by no other caller, so the jwt and oauth provider plugins are on that one instance and on no
+	 * other.
 	 */
 	readonly provider?: ProviderRuntime;
 }
@@ -263,7 +263,7 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 	 *
 	 * `x-forwarded-host` is not consulted: better-auth honours forwarded headers only
 	 * when `advanced.trustedProxyHeaders` is set, and it is not. that is also why
-	 * `baseURL: { allowedHosts }` is deliberately unused — on 1.6.25 that path defaults
+	 * `baseURL: { allowedHosts }` is deliberately unused — on 1.6.35 that path defaults
 	 * `trustedProxyHeaders` to `true`, which would trust an attacker-supplied header.
 	 *
 	 * a pin is read by `pinnedOrigin` (./env.ts), so its origin and not the value as typed is
@@ -326,8 +326,8 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 				authVerification,
 				// the provider's (./provider-plugins.ts), resolved only on an instance that has it.
 				authJwks,
-				authOauthAccessToken,
-				authOauthConsent
+				authOauthClient,
+				authOauthAccessToken
 			}
 		}),
 
@@ -500,9 +500,9 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 			/**
 			 * stated explicitly, and it has to be.
 			 *
-			 * better-auth derives both the `Secure` attribute and the `__Secure-` cookie
-			 * name prefix from one value, and with no `baseURL` string to read a scheme off
-			 * it falls back to `NODE_ENV === 'production'`
+			 * better-auth derives both the `Secure` attribute and its own `__Secure-` cookie name
+			 * prefix from one value, and with no `baseURL` string to read a scheme off it falls
+			 * back to `NODE_ENV === 'production'`
 			 * (`better-auth/dist/cookies/index.mjs`). better-auth reads it at runtime through a
 			 * proxy that no build-time replacement reaches, so it is whatever the process
 			 * inherited: the image sets it (`Dockerfile`), and `pnpm dev` or any other start may
@@ -513,9 +513,10 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 			 * off the loopback origin the name is `__Host-`, which a browser holds to `Secure`,
 			 * `Path=/` and no `Domain`, so a sibling host cannot plant or overwrite it with a
 			 * `Domain=` cookie of the same name, as it could a `__Secure-` one. the only prefix
-			 * better-auth adds is `__Secure-`, put in front of whatever name is set, and its cookie
-			 * reader does not look for `__Host-`, so `useSecureCookies` stays off and
-			 * `hostCookies` names the four session cookies itself, with `secure` set on each.
+			 * better-auth adds is `__Secure-`, put in front of whatever name is set, so turning
+			 * `useSecureCookies` on would make the name `__Secure-__Host-…`, which a browser holds
+			 * to `__Secure-` rules only. it stays off and `hostCookies` names the four session
+			 * cookies itself, with `secure` set on each.
 			 * on a loopback origin outside production neither prefix is used, because a browser
 			 * refuses both over plain http, and a sign-in there would never stick
 			 * (runtime/cookie-scheme.ts).

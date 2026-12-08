@@ -14,7 +14,7 @@ import { createQuickbooksProvider } from './quickbooks';
 // built per run from the env that run was handed, never a module-scope singleton (CLAUDE.md), and
 // the store is built over the `Db` that run built too: an adapter takes a `ConnectionStore` rather
 // than a database (./provider.ts argues why), so joining the two is somebody's job and this is
-// where it is done. its callers (../../../cron-runs.ts and the QuickBooks routes) name neither the
+// where it is done. its callers (../background/jobs.ts and the QuickBooks routes) name neither the
 // adapter nor the store, which is what keeps ./sole-importer.spec.ts's rule cheap to keep.
 
 /**
@@ -75,7 +75,7 @@ export function createAccountingProvider(source: unknown, db: Db): AccountingPro
  * "there are no books to send to yet", both are a person's to fix, and ./deliver.ts
  * reads the reason to decide that the whole backlog is behind it — so the run ends with no row
  * marked and no email sent. a deployment that will never connect QuickBooks is the common case, and
- * a delivery that mailed about it every minute would be this app reporting a deliberate absence as
+ * a delivery that mailed about it on every run would be this app reporting a deliberate absence as
  * an outage.
  */
 function unconfigured(unset: readonly (keyof ConfigEnv)[]): AccountingProvider {

@@ -7,7 +7,7 @@ import type { AvailabilityEvent } from '../payments/provider';
 
 // the stored copy of the fiscal sponsor's readiness body: written by its `availability.changed`
 // event, which `settleEvent` in ../donations/settle.ts hands here from the signed delivery
-// (`/api/sponsor/events`) and from the hourly pull (../payouts/pull.ts) alike, and read by
+// (`/api/sponsor/events`) and from the sweep's pull (../payouts/pull.ts) alike, and read by
 // `readPublishedConfig` in ../forms/published-config.ts, so a page view never calls the sponsor.
 //
 // the body is stored as it arrived, but only where `sponsorStanding` reads a sponsor in it: a body

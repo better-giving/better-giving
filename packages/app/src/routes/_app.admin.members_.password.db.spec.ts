@@ -30,7 +30,7 @@ const env = readEnv({}, specRateLimiters());
 // is better-auth's to write and its shape is not this screen's claim; what the screen owes is
 // that the old way in stops working and the new one starts.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** the address this screen answers on. */

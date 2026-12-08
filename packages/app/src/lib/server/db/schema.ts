@@ -1868,7 +1868,16 @@ export const payment = sqliteTable(
 		 * unsure stops owing it (../donations/refund-notice.ts); null where no run has. read only
 		 * while `notice_owed_since` is set, and, like it, a record of an email and never of money.
 		 */
-		noticeMaybeSentAt: at('notice_maybe_sent_at')
+		noticeMaybeSentAt: at('notice_maybe_sent_at'),
+		/**
+		 * when a background job last tried this row, so the job's next try is due a fixed wait after
+		 * it rather than every run: the read-back of a pending crypto gift
+		 * (`readPendingCryptoGifts` in ../donations/pending-crypto-read.ts) and the retry of an owed
+		 * refund notice (`sendOwedRefundNotices` in ../donations/refund-notice.ts) stamp it, and
+		 * `nextCryptoReadDue` and `nextRefundNoticeDue` read it. null on a row no job has tried. a
+		 * record of a try and never of money: no total reads it.
+		 */
+		lastTriedAt: at('last_tried_at')
 	},
 	(t) => [
 		check('payment_direction_check', enumCheck(t.direction, PAYMENT_DIRECTIONS)),
@@ -1976,11 +1985,12 @@ export const payment = sqliteTable(
 		// not for a read: what it serves is the next rebuild's `DROP TABLE payment` — rule 2.
 		index('payment_parent_payment_id_idx').on(t.parentPaymentId),
 		/**
-		 * the scheduled read in `lib/server/donations/pending-crypto-read.ts`, every thirty minutes.
-		 * partial, so it holds only the gifts still waiting and shrinks as they settle, where
-		 * `payment_provider_txn_idx` holds every crypto gift ever taken.
+		 * the read-back in `lib/server/donations/pending-crypto-read.ts`, and `nextCryptoReadDue`
+		 * there, which finds when it is next due. partial, so it holds only the gifts still waiting
+		 * and shrinks as they settle, where `payment_provider_txn_idx` holds every crypto gift ever
+		 * taken.
 		 *
-		 * `provider` leads because that read names it by equality: sqlite, holding no statistics,
+		 * `provider` leads because both reads name it by equality: sqlite, holding no statistics,
 		 * takes the index matching the most equality terms, and on `created_at` alone it picks
 		 * `payment_provider_txn_idx` instead. the index is usable only while the query's `where`
 		 * names `method` and `status` with these values — `pending-crypto-read.plan.db.spec.ts`
@@ -4230,7 +4240,22 @@ export type Ticker = typeof ticker.$inferSelect;
 export type NewTicker = typeof ticker.$inferInsert;
 
 /**
- * how far a hosted site's hourly pull has applied its fiscal sponsor's event feed: the sponsor
+ * the one delayed doorbell each background job group keeps: when the process is next to run that
+ * group (../background/doorbell.ts). a row is the durable queue the in-process transport arms its
+ * timer from (../background/in-process.ts), so a restart loses no ring. at most one row per group,
+ * and the earlier time wins where two runs finishing together both claim it.
+ *
+ * the group names are `JOB_GROUPS` in ../background/doorbell.ts and are not constrained here, since
+ * a row is only a hint: the owed rows themselves are the truth, and every sender claims its rows by
+ * lease.
+ */
+export const jobDoorbell = sqliteTable('job_doorbell', {
+	jobGroup: text('job_group').primaryKey(),
+	ringsAt: at('rings_at').notNull()
+});
+
+/**
+ * how far a hosted site's pull has applied its fiscal sponsor's event feed: the sponsor
  * numbers each site's events in commit order, and `seq` is the last one applied through.
  *
  * exactly one row, ever, and the check below is what makes that true rather than a habit —

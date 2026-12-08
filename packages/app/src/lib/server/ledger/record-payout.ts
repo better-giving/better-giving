@@ -5,18 +5,18 @@ import { payoutReturnedPosting, payoutSettledPosting } from './payouts';
 import { PostingError } from './posting';
 
 // books a sponsor's payout event: `settleEvent` in ../donations/settle.ts hands every `payout`
-// kind here, from a webhook delivery (`/api/sponsor/events`) or from the hourly pull
+// kind here, from a webhook delivery (`/api/sponsor/events`) or from the sweep's pull
 // (../payouts/pull.ts). a settled payout is grant income and a returned one is part of it going
 // back; the two entries are ./payouts.ts's, and this file owns only the write.
 //
 // the key is the sponsor's own id, `settled:<payout_id>` or `returned:<return_id>`, and
 // `entry_group_source_idx` in ../db/schema.ts is what makes a redelivered payout a no-op: the
-// batch comes back from `commit` as `already_posted` and is answered 200, as a redelivered
+// batch comes back from `commit` as `already_posted` and is answered 204, as a redelivered
 // settlement is. nothing is read before the write, for `post()`'s reason.
 //
 // a body the ledger refuses — an amount of nothing, a currency it does not hold — is a
 // `PostingError` and is a payout this app cannot book rather than a fault worth a retry: staff are
-// told and the event is answered 200, as anything a redelivery reads the same way is.
+// told and the event is answered 204, as anything a redelivery reads the same way is.
 //
 // a payout posts and does nothing else. no gift row points at it, no QuickBooks row is queued, and
 // no Zap or webhook fires. a gift the sponsor took posts no income of its own (`paidOutByDonee` in

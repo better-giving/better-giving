@@ -3,12 +3,10 @@ import { createRequestHandler } from 'react-router';
 import { readStaffCredential } from '$lib/server/auth/credential';
 import { readAuthEnv, readPin } from '$lib/server/auth/env';
 import { INTEGRATIONS_BASE_PATH, readOnlyRefusal } from '$lib/server/integrations/surface';
-import { createDb } from '$lib/server/db/client';
+import { type InProcessBackground, startInProcess } from '$lib/server/background/in-process';
 import { stampClientIp } from '$lib/server/runtime/client-ip';
 import { stampCookieScheme } from '$lib/server/runtime/cookie-scheme';
 import { withForwardedProto } from '$lib/server/runtime/forwarded-proto';
-import { type Scheduler, startScheduler } from '$lib/server/runtime/scheduler';
-import { CRON_RUNS } from '../cron-runs';
 import { type Runtime, requestContext } from '../request-context';
 
 // the router half of the server: what every request ../../server/start.ts does not answer from a
@@ -64,18 +62,22 @@ export function startRefusal(env: Env): string | null {
 }
 
 /**
- * fires ../cron-runs.ts's table on its schedule, each run on a database handle of its own and on
- * `runtime`'s deferred-work tracker, so shutdown waits for a run in flight.
+ * the background work over `runtime`: the database client requests write through, which rings the
+ * doorbell after a write that leaves work owed ($lib/server/background/doorbell.ts), and the
+ * in-process transport that runs each group on `runtime`'s deferred-work tracker, so shutdown
+ * waits for a run in flight ($lib/server/background/in-process.ts). `runtime` is the one to hand
+ * `createApp`, with that client in place of the raw one.
  */
-export function startCron(runtime: Runtime): Scheduler {
-	const { env, deferred, client } = runtime;
-	const runs = Object.fromEntries(
-		Object.entries(CRON_RUNS).map(([expression, run]) => [
-			expression,
-			(now: Date) => run(env, createDb(client), now)
-		])
-	);
-	return startScheduler(runs, deferred);
+export function createBackground(runtime: Runtime): {
+	readonly runtime: Runtime;
+	readonly background: InProcessBackground;
+} {
+	const background = startInProcess({
+		env: runtime.env,
+		client: runtime.client,
+		deferred: runtime.deferred
+	});
+	return { runtime: { ...runtime, client: background.client }, background };
 }
 
 /**

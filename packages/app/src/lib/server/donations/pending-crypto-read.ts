@@ -6,8 +6,10 @@ import type { GiftOrigin } from '../matching/links';
 import type { Processors } from '../payments/factory';
 import { settleTransaction } from './settle';
 
-// the scheduled read that settles a crypto gift no IPN settled: `*/30 * * * *` in
-// src/cron-runs.ts.
+// the background read that settles a crypto gift no IPN settled: the `crypto` job group
+// (src/lib/server/background/jobs.ts). a pending gift is due `IPN_GRACE_MS` after it was minted and
+// again that long after each read of it (`payment.last_tried_at`), which `nextCryptoReadDue` reports
+// to the doorbell that wakes the group (src/lib/server/background/run.ts).
 //
 // NOWPayments sends an IPN on each status change and sends none once an address expires, and a
 // non-2xx IPN is sent again only the number of times set in its dashboard — so a gift whose address
@@ -48,10 +50,8 @@ const READ_AFTER_CLOSE_MS = 24 * 60 * 60_000;
 const READS_PER_RUN = 100;
 
 /**
- * no read starts this long after the run's scheduled time. the in-process scheduler
- * (../runtime/scheduler.ts) starts the next run thirty minutes on whether or not this one has ended,
- * and one read can wait out NOWPayments' timeout twice and SMTP's on each message, so the margin is
- * for the read already under way.
+ * no read starts this long after the run's start. a read can wait out NOWPayments' timeout twice and
+ * SMTP's on each message, so the margin is for the read already under way.
  */
 const RUN_DEADLINE_MS = 10 * 60_000;
 
@@ -65,8 +65,8 @@ type PendingCryptoReadDeps = {
 
 /**
  * reads back every pending crypto payment minted at least thirty minutes before `now` whose address
- * closed less than a day before it, and settles each. `now` is the run's scheduled time. one payment's
- * fault does not stop the rest; a read NOWPayments did not answer does.
+ * closed less than a day before it, and settles each. `now` is the run's start. one payment's fault
+ * does not stop the rest; a read NOWPayments did not answer does.
  */
 export async function readPendingCryptoGifts(
 	deps: PendingCryptoReadDeps,
@@ -90,26 +90,26 @@ export async function readPendingCryptoGifts(
 	};
 
 	const due = await deps.db
-		.select({ providerTxnId: sql<string>`${payment.providerTxnId}` })
+		.select({ id: payment.id, providerTxnId: sql<string>`${payment.providerTxnId}` })
 		.from(payment)
 		.where(
 			and(
-				eq(payment.method, 'crypto'),
-				eq(payment.direction, 'inbound'),
-				eq(payment.status, 'pending'),
-				eq(payment.provider, 'nowpayments'),
-				isNotNull(payment.providerTxnId),
+				pendingNowpayments(now),
+				// a gift minted inside the grace is never due, whatever its stamp: the bound is what keeps
+				// the read on the partial index by time.
 				lte(payment.createdAt, new Date(now.getTime() - IPN_GRACE_MS)),
-				gt(payment.validUntil, new Date(now.getTime() - READ_AFTER_CLOSE_MS))
+				sql`${triedOrMinted} <= ${now.getTime() - IPN_GRACE_MS}`
 			)
 		)
 		.orderBy(desc(lte(payment.validUntil, now)), asc(payment.createdAt), asc(payment.id))
 		.limit(READS_PER_RUN);
 
 	const deadline = now.getTime() + RUN_DEADLINE_MS;
-	for (const { providerTxnId } of due) {
+	for (const { id, providerTxnId } of due) {
 		if (Date.now() >= deadline) return;
 		try {
+			// stamped before the read, so a read that never returns is tried again a grace on, not at once.
+			await deps.db.update(payment).set({ lastTriedAt: now }).where(eq(payment.id, id));
 			// not an IPN's `payment_id:status:amount`, so an operator can tell which one reached it.
 			const eventId = `scheduled:${providerTxnId}:${now.toISOString()}`;
 			const result = await settleTransaction(settleDeps, {
@@ -131,6 +131,41 @@ export async function readPendingCryptoGifts(
 			report(`reading payment ${providerTxnId} faulted:`, error);
 		}
 	}
+}
+
+/** the payments a read-back could reach at `now`: pending NOWPayments gifts whose address closed less than a day ago. */
+function pendingNowpayments(now: Date) {
+	return and(
+		eq(payment.method, 'crypto'),
+		eq(payment.direction, 'inbound'),
+		eq(payment.status, 'pending'),
+		eq(payment.provider, 'nowpayments'),
+		isNotNull(payment.providerTxnId),
+		gt(payment.validUntil, new Date(now.getTime() - READ_AFTER_CLOSE_MS))
+	);
+}
+
+/** when a payment was last tried by a read, else minted. */
+const triedOrMinted = sql`coalesce(${payment.lastTriedAt}, ${payment.createdAt})`;
+
+/**
+ * when the next read-back is due: `IPN_GRACE_MS` after the earliest-tried pending crypto payment was
+ * last tried, or minted where no read has tried it, or null where none is pending. a time at or
+ * before `now` is a read that is owed now.
+ */
+export async function nextCryptoReadDue(db: Db, now: Date): Promise<Date | null> {
+	const [earliest] = await db
+		.select({ at: sql<number | null>`min(${triedOrMinted})` })
+		.from(payment)
+		.where(
+			and(
+				pendingNowpayments(now),
+				// passes every row but one minted after `now`, whose insert rings the group again: the
+				// bound is what keeps the read on the partial index by time.
+				lte(payment.createdAt, now)
+			)
+		);
+	return earliest?.at == null ? null : new Date(earliest.at + IPN_GRACE_MS);
 }
 
 /**

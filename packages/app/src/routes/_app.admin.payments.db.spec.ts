@@ -1153,7 +1153,7 @@ describe('the stock and IRA (QCD) rails', () => {
 			return response;
 		}
 
-		it('fetches the list after the answer, so the first stock gift need not wait for 04:20', async () => {
+		it('fetches the list after the answer, so the first stock gift need not wait for a donor’s search', async () => {
 			const sec = wholeFiles();
 			vi.stubGlobal('fetch', sec.fetch);
 

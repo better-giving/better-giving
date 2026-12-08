@@ -41,7 +41,7 @@ export async function providerForRequest(context: Readonly<RouterContextProvider
 	const auth = createAuth(db, authEnv, {
 		secret,
 		requestOrigin: url.origin,
-		provider: { client, issuer }
+		provider: { issuer }
 	});
 	return { auth, client, issuer };
 }

@@ -16,7 +16,7 @@ const env = readEnv({}, specRateLimiters());
 
 // a real staff session for a route spec, through the same `auth.api` calls the login's action
 // makes. each caller states its own bindings, origin and password: the key and the pin are read
-// off the bindings the way ./lib/server/auth/gate.ts reads them, and the cookie's `__Secure-`
+// off the bindings the way ./lib/server/auth/gate.ts reads them, and the cookie's `__Host-`
 // prefix follows the origin.
 
 /** the deployment a session is made on. */

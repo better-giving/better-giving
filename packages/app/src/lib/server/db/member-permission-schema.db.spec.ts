@@ -4,13 +4,13 @@ import { first, MIGRATIONS, openUnmigrated, rawSql, run, stmt } from './database
 import { applyMigrations } from './migrate';
 import { rejectionCode } from './rejection.testing';
 
-// what 0049 lets the schema hold: money access, the one member permission, on every member and on
+// what 0051 lets the schema hold: money access, the one member permission, on every member and on
 // every invitation.
 //
 // every probe runs against the committed `migrations/` applied to a real database
 // (./database.testing.ts). storage is per file, not per test, so each probe writes rows of its own.
 
-const MIGRATION = '0049_member_money_access.sql';
+const MIGRATION = '0051_member_money_access.sql';
 const AT = MIGRATIONS.findIndex((m) => m.name === MIGRATION);
 
 const MEMBER_A = '019fb400-0000-7000-8000-000000000001';
@@ -33,7 +33,7 @@ const insertInvitation = (id: string, email: string, hashChar: string) =>
 		hashChar.repeat(64)
 	);
 
-describe('0049 over members and invitations that already exist', () => {
+describe('0051 over members and invitations that already exist', () => {
 	it('gives every member money access and every invitation none, keeping the rest of each row', async () => {
 		expect(AT).toBeGreaterThan(0);
 		const old = await openUnmigrated();
@@ -68,7 +68,7 @@ describe('0049 over members and invitations that already exist', () => {
 	});
 });
 
-describe('money access on rows written after 0049', () => {
+describe('money access on rows written after 0051', () => {
 	it('is off for a member and an invitation written without it', async () => {
 		await run(insertUser('019fb400-0000-7000-8000-000000000003', 'e@example.org'));
 		await run(insertInvitation('inv-3', 'f@example.org', 'c'));

@@ -348,8 +348,22 @@
     {
       "idx": 49,
       "version": "6",
-      "when": 1796658110832,
-      "tag": "0049_member_money_access",
+      "when": 1796663639956,
+      "tag": "0049_background_doorbells",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796689629971,
+      "tag": "0050_oauth_provider_plugin",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1796774348146,
+      "tag": "0051_member_money_access",
       "breakpoints": true
     }
   ]

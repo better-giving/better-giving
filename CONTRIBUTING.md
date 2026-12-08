@@ -16,7 +16,7 @@ pnpm dev              # http://localhost:5321
 ```
 
 - `pnpm dev` and the `db:*` commands run inside `packages/app` and read `packages/app/.env` (`node --env-file-if-exists=.env`). The root `.env` is what Compose reads, and `pnpm dev` never reads it. A relative `file:` URL is relative to `packages/app`.
-- `pnpm dev` fires no scheduled runs, so the local database is written by nobody but you.
+- `pnpm dev` runs no background work, so the local database is written by nobody but you.
 - A glibc host only. `pnpm-workspace.yaml`'s `ignoredOptionalDependencies` skips the libSQL musl bindings everywhere, so on Alpine or another musl Linux the driver has no native binding and the first database open fails.
 - `pnpm install` runs `prepare`: route typegen.
 - `pnpm dev` does not build the embed: `/embed.js` 404s until `pnpm run build` has run once. The build is `build:embed`, then `packages/app/scripts/stage-embed.js`, then `vite build` (`packages/app/package.json`). Drop or reorder the middle step and the build stays green while `/embed.js` 404s.

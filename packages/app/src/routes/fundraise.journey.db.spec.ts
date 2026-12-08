@@ -5,7 +5,7 @@ import { WHICH_FORM } from '$lib/forms/definition';
 import { supporterPage } from '$lib/server/db/schema';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { endOwnFundraiser } from '$lib/server/supporters/pages';
-import { SUPPORTER_SESSION_COOKIE } from '$lib/server/supporters/session';
+import { supporterSessionCookieName } from '$lib/server/supporters/session';
 import { mountRoutes } from '../route-request.testing';
 import {
 	call,
@@ -101,7 +101,7 @@ describe('starting a fundraiser and opening its confirm link', () => {
 		browser.take(opened);
 		expect(opened.status).toBe(303);
 		expect(opened.headers.get('cache-control')).toBe('no-store');
-		expect(browser.has(SUPPORTER_SESSION_COOKIE)).toBe(true);
+		expect(browser.has(supporterSessionCookieName(true))).toBe(true);
 		const managePath = opened.location ?? '';
 		const pageId = managePath.split('/').at(-1) ?? '';
 		expect(managePath).toBe(`/fundraise/pages/${pageId}`);

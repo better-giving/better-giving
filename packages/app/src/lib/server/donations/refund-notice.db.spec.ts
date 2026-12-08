@@ -2,7 +2,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import type { EmailMessage, EmailProvider, SendResult } from '../email/provider';
 import type { MailDeps } from './delivery';
-import { sendOwedRefundNotices, sendRefundNotice, type RefundNoticeTarget } from './refund-notice';
+import {
+	nextRefundNoticeDue,
+	sendOwedRefundNotices,
+	sendRefundNotice,
+	type RefundNoticeTarget
+} from './refund-notice';
 import { all, client, run, stmt } from '$lib/server/db/database.testing';
 
 // the one sender of the refund notice, against a real database for the donor it reads off the gift, the
@@ -290,7 +295,13 @@ const HOUR = 60 * 60_000;
  */
 async function sweep(email: EmailProvider, ago = HOUR) {
 	const now = Date.now();
-	await run(stmt(`update payment set created_at = ? where direction = 'refund'`, now - ago));
+	// a run past the wait a failed try owes (`payment.last_tried_at`): `nextRefundNoticeDue` holds that wait.
+	await run(
+		stmt(
+			`update payment set created_at = ?, last_tried_at = null where direction = 'refund'`,
+			now - ago
+		)
+	);
 	await sendOwedRefundNotices(deps(email), new Date(now));
 }
 
@@ -664,7 +675,7 @@ describe('sendOwedRefundNotices()', () => {
 		expect(mail.sent).toHaveLength(51);
 	});
 
-	it('starts no notice once the run is ten minutes past its scheduled time', async () => {
+	it('starts no notice once the run is ten minutes past its start', async () => {
 		await orgProfile();
 		await owedRefund(REFUND_ID, 2_500);
 		const now = Date.now() - 10 * 60_000;
@@ -750,5 +761,46 @@ describe('sendOwedRefundNotices()', () => {
 		expect(headline).toBe('A donor wasn’t told about their refund:');
 		expect(facts).toContain('Add its registered name under Organisation details in Settings.');
 		expect(after.sent.map((m) => m.to)).toEqual(['ada@example.org']);
+	});
+});
+
+describe('nextRefundNoticeDue()', () => {
+	it('reads null where no notice is owed', async () => {
+		expect(await nextRefundNoticeDue(db, new Date())).toBeNull();
+	});
+
+	it('is due half an hour after the refund was written, and half an hour after each run that left it owed', async () => {
+		await orgProfile();
+		await owedRefund(REFUND_ID, 2_500);
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const written = Date.now();
+		await run(stmt(`update payment set created_at = ? where direction = 'refund'`, written));
+		const HALF_HOUR = 30 * 60_000;
+		const at = (offset: number) => new Date(written + offset);
+		expect(await nextRefundNoticeDue(db, at(0))).toEqual(at(HALF_HOUR));
+
+		const refusing = mailer('ada@example.org');
+		await sendOwedRefundNotices(deps(refusing.port), at(HALF_HOUR));
+
+		expect(refusing.sent).toHaveLength(1);
+		expect(await nextRefundNoticeDue(db, at(HALF_HOUR))).toEqual(at(2 * HALF_HOUR));
+		const early = mailer();
+		await sendOwedRefundNotices(deps(early.port), at(2 * HALF_HOUR - 1));
+		expect(early.sent).toEqual([]);
+		const later = mailer();
+		await sendOwedRefundNotices(deps(later.port), at(2 * HALF_HOUR));
+		expect(later.sent.map((m) => m.to)).toEqual(['ada@example.org']);
+		expect(await nextRefundNoticeDue(db, at(2 * HALF_HOUR))).toBeNull();
+	});
+
+	it('reads null for a notice a day past its week', async () => {
+		await orgProfile();
+		await owedRefund(REFUND_ID, 2_500);
+		const now = Date.now();
+		await run(
+			stmt(`update payment set created_at = ? where direction = 'refund'`, now - 8 * 24 * HOUR)
+		);
+
+		expect(await nextRefundNoticeDue(db, new Date(now))).toBeNull();
 	});
 });

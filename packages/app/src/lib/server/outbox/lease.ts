@@ -16,14 +16,14 @@ import { eachAtMost } from '../each-at-most';
 // an answer means, how long a failure waits or when a row is given up on — the feed decides all of
 // that and hands this module the columns to write.
 //
-// **a run works only what it claimed.** the cron fires every minute and a run can outlast one, so
-// two runs over one backlog is ordinary. the claim is a single UPDATE whose own `where` takes rows
-// owed (`status = 'pending'`), due (`next_attempt_at` reached) and held by nobody, the
-// longest-waiting first, at most `claims` of them; only what it *returns* is the run's, and a second
-// run's claim matches none of them. there is no read in front of that write (../ledger/posting.ts:
-// no invariant is enforced by an atomic read-then-write). the rows are chosen by an `in` over a
-// limited select, because D1 has no `UPDATE … LIMIT`. how many rows a claim may take is the feed's
-// pace (./budget.ts), handed to each claim.
+// **a run works only what it claimed.** a transport may run a group twice at once
+// (../background/doorbell.ts), so two runs over one backlog is ordinary. the claim is a single
+// UPDATE whose own `where` takes rows owed (`status = 'pending'`), due (`next_attempt_at` reached)
+// and held by nobody, the longest-waiting first, at most `claims` of them; only what it *returns*
+// is the run's, and a second run's claim matches none of them. there is no read in front of that
+// write (../ledger/posting.ts: no invariant is enforced by an atomic read-then-write). the rows are
+// chosen by an `in` over a limited select, because sqlite's `UPDATE` takes no `LIMIT` by default.
+// how many rows a claim may take is the feed's pace (./budget.ts), handed to each claim.
 //
 // **where the feed names the column a row's receiver is in, a claim takes every receiver's
 // longest-waiting row before any receiver's next**, so a receiver with a backlog shares a claim
@@ -31,7 +31,7 @@ import { eachAtMost } from '../each-at-most';
 // that have waited longest, and no further. the order that shares is a window over a receiver's
 // rows, and a window over every due row reads the whole backlog on every run, and D1 bills every
 // row a query reads (https://developers.cloudflare.com/d1/platform/pricing/): a backlog of a few
-// thousand read by every minute's run is millions of rows a day. so the window runs over the
+// thousand read by every run is millions of rows a day. so the window runs over the
 // candidates alone, read off the due index in order and stopping at the limit, and what a claim
 // reads is the same however long the backlog of rows it may take. a due row the claim's `where`
 // refuses is read past on every run and counts toward none of that, so a feed keeps a row it will
@@ -39,7 +39,7 @@ import { eachAtMost } from '../each-at-most';
 // receiver whose rows alone fill the candidates still fills the claim, so a feed spaces out many
 // rows it makes due at once.
 //
-// **the lease runs from the run's scheduled time**, the `now` a claim is handed, to `leaseMs`
+// **the lease runs from the run's start**, the `now` a claim is handed, to `leaseMs`
 // after it. a lease that has run out is no lease: the run that wrote it is gone or overran, and the
 // row is owed either way. every outcome is a `landing`, one statement that gives the lease back —
 // and only while this run still holds that lease and the row is still owed, so a run that lost the
@@ -72,7 +72,7 @@ import { eachAtMost } from '../each-at-most';
 // lease runs out. a claim made past it takes nothing, and `each` starts no row past it, so no
 // attempt is begun that could still be in flight when the next run may take the row, and a run
 // that started late leaves the backlog to the run on time. it is read off the wall clock: the run
-// that takes the row over does so once its own scheduled time reaches the lease, and it starts no
+// that takes the row over does so once its own start reaches the lease, and it starts no
 // earlier than that.
 //
 // **delivery is at least once.** a run that died mid-attempt writes nothing, and its rows come
@@ -106,7 +106,7 @@ export type OutboxTable = SQLiteTable & {
 
 /** one feed's bounds on a run. */
 export type LeaseTerms = {
-	/** how long a claimed row is the claiming run's alone, from the run's scheduled time. */
+	/** how long a claimed row is the claiming run's alone, from the run's start. */
 	readonly leaseMs: number;
 	/**
 	 * the longest one row's post can wait on its answer. none is started closer than this, and the
@@ -198,7 +198,7 @@ export function defineOutbox<T extends OutboxTable, K extends Key>(spec: OutboxS
 	}
 
 	/**
-	 * at most `claims` due rows, leased to the run scheduled at `now`: the key and `returning` of
+	 * at most `claims` due rows, leased to the run started at `now`: the key and `returning` of
 	 * each, read after `set` is written. `where` narrows what is taken, for a row the feed will not
 	 * work whatever its time says. `before` is committed in the claim's own batch, ahead of it: a
 	 * feed's standing sweeps go there, so a row one of them would give up on is never taken again.

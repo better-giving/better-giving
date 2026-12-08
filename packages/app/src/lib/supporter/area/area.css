@@ -129,7 +129,8 @@
 /* `.page-ground a` in $lib/donate/page.css inks every link in the page's accent, and it outranks a
    registry button's single class, so a link drawn as a button takes back the ink its variant draws
    (button-css: `--primary-fg` on the primary, gray 12 on the secondary, the text's own on the
-   ghost). */
+   ghost; text-button-css: its tone, gray 11 on the neutral). the text button's hover and press
+   rules outrank this one, so they still darken it. */
 .sa-main a.ds-btn-primary {
 	color: var(--primary-fg);
 }
@@ -140,6 +141,10 @@
 
 .sa-main a.ds-btn-ghost {
 	color: var(--_n12);
+}
+
+.sa-main a.ds-text-btn {
+	color: var(--ds-tone);
 }
 
 .sa-mark {

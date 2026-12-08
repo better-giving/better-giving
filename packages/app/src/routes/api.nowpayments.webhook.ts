@@ -82,7 +82,7 @@ function methodNotAllowed(method: string): Response {
  * address with no payment here — because a second delivery would reach each of them identically.
  *
  * - 400: `x-nowpayments-sig` missing, or not NOWPayments' HMAC under `NOWPAYMENTS_IPN_SECRET`, so
- *   nothing in the body may be believed.
+ *   nothing in the body may be believed. also a verified IPN that names nothing a delivery has to.
  * - 503: `NOWPAYMENTS_IPN_SECRET` not set, or a verified IPN whose valuation or payment read did not
  *   answer, or a refund of a gift that has not settled here yet, or a write the database refused. a
  *   payment the key cannot read — a key replaced since it was made — settles, or is refunded, from
@@ -90,4 +90,4 @@ function methodNotAllowed(method: string): Response {
  *   make the identical write a no-op — `entry_group_source_idx` refuses a posting already made, and
  *   `payment_provider_txn_idx` the payment row a repeat deposit or a reversal writes.
  */
-const FAILURE_STATUS = { unverified: 400, incomplete: 503 } as const;
+const FAILURE_STATUS = { unverified: 400, unreadable: 400, incomplete: 503 } as const;

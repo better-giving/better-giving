@@ -105,10 +105,25 @@ describe('discovery', () => {
 			grant_types_supported: ['authorization_code'],
 			code_challenge_methods_supported: ['S256'],
 			scopes_supported: ['openid', 'email', 'profile'],
-			id_token_signing_alg_values_supported: ['RS256']
+			id_token_signing_alg_values_supported: ['RS256'],
+			authorization_response_iss_parameter_supported: true
 		});
-		expect(body).not.toHaveProperty('registration_endpoint');
-		expect(body).not.toHaveProperty('userinfo_endpoint');
+		for (const unserved of [
+			'registration_endpoint',
+			'userinfo_endpoint',
+			'end_session_endpoint',
+			'introspection_endpoint',
+			'revocation_endpoint',
+			'acr_values_supported',
+			'introspection_endpoint_auth_methods_supported',
+			'revocation_endpoint_auth_methods_supported',
+			'prompt_values_supported'
+		]) {
+			expect(body).not.toHaveProperty(unserved);
+		}
+		expect(body.claims_supported).not.toContain('given_name');
+		expect(body.claims_supported).not.toContain('family_name');
+		expect(body.claims_supported).toContain('updated_at');
 	});
 
 	it('names the pinned origin as issuer when the request arrives at another', async () => {
@@ -315,6 +330,10 @@ describe('the code flow', () => {
 			sql: 'select id from auth_user where email = ?',
 			args: ['nadia@riverbanktrust.org']
 		});
+		const stored = await client.execute({
+			sql: 'select floor(updated_at / 1000) as seconds from auth_user where email = ?',
+			args: ['nadia@riverbanktrust.org']
+		});
 		expect(claims).toMatchObject({
 			iss: SITE,
 			aud: CLIENT_ID,
@@ -324,9 +343,8 @@ describe('the code flow', () => {
 			sub: member.rows[0]?.id
 		});
 		expect(claims.sub).toEqual(expect.stringMatching(/.+/));
-		expect(claims.updated_at).toEqual(expect.any(Number));
-		expect(Number.isInteger(claims.updated_at)).toBe(true);
-		expect(claims).not.toHaveProperty('profile');
+		// seconds, as OpenID Connect Core 5.1 has it: auth_user.updated_at is milliseconds.
+		expect(claims.updated_at).toBe(Number(stored.rows[0]?.seconds));
 		expect(claims).not.toHaveProperty('acr');
 		// the name as the member typed it, and no split of it: "Nadia Hart" is no given and family pair.
 		expect(claims.name).toBe('Nadia Hart');
@@ -338,6 +356,23 @@ describe('the code flow', () => {
 		expect(claims.exp as number).toBeGreaterThan(now);
 		expect(claims.iat as number).toBeLessThanOrEqual(now);
 		expect(claims.exp as number).toBeGreaterThan(claims.iat as number);
+		expect((claims.exp as number) - (claims.iat as number)).toBe(3600);
+	});
+
+	it('leaves updated_at out of an ID token for a code asked with no profile scope', async () => {
+		const sent = await authorizeAs(
+			memberCookie,
+			await authorizeQuery({ scope: 'openid email', nonce: NONCE })
+		);
+		const code = new URL(sent.headers.get('location') ?? '').searchParams.get('code') ?? '';
+		expect(code).toBeTruthy();
+		const exchanged = await exchange({ code });
+		expect(exchanged.status).toBe(200);
+		const claims = await verifiedClaims(
+			String(((await exchanged.json()) as { id_token: string }).id_token)
+		);
+		expect(claims).toMatchObject({ email: 'nadia@riverbanktrust.org', email_verified: true });
+		expect(claims).not.toHaveProperty('updated_at');
 	});
 
 	it('signs an ID token with the pinned issuer when the request arrives at another origin', async () => {
@@ -396,6 +431,8 @@ function refusedTo(response: Response): { error: string | null; state: string | 
 	expect(response.status).toBe(302);
 	const back = new URL(response.headers.get('location') ?? '');
 	expect(back.searchParams.get('code')).toBeNull();
+	// RFC 9207: a refusal names the issuer it came from.
+	expect(back.searchParams.get('iss')).toBe(SITE);
 	return {
 		at: `${back.origin}${back.pathname}`,
 		error: back.searchParams.get('error'),
@@ -614,8 +651,10 @@ describe('what the token endpoint refuses', () => {
 			code: await freshCode(),
 			redirect_uri: `${PLATFORM}/elsewhere`
 		});
-		expect(response.status).toBe(401);
-		expect(await response.json()).toMatchObject({ error: 'invalid_client' });
+		expect(response.status).toBe(400);
+		const refusal = (await response.json()) as object;
+		expect(refusal).toMatchObject({ error: 'invalid_request' });
+		expect(refusal).not.toHaveProperty('id_token');
 	});
 
 	it('takes a JSON body', async () => {
@@ -686,7 +725,7 @@ describe('what the token endpoint refuses', () => {
 			await exchange({ code: await freshCode() }, { id: CLIENT_ID, secret: 'not-the-secret' }),
 			await exchange({ grant_type: 'refresh_token' })
 		];
-		expect(answers.map((response) => response.status)).toEqual([200, 401, 401, 401, 400]);
+		expect(answers.map((response) => response.status)).toEqual([200, 401, 400, 401, 400]);
 		for (const response of answers) {
 			expect(response.headers.get('cache-control')).toBe('no-store');
 		}
@@ -769,7 +808,7 @@ describe('a hosted site not yet provisioned with Better Giving’s client', () =
 	it('serves no provider route', async () => {
 		await provision(CLIENT_ID, CLIENT_SECRET);
 		const path = await authorizeQuery();
-		await client.execute('delete from auth_platform_client');
+		await client.execute('delete from auth_oauth_client');
 		const answers = [
 			await answer(
 				() =>
@@ -845,7 +884,7 @@ describe('the client secret', () => {
 		await keep(await exchange({ code }));
 		await keep(await exchange({ code }, { id: CLIENT_ID, secret: 'not-the-secret' }));
 
-		const rows = await client.execute('select * from auth_platform_client');
+		const rows = await client.execute('select * from auth_oauth_client');
 		const stored = JSON.stringify(rows.rows);
 
 		// the row read is live: it holds the client id.

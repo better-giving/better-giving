@@ -29,7 +29,7 @@ import {
 // fresh handles over the same file, which is all a restarted process has.
 
 const ORIGIN = 'https://give.example.org';
-/** the origin `BETTER_AUTH_URL` pins, which the scheduled runs name too (`giftLinkOrigin`). */
+/** the origin `BETTER_AUTH_URL` pins, which the background runs name too (`giftLinkOrigin`). */
 const PINNED = { origin: ORIGIN, pinned: true };
 const CONTACT_ID = '019fb900-0000-7000-8000-000000000001';
 const NO_EMAIL_CONTACT_ID = '019fb900-0000-7000-8000-000000000002';

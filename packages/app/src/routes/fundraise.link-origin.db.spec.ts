@@ -4,6 +4,7 @@ import { client } from '$lib/server/db/database.testing';
 import { supporterPage } from '$lib/server/db/schema';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { stampCookieScheme } from '$lib/server/runtime/cookie-scheme';
+import { readSupporterSession } from '$lib/server/supporters/session';
 import { UNMAILABLE_START } from '$lib/server/supporters/start';
 import {
 	call,
@@ -153,9 +154,31 @@ describe('the cookies a supporter is handed on an https pin, over a connection t
 		);
 
 		const cookies = [started, ticketed, opened].flatMap((answer) => answer.headers.getSetCookie());
-		expect(cookies.map((line) => line.split('=', 1)[0])).toEqual(
-			expect.arrayContaining(['supporter_sent', 'supporter_resend', 'bg_supporter_session'])
+		const names = cookies.map((line) => line.split('=', 1)[0]);
+		expect(names).toEqual(
+			expect.arrayContaining(['supporter_sent', 'supporter_resend', '__Host-bg_supporter_session'])
 		);
+		expect(names).not.toContain('bg_supporter_session');
 		for (const line of cookies) expect(line).toMatch(/; Secure/);
+	});
+
+	it('hand back a session the same connection reads, under the __Host- name', async () => {
+		const browser = cookieJar();
+		browser.take(await call(start.action, behindProxy('/fundraise', { body: form(STARTED) })));
+		await lastWork.settled();
+		const token = tokenIn(mailed.at(-1)?.text ?? '');
+		browser.take(
+			await call(
+				open.action,
+				behindProxy(`/fundraise/open?token=${token}`, { body: form({ token }) })
+			)
+		);
+
+		const read = await readSupporterSession(
+			createDb(client),
+			behindProxy('/fundraise/pages', { cookie: browser.header() }),
+			new Date()
+		);
+		expect(read?.email).toBe(STARTED.email.toLowerCase());
 	});
 });

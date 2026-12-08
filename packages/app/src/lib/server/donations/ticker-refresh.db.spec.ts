@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { createDb, type Db } from '../db/client';
 import { client, openUnmigrated, run, stmt } from '../db/database.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
+import { createDeferredWork } from '../runtime/deferred';
 import { saveProfile } from '../org/profile.testing';
 import { disablePledgeRail, enablePledgeRail } from '../payments/pledge-rails';
 import {
@@ -10,12 +11,13 @@ import {
 	FUND_FILE_URL,
 	refreshTickers,
 	refreshTickersIfStale,
+	refreshTickersOnRead,
 	TICKER_REFRESH_TIMEOUT_MS
 } from './ticker-refresh';
 import { exchangeFile, fundFile, ok, secStandIn, wholeFiles } from './ticker-refresh.testing';
 import { replaceTickers, searchTickers, type TickerRow } from './tickers';
 
-// the daily ticker refresh against a real database, with sec.gov stood in by a function that
+// the ticker refresh against a real database, with sec.gov stood in by a function that
 // answers each of the two files from what the case hands it (./ticker-refresh.testing.ts).
 
 const NOW = new Date('2026-11-21T04:20:00.000Z');
@@ -498,7 +500,7 @@ describe('refreshTickers', () => {
 	});
 
 	// both runs read an empty list before either writes, so neither deletes what the other lists: the
-	// outcome is the two lists combined, each symbol at the last writer's row, until the next daily run
+	// outcome is the two lists combined, each symbol at the last writer's row, until the next refresh
 	// brings the list to one source (./ticker-refresh.ts header).
 	it('combines two overlapping runs that fetched different lists, at the last writer’s row for a symbol both list, indexed once each', async () => {
 		let release = () => {};
@@ -720,5 +722,67 @@ describe('refreshTickersIfStale', () => {
 			'The stock ticker list did not refresh:',
 			'the alert that the ticker list did not refresh was not sent'
 		]);
+	});
+});
+
+describe('refreshTickersOnRead()', () => {
+	/** a read at `at`, the refresh it starts settled. */
+	async function read(
+		deferred: ReturnType<typeof createDeferredWork>,
+		sec: ReturnType<typeof secStandIn>,
+		at: Date,
+		email = recordingEmail().email
+	) {
+		refreshTickersOnRead(deferred, { db, fetch: sec.fetch, email, mailFrom: MAIL_FROM }, at);
+		await deferred.settled();
+	}
+
+	it('alerts at most once a day while the refresh keeps failing, though it tries each hour', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const deferred = createDeferredWork();
+		const refused = () =>
+			secStandIn({ exchange: { status: 403, body: {} }, fund: ok(fundFile(1)) });
+		const { email, sent } = recordingEmail();
+
+		await read(deferred, refused(), NOW, email);
+		const later = refused();
+		await read(deferred, later, new Date(NOW.getTime() + 23 * HOUR), email);
+		expect(later.requests.length).toBeGreaterThan(0);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.text).not.toContain('tomorrow');
+
+		await read(deferred, refused(), new Date(NOW.getTime() + 24 * HOUR), email);
+		expect(sent).toHaveLength(2);
+	});
+
+	it('refreshes a list over a day old behind the read, on the deferred tracker', async () => {
+		const sec = wholeFiles();
+
+		await read(createDeferredWork(), sec, NOW);
+
+		expect(sec.requests.length).toBeGreaterThan(0);
+	});
+
+	it('fetches nothing for a list changed within the day', async () => {
+		await holdOldList(23 * HOUR);
+		const sec = wholeFiles();
+
+		await read(createDeferredWork(), sec, NOW);
+
+		expect(sec.requests).toEqual([]);
+	});
+
+	it('tries at most once an hour in a process, whatever the SEC’s files hold', async () => {
+		const deferred = createDeferredWork();
+		const first = wholeFiles();
+		await read(deferred, first, NOW);
+		await holdOldList(2 * 24 * HOUR);
+		const again = wholeFiles();
+
+		await read(deferred, again, new Date(NOW.getTime() + HOUR - 1));
+		expect(again.requests).toEqual([]);
+
+		await read(deferred, again, new Date(NOW.getTime() + HOUR));
+		expect(again.requests.length).toBeGreaterThan(0);
 	});
 });

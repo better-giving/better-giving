@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f0ccb576-6460-4c05-a41b-8eac3cf84b74",
+  "id": "c4efa9ad-21aa-42cd-92ef-42d2fffb38ed",
   "prevId": "0f557a81-1050-47b0-8bdc-f983bf0fe91f",
   "tables": {
     "account": {
@@ -1793,6 +1793,30 @@
         }
       }
     },
+    "job_doorbell": {
+      "name": "job_doorbell",
+      "columns": {
+        "job_group": {
+          "name": "job_group",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rings_at": {
+          "name": "rings_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "ledger_entry": {
       "name": "ledger_entry",
       "columns": {
@@ -2586,6 +2610,13 @@
         },
         "notice_maybe_sent_at": {
           "name": "notice_maybe_sent_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -5596,14 +5627,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "money_access": {
-          "name": "money_access",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {
@@ -5619,10 +5642,6 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "auth_member_invitation_money_access_bool_check": {
-          "name": "auth_member_invitation_money_access_bool_check",
-          "value": "\"auth_member_invitation\".\"money_access\" in (0, 1)"
-        },
         "auth_member_invitation_email_lower_check": {
           "name": "auth_member_invitation_email_lower_check",
           "value": "\"auth_member_invitation\".\"email\" = lower(\"auth_member_invitation\".\"email\")"
@@ -6044,14 +6063,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "money_access": {
-          "name": "money_access",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {
@@ -6070,10 +6081,6 @@
         "auth_user_email_verified_bool_check": {
           "name": "auth_user_email_verified_bool_check",
           "value": "\"auth_user\".\"email_verified\" in (0, 1)"
-        },
-        "auth_user_money_access_bool_check": {
-          "name": "auth_user_money_access_bool_check",
-          "value": "\"auth_user\".\"money_access\" in (0, 1)"
         }
       }
     },

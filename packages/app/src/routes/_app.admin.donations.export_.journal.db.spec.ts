@@ -26,7 +26,7 @@ import { client, run, stmt } from '$lib/server/db/database.testing';
 // three values off the query string, the read they name, the answer each outcome gets, and the
 // cookie a file carries back to release the press that asked for it.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */

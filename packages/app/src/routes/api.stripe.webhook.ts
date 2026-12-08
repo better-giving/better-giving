@@ -117,7 +117,8 @@ function methodNotAllowed(method: string): Response {
  * identically, so asking for one buys three days of retries and an endpoint the processor marks as
  * failing.
  *
- * - 400, the signature. no body was read, so nothing about the delivery is known — including
+ * - 400, the signature — or, once it verified, a body that names nothing a delivery has to. on a
+ *   signature, no body was read, so nothing about the delivery is known — including
  *   whether it came from the processor at all. non-2xx rather than 200 because of who reads it: a
  *   deployment holding the wrong signing secret shows up as failed deliveries in the processor's
  *   own dashboard, which is the only place that fault is visible, and a 200 would leave it reading
@@ -135,4 +136,4 @@ function methodNotAllowed(method: string): Response {
  * no `Retry-After`. the processor's schedule is its own and it backs off across three days; a
  * header from here would either be ignored or would be this app guessing at somebody else's queue.
  */
-const FAILURE_STATUS = { unverified: 400, incomplete: 503 } as const;
+const FAILURE_STATUS = { unverified: 400, unreadable: 400, incomplete: 503 } as const;

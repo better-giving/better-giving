@@ -36,7 +36,7 @@ const env = readEnv({}, specRateLimiters());
 // $lib/server/auth/password-reset.db.spec.ts's, copied rather than imported: a spec that
 // imported another spec's helpers would make one file's clean-up decide another file's isolation.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** the deployment's staff password, long enough for `readStaffCredential` to accept it. */
@@ -60,7 +60,7 @@ const DEPLOYED = {
 
 let db: Db;
 
-/** what react router hands a handler, built the way src/worker.ts builds it for a real request. */
+/** what react router hands a handler, built the way src/server/app.ts builds it for a real request. */
 function args(request: Request, deployed: typeof DEPLOYED = DEPLOYED): Route.LoaderArgs {
 	return {
 		request,

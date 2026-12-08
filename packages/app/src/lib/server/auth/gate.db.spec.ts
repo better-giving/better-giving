@@ -44,8 +44,8 @@ beforeEach(async () => {
  * first is the address the app is navigating to, the second is the request that carried it, and on
  * a client-side navigation those differ. `sentTo` is how a case says so.
  *
- * the context is the deployment's own — `requestContext` is what src/worker.ts seeds — so the gate
- * reads the same the database handle here that it reads in the worker.
+ * the context is the deployment's own — `requestContext` is what src/server/app.ts seeds — so the gate
+ * reads the same the database handle here that it reads in the server.
  */
 function args(
 	url: string,

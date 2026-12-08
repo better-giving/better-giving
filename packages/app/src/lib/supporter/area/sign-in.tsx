@@ -98,7 +98,7 @@ export function CheckEmail({
 					>
 						{waiting ? `Send again in ${clock(left)}` : 'Send it again'}
 					</button>
-					<a className="sa-link" href={differentAddressHref}>
+					<a className="ds-text-btn" href={differentAddressHref}>
 						Use a different address
 					</a>
 				</Form>
@@ -126,17 +126,16 @@ function useCountdown(seconds: number, startedBy: unknown): number {
 			return;
 		}
 		const began = Date.now();
-		let every: ReturnType<typeof setInterval> | undefined;
-		// the interval stops itself at zero: a tick can land late, past any timer set to stop it.
+		let next: ReturnType<typeof setTimeout> | undefined;
+		// the count stops itself at zero: a tick can land late, past any timer set to stop it.
 		const tick = () => {
 			const gone = Math.floor((Date.now() - began) / 1000);
 			const remaining = Math.max(0, seconds - gone);
 			setLeft(remaining);
-			if (remaining === 0) clearInterval(every);
+			if (remaining > 0) next = setTimeout(tick, 1000);
 		};
-		every = setInterval(tick, 1000);
 		tick();
-		return () => clearInterval(every);
+		return () => clearTimeout(next);
 	}, [seconds, startedBy]);
 	return left;
 }

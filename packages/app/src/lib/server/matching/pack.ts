@@ -22,12 +22,12 @@ import { inBooks, type MatchKey, type MatchWrite, nameEmployer, REMINDER_AFTER_M
 // statement, which the gifts list shows as "Details email failed". a send that went clears an earlier
 // failure in its claim.
 //
-// a pack that failed is claimed again by `sendUnsentPacks`, which `CRON_RUNS` in src/cron-runs.ts
-// runs beside the reminders, once `PACK_RETRY_AFTER_MS` has passed since its stamp: the claim moves
-// that stamp on every failure, so one row is tried at most once in that time. the same sweep claims
-// a pack owed and never tried, where the send the employer write deferred did not run before the
-// process stopped. it claims through the same predicate as the first send, so a pack that went is
-// never claimed again.
+// a pack that failed is claimed again by `sendUnsentPacks`, which the `match` job group
+// (src/lib/server/background/jobs.ts) runs beside the reminders, once `PACK_RETRY_AFTER_MS` has
+// passed since its stamp: the claim moves that stamp on every failure, so one row is tried at most
+// once in that time. the same sweep claims a pack owed and never tried, where the send the employer
+// write deferred did not run before the process stopped. it claims through the same predicate as
+// the first send, so a pack that went is never claimed again.
 //
 // the sweep tries one pack at most `PACK_TRIES` times, the first send among them, and never again a
 // send that may have gone (`indeterminate` on `SendResult` in ../email/provider.ts) or one that
@@ -132,7 +132,7 @@ export function sendOwedPack(deps: PackDeps, donationId: string, now: Date): Pro
  * oldest failure, claimed and sent. nothing is claimed where no pinned origin names the page, nor
  * while the profile lacks a field the pack cannot be written without: the gifts list shows those
  * packs as failed, and saving Settings lets the next run send them. only the reads throwing reach
- * the run, whose log the scheduler writes.
+ * the run, whose log the background run writes.
  */
 export async function sendUnsentPacks(deps: PackDeps, now: Date): Promise<void> {
 	if (deps.giftOrigin === null) return;
