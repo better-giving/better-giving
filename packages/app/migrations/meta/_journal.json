@@ -351,6 +351,13 @@
       "when": 1796663639956,
       "tag": "0049_background_doorbells",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796689629971,
+      "tag": "0050_oauth_provider_plugin",
+      "breakpoints": true
     }
   ]
 }
