@@ -36,7 +36,7 @@ const env = readEnv({}, specRateLimiters());
 // carries: every refusal below would read as 200. ../routes.spec.ts is what holds the other half —
 // that this file is served at `/login`, outside the protected layout, on the public allow-list.
 
-/** the origin every request in this file arrives on. not loopback, so the cookie is `__Secure-`. */
+/** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
 
 /** what an empty box and a box the request did not carry are both told, quoted rather than imported. */

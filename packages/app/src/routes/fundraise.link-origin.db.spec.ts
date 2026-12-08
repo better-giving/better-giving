@@ -154,7 +154,7 @@ describe('the cookies a supporter is handed on an https pin, over a connection t
 
 		const cookies = [started, ticketed, opened].flatMap((answer) => answer.headers.getSetCookie());
 		expect(cookies.map((line) => line.split('=', 1)[0])).toEqual(
-			expect.arrayContaining(['supporter_sent', 'supporter_resend', 'bg_supporter_session'])
+			expect.arrayContaining(['supporter_sent', 'supporter_resend', '__Host-bg_supporter_session'])
 		);
 		for (const line of cookies) expect(line).toMatch(/; Secure/);
 	});

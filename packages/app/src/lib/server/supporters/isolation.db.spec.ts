@@ -121,8 +121,70 @@ describe('a supporter session', () => {
 			headers: { cookie: await supporterCookie() }
 		});
 		const cleared = await endSupporterSession(db, request);
-		expect(cleared).toMatch(/^bg_supporter_session=;.*Max-Age=0/);
+		expect(cleared).toMatch(/^__Host-bg_supporter_session=;.*Max-Age=0/);
 		expect(await readSupporterSession(db, request, NOW)).toBeNull();
+	});
+});
+
+describe('the supporter cookie on https', () => {
+	it('is __Host- named, Secure, Path=/, HttpOnly, SameSite=Lax and has no Domain', async () => {
+		const set = await startSupporterSession(
+			db,
+			new Request(`${ORIGIN}/fundraise/open`),
+			SUPPORTER_ID,
+			NOW
+		);
+		expect(set).toMatch(/^__Host-bg_supporter_session=/);
+		expect(set).toMatch(/; Secure/);
+		expect(set).toMatch(/; Path=\//);
+		expect(set).toMatch(/; HttpOnly/);
+		expect(set).toMatch(/; SameSite=Lax/);
+		expect(set).not.toMatch(/; Domain=/i);
+	});
+
+	it('signs nobody in when only the bare name is planted', async () => {
+		const bare = (await supporterCookie()).replace(/^__Host-/, '');
+		const request = new Request(`${ORIGIN}/fundraise/pages`, { headers: { cookie: bare } });
+		expect(await readSupporterSession(db, request, NOW)).toBeNull();
+	});
+
+	it('signs nobody in when a forged value of the same name comes ahead of the real one', async () => {
+		const real = await supporterCookie();
+		const request = new Request(`${ORIGIN}/fundraise/pages`, {
+			headers: { cookie: `__Host-bg_supporter_session=forged; ${real}` }
+		});
+		expect(await readSupporterSession(db, request, NOW)).toBeNull();
+	});
+
+	it('clears the __Host- name on sign-out, and the session opens nothing after', async () => {
+		const request = new Request(`${ORIGIN}/fundraise/pages`, {
+			headers: { cookie: await supporterCookie() }
+		});
+		const cleared = await endSupporterSession(db, request);
+		expect(cleared).toMatch(/^__Host-bg_supporter_session=;.*Max-Age=0.*; Secure/);
+		expect(await readSupporterSession(db, request, NOW)).toBeNull();
+	});
+});
+
+describe('the supporter cookie on loopback http', () => {
+	const LOOPBACK = 'http://localhost:3000';
+
+	it('keeps the bare name, which signs the supporter in', async () => {
+		const set = await startSupporterSession(
+			db,
+			new Request(`${LOOPBACK}/fundraise/open`),
+			SUPPORTER_ID,
+			NOW
+		);
+		expect(set).toMatch(/^bg_supporter_session=/);
+		expect(set).not.toMatch(/; Secure/);
+		const request = new Request(`${LOOPBACK}/fundraise/pages`, {
+			headers: { cookie: set.split(';', 1)[0] ?? '' }
+		});
+		expect(await readSupporterSession(db, request, NOW)).toMatchObject({
+			supporterId: SUPPORTER_ID
+		});
+		expect(await endSupporterSession(db, request)).toMatch(/^bg_supporter_session=;/);
 	});
 });
 
@@ -146,7 +208,7 @@ describe('a staff session', () => {
 	it('opens no supporter page with its token moved under the supporter cookie name', async () => {
 		const value = (await staffCookie()).split('=').slice(1).join('=');
 		const request = new Request(`${ORIGIN}/fundraise/pages`, {
-			headers: { cookie: `bg_supporter_session=${value}` }
+			headers: { cookie: `__Host-bg_supporter_session=${value}` }
 		});
 		const refused = await requireSupporter(db, request, NOW, '/fundraise/sign-in').catch(
 			(thrown: unknown) => thrown as Response

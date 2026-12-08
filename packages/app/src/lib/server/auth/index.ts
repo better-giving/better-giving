@@ -482,8 +482,8 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 			/**
 			 * stated explicitly, and it has to be.
 			 *
-			 * better-auth derives both the `Secure` attribute and the `__Secure-` cookie
-			 * name prefix from one value, and with no `baseURL` string to read a scheme off
+			 * better-auth derives both the `Secure` attribute and its own `__Secure-` cookie
+			 * name prefix (replaced by `__Host-` below) from one value, and with no `baseURL` string to read a scheme off
 			 * it falls back to `NODE_ENV === 'production'`
 			 * (`better-auth/dist/cookies/index.mjs`). better-auth reads it at runtime through a
 			 * proxy that no build-time replacement reaches, so it is whatever the process

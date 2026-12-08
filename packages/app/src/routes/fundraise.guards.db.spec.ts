@@ -21,7 +21,7 @@ import { SPEC_RATE_LIMITS } from '$lib/server/runtime/rate-limiter.testing';
 import { hideFundraiser } from '$lib/server/supporters/admin';
 import { endOwnFundraiser } from '$lib/server/supporters/pages';
 import { writeResendTicket } from '$lib/server/supporters/resend-ticket';
-import { SUPPORTER_SESSION_COOKIE } from '$lib/server/supporters/session';
+import { supporterSessionCookieName } from '$lib/server/supporters/session';
 import { PHOTO_WIDTH_MIN } from '$lib/supporter/area/photo-crop';
 import { mountRoutes } from '../route-request.testing';
 import {
@@ -323,7 +323,7 @@ describe('a mailed link', () => {
 		const reopened = await openLink(token);
 		again.take(reopened);
 		expect(reopened.location).toBe('/fundraise/sign-in');
-		expect(again.has(SUPPORTER_SESSION_COOKIE)).toBe(false);
+		expect(again.has(supporterSessionCookieName(true))).toBe(false);
 		const landed = await call(
 			signIn.loader,
 			request('/fundraise/sign-in', { cookie: again.header() })
@@ -342,7 +342,7 @@ describe('a mailed link', () => {
 		expect(shown.location).toBe('/fundraise/sign-in');
 		const opened = await openLink(token);
 		expect(opened.location).toBe('/fundraise/sign-in');
-		expect(opened.headers.getSetCookie().join()).not.toContain(SUPPORTER_SESSION_COOKIE);
+		expect(opened.headers.getSetCookie().join()).not.toContain('bg_supporter_session');
 		expect((await visitFundraiser('run-for-the-shelter')).status).toBe(404);
 	});
 
@@ -422,7 +422,7 @@ describe('a mailed link', () => {
 		expect(refused.status).toBe(303);
 		expect(refused.location).toBe(`/fundraise/open?token=${token}`);
 		expect(refused.headers.get('cache-control')).toBe('no-store');
-		expect(refused.headers.getSetCookie().join()).not.toContain(SUPPORTER_SESSION_COOKIE);
+		expect(refused.headers.getSetCookie().join()).not.toContain('bg_supporter_session');
 		const [held] = await db
 			.select({ status: supporterPage.status, slug: supporterPage.slug })
 			.from(supporterPage);
@@ -814,7 +814,7 @@ describe('signing out', () => {
 		);
 		expect(out.location).toBe('/fundraise/sign-in');
 		browser.take(out);
-		expect(browser.has(SUPPORTER_SESSION_COOKIE)).toBe(false);
+		expect(browser.has(supporterSessionCookieName(true))).toBe(false);
 		expect((await ownPages(kept)).location).toBe('/fundraise/sign-in');
 	});
 });
