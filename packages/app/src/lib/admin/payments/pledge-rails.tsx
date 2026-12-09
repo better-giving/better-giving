@@ -16,10 +16,11 @@ import {
 import { boxProps, resultFor, useAdminForm, whichForm } from '../use-admin-form';
 
 // the Stocks and IRA (QCD) cards on /admin/payments (../../../routes/_app.admin.payments.tsx, whose
-// action answers each press). a rail that is off is its heading and one inline switch row under it. turning the
-// switch on only opens the card; nothing is live until Save lands with every box filled. Disable is
-// a plain button posting through its own fetcher, never a submit of the Save form, and it keeps the
-// details the rail was saved with; on a card switched on and never saved it closes the card alone.
+// action answers each press). a rail that is off is its heading and one inline switch row under it.
+// turning the switch on only opens the card; nothing is live until Save lands with every box filled.
+// Disable is a plain button posting through its own fetcher, never a submit of the Save form, and it
+// keeps the details the rail was saved with; on a card switched on and never saved it closes the card
+// alone.
 
 /** one rail as the loader hands it: whether donors are offered it, and each box's stored value. */
 export type PledgeRail<Details> = {
