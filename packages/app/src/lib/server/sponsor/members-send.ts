@@ -28,7 +28,7 @@ import { MEMBERS_ROW } from './members-changed';
 //        change (which replaces it, due now). it never loops: the sweep and a restart ring it at
 //        its due time (../background/run.ts) and no sooner.
 //   anything else — a 500, a network fault or a timeout: `attempts` goes up and the row waits out
-//        {@link backoffMs}. it is never given up on, since only the newest list is owed.
+//        `backoffMs`. it is never given up on, since only the newest list is owed.
 
 /** how long a claimed row is the claiming run's alone, from the time that run started at. */
 const LEASE_MS = 2 * 60_000;
