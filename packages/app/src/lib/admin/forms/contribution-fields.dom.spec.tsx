@@ -63,6 +63,17 @@ function named(root: HTMLElement, ids: string | null): string[] {
 		.map((id) => root.ownerDocument.getElementById(id)?.textContent ?? `#${id} missing`);
 }
 
+it('draws the switch inline: inside the row’s label, after the words and before the hint', () => {
+	const { box } = group();
+	const row = box.closest('label');
+	expect(row?.classList.contains('ds-switch-field-inline')).toBe(true);
+	expect([...(row?.children ?? [])].map((child) => child.className)).toEqual([
+		'ds-switch-label',
+		'ds-switch',
+		'ds-switch-hint'
+	]);
+});
+
 it('says what turning it off would do while it is on', () => {
 	const { root, box } = group({ checked: true });
 	expect(box.checked).toBe(true);

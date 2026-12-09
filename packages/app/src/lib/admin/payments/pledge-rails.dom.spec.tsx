@@ -179,6 +179,9 @@ describe('a rail that is off', () => {
 			expect(toggle?.type).toBe('checkbox');
 			expect(toggle?.checked).toBe(false);
 			expect(named?.textContent).toBe(heading);
+			// the inline row: the switch stands right after its heading.
+			expect(toggle?.parentElement?.classList.contains('ds-switch-field-inline')).toBe(true);
+			expect(toggle?.previousElementSibling).toBe(named);
 			expect(off.querySelectorAll('input')).toHaveLength(1);
 			expect(off.querySelectorAll('button, textarea, p')).toHaveLength(0);
 		}

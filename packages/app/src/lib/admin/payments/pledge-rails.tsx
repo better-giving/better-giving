@@ -222,7 +222,7 @@ function RailCard({
 	if (!expanded) {
 		return (
 			<Section card>
-				<div className="ds-switch-field">
+				<div className="ds-switch-field ds-switch-field-inline">
 					<h2 id={headingId}>{heading}</h2>
 					<input
 						ref={switchRef}
