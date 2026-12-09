@@ -259,9 +259,9 @@ export async function readRailChargeabilities(
 	processors: Processors
 ): Promise<RailChargeabilities> {
 	const sponsored = processors.configured.includes('sponsor');
-	const asked = processors.configured.filter((name) =>
-		sponsored ? name === 'nowpayments' : name !== 'sponsor'
-	);
+	const asked = sponsored
+		? processors.configured.filter((name) => name === 'nowpayments')
+		: processors.configured;
 	const readings = await Promise.all(
 		asked.map(async (name) => [name, await readRailChargeability(processors.for(name))] as const)
 	);

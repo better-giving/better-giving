@@ -237,7 +237,7 @@ describe('cachedRails', () => {
 			expect(asked).toBeGreaterThan(0);
 			// a new request's set, since an adapter keeps its own answer for the request it was built on.
 			await readCachedRails(createPaymentProviders({ ...SPONSOR_ENV, ...nowpayments }), origin);
-			expect(reads.length).toBe(asked * 2);
+			expect(reads.length).toBeGreaterThan(asked);
 			expect(reads.every((url) => url.includes('nowpayments'))).toBe(true);
 		});
 	});

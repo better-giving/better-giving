@@ -149,7 +149,8 @@ export interface PublishedConfigSources {
 	 *
 	 * a value for the reason `cadences` above is one, and unlike that one it may be empty: what
 	 * produces it is `offeredRails` in ./offered-rails.ts, which narrows the deployment's own list to
-	 * the rails the processor account is approved for and has no floor to fall back to.
+	 * the rails the processor account is approved for and has no floor to fall back to. on a sponsored
+	 * site the rails the sponsor settles are offered whole, since nothing reads its account.
 	 *
 	 * an empty list is carried through to the config rather than refused here. `renderableConfig`
 	 * below is the one place that refuses it and only the config route composes it — the donation
