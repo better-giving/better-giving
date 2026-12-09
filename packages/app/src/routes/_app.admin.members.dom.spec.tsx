@@ -531,45 +531,49 @@ it('does not send the window back to the top when a press on the ground dismisse
 	expect(scrolled).not.toHaveBeenCalled();
 });
 
-// the hosted screen, where money access decides what each viewer is offered. the stub loader hands
+// the hosted screen, where each viewer's role decides what they are offered. the stub loader hands
 // over the route's hosted answer as a case states it; the action stands in for the route's own and
 // says nothing of its rules, which ./_app.admin.members.db.spec.ts asserts against the database.
 
-type HostedMember = Member & { moneyAccess: boolean };
+type HostedMember = Member & { role: 'admin' | 'member'; elevated: boolean };
 
 const MARIA: HostedMember = {
 	id: 'user-maria',
 	email: 'maria@riverside.org',
 	name: 'Maria Okafor',
 	invited: false,
-	moneyAccess: true
+	role: 'admin',
+	elevated: true
 };
 const THABO: HostedMember = {
 	id: 'user-thabo',
 	email: 'thabo@riverside.org',
 	name: 'Thabo Mensah',
 	invited: false,
-	moneyAccess: false
+	role: 'member',
+	elevated: false
 };
 const DANA: HostedMember = {
 	id: 'inv-dana',
 	email: 'dana@riverside.org',
 	name: null,
 	invited: true,
-	moneyAccess: false
+	role: 'member',
+	elevated: false
 };
 const PRIYA: HostedMember = {
 	id: 'inv-priya',
 	email: 'priya@riverside.org',
 	name: null,
 	invited: true,
-	moneyAccess: true
+	role: 'admin',
+	elevated: true
 };
 
 type HostedView = {
-	holdsAccess: boolean;
+	canChangeRoles: boolean;
 	members: HostedMember[];
-	lastHolderId?: string | null;
+	lastAdminId?: string | null;
 	removing?: (HostedMember & { removable: boolean }) | null;
 	/** the address the last landed invitation went to, as the loader finds it on the list. */
 	sentTo?: string | null;
@@ -598,8 +602,8 @@ async function hosted(
 				return {
 					hosted: true,
 					members: now.members,
-					holdsAccess: now.holdsAccess,
-					lastHolderId: now.lastHolderId ?? null,
+					canChangeRoles: now.canChangeRoles,
+					lastAdminId: now.lastAdminId ?? null,
 					ownPassword: true,
 					sentTo: now.sentTo ?? null,
 					removing: now.removing ?? null
@@ -613,16 +617,12 @@ async function hosted(
 	return root;
 }
 
-/** a row's access switch, found by the name it is announced with. */
+/** a row's role switch, found by the name it is announced with. */
 function switchOf(root: HTMLElement, who: { email: string }): HTMLInputElement {
-	const found = [...root.querySelectorAll<HTMLInputElement>('table input[role="switch"]')].find(
-		(input) =>
-			(input.getAttribute('aria-labelledby') ?? '')
-				.split(' ')
-				.map((id) => document.getElementById(id)?.textContent)
-				.join(' ') === `Money access ${who.email}`
+	const found = root.querySelector<HTMLInputElement>(
+		`table input[role="switch"][aria-label="Admin ${who.email}"]`
 	);
-	if (!found) throw new Error(`no access switch named for ${who.email}`);
+	if (!found) throw new Error(`no role switch named for ${who.email}`);
 	return found;
 }
 
@@ -631,29 +631,29 @@ const rowOf = (root: HTMLElement, who: { email: string }) =>
 		(row) => row.querySelector('th')?.textContent === who.email
 	);
 
-it('gives a holder a switch and a Remove on every row, invitations included', async () => {
-	const root = await hosted({ holdsAccess: true, members: [MARIA, THABO, DANA, PRIYA] });
+it('gives an admin a switch and a Remove on every row, invitations included', async () => {
+	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO, DANA, PRIYA] });
 
 	for (const who of [MARIA, THABO, DANA, PRIYA]) {
-		expect(switchOf(root, who).checked).toBe(who.moneyAccess);
+		expect(switchOf(root, who).checked).toBe(who.role === 'admin');
 		expect(switchOf(root, who).disabled).toBe(false);
 	}
-	expect(rowOf(root, MARIA)?.textContent).toContain('Has access');
-	expect(rowOf(root, THABO)?.textContent).toContain('No access');
+	expect(rowOf(root, MARIA)?.textContent).toContain('Admin');
+	expect(rowOf(root, THABO)?.textContent).toContain('Member');
 	expect(root.querySelector('a[aria-label="Remove maria@riverside.org"]')).not.toBeNull();
 	expect(
 		root.querySelector('a[aria-label="Remove the invitation to priya@riverside.org"]')
 	).not.toBeNull();
 	expect(root.querySelector('table')?.getAttribute('aria-label')).toBe('4 members.');
 	expect(root.textContent).not.toContain(
-		'Only members with money access can change access or remove someone who has it.'
+		'Only admins can change roles or remove an admin.'
 	);
 });
 
-it('disables the last holder’s switch and blocks their Remove, both described by the hint', async () => {
+it('disables the last admin’s switch and blocks their Remove, both described by the hint', async () => {
 	const submitted = vi.fn(() => ({}));
 	const root = await hosted(
-		{ holdsAccess: true, members: [MARIA, THABO], lastHolderId: MARIA.id },
+		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
 		submitted
 	);
 	const locked = switchOf(root, MARIA);
@@ -669,7 +669,7 @@ it('disables the last holder’s switch and blocks their Remove, both described 
 	expect(locked.getAttribute('role')).toBe('switch');
 	expect(blocked?.getAttribute('aria-disabled')).toBe('true');
 	const hint = document.getElementById(locked.getAttribute('aria-describedby') ?? '');
-	expect(hint?.textContent).toBe('Give another member who has joined access first.');
+	expect(hint?.textContent).toBe('First make another member who has joined an admin.');
 	expect(blocked?.getAttribute('aria-describedby')).toBe(hint?.id);
 
 	act(() => locked.focus());
@@ -685,26 +685,26 @@ it('disables the last holder’s switch and blocks their Remove, both described 
 	expect(switchOf(root, THABO).disabled).toBe(false);
 });
 
-it('shows a viewer without access the words alone, and no Remove on a row that has access', async () => {
-	const root = await hosted({ holdsAccess: false, members: [MARIA, THABO, DANA, PRIYA] });
+it('shows a viewer who is not an admin the words alone, and no Remove on an elevated row', async () => {
+	const root = await hosted({ canChangeRoles: false, members: [MARIA, THABO, DANA, PRIYA] });
 
 	expect(root.querySelector('input[role="switch"]')).toBeNull();
 	const note = root.querySelector('table')?.getAttribute('aria-describedby');
 	expect(document.getElementById(note ?? '')?.textContent).toBe(
-		'Only members with money access can change access or remove someone who has it.'
+		'Only admins can change roles or remove an admin.'
 	);
 	for (const who of [MARIA, PRIYA]) {
-		expect(rowOf(root, who)?.textContent).toContain('Has access');
+		expect(rowOf(root, who)?.textContent).toContain('Admin');
 		expect(rowOf(root, who)?.querySelector('td:last-child')?.childElementCount).toBe(0);
 	}
-	expect(rowOf(root, THABO)?.textContent).toContain('No access');
+	expect(rowOf(root, THABO)?.textContent).toContain('Member');
 	expect(root.querySelector('a[aria-label="Remove thabo@riverside.org"]')).not.toBeNull();
 	expect(
 		root.querySelector('a[aria-label="Remove the invitation to dana@riverside.org"]')
 	).not.toBeNull();
 });
 
-/** the card's own access switch, where it draws one. */
+/** the card's own admin switch, where it draws one. */
 const cardSwitch = () => card()?.querySelector<HTMLInputElement>('input[role="switch"]') ?? null;
 
 async function openInvite(root: HTMLElement): Promise<void> {
@@ -722,14 +722,14 @@ function typeAddress(address: string): void {
 	});
 }
 
-it('opens the invite card on Add with the address box focused and the access switch off', async () => {
-	const root = await hosted({ holdsAccess: true, members: [MARIA, THABO] });
+it('opens the invite card on Add with the address box focused and the admin switch off', async () => {
+	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO] });
 	expect(control(root, 'Add').getAttribute('aria-haspopup')).toBe('dialog');
 
 	await openInvite(root);
 	expect(document.activeElement).toBe(card()?.querySelector('input[type="email"]'));
 	expect(cardSwitch()?.checked).toBe(false);
-	expect(cardSwitch()?.name).toBe('money_access');
+	expect(cardSwitch()?.name).toBe('admin');
 
 	act(() => cardSwitch()?.click());
 	expect(cardSwitch()?.checked).toBe(true);
@@ -741,20 +741,20 @@ it('opens the invite card on Add with the address box focused and the access swi
 	expect(cardSwitch()?.checked).toBe(false);
 });
 
-it('draws the invite card with no access switch for a viewer without access', async () => {
-	const root = await hosted({ holdsAccess: false, members: [MARIA, THABO] });
+it('draws the invite card with no admin switch for a viewer who is not an admin', async () => {
+	const root = await hosted({ canChangeRoles: false, members: [MARIA, THABO] });
 
 	await openInvite(root);
 
 	expect(card()?.querySelector('input[type="email"]')).not.toBeNull();
 	expect(cardSwitch()).toBeNull();
-	expect(card()?.textContent).not.toContain('Money access');
+	expect(card()?.textContent).not.toContain('Admin');
 });
 
 it('holds the asked position while saving and turns a second press away', async () => {
 	let answer: (value: unknown) => void = () => {};
 	const submitted = vi.fn(() => new Promise((resolve) => (answer = resolve)));
-	const root = await hosted({ holdsAccess: true, members: [MARIA, THABO] }, submitted);
+	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO] }, submitted);
 	const press = switchOf(root, THABO);
 
 	await act(async () => press.click());
@@ -766,7 +766,7 @@ it('holds the asked position while saving and turns a second press away', async 
 	expect(press.checked).toBe(true);
 	expect(submitted).toHaveBeenCalledTimes(1);
 
-	await act(async () => answer({ accessSet: { memberId: THABO.id, on: true } }));
+	await act(async () => answer({ roleSet: { memberId: THABO.id, role: 'admin' } }));
 	await until(() => expect(press.hasAttribute('aria-busy')).toBe(false));
 });
 
@@ -775,12 +775,12 @@ it('snaps a refused press back, says it was not saved, and leaves the switch to 
 		data(
 			{
 				memberId: body.get('member_id'),
-				form: { id: 'members-access', result: { status: 'error' as const, error: {} } }
+				form: { id: 'members-role', result: { status: 'error' as const, error: {} } }
 			},
 			{ status: 404 }
 		)
 	);
-	const root = await hosted({ holdsAccess: true, members: [MARIA, THABO] }, submitted);
+	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO] }, submitted);
 	const press = switchOf(root, THABO);
 
 	await act(async () => press.click());
@@ -789,7 +789,7 @@ it('snaps a refused press back, says it was not saved, and leaves the switch to 
 	expect(press.checked).toBe(false);
 	expect(press.disabled).toBe(false);
 	expect(press.getAttribute('aria-describedby')).toBe(said()?.id);
-	expect(submitted.mock.calls[0]?.[0].get('money_access')).toBe('on');
+	expect(submitted.mock.calls[0]?.[0].get('admin')).toBe('on');
 
 	await act(async () => press.click());
 	await until(() => expect(submitted).toHaveBeenCalledTimes(2));
@@ -798,11 +798,11 @@ it('snaps a refused press back, says it was not saved, and leaves the switch to 
 it('keeps the state word beside the switch while a refusal stands, and hides it while saving', async () => {
 	let answer: (value: unknown) => void = () => {};
 	const root = await hosted(
-		{ holdsAccess: true, members: [MARIA, THABO] },
+		{ canChangeRoles: true, members: [MARIA, THABO] },
 		() => new Promise((resolve) => (answer = resolve))
 	);
 	const line = () => rowOf(root, THABO)?.querySelector('.adm-members__switchline');
-	expect(line()?.textContent).toBe('No access');
+	expect(line()?.textContent).toBe('Member');
 
 	await act(async () => switchOf(root, THABO).click());
 	await until(() => expect(line()?.textContent).toBe('Saving…'));
@@ -812,7 +812,7 @@ it('keeps the state word beside the switch while a refusal stands, and hides it 
 			data(
 				{
 					memberId: THABO.id,
-					form: { id: 'members-access', result: { status: 'error' as const, error: {} } }
+					form: { id: 'members-role', result: { status: 'error' as const, error: {} } }
 				},
 				{ status: 404 }
 			)
@@ -823,24 +823,25 @@ it('keeps the state word beside the switch while a refusal stands, and hides it 
 			'Not saved. Try again.'
 		)
 	);
-	expect(line()?.textContent).toBe('No access');
+	expect(line()?.textContent).toBe('Member');
 });
 
 it('shows a refusal at the stored position while the list is read again, not Saving…', async () => {
-	const lastHolder = 'Not saved. They are the last member with money access.';
+	const lastAdmin =
+		'Not saved. They are the last admin. First make another member who has joined an admin.';
 	let release: () => void = () => {};
 	const held = new Promise<void>((resolve) => (release = resolve));
-	const view = { holdsAccess: true, members: [MARIA, THABO] };
+	const view = { canChangeRoles: true, members: [MARIA, THABO] };
 	const root = await hosted(
 		(reads) => (reads === 0 ? view : held.then(() => view)),
-		(body) => refused('members-access', lastHolder, 409, { memberId: body.get('member_id') })
+		(body) => refused('members-role', lastAdmin, 409, { memberId: body.get('member_id') })
 	);
 	const press = switchOf(root, MARIA);
 
 	await act(async () => press.click());
 
 	const row = () => rowOf(root, MARIA);
-	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastHolder));
+	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastAdmin));
 	expect(row()?.querySelector('[role="status"]')?.textContent).toBe('');
 	expect(press.checked).toBe(true);
 	// the read is still out, so the switch still turns a press away.
@@ -848,44 +849,45 @@ it('shows a refusal at the stored position while the list is read again, not Sav
 
 	await act(async () => release());
 	await until(() => expect(press.hasAttribute('aria-busy')).toBe(false));
-	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastHolder);
+	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastAdmin);
 });
 
 it('drops a row’s refusal once a later read moves the row on from the rule that refused it', async () => {
-	const lastHolder = 'Not saved. They are the last member with money access.';
+	const lastAdmin =
+		'Not saved. They are the last admin. First make another member who has joined an admin.';
 	const reads = [
-		{ holdsAccess: true, members: [MARIA, THABO] },
-		{ holdsAccess: true, members: [MARIA, THABO], lastHolderId: MARIA.id },
-		{ holdsAccess: true, members: [MARIA, { ...THABO, moneyAccess: true }] }
+		{ canChangeRoles: true, members: [MARIA, THABO] },
+		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
+		{ canChangeRoles: true, members: [MARIA, { ...THABO, role: 'admin', elevated: true }] }
 	];
 	const root = await hosted(
 		(read) => reads[Math.min(read, reads.length - 1)] as HostedView,
 		(body) =>
 			body.get('member_id') === MARIA.id
-				? refused('members-access', lastHolder, 409, { memberId: MARIA.id })
-				: { accessSet: { memberId: THABO.id, on: true } }
+				? refused('members-role', lastAdmin, 409, { memberId: MARIA.id })
+				: { roleSet: { memberId: THABO.id, role: 'admin' } }
 	);
 	const row = () => rowOf(root, MARIA);
 
 	await act(async () => switchOf(root, MARIA).click());
 	// the read after the refusal locks the row, and the refusal stands beside the hint.
 	await until(() => expect(switchOf(root, MARIA).disabled).toBe(true));
-	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastHolder);
+	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastAdmin);
 
 	await act(async () => switchOf(root, THABO).click());
 	await until(() => expect(switchOf(root, MARIA).disabled).toBe(false));
 	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe('');
-	expect(row()?.textContent).toContain('Has access');
+	expect(row()?.textContent).toContain('Admin');
 });
 
 it('reads the list again after a press on a row that has gone, so the row leaves', async () => {
 	const root = await hosted(
-		(reads) => ({ holdsAccess: true, members: reads === 0 ? [MARIA, THABO] : [MARIA] }),
+		(reads) => ({ canChangeRoles: true, members: reads === 0 ? [MARIA, THABO] : [MARIA] }),
 		(body) =>
 			data(
 				{
 					memberId: body.get('member_id'),
-					form: { id: 'members-access', result: { status: 'error' as const, error: {} } }
+					form: { id: 'members-role', result: { status: 'error' as const, error: {} } }
 				},
 				{ status: 404 }
 			)
@@ -900,12 +902,12 @@ it('reads the list again after a press on a row that has gone, so the row leaves
 it('lands focus on the next row’s switch when a pressed row has gone and leaves the list', async () => {
 	const root = await hosted(
 		(reads) => ({
-			holdsAccess: true,
+			canChangeRoles: true,
 			members: reads === 0 ? [MARIA, THABO, DANA] : [MARIA, DANA]
 		}),
 		() =>
 			data(
-				{ form: { id: 'members-access', result: { status: 'error' as const, error: {} } } },
+				{ form: { id: 'members-role', result: { status: 'error' as const, error: {} } } },
 				{ status: 404 }
 			)
 	);
@@ -920,10 +922,10 @@ it('lands focus on the next row’s switch when a pressed row has gone and leave
 
 it('lands focus on the table’s frame when a pressed row was the only one and leaves the list', async () => {
 	const root = await hosted(
-		(reads) => ({ holdsAccess: true, members: reads === 0 ? [THABO] : [] }),
+		(reads) => ({ canChangeRoles: true, members: reads === 0 ? [THABO] : [] }),
 		() =>
 			data(
-				{ form: { id: 'members-access', result: { status: 'error' as const, error: {} } } },
+				{ form: { id: 'members-role', result: { status: 'error' as const, error: {} } } },
 				{ status: 404 }
 			)
 	);
@@ -936,16 +938,16 @@ it('lands focus on the table’s frame when a pressed row was the only one and l
 	await until(() => expect(document.activeElement).toBe(root.querySelector('#members-frame')));
 });
 
-it('passes over the last holder’s disabled switch when a pressed row has gone and leaves the list', async () => {
+it('passes over the last admin’s disabled switch when a pressed row has gone and leaves the list', async () => {
 	const root = await hosted(
 		(reads) => ({
-			holdsAccess: true,
+			canChangeRoles: true,
 			members: reads === 0 ? [MARIA, THABO] : [MARIA],
-			lastHolderId: MARIA.id
+			lastAdminId: MARIA.id
 		}),
 		() =>
 			data(
-				{ form: { id: 'members-access', result: { status: 'error' as const, error: {} } } },
+				{ form: { id: 'members-role', result: { status: 'error' as const, error: {} } } },
 				{ status: 404 }
 			)
 	);
@@ -961,7 +963,7 @@ it('passes over the last holder’s disabled switch when a pressed row has gone 
 it('draws the invite card at the registry’s form size, busy while the invitation is sending', async () => {
 	let answer: (value: unknown) => void = () => {};
 	const root = await hosted(
-		{ holdsAccess: true, members: [MARIA] },
+		{ canChangeRoles: true, members: [MARIA] },
 		() => new Promise((resolve) => (answer = resolve))
 	);
 	await openInvite(root);
@@ -1007,7 +1009,7 @@ it('draws the invite card at the registry’s form size, busy while the invitati
 it('keeps the invite card open on a refusal, with the sentence under the box, and reads the list again', async () => {
 	const signedIn: HostedMember = { ...DANA, id: 'user-dana', name: 'Dana Ruiz', invited: false };
 	const root = await hosted(
-		(reads) => ({ holdsAccess: true, members: reads === 0 ? [MARIA, DANA] : [MARIA, signedIn] }),
+		(reads) => ({ canChangeRoles: true, members: reads === 0 ? [MARIA, DANA] : [MARIA, signedIn] }),
 		() => inviteRefused(DANA.email, 'This address can already sign in here.', 409)
 	);
 	expect(rowOf(root, DANA)?.textContent).toContain('Invited');
@@ -1026,7 +1028,7 @@ it('keeps the invite card open on a refusal, with the sentence under the box, an
 it('reads the list again when an invitation’s mail did not go, so its pending row shows', async () => {
 	const unsent = 'The invitation could not be sent.';
 	const root = await hosted(
-		(reads) => ({ holdsAccess: true, members: reads === 0 ? [MARIA] : [MARIA, DANA] }),
+		(reads) => ({ canChangeRoles: true, members: reads === 0 ? [MARIA] : [MARIA, DANA] }),
 		() =>
 			data(
 				{
@@ -1067,7 +1069,7 @@ function inviteRefused(email: string, sentence: string, status: number) {
 it('keeps the invite card up when Cancel is pressed while the invitation is sending', async () => {
 	let answer: (value: unknown) => void = () => {};
 	const root = await hosted(
-		{ holdsAccess: true, members: [MARIA] },
+		{ canChangeRoles: true, members: [MARIA] },
 		() => new Promise((resolve) => (answer = resolve))
 	);
 	await openInvite(root);
@@ -1088,7 +1090,7 @@ it('keeps the invite card up when Cancel is pressed while the invitation is send
 it('posts one invitation when Send invitation is pressed twice in the same tick', async () => {
 	let posts = 0;
 	let answer: (value: unknown) => void = () => {};
-	const root = await hosted({ holdsAccess: true, members: [MARIA] }, () => {
+	const root = await hosted({ canChangeRoles: true, members: [MARIA] }, () => {
 		posts += 1;
 		return new Promise((resolve) => (answer = resolve));
 	});
@@ -1111,7 +1113,7 @@ it('posts one invitation when Send invitation is pressed twice in the same tick'
 
 it('sends from the invite card once an address is typed after a press with the box empty', async () => {
 	let posts = 0;
-	const root = await hosted({ holdsAccess: true, members: [MARIA] }, () => {
+	const root = await hosted({ canChangeRoles: true, members: [MARIA] }, () => {
 		posts += 1;
 		return redirect(SCREEN);
 	});
@@ -1131,10 +1133,10 @@ it('sends from the invite card once an address is typed after a press with the b
 });
 
 it('lets go of the invite card once a refusal arrives, though the list read after it is still out', async () => {
-	const lost = 'Not saved. You no longer have money access.';
+	const lost = 'Not saved. You are no longer an admin.';
 	let release: () => void = () => {};
 	const held = new Promise<void>((resolve) => (release = resolve));
-	const view = { holdsAccess: true, members: [MARIA] };
+	const view = { canChangeRoles: true, members: [MARIA] };
 	const root = await hosted(
 		(reads) => (reads === 0 ? view : held.then(() => view)),
 		() => inviteRefused(DANA.email, lost, 403)
@@ -1157,7 +1159,7 @@ it('lets go of the invite card once a refusal arrives, though the list read afte
 it('holds a send that lands until the page is read again, after an earlier send was refused', async () => {
 	let release: () => void = () => {};
 	const held = new Promise<void>((resolve) => (release = resolve));
-	const view = { holdsAccess: true, members: [MARIA] };
+	const view = { canChangeRoles: true, members: [MARIA] };
 	const answers = [
 		() => inviteRefused(MARIA.email, 'This address can already sign in here.', 409),
 		() => redirect(SCREEN)
@@ -1263,7 +1265,7 @@ it('posts one invitation on a self-hosted site when Send invitation is pressed t
 });
 
 it('closes the invite card when the invitation lands, back on the press that opened it', async () => {
-	const root = await hosted({ holdsAccess: true, members: [MARIA] }, () => redirect(SCREEN));
+	const root = await hosted({ canChangeRoles: true, members: [MARIA] }, () => redirect(SCREEN));
 	const add = control(root, 'Add');
 	act(() => add.focus());
 	await openInvite(root);
@@ -1278,7 +1280,7 @@ it('closes the invite card when the invitation lands, back on the press that ope
 it('tells a reader again when a second invitation lands straight after the first', async () => {
 	const landed: string[] = [];
 	const root = await hosted(
-		(reads) => ({ holdsAccess: true, members: [MARIA], sentTo: landed[reads - 1] ?? null }),
+		(reads) => ({ canChangeRoles: true, members: [MARIA], sentTo: landed[reads - 1] ?? null }),
 		(body) => {
 			landed.push(String(body.get('email')));
 			return redirect(SCREEN);
@@ -1313,20 +1315,19 @@ function refused(form: string, sentence: string, status: number, extra: object =
 }
 
 it('keeps a refused removal’s card up with the refusal and Close alone, though the list read after it says no', async () => {
-	const lastHolder =
-		'Not saved. They are the last member with money access. Give another ' +
-		'member who has joined access first.';
+	const lastAdmin =
+		'Not saved. They are the last admin. First make another member who has joined an admin.';
 	const root = await hosted(
 		(reads) =>
 			reads === 0
-				? { holdsAccess: true, members: [MARIA, THABO], removing: { ...MARIA, removable: true } }
+				? { canChangeRoles: true, members: [MARIA, THABO], removing: { ...MARIA, removable: true } }
 				: {
-						holdsAccess: true,
+						canChangeRoles: true,
 						members: [MARIA, THABO],
-						lastHolderId: MARIA.id,
+						lastAdminId: MARIA.id,
 						removing: { ...MARIA, removable: false }
 					},
-		() => refused('members-remove', lastHolder, 409),
+		() => refused('members-remove', lastAdmin, 409),
 		`${SCREEN}?confirm=${MARIA.id}`
 	);
 	await until(() => expect(card()).not.toBeNull());
@@ -1340,7 +1341,7 @@ it('keeps a refused removal’s card up with the refusal and Close alone, though
 	await until(() =>
 		expect(root.querySelector('button[aria-label="Remove maria@riverside.org"]')).not.toBeNull()
 	);
-	expect(card()?.querySelector('[role="alert"]')?.textContent).toBe(lastHolder);
+	expect(card()?.querySelector('[role="alert"]')?.textContent).toBe(lastAdmin);
 	// pressing Yes again is refused again, so the card offers only the way out, with the focus on it.
 	expect(() => control(card(), 'Yes, remove Maria Okafor')).toThrow();
 	expect(() => control(card(), 'Cancel')).toThrow();
@@ -1352,7 +1353,7 @@ it('keeps a refused removal’s card up with the refusal and Close alone, though
 
 it('draws no card for a row the viewer may not remove, whatever the address says', async () => {
 	await hosted(
-		{ holdsAccess: false, members: [MARIA, THABO], removing: { ...MARIA, removable: false } },
+		{ canChangeRoles: false, members: [MARIA, THABO], removing: { ...MARIA, removable: false } },
 		undefined,
 		`${SCREEN}?confirm=${MARIA.id}`
 	);
@@ -1361,11 +1362,11 @@ it('draws no card for a row the viewer may not remove, whatever the address says
 	expect(card()).toBeNull();
 });
 
-it('reads the list again after a refusal that took the viewer’s own access, so no switch is left live', async () => {
+it('reads the list again after a refusal that took the viewer’s admin role, so no switch is left live', async () => {
 	const root = await hosted(
-		(reads) => ({ holdsAccess: reads === 0, members: [MARIA, THABO] }),
+		(reads) => ({ canChangeRoles: reads === 0, members: [MARIA, THABO] }),
 		(body) =>
-			refused('members-access', 'Not saved. You no longer have money access.', 403, {
+			refused('members-role', 'Not saved. You are no longer an admin.', 403, {
 				memberId: body.get('member_id')
 			})
 	);
@@ -1375,26 +1376,26 @@ it('reads the list again after a refusal that took the viewer’s own access, so
 	await act(async () => pressed.click());
 
 	await until(() => expect(root.querySelector('input[role="switch"]')).toBeNull());
-	expect(rowOf(root, THABO)?.textContent).toContain('No access');
+	expect(rowOf(root, THABO)?.textContent).toContain('Member');
 	// the switch took the focus and its sentence with it, so both land on the sentence in its row.
 	const said = [...(rowOf(root, THABO)?.querySelectorAll('p') ?? [])].find(
-		(p) => p.textContent === 'Not saved. You no longer have money access.'
+		(p) => p.textContent === 'Not saved. You are no longer an admin.'
 	);
 	expect(said).toBeDefined();
 	await until(() => expect(document.activeElement).toBe(said));
 });
 
 it('lands focus on the nearest row that still offers a Remove when the next one offers none', async () => {
-	// a viewer without access is offered no Remove on Maria's row, which follows Thabo's.
+	// a viewer who is not an admin is offered no Remove on Maria's row, which follows Thabo's.
 	const root = await hosted(
 		(reads) =>
 			reads === 0
 				? {
-						holdsAccess: false,
+						canChangeRoles: false,
 						members: [THABO, MARIA, DANA],
 						removing: { ...THABO, removable: true }
 					}
-				: { holdsAccess: false, members: [MARIA, DANA] },
+				: { canChangeRoles: false, members: [MARIA, DANA] },
 		() => redirect(SCREEN),
 		`${SCREEN}?confirm=${THABO.id}`
 	);

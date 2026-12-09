@@ -44,11 +44,16 @@ import {
 	type Actor,
 	inviteMember,
 	listMembers,
+	DEFAULT_ROLE,
+	grants,
+	grantsAny,
+	hasPermission,
 	type MemberRow,
-	type MoneyAccessRefusal,
+	type Role,
 	removeMember,
+	type RoleRefusal,
 	STAFF_USER_ID,
-	setMoneyAccess,
+	setRole,
 	UNRESTRICTED
 } from '$lib/server/auth';
 import { readSetupState } from '$lib/server/config/setup-state';
@@ -72,18 +77,20 @@ import type { Route } from './+types/_app.admin.members';
 //
 // **a hosted site and a self-hosted one decide who may act differently**, told apart by
 // `sponsorApiKey`, the test payments turns the sponsor rail on by. on a hosted site every member
-// may invite and remove, and money access decides the rest: only a holder turns it on or off,
-// sends an invitation carrying it, or removes a row that has it, and the last accepted holder keeps
-// it. those rules are `$lib/server/auth/money-access.ts`'s, asked inside each write; the loader
-// reads the same rows only to say which controls to draw.
+// may invite and remove, and each member's role decides the rest: only a member whose role grants
+// `roles` changes a role, invites to a role that grants anything, or removes a row whose role
+// grants anything, and the last joined admin stays one. those rules are
+// `$lib/server/auth/roles.ts`'s, asked inside each write; the loader reads the same rows only to
+// say which controls to draw, and asks a permission, never a role's name.
 //
 // **on a self-hosted site, who may invite and remove is the deployer's session and no other, and
 // that is a decision rather than a law.** it is one predicate — `context.get(staff).id ===
 // STAFF_USER_ID` — read twice, once by the loader so a member is offered neither control and once
 // by the action so a hand-written POST is refused. that session acts as `UNRESTRICTED` for invite
-// and remove: no one's money access is consulted there. the access switch is drawn on a hosted site
-// only, and a self-hosted POST naming it is checked against the viewer's own money access. the
-// deployer's row is not on the list at all and `removeMember` refuses it by id besides.
+// and remove: no one's role is consulted there, and an invitation is to a member whatever the body
+// asks. the role switch is drawn on a hosted site only, and a self-hosted POST naming it is checked
+// against the deployer's own role, which grants nothing. the deployer's row is not on the list at
+// all and `removeMember` refuses it by id besides.
 //
 // this screen reports at the control the operator pressed, never in a band at the head: Send
 // invitation is a `SaveButton` and draws its own confirmation, and a refused invitation is the
@@ -107,14 +114,14 @@ const MEMBERS_FRAME_ID = 'members-frame';
  */
 const removeId = (memberId: string) => `remove-${memberId}`;
 
-/** the element id a row's access switch is drawn with, where focus lands when a pressed row leaves. */
-const accessId = (memberId: string) => `access-${memberId}`;
+/** the element id a row's role switch is drawn with, where focus lands when a pressed row leaves. */
+const roleSwitchId = (memberId: string) => `role-${memberId}`;
 
 /**
  * where focus goes when the row at `at` in `ids` has taken the control that held it, or may yet: the
  * row's own control while it stands, else the nearest row that still draws one that can take focus,
  * walking out a step at a time with the row after ahead of the row before, else the table's frame.
- * each control is looked up by `controlId` on the page as it stands at the call; the last holder's
+ * each control is looked up by `controlId` on the page as it stands at the call; the last admin's
  * switch is `disabled`, so it is passed over.
  */
 function nearestStanding(
@@ -154,8 +161,14 @@ const MAX_EMAIL_LENGTH = 254;
  */
 const INVITE_FORM_ID = 'members-invite';
 const REMOVE_FORM_ID = 'members-remove';
-const ACCESS_FORM_ID = 'members-access';
-const SCREEN_FORMS = [INVITE_FORM_ID, REMOVE_FORM_ID, ACCESS_FORM_ID] as const;
+const ROLE_FORM_ID = 'members-role';
+const SCREEN_FORMS = [INVITE_FORM_ID, REMOVE_FORM_ID, ROLE_FORM_ID] as const;
+
+/**
+ * the role the screen's one switch stands for, ticked, in the invite card and on each row; unticked
+ * is `member`. a second role gets a control of its own rather than another meaning for this one.
+ */
+const SWITCHED_ROLE = 'admin' satisfies Role;
 
 /**
  * the invite, which states one box.
@@ -169,8 +182,8 @@ const SCREEN_FORMS = [INVITE_FORM_ID, REMOVE_FORM_ID, ACCESS_FORM_ID] as const;
  * one module decides what this deployment can create an account for; what it answers with lands
  * under this box.
  *
- * `money_access` is the hosted modal's switch, a checkbox and absent when off. a self-hosted site
- * invites without access whatever the body says.
+ * `admin` is the hosted card's switch, a checkbox and absent when off. a self-hosted site invites a
+ * member whatever the body says.
  */
 const INVITE_FORM = defineForm({
 	id: INVITE_FORM_ID,
@@ -181,7 +194,7 @@ const INVITE_FORM = defineForm({
 			.toLowerCase()
 			.min(1, { error: MISSING })
 			.max(MAX_EMAIL_LENGTH, { error: `must be at most ${MAX_EMAIL_LENGTH} characters` }),
-		money_access: z.boolean().default(false)
+		admin: z.boolean().default(false)
 	})
 });
 
@@ -206,13 +219,13 @@ const REMOVE_FORM = defineForm({
 });
 
 /**
- * one row's money access, on a hosted site: the row's own fetcher posts it on each press of its
- * switch, `money_access` being the position asked for (a checkbox, absent when off). the id is a
- * member's or an open invitation's, which `setMoneyAccess` tells apart.
+ * one row's role, on a hosted site: the row's own fetcher posts it on each press of its switch,
+ * `admin` being the position asked for (a checkbox, absent when off). the id is a member's or an
+ * open invitation's, which `setRole` tells apart.
  */
-const ACCESS_FORM = defineForm({
-	id: ACCESS_FORM_ID,
-	schema: z.object({ member_id: MEMBER_ID, money_access: z.boolean().default(false) })
+const ROLE_FORM = defineForm({
+	id: ROLE_FORM_ID,
+	schema: z.object({ member_id: MEMBER_ID, admin: z.boolean().default(false) })
 });
 
 /**
@@ -244,25 +257,23 @@ const INVITE_REFUSAL_STATUS = {
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
 /**
- * what a write the money-access rules refused says, on a hosted site
- * (`$lib/server/auth/money-access.ts`). the screen offers a non-holder no control the rules
- * would refuse, so `not-holder` is a hand-written body, or a holder whose access went before
- * they pressed.
+ * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). the
+ * screen offers a viewer no control the rules would refuse, so `not-admin` is a hand-written body,
+ * or an admin demoted before they pressed.
  */
-const MONEY_ACCESS_REFUSALS: Record<MoneyAccessRefusal, string> = {
-	'not-holder': 'Not saved. Only members with money access can do that.',
-	'last-holder':
-		'Not saved. They are the last member with money access. Give another member who has joined ' +
-		'access first.',
-	'lost-access': 'Not saved. You no longer have money access.'
+const ROLE_REFUSALS: Record<RoleRefusal, string> = {
+	'not-admin': 'Not saved. Only admins can do that.',
+	'last-admin':
+		'Not saved. They are the last admin. First make another member who has joined an admin.',
+	'lost-admin': 'Not saved. You are no longer an admin.'
 };
 
 /** the status each refusal answers with: a rule about the actor, or about the site's state. */
-const MONEY_ACCESS_STATUS = {
-	'not-holder': 403,
-	'lost-access': 403,
-	'last-holder': 409
-} as const satisfies Record<MoneyAccessRefusal, RejectionStatus>;
+const ROLE_REFUSAL_STATUS = {
+	'not-admin': 403,
+	'lost-admin': 403,
+	'last-admin': 409
+} as const satisfies Record<RoleRefusal, RejectionStatus>;
 
 /**
  * what a mail that did not go says, in the same place.
@@ -349,21 +360,25 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		);
 	}
 
-	// the drawing half of the rules `$lib/server/auth/money-access.ts` states, read off the same
-	// rows: only an accepted member counts toward the last holder, and the deployer is never one.
-	const holders = members.filter((row) => !row.invited && row.moneyAccess);
-	const holdsAccess = holders.some((row) => row.id === viewer);
-	const lastHolderId = holders.length === 1 ? (holders[0]?.id ?? null) : null;
-	const removable = (row: MemberRow) =>
-		row.id !== lastHolderId && (holdsAccess || !row.moneyAccess);
-	const askedRow = members.find((row) => row.id === asked);
+	// the drawing half of the rules `$lib/server/auth/roles.ts` states, read off the same rows: only
+	// a joined member counts toward the last admin, and the deployer, whose role grants nothing, is
+	// never one.
+	const canChangeRoles = await hasPermission(db, viewer, 'roles');
+	// `elevated`: the row's role grants some permission, so a viewer without `roles` may not remove
+	// it. the screen decides by this and never by a role's name.
+	const rows = members.map((row) => ({ ...row, elevated: grantsAny(row.role) }));
+	const admins = rows.filter((row) => !row.invited && grants(row.role, 'roles'));
+	const lastAdminId = admins.length === 1 ? (admins[0]?.id ?? null) : null;
+	const removable = (row: MemberRow & { readonly elevated: boolean }) =>
+		row.id !== lastAdminId && (canChangeRoles || !row.elevated);
+	const askedRow = rows.find((row) => row.id === asked);
 
 	return data(
 		{
 			hosted: true as const,
-			members,
-			holdsAccess,
-			lastHolderId,
+			members: rows,
+			canChangeRoles,
+			lastAdminId,
 			// the deployer's session has no member password to change: theirs is `ADMIN_PASSWORD`,
 			// and ./_app.admin.members_.password.tsx refuses that session.
 			ownPassword: viewer !== STAFF_USER_ID,
@@ -380,10 +395,10 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
  * **the request body is read exactly once, here, by the action that owns it** — `parseForm` reads
  * what it returns and nothing above this route may.
  *
- * a hosted site lets every member act and leaves who may do what to the money-access rules, which
- * the writes ask inside their own statements; a self-hosted site keeps the deployer's session as
- * the one gate, and that session acts as `UNRESTRICTED` for invite and remove, since nobody's
- * access is consulted there.
+ * a hosted site lets every member act and leaves who may do what to the role rules, which the
+ * writes ask inside their own statements; a self-hosted site keeps the deployer's session as the
+ * one gate, and that session acts as `UNRESTRICTED` for invite and remove, since nobody's role is
+ * consulted there.
  */
 export async function action(args: Route.ActionArgs) {
 	const body = await args.request.formData();
@@ -406,8 +421,8 @@ export async function action(args: Route.ActionArgs) {
 				return invalid(403, unread(INVITE_FORM, NOT_THE_DEPLOYER));
 			case REMOVE_FORM_ID:
 				return invalid(403, unread(REMOVE_FORM, NOT_THE_DEPLOYER));
-			case ACCESS_FORM_ID:
-				return invalid(403, unread(ACCESS_FORM, NOT_THE_DEPLOYER));
+			case ROLE_FORM_ID:
+				return invalid(403, unread(ROLE_FORM, NOT_THE_DEPLOYER));
 		}
 	}
 
@@ -418,8 +433,8 @@ export async function action(args: Route.ActionArgs) {
 			return invite(args, body);
 		case REMOVE_FORM_ID:
 			return remove(args, body);
-		case ACCESS_FORM_ID:
-			return setAccess(args, body);
+		case ROLE_FORM_ID:
+			return assignRole(args, body);
 	}
 
 	// the arms are declared inside the action rather than beside it, and it is not a style choice:
@@ -453,17 +468,17 @@ export async function action(args: Route.ActionArgs) {
 			email,
 			now: new Date(),
 			actor,
-			moneyAccess: hosted && submission.value.money_access
+			role: hosted && submission.value.admin ? SWITCHED_ROLE : DEFAULT_ROLE
 		});
 		if (!minted.ok) {
-			const refusedAccess = minted.reason === 'not-holder' || minted.reason === 'lost-access';
+			const refusedRole = minted.reason === 'not-admin' || minted.reason === 'lost-admin';
 			return invalid(
-				refusedAccess ? MONEY_ACCESS_STATUS[minted.reason] : INVITE_REFUSAL_STATUS[minted.reason],
+				refusedRole ? ROLE_REFUSAL_STATUS[minted.reason] : INVITE_REFUSAL_STATUS[minted.reason],
 				submission.reject({
 					fieldErrors: {
 						email: [
-							refusedAccess
-								? MONEY_ACCESS_REFUSALS[minted.reason]
+							refusedRole
+								? ROLE_REFUSALS[minted.reason]
 								: (hosted ? HOSTED_INVITE_REFUSALS : INVITE_REFUSALS)[minted.reason]
 						]
 					}
@@ -528,13 +543,13 @@ export async function action(args: Route.ActionArgs) {
 				// ordinary way to reach it, and the row is gone either way.
 				case 'unknown':
 					break;
-				// refused by the money-access rules, answered on the card that asked: `?confirm=`
-				// survives the post, and the screen keeps the card up while this refusal stands
-				// though the list read after it marks the row unremovable.
+				// refused by the role rules, answered on the card that asked: `?confirm=` survives
+				// the post, and the screen keeps the card up while this refusal stands though the
+				// list read after it marks the row unremovable.
 				default:
 					return invalid(
-						MONEY_ACCESS_STATUS[removal.reason],
-						submission.reject({ formErrors: [MONEY_ACCESS_REFUSALS[removal.reason]] })
+						ROLE_REFUSAL_STATUS[removal.reason],
+						submission.reject({ formErrors: [ROLE_REFUSALS[removal.reason]] })
 					);
 			}
 		}
@@ -544,22 +559,23 @@ export async function action(args: Route.ActionArgs) {
 	}
 
 	/**
-	 * one row's money access, from that row's own fetcher. the answer names the row either way, and
-	 * a success is data rather than a redirect: a fetcher does not navigate, and its revalidation
+	 * one row's role, from that row's own fetcher. the answer names the row either way, and a
+	 * success is data rather than a redirect: a fetcher does not navigate, and its revalidation
 	 * redraws the list.
 	 */
-	async function setAccess({ context }: Route.ActionArgs, body: FormData) {
-		const submission = parseForm(body, ACCESS_FORM);
+	async function assignRole({ context }: Route.ActionArgs, body: FormData) {
+		const submission = parseForm(body, ROLE_FORM);
 		if (!submission.ok) return invalid(400, submission.reject());
 		const memberId = submission.value.member_id;
+		const role = submission.value.admin ? SWITCHED_ROLE : DEFAULT_ROLE;
 
-		const set = await setMoneyAccess(context.get(database), {
+		const set = await setRole(context.get(database), {
 			id: memberId,
 			actor: viewer,
-			on: submission.value.money_access,
+			role,
 			now: new Date()
 		});
-		if (set.ok) return { accessSet: { memberId, on: submission.value.money_access } };
+		if (set.ok) return { roleSet: { memberId, role } };
 
 		switch (set.reason) {
 			// the deployer's row, or a row gone since the list was drawn: nothing to say about it
@@ -570,8 +586,8 @@ export async function action(args: Route.ActionArgs) {
 				return invalid(404, submission.reject(), { memberId });
 			default:
 				return invalid(
-					MONEY_ACCESS_STATUS[set.reason],
-					submission.reject({ formErrors: [MONEY_ACCESS_REFUSALS[set.reason]] }),
+					ROLE_REFUSAL_STATUS[set.reason],
+					submission.reject({ formErrors: [ROLE_REFUSALS[set.reason]] }),
 					{ memberId }
 				);
 		}
@@ -584,8 +600,8 @@ const LIST_MOVED = new Set([403, 404, 409, 500]);
 /**
  * the list is read again after an answer that leaves it stale, which react router skips for any
  * status of 400 or more by default. a 403 or 409 means the rules moved under the screen — the
- * viewer's access went, or the row became the last holder — and the controls it draws have to stop
- * offering the press. a 409 is also an invitation to an address that can sign in by now, whose row
+ * viewer stopped being an admin, or the row became the last admin — and the controls it draws have
+ * to stop offering the press. a 409 is also an invitation to an address that can sign in by now, whose row
  * has to stop saying invited. a 404 is a press on a row gone since the list was drawn, which has to
  * leave it. a 500 is an invitation whose mail did not go, after a pending row was written that the
  * list has to show.
@@ -838,7 +854,7 @@ function RemoveCard({
 }: {
 	readonly row: NonNullable<Route.ComponentProps['loaderData']['removing']>;
 	readonly members: Route.ComponentProps['loaderData']['members'];
-	/** what the money-access rules answered the press with, on a hosted site. */
+	/** what the role rules answered the press with, on a hosted site. */
 	readonly refusal?: string | undefined;
 }) {
 	const navigate = useNavigate();
@@ -847,10 +863,10 @@ function RemoveCard({
 	// where focus goes when the card comes down with no opener to go back to: a pasted address, a
 	// pointer press the browser did not focus, or a landed removal, whose row took its Remove with
 	// it. the row's own Remove while it stands, so a card left unanswered never aims the next press
-	// at another colleague; else the nearest Remove (`nearestStanding`) — on a hosted list a row with
-	// access offers a viewer without it none, so the next row may have nothing to land on. the rows
-	// are named while the row is still on the list, and each Remove is looked up when the card comes
-	// down, on the list the answer left.
+	// at another colleague; else the nearest Remove (`nearestStanding`) — on a hosted list an
+	// elevated row offers a viewer who cannot change roles none, so the next row may have nothing to
+	// land on. the rows are named while the row is still on the list, and each Remove is looked up
+	// when the card comes down, on the list the answer left.
 	const ids = members.map((member) => member.id);
 	const at = ids.indexOf(row.id);
 	const fallbackFocus = {
@@ -936,16 +952,21 @@ function invitedCard(email: string) {
 type HostedData = Extract<Route.ComponentProps['loaderData'], { hosted: true }>;
 type HostedRow = HostedData['members'][number];
 
+/** whether a row's switch stands on. */
+const switchedOn = (row: HostedRow) => row.role === SWITCHED_ROLE;
+
 /** the press that opens the invite card, which hands focus back to it when there is no opener. */
 const ADD_ID = 'members-add';
 
-const HAS_ACCESS = 'Has access';
-const NO_ACCESS = 'No access';
-const ACCESS_CAPTION = 'Money access';
+const ADMIN_WORD = 'Admin';
+const MEMBER_WORD = 'Member';
+const ROLE_CAPTION = 'Role';
 const NOT_SAVED = 'Not saved. Try again.';
-const LAST_HOLDER_HINT = 'Give another member who has joined access first.';
-const VIEWER_HINT =
-	'Only members with money access can change access or remove someone who has it.';
+const LAST_ADMIN_HINT = 'First make another member who has joined an admin.';
+const ADMINS_ONLY_HINT = 'Only admins can change roles or remove an admin.';
+const ADMIN_DESCRIPTION =
+	'Sees payouts, banking, savings, investments and referrals on better.giving, and chooses who ' +
+	'else is an admin.';
 
 /** the name a row's Remove is announced by: the row it drops, and which kind of row that is. */
 const removeName = (row: HostedRow) =>
@@ -955,17 +976,17 @@ const removeName = (row: HostedRow) =>
  * the hosted screen: the list first, one Add press under it, and the invite in a card
  * that press opens.
  *
- * what each viewer is offered is read off the loader's `holdsAccess` and `lastHolderId`, the same
- * rows the action's rules (`$lib/server/auth/money-access.ts`) decide by — so a control drawn here is
- * one the action would take, and a control left off is one it would refuse.
+ * what each viewer is offered is read off the loader's `canChangeRoles`, `lastAdminId` and each
+ * row's `elevated`, the same rows the action's rules (`$lib/server/auth/roles.ts`) decide by — so a
+ * control drawn here is one the action would take, and a control left off is one it would refuse.
  *
  * one table at every width: from 40rem a fixed-column table, so no state of a cell
- * moves a column, and under it each row stacked, its access and its Remove on one line — the
+ * moves a column, and under it each row stacked, its role and its Remove on one line — the
  * reflow is `.adm-members` in packages/operator/src/styles/adm.css. the roles are written out
  * because a table drawn as blocks loses them in WebKit.
  */
 function HostedMembers({
-	data: { members, holdsAccess, lastHolderId, ownPassword, sentTo, removing },
+	data: { members, canChangeRoles, lastAdminId, ownPassword, sentTo, removing },
 	actionData
 }: {
 	readonly data: HostedData;
@@ -974,7 +995,6 @@ function HostedMembers({
 	const [adding, setAdding] = useState(false);
 	const closeInvite = useCallback(() => setAdding(false), []);
 	const noteId = useId();
-	const accessHeadId = useId();
 	const lockHintId = useId();
 	// the card has closed on the list the invitation changed, so the row is the confirmation and
 	// this is the same fact said to a reader whose focus went back to the press that opened it. the
@@ -998,7 +1018,7 @@ function HostedMembers({
 		nearestStanding(
 			before.map((row) => row.id),
 			at,
-			accessId
+			roleSwitchId
 		)?.focus();
 	}, [members]);
 	// a refused removal leaves the row unremovable on the list read after it, and the card stays up
@@ -1020,9 +1040,9 @@ function HostedMembers({
 				</Section>
 			) : null}
 			<Stack tight>
-				{holdsAccess ? null : (
+				{canChangeRoles ? null : (
 					<p className="adm-members__note" id={noteId}>
-						{VIEWER_HINT}
+						{ADMINS_ONLY_HINT}
 					</p>
 				)}
 				<table
@@ -1033,23 +1053,20 @@ function HostedMembers({
 					// the landing a removal falls back to when it leaves no row (`RemoveCard`).
 					tabIndex={-1}
 					aria-label={listName(members.length)}
-					aria-describedby={holdsAccess ? undefined : noteId}
+					aria-describedby={canChangeRoles ? undefined : noteId}
 				>
 					<colgroup>
 						<col className="adm-members__col-email" />
-						<col className="adm-members__col-access" />
+						<col className="adm-members__col-role" />
 						<col className="adm-members__col-name" />
 						<col className="adm-members__col-status" />
 						<col className="adm-members__col-remove" />
 					</colgroup>
-					{/* no roles written here: under 40rem the head is not drawn at all,
-					    and the switches still take their names from it. */}
+					{/* no roles written here: under 40rem the head is not drawn at all. */}
 					<thead>
 						<tr>
 							<th scope="col">Email</th>
-							<th scope="col" id={accessHeadId}>
-								{ACCESS_CAPTION}
-							</th>
+							<th scope="col">{ROLE_CAPTION}</th>
 							<th scope="col">Name</th>
 							<th scope="col">Status</th>
 							<th scope="col" className="adm-members__remove">
@@ -1063,9 +1080,8 @@ function HostedMembers({
 							<HostedMemberRow
 								key={row.id}
 								row={row}
-								holdsAccess={holdsAccess}
-								lastHolder={row.id === lastHolderId}
-								accessHeadId={accessHeadId}
+								canChangeRoles={canChangeRoles}
+								lastAdmin={row.id === lastAdminId}
 								lockHintId={lockHintId}
 							/>
 						))}
@@ -1096,7 +1112,7 @@ function HostedMembers({
 				</p>
 			</div>
 			{adding ? (
-				<InviteCard holdsAccess={holdsAccess} actionData={actionData} onClose={closeInvite} />
+				<InviteCard canChangeRoles={canChangeRoles} actionData={actionData} onClose={closeInvite} />
 			) : null}
 			{removing && (removing.removable || removeRefusal !== undefined) ? (
 				<RemoveCard row={removing} members={members} refusal={removeRefusal} />
@@ -1106,46 +1122,38 @@ function HostedMembers({
 }
 
 /**
- * one person on the hosted list. a holder gets the switch on every row, locked on the last holder's;
- * a viewer without access gets the word, and no Remove on a row that has access.
+ * one person on the hosted list. a viewer who can change roles gets the switch on every row, locked
+ * on the last admin's; any other viewer gets the word, and no Remove on an elevated row.
  */
 function HostedMemberRow({
 	row,
-	holdsAccess,
-	lastHolder,
-	accessHeadId,
+	canChangeRoles,
+	lastAdmin,
 	lockHintId
 }: {
 	readonly row: HostedRow;
-	readonly holdsAccess: boolean;
-	readonly lastHolder: boolean;
-	readonly accessHeadId: string;
+	readonly canChangeRoles: boolean;
+	readonly lastAdmin: boolean;
 	readonly lockHintId: string;
 }) {
-	const headId = useId();
-	const word = row.moneyAccess ? HAS_ACCESS : NO_ACCESS;
+	const word = switchedOn(row) ? ADMIN_WORD : MEMBER_WORD;
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
-	const press = useAccessPress(row, lastHolder);
+	const press = useRolePress(row, lastAdmin);
 
 	return (
 		// biome-ignore lint/a11y/noRedundantRoles: as the table's, in `HostedMembers`.
 		<tr role="row">
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
-			<th scope="row" role="rowheader" id={headId}>
+			<th scope="row" role="rowheader">
 				{row.email}
 			</th>
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
-			<td role="cell" className="adm-members__access">
-				{holdsAccess ? (
-					<AccessSwitch
-						row={row}
-						press={press}
-						labelledBy={`${accessHeadId} ${headId}`}
-						lockHintId={lastHolder ? lockHintId : undefined}
-					/>
+			<td role="cell" className="adm-members__role">
+				{canChangeRoles ? (
+					<RoleSwitch row={row} press={press} lockHintId={lastAdmin ? lockHintId : undefined} />
 				) : (
-					<AccessWords word={word} refusal={press.refusal} />
+					<RoleWords word={word} refusal={press.refusal} />
 				)}
 			</td>
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
@@ -1158,7 +1166,7 @@ function HostedMemberRow({
 			</td>
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
 			<td role="cell" className="adm-members__remove">
-				{!holdsAccess && row.moneyAccess ? null : lastHolder ? (
+				{!canChangeRoles && row.elevated ? null : lastAdmin ? (
 					// a press that stays focusable so the hint it is described by is read; the action
 					// refuses the removal whatever the markup sends.
 					<Button
@@ -1188,11 +1196,11 @@ function HostedMemberRow({
 	);
 }
 
-/** each row's access press goes through a fetcher of its own, so rows save side by side. */
-const accessKey = (memberId: string) => `members-access-${memberId}`;
+/** each row's role press goes through a fetcher of its own, so rows save side by side. */
+const roleFetcherKey = (memberId: string) => `members-role-${memberId}`;
 
 /**
- * a row's access press as it stands: whether it is out, whether it is saving, and the sentence a
+ * a row's role press as it stands: whether it is out, whether it is saving, and the sentence a
  * refused press was answered with. a refusal names its rule at `form.result.error['']`; a row gone
  * since the list was drawn is answered with none, and is told to try again like any other press
  * that did not land.
@@ -1202,14 +1210,14 @@ const accessKey = (memberId: string) => `members-access-${memberId}`;
  * refusal stands — through the read after a press that landed, so the switch keeps the asked
  * position until the list carries it.
  *
- * a refusal answers the row as the list read after it drew it: once the row's access or its being
- * the last holder moves on from that, the refusal is dropped, so its sentence does not outlive its
+ * a refusal answers the row as the list read after it drew it: once the row's role or its being
+ * the last admin moves on from that, the refusal is dropped, so its sentence does not outlive its
  * reason.
  */
-function useAccessPress(row: HostedRow, lastHolder: boolean) {
-	const fetcher = useFetcher<AdminActionData>({ key: accessKey(row.id) });
+function useRolePress(row: HostedRow, lastAdmin: boolean) {
+	const fetcher = useFetcher<AdminActionData>({ key: roleFetcherKey(row.id) });
 	const out = fetcher.state !== 'idle';
-	const rowState = `${row.moneyAccess}:${lastHolder}`;
+	const rowState = `${switchedOn(row)}:${lastAdmin}`;
 	const [answered, setAnswered] = useState<{
 		readonly answer: AdminActionData;
 		readonly rowState: string;
@@ -1222,24 +1230,19 @@ function useAccessPress(row: HostedRow, lastHolder: boolean) {
 		settled !== undefined && answered?.answer === settled && answered.rowState !== rowState;
 	const refusal =
 		fetcher.state !== 'submitting' && fetcher.data?.form && !outlived
-			? (resultFor(ACCESS_FORM, fetcher.data)?.error?.['']?.[0] ?? NOT_SAVED)
+			? (resultFor(ROLE_FORM, fetcher.data)?.error?.['']?.[0] ?? NOT_SAVED)
 			: null;
 	const saving = out && refusal === null;
 	return { fetcher, out, saving, refusal };
 }
 
 /**
- * a row's access as words, for a viewer without access. a press refused because the viewer's own
- * access went is answered by a list read again without the switch that was pressed, so the
- * sentence is drawn here in its place, and takes the focus the switch held when it left the page.
+ * a row's role as words, for a viewer who cannot change roles. a press refused because the viewer
+ * stopped being an admin is answered by a list read again without the switch that was pressed, so
+ * the sentence is drawn here in its place, and takes the focus the switch held when it left the
+ * page.
  */
-function AccessWords({
-	word,
-	refusal
-}: {
-	readonly word: string;
-	readonly refusal: string | null;
-}) {
+function RoleWords({ word, refusal }: { readonly word: string; readonly refusal: string | null }) {
 	const said = useRef<HTMLParagraphElement>(null);
 	useEffect(() => {
 		if (refusal === null) return;
@@ -1249,7 +1252,7 @@ function AccessWords({
 
 	return (
 		<>
-			<span className="adm-members__caption">{ACCESS_CAPTION}</span>
+			<span className="adm-members__caption">{ROLE_CAPTION}</span>
 			<span className="adm-members__switchline">{word}</span>
 			{refusal === null ? null : (
 				<p className="adm-members__refused" tabIndex={-1} ref={said}>
@@ -1261,33 +1264,31 @@ function AccessWords({
 }
 
 /**
- * one row's money access, applied on the press: the switch posts that row alone and shows where it
- * is going while it goes. it stays focusable and turns away a second press while one is out; a
- * refused press snaps back to the stored position, says why, and the next press retries it.
+ * one row's role, applied on the press: the switch posts that row alone and shows where it is going
+ * while it goes. it stays focusable and turns away a second press while one is out; a refused press
+ * snaps back to the stored position, says why, and the next press retries it.
  *
  * the position is the stored one unless a press is saving, and then it is the position asked
  * for — read off the fetcher's own body, which it keeps through the revalidation that follows, so
  * the switch never flickers back between the answer and the list that carries it.
  */
-function AccessSwitch({
+function RoleSwitch({
 	row,
 	press: { fetcher, out, saving, refusal },
-	labelledBy,
 	lockHintId
 }: {
 	readonly row: HostedRow;
-	readonly press: ReturnType<typeof useAccessPress>;
-	readonly labelledBy: string;
-	/** set on the last holder's row: the switch is disabled, on, and described by this hint. */
+	readonly press: ReturnType<typeof useRolePress>;
+	/** set on the last admin's row: the switch is disabled, on, and described by this hint. */
 	readonly lockHintId: string | undefined;
 }) {
 	const alertId = useId();
-	const on = saving && fetcher.formData ? fetcher.formData.has('money_access') : row.moneyAccess;
+	const on = saving && fetcher.formData ? fetcher.formData.has('admin') : switchedOn(row);
 
 	return (
 		<>
 			<span className="adm-members__caption" aria-hidden="true">
-				{ACCESS_CAPTION}
+				{ROLE_CAPTION}
 			</span>
 			<span className="adm-members__switchline">
 				<input
@@ -1295,9 +1296,11 @@ function AccessSwitch({
 					// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its checked state itself, and the registry's switch writes no `aria-checked` (switch-css.usage.md).
 					role="switch"
 					className="ds-switch ds-switch-xs"
-					id={accessId(row.id)}
+					id={roleSwitchId(row.id)}
 					checked={on}
-					aria-labelledby={labelledBy}
+					// the column header says Role and the switch says whether the row is an admin, so the
+					// name is stated rather than taken from the two headers.
+					aria-label={`${ADMIN_WORD} ${row.email}`}
 					aria-describedby={lockHintId ?? (refusal === null ? undefined : alertId)}
 					disabled={lockHintId !== undefined}
 					aria-busy={out || undefined}
@@ -1305,13 +1308,13 @@ function AccessSwitch({
 					onChange={(event) => {
 						if (out) return;
 						const body = new FormData();
-						body.set(WHICH_FORM, ACCESS_FORM.id);
+						body.set(WHICH_FORM, ROLE_FORM.id);
 						body.set('member_id', row.id);
-						if (event.currentTarget.checked) body.set('money_access', 'on');
+						if (event.currentTarget.checked) body.set('admin', 'on');
 						fetcher.submit(body, { method: 'post' });
 					}}
 				/>
-				{saving ? null : <span aria-hidden="true">{on ? HAS_ACCESS : NO_ACCESS}</span>}
+				{saving ? null : <span aria-hidden="true">{on ? ADMIN_WORD : MEMBER_WORD}</span>}
 				{/* this status and the alert under the line stay mounted, so what arrives in them is a
 				    change a reader hears. */}
 				<span role="status" className="adm-members__saving">
@@ -1319,7 +1322,7 @@ function AccessSwitch({
 				</span>
 			</span>
 			{/* one element under the switch line: the stacked row under 40rem gives this cell three
-			    rows (`.adm-members__access` in packages/operator/src/styles/adm.css). the refusal is
+			    rows (`.adm-members__role` in packages/operator/src/styles/adm.css). the refusal is
 			    under the line, so a sentence that wraps leaves the switch and Remove on one line. */}
 			<div>
 				<p role="alert" id={alertId} className="adm-members__refused">
@@ -1327,7 +1330,7 @@ function AccessSwitch({
 				</p>
 				{lockHintId === undefined ? null : (
 					<p className="adm-members__why" id={lockHintId}>
-						{LAST_HOLDER_HINT}
+						{LAST_ADMIN_HINT}
 					</p>
 				)}
 			</div>
@@ -1336,8 +1339,8 @@ function AccessSwitch({
 }
 
 /**
- * the invite card: the address, its hint, and for a holder the access the invitation carries — off at
- * every opening, since the card mounts fresh each time.
+ * the invite card: the address, its hint, and for a viewer who can change roles whether the
+ * invitation is to an admin — off at every opening, since the card mounts fresh each time.
  *
  * the send is a navigation, and the card stays mounted through it: a refusal comes back as this
  * form's rejection and is drawn under the box, and a landing redirects with no rejection, which
@@ -1345,11 +1348,11 @@ function AccessSwitch({
  * opening, so the box is not seeded from it.
  */
 function InviteCard({
-	holdsAccess,
+	canChangeRoles,
 	actionData,
 	onClose
 }: {
-	readonly holdsAccess: boolean;
+	readonly canChangeRoles: boolean;
 	readonly actionData: AdminActionData;
 	readonly onClose: () => void;
 }) {
@@ -1427,22 +1430,22 @@ function InviteCard({
 						placeholder="name@example.org"
 						hint="They sign in on this site."
 					/>
-					{holdsAccess ? (
+					{canChangeRoles ? (
 						<label className="ds-switch-field ds-switch-field-inline">
 							<span className="ds-switch-label" id={switchLabelId}>
-								{ACCESS_CAPTION}
+								{ADMIN_WORD}
 							</span>
 							<input
 								type="checkbox"
 								// biome-ignore lint/a11y/useAriaPropsForRole: as the row's switch.
 								role="switch"
 								className="ds-switch"
-								name="money_access"
+								name="admin"
 								aria-labelledby={switchLabelId}
 								aria-describedby={switchHintId}
 							/>
 							<span className="ds-switch-hint" id={switchHintId}>
-								Payouts, banking, savings, investments and referrals on better.giving.
+								{ADMIN_DESCRIPTION}
 							</span>
 						</label>
 					) : null}

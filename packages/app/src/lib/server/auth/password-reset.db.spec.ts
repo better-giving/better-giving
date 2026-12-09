@@ -87,7 +87,7 @@ async function member(email: string, name = 'Priya'): Promise<string> {
 		email,
 		now: NOW,
 		actor: STAFF_USER_ID,
-		moneyAccess: false
+		role: 'member'
 	});
 	if (!invited.ok) throw new Error(`expected an invitation, got ${invited.reason}`);
 

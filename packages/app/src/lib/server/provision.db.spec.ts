@@ -3,7 +3,7 @@ import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createAuth, STAFF_USER_EMAIL } from './auth';
 import { readInvitation, redeemInvitation } from './auth/invitations';
-import { holdsMoneyAccess } from './auth/money-access';
+import { hasPermission } from './auth/roles';
 import { resolveAuthSecret } from './auth/signing-key';
 import { findLiveKey } from './connector/keys';
 import { beforeNextBatch } from './db/batch.testing';
@@ -187,8 +187,8 @@ describe('db:provision', () => {
 		expect(reprinted).toMatch(/\(bgc_.{4}….{4}\)/);
 	});
 
-	/** so the new site has somebody who can grant money access to the next member. */
-	it('makes its invited member a money-access holder once they accept', async () => {
+	/** so the new site has somebody who can make the next member an admin. */
+	it('makes its invited member an admin once they accept', async () => {
 		const own = await scratch();
 		const done = await runProvision(ARGS, { ...env, DATABASE_URL: own.url });
 		if (!done.ok) throw new Error(done.message);
@@ -197,10 +197,10 @@ describe('db:provision', () => {
 		const signingKey = await resolveAuthSecret(db, {});
 		if (!signingKey.ok) throw new Error(signingKey.cause);
 
-		// the first accepted member holds when none does, so redeeming alone cannot tell whether
-		// provision sent the access: the written invitation is what carries it.
-		const written = await own.client.execute('select money_access from auth_member_invitation');
-		expect(written.rows.map((row) => Number(row.money_access))).toEqual([1]);
+		// the first joined member is an admin when none is, so redeeming alone cannot tell whether
+		// provision sent the role: the written invitation is what carries it.
+		const written = await own.client.execute('select role from auth_member_invitation');
+		expect(written.rows.map((row) => row.role)).toEqual(['admin']);
 
 		const redeemed = await redeemInvitation(
 			db,
@@ -215,7 +215,7 @@ describe('db:provision', () => {
 		);
 		if (!redeemed.ok) throw new Error(`expected a member, got ${redeemed.reason}`);
 
-		expect(await holdsMoneyAccess(db, redeemed.user.id)).toBe(true);
+		expect(await hasPermission(db, redeemed.user.id, 'roles')).toBe(true);
 	});
 
 	it('rotates the key on request: one new key printed once, the old one revoked', async () => {
@@ -764,16 +764,16 @@ describe('db:provision with the team as a list', () => {
 		}
 	});
 
-	it('stores each member’s own money access on their invitation', async () => {
+	it('invites a member sent with money as an admin, and one without as a member', async () => {
 		const made = await scratch();
 		const run = await runProvision(HOSTED_ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
 		if (!run.ok) throw new Error(run.message);
 		const stored = await made.client.execute(
-			'select email, money_access from auth_member_invitation order by email'
+			'select email, role from auth_member_invitation order by email'
 		);
-		expect(stored.rows.map((row) => [row.email, Number(row.money_access)])).toEqual([
-			['nadia@riverbank.example', 1],
-			['omar@riverbank.example', 0]
+		expect(stored.rows.map((row) => [row.email, row.role])).toEqual([
+			['nadia@riverbank.example', 'admin'],
+			['omar@riverbank.example', 'member']
 		]);
 	});
 

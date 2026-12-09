@@ -19,6 +19,7 @@ import { type AuthEnv, isLoopbackHost, pinnedOrigin } from './env';
 import { MEMBER_PASSWORD_MIN_LENGTH } from './invitations';
 import { providerPlugins, type ProviderRuntime } from './provider-plugins';
 import { deleteResetLinks } from './reset-links';
+import { DEFAULT_ROLE } from './roles';
 import { staffCredentialPlugin } from './staff-plugin';
 
 export { publishedOrigin, readAuthEnv, readPin, type AuthEnv, type PinReading } from './env';
@@ -39,20 +40,27 @@ export {
 } from './invitations';
 export {
 	type Actor,
-	holdsMoneyAccess,
-	type MoneyAccessRefusal,
+	DEFAULT_ROLE,
+	FIRST_MEMBER_ROLE,
+	grants,
+	grantsAny,
+	hasPermission,
+	type Permission,
+	type Role,
+	type RoleRefusal,
+	ROLES,
 	UNRESTRICTED
-} from './money-access';
+} from './roles';
 export {
 	changeMemberPassword,
 	listMembers,
 	removeMember,
 	requestPasswordReset,
 	resetMemberPassword,
-	setMoneyAccess,
+	setRole,
 	signInMember,
 	type MemberRow,
-	type MoneyAccessResult,
+	type RoleResult,
 	type MemberSignIn,
 	type PasswordChange,
 	type PasswordReset,
@@ -344,11 +352,11 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 		user: {
 			modelName: 'authUser',
 			// declared so better-auth's sign-up writes the column and `auth.spec.ts` knows it.
-			// `input: false`: no sign-up body sets a permission; `redeemInvitation` copies the
-			// invitation's onto the new member, or grants it while no other member holds it
-			// (./invitations.ts).
+			// `input: false`: no sign-up body sets a role; `redeemInvitation` copies the
+			// invitation's onto the new member, or gives `FIRST_MEMBER_ROLE` while no other
+			// member's role grants `roles` (./invitations.ts).
 			additionalFields: {
-				moneyAccess: { type: 'boolean', required: false, defaultValue: false, input: false }
+				role: { type: 'string', required: false, defaultValue: DEFAULT_ROLE, input: false }
 			}
 		},
 		session: {

@@ -1,7 +1,7 @@
 import type { Client } from '@libsql/client';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAuth, inviteMember, redeemInvitation } from '$lib/server/auth';
-import { losesAccessBeforeWrite } from '$lib/server/auth/money-access.testing';
+import { losesRoleBeforeWrite } from '$lib/server/auth/roles.testing';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -139,7 +139,7 @@ async function signInAsMember(email: string): Promise<string> {
 		email,
 		now: new Date(),
 		actor: STAFF_USER_ID,
-		moneyAccess: false
+		role: 'member'
 	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 
@@ -176,7 +176,7 @@ async function invitationFor(email: string): Promise<string> {
 		email,
 		now: new Date(),
 		actor: STAFF_USER_ID,
-		moneyAccess: false
+		role: 'member'
 	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	return invited.token;
@@ -209,8 +209,11 @@ type Row = {
 	email: string;
 	name: string | null;
 	invited: boolean;
-	moneyAccess: boolean;
+	role: string;
 };
+
+/** a row on a hosted site, which says whether its role grants any permission. */
+type HostedRow = Row & { elevated: boolean };
 
 /** the loader's answer on a hosted site. */
 async function visitHosted(
@@ -218,12 +221,12 @@ async function visitHosted(
 	search = ''
 ): Promise<{
 	hosted: true;
-	members: Row[];
-	holdsAccess: boolean;
-	lastHolderId: string | null;
+	members: HostedRow[];
+	canChangeRoles: boolean;
+	lastAdminId: string | null;
 	ownPassword: boolean;
 	sentTo: string | null;
-	removing: (Row & { removable: boolean }) | null;
+	removing: (HostedRow & { removable: boolean }) | null;
 }> {
 	const response = await request(
 		new Request(`${ORIGIN}${SCREEN}${search}`, { headers: { cookie } }),
@@ -493,14 +496,14 @@ describe('POST /admin/members — removing a colleague', () => {
 	});
 
 	/**
-	 * a self-hosted site has no money-access rules, so the deployer removes a row whatever its access
-	 * says — including the one member holding it, which a hosted site would keep.
+	 * a self-hosted site consults no one's role, so the deployer removes a row whatever its role —
+	 * including the one admin who has joined, whom a hosted site would keep.
 	 */
-	it('removes a member and an invitation carrying money access', async () => {
+	it('removes an admin and an invitation to one', async () => {
 		await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
+		await makeAdmin('nadia@riverbanktrust.org');
 		await invitationFor('sam@riverbanktrust.org');
-		await run(stmt('update auth_member_invitation set money_access = 1'));
+		await run(stmt("update auth_member_invitation set role = 'admin'"));
 		const listed = await visit(staffSession);
 
 		for (const row of listed.members) {
@@ -511,14 +514,14 @@ describe('POST /admin/members — removing a colleague', () => {
 		expect((await visit(staffSession)).members).toEqual([]);
 	});
 
-	/** a self-hosted site has no switch, so a body asking for access invites without it. */
-	it('invites without money access whatever the body asks', async () => {
-		await post(staffSession, accessInviteBody('sam@riverbanktrust.org'), {
+	/** a self-hosted site has no switch, so a body asking for an admin invites a member. */
+	it('invites a member whatever the body asks', async () => {
+		await post(staffSession, adminInviteBody('sam@riverbanktrust.org'), {
 			mail: MAIL_UNREACHABLE
 		});
 
 		expect((await visit(staffSession)).members).toMatchObject([
-			{ email: 'sam@riverbanktrust.org', moneyAccess: false }
+			{ email: 'sam@riverbanktrust.org', role: 'member' }
 		]);
 	});
 
@@ -551,11 +554,11 @@ describe('POST /admin/members — a press that is not the deployer’s', () => {
 });
 
 // ---------------------------------------------------------------------------
-// a hosted site, where money access decides who may do what (`$lib/server/auth/money-access.ts`).
+// a hosted site, where each member's role decides who may do what (`$lib/server/auth/roles.ts`).
 
-/** turns one member's money access on. */
-async function grantAccess(email: string): Promise<void> {
-	await run(stmt('update auth_user set money_access = 1 where email = ?', email));
+/** makes one joined member an admin. */
+async function makeAdmin(email: string): Promise<void> {
+	await run(stmt("update auth_user set role = 'admin' where email = ?", email));
 }
 
 /** the id a row is listed under. */
@@ -565,37 +568,37 @@ async function idOf(email: string): Promise<string> {
 	return row.id;
 }
 
-describe('GET /admin/members on a hosted site — who holds money access', () => {
-	it('lists each row with its access, says whether the viewer holds it, and names the last holder', async () => {
+describe('GET /admin/members on a hosted site — who is an admin', () => {
+	it('lists each row with its role and whether that role grants anything, says whether the viewer may change roles, and names the last admin', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
+		await makeAdmin('nadia@riverbanktrust.org');
 		await invitationFor('sam@riverbanktrust.org');
 
 		const screen = await visitHosted(nadia);
 
 		expect(screen.hosted).toBe(true);
-		expect(screen.holdsAccess).toBe(true);
-		expect(screen.members.map((m) => [m.email, m.moneyAccess])).toEqual([
-			['nadia@riverbanktrust.org', true],
-			['sam@riverbanktrust.org', false]
+		expect(screen.canChangeRoles).toBe(true);
+		expect(screen.members.map((m) => [m.email, m.role, m.elevated])).toEqual([
+			['nadia@riverbanktrust.org', 'admin', true],
+			['sam@riverbanktrust.org', 'member', false]
 		]);
-		expect(screen.lastHolderId).toBe(await idOf('nadia@riverbanktrust.org'));
+		expect(screen.lastAdminId).toBe(await idOf('nadia@riverbanktrust.org'));
 	});
 
-	it('names no last holder while two members hold access, and offers either row for removal', async () => {
+	it('names no last admin while two members are admins, and offers either row for removal', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
 		await signInAsSecondMember('wally@riverbanktrust.org');
-		await grantAccess('wally@riverbanktrust.org');
+		await makeAdmin('wally@riverbanktrust.org');
 		const wallyId = await idOf('wally@riverbanktrust.org');
 		const nadiaId = await idOf('nadia@riverbanktrust.org');
 
 		const screen = await visitHosted(nadia);
 
-		expect(screen.members.filter((m) => m.moneyAccess).map((m) => m.id)).toEqual([
+		expect(screen.members.filter((m) => m.role === 'admin').map((m) => m.id)).toEqual([
 			nadiaId,
 			wallyId
 		]);
-		expect(screen.lastHolderId).toBeNull();
+		expect(screen.lastAdminId).toBeNull();
 		expect((await visitHosted(nadia, `?confirm=${wallyId}`)).removing).toMatchObject({
 			id: wallyId,
 			removable: true
@@ -606,19 +609,19 @@ describe('GET /admin/members on a hosted site — who holds money access', () =>
 		});
 	});
 
-	it('still names the one accepted holder when an invitation carrying access sits beside them', async () => {
+	it('still names the one joined admin when an invitation to an admin sits beside them', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
 		await invitationFor('priya@riverbanktrust.org');
-		await run(stmt('update auth_member_invitation set money_access = 1'));
+		await run(stmt("update auth_member_invitation set role = 'admin'"));
 		const nadiaId = await idOf('nadia@riverbanktrust.org');
 
 		const screen = await visitHosted(nadia, `?confirm=${nadiaId}`);
 
-		expect(screen.members.map((m) => [m.email, m.moneyAccess])).toEqual([
-			['nadia@riverbanktrust.org', true],
-			['priya@riverbanktrust.org', true]
+		expect(screen.members.map((m) => [m.email, m.role, m.elevated])).toEqual([
+			['nadia@riverbanktrust.org', 'admin', true],
+			['priya@riverbanktrust.org', 'admin', true]
 		]);
-		expect(screen.lastHolderId).toBe(nadiaId);
+		expect(screen.lastAdminId).toBe(nadiaId);
 		expect(screen.removing).toMatchObject({ id: nadiaId, removable: false });
 	});
 
@@ -631,27 +634,27 @@ describe('GET /admin/members on a hosted site — who holds money access', () =>
 	});
 });
 
-function accessBody(id: string, on: boolean): FormData {
+function roleBody(id: string, admin: boolean): FormData {
 	const body = new FormData();
-	body.set('__form_id__', 'members-access');
+	body.set('__form_id__', 'members-role');
 	body.set('member_id', id);
-	if (on) body.set('money_access', 'on');
+	if (admin) body.set('admin', 'on');
 	return body;
 }
 
-function accessInviteBody(email: string): FormData {
+function adminInviteBody(email: string): FormData {
 	const body = inviteBody(email);
-	body.set('money_access', 'on');
+	body.set('admin', 'on');
 	return body;
 }
 
-/** a second colleague, accepted, holding a session of their own. */
+/** a second colleague, joined, holding a session of their own. */
 async function signInAsSecondMember(email: string): Promise<string> {
 	const invited = await inviteMember(db, {
 		email,
 		now: new Date(),
 		actor: STAFF_USER_ID,
-		moneyAccess: false
+		role: 'member'
 	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	const redeemed = await redeemInvitation(db, await authInstance(), {
@@ -665,21 +668,21 @@ async function signInAsSecondMember(email: string): Promise<string> {
 	return asCookieHeader([...redeemed.cookies]);
 }
 
-async function accessOf(email: string): Promise<boolean | undefined> {
-	return (await visitHosted(staffSession)).members.find((m) => m.email === email)?.moneyAccess;
+async function roleOf(email: string): Promise<string | undefined> {
+	return (await visitHosted(staffSession)).members.find((m) => m.email === email)?.role;
 }
 
 /**
- * the site's first member, who holds money access by `redeemInvitation`'s rule
- * ($lib/server/auth/invitations.ts), so a colleague redeemed after them joins without it.
+ * the site's first member, an admin by `redeemInvitation`'s rule ($lib/server/auth/invitations.ts),
+ * so a colleague redeemed after them joins as a member.
  */
-async function firstHolder(): Promise<void> {
+async function firstAdmin(): Promise<void> {
 	await signInAsMember('ana@riverbanktrust.org');
 }
 
-describe('POST /admin/members on a hosted site — a member without money access', () => {
-	it('may invite without access and remove a row without it', async () => {
-		await firstHolder();
+describe('POST /admin/members on a hosted site — a member', () => {
+	it('may invite a member and remove a row whose role grants nothing', async () => {
+		await firstAdmin();
 		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
 		await invitationFor('dana@riverbanktrust.org');
 
@@ -701,15 +704,14 @@ describe('POST /admin/members on a hosted site — a member without money access
 		]);
 	});
 
-	it('cannot turn access on, for a member or an invitation', async () => {
-		await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
+	it('cannot make a member or an invitation an admin', async () => {
+		await firstAdmin();
 		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
 		await invitationFor('dana@riverbanktrust.org');
 
 		for (const email of ['wally@riverbanktrust.org', 'dana@riverbanktrust.org']) {
 			const id = await idOf(email);
-			const answer = await post(wally, accessBody(id, true), { hosted: true });
+			const answer = await post(wally, roleBody(id, true), { hosted: true });
 
 			expect(answer.status).toBe(403);
 			const reply = (await answer.json()) as {
@@ -717,58 +719,50 @@ describe('POST /admin/members on a hosted site — a member without money access
 				form: { result: { error?: Record<string, string[]> } };
 			};
 			expect(reply.memberId).toBe(id);
-			expect(reply.form.result.error?.['']).toEqual([
-				'Not saved. Only members with money access can do that.'
-			]);
-			expect(await accessOf(email)).toBe(false);
+			expect(reply.form.result.error?.['']).toEqual(['Not saved. Only admins can do that.']);
+			expect(await roleOf(email)).toBe('member');
 		}
 	});
 
-	it('cannot send an invitation carrying access', async () => {
-		await firstHolder();
+	it('cannot invite an admin', async () => {
+		await firstAdmin();
 		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
 
-		const answer = await post(wally, accessInviteBody('sam@riverbanktrust.org'), { hosted: true });
+		const answer = await post(wally, adminInviteBody('sam@riverbanktrust.org'), { hosted: true });
 
 		expect(answer.status).toBe(403);
-		expect(await underTheBox(answer)).toEqual([
-			'Not saved. Only members with money access can do that.'
-		]);
+		expect(await underTheBox(answer)).toEqual(['Not saved. Only admins can do that.']);
 		expect(await liveInvitations()).toBe(0);
 	});
 
-	it('cannot remove a member or an invitation that has access', async () => {
-		await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
+	it('cannot remove an admin or an invitation to one', async () => {
+		await firstAdmin();
 		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
 		await invitationFor('priya@riverbanktrust.org');
-		await run(stmt('update auth_member_invitation set money_access = 1'));
+		await run(stmt("update auth_member_invitation set role = 'admin'"));
 
-		for (const email of ['nadia@riverbanktrust.org', 'priya@riverbanktrust.org']) {
+		for (const email of ['ana@riverbanktrust.org', 'priya@riverbanktrust.org']) {
 			const answer = await post(wally, removeBody(await idOf(email)), { hosted: true });
 
 			expect(answer.status).toBe(403);
-			expect(await formRefusal(answer)).toBe(
-				'Not saved. Only members with money access can do that.'
-			);
+			expect(await formRefusal(answer)).toBe('Not saved. Only admins can do that.');
 		}
 		expect((await visitHosted(wally)).members).toHaveLength(3);
 	});
 
-	it('is told a row that has access is not one it may remove', async () => {
-		await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
+	it('is told an admin’s row is not one it may remove', async () => {
+		await firstAdmin();
 		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
-		const nadiaId = await idOf('nadia@riverbanktrust.org');
+		const anaId = await idOf('ana@riverbanktrust.org');
 
-		const screen = await visitHosted(wally, `?confirm=${nadiaId}`);
+		const screen = await visitHosted(wally, `?confirm=${anaId}`);
 
-		expect(screen.holdsAccess).toBe(false);
-		expect(screen.removing).toMatchObject({ id: nadiaId, removable: false });
+		expect(screen.canChangeRoles).toBe(false);
+		expect(screen.removing).toMatchObject({ id: anaId, removable: false });
 	});
 
-	it('is told a row without access is one it may remove', async () => {
-		await firstHolder();
+	it('is told a member’s row is one it may remove', async () => {
+		await firstAdmin();
 		await signInAsMember('nadia@riverbanktrust.org');
 		const wally = await signInAsSecondMember('wally@riverbanktrust.org');
 		const nadiaId = await idOf('nadia@riverbanktrust.org');
@@ -778,41 +772,55 @@ describe('POST /admin/members on a hosted site — a member without money access
 		expect(screen.removing).toMatchObject({ id: nadiaId, removable: true });
 	});
 
-	/** the deployer's session holds no money access on a hosted site, so it is a non-holder too. */
+	/** the deployer's session holds no role that grants anything on a hosted site. */
 	it('includes the deployer’s session', async () => {
-		await firstHolder();
+		await firstAdmin();
 		await signInAsMember('nadia@riverbanktrust.org');
+		const anaId = await idOf('ana@riverbanktrust.org');
 
-		const answer = await post(
+		const promoted = await post(
 			staffSession,
-			accessBody(await idOf('nadia@riverbanktrust.org'), true),
+			roleBody(await idOf('nadia@riverbanktrust.org'), true),
 			{ hosted: true }
 		);
+		const screen = await visitHosted(staffSession, `?confirm=${anaId}`);
 
-		expect(answer.status).toBe(403);
-		expect(await accessOf('nadia@riverbanktrust.org')).toBe(false);
+		expect(promoted.status).toBe(403);
+		expect(await roleOf('nadia@riverbanktrust.org')).toBe('member');
+		expect(screen.canChangeRoles).toBe(false);
+		expect(screen.removing).toMatchObject({ id: anaId, removable: false });
 	});
 });
 
-describe('POST /admin/members on a hosted site — a member holding money access', () => {
-	it('turns another member’s access on, and the answer names the row', async () => {
+describe('POST /admin/members on a hosted site — an admin', () => {
+	it('makes another member an admin, and the answer names the row', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
 		await signInAsSecondMember('wally@riverbanktrust.org');
 		const wallyId = await idOf('wally@riverbanktrust.org');
 
-		const answer = await post(nadia, accessBody(wallyId, true), { hosted: true });
+		const answer = await post(nadia, roleBody(wallyId, true), { hosted: true });
 
 		expect(answer.status).toBe(200);
-		expect(await answer.json()).toEqual({ accessSet: { memberId: wallyId, on: true } });
-		expect(await accessOf('wally@riverbanktrust.org')).toBe(true);
+		expect(await answer.json()).toEqual({ roleSet: { memberId: wallyId, role: 'admin' } });
+		expect(await roleOf('wally@riverbanktrust.org')).toBe('admin');
 	});
 
-	it('sends an invitation carrying access, which the list shows', async () => {
+	it('makes another admin a member when the box is absent', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
+		await signInAsSecondMember('wally@riverbanktrust.org');
+		await makeAdmin('wally@riverbanktrust.org');
+		const wallyId = await idOf('wally@riverbanktrust.org');
 
-		await post(nadia, accessInviteBody('priya@riverbanktrust.org'), {
+		const answer = await post(nadia, roleBody(wallyId, false), { hosted: true });
+
+		expect(await answer.json()).toEqual({ roleSet: { memberId: wallyId, role: 'member' } });
+		expect(await roleOf('wally@riverbanktrust.org')).toBe('member');
+	});
+
+	it('invites an admin, which the list shows', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+
+		await post(nadia, adminInviteBody('priya@riverbanktrust.org'), {
 			hosted: true,
 			mail: MAIL_UNREACHABLE
 		});
@@ -820,31 +828,28 @@ describe('POST /admin/members on a hosted site — a member holding money access
 		const priya = (await visitHosted(nadia)).members.find(
 			(m) => m.email === 'priya@riverbanktrust.org'
 		);
-		expect(priya).toMatchObject({ invited: true, moneyAccess: true });
+		expect(priya).toMatchObject({ invited: true, role: 'admin' });
 	});
 
-	it('cannot turn off the last accepted holder’s access, even with an access invitation pending', async () => {
+	it('cannot make the last joined admin a member, even with an invitation to an admin pending', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
 		await invitationFor('priya@riverbanktrust.org');
-		await run(stmt('update auth_member_invitation set money_access = 1'));
+		await run(stmt("update auth_member_invitation set role = 'admin'"));
 		const nadiaId = await idOf('nadia@riverbanktrust.org');
 
-		const answer = await post(nadia, accessBody(nadiaId, false), { hosted: true });
+		const answer = await post(nadia, roleBody(nadiaId, false), { hosted: true });
 
 		expect(answer.status).toBe(409);
 		expect(await formRefusal(answer)).toBe(
-			'Not saved. They are the last member with money access. Give another member who has ' +
-				'joined access first.'
+			'Not saved. They are the last admin. First make another member who has joined an admin.'
 		);
-		expect(await accessOf('nadia@riverbanktrust.org')).toBe(true);
+		expect(await roleOf('nadia@riverbanktrust.org')).toBe('admin');
 	});
 
-	it('cannot remove the last accepted holder, even with an access invitation pending', async () => {
+	it('cannot remove the last joined admin, even with an invitation to an admin pending', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
 		await invitationFor('priya@riverbanktrust.org');
-		await run(stmt('update auth_member_invitation set money_access = 1'));
+		await run(stmt("update auth_member_invitation set role = 'admin'"));
 		const nadiaId = await idOf('nadia@riverbanktrust.org');
 
 		const answer = await post(nadia, removeBody(nadiaId), {
@@ -853,7 +858,7 @@ describe('POST /admin/members on a hosted site — a member holding money access
 		});
 
 		expect(answer.status).toBe(409);
-		expect(await formRefusal(answer)).toContain('They are the last member with money access.');
+		expect(await formRefusal(answer)).toContain('They are the last admin.');
 		expect(await sessionsFor('nadia@riverbanktrust.org')).toBe(1);
 		// the revalidated read still names the asked row, so the card that asked can say why.
 		expect((await visitHosted(nadia, `?confirm=${nadiaId}`)).removing).toMatchObject({
@@ -862,42 +867,39 @@ describe('POST /admin/members on a hosted site — a member holding money access
 		});
 	});
 
-	it('is refused once its own access has gone, though the screen it pressed on was a holder’s', async () => {
+	it('is refused once it is no longer an admin, though the screen it pressed on was an admin’s', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
-		await grantAccess('nadia@riverbanktrust.org');
 		await signInAsSecondMember('wally@riverbanktrust.org');
-		await grantAccess('wally@riverbanktrust.org');
+		await makeAdmin('wally@riverbanktrust.org');
 		const wallyId = await idOf('wally@riverbanktrust.org');
-		// gone before the press: the action re-asks, so this is `not-holder`, worded as for any
-		// non-holder. gone between the action's read and its write is the next case.
+		// demoted before the press: the action re-asks, so this is `not-admin`, worded as for any
+		// member. demoted between the action's read and its write is the next case.
 		await run(
-			stmt('update auth_user set money_access = 0 where email = ?', 'nadia@riverbanktrust.org')
+			stmt("update auth_user set role = 'member' where email = ?", 'nadia@riverbanktrust.org')
 		);
 
-		const answer = await post(nadia, accessBody(wallyId, false), { hosted: true });
+		const answer = await post(nadia, roleBody(wallyId, false), { hosted: true });
 
 		expect(answer.status).toBe(403);
-		expect(await formRefusal(answer)).toBe(
-			'Not saved. Only members with money access can do that.'
-		);
-		expect(await accessOf('wally@riverbanktrust.org')).toBe(true);
+		expect(await formRefusal(answer)).toBe('Not saved. Only admins can do that.');
+		expect(await roleOf('wally@riverbanktrust.org')).toBe('admin');
 	});
 });
 
-describe('POST /admin/members on a hosted site — access lost mid-press', () => {
-	it('refuses an invitation carrying access in the lost-access wording, and writes none', async () => {
+describe('POST /admin/members on a hosted site — demoted mid-press', () => {
+	it('refuses an invitation to an admin in the lost-admin wording, and writes none', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
 		const nadiaId = await idOf('nadia@riverbanktrust.org');
 
-		const answer = await post(nadia, accessInviteBody('priya@riverbanktrust.org'), {
+		const answer = await post(nadia, adminInviteBody('priya@riverbanktrust.org'), {
 			hosted: true,
-			through: losesAccessBeforeWrite(client, nadiaId)
+			through: losesRoleBeforeWrite(client, nadiaId)
 		});
 
 		expect(answer.status).toBe(403);
-		expect(await underTheBox(answer)).toEqual(['Not saved. You no longer have money access.']);
+		expect(await underTheBox(answer)).toEqual(['Not saved. You are no longer an admin.']);
 		expect(await liveInvitations()).toBe(0);
-		expect(await accessOf('nadia@riverbanktrust.org')).toBe(false);
+		expect(await roleOf('nadia@riverbanktrust.org')).toBe('member');
 	});
 });
 

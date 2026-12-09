@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { readAuthEnv, readPin } from './auth/env';
 import { normaliseEmail, type PreparedInvitation, prepareInvitation } from './auth/invitations';
+import { grants } from './auth/roles';
 import {
 	type PlatformClientInput,
 	platformClientStatement,
@@ -43,10 +44,10 @@ import { addSitesStatements, readSites } from './sites/queries';
 //
 // a hosted site's setup names its first team with `--members`, Better Giving's members list as
 // `[{"email": …, "money": true}]`, one invitation each, in place of `--member-email`'s one address;
-// `money` is the invitation's money access; a member who joins while no accepted member holds
-// access gets it whatever the invitation said (`redeemInvitation`). it also hands over Better
-// Giving's sign-in client (`--platform-url`, `--platform-client-id`, `--platform-client-secret`),
-// stored as ./auth/platform-client.ts has it. the client and a sent connector key are what a run
+// `money: true` invites an `admin` and `false` a `member` (./auth/roles.ts); a member who joins
+// while no joined member's role grants `roles` is made an admin whatever the invitation said
+// (`redeemInvitation`). it also hands over Better Giving's sign-in client (`--platform-url`,
+// `--platform-client-id`, `--platform-client-secret`), stored as ./auth/platform-client.ts has it. the client and a sent connector key are what a run
 // against a set-up database writes besides a rotate: each provisioning puts both in place of the
 // stored ones, except a key that is already the live setup key, which is left as it is, and a key
 // stored here before and revoked, which is refused before anything is written.
@@ -128,8 +129,10 @@ export type ProvisionRequest = {
 };
 
 /**
- * one of the first team. `money` is whether Better Giving admits them to the organisation's money
- * pages; it is on the outcome and is the access their invitation carries.
+ * one of the first team. on the way in, `money` picks the role their invitation carries: `admin`
+ * when true, `member` when false. on the outcome it is whether that role grants `money`
+ * (`ROLES` in ./auth/roles.ts), which Better Giving reads as admitting them to the organisation's
+ * money pages.
  */
 export type ProvisionMember = { readonly email: string; readonly money: boolean };
 
@@ -355,17 +358,13 @@ export async function provisionSite(
 			refuse({ members: `names ${email} twice` });
 			continue;
 		}
-		const invitation = await prepareInvitation(db, {
-			email,
-			now,
-			invitedBy: null,
-			moneyAccess: member.money
-		});
+		const role = member.money ? 'admin' : 'member';
+		const invitation = await prepareInvitation(db, { email, now, invitedBy: null, role });
 		if (!invitation.ok) {
 			refuse({ members: invitationProblem(email, invitation.reason) });
 			continue;
 		}
-		members.push({ email: invitation.email, money: member.money });
+		members.push({ email: invitation.email, money: grants(role, 'money') });
 		invitations.push(invitation);
 	}
 
@@ -530,7 +529,7 @@ export async function runProvision(
 
 /**
  * the first team from `--members`, Better Giving's list as JSON, or from `--member-email`, one
- * address with money access. one of the two, never both; with neither, one blank address, which
+ * address invited as an admin. one of the two, never both; with neither, one blank address, which
  * the invitation refuses under `--member-email`.
  */
 function readTeam(

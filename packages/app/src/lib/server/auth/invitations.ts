@@ -26,12 +26,16 @@ import {
 import type { Auth } from './index';
 import {
 	type Actor,
-	anotherHolder,
-	holds,
-	holdsMoneyAccess,
-	type MoneyAccessRefusal,
+	anotherWith,
+	can,
+	FIRST_MEMBER_ROLE,
+	grantsAny,
+	grantsNothing,
+	hasPermission,
+	type Role,
+	type RoleRefusal,
 	UNRESTRICTED
-} from './money-access';
+} from './roles';
 import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 
 // how a colleague becomes a member, from the invitation to the session.
@@ -116,16 +120,16 @@ export type InviteResult =
 	| { readonly ok: true; readonly token: string; readonly expiresAt: Date }
 	| AddressRefusal
 	/**
-	 * the actor does not hold money access (./money-access.ts), and asked for it on, or the address
-	 * has a live invitation carrying it.
+	 * the actor's role does not grant `roles` (./roles.ts), and they asked for a role that grants
+	 * anything, or the address has a live invitation to one.
 	 */
-	| { readonly ok: false; readonly reason: Exclude<MoneyAccessRefusal, 'last-holder'> };
+	| { readonly ok: false; readonly reason: Exclude<RoleRefusal, 'last-admin'> };
 
 interface InviteInput {
 	readonly email: string;
 	readonly now: Date;
 	readonly actor: Actor;
-	readonly moneyAccess: boolean;
+	readonly role: Role;
 }
 
 /**
@@ -140,21 +144,23 @@ interface InviteInput {
  * `now` is a parameter rather than a `Date.now()` here for the reason every module in
  * `$lib/server` takes one: a function that reads the clock cannot be asserted about.
  *
- * **anyone may invite; only a holder may send an invitation with money access on, or replace one
- * that carries it** — the same rule as `revokeInvitation`. `actor` is the signed-in member's id or
- * `STAFF_USER_ID`, who holds no access, or `UNRESTRICTED`, which skips the rule
- * (./money-access.ts). the holder question is asked inside the `batch()`: the supersede revokes an
- * invitation carrying access only while the actor holds it, and the new row is taken back out in
- * the same batch when the actor asked for access and no longer holds it, or when a live invitation
- * survived the supersede. a refusal leaves the old invitation as it was, answered `lost-access` to
- * an actor who held access when they pressed and `not-holder` otherwise.
+ * **anyone may invite a member to a role that grants nothing; only an actor whose role grants
+ * `roles` may invite to one that grants anything, or replace an invitation to one** — the same
+ * rule as `revokeInvitation`. `actor` is the signed-in member's id or `STAFF_USER_ID`, who is never
+ * an admin, or `UNRESTRICTED`, which skips the rule (./roles.ts). the question is asked inside the
+ * `batch()`: the supersede revokes an invitation to a granting role only while the actor's role
+ * grants `roles`, and the new row is taken back out in the same batch when the actor asked for a
+ * granting role and no longer may, or when a live invitation survived the supersede. a refusal
+ * leaves the old invitation as it was, answered `lost-admin` to an actor who was an admin when they
+ * pressed and `not-admin` otherwise.
  * `invited_by` records the actor, `STAFF_USER_ID` for `UNRESTRICTED`, and is read for display and
  * never for a decision.
  */
 export async function inviteMember(db: Db, input: InviteInput): Promise<InviteResult> {
 	const { actor } = input;
-	const held = actor === UNRESTRICTED || (await holdsMoneyAccess(db, actor));
-	if (input.moneyAccess && !held) return { ok: false, reason: 'not-holder' };
+	const held = actor === UNRESTRICTED || (await hasPermission(db, actor, 'roles'));
+	const granting = grantsAny(input.role);
+	if (granting && !held) return { ok: false, reason: 'not-admin' };
 	const row = { ...input, invitedBy: actor === UNRESTRICTED ? STAFF_USER_ID : actor };
 
 	if (actor === UNRESTRICTED) {
@@ -164,11 +170,11 @@ export async function inviteMember(db: Db, input: InviteInput): Promise<InviteRe
 		return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
 	}
 
-	const actorHolds = holds(db, actor);
+	const actorMay = can(db, actor, 'roles');
 	const prepared = await prepare(
 		db,
 		row,
-		input.moneyAccess ? actorHolds : or(eq(authMemberInvitation.moneyAccess, false), actorHolds)
+		granting ? actorMay : or(grantsNothing(authMemberInvitation.role), actorMay)
 	);
 	if (!prepared.ok) return prepared;
 	const [, , takenBack] = await db.batch([
@@ -178,12 +184,12 @@ export async function inviteMember(db: Db, input: InviteInput): Promise<InviteRe
 			.where(
 				and(
 					eq(authMemberInvitation.id, prepared.id),
-					input.moneyAccess ? not(actorHolds) : anotherLive(db, prepared, input.now)
+					granting ? not(actorMay) : anotherLive(db, prepared, input.now)
 				)
 			)
 			.returning({ id: authMemberInvitation.id })
 	]);
-	if (takenBack.length > 0) return { ok: false, reason: held ? 'lost-access' : 'not-holder' };
+	if (takenBack.length > 0) return { ok: false, reason: held ? 'lost-admin' : 'not-admin' };
 	return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
 }
 
@@ -218,7 +224,7 @@ interface InvitationInput {
 	readonly email: string;
 	readonly now: Date;
 	readonly invitedBy: string | null;
-	readonly moneyAccess: boolean;
+	readonly role: Role;
 }
 
 /**
@@ -226,10 +232,10 @@ interface InvitationInput {
  * and the two statements, unexecuted and in the order they must run, for a caller whose `batch()`
  * lands them beside rows in other tables (`provisionSite` in ../provision.ts).
  *
- * no actor and no holder check: `moneyAccess` is written as given, and `redeemInvitation` adds the
- * access a joining member gets while no accepted member holds it. every invitation sent from /admin
- * goes through `inviteMember`; this one is sent by provisioning (`pnpm db:provision`, with
- * `--member-email` or `--members`), a deploy-time command run by whoever runs the server.
+ * no actor and no role check: `role` is written as given, and `redeemInvitation` makes a joining
+ * member `FIRST_MEMBER_ROLE` while no joined member's role grants `roles`. every invitation sent
+ * from /admin goes through `inviteMember`; this one is sent by provisioning (`pnpm db:provision`,
+ * with `--member-email` or `--members`), a deploy-time command run by whoever runs the server.
  */
 export function prepareInvitation(db: Db, input: InvitationInput): Promise<PreparedInvitation> {
 	return prepare(db, input);
@@ -275,7 +281,7 @@ async function prepare(db: Db, input: InvitationInput, guard?: SQL): Promise<Pre
 				expiresAt,
 				createdAt: input.now,
 				invitedBy: input.invitedBy,
-				moneyAccess: input.moneyAccess
+				role: input.role
 			})
 		]
 	};
@@ -310,24 +316,24 @@ export type RevokeResult =
 	/**
 	 * `unknown` — already accepted, already revoked, or never minted. an accepted one became a
 	 *   member, who is on the list and is removed there.
-	 * `not-holder` / `lost-access` — the invitation carries money access and the actor does not
-	 *   hold it (./money-access.ts).
+	 * `not-admin` / `lost-admin` — the invitation's role grants a permission and the actor's role
+	 *   does not grant `roles` (./roles.ts).
 	 */
-	| { readonly ok: false; readonly reason: 'unknown' | Exclude<MoneyAccessRefusal, 'last-holder'> };
+	| { readonly ok: false; readonly reason: 'unknown' | Exclude<RoleRefusal, 'last-admin'> };
 
 /**
  * revokes an invitation by id that is neither accepted nor revoked.
  *
- * anyone may revoke one without money access; one carrying access only a holder may, asked
- * inside the update, and `UNRESTRICTED` any. an invitation never counts toward the last holder,
- * so revoking one is never refused for that.
+ * anyone may revoke one to a role that grants nothing; one to a role that grants anything only an
+ * actor whose role grants `roles` may, asked inside the update, and `UNRESTRICTED` any. an
+ * invitation never counts toward the last admin, so revoking one is never refused for that.
  */
 export async function revokeInvitation(
 	db: Db,
 	input: { readonly id: string; readonly actor: Actor; readonly now: Date }
 ): Promise<RevokeResult> {
 	const { actor } = input;
-	const held = actor === UNRESTRICTED || (await holdsMoneyAccess(db, actor));
+	const held = actor === UNRESTRICTED || (await hasPermission(db, actor, 'roles'));
 	const revoked = await db
 		.update(authMemberInvitation)
 		.set({ revokedAt: input.now })
@@ -336,7 +342,7 @@ export async function revokeInvitation(
 				unanswered(input.id),
 				actor === UNRESTRICTED
 					? undefined
-					: or(eq(authMemberInvitation.moneyAccess, false), holds(db, actor))
+					: or(grantsNothing(authMemberInvitation.role), can(db, actor, 'roles'))
 			)
 		)
 		.returning({ id: authMemberInvitation.id });
@@ -345,42 +351,43 @@ export async function revokeInvitation(
 }
 
 /**
- * sets the money access an invitation's member will start with. holders only, asked inside the
- * update; the caller has already checked the actor held access when they asked.
+ * sets the role an invitation's member will start with. only an actor whose role grants `roles`,
+ * asked inside the update; the caller has already checked the actor's role granted it when they
+ * asked.
  */
-export async function setInvitationMoneyAccess(
+export async function setInvitationRole(
 	db: Db,
-	input: { readonly id: string; readonly actor: string; readonly on: boolean }
+	input: { readonly id: string; readonly actor: string; readonly role: Role }
 ): Promise<boolean> {
 	const set = await db
 		.update(authMemberInvitation)
-		.set({ moneyAccess: input.on })
-		.where(and(unanswered(input.id), holds(db, input.actor)))
+		.set({ role: input.role })
+		.where(and(unanswered(input.id), can(db, input.actor, 'roles')))
 		.returning({ id: authMemberInvitation.id });
 	return set.length > 0;
 }
 
 /**
- * why a guarded write to an invitation matched nothing: no such open invitation, or an actor
- * without access. an invitation is never the last holder, so access held when asked and missing
- * now is `lost-access`.
+ * why a guarded write to an invitation matched nothing: no such open invitation, or an actor whose
+ * role does not grant `roles`. an invitation is never the last admin, so `roles` granted when asked
+ * and missing now is `lost-admin`.
  */
 export async function invitationRefusal(
 	db: Db,
 	id: string,
 	heldWhenAsked: boolean
-): Promise<'unknown' | Exclude<MoneyAccessRefusal, 'last-holder'>> {
+): Promise<'unknown' | Exclude<RoleRefusal, 'last-admin'>> {
 	const open = await db
 		.select({ id: authMemberInvitation.id })
 		.from(authMemberInvitation)
 		.where(unanswered(id))
 		.limit(1);
 	if (open.length === 0) return 'unknown';
-	return heldWhenAsked ? 'lost-access' : 'not-holder';
+	return heldWhenAsked ? 'lost-admin' : 'not-admin';
 }
 
 /**
- * one invitation, while it is neither accepted nor revoked — what a revoke, a stamp and an access
+ * one invitation, while it is neither accepted nor revoked — what a revoke, a stamp and a role
  * change all need.
  */
 function unanswered(id: string) {
@@ -524,14 +531,14 @@ export async function redeemInvitation(
 			.set({
 				emailVerified: true,
 				updatedAt: input.now,
-				// the invitation's access, or access regardless while no other member holds it, so a
-				// site with no holder gets one from its next member. both read inside the statement
-				// rather than off `row`: a holder may have changed the invitation's access while the
-				// colleague was on the form, and a racing redeem may have become the holder.
-				moneyAccess: sql`((${db
-					.select({ moneyAccess: authMemberInvitation.moneyAccess })
+				// the invitation's role, or `FIRST_MEMBER_ROLE` while no other member's role grants
+				// `roles`, so a site with no admin gets one from its next member. both read inside the
+				// statement rather than off `row`: an admin may have changed the invitation's role
+				// while the colleague was on the form, and a racing redeem may have become the admin.
+				role: sql`case when ${anotherWith(db, created.id, 'roles')} then (${db
+					.select({ role: authMemberInvitation.role })
 					.from(authMemberInvitation)
-					.where(eq(authMemberInvitation.id, row.id))}) or ${not(anotherHolder(db, created.id))})`
+					.where(eq(authMemberInvitation.id, row.id))}) else ${FIRST_MEMBER_ROLE} end`
 			})
 			.where(eq(authUser.id, created.id))
 	]);

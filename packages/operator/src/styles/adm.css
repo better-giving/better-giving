@@ -4734,7 +4734,7 @@
 
 	/* the hosted Members list (packages/app/src/routes/_app.admin.members.tsx): the registry's
 	   `ds-table` standing on its own rather than in `ds-table-scroll`, at fixed column shares so no
-	   state of a cell — a switch saving, a refusal, the last holder's hint — moves a column. the
+	   state of a cell — a switch saving, a refusal, the last admin's hint — moves a column. the
 	   registry has no fixed table and no stacked row; the stacked row under 40rem is
 	   in the layout layer below. */
 	.adm-members {
@@ -4746,7 +4746,7 @@
 		inline-size: 27%;
 	}
 
-	.adm-members__col-access {
+	.adm-members__col-role {
 		inline-size: 28%;
 	}
 
@@ -5717,7 +5717,7 @@
 	}
 
 	/* the hosted Members list under 40rem: each row stacked as the address, the name or Invited, the
-	   access caption, then the access with its Remove on the same line, so a phone keeps every
+	   role caption, then the role with its Remove on the same line, so a phone keeps every
 	   column without scrolling one out of view. the table's roles are written on the markup, since
 	   these blocks no longer say table. an empty cell takes no line.
 	   raw-length-ok: 40rem is the registry's narrow breakpoint, the one
@@ -5756,16 +5756,16 @@
 			display: none;
 		}
 
-		/* the table's column order puts access second; `order` moves it and Remove past the name and
-		   status, so the pair shares the last line rather than access drawing above the name.
+		/* the table's column order puts role second; `order` moves it and Remove past the name and
+		   status, so the pair shares the last line rather than role drawing above the name.
 
-		   the access cell's caption, its switch line, and the one element under that line holding the
-		   refusal and the last holder's hint each take a row of the row's grid. the switch line holds
+		   the role cell's caption, its switch line, and the one element under that line holding the
+		   refusal and the last admin's hint each take a row of the row's grid. the switch line holds
 		   the switch and a word, never a sentence, so it stays one line. Remove spans the first two
 		   rows and stands at the end of them (`align-items: end` above), so it shares the switch line
-		   whatever is drawn beneath it. auto-placement starts Remove on the access cell's first row,
+		   whatever is drawn beneath it. auto-placement starts Remove on the role cell's first row,
 		   since nothing holds that row's second column. */
-		.adm-members > tbody > tr > .adm-members__access {
+		.adm-members > tbody > tr > .adm-members__role {
 			display: grid;
 			grid-column: 1;
 			grid-row: span 3;

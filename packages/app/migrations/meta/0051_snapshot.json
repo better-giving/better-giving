@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0a2e5d4a-ea40-42b0-aa51-37258640b17a",
+  "id": "7a8ebf27-2ca1-435d-a39e-6605130a620f",
   "prevId": "25ad8a05-c529-4340-9167-26f6e8a0517a",
   "tables": {
     "account": {
@@ -5628,13 +5628,13 @@
           "notNull": false,
           "autoincrement": false
         },
-        "money_access": {
-          "name": "money_access",
-          "type": "integer",
+        "role": {
+          "name": "role",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": false
+          "default": "'member'"
         }
       },
       "indexes": {
@@ -5650,10 +5650,6 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "auth_member_invitation_money_access_bool_check": {
-          "name": "auth_member_invitation_money_access_bool_check",
-          "value": "\"auth_member_invitation\".\"money_access\" in (0, 1)"
-        },
         "auth_member_invitation_email_lower_check": {
           "name": "auth_member_invitation_email_lower_check",
           "value": "\"auth_member_invitation\".\"email\" = lower(\"auth_member_invitation\".\"email\")"
@@ -6229,13 +6225,13 @@
           "notNull": true,
           "autoincrement": false
         },
-        "money_access": {
-          "name": "money_access",
-          "type": "integer",
+        "role": {
+          "name": "role",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": false
+          "default": "'member'"
         }
       },
       "indexes": {
@@ -6254,10 +6250,6 @@
         "auth_user_email_verified_bool_check": {
           "name": "auth_user_email_verified_bool_check",
           "value": "\"auth_user\".\"email_verified\" in (0, 1)"
-        },
-        "auth_user_money_access_bool_check": {
-          "name": "auth_user_money_access_bool_check",
-          "value": "\"auth_user\".\"money_access\" in (0, 1)"
         }
       }
     },

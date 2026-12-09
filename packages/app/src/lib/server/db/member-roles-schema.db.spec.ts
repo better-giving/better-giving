@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { STAFF_USER_ID } from '../auth/staff-plugin';
 import { first, MIGRATIONS, openUnmigrated, rawSql, run, stmt } from './database.testing';
 import { applyMigrations } from './migrate';
-import { rejectionCode } from './rejection.testing';
 
-// what 0051 lets the schema hold: money access, the one member permission, on every member and on
-// every invitation.
+// what 0051 lets the schema hold: a role on every member and on every invitation, stored as text
+// the app reads. the set of roles is the app's, so the column names none of them.
 //
 // every probe runs against the committed `migrations/` applied to a real database
 // (./database.testing.ts). storage is per file, not per test, so each probe writes rows of its own.
 
-const MIGRATION = '0051_member_money_access.sql';
+const MIGRATION = '0051_member_roles.sql';
 const AT = MIGRATIONS.findIndex((m) => m.name === MIGRATION);
 
 const MEMBER_A = '019fb400-0000-7000-8000-000000000001';
@@ -34,7 +33,7 @@ const insertInvitation = (id: string, email: string, hashChar: string) =>
 	);
 
 describe('0051 over members and invitations that already exist', () => {
-	it('gives every member money access and every invitation none, keeping the rest of each row', async () => {
+	it('makes every member an admin and every invitation a member, keeping the rest of each row', async () => {
 		expect(AT).toBeGreaterThan(0);
 		const old = await openUnmigrated();
 		const on = rawSql(old);
@@ -49,14 +48,14 @@ describe('0051 over members and invitations that already exist', () => {
 		await applyMigrations(old, MIGRATIONS.slice(AT));
 
 		expect(await on.all(stmt('select * from auth_user order by id'))).toEqual(
-			users.map((row) => ({ ...row, money_access: 1 }))
+			users.map((row) => ({ ...row, role: 'admin' }))
 		);
 		expect(await on.all(stmt('select * from auth_member_invitation order by id'))).toEqual(
-			invitations.map((row) => ({ ...row, money_access: 0 }))
+			invitations.map((row) => ({ ...row, role: 'member' }))
 		);
 	});
 
-	it("leaves the deployer's row without it", async () => {
+	it("leaves the deployer's row a member", async () => {
 		const old = await openUnmigrated();
 		const on = rawSql(old);
 		await applyMigrations(old, MIGRATIONS.slice(0, AT));
@@ -64,48 +63,45 @@ describe('0051 over members and invitations that already exist', () => {
 
 		await applyMigrations(old, MIGRATIONS.slice(AT));
 
-		expect(await on.first(stmt('select money_access from auth_user'))).toEqual({ money_access: 0 });
+		expect(await on.first(stmt('select role from auth_user'))).toEqual({ role: 'member' });
 	});
 });
 
-describe('money access on rows written after 0051', () => {
-	it('is off for a member and an invitation written without it', async () => {
+describe('the role on rows written after 0051', () => {
+	it('is member for a member and an invitation written without one', async () => {
 		await run(insertUser('019fb400-0000-7000-8000-000000000003', 'e@example.org'));
 		await run(insertInvitation('inv-3', 'f@example.org', 'c'));
 		expect(
 			await first(
-				stmt(`select money_access from auth_user where id = '019fb400-0000-7000-8000-000000000003'`)
+				stmt(`select role from auth_user where id = '019fb400-0000-7000-8000-000000000003'`)
 			)
-		).toEqual({ money_access: 0 });
+		).toEqual({ role: 'member' });
+		expect(await first(stmt(`select role from auth_member_invitation where id = 'inv-3'`))).toEqual(
+			{ role: 'member' }
+		);
+	});
+
+	it('is stored as written when the app has never heard of it', async () => {
+		await run(
+			stmt(
+				`insert into auth_user (id, name, email, email_verified, created_at, updated_at, role)
+				 values ('019fb400-0000-7000-8000-000000000004', 'x', 'g@example.org', 1, 0, 0, 'campaign_editor')`
+			)
+		);
+		await run(
+			stmt(
+				`insert into auth_member_invitation (id, email, token_hash, expires_at, created_at, role)
+				 values ('inv-4', 'h@example.org', ?, 0, 0, 'campaign_editor')`,
+				'd'.repeat(64)
+			)
+		);
 		expect(
-			await first(stmt(`select money_access from auth_member_invitation where id = 'inv-3'`))
-		).toEqual({ money_access: 0 });
-	});
-
-	it('is refused anything but 0 or 1 on a member', async () => {
-		const chain = await rejectionCode(() =>
-			run(
-				stmt(
-					`insert into auth_user (id, name, email, email_verified, created_at, updated_at, money_access)
-					 values ('019fb400-0000-7000-8000-000000000004', 'x', 'g@example.org', 1, 0, 0, 2)`
-				)
+			await first(
+				stmt(`select role from auth_user where id = '019fb400-0000-7000-8000-000000000004'`)
 			)
+		).toEqual({ role: 'campaign_editor' });
+		expect(await first(stmt(`select role from auth_member_invitation where id = 'inv-4'`))).toEqual(
+			{ role: 'campaign_editor' }
 		);
-		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
-		expect(chain).toContain('auth_user_money_access_bool_check');
-	});
-
-	it('is refused anything but 0 or 1 on an invitation', async () => {
-		const chain = await rejectionCode(() =>
-			run(
-				stmt(
-					`insert into auth_member_invitation (id, email, token_hash, expires_at, created_at, money_access)
-					 values ('inv-4', 'h@example.org', ?, 0, 0, 2)`,
-					'd'.repeat(64)
-				)
-			)
-		);
-		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
-		expect(chain).toContain('auth_member_invitation_money_access_bool_check');
 	});
 });

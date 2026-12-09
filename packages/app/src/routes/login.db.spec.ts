@@ -772,7 +772,7 @@ async function makeMember(email: string): Promise<void> {
 		email,
 		now: new Date(),
 		actor: STAFF_USER_ID,
-		moneyAccess: false
+		role: 'member'
 	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	const redeemed = await redeemInvitation(db, auth, {

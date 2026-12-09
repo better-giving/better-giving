@@ -88,22 +88,21 @@ export const authUser = sqliteTable(
 		createdAt: at('created_at').notNull(),
 		updatedAt: at('updated_at').notNull(),
 		/**
-		 * whether this member may act on money. a member permission is a boolean column on this row
-		 * and on `auth_member_invitation`, one per permission, so the next permission is one native
-		 * `ADD COLUMN` with its own check rather than a rebuild. a rebuild of this table is never
-		 * the way: dropping `auth_user` cascades into `auth_session` and `auth_account`.
+		 * this member's role, the same column as on `auth_member_invitation`. the set of roles is the
+		 * app's code, not this table: no check names them, so a new role changes neither table, and
+		 * a stored role the code does not know grants nothing. a rebuild of this table is never the
+		 * way to change it: dropping `auth_user` cascades into `auth_session` and `auth_account`.
 		 *
 		 * better-auth must declare it too (`user.additionalFields` in `src/lib/server/auth/index.ts`),
 		 * or `src/lib/server/auth/auth.spec.ts` fails on a column it does not know. the deployer's
-		 * row holds 0: their authority is `STAFF_USER_ID`, never this column.
+		 * row holds `member`: their authority is `STAFF_USER_ID`, never this column.
 		 */
-		moneyAccess: integer('money_access', { mode: 'boolean' }).notNull().default(false)
+		role: text('role').notNull().default('member')
 	},
 	(t) => [
 		// same reason as `boolCheck` in ./schema.ts: `mode: 'boolean'` is an affinity,
 		// not a constraint — `2` inserts happily and drizzle maps it back to `false`.
 		check('auth_user_email_verified_bool_check', sql`${t.emailVerified} in (0, 1)`),
-		check('auth_user_money_access_bool_check', sql`${t.moneyAccess} in (0, 1)`),
 		// better-auth treats `email` as unique and looks users up by it.
 		uniqueIndex('auth_user_email_idx').on(t.email)
 	]
@@ -345,11 +344,10 @@ export const authMemberInvitation = sqliteTable(
 		invitedBy: text('invited_by'),
 		acceptedAt: at('accepted_at'),
 		revokedAt: at('revoked_at'),
-		/** the money access the member this invitation becomes starts with. see `authUser.moneyAccess`. */
-		moneyAccess: integer('money_access', { mode: 'boolean' }).notNull().default(false)
+		/** the role the member this invitation becomes starts with. see `authUser.role`. */
+		role: text('role').notNull().default('member')
 	},
 	(t) => [
-		check('auth_member_invitation_money_access_bool_check', sql`${t.moneyAccess} in (0, 1)`),
 		// the read path: a redeem arrives holding a token and nothing else. unique because two
 		// rows sharing a hash would make "which invitation is this" a query with an ordering in it.
 		uniqueIndex('auth_member_invitation_token_hash_idx').on(t.tokenHash),

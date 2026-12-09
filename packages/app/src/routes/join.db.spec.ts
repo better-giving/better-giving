@@ -68,7 +68,7 @@ async function saveOrg(legalName: string): Promise<void> {
 
 /** a live invitation, minted the way /admin/members mints one. */
 async function invitationFor(email: string, now = new Date()): Promise<string> {
-	const invited = await inviteMember(db, { email, now, actor: STAFF_USER_ID, moneyAccess: false });
+	const invited = await inviteMember(db, { email, now, actor: STAFF_USER_ID, role: 'member' });
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	return invited.token;
 }
