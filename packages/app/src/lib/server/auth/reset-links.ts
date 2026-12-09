@@ -1,4 +1,4 @@
-import { and, eq, like, sql } from 'drizzle-orm';
+import { and, eq, like, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from '$lib/server/db/client';
 import { authVerification } from '$lib/server/db/auth-schema';
@@ -42,15 +42,17 @@ export async function deleteResetLinks(
 
 /**
  * `deleteResetLinks`'s statement, unexecuted, for a caller that has to run it inside a `batch()` of
- * its own — `removeMember` in ./members.ts, beside the delete of the user the links point at.
+ * its own — `removeMember` in ./members.ts, beside the delete of the user the links point at, with
+ * `onlyIf` the condition the links are deleted under ("the user is gone").
  */
 export function resetLinksDeletion(
 	db: Db,
 	userId: string,
-	{ olderThan }: { readonly olderThan?: string } = {}
+	{ olderThan, onlyIf }: { readonly olderThan?: string; readonly onlyIf?: SQL } = {}
 ) {
 	return db.delete(authVerification).where(
 		and(
+			onlyIf,
 			eq(authVerification.value, userId),
 			like(authVerification.identifier, `${RESET_IDENTIFIER_PREFIX}%`),
 			olderThan === undefined

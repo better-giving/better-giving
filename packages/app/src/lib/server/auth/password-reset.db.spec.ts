@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { createDb, type Db } from '$lib/server/db/client';
 import type { Auth } from './index';
 import { createAuth, PASSWORD_RESET_LIFETIME_SECONDS } from './index';
@@ -82,7 +83,12 @@ async function createAuthWith(passwordReset?: {
 
 /** a colleague who has accepted, as the `auth_user` id their session points at. */
 async function member(email: string, name = 'Priya'): Promise<string> {
-	const invited = await inviteMember(db, { email, now: NOW, invitedBy: null });
+	const invited = await inviteMember(db, {
+		email,
+		now: NOW,
+		actor: STAFF_USER_ID,
+		role: 'member'
+	});
 	if (!invited.ok) throw new Error(`expected an invitation, got ${invited.reason}`);
 
 	const redeemed = await redeemInvitation(db, auth, {

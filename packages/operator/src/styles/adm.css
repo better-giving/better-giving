@@ -4092,6 +4092,13 @@
 		margin-block-start: var(--admin-space-2);
 	}
 
+	/* the registry's footer stands 24px under the content (../registry/styles/dialog-css.css,
+	   `.ds-dialog-foot`). here it is a row of `.adm-dialog__surface`'s grid, whose gap a margin adds
+	   to rather than collapses into, so the margin is what the gap leaves of those 24px. */
+	.adm-dialog__foot {
+		margin-block-start: var(--admin-space-5);
+	}
+
 	/* ---------- the brand colour's well ---------------------------------------------------
 
 	   packages/app/src/lib/admin/settings/brand-colour-field.tsx writes these on the brand colour's
@@ -4724,13 +4731,97 @@
 		font-family: var(--admin-font-mono);
 		font-size: var(--admin-code-size);
 	}
+
+	/* the hosted Members list (packages/app/src/routes/_app.admin.members.tsx): the registry's
+	   `ds-table` standing on its own rather than in `ds-table-scroll`, at fixed column shares so no
+	   state of a cell — a switch saving, a refusal, the last admin's hint — moves a column. the
+	   registry has no fixed table and no stacked row; the stacked row under 40rem is
+	   in the layout layer below. */
+	.adm-members {
+		inline-size: 100%;
+		table-layout: fixed;
+	}
+
+	.adm-members__col-email {
+		inline-size: 27%;
+	}
+
+	.adm-members__col-role {
+		inline-size: 28%;
+	}
+
+	.adm-members__col-name {
+		inline-size: 17%;
+	}
+
+	.adm-members__col-status {
+		inline-size: 11%;
+	}
+
+	.adm-members__col-remove {
+		inline-size: 17%;
+	}
+
+	.adm-members th,
+	.adm-members td {
+		overflow-wrap: anywhere;
+	}
+
+	.adm-members .adm-members__remove {
+		text-align: end;
+	}
+
+	/* the registry's button is `display: flex` (../registry/styles/button-css.css), which sizes a
+	   `<button>` to its words but fills the cell when the button is a link, and a block-level box
+	   ignores the cell's `text-align: end`; inline-level keeps every Remove, link or button, the same
+	   width at the cell's end. */
+	.adm-members__remove > .adm-btn {
+		display: inline-flex;
+		vertical-align: middle;
+	}
+
+	/* the column head names the cell from this width up; the stacked row draws it as a caption. */
+	.adm-members__caption {
+		display: none;
+	}
+
+	/* the switch and the word beside it: the wrapper ../registry/styles/switch-css.usage.md's "A table
+	   row with no visible label" draws, a local layout class that holds none of the switch's look. */
+	.adm-members__switchline {
+		display: flex;
+		align-items: safe center;
+		gap: var(--admin-space-4);
+		min-block-size: var(--admin-space-8);
+	}
+
+	.adm-members__saving {
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-members__refused {
+		color: var(--admin-tone-blocker-ink);
+	}
+
+	.adm-members__why {
+		margin-block-start: var(--admin-space-2);
+		font-size: var(--admin-caption-size);
+		line-height: var(--admin-caption-lh);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-members__note {
+		font-size: var(--admin-hint-size);
+		line-height: var(--admin-hint-lh);
+		color: var(--admin-ink-muted);
+	}
 }
 
 @layer layout {
 	/* the measured column, the panel route and the page's sections — and the two widths at which
 	   any of it changes. exactly two breakpoints, middle 44rem and wide 64rem, and two is a
 	   ceiling. a media condition cannot read a custom property, so those two numbers are the only
-	   values in this system spelled as literals at a call site.
+	   values in this system spelled as literals at a call site. the one exception is a screen drawn
+	   to a registry part's own 40rem, which says so in a `raw-length-ok:` note above its query.
 
 	   both queries are stated once, here, for every element that reflows. a screen carrying a
 	   pair or a setting row writes no query of its own, and a reader checking what happens at
@@ -5617,6 +5708,88 @@
 
 		.adm-pledges__row > .adm-btn {
 			inline-size: auto;
+		}
+	}
+
+	/* the hosted Members screen's own step between its heading, its list and Add. */
+	.adm-members__screen {
+		gap: var(--admin-space-7);
+	}
+
+	/* the hosted Members list under 40rem: each row stacked as the address, the name or Invited, the
+	   role caption, then the role with its Remove on the same line, so a phone keeps every
+	   column without scrolling one out of view. the table's roles are written on the markup, since
+	   these blocks no longer say table. an empty cell takes no line.
+	   raw-length-ok: 40rem is the registry's narrow breakpoint, the one
+	   ../registry/styles/table-css.css and dialog-css.css reflow at. */
+	@media (width < 40rem) {
+		.adm-members,
+		.adm-members > tbody {
+			display: block;
+		}
+
+		.adm-members > thead,
+		.adm-members > colgroup {
+			display: none;
+		}
+
+		.adm-members > tbody > tr {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: end;
+			column-gap: var(--admin-space-5);
+			padding: var(--admin-space-5) var(--admin-space-6);
+		}
+
+		.adm-members > tbody > tr + tr {
+			border-block-start: var(--admin-rule);
+		}
+
+		.adm-members > tbody > tr > * {
+			display: block;
+			grid-column: 1 / -1;
+			padding: 0;
+			border-block-start-width: 0;
+		}
+
+		.adm-members > tbody > tr > :empty {
+			display: none;
+		}
+
+		/* the table's column order puts role second; `order` moves it and Remove past the name and
+		   status, so the pair shares the last line rather than role drawing above the name.
+
+		   the role cell's caption, its switch line, and the one element under that line holding the
+		   refusal and the last admin's hint each take a row of the row's grid. the switch line holds
+		   the switch and a word, never a sentence, so it stays one line. Remove spans the first two
+		   rows and stands at the end of them (`align-items: end` above), so it shares the switch line
+		   whatever is drawn beneath it. auto-placement starts Remove on the role cell's first row,
+		   since nothing holds that row's second column. */
+		.adm-members > tbody > tr > .adm-members__role {
+			display: grid;
+			grid-column: 1;
+			grid-row: span 3;
+			grid-template-rows: subgrid;
+			order: 1;
+			margin-block-start: var(--admin-space-4);
+		}
+
+		.adm-members > tbody > tr > .adm-members__remove {
+			grid-column: 2;
+			grid-row: span 2;
+			order: 1;
+		}
+
+		.adm-members__name,
+		.adm-members__status,
+		.adm-members__caption {
+			font-size: var(--admin-hint-size);
+			line-height: var(--admin-hint-lh);
+			color: var(--admin-ink-muted);
+		}
+
+		.adm-members__caption {
+			display: block;
 		}
 	}
 }

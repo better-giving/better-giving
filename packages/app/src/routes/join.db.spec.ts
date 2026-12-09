@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { INVITATION_LIFETIME_MS, inviteMember } from '$lib/server/auth';
 import { authorizeResumeCookie } from '$lib/server/auth/authorize-resume';
@@ -67,7 +68,7 @@ async function saveOrg(legalName: string): Promise<void> {
 
 /** a live invitation, minted the way /admin/members mints one. */
 async function invitationFor(email: string, now = new Date()): Promise<string> {
-	const invited = await inviteMember(db, { email, now, invitedBy: null });
+	const invited = await inviteMember(db, { email, now, actor: STAFF_USER_ID, role: 'member' });
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	return invited.token;
 }

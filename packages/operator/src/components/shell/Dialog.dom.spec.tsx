@@ -174,6 +174,41 @@ describe('the dialog the server renders', () => {
 		expect(pressed).toHaveBeenCalledTimes(1);
 	});
 
+	it('stands the commit last, at the row’s end, for a form card that asks for primary-last', () => {
+		// the registry's own footer (../../registry/styles/dialog-css.usage.md), opted into by one
+		// card; every other card keeps the act first, as the case above holds.
+		const root = render(Dialog, {
+			title: 'Invite a member',
+			actions: 'primary-last' as const,
+			commit: 'Send invitation',
+			cancel: 'Cancel'
+		});
+		const row = root.querySelector('.ds-dialog-foot > .ds-dialog-actions');
+		const [cancel, press, ...rest] = [...(row?.children ?? [])];
+
+		// `ds-dialog-actions` is what stacks the pair full width under 40rem, the commit at the bottom.
+		expect(root.querySelector('.adm-dialog__actions')).toBeNull();
+		expect(cancel?.textContent).toBe('Cancel');
+		expect(cancel?.className).toBe('ds-btn ds-btn-secondary adm-btn');
+		expect(press?.textContent).toBe('Send invitation');
+		expect(press?.classList.contains('ds-btn-primary')).toBe(true);
+		expect(rest).toEqual([]);
+	});
+
+	it('keeps the act first when primary-last is asked of a destructive card', () => {
+		const root = render(Dialog, {
+			title: 'Rotate the signing secret?',
+			actions: 'primary-last' as const,
+			danger: 'Rotate it',
+			cancel: 'Keep it'
+		});
+
+		expect(
+			[...root.querySelectorAll('.adm-dialog__actions button')].map((n) => n.textContent)
+		).toEqual(['Rotate it', 'Keep it']);
+		expect(root.querySelector('.ds-dialog-foot')).toBeNull();
+	});
+
 	it('lets the commit be a submit inside the form the card stands in', () => {
 		const root = render(Dialog, {
 			title: 'New campaign',

@@ -86,7 +86,18 @@ export const authUser = sqliteTable(
 		emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
 		image: text('image'),
 		createdAt: at('created_at').notNull(),
-		updatedAt: at('updated_at').notNull()
+		updatedAt: at('updated_at').notNull(),
+		/**
+		 * this member's role, the same column as on `auth_member_invitation`. the set of roles is the
+		 * app's code, not this table: no check names them, so a new role changes neither table, and
+		 * a stored role the code does not know grants nothing. a rebuild of this table is never the
+		 * way to change it: dropping `auth_user` cascades into `auth_session` and `auth_account`.
+		 *
+		 * better-auth must declare it too (`user.additionalFields` in `src/lib/server/auth/index.ts`),
+		 * or `src/lib/server/auth/auth.spec.ts` fails on a column it does not know. the deployer's
+		 * row holds `member`: their authority is `STAFF_USER_ID`, never this column.
+		 */
+		role: text('role').notNull().default('member')
 	},
 	(t) => [
 		// same reason as `boolCheck` in ./schema.ts: `mode: 'boolean'` is an affinity,
@@ -332,7 +343,9 @@ export const authMemberInvitation = sqliteTable(
 		 */
 		invitedBy: text('invited_by'),
 		acceptedAt: at('accepted_at'),
-		revokedAt: at('revoked_at')
+		revokedAt: at('revoked_at'),
+		/** the role the member this invitation becomes starts with. see `authUser.role`. */
+		role: text('role').notNull().default('member')
 	},
 	(t) => [
 		// the read path: a redeem arrives holding a token and nothing else. unique because two

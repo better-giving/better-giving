@@ -158,8 +158,15 @@ export function Modal<
 			groundPress.current = onGround(node, event);
 		};
 		node.addEventListener('pointerdown', pressDown);
+		// a busy card holds Escape at the key as well as at `cancel`: a browser may skip the `cancel`
+		// event for a second Escape in a row (../registry/styles/dialog-css.usage.md, Behavior).
+		const holdEscape = (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && 'busy' in node.dataset) event.preventDefault();
+		};
+		node.addEventListener('keydown', holdEscape);
 		return () => {
 			node.removeEventListener('pointerdown', pressDown);
+			node.removeEventListener('keydown', holdEscape);
 			groundPress.current = false;
 			setInPage(true);
 			// the close is what ends the top layer's hold on the page: while the element is a shown
@@ -188,13 +195,14 @@ export function Modal<
 				// a card drawn inside this one hands its own Escape up through here (the header says why).
 				if (event.target !== element.current) return;
 				event.preventDefault();
-				onDismiss();
+				// a busy card stays up until its submit answers (`busy` in ../components/shell/Dialog.jsx).
+				if (!interior.busy) onDismiss();
 			}}
 			onClick={(event) => {
 				const node = element.current;
 				const wentDown = groundPress.current;
 				groundPress.current = false;
-				if (node !== null && wentDown && onGround(node, event)) onDismiss();
+				if (node !== null && wentDown && !interior.busy && onGround(node, event)) onDismiss();
 			}}
 		/>
 	);

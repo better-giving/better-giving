@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import {
 	createAuth,
@@ -92,7 +93,12 @@ async function authInstance(passwordReset?: {
 /** a colleague who accepted an invitation, made the way /join makes one. */
 async function makeMember(): Promise<void> {
 	const auth = await authInstance();
-	const invited = await inviteMember(db, { email: MEMBER, now: new Date(), invitedBy: null });
+	const invited = await inviteMember(db, {
+		email: MEMBER,
+		now: new Date(),
+		actor: STAFF_USER_ID,
+		role: 'member'
+	});
 	if (!invited.ok) throw new Error(`the fixture could not invite: ${invited.reason}`);
 	const redeemed = await redeemInvitation(db, auth, {
 		token: invited.token,

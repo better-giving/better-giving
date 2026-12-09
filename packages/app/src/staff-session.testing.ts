@@ -1,5 +1,11 @@
 import { expect } from 'vitest';
-import { createAuth, inviteMember, readAuthEnv, redeemInvitation } from '$lib/server/auth';
+import {
+	createAuth,
+	inviteMember,
+	readAuthEnv,
+	redeemInvitation,
+	STAFF_USER_ID
+} from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import type { Db } from '$lib/server/db/client';
 import { readEnv } from '$lib/server/runtime/env';
@@ -66,12 +72,18 @@ export async function signInAsDeployer(db: Db, deployment: StaffDeployment): Pro
 	return asCookieHeader(headers.getSetCookie());
 }
 
-/** a colleague who accepted an invitation, through the real invite and redeem. */
+/**
+ * a colleague who accepted an invitation, through the real invite and redeem. invited as a
+ * `member`, but on a database with no joined admin redeem makes them one anyway
+ * (`redeemInvitation` in `lib/server/auth/invitations.ts`), so on a fresh spec database this member
+ * is an admin.
+ */
 export async function signInAsMember(db: Db, deployment: StaffDeployment): Promise<string> {
 	const invited = await inviteMember(db, {
 		email: 'nadia@riverbanktrust.org',
 		now: new Date(),
-		invitedBy: null
+		actor: STAFF_USER_ID,
+		role: 'member'
 	});
 	if (!invited.ok) throw new Error(`the fixture could not invite: ${invited.reason}`);
 	const redeemed = await redeemInvitation(db, await staffAuth(db, deployment), {

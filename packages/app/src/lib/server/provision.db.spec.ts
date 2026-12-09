@@ -1,8 +1,10 @@
 import { pathToFileURL } from 'node:url';
 import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { readInvitation } from './auth/invitations';
-import { STAFF_USER_EMAIL } from './auth';
+import { createAuth, STAFF_USER_EMAIL } from './auth';
+import { readInvitation, redeemInvitation } from './auth/invitations';
+import { hasPermission } from './auth/roles';
+import { resolveAuthSecret } from './auth/signing-key';
 import { findLiveKey } from './connector/keys';
 import { beforeNextBatch } from './db/batch.testing';
 import { createDb } from './db/client';
@@ -183,6 +185,37 @@ describe('db:provision', () => {
 		expect(await contents(client)).toEqual(written);
 		// the key is named by its prefix and last four, and only those.
 		expect(reprinted).toMatch(/\(bgc_.{4}….{4}\)/);
+	});
+
+	/** so the new site has somebody who can make the next member an admin. */
+	it('makes its invited member an admin once they accept', async () => {
+		const own = await scratch();
+		const done = await runProvision(ARGS, { ...env, DATABASE_URL: own.url });
+		if (!done.ok) throw new Error(done.message);
+		const token = /token=([0-9a-f]{64})$/m.exec(done.lines.join('\n'))?.[1] ?? '';
+		const db = createDb(own.client);
+		const signingKey = await resolveAuthSecret(db, {});
+		if (!signingKey.ok) throw new Error(signingKey.cause);
+
+		// the first joined member is an admin when none is, so redeeming alone cannot tell whether
+		// provision sent the role: the written invitation is what carries it.
+		const written = await own.client.execute('select role from auth_member_invitation');
+		expect(written.rows.map((row) => row.role)).toEqual(['admin']);
+
+		const redeemed = await redeemInvitation(
+			db,
+			createAuth(db, {}, { secret: signingKey.secret, requestOrigin: PIN }),
+			{
+				token,
+				name: 'Nadia',
+				password: 'a-long-enough-member-password',
+				headers: new Headers({ origin: PIN }),
+				now: new Date()
+			}
+		);
+		if (!redeemed.ok) throw new Error(`expected a member, got ${redeemed.reason}`);
+
+		expect(await hasPermission(db, redeemed.user.id, 'roles')).toBe(true);
 	});
 
 	it('rotates the key on request: one new key printed once, the old one revoked', async () => {
@@ -729,6 +762,19 @@ describe('db:provision with the team as a list', () => {
 				email
 			});
 		}
+	});
+
+	it('invites a member sent with money as an admin, and one without as a member', async () => {
+		const made = await scratch();
+		const run = await runProvision(HOSTED_ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
+		if (!run.ok) throw new Error(run.message);
+		const stored = await made.client.execute(
+			'select email, role from auth_member_invitation order by email'
+		);
+		expect(stored.rows.map((row) => [row.email, row.role])).toEqual([
+			['nadia@riverbank.example', 'admin'],
+			['omar@riverbank.example', 'member']
+		]);
 	});
 
 	it('reports each member’s lowercased address and money flag in its outcome', async () => {
