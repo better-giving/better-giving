@@ -19,7 +19,8 @@ import {
 	readInvitation,
 	redeemInvitation,
 	revokeInvitation,
-	setInvitationRole
+	setInvitationRole,
+	expiredInvitation
 } from './invitations';
 import { hasPermission, UNRESTRICTED } from './roles';
 import { losesRoleBeforeWrite } from './roles.testing';
@@ -440,7 +441,9 @@ describe('setInvitationRole', () => {
 		const [row] = await rowsFor('priya@example.org');
 		if (!row) throw new Error('no invitation row');
 
-		expect(await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin' })).toBe(true);
+		expect(
+			await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin', now: NOW })
+		).toBe(true);
 		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'admin' }]);
 	});
 
@@ -450,9 +453,9 @@ describe('setInvitationRole', () => {
 		const [row] = await rowsFor('priya@example.org');
 		if (!row) throw new Error('no invitation row');
 
-		expect(await setInvitationRole(db, { id: row.id, actor: STAFF_USER_ID, role: 'admin' })).toBe(
-			false
-		);
+		expect(
+			await setInvitationRole(db, { id: row.id, actor: STAFF_USER_ID, role: 'admin', now: NOW })
+		).toBe(false);
 		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'member' }]);
 	});
 
@@ -463,8 +466,30 @@ describe('setInvitationRole', () => {
 		if (!row) throw new Error('no invitation row');
 		await revokeInvitation(db, { id: row.id, actor: ADMIN_ID, now: NOW });
 
-		expect(await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin' })).toBe(false);
+		expect(
+			await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin', now: NOW })
+		).toBe(false);
 		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'member' }]);
+	});
+});
+
+describe('an invitation past its expiry', () => {
+	it('takes no role and is named expired, where a live or revoked one is not', async () => {
+		await seedAdmin();
+		await invite('priya@example.org');
+		const [row] = await rowsFor('priya@example.org');
+		if (!row) throw new Error('no invitation row');
+		const due = new Date(NOW.getTime() + INVITATION_LIFETIME_MS);
+
+		expect(await expiredInvitation(db, row.id, NOW)).toBe(false);
+		expect(await expiredInvitation(db, row.id, due)).toBe(true);
+		expect(
+			await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin', now: due })
+		).toBe(false);
+		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'member' }]);
+
+		await revokeInvitation(db, { id: row.id, actor: ADMIN_ID, now: NOW });
+		expect(await expiredInvitation(db, row.id, due)).toBe(false);
 	});
 });
 

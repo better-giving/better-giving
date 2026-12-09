@@ -268,6 +268,9 @@ const ROLE_REFUSALS: Record<RoleRefusal, string> = {
 	'lost-admin': 'Not saved. You are no longer an admin.'
 };
 
+/** what a role change on an invitation past its expiry says, in the row's own place. */
+const EXPIRED_INVITATION = 'This invitation has expired. Send a new one to change its role.';
+
 /** the status each refusal answers with: a rule about the actor, or about the site's state. */
 const ROLE_REFUSAL_STATUS = {
 	'not-admin': 403,
@@ -584,6 +587,10 @@ export async function action(args: Route.ActionArgs) {
 			case 'staff':
 			case 'unknown':
 				return invalid(404, submission.reject(), { memberId });
+			// an invitation that expired after the list was drawn, or in a tab opened before it did:
+			// the list read after a 404 takes the row off, since it lists live invitations only.
+			case 'expired':
+				return invalid(404, submission.reject({ formErrors: [EXPIRED_INVITATION] }), { memberId });
 			default:
 				return invalid(
 					ROLE_REFUSAL_STATUS[set.reason],

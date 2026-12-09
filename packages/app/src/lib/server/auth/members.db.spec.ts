@@ -707,6 +707,27 @@ describe('roles', () => {
 		expect(await hasPermission(db, ana, 'roles')).toBe(false);
 	});
 
+	it('refuses a role change on an invitation past its expiry and leaves its role', async () => {
+		const priya = await admin('priya@example.org');
+		await inviteMember(db, { email: 'sam@example.org', now: NOW, actor: priya, role: 'member' });
+		const sam = await invitationAt('sam@example.org');
+		const after = new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000);
+		await db
+			.update(authMemberInvitation)
+			.set({ expiresAt: new Date(NOW.getTime() + 1000) })
+			.where(eq(authMemberInvitation.id, sam));
+
+		expect(await setRole(db, { id: sam, actor: priya, role: 'admin', now: after })).toEqual({
+			ok: false,
+			reason: 'expired'
+		});
+		const [row] = await db
+			.select({ role: authMemberInvitation.role })
+			.from(authMemberInvitation)
+			.where(eq(authMemberInvitation.id, sam));
+		expect(row?.role).toBe('member');
+	});
+
 	it('lets an admin change a pending invitation’s role both ways', async () => {
 		const priya = await admin('priya@example.org');
 		await inviteMember(db, {

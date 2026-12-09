@@ -681,6 +681,32 @@ async function firstAdmin(): Promise<void> {
 	await signInAsMember('ana@riverbanktrust.org');
 }
 
+describe('POST /admin/members on a hosted site — a role change on an expired invitation', () => {
+	it('is refused with the expiry sentence and writes nothing, from a tab opened before it expired', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await invitationFor('sam@riverbanktrust.org');
+		const id = await idOf('sam@riverbanktrust.org');
+		await run(
+			stmt('update auth_member_invitation set expires_at = ? where id = ?', Date.now() - 1000, id)
+		);
+
+		const answer = await post(nadia, roleBody(id, true), { hosted: true });
+
+		expect(answer.status).toBe(404);
+		expect(await formRefusal(answer)).toBe(
+			'This invitation has expired. Send a new one to change its role.'
+		);
+		const stored = await client.execute({
+			sql: 'select role from auth_member_invitation where id = ?',
+			args: [id]
+		});
+		expect(stored.rows.map((row) => row.role)).toEqual(['member']);
+		expect((await visitHosted(nadia)).members.map((m) => m.email)).toEqual([
+			'nadia@riverbanktrust.org'
+		]);
+	});
+});
+
 describe('POST /admin/members on a hosted site — a member', () => {
 	it('may invite a member and remove a row whose role grants nothing', async () => {
 		await firstAdmin();

@@ -353,18 +353,38 @@ export async function revokeInvitation(
 /**
  * sets the role an invitation's member will start with. only an actor whose role grants `roles`,
  * asked inside the update; the caller has already checked the actor's role granted it when they
- * asked.
+ * asked. an invitation past its expiry takes no role: it is no longer on the list and a redeem
+ * refuses it, so the write would report a change that nothing can use (`expiredInvitation`).
  */
 export async function setInvitationRole(
 	db: Db,
-	input: { readonly id: string; readonly actor: string; readonly role: Role }
+	input: { readonly id: string; readonly actor: string; readonly role: Role; readonly now: Date }
 ): Promise<boolean> {
 	const set = await db
 		.update(authMemberInvitation)
 		.set({ role: input.role })
-		.where(and(unanswered(input.id), can(db, input.actor, 'roles')))
+		.where(
+			and(
+				unanswered(input.id),
+				gt(authMemberInvitation.expiresAt, input.now),
+				can(db, input.actor, 'roles')
+			)
+		)
 		.returning({ id: authMemberInvitation.id });
 	return set.length > 0;
+}
+
+/**
+ * whether `id` is an invitation still unaccepted and unrevoked whose expiry has passed, the one
+ * reason `setInvitationRole` matches nothing that `invitationRefusal` does not name.
+ */
+export async function expiredInvitation(db: Db, id: string, now: Date): Promise<boolean> {
+	const found = await db
+		.select({ id: authMemberInvitation.id })
+		.from(authMemberInvitation)
+		.where(and(unanswered(id), not(gt(authMemberInvitation.expiresAt, now))))
+		.limit(1);
+	return found.length > 0;
 }
 
 /**

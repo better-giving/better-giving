@@ -728,6 +728,7 @@ it('opens the invite card on Add with the address box focused and the admin swit
 	expect(document.activeElement).toBe(card()?.querySelector('input[type="email"]'));
 	expect(cardSwitch()?.checked).toBe(false);
 	expect(cardSwitch()?.name).toBe('admin');
+	expect(cardSwitch()?.closest('label')?.classList.contains('ds-switch-field-inline')).toBe(true);
 
 	act(() => cardSwitch()?.click());
 	expect(cardSwitch()?.checked).toBe(true);
@@ -791,6 +792,27 @@ it('snaps a refused press back, says it was not saved, and leaves the switch to 
 
 	await act(async () => press.click());
 	await until(() => expect(submitted).toHaveBeenCalledTimes(2));
+});
+
+it('says an invitation has expired when a press on its row is refused for that', async () => {
+	const expired = 'This invitation has expired. Send a new one to change its role.';
+	const submitted = vi.fn((body: FormData) =>
+		data(
+			{
+				memberId: body.get('member_id'),
+				form: { id: 'members-role', result: { status: 'error' as const, error: { '': [expired] } } }
+			},
+			{ status: 404 }
+		)
+	);
+	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO] }, submitted);
+	const press = switchOf(root, THABO);
+
+	await act(async () => press.click());
+	await until(() =>
+		expect(rowOf(root, THABO)?.querySelector('[role="alert"]')?.textContent).toBe(expired)
+	);
+	expect(press.checked).toBe(false);
 });
 
 it('keeps the state word beside the switch while a refusal stands, and hides it while saving', async () => {

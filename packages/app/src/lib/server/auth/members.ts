@@ -4,6 +4,7 @@ import type { Db } from '$lib/server/db/client';
 import { authMemberInvitation, authUser } from '$lib/server/db/auth-schema';
 import type { Auth } from './index';
 import {
+	expiredInvitation,
 	invitationRefusal,
 	isAddress,
 	liveInvitations,
@@ -186,9 +187,10 @@ export type RoleResult =
 	/**
 	 * `staff` — the deployer's row, whose authority is `STAFF_USER_ID` and never this column.
 	 * `unknown` — no member and no open invitation under that id.
+	 * `expired` — an invitation past its expiry, which is off the list and takes no role.
 	 * `not-admin` / `last-admin` / `lost-admin` — the role rules (./roles.ts).
 	 */
-	| { readonly ok: false; readonly reason: 'staff' | 'unknown' | RoleRefusal };
+	| { readonly ok: false; readonly reason: 'staff' | 'unknown' | 'expired' | RoleRefusal };
 
 /**
  * gives a member, or the member an open invitation will become, a role — one id and two tables,
@@ -222,6 +224,7 @@ export async function setRole(
 	}
 
 	if (await setInvitationRole(db, input)) return { ok: true, target: 'invitation' };
+	if (await expiredInvitation(db, input.id, input.now)) return { ok: false, reason: 'expired' };
 	return { ok: false, reason: await invitationRefusal(db, input.id, true) };
 }
 
