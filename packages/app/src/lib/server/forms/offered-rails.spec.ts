@@ -57,6 +57,13 @@ describe('offeredRails on a sponsored site', () => {
 		expect(offeredRails(nowpayments('approved'), true)).toEqual([...ROUTED, 'crypto']);
 		expect(offeredRails(nowpayments('not_approved'), true)).toEqual(ROUTED);
 	});
+
+	it('offers crypto whole where NOWPayments could not be read', () => {
+		const blip: RailChargeabilities = {
+			nowpayments: { state: 'unreadable', detail: 'NOWPayments could not be reached.' }
+		};
+		expect(offeredRails(blip, true)).toEqual([...ROUTED, 'crypto']);
+	});
 });
 
 describe('offeredRails', () => {

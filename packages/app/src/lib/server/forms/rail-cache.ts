@@ -13,7 +13,7 @@ import { offeredRails } from './offered-rails';
 // rather than one — so the case for not making it per boot is the stronger of the two.
 //
 // what a cold boot costs on a deployment settling its own gifts, stated because it is easy to
-// under-count (a sponsored site asks NOWPayments alone, and only where it holds those keys): three
+// under-count (on a sponsored site this read asks NOWPayments alone, and only where it holds those keys): three
 // outbound Stripe calls, the cadence read's one and this read's two; and on a deployment holding
 // NOWPayments, two more — this read's `merchant/coins`, asked once per provider, and
 // `full-currencies` for ./coin-cache.ts — each bounded by `LIST_TIMEOUT_MS` in

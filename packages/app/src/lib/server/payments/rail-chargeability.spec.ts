@@ -563,14 +563,17 @@ describe('readRailChargeabilities', () => {
 			{ NOWPAYMENTS_API_KEY: 'np_test', NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20' },
 			['nowpayments']
 		]
-	])('asks only NOWPayments on a deployment holding %s', async (_l, others, named) => {
-		vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
-		const sponsor = { SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA==' };
+	])(
+		'reads no processor but NOWPayments, and that only if held, on a deployment holding %s',
+		async (_l, others, named) => {
+			vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
+			const sponsor = { SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA==' };
 
-		const readings = await readRailChargeabilities(
-			createPaymentProviders({ ...sponsor, ...others })
-		);
+			const readings = await readRailChargeabilities(
+				createPaymentProviders({ ...sponsor, ...others })
+			);
 
-		expect(Object.keys(readings)).toEqual(named);
-	});
+			expect(Object.keys(readings)).toEqual(named);
+		}
+	);
 });
