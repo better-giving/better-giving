@@ -376,8 +376,9 @@ export async function setInvitationRole(
 }
 
 /**
- * whether `id` is an invitation still unaccepted and unrevoked whose expiry has passed, the one
- * reason `setInvitationRole` matches nothing that `invitationRefusal` does not name.
+ * whether `id` is an unaccepted, unrevoked invitation whose expiry has passed. ask it before
+ * `invitationRefusal` after a role write that matched nothing: that function reads any unanswered
+ * invitation, expired or not, as the actor having lost `roles`.
  */
 export async function expiredInvitation(db: Db, id: string, now: Date): Promise<boolean> {
 	const found = await db
