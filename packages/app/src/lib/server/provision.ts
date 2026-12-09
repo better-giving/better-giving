@@ -47,10 +47,11 @@ import { addSitesStatements, readSites } from './sites/queries';
 // `money: true` invites an `admin` and `false` a `member` (./auth/roles.ts); a member who joins
 // while no joined member's role grants `roles` is made an admin whatever the invitation said
 // (`redeemInvitation`). it also hands over Better Giving's sign-in client (`--platform-url`,
-// `--platform-client-id`, `--platform-client-secret`), stored as ./auth/platform-client.ts has it. the client and a sent connector key are what a run
-// against a set-up database writes besides a rotate: each provisioning puts both in place of the
-// stored ones, except a key that is already the live setup key, which is left as it is, and a key
-// stored here before and revoked, which is refused before anything is written.
+// `--platform-client-id`, `--platform-client-secret`), stored as ./auth/platform-client.ts has it.
+// the client and a sent connector key are what a run against a set-up database writes besides a
+// rotate: each provisioning puts both in place of the stored ones, except a key that is already
+// the live setup key, which is left as it is, and a key stored here before and revoked, which is
+// refused before anything is written.
 //
 // what it leaves alone, and says so: payments, mail and Turnstile keys are `.env`'s, as AGENTS.md →
 // Boundaries has it. the starter form is made `live`, which is a status and not a claim that gifts

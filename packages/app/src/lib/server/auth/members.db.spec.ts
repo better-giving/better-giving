@@ -17,7 +17,8 @@ import {
 	revokeInvitation
 } from './invitations';
 import { hasPermission, refusalAfter } from './roles';
-import { losesRoleBeforeWrite, UNMAPPED_ROLE } from './roles.testing';
+import { losesRoleBeforeWrite } from './roles.testing';
+import { UNMAPPED_ROLE } from './unmapped-role.testing';
 import {
 	changeMemberPassword,
 	listMembers,

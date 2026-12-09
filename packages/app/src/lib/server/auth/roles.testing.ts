@@ -2,13 +2,6 @@ import type { Client, InStatement } from '@libsql/client';
 import { run, stmt } from '$lib/server/db/database.testing';
 
 /**
- * a stored role no `ROLES` entry will ever name, for the cases that prove a role the map lacks
- * grants nothing. a real role is a bare word; this one is not, so adding a role cannot turn it
- * into one (`roles.spec.ts` asserts it is not a key of the map).
- */
-export const UNMAPPED_ROLE = 'unmapped (test only)';
-
-/**
  * `on`, except that the first write sent through it is preceded by demoting `userId` to `member`:
  * the race the in-statement guards exist for, an admin losing the role between the read that let
  * them ask and the write that acts on it. reads go straight through.

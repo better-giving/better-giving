@@ -1,7 +1,8 @@
 import type { Client } from '@libsql/client';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAuth, inviteMember, redeemInvitation } from '$lib/server/auth';
-import { losesRoleBeforeWrite, UNMAPPED_ROLE } from '$lib/server/auth/roles.testing';
+import { losesRoleBeforeWrite } from '$lib/server/auth/roles.testing';
+import { UNMAPPED_ROLE } from '$lib/server/auth/unmapped-role.testing';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { createDb, type Db } from '$lib/server/db/client';

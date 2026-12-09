@@ -21,8 +21,9 @@ import {
 	revokeInvitation,
 	setInvitationRole
 } from './invitations';
-import { UNRESTRICTED } from './roles';
-import { losesRoleBeforeWrite, UNMAPPED_ROLE } from './roles.testing';
+import { hasPermission, UNRESTRICTED } from './roles';
+import { losesRoleBeforeWrite } from './roles.testing';
+import { UNMAPPED_ROLE } from './unmapped-role.testing';
 import { resolveAuthSecret } from './signing-key';
 import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 import { client, run, stmt } from '$lib/server/db/database.testing';
@@ -852,7 +853,7 @@ describe('an invitation whose stored role the map does not name', () => {
 		expect(await readInvitation(db, { token: old.token, now: NOW })).toEqual({ ok: false });
 	});
 
-	it('is redeemed with its role as stored, while another admin exists, and the member it makes grants nothing', async () => {
+	it('is redeemed while another admin exists, and the member it makes holds no permission', async () => {
 		await seedAdmin();
 		const { token } = await inviteWithRole('kim@example.org', UNMAPPED_ROLE);
 
@@ -867,7 +868,9 @@ describe('an invitation whose stored role the map does not name', () => {
 		).toMatchObject({ ok: true });
 
 		const [user] = await db.select().from(authUser).where(eq(authUser.email, 'kim@example.org'));
-		expect(user?.role).toBe(UNMAPPED_ROLE);
+		if (!user) throw new Error('kim did not join');
+		expect(await hasPermission(db, user.id, 'roles')).toBe(false);
+		expect(await hasPermission(db, user.id, 'money')).toBe(false);
 	});
 
 	it('leaves the next joiner the site’s first admin when the only joined member holds an unmapped role', async () => {

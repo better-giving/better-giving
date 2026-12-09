@@ -8,7 +8,9 @@ import { authUser } from '$lib/server/db/auth-schema';
  * for a permission and never for a role, so a new role is one entry here, and a stored role this
  * map does not name grants nothing (`authUser.role` in `db/auth-schema.ts` has no check).
  *
- * `money` — may see the organisation's money pages on better.giving.
+ * `money` — may see the organisation's money pages on better.giving. nothing in this app reads it
+ *   yet: provisioning reports it per member (`provision.ts`), and a claim for Better Giving to read
+ *   later is a separate change.
  * `roles` — may change anyone's role, invite a member to a role that grants anything, and remove
  *   a member or an invitation whose role grants anything.
  */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAFF_USER_ID } from '../auth/staff-plugin';
-import { UNMAPPED_ROLE } from '../auth/roles.testing';
+import { UNMAPPED_ROLE } from '../auth/unmapped-role.testing';
 import { first, MIGRATIONS, openUnmigrated, rawSql, run, stmt } from './database.testing';
 import { applyMigrations } from './migrate';
 
