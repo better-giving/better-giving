@@ -1365,7 +1365,7 @@ it('keeps a refused removal’s card up with the refusal and Close alone, though
 	act(() => yes.focus());
 	await act(async () => yes.click());
 
-	// the list is read again after the refusal: Maria's Remove is the locked one now.
+	// the list is read again after the refusal: Maria's is the last admin's Remove now.
 	await until(() =>
 		expect(root.querySelector('button[aria-label="Remove maria@riverside.org"]')).not.toBeNull()
 	);

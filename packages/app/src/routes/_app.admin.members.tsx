@@ -1250,7 +1250,6 @@ function useRolePress(row: HostedRow, lastAdmin: boolean, pressSeq: number) {
 	if (settled !== undefined && answered?.answer !== settled) {
 		setAnswered({ answer: settled, rowState, pressSeq });
 	}
-	// dropped when the row moves on, or on the next press anywhere in the table.
 	const outlived =
 		settled !== undefined &&
 		answered?.answer === settled &&
