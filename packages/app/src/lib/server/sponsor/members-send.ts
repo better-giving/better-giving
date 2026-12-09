@@ -23,9 +23,9 @@ import { MEMBERS_ROW } from './members-changed';
 // where each answer lands:
 //   200 — the row is deleted.
 //   401 or 422 — and any other 4xx but a 404 or 429 (`refusal` in ../payments/sponsor.ts): the
-//        sponsor refused the key or the body, which sending the same list again cannot change: the refusal is logged and kept in `last_error`, and the row waits a day, for the
-//        next change (which replaces it, due now) or the daily sweep (../background/run.ts), and
-//        never loops.
+//        sponsor refused the key or the body, which sending the same list again cannot change: the
+//        refusal is logged and kept in `last_error`, and the row waits a day, for the next change
+//        (which replaces it, due now) or the daily sweep (../background/run.ts), and never loops.
 //   anything else — a 500, a network fault or a timeout: `attempts` goes up and the row waits out
 //        {@link backoffMs}. it is never given up on, since only the newest list is owed.
 
