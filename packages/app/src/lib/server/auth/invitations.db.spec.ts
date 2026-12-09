@@ -485,6 +485,15 @@ describe('an invitation past its expiry', () => {
 		expect(await expiredInvitation(db, row.id, new Date(due.getTime() - 1))).toBe(false);
 		expect(await expiredInvitation(db, row.id, due)).toBe(true);
 		expect(
+			await setInvitationRole(db, {
+				id: row.id,
+				actor: ADMIN_ID,
+				role: 'admin',
+				now: new Date(due.getTime() - 1)
+			})
+		).toBe(true);
+		await db.update(authMemberInvitation).set({ role: 'member' });
+		expect(
 			await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin', now: due })
 		).toBe(false);
 		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'member' }]);

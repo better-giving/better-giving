@@ -694,7 +694,7 @@ describe('POST /admin/members on a hosted site — a role change on an expired i
 
 		expect(answer.status).toBe(400);
 		expect(await formRefusal(answer)).toBe(
-			'This invitation has expired. Send a new one to change its role.'
+			'Not saved. This invitation has expired. Send a new one to change its role.'
 		);
 		const stored = await client.execute({
 			sql: 'select role from auth_member_invitation where id = ?',

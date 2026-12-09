@@ -795,7 +795,7 @@ it('snaps a refused press back, says it was not saved, and leaves the switch to 
 });
 
 it('says an invitation has expired when a press on its row is refused for that', async () => {
-	const expired = 'This invitation has expired. Send a new one to change its role.';
+	const expired = 'Not saved. This invitation has expired. Send a new one to change its role.';
 	const submitted = vi.fn((body: FormData) =>
 		data(
 			{
@@ -805,7 +805,12 @@ it('says an invitation has expired when a press on its row is refused for that',
 			{ status: 400 }
 		)
 	);
-	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO] }, submitted);
+	// a second read of the list would no longer carry the row, as the real loader's would not.
+	let reads = 0;
+	const root = await hosted(() => {
+		reads += 1;
+		return { canChangeRoles: true, members: reads === 1 ? [MARIA, THABO] : [MARIA] };
+	}, submitted);
 	const press = switchOf(root, THABO);
 
 	await act(async () => press.click());
@@ -814,10 +819,7 @@ it('says an invitation has expired when a press on its row is refused for that',
 	);
 	expect(press.checked).toBe(false);
 	// the list is not read again after this answer, so the row stays to carry the sentence.
-	expect(shouldRevalidate({ actionStatus: 400, defaultShouldRevalidate: false } as never)).toBe(
-		false
-	);
-	expect(rowOf(root, THABO)).not.toBeNull();
+	expect(reads).toBe(1);
 });
 
 it('keeps the state word beside the switch while a refusal stands, and hides it while saving', async () => {

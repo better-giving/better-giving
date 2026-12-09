@@ -269,7 +269,8 @@ const ROLE_REFUSALS: Record<RoleRefusal, string> = {
 };
 
 /** what a role change on an invitation past its expiry says, in the row's own place. */
-const EXPIRED_INVITATION = 'This invitation has expired. Send a new one to change its role.';
+const EXPIRED_INVITATION =
+	'Not saved. This invitation has expired. Send a new one to change its role.';
 
 /** the status each refusal answers with: a rule about the actor, or about the site's state. */
 const ROLE_REFUSAL_STATUS = {
