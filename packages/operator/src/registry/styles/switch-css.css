@@ -35,11 +35,42 @@
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ds-ease-out);
 }
-/* the small size: 36x20 with a 16px thumb, for a compact list row */
+/* the small size: 36x20 with a 16px thumb, for a switch with no visible words
+   beside it; in a `ds-switch-field` it is the extra-small size below */
 .ds-switch.ds-switch-sm {
   --ds-switch-w: calc(var(--ds-spacing) * 9);
   --ds-switch-h: calc(var(--ds-spacing) * 5);
   --ds-switch-thumb: calc(var(--ds-spacing) * 4);
+}
+/* the extra-small size: 26x14 with a 10px thumb, for a switch beside 14px text
+   or in a table row, never taller than the text it sits by. a switch in a
+   `ds-switch-field` has words beside it, so it takes this size whatever size
+   class it carries; it comes after the small size and ties it on specificity,
+   so it wins. the drawn track is below the 24px minimum target, so an
+   invisible ::after box centred on it grows to --ds-hit-target (from
+   `variables` 1.3.0: 24px, 44px on a coarse pointer) tall, and at least that
+   wide. the fallback serves a `variables` copy older than 1.3.0, which
+   declares no --ds-hit-target. an absolute box's insets are measured from the
+   padding edge, and the track has no border, so no edge comes out of either. */
+.ds-switch.ds-switch-xs,
+.ds-switch-field .ds-switch {
+  --ds-switch-w: calc(var(--ds-spacing) * 6.5);
+  --ds-switch-h: calc(var(--ds-spacing) * 3.5);
+  --ds-switch-thumb: calc(var(--ds-spacing) * 2.5);
+  --ds-switch-hit: var(--ds-hit-target, calc(var(--ds-spacing) * 6));
+}
+@media (pointer: coarse) {
+  .ds-switch.ds-switch-xs,
+  .ds-switch-field .ds-switch {
+    --ds-switch-hit: var(--ds-hit-target, calc(var(--ds-spacing) * 11));
+  }
+}
+.ds-switch-xs::after,
+.ds-switch-field .ds-switch::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--ds-switch-h) - var(--ds-switch-hit)) / 2);
+  inset-inline: min(0px, calc((100% - var(--ds-switch-hit)) / 2));
 }
 /* the thumb, 2px in from either end */
 .ds-switch::before {
@@ -77,16 +108,22 @@
   );
 }
 @media (hover: hover) and (pointer: fine) {
-  .ds-switch:hover:not(:disabled) {
+  .ds-switch:hover:not(:disabled, [aria-busy="true"]) {
     background-color: var(--gray-10);
   }
-  .ds-switch:checked:hover:not(:disabled) {
+  .ds-switch:checked:hover:not(:disabled, [aria-busy="true"]) {
     background-color: var(--primary-hover);
   }
 }
 .ds-switch:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+/* saving: the look stays and only the cursor says wait. it stays focusable
+   and enabled; the app ignores presses while it saves. before :disabled, so a
+   disabled switch keeps its own cursor */
+.ds-switch[aria-busy="true"] {
+  cursor: progress;
 }
 .ds-switch:disabled {
   cursor: not-allowed;
@@ -120,30 +157,69 @@
   }
 }
 
-/* a label row: the words and an optional hint, then the switch at the end.
-   medium rows are at least 50px and top-aligned; a row holding a
-   small switch is the compact list row, 24px and centered. */
+/* a label row: the words and an optional hint, then the switch at the end, on
+   the words' first 20px line. the switch has words beside it, so it is the
+   extra-small track and the row is the compact one: at least 24px with 6px
+   above and below. under a coarse pointer it is at least as tall as the 44px
+   hit area, with 12px above, so the box, centred 22px down, never reaches into
+   the next row; the fallback matches the box's, for a `variables` copy older
+   than 1.3.0 */
 .ds-switch-field {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  /* its own 50px row, not the field's height */
-  --ds-row-size: calc(var(--ds-spacing) * 12 + 2px);
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: flex-start;
   gap: calc(var(--ds-spacing) * 4);
-  min-block-size: var(--ds-row-size);
-  padding-block: calc(var(--ds-spacing) * 3);
-  cursor: pointer;
-}
-.ds-switch-field:has(.ds-switch-sm) {
-  align-items: safe center;
   min-block-size: var(--ds-hit-target, calc(var(--ds-spacing) * 6));
   padding-block: calc(var(--ds-spacing) * 1.5);
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .ds-switch-field {
+    min-block-size: var(--ds-hit-target, calc(var(--ds-spacing) * 11));
+    padding-block-start: calc(var(--ds-spacing) * 3);
+  }
+}
+.ds-switch-field:has([aria-busy="true"]:enabled) {
+  cursor: progress;
 }
 .ds-switch-field:has(:disabled) {
   cursor: not-allowed;
   color: var(--gray-11);
+}
+/* centred on the words' first 20px line, in either layout */
+.ds-switch-field > .ds-switch {
+  margin-block: calc((var(--ds-spacing) * 5 - var(--ds-switch-h)) / 2);
+}
+/* the inline row for a form: the words, an 8px gap and the switch on one line,
+   the hint on its own line under them. the switch is the extra-small size,
+   never taller than the text, centred on the words' first 20px line, so a
+   wrapped label leaves it by the first line. no minimum height but the
+   coarse-pointer one below. 12px of padding above and 2px below hold the
+   24px hit area, which reaches 2px past the 20px line. its children are the
+   label, the input and the hint, in that order, with no .ds-switch-text
+   between. the row is as wide as its content (the switch plus the third
+   column's 8px gap, or a wider hint), and all of it is the label, so a long
+   hint puts the line past the switch inside it. the third, empty column takes
+   what a long hint adds, so the hint spanning all three leaves the words'
+   column alone and the switch stays right beside them. */
+.ds-switch-field.ds-switch-field-inline {
+  inline-size: fit-content;
+  grid-template-columns: auto auto 1fr;
+  align-items: flex-start;
+  column-gap: calc(var(--ds-spacing) * 2);
+  row-gap: calc(var(--ds-spacing) * 0.5);
+  min-block-size: 0;
+  padding-block: calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 0.5);
+}
+/* under a coarse pointer the inline row is at least 44px, so it is a 44px
+   target and holds the switch's 44px hit area, centred 22px down (12px
+   padding, half the 20px line), so the box never reaches into the next row */
+@media (pointer: coarse) {
+  .ds-switch-field.ds-switch-field-inline {
+    min-block-size: var(--ds-hit-target, calc(var(--ds-spacing) * 11));
+  }
 }
 .ds-switch-text {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
@@ -166,10 +242,14 @@
   line-height: var(--ds-text-xs-lh);
   color: var(--gray-11);
 }
+/* in the inline row the hint spans all three columns, under the words and switch */
+.ds-switch-field-inline > .ds-switch-hint {
+  grid-column: 1 / -1;
+}
 
 /* pressed: a small control gives under the finger, where motion is wanted */
 @media (prefers-reduced-motion: no-preference) {
-  .ds-switch:active:not(:disabled) {
+  .ds-switch:active:not(:disabled, [aria-busy="true"]) {
     scale: 0.95;
   }
   .ds-switch {

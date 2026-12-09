@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "6.2.0",
+  "registryVersion": "7.0.0",
   "items": {
     "avatar-css": {
       "version": "1.2.1",
@@ -74,12 +74,12 @@
       }
     },
     "variables": {
-      "version": "1.4.1",
+      "version": "1.4.2",
       "files": {
         "styles/colors.css": "092f1bd986929b2416f92cee21c3fef87323d95e129eff82bb81ebf8d9d63f7b",
         "styles/themes/default.css": "a823dc572937a1a4112eb0943ec085a1a8c83a2fd420eee60278763e1e6f17a6",
         "styles/variables.css": "3c812202a7e4c660af9c1706a7638a6dd74b09555d737f3e61d639d0e68d6cc2",
-        "styles/variables.usage.md": "0759a81f9e8a385bbeeb41f0d5f47ab5334c5b880d8d9e745c07be7545fa7475"
+        "styles/variables.usage.md": "8790cb5de5545e82bdf9501a1deac65a9faa5fb171cf3d5ee3bc054d9ebbd154"
       }
     }
   }

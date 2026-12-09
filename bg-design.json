@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "6.4.0",
+  "registryVersion": "7.0.0",
   "items": {
     "app-shell-css": {
       "version": "3.0.1",
@@ -207,10 +207,10 @@
       }
     },
     "switch-css": {
-      "version": "1.2.0",
+      "version": "2.0.0",
       "files": {
-        "styles/switch-css.css": "f8e6284ef967a863a0342acc610b1a38957352d42337b5bb6941a423c4f0958a",
-        "styles/switch-css.usage.md": "a7ed3cdead7e279a223b5810a96246c0c25419bbbf32c8d973d3b6d98eb7b52e"
+        "styles/switch-css.css": "45b5b37d45838e74b4007c768965385a615bea3e494e3b5576ad031282ffab56",
+        "styles/switch-css.usage.md": "1ab6101fea1a4b0779d3def5a9b6568e7e2d6184950c3e24599726b2185902b9"
       }
     },
     "table-css": {
@@ -257,12 +257,12 @@
       }
     },
     "variables": {
-      "version": "1.4.1",
+      "version": "1.4.2",
       "files": {
         "styles/colors.css": "092f1bd986929b2416f92cee21c3fef87323d95e129eff82bb81ebf8d9d63f7b",
         "styles/themes/default.css": "a823dc572937a1a4112eb0943ec085a1a8c83a2fd420eee60278763e1e6f17a6",
         "styles/variables.css": "3c812202a7e4c660af9c1706a7638a6dd74b09555d737f3e61d639d0e68d6cc2",
-        "styles/variables.usage.md": "0759a81f9e8a385bbeeb41f0d5f47ab5334c5b880d8d9e745c07be7545fa7475"
+        "styles/variables.usage.md": "8790cb5de5545e82bdf9501a1deac65a9faa5fb171cf3d5ee3bc054d9ebbd154"
       }
     }
   }
