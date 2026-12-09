@@ -239,10 +239,10 @@ export type RailChargeabilities = Readonly<Partial<Record<ProcessorName, RailCha
 /**
  * every processor's reading that decides a rail, made together.
  *
- * over `Processors.configured` and nothing wider, which is the whole reason that list is stricter
- * than "the operator filled the boxes in": an unconfigured processor asked here would answer
- * `not_configured`, arrive as `unreadable`, and reach `offeredRails` in ../forms/offered-rails.ts —
- * whose unreadable arm widens — putting that processor's rails on a donation form served by a
+ * over `Processors.configured` and nothing wider (narrower on a sponsored site, below), which is
+ * the whole reason that list is stricter than "the operator filled the boxes in": an unconfigured
+ * processor asked here would answer `not_configured`, arrive as `unreadable`, and reach
+ * `offeredRails` in ../forms/offered-rails.ts — whose unreadable arm widens — putting that processor's rails on a donation form served by a
  * deployment that holds none of its keys.
  *
  * issued together rather than one after another: no reading needs another's answer, and a caller
