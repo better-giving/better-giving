@@ -121,8 +121,8 @@ const roleSwitchId = (memberId: string) => `role-${memberId}`;
  * where focus goes when the row at `at` in `ids` has taken the control that held it, or may yet: the
  * row's own control while it stands, else the nearest row that still draws one that can take focus,
  * walking out a step at a time with the row after ahead of the row before, else the table's frame.
- * each control is looked up by `controlId` on the page as it stands at the call; the last admin's
- * switch is `disabled`, so it is passed over.
+ * each control is looked up by `controlId` on the page as it stands at the call; an invited
+ * row's switch is `disabled`, so it is passed over.
  */
 function nearestStanding(
 	ids: readonly string[],
@@ -256,6 +256,9 @@ const INVITE_REFUSAL_STATUS = {
 	invalid_email: 400
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
+/** what the last joined admin is told when they press to stop being one or to be removed. */
+const ONLY_ADMIN = "You're the only admin. Make someone who has joined an admin first.";
+
 /**
  * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). the
  * screen offers a viewer no control the rules would refuse, so `not-admin` is a hand-written body,
@@ -263,8 +266,7 @@ const INVITE_REFUSAL_STATUS = {
  */
 const ROLE_REFUSALS: Record<RoleRefusal, string> = {
 	'not-admin': 'Not saved. Only admins can do that.',
-	'last-admin':
-		'Not saved. They are the last admin. First make another member who has joined an admin.',
+	'last-admin': ONLY_ADMIN,
 	'lost-admin': 'Not saved. You are no longer an admin.'
 };
 
@@ -966,7 +968,6 @@ const ADMIN_WORD = 'Admin';
 const MEMBER_WORD = 'Member';
 const ROLE_CAPTION = 'Role';
 const NOT_SAVED = 'Not saved. Try again.';
-const LAST_ADMIN_HINT = 'First make another member who has joined an admin.';
 const ADMINS_ONLY_HINT = 'Only admins can change roles or remove an admin.';
 const ADMIN_DESCRIPTION =
 	'Sees payouts, banking, savings, investments and referrals on better.giving, and chooses who ' +
@@ -999,7 +1000,7 @@ function HostedMembers({
 	const [adding, setAdding] = useState(false);
 	const closeInvite = useCallback(() => setAdding(false), []);
 	const noteId = useId();
-	const lockHintId = useId();
+	const [pressSeq, setPressSeq] = useState(0);
 	// the card has closed on the list the invitation changed, so the row is the confirmation and
 	// this is the same fact said to a reader whose focus went back to the press that opened it. the
 	// region empties while the card is up, so a second invitation's sentence is a change again.
@@ -1058,6 +1059,9 @@ function HostedMembers({
 					tabIndex={-1}
 					aria-label={listName(members.length)}
 					aria-describedby={canChangeRoles ? undefined : noteId}
+					// counts every press in the table, which is what takes a refusal off a row: it stands
+					// until the next press anywhere here (`useRolePress`, `HostedMemberRow`).
+					onClickCapture={() => setPressSeq((seq) => seq + 1)}
 				>
 					<colgroup>
 						<col className="adm-members__col-email" />
@@ -1086,7 +1090,7 @@ function HostedMembers({
 								row={row}
 								canChangeRoles={canChangeRoles}
 								lastAdmin={row.id === lastAdminId}
-								lockHintId={lockHintId}
+								pressSeq={pressSeq}
 							/>
 						))}
 						{members.length === 0 ? (
@@ -1127,24 +1131,34 @@ function HostedMembers({
 
 /**
  * one person on the hosted list. a viewer who can change roles gets the switch on every joined row,
- * locked on the last admin's, and a disabled one showing the sent role on an invited row; any other
- * viewer gets the word, and no Remove on an elevated row.
+ * and a disabled one showing the sent role on an invited row; any other viewer gets the word, and no
+ * Remove on an elevated row. the last admin's row looks like any other: pressing its switch is
+ * refused by the action, and pressing its Remove says the same sentence in the row's alert, with
+ * nothing sent, until the next press anywhere in the table.
  */
 function HostedMemberRow({
 	row,
 	canChangeRoles,
 	lastAdmin,
-	lockHintId
+	pressSeq
 }: {
 	readonly row: HostedRow;
 	readonly canChangeRoles: boolean;
 	readonly lastAdmin: boolean;
-	readonly lockHintId: string;
+	/** counts the presses in the table; a press more than the one that said a sentence drops it. */
+	readonly pressSeq: number;
 }) {
 	const word = switchedOn(row) ? ADMIN_WORD : MEMBER_WORD;
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
-	const press = useRolePress(row, lastAdmin);
+	const rolePress = useRolePress(row, lastAdmin, pressSeq);
+	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
+	const [removeTriedAt, setRemoveTriedAt] = useState<number | null>(null);
+	const removeSaid = removeTriedAt !== null && pressSeq - removeTriedAt <= 1;
+	const press = {
+		...rolePress,
+		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN : null)
+	};
 
 	return (
 		// biome-ignore lint/a11y/noRedundantRoles: as the table's, in `HostedMembers`.
@@ -1156,7 +1170,7 @@ function HostedMemberRow({
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
 			<td role="cell" className="adm-members__role">
 				{canChangeRoles ? (
-					<RoleSwitch row={row} press={press} lockHintId={lastAdmin ? lockHintId : undefined} />
+					<RoleSwitch row={row} press={press} />
 				) : (
 					<RoleWords word={word} refusal={press.refusal} />
 				)}
@@ -1172,15 +1186,14 @@ function HostedMemberRow({
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
 			<td role="cell" className="adm-members__remove">
 				{!canChangeRoles && row.elevated ? null : lastAdmin ? (
-					// a press that stays focusable so the hint it is described by is read; the action
-					// refuses the removal whatever the markup sends.
+					// looks and reads like any Remove, and sends nothing: the row's alert says why. the
+					// action refuses the removal whatever the markup sends.
 					<Button
 						type="button"
 						size="sm"
 						id={removeId(row.id)}
-						aria-disabled
-						aria-describedby={lockHintId}
 						aria-label={removeName(row)}
+						onClick={() => setRemoveTriedAt(pressSeq)}
 					>
 						Remove
 					</Button>
@@ -1217,22 +1230,26 @@ const roleFetcherKey = (memberId: string) => `members-role-${memberId}`;
  *
  * a refusal answers the row as the list read after it drew it: once the row's role or its being
  * the last admin moves on from that, the refusal is dropped, so its sentence does not outlive its
- * reason.
+ * reason. it is dropped too at the next press anywhere in the table (`pressSeq`).
  */
-function useRolePress(row: HostedRow, lastAdmin: boolean) {
+function useRolePress(row: HostedRow, lastAdmin: boolean, pressSeq: number) {
 	const fetcher = useFetcher<AdminActionData>({ key: roleFetcherKey(row.id) });
 	const out = fetcher.state !== 'idle';
 	const rowState = `${switchedOn(row)}:${lastAdmin}`;
 	const [answered, setAnswered] = useState<{
 		readonly answer: AdminActionData;
 		readonly rowState: string;
+		readonly pressSeq: number;
 	} | null>(null);
 	const settled = fetcher.state === 'idle' ? fetcher.data : undefined;
 	if (settled !== undefined && answered?.answer !== settled) {
-		setAnswered({ answer: settled, rowState });
+		setAnswered({ answer: settled, rowState, pressSeq });
 	}
+	// dropped when the row moves on, or on the next press anywhere in the table.
 	const outlived =
-		settled !== undefined && answered?.answer === settled && answered.rowState !== rowState;
+		settled !== undefined &&
+		answered?.answer === settled &&
+		(answered.rowState !== rowState || answered.pressSeq !== pressSeq);
 	const refusal =
 		fetcher.state !== 'submitting' && fetcher.data?.form && !outlived
 			? (resultFor(ROLE_FORM, fetcher.data)?.error?.['']?.[0] ?? NOT_SAVED)
@@ -1279,13 +1296,10 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
  */
 function RoleSwitch({
 	row,
-	press: { fetcher, out, saving, refusal },
-	lockHintId
+	press: { fetcher, out, saving, refusal }
 }: {
 	readonly row: HostedRow;
 	readonly press: ReturnType<typeof useRolePress>;
-	/** set on the last admin's row: the switch is disabled, on, and described by this hint. */
-	readonly lockHintId: string | undefined;
 }) {
 	const alertId = useId();
 	const on = saving && fetcher.formData ? fetcher.formData.has('admin') : switchedOn(row);
@@ -1333,8 +1347,7 @@ function RoleSwitch({
 					// the column header says Role and the switch says whether the row is an admin, so the
 					// name is stated rather than taken from the two headers.
 					aria-label={`${ADMIN_WORD} ${row.email}`}
-					aria-describedby={lockHintId ?? (refusal === null ? undefined : alertId)}
-					disabled={lockHintId !== undefined}
+					aria-describedby={refusal === null ? undefined : alertId}
 					aria-busy={out || undefined}
 					// controlled, so a press turned away here leaves the switch where it was.
 					onChange={(event) => {
@@ -1360,11 +1373,6 @@ function RoleSwitch({
 				<p role="alert" id={alertId} className="adm-members__refused">
 					{refusal ?? ''}
 				</p>
-				{lockHintId === undefined ? null : (
-					<p className="adm-members__why" id={lockHintId}>
-						{LAST_ADMIN_HINT}
-					</p>
-				)}
 			</div>
 		</>
 	);

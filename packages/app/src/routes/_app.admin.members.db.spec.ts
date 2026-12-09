@@ -870,7 +870,7 @@ describe('POST /admin/members on a hosted site — an admin', () => {
 
 		expect(answer.status).toBe(409);
 		expect(await formRefusal(answer)).toBe(
-			'Not saved. They are the last admin. First make another member who has joined an admin.'
+			"You're the only admin. Make someone who has joined an admin first."
 		);
 		expect(await roleOf('nadia@riverbanktrust.org')).toBe('admin');
 	});
@@ -887,7 +887,9 @@ describe('POST /admin/members on a hosted site — an admin', () => {
 		});
 
 		expect(answer.status).toBe(409);
-		expect(await formRefusal(answer)).toContain('They are the last admin.');
+		expect(await formRefusal(answer)).toBe(
+			"You're the only admin. Make someone who has joined an admin first."
+		);
 		expect(await sessionsFor('nadia@riverbanktrust.org')).toBe(1);
 		// the revalidated read still names the asked row, so the card that asked can say why.
 		expect((await visitHosted(nadia, `?confirm=${nadiaId}`)).removing).toMatchObject({

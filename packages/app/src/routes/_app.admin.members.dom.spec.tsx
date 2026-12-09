@@ -667,39 +667,68 @@ it('draws an invited row’s switch disabled at the role it was sent with, with 
 	expect(submitted).not.toHaveBeenCalled();
 });
 
-it('disables the last admin’s switch and blocks their Remove, both described by the hint', async () => {
+const ONLY_ADMIN = "You're the only admin. Make someone who has joined an admin first.";
+const alertOf = (root: HTMLElement, who: { email: string }) =>
+	rowOf(root, who)?.querySelector('[role="alert"]');
+
+it('draws the last admin’s switch and Remove like any other joined row, with no hint', async () => {
+	const root = await hosted({
+		canChangeRoles: true,
+		members: [MARIA, THABO],
+		lastAdminId: MARIA.id
+	});
+	const sw = switchOf(root, MARIA);
+	const remove = root.querySelector<HTMLElement>(
+		'a[aria-label="Remove maria@riverside.org"], button[aria-label="Remove maria@riverside.org"]'
+	);
+
+	expect(sw.checked).toBe(true);
+	expect(sw.disabled).toBe(false);
+	expect(sw.hasAttribute('aria-describedby')).toBe(false);
+	expect(remove?.hasAttribute('aria-disabled')).toBe(false);
+	expect(remove?.hasAttribute('aria-describedby')).toBe(false);
+	expect(alertOf(root, MARIA)?.textContent).toBe('');
+	expect(rowOf(root, MARIA)?.textContent).not.toContain('First make another');
+	expect(rowOf(root, MARIA)?.textContent).not.toContain('only admin');
+});
+
+it('says they are the only admin when the last admin presses their switch, which stays on', async () => {
+	const root = await hosted(
+		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
+		(body) => refused('members-role', ONLY_ADMIN, 409, { memberId: body.get('member_id') })
+	);
+	const sw = switchOf(root, MARIA);
+
+	await act(async () => sw.click());
+
+	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN));
+	expect(sw.checked).toBe(true);
+	expect(sw.disabled).toBe(false);
+	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
+
+	// the next press anywhere in the table takes the sentence off.
+	await act(async () => switchOf(root, THABO).click());
+	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(''));
+});
+
+it('says it in the same alert when the last admin presses Remove, which sends and removes nothing', async () => {
 	const submitted = vi.fn(() => ({}));
 	const root = await hosted(
 		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
 		submitted
 	);
-	const locked = switchOf(root, MARIA);
-	const blocked = root.querySelector<HTMLElement>(
-		'button[aria-label="Remove maria@riverside.org"]'
-	);
+	const remove = root.querySelector<HTMLElement>('[aria-label="Remove maria@riverside.org"]');
 
-	expect(locked.checked).toBe(true);
-	// the switch is native `disabled`, which takes it out of the tab order; the hint beneath it is
-	// read from its description, and the Remove beside it stays focusable.
-	expect(locked.disabled).toBe(true);
-	expect(locked.hasAttribute('aria-disabled')).toBe(false);
-	expect(locked.getAttribute('role')).toBe('switch');
-	expect(blocked?.getAttribute('aria-disabled')).toBe('true');
-	const hint = document.getElementById(locked.getAttribute('aria-describedby') ?? '');
-	expect(hint?.textContent).toBe('First make another member who has joined an admin.');
-	expect(blocked?.getAttribute('aria-describedby')).toBe(hint?.id);
+	await act(async () => remove?.click());
 
-	act(() => locked.focus());
-	expect(document.activeElement).not.toBe(locked);
-	act(() => blocked?.focus());
-	expect(document.activeElement).toBe(blocked);
-
-	await act(async () => locked.click());
-	await quiet();
-	expect(locked.checked).toBe(true);
+	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
+	expect(switchOf(root, MARIA).checked).toBe(true);
+	expect(rowOf(root, MARIA)).not.toBeUndefined();
+	expect(root.querySelector('dialog[open]')).toBeNull();
 	expect(submitted).not.toHaveBeenCalled();
-	// the other rows stay live.
-	expect(switchOf(root, THABO).disabled).toBe(false);
+
+	await act(async () => switchOf(root, THABO).click());
+	expect(alertOf(root, MARIA)?.textContent).toBe('');
 });
 
 it('shows a viewer who is not an admin the words alone, and no Remove on an elevated row', async () => {
@@ -845,8 +874,7 @@ it('keeps the state word beside the switch while a refusal stands, and hides it 
 });
 
 it('shows a refusal at the stored position while the list is read again, not Saving…', async () => {
-	const lastAdmin =
-		'Not saved. They are the last admin. First make another member who has joined an admin.';
+	const lastAdmin = ONLY_ADMIN;
 	let release: () => void = () => {};
 	const held = new Promise<void>((resolve) => (release = resolve));
 	const view = { canChangeRoles: true, members: [MARIA, THABO] };
@@ -871,10 +899,8 @@ it('shows a refusal at the stored position while the list is read again, not Sav
 });
 
 it('drops a row’s refusal once a later read moves the row on from the rule that refused it', async () => {
-	const lastAdmin =
-		'Not saved. They are the last admin. First make another member who has joined an admin.';
 	const reads = [
-		{ canChangeRoles: true, members: [MARIA, THABO] },
+		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
 		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
 		{ canChangeRoles: true, members: [MARIA, { ...THABO, role: 'admin', elevated: true }] }
 	];
@@ -882,19 +908,17 @@ it('drops a row’s refusal once a later read moves the row on from the rule tha
 		(read) => reads[Math.min(read, reads.length - 1)] as HostedView,
 		(body) =>
 			body.get('member_id') === MARIA.id
-				? refused('members-role', lastAdmin, 409, { memberId: MARIA.id })
+				? refused('members-role', ONLY_ADMIN, 409, { memberId: MARIA.id })
 				: { roleSet: { memberId: THABO.id, role: 'admin' } }
 	);
 	const row = () => rowOf(root, MARIA);
 
 	await act(async () => switchOf(root, MARIA).click());
-	// the read after the refusal locks the row, and the refusal stands beside the hint.
-	await until(() => expect(switchOf(root, MARIA).disabled).toBe(true));
-	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastAdmin);
+	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(ONLY_ADMIN));
 
+	// another admin appears on the read after the next press: the row is no longer the last one.
 	await act(async () => switchOf(root, THABO).click());
-	await until(() => expect(switchOf(root, MARIA).disabled).toBe(false));
-	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe('');
+	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(''));
 	expect(row()?.textContent).toContain('Admin');
 });
 
@@ -943,28 +967,6 @@ it('lands focus on the next row’s switch when a pressed row has gone and leave
 it('lands focus on the table’s frame when a pressed row was the only one and leaves the list', async () => {
 	const root = await hosted(
 		(reads) => ({ canChangeRoles: true, members: reads === 0 ? [THABO] : [] }),
-		() =>
-			data(
-				{ form: { id: 'members-role', result: { status: 'error' as const, error: {} } } },
-				{ status: 404 }
-			)
-	);
-	const pressed = switchOf(root, THABO);
-	act(() => pressed.focus());
-
-	await act(async () => pressed.click());
-
-	await until(() => expect(rowOf(root, THABO)).toBeUndefined());
-	await until(() => expect(document.activeElement).toBe(root.querySelector('#members-frame')));
-});
-
-it('passes over the last admin’s disabled switch when a pressed row has gone and leaves the list', async () => {
-	const root = await hosted(
-		(reads) => ({
-			canChangeRoles: true,
-			members: reads === 0 ? [MARIA, THABO] : [MARIA],
-			lastAdminId: MARIA.id
-		}),
 		() =>
 			data(
 				{ form: { id: 'members-role', result: { status: 'error' as const, error: {} } } },
