@@ -1,7 +1,7 @@
 import type { Client } from '@libsql/client';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAuth, inviteMember, redeemInvitation } from '$lib/server/auth';
-import { losesRoleBeforeWrite } from '$lib/server/auth/roles.testing';
+import { losesRoleBeforeWrite, UNMAPPED_ROLE } from '$lib/server/auth/roles.testing';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -900,6 +900,58 @@ describe('POST /admin/members on a hosted site — demoted mid-press', () => {
 		expect(await underTheBox(answer)).toEqual(['Not saved. You are no longer an admin.']);
 		expect(await liveInvitations()).toBe(0);
 		expect(await roleOf('nadia@riverbanktrust.org')).toBe('member');
+	});
+});
+
+// the role map is the only place a permission is granted (`ROLES` in $lib/server/auth/roles.ts),
+// so a joined member whose stored role it does not name holds nothing, whatever the column says.
+describe('a member on a hosted site whose stored role the map does not name', () => {
+	/** ana, the site's admin, and kim, joined as a member and then stored under a role the map lacks. */
+	async function anaAndUnmappedKim(): Promise<{ ana: string; kim: string; anaId: string }> {
+		const ana = await signInAsMember('ana@riverbanktrust.org');
+		const kim = await signInAsSecondMember('kim@riverbanktrust.org');
+		await run(
+			stmt('update auth_user set role = ? where email = ?', UNMAPPED_ROLE, 'kim@riverbanktrust.org')
+		);
+		return { ana, kim, anaId: await idOf('ana@riverbanktrust.org') };
+	}
+
+	it('sees no control to change roles, and the row reads as granting nothing', async () => {
+		const { ana, kim } = await anaAndUnmappedKim();
+
+		const asKim = await visitHosted(kim);
+		const asAna = await visitHosted(ana);
+
+		expect(asAna.canChangeRoles).toBe(true);
+		expect(asKim.canChangeRoles).toBe(false);
+		expect(asKim.members.map((m) => [m.email, m.role, m.elevated])).toEqual([
+			['ana@riverbanktrust.org', 'admin', true],
+			['kim@riverbanktrust.org', UNMAPPED_ROLE, false]
+		]);
+	});
+
+	it('does not count toward the admins, so the one real admin is still the last', async () => {
+		const { kim, anaId } = await anaAndUnmappedKim();
+
+		const screen = await visitHosted(kim, `?confirm=${anaId}`);
+
+		expect(screen.lastAdminId).toBe(anaId);
+		expect(screen.removing).toMatchObject({ id: anaId, removable: false });
+	});
+
+	it('is refused a role change and an invitation to an admin', async () => {
+		const { kim } = await anaAndUnmappedKim();
+		const kimId = await idOf('kim@riverbanktrust.org');
+
+		const promoted = await post(kim, roleBody(kimId, true), { hosted: true });
+		const invited = await post(kim, adminInviteBody('sam@riverbanktrust.org'), { hosted: true });
+
+		expect(promoted.status).toBe(403);
+		expect(await formRefusal(promoted)).toBe('Not saved. Only admins can do that.');
+		expect(invited.status).toBe(403);
+		expect(await underTheBox(invited)).toEqual(['Not saved. Only admins can do that.']);
+		expect(await roleOf('kim@riverbanktrust.org')).toBe(UNMAPPED_ROLE);
+		expect(await liveInvitations()).toBe(0);
 	});
 });
 

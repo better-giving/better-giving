@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAFF_USER_ID } from '../auth/staff-plugin';
+import { UNMAPPED_ROLE } from '../auth/roles.testing';
 import { first, MIGRATIONS, openUnmigrated, rawSql, run, stmt } from './database.testing';
 import { applyMigrations } from './migrate';
 
@@ -45,7 +46,7 @@ describe('0051 over members and invitations that already exist', () => {
 		const users = await on.all(stmt('select * from auth_user order by id'));
 		const invitations = await on.all(stmt('select * from auth_member_invitation order by id'));
 
-		await applyMigrations(old, MIGRATIONS.slice(AT));
+		await applyMigrations(old, MIGRATIONS.slice(AT, AT + 1));
 
 		expect(await on.all(stmt('select * from auth_user order by id'))).toEqual(
 			users.map((row) => ({ ...row, role: 'admin' }))
@@ -61,7 +62,7 @@ describe('0051 over members and invitations that already exist', () => {
 		await applyMigrations(old, MIGRATIONS.slice(0, AT));
 		await on.run(insertUser(STAFF_USER_ID, 'staff@example.org'));
 
-		await applyMigrations(old, MIGRATIONS.slice(AT));
+		await applyMigrations(old, MIGRATIONS.slice(AT, AT + 1));
 
 		expect(await on.first(stmt('select role from auth_user'))).toEqual({ role: 'member' });
 	});
@@ -85,23 +86,25 @@ describe('the role on rows written after 0051', () => {
 		await run(
 			stmt(
 				`insert into auth_user (id, name, email, email_verified, created_at, updated_at, role)
-				 values ('019fb400-0000-7000-8000-000000000004', 'x', 'g@example.org', 1, 0, 0, 'campaign_editor')`
+				 values ('019fb400-0000-7000-8000-000000000004', 'x', 'g@example.org', 1, 0, 0, ?)`,
+				UNMAPPED_ROLE
 			)
 		);
 		await run(
 			stmt(
 				`insert into auth_member_invitation (id, email, token_hash, expires_at, created_at, role)
-				 values ('inv-4', 'h@example.org', ?, 0, 0, 'campaign_editor')`,
-				'd'.repeat(64)
+				 values ('inv-4', 'h@example.org', ?, 0, 0, ?)`,
+				'd'.repeat(64),
+				UNMAPPED_ROLE
 			)
 		);
 		expect(
 			await first(
 				stmt(`select role from auth_user where id = '019fb400-0000-7000-8000-000000000004'`)
 			)
-		).toEqual({ role: 'campaign_editor' });
+		).toEqual({ role: UNMAPPED_ROLE });
 		expect(await first(stmt(`select role from auth_member_invitation where id = 'inv-4'`))).toEqual(
-			{ role: 'campaign_editor' }
+			{ role: UNMAPPED_ROLE }
 		);
 	});
 });

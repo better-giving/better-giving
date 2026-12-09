@@ -22,7 +22,7 @@ import {
 	setInvitationRole
 } from './invitations';
 import { UNRESTRICTED } from './roles';
-import { losesRoleBeforeWrite } from './roles.testing';
+import { losesRoleBeforeWrite, UNMAPPED_ROLE } from './roles.testing';
 import { resolveAuthSecret } from './signing-key';
 import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 import { client, run, stmt } from '$lib/server/db/database.testing';
@@ -787,5 +787,104 @@ describe('redeemInvitation', () => {
 		});
 
 		expect(await redeem(token)).toEqual({ ok: false, reason: 'member' });
+	});
+});
+
+// the invitation-side rules ask whether the stored role grants anything (`grantsNothing` in
+// ./roles.ts), so a role the map lacks is as open to anyone as `member` is.
+describe('an invitation whose stored role the map does not name', () => {
+	/** a joined member holding `member`, who is neither an admin nor the deployer. */
+	const MEMBER_ID = '019fb1c4-0000-7000-8000-00000000b0b0';
+
+	async function seedJoined(id: string, email: string, role: string): Promise<void> {
+		await db.insert(authUser).values({
+			id,
+			name: 'Someone',
+			email,
+			emailVerified: true,
+			role,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+	}
+
+	/** an open invitation for the address, then its stored role rewritten to `role`. */
+	async function inviteWithRole(
+		email: string,
+		role: string
+	): Promise<{ id: string; token: string }> {
+		const { token } = await invite(email);
+		await run(stmt('update auth_member_invitation set role = ? where email = ?', role, email));
+		const [row] = await rowsFor(email);
+		if (!row) throw new Error('no invitation row');
+		return { id: row.id, token };
+	}
+
+	it('may be revoked by a joined member who is not an admin, as an admin’s invitation may not', async () => {
+		await seedAdmin();
+		await seedJoined(MEMBER_ID, 'wally@example.org', 'member');
+		const unmapped = await inviteWithRole('kim@example.org', UNMAPPED_ROLE);
+		const admins = await inviteWithRole('priya@example.org', 'admin');
+
+		expect(await revokeInvitation(db, { id: admins.id, actor: MEMBER_ID, now: NOW })).toEqual({
+			ok: false,
+			reason: 'not-admin'
+		});
+		expect(await revokeInvitation(db, { id: unmapped.id, actor: MEMBER_ID, now: NOW })).toEqual({
+			ok: true
+		});
+		expect(await rowsFor('kim@example.org')).toMatchObject([{ revokedAt: NOW }]);
+	});
+
+	it('may be superseded by a joined member who is not an admin', async () => {
+		await seedAdmin();
+		await seedJoined(MEMBER_ID, 'wally@example.org', 'member');
+		const old = await inviteWithRole('kim@example.org', UNMAPPED_ROLE);
+
+		const again = await inviteMember(db, {
+			email: 'kim@example.org',
+			now: NOW,
+			actor: MEMBER_ID,
+			role: 'member'
+		});
+
+		expect(again).toMatchObject({ ok: true });
+		expect(await readInvitation(db, { token: old.token, now: NOW })).toEqual({ ok: false });
+	});
+
+	it('is redeemed with its role as stored, while another admin exists, and the member it makes grants nothing', async () => {
+		await seedAdmin();
+		const { token } = await inviteWithRole('kim@example.org', UNMAPPED_ROLE);
+
+		expect(
+			await redeemInvitation(db, auth, {
+				token,
+				name: 'Kim',
+				password: PASSWORD,
+				headers: new Headers({ origin: ORIGIN }),
+				now: NOW
+			})
+		).toMatchObject({ ok: true });
+
+		const [user] = await db.select().from(authUser).where(eq(authUser.email, 'kim@example.org'));
+		expect(user?.role).toBe(UNMAPPED_ROLE);
+	});
+
+	it('leaves the next joiner the site’s first admin when the only joined member holds an unmapped role', async () => {
+		await seedJoined(MEMBER_ID, 'kim@example.org', UNMAPPED_ROLE);
+		const { token } = await invite('sam@example.org');
+
+		expect(
+			await redeemInvitation(db, auth, {
+				token,
+				name: 'Sam',
+				password: PASSWORD,
+				headers: new Headers({ origin: ORIGIN }),
+				now: NOW
+			})
+		).toMatchObject({ ok: true });
+
+		const [user] = await db.select().from(authUser).where(eq(authUser.email, 'sam@example.org'));
+		expect(user?.role).toBe('admin');
 	});
 });

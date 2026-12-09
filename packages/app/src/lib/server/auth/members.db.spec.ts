@@ -17,7 +17,7 @@ import {
 	revokeInvitation
 } from './invitations';
 import { hasPermission, refusalAfter } from './roles';
-import { losesRoleBeforeWrite } from './roles.testing';
+import { losesRoleBeforeWrite, UNMAPPED_ROLE } from './roles.testing';
 import {
 	changeMemberPassword,
 	listMembers,
@@ -943,7 +943,7 @@ describe('roles', () => {
 	describe('a stored role the map does not name', () => {
 		async function asUnnamedRole(email: string): Promise<string> {
 			const id = await member(email, 'Kim');
-			await run(stmt("update auth_user set role = 'campaign_editor' where id = ?", id));
+			await run(stmt('update auth_user set role = ? where id = ?', UNMAPPED_ROLE, id));
 			return id;
 		}
 
@@ -976,8 +976,9 @@ describe('roles', () => {
 		it('is removable by anyone, as a role granting nothing is', async () => {
 			await admin('priya@example.org');
 			const kim = await asUnnamedRole('kim@example.org');
+			const wally = await member('wally@example.org', 'Wally');
 
-			expect(await removeMember(db, { id: kim, actor: STAFF_USER_ID, now: NOW })).toEqual({
+			expect(await removeMember(db, { id: kim, actor: wally, now: NOW })).toEqual({
 				ok: true,
 				removed: 'member'
 			});
