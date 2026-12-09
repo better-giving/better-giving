@@ -41,8 +41,11 @@ import {
 /** the sponsor's partner API. */
 export const SPONSOR_API_URL = 'https://better.giving/api/partner/v1';
 
-/** a donor is waiting on the answer: `TIMEOUT_MS` in ./paypal.ts argues the figure. */
-const TIMEOUT_MS = 12_000;
+/**
+ * a donor is waiting on the answer: `TIMEOUT_MS` in ./paypal.ts argues the figure. the member list's
+ * background send waits no longer than that either (../sponsor/members-send.ts).
+ */
+export const TIMEOUT_MS = 12_000;
 
 /** what the adapter needs to talk to the sponsor. */
 export type SponsorCredentials = {
@@ -55,38 +58,74 @@ export type SponsorCredentials = {
 
 type Answer = { readonly status: number; readonly body: unknown };
 
+/** one call to the sponsor's partner API: the answer as it came, or why none did. */
+async function callSponsor(
+	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	method: 'GET' | 'POST' | 'PUT',
+	path: string,
+	options: { readonly body?: unknown; readonly idempotencyKey?: string } = {}
+): Promise<Answer | PaymentFailure> {
+	let response: Response;
+	try {
+		response = await credentials.fetch(`${SPONSOR_API_URL}${path}`, {
+			method,
+			headers: {
+				authorization: `Bearer ${credentials.apiKey}`,
+				accept: 'application/json',
+				...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+				...(options.idempotencyKey === undefined
+					? {}
+					: { 'idempotency-key': options.idempotencyKey })
+			},
+			body: options.body === undefined ? null : JSON.stringify(options.body),
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		});
+	} catch (error) {
+		return unreachable(error);
+	}
+	let body: unknown = null;
+	try {
+		body = await response.json();
+	} catch {
+		body = null;
+	}
+	return { status: response.status, body };
+}
+
+/** one member of the list the sponsor keeps, by the permissions their role grants. */
+export type SponsoredMember = { readonly email: string; readonly money: boolean };
+
+/**
+ * `PUT /members`: the site's whole member list — joined members and live invitations — at `version`,
+ * which replaces the sponsor's copy while the sponsor holds no higher one. the body is exactly
+ * `{ version, members: [{ email, money }] }`: never a role, and a later permission is another field
+ * beside `money`. `idempotencyKey` names the version, so a retry of one list is one write.
+ *
+ * the answer carries no personal data. a failure is the port's (`refusal`): 401 is `not_configured`
+ * and 422 `invalid_request`, which the caller treats as refused; so is any other 4xx but a 404 or a
+ * 429, and a 5xx or a fault is a failure to try again.
+ */
+export async function putSponsorMembers(
+	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	snapshot: { readonly version: number; readonly members: readonly SponsoredMember[] }
+): Promise<PaymentResult<null>> {
+	const answer = await callSponsor(credentials, 'PUT', '/members', {
+		body: {
+			version: snapshot.version,
+			members: snapshot.members.map(({ email, money }) => ({ email, money }))
+		},
+		idempotencyKey: `members-${snapshot.version}`
+	});
+	if ('ok' in answer) return answer;
+	return answer.status === 200 ? { ok: true, value: null } : refusal(answer);
+}
+
 export function createSponsorProvider(credentials: SponsorCredentials): PaymentProvider {
-	async function call(
+	const call = (
 		method: 'GET' | 'POST',
 		path: string,
-		options: { readonly body?: unknown; readonly idempotencyKey?: string } = {}
-	): Promise<Answer | PaymentFailure> {
-		let response: Response;
-		try {
-			response = await credentials.fetch(`${SPONSOR_API_URL}${path}`, {
-				method,
-				headers: {
-					authorization: `Bearer ${credentials.apiKey}`,
-					accept: 'application/json',
-					...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
-					...(options.idempotencyKey === undefined
-						? {}
-						: { 'idempotency-key': options.idempotencyKey })
-				},
-				body: options.body === undefined ? null : JSON.stringify(options.body),
-				signal: AbortSignal.timeout(TIMEOUT_MS)
-			});
-		} catch (error) {
-			return unreachable(error);
-		}
-		let body: unknown = null;
-		try {
-			body = await response.json();
-		} catch {
-			body = null;
-		}
-		return { status: response.status, body };
-	}
+		options?: { readonly body?: unknown; readonly idempotencyKey?: string }
+	) => callSponsor(credentials, method, path, options);
 
 	return {
 		processor: 'sponsor',

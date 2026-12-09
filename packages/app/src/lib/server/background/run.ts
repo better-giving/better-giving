@@ -27,7 +27,8 @@ const OUTBOX_GROUPS: readonly OutboxGroup[] = [
 	'webhooks',
 	'match',
 	'crypto',
-	'refunds'
+	'refunds',
+	'members'
 ];
 
 export type RunDeps = {
