@@ -4769,11 +4769,13 @@
 		display: none;
 	}
 
-	/* the switch and the word beside it, the registry's switch at its small size. */
+	/* the switch and the word beside it: the wrapper ../registry/styles/switch-css.usage.md's "A table
+	   row with no visible label" draws, a local layout class that holds none of the switch's look. */
 	.adm-members__switchline {
 		display: flex;
-		align-items: center;
+		align-items: safe center;
 		gap: var(--admin-space-4);
+		min-block-size: var(--admin-space-8);
 	}
 
 	.adm-members__saving {
@@ -4795,64 +4797,6 @@
 		font-size: var(--admin-hint-size);
 		line-height: var(--admin-hint-lh);
 		color: var(--admin-ink-muted);
-	}
-
-	/* the invite card's access switch: its words, the switch beside them, and the description on a
-	   line of its own, one `<label>`. the registry's `ds-switch-field` puts the switch at the row's
-	   far end instead. */
-	.adm-members__switchfield {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		column-gap: var(--admin-space-4);
-		row-gap: var(--admin-space-1);
-		cursor: pointer;
-	}
-
-	.adm-members__switchfield > :last-child {
-		flex-basis: 100%;
-	}
-
-	/* the last holder's switch, locked on: the registry's `.ds-switch:disabled` look
-	   (../registry/styles/switch-css.css) on `aria-disabled`, since the switch stays focusable so its
-	   hint is read. this layer is over the registry's, so the registry's hover and pressed rules,
-	   which only `:disabled` turns off, are overruled here too. */
-	.adm-members__switchline > [aria-disabled='true'] {
-		cursor: not-allowed;
-		scale: none;
-	}
-
-	/* in forced colours the thumb takes the registry's disabled ink, as `.ds-switch:disabled` does
-	   there (../registry/styles/switch-css.css), so a locked switch does not read as an ordinary one.
-	   the registry's forced-colours thumb already opts out of the repaint. */
-	@media (forced-colors: active) {
-		.adm-members__switchline > [aria-disabled='true']::before {
-			background-color: GrayText; /* raw-colour-ok: a system colour, the registry's forced-colours disabled ink */
-		}
-	}
-
-	/* the greys hold outside forced colours only: from this layer they would beat the registry's
-	   forced-colours thumb, which opts out of the repaint and takes the system ink. */
-	@media (forced-colors: none) {
-		.adm-members__switchline > [aria-disabled='true'] {
-			background-color: var(--admin-neutral-3);
-			box-shadow: inset 0 0 0 var(--admin-border-width) var(--admin-divider);
-		}
-
-		.adm-members__switchline > [aria-disabled='true']::before {
-			background-color: var(--admin-neutral-7);
-			box-shadow: none;
-		}
-
-		.adm-members__switchline > [aria-disabled='true']:checked::before {
-			background-color: var(--admin-neutral-11);
-		}
-	}
-
-	/* a switch whose press is saving keeps its look, in the position asked for, and says so by its
-	   cursor and by "Saving…" in place of its word. */
-	.adm-members__switchline > [aria-busy='true'] {
-		cursor: progress;
 	}
 }
 

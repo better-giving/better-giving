@@ -111,9 +111,10 @@ const accessId = (memberId: string) => `access-${memberId}`;
 
 /**
  * where focus goes when the row at `at` in `ids` has taken the control that held it, or may yet: the
- * row's own control while it stands, else the nearest row that still draws one, walking out a step at
- * a time with the row after ahead of the row before, else the table's frame. each control is looked
- * up by `controlId` on the page as it stands at the call.
+ * row's own control while it stands, else the nearest row that still draws one that can take focus,
+ * walking out a step at a time with the row after ahead of the row before, else the table's frame.
+ * each control is looked up by `controlId` on the page as it stands at the call; the last holder's
+ * switch is `disabled`, so it is passed over.
  */
 function nearestStanding(
 	ids: readonly string[],
@@ -125,7 +126,7 @@ function nearestStanding(
 		.map((id, i) => ({ id, rank: nearness(i) }))
 		.sort((a, b) => a.rank - b.rank)
 		.map(({ id }) => document.getElementById(controlId(id)))
-		.find((el) => el !== null);
+		.find((el) => el !== null && !el.matches(':disabled'));
 	return standing ?? document.getElementById(MEMBERS_FRAME_ID);
 }
 
@@ -1267,7 +1268,7 @@ function AccessSwitch({
 	readonly row: HostedRow;
 	readonly press: ReturnType<typeof useAccessPress>;
 	readonly labelledBy: string;
-	/** set on the last holder's row: the switch is locked on and described by this hint. */
+	/** set on the last holder's row: the switch is disabled, on, and described by this hint. */
 	readonly lockHintId: string | undefined;
 }) {
 	const alertId = useId();
@@ -1283,16 +1284,16 @@ function AccessSwitch({
 					type="checkbox"
 					// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its checked state itself, and the registry's switch writes no `aria-checked` (switch-css.usage.md).
 					role="switch"
-					className="ds-switch ds-switch-sm"
+					className="ds-switch ds-switch-xs"
 					id={accessId(row.id)}
 					checked={on}
 					aria-labelledby={labelledBy}
 					aria-describedby={lockHintId ?? (refusal === null ? undefined : alertId)}
-					aria-disabled={lockHintId === undefined ? undefined : true}
+					disabled={lockHintId !== undefined}
 					aria-busy={out || undefined}
 					// controlled, so a press turned away here leaves the switch where it was.
 					onChange={(event) => {
-						if (out || lockHintId !== undefined) return;
+						if (out) return;
 						const body = new FormData();
 						body.set(WHICH_FORM, ACCESS_FORM.id);
 						body.set('member_id', row.id);
@@ -1401,7 +1402,8 @@ function InviteCard({
 					}
 				}}
 			>
-				<div className="adm-stack">
+				{/* no stack gap: the registry's inline switch row carries its own step above it. */}
+				<div>
 					<Field
 						{...boxProps(fields.email)}
 						label="Email address"
@@ -1412,7 +1414,7 @@ function InviteCard({
 						hint="They sign in on this site."
 					/>
 					{holdsAccess ? (
-						<label className="adm-members__switchfield">
+						<label className="ds-switch-field ds-switch-field-inline">
 							<span className="ds-switch-label" id={switchLabelId}>
 								{ACCESS_CAPTION}
 							</span>
@@ -1420,7 +1422,7 @@ function InviteCard({
 								type="checkbox"
 								// biome-ignore lint/a11y/useAriaPropsForRole: as the row's switch.
 								role="switch"
-								className="ds-switch ds-switch-sm"
+								className="ds-switch"
 								name="money_access"
 								aria-labelledby={switchLabelId}
 								aria-describedby={switchHintId}

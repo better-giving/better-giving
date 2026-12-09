@@ -636,7 +636,7 @@ it('gives a holder a switch and a Remove on every row, invitations included', as
 
 	for (const who of [MARIA, THABO, DANA, PRIYA]) {
 		expect(switchOf(root, who).checked).toBe(who.moneyAccess);
-		expect(switchOf(root, who).hasAttribute('aria-disabled')).toBe(false);
+		expect(switchOf(root, who).disabled).toBe(false);
 	}
 	expect(rowOf(root, MARIA)?.textContent).toContain('Has access');
 	expect(rowOf(root, THABO)?.textContent).toContain('No access');
@@ -650,7 +650,7 @@ it('gives a holder a switch and a Remove on every row, invitations included', as
 	);
 });
 
-it('locks the last holder’s switch and Remove, both focusable and both described by the hint', async () => {
+it('disables the last holder’s switch and blocks their Remove, both described by the hint', async () => {
 	const submitted = vi.fn(() => ({}));
 	const root = await hosted(
 		{ holdsAccess: true, members: [MARIA, THABO], lastHolderId: MARIA.id },
@@ -662,17 +662,18 @@ it('locks the last holder’s switch and Remove, both focusable and both describ
 	);
 
 	expect(locked.checked).toBe(true);
-	// locked by `aria-disabled` and never `disabled`, which would take it out of the tab order.
-	expect(locked.disabled).toBe(false);
+	// the switch is native `disabled`, which takes it out of the tab order; the hint beneath it is
+	// read from its description, and the Remove beside it stays focusable.
+	expect(locked.disabled).toBe(true);
+	expect(locked.hasAttribute('aria-disabled')).toBe(false);
 	expect(locked.getAttribute('role')).toBe('switch');
-	expect(locked.getAttribute('aria-disabled')).toBe('true');
 	expect(blocked?.getAttribute('aria-disabled')).toBe('true');
 	const hint = document.getElementById(locked.getAttribute('aria-describedby') ?? '');
 	expect(hint?.textContent).toBe('Give another member who has joined access first.');
 	expect(blocked?.getAttribute('aria-describedby')).toBe(hint?.id);
 
 	act(() => locked.focus());
-	expect(document.activeElement).toBe(locked);
+	expect(document.activeElement).not.toBe(locked);
 	act(() => blocked?.focus());
 	expect(document.activeElement).toBe(blocked);
 
@@ -681,7 +682,7 @@ it('locks the last holder’s switch and Remove, both focusable and both describ
 	expect(locked.checked).toBe(true);
 	expect(submitted).not.toHaveBeenCalled();
 	// the other rows stay live.
-	expect(switchOf(root, THABO).hasAttribute('aria-disabled')).toBe(false);
+	expect(switchOf(root, THABO).disabled).toBe(false);
 });
 
 it('shows a viewer without access the words alone, and no Remove on a row that has access', async () => {
@@ -786,7 +787,7 @@ it('snaps a refused press back, says it was not saved, and leaves the switch to 
 	const said = () => rowOf(root, THABO)?.querySelector('[role="alert"]');
 	await until(() => expect(said()?.textContent).toBe('Not saved. Try again.'));
 	expect(press.checked).toBe(false);
-	expect(press.hasAttribute('aria-disabled')).toBe(false);
+	expect(press.disabled).toBe(false);
 	expect(press.getAttribute('aria-describedby')).toBe(said()?.id);
 	expect(submitted.mock.calls[0]?.[0].get('money_access')).toBe('on');
 
@@ -837,11 +838,11 @@ it('drops a row’s refusal once a later read moves the row on from the rule tha
 
 	await act(async () => switchOf(root, MARIA).click());
 	// the read after the refusal locks the row, and the refusal stands beside the hint.
-	await until(() => expect(switchOf(root, MARIA).getAttribute('aria-disabled')).toBe('true'));
+	await until(() => expect(switchOf(root, MARIA).disabled).toBe(true));
 	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastHolder);
 
 	await act(async () => switchOf(root, THABO).click());
-	await until(() => expect(switchOf(root, MARIA).hasAttribute('aria-disabled')).toBe(false));
+	await until(() => expect(switchOf(root, MARIA).disabled).toBe(false));
 	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe('');
 	expect(row()?.textContent).toContain('Has access');
 });
@@ -889,6 +890,28 @@ it('lands focus on the next row’s switch when a pressed row has gone and leave
 it('lands focus on the table’s frame when a pressed row was the only one and leaves the list', async () => {
 	const root = await hosted(
 		(reads) => ({ holdsAccess: true, members: reads === 0 ? [THABO] : [] }),
+		() =>
+			data(
+				{ form: { id: 'members-access', result: { status: 'error' as const, error: {} } } },
+				{ status: 404 }
+			)
+	);
+	const pressed = switchOf(root, THABO);
+	act(() => pressed.focus());
+
+	await act(async () => pressed.click());
+
+	await until(() => expect(rowOf(root, THABO)).toBeUndefined());
+	await until(() => expect(document.activeElement).toBe(root.querySelector('#members-frame')));
+});
+
+it('passes over the last holder’s disabled switch when a pressed row has gone and leaves the list', async () => {
+	const root = await hosted(
+		(reads) => ({
+			holdsAccess: true,
+			members: reads === 0 ? [MARIA, THABO] : [MARIA],
+			lastHolderId: MARIA.id
+		}),
 		() =>
 			data(
 				{ form: { id: 'members-access', result: { status: 'error' as const, error: {} } } },
