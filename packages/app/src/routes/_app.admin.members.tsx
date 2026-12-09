@@ -1158,8 +1158,8 @@ function HostedMemberRow({
 	// by the words drawn in its place.
 	const rolePress = useRolePress(row, lastAdmin, pressSeq);
 	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
-	const [removeTriedAt, setRemoveTriedAt] = useState<number | null>(null);
-	const removeSaid = lastAdmin && removeTriedAt !== null && pressSeq - removeTriedAt <= 1;
+	const [triedAt, setTriedAt] = useState<number | null>(null);
+	const removeSaid = lastAdmin && triedAt !== null && pressSeq - triedAt <= 1;
 	const press = {
 		...rolePress,
 		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN : null)
@@ -1175,7 +1175,13 @@ function HostedMemberRow({
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
 			<td role="cell" className="adm-members__role">
 				{canChangeRoles ? (
-					<RoleSwitch row={row} press={press} />
+					<RoleSwitch
+						row={row}
+						press={press}
+						// the last admin's press to stop being one is answered here, as Remove's is, before any
+						// change event: the action refuses it too, for a body that did not come from this screen.
+						onOnlyAdmin={lastAdmin ? () => setTriedAt(pressSeq) : undefined}
+					/>
 				) : (
 					<RoleWords word={word} refusal={press.refusal} />
 				)}
@@ -1198,7 +1204,7 @@ function HostedMemberRow({
 						size="sm"
 						id={removeId(row.id)}
 						aria-label={removeName(row)}
-						onClick={() => setRemoveTriedAt(pressSeq)}
+						onClick={() => setTriedAt(pressSeq)}
 					>
 						Remove
 					</Button>
@@ -1300,10 +1306,13 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
  */
 function RoleSwitch({
 	row,
-	press: { fetcher, out, saving, refusal }
+	press: { fetcher, out, saving, refusal },
+	onOnlyAdmin
 }: {
 	readonly row: HostedRow;
 	readonly press: ReturnType<typeof useRolePress>;
+	/** set on the last admin's row: called by a press that would turn them off, which sends nothing. */
+	readonly onOnlyAdmin: (() => void) | undefined;
 }) {
 	const alertId = useId();
 	const on = saving && fetcher.formData ? fetcher.formData.has('admin') : switchedOn(row);
@@ -1353,9 +1362,17 @@ function RoleSwitch({
 					aria-label={`${ADMIN_WORD} ${row.email}`}
 					aria-describedby={refusal === null ? undefined : alertId}
 					aria-busy={out || undefined}
+					onClick={(event) => {
+						if (onOnlyAdmin === undefined || !on || out) return;
+						// the box stays on, and no change event follows to send the press.
+						event.preventDefault();
+						onOnlyAdmin();
+					}}
 					// controlled, so a press turned away here leaves the switch where it was.
 					onChange={(event) => {
-						if (out) return;
+						// react raises this on the click whether or not it was prevented, so the last admin's
+						// press to turn off, already answered by `onClick`, is dropped here too.
+						if (out || (onOnlyAdmin !== undefined && !event.currentTarget.checked)) return;
 						const body = new FormData();
 						body.set(WHICH_FORM, ROLE_FORM.id);
 						body.set('member_id', row.id);

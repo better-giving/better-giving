@@ -667,6 +667,21 @@ it('draws an invited row’s switch disabled at the role it was sent with, with 
 	expect(submitted).not.toHaveBeenCalled();
 });
 
+/**
+ * a press in the order a pointer makes it: focus lands on the control, then pointerdown, mousedown,
+ * mouseup and click. happy-dom has no pointer, so this is the nearest a dom spec gets, and the real
+ * thing is for the preview.
+ */
+async function pressAsAPerson(target: HTMLElement): Promise<void> {
+	await act(async () => {
+		target.focus();
+		for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+			target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+		}
+		target.click();
+	});
+}
+
 const ONLY_ADMIN = "You're the only admin. Make someone who has joined an admin first.";
 const alertOf = (root: HTMLElement, who: { email: string }) =>
 	rowOf(root, who)?.querySelector('[role="alert"]');
@@ -699,7 +714,7 @@ it('says they are the only admin when the last admin presses their switch, which
 	);
 	const sw = switchOf(root, MARIA);
 
-	await act(async () => sw.click());
+	await pressAsAPerson(sw);
 
 	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN));
 	expect(sw.checked).toBe(true);
@@ -707,8 +722,30 @@ it('says they are the only admin when the last admin presses their switch, which
 	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
 
 	// the next press anywhere in the table takes the sentence off.
-	await act(async () => switchOf(root, THABO).click());
+	await pressAsAPerson(switchOf(root, THABO));
 	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(''));
+});
+
+it('keeps the sentence up and the switch on, with the answer slow, after a person’s whole press', async () => {
+	const posted = vi.fn();
+	const root = await hosted(
+		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
+		async (body) => {
+			posted(body);
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			return refused('members-role', ONLY_ADMIN, 409, { memberId: body.get('member_id') });
+		}
+	);
+	const sw = switchOf(root, MARIA);
+
+	await pressAsAPerson(sw);
+	await act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
+
+	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
+	expect(sw.checked).toBe(true);
+	expect(sw.getAttribute('aria-busy')).toBeNull();
+	expect(document.activeElement).toBe(sw);
+	expect(posted).not.toHaveBeenCalled();
 });
 
 it('says it in the same alert when the last admin presses Remove, which sends and removes nothing', async () => {
@@ -719,7 +756,7 @@ it('says it in the same alert when the last admin presses Remove, which sends an
 	);
 	const remove = root.querySelector<HTMLElement>('[aria-label="Remove maria@riverside.org"]');
 
-	await act(async () => remove?.click());
+	if (remove) await pressAsAPerson(remove);
 
 	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
 	expect(switchOf(root, MARIA).checked).toBe(true);
@@ -733,7 +770,7 @@ it('says it in the same alert when the last admin presses Remove, which sends an
 	);
 	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
 
-	await act(async () => switchOf(root, THABO).click());
+	await pressAsAPerson(switchOf(root, THABO));
 	expect(alertOf(root, MARIA)?.textContent).toBe('');
 });
 

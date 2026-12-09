@@ -4734,7 +4734,7 @@
 
 	/* the hosted Members list (packages/app/src/routes/_app.admin.members.tsx): the registry's
 	   `ds-table` standing on its own rather than in `ds-table-scroll`, at fixed column shares so no
-	   state of a cell — a switch saving, a refusal, the last admin's hint — moves a column. the
+	   state of a cell — a switch saving, a refusal — moves a column. the
 	   registry has no fixed table and no stacked row; the stacked row under 40rem is
 	   in the layout layer below. */
 	.adm-members {
@@ -4800,13 +4800,6 @@
 
 	.adm-members__refused {
 		color: var(--admin-tone-blocker-ink);
-	}
-
-	.adm-members__why {
-		margin-block-start: var(--admin-space-2);
-		font-size: var(--admin-caption-size);
-		line-height: var(--admin-caption-lh);
-		color: var(--admin-ink-muted);
 	}
 
 	.adm-members__note {
@@ -5773,7 +5766,7 @@
 		   status, so the pair shares the last line rather than role drawing above the name.
 
 		   the role cell's caption, its switch line, and the one element under that line holding the
-		   refusal and the last admin's hint each take a row of the row's grid. the switch line holds
+		   refusal each take a row of the row's grid. the switch line holds
 		   the switch and a word, never a sentence, so it stays one line. Remove spans the first two
 		   rows and stands at the end of them (`align-items: end` above), so it shares the switch line
 		   whatever is drawn beneath it. auto-placement starts Remove on the role cell's first row,
