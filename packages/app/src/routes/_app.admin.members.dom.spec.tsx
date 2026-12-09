@@ -645,9 +645,7 @@ it('gives an admin a switch and a Remove on every row, invitations included', as
 		root.querySelector('a[aria-label="Remove the invitation to priya@riverside.org"]')
 	).not.toBeNull();
 	expect(root.querySelector('table')?.getAttribute('aria-label')).toBe('4 members.');
-	expect(root.textContent).not.toContain(
-		'Only admins can change roles or remove an admin.'
-	);
+	expect(root.textContent).not.toContain('Only admins can change roles or remove an admin.');
 });
 
 it('disables the last admin’s switch and blocks their Remove, both described by the hint', async () => {
