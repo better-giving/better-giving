@@ -163,6 +163,17 @@ describe('a sponsored site’s served config', () => {
 		]);
 	});
 
+	it('is refused where no client is stored though crypto is offered, so no form is dropped by the reader', async () => {
+		await store(1, { clients: null });
+		vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
+		const env = { ...SPONSOR_ENV, ...NOWPAYMENTS };
+
+		const result = await served(env, { coins: [USDT] });
+
+		expect(result.ok).toBe(false);
+		expect(!result.ok && result.error.message).toContain('a form can start');
+	});
+
 	it('is refused where no readiness is stored', async () => {
 		const result = await served(SPONSOR_ENV);
 

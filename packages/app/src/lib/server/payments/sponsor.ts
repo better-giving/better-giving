@@ -694,8 +694,9 @@ function payoutReturnedOf(data: unknown): PayoutReturned | null {
  * every body carries, the `contribution` object or null, the `clients` list or null and the `rails`
  * object or null. the values are kept as they arrived; ../sponsor/readiness.ts judges the sponsor
  * before it stores one, and every field when it reads them back. a `clients` or `rails` that is not
- * a list or an object is stored as none, which a site serving on the sponsor does not serve a form
- * on (`renderableConfig` in ../forms/published-config.ts).
+ * a list or an object is stored as none. a site serving on the sponsor with no `clients` serves no
+ * form (`renderableConfig` in ../forms/published-config.ts), and with no `rails` offers no rail the
+ * sponsor settles.
  */
 function readinessOf(data: unknown): ReadinessBody | null {
 	const revision = field(data, 'revision');

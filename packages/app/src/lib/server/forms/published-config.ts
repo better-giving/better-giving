@@ -809,10 +809,10 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 		return refusal(
 			result.form,
 			'payments_not_configured',
-			'This deployment cannot serve a donation form: Better Giving has not yet told this site ' +
-				'which ways to give are ready.',
+			'This deployment cannot serve a donation form: Better Giving has not told this site ' +
+				'a way to take a gift that a form can start, so no form can be drawn.',
 			'Nothing about the deployment needs changing. Better Giving sends this on its own; a form ' +
-				'is served once it arrives.'
+				'is served once it arrives. If it never does, ask Better Giving.'
 		);
 	}
 	if (result.config.paymentMethods.some(isDrawnRail)) return result;
@@ -839,7 +839,10 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	// a sponsored site's rails are the sponsor's own marking, not an account's approvals, so the
 	// sentence says that and names no dashboard of ours.
 	if (processors.includes('sponsor')) {
-		clauses.push('Better Giving has marked none of the ways to give ready for this site');
+		clauses.push(
+			'Better Giving has marked none of the ways to give ready for this site, or none that a ' +
+				'client it sent can draw'
+		);
 		fixes.push(
 			'Nothing about the deployment needs changing. Ask Better Giving which ways to give are ' +
 				'ready for this site.'
