@@ -1311,9 +1311,7 @@ function AccessSwitch({
 						fetcher.submit(body, { method: 'post' });
 					}}
 				/>
-				{saving || refusal !== null ? null : (
-					<span aria-hidden="true">{on ? HAS_ACCESS : NO_ACCESS}</span>
-				)}
+				{saving ? null : <span aria-hidden="true">{on ? HAS_ACCESS : NO_ACCESS}</span>}
 				{/* this status and the alert under the line stay mounted, so what arrives in them is a
 				    change a reader hears. */}
 				<span role="status" className="adm-members__saving">

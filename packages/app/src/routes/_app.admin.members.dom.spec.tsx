@@ -795,6 +795,37 @@ it('snaps a refused press back, says it was not saved, and leaves the switch to 
 	await until(() => expect(submitted).toHaveBeenCalledTimes(2));
 });
 
+it('keeps the state word beside the switch while a refusal stands, and hides it while saving', async () => {
+	let answer: (value: unknown) => void = () => {};
+	const root = await hosted(
+		{ holdsAccess: true, members: [MARIA, THABO] },
+		() => new Promise((resolve) => (answer = resolve))
+	);
+	const line = () => rowOf(root, THABO)?.querySelector('.adm-members__switchline');
+	expect(line()?.textContent).toBe('No access');
+
+	await act(async () => switchOf(root, THABO).click());
+	await until(() => expect(line()?.textContent).toBe('Saving…'));
+
+	await act(async () =>
+		answer(
+			data(
+				{
+					memberId: THABO.id,
+					form: { id: 'members-access', result: { status: 'error' as const, error: {} } }
+				},
+				{ status: 404 }
+			)
+		)
+	);
+	await until(() =>
+		expect(rowOf(root, THABO)?.querySelector('[role="alert"]')?.textContent).toBe(
+			'Not saved. Try again.'
+		)
+	);
+	expect(line()?.textContent).toBe('No access');
+});
+
 it('shows a refusal at the stored position while the list is read again, not Saving…', async () => {
 	const lastHolder = 'Not saved. They are the last member with money access.';
 	let release: () => void = () => {};
