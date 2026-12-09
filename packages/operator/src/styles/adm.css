@@ -4964,6 +4964,19 @@
 		border-radius: var(--admin-radius-plane);
 	}
 
+	/* a card's heading with its extra-small switch right beside it, named by the heading
+	   (../registry/styles/switch-css.usage.md's switch beside words, labelled by `aria-labelledby`). a
+	   local layout class that holds none of the switch's look. the row is as tall as the heading and
+	   no taller, so the heading stands where it does on a card with no switch; the switch's hit area
+	   reaches past the row into the card's padding and gap, which hold the usage file's 9px at the
+	   sides and 10px above and below. */
+	.adm-switchhead {
+		display: flex;
+		align-items: safe center;
+		justify-self: start;
+		gap: var(--admin-space-4);
+	}
+
 	/* a settings section's card keeps to the section's column. `.adm-settings` is the registry's
 	   `ds-settings` grid (`SettingsLayout` in packages/operator/src/components/shell/SettingsLayout.jsx),
 	   whose every child is a `ds-card`. the column is a track sized by its items, and a card clips

@@ -19,8 +19,7 @@ import {
 	readInvitation,
 	redeemInvitation,
 	revokeInvitation,
-	setInvitationRole,
-	expiredInvitation
+	isInvitation
 } from './invitations';
 import { hasPermission, UNRESTRICTED } from './roles';
 import { losesRoleBeforeWrite } from './roles.testing';
@@ -432,76 +431,22 @@ describe('revokeInvitation', () => {
 	});
 });
 
-// the guards below are asked inside the write, behind a pre-read in `setRole` and
-// `removeMember` that answers first; called directly, nothing shadows them.
-describe('setInvitationRole', () => {
-	it('sets the role of an open invitation for an admin', async () => {
+describe('isInvitation', () => {
+	it('is true for an invitation in any state and false for an id that names none', async () => {
 		await seedAdmin();
 		await invite('priya@example.org');
 		const [row] = await rowsFor('priya@example.org');
 		if (!row) throw new Error('no invitation row');
 
-		expect(
-			await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin', now: NOW })
-		).toBe(true);
-		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'admin' }]);
-	});
-
-	it('writes nothing for an actor who is not an admin', async () => {
-		await seedAdmin();
-		await invite('priya@example.org');
-		const [row] = await rowsFor('priya@example.org');
-		if (!row) throw new Error('no invitation row');
-
-		expect(
-			await setInvitationRole(db, { id: row.id, actor: STAFF_USER_ID, role: 'admin', now: NOW })
-		).toBe(false);
-		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'member' }]);
-	});
-
-	it('writes nothing for an invitation that was revoked', async () => {
-		await seedAdmin();
-		await invite('priya@example.org');
-		const [row] = await rowsFor('priya@example.org');
-		if (!row) throw new Error('no invitation row');
+		expect(await isInvitation(db, row.id)).toBe(true);
 		await revokeInvitation(db, { id: row.id, actor: ADMIN_ID, now: NOW });
-
-		expect(
-			await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin', now: NOW })
-		).toBe(false);
-		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'member' }]);
+		expect(await isInvitation(db, row.id)).toBe(true);
+		expect(await isInvitation(db, '019fb1c4-0000-7000-8000-000000000000')).toBe(false);
 	});
 });
 
-describe('an invitation past its expiry', () => {
-	it('takes no role and is named expired, where a live or revoked one is not', async () => {
-		await seedAdmin();
-		await invite('priya@example.org');
-		const [row] = await rowsFor('priya@example.org');
-		if (!row) throw new Error('no invitation row');
-		const due = new Date(NOW.getTime() + INVITATION_LIFETIME_MS);
-
-		expect(await expiredInvitation(db, row.id, NOW)).toBe(false);
-		expect(await expiredInvitation(db, row.id, new Date(due.getTime() - 1))).toBe(false);
-		expect(await expiredInvitation(db, row.id, due)).toBe(true);
-		expect(
-			await setInvitationRole(db, {
-				id: row.id,
-				actor: ADMIN_ID,
-				role: 'admin',
-				now: new Date(due.getTime() - 1)
-			})
-		).toBe(true);
-		await db.update(authMemberInvitation).set({ role: 'member' });
-		expect(
-			await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin', now: due })
-		).toBe(false);
-		expect(await rowsFor('priya@example.org')).toMatchObject([{ role: 'member' }]);
-
-		await revokeInvitation(db, { id: row.id, actor: ADMIN_ID, now: NOW });
-		expect(await expiredInvitation(db, row.id, due)).toBe(false);
-	});
-});
+// the guards below are asked inside the write, behind a pre-read in `removeMember` that answers
+// first; called directly, nothing shadows them.
 
 describe('invitationRefusal', () => {
 	it('answers unknown for an id that is no open invitation, whoever asked', async () => {

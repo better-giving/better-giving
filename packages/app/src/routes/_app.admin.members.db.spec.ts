@@ -681,26 +681,31 @@ async function firstAdmin(): Promise<void> {
 	await signInAsMember('ana@riverbanktrust.org');
 }
 
-describe('POST /admin/members on a hosted site — a role change on an expired invitation', () => {
-	it('is refused with the expiry sentence and writes nothing, from a tab opened before it expired', async () => {
+describe('POST /admin/members on a hosted site — a role change on an invitation', () => {
+	it('is refused with a 400 and writes nothing, whether the invitation is live or expired', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
 		await invitationFor('sam@riverbanktrust.org');
 		const id = await idOf('sam@riverbanktrust.org');
+		const stored = async () =>
+			(
+				await client.execute({
+					sql: 'select role from auth_member_invitation where id = ?',
+					args: [id]
+				})
+			).rows.map((row) => row.role);
+
+		const live = await post(nadia, roleBody(id, true), { hosted: true });
+		expect(live.status).toBe(400);
+		expect(await formRefusal(live)).toBeUndefined();
+		expect(await stored()).toEqual(['member']);
+
 		await run(
 			stmt('update auth_member_invitation set expires_at = ? where id = ?', Date.now() - 1000, id)
 		);
-
-		const answer = await post(nadia, roleBody(id, true), { hosted: true });
-
-		expect(answer.status).toBe(400);
-		expect(await formRefusal(answer)).toBe(
-			'Not saved. This invitation has expired. Send a new one to change its role.'
-		);
-		const stored = await client.execute({
-			sql: 'select role from auth_member_invitation where id = ?',
-			args: [id]
-		});
-		expect(stored.rows.map((row) => row.role)).toEqual(['member']);
+		const expired = await post(nadia, roleBody(id, true), { hosted: true });
+		expect(expired.status).toBe(400);
+		expect(await formRefusal(expired)).toBeUndefined();
+		expect(await stored()).toEqual(['member']);
 	});
 });
 

@@ -631,10 +631,10 @@ const rowOf = (root: HTMLElement, who: { email: string }) =>
 		(row) => row.querySelector('th')?.textContent === who.email
 	);
 
-it('gives an admin a switch and a Remove on every row, invitations included', async () => {
+it('gives an admin a switch on every joined row and a Remove on every row, invitations included', async () => {
 	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO, DANA, PRIYA] });
 
-	for (const who of [MARIA, THABO, DANA, PRIYA]) {
+	for (const who of [MARIA, THABO]) {
 		expect(switchOf(root, who).checked).toBe(who.role === 'admin');
 		expect(switchOf(root, who).disabled).toBe(false);
 	}
@@ -646,6 +646,25 @@ it('gives an admin a switch and a Remove on every row, invitations included', as
 	).not.toBeNull();
 	expect(root.querySelector('table')?.getAttribute('aria-label')).toBe('4 members.');
 	expect(root.textContent).not.toContain('Only admins can change roles or remove an admin.');
+});
+
+it('draws an invited row’s switch disabled at the role it was sent with, with no hint and no press', async () => {
+	const submitted = vi.fn(() => ({}));
+	const root = await hosted({ canChangeRoles: true, members: [MARIA, DANA, PRIYA] }, submitted);
+
+	for (const who of [DANA, PRIYA]) {
+		const sw = switchOf(root, who);
+		const row = rowOf(root, who);
+		expect(sw.disabled).toBe(true);
+		expect(sw.checked).toBe(who.role === 'admin');
+		expect(sw.hasAttribute('aria-describedby')).toBe(false);
+		expect(row?.textContent).toContain('Invited');
+		expect(row?.textContent).toContain(who.role === 'admin' ? 'Admin' : 'Member');
+		expect(row?.querySelector('[role="alert"], .adm-members__why')).toBeNull();
+
+		await act(async () => sw.click());
+	}
+	expect(submitted).not.toHaveBeenCalled();
 });
 
 it('disables the last admin’s switch and blocks their Remove, both described by the hint', async () => {
@@ -794,34 +813,6 @@ it('snaps a refused press back, says it was not saved, and leaves the switch to 
 	await until(() => expect(submitted).toHaveBeenCalledTimes(2));
 });
 
-it('says an invitation has expired when a press on its row is refused for that', async () => {
-	const expired = 'Not saved. This invitation has expired. Send a new one to change its role.';
-	const submitted = vi.fn((body: FormData) =>
-		data(
-			{
-				memberId: body.get('member_id'),
-				form: { id: 'members-role', result: { status: 'error' as const, error: { '': [expired] } } }
-			},
-			{ status: 400 }
-		)
-	);
-	// a second read of the list would no longer carry the row, as the real loader's would not.
-	let reads = 0;
-	const root = await hosted(() => {
-		reads += 1;
-		return { canChangeRoles: true, members: reads === 1 ? [MARIA, THABO] : [MARIA] };
-	}, submitted);
-	const press = switchOf(root, THABO);
-
-	await act(async () => press.click());
-	await until(() =>
-		expect(rowOf(root, THABO)?.querySelector('[role="alert"]')?.textContent).toBe(expired)
-	);
-	expect(press.checked).toBe(false);
-	// the list is not read again after this answer, so the row stays to carry the sentence.
-	expect(reads).toBe(1);
-});
-
 it('keeps the state word beside the switch while a refusal stands, and hides it while saving', async () => {
 	let answer: (value: unknown) => void = () => {};
 	const root = await hosted(
@@ -927,10 +918,12 @@ it('reads the list again after a press on a row that has gone, so the row leaves
 });
 
 it('lands focus on the next row’s switch when a pressed row has gone and leaves the list', async () => {
+	// an invited row's switch is disabled, so focus passes it over for a joined row's.
+	const KIM: HostedMember = { ...THABO, id: 'user-kim', email: 'kim@riverside.org' };
 	const root = await hosted(
 		(reads) => ({
 			canChangeRoles: true,
-			members: reads === 0 ? [MARIA, THABO, DANA] : [MARIA, DANA]
+			members: reads === 0 ? [MARIA, THABO, KIM] : [MARIA, KIM]
 		}),
 		() =>
 			data(
@@ -944,7 +937,7 @@ it('lands focus on the next row’s switch when a pressed row has gone and leave
 	await act(async () => pressed.click());
 
 	await until(() => expect(rowOf(root, THABO)).toBeUndefined());
-	await until(() => expect(document.activeElement).toBe(switchOf(root, DANA)));
+	await until(() => expect(document.activeElement).toBe(switchOf(root, KIM)));
 });
 
 it('lands focus on the table’s frame when a pressed row was the only one and leaves the list', async () => {

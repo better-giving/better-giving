@@ -707,47 +707,34 @@ describe('roles', () => {
 		expect(await hasPermission(db, ana, 'roles')).toBe(false);
 	});
 
-	it('refuses a role change on an invitation past its expiry and leaves its role', async () => {
+	it('refuses a role change on an invitation, live or expired, and leaves its role', async () => {
 		const priya = await admin('priya@example.org');
 		await inviteMember(db, { email: 'sam@example.org', now: NOW, actor: priya, role: 'member' });
 		const sam = await invitationAt('sam@example.org');
 		const after = new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000);
+		const stored = async () =>
+			(
+				await db
+					.select({ role: authMemberInvitation.role })
+					.from(authMemberInvitation)
+					.where(eq(authMemberInvitation.id, sam))
+			)[0]?.role;
+
+		expect(await setRole(db, { id: sam, actor: priya, role: 'admin', now: NOW })).toEqual({
+			ok: false,
+			reason: 'invitation'
+		});
+		expect(await stored()).toBe('member');
+
 		await db
 			.update(authMemberInvitation)
 			.set({ expiresAt: new Date(NOW.getTime() + 1000) })
 			.where(eq(authMemberInvitation.id, sam));
-
 		expect(await setRole(db, { id: sam, actor: priya, role: 'admin', now: after })).toEqual({
 			ok: false,
-			reason: 'expired'
+			reason: 'invitation'
 		});
-		const [row] = await db
-			.select({ role: authMemberInvitation.role })
-			.from(authMemberInvitation)
-			.where(eq(authMemberInvitation.id, sam));
-		expect(row?.role).toBe('member');
-	});
-
-	it('lets an admin change a pending invitation’s role both ways', async () => {
-		const priya = await admin('priya@example.org');
-		await inviteMember(db, {
-			email: 'sam@example.org',
-			now: NOW,
-			actor: priya,
-			role: 'member'
-		});
-		const sam = await invitationAt('sam@example.org');
-
-		expect(await setRole(db, { id: sam, actor: priya, role: 'admin', now: NOW })).toEqual({
-			ok: true,
-			target: 'invitation'
-		});
-		expect((await roleList())[1]).toEqual({ email: 'sam@example.org', role: 'admin' });
-		expect(await setRole(db, { id: sam, actor: priya, role: 'member', now: NOW })).toEqual({
-			ok: true,
-			target: 'invitation'
-		});
-		expect((await roleList())[1]).toEqual({ email: 'sam@example.org', role: 'member' });
+		expect(await stored()).toBe('member');
 	});
 
 	it('refuses a non-admin removing an admin or an invitation to one, and leaves both', async () => {
@@ -801,7 +788,7 @@ describe('roles', () => {
 		expect(await roleList()).toEqual([{ email: 'priya@example.org', role: 'admin' }]);
 	});
 
-	it('answers unknown to a role change for an id that is no member and no open invitation', async () => {
+	it('answers invitation to a role change on any invitation row, and unknown to an id that names none', async () => {
 		const priya = await admin('priya@example.org');
 		await member('ana@example.org', 'Ana'); // leaves an accepted invitation behind
 		const accepted = await invitationAt('ana@example.org');
@@ -814,12 +801,20 @@ describe('roles', () => {
 		const kim = await invitationAt('kim@example.org');
 		await removeMember(db, { id: kim, actor: priya, now: NOW });
 
-		for (const id of [accepted, kim, '019fb1c4-0000-7000-8000-000000000000']) {
+		for (const id of [accepted, kim]) {
 			expect(await setRole(db, { id, actor: priya, role: 'admin', now: NOW })).toEqual({
 				ok: false,
-				reason: 'unknown'
+				reason: 'invitation'
 			});
 		}
+		expect(
+			await setRole(db, {
+				id: '019fb1c4-0000-7000-8000-000000000000',
+				actor: priya,
+				role: 'admin',
+				now: NOW
+			})
+		).toEqual({ ok: false, reason: 'unknown' });
 	});
 
 	// the actor is an admin at the read and not at the write, so the answer is `lost-admin`.

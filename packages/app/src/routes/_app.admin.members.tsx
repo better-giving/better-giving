@@ -220,8 +220,8 @@ const REMOVE_FORM = defineForm({
 
 /**
  * one row's role, on a hosted site: the row's own fetcher posts it on each press of its switch,
- * `admin` being the position asked for (a checkbox, absent when off). the id is a member's or an
- * open invitation's, which `setRole` tells apart.
+ * `admin` being the position asked for (a checkbox, absent when off). the id is a joined member's:
+ * an invitation's id is refused by `setRole`.
  */
 const ROLE_FORM = defineForm({
 	id: ROLE_FORM_ID,
@@ -267,10 +267,6 @@ const ROLE_REFUSALS: Record<RoleRefusal, string> = {
 		'Not saved. They are the last admin. First make another member who has joined an admin.',
 	'lost-admin': 'Not saved. You are no longer an admin.'
 };
-
-/** what a role change on an invitation past its expiry says, in the row's own place. */
-const EXPIRED_INVITATION =
-	'Not saved. This invitation has expired. Send a new one to change its role.';
 
 /** the status each refusal answers with: a rule about the actor, or about the site's state. */
 const ROLE_REFUSAL_STATUS = {
@@ -588,11 +584,10 @@ export async function action(args: Route.ActionArgs) {
 			case 'staff':
 			case 'unknown':
 				return invalid(404, submission.reject(), { memberId });
-			// an invitation that expired after the list was drawn, or in a tab opened before it did.
-			// a 400 skips the list read (`shouldRevalidate`), so the row stays and says why in its own
-			// place; a 404 would read the list again and take the row, and the sentence, with it.
-			case 'expired':
-				return invalid(400, submission.reject({ formErrors: [EXPIRED_INVITATION] }), { memberId });
+			// an invitation's role is the one it was sent with: the screen draws its switch disabled, so
+			// a press naming one is hand-written, and gets the answer a malformed body gets.
+			case 'invitation':
+				return invalid(400, submission.reject(), { memberId });
 			default:
 				return invalid(
 					ROLE_REFUSAL_STATUS[set.reason],
@@ -1131,8 +1126,9 @@ function HostedMembers({
 }
 
 /**
- * one person on the hosted list. a viewer who can change roles gets the switch on every row, locked
- * on the last admin's; any other viewer gets the word, and no Remove on an elevated row.
+ * one person on the hosted list. a viewer who can change roles gets the switch on every joined row,
+ * locked on the last admin's, and a disabled one showing the sent role on an invited row; any other
+ * viewer gets the word, and no Remove on an elevated row.
  */
 function HostedMemberRow({
 	row,
@@ -1293,6 +1289,33 @@ function RoleSwitch({
 }) {
 	const alertId = useId();
 	const on = saving && fetcher.formData ? fetcher.formData.has('admin') : switchedOn(row);
+
+	// an invitation's role is the one it was sent with, and cannot change until the person joins:
+	// the switch shows it, disabled, and takes no press.
+	if (row.invited) {
+		return (
+			<>
+				<span className="adm-members__caption" aria-hidden="true">
+					{ROLE_CAPTION}
+				</span>
+				<span className="adm-members__switchline">
+					<input
+						type="checkbox"
+						// biome-ignore lint/a11y/useAriaPropsForRole: as the row's switch below.
+						role="switch"
+						className="ds-switch ds-switch-xs"
+						id={roleSwitchId(row.id)}
+						checked={on}
+						readOnly
+						disabled
+						aria-label={`${ADMIN_WORD} ${row.email}`}
+					/>
+					<span aria-hidden="true">{on ? ADMIN_WORD : MEMBER_WORD}</span>
+				</span>
+				<div />
+			</>
+		);
+	}
 
 	return (
 		<>
