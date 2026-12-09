@@ -168,23 +168,41 @@ const switchOf = (root: HTMLElement, heading: string) =>
 const STOCK_BOXES = ['Brokerage name', 'DTC number', 'Account number', 'Account name'];
 
 describe('a rail that is off', () => {
-	it('is one row: its heading and an unchecked switch named by it', async () => {
+	it('is its heading and an inline switch row under it, the switch named by the row’s label', async () => {
 		const { root } = await screen(OFF, landing);
-		for (const heading of ['Stocks', 'IRA (QCD)']) {
+		for (const [heading, label] of [
+			['Stocks', 'Accept stock gifts'],
+			['IRA (QCD)', 'Accept IRA (QCD) gifts']
+		] as const) {
 			const off = card(root, heading);
 			const toggle = off.querySelector<HTMLInputElement>('input');
 			const named = off.ownerDocument.getElementById(toggle?.getAttribute('aria-labelledby') ?? '');
+			const row = toggle?.closest('label');
 
 			expect(toggle?.getAttribute('role')).toBe('switch');
 			expect(toggle?.type).toBe('checkbox');
 			expect(toggle?.checked).toBe(false);
-			expect(named?.textContent).toBe(heading);
-			// the inline row: the switch stands right after its heading.
-			expect(toggle?.parentElement?.classList.contains('ds-switch-field-inline')).toBe(true);
-			expect(toggle?.previousElementSibling).toBe(named);
+			expect(named?.textContent).toBe(label);
+			// the inline row: label, switch, no hint, in one label under the plain heading.
+			expect(row?.classList.contains('ds-switch-field-inline')).toBe(true);
+			expect([...(row?.children ?? [])].map((child) => child.className)).toEqual([
+				'ds-switch-label',
+				'ds-switch'
+			]);
+			expect(off.querySelector('h2')?.nextElementSibling).toBe(row);
 			expect(off.querySelectorAll('input')).toHaveLength(1);
 			expect(off.querySelectorAll('button, textarea, p')).toHaveLength(0);
 		}
+	});
+
+	it('keeps its heading the card’s first child, the same element, when the card opens and closes', async () => {
+		const { root } = await screen(OFF, landing);
+		const heading = card(root, 'Stocks').querySelector('h2');
+		expect(heading?.parentElement?.firstElementChild).toBe(heading);
+
+		const opened = await turnOn(root, 'Stocks');
+		expect(opened.querySelector('h2')).toBe(heading);
+		expect(heading?.parentElement?.firstElementChild).toBe(heading);
 	});
 });
 

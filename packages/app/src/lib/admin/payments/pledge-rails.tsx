@@ -16,7 +16,7 @@ import {
 import { boxProps, resultFor, useAdminForm, whichForm } from '../use-admin-form';
 
 // the Stocks and IRA (QCD) cards on /admin/payments (../../../routes/_app.admin.payments.tsx, whose
-// action answers each press). a rail that is off is one row: its heading and a switch. turning the
+// action answers each press). a rail that is off is its heading and one inline switch row under it. turning the
 // switch on only opens the card; nothing is live until Save lands with every box filled. Disable is
 // a plain button posting through its own fetcher, never a submit of the Save form, and it keeps the
 // details the rail was saved with; on a card switched on and never saved it closes the card alone.
@@ -74,6 +74,7 @@ function StockRail({ rail }: { readonly rail: PledgeRailsProps['rails']['stock']
 	return (
 		<RailCard
 			heading="Stocks"
+			switchLabel="Accept stock gifts"
 			intro="Donors give shares by ticker and are shown where to send them."
 			live="You mark each gift received when the shares arrive."
 			disable="Disable stocks"
@@ -102,6 +103,7 @@ function IraQcdRail({ rail }: { readonly rail: PledgeRailsProps['rails']['ira_qc
 	return (
 		<RailCard
 			heading="IRA (QCD)"
+			switchLabel="Accept IRA (QCD) gifts"
 			intro="Donors pledge a gift from their IRA and are shown who to make the check out to."
 			live="You mark each gift received when the check arrives."
 			closing="Only public charities can receive a QCD, not private foundations or supporting organizations."
@@ -129,6 +131,8 @@ function IraQcdRail({ rail }: { readonly rail: PledgeRailsProps['rails']['ira_qc
 
 type RailCardProps = {
 	readonly heading: string;
+	/** the collapsed card's switch label, an inline row under the heading. */
+	readonly switchLabel: string;
 	readonly intro: string;
 	/** the sentence the intro gains once the rail is live. */
 	readonly live: string;
@@ -150,6 +154,7 @@ type RailCardProps = {
 
 function RailCard({
 	heading,
+	switchLabel,
 	intro,
 	live,
 	closing,
@@ -219,24 +224,28 @@ function RailCard({
 	useFocusWhenGone(!saved, () => headingRef.current);
 
 	const headingId = `${form.id}-heading`;
+	const switchLabelId = `${form.id}-switch-label`;
 	if (!expanded) {
 		return (
 			<Section card>
-				<div className="ds-switch-field ds-switch-field-inline">
-					<h2 id={headingId}>{heading}</h2>
+				<h2 id={headingId}>{heading}</h2>
+				<label className="ds-switch-field ds-switch-field-inline">
+					<span className="ds-switch-label" id={switchLabelId}>
+						{switchLabel}
+					</span>
 					<input
 						ref={switchRef}
 						type="checkbox"
 						// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its checked state itself, and the registry's switch writes no `aria-checked` (switch-css.usage.md).
 						role="switch"
 						className="ds-switch"
-						aria-labelledby={headingId}
+						aria-labelledby={switchLabelId}
 						checked={false}
 						onChange={(event) => {
 							if (event.currentTarget.checked) setTurnedOn(true);
 						}}
 					/>
-				</div>
+				</label>
 				{disableRefused === undefined ? null : <FieldMessage>{disableRefused}</FieldMessage>}
 			</Section>
 		);
