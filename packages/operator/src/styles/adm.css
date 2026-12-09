@@ -5750,10 +5750,12 @@
 		/* the table's column order puts access second; `order` moves it and Remove past the name and
 		   status, so the pair shares the last line rather than access drawing above the name.
 
-		   the access cell's caption, switch line and the hint or refusal under it each take a row of the
-		   row's grid, and Remove spans the first two and stands at the end of them (`align-items: end`
-		   above), so it shares the switch line whatever is drawn beneath it. auto-placement starts
-		   Remove on the access cell's first row, since nothing holds that row's second column. */
+		   the access cell's caption, its switch line, and the one element under that line holding the
+		   refusal and the last holder's hint each take a row of the row's grid. the switch line holds
+		   the switch and a word, never a sentence, so it stays one line. Remove spans the first two
+		   rows and stands at the end of them (`align-items: end` above), so it shares the switch line
+		   whatever is drawn beneath it. auto-placement starts Remove on the access cell's first row,
+		   since nothing holds that row's second column. */
 		.adm-members > tbody > tr > .adm-members__access {
 			display: grid;
 			grid-column: 1;

@@ -1078,6 +1078,27 @@ it('posts one invitation when Send invitation is pressed twice in the same tick'
 	await until(() => expect(card()).toBeNull());
 });
 
+it('sends from the invite card once an address is typed after a press with the box empty', async () => {
+	let posts = 0;
+	const root = await hosted({ holdsAccess: true, members: [MARIA] }, () => {
+		posts += 1;
+		return redirect(SCREEN);
+	});
+	await openInvite(root);
+	const box = card()?.querySelector<HTMLInputElement>('input[type="email"]');
+
+	await act(async () => control(card(), 'Send invitation').click());
+	await quiet();
+	expect(posts).toBe(0);
+	expect(box?.getAttribute('aria-invalid')).toBe('true');
+	expect(document.getElementById(`${box?.id}-err`)?.textContent).not.toBe('');
+
+	typeAddress(DANA.email);
+	await act(async () => control(card(), 'Send invitation').click());
+	await until(() => expect(posts).toBe(1));
+	await until(() => expect(card()).toBeNull());
+});
+
 it('lets go of the invite card once a refusal arrives, though the list read after it is still out', async () => {
 	const lost = 'Not saved. You no longer have money access.';
 	let release: () => void = () => {};
@@ -1170,6 +1191,44 @@ it('stops showing the press as sending once a refusal arrives on a self-hosted s
 	expect(reads).toBe(2);
 	expect(press(root).hasAttribute('aria-busy')).toBe(false);
 	await act(async () => release());
+});
+
+it('posts one invitation on a self-hosted site when Send invitation is pressed twice in the same tick', async () => {
+	let posts = 0;
+	let answer: (value: unknown) => void = () => {};
+	const Stub = createRoutesStub([
+		{
+			path: SCREEN,
+			Component: Members as never,
+			shouldRevalidate,
+			loader: () => ({ mayManage: true, members: [INVITED], sentTo: null, removing: null }),
+			action: () => {
+				posts += 1;
+				return new Promise((resolve) => (answer = resolve));
+			}
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [SCREEN] }));
+	await until(() => expect(root.querySelector('input[type="email"]')).not.toBeNull());
+	const box = root.querySelector<HTMLInputElement>('input[type="email"]');
+	act(() => {
+		if (!box) return;
+		box.value = DANA.email;
+		box.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+	const send = press(root);
+
+	// no render between the two: the router's navigation state has not reached the press yet.
+	await act(async () => {
+		send.click();
+		send.click();
+	});
+	await until(() => expect(press(root).getAttribute('aria-busy')).toBe('true'));
+	await quiet();
+	expect(posts).toBe(1);
+
+	await act(async () => answer(redirect(SCREEN)));
+	await until(() => expect(press(root).hasAttribute('aria-busy')).toBe(false));
 });
 
 it('closes the invite card when the invitation lands, back on the press that opened it', async () => {

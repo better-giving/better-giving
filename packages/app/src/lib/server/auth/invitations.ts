@@ -227,8 +227,9 @@ interface InvitationInput {
  * lands them beside rows in other tables (`provisionSite` in ../provision.ts).
  *
  * no actor and no holder check: `moneyAccess` is written as given, and `redeemInvitation` adds the
- * access a joining member gets while no accepted member holds it. every invitation a person sends
- * goes through `inviteMember`.
+ * access a joining member gets while no accepted member holds it. every invitation sent from /admin
+ * goes through `inviteMember`; this one is sent by provisioning (`pnpm db:provision --members`), a
+ * deploy-time command run by whoever runs the server.
  */
 export function prepareInvitation(db: Db, input: InvitationInput): Promise<PreparedInvitation> {
 	return prepare(db, input);

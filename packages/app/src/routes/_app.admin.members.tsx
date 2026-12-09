@@ -632,7 +632,8 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 }
 
 /**
- * whether the invitation is still out, and the submit handler that marks a send begun.
+ * whether the invitation is still out, and the submit handler that posts it once per press and marks
+ * the send begun.
  *
  * this form's own submission and not any submission on the screen: the removal posts from the card
  * and would otherwise mark the press busy while it ran. a refusal in `LIST_MOVED` is handed over in
@@ -649,22 +650,30 @@ function useInviteSending(actionData: AdminActionData) {
 		atPress !== null &&
 		actionData !== atPress.answer &&
 		resultFor(INVITE_FORM, actionData) !== undefined;
+	const sending = posting && !answered;
+	const press = usePressOnce(sending, actionData);
 	return {
-		sending: posting && !answered,
-		pressed: () => setAtPress({ answer: actionData })
-	};
-}
-
-/** a form's props, with `pressed` told of every submit before the form's own handler takes it. */
-function telling<P extends { readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void }>(
-	props: P,
-	pressed: () => void
-): P {
-	return {
-		...props,
-		onSubmit: (event: FormEvent<HTMLFormElement>) => {
-			pressed();
-			props.onSubmit(event);
+		sending,
+		/**
+		 * a form's props, posting once per press: `sending` arrives a render late, so a second
+		 * submit in the same tick is refused by the claim `usePressOnce` holds until the answer.
+		 */
+		postingOnce<P extends { readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void }>(
+			props: P
+		): P {
+			return {
+				...props,
+				onSubmit: (event: FormEvent<HTMLFormElement>) => {
+					if (!press.claim()) {
+						event.preventDefault();
+						return;
+					}
+					setAtPress({ answer: actionData });
+					props.onSubmit(event);
+					// an address the form refused before posting hands the claim back.
+					if (event.defaultPrevented) press.release();
+				}
+			};
 		}
 	};
 }
@@ -691,7 +700,7 @@ function InviteSection({
 	readonly actionData: AdminActionData;
 }) {
 	const [form, fields] = useAdminForm(INVITE_FORM, actionData);
-	const { sending, pressed } = useInviteSending(actionData);
+	const { sending, postingOnce } = useInviteSending(actionData);
 
 	// `!actionData` for the reason ./_app.admin.forms.$id.tsx gives: a refused write is answered
 	// with a rejection rather than a redirect, so the marker the last landing published is still on
@@ -710,7 +719,7 @@ function InviteSection({
 			<h2>Invite someone</h2>
 			{/* no `action` attribute, so this posts to the address the operator is standing on and
 			    leaves `?confirm=` alone. */}
-			<Form method="post" {...telling(getFormProps(form), pressed)}>
+			<Form method="post" {...postingOnce(getFormProps(form))}>
 				<input {...whichForm(INVITE_FORM.id)} />
 				<Field
 					{...boxProps(fields.email)}
@@ -1305,19 +1314,25 @@ function AccessSwitch({
 				{saving || refusal !== null ? null : (
 					<span aria-hidden="true">{on ? HAS_ACCESS : NO_ACCESS}</span>
 				)}
-				{/* both regions stay mounted, so what arrives in them is a change a reader hears. */}
+				{/* this status and the alert under the line stay mounted, so what arrives in them is a
+				    change a reader hears. */}
 				<span role="status" className="adm-members__saving">
 					{saving ? 'Saving…' : ''}
 				</span>
-				<span role="alert" id={alertId} className="adm-members__refused">
-					{refusal ?? ''}
-				</span>
 			</span>
-			{lockHintId === undefined ? null : (
-				<p className="adm-members__why" id={lockHintId}>
-					{LAST_HOLDER_HINT}
+			{/* one element under the switch line: the stacked row under 40rem gives this cell three
+			    rows (`.adm-members__access` in packages/operator/src/styles/adm.css). the refusal is
+			    under the line, so a sentence that wraps leaves the switch and Remove on one line. */}
+			<div>
+				<p role="alert" id={alertId} className="adm-members__refused">
+					{refusal ?? ''}
 				</p>
-			)}
+				{lockHintId === undefined ? null : (
+					<p className="adm-members__why" id={lockHintId}>
+						{LAST_HOLDER_HINT}
+					</p>
+				)}
+			</div>
 		</>
 	);
 }
@@ -1343,9 +1358,7 @@ function InviteCard({
 	const [stale] = useState(() => actionData);
 	const answer = actionData === stale ? undefined : actionData;
 	const [form, fields] = useAdminForm(INVITE_FORM, answer);
-	const { sending, pressed } = useInviteSending(actionData);
-	const press = usePressOnce(sending, actionData);
-	const formProps = telling(getFormProps(form), pressed);
+	const { sending, postingOnce } = useInviteSending(actionData);
 	const switchLabelId = useId();
 	const switchHintId = useId();
 	const emailId = fields.email.id;
@@ -1365,22 +1378,7 @@ function InviteCard({
 	}, [answer, emailId]);
 
 	return (
-		<Form
-			method="post"
-			preventScrollReset
-			{...formProps}
-			// `sending` arrives a render late, so a second submit in the same tick is refused by the
-			// claim `usePressOnce` holds until the answer.
-			onSubmit={(event) => {
-				if (!press.claim()) {
-					event.preventDefault();
-					return;
-				}
-				formProps.onSubmit(event);
-				// an address the form refused before posting hands the claim back.
-				if (event.defaultPrevented) press.release();
-			}}
-		>
+		<Form method="post" preventScrollReset {...postingOnce(getFormProps(form))}>
 			<input {...whichForm(INVITE_FORM.id)} />
 			<Modal
 				title="Invite a member"
