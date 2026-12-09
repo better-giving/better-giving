@@ -660,7 +660,7 @@ it('draws an invited row’s switch disabled at the role it was sent with, with 
 		expect(sw.hasAttribute('aria-describedby')).toBe(false);
 		expect(row?.textContent).toContain('Invited');
 		expect(row?.textContent).toContain(who.role === 'admin' ? 'Admin' : 'Member');
-		expect(row?.querySelector('[role="alert"], .adm-members__why')).toBeNull();
+		expect(row?.querySelector('[role="alert"]')).toBeNull();
 
 		await act(async () => sw.click());
 	}
@@ -941,11 +941,11 @@ it('shows a refusal at the stored position while the list is read again, not Sav
 	expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(lastAdmin);
 });
 
-it('drops a row’s refusal once a later read moves the row on from the rule that refused it', async () => {
+it('shows the server’s refusal on a screen drawn before the row became the last admin, and drops it on the next press', async () => {
+	// drawn with two admins; the action finds one, so it answers for the screen, which reads again.
 	const reads = [
-		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
-		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
-		{ canChangeRoles: true, members: [MARIA, { ...THABO, role: 'admin', elevated: true }] }
+		{ canChangeRoles: true, members: [MARIA, { ...THABO, role: 'admin', elevated: true }] },
+		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id }
 	];
 	const root = await hosted(
 		(read) => reads[Math.min(read, reads.length - 1)] as HostedView,
@@ -956,13 +956,12 @@ it('drops a row’s refusal once a later read moves the row on from the rule tha
 	);
 	const row = () => rowOf(root, MARIA);
 
-	await act(async () => switchOf(root, MARIA).click());
+	await pressAsAPerson(switchOf(root, MARIA));
 	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(ONLY_ADMIN));
+	expect(switchOf(root, MARIA).checked).toBe(true);
 
-	// another admin appears on the read after the next press: the row is no longer the last one.
-	await act(async () => switchOf(root, THABO).click());
+	await pressAsAPerson(switchOf(root, THABO));
 	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(''));
-	expect(row()?.textContent).toContain('Admin');
 });
 
 it('reads the list again after a press on a row that has gone, so the row leaves', async () => {

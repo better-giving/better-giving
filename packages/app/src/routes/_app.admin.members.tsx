@@ -587,7 +587,7 @@ export async function action(args: Route.ActionArgs) {
 			case 'unknown':
 				return invalid(404, submission.reject(), { memberId });
 			// an invitation's role is the one it was sent with: the screen draws its switch disabled, so
-			// a press naming one is hand-written, and gets the answer a malformed body gets.
+			// a press naming one is hand-written, and gets a 400.
 			case 'invitation':
 				return invalid(400, submission.reject(), { memberId });
 			default:
@@ -1137,9 +1137,9 @@ function HostedMembers({
 /**
  * one person on the hosted list. a viewer who can change roles gets the switch on every joined row,
  * and a disabled one showing the sent role on an invited row; any other viewer gets the word, and no
- * Remove on an elevated row. the last admin's row looks like any other: pressing its switch is
- * refused by the action, and pressing its Remove says the same sentence in the row's alert, with
- * nothing sent, until the next press anywhere in the table.
+ * Remove on an elevated row. the last admin's row looks like any other: pressing its switch to turn
+ * off, or its Remove, says one sentence in the row's alert with nothing sent, until the next press
+ * anywhere in the table; the action refuses either for a body that did not come from this screen.
  */
 function HostedMemberRow({
 	row,
@@ -1157,6 +1157,8 @@ function HostedMemberRow({
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
 	const rolePress = useRolePress(row, lastAdmin, pressSeq);
+	// the row's alert, which the switch and a last admin's Remove are both described by while it speaks.
+	const alertId = useId();
 	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
 	const [triedAt, setTriedAt] = useState<number | null>(null);
 	const removeSaid = lastAdmin && triedAt !== null && pressSeq - triedAt <= 1;
@@ -1178,8 +1180,9 @@ function HostedMemberRow({
 					<RoleSwitch
 						row={row}
 						press={press}
-						// the last admin's press to stop being one is answered here, as Remove's is, before any
-						// change event: the action refuses it too, for a body that did not come from this screen.
+						alertId={alertId}
+						// the last admin's press to stop being one is answered here, as Remove's is, and
+						// sends nothing: the action refuses it too, for a body that did not come from this screen.
 						onOnlyAdmin={lastAdmin ? () => setTriedAt(pressSeq) : undefined}
 					/>
 				) : (
@@ -1204,6 +1207,7 @@ function HostedMemberRow({
 						size="sm"
 						id={removeId(row.id)}
 						aria-label={removeName(row)}
+						aria-describedby={press.refusal === null ? undefined : alertId}
 						onClick={() => setTriedAt(pressSeq)}
 					>
 						Remove
@@ -1307,14 +1311,15 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
 function RoleSwitch({
 	row,
 	press: { fetcher, out, saving, refusal },
+	alertId,
 	onOnlyAdmin
 }: {
 	readonly row: HostedRow;
 	readonly press: ReturnType<typeof useRolePress>;
+	readonly alertId: string;
 	/** set on the last admin's row: called by a press that would turn them off, which sends nothing. */
 	readonly onOnlyAdmin: (() => void) | undefined;
 }) {
-	const alertId = useId();
 	const on = saving && fetcher.formData ? fetcher.formData.has('admin') : switchedOn(row);
 
 	// an invitation's role is the one it was sent with, and cannot change until the person joins:
@@ -1362,17 +1367,13 @@ function RoleSwitch({
 					aria-label={`${ADMIN_WORD} ${row.email}`}
 					aria-describedby={refusal === null ? undefined : alertId}
 					aria-busy={out || undefined}
-					onClick={(event) => {
-						if (onOnlyAdmin === undefined || !on || out) return;
-						// the box stays on, and no change event follows to send the press.
-						event.preventDefault();
-						onOnlyAdmin();
-					}}
 					// controlled, so a press turned away here leaves the switch where it was.
 					onChange={(event) => {
-						// react raises this on the click whether or not it was prevented, so the last admin's
-						// press to turn off, already answered by `onClick`, is dropped here too.
-						if (out || (onOnlyAdmin !== undefined && !event.currentTarget.checked)) return;
+						if (out) return;
+						if (onOnlyAdmin !== undefined && !event.currentTarget.checked) {
+							onOnlyAdmin();
+							return;
+						}
 						const body = new FormData();
 						body.set(WHICH_FORM, ROLE_FORM.id);
 						body.set('member_id', row.id);
