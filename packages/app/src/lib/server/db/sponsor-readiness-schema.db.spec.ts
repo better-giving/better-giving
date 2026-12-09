@@ -70,6 +70,36 @@ describe('the sponsor readiness copy', () => {
 		expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
 		expect(chain).toContain('sponsor_readiness_contribution_object_check');
 	});
+
+	it('stores clients and rails as null, and refuses a clients that is not a list', async () => {
+		await insertReadiness('sponsor', 1);
+		expect(await first(stmt(`select clients, rails from sponsor_readiness`))).toEqual({
+			clients: null,
+			rails: null
+		});
+		await clear();
+		const chain = await rejectionCode(() =>
+			run(
+				stmt(
+					`insert into sponsor_readiness (id, revision, sponsor, clients, updated_at)
+					 values ('sponsor', 1, ${SPONSOR}, '{}', 0)`
+				)
+			)
+		);
+		expect(chain).toContain('sponsor_readiness_clients_array_check');
+	});
+
+	it('is refused a rails that is not a JSON object', async () => {
+		const chain = await rejectionCode(() =>
+			run(
+				stmt(
+					`insert into sponsor_readiness (id, revision, sponsor, rails, updated_at)
+					 values ('sponsor', 1, ${SPONSOR}, '[]', 0)`
+				)
+			)
+		);
+		expect(chain).toContain('sponsor_readiness_rails_object_check');
+	});
 });
 
 describe("a form's contribution switch", () => {

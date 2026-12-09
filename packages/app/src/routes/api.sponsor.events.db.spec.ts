@@ -822,7 +822,12 @@ describe('POST /api/sponsor/events — a gift the sponsor took', () => {
 /** an `availability.changed` envelope carrying a readiness body at `revision`. */
 function availability(
 	revision: number,
-	over: { sponsor?: Record<string, unknown>; contribution?: unknown } = {}
+	over: {
+		sponsor?: Record<string, unknown>;
+		contribution?: unknown;
+		clients?: unknown;
+		rails?: unknown;
+	} = {}
 ): string {
 	return JSON.stringify({
 		id: `evt_availability_${revision}_${crypto.randomUUID()}`,
@@ -842,14 +847,30 @@ function availability(
 				privacy_url: 'https://sponsor.example/privacy'
 			},
 			contribution:
-				'contribution' in over ? over.contribution : { options: [0.1, 0.15, 0.2], starts_at: 0.15 }
+				'contribution' in over ? over.contribution : { options: [0.1, 0.15, 0.2], starts_at: 0.15 },
+			clients: 'clients' in over ? over.clients : READY_CLIENTS,
+			rails: 'rails' in over ? over.rails : READY_RAILS
 		}
 	});
 }
 
+const READY_CLIENTS = [{ name: 'stripe', publishable_key: 'pk_test_sponsored' }];
+const READY_RAILS = {
+	card: { state: 'active', offered: true },
+	ach: { state: 'unrequested', offered: false }
+};
+
 async function storedReadiness() {
-	return first<{ revision: number; sponsor: string; contribution: string | null }>(
-		stmt(`select revision, sponsor, contribution from sponsor_readiness where id = 'sponsor'`)
+	return first<{
+		revision: number;
+		sponsor: string;
+		contribution: string | null;
+		clients: string | null;
+		rails: string | null;
+	}>(
+		stmt(
+			`select revision, sponsor, contribution, clients, rails from sponsor_readiness where id = 'sponsor'`
+		)
 	);
 }
 
@@ -872,7 +893,18 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 			options: [0.1, 0.15, 0.2],
 			starts_at: 0.15
 		});
+		// the browser halves and the rail table, as received.
+		expect(JSON.parse(row?.clients ?? 'null')).toEqual(READY_CLIENTS);
+		expect(JSON.parse(row?.rails ?? 'null')).toEqual(READY_RAILS);
 		expect(await cursor()).toBeNull();
+	});
+
+	it('stores no clients or rails from a body whose fields are not a list and an object', async () => {
+		expect((await deliver(availability(3, { clients: 'stripe', rails: ['card'] }))).status).toBe(
+			204
+		);
+
+		expect(await storedReadiness()).toMatchObject({ revision: 3, clients: null, rails: null });
 	});
 
 	it('ignores an older or equal revision and replaces the row with a newer one', async () => {
@@ -888,7 +920,9 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 						ein: '98-1111111',
 						deductibility_statement: 'Stale Sponsor is a 501(c)(3).'
 					},
-					contribution: { options: [0.5], starts_at: null }
+					contribution: { options: [0.5], starts_at: null },
+					clients: [{ name: 'paypal', publishable_key: 'stale' }],
+					rails: { card: { state: 'inactive', offered: false } }
 				})
 			);
 			expect(response.status, String(revision)).toBe(204);
@@ -898,9 +932,16 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 			stored
 		);
 
-		const newer = await deliver(availability(6, { contribution: null }));
+		const newerClients = [{ name: 'chariot', publishable_key: 'connect_id' }];
+		const newerRails = { daf: { state: 'active', offered: true } };
+		const newer = await deliver(
+			availability(6, { contribution: null, clients: newerClients, rails: newerRails })
+		);
 		expect(newer.status).toBe(204);
-		expect(await storedReadiness()).toMatchObject({ revision: 6, contribution: null });
+		const row = await storedReadiness();
+		expect(row).toMatchObject({ revision: 6, contribution: null });
+		expect(JSON.parse(row?.clients ?? 'null')).toEqual(newerClients);
+		expect(JSON.parse(row?.rails ?? 'null')).toEqual(newerRails);
 	});
 
 	it('keeps the stored sponsor when a newer revision names one a form would drop', async () => {
@@ -935,7 +976,13 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 				id: 'evt_unstorable',
 				type: 'availability.changed',
 				occurredAt: NOW,
-				readiness: { revision: -1, sponsor: readySponsor, contribution: null }
+				readiness: {
+					revision: -1,
+					sponsor: readySponsor,
+					contribution: null,
+					clients: null,
+					rails: null
+				}
 			}
 		);
 
@@ -953,7 +1000,13 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 				id: 'evt_storable',
 				type: 'availability.changed',
 				occurredAt: NOW,
-				readiness: { revision: 0, sponsor: readySponsor, contribution: null }
+				readiness: {
+					revision: 0,
+					sponsor: readySponsor,
+					contribution: null,
+					clients: null,
+					rails: null
+				}
 			}
 		);
 		expect(stored).toMatchObject({ ok: true, outcome: 'updated' });

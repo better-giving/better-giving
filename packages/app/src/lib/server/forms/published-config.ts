@@ -10,6 +10,7 @@ import type {
 import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
+import { withSponsorRails } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
 import { mailDelivers } from '../email/delivers';
@@ -108,6 +109,11 @@ export type PublishedConfigResult =
 			readonly served: {
 				readonly processors: readonly ProcessorName[];
 				readonly coinsRead: boolean;
+				/**
+				 * a sponsored site whose stored readiness names no client a form could start on, or none
+				 * at all: the form would be dropped on the donor's page, so `renderableConfig` refuses.
+				 */
+				readonly sponsorUnread: boolean;
 			};
 	  }
 	| {
@@ -149,7 +155,9 @@ export interface PublishedConfigSources {
 	 *
 	 * a value for the reason `cadences` above is one, and unlike that one it may be empty: what
 	 * produces it is `offeredRails` in ./offered-rails.ts, which narrows the deployment's own list to
-	 * the rails the processor account is approved for and has no floor to fall back to.
+	 * the rails the processor account is approved for and has no floor to fall back to. on a sponsored
+	 * site this is crypto alone, and the rails the sponsor settles are its stored readiness's
+	 * (`withSponsorRails` in ./offered-rails.ts), composed below.
 	 *
 	 * an empty list is carried through to the config rather than refused here. `renderableConfig`
 	 * below is the one place that refuses it and only the config route composes it — the donation
@@ -570,8 +578,10 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// below and that routing are one `configuredFor` test.
 	const { profile } = sources;
 	const processors = servedProcessors(sources.env);
-	const sponsorship = processors.configured.includes('sponsor') ? sources.sponsorship : null;
+	const sponsored = processors.configured.includes('sponsor');
+	const sponsorship = sponsored ? sources.sponsorship : null;
 	const sponsor = sponsorship?.standing.sponsor ?? null;
+	const providers = sponsorship?.standing.clients ?? [];
 	const legalName = profile?.legalName ?? null;
 	const taxId = sponsor?.ein ?? profile?.taxId ?? null;
 	// the organisation's own wording where it holds one and the standard sentence otherwise, so a
@@ -625,8 +635,14 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const program = servedProgram(sources.program);
 	const coins = sources.coins ?? [];
 	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
+	// a sponsored site's rails are the sponsor's stored reading, beside the clients that draw them;
+	// `sources.rails` is then the processor-decided part alone, which is crypto (`withSponsorRails`
+	// in ./offered-rails.ts).
+	const rails = sponsored
+		? withSponsorRails(sources.rails, sponsorship?.standing.rails ?? [], providers)
+		: sources.rails;
 	const paymentMethods = [
-		...(coins.length > 0 ? sources.rails : sources.rails.filter((rail) => rail !== 'crypto')),
+		...(coins.length > 0 ? rails : rails.filter((rail) => rail !== 'crypto')),
 		...(sources.pledgeRails ?? [])
 	];
 
@@ -636,7 +652,11 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// own order. `providers` is a set (`FormConfig` in packages/form/src/v1.ts) and each
 		// adapter on the donor's page takes its own entry by name, so a deployment holding a
 		// second processor names it beside the first rather than replacing it.
-		providers: processors.providers,
+		//
+		// on a sponsored site they are the sponsor's stored `clients` and never the deploy-time keys:
+		// the sponsor settles the gift, so the browser halves are the ones its readiness names
+		// (`SponsorStanding.clients` in ../sponsor/readiness.ts), and none where it has stored none.
+		providers: sponsored ? providers : processors.providers,
 		currency: form.currency,
 		suggestedAmountsMinor: form.suggestedAmounts,
 		minAmountMinor: minMinor,
@@ -699,7 +719,11 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	return {
 		ok: true,
 		form,
-		served: { processors: processors.configured, coinsRead: sources.coins !== null },
+		served: {
+			processors: processors.configured,
+			coinsRead: sources.coins !== null,
+			sponsorUnread: sponsored && providers.length === 0
+		},
 		config
 	};
 }
@@ -777,7 +801,21 @@ export const SERVED_LOCALE = 'en-US';
  * set correctly; a list that answered with no coin says so, and names the dashboard it is set in.
  */
 export function renderableConfig(result: PublishedConfigResult): PublishedConfigResult {
-	if (!result.ok || result.config.paymentMethods.some(isDrawnRail)) return result;
+	if (!result.ok) return result;
+	// a form with no provider is one `readFormConfig` drops, so a sponsored site that has stored no
+	// client is refused whatever its rails say. the sponsor sends its readiness on its own, and the
+	// sentence says so rather than sending anyone to a value that is set correctly.
+	if (result.served.sponsorUnread) {
+		return refusal(
+			result.form,
+			'payments_not_configured',
+			'This deployment cannot serve a donation form: Better Giving has not told this site ' +
+				'a way to take a gift that a form can start, so no form can be drawn.',
+			'Nothing about the deployment needs changing. Better Giving sends this on its own; a form ' +
+				'is served once it arrives. If it never does, ask Better Giving.'
+		);
+	}
+	if (result.config.paymentMethods.some(isDrawnRail)) return result;
 
 	// the processors whose credentials are set, and never the served `providers`: NOWPayments has no
 	// browser half and is on no entry there, so a deployment holding it alone would be named as
@@ -795,6 +833,25 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 			coinsRead
 				? 'Switch on at least one coin in the NOWPayments dashboard; a form offers it within five minutes.'
 				: 'Nothing about the deployment needs changing. Try again in a few minutes.'
+		);
+	}
+
+	// a sponsored site's rails are the sponsor's own marking, not an account's approvals, so the
+	// sentence says that and names no dashboard of ours.
+	if (processors.includes('sponsor')) {
+		clauses.push(
+			'Better Giving has marked none of the ways to give ready for this site, or none that a ' +
+				'client it sent can draw'
+		);
+		fixes.push(
+			'Nothing about the deployment needs changing. Ask Better Giving which ways to give are ' +
+				'ready for this site.'
+		);
+		return refusal(
+			result.form,
+			'payments_not_configured',
+			`This deployment cannot serve a donation form: ${clauses.join(', and ')}.`,
+			fixes.join(' ')
 		);
 	}
 

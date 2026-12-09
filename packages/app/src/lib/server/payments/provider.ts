@@ -1084,9 +1084,9 @@ export type AvailabilityEvent = VerifiedDelivery & {
 };
 
 /**
- * the part of a readiness body this site stores, as the sponsor's adapter read it. the two objects
+ * the part of a readiness body this site stores, as the sponsor's adapter read it. the objects
  * are as the body states them; ../sponsor/readiness.ts judges the sponsor before it stores one, and
- * both when it reads them back.
+ * every field when it reads them back.
  */
 export type ReadinessBody = {
 	/** rises with every change the sponsor makes; never negative. */
@@ -1094,6 +1094,13 @@ export type ReadinessBody = {
 	readonly sponsor: Readonly<Record<string, unknown>>;
 	/** `{ options, starts_at }`, or null where the body states none. */
 	readonly contribution: Readonly<Record<string, unknown>> | null;
+	/**
+	 * the browser halves a form starts from its config, `{ name, publishable_key, sdk_url? }` each,
+	 * or null where the body states no list.
+	 */
+	readonly clients: readonly unknown[] | null;
+	/** `{ [method]: { state, offered } }`, or null where the body states no object. */
+	readonly rails: Readonly<Record<string, unknown>> | null;
 };
 
 /** a delivery this app acts on nothing for, answered and logged. */

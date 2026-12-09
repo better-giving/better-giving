@@ -4378,8 +4378,19 @@ export const sponsorReadiness = sqliteTable(
 		sponsor: text('sponsor').notNull(),
 		/** the body's `contribution` object, `{ options, starts_at }`; null where the body states none. */
 		contribution: text('contribution'),
-		updatedAt: updatedAt()
+		updatedAt: updatedAt(),
 		// append new columns below this line — see rule 1 at the top of this file.
+		/**
+		 * the body's `clients` list as received: `{ name, publishable_key, sdk_url? }` each, the browser
+		 * halves a form starts from its config. null where the body states no list. which entries a form
+		 * can start on is judged when read (`sponsorStanding` in ../sponsor/readiness.ts).
+		 */
+		clients: text('clients'),
+		/**
+		 * the body's `rails` object as received: `{ [method]: { state, offered } }`. null where the body
+		 * states no object. judged when read, like `clients`.
+		 */
+		rails: text('rails')
 	},
 	(t) => [
 		check('sponsor_readiness_id_check', sql`${t.id} = 'sponsor'`),
@@ -4388,6 +4399,14 @@ export const sponsorReadiness = sqliteTable(
 		check(
 			'sponsor_readiness_contribution_object_check',
 			sql`${t.contribution} is null or (${jsonObject(t.contribution)})`
+		),
+		check(
+			'sponsor_readiness_clients_array_check',
+			sql`${t.clients} is null or (${jsonArray(t.clients)})`
+		),
+		check(
+			'sponsor_readiness_rails_object_check',
+			sql`${t.rails} is null or (${jsonObject(t.rails)})`
 		)
 	]
 );

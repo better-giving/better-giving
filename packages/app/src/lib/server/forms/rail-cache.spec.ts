@@ -187,6 +187,13 @@ describe('cachedRails', () => {
 		expect(reads()).toBe(0);
 	});
 
+	it('serves a Stripe-only deployment exactly what it served before', async () => {
+		const { provider } = countingPort(account('active', 'active'), switches(['card', 'ach']));
+		expect(await cachedRails(soleProcessor(provider), 'https://rails-stripe-only.example')).toEqual(
+			['card', 'ach']
+		);
+	});
+
 	/**
 	 * two deployments never read each other's answer.
 	 *

@@ -691,8 +691,12 @@ function payoutReturnedOf(data: unknown): PayoutReturned | null {
 
 /**
  * the part of a readiness body this site stores: a whole `revision` and a `sponsor` object, which
- * every body carries, and the `contribution` object or null. the objects are kept as they arrived;
- * ../sponsor/readiness.ts judges the sponsor before it stores one, and both when it reads them back.
+ * every body carries, the `contribution` object or null, the `clients` list or null and the `rails`
+ * object or null. the values are kept as they arrived; ../sponsor/readiness.ts judges the sponsor
+ * before it stores one, and every field when it reads them back. a `clients` or `rails` that is not
+ * a list or an object is stored as none. a site serving on the sponsor with no `clients` serves no
+ * form (`renderableConfig` in ../forms/published-config.ts), and with no `rails` offers no rail the
+ * sponsor settles.
  */
 function readinessOf(data: unknown): ReadinessBody | null {
 	const revision = field(data, 'revision');
@@ -700,9 +704,16 @@ function readinessOf(data: unknown): ReadinessBody | null {
 	const contribution = field(data, 'contribution') ?? null;
 	const whole = typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0;
 	if (!whole || sponsor === null) return null;
-	if (contribution === null) return { revision, sponsor, contribution: null };
+	const clients = field(data, 'clients');
+	const body = {
+		revision,
+		sponsor,
+		clients: Array.isArray(clients) ? clients : null,
+		rails: objectOf(field(data, 'rails'))
+	};
+	if (contribution === null) return { ...body, contribution: null };
 	const stated = objectOf(contribution);
-	return stated === null ? null : { revision, sponsor, contribution: stated };
+	return stated === null ? null : { ...body, contribution: stated };
 }
 
 function objectOf(value: unknown): Readonly<Record<string, unknown>> | null {
