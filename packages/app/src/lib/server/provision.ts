@@ -43,7 +43,8 @@ import { addSitesStatements, readSites } from './sites/queries';
 //
 // a hosted site's setup names its first team with `--members`, Better Giving's members list as
 // `[{"email": …, "money": true}]`, one invitation each, in place of `--member-email`'s one address;
-// `money` is the invitation's money access, which the member keeps on joining. it also hands over
+// `money` is the invitation's money access; a member who joins while no accepted member holds
+// access gets it whatever the invitation said (`redeemInvitation`). it also hands over
 // Better Giving's sign-in client (`--platform-url`, `--platform-client-id`,
 // `--platform-client-secret`), stored as ./auth/platform-client.ts has it. the client and a sent
 // connector key are what a run against a

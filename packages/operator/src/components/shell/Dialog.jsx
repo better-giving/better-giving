@@ -173,7 +173,7 @@ export function Dialog({
 					</div>
 				) : null}
 				{primaryLast ? (
-					<div className="ds-dialog-foot">
+					<div className="ds-dialog-foot adm-dialog__foot">
 						<div className="ds-dialog-actions">
 							{cancel ? <Control {...(cancelProps ?? {})}>{cancel}</Control> : null}
 							<Control variant="primary" {...(commitProps ?? {})}>

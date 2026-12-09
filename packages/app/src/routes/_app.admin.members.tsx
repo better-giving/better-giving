@@ -56,6 +56,7 @@ import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import { sponsorApiKey } from '$lib/server/payments/factory';
+import { usePressOnce } from '$lib/supporter/area/use-press-once';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.members';
 
@@ -1343,6 +1344,8 @@ function InviteCard({
 	const answer = actionData === stale ? undefined : actionData;
 	const [form, fields] = useAdminForm(INVITE_FORM, answer);
 	const { sending, pressed } = useInviteSending(actionData);
+	const press = usePressOnce(sending, actionData);
+	const formProps = telling(getFormProps(form), pressed);
 	const switchLabelId = useId();
 	const switchHintId = useId();
 	const emailId = fields.email.id;
@@ -1362,7 +1365,22 @@ function InviteCard({
 	}, [answer, emailId]);
 
 	return (
-		<Form method="post" preventScrollReset {...telling(getFormProps(form), pressed)}>
+		<Form
+			method="post"
+			preventScrollReset
+			{...formProps}
+			// `sending` arrives a render late, so a second submit in the same tick is refused by the
+			// claim `usePressOnce` holds until the answer.
+			onSubmit={(event) => {
+				if (!press.claim()) {
+					event.preventDefault();
+					return;
+				}
+				formProps.onSubmit(event);
+				// an address the form refused before posting hands the claim back.
+				if (event.defaultPrevented) press.release();
+			}}
+		>
 			<input {...whichForm(INVITE_FORM.id)} />
 			<Modal
 				title="Invite a member"
@@ -1376,8 +1394,8 @@ function InviteCard({
 				commit="Send invitation"
 				commitProps={{
 					type: 'submit',
-					'aria-disabled': sending,
-					'aria-busy': sending,
+					'aria-disabled': sending || undefined,
+					'aria-busy': sending || undefined,
 					onClick: (event: MouseEvent<HTMLButtonElement>) => {
 						if (sending) event.preventDefault();
 					}

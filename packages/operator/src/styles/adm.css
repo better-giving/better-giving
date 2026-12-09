@@ -4092,6 +4092,13 @@
 		margin-block-start: var(--admin-space-2);
 	}
 
+	/* the registry's footer stands 24px under the content (../registry/styles/dialog-css.css,
+	   `.ds-dialog-foot`). here it is a row of `.adm-dialog__surface`'s grid, whose gap a margin adds
+	   to rather than collapses into, so the margin is what the gap leaves of those 24px. */
+	.adm-dialog__foot {
+		margin-block-start: var(--admin-space-5);
+	}
+
 	/* ---------- the brand colour's well ---------------------------------------------------
 
 	   packages/app/src/lib/admin/settings/brand-colour-field.tsx writes these on the brand colour's
@@ -5741,15 +5748,24 @@
 		}
 
 		/* the table's column order puts access second; `order` moves it and Remove past the name and
-		   status, so the pair shares the last line rather than access drawing above the name. */
+		   status, so the pair shares the last line rather than access drawing above the name.
+
+		   the access cell's caption, switch line and the hint or refusal under it each take a row of the
+		   row's grid, and Remove spans the first two and stands at the end of them (`align-items: end`
+		   above), so it shares the switch line whatever is drawn beneath it. auto-placement starts
+		   Remove on the access cell's first row, since nothing holds that row's second column. */
 		.adm-members > tbody > tr > .adm-members__access {
+			display: grid;
 			grid-column: 1;
+			grid-row: span 3;
+			grid-template-rows: subgrid;
 			order: 1;
 			margin-block-start: var(--admin-space-4);
 		}
 
 		.adm-members > tbody > tr > .adm-members__remove {
 			grid-column: 2;
+			grid-row: span 2;
 			order: 1;
 		}
 

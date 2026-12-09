@@ -1054,6 +1054,30 @@ it('keeps the invite card up when Cancel is pressed while the invitation is send
 	await until(() => expect(card()).toBeNull());
 });
 
+it('posts one invitation when Send invitation is pressed twice in the same tick', async () => {
+	let posts = 0;
+	let answer: (value: unknown) => void = () => {};
+	const root = await hosted({ holdsAccess: true, members: [MARIA] }, () => {
+		posts += 1;
+		return new Promise((resolve) => (answer = resolve));
+	});
+	await openInvite(root);
+	typeAddress(DANA.email);
+	const send = control(card(), 'Send invitation');
+
+	// no render between the two: the router's navigation state has not reached the card yet.
+	await act(async () => {
+		send.click();
+		send.click();
+	});
+	await until(() => expect(card()?.hasAttribute('data-busy')).toBe(true));
+	await quiet();
+	expect(posts).toBe(1);
+
+	await act(async () => answer(redirect(SCREEN)));
+	await until(() => expect(card()).toBeNull());
+});
+
 it('lets go of the invite card once a refusal arrives, though the list read after it is still out', async () => {
 	const lost = 'Not saved. You no longer have money access.';
 	let release: () => void = () => {};
@@ -1070,7 +1094,7 @@ it('lets go of the invite card once a refusal arrives, though the list read afte
 
 	await until(() => expect(card()?.textContent).toContain(lost));
 	expect(card()?.hasAttribute('data-busy')).toBe(false);
-	expect(control(card(), 'Send invitation').getAttribute('aria-disabled')).toBe('false');
+	expect(control(card(), 'Send invitation').hasAttribute('aria-disabled')).toBe(false);
 	expect(control(card(), 'Cancel').hasAttribute('aria-disabled')).toBe(false);
 	// Escape, while the read is still held back.
 	act(() => card()?.dispatchEvent(new Event('cancel', { bubbles: false, cancelable: true })));

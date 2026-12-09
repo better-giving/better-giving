@@ -226,9 +226,9 @@ interface InvitationInput {
  * and the two statements, unexecuted and in the order they must run, for a caller whose `batch()`
  * lands them beside rows in other tables (`provisionSite` in ../provision.ts).
  *
- * no actor and no holder check: `moneyAccess` is written as given. provision passes it on, so the
- * first member of a new site holds access; every invitation a person sends goes through
- * `inviteMember`.
+ * no actor and no holder check: `moneyAccess` is written as given, and `redeemInvitation` adds the
+ * access a joining member gets while no accepted member holds it. every invitation a person sends
+ * goes through `inviteMember`.
  */
 export function prepareInvitation(db: Db, input: InvitationInput): Promise<PreparedInvitation> {
 	return prepare(db, input);
