@@ -4772,8 +4772,9 @@
 	}
 
 	/* the registry's button is `display: flex` (../registry/styles/button-css.css), which sizes a
-	   `<button>` to its words but fills the cell when the button is a link; inline-level keeps every
-	   Remove, link or button, the same width at the cell's end. */
+	   `<button>` to its words but fills the cell when the button is a link, and a block-level box
+	   ignores the cell's `text-align: end`; inline-level keeps every Remove, link or button, the same
+	   width at the cell's end. */
 	.adm-members__remove > .adm-btn {
 		display: inline-flex;
 		vertical-align: middle;
