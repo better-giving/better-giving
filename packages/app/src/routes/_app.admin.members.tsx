@@ -260,9 +260,10 @@ const INVITE_REFUSAL_STATUS = {
 const ONLY_ADMIN = "You're the only admin. Make someone who has joined an admin first.";
 
 /**
- * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). the
- * the screen answers the last admin's own presses itself, so `not-admin` is a hand-written body,
- * or an admin demoted before they pressed.
+ * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). a
+ * viewer without `roles` is drawn words rather than controls, so `not-admin` is a hand-written
+ * body, or an admin demoted before they pressed; `last-admin` is a screen drawn before the row
+ * became the last one.
  */
 const ROLE_REFUSALS: Record<RoleRefusal, string> = {
 	'not-admin': 'Not saved. Only admins can do that.',
@@ -1165,7 +1166,9 @@ function HostedMemberRow({
 	const removeSaid = lastAdmin && triedAt !== null && pressSeq - triedAt <= 1;
 	const press = {
 		...rolePress,
-		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN : null)
+		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN : null),
+		// each press is a new text node in the alert, so a repeat is announced again.
+		saidKey: triedAt
 	};
 
 	return (
@@ -1311,12 +1314,12 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
  */
 function RoleSwitch({
 	row,
-	press: { fetcher, out, saving, refusal },
+	press: { fetcher, out, saving, refusal, saidKey },
 	alertId,
 	onOnlyAdmin
 }: {
 	readonly row: HostedRow;
-	readonly press: ReturnType<typeof useRolePress>;
+	readonly press: ReturnType<typeof useRolePress> & { readonly saidKey: number | null };
 	readonly alertId: string;
 	/** set on the last admin's row: called by a press that would turn them off, which sends nothing. */
 	readonly onOnlyAdmin: (() => void) | undefined;
@@ -1394,7 +1397,7 @@ function RoleSwitch({
 			    under the line, so a sentence that wraps leaves the switch and Remove on one line. */}
 			<div>
 				<p role="alert" id={alertId} className="adm-members__refused">
-					{refusal ?? ''}
+					<span key={saidKey}>{refusal ?? ''}</span>
 				</p>
 			</div>
 		</>
