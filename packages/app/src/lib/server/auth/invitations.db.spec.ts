@@ -482,6 +482,7 @@ describe('an invitation past its expiry', () => {
 		const due = new Date(NOW.getTime() + INVITATION_LIFETIME_MS);
 
 		expect(await expiredInvitation(db, row.id, NOW)).toBe(false);
+		expect(await expiredInvitation(db, row.id, new Date(due.getTime() - 1))).toBe(false);
 		expect(await expiredInvitation(db, row.id, due)).toBe(true);
 		expect(
 			await setInvitationRole(db, { id: row.id, actor: ADMIN_ID, role: 'admin', now: due })

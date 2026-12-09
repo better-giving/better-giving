@@ -692,7 +692,7 @@ describe('POST /admin/members on a hosted site — a role change on an expired i
 
 		const answer = await post(nadia, roleBody(id, true), { hosted: true });
 
-		expect(answer.status).toBe(404);
+		expect(answer.status).toBe(400);
 		expect(await formRefusal(answer)).toBe(
 			'This invitation has expired. Send a new one to change its role.'
 		);
@@ -701,9 +701,6 @@ describe('POST /admin/members on a hosted site — a role change on an expired i
 			args: [id]
 		});
 		expect(stored.rows.map((row) => row.role)).toEqual(['member']);
-		expect((await visitHosted(nadia)).members.map((m) => m.email)).toEqual([
-			'nadia@riverbanktrust.org'
-		]);
 	});
 });
 

@@ -587,10 +587,11 @@ export async function action(args: Route.ActionArgs) {
 			case 'staff':
 			case 'unknown':
 				return invalid(404, submission.reject(), { memberId });
-			// an invitation that expired after the list was drawn, or in a tab opened before it did:
-			// the list read after a 404 takes the row off, since it lists live invitations only.
+			// an invitation that expired after the list was drawn, or in a tab opened before it did.
+			// a 400 skips the list read (`shouldRevalidate`), so the row stays and says why in its own
+			// place; a 404 would read the list again and take the row, and the sentence, with it.
 			case 'expired':
-				return invalid(404, submission.reject({ formErrors: [EXPIRED_INVITATION] }), { memberId });
+				return invalid(400, submission.reject({ formErrors: [EXPIRED_INVITATION] }), { memberId });
 			default:
 				return invalid(
 					ROLE_REFUSAL_STATUS[set.reason],

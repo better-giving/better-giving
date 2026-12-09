@@ -8,6 +8,7 @@ import {
 	gt,
 	inArray,
 	isNull,
+	lte,
 	ne,
 	not,
 	notExists,
@@ -365,8 +366,8 @@ export async function setInvitationRole(
 		.set({ role: input.role })
 		.where(
 			and(
-				unanswered(input.id),
-				gt(authMemberInvitation.expiresAt, input.now),
+				eq(authMemberInvitation.id, input.id),
+				liveInvitations(input.now),
 				can(db, input.actor, 'roles')
 			)
 		)
@@ -382,7 +383,7 @@ export async function expiredInvitation(db: Db, id: string, now: Date): Promise<
 	const found = await db
 		.select({ id: authMemberInvitation.id })
 		.from(authMemberInvitation)
-		.where(and(unanswered(id), not(gt(authMemberInvitation.expiresAt, now))))
+		.where(and(unanswered(id), lte(authMemberInvitation.expiresAt, now)))
 		.limit(1);
 	return found.length > 0;
 }

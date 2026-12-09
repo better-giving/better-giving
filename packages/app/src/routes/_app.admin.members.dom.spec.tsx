@@ -802,7 +802,7 @@ it('says an invitation has expired when a press on its row is refused for that',
 				memberId: body.get('member_id'),
 				form: { id: 'members-role', result: { status: 'error' as const, error: { '': [expired] } } }
 			},
-			{ status: 404 }
+			{ status: 400 }
 		)
 	);
 	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO] }, submitted);
@@ -813,6 +813,11 @@ it('says an invitation has expired when a press on its row is refused for that',
 		expect(rowOf(root, THABO)?.querySelector('[role="alert"]')?.textContent).toBe(expired)
 	);
 	expect(press.checked).toBe(false);
+	// the list is not read again after this answer, so the row stays to carry the sentence.
+	expect(shouldRevalidate({ actionStatus: 400, defaultShouldRevalidate: false } as never)).toBe(
+		false
+	);
+	expect(rowOf(root, THABO)).not.toBeNull();
 });
 
 it('keeps the state word beside the switch while a refusal stands, and hides it while saving', async () => {
