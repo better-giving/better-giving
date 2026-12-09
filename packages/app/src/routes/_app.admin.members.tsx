@@ -522,8 +522,8 @@ export async function action(args: Route.ActionArgs) {
 	/**
 	 * take a colleague off the list, whether they had accepted or not.
 	 *
-	 * one id and two tables, which is `removeMember`'s to sort out — the screen does not say which
-	 * kind a row is, and the card the operator answered does.
+	 * one id and two tables, which is `removeMember`'s to sort out — the body names an id only, and
+	 * the card the operator answered says which kind the row is.
 	 */
 	async function remove({ context }: Route.ActionArgs, body: FormData) {
 		const submission = parseForm(body, REMOVE_FORM);

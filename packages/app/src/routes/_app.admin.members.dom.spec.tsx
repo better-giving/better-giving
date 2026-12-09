@@ -757,7 +757,10 @@ it('says it in the same alert when the last admin presses Remove, which sends an
 	);
 	const remove = root.querySelector<HTMLElement>('[aria-label="Remove maria@riverside.org"]');
 
+	expect(remove?.hasAttribute('aria-describedby')).toBe(false);
+
 	if (remove) await pressAsAPerson(remove);
+	expect(remove?.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
 
 	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
 	expect(switchOf(root, MARIA).checked).toBe(true);
@@ -985,12 +988,12 @@ it('reads the list again after a press on a row that has gone, so the row leaves
 });
 
 it('lands focus on the next row’s switch when a pressed row has gone and leaves the list', async () => {
-	// an invited row's switch is disabled, so focus passes it over for a joined row's.
-	const KIM: HostedMember = { ...THABO, id: 'user-kim', email: 'kim@riverside.org' };
+	// an invited row's switch is disabled, so focus passes the invited row after the pressed one
+	// over, to the nearest joined row's.
 	const root = await hosted(
 		(reads) => ({
 			canChangeRoles: true,
-			members: reads === 0 ? [MARIA, THABO, KIM] : [MARIA, KIM]
+			members: reads === 0 ? [MARIA, THABO, DANA] : [MARIA, DANA]
 		}),
 		() =>
 			data(
@@ -1004,7 +1007,7 @@ it('lands focus on the next row’s switch when a pressed row has gone and leave
 	await act(async () => pressed.click());
 
 	await until(() => expect(rowOf(root, THABO)).toBeUndefined());
-	await until(() => expect(document.activeElement).toBe(switchOf(root, KIM)));
+	await until(() => expect(document.activeElement).toBe(switchOf(root, MARIA)));
 });
 
 it('lands focus on the table’s frame when a pressed row was the only one and leaves the list', async () => {
