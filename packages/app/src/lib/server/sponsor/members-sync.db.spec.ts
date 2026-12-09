@@ -26,8 +26,9 @@ import { backoffMs, REFUSED_WAIT_MS, sendOwedMembers } from './members-send';
 // the member list sent to the sponsor, over a real database file: each change's version and owed
 // snapshot, the latest-wins row, what the send puts on the wire and how each answer lands.
 
-// the wall clock, because a lease's last start is read off it (`claim` in ../outbox/lease.ts).
-const NOW = new Date(Math.floor(Date.now() / 1000) * 1000);
+// the wall clock, taken again for each test, because a lease's last start is read off it (`claim`
+// in ../outbox/lease.ts).
+let NOW = new Date();
 const MINUTE = 60_000;
 const API_KEY = 'sponsor-partner-key';
 const ORIGIN = 'https://give.example';
@@ -49,6 +50,7 @@ afterEach(() => {
 });
 
 beforeEach(async () => {
+	NOW = new Date(Math.floor(Date.now() / 1000) * 1000);
 	for (const table of [
 		'member_snapshot_outbox',
 		'member_list',
@@ -140,6 +142,7 @@ describe('the version', () => {
 	it('leaves the version where it was for a write that changed nothing', async () => {
 		const admin = await join('ada@example.org', 'admin');
 		const before = await version();
+		const queued = await owed();
 
 		await removeMember(db, { id: 'nobody', actor: admin, now: NOW, sponsored: true });
 		await setRole(db, { id: 'nobody', actor: admin, role: 'member', now: NOW, sponsored: true });
@@ -149,6 +152,7 @@ describe('the version', () => {
 		await setRole(db, { id: admin, actor: admin, role: 'admin', now: NOW, sponsored: true });
 
 		expect(await version()).toBe(before);
+		expect(await owed()).toEqual(queued);
 	});
 
 	it('rises once for an invitation that ran out, and the list then drops it', async () => {
@@ -391,19 +395,19 @@ describe('a send that does not land', () => {
 		expect(await owed()).toEqual([]);
 	});
 
-	it.each([
-		[404, 1],
-		[429, 1]
-	])('backs off after a %i rather than parking the list for a day', async (status) => {
-		await join('ada@example.org', 'admin');
-		vi.spyOn(console, 'error').mockImplementation(() => {});
+	it.each([404, 429])(
+		'backs off after a %i rather than parking the list for a day',
+		async (status) => {
+			await join('ada@example.org', 'admin');
+			vi.spyOn(console, 'error').mockImplementation(() => {});
 
-		await send(sponsor(status).fetcher);
+			await send(sponsor(status).fetcher);
 
-		const [row] = await owed();
-		expect(row).toMatchObject({ attempts: 1 });
-		expect(Number(row?.next_attempt_at)).toBe(NOW.getTime() + backoffMs(1));
-	});
+			const [row] = await owed();
+			expect(row).toMatchObject({ attempts: 1 });
+			expect(Number(row?.next_attempt_at)).toBe(NOW.getTime() + backoffMs(1));
+		}
+	);
 
 	it.each([
 		[401, 'key_invalid'],

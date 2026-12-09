@@ -56,9 +56,10 @@ export async function expiredInvitationsChanged(db: Db, now: Date): Promise<void
  * the owed row's version is the list's plus one, read before the version rises, so neither
  * statement reads what the other wrote and `onlyIf` is evaluated against the same state by both.
  *
- * `onlyIf` is a condition over rows the change itself writes, or over `member_list` (the sweep's
- * expiry), so the statements go in the batch *before* the change and read it as it was: a guarded
- * write that matches nothing then leaves the version where it was. both statements are written as
+ * `onlyIf` is a condition both statements read alike, so a guarded write that matches nothing
+ * leaves the version where it was. where it tests the state before the change (a removal, a role
+ * change, a revoke, a redeem) the statements go in the batch *before* the change; where it tests
+ * the state after (an invite the take-back may undo) they go after. both statements are written as
  * an `insert … select … where`, which sqlite needs the `where` to parse an upsert after.
  */
 export function memberListChanged(

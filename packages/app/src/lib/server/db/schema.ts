@@ -4287,12 +4287,13 @@ export type NewSponsorEventCursor = typeof sponsorEventCursor.$inferInsert;
 /**
  * how many times this site's member list has changed: the `version` the member list is sent to the
  * fiscal sponsor under, which keeps the highest it has seen and ignores an older or equal one
- * (../sponsor/members-changed.ts).
+ * (../sponsor/members-send.ts).
  *
  * exactly one row, ever, by the check below, as `sponsor_event_cursor`. no seeded row: the first
  * change writes it with an upsert, and the change that writes it is `1`. it rises in the same
- * `batch()` as every change to the list (../sponsor/members-changed.ts), with or without a sponsor
- * key, so a key added later still sends a version above any the sponsor holds.
+ * `batch()` as every write to the list (../sponsor/members-changed.ts), with or without a sponsor
+ * key, so a key added later still sends a version above any the sponsor holds. an invitation
+ * running out is no write: the daily sweep counts it, on a site with a key.
  */
 export const memberList = sqliteTable(
 	'member_list',

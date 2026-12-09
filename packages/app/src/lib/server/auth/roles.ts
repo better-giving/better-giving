@@ -9,7 +9,8 @@ import { authUser } from '$lib/server/db/auth-schema';
  * map does not name grants nothing (`authUser.role` in `db/auth-schema.ts` has no check).
  *
  * `money` — may see the organisation's money pages on better.giving. no rule in this app asks for
- *   it; provisioning reports it per member (`ProvisionMember` in `../provision.ts`).
+ *   it; provisioning reports it per member (`ProvisionMember` in `../provision.ts`), and a hosted
+ *   site sends it for every member and invitation to the sponsor (`accessOf` below).
  * `roles` — may change anyone's role, invite a member to a role that grants anything, and remove
  *   a member or an invitation whose role grants anything.
  */

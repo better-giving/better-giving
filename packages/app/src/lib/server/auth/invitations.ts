@@ -368,12 +368,8 @@ export async function revokeInvitation(
 		...memberListChanged(db, {
 			sponsored: input.sponsored,
 			now: input.now,
-			// an invitation already past its expiry is off the list, so revoking it is no change.
 			onlyIf: exists(
-				db
-					.select({ id: authMemberInvitation.id })
-					.from(authMemberInvitation)
-					.where(and(revocable, liveInvitations(input.now)))
+				db.select({ id: authMemberInvitation.id }).from(authMemberInvitation).where(revocable)
 			)
 		}),
 		db

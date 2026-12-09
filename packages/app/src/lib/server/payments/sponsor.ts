@@ -41,7 +41,10 @@ import {
 /** the sponsor's partner API. */
 export const SPONSOR_API_URL = 'https://better.giving/api/partner/v1';
 
-/** a donor is waiting on the answer: `TIMEOUT_MS` in ./paypal.ts argues the figure. */
+/**
+ * a donor is waiting on the answer: `TIMEOUT_MS` in ./paypal.ts argues the figure. the member list's
+ * background send waits no longer than that either (../sponsor/members-send.ts).
+ */
 export const TIMEOUT_MS = 12_000;
 
 /** what the adapter needs to talk to the sponsor. */
