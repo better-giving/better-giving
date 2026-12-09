@@ -42,7 +42,7 @@ import {
 export const SPONSOR_API_URL = 'https://better.giving/api/partner/v1';
 
 /** a donor is waiting on the answer: `TIMEOUT_MS` in ./paypal.ts argues the figure. */
-const TIMEOUT_MS = 12_000;
+export const TIMEOUT_MS = 12_000;
 
 /** what the adapter needs to talk to the sponsor. */
 export type SponsorCredentials = {

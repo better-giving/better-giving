@@ -162,21 +162,30 @@ describe('the version', () => {
 		});
 		const before = await version();
 		const swept = new Date(NOW.getTime() + 8 * 24 * 60 * MINUTE);
+		// the snapshot the invitation was sent in has gone out: nothing is owed until the sweep.
+		const stand = sponsor();
+		await send(stand.fetcher);
+		expect(await owed()).toEqual([]);
 
 		await expiredInvitationsChanged(db, new Date(NOW.getTime() + MINUTE));
 		expect(await version()).toBe(before);
+		expect(await owed()).toEqual([]);
 
 		await expiredInvitationsChanged(db, swept);
 		expect(await version()).toBe(before + 1);
-		await expiredInvitationsChanged(db, new Date(swept.getTime() + MINUTE));
-		expect(await version()).toBe(before + 1);
+		expect(await owed()).toEqual([
+			expect.objectContaining({ version: before + 1, status: 'pending' })
+		]);
 
-		const stand = sponsor();
-		await sendOwedMembers({ db, apiKey: API_KEY, fetch: stand.fetcher }, swept);
-		expect(stand.bodies()[0]).toEqual({
+		await send(stand.fetcher, swept);
+		expect(stand.bodies()[1]).toEqual({
 			version: before + 1,
 			members: [{ email: 'ada@example.org', money: true }]
 		});
+
+		await expiredInvitationsChanged(db, new Date(swept.getTime() + MINUTE));
+		expect(await version()).toBe(before + 1);
+		expect(await owed()).toEqual([]);
 	});
 
 	it('rises on provisioning, which owes the first team', async () => {
@@ -273,7 +282,7 @@ describe('the owed snapshot', () => {
 		}) as unknown as typeof fetch;
 
 		await send(slow);
-		expect(await owed()).toHaveLength(1);
+		expect(await owed()).toEqual([expect.objectContaining({ version: 3, status: 'pending' })]);
 
 		await send(stand.fetcher);
 		expect(stand.bodies().map((body) => body.version)).toEqual([2, 3]);
@@ -383,6 +392,20 @@ describe('a send that does not land', () => {
 	});
 
 	it.each([
+		[404, 1],
+		[429, 1]
+	])('backs off after a %i rather than parking the list for a day', async (status) => {
+		await join('ada@example.org', 'admin');
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		await send(sponsor(status).fetcher);
+
+		const [row] = await owed();
+		expect(row).toMatchObject({ attempts: 1 });
+		expect(Number(row?.next_attempt_at)).toBe(NOW.getTime() + backoffMs(1));
+	});
+
+	it.each([
 		[401, 'key_invalid'],
 		[422, 'invalid_request']
 	])('records a %i, logs it, and waits a day rather than looping', async (status, code) => {
@@ -482,13 +505,13 @@ describe('the job group', () => {
 		vi.stubGlobal('fetch', fetcher);
 		const jobs = createJobs({} as unknown as Env);
 
-		await join('ada@example.org', 'admin', false);
+		// a row left by a key since removed is not owed, and not sent.
+		await join('ada@example.org', 'admin');
 		await jobs.members.run(db, NOW);
 
 		expect(await jobs.members.nextDue(db, NOW)).toBeNull();
-		expect(await owed()).toEqual([]);
+		expect(await owed()).toHaveLength(1);
 		expect(fetcher).not.toHaveBeenCalled();
-		vi.unstubAllGlobals();
 	});
 
 	it('sends through the job with a key', async () => {

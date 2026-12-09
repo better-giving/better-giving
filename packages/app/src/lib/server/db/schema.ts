@@ -4291,7 +4291,7 @@ export type NewSponsorEventCursor = typeof sponsorEventCursor.$inferInsert;
  *
  * exactly one row, ever, by the check below, as `sponsor_event_cursor`. no seeded row: the first
  * change writes it with an upsert, and the change that writes it is `1`. it rises in the same
- * `batch()` as every add, removal, redeemed invitation and role change, with or without a sponsor
+ * `batch()` as every change to the list (../sponsor/members-changed.ts), with or without a sponsor
  * key, so a key added later still sends a version above any the sponsor holds.
  */
 export const memberList = sqliteTable(
@@ -4315,7 +4315,7 @@ export const MEMBER_SNAPSHOT_STATUSES = ['pending'] as const;
 /**
  * the member list owed to the fiscal sponsor: at most one row, written or replaced by each change in
  * the `batch()` that makes it and deleted by the send that carried it (../sponsor/members-send.ts).
- * no row, no snapshot owed; a site with no sponsor key never has one.
+ * no row, no snapshot owed; a site with no sponsor key writes none and sends none.
  *
  * the row names no list: the send reads the members and invitations as they stand, and the
  * `version` it sends is `member_list.version` at that read. `version` here is the one the row was

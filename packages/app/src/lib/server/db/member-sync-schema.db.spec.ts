@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { first, run, stmt } from './database.testing';
 import { rejectionCode } from './rejection.testing';
 
@@ -9,6 +9,8 @@ const clear = async () => {
 	await run(stmt('delete from member_snapshot_outbox'));
 	await run(stmt('delete from member_list'));
 };
+
+afterEach(clear);
 
 const insertList = (id: string, version: number) =>
 	run(stmt(`insert into member_list (id, version, updated_at) values (?, ?, 0)`, id, version));
@@ -31,7 +33,6 @@ describe('the member list counter', () => {
 		await insertList('members', 1);
 		const chain = await rejectionCode(() => insertList('members', 2));
 		expect(chain).toContain('SQLITE_CONSTRAINT_PRIMARYKEY');
-		await clear();
 	});
 });
 
@@ -41,7 +42,6 @@ describe('the owed member snapshot', () => {
 		expect(
 			await first(stmt(`select status, attempts from member_snapshot_outbox where id = 'members'`))
 		).toEqual({ status: 'pending', attempts: 0 });
-		await clear();
 	});
 
 	it.each([

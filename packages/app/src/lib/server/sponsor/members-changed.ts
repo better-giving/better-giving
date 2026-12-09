@@ -46,18 +46,20 @@ export async function expiredInvitationsChanged(db: Db, now: Date): Promise<void
 }
 
 /**
- * the statements for one change, in the order they run: the list's version up by one, and, where
- * the site has a sponsor key (`sponsored`, which is off unless a caller says the site has one), the one owed snapshot written or replaced and due now.
- * a replacement gives back any lease on the row and clears its failures, so the send that held the
- * old row lands nothing and the next one carries this change. a site with no key writes only the
- * version, so a key added later still sends a version above any the sponsor holds.
+ * the statements for one change, in the order they run: where the site has a sponsor key
+ * (`sponsored`, which is off unless a caller says the site has one), the one owed snapshot written
+ * or replaced and due now, and then the list's version up by one. a replacement gives back any
+ * lease on the row and clears its failures, so the send that held the old row lands nothing and the
+ * next one carries this change. a site with no key writes only the version, so a key added later
+ * still sends a version above any the sponsor holds.
  *
- * the owed row's version is the list's, read inside the batch after the first statement rose it.
+ * the owed row's version is the list's plus one, read before the version rises, so neither
+ * statement reads what the other wrote and `onlyIf` is evaluated against the same state by both.
  *
- * `onlyIf` is a condition over rows the change itself writes, so the statements go in the batch
- * *before* the change and read it as it was: a guarded write that matches nothing then leaves the
- * version where it was. both statements are written as an `insert … select … where`, which sqlite
- * needs the `where` to parse an upsert after.
+ * `onlyIf` is a condition over rows the change itself writes, or over `member_list` (the sweep's
+ * expiry), so the statements go in the batch *before* the change and read it as it was: a guarded
+ * write that matches nothing then leaves the version where it was. both statements are written as
+ * an `insert … select … where`, which sqlite needs the `where` to parse an upsert after.
  */
 export function memberListChanged(
 	db: Db,
@@ -76,13 +78,13 @@ export function memberListChanged(
 	if (!input.sponsored) return [version];
 
 	return [
-		version,
 		db.run(sql`
 			insert into member_snapshot_outbox (id, version, next_attempt_at, updated_at)
-			select ${MEMBERS_ROW}, (select version from member_list where id = ${MEMBERS_ROW}), ${at}, ${at} where ${where}
+			select ${MEMBERS_ROW}, coalesce((select version from member_list where id = ${MEMBERS_ROW}), 0) + 1, ${at}, ${at} where ${where}
 			on conflict (id) do update set
 				version = excluded.version, status = 'pending', attempts = 0,
 				next_attempt_at = excluded.next_attempt_at, leased_until = null, last_error = null,
-				updated_at = excluded.updated_at`)
+				updated_at = excluded.updated_at`),
+		version
 	];
 }

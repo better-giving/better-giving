@@ -4,7 +4,7 @@ import { listMembers } from '../auth/members';
 import type { Db } from '../db/client';
 import { memberList, memberSnapshotOutbox } from '../db/schema';
 import { defineOutbox } from '../outbox/lease';
-import { putSponsorMembers, type SponsoredMember } from '../payments/sponsor';
+import { putSponsorMembers, type SponsoredMember, TIMEOUT_MS } from '../payments/sponsor';
 import { MEMBERS_ROW } from './members-changed';
 
 // the member list, sent to the fiscal sponsor: what reads `member_snapshot_outbox` and `PUT`s the
@@ -29,9 +29,6 @@ import { MEMBERS_ROW } from './members-changed';
 //   anything else — a 500, a network fault or a timeout: `attempts` goes up and the row waits out
 //        {@link backoffMs}. it is never given up on, since only the newest list is owed.
 
-/** the longest a send waits on the sponsor: `TIMEOUT_MS` in ../payments/sponsor.ts. */
-const ATTEMPT_MS = 12_000;
-
 /** how long a claimed row is the claiming run's alone, from the time that run started at. */
 const LEASE_MS = 2 * 60_000;
 
@@ -45,7 +42,7 @@ const outbox = defineOutbox({
 	table: memberSnapshotOutbox,
 	key: { id: memberSnapshotOutbox.id },
 	leaseMs: LEASE_MS,
-	attemptMs: ATTEMPT_MS,
+	attemptMs: TIMEOUT_MS,
 	lanes: 1
 });
 
