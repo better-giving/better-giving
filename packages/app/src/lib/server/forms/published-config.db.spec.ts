@@ -2,9 +2,7 @@ import { SUGGESTED_DEDUCTIBILITY_STATEMENT } from '@better-giving/operator/deduc
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { OFFERED_PAYMENT_METHODS } from '$lib/forms/offered-rails';
 import { createDb, type Db } from '$lib/server/db/client';
-import { readPublishedConfig, renderableConfig } from '$lib/server/forms/published-config';
-import { readCachedRails } from '$lib/server/forms/rail-cache';
-import { createPaymentProviders } from '$lib/server/payments/factory';
+import { readPublishedConfig } from '$lib/server/forms/published-config';
 import { replaceTickers } from '$lib/server/donations/tickers';
 import { disablePledgeRail, enablePledgeRail } from '$lib/server/payments/pledge-rails';
 import { parseOrgProfile } from '$lib/server/org/org-input';
@@ -160,36 +158,6 @@ describe('readPublishedConfig', () => {
 		const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, async () => [], NO_COINS);
 		expect(result.ok).toBe(true);
 		expect(result.ok && result.config.paymentMethods).toEqual([]);
-	});
-
-	/**
-	 * a sponsored-only deployment's config, composed as the config route composes it: the real
-	 * factory's set through `readCachedRails`, then `renderableConfig`. the form renders and offers
-	 * the rails the sponsor takes.
-	 */
-	it('serves a renderable config on a deployment whose only processor is the sponsor', async () => {
-		const sponsor = { SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA==' };
-		const processors = createPaymentProviders(sponsor);
-		const result = renderableConfig(
-			await readPublishedConfig(
-				db,
-				FORM_ID,
-				sponsor,
-				async () => ['one_time'],
-				async () => (await readCachedRails(processors, 'https://sponsored-config.example')).rails,
-				NO_COINS
-			)
-		);
-		expect(result.ok).toBe(true);
-		expect(result.ok && result.config.paymentMethods).toEqual([
-			'card',
-			'ach',
-			'apple_pay',
-			'google_pay',
-			'paypal',
-			'venmo',
-			'daf'
-		]);
 	});
 
 	/**

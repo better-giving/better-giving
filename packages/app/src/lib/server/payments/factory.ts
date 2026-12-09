@@ -289,8 +289,9 @@ export function requiredCredentials(name: ProcessorName): readonly (keyof Config
  * packages/form/src/v1.ts is what an adapter on the donor's page starts an SDK with.
  *
  * the sponsor's is null too, though its gifts do start an SDK: the browser halves are the sponsor's
- * readiness `clients`, which no env value carries, so a sponsor deployment serves once its two
- * values are set and names no provider entry until something serves those clients.
+ * readiness `clients`, which no env value carries. a sponsored site's served `providers` are those
+ * stored clients (`SponsorStanding.clients` in ../sponsor/readiness.ts, chosen in
+ * ../forms/published-config.ts), so this never names one for a sponsor deployment.
  */
 const BROWSER_VARS: Readonly<Record<ProcessorName, keyof ConfigEnv | null>> = Object.freeze({
 	stripe: 'STRIPE_PUBLISHABLE_KEY',

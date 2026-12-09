@@ -138,7 +138,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 				return cadences;
 			},
 			async () => {
-				const { rails, readable } = await readCachedRails(processors, origin);
+				const { rails, readable } = await readCachedRails(processors, origin, db);
 				processorsRead &&= readable;
 				return rails;
 			},

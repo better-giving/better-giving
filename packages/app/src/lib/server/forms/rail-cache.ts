@@ -2,7 +2,9 @@ import { PAYMENT_METHODS, type PaymentMethod } from '@better-giving/form/v1';
 import type { Processors } from '../payments/factory';
 import { responseCache } from '../runtime/response-cache';
 import { readRailChargeabilities } from '../payments/rail-chargeability';
-import { offeredRails } from './offered-rails';
+import type { Db } from '../db/client';
+import { readSponsorStanding } from '../sponsor/readiness';
+import { offeredRails, withSponsorRails } from './offered-rails';
 
 // the rail-chargeability read, kept in the process's cache for a few minutes at a time.
 //
@@ -85,27 +87,39 @@ const CACHE_PATH = '/__offered-rails';
  */
 export async function cachedRails(
 	processors: Processors,
-	origin: string
+	origin: string,
+	db: Db
 ): Promise<readonly PaymentMethod[]> {
-	return (await readCachedRails(processors, origin)).rails;
+	return (await readCachedRails(processors, origin, db)).rails;
 }
 
 /**
  * `cachedRails`, and whether every processor asked answered: `readable` is false exactly when
  * the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on the
  * same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
+ *
+ * on a sponsored site the sponsor's own rails are the stored readiness's, read from `db` on every
+ * call and never kept here: what the cache holds is the part the processors' readings decide
+ * (crypto), because the readiness changes with the sponsor's next event and a kept copy would hold
+ * the old one open for the window. a request reads the database and never calls the sponsor.
  */
 export async function readCachedRails(
 	processors: Processors,
-	origin: string
+	origin: string,
+	db: Db
 ): Promise<{ readonly rails: readonly PaymentMethod[]; readonly readable: boolean }> {
 	const key = new Request(new URL(CACHE_PATH, origin));
+	const sponsorRails = processors.configured.includes('sponsor')
+		? ((await readSponsorStanding(db))?.rails ?? [])
+		: null;
+	const settled = (decided: readonly PaymentMethod[]) =>
+		sponsorRails === null ? decided : withSponsorRails(decided, sponsorRails);
 
 	const kept = await storedRails(key);
-	if (kept !== null) return { rails: kept, readable: true };
+	if (kept !== null) return { rails: settled(kept), readable: true };
 
 	const readings = await readRailChargeabilities(processors);
-	const rails = offeredRails(readings, processors.configured.includes('sponsor'));
+	const decided = offeredRails(readings, sponsorRails === null ? null : []);
 
 	// every processor asked answered, or nothing is kept. one processor's blip widens its own
 	// rails (`offeredRails` in ./offered-rails.ts), and storing that would hold the widening open
@@ -114,7 +128,7 @@ export async function readCachedRails(
 	if (readable) {
 		await responseCache.put(
 			key,
-			new Response(JSON.stringify(rails), {
+			new Response(JSON.stringify(decided), {
 				headers: {
 					'content-type': 'application/json',
 					'cache-control': `max-age=${TTL_SECONDS}`
@@ -123,7 +137,7 @@ export async function readCachedRails(
 		);
 	}
 
-	return { rails, readable };
+	return { rails: settled(decided), readable };
 }
 
 /**

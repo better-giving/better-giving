@@ -11,8 +11,8 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
 // what narrows it here is whether the account can charge each one. so a rail joins that list before
 // it can ever be offered, and being on it is not enough.
 //
-// the wallets are narrowed the same way every other rail is (a sponsored site offers them whole,
-// below), and there is one thing that answer does not cover: a wallet also needs the site the form
+// the wallets are narrowed the same way every other rail is (a sponsored site by the sponsor's
+// stored readiness, below), and there is one thing that answer does not cover: a wallet also needs the site the form
 // is embedded on registered against the account, per host, which no capability read here reports.
 // the console keeps that registration levelled for Stripe
 // (`packages/app/src/lib/server/payments/wallet-domains.ts`), off the sites list and the Stripe
@@ -38,7 +38,7 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
  *
  * composed per processor and never across them, which is the whole of what makes the widening arm
  * below safe. a processor this deployment cannot charge on has no reading at all, so none of its
- * rails is ever offered (a sponsored site is the exception, below), and a processor whose account
+ * rails is ever offered (the sponsor's, on a sponsored site, are the exception, below), and a processor whose account
  * could not be read widens its own rails and nobody else's.
  *
  * a read that could not be made offers that processor's rails whole, and that is the opposite
@@ -52,18 +52,19 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
  * the list is filtered rather than rebuilt, so the order a donor is shown the rails is the order
  * that constant states.
  *
- * `sponsored` is a site whose gifts the sponsor takes: every rail but crypto settles through it
- * (`forRail` in ../payments/factory.ts), and the sponsor has no account read
- * (`readAccountChargeability` in ../payments/sponsor.ts) and stores no per-rail standing
- * (../sponsor/readiness.ts), so nothing narrows those rails and they are offered whole. crypto
- * keeps its own NOWPayments reading.
+ * `sponsorRails` is null off a sponsored site. on one, every rail but crypto settles through the
+ * sponsor (`forRail` in ../payments/factory.ts), which has no account read
+ * (`readAccountChargeability` in ../payments/sponsor.ts), so the decision is the sponsor's stored
+ * readiness: the rails it marks active and offered (`SponsorStanding.rails` in
+ * ../sponsor/readiness.ts), and none where it has stored no table. crypto keeps its own NOWPayments
+ * reading.
  */
 export function offeredRails(
 	readings: RailChargeabilities,
-	sponsored = false
+	sponsorRails: readonly PaymentMethod[] | null = null
 ): readonly PaymentMethod[] {
-	return OFFERED_PAYMENT_METHODS.filter((rail) => {
-		if (sponsored && rail !== 'crypto') return true;
+	const decided = OFFERED_PAYMENT_METHODS.filter((rail) => {
+		if (sponsorRails !== null && rail !== 'crypto') return false;
 		const reading = readings[processorOf(rail)];
 		if (reading === undefined) return false;
 		// `approved` and nothing else. every other standing is a rail this deployment cannot charge
@@ -71,4 +72,20 @@ export function offeredRails(
 		// a donor may pick it — which is what the console reads them for.
 		return reading.state === 'unreadable' || reading.rails[rail] === 'approved';
 	});
+	return sponsorRails === null ? decided : withSponsorRails(decided, sponsorRails);
+}
+
+/**
+ * the rails a sponsored site offers: the sponsor's own, then crypto where `decided` — the answer
+ * `offeredRails` gives on the processors' readings alone — has it, in the order the vocabulary
+ * states. split out so ./rail-cache.ts keeps the processor-decided part and never the sponsor's,
+ * which changes with the sponsor's next readiness event.
+ */
+export function withSponsorRails(
+	decided: readonly PaymentMethod[],
+	sponsorRails: readonly PaymentMethod[]
+): readonly PaymentMethod[] {
+	return OFFERED_PAYMENT_METHODS.filter((rail) =>
+		rail === 'crypto' ? decided.includes(rail) : sponsorRails.includes(rail)
+	);
 }

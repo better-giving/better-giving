@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { STRIPE_RAILS } from '@better-giving/form/embed/rails';
 import type {
 	AccountChargeability,
@@ -9,8 +9,14 @@ import type {
 } from '../payments/provider';
 import { edgeCache } from '../edge-cache.testing';
 import { soleProcessor } from '../payments/processors.testing';
-import { createPaymentProviders } from '../payments/factory';
-import { cachedRails, readCachedRails } from './rail-cache';
+import type { Processors } from '../payments/factory';
+import { cachedRails as cachedRailsOn } from './rail-cache';
+
+// the database is read only on a sponsored site, which ./rail-cache.db.spec.ts covers with a real
+// one; every deployment here settles its own gifts, so there is nothing to hand over.
+const NO_SPONSOR_DB = undefined as never;
+const cachedRails = (processors: Processors, origin: string) =>
+	cachedRailsOn(processors, origin, NO_SPONSOR_DB);
 
 // the edge cache in front of the rail-chargeability read, against the in-process response cache.
 //
@@ -186,60 +192,6 @@ describe('cachedRails', () => {
 		const { provider, reads } = countingPort(account('active', 'active'), switches(['card']));
 		expect(await cachedRails(soleProcessor(provider), origin)).toEqual([]);
 		expect(reads()).toBe(0);
-	});
-
-	/**
-	 * a sponsored site offers every rail the sponsor takes, from the real factory's set.
-	 *
-	 * the sponsor has no account read (`readAccountChargeability` in ../payments/sponsor.ts), and its
-	 * stored readiness (../sponsor/readiness.ts) carries no per-rail standing, so nothing narrows the
-	 * routed rails: `offeredRails` in ./offered-rails.ts offers them whole, and the answer is kept on
-	 * the same terms as any readable one.
-	 */
-	describe('on a sponsored site', () => {
-		const SPONSOR_ENV = {
-			SPONSOR_API_KEY: 'spk_test',
-			SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA=='
-		};
-		const SPONSORED = ['card', 'ach', 'apple_pay', 'google_pay', 'paypal', 'venmo', 'daf'];
-
-		it('offers card, bank, wallets, PayPal, Venmo and DAF, and keeps the answer', async () => {
-			const processors = createPaymentProviders(SPONSOR_ENV);
-			const origin = 'https://rails-sponsored-only.example';
-
-			expect(await readCachedRails(processors, origin)).toEqual({
-				rails: SPONSORED,
-				readable: true
-			});
-			// served from the cache the second time: a stored entry reads back without a processor.
-			expect(await cachedRails(createPaymentProviders({}), origin)).toEqual(SPONSORED);
-		});
-
-		it('offers crypto whole and keeps nothing when NOWPayments cannot be read', async () => {
-			const nowpayments = {
-				NOWPAYMENTS_API_KEY: 'np_test',
-				NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20'
-			};
-			const processors = createPaymentProviders({ ...SPONSOR_ENV, ...nowpayments });
-			const reads: string[] = [];
-			vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-				reads.push(String(input));
-				return new Response('{}', { status: 500 });
-			});
-			const origin = 'https://rails-sponsored-crypto.example';
-
-			// the NOWPayments read failed, so crypto is offered whole and the answer is not kept.
-			expect(await readCachedRails(processors, origin)).toEqual({
-				rails: [...SPONSORED, 'crypto'],
-				readable: false
-			});
-			const asked = reads.length;
-			expect(asked).toBeGreaterThan(0);
-			// a new request's set, since an adapter keeps its own answer for the request it was built on.
-			await readCachedRails(createPaymentProviders({ ...SPONSOR_ENV, ...nowpayments }), origin);
-			expect(reads.length).toBeGreaterThan(asked);
-			expect(reads.every((url) => url.includes('nowpayments'))).toBe(true);
-		});
 	});
 
 	it('serves a Stripe-only deployment exactly what it served before', async () => {

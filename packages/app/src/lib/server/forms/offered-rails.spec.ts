@@ -39,30 +39,35 @@ function stripeOnly(rails: Partial<Record<PaymentMethod, RailStanding>> = {}): R
 }
 
 describe('offeredRails on a sponsored site', () => {
-	const ROUTED = ['card', 'ach', 'apple_pay', 'google_pay', 'paypal', 'venmo', 'daf'];
+	// the rails the sponsor's stored readiness marks active and offered, in any order.
+	const READY: readonly PaymentMethod[] = ['daf', 'card', 'venmo', 'paypal', 'google_pay'];
 
-	it('offers every rail the sponsor takes with no reading, and no crypto', () => {
-		expect(offeredRails({}, true)).toEqual(ROUTED);
+	it('offers the rails the stored readiness marks ready, in the vocabulary’s order', () => {
+		expect(offeredRails({}, READY)).toEqual(['card', 'google_pay', 'paypal', 'venmo', 'daf']);
+	});
+
+	it('offers none where the stored readiness marks none, and none where it stored no table', () => {
+		expect(offeredRails({}, [])).toEqual([]);
 	});
 
 	it('ignores another processor’s reading of a rail the sponsor settles', () => {
 		const declined = stripeOnly({ card: 'not_approved', ach: 'switched_off' });
-		expect(offeredRails(declined, true)).toEqual(ROUTED);
+		expect(offeredRails(declined, ['card', 'ach'])).toEqual(['card', 'ach']);
 	});
 
-	it('offers crypto where NOWPayments approved it and drops it where it did not', () => {
+	it('takes crypto from NOWPayments alone, never from the sponsor’s table', () => {
 		const nowpayments = (standing: RailStanding): RailChargeabilities => ({
 			nowpayments: { state: 'read', chargesEnabled: true, rails: { crypto: standing } }
 		});
-		expect(offeredRails(nowpayments('approved'), true)).toEqual([...ROUTED, 'crypto']);
-		expect(offeredRails(nowpayments('not_approved'), true)).toEqual(ROUTED);
+		expect(offeredRails(nowpayments('approved'), ['card'])).toEqual(['card', 'crypto']);
+		expect(offeredRails(nowpayments('not_approved'), ['card', 'crypto'])).toEqual(['card']);
 	});
 
 	it('offers crypto whole where NOWPayments could not be read', () => {
 		const blip: RailChargeabilities = {
 			nowpayments: { state: 'unreadable', detail: 'NOWPayments could not be reached.' }
 		};
-		expect(offeredRails(blip, true)).toEqual([...ROUTED, 'crypto']);
+		expect(offeredRails(blip, ['card'])).toEqual(['card', 'crypto']);
 	});
 });
 
