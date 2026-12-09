@@ -12,9 +12,8 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
 // it can ever be offered, and being on it is not enough.
 //
 // the wallets are narrowed the same way every other rail is (a sponsored site offers them whole,
-// below), and there is one thing that answer
-// does not cover: a wallet also needs the site the form is embedded on registered against the
-// account, per host, which no capability read here reports. the console keeps that registration
+// below), and there is one thing that answer does not cover: a wallet also needs the site the form
+// is embedded on registered against the account, per host, which no capability read here reports. the console keeps that registration
 // levelled (`packages/app/src/lib/server/payments/wallet-domains.ts`), off the sites list and the
 // Stripe keys run alike — but an unregistered host still draws no wallet rather than refusing one,
 // so nothing downstream of this ever sees the gap.
@@ -37,8 +36,8 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
  *
  * composed per processor and never across them, which is the whole of what makes the widening arm
  * below safe. a processor this deployment cannot charge on has no reading at all, so none of its
- * rails is ever offered, except the rails a sponsored site's sponsor settles — and a processor whose account could not be read widens its own rails and
- * nobody else's.
+ * rails is ever offered (a sponsored site is the exception, below), and a processor whose account
+ * could not be read widens its own rails and nobody else's.
  *
  * a read that could not be made offers that processor's rails whole, and that is the opposite
  * direction from `offeredCadences` in ./offered-cadences.ts on purpose. narrowing a cadence leaves a
