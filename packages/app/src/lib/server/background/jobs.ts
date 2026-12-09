@@ -10,9 +10,10 @@ import { createEmailProvider } from '../email/factory';
 import { giftLinkOrigin } from '../matching/links';
 import { nextPackDue, sendUnsentPacks } from '../matching/pack';
 import { nextReminderDue, sendDueReminders } from '../matching/reminders';
-import { createPaymentProviders } from '../payments/factory';
+import { createPaymentProviders, sponsorApiKey } from '../payments/factory';
 import { readSponsorFeed } from '../payments/sponsor';
 import { pullSponsorEvents } from '../payouts/pull';
+import { nextMembersDue, sendOwedMembers } from '../sponsor/members-send';
 import { sweepSupporterLeftovers } from '../supporters/sweep';
 import { nextWebhookDue, sendDueWebhooks } from '../webhooks/deliver';
 import { mailPause } from '../webhooks/paused-mail';
@@ -132,6 +133,15 @@ export function createJobs(env: Env): Jobs {
 		refunds: {
 			run: (db, now) => sendOwedRefundNotices({ db, email: createEmailProvider(env) }, now),
 			nextDue: (db, now) => nextRefundNoticeDue(db, now)
+		},
+		// a site without a sponsor key sends nothing, and writes no snapshot to send
+		// (../sponsor/members-changed.ts), so one left by a key since removed is not owed.
+		members: {
+			run: async (db, now) => {
+				const apiKey = sponsorApiKey(env);
+				if (apiKey !== null) await sendOwedMembers({ db, apiKey, fetch }, now);
+			},
+			nextDue: async (db) => (sponsorApiKey(env) === null ? null : nextMembersDue(db))
 		},
 		sweep: (db, now) =>
 			allRun([

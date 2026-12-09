@@ -55,7 +55,8 @@ const REQUEST: ProvisionRequest = {
 	country: 'United States',
 	notificationEmail: 'giving@riverbank.example',
 	members: [{ email: 'nadia@riverbank.example', money: true }],
-	website: 'https://give.riverbank.example'
+	website: 'https://give.riverbank.example',
+	sponsored: false
 };
 
 /** a migrated scratch file, as the `DATABASE_URL` value naming it. */

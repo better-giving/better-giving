@@ -39,6 +39,15 @@ export function grants(role: string, permission: Permission): boolean {
 	return (ROLES[role as Role] as readonly Permission[]).includes(permission);
 }
 
+/**
+ * what `role`, as stored, lets its holder do on the sponsor's side: the one map from a role to the
+ * permissions the member list is sent with (../sponsor/members-send.ts). a permission added to the
+ * sponsor's contract is another field here, and no caller names a role.
+ */
+export function accessOf(role: string): { readonly money: boolean } {
+	return { money: grants(role, 'money') };
+}
+
 /** the roles whose entry in `ROLES` lists `permission`, in the map's order. */
 export function rolesGranting(permission: Permission): Role[] {
 	return ROLE_NAMES.filter((role) => grants(role, permission));

@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { readAuthEnv, readPin } from './auth/env';
 import { normaliseEmail, type PreparedInvitation, prepareInvitation } from './auth/invitations';
-import { grants } from './auth/roles';
+import { accessOf } from './auth/roles';
 import {
 	type PlatformClientInput,
 	platformClientStatement,
@@ -25,7 +25,9 @@ import { parseFormInput } from './forms/form-input';
 import { ownedFormInsert } from './forms/queries';
 import { parseOrgProfile } from './org/org-input';
 import { newOrgProfileStatement, readOrgProfile } from './org/queries';
+import { sponsorApiKey } from './payments/factory';
 import { addSitesStatements, readSites } from './sites/queries';
+import { memberListChanged } from './sponsor/members-changed';
 
 // the provision command: the facts a person types on the setup screens, written in one go with
 // nobody at a terminal, so a hosting layer or a deploy script can make a deployment's first
@@ -127,6 +129,8 @@ export type ProvisionRequest = {
 	readonly platformClient?: PlatformClientInput | undefined;
 	/** the connector key Better Giving minted, on a hosted site's provisioning; none is minted here. */
 	readonly connectorKey?: string | undefined;
+	/** whether the site has a sponsor key (`SPONSOR_API_KEY`), so the first team is owed the sponsor. */
+	readonly sponsored: boolean;
 };
 
 /**
@@ -365,7 +369,7 @@ export async function provisionSite(
 			refuse({ members: invitationProblem(email, invitation.reason) });
 			continue;
 		}
-		members.push({ email: invitation.email, money: grants(role, 'money') });
+		members.push({ email: invitation.email, ...accessOf(role) });
 		invitations.push(invitation);
 	}
 
@@ -388,6 +392,9 @@ export async function provisionSite(
 			formInsert.statement,
 			...addSitesStatements(db, added, stored.length),
 			...invitations.flatMap((invitation) => invitation.statements),
+			// the first team is the first snapshot owed the sponsor, found by the daily sweep: a
+			// command rings no doorbell.
+			...memberListChanged(db, { sponsored: request.sponsored, now }),
 			key.statement,
 			...client
 		]);
@@ -510,7 +517,8 @@ export async function runProvision(
 				members: team.members,
 				website: text('website'),
 				platformClient,
-				connectorKey
+				connectorKey,
+				sponsored: sponsorApiKey(env) !== null
 			},
 			linkOrigin,
 			now

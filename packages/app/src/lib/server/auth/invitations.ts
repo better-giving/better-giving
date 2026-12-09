@@ -23,6 +23,7 @@ import {
 	authUser,
 	type AuthMemberInvitation
 } from '$lib/server/db/auth-schema';
+import { memberListChanged } from '$lib/server/sponsor/members-changed';
 import type { Auth } from './index';
 import {
 	type Actor,
@@ -130,6 +131,8 @@ interface InviteInput {
 	readonly now: Date;
 	readonly actor: Actor;
 	readonly role: Role;
+	/** whether the site has a sponsor key, so the change leaves a snapshot owed (`memberListChanged`). */
+	readonly sponsored?: boolean | undefined;
 }
 
 /**
@@ -166,7 +169,10 @@ export async function inviteMember(db: Db, input: InviteInput): Promise<InviteRe
 	if (actor === UNRESTRICTED) {
 		const prepared = await prepare(db, row);
 		if (!prepared.ok) return prepared;
-		await db.batch(prepared.statements);
+		await db.batch([
+			...prepared.statements,
+			...memberListChanged(db, { sponsored: input.sponsored, now: input.now })
+		]);
 		return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
 	}
 
@@ -187,7 +193,8 @@ export async function inviteMember(db: Db, input: InviteInput): Promise<InviteRe
 					granting ? not(actorMay) : anotherLive(db, prepared, input.now)
 				)
 			)
-			.returning({ id: authMemberInvitation.id })
+			.returning({ id: authMemberInvitation.id }),
+		...memberListChanged(db, { sponsored: input.sponsored, now: input.now })
 	]);
 	if (takenBack.length > 0) return { ok: false, reason: held ? 'lost-admin' : 'not-admin' };
 	return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
@@ -330,23 +337,38 @@ export type RevokeResult =
  */
 export async function revokeInvitation(
 	db: Db,
-	input: { readonly id: string; readonly actor: Actor; readonly now: Date }
+	input: {
+		readonly id: string;
+		readonly actor: Actor;
+		readonly now: Date;
+		readonly sponsored?: boolean | undefined;
+	}
 ): Promise<RevokeResult> {
 	const { actor } = input;
 	const held = actor === UNRESTRICTED || (await hasPermission(db, actor, 'roles'));
-	const revoked = await db
-		.update(authMemberInvitation)
-		.set({ revokedAt: input.now })
-		.where(
-			and(
-				unanswered(input.id),
-				actor === UNRESTRICTED
-					? undefined
-					: or(grantsNothing(authMemberInvitation.role), can(db, actor, 'roles'))
+	const revocable = and(
+		unanswered(input.id),
+		actor === UNRESTRICTED
+			? undefined
+			: or(grantsNothing(authMemberInvitation.role), can(db, actor, 'roles'))
+	);
+	const results = await db.batch([
+		// before the update, so it reads the invitation as it was: a revoke that matches nothing
+		// leaves the version where it was.
+		...memberListChanged(db, {
+			sponsored: input.sponsored,
+			now: input.now,
+			onlyIf: exists(
+				db.select({ id: authMemberInvitation.id }).from(authMemberInvitation).where(revocable)
 			)
-		)
-		.returning({ id: authMemberInvitation.id });
-	if (revoked.length > 0) return { ok: true };
+		}),
+		db
+			.update(authMemberInvitation)
+			.set({ revokedAt: input.now })
+			.where(revocable)
+			.returning({ id: authMemberInvitation.id })
+	]);
+	if ((results[results.length - 1] as { id: string }[]).length > 0) return { ok: true };
 	return { ok: false, reason: await invitationRefusal(db, input.id, held) };
 }
 
@@ -482,6 +504,7 @@ export async function redeemInvitation(
 		readonly password: string;
 		readonly headers: Headers;
 		readonly now: Date;
+		readonly sponsored?: boolean | undefined;
 	}
 ): Promise<RedeemResult> {
 	const row = await findByToken(db, input.token);
@@ -522,6 +545,14 @@ export async function redeemInvitation(
 				)
 			)
 			.returning({ id: authUser.id }),
+		// read before the stamp, so only a redeem that took the invitation is a change.
+		...memberListChanged(db, {
+			sponsored: input.sponsored,
+			now: input.now,
+			onlyIf: exists(
+				db.select({ id: authMemberInvitation.id }).from(authMemberInvitation).where(open)
+			)
+		}),
 		db.update(authMemberInvitation).set({ acceptedAt: input.now }).where(open),
 		db
 			.update(authUser)

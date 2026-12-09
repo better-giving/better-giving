@@ -4284,6 +4284,73 @@ export type SponsorEventCursor = typeof sponsorEventCursor.$inferSelect;
 export type NewSponsorEventCursor = typeof sponsorEventCursor.$inferInsert;
 
 /**
+ * how many times this site's member list has changed: the `version` the member list is sent to the
+ * fiscal sponsor under, which keeps the highest it has seen and ignores an older or equal one
+ * (../sponsor/members-changed.ts).
+ *
+ * exactly one row, ever, by the check below, as `sponsor_event_cursor`. no seeded row: the first
+ * change writes it with an upsert, and the change that writes it is `1`. it rises in the same
+ * `batch()` as every add, removal, redeemed invitation and role change, with or without a sponsor
+ * key, so a key added later still sends a version above any the sponsor holds.
+ */
+export const memberList = sqliteTable(
+	'member_list',
+	{
+		id: text('id').primaryKey(),
+		version: integer('version').notNull(),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('member_list_id_check', sql`${t.id} = 'members'`),
+		check('member_list_version_check', sql`${t.version} >= 1`)
+	]
+);
+
+export type MemberList = typeof memberList.$inferSelect;
+
+export const MEMBER_SNAPSHOT_STATUSES = ['pending'] as const;
+
+/**
+ * the member list owed to the fiscal sponsor: at most one row, written or replaced by each change in
+ * the `batch()` that makes it and deleted by the send that carried it (../sponsor/members-send.ts).
+ * no row, no snapshot owed; a site with no sponsor key never has one.
+ *
+ * the row names no list: the send reads the members and invitations as they stand, and the
+ * `version` it sends is `member_list.version` at that read. `version` here is the one the row was
+ * last written at, so the send deletes the row only while it is still the one it took
+ * (../outbox/lease.ts: a replacement gives the lease back, and a landing writes nothing without it).
+ *
+ * `status` has the one value a lease reads, and `next_attempt_at` and `leased_until` are
+ * `zapier_delivery`'s. a row the sponsor refused (a bad key or a bad body) waits a day, for the next
+ * change or the daily sweep, and never loops.
+ */
+export const memberSnapshotOutbox = sqliteTable(
+	'member_snapshot_outbox',
+	{
+		id: text('id').primaryKey(),
+		version: integer('version').notNull(),
+		status: text('status').$type<'pending'>().notNull().default('pending'),
+		attempts: integer('attempts').notNull().default(0),
+		nextAttemptAt: at('next_attempt_at').notNull(),
+		leasedUntil: at('leased_until'),
+		/** the last failure: the sponsor's refusal, or what the transport said. */
+		lastError: text('last_error'),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('member_snapshot_outbox_id_check', sql`${t.id} = 'members'`),
+		check('member_snapshot_outbox_version_check', sql`${t.version} >= 1`),
+		check('member_snapshot_outbox_status_check', enumCheck(t.status, MEMBER_SNAPSHOT_STATUSES)),
+		check('member_snapshot_outbox_attempts_check', sql`${t.attempts} >= 0`),
+		check('member_snapshot_outbox_last_error_not_blank_check', optionalNotBlank(t.lastError))
+	]
+);
+
+export type MemberSnapshotOutbox = typeof memberSnapshotOutbox.$inferSelect;
+
+/**
  * the stored copy of a hosted site's fiscal sponsor's readiness body: forms are served from it, so a
  * page view never calls the sponsor.
  *

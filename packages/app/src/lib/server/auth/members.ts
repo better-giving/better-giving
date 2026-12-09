@@ -1,7 +1,8 @@
 import { APIError } from 'better-auth/api';
-import { and, asc, eq, ne, notExists, or } from 'drizzle-orm';
+import { and, asc, eq, exists, ne, notExists, or } from 'drizzle-orm';
 import type { Db } from '$lib/server/db/client';
 import { authMemberInvitation, authUser } from '$lib/server/db/auth-schema';
+import { memberListChanged } from '$lib/server/sponsor/members-changed';
 import type { Auth } from './index';
 import {
 	isAddress,
@@ -152,18 +153,34 @@ export type RemoveResult =
  */
 export async function removeMember(
 	db: Db,
-	input: { readonly id: string; readonly actor: Actor; readonly now: Date }
+	input: {
+		readonly id: string;
+		readonly actor: Actor;
+		readonly now: Date;
+		readonly sponsored?: boolean | undefined;
+	}
 ): Promise<RemoveResult> {
 	if (input.id === STAFF_USER_ID) return { ok: false, reason: 'staff' };
 
 	const { actor } = input;
 	const held = actor === UNRESTRICTED || (await hasPermission(db, actor, 'roles'));
-	const [, deleted] = await db.batch([
-		...revokeInvitationsThenDeleteUser(db, {
-			userId: input.id,
-			guard: actor === UNRESTRICTED ? undefined : mayBeRemoved(db, input.id, actor),
-			now: input.now
-		}),
+	const guard = actor === UNRESTRICTED ? undefined : mayBeRemoved(db, input.id, actor);
+	// before the delete, so it reads the member as they were: a removal that matches no member, or
+	// that the role rules refuse, leaves the version where it was. an invitation's removal is
+	// `revokeInvitation`'s change.
+	const changed = memberListChanged(db, {
+		sponsored: input.sponsored,
+		now: input.now,
+		onlyIf: exists(
+			db
+				.select({ id: authUser.id })
+				.from(authUser)
+				.where(and(eq(authUser.id, input.id), guard))
+		)
+	});
+	const results = await db.batch([
+		...changed,
+		...revokeInvitationsThenDeleteUser(db, { userId: input.id, guard, now: input.now }),
 		// after the delete, so "the user is gone" is its guard: a refused delete leaves the links.
 		resetLinksDeletion(db, input.id, {
 			onlyIf: notExists(
@@ -171,7 +188,9 @@ export async function removeMember(
 			)
 		})
 	]);
-	if (deleted.length > 0) return { ok: true, removed: 'member' };
+	if ((results[changed.length + 1] as { id: string }[]).length > 0) {
+		return { ok: true, removed: 'member' };
+	}
 	if (actor !== UNRESTRICTED && (await isMember(db, input.id))) {
 		return { ok: false, reason: await refusalAfter(db, actor, held) };
 	}
@@ -200,23 +219,38 @@ export type RoleResult =
  */
 export async function setRole(
 	db: Db,
-	input: { readonly id: string; readonly actor: string; readonly role: Role; readonly now: Date }
+	input: {
+		readonly id: string;
+		readonly actor: string;
+		readonly role: Role;
+		readonly now: Date;
+		readonly sponsored?: boolean | undefined;
+	}
 ): Promise<RoleResult> {
 	if (input.id === STAFF_USER_ID) return { ok: false, reason: 'staff' };
 	if (!(await hasPermission(db, input.actor, 'roles'))) return { ok: false, reason: 'not-admin' };
 
-	const updated = await db
-		.update(authUser)
-		.set({ role: input.role, updatedAt: input.now })
-		.where(
-			and(
-				eq(authUser.id, input.id),
-				can(db, input.actor, 'roles'),
-				grants(input.role, 'roles') ? undefined : anotherWith(db, input.id, 'roles')
-			)
-		)
-		.returning({ id: authUser.id });
-	if (updated.length > 0) return { ok: true, target: 'member' };
+	const settable = and(
+		eq(authUser.id, input.id),
+		can(db, input.actor, 'roles'),
+		grants(input.role, 'roles') ? undefined : anotherWith(db, input.id, 'roles')
+	);
+	const results = await db.batch([
+		// before the update, so a role change the rules refuse leaves the version where it was.
+		...memberListChanged(db, {
+			sponsored: input.sponsored,
+			now: input.now,
+			onlyIf: exists(db.select({ id: authUser.id }).from(authUser).where(settable))
+		}),
+		db
+			.update(authUser)
+			.set({ role: input.role, updatedAt: input.now })
+			.where(settable)
+			.returning({ id: authUser.id })
+	]);
+	if ((results[results.length - 1] as { id: string }[]).length > 0) {
+		return { ok: true, target: 'member' };
+	}
 	if (await isMember(db, input.id)) {
 		return { ok: false, reason: await refusalAfter(db, input.actor, true) };
 	}

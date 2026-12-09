@@ -471,7 +471,8 @@ export async function action(args: Route.ActionArgs) {
 			email,
 			now: new Date(),
 			actor,
-			role: hosted && submission.value.admin ? SWITCHED_ROLE : DEFAULT_ROLE
+			role: hosted && submission.value.admin ? SWITCHED_ROLE : DEFAULT_ROLE,
+			sponsored: hosted
 		});
 		if (!minted.ok) {
 			const refusedRole = minted.reason === 'not-admin' || minted.reason === 'lost-admin';
@@ -532,7 +533,8 @@ export async function action(args: Route.ActionArgs) {
 		const removal = await removeMember(context.get(database), {
 			id: submission.value.member_id,
 			actor,
-			now: new Date()
+			now: new Date(),
+			sponsored: hosted
 		});
 
 		if (!removal.ok) {
@@ -576,7 +578,8 @@ export async function action(args: Route.ActionArgs) {
 			id: memberId,
 			actor: viewer,
 			role,
-			now: new Date()
+			now: new Date(),
+			sponsored: hosted
 		});
 		if (set.ok) return { roleSet: { memberId, role } };
 
