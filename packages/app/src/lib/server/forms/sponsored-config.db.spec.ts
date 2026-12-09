@@ -141,6 +141,7 @@ describe('a sponsored site’s served config', () => {
 
 		const result = await served(SPONSOR_ENV);
 
+		expect(result.ok).toBe(true);
 		const methods = result.ok ? result.config.paymentMethods : [];
 		expect(methods).not.toContain('ach');
 		expect(methods).not.toContain('daf');
@@ -190,6 +191,8 @@ describe('a sponsored site’s served config', () => {
 		const result = await served(SPONSOR_ENV);
 
 		expect(!result.ok && result.reason).toBe('payments_not_configured');
+		// the sentence names the missing client, which the empty-rails refusal below never does.
+		expect(!result.ok && result.error.message).toContain('a form can start');
 	});
 
 	it('is refused, saying so, where the sponsor marks no way to give ready', async () => {
@@ -269,7 +272,7 @@ describe('a sponsored site’s served config', () => {
 		expect(reads.every((url) => url.includes('nowpayments'))).toBe(true);
 	});
 
-	it('keeps the sponsor-only answer, which no processor read can fail, like any readable one', async () => {
+	it('answers a sponsor-only site with no rail of its own and nothing unreadable', async () => {
 		const first = await readCachedRails(createPaymentProviders(SPONSOR_ENV), origin());
 		expect(first).toEqual({ rails: [], readable: true });
 	});
