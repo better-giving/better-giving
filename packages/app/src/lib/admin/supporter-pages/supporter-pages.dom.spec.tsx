@@ -134,6 +134,14 @@ describe('the setting', () => {
 		expect(sw?.checked).toBe(true);
 		expect(sw?.disabled).toBe(false);
 		expect(nameOf(sw)).toBe('Let supporters start fundraisers');
+		// the inline row: the switch is inside the row's label, after the words and before the hint.
+		const row = sw?.closest('label');
+		expect(row?.classList.contains('ds-switch-field-inline')).toBe(true);
+		expect([...(row?.children ?? [])].map((child) => child.className)).toEqual([
+			'ds-switch-label',
+			'ds-switch',
+			'ds-switch-hint'
+		]);
 		expect(saveButton(host)?.getAttribute('aria-disabled')).toBe('true');
 
 		act(() => sw?.click());

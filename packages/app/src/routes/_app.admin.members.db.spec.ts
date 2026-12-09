@@ -681,6 +681,34 @@ async function firstAdmin(): Promise<void> {
 	await signInAsMember('ana@riverbanktrust.org');
 }
 
+describe('POST /admin/members on a hosted site — a role change on an invitation', () => {
+	it('is refused with a 400 and writes nothing, whether the invitation is live or expired', async () => {
+		const nadia = await signInAsMember('nadia@riverbanktrust.org');
+		await invitationFor('sam@riverbanktrust.org');
+		const id = await idOf('sam@riverbanktrust.org');
+		const stored = async () =>
+			(
+				await client.execute({
+					sql: 'select role from auth_member_invitation where id = ?',
+					args: [id]
+				})
+			).rows.map((row) => row.role);
+
+		const live = await post(nadia, roleBody(id, true), { hosted: true });
+		expect(live.status).toBe(400);
+		expect(await formRefusal(live)).toBeUndefined();
+		expect(await stored()).toEqual(['member']);
+
+		await run(
+			stmt('update auth_member_invitation set expires_at = ? where id = ?', Date.now() - 1000, id)
+		);
+		const expired = await post(nadia, roleBody(id, true), { hosted: true });
+		expect(expired.status).toBe(400);
+		expect(await formRefusal(expired)).toBeUndefined();
+		expect(await stored()).toEqual(['member']);
+	});
+});
+
 describe('POST /admin/members on a hosted site — a member', () => {
 	it('may invite a member and remove a row whose role grants nothing', async () => {
 		await firstAdmin();
@@ -842,7 +870,7 @@ describe('POST /admin/members on a hosted site — an admin', () => {
 
 		expect(answer.status).toBe(409);
 		expect(await formRefusal(answer)).toBe(
-			'Not saved. They are the last admin. First make another member who has joined an admin.'
+			"You're the only admin. Make someone who has joined an admin first."
 		);
 		expect(await roleOf('nadia@riverbanktrust.org')).toBe('admin');
 	});
@@ -859,7 +887,9 @@ describe('POST /admin/members on a hosted site — an admin', () => {
 		});
 
 		expect(answer.status).toBe(409);
-		expect(await formRefusal(answer)).toContain('They are the last admin.');
+		expect(await formRefusal(answer)).toBe(
+			"You're the only admin. Make someone who has joined an admin first."
+		);
 		expect(await sessionsFor('nadia@riverbanktrust.org')).toBe(1);
 		// the revalidated read still names the asked row, so the card that asked can say why.
 		expect((await visitHosted(nadia, `?confirm=${nadiaId}`)).removing).toMatchObject({

@@ -4734,7 +4734,7 @@
 
 	/* the hosted Members list (packages/app/src/routes/_app.admin.members.tsx): the registry's
 	   `ds-table` standing on its own rather than in `ds-table-scroll`, at fixed column shares so no
-	   state of a cell — a switch saving, a refusal, the last admin's hint — moves a column. the
+	   state of a cell — a switch saving, a refusal — moves a column. the
 	   registry has no fixed table and no stacked row; the stacked row under 40rem is
 	   in the layout layer below. */
 	.adm-members {
@@ -4800,13 +4800,6 @@
 
 	.adm-members__refused {
 		color: var(--admin-tone-blocker-ink);
-	}
-
-	.adm-members__why {
-		margin-block-start: var(--admin-space-2);
-		font-size: var(--admin-caption-size);
-		line-height: var(--admin-caption-lh);
-		color: var(--admin-ink-muted);
 	}
 
 	.adm-members__note {
@@ -4962,6 +4955,19 @@
 		background: var(--admin-surface);
 		border: var(--admin-rule);
 		border-radius: var(--admin-radius-plane);
+	}
+
+	/* a card's heading with its extra-small switch right beside it, named by the heading
+	   (../registry/styles/switch-css.usage.md's switch beside words, labelled by `aria-labelledby`). a
+	   local layout class that holds none of the switch's look. the row is as tall as the heading and
+	   no taller, so the heading stands where it does on a card with no switch; the switch's hit area
+	   reaches past the row into the card's padding and gap, which hold the usage file's 9px at the
+	   sides and 10px above and below. */
+	.adm-switchhead {
+		display: flex;
+		align-items: safe center;
+		justify-self: start;
+		gap: var(--admin-space-4);
 	}
 
 	/* a settings section's card keeps to the section's column. `.adm-settings` is the registry's
@@ -5760,7 +5766,7 @@
 		   status, so the pair shares the last line rather than role drawing above the name.
 
 		   the role cell's caption, its switch line, and the one element under that line holding the
-		   refusal and the last admin's hint each take a row of the row's grid. the switch line holds
+		   refusal each take a row of the row's grid. the switch line holds
 		   the switch and a word, never a sentence, so it stays one line. Remove spans the first two
 		   rows and stands at the end of them (`align-items: end` above), so it shares the switch line
 		   whatever is drawn beneath it. auto-placement starts Remove on the role cell's first row,

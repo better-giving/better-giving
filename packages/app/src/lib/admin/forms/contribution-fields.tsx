@@ -71,14 +71,9 @@ export function FormContributionFields({ box, footer }: FormContributionFieldsPr
 
 	return (
 		<>
-			<label className="ds-switch-field">
-				<span className="ds-switch-text">
-					<span className="ds-switch-label" id={labelId}>
-						{LABEL}
-					</span>
-					<span className="ds-switch-hint" id={hintId}>
-						{on ? HINT_ON : HINT_OFF}
-					</span>
+			<label className="ds-switch-field ds-switch-field-inline">
+				<span className="ds-switch-label" id={labelId}>
+					{LABEL}
 				</span>
 				<input
 					ref={input}
@@ -94,6 +89,9 @@ export function FormContributionFields({ box, footer }: FormContributionFieldsPr
 					aria-invalid={error === undefined ? undefined : true}
 					onChange={(event) => setOn(event.currentTarget.checked)}
 				/>
+				<span className="ds-switch-hint" id={hintId}>
+					{on ? HINT_ON : HINT_OFF}
+				</span>
 			</label>
 
 			{/* handed over as a node so a sentence marking a value with backticks draws it as code

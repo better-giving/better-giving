@@ -4,13 +4,12 @@ import type { Db } from '$lib/server/db/client';
 import { authMemberInvitation, authUser } from '$lib/server/db/auth-schema';
 import type { Auth } from './index';
 import {
-	invitationRefusal,
 	isAddress,
+	isInvitation,
 	liveInvitations,
 	normaliseEmail,
 	revokeInvitation,
-	revokeInvitationsThenDeleteUser,
-	setInvitationRole
+	revokeInvitationsThenDeleteUser
 } from './invitations';
 import {
 	type Actor,
@@ -182,17 +181,18 @@ export async function removeMember(
 }
 
 export type RoleResult =
-	| { readonly ok: true; readonly target: 'member' | 'invitation' }
+	| { readonly ok: true; readonly target: 'member' }
 	/**
 	 * `staff` — the deployer's row, whose authority is `STAFF_USER_ID` and never this column.
-	 * `unknown` — no member and no open invitation under that id.
+	 * `unknown` — no member and no invitation under that id.
+	 * `invitation` — an invitation, whose role is the one it was sent with.
 	 * `not-admin` / `last-admin` / `lost-admin` — the role rules (./roles.ts).
 	 */
-	| { readonly ok: false; readonly reason: 'staff' | 'unknown' | RoleRefusal };
+	| { readonly ok: false; readonly reason: 'staff' | 'unknown' | 'invitation' | RoleRefusal };
 
 /**
- * gives a member, or the member an open invitation will become, a role — one id and two tables,
- * as `removeMember` takes them.
+ * gives a joined member a role. an id that names an invitation is refused: the role an invitation
+ * was sent with changes only by sending a new one.
  *
  * only an actor whose role grants `roles` may, and the last joined admin cannot be given a role
  * that does not grant it, themselves included. both are asked inside the update, so an admin
@@ -221,8 +221,7 @@ export async function setRole(
 		return { ok: false, reason: await refusalAfter(db, input.actor, true) };
 	}
 
-	if (await setInvitationRole(db, input)) return { ok: true, target: 'invitation' };
-	return { ok: false, reason: await invitationRefusal(db, input.id, true) };
+	return { ok: false, reason: (await isInvitation(db, input.id)) ? 'invitation' : 'unknown' };
 }
 
 /**

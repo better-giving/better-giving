@@ -16,10 +16,11 @@ import {
 import { boxProps, resultFor, useAdminForm, whichForm } from '../use-admin-form';
 
 // the Stocks and IRA (QCD) cards on /admin/payments (../../../routes/_app.admin.payments.tsx, whose
-// action answers each press). a rail that is off is one row: its heading and a switch. turning the
-// switch on only opens the card; nothing is live until Save lands with every box filled. Disable is
-// a plain button posting through its own fetcher, never a submit of the Save form, and it keeps the
-// details the rail was saved with; on a card switched on and never saved it closes the card alone.
+// action answers each press). a rail that is off is its heading with a switch beside it.
+// turning the switch on only opens the card; nothing is live until Save lands with every box filled.
+// Disable is a plain button posting through its own fetcher, never a submit of the Save form, and it
+// keeps the details the rail was saved with; on a card switched on and never saved it closes the card
+// alone.
 
 /** one rail as the loader hands it: whether donors are offered it, and each box's stored value. */
 export type PledgeRail<Details> = {
@@ -222,14 +223,14 @@ function RailCard({
 	if (!expanded) {
 		return (
 			<Section card>
-				<div className="ds-switch-field">
+				<div className="adm-switchhead">
 					<h2 id={headingId}>{heading}</h2>
 					<input
 						ref={switchRef}
 						type="checkbox"
 						// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its checked state itself, and the registry's switch writes no `aria-checked` (switch-css.usage.md).
 						role="switch"
-						className="ds-switch"
+						className="ds-switch ds-switch-xs"
 						aria-labelledby={headingId}
 						checked={false}
 						onChange={(event) => {
@@ -244,9 +245,12 @@ function RailCard({
 
 	return (
 		<Section card>
-			<h2 id={headingId} ref={headingRef} tabIndex={-1}>
-				{heading}
-			</h2>
+			{/* the same row as the collapsed card's, so the heading stands where it does there. */}
+			<div className="adm-switchhead">
+				<h2 id={headingId} ref={headingRef} tabIndex={-1}>
+					{heading}
+				</h2>
+			</div>
 			<p className="adm-hint">
 				{[intro, enabled ? live : null, closing].filter((sentence) => sentence != null).join(' ')}
 			</p>

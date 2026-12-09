@@ -457,14 +457,9 @@ function SettingCard({
 	});
 
 	const row = (
-		<label className="ds-switch-field">
-			<span className="ds-switch-text">
-				<span className="ds-switch-label" id={labelId}>
-					{SWITCH_LABEL}
-				</span>
-				<span className="ds-switch-hint" id={hintId}>
-					{setting.mayChange ? SWITCH_HINT : `${setting.enabled ? 'On' : 'Off'}. ${NOT_YOURS}`}
-				</span>
+		<label className="ds-switch-field ds-switch-field-inline">
+			<span className="ds-switch-label" id={labelId}>
+				{SWITCH_LABEL}
 			</span>
 			<input
 				type="checkbox"
@@ -478,6 +473,9 @@ function SettingCard({
 				disabled={!setting.mayChange}
 				onChange={(event) => setChecked(event.currentTarget.checked)}
 			/>
+			<span className="ds-switch-hint" id={hintId}>
+				{setting.mayChange ? SWITCH_HINT : `${setting.enabled ? 'On' : 'Off'}. ${NOT_YOURS}`}
+			</span>
 		</label>
 	);
 

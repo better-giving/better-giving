@@ -168,20 +168,40 @@ const switchOf = (root: HTMLElement, heading: string) =>
 const STOCK_BOXES = ['Brokerage name', 'DTC number', 'Account number', 'Account name'];
 
 describe('a rail that is off', () => {
-	it('is one row: its heading and an unchecked switch named by it', async () => {
+	it('is its heading with an extra-small switch right beside it, named by the heading', async () => {
 		const { root } = await screen(OFF, landing);
 		for (const heading of ['Stocks', 'IRA (QCD)']) {
 			const off = card(root, heading);
 			const toggle = off.querySelector<HTMLInputElement>('input');
+			const h2 = off.querySelector('h2');
 			const named = off.ownerDocument.getElementById(toggle?.getAttribute('aria-labelledby') ?? '');
 
 			expect(toggle?.getAttribute('role')).toBe('switch');
 			expect(toggle?.type).toBe('checkbox');
 			expect(toggle?.checked).toBe(false);
+			expect(toggle?.className).toBe('ds-switch ds-switch-xs');
+			expect(named).toBe(h2);
 			expect(named?.textContent).toBe(heading);
+			// the switch is the heading's next sibling, in the card's first child.
+			expect(h2?.nextElementSibling).toBe(toggle);
+			expect(h2?.parentElement).toBe(off.firstElementChild);
+			// no field row of the registry's: its padding is what pushed the heading down.
+			expect(off.querySelector('.ds-switch-field')).toBeNull();
 			expect(off.querySelectorAll('input')).toHaveLength(1);
 			expect(off.querySelectorAll('button, textarea, p')).toHaveLength(0);
 		}
+	});
+
+	it('keeps its heading the same element in the same place when the card opens', async () => {
+		const { root } = await screen(OFF, landing);
+		const off = card(root, 'Stocks');
+		const heading = off.querySelector('h2');
+		expect(heading?.parentElement).toBe(off.firstElementChild);
+
+		const opened = await turnOn(root, 'Stocks');
+		expect(opened.querySelector('h2')).toBe(heading);
+		expect(heading?.parentElement).toBe(opened.firstElementChild);
+		expect(heading?.previousElementSibling).toBeNull();
 	});
 });
 
