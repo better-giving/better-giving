@@ -1052,6 +1052,7 @@ function HostedMembers({
 						{ADMINS_ONLY_HINT}
 					</p>
 				)}
+				{/* biome-ignore lint/a11y/useKeyWithClickEvents: the click only counts presses on the real buttons, links and switches inside, and a key press on one of them is a click too. */}
 				<table
 					// biome-ignore lint/a11y/noRedundantRoles: under 40rem the table is drawn as blocks, and WebKit drops a table's roles with its display.
 					role="table"
@@ -1063,7 +1064,10 @@ function HostedMembers({
 					aria-describedby={canChangeRoles ? undefined : noteId}
 					// counts every press in the table, which is what takes a refusal off a row: it stands
 					// until the next press anywhere here (`useRolePress`, `HostedMemberRow`).
-					onClickCapture={(event) => {
+					// bubble phase on purpose: a state update made in the capture phase is flushed before react
+					// reads a checkbox's change from the same click, and re-renders the box back to its old
+					// value, so the switch's press would be dropped.
+					onClick={(event) => {
 						// a control's press only: reading or selecting a sentence leaves it up.
 						if ((event.target as Element).closest('button, a, input') !== null) {
 							setPressSeq((seq) => seq + 1);
@@ -1371,19 +1375,23 @@ function RoleSwitch({
 					aria-label={`${ADMIN_WORD} ${row.email}`}
 					aria-describedby={refusal === null ? undefined : alertId}
 					aria-busy={out || undefined}
-					// controlled, so a press turned away here leaves the switch where it was.
-					onChange={(event) => {
+					// the press is read off the click, from the row's own position (`on`) rather than the
+					// box's checked value, and the box is held where it is: it moves only when the row does.
+					onClick={(event) => {
+						event.preventDefault();
 						if (out) return;
-						if (onOnlyAdmin !== undefined && !event.currentTarget.checked) {
+						if (onOnlyAdmin !== undefined && on) {
 							onOnlyAdmin();
 							return;
 						}
 						const body = new FormData();
 						body.set(WHICH_FORM, ROLE_FORM.id);
 						body.set('member_id', row.id);
-						if (event.currentTarget.checked) body.set('admin', 'on');
+						if (!on) body.set('admin', 'on');
 						fetcher.submit(body, { method: 'post' });
 					}}
+					// controlled by `on`; the click above does the work, so a change event has nothing to add.
+					onChange={() => {}}
 				/>
 				{saving ? null : <span aria-hidden="true">{on ? ADMIN_WORD : MEMBER_WORD}</span>}
 				{/* this status and the alert under the line stay mounted, so what arrives in them is a
