@@ -40,10 +40,10 @@ export interface DoorbellTransport {
  * the tables whose changed rows leave a group owed: each sender's outbox (a hosted site's member
  * snapshot is written by each change to the member list, ../sponsor/members-changed.ts), and the
  * rows that let a held outbox send again (an income account picked, a destination resumed or
- * deleted, the profile's filer fields saved). a payout update rings the books through the `quickbooks_sync`
- * row its posting queues (`outboxStatements` in ../accounting/outbox.ts). a new `payment` row may
- * be a crypto gift to read back later or a refund owing its donor a notice: only an insert counts,
- * since a job's own stamp and a settlement update leave nothing new owed.
+ * deleted, the profile's filer fields saved). a payout update rings the books through the
+ * `quickbooks_sync` row its posting queues (`outboxStatements` in ../accounting/outbox.ts). a new
+ * `payment` row may be a crypto gift to read back later or a refund owing its donor a notice: only
+ * an insert counts, since a job's own stamp and a settlement update leave nothing new owed.
  */
 const GROUPS_OF_TABLE: Readonly<
 	Record<string, { readonly groups: readonly JobGroup[]; readonly insertOnly: boolean }>
