@@ -1150,7 +1150,7 @@ function HostedMemberRow({
 	readonly row: HostedRow;
 	readonly canChangeRoles: boolean;
 	readonly lastAdmin: boolean;
-	/** counts the presses in the table; a press more than the one that said a sentence drops it. */
+	/** counts the presses in the table; a sentence stands until the count moves past the press that said it. */
 	readonly pressSeq: number;
 }) {
 	const word = switchedOn(row) ? ADMIN_WORD : MEMBER_WORD;

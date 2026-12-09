@@ -245,7 +245,7 @@ function RailCard({
 
 	return (
 		<Section card>
-			{/* the same row as the collapsed card's, so the heading is one element in one place. */}
+			{/* the same row as the collapsed card's, so the heading stands where it does there. */}
 			<div className="adm-switchhead">
 				<h2 id={headingId} ref={headingRef} tabIndex={-1}>
 					{heading}
