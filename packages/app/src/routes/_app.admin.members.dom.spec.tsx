@@ -727,6 +727,12 @@ it('says it in the same alert when the last admin presses Remove, which sends an
 	expect(root.querySelector('dialog[open]')).toBeNull();
 	expect(submitted).not.toHaveBeenCalled();
 
+	// reading the sentence is not a press.
+	await act(async () =>
+		alertOf(root, MARIA)?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+	);
+	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
+
 	await act(async () => switchOf(root, THABO).click());
 	expect(alertOf(root, MARIA)?.textContent).toBe('');
 });

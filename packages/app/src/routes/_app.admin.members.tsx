@@ -1061,7 +1061,12 @@ function HostedMembers({
 					aria-describedby={canChangeRoles ? undefined : noteId}
 					// counts every press in the table, which is what takes a refusal off a row: it stands
 					// until the next press anywhere here (`useRolePress`, `HostedMemberRow`).
-					onClickCapture={() => setPressSeq((seq) => seq + 1)}
+					onClickCapture={(event) => {
+						// a control's press only: reading or selecting a sentence leaves it up.
+						if ((event.target as Element).closest('button, a, input') !== null) {
+							setPressSeq((seq) => seq + 1);
+						}
+					}}
 				>
 					<colgroup>
 						<col className="adm-members__col-email" />
@@ -1154,7 +1159,7 @@ function HostedMemberRow({
 	const rolePress = useRolePress(row, lastAdmin, pressSeq);
 	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
 	const [removeTriedAt, setRemoveTriedAt] = useState<number | null>(null);
-	const removeSaid = removeTriedAt !== null && pressSeq - removeTriedAt <= 1;
+	const removeSaid = lastAdmin && removeTriedAt !== null && pressSeq - removeTriedAt <= 1;
 	const press = {
 		...rolePress,
 		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN : null)
