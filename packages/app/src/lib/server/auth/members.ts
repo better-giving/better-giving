@@ -240,7 +240,13 @@ export async function setRole(
 		...memberListChanged(db, {
 			sponsored: input.sponsored,
 			now: input.now,
-			onlyIf: exists(db.select({ id: authUser.id }).from(authUser).where(settable))
+			// a role the member already holds is no change.
+			onlyIf: exists(
+				db
+					.select({ id: authUser.id })
+					.from(authUser)
+					.where(and(settable, ne(authUser.role, input.role)))
+			)
 		}),
 		db
 			.update(authUser)

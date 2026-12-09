@@ -1,6 +1,7 @@
 -- the member list a hosted site sends its fiscal sponsor: `member_list` counts every change to it
 -- (the version the sponsor keeps the highest of), and `member_snapshot_outbox` is the one snapshot
--- owed, written by each change in its own batch and deleted by the send that carried it.
+-- owed, written by each change in its own batch on a site with a sponsor key and deleted by the
+-- send that carried it.
 -- `src/lib/server/db/schema.ts` argues both beside the tables.
 --
 -- no rows are seeded: the first change writes each.

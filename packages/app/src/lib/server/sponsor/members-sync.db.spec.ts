@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../auth';
 import { inviteMember, redeemInvitation } from '../auth/invitations';
 import { removeMember, setRole } from '../auth/members';
@@ -20,6 +20,7 @@ import {
 } from '../db/database.testing';
 import { provisionSite, type ProvisionRequest } from '../provision';
 import { createDeferredWork } from '../runtime/deferred';
+import { expiredInvitationsChanged } from './members-changed';
 import { backoffMs, REFUSED_WAIT_MS, sendOwedMembers } from './members-send';
 
 // the member list sent to the sponsor, over a real database file: each change's version and owed
@@ -40,6 +41,11 @@ beforeAll(async () => {
 	const signingKey = await resolveAuthSecret(db, {});
 	if (!signingKey.ok) throw new Error(signingKey.cause);
 	auth = createAuth(db, {}, { secret: signingKey.secret, requestOrigin: ORIGIN });
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
 
 beforeEach(async () => {
@@ -115,13 +121,13 @@ describe('the version', () => {
 		expect(invited.ok).toBe(true);
 		expect(await version()).toBe(3);
 
-		const ben = await join('cy@example.org', 'member'); // invite 4, redeem 5
+		const cy = await join('cy@example.org', 'member'); // invite 4, redeem 5
 		expect(await version()).toBe(5);
 
-		await setRole(db, { id: ben, actor: admin, role: 'admin', now: NOW, sponsored: true });
+		await setRole(db, { id: cy, actor: admin, role: 'admin', now: NOW, sponsored: true });
 		expect(await version()).toBe(6);
 
-		await removeMember(db, { id: ben, actor: admin, now: NOW, sponsored: true });
+		await removeMember(db, { id: cy, actor: admin, now: NOW, sponsored: true });
 		expect(await version()).toBe(7);
 
 		const [pending] = await all<{ id: string }>(
@@ -139,8 +145,38 @@ describe('the version', () => {
 		await setRole(db, { id: 'nobody', actor: admin, role: 'member', now: NOW, sponsored: true });
 		// the last admin cannot be demoted.
 		await setRole(db, { id: admin, actor: admin, role: 'member', now: NOW, sponsored: true });
+		// a role the member already holds is no change.
+		await setRole(db, { id: admin, actor: admin, role: 'admin', now: NOW, sponsored: true });
 
 		expect(await version()).toBe(before);
+	});
+
+	it('rises once for an invitation that ran out, and the list then drops it', async () => {
+		await join('ada@example.org', 'admin');
+		await inviteMember(db, {
+			email: 'late@example.org',
+			now: NOW,
+			actor: UNRESTRICTED,
+			role: 'admin',
+			sponsored: true
+		});
+		const before = await version();
+		const swept = new Date(NOW.getTime() + 8 * 24 * 60 * MINUTE);
+
+		await expiredInvitationsChanged(db, new Date(NOW.getTime() + MINUTE));
+		expect(await version()).toBe(before);
+
+		await expiredInvitationsChanged(db, swept);
+		expect(await version()).toBe(before + 1);
+		await expiredInvitationsChanged(db, new Date(swept.getTime() + MINUTE));
+		expect(await version()).toBe(before + 1);
+
+		const stand = sponsor();
+		await sendOwedMembers({ db, apiKey: API_KEY, fetch: stand.fetcher }, swept);
+		expect(stand.bodies()[0]).toEqual({
+			version: before + 1,
+			members: [{ email: 'ada@example.org', money: true }]
+		});
 	});
 
 	it('rises on provisioning, which owes the first team', async () => {
@@ -349,14 +385,14 @@ describe('a send that does not land', () => {
 	it.each([
 		[401, 'key_invalid'],
 		[422, 'invalid_request']
-	])('records a %i, logs it, and waits a day rather than looping', async (status) => {
+	])('records a %i, logs it, and waits a day rather than looping', async (status, code) => {
 		await join('ada@example.org', 'admin');
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const stand = sponsor(status);
 
 		await send(stand.fetcher);
 		const [refused] = await owed();
-		expect(refused?.last_error).toContain(String(status));
+		expect(refused?.last_error).toContain(`${status} \`${code}\``);
 		expect(Number(refused?.next_attempt_at)).toBe(NOW.getTime() + REFUSED_WAIT_MS);
 		expect(logged).toHaveBeenCalledTimes(1);
 		expect(JSON.stringify(logged.mock.calls)).not.toContain(API_KEY);

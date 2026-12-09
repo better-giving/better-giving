@@ -194,7 +194,17 @@ export async function inviteMember(db: Db, input: InviteInput): Promise<InviteRe
 				)
 			)
 			.returning({ id: authMemberInvitation.id }),
-		...memberListChanged(db, { sponsored: input.sponsored, now: input.now })
+		// after the take-back, so an invitation it removed is no change.
+		...memberListChanged(db, {
+			sponsored: input.sponsored,
+			now: input.now,
+			onlyIf: exists(
+				db
+					.select({ id: authMemberInvitation.id })
+					.from(authMemberInvitation)
+					.where(eq(authMemberInvitation.id, prepared.id))
+			)
+		})
 	]);
 	if (takenBack.length > 0) return { ok: false, reason: held ? 'lost-admin' : 'not-admin' };
 	return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };

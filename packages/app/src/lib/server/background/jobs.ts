@@ -13,6 +13,7 @@ import { nextReminderDue, sendDueReminders } from '../matching/reminders';
 import { createPaymentProviders, sponsorApiKey } from '../payments/factory';
 import { readSponsorFeed } from '../payments/sponsor';
 import { pullSponsorEvents } from '../payouts/pull';
+import { expiredInvitationsChanged } from '../sponsor/members-changed';
 import { nextMembersDue, sendOwedMembers } from '../sponsor/members-send';
 import { sweepSupporterLeftovers } from '../supporters/sweep';
 import { nextWebhookDue, sendDueWebhooks } from '../webhooks/deliver';
@@ -148,7 +149,8 @@ export function createJobs(env: Env): Jobs {
 				sweepConnectorLeftovers(db, now),
 				sweepSupporterLeftovers(db, now),
 				sweepProviderLeftovers(db, now),
-				pullSponsor(env, db, now)
+				pullSponsor(env, db, now),
+				sponsorApiKey(env) === null ? Promise.resolve() : expiredInvitationsChanged(db, now)
 			])
 	};
 }

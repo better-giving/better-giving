@@ -98,8 +98,9 @@ export type SponsoredMember = { readonly email: string; readonly money: boolean 
  * `{ version, members: [{ email, money }] }`: never a role, and a later permission is another field
  * beside `money`. `idempotencyKey` names the version, so a retry of one list is one write.
  *
- * the answer carries no personal data. a failure is the port's: 401 is `not_configured`, 422 is
- * `invalid_request`, and no other answer is either (`refusal`).
+ * the answer carries no personal data. a failure is the port's (`refusal`): 401 is `not_configured`
+ * and 422 `invalid_request`, which the caller treats as refused; so is any other 4xx but a 404 or a
+ * 429, and a 5xx or a fault is a failure to try again.
  */
 export async function putSponsorMembers(
 	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,

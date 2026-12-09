@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { accessOf } from '../auth/roles';
 import { listMembers } from '../auth/members';
 import type { Db } from '../db/client';
@@ -22,8 +22,8 @@ import { MEMBERS_ROW } from './members-changed';
 //
 // where each answer lands:
 //   200 — the row is deleted.
-//   401 or 422 — the sponsor refused the key or the body, which sending the same list again cannot
-//        change: the refusal is logged and kept in `last_error`, and the row waits a day, for the
+//   401 or 422 — and any other 4xx but a 404 or 429 (`refusal` in ../payments/sponsor.ts): the
+//        sponsor refused the key or the body, which sending the same list again cannot change: the refusal is logged and kept in `last_error`, and the row waits a day, for the
 //        next change (which replaces it, due now) or the daily sweep (../background/run.ts), and
 //        never loops.
 //   anything else — a 500, a network fault or a timeout: `attempts` goes up and the row waits out
@@ -66,23 +66,26 @@ export async function sendOwedMembers(deps: MembersSendDeps, now: Date): Promise
 	const { db } = deps;
 	const claim = await outbox.claim(db, now, {
 		claims: 1,
-		returning: { attempts: memberSnapshotOutbox.attempts },
+		returning: { attempts: memberSnapshotOutbox.attempts, version: memberSnapshotOutbox.version },
 		set: { updatedAt: now }
 	});
 	await claim.each(async (row) => {
 		const snapshot = await readSnapshot(db, now);
 		const sent = await putSponsorMembers({ apiKey: deps.apiKey, fetch: deps.fetch }, snapshot);
 		if (sent.ok) {
-			await db.delete(memberSnapshotOutbox).where(claim.holds(row));
+			// the version as well as the lease, so a row a change replaced is never the one deleted.
+			await db
+				.delete(memberSnapshotOutbox)
+				.where(and(claim.holds(row), eq(memberSnapshotOutbox.version, row.version)));
 			return;
 		}
 		const refused = sent.reason === 'not_configured' || sent.reason === 'invalid_request';
-		if (refused) {
-			console.error(
-				`the sponsor refused the member list at version ${snapshot.version}, so it is not sent again until the next change or tomorrow:`,
-				sent.detail
-			);
-		}
+		console.error(
+			refused
+				? `the sponsor refused the member list at version ${snapshot.version}, so it is not sent again until the next change or tomorrow:`
+				: `the member list at version ${snapshot.version} was not sent, and is tried again:`,
+			sent.detail
+		);
 		const attempts = row.attempts + 1;
 		await claim.land(row, {
 			attempts,

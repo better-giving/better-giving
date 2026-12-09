@@ -1,6 +1,7 @@
-import { type SQL, sql } from 'drizzle-orm';
+import { and, exists, gt, isNull, lte, type SQL, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from '../db/client';
+import { authMemberInvitation } from '../db/auth-schema';
 
 // what every change to a hosted site's member list writes beside it, for the fiscal sponsor
 // (./members-send.ts sends it): the statements a change puts in its own `batch()`, so the version
@@ -14,6 +15,35 @@ import type { Db } from '../db/client';
 
 /** the one row each of the two tables holds. */
 export const MEMBERS_ROW = 'members';
+
+/**
+ * the daily sweep's change: an invitation that ran out since the list last changed. an invitation
+ * expiring is no write, but the list sent drops it, so the sweep (`createJobs` in
+ * ../background/jobs.ts) counts it as one — once, since the change it writes is dated after the
+ * expiry — and the sponsor stops listing an address whose link is dead.
+ */
+export async function expiredInvitationsChanged(db: Db, now: Date): Promise<void> {
+	const listChangedAt = sql`(select updated_at from member_list where id = ${MEMBERS_ROW})`;
+	await db.batch(
+		memberListChanged(db, {
+			sponsored: true,
+			now,
+			onlyIf: exists(
+				db
+					.select({ id: authMemberInvitation.id })
+					.from(authMemberInvitation)
+					.where(
+						and(
+							isNull(authMemberInvitation.acceptedAt),
+							isNull(authMemberInvitation.revokedAt),
+							lte(authMemberInvitation.expiresAt, now),
+							gt(authMemberInvitation.expiresAt, listChangedAt)
+						)
+					)
+			)
+		})
+	);
+}
 
 /**
  * the statements for one change, in the order they run: the list's version up by one, and, where

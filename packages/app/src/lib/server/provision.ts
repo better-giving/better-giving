@@ -392,8 +392,8 @@ export async function provisionSite(
 			formInsert.statement,
 			...addSitesStatements(db, added, stored.length),
 			...invitations.flatMap((invitation) => invitation.statements),
-			// the first team is the first snapshot owed the sponsor, found by the daily sweep: a
-			// command rings no doorbell.
+			// the first team is the first snapshot owed the sponsor, found by the ringing pass the
+			// server runs at boot (../background/in-process.ts): a command rings no doorbell.
 			...memberListChanged(db, { sponsored: request.sponsored, now }),
 			key.statement,
 			...client
