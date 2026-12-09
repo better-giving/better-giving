@@ -225,13 +225,13 @@ const APPROVAL: Readonly<Record<RailCapabilityState, RailStanding>> = Object.fre
 });
 
 /**
- * where this deployment stands on every configured processor's rails, one reading each.
+ * where this deployment stands on the rails of each processor asked, one reading each.
  *
  * never collapsed into one, and that is the shape rather than a convenience: each reading carries
  * its own `unreadable` arm with its own sentence naming its own value to fix, and a merge would
  * have to pick one of them. a Stripe blip must not blank PayPal's rails and must not read as one.
  *
- * partial over `ProcessorName` because only the configured processors are asked — an entry for a
+ * partial over `ProcessorName` because only the processors asked are read — an entry for a
  * processor this deployment cannot charge on would be a reading of an account nobody named.
  */
 export type RailChargeabilities = Readonly<Partial<Record<ProcessorName, RailChargeability>>>;

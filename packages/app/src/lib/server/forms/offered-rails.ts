@@ -11,7 +11,8 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
 // what narrows it here is whether the account can charge each one. so a rail joins that list before
 // it can ever be offered, and being on it is not enough.
 //
-// the wallets are narrowed the same way every other rail is, and there is one thing that answer
+// the wallets are narrowed the same way every other rail is (a sponsored site offers them whole,
+// below), and there is one thing that answer
 // does not cover: a wallet also needs the site the form is embedded on registered against the
 // account, per host, which no capability read here reports. the console keeps that registration
 // levelled (`packages/app/src/lib/server/payments/wallet-domains.ts`), off the sites list and the
@@ -36,7 +37,7 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
  *
  * composed per processor and never across them, which is the whole of what makes the widening arm
  * below safe. a processor this deployment cannot charge on has no reading at all, so none of its
- * rails is ever offered — and a processor whose account could not be read widens its own rails and
+ * rails is ever offered, except the rails a sponsored site's sponsor settles — and a processor whose account could not be read widens its own rails and
  * nobody else's.
  *
  * a read that could not be made offers that processor's rails whole, and that is the opposite
