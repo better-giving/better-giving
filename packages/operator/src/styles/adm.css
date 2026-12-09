@@ -4771,6 +4771,14 @@
 		text-align: end;
 	}
 
+	/* the registry's button is `display: flex` (../registry/styles/button-css.css), which sizes a
+	   `<button>` to its words but fills the cell when the button is a link; inline-level keeps every
+	   Remove, link or button, the same width at the cell's end. */
+	.adm-members__remove > .adm-btn {
+		display: inline-flex;
+		vertical-align: middle;
+	}
+
 	/* the column head names the cell from this width up; the stacked row draws it as a caption. */
 	.adm-members__caption {
 		display: none;
