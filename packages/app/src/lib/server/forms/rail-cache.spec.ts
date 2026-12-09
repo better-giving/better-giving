@@ -9,7 +9,8 @@ import type {
 } from '../payments/provider';
 import { edgeCache } from '../edge-cache.testing';
 import { soleProcessor } from '../payments/processors.testing';
-import { cachedRails } from './rail-cache';
+import { createPaymentProviders } from '../payments/factory';
+import { cachedRails, readCachedRails } from './rail-cache';
 
 // the edge cache in front of the rail-chargeability read, against the in-process response cache.
 //
@@ -185,6 +186,66 @@ describe('cachedRails', () => {
 		const { provider, reads } = countingPort(account('active', 'active'), switches(['card']));
 		expect(await cachedRails(soleProcessor(provider), origin)).toEqual([]);
 		expect(reads()).toBe(0);
+	});
+
+	/**
+	 * a sponsored site offers every rail the sponsor takes, from the real factory's set.
+	 *
+	 * the sponsor has no account read (`readAccountChargeability` in ../payments/sponsor.ts), and its
+	 * stored readiness (../sponsor/readiness.ts) carries no per-rail standing, so nothing narrows the
+	 * routed rails: `offeredRails` in ./offered-rails.ts offers them whole, and the answer is kept on
+	 * the same terms as any readable one.
+	 */
+	describe('on a sponsored site', () => {
+		const SPONSOR_ENV = {
+			SPONSOR_API_KEY: 'spk_test',
+			SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA=='
+		};
+		const SPONSORED = ['card', 'ach', 'apple_pay', 'google_pay', 'paypal', 'venmo', 'daf'];
+
+		it('offers card, bank, wallets, PayPal, Venmo and DAF, and keeps the answer', async () => {
+			const processors = createPaymentProviders(SPONSOR_ENV);
+			const origin = 'https://rails-sponsored-only.example';
+
+			expect(await readCachedRails(processors, origin)).toEqual({
+				rails: SPONSORED,
+				readable: true
+			});
+			// served from the cache the second time: a stored entry reads back without a processor.
+			expect(await cachedRails(createPaymentProviders({}), origin)).toEqual(SPONSORED);
+		});
+
+		it('adds crypto only where NOWPayments is itself configured and reads its coins', async () => {
+			const nowpayments = {
+				NOWPAYMENTS_API_KEY: 'np_test',
+				NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20'
+			};
+			const processors = createPaymentProviders({ ...SPONSOR_ENV, ...nowpayments });
+			const reads: string[] = [];
+			const original = globalThis.fetch;
+			globalThis.fetch = (async (input: RequestInfo | URL) => {
+				reads.push(String(input));
+				return new Response('{}', { status: 500 });
+			}) as typeof fetch;
+			try {
+				const { rails } = await readCachedRails(
+					processors,
+					'https://rails-sponsored-crypto.example'
+				);
+				expect(rails).toEqual([...SPONSORED, 'crypto']);
+			} finally {
+				globalThis.fetch = original;
+			}
+			// the sponsor is never asked, and neither is a processor this site's gifts do not route to.
+			expect(reads.every((url) => url.includes('nowpayments'))).toBe(true);
+		});
+	});
+
+	it('serves a Stripe-only deployment exactly what it served before', async () => {
+		const { provider } = countingPort(account('active', 'active'), switches(['card', 'ach']));
+		expect(await cachedRails(soleProcessor(provider), 'https://rails-stripe-only.example')).toEqual(
+			['card', 'ach']
+		);
 	});
 
 	/**

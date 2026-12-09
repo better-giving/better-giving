@@ -103,7 +103,7 @@ export async function readCachedRails(
 	if (kept !== null) return { rails: kept, readable: true };
 
 	const readings = await readRailChargeabilities(processors);
-	const rails = offeredRails(readings);
+	const rails = offeredRails(readings, processors.configured.includes('sponsor'));
 
 	// every configured processor answered, or nothing is kept. one processor's blip widens its own
 	// rails (`offeredRails` in ./offered-rails.ts), and storing that would hold the widening open

@@ -49,9 +49,19 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
  *
  * the list is filtered rather than rebuilt, so the order a donor is shown the rails is the order
  * that constant states.
+ *
+ * `sponsored` is a site whose gifts the sponsor takes: every rail but crypto settles through it
+ * (`forRail` in ../payments/factory.ts), and the sponsor has no account read
+ * (`readAccountChargeability` in ../payments/sponsor.ts) and stores no per-rail standing
+ * (../sponsor/readiness.ts), so nothing narrows those rails and they are offered whole. crypto
+ * keeps its own NOWPayments reading.
  */
-export function offeredRails(readings: RailChargeabilities): readonly PaymentMethod[] {
+export function offeredRails(
+	readings: RailChargeabilities,
+	sponsored = false
+): readonly PaymentMethod[] {
 	return OFFERED_PAYMENT_METHODS.filter((rail) => {
+		if (sponsored && rail !== 'crypto') return true;
 		const reading = readings[processorOf(rail)];
 		if (reading === undefined) return false;
 		// `approved` and nothing else. every other standing is a rail this deployment cannot charge
