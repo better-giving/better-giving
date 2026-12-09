@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { STRIPE_RAILS } from '@better-giving/form/embed/rails';
 import type {
 	AccountChargeability,
@@ -222,21 +222,22 @@ describe('cachedRails', () => {
 			};
 			const processors = createPaymentProviders({ ...SPONSOR_ENV, ...nowpayments });
 			const reads: string[] = [];
-			const original = globalThis.fetch;
-			globalThis.fetch = (async (input: RequestInfo | URL) => {
+			vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
 				reads.push(String(input));
 				return new Response('{}', { status: 500 });
-			}) as typeof fetch;
-			try {
-				const { rails } = await readCachedRails(
-					processors,
-					'https://rails-sponsored-crypto.example'
-				);
-				expect(rails).toEqual([...SPONSORED, 'crypto']);
-			} finally {
-				globalThis.fetch = original;
-			}
-			// the sponsor is never asked, and neither is a processor this site's gifts do not route to.
+			});
+			const origin = 'https://rails-sponsored-crypto.example';
+
+			// the NOWPayments read failed, so crypto is offered whole and the answer is not kept.
+			expect(await readCachedRails(processors, origin)).toEqual({
+				rails: [...SPONSORED, 'crypto'],
+				readable: false
+			});
+			const asked = reads.length;
+			expect(asked).toBeGreaterThan(0);
+			// a new request's set, since an adapter keeps its own answer for the request it was built on.
+			await readCachedRails(createPaymentProviders({ ...SPONSOR_ENV, ...nowpayments }), origin);
+			expect(reads.length).toBe(asked * 2);
 			expect(reads.every((url) => url.includes('nowpayments'))).toBe(true);
 		});
 	});

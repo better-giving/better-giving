@@ -89,7 +89,7 @@ export async function cachedRails(
 }
 
 /**
- * `cachedRails`, and whether every configured processor answered: `readable` is false exactly when
+ * `cachedRails`, and whether every processor asked answered: `readable` is false exactly when
  * the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on the
  * same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
  */
@@ -105,7 +105,7 @@ export async function readCachedRails(
 	const readings = await readRailChargeabilities(processors);
 	const rails = offeredRails(readings, processors.configured.includes('sponsor'));
 
-	// every configured processor answered, or nothing is kept. one processor's blip widens its own
+	// every processor asked answered, or nothing is kept. one processor's blip widens its own
 	// rails (`offeredRails` in ./offered-rails.ts), and storing that would hold the widening open
 	// for the whole window with nothing on either side able to clear it early.
 	const readable = Object.values(readings).every((reading) => reading.state !== 'unreadable');

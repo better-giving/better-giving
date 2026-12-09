@@ -237,7 +237,7 @@ const APPROVAL: Readonly<Record<RailCapabilityState, RailStanding>> = Object.fre
 export type RailChargeabilities = Readonly<Partial<Record<ProcessorName, RailChargeability>>>;
 
 /**
- * every configured processor's reading, made together.
+ * every processor's reading that decides a rail, made together.
  *
  * over `Processors.configured` and nothing wider, which is the whole reason that list is stricter
  * than "the operator filled the boxes in": an unconfigured processor asked here would answer

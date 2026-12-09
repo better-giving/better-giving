@@ -38,6 +38,27 @@ function stripeOnly(rails: Partial<Record<PaymentMethod, RailStanding>> = {}): R
 	return { stripe: read(rails) };
 }
 
+describe('offeredRails on a sponsored site', () => {
+	const ROUTED = ['card', 'ach', 'apple_pay', 'google_pay', 'paypal', 'venmo', 'daf'];
+
+	it('offers every rail the sponsor takes with no reading, and no crypto', () => {
+		expect(offeredRails({}, true)).toEqual(ROUTED);
+	});
+
+	it('ignores another processor’s reading of a rail the sponsor settles', () => {
+		const declined = stripeOnly({ card: 'not_approved', ach: 'switched_off' });
+		expect(offeredRails(declined, true)).toEqual(ROUTED);
+	});
+
+	it('offers crypto where NOWPayments approved it and drops it where it did not', () => {
+		const nowpayments = (standing: RailStanding): RailChargeabilities => ({
+			nowpayments: { state: 'read', chargesEnabled: true, rails: { crypto: standing } }
+		});
+		expect(offeredRails(nowpayments('approved'), true)).toEqual([...ROUTED, 'crypto']);
+		expect(offeredRails(nowpayments('not_approved'), true)).toEqual(ROUTED);
+	});
+});
+
 describe('offeredRails', () => {
 	/**
 	 * a DAF grant is offered only on a Chariot reading, and a deployment holding the other two holds
