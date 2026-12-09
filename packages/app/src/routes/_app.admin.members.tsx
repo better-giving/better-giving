@@ -261,7 +261,7 @@ const ONLY_ADMIN = "You're the only admin. Make someone who has joined an admin 
 
 /**
  * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). the
- * screen offers a viewer no control the rules would refuse, so `not-admin` is a hand-written body,
+ * the screen answers the last admin's own presses itself, so `not-admin` is a hand-written body,
  * or an admin demoted before they pressed.
  */
 const ROLE_REFUSALS: Record<RoleRefusal, string> = {
@@ -983,7 +983,8 @@ const removeName = (row: HostedRow) =>
  *
  * what each viewer is offered is read off the loader's `canChangeRoles`, `lastAdminId` and each
  * row's `elevated`, the same rows the action's rules (`$lib/server/auth/roles.ts`) decide by — so a
- * control drawn here is one the action would take, and a control left off is one it would refuse.
+ * control left off is one the action would refuse, and the last admin's two presses are drawn and
+ * answered on the screen, sending nothing.
  *
  * one table at every width: from 40rem a fixed-column table, so no state of a cell
  * moves a column, and under it each row stacked, its role and its Remove on one line — the

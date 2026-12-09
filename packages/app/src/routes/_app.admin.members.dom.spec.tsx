@@ -708,15 +708,21 @@ it('draws the last admin’s switch and Remove like any other joined row, with n
 });
 
 it('says they are the only admin when the last admin presses their switch, which stays on', async () => {
+	const posted = vi.fn();
 	const root = await hosted(
 		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
-		(body) => refused('members-role', ONLY_ADMIN, 409, { memberId: body.get('member_id') })
+		(body) => {
+			posted(body);
+			return refused('members-role', ONLY_ADMIN, 409, { memberId: body.get('member_id') });
+		}
 	);
 	const sw = switchOf(root, MARIA);
 
 	await pressAsAPerson(sw);
 
 	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN));
+	await quiet();
+	expect(posted).not.toHaveBeenCalled();
 	expect(sw.checked).toBe(true);
 	expect(sw.disabled).toBe(false);
 	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
@@ -726,26 +732,21 @@ it('says they are the only admin when the last admin presses their switch, which
 	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(''));
 });
 
-it('keeps the sentence up and the switch on, with the answer slow, after a person’s whole press', async () => {
-	const posted = vi.fn();
-	const root = await hosted(
-		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
-		async (body) => {
-			posted(body);
-			await new Promise((resolve) => setTimeout(resolve, 150));
-			return refused('members-role', ONLY_ADMIN, 409, { memberId: body.get('member_id') });
-		}
-	);
+it('leaves the last admin’s switch on, idle and focused after a person’s whole press', async () => {
+	const root = await hosted({
+		canChangeRoles: true,
+		members: [MARIA, THABO],
+		lastAdminId: MARIA.id
+	});
 	const sw = switchOf(root, MARIA);
 
 	await pressAsAPerson(sw);
-	await act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
+	await quiet();
 
 	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
 	expect(sw.checked).toBe(true);
 	expect(sw.getAttribute('aria-busy')).toBeNull();
 	expect(document.activeElement).toBe(sw);
-	expect(posted).not.toHaveBeenCalled();
 });
 
 it('says it in the same alert when the last admin presses Remove, which sends and removes nothing', async () => {
@@ -1379,8 +1380,7 @@ function refused(form: string, sentence: string, status: number, extra: object =
 }
 
 it('keeps a refused removal’s card up with the refusal and Close alone, though the list read after it says no', async () => {
-	const lastAdmin =
-		'Not saved. They are the last admin. First make another member who has joined an admin.';
+	const lastAdmin = ONLY_ADMIN;
 	const root = await hosted(
 		(reads) =>
 			reads === 0
