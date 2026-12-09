@@ -478,6 +478,33 @@ describe('the job group', () => {
 		expect(swept.rung).toEqual(['members']);
 	});
 
+	it('counts an expired invitation in the daily sweep with a key, and not without one', async () => {
+		vi.stubGlobal(
+			'fetch',
+			async () => new Response(JSON.stringify({ events: [], has_more: false }), { status: 200 })
+		);
+		await join('ada@example.org', 'admin');
+		const invited = await inviteMember(db, {
+			email: 'late@example.org',
+			now: NOW,
+			actor: UNRESTRICTED,
+			role: 'admin',
+			sponsored: true
+		});
+		if (!invited.ok) throw new Error(invited.reason);
+		await send(sponsor().fetcher);
+		const before = await version();
+		const swept = new Date(invited.expiresAt.getTime() + MINUTE);
+
+		await createJobs({} as unknown as Env).sweep(db, swept);
+		expect(await version()).toBe(before);
+		expect(await owed()).toEqual([]);
+
+		await createJobs(env as unknown as Env).sweep(db, swept);
+		expect(await version()).toBe(before + 1);
+		expect(await owed()).toHaveLength(1);
+	});
+
 	it('is rung by the change itself', async () => {
 		const rung: JobGroup[] = [];
 		const deferred = createDeferredWork();

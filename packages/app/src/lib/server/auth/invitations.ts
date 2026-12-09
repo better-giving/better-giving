@@ -555,14 +555,9 @@ export async function redeemInvitation(
 				)
 			)
 			.returning({ id: authUser.id }),
-		// read before the stamp, so only a redeem that took the invitation is a change.
-		...memberListChanged(db, {
-			sponsored: input.sponsored,
-			now: input.now,
-			onlyIf: exists(
-				db.select({ id: authMemberInvitation.id }).from(authMemberInvitation).where(open)
-			)
-		}),
+		// unconditional: the account existed from the sign-up and a send may have listed it, so a
+		// redeem the take-back undoes changes the list as much as one that stamps.
+		...memberListChanged(db, { sponsored: input.sponsored, now: input.now }),
 		db.update(authMemberInvitation).set({ acceptedAt: input.now }).where(open),
 		db
 			.update(authUser)

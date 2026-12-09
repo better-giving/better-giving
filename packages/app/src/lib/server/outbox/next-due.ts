@@ -2,6 +2,8 @@ import type { Db } from '../db/client';
 import { nextBooksDue } from '../accounting/deliver';
 import { giftLinkOrigin } from '../matching/links';
 import { nextPackDue } from '../matching/pack';
+import { sponsorApiKey } from '../payments/factory';
+import { nextMembersDue } from '../sponsor/members-send';
 import { nextReminderDue } from '../matching/reminders';
 import { nextWebhookDue } from '../webhooks/deliver';
 import { nextZapierDue } from '../zapier/deliver';
@@ -13,9 +15,10 @@ import { nextZapierDue } from '../zapier/deliver';
 // each sender owns the rule for its own rows and exports the read beside it, over the same
 // predicates and backoff the sender claims by, so the two cannot drift: ../accounting/deliver.ts
 // (the books), ../zapier/deliver.ts, ../webhooks/deliver.ts, ../matching/reminders.ts and
-// ../matching/pack.ts. this module only takes the earliest of the five. each read is one read of
-// its outbox (the webhook read is two, the drop time and the post time), indexed except the pack
-// read, which scans `gift_match`; the plans of the others are pinned in ./next-due.db.spec.ts.
+// ../matching/pack.ts, and ../sponsor/members-send.ts for the member list. this module only takes
+// the earliest of the six. each read is one read of its outbox (the webhook read is two, the drop
+// time and the post time), indexed except the pack read, which scans `gift_match`; the plans of
+// the others are pinned in ./next-due.db.spec.ts.
 
 /**
  * the earliest time any owed send could run: a time at or before `now` where a sender would send
@@ -31,6 +34,8 @@ export async function nextSendDue(
 	const { db, env } = deps;
 	const matching = { db, giftOrigin: giftLinkOrigin(env, null) };
 	const times = await Promise.all([
+		// a site with no sponsor key has no member list owed (`createJobs` in ../background/jobs.ts).
+		sponsorApiKey(env) === null ? null : nextMembersDue(db),
 		nextBooksDue(db, env),
 		nextZapierDue(db),
 		nextWebhookDue(db),
