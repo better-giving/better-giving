@@ -215,7 +215,7 @@ describe('cachedRails', () => {
 			expect(await cachedRails(createPaymentProviders({}), origin)).toEqual(SPONSORED);
 		});
 
-		it('adds crypto only where NOWPayments is itself configured and reads its coins', async () => {
+		it('offers crypto whole and keeps nothing when NOWPayments cannot be read', async () => {
 			const nowpayments = {
 				NOWPAYMENTS_API_KEY: 'np_test',
 				NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20'

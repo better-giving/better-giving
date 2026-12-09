@@ -13,9 +13,10 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
 //
 // the wallets are narrowed the same way every other rail is (a sponsored site offers them whole,
 // below), and there is one thing that answer does not cover: a wallet also needs the site the form
-// is embedded on registered against the account, per host, which no capability read here reports. the console keeps that registration
-// levelled (`packages/app/src/lib/server/payments/wallet-domains.ts`), off the sites list and the
-// Stripe keys run alike — but an unregistered host still draws no wallet rather than refusing one,
+// is embedded on registered against the account, per host, which no capability read here reports.
+// the console keeps that registration levelled
+// (`packages/app/src/lib/server/payments/wallet-domains.ts`), off the sites list and the Stripe
+// keys run alike — but an unregistered host still draws no wallet rather than refusing one,
 // so nothing downstream of this ever sees the gap.
 //
 // why this exists at all: ../payments/rail-chargeability.ts's header states that the processor
@@ -32,7 +33,7 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
 // with a TTL; its header states why that is not the balance CLAUDE.md bans caching.
 
 /**
- * which rails a donor is shown, given what each configured processor's account answered.
+ * which rails a donor is shown, given what each processor asked answered.
  *
  * composed per processor and never across them, which is the whole of what makes the widening arm
  * below safe. a processor this deployment cannot charge on has no reading at all, so none of its
