@@ -375,7 +375,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		attempt.formId,
 		deps.env,
 		async () => (pledging ? [] : cachedCadences(deps.processors, origin)),
-		async () => (pledging ? [] : cachedRails(deps.processors, origin, deps.db)),
+		async () => (pledging ? [] : cachedRails(deps.processors, origin)),
 		// the coin list is read for a crypto quote alone, so a slow NOWPayments is no other donor's
 		// wait. the method is peeked before the body is parsed, because the parse is handed the config
 		// this read builds; `parseQuoteRequest` reads the same field, and the adapter checks a crypto

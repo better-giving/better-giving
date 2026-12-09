@@ -35,7 +35,9 @@ export type SponsorStanding = {
 	readonly clients: readonly Provider[] | null;
 	/**
 	 * the ways to give the sponsor marks ready: `state` active and `offered` true, in the order the
-	 * form's vocabulary lists them. null where the body states no table.
+	 * form's vocabulary lists them. null where the body states no table. only the rails the sponsor
+	 * settles decide anything: a sponsored site's crypto is NOWPayments' reading alone
+	 * (`withSponsorRails` in ../forms/offered-rails.ts).
 	 */
 	readonly rails: readonly PaymentMethod[] | null;
 };

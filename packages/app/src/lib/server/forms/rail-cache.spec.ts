@@ -9,14 +9,7 @@ import type {
 } from '../payments/provider';
 import { edgeCache } from '../edge-cache.testing';
 import { soleProcessor } from '../payments/processors.testing';
-import type { Processors } from '../payments/factory';
-import { cachedRails as cachedRailsOn } from './rail-cache';
-
-// the database is read only on a sponsored site, which ./rail-cache.db.spec.ts covers with a real
-// one; every deployment here settles its own gifts, so there is nothing to hand over.
-const NO_SPONSOR_DB = undefined as never;
-const cachedRails = (processors: Processors, origin: string) =>
-	cachedRailsOn(processors, origin, NO_SPONSOR_DB);
+import { cachedRails } from './rail-cache';
 
 // the edge cache in front of the rail-chargeability read, against the in-process response cache.
 //

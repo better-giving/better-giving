@@ -363,7 +363,7 @@ function readServedConfig(
 		formId,
 		env,
 		() => cachedCadences(processors, origin),
-		() => cachedRails(processors, origin, db),
+		() => cachedRails(processors, origin),
 		() => cachedCoins(processors, origin),
 		options
 	);

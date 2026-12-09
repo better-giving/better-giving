@@ -10,6 +10,7 @@ import type {
 import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
+import { withSponsorRails } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
 import { mailDelivers } from '../email/delivers';
@@ -155,7 +156,8 @@ export interface PublishedConfigSources {
 	 * a value for the reason `cadences` above is one, and unlike that one it may be empty: what
 	 * produces it is `offeredRails` in ./offered-rails.ts, which narrows the deployment's own list to
 	 * the rails the processor account is approved for and has no floor to fall back to. on a sponsored
-	 * site the rails the sponsor settles are offered whole, since nothing reads its account.
+	 * site this is crypto alone, and the rails the sponsor settles are its stored readiness's
+	 * (`withSponsorRails` in ./offered-rails.ts), composed below.
 	 *
 	 * an empty list is carried through to the config rather than refused here. `renderableConfig`
 	 * below is the one place that refuses it and only the config route composes it — the donation
@@ -633,8 +635,14 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const program = servedProgram(sources.program);
 	const coins = sources.coins ?? [];
 	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
+	// a sponsored site's rails are the sponsor's stored reading, beside the clients that draw them;
+	// `sources.rails` is then the processor-decided part alone, which is crypto (`withSponsorRails`
+	// in ./offered-rails.ts).
+	const rails = sponsored
+		? withSponsorRails(sources.rails, sponsorship?.standing.rails ?? [], providers)
+		: sources.rails;
 	const paymentMethods = [
-		...(coins.length > 0 ? sources.rails : sources.rails.filter((rail) => rail !== 'crypto')),
+		...(coins.length > 0 ? rails : rails.filter((rail) => rail !== 'crypto')),
 		...(sources.pledgeRails ?? [])
 	];
 
@@ -644,7 +652,6 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// own order. `providers` is a set (`FormConfig` in packages/form/src/v1.ts) and each
 		// adapter on the donor's page takes its own entry by name, so a deployment holding a
 		// second processor names it beside the first rather than replacing it.
-		//
 		//
 		// on a sponsored site they are the sponsor's stored `clients` and never the deploy-time keys:
 		// the sponsor settles the gift, so the browser halves are the ones its readiness names

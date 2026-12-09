@@ -932,9 +932,16 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 			stored
 		);
 
-		const newer = await deliver(availability(6, { contribution: null }));
+		const newerClients = [{ name: 'chariot', publishable_key: 'connect_id' }];
+		const newerRails = { daf: { state: 'active', offered: true } };
+		const newer = await deliver(
+			availability(6, { contribution: null, clients: newerClients, rails: newerRails })
+		);
 		expect(newer.status).toBe(204);
-		expect(await storedReadiness()).toMatchObject({ revision: 6, contribution: null });
+		const row = await storedReadiness();
+		expect(row).toMatchObject({ revision: 6, contribution: null });
+		expect(JSON.parse(row?.clients ?? 'null')).toEqual(newerClients);
+		expect(JSON.parse(row?.rails ?? 'null')).toEqual(newerRails);
 	});
 
 	it('keeps the stored sponsor when a newer revision names one a form would drop', async () => {

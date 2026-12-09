@@ -2,9 +2,7 @@ import { PAYMENT_METHODS, type PaymentMethod } from '@better-giving/form/v1';
 import type { Processors } from '../payments/factory';
 import { responseCache } from '../runtime/response-cache';
 import { readRailChargeabilities } from '../payments/rail-chargeability';
-import type { Db } from '../db/client';
-import { readSponsorStanding } from '../sponsor/readiness';
-import { offeredRails, withSponsorRails } from './offered-rails';
+import { offeredRails } from './offered-rails';
 
 // the rail-chargeability read, kept in the process's cache for a few minutes at a time.
 //
@@ -15,16 +13,16 @@ import { offeredRails, withSponsorRails } from './offered-rails';
 // rather than one — so the case for not making it per boot is the stronger of the two.
 //
 // what a cold boot costs on a deployment settling its own gifts, stated because it is easy to
-// under-count (on a sponsored site this read asks NOWPayments alone, and only where it holds those keys): three
-// outbound Stripe calls, the cadence read's one and this read's two; and on a deployment holding
-// NOWPayments, two more — this read's `merchant/coins`, asked once per provider, and
-// `full-currencies` for ./coin-cache.ts — each bounded by `LIST_TIMEOUT_MS` in
-// ../payments/nowpayments.ts. **there is no stampede protection and
-// none of them is deduplicated across concurrent requests** — the entry is written after an answer
-// arrives, so a burst that misses together asks together. and while an account reads unreadable
-// nothing is stored at all (below), so a processor outage is every request re-issuing all of them
-// for its duration rather than one request paying for the rest. that is the ceiling to weigh before
-// another read joins them here.
+// under-count (on a sponsored site this read asks NOWPayments alone, and only where it holds those
+// keys): three outbound Stripe calls, the cadence read's one and this read's two; and on a
+// deployment holding NOWPayments, two more — this read's `merchant/coins`, asked once per
+// provider, and `full-currencies` for ./coin-cache.ts — each bounded by `LIST_TIMEOUT_MS` in
+// ../payments/nowpayments.ts. **there is no stampede protection and none of them is deduplicated
+// across concurrent requests** — the entry is written after an answer arrives, so a burst that
+// misses together asks together. and while an account reads unreadable nothing is stored at all
+// (below), so a processor outage is every request re-issuing all of them for its duration rather
+// than one request paying for the rest. that is the ceiling to weigh before another read joins
+// them here.
 //
 // **this is not the balance cache CLAUDE.md bans**, and it is the same carve-out that file already
 // names: what is kept here is which rails a third party's account is approved for, which is a
@@ -87,10 +85,9 @@ const CACHE_PATH = '/__offered-rails';
  */
 export async function cachedRails(
 	processors: Processors,
-	origin: string,
-	db: Db
+	origin: string
 ): Promise<readonly PaymentMethod[]> {
-	return (await readCachedRails(processors, origin, db)).rails;
+	return (await readCachedRails(processors, origin)).rails;
 }
 
 /**
@@ -98,28 +95,21 @@ export async function cachedRails(
  * the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on the
  * same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
  *
- * on a sponsored site the sponsor's own rails are the stored readiness's, read from `db` on every
- * call and never kept here: what the cache holds is the part the processors' readings decide
- * (crypto), because the readiness changes with the sponsor's next event and a kept copy would hold
- * the old one open for the window. a request reads the database and never calls the sponsor.
+ * on a sponsored site this holds crypto alone, from NOWPayments' reading: the sponsor's own rails
+ * are its stored readiness's, which changes with its next event and so is never kept here
+ * (`withSponsorRails` in ./offered-rails.ts, composed in ./published-config.ts).
  */
 export async function readCachedRails(
 	processors: Processors,
-	origin: string,
-	db: Db
+	origin: string
 ): Promise<{ readonly rails: readonly PaymentMethod[]; readonly readable: boolean }> {
 	const key = new Request(new URL(CACHE_PATH, origin));
-	const sponsorRails = processors.configured.includes('sponsor')
-		? ((await readSponsorStanding(db))?.rails ?? [])
-		: null;
-	const settled = (decided: readonly PaymentMethod[]) =>
-		sponsorRails === null ? decided : withSponsorRails(decided, sponsorRails);
 
 	const kept = await storedRails(key);
-	if (kept !== null) return { rails: settled(kept), readable: true };
+	if (kept !== null) return { rails: kept, readable: true };
 
 	const readings = await readRailChargeabilities(processors);
-	const decided = offeredRails(readings, sponsorRails === null ? null : []);
+	const rails = offeredRails(readings);
 
 	// every processor asked answered, or nothing is kept. one processor's blip widens its own
 	// rails (`offeredRails` in ./offered-rails.ts), and storing that would hold the widening open
@@ -128,7 +118,7 @@ export async function readCachedRails(
 	if (readable) {
 		await responseCache.put(
 			key,
-			new Response(JSON.stringify(decided), {
+			new Response(JSON.stringify(rails), {
 				headers: {
 					'content-type': 'application/json',
 					'cache-control': `max-age=${TTL_SECONDS}`
@@ -137,7 +127,7 @@ export async function readCachedRails(
 		);
 	}
 
-	return { rails: settled(decided), readable };
+	return { rails, readable };
 }
 
 /**

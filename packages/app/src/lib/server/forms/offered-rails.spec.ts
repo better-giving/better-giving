@@ -6,7 +6,7 @@ import type {
 	RailChargeability,
 	RailStanding
 } from '../payments/rail-chargeability';
-import { offeredRails } from './offered-rails';
+import { offeredRails, withSponsorRails } from './offered-rails';
 
 // which rails a donation form offers, away from anything that serves it.
 //
@@ -38,36 +38,56 @@ function stripeOnly(rails: Partial<Record<PaymentMethod, RailStanding>> = {}): R
 	return { stripe: read(rails) };
 }
 
-describe('offeredRails on a sponsored site', () => {
+describe('withSponsorRails', () => {
 	// the rails the sponsor's stored readiness marks active and offered, in any order.
 	const READY: readonly PaymentMethod[] = ['daf', 'card', 'venmo', 'paypal', 'google_pay'];
+	const CLIENTS = [
+		{ name: 'stripe', publishableKey: 'pk' },
+		{ name: 'paypal', publishableKey: 'pp' },
+		{ name: 'chariot', publishableKey: 'ch' }
+	];
 
 	it('offers the rails the stored readiness marks ready, in the vocabulary’s order', () => {
-		expect(offeredRails({}, READY)).toEqual(['card', 'google_pay', 'paypal', 'venmo', 'daf']);
+		expect(withSponsorRails([], READY, CLIENTS)).toEqual([
+			'card',
+			'google_pay',
+			'paypal',
+			'venmo',
+			'daf'
+		]);
 	});
 
-	it('offers none where the stored readiness marks none, and none where it stored no table', () => {
-		expect(offeredRails({}, [])).toEqual([]);
+	it('offers none where the stored readiness marks none', () => {
+		expect(withSponsorRails([], [], CLIENTS)).toEqual([]);
 	});
 
-	it('ignores another processor’s reading of a rail the sponsor settles', () => {
-		const declined = stripeOnly({ card: 'not_approved', ach: 'switched_off' });
-		expect(offeredRails(declined, ['card', 'ach'])).toEqual(['card', 'ach']);
+	it('leaves out a rail whose client the readiness did not store', () => {
+		const withoutPaypal = CLIENTS.filter((client) => client.name !== 'paypal');
+		expect(withSponsorRails([], READY, withoutPaypal)).toEqual(['card', 'google_pay', 'daf']);
+		expect(withSponsorRails([], READY, [])).toEqual([]);
 	});
 
-	it('takes crypto from NOWPayments alone, never from the sponsor’s table', () => {
+	it('takes crypto from the processors’ reading alone, never from the sponsor’s table', () => {
+		expect(withSponsorRails(['crypto'], ['card'], CLIENTS)).toEqual(['card', 'crypto']);
+		expect(withSponsorRails([], ['card', 'crypto'], CLIENTS)).toEqual(['card']);
+	});
+});
+
+describe('offeredRails on a sponsored site', () => {
+	it('answers crypto alone, from NOWPayments’ reading', () => {
 		const nowpayments = (standing: RailStanding): RailChargeabilities => ({
 			nowpayments: { state: 'read', chargesEnabled: true, rails: { crypto: standing } }
 		});
-		expect(offeredRails(nowpayments('approved'), ['card'])).toEqual(['card', 'crypto']);
-		expect(offeredRails(nowpayments('not_approved'), ['card', 'crypto'])).toEqual(['card']);
+		expect(offeredRails({})).toEqual([]);
+		expect(offeredRails(nowpayments('approved'))).toEqual(['crypto']);
+		expect(offeredRails(nowpayments('not_approved'))).toEqual([]);
 	});
 
 	it('offers crypto whole where NOWPayments could not be read', () => {
 		const blip: RailChargeabilities = {
 			nowpayments: { state: 'unreadable', detail: 'NOWPayments could not be reached.' }
 		};
-		expect(offeredRails(blip, ['card'])).toEqual(['card', 'crypto']);
+		expect(offeredRails(blip)).toEqual(['crypto']);
 	});
 });
 

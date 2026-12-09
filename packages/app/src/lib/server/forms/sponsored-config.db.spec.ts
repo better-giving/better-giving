@@ -6,7 +6,7 @@ import { createPaymentProviders } from '$lib/server/payments/factory';
 import type { ReadinessBody } from '$lib/server/payments/provider';
 import { recordReadiness } from '$lib/server/sponsor/readiness';
 import { readPublishedConfig, renderableConfig } from './published-config';
-import { cachedRails, readCachedRails } from './rail-cache';
+import { readCachedRails } from './rail-cache';
 
 // a hosted site's served config, composed as the config route composes it: the real factory's set,
 // the rail cache and `renderableConfig`, over the sponsor's readiness as the event writer stores it.
@@ -64,17 +64,27 @@ async function store(revision: number, over: Partial<ReadinessBody> = {}) {
 	);
 }
 
-async function served(env: Record<string, string>) {
+const USDT = {
+	coin: 'usdttrc20',
+	name: 'Tether USD (Tron)',
+	network: 'trx',
+	ticker: 'usdt',
+	memoRequired: false
+};
+
+async function served(
+	env: Record<string, string>,
+	{ at = origin(), coins = [] as readonly (typeof USDT)[] } = {}
+) {
 	const processors = createPaymentProviders(env);
-	const at = origin();
 	return renderableConfig(
 		await readPublishedConfig(
 			db,
 			FORM_ID,
 			env,
 			async () => ['one_time'],
-			async () => (await readCachedRails(processors, at, db)).rails,
-			async () => []
+			async () => (await readCachedRails(processors, at)).rails,
+			async () => coins
 		)
 	);
 }
@@ -142,7 +152,8 @@ describe('a sponsored site’s served config', () => {
 				{ name: 'sponsor', publishable_key: 'pk_x' },
 				{ name: 'paypal', publishable_key: 'p', sdk_url: 'https://evil.example/other' },
 				{ name: 'chariot', publishable_key: 'connect_id' }
-			]
+			],
+			rails: { daf: active }
 		});
 
 		const result = await served(SPONSOR_ENV);
@@ -179,46 +190,61 @@ describe('a sponsored site’s served config', () => {
 		expect(!result.ok && result.error.message).toContain('Better Giving has marked none');
 	});
 
-	it('shows a newer readiness at once, since the rails are read from the database each time', async () => {
-		await store(1);
-		const processors = createPaymentProviders(SPONSOR_ENV);
-		const at = origin();
-		expect(await cachedRails(processors, at, db)).not.toContain('daf');
+	it('offers no rail the sponsor marks active but offered: false', async () => {
+		await store(1, { rails: { ...READY.rails, venmo: { state: 'active', offered: false } } });
 
-		await store(2, { rails: { ...READY.rails, daf: active } });
+		const result = await served(SPONSOR_ENV);
 
-		expect(await cachedRails(processors, at, db)).toContain('daf');
+		expect(result.ok && result.config.paymentMethods).not.toContain('venmo');
 	});
 
-	it('keeps an answer made of the sponsor’s rails alone on the same terms as any readable one', async () => {
+	it('offers no rail whose client the readiness did not store', async () => {
+		await store(1, { clients: [{ name: 'stripe', publishable_key: 'pk_test_sponsored' }] });
+
+		const result = await served(SPONSOR_ENV);
+
+		expect(result.ok && result.config.paymentMethods).toEqual(['card', 'apple_pay', 'google_pay']);
+	});
+
+	it('is refused where clients are stored and no rail table is', async () => {
+		await store(1, { rails: null });
+
+		const result = await served(SPONSOR_ENV);
+
+		expect(!result.ok && result.error.message).toContain('Better Giving has marked none');
+	});
+
+	it('shows a newer readiness at once, since the stored row is read each time', async () => {
 		await store(1);
 		const at = origin();
+		const before = await served(SPONSOR_ENV, { at });
+		expect(before.ok && before.config.paymentMethods).not.toContain('daf');
 
-		expect(await readCachedRails(createPaymentProviders(SPONSOR_ENV), at, db)).toMatchObject({
-			readable: true
+		await store(2, {
+			clients: [...(READY.clients ?? []), { name: 'chariot', publishable_key: 'connect_id' }],
+			rails: { ...READY.rails, daf: active }
 		});
-		const stored = await readCachedRails(createPaymentProviders(SPONSOR_ENV), at, db);
-		expect(stored.readable).toBe(true);
+
+		const after = await served(SPONSOR_ENV, { at });
+		expect(after.ok && after.config.paymentMethods).toContain('daf');
 	});
 
-	it('adds crypto only where NOWPayments is also set up, and keeps nothing when it cannot be read', async () => {
+	it('adds crypto only where NOWPayments is also set up, from its own reading, and keeps nothing when it cannot be read', async () => {
 		await store(1);
 		const reads: string[] = [];
 		vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
 			reads.push(String(input));
 			return new Response('{}', { status: 500 });
 		});
-		const without = await readCachedRails(createPaymentProviders(SPONSOR_ENV), origin(), db);
-		expect(without.rails).not.toContain('crypto');
+		const without = await served(SPONSOR_ENV, { coins: [USDT] });
+		expect(without.ok && without.config.paymentMethods).not.toContain('crypto');
 		expect(reads).toEqual([]);
 
-		const withCrypto = await readCachedRails(
-			createPaymentProviders({ ...SPONSOR_ENV, ...NOWPAYMENTS }),
-			origin(),
-			db
-		);
+		const at = origin();
+		const processors = createPaymentProviders({ ...SPONSOR_ENV, ...NOWPAYMENTS });
+		const withCrypto = await served({ ...SPONSOR_ENV, ...NOWPAYMENTS }, { at, coins: [USDT] });
 
-		expect(withCrypto.rails).toEqual([
+		expect(withCrypto.ok && withCrypto.config.paymentMethods).toEqual([
 			'card',
 			'apple_pay',
 			'google_pay',
@@ -226,8 +252,14 @@ describe('a sponsored site’s served config', () => {
 			'venmo',
 			'crypto'
 		]);
-		expect(withCrypto.readable).toBe(false);
+		// the NOWPayments read failed, so nothing was kept and the next request asks again.
+		expect(await readCachedRails(processors, at)).toMatchObject({ readable: false });
 		expect(reads.length).toBeGreaterThan(0);
 		expect(reads.every((url) => url.includes('nowpayments'))).toBe(true);
+	});
+
+	it('keeps the sponsor-only answer, which no processor read can fail, like any readable one', async () => {
+		const first = await readCachedRails(createPaymentProviders(SPONSOR_ENV), origin());
+		expect(first).toEqual({ rails: [], readable: true });
 	});
 });
