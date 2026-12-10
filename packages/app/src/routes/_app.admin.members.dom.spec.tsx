@@ -688,6 +688,13 @@ const ONLY_ADMIN_REMOVE =
 const alertOf = (root: HTMLElement, who: { email: string }) =>
 	rowOf(root, who)?.querySelector('[role="alert"]');
 
+/** a row's Remove as the last admin's row draws it, found by the name it is announced with. */
+function removeControlOf(root: HTMLElement, who: { email: string }): HTMLElement {
+	const found = root.querySelector<HTMLElement>(`[aria-label="Remove ${who.email}"]`);
+	if (!found) throw new Error(`no Remove named for ${who.email}`);
+	return found;
+}
+
 it('draws the last admin’s switch and Remove like any other joined row, with no hint', async () => {
 	const root = await hosted({
 		canChangeRoles: true,
@@ -755,21 +762,23 @@ it('answers the control last pressed, and describes only that control, when the 
 		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
 		vi.fn(() => ({}))
 	);
-	const remove = root.querySelector<HTMLElement>('[aria-label="Remove maria@riverside.org"]');
+	const remove = removeControlOf(root, MARIA);
 	const sw = switchOf(root, MARIA);
 
 	await pressAsAPerson(sw);
 	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
 	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
-	expect(remove?.hasAttribute('aria-describedby')).toBe(false);
+	expect(remove.hasAttribute('aria-describedby')).toBe(false);
 
-	if (remove) await pressAsAPerson(remove);
+	await pressAsAPerson(remove);
 	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN_REMOVE);
-	expect(remove?.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
+	expect(remove.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
 	expect(sw.hasAttribute('aria-describedby')).toBe(false);
 
 	await pressAsAPerson(sw);
 	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
+	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
+	expect(remove.hasAttribute('aria-describedby')).toBe(false);
 });
 
 it('says it in the same alert when the last admin presses Remove, which sends and removes nothing', async () => {
@@ -986,6 +995,19 @@ it('shows the server’s refusal on a screen drawn before the row became the las
 	await pressAsAPerson(switchOf(root, MARIA));
 	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(ONLY_ADMIN));
 	expect(switchOf(root, MARIA).checked).toBe(true);
+	// the server's refusal describes the switch, as the client's own sentence does.
+	expect(switchOf(root, MARIA).getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
+
+	// once the re-read has drawn the row as the last admin, Remove answers with its own sentence
+	// and takes the description off the switch.
+	await until(() => expect(switchOf(root, MARIA).hasAttribute('aria-busy')).toBe(false));
+	const removeLink = removeControlOf(root, MARIA);
+	await pressAsAPerson(removeLink);
+	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN_REMOVE));
+	expect(removeControlOf(root, MARIA).getAttribute('aria-describedby')).toBe(
+		alertOf(root, MARIA)?.id
+	);
+	expect(switchOf(root, MARIA).hasAttribute('aria-describedby')).toBe(false);
 
 	await pressAsAPerson(switchOf(root, THABO));
 	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(''));

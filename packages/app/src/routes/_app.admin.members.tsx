@@ -259,7 +259,10 @@ const INVITE_REFUSAL_STATUS = {
 /** what the only admin is told when they press their switch to stop being one. */
 const ONLY_ADMIN = "You're the only admin. Promote someone else to admin before you turn this off.";
 
-/** the same rule on the card that would remove them, where nothing is being switched off. */
+/**
+ * the same rule said about Remove, where nothing is being switched off: in the row's alert when the
+ * last admin presses Remove, and on the removal card when a refused removal's 409 comes back to it.
+ */
 const ONLY_ADMIN_REMOVE =
 	"You're the only admin. Promote someone else to admin before you remove yourself.";
 
@@ -1179,7 +1182,7 @@ function HostedMemberRow({
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
 	const rolePress = useRolePress(row, lastAdmin, pressSeq);
-	// the row's alert, which the switch and a last admin's Remove are both described by while it speaks.
+	// the row's alert, which describes whichever of the switch and a last admin's Remove was pressed while it speaks.
 	const alertId = useId();
 	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
 	// which control was pressed is kept beside it: the switch and Remove each answer with their own
