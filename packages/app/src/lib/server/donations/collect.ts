@@ -42,6 +42,7 @@ import { NO_RESEND, SEND_THIS_TO_WHOEVER_SET_IT_UP, TEST_THE_SMTP_SETTINGS } fro
 import { alert, alertMoney, processorLabel, type SettleDeps, type SettleResult } from './delivery';
 import { chargeEntry, feeEntry, missingFeeCorrection, unpostable } from './entries';
 import { sendReceipt, type ReceiptOutcome } from './receipt';
+import { recordReversal } from './reverse';
 import { sendSettledNotice, type Repeating } from './settled-notice';
 import { sendTributeNotice } from './tribute-notice';
 import { type PlanChange, planChangeStatements } from '../recurring/changes';
@@ -222,6 +223,22 @@ export async function collectRecurringGift(
 		return { ok: true, outcome: 'unactionable', detail: read.detail };
 	}
 	const notice = read.value;
+	if (notice.stateSaid !== undefined) {
+		// the gift is recorded as lapsed below, so it is never kept collecting on a word nobody here knows.
+		await alert(deps, {
+			headline: `A recurring gift is in a state this app doesn’t know`,
+			body:
+				`${processor} reports a recurring gift as “${notice.stateSaid}”, which this app has no ` +
+				'meaning for, so it is recorded as stopped. If the gift is still collecting, its record ' +
+				'is wrong until you correct it.',
+			facts: [
+				{ label: `${processor} event ID`, value: event.id },
+				{ label: `${processor} subscription ID`, value: notice.providerGiftId },
+				{ label: 'State reported', value: notice.stateSaid }
+			],
+			action: `Check this gift in your ${processor} dashboard and correct its record if it is still collecting.`
+		});
+	}
 	const plan = await findPlan(deps.db, deps.provider.processor, notice.providerGiftId);
 
 	// a delivery about the commitment itself, which is about no collection at all.
@@ -317,7 +334,49 @@ export async function collectRecurringGift(
 		};
 	}
 
-	return recordCharge(deps, event, notice, plan, settlement);
+	const recorded = await recordCharge(deps, event, notice, plan, settlement);
+	return refundCarried(deps, event, settlement, recorded);
+}
+
+/**
+ * the refund a collection's read reports beside it (`Settlement.alsoRefunded` in
+ * ../payments/provider.ts), written through the one refund writer (`recordReversal` in ./reverse.ts)
+ * once the collection is recorded here: the whole of what it collected, as ./settle.ts writes the
+ * refund a one-off settlement carries. the writer is its idempotency, so a delivery that records
+ * nothing new still writes a refund the books do not hold yet. a collection recorded in this delivery
+ * was refunded before anyone was told of it, so its donor is owed no refund notice, and staff are told
+ * of no new gift (`answerTo`).
+ */
+async function refundCarried(
+	deps: SettleDeps,
+	event: RecurringEvent,
+	settlement: Settlement,
+	recorded: SettleResult
+): Promise<SettleResult> {
+	const carried = settlement.alsoRefunded;
+	if (carried === undefined || !recorded.ok) return recorded;
+	if (recorded.outcome !== 'posted' && recorded.outcome !== 'already_posted') return recorded;
+	const refunded = await recordReversal(
+		deps,
+		{
+			kind: 'refund',
+			reversedTxnId: settlement.providerTxnId,
+			providerReversalId: carried.providerReversalId,
+			amountMinor: null,
+			currency: settlement.currency,
+			feeReturnedMinor: null,
+			occurredAt: carried.occurredAt,
+			reversedMetadata: settlement.metadata
+		},
+		event.id,
+		recorded.outcome === 'posted' ? 'withhold' : 'send'
+	);
+	if (!refunded.ok) return refunded;
+	return {
+		ok: true,
+		outcome: recorded.outcome,
+		detail: `${recorded.detail} ${refunded.detail}`
+	};
 }
 
 /**
@@ -967,19 +1026,22 @@ async function answerTo(
 
 			// unconditional, including on the collections it says nothing about: which of them are
 			// news is ./settled-notice.ts's rule to keep, not this arm's.
-			await sendSettledNotice(deps, {
-				// this collection's own figures, which are the commitment's as well on the charge that
-				// opens it — `recurring_plan.amount_minor` is written from exactly these.
-				amountMinor: about.settlement.amountMinor,
-				currency: about.settlement.currency,
-				donorName: receipt.donor?.displayName ?? null,
-				donorEmail: receipt.donor?.primaryEmail ?? null,
-				formName: about.announce.formName,
-				repeating: about.announce.repeating,
-				receipt: receipt.outcome,
-				note: about.charge.note,
-				tribute: about.charge.tribute
-			});
+			// none where the same read reports the collection sent back (`refundCarried`).
+			if (about.settlement.alsoRefunded === undefined) {
+				await sendSettledNotice(deps, {
+					// this collection's own figures, which are the commitment's as well on the charge that
+					// opens it — `recurring_plan.amount_minor` is written from exactly these.
+					amountMinor: about.settlement.amountMinor,
+					currency: about.settlement.currency,
+					donorName: receipt.donor?.displayName ?? null,
+					donorEmail: receipt.donor?.primaryEmail ?? null,
+					formName: about.announce.formName,
+					repeating: about.announce.repeating,
+					receipt: receipt.outcome,
+					note: about.charge.note,
+					tribute: about.charge.tribute
+				});
+			}
 		} catch (error) {
 			await receiptFault(deps, about.charge, error);
 		}

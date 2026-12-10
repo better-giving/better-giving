@@ -855,6 +855,26 @@ describe('a gift that repeats', () => {
 			});
 		});
 
+		it.each(['cancelled', 'past_due', null])(
+			'reads the state %s as lapsed and says the word back, so a gift in a state nobody knows is not kept collecting',
+			async (word) => {
+				const { fetch } = scripted([
+					{ status: 200, json: { ...RECURRING, state: word ?? undefined } }
+				]);
+				const result = await provider(fetch).readRecurringGift(event());
+				expect(result).toMatchObject({
+					ok: true,
+					value: { state: 'lapsed', stateSaid: word ?? 'none' }
+				});
+			}
+		);
+
+		it('says no word back for a state it knows', async () => {
+			const { fetch } = scripted([{ status: 200, json: RECURRING }]);
+			const result = await provider(fetch).readRecurringGift(event());
+			expect(result.ok && 'stateSaid' in result.value).toBe(false);
+		});
+
 		it('reads a cadence it cannot model as none, so the metadata’s stands alone', async () => {
 			const { fetch } = scripted([{ status: 200, json: { ...RECURRING, interval: 'weekly' } }]);
 			const result = await provider(fetch).readRecurringGift(event());

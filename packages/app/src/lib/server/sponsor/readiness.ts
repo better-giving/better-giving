@@ -206,9 +206,11 @@ function intervalsOf(value: unknown): SponsorStanding['intervals'] {
 	if (table === null) return null;
 	const offered: Partial<Record<PaymentMethod, readonly RepeatingCadence[]>> = {};
 	for (const method of PAYMENT_METHODS) {
-		// a wallet the body states nothing for takes card's: the sponsor settles it as a card
-		// (`settledRail` in ../payments/sponsor.ts).
-		const stated = table[method] ?? (WALLETS.includes(method) ? table.card : undefined);
+		// a wallet the body leaves out takes card's: the sponsor settles it as a card
+		// (`settledRail` in ../payments/sponsor.ts). an explicit `null` is "not offered", as it is for
+		// any method.
+		const stated =
+			method in table ? table[method] : WALLETS.includes(method) ? table.card : undefined;
 		const cadences = Array.isArray(stated)
 			? REPEATING_CADENCES.filter((cadence) => stated.includes(cadence))
 			: [];
@@ -227,9 +229,10 @@ function feeRulesOf(value: unknown): SponsorStanding['feeRules'] {
 	for (const method of PAYMENT_METHODS) {
 		// no processor stands behind a pledge rail, so the sponsor prices none (`PLEDGE_FEE_RULE`).
 		if ((PLEDGE_RAILS as readonly string[]).includes(method)) continue;
-		// a wallet the body states no rule for is priced as the card it settles as, as in `intervalsOf`.
+		// a wallet the body leaves out is priced as the card it settles as, as in `intervalsOf`; an
+		// explicit `null` states no rule, and the method keeps the deployment's rate.
 		const rule = feeRuleOf(
-			record(table[method] ?? (WALLETS.includes(method) ? table.card : undefined))
+			record(method in table ? table[method] : WALLETS.includes(method) ? table.card : undefined)
 		);
 		if (rule !== null) rules[method] = rule;
 	}

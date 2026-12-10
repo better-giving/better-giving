@@ -517,6 +517,59 @@ describe('settleEvent() — a crypto gift the sponsor took', () => {
 		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
 	});
 
+	it('skips an expiry whose payment still reads pending, so the pull goes on to the next event', async () => {
+		const giftId = await pendingCoinGift();
+		const pending = {
+			id: COIN_ID,
+			gift_id: giftId,
+			status: 'pending',
+			method: 'crypto',
+			amount: { gift: 10_000, gift_fee_cover: 330, contribution: 0, contribution_fee_cover: 0 },
+			currency: 'usd',
+			occurred_at: OCCURRED_AT
+		};
+
+		const result = await settleEvent(
+			{ ...partner({ [`/payments/${COIN_ID}`]: pending }), email: mailer().port },
+			event('evt_c0', 'payment.expired', { id: COIN_ID, method: 'crypto' })
+		);
+
+		// `not_yet` would hold the pull here (../payouts/pull.ts); the gift stays as it was.
+		expect(result).toMatchObject({ ok: true, outcome: 'ignored' });
+		const row = await first<{ status: string }>(
+			stmt('select status from payment where provider_txn_id = ?', COIN_ID)
+		);
+		expect(row?.status).toBe('pending');
+	});
+
+	it('tells staff when the same payment is read again with a different amount of the coin', async () => {
+		const giftId = await pendingCoinGift();
+		await settleEvent(
+			{
+				...partner({ [`/payments/${COIN_ID}`]: arrived(COIN_ID, giftId) }),
+				email: mailer().port
+			},
+			event('evt_c1', 'payment.settled', { id: COIN_ID })
+		);
+		const mail = mailer();
+		const corrected = arrived(COIN_ID, giftId, {
+			arrival: { coin: 'usdttrc20', coin_amount: '90', valued_by: 'arrival_rate', repeat_of: null }
+		});
+
+		const again = await settleEvent(
+			{ ...partner({ [`/payments/${COIN_ID}`]: corrected }), email: mail.port },
+			event('evt_c6', 'payment.settled', { id: COIN_ID })
+		);
+
+		expect(again).toMatchObject({ ok: true, outcome: 'already_posted' });
+		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+		// the figures the first read recorded stand.
+		const row = await first<{ coin_amount: string }>(
+			stmt('select coin_amount from payment where provider_txn_id = ?', COIN_ID)
+		);
+		expect(row?.coin_amount).toBe('82.64');
+	});
+
 	it('changes nothing when the same arrival is read again', async () => {
 		const giftId = await pendingCoinGift();
 		const routes = { [`/payments/${COIN_ID}`]: arrived(COIN_ID, giftId) };
@@ -772,6 +825,49 @@ describe('settleEvent() — a repeating gift the sponsor took', () => {
 		expect(await changeRows('pay_r2')).toBe(1);
 		// a later collection is no news to staff.
 		expect(mail.sent).toEqual([]);
+	});
+
+	it('records a collection the same read reports sent back as refunded, and tells staff of no new gift', async () => {
+		const mail = mailer();
+		const refunded = {
+			...charge('pay_r1'),
+			also_refunded: { reversal_id: 'rev_r1', occurred_at: '2026-11-28T10:00:00Z' }
+		};
+
+		const result = await settleEvent(
+			{ ...partner(routes({ '/payments/pay_r1': refunded })), email: mail.port },
+			charged('evt_r1', 'pay_r1')
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
+		const [plan] = await plans();
+		expect(plan).toMatchObject({ provider_subscription_id: 'rec_1', amount_minor: 2_680 });
+		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 1 });
+		const refund = await first<{ amount_minor: number; provider_txn_id: string; parent: string }>(
+			stmt(
+				`select r.amount_minor, r.provider_txn_id, p.provider_txn_id as parent
+				 from payment r join payment p on p.id = r.parent_payment_id
+				 where r.direction = 'refund'`
+			)
+		);
+		expect(refund).toEqual({ amount_minor: 2_680, provider_txn_id: 'rev_r1', parent: 'pay_r1' });
+		expect(mail.sent).toEqual([]);
+	});
+
+	it('records a gift in a state nobody knows as lapsed, and tells staff', async () => {
+		await settleEvent({ ...partner(routes()), email: mailer().port }, charged('evt_r1', 'pay_r1'));
+		const mail = mailer();
+		const odd = { ...RECURRING, state: 'cancelled' };
+
+		const result = await settleEvent(
+			{ ...partner(routes({ '/recurring/rec_1': odd })), email: mail.port },
+			event('evt_r5', 'recurring.ended', odd)
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'stopped' });
+		expect((await plans())[0]?.status).toBe('lapsed');
+		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+		expect(mail.sent[0]?.text).toContain('cancelled');
 	});
 
 	it('answers the same collection again as already recorded', async () => {

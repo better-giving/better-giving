@@ -590,7 +590,10 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		);
 	}
 
-	if (deposit !== undefined) {
+	// the sponsor mails the donor for a gift it took and watches its address (it sends the receipt, the
+	// refund and the tribute notice, and reads the deposit back), so this site's own copy of the
+	// instructions would be a second mail for one gift.
+	if (deposit !== undefined && provider.processor !== 'sponsor') {
 		later(
 			deps,
 			sendCryptoPending(deps, {

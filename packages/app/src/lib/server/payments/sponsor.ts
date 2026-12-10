@@ -376,6 +376,20 @@ function isRepeating(cadence: unknown): boolean {
 	return cadence === 'monthly' || cadence === 'yearly';
 }
 
+/**
+ * a read gift's state for a notice: the sponsor's word where it is one of the four, and otherwise
+ * `lapsed` with the word said back, so a gift in a state this app does not know is never kept
+ * collecting and an operator is told (`RecurringGiftNotice.stateSaid`).
+ */
+function noticeState(state: string | null): {
+	readonly state: RecurringGiftState;
+	readonly stateSaid?: string;
+} {
+	return (RECURRING_GIFT_STATES as readonly (string | null)[]).includes(state)
+		? { state: state as RecurringGiftState }
+		: { state: 'lapsed', stateSaid: state ?? 'none' };
+}
+
 function giftStateOf(state: string | null): RecurringGiftState {
 	return (RECURRING_GIFT_STATES as readonly (string | null)[]).includes(state)
 		? (state as RecurringGiftState)
@@ -771,7 +785,7 @@ function noticeOf(body: unknown, event: RecurringEvent): RecurringGiftNotice | n
 			event.type === 'recurring.charged' || attempt !== undefined ? 'collection' : 'commitment',
 		providerGiftId: id,
 		providerCustomerId: customerId,
-		state: giftStateOf(stringField(body, 'state')),
+		...noticeState(stringField(body, 'state')),
 		interval,
 		metadata: {
 			[DONATION_METADATA_KEY]: giftId,

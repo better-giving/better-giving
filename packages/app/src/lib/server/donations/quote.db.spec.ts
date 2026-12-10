@@ -2714,12 +2714,13 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 	 */
 	function sponsorDeps(
 		answers: readonly PaymentResult<Intent>[] = [],
-		commitments: readonly PaymentResult<RecurringGift>[] = []
+		commitments: readonly PaymentResult<RecurringGift>[] = [],
+		email: EmailProvider = mailer().port
 	) {
 		const scripted = provider(answers, commitments);
 		const port: PaymentProvider = { ...scripted.port, processor: 'sponsor' };
 		const d: QuoteDeps = {
-			...deps({ env: SPONSOR_ENV, provider: port }),
+			...deps({ env: SPONSOR_ENV, provider: port, email }),
 			processors: { ...soleProcessor(port), forRail: () => port }
 		};
 		return { d, requests: scripted.requests, gifts: scripted.gifts };
@@ -3129,6 +3130,36 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 			coinNetwork: 'Tron',
 			validUntil
 		});
+	});
+
+	it('sends the donor no deposit instructions of its own for a coin gift the sponsor took, which the sponsor mails', async () => {
+		const mail = mailer();
+		const { d } = sponsorDeps(
+			[
+				{
+					ok: true,
+					value: {
+						providerTxnId: 'pay_9',
+						paymentToken: 'a-donation-id',
+						deposit: {
+							address: 'TXyzAddress',
+							memo: null,
+							coin: 'usdttrc20',
+							network: 'Tron',
+							coinAmount: '103.3',
+							validUntil: new Date('2026-12-04T10:00:00.000Z')
+						}
+					}
+				}
+			],
+			[],
+			mail.port
+		);
+
+		const result = await mint(d, { method: 'crypto', coin: 'usdttrc20', coversFee: false });
+
+		expect(result.ok).toBe(true);
+		expect(mail.sent).toEqual([]);
 	});
 
 	// worked by hand: 2% capped at 100 on the proportional part, so the gross-up of 10_000 would be

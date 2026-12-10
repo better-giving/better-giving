@@ -589,7 +589,7 @@ export type Processors = {
 	 *
 	 * credentials set *and* an adapter in this release, which is stricter than "the operator filled
 	 * the boxes in" and is stricter on purpose: this is the list every union over processors is
-	 * taken across (`readRailChargeabilities` in ./rail-chargeability.ts asks fewer on a sponsored
+	 * taken across (`readRailChargeabilities` in ./rail-chargeability.ts asks none on a sponsored
 	 * site), and a processor on it that cannot answer is `offeredRails` in
 	 * ../forms/offered-rails.ts widening that processor's rails onto a deployment where nothing can
 	 * mint them — a donor shown a way to pay that refuses at the last step.

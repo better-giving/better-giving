@@ -472,6 +472,20 @@ export async function settleTransaction(
 
 	// a gift settled here before this delivery was receipted then, so its donor hears of the refund.
 	const notice: RefundNotice = target.payment.status === 'succeeded' ? 'send' : 'withhold';
+	// the sponsor reported a coin deposit expired or failed and its payment still reads pending: it is
+	// skipped rather than answered `not_yet`, which would hold the pull on this one deposit and every
+	// payment and payout behind it. a late arrival comes as its own `payment.settled`.
+	if (
+		paidOutByDonee(processor) &&
+		settlement.status === 'pending' &&
+		(transaction.eventType === 'payment.expired' || transaction.eventType === 'payment.failed')
+	) {
+		return {
+			ok: true,
+			outcome: 'ignored',
+			detail: `payment ${target.payment.id} is reported ${transaction.eventType === 'payment.expired' ? 'expired' : 'failed'} and still reads pending; nothing was written.`
+		};
+	}
 	const settled = await settleTarget(deps, target, settlement, stoodInForRead);
 	return refundCarried(deps, transaction.eventId, settlement, settled, notice);
 }
@@ -617,6 +631,16 @@ async function settleForDonee(
 		};
 	}
 	if (written !== 'written') {
+		// a dollar figure moves with every read, so only a different coin or amount of it is news
+		// (`settleTarget`'s rule for a posted gift).
+		if (
+			settlement.arrival !== null &&
+			target.payment.status === 'succeeded' &&
+			(settlement.arrival.coin !== target.payment.coin ||
+				settlement.arrival.coinAmount !== target.payment.coinAmount)
+		) {
+			await revalued(deps, target, settlement);
+		}
 		return {
 			ok: true,
 			outcome: 'already_posted',

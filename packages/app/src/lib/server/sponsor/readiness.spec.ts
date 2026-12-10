@@ -83,6 +83,15 @@ describe('stored cadences', () => {
 		]);
 	});
 
+	it('read a wallet stated as null as not offered, though card repeats', () => {
+		const table = intervals({ card: ['monthly'], apple_pay: null });
+		expect(table?.apple_pay).toEqual([]);
+		expect(table?.google_pay).toEqual(['monthly']);
+		expect(
+			feeRules({ card: { percent: 0.03, fixed_minor: 25 }, apple_pay: null })?.apple_pay
+		).toBeUndefined();
+	});
+
 	it('narrow a wallet the body states as empty even where card repeats', () => {
 		const table = intervals({ card: ['monthly'], apple_pay: [] });
 		expect(table?.apple_pay).toEqual([]);

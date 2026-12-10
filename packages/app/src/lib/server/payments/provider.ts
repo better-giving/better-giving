@@ -571,9 +571,10 @@ export type IntentRequest = {
 	 * the origin of the request that reached this deployment — `new URL(request.url).origin` — and
 	 * never the `Origin` header a donor's page sent, which is an attribution signal (CLAUDE.md).
 	 *
-	 * required on every rail though one adapter reads it: NOWPayments takes the address it notifies on
+	 * required on every rail though two adapters read it: NOWPayments takes the address it notifies on
 	 * each payment (`webhookAddress` in ./webhook-address.ts), and a payment minted without one
-	 * settles nowhere with nothing saying so. Stripe, PayPal and Chariot ignore it.
+	 * settles nowhere with nothing saying so, and the sponsor is told it as the tenant's own origin
+	 * (`deployment_origin` in ./sponsor.ts). Stripe, PayPal and Chariot ignore it.
 	 */
 	readonly deploymentOrigin: string;
 	/**
@@ -1874,6 +1875,12 @@ export type RecurringGiftNotice = {
 	readonly providerCustomerId: string;
 	/** where the commitment stands now, read from it rather than inferred from the delivery. */
 	readonly state: RecurringGiftState;
+	/**
+	 * the processor's own word for the state, where it is none of `RECURRING_GIFT_STATES`: `state` is
+	 * then `lapsed`, so a gift in a state nobody here knows is never kept collecting, and
+	 * ../donations/collect.ts tells an operator. absent where the state was one of the four.
+	 */
+	readonly stateSaid?: string;
 	/**
 	 * how often the processor's own schedule says this collects, or null where that cadence is not
 	 * one this app models.
