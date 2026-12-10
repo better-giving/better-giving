@@ -1182,11 +1182,12 @@ function HostedMemberRow({
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
 	const rolePress = useRolePress(row, lastAdmin, pressSeq);
-	// the row's alert, which describes whichever of the switch and a last admin's Remove was pressed while it speaks.
+	// the row's alert, which describes whichever of the switch and a last admin's Remove was
+	// pressed, while it speaks.
 	const alertId = useId();
 	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
-	// which control was pressed is kept beside it: the switch and Remove each answer with their own
-	// sentence, and the sentence stands until the count moves past the press that said it.
+	// which control was pressed is kept beside that count: the switch and Remove each answer with
+	// their own sentence, and it stands until the count moves past the press that said it.
 	const [tried, setTried] = useState<{ at: number; by: 'role' | 'remove' } | null>(null);
 	const said = lastAdmin && tried !== null && pressSeq - tried.at <= 1 ? tried.by : null;
 	const press = {
