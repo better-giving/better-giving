@@ -598,6 +598,37 @@ describe('settleEvent() — a crypto gift the sponsor took', () => {
 			event('evt_c4', 'payment.settled', { id: REPEAT_ID })
 		);
 		expect(again).toMatchObject({ ok: true, outcome: 'already_posted' });
+		expect(await changeRows(REPEAT_ID)).toBe(1);
+	});
+
+	it('tells staff of no new gift for a deposit sent again that the same read reports sent back', async () => {
+		const giftId = await pendingCoinGift();
+		const routes = {
+			[`/payments/${COIN_ID}`]: arrived(COIN_ID, giftId),
+			[`/payments/${REPEAT_ID}`]: arrived(REPEAT_ID, null, {
+				amount: { gift: 2_000, gift_fee_cover: 66, contribution: 0, contribution_fee_cover: 0 },
+				arrival: {
+					coin: 'usdttrc20',
+					coin_amount: '20.66',
+					valued_by: 'arrival_rate',
+					repeat_of: COIN_ID
+				},
+				also_refunded: { reversal_id: 'rev_9', occurred_at: '2026-11-28T10:00:00Z' }
+			})
+		};
+		await settleEvent(
+			{ ...partner(routes), email: mailer().port },
+			event('evt_c1', 'payment.settled', { id: COIN_ID })
+		);
+		const mail = mailer();
+
+		const result = await settleEvent(
+			{ ...partner(routes), email: mail.port },
+			event('evt_c5', 'payment.settled', { id: REPEAT_ID })
+		);
+
+		expect(result.ok).toBe(true);
+		expect(mail.sent).toEqual([]);
 	});
 });
 

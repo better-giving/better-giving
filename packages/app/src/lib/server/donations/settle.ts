@@ -1583,19 +1583,22 @@ async function recordRepeatDeposit(
 	// the row just written, read back with the donor and form the receipt and notice address.
 	const target = await findTarget(deps.db, processor, settlement.providerTxnId);
 	if (target !== null && paidOutByDonee(processor)) {
-		// the sponsor mails the receipt for a gift it took, so staff's notice is the one mail.
+		// the sponsor mails the receipt for a gift it took, so staff's notice is the one mail, and none
+		// where the same read reports the deposit sent back (`settleForDonee`'s rule).
 		try {
-			await sendSettledNotice(deps, {
-				amountMinor: settlement.amountMinor,
-				currency: settlement.currency,
-				donorName: target.donorName,
-				donorEmail: target.donorEmail,
-				formName: target.formName,
-				repeating: 'none',
-				receipt: 'not_sent',
-				note: target.donation.note,
-				tribute: projectTribute(target.donation.tributeKind, target.donation.tributeHonoree)
-			});
+			if (settlement.alsoRefunded === undefined) {
+				await sendSettledNotice(deps, {
+					amountMinor: settlement.amountMinor,
+					currency: settlement.currency,
+					donorName: target.donorName,
+					donorEmail: target.donorEmail,
+					formName: target.formName,
+					repeating: 'none',
+					receipt: 'not_sent',
+					note: target.donation.note,
+					tribute: projectTribute(target.donation.tributeKind, target.donation.tributeHonoree)
+				});
+			}
 		} catch (error) {
 			await tellingFault(deps, target, 'your new-gift email', error);
 		}
