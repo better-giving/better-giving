@@ -1498,9 +1498,8 @@ function priceContribution(
 /**
  * a contribution the sponsor itself cannot take, refused rather than dropped
  * (`QuoteRequest.contributionMinor` in packages/form/src/v1.ts): one on a rail the sponsor does not
- * process or takes none beside, crypto among them, one beside a gift that repeats, which the sponsor
- * does not take, and one beside a donor-advised fund gift, whose grant total the fund's window has
- * already fixed. neither the form's
+ * process or takes none beside, crypto among them, one beside a gift that repeats, and one beside a
+ * donor-advised fund gift, whose grant total the fund's window has already fixed. neither the form's
  * own switch nor a stored readiness that states no contribution refuses anything here: `mintQuote`
  * drops such a contribution after this check, charging the gift without it. `null` where there is
  * none to refuse.

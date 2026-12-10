@@ -920,7 +920,7 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 		// the browser halves and the rail table, as received.
 		expect(JSON.parse(row?.clients ?? 'null')).toEqual(READY_CLIENTS);
 		expect(JSON.parse(row?.rails ?? 'null')).toEqual(READY_RAILS);
-		// the cadences, fee rules and coins, as received: `weekly` is dropped when read, not stored away.
+		// the cadences, fee rules and coins, as received: `weekly` is stored with the rest and dropped when a form is served.
 		expect(JSON.parse(row?.intervals ?? 'null')).toEqual(READY_INTERVALS);
 		expect(JSON.parse(row?.fee_rules ?? 'null')).toEqual(READY_FEE_RULES);
 		expect(JSON.parse(row?.coins ?? 'null')).toEqual(READY_COINS);

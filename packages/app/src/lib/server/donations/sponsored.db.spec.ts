@@ -564,13 +564,16 @@ describe('settleEvent() — a crypto gift the sponsor took', () => {
 describe('settleEvent() — a repeating gift the sponsor took', () => {
 	const CONTACT_ID = '019fb300-0000-7000-8000-000000000001';
 	const AUTHORIZED_ID = '019fb301-0000-7000-8000-000000000001';
+	// the sponsor's parts sum to more than the 2_575 the donor authorized, so a plan or gift taking its
+	// figure from the authorization rather than from what was collected shows.
+	const COLLECTED = { gift: 2_600, gift_fee_cover: 80, contribution: 0, contribution_fee_cover: 0 };
 	const RECURRING = {
 		id: 'rec_1',
 		gift_id: AUTHORIZED_ID,
 		customer_id: 'cus_1',
 		state: 'active',
 		interval: 'monthly',
-		amount: { gift: 2_500, gift_fee_cover: 75, contribution: 0, contribution_fee_cover: 0 },
+		amount: COLLECTED,
 		next_charge_at: '2026-12-27T10:00:00Z',
 		latest_payment_id: 'pay_r1',
 		ended_at: null
@@ -581,7 +584,7 @@ describe('settleEvent() — a repeating gift the sponsor took', () => {
 		recurring_id: 'rec_1',
 		status: 'succeeded',
 		method: 'card',
-		amount: RECURRING.amount,
+		amount: COLLECTED,
 		currency: 'usd',
 		occurred_at: OCCURRED_AT
 	});
@@ -653,13 +656,13 @@ describe('settleEvent() — a repeating gift the sponsor took', () => {
 			provider_subscription_id: 'rec_1',
 			provider_customer_id: 'cus_1',
 			interval: 'monthly',
-			amount_minor: 2_575,
+			amount_minor: 2_680,
 			status: 'active'
 		});
 		const gift = await first<{ recurring_id: string; total_minor: number; fee_minor: number }>(
 			stmt('select recurring_id, total_minor, fee_minor from donation where id = ?', AUTHORIZED_ID)
 		);
-		expect(gift).toEqual({ recurring_id: plan?.id, total_minor: 2_575, fee_minor: 75 });
+		expect(gift).toEqual({ recurring_id: plan?.id, total_minor: 2_680, fee_minor: 80 });
 		const paid = await first<{ status: string; provider: string }>(
 			stmt(`select status, provider from payment where provider_txn_id = 'pay_r1'`)
 		);
@@ -684,7 +687,7 @@ describe('settleEvent() — a repeating gift the sponsor took', () => {
 		const gifts = await all<{ id: string; total_minor: number }>(
 			stmt('select id, total_minor from donation where recurring_id = ?', plan?.id ?? '')
 		);
-		expect(gifts.map((g) => g.total_minor)).toEqual([2_575, 2_575]);
+		expect(gifts.map((g) => g.total_minor)).toEqual([2_680, 2_680]);
 		expect(await plans()).toHaveLength(1);
 		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
 		// a later collection is no news to staff.

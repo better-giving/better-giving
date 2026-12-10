@@ -3147,6 +3147,24 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(result.ok && result.quote).toMatchObject({ feeMinor: 250, totalMinor: 11_750 });
 	});
 
+	it('prices a gift that repeats at the stored rule too, and charges that total every interval', async () => {
+		await storeFeeRules({ card: { percent: 0.02, fixed_minor: 0, round_up_minor: 25 } });
+		const { d, gifts } = sponsorDeps();
+
+		const result = await mint(d, { frequency: 'monthly', coversFee: true });
+
+		expect(gifts[0]).toMatchObject({
+			amountMinor: 10_225,
+			sponsored: {
+				amount: { gift: 10_000, giftFeeCover: 225 },
+				donor: { email: 'ada@example.org' }
+			}
+		});
+		expect(result.ok && result.quote).toMatchObject({ feeMinor: 225, totalMinor: 10_225 });
+		// authorized only: nothing is paid until the first collection settles.
+		expect(await db.select().from(payment)).toHaveLength(0);
+	});
+
 	it('prices a method the sponsor stated no rule for at today’s rate', async () => {
 		await storeFeeRules({ paypal: { percent: 0.05, fixed_minor: 0 } });
 		const { d, requests } = sponsorDeps();
