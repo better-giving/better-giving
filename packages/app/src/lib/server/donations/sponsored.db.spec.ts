@@ -40,6 +40,7 @@ beforeEach(async () => {
 		'dispute',
 		'payment',
 		'line_item',
+		'gift_change',
 		'gift_match',
 		'donation',
 		'recurring_plan',
@@ -188,6 +189,18 @@ async function counts() {
 		             (select count(*) from payment where direction = 'refund') as refunds`)
 	);
 	return { groups: row?.groups, owed: row?.owed, refunds: row?.refunds };
+}
+
+/** the change rows a gift's payment owes the read API's changed-gifts walk, by the sponsor's payment id. */
+async function changeRows(providerTxnId: string): Promise<number | undefined> {
+	const row = await first<{ n: number }>(
+		stmt(
+			`select count(*) as n from gift_change c join payment p on p.id = c.payment_id
+			 where p.provider_txn_id = ?`,
+			providerTxnId
+		)
+	);
+	return row?.n;
 }
 
 async function giftRow(donationId: string) {
@@ -577,6 +590,8 @@ describe('settleEvent() — a crypto gift the sponsor took', () => {
 		expect(repeat?.donation_id).not.toBe(giftId);
 		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+		// the deposit reaches the changed-gifts walk once, and a replay adds no second row.
+		expect(await changeRows(REPEAT_ID)).toBe(1);
 
 		const again = await settleEvent(
 			{ ...partner(routes), email: mailer().port },
@@ -694,6 +709,8 @@ describe('settleEvent() — a repeating gift the sponsor took', () => {
 		expect(paid).toEqual({ status: 'succeeded', provider: 'sponsor' });
 		// the sponsor took the money, so its income is booked at the payout and nothing is posted or queued.
 		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
+		// the collection reaches the changed-gifts walk, which no posting would carry it to.
+		expect(await changeRows('pay_r1')).toBe(1);
 		// the sponsor mails the receipt, so staff's notice is the one mail.
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
 	});
@@ -715,6 +732,7 @@ describe('settleEvent() — a repeating gift the sponsor took', () => {
 		expect(gifts.map((g) => g.total_minor)).toEqual([2_680, 2_680]);
 		expect(await plans()).toHaveLength(1);
 		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
+		expect(await changeRows('pay_r2')).toBe(1);
 		// a later collection is no news to staff.
 		expect(mail.sent).toEqual([]);
 	});
@@ -729,6 +747,7 @@ describe('settleEvent() — a repeating gift the sponsor took', () => {
 
 		expect(again).toMatchObject({ ok: true, outcome: 'already_posted' });
 		expect(await plans()).toHaveLength(1);
+		expect(await changeRows('pay_r1')).toBe(1);
 	});
 
 	it('lapses the plan when the sponsor reports a failed attempt that gave up', async () => {
