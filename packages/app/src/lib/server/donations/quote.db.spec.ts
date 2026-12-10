@@ -3130,6 +3130,19 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(result.ok && result.quote).toMatchObject({ feeMinor: 100, totalMinor: 10_100 });
 	});
 
+	// worked by hand: 2% plus 30 capped at 100 on the whole fee. uncapped the gross-up of 10_000 is
+	// 10_235, so the cap binds and the fee is 100 — not the 130 a cap on the percent part alone, with
+	// the flat charge added above it, would charge.
+	it('caps the whole fee, the flat charge included, where the stored cap binds', async () => {
+		await storeFeeRules({ ach: { percent: 0.02, fixed_minor: 30, cap_minor: 100 } });
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { method: 'ach', coversFee: true });
+
+		expect(requests[0]?.sponsored?.amount).toMatchObject({ gift: 10_000, giftFeeCover: 100 });
+		expect(result.ok && result.quote).toMatchObject({ feeMinor: 100, totalMinor: 10_100 });
+	});
+
 	// worked by hand on 2% rounded up to 25: the gift's fee is 205 rounded to 225, the 11_500 beside
 	// its contribution 236 rounded to 250, and the 25 between them is the contribution's cover.
 	it('splits the two covers at the stored rule, round-up included', async () => {

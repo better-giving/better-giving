@@ -21,6 +21,18 @@ describe('a stored fee rule', () => {
 		).toEqual({ percent: 0.008, fixedMinor: 0, capMinor: 500, roundUpMinor: 5 });
 	});
 
+	it('caps the whole fee, so the form’s cap on the percent part is the stated cap less the flat charge', () => {
+		expect(feeRules({ card: { percent: 0.02, fixed_minor: 30, cap_minor: 100 } })?.card).toEqual({
+			percent: 0.02,
+			fixedMinor: 30,
+			capMinor: 70
+		});
+		// a cap under the flat charge leaves no percent part to bound, and is no rule to price by.
+		expect(
+			feeRules({ card: { percent: 0.02, fixed_minor: 30, cap_minor: 20 } })?.card
+		).toBeUndefined();
+	});
+
 	it('is read at exactly the widest rate the form prices, and dropped just over it', () => {
 		expect(feeRules({ card: { percent: 0.5, fixed_minor: 0 } })?.card).toEqual({
 			percent: 0.5,

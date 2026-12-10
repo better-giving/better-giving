@@ -239,6 +239,12 @@ function feeRulesOf(value: unknown): SponsorStanding['feeRules'] {
 /**
  * one rule as `estimateFee` in packages/form/src/fee.ts prices by: a rate that is a fraction no wider
  * than `MAX_FEE_PERCENT`, whole minor units, and a cap or step only where one is stated.
+ *
+ * the sponsor's `cap_minor` caps the whole fee allowance, the percent part and `fixed_minor` together:
+ * the fixed charge is added first, then the cap applied, then any round-up. `FeeRule.capMinor` bounds
+ * the percent part alone with the fixed charge added above it, so the stored cap is that cap less the
+ * fixed charge. a cap under the fixed charge leaves no percent part to bound and is no rule this
+ * can state, so it is dropped.
  */
 function feeRuleOf(source: Record<string, unknown> | null): FeeRule | null {
 	if (source === null) return null;
@@ -248,10 +254,11 @@ function feeRuleOf(source: Record<string, unknown> | null): FeeRule | null {
 	if (!isWhole(fixed)) return null;
 	if (cap !== undefined && cap !== null && !isWhole(cap)) return null;
 	if (step !== undefined && step !== null && !(isWhole(step) && step > 0)) return null;
+	if (typeof cap === 'number' && cap < fixed) return null;
 	return {
 		percent,
 		fixedMinor: fixed,
-		...(cap === undefined || cap === null ? {} : { capMinor: cap as number }),
+		...(cap === undefined || cap === null ? {} : { capMinor: (cap as number) - fixed }),
 		...(step === undefined || step === null ? {} : { roundUpMinor: step as number })
 	};
 }
