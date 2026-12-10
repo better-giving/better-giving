@@ -93,7 +93,7 @@ export const PROCESSOR_LABELS: Readonly<Record<ProcessorName, string>> = Object.
  * a form offers — ./recurring-provision.ts reads this before it asks any account, and a deployment
  * holding either beside a card processor offers what that processor can collect.
  *
- * the sponsor's is: its adapter answers every repeating arm (./sponsor.ts). which cadences a form
+ * the sponsor's takes them: its adapter answers every repeating arm (./sponsor.ts). which cadences a form
  * offers on a sponsored site is the stored readiness's `intervals` rather than this processor's
  * account read, so ./recurring-provision.ts asks it nothing on a page view.
  *

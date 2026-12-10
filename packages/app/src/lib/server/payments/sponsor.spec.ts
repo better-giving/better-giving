@@ -397,7 +397,7 @@ describe('a crypto gift', () => {
 		const result = await provider(fetch).createIntent(CRYPTO);
 
 		expect(JSON.parse(calls[0]?.body ?? '')).toMatchObject({ method: 'crypto', coin: 'usdttrc20' });
-		// the token a waiting screen reads the gift’s standing by is the donation id, not the payment id.
+		// the token a waiting screen reads the gift's standing by is the donation id, not the payment id.
 		expect(result).toEqual({
 			ok: true,
 			value: {
@@ -778,7 +778,7 @@ describe('a gift that repeats', () => {
 						fee_covered: 'true'
 					},
 					nextChargeAt: new Date('2026-12-27T10:00:00Z'),
-					// the delivery’s own payment, not the commitment’s latest, which may be a newer one.
+					// the delivery's own payment, not the commitment's latest, which may be a newer one.
 					providerTxnId: 'pay_1',
 					endedAt: null
 				}

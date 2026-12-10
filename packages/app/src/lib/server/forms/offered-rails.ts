@@ -79,7 +79,8 @@ export function offeredRails(readings: RailChargeabilities): readonly PaymentMet
  *
  * composed where the config is built (`publishedConfig` in ./published-config.ts), beside the
  * `providers` it checks against, so one read of the stored row decides both. no processor account is
- * asked: the sponsor's readiness changes with its next event.
+ * asked, and ./rail-cache.ts keeps nothing of this: the sponsor's readiness changes with its next
+ * event.
  */
 export function withSponsorRails(
 	sponsorRails: readonly PaymentMethod[],
