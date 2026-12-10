@@ -27,10 +27,14 @@ describe('a stored fee rule', () => {
 			fixedMinor: 30,
 			capMinor: 70
 		});
-		// a cap under the flat charge leaves no percent part to bound, and is no rule to price by.
-		expect(
-			feeRules({ card: { percent: 0.02, fixed_minor: 30, cap_minor: 20 } })?.card
-		).toBeUndefined();
+		// a cap equal to the flat charge, or under it, leaves a flat fee of the cap and no percent part.
+		for (const cap of [30, 20]) {
+			expect(feeRules({ card: { percent: 0.02, fixed_minor: 30, cap_minor: cap } })?.card).toEqual({
+				percent: 0.02,
+				fixedMinor: Math.min(30, cap),
+				capMinor: 0
+			});
+		}
 	});
 
 	it('is read at exactly the widest rate the form prices, and dropped just over it', () => {

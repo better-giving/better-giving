@@ -3065,6 +3065,19 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 		expect(gifts[0]?.idempotencyKey).toBe(gift?.id);
 	});
 
+	it('names Better Giving, not a processor this site never uses, when it refuses a gift that repeats', async () => {
+		const { d } = sponsorDeps(
+			[],
+			[{ ok: false, reason: 'unsupported', detail: 'the sponsor said unsupported' }]
+		);
+
+		const result = await mint(d, { frequency: 'monthly' });
+
+		expect(result.ok || result.reason).toBe('frequency_unsupported');
+		expect(result.ok || result.message).toContain('Better Giving');
+		expect(result.ok || result.message).not.toContain('Stripe');
+	});
+
 	it('passes the sponsor’s deposit on for a crypto gift and records it pending under the sponsor', async () => {
 		const validUntil = new Date('2026-12-04T10:00:00.000Z');
 		const { d, requests } = sponsorDeps([

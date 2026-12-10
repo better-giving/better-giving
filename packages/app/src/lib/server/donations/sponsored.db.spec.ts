@@ -627,8 +627,14 @@ describe('settleEvent() — a crypto gift the sponsor took', () => {
 			event('evt_c5', 'payment.settled', { id: REPEAT_ID })
 		);
 
-		expect(result.ok).toBe(true);
+		// the deposit is recorded and its refund with it, so the gift never stands as money kept.
+		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(mail.sent).toEqual([]);
+		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 1 });
+		const repeat = await first<{ status: string }>(
+			stmt(`select status from payment where provider_txn_id = ?`, REPEAT_ID)
+		);
+		expect(repeat?.status).toBe('succeeded');
 	});
 });
 

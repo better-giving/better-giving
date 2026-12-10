@@ -49,7 +49,6 @@ import {
 	FEE_COVERED_METADATA_KEY,
 	FEE_RAIL_METADATA_KEY,
 	GIFT_MINOR_METADATA_KEY,
-	processorOf,
 	PROCESSOR_LABELS,
 	type QuotedRail,
 	type RecurringInterval,
@@ -1783,7 +1782,7 @@ function paymentRefusal(
 		// the processor that settles the rail the donor picked, and never the one this deployment
 		// happens to hold: a donor on a cached page may name a rail whose processor was cleared
 		// since, and the pair that is set is not the pair to go and re-check.
-		const processor = processorOf(rail);
+		const processor = processors.forRail(rail).processor;
 		return refuse(
 			form,
 			'payments_not_configured',
@@ -1800,7 +1799,7 @@ function paymentRefusal(
 		return refuse(
 			form,
 			'frequency_unsupported',
-			`A gift that repeats cannot be collected on ${PROCESSOR_LABELS[processorOf(rail)]} here, ` +
+			`A gift that repeats cannot be collected on ${PROCESSOR_LABELS[processors.forRail(rail).processor]} here, ` +
 				'and nothing was charged.',
 			// read by whoever sent the request, who has no account to set up and no deployment to
 			// fix. a single gift needs nothing on the processor's account, so it is the one thing

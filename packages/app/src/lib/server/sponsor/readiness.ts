@@ -243,8 +243,8 @@ function feeRulesOf(value: unknown): SponsorStanding['feeRules'] {
  * the sponsor's `cap_minor` caps the whole fee allowance, the percent part and `fixed_minor` together:
  * the fixed charge is added first, then the cap applied, then any round-up. `FeeRule.capMinor` bounds
  * the percent part alone with the fixed charge added above it, so the stored cap is that cap less the
- * fixed charge. a cap under the fixed charge leaves no percent part to bound and is no rule this
- * can state, so it is dropped.
+ * fixed charge. a cap under the fixed charge leaves no percent part and the fee is the cap itself,
+ * a flat charge of that size.
  */
 function feeRuleOf(source: Record<string, unknown> | null): FeeRule | null {
 	if (source === null) return null;
@@ -254,11 +254,11 @@ function feeRuleOf(source: Record<string, unknown> | null): FeeRule | null {
 	if (!isWhole(fixed)) return null;
 	if (cap !== undefined && cap !== null && !isWhole(cap)) return null;
 	if (step !== undefined && step !== null && !(isWhole(step) && step > 0)) return null;
-	if (typeof cap === 'number' && cap < fixed) return null;
+	const capped = cap === undefined || cap === null ? null : (cap as number);
 	return {
 		percent,
-		fixedMinor: fixed,
-		...(cap === undefined || cap === null ? {} : { capMinor: (cap as number) - fixed }),
+		fixedMinor: capped === null ? fixed : Math.min(fixed, capped),
+		...(capped === null ? {} : { capMinor: Math.max(capped - fixed, 0) }),
 		...(step === undefined || step === null ? {} : { roundUpMinor: step as number })
 	};
 }
