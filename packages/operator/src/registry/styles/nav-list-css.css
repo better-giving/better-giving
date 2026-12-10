@@ -111,44 +111,77 @@ button.ds-nav-link {
   min-inline-size: 0;
 }
 @media (hover: hover) and (pointer: fine) {
-  .ds-nav-link:hover:not([aria-current="page"], [aria-current="true"]) {
+  .ds-nav-link:hover:not([aria-current="page"], [aria-busy="true"]) {
     background-color: var(--gray-4);
   }
 }
 /* pressed: a step darker than hover, on touch too */
-.ds-nav-link:active:not([aria-current="page"], [aria-current="true"]) {
+.ds-nav-link:active:not([aria-current="page"], [aria-busy="true"]) {
   background-color: var(--gray-5);
 }
-/* the section's sideways row takes no hover or press fill */
+/* the section's sideways row takes no hover, press or pending fill */
 @media (hover: hover) and (pointer: fine) and (width < 48rem) {
   .ds-nav-list-section .ds-nav-link:hover:not([aria-current="page"]) {
     background-color: transparent;
   }
 }
 @media (width < 48rem) {
-  .ds-nav-list-section .ds-nav-link:active:not([aria-current="page"]) {
+  .ds-nav-list-section
+    .ds-nav-link:is(:active, [aria-busy="true"]):not([aria-current="page"]) {
     background-color: transparent;
   }
 }
-/* current: the page (`page`), or in a rail the parent of the page (`true`) */
-.ds-nav-link:is([aria-current="page"], [aria-current="true"]) {
+/* current: the page */
+.ds-nav-link[aria-current="page"] {
   background-color: var(--secondary-active);
 }
-/* forced colors drop that fill: a Highlight ring 2px inside marks the row
-   there, giving way to the focus ring. the section row under 48rem has its
-   own underline instead */
+/* the ancestor of the page shown (a parent whose child is the page, a link
+   whose page holds it): accent-11 at 600, no fill */
+.ds-nav-link[aria-current="true"] {
+  color: var(--accent-11);
+  font-weight: var(--ds-font-weight-semibold);
+}
+/* pending, its page loading after a press: the press held, over any ink but
+   the page's, which keeps its own fill and ink */
+.ds-nav-link[aria-busy="true"]:not([aria-current="page"]) {
+  background-color: var(--gray-5);
+  color: var(--gray-11);
+  cursor: progress;
+}
+/* forced colors drop the fills and inks, so a ring 2px inside marks each
+   state by its shape, giving way to the focus ring: the page solid
+   Highlight, the ancestor dashed Highlight, pending dotted CanvasText. the
+   section row under 48rem has its own underline instead */
 @media (forced-colors: active) {
   .ds-nav-list:not(.ds-nav-list-section)
-    .ds-nav-link:is([aria-current="page"], [aria-current="true"]):not(
-      :focus-visible
-    ) {
+    .ds-nav-link[aria-current="page"]:not(:focus-visible) {
     outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .ds-nav-list:not(.ds-nav-list-section)
+    .ds-nav-link[aria-current="true"]:not([aria-busy="true"], :focus-visible) {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
+  .ds-nav-list:not(.ds-nav-list-section)
+    .ds-nav-link[aria-busy="true"]:not([aria-current="page"], :focus-visible) {
+    outline: 2px dotted CanvasText;
     outline-offset: -2px;
   }
 }
 @media (width >= 48rem) and (forced-colors: active) {
   .ds-nav-list-section .ds-nav-link[aria-current="page"]:not(:focus-visible) {
     outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .ds-nav-list-section
+    .ds-nav-link[aria-current="true"]:not([aria-busy="true"], :focus-visible) {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
+  .ds-nav-list-section
+    .ds-nav-link[aria-busy="true"]:not([aria-current="page"], :focus-visible) {
+    outline: 2px dotted CanvasText;
     outline-offset: -2px;
   }
 }
@@ -161,7 +194,9 @@ button.ds-nav-link {
 /* a parent row: a link to its first child over its children, the row's look
    with no fill of its own, 600 while open (aria-expanded, which the route
    sets), a chevron at its end turned down while open (mirrored under rtl
-   while closed) */
+   while closed). the note's open parent also carries aria-current="true",
+   whose 600 is the same; this rule keeps an open parent written to a
+   pre-1.4.0 note, which has aria-expanded alone, at 600 */
 .ds-nav-parent[aria-expanded="true"] {
   font-weight: var(--ds-font-weight-semibold);
 }
@@ -183,12 +218,13 @@ button.ds-nav-link {
 .ds-nav-parent[aria-expanded="false"] + .ds-nav-sub {
   display: none;
 }
-/* a child: gray-11 at rest, gray-12 hovered or current */
+/* a child: gray-11 at rest, gray-12 hovered or current; the ancestor and
+   pending inks above hold through a hover */
 .ds-nav-sublink {
   color: var(--gray-11);
 }
 @media (hover: hover) and (pointer: fine) {
-  .ds-nav-sublink:hover {
+  .ds-nav-sublink:hover:not([aria-current="true"], [aria-busy="true"]) {
     color: var(--gray-12);
   }
 }
@@ -223,12 +259,18 @@ button.ds-nav-link {
   flex-direction: column;
   gap: calc(var(--ds-spacing) * 0.5);
 }
-/* its glyphs gray-11, gray-12 on the current row */
+/* its glyphs gray-11, gray-12 on the current row, the ancestor's ink on the
+   ancestor's */
 .ds-nav-list-section .ds-nav-link > svg {
   color: var(--gray-11);
 }
 .ds-nav-list-section .ds-nav-link[aria-current="page"] > svg {
   color: var(--gray-12);
+}
+.ds-nav-list-section
+  .ds-nav-link[aria-current="true"]:not([aria-busy="true"])
+  > svg {
+  color: var(--accent-11);
 }
 @media (width < 48rem) {
   /* a sideways row on a hairline, its end under a 28px fade (the left end
@@ -262,7 +304,8 @@ button.ds-nav-link {
     flex-shrink: 0;
   }
   /* a 44px link sitting on the hairline: underlined in --primary and inked
-     accent-11 when current, the others gray-11, no hover fill */
+     accent-11 when current, inked accent-11 on an accent-7 underline as the
+     ancestor, the others gray-11, no hover fill */
   .ds-nav-list-section .ds-nav-link {
     align-items: safe center;
     min-block-size: calc(var(--ds-spacing) * 11);
@@ -280,18 +323,32 @@ button.ds-nav-link {
     background-color: transparent;
     color: var(--accent-11);
   }
-  .ds-nav-list-section .ds-nav-link[aria-current="page"] > svg {
+  .ds-nav-list-section .ds-nav-link[aria-current="true"] {
+    border-color: var(--accent-7);
+  }
+  .ds-nav-list-section
+    .ds-nav-link[aria-current="true"]:not([aria-busy="true"]) {
+    color: var(--accent-11);
+  }
+  .ds-nav-list-section .ds-nav-link[aria-current="page"] > svg,
+  .ds-nav-list-section
+    .ds-nav-link[aria-current="true"]:not([aria-busy="true"])
+    > svg {
     color: var(--gray-11);
   }
 }
 /* forced colors paint a transparent edge in a system color, which would
-   underline every link: there the others take Canvas and the current one
-   Highlight */
+   underline every link: there the others take Canvas, the current one
+   Highlight and the ancestor dashed Highlight */
 @media (width < 48rem) and (forced-colors: active) {
   .ds-nav-list-section .ds-nav-link {
     border-color: Canvas;
   }
   .ds-nav-list-section .ds-nav-link[aria-current="page"] {
     border-color: Highlight;
+  }
+  .ds-nav-list-section .ds-nav-link[aria-current="true"] {
+    border-color: Highlight;
+    border-block-end-style: dashed;
   }
 }

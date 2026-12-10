@@ -1,9 +1,11 @@
 /* the registry's top bar as plain css, no tailwind: the app's header with
-   where you are (crumbs or a title), the page's actions and the account, the
+   where you are (crumbs, a title, or the title as a menu button or a back
+   link), the page's actions and the account, the
    crumb trail on its own (.ds-crumbs, which the page header uses too) and the
    route-load line (.ds-route-progress). reads only the variables the
-   `variables` item declares. top-bar-css.test.tsx renders the React `TopBar`
-   beside it and asserts the same computed look in light and dark, for the
+   `variables` item declares, and `ds-sr-only` from `field-css` for a title
+   control's names beside a short name. top-bar-css.test.tsx renders the
+   React `TopBar` beside it and asserts the same computed look in light and dark, for the
    default and example themes, wide and at 375.
 
    the spacing step, the type sizes, the weights, the tracking, the easing and
@@ -68,6 +70,82 @@
   font-size: var(--ds-text-base);
   line-height: var(--ds-text-base-lh);
 }
+/* the title as a control, a menu button or a back link: one tab stop whose
+   text sits on the page edge (8px in, pulled back 8px), a 36px row, cut with
+   an ellipsis at 24rem, a 16px gray-11 glyph 8px from the text */
+.ds-topbar-ctl {
+  display: flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 2);
+  min-inline-size: 0;
+  max-inline-size: calc(var(--ds-spacing) * 96);
+  margin-inline-start: calc(var(--ds-spacing) * -2);
+  padding-block: var(--ds-spacing);
+  padding-inline: calc(var(--ds-spacing) * 2);
+  border: 0;
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: var(--gray-12);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+.ds-topbar-ctl > svg {
+  flex-shrink: 0;
+  inline-size: calc(var(--ds-spacing) * 4);
+  block-size: calc(var(--ds-spacing) * 4);
+  color: var(--gray-11);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-topbar-ctl:not([aria-expanded="true"]):not(:active):hover {
+    background-color: var(--gray-4);
+  }
+}
+/* pressed, and the menu open */
+.ds-topbar-ctl:active,
+.ds-topbar-ctl[aria-expanded="true"] {
+  background-color: var(--gray-5);
+}
+/* forced colors drop that fill: a Highlight ring 2px out marks it open */
+@media (forced-colors: active) {
+  .ds-topbar-ctl[aria-expanded="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+.ds-topbar-ctl:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* no pull after a brand, nor under 48rem after the app shell's menu button
+   (ds-shell-menu, shown under 48rem only): 8px from it */
+.ds-topbar-lead > :not(.ds-shell-menu) + .ds-topbar-ctl {
+  margin-inline-start: 0;
+}
+@media (width < 48rem) {
+  .ds-topbar-lead > .ds-shell-menu + .ds-topbar-ctl {
+    margin-inline-start: 0;
+  }
+}
+/* after a control, the trail: a 14px gray-11 chevron, 4px from the crumbs */
+.ds-topbar-trail {
+  display: flex;
+  align-items: safe center;
+  gap: var(--ds-spacing);
+  min-inline-size: 0;
+}
+.ds-topbar-trail > svg {
+  flex-shrink: 0;
+  inline-size: calc(var(--ds-spacing) * 3.5);
+  block-size: calc(var(--ds-spacing) * 3.5);
+  color: var(--gray-11);
+}
+/* the trail's chevron and the back link's arrow point the reading way */
+.ds-topbar-trail > svg:dir(rtl),
+a.ds-topbar-ctl > svg:dir(rtl) {
+  scale: -1 1;
+}
+
 /* the crumbs folded: the back button and the page's name, under 48rem */
 .ds-topbar-narrow {
   display: none;
@@ -98,11 +176,26 @@
     padding-inline: calc(var(--ds-spacing) * 4);
   }
   .ds-topbar-lead > .ds-crumbs,
-  .ds-topbar-secondary {
+  .ds-topbar-trail,
+  .ds-topbar-secondary,
+  .ds-topbar-ctl:has(> .ds-topbar-name) > .ds-topbar-title,
+  .ds-topbar-ctl:has(> .ds-topbar-name) > .ds-topbar-title + .ds-sr-only {
     display: none;
   }
   .ds-topbar-narrow {
     display: flex;
+  }
+  .ds-topbar-ctl > .ds-topbar-name {
+    display: block;
+  }
+}
+/* a control's short name (phone_title) shows under 48rem only. beside it
+   each text is aria-hidden and the ds-sr-only span after it names the control
+   at that text's width, leaving with it */
+@media (width >= 48rem) {
+  .ds-topbar-ctl > .ds-topbar-name,
+  .ds-topbar-ctl > .ds-topbar-name + .ds-sr-only {
+    display: none;
   }
 }
 
@@ -173,7 +266,7 @@
   margin-block-start: calc(0.5lh - var(--ds-spacing) * 1.75);
   color: var(--gray-11);
 }
-/* the chevrons and the back arrow point the reading way */
+/* the chevrons and the back arrows point the reading way */
 .ds-crumbs li > svg:dir(rtl),
 .ds-topbar-narrow > .ds-btn svg:dir(rtl) {
   scale: -1 1;
@@ -261,4 +354,10 @@
 }
 .ds-route-progress-bar:dir(rtl) {
   transform-origin: right;
+}
+/* forced colors would paint the fill Canvas, and the line would vanish */
+@media (forced-colors: active) {
+  .ds-route-progress-bar {
+    background-color: Highlight;
+  }
 }
