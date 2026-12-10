@@ -682,7 +682,9 @@ async function pressAsAPerson(target: HTMLElement): Promise<void> {
 	});
 }
 
-const ONLY_ADMIN = "You're the only admin. Make someone who has joined an admin first.";
+const ONLY_ADMIN = "You're the only admin. Promote someone else to admin before you turn this off.";
+const ONLY_ADMIN_REMOVE =
+	"You're the only admin. Promote someone else to admin before you remove yourself.";
 const alertOf = (root: HTMLElement, who: { email: string }) =>
 	rowOf(root, who)?.querySelector('[role="alert"]');
 
@@ -762,7 +764,7 @@ it('says it in the same alert when the last admin presses Remove, which sends an
 	if (remove) await pressAsAPerson(remove);
 	expect(remove?.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
 
-	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
+	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN_REMOVE);
 	expect(switchOf(root, MARIA).checked).toBe(true);
 	expect(rowOf(root, MARIA)).not.toBeUndefined();
 	expect(root.querySelector('dialog[open]')).toBeNull();
@@ -772,7 +774,7 @@ it('says it in the same alert when the last admin presses Remove, which sends an
 	await act(async () =>
 		alertOf(root, MARIA)?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 	);
-	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
+	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN_REMOVE);
 
 	await pressAsAPerson(switchOf(root, THABO));
 	expect(alertOf(root, MARIA)?.textContent).toBe('');
@@ -1383,7 +1385,7 @@ function refused(form: string, sentence: string, status: number, extra: object =
 }
 
 it('keeps a refused removal’s card up with the refusal and Close alone, though the list read after it says no', async () => {
-	const lastAdmin = ONLY_ADMIN;
+	const lastAdmin = ONLY_ADMIN_REMOVE;
 	const root = await hosted(
 		(reads) =>
 			reads === 0

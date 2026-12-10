@@ -870,7 +870,7 @@ describe('POST /admin/members on a hosted site — an admin', () => {
 
 		expect(answer.status).toBe(409);
 		expect(await formRefusal(answer)).toBe(
-			"You're the only admin. Make someone who has joined an admin first."
+			"You're the only admin. Promote someone else to admin before you turn this off."
 		);
 		expect(await roleOf('nadia@riverbanktrust.org')).toBe('admin');
 	});
@@ -888,7 +888,7 @@ describe('POST /admin/members on a hosted site — an admin', () => {
 
 		expect(answer.status).toBe(409);
 		expect(await formRefusal(answer)).toBe(
-			"You're the only admin. Make someone who has joined an admin first."
+			"You're the only admin. Promote someone else to admin before you remove yourself."
 		);
 		expect(await sessionsFor('nadia@riverbanktrust.org')).toBe(1);
 		// the revalidated read still names the asked row, so the card that asked can say why.

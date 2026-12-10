@@ -256,8 +256,12 @@ const INVITE_REFUSAL_STATUS = {
 	invalid_email: 400
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
-/** what the last joined admin is told when they press to stop being one or to be removed. */
-const ONLY_ADMIN = "You're the only admin. Make someone who has joined an admin first.";
+/** what the last joined admin is told when they press their switch to stop being one. */
+const ONLY_ADMIN = "You're the only admin. Promote someone else to admin before you turn this off.";
+
+/** the same rule on the card that would remove them, where nothing is being switched off. */
+const ONLY_ADMIN_REMOVE =
+	"You're the only admin. Promote someone else to admin before you remove yourself.";
 
 /**
  * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). a
@@ -277,6 +281,11 @@ const ROLE_REFUSAL_STATUS = {
 	'lost-admin': 403,
 	'last-admin': 409
 } as const satisfies Record<RoleRefusal, RejectionStatus>;
+
+/** a removal refused for the last admin says it about the removal, not about the switch. */
+function removalRefusal(reason: RoleRefusal) {
+	return reason === 'last-admin' ? ONLY_ADMIN_REMOVE : ROLE_REFUSALS[reason];
+}
 
 /**
  * what a mail that did not go says, in the same place.
@@ -554,7 +563,7 @@ export async function action(args: Route.ActionArgs) {
 				default:
 					return invalid(
 						ROLE_REFUSAL_STATUS[removal.reason],
-						submission.reject({ formErrors: [ROLE_REFUSALS[removal.reason]] })
+						submission.reject({ formErrors: [removalRefusal(removal.reason)] })
 					);
 			}
 		}
@@ -1173,7 +1182,7 @@ function HostedMemberRow({
 	const removeSaid = lastAdmin && triedAt !== null && pressSeq - triedAt <= 1;
 	const press = {
 		...rolePress,
-		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN : null),
+		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN_REMOVE : null),
 		// each press is a new text node in the alert, so a repeat is announced again.
 		saidKey: triedAt
 	};
