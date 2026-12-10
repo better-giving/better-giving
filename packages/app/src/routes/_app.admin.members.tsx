@@ -1190,7 +1190,11 @@ function HostedMemberRow({
 		...rolePress,
 		refusal: rolePress.refusal ?? (said === null ? null : LAST_ADMIN_SAID[said]),
 		// each press is a new text node in the alert, so a repeat is announced again.
-		saidKey: tried?.at ?? null
+		saidKey: tried?.at ?? null,
+		// the alert speaks for one control at a time: the other is not described by a sentence about
+		// the first. a refusal the switch's own press brought back describes the switch alone.
+		roleDescribed: rolePress.refusal !== null || said === 'role',
+		removeDescribed: rolePress.refusal === null && said === 'remove'
 	};
 
 	return (
@@ -1233,7 +1237,7 @@ function HostedMemberRow({
 						size="sm"
 						id={removeId(row.id)}
 						aria-label={removeName(row)}
-						aria-describedby={press.refusal === null ? undefined : alertId}
+						aria-describedby={press.removeDescribed ? alertId : undefined}
 						onClick={() => setTried({ at: pressSeq, by: 'remove' })}
 					>
 						Remove
@@ -1336,12 +1340,15 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
  */
 function RoleSwitch({
 	row,
-	press: { fetcher, out, saving, refusal, saidKey },
+	press: { fetcher, out, saving, refusal, saidKey, roleDescribed },
 	alertId,
 	onOnlyAdmin
 }: {
 	readonly row: HostedRow;
-	readonly press: ReturnType<typeof useRolePress> & { readonly saidKey: number | null };
+	readonly press: ReturnType<typeof useRolePress> & {
+		readonly saidKey: number | null;
+		readonly roleDescribed: boolean;
+	};
 	readonly alertId: string;
 	/** set on the last admin's row: called by a press that would turn them off, which sends nothing. */
 	readonly onOnlyAdmin: (() => void) | undefined;
@@ -1391,7 +1398,7 @@ function RoleSwitch({
 					// the column header says Role and the switch says whether the row is an admin, so the
 					// name is stated rather than taken from the two headers.
 					aria-label={`${ADMIN_WORD} ${row.email}`}
-					aria-describedby={refusal === null ? undefined : alertId}
+					aria-describedby={roleDescribed ? alertId : undefined}
 					aria-busy={out || undefined}
 					// the press is read off the click, from the row's own position (`on`) rather than the
 					// box's checked value, and the box is held where it is: it moves only when the row does.

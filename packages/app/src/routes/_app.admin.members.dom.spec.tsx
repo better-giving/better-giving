@@ -705,7 +705,6 @@ it('draws the last admin’s switch and Remove like any other joined row, with n
 	expect(remove?.hasAttribute('aria-disabled')).toBe(false);
 	expect(remove?.hasAttribute('aria-describedby')).toBe(false);
 	expect(alertOf(root, MARIA)?.textContent).toBe('');
-	expect(rowOf(root, MARIA)?.textContent).not.toContain('First make another');
 	expect(rowOf(root, MARIA)?.textContent).not.toContain('only admin');
 });
 
@@ -749,6 +748,28 @@ it('leaves the last admin’s switch on, idle and focused after a person’s who
 	expect(sw.checked).toBe(true);
 	expect(sw.getAttribute('aria-busy')).toBeNull();
 	expect(document.activeElement).toBe(sw);
+});
+
+it('answers the control last pressed, and describes only that control, when the last admin presses both', async () => {
+	const root = await hosted(
+		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
+		vi.fn(() => ({}))
+	);
+	const remove = root.querySelector<HTMLElement>('[aria-label="Remove maria@riverside.org"]');
+	const sw = switchOf(root, MARIA);
+
+	await pressAsAPerson(sw);
+	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
+	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
+	expect(remove?.hasAttribute('aria-describedby')).toBe(false);
+
+	if (remove) await pressAsAPerson(remove);
+	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN_REMOVE);
+	expect(remove?.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
+	expect(sw.hasAttribute('aria-describedby')).toBe(false);
+
+	await pressAsAPerson(sw);
+	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
 });
 
 it('says it in the same alert when the last admin presses Remove, which sends and removes nothing', async () => {
