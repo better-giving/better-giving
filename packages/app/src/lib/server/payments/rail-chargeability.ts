@@ -249,9 +249,9 @@ export type RailChargeabilities = Readonly<Partial<Record<ProcessorName, RailCha
  * waiting on this is a donor's browser booting a form or an operator holding a screen open.
  *
  * the sponsor is never asked: it has no account read (`readAccountChargeability` in ./sponsor.ts),
- * so a reading keyed to it would only ever be `unreadable`. on a sponsored site every rail but
- * crypto settles through it (`forRail` in ./factory.ts), so the one account that decides a rail is
- * NOWPayments', and no other processor is asked.
+ * so a reading keyed to it would only ever be `unreadable`. on a sponsored site every rail settles
+ * through it (`forRail` in ./factory.ts) and its stored readiness decides them
+ * (`withSponsorRails` in ../forms/offered-rails.ts), so no processor is asked at all.
  *
  * never throws and never rejects, for the reason the single read below does not.
  */
@@ -259,9 +259,7 @@ export async function readRailChargeabilities(
 	processors: Processors
 ): Promise<RailChargeabilities> {
 	const sponsored = processors.configured.includes('sponsor');
-	const asked = sponsored
-		? processors.configured.filter((name) => name === 'nowpayments')
-		: processors.configured;
+	const asked = sponsored ? [] : processors.configured;
 	const readings = await Promise.all(
 		asked.map(async (name) => [name, await readRailChargeability(processors.for(name))] as const)
 	);

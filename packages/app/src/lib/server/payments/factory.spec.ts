@@ -839,9 +839,16 @@ describe('the sponsor', () => {
 		expect(sponsorApiKey(source)).toBeNull();
 	});
 
-	it('leaves crypto on NOWPayments where the sponsor is on', () => {
+	it('hands crypto to the sponsor too where it is on, whether or not NOWPayments is held', () => {
 		const held = { ...NOWPAYMENTS_HELD, ...SPONSOR_HELD };
-		expect(createPaymentProviders(held).forRail('crypto').processor).toBe('nowpayments');
+		expect(createPaymentProviders(held).forRail('crypto').processor).toBe('sponsor');
+		expect(createPaymentProviders(SPONSOR_HELD).forRail('crypto').processor).toBe('sponsor');
+	});
+
+	it('leaves crypto on NOWPayments where the sponsor is not on', () => {
+		expect(createPaymentProviders(NOWPAYMENTS_HELD).forRail('crypto').processor).toBe(
+			'nowpayments'
+		);
 	});
 
 	it('routes nothing to the sponsor where only one of its values is set', () => {

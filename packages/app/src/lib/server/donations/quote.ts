@@ -49,7 +49,6 @@ import {
 	FEE_COVERED_METADATA_KEY,
 	FEE_RAIL_METADATA_KEY,
 	GIFT_MINOR_METADATA_KEY,
-	processorOf,
 	PROCESSOR_LABELS,
 	type QuotedRail,
 	type RecurringInterval,
@@ -416,7 +415,10 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	// carried `contribution` (built from the stored readiness and the form's own switch), and a
 	// contribution is taken beside this gift. never read off the request. checked before the
 	// challenge, as the body is.
-	const sponsorTakes = deps.processors.forRail(submission.method).processor === 'sponsor';
+	// never beside a coin: a crypto gift settles at what arrives, and the form asks no contribution on it.
+	const sponsorTakes =
+		deps.processors.forRail(submission.method).processor === 'sponsor' &&
+		submission.method !== 'crypto';
 	const offered =
 		sponsorTakes && config.contribution !== undefined && takesContributionBeside(submission);
 	const contributionRefused = refusedContribution(form, submission, sponsorTakes);
@@ -588,7 +590,10 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		);
 	}
 
-	if (deposit !== undefined) {
+	// the sponsor mails the donor for a gift it took and watches its address (it sends the receipt, the
+	// refund and the tribute notice, and reads the deposit back), so this site's own copy of the
+	// instructions would be a second mail for one gift.
+	if (deposit !== undefined && provider.processor !== 'sponsor') {
 		later(
 			deps,
 			sendCryptoPending(deps, {
@@ -944,7 +949,8 @@ async function mintCommitment(
 	const donationId = uuidv7();
 	const giftToken = mintGiftMatchToken();
 
-	const gift = await deps.processors.forRail(submission.method).createRecurringGift({
+	const provider = deps.processors.forRail(submission.method);
+	const gift = await provider.createRecurringGift({
 		amountMinor: priced.chargeMinor,
 		currency,
 		interval,
@@ -965,7 +971,19 @@ async function mintCommitment(
 			// charge is `amountMinor` above, and the donor's own figure is the difference.
 			giftMinor: priced.chargeMinor - priced.feeMinor,
 			coversFee: submission.coversFee
-		})
+		}),
+		// the sponsor is told the donor and the parts; no contribution is taken beside a gift that
+		// repeats, so none was offered (`takesContributionBeside`).
+		...(await sponsoredFor(deps, provider.processor, {
+			donationId,
+			form,
+			submission,
+			attempt,
+			totalMinor: priced.chargeMinor,
+			feeMinor: priced.feeMinor,
+			contribution: NO_CONTRIBUTION,
+			offered: false
+		}))
 	});
 	if (!gift.ok) {
 		return paymentRefusal(
@@ -1482,7 +1500,7 @@ function priceContribution(
 /**
  * a contribution the sponsor itself cannot take, refused rather than dropped
  * (`QuoteRequest.contributionMinor` in packages/form/src/v1.ts): one on a rail the sponsor does not
- * process, one beside a gift that repeats, which the sponsor does not take, and one beside a
+ * process or takes none beside, crypto among them, one beside a gift that repeats, and one beside a
  * donor-advised fund gift, whose grant total the fund's window has already fixed. neither the form's
  * own switch nor a stored readiness that states no contribution refuses anything here: `mintQuote`
  * drops such a contribution after this check, charging the gift without it. `null` where there is
@@ -1767,7 +1785,7 @@ function paymentRefusal(
 		// the processor that settles the rail the donor picked, and never the one this deployment
 		// happens to hold: a donor on a cached page may name a rail whose processor was cleared
 		// since, and the pair that is set is not the pair to go and re-check.
-		const processor = processorOf(rail);
+		const processor = processors.forRail(rail).processor;
 		return refuse(
 			form,
 			'payments_not_configured',
@@ -1784,7 +1802,7 @@ function paymentRefusal(
 		return refuse(
 			form,
 			'frequency_unsupported',
-			`A gift that repeats cannot be collected on ${PROCESSOR_LABELS[processorOf(rail)]} here, ` +
+			`A gift that repeats cannot be collected on ${PROCESSOR_LABELS[processors.forRail(rail).processor]} here, ` +
 				'and nothing was charged.',
 			// read by whoever sent the request, who has no account to set up and no deployment to
 			// fix. a single gift needs nothing on the processor's account, so it is the one thing

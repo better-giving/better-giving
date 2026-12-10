@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IntentRequest } from './provider';
+import type { IntentRequest, RecurringGiftRequest, SponsoredGift } from './provider';
 import {
 	createSponsorProvider,
 	forgetSponsorBalances,
@@ -379,6 +379,577 @@ describe('readSettlement', () => {
 	});
 });
 
+describe('a crypto gift', () => {
+	const CRYPTO: IntentRequest = { ...INTENT, method: 'crypto', coin: 'usdttrc20' };
+	const DEPOSIT = {
+		address: 'TXyz',
+		memo: null,
+		coin: 'usdttrc20',
+		network: 'Tron',
+		coin_amount: '103.30',
+		gift_coin_amount: '100',
+		valid_until: '2026-12-04T10:00:00Z'
+	};
+	const ANSWER = { id: 'pay_9', client: { provider: 'sponsor', token: 'pay_9' }, deposit: DEPOSIT };
+
+	it('posts the coin with the method and hands the deposit on, valid until the time it states', async () => {
+		const { fetch, calls } = scripted([{ status: 201, json: ANSWER }]);
+		const result = await provider(fetch).createIntent(CRYPTO);
+
+		expect(JSON.parse(calls[0]?.body ?? '')).toMatchObject({ method: 'crypto', coin: 'usdttrc20' });
+		// the token a waiting screen reads the gift's standing by is the donation id, not the payment id.
+		expect(result).toEqual({
+			ok: true,
+			value: {
+				providerTxnId: 'pay_9',
+				paymentToken: GIFT_ID,
+				deposit: {
+					address: 'TXyz',
+					memo: null,
+					coin: 'usdttrc20',
+					network: 'Tron',
+					coinAmount: '103.3',
+					giftCoinAmount: '100',
+					validUntil: new Date('2026-12-04T10:00:00Z')
+				}
+			}
+		});
+	});
+
+	it('carries a memo, and a deposit with no gift figure states none', async () => {
+		const { fetch } = scripted([
+			{
+				status: 201,
+				json: {
+					...ANSWER,
+					deposit: { ...DEPOSIT, memo: '48213', gift_coin_amount: undefined }
+				}
+			}
+		]);
+		const result = await provider(fetch).createIntent(CRYPTO);
+
+		expect(result.ok && result.value.deposit).toMatchObject({ memo: '48213' });
+		expect(result.ok && result.value.deposit && 'giftCoinAmount' in result.value.deposit).toBe(
+			false
+		);
+	});
+
+	it.each([
+		['none at all', undefined],
+		['no valid_until', { ...DEPOSIT, valid_until: undefined }],
+		['no address', { ...DEPOSIT, address: '' }],
+		['an amount that is no decimal', { ...DEPOSIT, coin_amount: '1e3' }],
+		['an amount of nothing', { ...DEPOSIT, coin_amount: '0.00' }],
+		['a memo that is no text', { ...DEPOSIT, memo: 7 }]
+	])(
+		'answers a payment carrying %s as one it cannot read, since the form refuses the deposit',
+		async (_what, deposit) => {
+			const { fetch } = scripted([{ status: 201, json: { ...ANSWER, deposit } }]);
+			const result = await provider(fetch).createIntent(CRYPTO);
+			expect(result).toMatchObject({ ok: false, reason: 'provider_error' });
+		}
+	);
+
+	it('answers a coin the sponsor does not accept as coin_not_accepted', async () => {
+		const { fetch } = scripted([{ status: 422, json: { code: 'coin_not_accepted' } }]);
+		const result = await provider(fetch).createIntent(CRYPTO);
+		expect(result).toMatchObject({ ok: false, reason: 'coin_not_accepted' });
+	});
+
+	describe('on arrival', () => {
+		const ARRIVED = {
+			id: 'pay_9',
+			gift_id: GIFT_ID,
+			status: 'succeeded',
+			method: 'crypto',
+			amount: { gift: 9_000, gift_fee_cover: 297, contribution: 0, contribution_fee_cover: 0 },
+			currency: 'usd',
+			occurred_at: '2026-11-27T10:00:00Z',
+			arrival: {
+				coin: 'usdttrc20',
+				coin_amount: '93.00',
+				valued_by: 'arrival_rate',
+				repeat_of: null
+			}
+		};
+
+		it('settles at the restated parts, naming the coin that arrived and how it was valued', async () => {
+			const { fetch } = scripted([{ status: 200, json: ARRIVED }]);
+			const result = await provider(fetch).readSettlement('pay_9');
+
+			expect(result).toEqual({
+				ok: true,
+				value: {
+					providerTxnId: 'pay_9',
+					status: 'succeeded',
+					method: 'crypto',
+					amountMinor: 9_297,
+					currency: 'USD',
+					feeMinor: null,
+					metadata: { donation_id: GIFT_ID, gift_minor: '9000', fee_covered: 'true' },
+					occurredAt: new Date('2026-11-27T10:00:00Z'),
+					arrival: {
+						coin: 'usdttrc20',
+						coinAmount: '93',
+						valuedBy: 'arrival_rate',
+						repeatOf: null
+					}
+				}
+			});
+		});
+
+		it('reads a deposit sent again as a payment of its own, naming the first and no gift', async () => {
+			const { fetch } = scripted([
+				{
+					status: 200,
+					json: {
+						...ARRIVED,
+						id: 'pay_10',
+						gift_id: undefined,
+						arrival: { ...ARRIVED.arrival, valued_by: 'processor_estimate', repeat_of: 'pay_9' }
+					}
+				}
+			]);
+			const result = await provider(fetch).readSettlement('pay_10');
+
+			expect(result).toMatchObject({
+				ok: true,
+				value: {
+					providerTxnId: 'pay_10',
+					metadata: {},
+					arrival: { repeatOf: 'pay_9', valuedBy: 'processor_estimate' }
+				}
+			});
+		});
+
+		it('never settles a repeat deposit under the first one’s gift, even where it names it', async () => {
+			const { fetch } = scripted([
+				{
+					status: 200,
+					json: { ...ARRIVED, id: 'pay_10', arrival: { ...ARRIVED.arrival, repeat_of: 'pay_9' } }
+				}
+			]);
+			const result = await provider(fetch).readSettlement('pay_10');
+			expect(result.ok && result.value.metadata).toEqual({});
+		});
+
+		it('names no gift for a collection under a repeating gift, which recurring.charged writes', async () => {
+			const { fetch } = scripted([
+				{
+					status: 200,
+					json: { ...ARRIVED, method: 'card', arrival: undefined, recurring_id: 'rec_1' }
+				}
+			]);
+			const result = await provider(fetch).readSettlement('pay_9');
+			expect(result.ok && result.value.metadata).toEqual({});
+		});
+
+		it('reads a coin payment not yet paid as no arrival', async () => {
+			const { fetch } = scripted([
+				{ status: 200, json: { ...ARRIVED, status: 'pending', arrival: undefined } }
+			]);
+			const result = await provider(fetch).readSettlement('pay_9');
+			expect(result).toMatchObject({ ok: true, value: { status: 'pending', arrival: null } });
+		});
+
+		it.each([
+			['no coin', { coin_amount: '1', valued_by: 'arrival_rate', repeat_of: null }],
+			['no amount', { coin: 'btc', valued_by: 'arrival_rate', repeat_of: null }],
+			['a valuation it does not know', { coin: 'btc', coin_amount: '1', valued_by: 'guess' }]
+		])('answers an arrival with %s as unreadable, to be read again', async (_what, arrival) => {
+			const { fetch } = scripted([{ status: 200, json: { ...ARRIVED, arrival } }]);
+			const result = await provider(fetch).readSettlement('pay_9');
+			expect(result).toMatchObject({ ok: false, reason: 'provider_error' });
+		});
+	});
+
+	it('refuses to price an amount of a coin, since the sponsor has no route for it', async () => {
+		const result = await provider(NO_FETCH).estimateCoinValue({
+			coin: 'btc',
+			coinAmount: '1',
+			currency: 'USD'
+		});
+		expect(result).toMatchObject({ ok: false, reason: 'unsupported' });
+	});
+
+	it('lists the coins the readiness states, as a form draws them', async () => {
+		const { fetch, calls } = scripted([
+			{
+				status: 200,
+				json: {
+					revision: 3,
+					coins: [
+						{
+							coin: 'btc',
+							ticker: 'btc',
+							name: 'Bitcoin',
+							network: 'Bitcoin',
+							memo_required: false,
+							logo: 'https://cdn.example/btc.svg',
+							popular: true
+						},
+						{ coin: 'broken' }
+					]
+				}
+			}
+		]);
+		const result = await provider(fetch).listPayableCoins();
+
+		expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/readiness');
+		expect(result).toEqual({
+			ok: true,
+			value: [
+				{
+					coin: 'btc',
+					ticker: 'btc',
+					name: 'Bitcoin',
+					network: 'Bitcoin',
+					memoRequired: false,
+					logo: 'https://cdn.example/btc.svg',
+					popular: true
+				}
+			]
+		});
+	});
+
+	it('answers a readiness stating no coin list as unreadable', async () => {
+		const { fetch } = scripted([{ status: 200, json: { revision: 3 } }]);
+		const result = await provider(fetch).listPayableCoins();
+		expect(result).toMatchObject({ ok: false, reason: 'provider_error' });
+	});
+});
+
+describe('a gift that repeats', () => {
+	const { tribute: _tribute, ...GIVEN } = INTENT.sponsored as SponsoredGift;
+	const REQUEST: RecurringGiftRequest = {
+		amountMinor: 2_575,
+		currency: 'USD',
+		interval: 'monthly',
+		method: 'card',
+		idempotencyKey: GIFT_ID,
+		donorPageUrl: 'https://give.example.org/form-1',
+		sponsored: {
+			...GIVEN,
+			amount: { gift: 2_500, giftFeeCover: 75, contribution: 0, contributionFeeCover: 0 }
+		}
+	};
+	const CREATED = {
+		id: 'rec_1',
+		customer_id: 'cus_1',
+		state: 'pending',
+		started_at: '2026-11-27T10:00:00Z',
+		client: { provider: 'stripe', token: 'seti_secret' }
+	};
+
+	describe('createRecurringGift', () => {
+		it('posts the payment body plus the interval and the donor page, under the gift id', async () => {
+			const { fetch, calls } = scripted([{ status: 201, json: CREATED }]);
+			const result = await provider(fetch).createRecurringGift(REQUEST);
+
+			expect(calls[0]?.method).toBe('POST');
+			expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/recurring');
+			expect(calls[0]?.headers.get('idempotency-key')).toBe(GIFT_ID);
+			expect(JSON.parse(calls[0]?.body ?? '')).toEqual({
+				gift_id: GIFT_ID,
+				amount: { gift: 2_500, gift_fee_cover: 75, contribution: 0, contribution_fee_cover: 0 },
+				currency: 'USD',
+				method: 'card',
+				contribution_offered: false,
+				deployment_origin: 'https://give.example.org',
+				page_origin: 'https://www.example.org',
+				donor_ip: '203.0.113.7',
+				donor: { email: 'ada@example.org', first_name: 'Ada', last_name: 'Lovelace' },
+				form: { id: 'form-1', name: 'Spring appeal' },
+				program: { id: 'program-1', name: 'Meals' },
+				interval: 'monthly',
+				donor_page_url: 'https://give.example.org/form-1'
+			});
+			expect(result).toEqual({
+				ok: true,
+				value: {
+					providerGiftId: 'rec_1',
+					providerCustomerId: 'cus_1',
+					state: 'pending',
+					paymentToken: 'seti_secret',
+					startedAt: new Date('2026-11-27T10:00:00Z')
+				}
+			});
+		});
+
+		it('refuses a request with no gift to tell the sponsor of, calling nobody', async () => {
+			const { sponsored: _none, ...bare } = REQUEST;
+			const result = await provider(NO_FETCH).createRecurringGift(bare);
+			expect(result).toMatchObject({ ok: false, reason: 'invalid_request' });
+		});
+
+		it('answers a state it does not know as pending, the direction safe to be wrong in', async () => {
+			const { fetch } = scripted([{ status: 201, json: { ...CREATED, state: 'trialing' } }]);
+			const result = await provider(fetch).createRecurringGift(REQUEST);
+			expect(result.ok && result.value.state).toBe('pending');
+		});
+
+		it('answers an interval the sponsor does not take as unsupported', async () => {
+			const { fetch } = scripted([{ status: 422, json: { code: 'unsupported' } }]);
+			const result = await provider(fetch).createRecurringGift(REQUEST);
+			expect(result).toMatchObject({ ok: false, reason: 'unsupported' });
+		});
+
+		it('answers a gift with no customer or token as one it cannot read', async () => {
+			const { fetch } = scripted([{ status: 201, json: { ...CREATED, client: {} } }]);
+			const result = await provider(fetch).createRecurringGift(REQUEST);
+			expect(result).toMatchObject({ ok: false, reason: 'provider_error' });
+		});
+	});
+
+	describe('cancelRecurringGift', () => {
+		it('cancels at once and answers the time it ended, the same each time it is repeated', async () => {
+			const answer = { id: 'rec_1', ended_at: '2026-11-28T10:00:00Z' };
+			const { fetch, calls } = scripted([
+				{ status: 200, json: answer },
+				{ status: 200, json: answer }
+			]);
+			const first = await provider(fetch).cancelRecurringGift('rec_1');
+			const again = await provider(fetch).cancelRecurringGift('rec_1');
+
+			expect(calls[0]?.method).toBe('POST');
+			expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/recurring/rec_1/cancel');
+			expect(calls[0]?.headers.get('idempotency-key')).toBe(
+				calls[1]?.headers.get('idempotency-key')
+			);
+			expect(first).toEqual({
+				ok: true,
+				value: { providerGiftId: 'rec_1', endedAt: new Date('2026-11-28T10:00:00Z') }
+			});
+			expect(again).toEqual(first);
+		});
+
+		it('answers a gift the sponsor does not hold as not_found', async () => {
+			const { fetch } = scripted([{ status: 404, json: { code: 'not_found' } }]);
+			const result = await provider(fetch).cancelRecurringGift('rec_x');
+			expect(result).toMatchObject({ ok: false, reason: 'not_found' });
+		});
+
+		it('answers a cancel with no end time as unreadable', async () => {
+			const { fetch } = scripted([{ status: 200, json: { id: 'rec_1' } }]);
+			const result = await provider(fetch).cancelRecurringGift('rec_1');
+			expect(result).toMatchObject({ ok: false, reason: 'provider_error' });
+		});
+	});
+
+	describe('readRecurringGift', () => {
+		const RECURRING = {
+			id: 'rec_1',
+			gift_id: GIFT_ID,
+			customer_id: 'cus_1',
+			state: 'active',
+			interval: 'monthly',
+			amount: { gift: 2_500, gift_fee_cover: 75, contribution: 0, contribution_fee_cover: 0 },
+			next_charge_at: '2026-12-27T10:00:00Z',
+			latest_payment_id: 'pay_2',
+			ended_at: null
+		};
+		const event = (over: Record<string, unknown> = {}) => ({
+			kind: 'recurring' as const,
+			id: 'evt_2',
+			type: 'recurring.charged',
+			occurredAt: new Date('2026-11-27T10:00:00Z'),
+			providerNoticeId: 'rec_1',
+			...over
+		});
+
+		it('reads a collection with the gift, the interval and the parts the first collection writes its plan from', async () => {
+			const { fetch, calls } = scripted([{ status: 200, json: RECURRING }]);
+			const result = await provider(fetch).readRecurringGift(event({ providerTxnId: 'pay_1' }));
+
+			expect(calls[0]?.method).toBe('GET');
+			expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/recurring/rec_1');
+			expect(result).toEqual({
+				ok: true,
+				value: {
+					about: 'collection',
+					providerGiftId: 'rec_1',
+					providerCustomerId: 'cus_1',
+					state: 'active',
+					interval: 'monthly',
+					metadata: {
+						donation_id: GIFT_ID,
+						interval: 'monthly',
+						gift_minor: '2500',
+						fee_covered: 'true'
+					},
+					nextChargeAt: new Date('2026-12-27T10:00:00Z'),
+					// the delivery's own payment, not the commitment's latest, which may be a newer one.
+					providerTxnId: 'pay_1',
+					endedAt: null
+				}
+			});
+		});
+
+		it('states the fee as not covered where the donor covered none', async () => {
+			const { fetch } = scripted([
+				{
+					status: 200,
+					json: { ...RECURRING, amount: { ...RECURRING.amount, gift_fee_cover: 0 } }
+				}
+			]);
+			const result = await provider(fetch).readRecurringGift(event({ providerTxnId: 'pay_1' }));
+			expect(result.ok && result.value.metadata).toMatchObject({
+				gift_minor: '2500',
+				fee_covered: 'false'
+			});
+		});
+
+		it('reads an ended gift as the commitment’s standing, with the time it ended', async () => {
+			const { fetch } = scripted([
+				{
+					status: 200,
+					json: {
+						...RECURRING,
+						state: 'ended',
+						ended_at: '2026-11-28T10:00:00Z',
+						next_charge_at: null
+					}
+				}
+			]);
+			const result = await provider(fetch).readRecurringGift(event({ type: 'recurring.ended' }));
+
+			expect(result).toMatchObject({
+				ok: true,
+				value: {
+					about: 'commitment',
+					state: 'ended',
+					providerTxnId: null,
+					nextChargeAt: null,
+					endedAt: new Date('2026-11-28T10:00:00Z')
+				}
+			});
+		});
+
+		it('reads a failed attempt from the delivery as a collection that failed, keyed by the delivery', async () => {
+			const { fetch } = scripted([{ status: 200, json: { ...RECURRING, state: 'lapsed' } }]);
+			const delivered = {
+				attemptCount: 3,
+				nextRetryAt: null,
+				amountMinor: 2_575,
+				currency: 'USD'
+			};
+			const result = await provider(fetch).readRecurringGift(
+				event({ type: 'recurring.failed', delivered })
+			);
+
+			expect(result).toMatchObject({
+				ok: true,
+				value: {
+					about: 'collection',
+					state: 'lapsed',
+					providerTxnId: null,
+					failedAttempt: {
+						attemptKey: 'evt_2',
+						attemptCount: 3,
+						nextRetryAt: null,
+						amountMinor: 2_575,
+						currency: 'USD',
+						failedAt: new Date('2026-11-27T10:00:00Z')
+					}
+				}
+			});
+		});
+
+		it.each(['cancelled', 'past_due', null])(
+			'reads the state %s as lapsed and says the word back, so a gift in a state nobody knows is not kept collecting',
+			async (word) => {
+				const { fetch } = scripted([
+					{ status: 200, json: { ...RECURRING, state: word ?? undefined } }
+				]);
+				const result = await provider(fetch).readRecurringGift(event());
+				expect(result).toMatchObject({
+					ok: true,
+					value: { state: 'lapsed', stateSaid: word ?? 'none' }
+				});
+			}
+		);
+
+		it('says no word back for a state it knows', async () => {
+			const { fetch } = scripted([{ status: 200, json: RECURRING }]);
+			const result = await provider(fetch).readRecurringGift(event());
+			expect(result.ok && 'stateSaid' in result.value).toBe(false);
+		});
+
+		it('reads a cadence it cannot model as none, so the metadata’s stands alone', async () => {
+			const { fetch } = scripted([{ status: 200, json: { ...RECURRING, interval: 'weekly' } }]);
+			const result = await provider(fetch).readRecurringGift(event());
+			expect(result.ok && result.value.interval).toBeNull();
+			expect(result.ok && result.value.metadata).not.toHaveProperty('interval');
+		});
+
+		it('answers a gift with no gift id, customer or parts as one it cannot read', async () => {
+			for (const broken of [
+				{ gift_id: undefined },
+				{ customer_id: undefined },
+				{ amount: { gift: 'x' } }
+			]) {
+				const { fetch } = scripted([{ status: 200, json: { ...RECURRING, ...broken } }]);
+				const result = await provider(fetch).readRecurringGift(event());
+				expect(result).toMatchObject({ ok: false, reason: 'provider_error' });
+			}
+		});
+
+		it('answers a gift the sponsor does not hold as not_found', async () => {
+			const { fetch } = scripted([{ status: 404, json: { code: 'not_found' } }]);
+			const result = await provider(fetch).readRecurringGift(event());
+			expect(result).toMatchObject({ ok: false, reason: 'not_found' });
+		});
+	});
+
+	describe('the provision reads', () => {
+		it('read GET /readiness, and call repeating gifts ready where it states a cadence for some way to give', async () => {
+			const { fetch, calls } = scripted([
+				{ status: 200, json: { intervals: { card: ['monthly'], ach: [] } } },
+				{ status: 200, json: { intervals: { card: ['monthly'] } } }
+			]);
+			expect(await provider(fetch).readRecurringGiftProvision()).toEqual({
+				ok: true,
+				value: 'ready'
+			});
+			expect(await provider(fetch).prepareRecurringGifts()).toEqual({
+				ok: true,
+				value: { created: false }
+			});
+			expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+				'GET https://better.giving/api/partner/v1/readiness',
+				'GET https://better.giving/api/partner/v1/readiness'
+			]);
+		});
+
+		it.each([
+			['no cadence stated', { intervals: { card: [], crypto: [] } }],
+			['weekly alone', { intervals: { card: ['weekly'] } }],
+			['no table at all', {}]
+		])('call them absent where the readiness states %s', async (_what, body) => {
+			const { fetch } = scripted([
+				{ status: 200, json: body },
+				{ status: 200, json: body }
+			]);
+			expect(await provider(fetch).readRecurringGiftProvision()).toEqual({
+				ok: true,
+				value: 'absent'
+			});
+			expect(await provider(fetch).prepareRecurringGifts()).toMatchObject({
+				ok: false,
+				reason: 'unsupported'
+			});
+		});
+
+		it('fail with the sponsor’s refusal where the readiness cannot be read', async () => {
+			const { fetch } = scripted([{ status: 401, json: { code: 'key_invalid' } }]);
+			expect(await provider(fetch).readRecurringGiftProvision()).toMatchObject({
+				ok: false,
+				reason: 'not_configured'
+			});
+		});
+	});
+});
+
 describe('readReversal', () => {
 	const REVERSAL = {
 		id: 'rev_1',
@@ -613,16 +1184,147 @@ describe('what an event is about', () => {
 		}
 	);
 
-	it.each([
-		'payment.failed',
-		'payment.expired',
-		'recurring.charged',
-		'recurring.failed',
-		'recurring.ended',
-		'something.new'
-	])('ignores %s', async (type) => {
+	it.each(['payment.failed', 'payment.expired', 'something.new'])('ignores %s', async (type) => {
 		const result = await provider(NO_FETCH).verifyEvent(delivery(envelope(type, {})));
 		expect(result).toMatchObject({ ok: true, value: { kind: 'ignored', type } });
+	});
+
+	it.each(['payment.failed', 'payment.expired'])(
+		'reads %s of a coin deposit as a settlement to read again, and of any other rail as ignored',
+		(type) => {
+			expect(
+				sponsorEvent(envelope(type, { id: 'pay_9', method: 'crypto', status: 'cancelled' }))
+			).toMatchObject({ ok: true, value: { kind: 'settlement', providerTxnId: 'pay_9', type } });
+			expect(sponsorEvent(envelope(type, { id: 'pay_9', method: 'card' }))).toMatchObject({
+				ok: true,
+				value: { kind: 'ignored', type }
+			});
+		}
+	);
+
+	it('reads availability.changed’s intervals, fee rules and coins, and none where it states none', () => {
+		const stated = {
+			intervals: { card: ['monthly'] },
+			fee_rules: { card: { percent: 0.029, fixed_minor: 30 } },
+			coins: [{ coin: 'btc' }]
+		};
+		expect(
+			sponsorEvent(envelope('availability.changed', { revision: 1, sponsor: {}, ...stated }))
+		).toMatchObject({
+			ok: true,
+			value: {
+				kind: 'availability',
+				readiness: {
+					intervals: stated.intervals,
+					feeRules: stated.fee_rules,
+					coins: stated.coins
+				}
+			}
+		});
+		expect(
+			sponsorEvent(
+				envelope('availability.changed', {
+					revision: 1,
+					sponsor: {},
+					intervals: ['monthly'],
+					fee_rules: 'card',
+					coins: {}
+				})
+			)
+		).toMatchObject({
+			ok: true,
+			value: { readiness: { intervals: null, feeRules: null, coins: null } }
+		});
+		expect(
+			sponsorEvent(envelope('availability.changed', { revision: 1, sponsor: {} }))
+		).toMatchObject({
+			ok: true,
+			value: { readiness: { intervals: null, feeRules: null, coins: null } }
+		});
+	});
+
+	describe('a repeating gift', () => {
+		const GIFT = { id: 'rec_1', gift_id: GIFT_ID, state: 'active', interval: 'monthly' };
+		const PAYMENT = { id: 'pay_2', gift_id: GIFT_ID, recurring_id: 'rec_1' };
+
+		it('reads recurring.charged as a collection, naming the payment it carries', () => {
+			expect(
+				sponsorEvent(envelope('recurring.charged', { recurring: GIFT, payment: PAYMENT }))
+			).toEqual({
+				ok: true,
+				value: {
+					kind: 'recurring',
+					id: 'evt_1',
+					type: 'recurring.charged',
+					occurredAt: new Date('2026-11-27T10:00:00Z'),
+					providerNoticeId: 'rec_1',
+					providerTxnId: 'pay_2'
+				}
+			});
+		});
+
+		it('reads recurring.ended as the commitment’s own standing', () => {
+			expect(sponsorEvent(envelope('recurring.ended', GIFT))).toEqual({
+				ok: true,
+				value: {
+					kind: 'recurring',
+					id: 'evt_1',
+					type: 'recurring.ended',
+					occurredAt: new Date('2026-11-27T10:00:00Z'),
+					providerNoticeId: 'rec_1'
+				}
+			});
+		});
+
+		it('reads recurring.failed with the attempt it states, whether as one figure or as the parts', () => {
+			const attempt = {
+				attempt_key: 'att_1',
+				attempt_count: 2,
+				next_retry_at: '2026-11-30T10:00:00Z',
+				failed_at: '2026-11-27T09:59:00Z',
+				currency: 'usd'
+			};
+			const delivered = {
+				attemptCount: 2,
+				nextRetryAt: new Date('2026-11-30T10:00:00Z'),
+				failedAt: new Date('2026-11-27T09:59:00Z'),
+				amountMinor: 2_500,
+				currency: 'USD'
+			};
+			for (const amount of [
+				2_500,
+				{ gift: 2_400, gift_fee_cover: 100, contribution: 300, contribution_fee_cover: 9 }
+			]) {
+				expect(
+					sponsorEvent(
+						envelope('recurring.failed', { ...GIFT, failed_attempt: { ...attempt, amount } })
+					)
+				).toMatchObject({
+					ok: true,
+					value: { kind: 'recurring', providerNoticeId: 'rec_1', delivered }
+				});
+			}
+		});
+
+		it('reads recurring.failed stating no attempt as the commitment’s standing', () => {
+			const result = sponsorEvent(envelope('recurring.failed', GIFT));
+			expect(result).toMatchObject({ ok: true, value: { kind: 'recurring' } });
+			expect(result.ok && 'delivered' in result.value).toBe(false);
+		});
+
+		it.each([
+			[
+				'charged with no recurring gift id',
+				'recurring.charged',
+				{ recurring: {}, payment: PAYMENT }
+			],
+			['charged with no payment id', 'recurring.charged', { recurring: GIFT, payment: {} }],
+			['ended with no id', 'recurring.ended', {}],
+			['failed with no id', 'recurring.failed', {}]
+		])('refuses a recurring gift %s', (_what, type, data) => {
+			const result = sponsorEvent(envelope(type, data));
+			expect(result.ok ? null : result.reason).toBe('invalid_request');
+		});
 	});
 
 	it('reads a pulled envelope with no signature the same way', () => {

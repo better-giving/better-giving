@@ -379,6 +379,13 @@
       "when": 1796841209536,
       "tag": "0053_sponsor_readiness_clients_rails",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1796861428127,
+      "tag": "0054_sponsor_readiness_intervals_fees_coins",
+      "breakpoints": true
     }
   ]
 }

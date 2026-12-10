@@ -161,6 +161,17 @@ describe('readRecurringProvisions', () => {
 	it('reports nothing at all where no processor is configured', async () => {
 		expect(await readRecurringProvisions(processorsOf())).toEqual({});
 	});
+
+	/**
+	 * a sponsored site's cadences are its stored readiness's, so a page view asks nobody: not the
+	 * sponsor, and not a processor of the site's own, whose account collects nothing there.
+	 */
+	it('asks no account on a sponsored deployment, whatever else it holds', async () => {
+		const ask = port({ read: REFUSAL });
+		const sponsored = processorsOf(ask, port({ read: REFUSAL }, 'sponsor'));
+
+		expect(await readRecurringProvisions(sponsored)).toEqual({});
+	});
 });
 
 describe('setUpRecurringGifts', () => {

@@ -827,6 +827,9 @@ function availability(
 		contribution?: unknown;
 		clients?: unknown;
 		rails?: unknown;
+		intervals?: unknown;
+		fee_rules?: unknown;
+		coins?: unknown;
 	} = {}
 ): string {
 	return JSON.stringify({
@@ -849,7 +852,10 @@ function availability(
 			contribution:
 				'contribution' in over ? over.contribution : { options: [0.1, 0.15, 0.2], starts_at: 0.15 },
 			clients: 'clients' in over ? over.clients : READY_CLIENTS,
-			rails: 'rails' in over ? over.rails : READY_RAILS
+			rails: 'rails' in over ? over.rails : READY_RAILS,
+			intervals: 'intervals' in over ? over.intervals : READY_INTERVALS,
+			fee_rules: 'fee_rules' in over ? over.fee_rules : READY_FEE_RULES,
+			coins: 'coins' in over ? over.coins : READY_COINS
 		}
 	});
 }
@@ -859,6 +865,20 @@ const READY_RAILS = {
 	card: { state: 'active', offered: true },
 	ach: { state: 'unrequested', offered: false }
 };
+const READY_INTERVALS = { card: ['monthly', 'yearly', 'weekly'], ach: [], crypto: [] };
+const READY_FEE_RULES = {
+	card: { percent: 0.029, fixed_minor: 30 },
+	ach: { percent: 0.008, fixed_minor: 0, cap_minor: 500 }
+};
+const READY_COINS = [
+	{
+		coin: 'usdttrc20',
+		ticker: 'usdt',
+		name: 'Tether USD (Tron)',
+		network: 'Tron',
+		memo_required: false
+	}
+];
 
 async function storedReadiness() {
 	return first<{
@@ -867,9 +887,13 @@ async function storedReadiness() {
 		contribution: string | null;
 		clients: string | null;
 		rails: string | null;
+		intervals: string | null;
+		fee_rules: string | null;
+		coins: string | null;
 	}>(
 		stmt(
-			`select revision, sponsor, contribution, clients, rails from sponsor_readiness where id = 'sponsor'`
+			`select revision, sponsor, contribution, clients, rails, intervals, fee_rules, coins
+			 from sponsor_readiness where id = 'sponsor'`
 		)
 	);
 }
@@ -896,6 +920,10 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 		// the browser halves and the rail table, as received.
 		expect(JSON.parse(row?.clients ?? 'null')).toEqual(READY_CLIENTS);
 		expect(JSON.parse(row?.rails ?? 'null')).toEqual(READY_RAILS);
+		// the cadences, fee rules and coins, as received: `weekly` is stored with the rest and dropped when a form is served.
+		expect(JSON.parse(row?.intervals ?? 'null')).toEqual(READY_INTERVALS);
+		expect(JSON.parse(row?.fee_rules ?? 'null')).toEqual(READY_FEE_RULES);
+		expect(JSON.parse(row?.coins ?? 'null')).toEqual(READY_COINS);
 		expect(await cursor()).toBeNull();
 	});
 
@@ -905,6 +933,39 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 		);
 
 		expect(await storedReadiness()).toMatchObject({ revision: 3, clients: null, rails: null });
+	});
+
+	it('stores no intervals, fee rules or coins from a body whose fields are not an object, an object and a list', async () => {
+		expect(
+			(
+				await deliver(
+					availability(3, { intervals: ['monthly'], fee_rules: 'card', coins: { coin: 'btc' } })
+				)
+			).status
+		).toBe(204);
+
+		expect(await storedReadiness()).toMatchObject({
+			revision: 3,
+			intervals: null,
+			fee_rules: null,
+			coins: null
+		});
+	});
+
+	it('reads a body that leaves out intervals, fee rules and coins as not stated', async () => {
+		const body = JSON.parse(availability(3));
+		delete body.data.intervals;
+		delete body.data.fee_rules;
+		delete body.data.coins;
+
+		expect((await deliver(JSON.stringify(body))).status).toBe(204);
+
+		expect(await storedReadiness()).toMatchObject({
+			revision: 3,
+			intervals: null,
+			fee_rules: null,
+			coins: null
+		});
 	});
 
 	it('ignores an older or equal revision and replaces the row with a newer one', async () => {
@@ -922,7 +983,10 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 					},
 					contribution: { options: [0.5], starts_at: null },
 					clients: [{ name: 'paypal', publishable_key: 'stale' }],
-					rails: { card: { state: 'inactive', offered: false } }
+					rails: { card: { state: 'inactive', offered: false } },
+					intervals: { card: [] },
+					fee_rules: { card: { percent: 0.5, fixed_minor: 99 } },
+					coins: []
 				})
 			);
 			expect(response.status, String(revision)).toBe(204);
@@ -934,14 +998,26 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 
 		const newerClients = [{ name: 'chariot', publishable_key: 'connect_id' }];
 		const newerRails = { daf: { state: 'active', offered: true } };
+		const newerIntervals = { card: ['yearly'] };
+		const newerFees = { card: { percent: 0.03, fixed_minor: 25, round_up_minor: 100 } };
 		const newer = await deliver(
-			availability(6, { contribution: null, clients: newerClients, rails: newerRails })
+			availability(6, {
+				contribution: null,
+				clients: newerClients,
+				rails: newerRails,
+				intervals: newerIntervals,
+				fee_rules: newerFees,
+				coins: []
+			})
 		);
 		expect(newer.status).toBe(204);
 		const row = await storedReadiness();
 		expect(row).toMatchObject({ revision: 6, contribution: null });
 		expect(JSON.parse(row?.clients ?? 'null')).toEqual(newerClients);
 		expect(JSON.parse(row?.rails ?? 'null')).toEqual(newerRails);
+		expect(JSON.parse(row?.intervals ?? 'null')).toEqual(newerIntervals);
+		expect(JSON.parse(row?.fee_rules ?? 'null')).toEqual(newerFees);
+		expect(JSON.parse(row?.coins ?? 'null')).toEqual([]);
 	});
 
 	it('keeps the stored sponsor when a newer revision names one a form would drop', async () => {
@@ -981,7 +1057,10 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 					sponsor: readySponsor,
 					contribution: null,
 					clients: null,
-					rails: null
+					rails: null,
+					intervals: null,
+					feeRules: null,
+					coins: null
 				}
 			}
 		);
@@ -1005,7 +1084,10 @@ describe('POST /api/sponsor/events — the sponsor’s readiness', () => {
 					sponsor: readySponsor,
 					contribution: null,
 					clients: null,
-					rails: null
+					rails: null,
+					intervals: null,
+					feeRules: null,
+					coins: null
 				}
 			}
 		);

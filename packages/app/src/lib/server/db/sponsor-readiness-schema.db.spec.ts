@@ -89,6 +89,31 @@ describe('the sponsor readiness copy', () => {
 		expect(chain).toContain('sponsor_readiness_clients_array_check');
 	});
 
+	it.each([
+		['intervals', `'[]'`, 'sponsor_readiness_intervals_object_check'],
+		['fee_rules', `'[]'`, 'sponsor_readiness_fee_rules_object_check'],
+		['coins', `'{}'`, 'sponsor_readiness_coins_array_check']
+	])(
+		'stores %s as null, and refuses one that is the wrong kind of JSON',
+		async (column, bad, check) => {
+			await insertReadiness('sponsor', 1);
+			expect(await first(stmt(`select ${column} as value from sponsor_readiness`))).toEqual({
+				value: null
+			});
+			await clear();
+			const chain = await rejectionCode(() =>
+				run(
+					stmt(
+						`insert into sponsor_readiness (id, revision, sponsor, ${column}, updated_at)
+					 values ('sponsor', 1, ${SPONSOR}, ${bad}, 0)`
+					)
+				)
+			);
+			expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
+			expect(chain).toContain(check);
+		}
+	);
+
 	it('is refused a rails that is not a JSON object', async () => {
 		const chain = await rejectionCode(() =>
 			run(

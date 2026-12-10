@@ -3,7 +3,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
 import { projectTribute } from '../../donations/tributes';
 import type { RecurringPlanStatus } from '../../recurring/statuses';
-import { settledGiftWrites } from '../books/writes';
+import { settledGiftWrites, sponsoredGiftWrites } from '../books/writes';
 import { readContactSummaries, type ContactSummary } from '../contacts/queries';
 import type { Db } from '../db/client';
 import type { PostableAccountId } from '../db/postable';
@@ -31,6 +31,7 @@ import {
 	GIFT_MINOR_METADATA_KEY,
 	INTERVAL_METADATA_KEY,
 	isRetryable,
+	paidOutByDonee,
 	type FailedCollection,
 	type ProcessorName,
 	type RecurringEvent,
@@ -41,6 +42,7 @@ import { NO_RESEND, SEND_THIS_TO_WHOEVER_SET_IT_UP, TEST_THE_SMTP_SETTINGS } fro
 import { alert, alertMoney, processorLabel, type SettleDeps, type SettleResult } from './delivery';
 import { chargeEntry, feeEntry, missingFeeCorrection, unpostable } from './entries';
 import { sendReceipt, type ReceiptOutcome } from './receipt';
+import { recordReversal } from './reverse';
 import { sendSettledNotice, type Repeating } from './settled-notice';
 import { sendTributeNotice } from './tribute-notice';
 import { type PlanChange, planChangeStatements } from '../recurring/changes';
@@ -221,6 +223,22 @@ export async function collectRecurringGift(
 		return { ok: true, outcome: 'unactionable', detail: read.detail };
 	}
 	const notice = read.value;
+	if (notice.stateSaid !== undefined) {
+		// the gift is recorded as lapsed below, so it is never kept collecting on a word nobody here knows.
+		await alert(deps, {
+			headline: `A recurring gift is in a state this app doesn’t know`,
+			body:
+				`${processor} reports a recurring gift as “${notice.stateSaid}”, which this app has no ` +
+				'meaning for, so it is recorded as stopped. If the gift is still collecting, its record ' +
+				'is wrong until you correct it.',
+			facts: [
+				{ label: `${processor} event ID`, value: event.id },
+				{ label: `${processor} subscription ID`, value: notice.providerGiftId },
+				{ label: 'State reported', value: notice.stateSaid }
+			],
+			action: `Check this gift in your ${processor} dashboard and correct its record if it is still collecting.`
+		});
+	}
 	const plan = await findPlan(deps.db, deps.provider.processor, notice.providerGiftId);
 
 	// a delivery about the commitment itself, which is about no collection at all.
@@ -316,7 +334,49 @@ export async function collectRecurringGift(
 		};
 	}
 
-	return recordCharge(deps, event, notice, plan, settlement);
+	const recorded = await recordCharge(deps, event, notice, plan, settlement);
+	return refundCarried(deps, event, settlement, recorded);
+}
+
+/**
+ * the refund a collection's read reports beside it (`Settlement.alsoRefunded` in
+ * ../payments/provider.ts), written through the one refund writer (`recordReversal` in ./reverse.ts)
+ * once the collection is recorded here: the whole of what it collected, as ./settle.ts writes the
+ * refund a one-off settlement carries. the writer is its idempotency, so a delivery that records
+ * nothing new still writes a refund the books do not hold yet. a collection recorded in this delivery
+ * was refunded before anyone was told of it, so its donor is owed no refund notice, and staff are told
+ * of no new gift (`answerTo`).
+ */
+async function refundCarried(
+	deps: SettleDeps,
+	event: RecurringEvent,
+	settlement: Settlement,
+	recorded: SettleResult
+): Promise<SettleResult> {
+	const carried = settlement.alsoRefunded;
+	if (carried === undefined || !recorded.ok) return recorded;
+	if (recorded.outcome !== 'posted' && recorded.outcome !== 'already_posted') return recorded;
+	const refunded = await recordReversal(
+		deps,
+		{
+			kind: 'refund',
+			reversedTxnId: settlement.providerTxnId,
+			providerReversalId: carried.providerReversalId,
+			amountMinor: null,
+			currency: settlement.currency,
+			feeReturnedMinor: null,
+			occurredAt: carried.occurredAt,
+			reversedMetadata: settlement.metadata
+		},
+		event.id,
+		recorded.outcome === 'posted' ? 'withhold' : 'send'
+	);
+	if (!refunded.ok) return refunded;
+	return {
+		ok: true,
+		outcome: recorded.outcome,
+		detail: `${recorded.detail} ${refunded.detail}`
+	};
 }
 
 /**
@@ -932,7 +992,8 @@ async function answerTo(
 		// reported as the receipt fault it causes: it runs first, so a throw there is also a receipt
 		// that was never attempted, and `receiptFault` says exactly that.
 		try {
-			if (about.settlement.feeMinor === null) {
+			// a gift the sponsor took posts no fee, so a fee it does not report overstates nothing here.
+			if (about.settlement.feeMinor === null && !paidOutByDonee(deps.provider.processor)) {
 				// the same thing ./settle.ts says about a one-off gift, and it needs saying more here
 				// rather than less: a commitment collects every month, so a fee this app cannot read
 				// is `1020` overstated again on every collection, with no error anywhere and nothing
@@ -952,30 +1013,44 @@ async function answerTo(
 				});
 			}
 
-			const receipt = await receiptFor(deps, about.charge);
+			// the sponsor mails the receipt and the tribute notice for a gift it took, so only the donor is
+			// read, for staff's notice, and nothing is sent them.
+			const receipt = paidOutByDonee(deps.provider.processor)
+				? {
+						donor: (await readContactSummaries(deps.db, [about.charge.contactId])).get(
+							about.charge.contactId
+						),
+						outcome: 'not_sent' as const
+					}
+				: await receiptFor(deps, about.charge);
 
 			// unconditional, including on the collections it says nothing about: which of them are
 			// news is ./settled-notice.ts's rule to keep, not this arm's.
-			await sendSettledNotice(deps, {
-				// this collection's own figures, which are the commitment's as well on the charge that
-				// opens it — `recurring_plan.amount_minor` is written from exactly these.
-				amountMinor: about.settlement.amountMinor,
-				currency: about.settlement.currency,
-				donorName: receipt.donor?.displayName ?? null,
-				donorEmail: receipt.donor?.primaryEmail ?? null,
-				formName: about.announce.formName,
-				repeating: about.announce.repeating,
-				receipt: receipt.outcome,
-				note: about.charge.note,
-				tribute: about.charge.tribute
-			});
+			// none where the same read reports the collection sent back (`refundCarried`).
+			if (about.settlement.alsoRefunded === undefined) {
+				await sendSettledNotice(deps, {
+					// this collection's own figures, which are the commitment's as well on the charge that
+					// opens it — `recurring_plan.amount_minor` is written from exactly these.
+					amountMinor: about.settlement.amountMinor,
+					currency: about.settlement.currency,
+					donorName: receipt.donor?.displayName ?? null,
+					donorEmail: receipt.donor?.primaryEmail ?? null,
+					formName: about.announce.formName,
+					repeating: about.announce.repeating,
+					receipt: receipt.outcome,
+					note: about.charge.note,
+					tribute: about.charge.tribute
+				});
+			}
 		} catch (error) {
 			await receiptFault(deps, about.charge, error);
 		}
 		return {
 			ok: true,
 			outcome: 'posted',
-			detail: `a collection under ${about.notice.providerGiftId} was recorded and posted.`
+			detail: paidOutByDonee(deps.provider.processor)
+				? `a collection under ${about.notice.providerGiftId} was recorded; the sponsor took it, so nothing was posted.`
+				: `a collection under ${about.notice.providerGiftId} was recorded and posted.`
 		};
 	}
 
@@ -1325,11 +1400,15 @@ function chargeWrites(
 			db.insert(lineItem).values(lineRow),
 			db.insert(payment).values(paymentRow),
 			giftMatchInsert(db, donationId),
-			...settledGiftWrites(db, {
-				charge: chargeEntry(gift, settlement),
-				fee: feeEntry(gift, settlement),
-				contactId
-			})
+			// a gift the sponsor took posts nothing: its income is booked at the payout
+			// (`paidOutByDonee` in ../payments/provider.ts).
+			...(paidOutByDonee(processor)
+				? sponsoredGiftWrites(db, { paymentId, contactId })
+				: settledGiftWrites(db, {
+						charge: chargeEntry(gift, settlement),
+						fee: feeEntry(gift, settlement),
+						contactId
+					}))
 		],
 		charge: {
 			donationId,
@@ -1438,11 +1517,14 @@ function claimWrites(
 				})
 				.where(eq(lineItem.donationId, gift.id)),
 			db.insert(payment).values(paymentRow),
-			...settledGiftWrites(db, {
-				charge: chargeEntry(posting, settlement),
-				fee: feeEntry(posting, settlement),
-				contactId: gift.contactId
-			})
+			// as `chargeWrites` above: a gift the sponsor took posts nothing.
+			...(paidOutByDonee(processor)
+				? sponsoredGiftWrites(db, { paymentId, contactId: gift.contactId })
+				: settledGiftWrites(db, {
+						charge: chargeEntry(posting, settlement),
+						fee: feeEntry(posting, settlement),
+						contactId: gift.contactId
+					}))
 		],
 		charge: {
 			donationId: gift.id,

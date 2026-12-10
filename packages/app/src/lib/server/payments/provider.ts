@@ -93,7 +93,9 @@ export const PROCESSOR_LABELS: Readonly<Record<ProcessorName, string>> = Object.
  * a form offers — ./recurring-provision.ts reads this before it asks any account, and a deployment
  * holding either beside a card processor offers what that processor can collect.
  *
- * the sponsor's is not either: its adapter answers every repeating arm `unsupported` (./sponsor.ts).
+ * the sponsor's takes them: its adapter answers every repeating arm (./sponsor.ts). which cadences a form
+ * offers on a sponsored site is the stored readiness's `intervals` rather than this processor's
+ * account read, so ./recurring-provision.ts asks it nothing on a page view.
  *
  * a table total over `ProcessorName`, so a processor added without an answer is a compile error
  * rather than one joining the cadence intersection by default.
@@ -103,7 +105,7 @@ const TAKES_REPEATING_GIFTS: Readonly<Record<ProcessorName, boolean>> = Object.f
 	paypal: true,
 	chariot: false,
 	nowpayments: false,
-	sponsor: false
+	sponsor: true
 });
 
 export function takesRepeatingGifts(name: ProcessorName): boolean {
@@ -569,9 +571,10 @@ export type IntentRequest = {
 	 * the origin of the request that reached this deployment — `new URL(request.url).origin` — and
 	 * never the `Origin` header a donor's page sent, which is an attribution signal (CLAUDE.md).
 	 *
-	 * required on every rail though one adapter reads it: NOWPayments takes the address it notifies on
+	 * required on every rail though two adapters read it: NOWPayments takes the address it notifies on
 	 * each payment (`webhookAddress` in ./webhook-address.ts), and a payment minted without one
-	 * settles nowhere with nothing saying so. Stripe, PayPal and Chariot ignore it.
+	 * settles nowhere with nothing saying so, and the sponsor is told it as the tenant's own origin
+	 * (`deployment_origin` in ./sponsor.ts). Stripe, PayPal and Chariot ignore it.
 	 */
 	readonly deploymentOrigin: string;
 	/**
@@ -1026,6 +1029,13 @@ export type RecurringEvent = VerifiedDelivery & {
 	 * processor.
 	 */
 	readonly delivered?: DeliveredAttempt;
+	/**
+	 * the collection this delivery is about, where the body names one — the sponsor's
+	 * `recurring.charged` carries its payment. a read made later may already name a newer collection
+	 * as the commitment's latest, so the delivery's own is the one handed to `readSettlement`. absent
+	 * on every other delivery and processor.
+	 */
+	readonly providerTxnId?: string;
 };
 
 /** what a failed attempt's own delivery states about it: `FailedCollection` less its key. */
@@ -1101,6 +1111,18 @@ export type ReadinessBody = {
 	readonly clients: readonly unknown[] | null;
 	/** `{ [method]: { state, offered } }`, or null where the body states no object. */
 	readonly rails: Readonly<Record<string, unknown>> | null;
+	/** `{ [method]: interval[] }`, or null where the body states no object. */
+	readonly intervals: Readonly<Record<string, unknown>> | null;
+	/**
+	 * `{ [method]: { percent, fixed_minor, cap_minor?, round_up_minor? } }`, or null where the body
+	 * states no object.
+	 */
+	readonly feeRules: Readonly<Record<string, unknown>> | null;
+	/**
+	 * `{ coin, ticker, name, network, memo_required, logo?, popular?, stablecoin? }` each, or null
+	 * where the body states no list.
+	 */
+	readonly coins: readonly unknown[] | null;
 };
 
 /** a delivery this app acts on nothing for, answered and logged. */
@@ -1754,6 +1776,11 @@ export type RecurringGiftRequest = {
 	 * minted without it is a compile error rather than a PayPal refusal on a live page.
 	 */
 	readonly donorPageUrl: string;
+	/**
+	 * what the sponsor's `POST /recurring` needs beside the fields above, set by ../donations/quote.ts
+	 * for the sponsor's adapter alone and read by no other (`IntentRequest.sponsored`).
+	 */
+	readonly sponsored?: SponsoredGift;
 };
 
 /**
@@ -1848,6 +1875,12 @@ export type RecurringGiftNotice = {
 	readonly providerCustomerId: string;
 	/** where the commitment stands now, read from it rather than inferred from the delivery. */
 	readonly state: RecurringGiftState;
+	/**
+	 * the processor's own word for the state, where it is none of `RECURRING_GIFT_STATES`: `state` is
+	 * then `lapsed`, so a gift in a state nobody here knows is never kept collecting, and
+	 * ../donations/collect.ts tells an operator. absent where the state was one of the four.
+	 */
+	readonly stateSaid?: string;
 	/**
 	 * how often the processor's own schedule says this collects, or null where that cadence is not
 	 * one this app models.

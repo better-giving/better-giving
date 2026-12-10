@@ -1,7 +1,7 @@
 import type { BatchItem } from 'drizzle-orm/batch';
 import { outboxStatements, type ReversalSourceType } from '../accounting/outbox';
 import type { Db } from '../db/client';
-import type { EntrySourceType } from '../db/schema';
+import { giftChange, type EntrySourceType } from '../db/schema';
 import { type Posting, postingStatements } from '../ledger/posting';
 import type { ReversalKind } from '../payments/provider';
 import {
@@ -184,6 +184,20 @@ export function settledGiftEvents(db: Db, gift: MadeGift): Writes {
 	return [
 		...zapierStatements(db, { paymentId: gift.paymentId, contactId: gift.contactId }),
 		...webhookStatements(db, { paymentId: gift.paymentId, contactId: gift.contactId })
+	];
+}
+
+/**
+ * a gift the sponsor took, written whole with its payment row already settled in the same batch — a
+ * collection under a repeating gift, or a deposit sent again to a coin address — owes what
+ * `settledGiftEvents` above names and the change row `giftChange` in ../db/schema.ts holds for a
+ * gift with nothing posted, which ../donations/settle.ts writes for a settling the same way. splice
+ * it after the statement that writes the payment row.
+ */
+export function sponsoredGiftWrites(db: Db, gift: MadeGift): Writes {
+	return [
+		db.insert(giftChange).values({ paymentId: gift.paymentId, at: new Date() }),
+		...settledGiftEvents(db, gift)
 	];
 }
 

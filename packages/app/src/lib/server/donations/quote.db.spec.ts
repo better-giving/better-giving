@@ -2709,21 +2709,21 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 	}
 
 	/**
-	 * the scripted port under the sponsor's name, taking every rail but crypto, as the factory routes
-	 * one (`forRail` in `createPaymentProviders`): crypto goes to a NOWPayments port of its own.
+	 * the scripted port under the sponsor's name, taking every rail, crypto included, as the factory
+	 * routes one (`forRail` in `createPaymentProviders`).
 	 */
-	function sponsorDeps() {
-		const scripted = provider();
+	function sponsorDeps(
+		answers: readonly PaymentResult<Intent>[] = [],
+		commitments: readonly PaymentResult<RecurringGift>[] = [],
+		email: EmailProvider = mailer().port
+	) {
+		const scripted = provider(answers, commitments);
 		const port: PaymentProvider = { ...scripted.port, processor: 'sponsor' };
-		const crypto: PaymentProvider = { ...scripted.port, processor: 'nowpayments' };
 		const d: QuoteDeps = {
-			...deps({ env: SPONSOR_ENV, provider: port }),
-			processors: {
-				...soleProcessor(port),
-				forRail: (rail) => (rail === 'crypto' ? crypto : port)
-			}
+			...deps({ env: SPONSOR_ENV, provider: port, email }),
+			processors: { ...soleProcessor(port), forRail: () => port }
 		};
-		return { d, requests: scripted.requests };
+		return { d, requests: scripted.requests, gifts: scripted.gifts };
 	}
 
 	// worked by hand on the card rule (2.9% + 30, grossed up so the gift arrives whole): the gift of
@@ -3033,6 +3033,202 @@ describe('mintQuote() — a contribution to the sponsor', () => {
 			'`contributionMinor` is 1500, and this form offers no contribution on `method` `crypto`.'
 		);
 		expect(requests).toHaveLength(0);
+	});
+
+	async function storeFeeRules(rules: unknown) {
+		await run(stmt('update sponsor_readiness set fee_rules = ?', JSON.stringify(rules)));
+	}
+
+	it('tells the sponsor the donor and the parts of a gift that repeats, under the gift id the plan is claimed by', async () => {
+		const { d, gifts, requests } = sponsorDeps();
+
+		const result = await mint(d, { frequency: 'monthly', coversFee: true });
+
+		expect(result.ok).toBe(true);
+		expect(requests).toHaveLength(0);
+		expect(gifts).toHaveLength(1);
+		expect(gifts[0]).toMatchObject({
+			interval: 'monthly',
+			method: 'card',
+			amountMinor: 10_330,
+			donorPageUrl: expect.stringContaining(`/${FORM_ID}`),
+			sponsored: {
+				amount: { gift: 10_000, giftFeeCover: 330, contribution: 0, contributionFeeCover: 0 },
+				contributionOffered: false,
+				donor: { email: expect.any(String) },
+				form: { id: FORM_ID }
+			}
+		});
+		// the gift id the sponsor is told is the donation recorded here, which the first collection claims.
+		const [gift] = await db.select().from(donation);
+		expect(gifts[0]?.sponsored?.giftId).toBe(gift?.id);
+		expect(gifts[0]?.metadata?.donation_id).toBe(gift?.id);
+		expect(gifts[0]?.idempotencyKey).toBe(gift?.id);
+	});
+
+	it('names Better Giving, not a processor this site never uses, when it refuses a gift that repeats', async () => {
+		const { d } = sponsorDeps(
+			[],
+			[{ ok: false, reason: 'unsupported', detail: 'the sponsor said unsupported' }]
+		);
+
+		const result = await mint(d, { frequency: 'monthly' });
+
+		expect(result.ok || result.reason).toBe('frequency_unsupported');
+		expect(result.ok || result.message).toContain('Better Giving');
+		expect(result.ok || result.message).not.toContain('Stripe');
+	});
+
+	it('passes the sponsor’s deposit on for a crypto gift and records it pending under the sponsor', async () => {
+		const validUntil = new Date('2026-12-04T10:00:00.000Z');
+		const { d, requests } = sponsorDeps([
+			{
+				ok: true,
+				value: {
+					providerTxnId: 'pay_9',
+					paymentToken: 'a-donation-id',
+					deposit: {
+						address: 'TXyzAddress',
+						memo: null,
+						coin: 'usdttrc20',
+						network: 'Tron',
+						coinAmount: '103.3',
+						validUntil
+					}
+				}
+			}
+		]);
+
+		const result = await mint(d, { method: 'crypto', coin: 'usdttrc20', coversFee: false });
+
+		expect(result.ok && result.quote).toMatchObject({
+			paymentToken: 'a-donation-id',
+			totalMinor: 10_000,
+			deposit: {
+				address: 'TXyzAddress',
+				memo: null,
+				coin: 'usdttrc20',
+				network: 'Tron',
+				coinAmount: '103.3',
+				validUntil: '2026-12-04T10:00:00.000Z'
+			}
+		});
+		expect(requests[0]).toMatchObject({
+			method: 'crypto',
+			coin: 'usdttrc20',
+			sponsored: {
+				amount: { gift: 10_000, giftFeeCover: 0, contribution: 0, contributionFeeCover: 0 },
+				contributionOffered: false
+			}
+		});
+		const [paid] = await db.select().from(payment);
+		expect(paid).toMatchObject({
+			provider: 'sponsor',
+			method: 'crypto',
+			status: 'pending',
+			coin: 'usdttrc20',
+			coinNetwork: 'Tron',
+			validUntil
+		});
+	});
+
+	it('sends the donor no deposit instructions of its own for a coin gift the sponsor took, which the sponsor mails', async () => {
+		const mail = mailer();
+		const { d } = sponsorDeps(
+			[
+				{
+					ok: true,
+					value: {
+						providerTxnId: 'pay_9',
+						paymentToken: 'a-donation-id',
+						deposit: {
+							address: 'TXyzAddress',
+							memo: null,
+							coin: 'usdttrc20',
+							network: 'Tron',
+							coinAmount: '103.3',
+							validUntil: new Date('2026-12-04T10:00:00.000Z')
+						}
+					}
+				}
+			],
+			[],
+			mail.port
+		);
+
+		const result = await mint(d, { method: 'crypto', coin: 'usdttrc20', coversFee: false });
+
+		expect(result.ok).toBe(true);
+		expect(mail.sent).toEqual([]);
+	});
+
+	// worked by hand: 2% capped at 100 on the proportional part, so the gross-up of 10_000 would be
+	// 10_205 and the cap holds the fee to 100. the ach table's own cap is 500, so the stored rule is read.
+	it('prices a gift at the sponsor’s stored rule for the method, its cap included', async () => {
+		await storeFeeRules({ ach: { percent: 0.02, fixed_minor: 0, cap_minor: 100 } });
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { method: 'ach', coversFee: true });
+
+		expect(requests[0]?.sponsored?.amount).toMatchObject({ gift: 10_000, giftFeeCover: 100 });
+		expect(result.ok && result.quote).toMatchObject({ feeMinor: 100, totalMinor: 10_100 });
+	});
+
+	// worked by hand: 2% plus 30 capped at 100 on the whole fee. uncapped the gross-up of 10_000 is
+	// 10_235, so the cap binds and the fee is 100 — not the 130 a cap on the percent part alone, with
+	// the flat charge added above it, would charge.
+	it('caps the whole fee, the flat charge included, where the stored cap binds', async () => {
+		await storeFeeRules({ ach: { percent: 0.02, fixed_minor: 30, cap_minor: 100 } });
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { method: 'ach', coversFee: true });
+
+		expect(requests[0]?.sponsored?.amount).toMatchObject({ gift: 10_000, giftFeeCover: 100 });
+		expect(result.ok && result.quote).toMatchObject({ feeMinor: 100, totalMinor: 10_100 });
+	});
+
+	// worked by hand on 2% rounded up to 25: the gift's fee is 205 rounded to 225, the 11_500 beside
+	// its contribution 236 rounded to 250, and the 25 between them is the contribution's cover.
+	it('splits the two covers at the stored rule, round-up included', async () => {
+		await storeFeeRules({ card: { percent: 0.02, fixed_minor: 0, round_up_minor: 25 } });
+		const { d, requests } = sponsorDeps();
+
+		const result = await mint(d, { coversFee: true, contributionMinor: 1_500 });
+
+		expect(requests[0]?.sponsored?.amount).toEqual({
+			gift: 10_000,
+			giftFeeCover: 225,
+			contribution: 1_500,
+			contributionFeeCover: 25
+		});
+		expect(result.ok && result.quote).toMatchObject({ feeMinor: 250, totalMinor: 11_750 });
+	});
+
+	it('prices a gift that repeats at the stored rule too, and charges that total every interval', async () => {
+		await storeFeeRules({ card: { percent: 0.02, fixed_minor: 0, round_up_minor: 25 } });
+		const { d, gifts } = sponsorDeps();
+
+		const result = await mint(d, { frequency: 'monthly', coversFee: true });
+
+		expect(gifts[0]).toMatchObject({
+			amountMinor: 10_225,
+			sponsored: {
+				amount: { gift: 10_000, giftFeeCover: 225 },
+				donor: { email: 'ada@example.org' }
+			}
+		});
+		expect(result.ok && result.quote).toMatchObject({ feeMinor: 225, totalMinor: 10_225 });
+		// authorized only: nothing is paid until the first collection settles.
+		expect(await db.select().from(payment)).toHaveLength(0);
+	});
+
+	it('prices a method the sponsor stated no rule for at today’s rate', async () => {
+		await storeFeeRules({ paypal: { percent: 0.05, fixed_minor: 0 } });
+		const { d, requests } = sponsorDeps();
+
+		await mint(d, { coversFee: true });
+
+		expect(requests[0]?.sponsored?.amount).toMatchObject({ gift: 10_000, giftFeeCover: 330 });
 	});
 
 	it('refuses a contribution beside a gift that repeats, and mints nothing', async () => {
