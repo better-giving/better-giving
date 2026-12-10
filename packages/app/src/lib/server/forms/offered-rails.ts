@@ -52,10 +52,10 @@ import type { RailChargeabilities } from '../payments/rail-chargeability';
  * the list is filtered rather than rebuilt, so the order a donor is shown the rails is the order
  * that constant states.
  *
- * on a sponsored site every rail but crypto settles through the sponsor (`forRail` in
+ * on a sponsored site every rail settles through the sponsor (`forRail` in
  * ../payments/factory.ts), which has no account read (`readAccountChargeability` in
- * ../payments/sponsor.ts), so `readRailChargeabilities` asks no processor for them and this answers
- * crypto alone. `withSponsorRails` below is what adds the sponsor's own.
+ * ../payments/sponsor.ts), so `readRailChargeabilities` asks no processor and this answers nothing.
+ * `withSponsorRails` below is what answers there.
  */
 export function offeredRails(readings: RailChargeabilities): readonly PaymentMethod[] {
 	return OFFERED_PAYMENT_METHODS.filter((rail) => {
@@ -73,22 +73,20 @@ export function offeredRails(readings: RailChargeabilities): readonly PaymentMet
  * rail it marks active and offered (`SponsorStanding.rails` in ../sponsor/readiness.ts), kept only
  * where the client that draws it is one it also stored (`SponsorStanding.clients`, by the processor
  * `processorOf` names for the rail) — a rail with no client behind it fails at the donor's first
- * press. crypto is never the sponsor's: it is where `decided`, the processor-decided answer from
- * `offeredRails`, has it. in the order the vocabulary states.
+ * press. crypto has no browser half to draw, so it needs no client: the sponsor's marking alone
+ * offers it, and `publishedConfig` withdraws it where the sponsor stored no coin to pick. in the
+ * order the vocabulary states.
  *
  * composed where the config is built (`publishedConfig` in ./published-config.ts), beside the
- * `providers` it checks against, so one read of the stored row decides both. ./rail-cache.ts keeps
- * `decided` alone, since the sponsor's readiness changes with its next event.
+ * `providers` it checks against, so one read of the stored row decides both. no processor account is
+ * asked: the sponsor's readiness changes with its next event.
  */
 export function withSponsorRails(
-	decided: readonly PaymentMethod[],
 	sponsorRails: readonly PaymentMethod[],
 	clients: readonly Provider[]
 ): readonly PaymentMethod[] {
 	const drawn = new Set(clients.map((client) => client.name));
-	return OFFERED_PAYMENT_METHODS.filter((rail) =>
-		rail === 'crypto'
-			? decided.includes(rail)
-			: sponsorRails.includes(rail) && drawn.has(processorOf(rail))
+	return OFFERED_PAYMENT_METHODS.filter(
+		(rail) => sponsorRails.includes(rail) && (rail === 'crypto' || drawn.has(processorOf(rail)))
 	);
 }

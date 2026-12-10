@@ -39,6 +39,11 @@ import type { Route } from './+types/api.v1.forms.$id.estimate';
 // priced and the config serves no crypto (`PublishedConfigSources.coins` in
 // $lib/server/forms/published-config.ts).
 //
+// on a sponsored site no coin is priced and the answer is always `{ estimateMinor: null }`: crypto
+// settles through the sponsor, which has no route that prices a coin amount, and the site's own
+// NOWPayments keys are not used there (`cachedCoins` answers none). a donor still gives in crypto by
+// typing the gift in dollars; only the first step's amount typed in a coin goes unpriced.
+//
 // `Cache-Control: no-store` from `corsHeaders`: the figure moves with the coin's price.
 
 /** the longest amount priced; a longer one is no figure a donor types. */

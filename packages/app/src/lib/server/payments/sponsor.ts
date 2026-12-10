@@ -4,18 +4,33 @@ import {
 	type PaymentStatus
 } from '../db/schema';
 import type { PayoutReturned, PayoutSettled } from '../ledger/payouts';
+import { coinsOf } from '../sponsor/readiness';
 import {
 	DONATION_METADATA_KEY,
 	FEE_COVERED_METADATA_KEY,
 	GIFT_MINOR_METADATA_KEY,
+	INTERVAL_METADATA_KEY,
+	RECURRING_GIFT_STATES,
+	type Arrival,
+	type DeliveredAttempt,
+	type DepositInstructions,
 	type Intent,
 	type IntentRequest,
+	type PayableCoin,
 	type PaymentEvent,
 	type PaymentFailure,
 	type PaymentFailureReason,
 	type PaymentProvider,
 	type PaymentResult,
 	type ReadinessBody,
+	type RecurringEvent,
+	type RecurringGift,
+	type RecurringGiftEnd,
+	type RecurringGiftNotice,
+	type RecurringGiftProvision,
+	type RecurringGiftRequest,
+	type RecurringGiftStanding,
+	type RecurringGiftState,
 	type ReversalEvent,
 	type ReversalRead,
 	type SettledRail,
@@ -32,11 +47,13 @@ import {
 // network — and the events signature is WebCrypto's HMAC, so ./sole-importer.spec.ts has nothing to
 // guard here.
 //
-// **it answers the one-off payment, the payment and reversal reads and the events, and refuses
-// everything else** as `unsupported`: a gift that repeats, the account and rail reads (the
-// sponsor's readiness is not asked per request), the webhook endpoint arms (provisioning sets
-// `SPONSOR_EVENTS_SECRET`, so there is no endpoint to register), the wallet arms, and the coin
-// list and estimate (crypto does not route to the sponsor).
+// **it answers the one-off payment (a coin deposit included), the repeating gift, the payment and
+// reversal reads and the events, and refuses everything else** as `unsupported`: the account and rail
+// reads (the sponsor's readiness is stored from its events and read from the database, never asked
+// per request), the webhook endpoint arms (provisioning sets `SPONSOR_EVENTS_SECRET`, so there is no
+// endpoint to register), the wallet arms, and the coin estimate, which the sponsor has no route for.
+// the repeating-gift provision reads and the coin list answer from `GET /readiness`, for a caller
+// that is not a page view.
 
 /** the sponsor's partner API. */
 export const SPONSOR_API_URL = 'https://better.giving/api/partner/v1';
@@ -150,12 +167,28 @@ export function createSponsorProvider(credentials: SponsorCredentials): PaymentP
 			const token = stringField(field(answer.body, 'client'), 'token');
 			if (id === null || token === null) return unreadable('the payment it created');
 			const reference = stringField(answer.body, 'reference');
+			if (request.method !== 'crypto') {
+				return {
+					ok: true,
+					value: {
+						providerTxnId: id,
+						paymentToken: token,
+						...(reference === null ? {} : { reference })
+					}
+				};
+			}
+			// a gift paid to an address: the sponsor's token is the payment's id, and a waiting screen
+			// reads the gift's standing by the donation id instead (`Intent.paymentToken`). a deposit the
+			// form would refuse is one the donor must never be shown, so it is unreadable here.
+			const deposit = depositOf(field(answer.body, 'deposit'));
+			if (deposit === null) return unreadable('a crypto payment with no deposit a donor can pay');
 			return {
 				ok: true,
 				value: {
 					providerTxnId: id,
-					paymentToken: token,
-					...(reference === null ? {} : { reference })
+					paymentToken: sponsored.giftId,
+					...(reference === null ? {} : { reference }),
+					deposit
 				}
 			};
 		},
@@ -177,11 +210,98 @@ export function createSponsorProvider(credentials: SponsorCredentials): PaymentP
 				: { ok: true, value: settlement };
 		},
 
-		prepareRecurringGifts: async () => unsupported(NO_REPEATING_GIFTS),
-		readRecurringGiftProvision: async () => unsupported(NO_REPEATING_GIFTS),
-		createRecurringGift: async () => unsupported(NO_REPEATING_GIFTS),
-		cancelRecurringGift: async () => unsupported(NO_REPEATING_GIFTS),
-		readRecurringGift: async () => unsupported(NO_REPEATING_GIFTS),
+		/**
+		 * the sponsor sets repeating gifts up on its own side, so there is nothing to create: this reads
+		 * `GET /readiness` and answers `created: false` where it states a cadence for some way to give.
+		 */
+		async prepareRecurringGifts(): Promise<PaymentResult<RecurringGiftProvision>> {
+			const standing = await recurringStanding(call);
+			if (!standing.ok) return standing;
+			return standing.value === 'ready'
+				? { ok: true, value: { created: false } }
+				: unsupported(NO_REPEATING_GIFTS);
+		},
+
+		/** `GET /readiness`: `ready` where it states a cadence for some way to give, else `absent`. */
+		readRecurringGiftProvision: () => recurringStanding(call),
+
+		/**
+		 * `POST /recurring`: the one-off payment's body plus `interval` and `donor_page_url`. the donor's
+		 * browser confirms the first collection with `client.token`; the plan is written by that
+		 * collection (`recurring.charged`), not by this call.
+		 */
+		async createRecurringGift(
+			request: RecurringGiftRequest
+		): Promise<PaymentResult<RecurringGift>> {
+			const sponsored = request.sponsored;
+			if (sponsored === undefined) {
+				return {
+					ok: false,
+					reason: 'invalid_request',
+					detail: 'A repeating gift through the sponsor was asked for with no gift to tell it of.'
+				};
+			}
+			const answer = await call('POST', '/recurring', {
+				body: {
+					...paymentBody(
+						{
+							currency: request.currency,
+							method: request.method,
+							deploymentOrigin: new URL(request.donorPageUrl).origin
+						},
+						sponsored
+					),
+					interval: request.interval,
+					donor_page_url: request.donorPageUrl
+				},
+				// the gift id, so a retried press resolves to the recurring gift the first one made.
+				idempotencyKey: sponsored.giftId
+			});
+			if ('ok' in answer) return answer;
+			if (answer.status !== 200 && answer.status !== 201) return refusal(answer);
+			const id = stringField(answer.body, 'id');
+			const customerId = stringField(answer.body, 'customer_id');
+			const token = stringField(field(answer.body, 'client'), 'token');
+			const startedAt = dateOf(stringField(answer.body, 'started_at'));
+			if (id === null || customerId === null || token === null || startedAt === null) {
+				return unreadable('the recurring gift it created');
+			}
+			return {
+				ok: true,
+				value: {
+					providerGiftId: id,
+					providerCustomerId: customerId,
+					state: giftStateOf(stringField(answer.body, 'state')),
+					paymentToken: token,
+					startedAt
+				}
+			};
+		},
+
+		/** `POST /recurring/{id}/cancel`, which the sponsor answers the same way each time it is repeated. */
+		async cancelRecurringGift(providerGiftId: string): Promise<PaymentResult<RecurringGiftEnd>> {
+			const answer = await call('POST', `/recurring/${encodeURIComponent(providerGiftId)}/cancel`, {
+				// the gift's own id, so a repeat of one cancel is one cancel.
+				idempotencyKey: `cancel-${providerGiftId}`
+			});
+			if ('ok' in answer) return answer;
+			if (answer.status !== 200) return refusal(answer);
+			const endedAt = dateOf(stringField(answer.body, 'ended_at'));
+			if (endedAt === null) return unreadable(`the end of recurring gift ${providerGiftId}`);
+			return { ok: true, value: { providerGiftId, endedAt } };
+		},
+
+		/** `GET /recurring/{id}`, for the commitment a `recurring.*` event names. */
+		async readRecurringGift(event: RecurringEvent): Promise<PaymentResult<RecurringGiftNotice>> {
+			const answer = await call('GET', `/recurring/${encodeURIComponent(event.providerNoticeId)}`);
+			if ('ok' in answer) return answer;
+			if (answer.status !== 200) return refusal(answer);
+			const notice = noticeOf(answer.body, event);
+			return notice === null
+				? unreadable(`recurring gift ${event.providerNoticeId}`)
+				: { ok: true, value: notice };
+		},
+
 		/** `GET /reversals/{id}`, for the reversal a refund or dispute event names. */
 		async readReversal(event: ReversalEvent): Promise<PaymentResult<ReversalRead>> {
 			const answer = await call('GET', `/reversals/${encodeURIComponent(event.providerNoticeId)}`);
@@ -200,18 +320,67 @@ export function createSponsorProvider(credentials: SponsorCredentials): PaymentP
 		replaceWebhookEndpoint: async () => unsupported(NO_ENDPOINT),
 		listWalletDomains: async () => unsupported(NO_WALLETS),
 		registerWalletDomain: async () => unsupported(NO_WALLETS),
-		listPayableCoins: async () => unsupported(NO_COINS),
-		estimateCoinValue: async () => unsupported(NO_COINS)
+		/** `GET /readiness`'s `coins`, for a caller that is not a page view: a form is served the stored list. */
+		async listPayableCoins(): Promise<PaymentResult<readonly PayableCoin[]>> {
+			const read = await readReadiness(call);
+			if (!read.ok) return read;
+			const coins = coinsOf(field(read.value, 'coins'));
+			return coins === null
+				? unreadable('a readiness with no coin list')
+				: { ok: true, value: coins };
+		},
+		estimateCoinValue: async () => unsupported(NO_ESTIMATE)
 	};
 }
 
-const NO_REPEATING_GIFTS = 'This release takes no gift that repeats through the sponsor.';
+const NO_REPEATING_GIFTS =
+	'The sponsor states no cadence a gift here could repeat on, and sets repeating gifts up on its own side.';
 const NO_ACCOUNT_READ =
 	'The sponsor’s readiness is not read per request by this release, so it has no account read.';
 const NO_ENDPOINT =
 	'The sponsor posts this site’s events to an address provisioning set, so there is no endpoint to register or read.';
 const NO_WALLETS = 'This release asks the sponsor nothing about wallet hosts.';
-const NO_COINS = 'Crypto gifts do not go through the sponsor.';
+const NO_ESTIMATE = 'The sponsor has no route that prices an amount of a coin.';
+
+type Call = (
+	method: 'GET' | 'POST',
+	path: string,
+	options?: { readonly body?: unknown; readonly idempotencyKey?: string }
+) => Promise<Answer | PaymentFailure>;
+
+/** `GET /readiness`, the body as it came. */
+async function readReadiness(call: Call): Promise<PaymentResult<unknown>> {
+	const answer = await call('GET', '/readiness');
+	if ('ok' in answer) return answer;
+	if (answer.status !== 200) return refusal(answer);
+	return objectOf(answer.body) === null
+		? unreadable('the readiness')
+		: { ok: true, value: answer.body };
+}
+
+/**
+ * whether the sponsor states a repeating cadence for any way to give: `ready` then, `absent`
+ * otherwise. the sponsor, not this site, holds what repeating gifts are charged against.
+ */
+async function recurringStanding(call: Call): Promise<PaymentResult<RecurringGiftStanding>> {
+	const read = await readReadiness(call);
+	if (!read.ok) return read;
+	const table = objectOf(field(read.value, 'intervals'));
+	const stated = Object.values(table ?? {}).some(
+		(cadences) => Array.isArray(cadences) && cadences.some((cadence) => isRepeating(cadence))
+	);
+	return { ok: true, value: stated ? 'ready' : 'absent' };
+}
+
+function isRepeating(cadence: unknown): boolean {
+	return cadence === 'monthly' || cadence === 'yearly';
+}
+
+function giftStateOf(state: string | null): RecurringGiftState {
+	return (RECURRING_GIFT_STATES as readonly (string | null)[]).includes(state)
+		? (state as RecurringGiftState)
+		: 'pending';
+}
 
 /**
  * `GET /events?after=<seq>`, this site's events in commit order — the pull's read, where a
@@ -501,9 +670,113 @@ export function sponsorEvent(envelope: unknown): PaymentResult<PaymentEvent> {
 		console.error('the sponsor’s readiness body could not be read, so it is ignored:', id);
 		return { ok: true, value: { ...delivered, kind: 'ignored' } };
 	}
-	// a failed or expired payment moved no money and a repeating gift is not taken through the
-	// sponsor: nothing here acts on them, nor on a type the contract adds later.
+	if (RECURRING_TYPES.has(type)) {
+		// a collection's event carries the commitment and the payment; the others carry the commitment.
+		const providerNoticeId = stringField(
+			type === 'recurring.charged' ? field(data, 'recurring') : data,
+			'id'
+		);
+		if (providerNoticeId === null) return notAnEvent('a recurring gift with no id');
+		if (type === 'recurring.charged') {
+			const providerTxnId = stringField(field(data, 'payment'), 'id');
+			if (providerTxnId === null) return notAnEvent('a recurring collection with no payment id');
+			return {
+				ok: true,
+				value: { ...delivered, kind: 'recurring', providerNoticeId, providerTxnId }
+			};
+		}
+		if (type === 'recurring.failed') {
+			const attempt = failedAttemptOf(field(data, 'failed_attempt'));
+			return {
+				ok: true,
+				value: {
+					...delivered,
+					kind: 'recurring',
+					providerNoticeId,
+					...(attempt === null ? {} : { delivered: attempt })
+				}
+			};
+		}
+		return { ok: true, value: { ...delivered, kind: 'recurring', providerNoticeId } };
+	}
+	// a failed or expired payment moved no money: nothing here acts on them, nor on a type the
+	// contract adds later.
 	return { ok: true, value: { ...delivered, kind: 'ignored' } };
+}
+
+/** the events about a repeating gift: one collection, a failed one, and the gift ending. */
+const RECURRING_TYPES: ReadonlySet<string> = new Set([
+	'recurring.charged',
+	'recurring.failed',
+	'recurring.ended'
+]);
+
+/**
+ * a `failed_attempt` as the delivery states it: the attempt's count, when it fails next and what it
+ * asked for. `amount` is the minor figure the attempt asked for, whether the sponsor states it as that
+ * or as the four parts a payment states, of which the site's share is the gift and its cover. null
+ * where the delivery states none, which reads the failure as the commitment's own standing.
+ */
+function failedAttemptOf(value: unknown): DeliveredAttempt | null {
+	const attemptCount = field(value, 'attempt_count');
+	const currency = stringField(value, 'currency');
+	const asked = field(value, 'amount');
+	const amountMinor = isMinor(asked)
+		? asked
+		: isMinor(field(asked, 'gift')) && isMinor(field(asked, 'gift_fee_cover'))
+			? (field(asked, 'gift') as number) + (field(asked, 'gift_fee_cover') as number)
+			: null;
+	if (!isMinor(attemptCount) || attemptCount < 1 || currency === null || amountMinor === null) {
+		return null;
+	}
+	const failedAt = dateOf(stringField(value, 'failed_at'));
+	return {
+		attemptCount,
+		nextRetryAt: dateOf(stringField(value, 'next_retry_at')),
+		amountMinor,
+		currency: currency.toUpperCase(),
+		...(failedAt === null ? {} : { failedAt })
+	};
+}
+
+/**
+ * a sponsor *Recurring gift* as ../donations/collect.ts reads one. the metadata is rebuilt from
+ * `gift_id`, `interval` and the parts, under the keys `commitmentMetadata` in ./provider.ts writes,
+ * because the sponsor stores none of this app's and the first collection writes its plan from them.
+ * `event` says which of the two things the delivery was about, and the collection it names.
+ */
+function noticeOf(body: unknown, event: RecurringEvent): RecurringGiftNotice | null {
+	const id = stringField(body, 'id');
+	const customerId = stringField(body, 'customer_id');
+	const giftId = stringField(body, 'gift_id');
+	const amount = field(body, 'amount');
+	const gift = field(amount, 'gift');
+	const giftFeeCover = field(amount, 'gift_fee_cover');
+	if (id === null || customerId === null || giftId === null) return null;
+	if (!isMinor(gift) || !isMinor(giftFeeCover)) return null;
+	const stated = stringField(body, 'interval');
+	const interval = stated === 'monthly' || stated === 'yearly' ? stated : null;
+	const attempt = event.type === 'recurring.failed' ? event.delivered : undefined;
+	return {
+		about:
+			event.type === 'recurring.charged' || attempt !== undefined ? 'collection' : 'commitment',
+		providerGiftId: id,
+		providerCustomerId: customerId,
+		state: giftStateOf(stringField(body, 'state')),
+		interval,
+		metadata: {
+			[DONATION_METADATA_KEY]: giftId,
+			...(interval === null ? {} : { [INTERVAL_METADATA_KEY]: interval }),
+			[GIFT_MINOR_METADATA_KEY]: String(gift),
+			[FEE_COVERED_METADATA_KEY]: giftFeeCover > 0 ? 'true' : 'false'
+		},
+		nextChargeAt: dateOf(stringField(body, 'next_charge_at')),
+		providerTxnId: event.providerTxnId ?? null,
+		endedAt: dateOf(stringField(body, 'ended_at')),
+		...(attempt === undefined
+			? {}
+			: { failedAttempt: { attemptKey: event.id, failedAt: event.occurredAt, ...attempt } })
+	};
 }
 
 /**
@@ -523,9 +796,19 @@ function settlementOf(payment: unknown): Settlement | null {
 	const amount = field(payment, 'amount');
 	const gift = field(amount, 'gift');
 	const giftFeeCover = field(amount, 'gift_fee_cover');
+	// a coin gift settles at what arrived, and the sponsor restates the four parts in proportion to
+	// it, so the parts above are the arrival's and `amountMinor` is their gift and its cover
+	// (../donations/settle.ts restates the recorded gift to it). a payment that carries no
+	// `arrival` has none to state: a coin gift not yet paid, or a rail that is not crypto.
+	const arrival = arrivalOf(field(payment, 'arrival'));
+	// a deposit sent again arrives as a payment of its own naming the first. the gift id is unique
+	// per site, so it has none of its own: it reads back with no gift, and can never be taken for the
+	// first one's (`Settlement.metadata`).
+	const repeat = arrival !== 'unreadable' && arrival !== null && arrival.repeatOf !== null;
 	if (
 		id === null ||
-		giftId === null ||
+		(giftId === null && !repeat) ||
+		arrival === 'unreadable' ||
 		status === null ||
 		!isStatus(status) ||
 		currency === null ||
@@ -546,15 +829,17 @@ function settlementOf(payment: unknown): Settlement | null {
 		amountMinor: gift + giftFeeCover,
 		currency: currency.toUpperCase(),
 		feeMinor: null,
-		metadata: {
-			[DONATION_METADATA_KEY]: giftId,
-			[GIFT_MINOR_METADATA_KEY]: String(gift),
-			[FEE_COVERED_METADATA_KEY]: giftFeeCover > 0 ? 'true' : 'false'
-		},
+		metadata:
+			repeat || giftId === null
+				? {}
+				: {
+						[DONATION_METADATA_KEY]: giftId,
+						[GIFT_MINOR_METADATA_KEY]: String(gift),
+						[FEE_COVERED_METADATA_KEY]: giftFeeCover > 0 ? 'true' : 'false'
+					},
 		...(reference === null ? {} : { reference }),
 		occurredAt,
-		// crypto does not route to the sponsor, so no payment it settles here arrived as a coin.
-		arrival: null,
+		arrival,
 		...(status === 'succeeded' && reversalId !== null && refundedAt !== null
 			? { alsoRefunded: { providerReversalId: reversalId, occurredAt: refundedAt } }
 			: {})
@@ -691,12 +976,14 @@ function payoutReturnedOf(data: unknown): PayoutReturned | null {
 
 /**
  * the part of a readiness body this site stores: a whole `revision` and a `sponsor` object, which
- * every body carries, the `contribution` object or null, the `clients` list or null and the `rails`
- * object or null. the values are kept as they arrived; ../sponsor/readiness.ts judges the sponsor
- * before it stores one, and every field when it reads them back. a `clients` or `rails` that is not
- * a list or an object is stored as none. a site serving on the sponsor with no `clients` serves no
- * form (`renderableConfig` in ../forms/published-config.ts), and with no `rails` offers no rail the
- * sponsor settles.
+ * every body carries, the `contribution` object or null, the `clients` list or null, and the `rails`,
+ * `intervals` and `fee_rules` objects or null, and the `coins` list or null. the values are kept as
+ * they arrived; ../sponsor/readiness.ts judges the sponsor before it stores one, and every field when
+ * it reads them back. a field that is not a list or an object, or that the body leaves out, is
+ * stored as none ("not stated"). a site serving on the sponsor with no `clients` serves no form
+ * (`renderableConfig` in ../forms/published-config.ts), with no `rails` offers no rail the sponsor
+ * settles, with no `intervals` offers one-time gifts only, with no `fee_rules` prices at the rates a
+ * deployment prices by without a sponsor, and with no `coins` offers no crypto.
  */
 function readinessOf(data: unknown): ReadinessBody | null {
 	const revision = field(data, 'revision');
@@ -705,11 +992,15 @@ function readinessOf(data: unknown): ReadinessBody | null {
 	const whole = typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0;
 	if (!whole || sponsor === null) return null;
 	const clients = field(data, 'clients');
+	const coins = field(data, 'coins');
 	const body = {
 		revision,
 		sponsor,
 		clients: Array.isArray(clients) ? clients : null,
-		rails: objectOf(field(data, 'rails'))
+		rails: objectOf(field(data, 'rails')),
+		intervals: objectOf(field(data, 'intervals')),
+		feeRules: objectOf(field(data, 'fee_rules')),
+		coins: Array.isArray(coins) ? coins : null
 	};
 	if (contribution === null) return { ...body, contribution: null };
 	const stated = objectOf(contribution);
@@ -734,8 +1025,65 @@ function notAnEvent(what: string): PaymentFailure {
 	};
 }
 
+/** a coin amount as `CoinAmount` in ./provider.ts spells it, or null where the text is no positive decimal. */
+function coinAmountOf(value: unknown): string | null {
+	if (typeof value !== 'string' || !/^(0|[1-9]\d*)(\.\d+)?$/.test(value)) return null;
+	const trimmed = value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
+	return trimmed === '0' ? null : trimmed;
+}
+
+/**
+ * the sponsor's `deposit`, or null where a donor cannot be told to pay it: no address, coin, network
+ * or amount, or no `valid_until`, which every form refuses a deposit without (`depositIsUsable` in
+ * packages/form/src/fee.ts). `memo` is null or text.
+ */
+function depositOf(deposit: unknown): DepositInstructions | null {
+	const address = stringField(deposit, 'address');
+	const coin = stringField(deposit, 'coin');
+	const network = stringField(deposit, 'network');
+	const coinAmount = coinAmountOf(field(deposit, 'coin_amount'));
+	const validUntil = dateOf(stringField(deposit, 'valid_until'));
+	const memo = field(deposit, 'memo') ?? null;
+	if (address === null || coin === null || network === null || coinAmount === null) return null;
+	if (validUntil === null || (memo !== null && typeof memo !== 'string')) return null;
+	if (memo !== null && memo.trim() === '') return null;
+	const giftCoinAmount = coinAmountOf(field(deposit, 'gift_coin_amount'));
+	return {
+		address,
+		memo,
+		coin,
+		network,
+		coinAmount,
+		...(giftCoinAmount === null ? {} : { giftCoinAmount }),
+		validUntil
+	};
+}
+
+/**
+ * a *Payment*'s `arrival`: null where the payment states none, and `unreadable` where it states one this
+ * app cannot read, which is a payment to read again rather than one to settle as if nothing arrived.
+ * `repeat_of` is the first payment's id on a deposit sent again, else null.
+ */
+function arrivalOf(value: unknown): Arrival | null | 'unreadable' {
+	if (value === undefined || value === null) return null;
+	const coin = stringField(value, 'coin');
+	const coinAmount = coinAmountOf(field(value, 'coin_amount'));
+	const valuedBy = field(value, 'valued_by');
+	const repeatOf = field(value, 'repeat_of') ?? null;
+	if (coin === null || coinAmount === null) return 'unreadable';
+	if (valuedBy !== 'arrival_rate' && valuedBy !== 'processor_estimate') return 'unreadable';
+	if (repeatOf !== null && (typeof repeatOf !== 'string' || repeatOf === '')) return 'unreadable';
+	return { coin, coinAmount, valuedBy, repeatOf };
+}
+
 /** `POST /payments`'s body: the request's figures in the sponsor's spelling. */
-function paymentBody(request: IntentRequest, sponsored: SponsoredGift): Record<string, unknown> {
+function paymentBody(
+	request: Pick<
+		IntentRequest,
+		'currency' | 'method' | 'coin' | 'deploymentOrigin' | 'authorizedSessionId'
+	>,
+	sponsored: SponsoredGift
+): Record<string, unknown> {
 	const { amount, donor, tribute } = sponsored;
 	return {
 		gift_id: sponsored.giftId,

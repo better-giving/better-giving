@@ -162,6 +162,25 @@ describe('GET /api/v1/forms/:id/estimate', () => {
 		expect(asked).toEqual([]);
 	});
 
+	it('answers no estimate, asking nobody, on a site whose gifts the sponsor takes, though it holds NOWPayments keys', async () => {
+		accountPricing(PRICED);
+		const sponsored = {
+			...NOWPAYMENTS,
+			SPONSOR_API_KEY: 'spk_test',
+			SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA=='
+		};
+
+		const response = await get(
+			{ coin: 'btc', amount: '0.005' },
+			{ origin: ALLOWED },
+			{ vars: sponsored }
+		);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ estimateMinor: null });
+		expect(asked).toEqual([]);
+	});
+
 	it('answers no estimate for a coin the deployment does not serve, pricing nothing', async () => {
 		accountPricing(PRICED);
 

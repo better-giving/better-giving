@@ -2,7 +2,12 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
 import { projectTribute } from '../../donations/tributes';
-import { settledGiftEvents, settledGiftWrites, type Writes } from '../books/writes';
+import {
+	settledGiftEvents,
+	settledGiftWrites,
+	sponsoredGiftWrites,
+	type Writes
+} from '../books/writes';
 import type { Db } from '../db/client';
 import {
 	contact,
@@ -1028,6 +1033,10 @@ async function write(
 			})
 		);
 	} else if (credits === 'sponsored' && row.status !== 'succeeded') {
+		// a coin gift valued at what arrived is restated to it, as a posted one is: the sponsor restated
+		// the parts to the arrival, and the gift's recorded figures follow them. it carries no guard of
+		// its own either, for the reason the rows below do not.
+		if (settlement.arrival !== null) writes.push(...restatement(db, target, settlement));
 		// the correction's guard decides it and the change row, but these rows carry no guard of their
 		// own, so a delivery that read the row settled leaves them out. two deliveries racing from a
 		// pending read both queue them, and each delivery table's conflict key drops the second's.
@@ -1547,11 +1556,14 @@ async function recordRepeatDeposit(
 			parentPaymentId: first.payment.id
 		}),
 		giftMatchInsert(deps.db, donationId),
-		...settledGiftWrites(deps.db, {
-			charge: chargeEntry(gift, settlement),
-			fee: feeEntry(gift, settlement),
-			contactId: first.donation.contactId
-		})
+		// a deposit to a gift the sponsor took posts nothing, as its first one did.
+		...(paidOutByDonee(processor)
+			? sponsoredGiftWrites(deps.db, { paymentId, contactId: first.donation.contactId })
+			: settledGiftWrites(deps.db, {
+					charge: chargeEntry(gift, settlement),
+					fee: feeEntry(gift, settlement),
+					contactId: first.donation.contactId
+				}))
 	]);
 	if (written === 'already_posted') {
 		return {
@@ -1570,7 +1582,24 @@ async function recordRepeatDeposit(
 
 	// the row just written, read back with the donor and form the receipt and notice address.
 	const target = await findTarget(deps.db, processor, settlement.providerTxnId);
-	if (target !== null) {
+	if (target !== null && paidOutByDonee(processor)) {
+		// the sponsor mails the receipt for a gift it took, so staff's notice is the one mail.
+		try {
+			await sendSettledNotice(deps, {
+				amountMinor: settlement.amountMinor,
+				currency: settlement.currency,
+				donorName: target.donorName,
+				donorEmail: target.donorEmail,
+				formName: target.formName,
+				repeating: 'none',
+				receipt: 'not_sent',
+				note: target.donation.note,
+				tribute: projectTribute(target.donation.tributeKind, target.donation.tributeHonoree)
+			});
+		} catch (error) {
+			await tellingFault(deps, target, 'your new-gift email', error);
+		}
+	} else if (target !== null) {
 		try {
 			await tellPeople(deps, target, settlement);
 		} catch (error) {
@@ -1580,7 +1609,9 @@ async function recordRepeatDeposit(
 	return {
 		ok: true,
 		outcome: 'posted',
-		detail: `repeat deposit ${settlement.providerTxnId} recorded as donation ${donationId} and posted.`
+		detail: paidOutByDonee(processor)
+			? `repeat deposit ${settlement.providerTxnId} recorded as donation ${donationId}; the sponsor took it, so nothing was posted.`
+			: `repeat deposit ${settlement.providerTxnId} recorded as donation ${donationId} and posted.`
 	};
 }
 

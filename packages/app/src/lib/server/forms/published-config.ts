@@ -1,11 +1,12 @@
-import type {
-	ApiError,
-	ApiErrorCode,
-	FormConfig,
-	Frequency,
-	PayableCoin,
-	PaymentMethod,
-	Program
+import {
+	FREQUENCIES,
+	type ApiError,
+	type ApiErrorCode,
+	type FormConfig,
+	type Frequency,
+	type PayableCoin,
+	type PaymentMethod,
+	type Program
 } from '@better-giving/form/v1';
 import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
@@ -19,7 +20,7 @@ import type { OrgProfile } from '../db/schema';
 import { servedDeductibilityStatement } from '../org/deductibility';
 import { readOrgProfile } from '../org/queries';
 import { present } from '../org/receipt-fields';
-import { paypalFeeRules, servedFeeRules } from '../payments/fees';
+import { paypalFeeRules, servedFeeRules, sponsoredFeeRules } from '../payments/fees';
 import { tickersReplacedAt } from '../donations/tickers';
 import { readPledgeRails } from '../payments/pledge-rails';
 import { servedProcessors } from '../payments/factory';
@@ -633,13 +634,14 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const contribution =
 		sponsorship?.asksContribution === true ? sponsorship.standing.contribution : null;
 	const program = servedProgram(sources.program);
-	const coins = sources.coins ?? [];
+	// a sponsored site's coins are the sponsor's stored list, and none where it has stated none:
+	// crypto settles through the sponsor there, never through this deployment's own NOWPayments keys.
+	const coins = (sponsored ? sponsorship?.standing.coins : sources.coins) ?? [];
 	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
-	// a sponsored site's rails are the sponsor's stored reading, beside the clients that draw them;
-	// `sources.rails` is then the processor-decided part alone, which is crypto (`withSponsorRails`
-	// in ./offered-rails.ts).
+	// a sponsored site's rails are the sponsor's stored reading, beside the clients that draw them
+	// (`withSponsorRails` in ./offered-rails.ts).
 	const rails = sponsored
-		? withSponsorRails(sources.rails, sponsorship?.standing.rails ?? [], providers)
+		? withSponsorRails(sponsorship?.standing.rails ?? [], providers)
 		: sources.rails;
 	const paymentMethods = [
 		...(coins.length > 0 ? rails : rails.filter((rail) => rail !== 'crypto')),
@@ -677,7 +679,15 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// one-time alone where no rail served repeats a gift, as where the account could not be read:
 		// a repeating cadence takes every one-time rail off the donor's page, which would leave
 		// nothing to pay with.
-		frequencies: paymentMethods.some(repeatsAGift) ? sources.cadences : ONE_TIME_ONLY,
+		//
+		// on a sponsored site they are the cadences the sponsor's stored `intervals` give every rail
+		// that repeats (`sponsoredCadences`), and one-time alone where it has stated none: the sponsor
+		// collects the gift, so no processor account of this deployment is asked.
+		frequencies: sponsored
+			? sponsoredCadences(paymentMethods, sponsorship?.standing.intervals ?? null)
+			: paymentMethods.some(repeatsAGift)
+				? sources.cadences
+				: ONE_TIME_ONLY,
 		// the deployment's own answer and never this row's, the same as `frequencies` above and
 		// under the same rule: which of the rails this repository has a form for the processor
 		// account is approved for, read by `offeredRails` in ./offered-rails.ts, then the pledge rails
@@ -690,7 +700,15 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// (`servedFeeRules` in ../payments/fees.ts). which of the two PayPal tables is the one thing
 		// about that processor's pricing this deployment cannot read off the account, so it comes off
 		// a deploy-time answer (`paypalFeeRules` beside it).
-		feeRules: servedFeeRules(paypalFeeRules(sources.env)),
+		//
+		// a sponsored site is priced by the sponsor's stored rules for each way to give, and by the
+		// table above for a method it has stated none for (`sponsoredFeeRules` in ../payments/fees.ts).
+		feeRules: sponsored
+			? sponsoredFeeRules(
+					servedFeeRules(paypalFeeRules(sources.env)),
+					sponsorship?.standing.feeRules ?? null
+				)
+			: servedFeeRules(paypalFeeRules(sources.env)),
 		locale: SERVED_LOCALE,
 		orgLegalName: legalName,
 		ein: taxId,
@@ -721,7 +739,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		form,
 		served: {
 			processors: processors.configured,
-			coinsRead: sources.coins !== null,
+			coinsRead: sponsored || sources.coins !== null,
 			sponsorUnread: sponsored && providers.length === 0
 		},
 		config
@@ -823,7 +841,7 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	const { processors, coinsRead } = result.served;
 	const clauses: string[] = [];
 	const fixes: string[] = [];
-	if (processors.includes('nowpayments')) {
+	if (processors.includes('nowpayments') && !processors.includes('sponsor')) {
 		clauses.push(
 			coinsRead
 				? 'the NOWPayments account has no coin switched on that it takes payment in'
@@ -909,6 +927,27 @@ const REPEATS_A_GIFT: Readonly<Record<PaymentMethod, boolean>> = {
 
 function repeatsAGift(rail: PaymentMethod): boolean {
 	return REPEATS_A_GIFT[rail];
+}
+
+/**
+ * the cadences a sponsored site's form offers: one-time, and each repeating cadence the sponsor's
+ * stored `intervals` give every rail offered that can repeat a gift. `FormConfig.frequencies` is one
+ * flat list and a donor picks the cadence before the rail, so a cadence one of those rails lacks is
+ * not offered: the narrow reading, as `offeredCadences` in ./offered-cadences.ts takes it, since a
+ * cadence offered and refused at the last step is the worse failure. one-time alone where the
+ * sponsor states no table, or no rail offered repeats.
+ */
+function sponsoredCadences(
+	paymentMethods: readonly PaymentMethod[],
+	intervals: SponsorStanding['intervals']
+): readonly Frequency[] {
+	const repeating = paymentMethods.filter(repeatsAGift);
+	if (intervals === null || repeating.length === 0) return ONE_TIME_ONLY;
+	return FREQUENCIES.filter(
+		(cadence) =>
+			cadence === 'one_time' ||
+			repeating.every((rail) => (intervals[rail] ?? []).some((offered) => offered === cadence))
+	);
 }
 
 /**

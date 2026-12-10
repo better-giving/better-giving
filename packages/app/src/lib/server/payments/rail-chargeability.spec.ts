@@ -553,27 +553,25 @@ describe('readRailChargeabilities', () => {
 
 	/**
 	 * a sponsored site asks the sponsor nothing, and no processor whose rails route to the sponsor:
-	 * only NOWPayments, whose crypto rail the sponsor does not take (`forRail` in ./factory.ts).
+	 * every rail does, crypto included (`forRail` in ./factory.ts), so NOWPayments is not asked either.
 	 */
 	it.each([
-		['the sponsor alone', {}, []],
-		['the sponsor and Stripe', STRIPE_ONLY, []],
+		['the sponsor alone', {}],
+		['the sponsor and Stripe', STRIPE_ONLY],
 		[
 			'the sponsor and NOWPayments',
-			{ NOWPAYMENTS_API_KEY: 'np_test', NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20' },
-			['nowpayments']
+			{ NOWPAYMENTS_API_KEY: 'np_test', NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20' }
 		]
-	])(
-		'reads no processor but NOWPayments, and that only if held, on a deployment holding %s',
-		async (_l, others, named) => {
-			vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
-			const sponsor = { SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA==' };
+	])('reads no processor on a deployment holding %s', async (_l, others) => {
+		const asked = vi.fn(async () => new Response('{}', { status: 500 }));
+		vi.stubGlobal('fetch', asked);
+		const sponsor = { SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA==' };
 
-			const readings = await readRailChargeabilities(
-				createPaymentProviders({ ...sponsor, ...others })
-			);
+		const readings = await readRailChargeabilities(
+			createPaymentProviders({ ...sponsor, ...others })
+		);
 
-			expect(Object.keys(readings)).toEqual(named);
-		}
-	);
+		expect(Object.keys(readings)).toEqual([]);
+		expect(asked).not.toHaveBeenCalled();
+	});
 });

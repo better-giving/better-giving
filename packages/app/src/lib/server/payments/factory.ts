@@ -607,8 +607,8 @@ export type Processors = {
 	 */
 	for(name: ProcessorName): PaymentProvider;
 	/**
-	 * the adapter that settles this rail: the sponsor's for every rail but crypto where this
-	 * deployment holds both its values, and otherwise `processorOf`'s at the port.
+	 * the adapter that settles this rail: the sponsor's for every rail where this deployment holds
+	 * both its values, and otherwise `processorOf`'s at the port.
 	 *
 	 * the one way a rail a donor picked selects an adapter. a caller choosing by hand is a caller
 	 * holding a second copy of that table.
@@ -662,12 +662,13 @@ export function createPaymentProviders(source: unknown): Processors {
 		built.set(name, made);
 		return made;
 	};
-	// a sponsored site takes every gift the sponsor takes through it; crypto is not one of them.
+	// a sponsored site takes every gift through the sponsor, crypto included: its own NOWPayments
+	// keys are not used there.
 	const sponsored = env !== null && configuredFor(env, 'sponsor');
 	return {
 		configured: env === null ? [] : PROCESSOR_NAMES.filter((name) => configuredFor(env, name)),
 		for: adapter,
-		forRail: (rail) => adapter(sponsored && rail !== 'crypto' ? 'sponsor' : processorOf(rail)),
+		forRail: (rail) => adapter(sponsored ? 'sponsor' : processorOf(rail)),
 		// a configuration that could not be read is every variable unset rather than none: the answer a
 		// caller acts on is "this cannot be called", and an empty list there would read as a processor
 		// that is ready.

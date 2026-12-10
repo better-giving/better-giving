@@ -4390,7 +4390,24 @@ export const sponsorReadiness = sqliteTable(
 		 * the body's `rails` object as received: `{ [method]: { state, offered } }`. null where the body
 		 * states no object. judged when read, like `clients`.
 		 */
-		rails: text('rails')
+		rails: text('rails'),
+		/**
+		 * the body's `intervals` object as received: `{ [method]: ('monthly' | 'yearly' | 'weekly')[] }`,
+		 * the cadences each way to give takes. null where the body states no object. judged when read.
+		 */
+		intervals: text('intervals'),
+		/**
+		 * the body's `fee_rules` object as received: `{ [method]: { percent, fixed_minor, cap_minor?,
+		 * round_up_minor? } }`, what the sponsor charges on each way to give. null where the body states
+		 * no object. judged when read.
+		 */
+		feeRules: text('fee_rules'),
+		/**
+		 * the body's `coins` list as received: `{ coin, ticker, name, network, memo_required, logo?,
+		 * popular?, stablecoin? }` each, what a crypto gift may be sent in. null where the body states no
+		 * list. judged when read.
+		 */
+		coins: text('coins')
 	},
 	(t) => [
 		check('sponsor_readiness_id_check', sql`${t.id} = 'sponsor'`),
@@ -4407,7 +4424,16 @@ export const sponsorReadiness = sqliteTable(
 		check(
 			'sponsor_readiness_rails_object_check',
 			sql`${t.rails} is null or (${jsonObject(t.rails)})`
-		)
+		),
+		check(
+			'sponsor_readiness_intervals_object_check',
+			sql`${t.intervals} is null or (${jsonObject(t.intervals)})`
+		),
+		check(
+			'sponsor_readiness_fee_rules_object_check',
+			sql`${t.feeRules} is null or (${jsonObject(t.feeRules)})`
+		),
+		check('sponsor_readiness_coins_array_check', sql`${t.coins} is null or (${jsonArray(t.coins)})`)
 	]
 );
 

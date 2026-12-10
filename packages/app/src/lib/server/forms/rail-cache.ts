@@ -13,8 +13,7 @@ import { offeredRails } from './offered-rails';
 // rather than one — so the case for not making it per boot is the stronger of the two.
 //
 // what a cold boot costs on a deployment settling its own gifts, stated because it is easy to
-// under-count (on a sponsored site this read asks NOWPayments alone, and only where it holds those
-// keys): three outbound Stripe calls, the cadence read's one and this read's two; and on a
+// under-count (on a sponsored site this read asks no processor): three outbound Stripe calls, the cadence read's one and this read's two; and on a
 // deployment holding NOWPayments, two more — this read's `merchant/coins`, asked once per
 // provider, and `full-currencies` for ./coin-cache.ts — each bounded by `LIST_TIMEOUT_MS` in
 // ../payments/nowpayments.ts. **there is no stampede protection and none of them is deduplicated
@@ -95,9 +94,9 @@ export async function cachedRails(
  * the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on the
  * same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
  *
- * on a sponsored site this holds crypto alone, from NOWPayments' reading: the sponsor's own rails
- * are its stored readiness's, which changes with its next event and so is never kept here
- * (`withSponsorRails` in ./offered-rails.ts, composed in ./published-config.ts).
+ * on a sponsored site this holds nothing: the sponsor's rails are its stored readiness's, which
+ * changes with its next event and so is never kept here (`withSponsorRails` in ./offered-rails.ts,
+ * composed in ./published-config.ts).
  */
 export async function readCachedRails(
 	processors: Processors,

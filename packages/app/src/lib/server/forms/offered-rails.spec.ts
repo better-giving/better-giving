@@ -48,7 +48,7 @@ describe('withSponsorRails', () => {
 	];
 
 	it('offers the rails the stored readiness marks ready, in the vocabulary’s order', () => {
-		expect(withSponsorRails([], READY, CLIENTS)).toEqual([
+		expect(withSponsorRails(READY, CLIENTS)).toEqual([
 			'card',
 			'google_pay',
 			'paypal',
@@ -58,23 +58,24 @@ describe('withSponsorRails', () => {
 	});
 
 	it('offers none where the stored readiness marks none', () => {
-		expect(withSponsorRails([], [], CLIENTS)).toEqual([]);
+		expect(withSponsorRails([], CLIENTS)).toEqual([]);
 	});
 
 	it('leaves out a rail whose client the readiness did not store', () => {
 		const withoutPaypal = CLIENTS.filter((client) => client.name !== 'paypal');
-		expect(withSponsorRails([], READY, withoutPaypal)).toEqual(['card', 'google_pay', 'daf']);
-		expect(withSponsorRails([], READY, [])).toEqual([]);
+		expect(withSponsorRails(READY, withoutPaypal)).toEqual(['card', 'google_pay', 'daf']);
+		expect(withSponsorRails(READY, [])).toEqual([]);
 	});
 
-	it('takes crypto from the processors’ reading alone, never from the sponsor’s table', () => {
-		expect(withSponsorRails(['crypto'], ['card'], CLIENTS)).toEqual(['card', 'crypto']);
-		expect(withSponsorRails([], ['card', 'crypto'], CLIENTS)).toEqual(['card']);
+	it('takes crypto from the sponsor’s table like every other rail, with no client to draw it', () => {
+		expect(withSponsorRails(['card', 'crypto'], CLIENTS)).toEqual(['card', 'crypto']);
+		expect(withSponsorRails(['crypto'], [])).toEqual(['crypto']);
+		expect(withSponsorRails(['card'], CLIENTS)).toEqual(['card']);
 	});
 });
 
 describe('offeredRails on a sponsored site', () => {
-	it('answers crypto alone, from NOWPayments’ reading', () => {
+	it('answers nothing where no processor was asked, and crypto from NOWPayments’ reading alone', () => {
 		const nowpayments = (standing: RailStanding): RailChargeabilities => ({
 			nowpayments: { state: 'read', chargesEnabled: true, rails: { crypto: standing } }
 		});

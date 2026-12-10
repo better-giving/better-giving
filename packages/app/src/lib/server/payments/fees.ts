@@ -174,6 +174,25 @@ export const NOWPAYMENTS_FEE_RULE: FeeRule = Object.freeze({ percent: 0.01, fixe
 export const PLEDGE_FEE_RULE: FeeRule = Object.freeze({ percent: 0, fixedMinor: 0 });
 
 /**
+ * the table a sponsored site's form is served: the sponsor's stored rule (`feeRules` in
+ * ../sponsor/readiness.ts, which states none for a pledge rail) for each way to give it has stated
+ * one for, and `base` for every other. the sponsor prices the gift, so the donor is quoted at its
+ * rule.
+ *
+ * `gift_fee_cover` is the rule on the gift alone and `contribution_fee_cover` the rule on gift plus
+ * contribution less that, which is what `estimateWithContribution` in packages/form/src/fee.ts
+ * computes from one rule, cap and round-up included.
+ *
+ * frozen for `CARD`'s reason.
+ */
+export function sponsoredFeeRules(
+	base: FeeRules,
+	stated: Readonly<Partial<FeeRules>> | null
+): FeeRules {
+	return stated === null ? base : Object.freeze({ ...base, ...stated });
+}
+
+/**
  * the table `/api/v1/forms/:id/config` serves, covering every rail the wire vocabulary holds.
  *
  * composed from each processor's own rules rather than picked whole, and `PLEDGE_FEE_RULE` for the

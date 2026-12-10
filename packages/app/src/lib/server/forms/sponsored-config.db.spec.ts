@@ -6,6 +6,7 @@ import { createPaymentProviders } from '$lib/server/payments/factory';
 import type { ReadinessBody } from '$lib/server/payments/provider';
 import { recordReadiness } from '$lib/server/sponsor/readiness';
 import { readPublishedConfig, renderableConfig } from './published-config';
+import { cachedCoins } from './coin-cache';
 import { readCachedRails } from './rail-cache';
 
 // a hosted site's served config, composed as the config route composes it: the real factory's set,
@@ -41,8 +42,19 @@ const READY: Omit<ReadinessBody, 'revision'> = {
 		google_pay: active,
 		paypal: active,
 		venmo: active,
-		daf: { state: 'pending', offered: true }
-	}
+		daf: { state: 'pending', offered: true },
+		crypto: active
+	},
+	intervals: null,
+	feeRules: null,
+	coins: null
+};
+const USDT_STORED = {
+	coin: 'usdttrc20',
+	ticker: 'usdt',
+	name: 'Tether USD (Tron)',
+	network: 'Tron',
+	memo_required: false
 };
 
 let db: Db;
@@ -243,22 +255,12 @@ describe('a sponsored site’s served config', () => {
 		expect(after.ok && after.config.paymentMethods).toContain('daf');
 	});
 
-	it('adds crypto only where NOWPayments is also set up, from its own reading, and keeps nothing when it cannot be read', async () => {
-		await store(1);
-		const reads: string[] = [];
-		vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-			reads.push(String(input));
-			return new Response('{}', { status: 500 });
-		});
-		const without = await served(SPONSOR_ENV, { coins: [USDT] });
-		expect(without.ok && without.config.paymentMethods).not.toContain('crypto');
-		expect(reads).toEqual([]);
+	it('offers crypto when the stored readiness marks it ready and lists coins, and serves those coins', async () => {
+		await store(1, { coins: [USDT_STORED] });
 
-		const at = origin();
-		const processors = createPaymentProviders({ ...SPONSOR_ENV, ...NOWPAYMENTS });
-		const withCrypto = await served({ ...SPONSOR_ENV, ...NOWPAYMENTS }, { at, coins: [USDT] });
+		const result = await served(SPONSOR_ENV);
 
-		expect(withCrypto.ok && withCrypto.config.paymentMethods).toEqual([
+		expect(result.ok && result.config.paymentMethods).toEqual([
 			'card',
 			'apple_pay',
 			'google_pay',
@@ -266,10 +268,121 @@ describe('a sponsored site’s served config', () => {
 			'venmo',
 			'crypto'
 		]);
-		// the NOWPayments read failed, so nothing was kept and the next request asks again.
-		expect(await readCachedRails(processors, at)).toMatchObject({ readable: false });
-		expect(reads.length).toBeGreaterThan(0);
-		expect(reads.every((url) => url.includes('nowpayments'))).toBe(true);
+		expect(result.ok && result.config.coins).toEqual([
+			{
+				coin: 'usdttrc20',
+				ticker: 'usdt',
+				name: 'Tether USD (Tron)',
+				network: 'Tron',
+				memoRequired: false
+			}
+		]);
+		const read = readFormConfig(JSON.parse(JSON.stringify(result.ok ? result.config : null)));
+		expect(read?.paymentMethods).toContain('crypto');
+	});
+
+	it('offers no crypto where the readiness states no coin, or marks the rail not ready', async () => {
+		await store(1, { coins: null });
+		const unstated = await served(SPONSOR_ENV);
+		expect(unstated.ok && unstated.config.paymentMethods).not.toContain('crypto');
+
+		await store(2, { coins: [] });
+		const none = await served(SPONSOR_ENV);
+		expect(none.ok && none.config.paymentMethods).not.toContain('crypto');
+
+		await store(3, {
+			coins: [USDT_STORED],
+			rails: { ...READY.rails, crypto: { state: 'pending', offered: true } }
+		});
+		const pending = await served(SPONSOR_ENV);
+		expect(pending.ok && pending.config.paymentMethods).not.toContain('crypto');
+	});
+
+	it('never uses the site’s own NOWPayments keys for crypto, nor asks them', async () => {
+		const reads: string[] = [];
+		vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+			reads.push(String(input));
+			return new Response('{}', { status: 500 });
+		});
+		await store(1, { coins: [USDT_STORED] });
+		const env = { ...SPONSOR_ENV, ...NOWPAYMENTS };
+
+		const result = await served(env, { coins: [{ ...USDT, coin: 'btc' }] });
+
+		expect(result.ok && result.config.coins?.map((coin) => coin.coin)).toEqual(['usdttrc20']);
+		expect(await readCachedRails(createPaymentProviders(env), origin())).toEqual({
+			rails: [],
+			readable: true
+		});
+		expect(await cachedCoins(createPaymentProviders(env), origin())).toEqual([]);
+		expect(reads).toEqual([]);
+	});
+
+	it('serves card’s monthly and yearly cadences from the stored intervals, and drops weekly', async () => {
+		await store(1, {
+			rails: { card: active },
+			intervals: { card: ['monthly', 'weekly', 'yearly'] }
+		});
+
+		const result = await served(SPONSOR_ENV);
+
+		expect(result.ok && result.config.frequencies).toEqual(['one_time', 'monthly', 'yearly']);
+	});
+
+	it('serves only the cadences every offered rail that repeats takes', async () => {
+		await store(1, {
+			rails: { card: active, paypal: active, venmo: active },
+			intervals: { card: ['monthly', 'yearly'], paypal: ['monthly'], venmo: [] }
+		});
+
+		const result = await served(SPONSOR_ENV);
+
+		// venmo takes no gift that repeats on the form, so it names no cadence; paypal narrows the pair.
+		expect(result.ok && result.config.frequencies).toEqual(['one_time', 'monthly']);
+	});
+
+	it('serves one-time alone where the readiness states no intervals, or none for an offered rail', async () => {
+		await store(1, { rails: { card: active }, intervals: null });
+		const unstated = await served(SPONSOR_ENV);
+		expect(unstated.ok && unstated.config.frequencies).toEqual(['one_time']);
+
+		await store(2, { rails: { card: active }, intervals: { card: [], paypal: ['monthly'] } });
+		const none = await served(SPONSOR_ENV);
+		expect(none.ok && none.config.frequencies).toEqual(['one_time']);
+
+		await store(3, { rails: { card: active }, intervals: { card: ['weekly'] } });
+		const weekly = await served(SPONSOR_ENV);
+		expect(weekly.ok && weekly.config.frequencies).toEqual(['one_time']);
+	});
+
+	it('serves the sponsor’s fee rule for each method it states, and today’s rate for the rest', async () => {
+		await store(1, {
+			feeRules: {
+				card: { percent: 0.0399, fixed_minor: 25 },
+				ach: { percent: 0.01, fixed_minor: 0, cap_minor: 700, round_up_minor: 5 },
+				paypal: { percent: 5, fixed_minor: 0 },
+				stock: { percent: 0.1, fixed_minor: 0 }
+			}
+		});
+
+		const result = await served(SPONSOR_ENV);
+
+		const rules = result.ok ? result.config.feeRules : null;
+		expect(rules?.card).toEqual({ percent: 0.0399, fixedMinor: 25 });
+		expect(rules?.ach).toEqual({ percent: 0.01, fixedMinor: 0, capMinor: 700, roundUpMinor: 5 });
+		// a rate that is no fraction is none, and a pledge rail is never priced by the sponsor.
+		expect(rules?.paypal).toEqual({ percent: 0.0349, fixedMinor: 49 });
+		expect(rules?.stock).toEqual({ percent: 0, fixedMinor: 0 });
+		expect(rules?.apple_pay).toEqual({ percent: 0.029, fixedMinor: 30 });
+	});
+
+	it('serves today’s rates where the readiness states no fee rules', async () => {
+		await store(1, { feeRules: null });
+
+		const result = await served(SPONSOR_ENV);
+
+		expect(result.ok && result.config.feeRules.card).toEqual({ percent: 0.029, fixedMinor: 30 });
+		expect(result.ok && result.config.feeRules.crypto).toEqual({ percent: 0.01, fixedMinor: 0 });
 	});
 
 	it('answers a sponsor-only site with no rail of its own and nothing unreadable', async () => {

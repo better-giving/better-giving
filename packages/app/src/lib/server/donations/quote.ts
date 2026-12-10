@@ -416,7 +416,10 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	// carried `contribution` (built from the stored readiness and the form's own switch), and a
 	// contribution is taken beside this gift. never read off the request. checked before the
 	// challenge, as the body is.
-	const sponsorTakes = deps.processors.forRail(submission.method).processor === 'sponsor';
+	// never beside a coin: a crypto gift settles at what arrives, and the form asks no contribution on it.
+	const sponsorTakes =
+		deps.processors.forRail(submission.method).processor === 'sponsor' &&
+		submission.method !== 'crypto';
 	const offered =
 		sponsorTakes && config.contribution !== undefined && takesContributionBeside(submission);
 	const contributionRefused = refusedContribution(form, submission, sponsorTakes);
@@ -944,7 +947,8 @@ async function mintCommitment(
 	const donationId = uuidv7();
 	const giftToken = mintGiftMatchToken();
 
-	const gift = await deps.processors.forRail(submission.method).createRecurringGift({
+	const provider = deps.processors.forRail(submission.method);
+	const gift = await provider.createRecurringGift({
 		amountMinor: priced.chargeMinor,
 		currency,
 		interval,
@@ -965,7 +969,19 @@ async function mintCommitment(
 			// charge is `amountMinor` above, and the donor's own figure is the difference.
 			giftMinor: priced.chargeMinor - priced.feeMinor,
 			coversFee: submission.coversFee
-		})
+		}),
+		// the sponsor is told the donor and the parts; no contribution is taken beside a gift that
+		// repeats, so none was offered (`takesContributionBeside`).
+		...(await sponsoredFor(deps, provider.processor, {
+			donationId,
+			form,
+			submission,
+			attempt,
+			totalMinor: priced.chargeMinor,
+			feeMinor: priced.feeMinor,
+			contribution: NO_CONTRIBUTION,
+			offered: false
+		}))
 	});
 	if (!gift.ok) {
 		return paymentRefusal(
@@ -1482,8 +1498,9 @@ function priceContribution(
 /**
  * a contribution the sponsor itself cannot take, refused rather than dropped
  * (`QuoteRequest.contributionMinor` in packages/form/src/v1.ts): one on a rail the sponsor does not
- * process, one beside a gift that repeats, which the sponsor does not take, and one beside a
- * donor-advised fund gift, whose grant total the fund's window has already fixed. neither the form's
+ * process or takes none beside, crypto among them, one beside a gift that repeats, which the sponsor
+ * does not take, and one beside a donor-advised fund gift, whose grant total the fund's window has
+ * already fixed. neither the form's
  * own switch nor a stored readiness that states no contribution refuses anything here: `mintQuote`
  * drops such a contribution after this check, charging the gift without it. `null` where there is
  * none to refuse.

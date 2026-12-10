@@ -93,7 +93,9 @@ export const PROCESSOR_LABELS: Readonly<Record<ProcessorName, string>> = Object.
  * a form offers — ./recurring-provision.ts reads this before it asks any account, and a deployment
  * holding either beside a card processor offers what that processor can collect.
  *
- * the sponsor's is not either: its adapter answers every repeating arm `unsupported` (./sponsor.ts).
+ * the sponsor's is: its adapter answers every repeating arm (./sponsor.ts). which cadences a form
+ * offers on a sponsored site is the stored readiness's `intervals` rather than this processor's
+ * account read, so ./recurring-provision.ts asks it nothing on a page view.
  *
  * a table total over `ProcessorName`, so a processor added without an answer is a compile error
  * rather than one joining the cadence intersection by default.
@@ -103,7 +105,7 @@ const TAKES_REPEATING_GIFTS: Readonly<Record<ProcessorName, boolean>> = Object.f
 	paypal: true,
 	chariot: false,
 	nowpayments: false,
-	sponsor: false
+	sponsor: true
 });
 
 export function takesRepeatingGifts(name: ProcessorName): boolean {
@@ -1026,6 +1028,13 @@ export type RecurringEvent = VerifiedDelivery & {
 	 * processor.
 	 */
 	readonly delivered?: DeliveredAttempt;
+	/**
+	 * the collection this delivery is about, where the body names one — the sponsor's
+	 * `recurring.charged` carries its payment. a read made later may already name a newer collection
+	 * as the commitment's latest, so the delivery's own is the one handed to `readSettlement`. absent
+	 * on every other delivery and processor.
+	 */
+	readonly providerTxnId?: string;
 };
 
 /** what a failed attempt's own delivery states about it: `FailedCollection` less its key. */
@@ -1101,6 +1110,18 @@ export type ReadinessBody = {
 	readonly clients: readonly unknown[] | null;
 	/** `{ [method]: { state, offered } }`, or null where the body states no object. */
 	readonly rails: Readonly<Record<string, unknown>> | null;
+	/** `{ [method]: interval[] }`, or null where the body states no object. */
+	readonly intervals: Readonly<Record<string, unknown>> | null;
+	/**
+	 * `{ [method]: { percent, fixed_minor, cap_minor?, round_up_minor? } }`, or null where the body
+	 * states no object.
+	 */
+	readonly feeRules: Readonly<Record<string, unknown>> | null;
+	/**
+	 * `{ coin, ticker, name, network, memo_required, logo?, popular?, stablecoin? }` each, or null
+	 * where the body states no list.
+	 */
+	readonly coins: readonly unknown[] | null;
 };
 
 /** a delivery this app acts on nothing for, answered and logged. */
@@ -1754,6 +1775,11 @@ export type RecurringGiftRequest = {
 	 * minted without it is a compile error rather than a PayPal refusal on a live page.
 	 */
 	readonly donorPageUrl: string;
+	/**
+	 * what the sponsor's `POST /recurring` needs beside the fields above, set by ../donations/quote.ts
+	 * for the sponsor's adapter alone and read by no other (`IntentRequest.sponsored`).
+	 */
+	readonly sponsored?: SponsoredGift;
 };
 
 /**

@@ -7,7 +7,7 @@ import type { PaymentEvent } from '../payments/provider';
 import { soleProcessor } from '../payments/processors.testing';
 import { createSponsorProvider, sponsorEvent } from '../payments/sponsor';
 import { sendOwedRefundNotices } from './refund-notice';
-import { recordDonation } from './record';
+import { recordAuthorizedGift, recordDonation } from './record';
 import { settleEvent } from './settle';
 import { all, client, first, run, stmt } from '$lib/server/db/database.testing';
 
@@ -42,6 +42,7 @@ beforeEach(async () => {
 		'line_item',
 		'gift_match',
 		'donation',
+		'recurring_plan',
 		'contact',
 		'form',
 		'org_profile'
@@ -363,5 +364,379 @@ describe('settleEvent() — a dispute of a gift the sponsor took', () => {
 		expect(row).toEqual({ status: 'cancelled', outcome: 'won' });
 		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 1 });
 		expect(mail.sent).toEqual([]);
+	});
+});
+
+/** the sponsor's partner API answering each path from `routes`, and anything else a 404. */
+function partner(routes: Readonly<Record<string, unknown>>) {
+	const fetch: typeof globalThis.fetch = async (input) => {
+		const path = new URL(new Request(input).url).pathname;
+		const found = Object.entries(routes).find(([suffix]) => path.endsWith(suffix));
+		return found === undefined
+			? Response.json({ code: 'not_found' }, { status: 404 })
+			: Response.json(found[1]);
+	};
+	const provider = createSponsorProvider({ apiKey: 'spk_test', eventsSecret: 'whsec_AAAA', fetch });
+	return { db, provider, processors: soleProcessor(provider) };
+}
+
+describe('settleEvent() — a crypto gift the sponsor took', () => {
+	const COIN_ID = 'pay_coin_1';
+	const REPEAT_ID = 'pay_coin_2';
+
+	/** the pending gift a sponsored crypto quote leaves behind: a deposit address and the coin it takes. */
+	async function pendingCoinGift(): Promise<string> {
+		const donationId = crypto.randomUUID();
+		const donor = parseContact({
+			kind: 'individual',
+			first_name: 'Ada',
+			last_name: 'Okafor',
+			primary_email: 'ada@example.org'
+		});
+		if (!donor.ok) throw new Error('the fixture donor did not parse');
+		const result = await recordDonation(db, {
+			donationId,
+			donor: donor.value,
+			formId: FORM_ID,
+			origin: null,
+			currency: 'USD',
+			processor: 'sponsor',
+			totalMinor: 10_330,
+			feeMinor: 330,
+			lines: [{ label: 'Donation', revenueAccountId, amountMinor: 10_330 }],
+			method: 'crypto',
+			providerTxnId: COIN_ID,
+			deposit: {
+				coin: 'usdttrc20',
+				network: 'Tron',
+				validUntil: new Date('2026-12-04T10:00:00.000Z')
+			},
+			occurredAt: new Date('2026-11-27T09:00:00.000Z'),
+			consentedToContact: false,
+			note: undefined,
+			tribute: null,
+			programId: null
+		});
+		if (!result.ok) throw new Error(`the fixture gift was not recorded: ${result.detail}`);
+		return donationId;
+	}
+
+	/** a coin payment as the sponsor reads it once the coins arrived, its four parts restated to them. */
+	const arrived = (id: string, giftId: string | null, over: Record<string, unknown> = {}) => ({
+		id,
+		...(giftId === null ? {} : { gift_id: giftId }),
+		status: 'succeeded',
+		method: 'crypto',
+		amount: { gift: 8_000, gift_fee_cover: 264, contribution: 0, contribution_fee_cover: 0 },
+		currency: 'usd',
+		occurred_at: OCCURRED_AT,
+		arrival: {
+			coin: 'usdttrc20',
+			coin_amount: '82.64',
+			valued_by: 'arrival_rate',
+			repeat_of: null
+		},
+		...over
+	});
+
+	it('settles at the restated parts, records the coin that arrived, and posts nothing', async () => {
+		const giftId = await pendingCoinGift();
+		const mail = mailer();
+
+		const result = await settleEvent(
+			{ ...partner({ [`/payments/${COIN_ID}`]: arrived(COIN_ID, giftId) }), email: mail.port },
+			event('evt_c1', 'payment.settled', { id: COIN_ID })
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'updated' });
+		const row = await first<{
+			status: string;
+			amount_minor: number;
+			coin: string;
+			coin_amount: string;
+			total_minor: number;
+			fee_minor: number;
+			line: number;
+		}>(
+			stmt(
+				`select p.status, p.amount_minor, p.coin, p.coin_amount, d.total_minor, d.fee_minor,
+				        (select line_total_minor from line_item where donation_id = d.id) as line
+				 from payment p join donation d on d.id = p.donation_id where p.provider_txn_id = ?`,
+				COIN_ID
+			)
+		);
+		// restated from the 10,330 quoted to the 8,264 that arrived, the cover split in the ratio quoted.
+		expect(row).toEqual({
+			status: 'succeeded',
+			amount_minor: 8_264,
+			coin: 'usdttrc20',
+			coin_amount: '82.64',
+			total_minor: 8_264,
+			fee_minor: 264,
+			line: 8_264
+		});
+		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
+		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+	});
+
+	it('changes nothing when the same arrival is read again', async () => {
+		const giftId = await pendingCoinGift();
+		const routes = { [`/payments/${COIN_ID}`]: arrived(COIN_ID, giftId) };
+		await settleEvent(
+			{ ...partner(routes), email: mailer().port },
+			event('evt_c1', 'payment.settled', { id: COIN_ID })
+		);
+		const mail = mailer();
+
+		const again = await settleEvent(
+			{ ...partner(routes), email: mail.port },
+			event('evt_c2', 'payment.settled', { id: COIN_ID })
+		);
+
+		expect(again).toMatchObject({ ok: true, outcome: 'already_posted' });
+		expect(mail.sent).toEqual([]);
+	});
+
+	it('records a deposit sent again as a gift of its own from the same donor, posting nothing', async () => {
+		const giftId = await pendingCoinGift();
+		const routes = {
+			[`/payments/${COIN_ID}`]: arrived(COIN_ID, giftId),
+			[`/payments/${REPEAT_ID}`]: arrived(REPEAT_ID, null, {
+				amount: { gift: 2_000, gift_fee_cover: 66, contribution: 0, contribution_fee_cover: 0 },
+				arrival: {
+					coin: 'usdttrc20',
+					coin_amount: '20.66',
+					valued_by: 'processor_estimate',
+					repeat_of: COIN_ID
+				}
+			})
+		};
+		await settleEvent(
+			{ ...partner(routes), email: mailer().port },
+			event('evt_c1', 'payment.settled', { id: COIN_ID })
+		);
+		const mail = mailer();
+
+		const result = await settleEvent(
+			{ ...partner(routes), email: mail.port },
+			event('evt_c3', 'payment.settled', { id: REPEAT_ID })
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
+		const [repeat] = await all<{
+			donation_id: string;
+			amount_minor: number;
+			parent: string | null;
+			coin_amount: string;
+			same_donor: number;
+			status: string;
+		}>(
+			stmt(
+				`select p.donation_id, p.amount_minor, parent.provider_txn_id as parent, p.coin_amount, p.status,
+				        d.contact_id = first.contact_id as same_donor
+				 from payment p
+				 join donation d on d.id = p.donation_id
+				 join payment parent on parent.id = p.parent_payment_id
+				 join donation first on first.id = parent.donation_id
+				 where p.provider_txn_id = ?`,
+				REPEAT_ID
+			)
+		);
+		expect(repeat).toMatchObject({
+			amount_minor: 2_066,
+			parent: COIN_ID,
+			coin_amount: '20.66',
+			same_donor: 1,
+			status: 'succeeded'
+		});
+		expect(repeat?.donation_id).not.toBe(giftId);
+		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
+		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+
+		const again = await settleEvent(
+			{ ...partner(routes), email: mailer().port },
+			event('evt_c4', 'payment.settled', { id: REPEAT_ID })
+		);
+		expect(again).toMatchObject({ ok: true, outcome: 'already_posted' });
+	});
+});
+
+describe('settleEvent() — a repeating gift the sponsor took', () => {
+	const CONTACT_ID = '019fb300-0000-7000-8000-000000000001';
+	const AUTHORIZED_ID = '019fb301-0000-7000-8000-000000000001';
+	const RECURRING = {
+		id: 'rec_1',
+		gift_id: AUTHORIZED_ID,
+		customer_id: 'cus_1',
+		state: 'active',
+		interval: 'monthly',
+		amount: { gift: 2_500, gift_fee_cover: 75, contribution: 0, contribution_fee_cover: 0 },
+		next_charge_at: '2026-12-27T10:00:00Z',
+		latest_payment_id: 'pay_r1',
+		ended_at: null
+	};
+	const charge = (id: string) => ({
+		id,
+		gift_id: AUTHORIZED_ID,
+		recurring_id: 'rec_1',
+		status: 'succeeded',
+		method: 'card',
+		amount: RECURRING.amount,
+		currency: 'usd',
+		occurred_at: OCCURRED_AT
+	});
+	const charged = (eventId: string, paymentId: string) =>
+		event(eventId, 'recurring.charged', { recurring: RECURRING, payment: { id: paymentId } });
+
+	beforeEach(async () => {
+		await run(
+			stmt(
+				`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
+				 values (?, 'individual', 'Ada Okafor', 'ada@example.org', 0, 0)`,
+				CONTACT_ID
+			)
+		);
+		// the gift `mintCommitment` records when the donor authorizes the commitment, through the writer it calls.
+		const written = await recordAuthorizedGift(db, {
+			donationId: AUTHORIZED_ID,
+			contactId: CONTACT_ID,
+			formId: FORM_ID,
+			origin: 'https://acme.org',
+			currency: 'USD',
+			totalMinor: 2_575,
+			feeMinor: 75,
+			lines: [{ label: 'Donation', revenueAccountId, amountMinor: 2_575 }],
+			note: undefined,
+			tribute: null,
+			programId: null,
+			occurredAt: new Date('2026-11-27T09:00:00.000Z')
+		});
+		if (!written.ok) throw new Error(`the authorized gift was not written: ${written.detail}`);
+	});
+
+	const routes = (over: Record<string, unknown> = {}) => ({
+		'/recurring/rec_1': RECURRING,
+		'/payments/pay_r1': charge('pay_r1'),
+		'/payments/pay_r2': charge('pay_r2'),
+		...over
+	});
+
+	async function plans() {
+		return all<{
+			id: string;
+			provider: string;
+			provider_subscription_id: string;
+			provider_customer_id: string;
+			interval: string;
+			amount_minor: number;
+			status: string;
+		}>(
+			stmt(
+				`select id, provider, provider_subscription_id, provider_customer_id, interval, amount_minor, status
+				 from recurring_plan`
+			)
+		);
+	}
+
+	it('writes the plan from the gift, interval and parts on the first collection, and claims the gift', async () => {
+		const mail = mailer();
+
+		const result = await settleEvent(
+			{ ...partner(routes()), email: mail.port },
+			charged('evt_r1', 'pay_r1')
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
+		const [plan] = await plans();
+		expect(plan).toMatchObject({
+			provider: 'sponsor',
+			provider_subscription_id: 'rec_1',
+			provider_customer_id: 'cus_1',
+			interval: 'monthly',
+			amount_minor: 2_575,
+			status: 'active'
+		});
+		const gift = await first<{ recurring_id: string; total_minor: number; fee_minor: number }>(
+			stmt('select recurring_id, total_minor, fee_minor from donation where id = ?', AUTHORIZED_ID)
+		);
+		expect(gift).toEqual({ recurring_id: plan?.id, total_minor: 2_575, fee_minor: 75 });
+		const paid = await first<{ status: string; provider: string }>(
+			stmt(`select status, provider from payment where provider_txn_id = 'pay_r1'`)
+		);
+		expect(paid).toEqual({ status: 'succeeded', provider: 'sponsor' });
+		// the sponsor took the money, so its income is booked at the payout and nothing is posted or queued.
+		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
+		// the sponsor mails the receipt, so staff's notice is the one mail.
+		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+	});
+
+	it('records each later collection as a gift of its own under the plan, posting nothing, and no second plan', async () => {
+		await settleEvent({ ...partner(routes()), email: mailer().port }, charged('evt_r1', 'pay_r1'));
+		const mail = mailer();
+
+		const result = await settleEvent(
+			{ ...partner(routes()), email: mail.port },
+			charged('evt_r2', 'pay_r2')
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
+		const [plan] = await plans();
+		const gifts = await all<{ id: string; total_minor: number }>(
+			stmt('select id, total_minor from donation where recurring_id = ?', plan?.id ?? '')
+		);
+		expect(gifts.map((g) => g.total_minor)).toEqual([2_575, 2_575]);
+		expect(await plans()).toHaveLength(1);
+		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
+		// a later collection is no news to staff.
+		expect(mail.sent).toEqual([]);
+	});
+
+	it('answers the same collection again as already recorded', async () => {
+		await settleEvent({ ...partner(routes()), email: mailer().port }, charged('evt_r1', 'pay_r1'));
+
+		const again = await settleEvent(
+			{ ...partner(routes()), email: mailer().port },
+			charged('evt_r1b', 'pay_r1')
+		);
+
+		expect(again).toMatchObject({ ok: true, outcome: 'already_posted' });
+		expect(await plans()).toHaveLength(1);
+	});
+
+	it('lapses the plan when the sponsor reports a failed attempt that gave up', async () => {
+		await settleEvent({ ...partner(routes()), email: mailer().port }, charged('evt_r1', 'pay_r1'));
+		const lapsed = { ...RECURRING, state: 'lapsed' };
+		const failed = event('evt_r3', 'recurring.failed', {
+			...lapsed,
+			failed_attempt: {
+				attempt_key: 'att_1',
+				attempt_count: 3,
+				next_retry_at: null,
+				failed_at: '2026-12-27T10:00:00Z',
+				amount: 2_575,
+				currency: 'usd'
+			}
+		});
+
+		const result = await settleEvent(
+			{ ...partner(routes({ '/recurring/rec_1': lapsed })), email: mailer().port },
+			failed
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'stopped' });
+		expect((await plans())[0]?.status).toBe('lapsed');
+	});
+
+	it('ends the plan when the sponsor reports the gift ended', async () => {
+		await settleEvent({ ...partner(routes()), email: mailer().port }, charged('evt_r1', 'pay_r1'));
+		const ended = { ...RECURRING, state: 'ended', ended_at: '2026-12-01T10:00:00Z' };
+
+		const result = await settleEvent(
+			{ ...partner(routes({ '/recurring/rec_1': ended })), email: mailer().port },
+			event('evt_r4', 'recurring.ended', ended)
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'stopped' });
+		expect((await plans())[0]?.status).toBe('cancelled');
 	});
 });
