@@ -263,6 +263,9 @@ const ONLY_ADMIN = "You're the only admin. Promote someone else to admin before 
 const ONLY_ADMIN_REMOVE =
 	"You're the only admin. Promote someone else to admin before you remove yourself.";
 
+/** the sentence each of the last admin's two controls answers with, while the row speaks. */
+const LAST_ADMIN_SAID = { role: ONLY_ADMIN, remove: ONLY_ADMIN_REMOVE } as const;
+
 /**
  * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). a
  * viewer without `roles` is drawn words rather than controls, so `not-admin` is a hand-written
@@ -1156,8 +1159,9 @@ function HostedMembers({
  * one person on the hosted list. a viewer who can change roles gets the switch on every joined row,
  * and a disabled one showing the sent role on an invited row; any other viewer gets the word, and no
  * Remove on an elevated row. the last admin's row looks like any other: pressing its switch to turn
- * off, or its Remove, says one sentence in the row's alert with nothing sent, until the next press
- * anywhere in the table; the action refuses either for a body that did not come from this screen.
+ * off, or its Remove, says the sentence for that control in the row's alert with nothing sent,
+ * until the next press anywhere in the table; the action refuses either for a body that did not
+ * come from this screen.
  */
 function HostedMemberRow({
 	row,
@@ -1178,13 +1182,15 @@ function HostedMemberRow({
 	// the row's alert, which the switch and a last admin's Remove are both described by while it speaks.
 	const alertId = useId();
 	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
-	const [triedAt, setTriedAt] = useState<number | null>(null);
-	const removeSaid = lastAdmin && triedAt !== null && pressSeq - triedAt <= 1;
+	// which control was pressed is kept beside it: the switch and Remove each answer with their own
+	// sentence, and the sentence stands until the count moves past the press that said it.
+	const [tried, setTried] = useState<{ at: number; by: 'role' | 'remove' } | null>(null);
+	const said = lastAdmin && tried !== null && pressSeq - tried.at <= 1 ? tried.by : null;
 	const press = {
 		...rolePress,
-		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN_REMOVE : null),
+		refusal: rolePress.refusal ?? (said === null ? null : LAST_ADMIN_SAID[said]),
 		// each press is a new text node in the alert, so a repeat is announced again.
-		saidKey: triedAt
+		saidKey: tried?.at ?? null
 	};
 
 	return (
@@ -1203,7 +1209,7 @@ function HostedMemberRow({
 						alertId={alertId}
 						// the last admin's press to stop being one is answered here, as Remove's is, and
 						// sends nothing: the action refuses it too, for a body that did not come from this screen.
-						onOnlyAdmin={lastAdmin ? () => setTriedAt(pressSeq) : undefined}
+						onOnlyAdmin={lastAdmin ? () => setTried({ at: pressSeq, by: 'role' }) : undefined}
 					/>
 				) : (
 					<RoleWords word={word} refusal={press.refusal} />
@@ -1228,7 +1234,7 @@ function HostedMemberRow({
 						id={removeId(row.id)}
 						aria-label={removeName(row)}
 						aria-describedby={press.refusal === null ? undefined : alertId}
-						onClick={() => setTriedAt(pressSeq)}
+						onClick={() => setTried({ at: pressSeq, by: 'remove' })}
 					>
 						Remove
 					</Button>
