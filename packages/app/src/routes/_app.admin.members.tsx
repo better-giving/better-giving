@@ -256,7 +256,7 @@ const INVITE_REFUSAL_STATUS = {
 	invalid_email: 400
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
-/** what the last joined admin is told when they press their switch to stop being one. */
+/** what the only admin is told when they press their switch to stop being one. */
 const ONLY_ADMIN = "You're the only admin. Promote someone else to admin before you turn this off.";
 
 /** the same rule on the card that would remove them, where nothing is being switched off. */
