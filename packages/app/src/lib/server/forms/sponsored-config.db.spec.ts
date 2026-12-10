@@ -329,6 +329,18 @@ describe('a sponsored site’s served config', () => {
 		expect(result.ok && result.config.frequencies).toEqual(['one_time', 'monthly', 'yearly']);
 	});
 
+	it('serves card’s cadences with its wallets offered, which the sponsor settles as a card and states none for', async () => {
+		// the sponsor's default rails: card, both wallets, paypal and venmo.
+		await store(1, { intervals: { card: ['monthly', 'yearly'], paypal: ['monthly', 'yearly'] } });
+
+		const result = await served(SPONSOR_ENV);
+
+		expect(result.ok && result.config.paymentMethods).toEqual(
+			expect.arrayContaining(['card', 'apple_pay', 'google_pay', 'paypal'])
+		);
+		expect(result.ok && result.config.frequencies).toEqual(['one_time', 'monthly', 'yearly']);
+	});
+
 	it('serves only the cadences every offered rail that repeats takes', async () => {
 		await store(1, {
 			rails: { card: active, paypal: active, venmo: active },
@@ -373,7 +385,9 @@ describe('a sponsored site’s served config', () => {
 		// a rate that is no fraction is none, and a pledge rail is never priced by the sponsor.
 		expect(rules?.paypal).toEqual({ percent: 0.0349, fixedMinor: 49 });
 		expect(rules?.stock).toEqual({ percent: 0, fixedMinor: 0 });
-		expect(rules?.apple_pay).toEqual({ percent: 0.029, fixedMinor: 30 });
+		// the sponsor settles a wallet as a card, so one it states no rule for takes card's.
+		expect(rules?.apple_pay).toEqual({ percent: 0.0399, fixedMinor: 25 });
+		expect(rules?.google_pay).toEqual({ percent: 0.0399, fixedMinor: 25 });
 	});
 
 	it('serves today’s rates where the readiness states no fee rules', async () => {

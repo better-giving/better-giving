@@ -533,6 +533,17 @@ describe('a crypto gift', () => {
 			expect(result.ok && result.value.metadata).toEqual({});
 		});
 
+		it('names no gift for a collection under a repeating gift, which recurring.charged writes', async () => {
+			const { fetch } = scripted([
+				{
+					status: 200,
+					json: { ...ARRIVED, method: 'card', arrival: undefined, recurring_id: 'rec_1' }
+				}
+			]);
+			const result = await provider(fetch).readSettlement('pay_9');
+			expect(result.ok && result.value.metadata).toEqual({});
+		});
+
 		it('reads a coin payment not yet paid as no arrival', async () => {
 			const { fetch } = scripted([
 				{ status: 200, json: { ...ARRIVED, status: 'pending', arrival: undefined } }
@@ -1157,6 +1168,19 @@ describe('what an event is about', () => {
 		const result = await provider(NO_FETCH).verifyEvent(delivery(envelope(type, {})));
 		expect(result).toMatchObject({ ok: true, value: { kind: 'ignored', type } });
 	});
+
+	it.each(['payment.failed', 'payment.expired'])(
+		'reads %s of a coin deposit as a settlement to read again, and of any other rail as ignored',
+		(type) => {
+			expect(
+				sponsorEvent(envelope(type, { id: 'pay_9', method: 'crypto', status: 'cancelled' }))
+			).toMatchObject({ ok: true, value: { kind: 'settlement', providerTxnId: 'pay_9', type } });
+			expect(sponsorEvent(envelope(type, { id: 'pay_9', method: 'card' }))).toMatchObject({
+				ok: true,
+				value: { kind: 'ignored', type }
+			});
+		}
+	);
 
 	it('reads availability.changed’s intervals, fee rules and coins, and none where it states none', () => {
 		const stated = {

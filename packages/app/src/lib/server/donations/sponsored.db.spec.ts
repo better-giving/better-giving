@@ -479,6 +479,31 @@ describe('settleEvent() — a crypto gift the sponsor took', () => {
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
 	});
 
+	it('ends the wait on an address nobody paid, so the donor is no longer told it is waiting', async () => {
+		const giftId = await pendingCoinGift();
+		const expired = {
+			id: COIN_ID,
+			gift_id: giftId,
+			status: 'cancelled',
+			method: 'crypto',
+			amount: { gift: 10_000, gift_fee_cover: 330, contribution: 0, contribution_fee_cover: 0 },
+			currency: 'usd',
+			occurred_at: OCCURRED_AT
+		};
+
+		const result = await settleEvent(
+			{ ...partner({ [`/payments/${COIN_ID}`]: expired }), email: mailer().port },
+			event('evt_c0', 'payment.expired', { id: COIN_ID, method: 'crypto' })
+		);
+
+		expect(result.ok).toBe(true);
+		const row = await first<{ status: string }>(
+			stmt('select status from payment where provider_txn_id = ?', COIN_ID)
+		);
+		expect(row?.status).toBe('cancelled');
+		expect(await counts()).toEqual({ groups: 0, owed: 0, refunds: 0 });
+	});
+
 	it('changes nothing when the same arrival is read again', async () => {
 		const giftId = await pendingCoinGift();
 		const routes = { [`/payments/${COIN_ID}`]: arrived(COIN_ID, giftId) };

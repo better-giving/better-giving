@@ -699,7 +699,16 @@ export function sponsorEvent(envelope: unknown): PaymentResult<PaymentEvent> {
 		}
 		return { ok: true, value: { ...delivered, kind: 'recurring', providerNoticeId } };
 	}
-	// a failed or expired payment moved no money: nothing here acts on them, nor on a type the
+	if (type === 'payment.failed' || type === 'payment.expired') {
+		// a coin deposit nobody paid is the one failed payment a donor is left waiting on: its address
+		// is watched until it expires, and only a read that finds it `cancelled` or `failed` ends the
+		// wait. any other rail's failure is a payment the donor was told of in the browser.
+		const providerTxnId = stringField(data, 'id');
+		if (stringField(data, 'method') === 'crypto' && providerTxnId !== null) {
+			return { ok: true, value: { ...delivered, kind: 'settlement', providerTxnId } };
+		}
+	}
+	// any other failed or expired payment moved no money: nothing here acts on it, nor on a type the
 	// contract adds later.
 	return { ok: true, value: { ...delivered, kind: 'ignored' } };
 }
@@ -805,6 +814,10 @@ function settlementOf(payment: unknown): Settlement | null {
 	// per site, so it has none of its own: it reads back with no gift, and can never be taken for the
 	// first one's (`Settlement.metadata`).
 	const repeat = arrival !== 'unreadable' && arrival !== null && arrival.repeatOf !== null;
+	// a collection under a repeating gift names the commitment's gift too, but is written by
+	// `recurring.charged` (../donations/collect.ts) and never by a settlement: unnamed, so
+	// ../donations/settle.ts answers it quietly if it is ever delivered as one.
+	const collected = stringField(payment, 'recurring_id') !== null;
 	if (
 		id === null ||
 		(giftId === null && !repeat) ||
@@ -830,7 +843,7 @@ function settlementOf(payment: unknown): Settlement | null {
 		currency: currency.toUpperCase(),
 		feeMinor: null,
 		metadata:
-			repeat || giftId === null
+			repeat || collected || giftId === null
 				? {}
 				: {
 						[DONATION_METADATA_KEY]: giftId,

@@ -157,8 +157,8 @@ export interface PublishedConfigSources {
 	 * a value for the reason `cadences` above is one, and unlike that one it may be empty: what
 	 * produces it is `offeredRails` in ./offered-rails.ts, which narrows the deployment's own list to
 	 * the rails the processor account is approved for and has no floor to fall back to. on a sponsored
-	 * site this is crypto alone, and the rails the sponsor settles are its stored readiness's
-	 * (`withSponsorRails` in ./offered-rails.ts), composed below.
+	 * site this is empty, and the rails are the sponsor's stored readiness's (`withSponsorRails` in
+	 * ./offered-rails.ts), composed below.
 	 *
 	 * an empty list is carried through to the config rather than refused here. `renderableConfig`
 	 * below is the one place that refuses it and only the config route composes it — the donation
@@ -168,7 +168,8 @@ export interface PublishedConfigSources {
 	/**
 	 * the coins a crypto gift may be sent in, already read (`cachedCoins` in ./coin-cache.ts): empty
 	 * where the account enabled none or the deployment holds no NOWPayments keys, and `null` where the
-	 * read failed.
+	 * read failed. on a sponsored site it is empty and unread: the coins are the sponsor's stored list
+	 * (`SponsorStanding.coins` in ../sponsor/readiness.ts), composed below.
 	 *
 	 * the one source that narrows `rails` rather than standing beside it: crypto with no coin to pick
 	 * is withdrawn, because `readFormConfig` in packages/form/src/config.ts withdraws it anyway and a

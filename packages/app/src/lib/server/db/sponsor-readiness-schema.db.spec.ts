@@ -109,6 +109,7 @@ describe('the sponsor readiness copy', () => {
 					)
 				)
 			);
+			expect(chain).toContain('SQLITE_CONSTRAINT_CHECK');
 			expect(chain).toContain(check);
 		}
 	);

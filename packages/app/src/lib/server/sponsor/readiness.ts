@@ -206,7 +206,9 @@ function intervalsOf(value: unknown): SponsorStanding['intervals'] {
 	if (table === null) return null;
 	const offered: Partial<Record<PaymentMethod, readonly RepeatingCadence[]>> = {};
 	for (const method of PAYMENT_METHODS) {
-		const stated = table[method];
+		// a wallet the body states nothing for takes card's: the sponsor settles it as a card
+		// (`settledRail` in ../payments/sponsor.ts).
+		const stated = table[method] ?? (WALLETS.includes(method) ? table.card : undefined);
 		const cadences = Array.isArray(stated)
 			? REPEATING_CADENCES.filter((cadence) => stated.includes(cadence))
 			: [];
@@ -215,6 +217,9 @@ function intervalsOf(value: unknown): SponsorStanding['intervals'] {
 	return offered;
 }
 
+/** the ways to give the sponsor settles as a card. */
+const WALLETS: readonly PaymentMethod[] = ['apple_pay', 'google_pay'];
+
 function feeRulesOf(value: unknown): SponsorStanding['feeRules'] {
 	const table = record(value);
 	if (table === null) return null;
@@ -222,7 +227,10 @@ function feeRulesOf(value: unknown): SponsorStanding['feeRules'] {
 	for (const method of PAYMENT_METHODS) {
 		// no processor stands behind a pledge rail, so the sponsor prices none (`PLEDGE_FEE_RULE`).
 		if ((PLEDGE_RAILS as readonly string[]).includes(method)) continue;
-		const rule = feeRuleOf(record(table[method]));
+		// a wallet the body states no rule for is priced as the card it settles as, as in `intervalsOf`.
+		const rule = feeRuleOf(
+			record(table[method] ?? (WALLETS.includes(method) ? table.card : undefined))
+		);
 		if (rule !== null) rules[method] = rule;
 	}
 	return rules;
