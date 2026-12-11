@@ -256,8 +256,18 @@ const INVITE_REFUSAL_STATUS = {
 	invalid_email: 400
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
-/** what the last joined admin is told when they press to stop being one or to be removed. */
-const ONLY_ADMIN = "You're the only admin. Make someone who has joined an admin first.";
+/** what the only admin is told when they press their switch to stop being one. */
+const ONLY_ADMIN = "You're the only admin. Promote someone else to admin before you turn this off.";
+
+/**
+ * the same rule said about Remove, where nothing is being switched off: in the row's alert when the
+ * last admin presses Remove, and on the removal card when a refused removal's 409 comes back to it.
+ */
+const ONLY_ADMIN_REMOVE =
+	"You're the only admin. Promote someone else to admin before you remove yourself.";
+
+/** the sentence each of the last admin's two controls answers with, while the row speaks. */
+const LAST_ADMIN_SAID = { role: ONLY_ADMIN, remove: ONLY_ADMIN_REMOVE } as const;
 
 /**
  * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). a
@@ -277,6 +287,11 @@ const ROLE_REFUSAL_STATUS = {
 	'lost-admin': 403,
 	'last-admin': 409
 } as const satisfies Record<RoleRefusal, RejectionStatus>;
+
+/** a removal refused for the last admin says it about the removal, not about the switch. */
+function removalRefusal(reason: RoleRefusal) {
+	return reason === 'last-admin' ? ONLY_ADMIN_REMOVE : ROLE_REFUSALS[reason];
+}
 
 /**
  * what a mail that did not go says, in the same place.
@@ -554,7 +569,7 @@ export async function action(args: Route.ActionArgs) {
 				default:
 					return invalid(
 						ROLE_REFUSAL_STATUS[removal.reason],
-						submission.reject({ formErrors: [ROLE_REFUSALS[removal.reason]] })
+						submission.reject({ formErrors: [removalRefusal(removal.reason)] })
 					);
 			}
 		}
@@ -1147,8 +1162,9 @@ function HostedMembers({
  * one person on the hosted list. a viewer who can change roles gets the switch on every joined row,
  * and a disabled one showing the sent role on an invited row; any other viewer gets the word, and no
  * Remove on an elevated row. the last admin's row looks like any other: pressing its switch to turn
- * off, or its Remove, says one sentence in the row's alert with nothing sent, until the next press
- * anywhere in the table; the action refuses either for a body that did not come from this screen.
+ * off, or its Remove, says the sentence for that control in the row's alert with nothing sent,
+ * until the next press anywhere in the table; the action refuses either for a body that did not
+ * come from this screen.
  */
 function HostedMemberRow({
 	row,
@@ -1166,16 +1182,23 @@ function HostedMemberRow({
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
 	const rolePress = useRolePress(row, lastAdmin, pressSeq);
-	// the row's alert, which the switch and a last admin's Remove are both described by while it speaks.
+	// the row's alert, which describes whichever of the switch and a last admin's Remove was
+	// pressed, while it speaks.
 	const alertId = useId();
 	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
-	const [triedAt, setTriedAt] = useState<number | null>(null);
-	const removeSaid = lastAdmin && triedAt !== null && pressSeq - triedAt <= 1;
+	// which control was pressed is kept beside that count: the switch and Remove each answer with
+	// their own sentence, and it stands until the count moves past the press that said it.
+	const [tried, setTried] = useState<{ at: number; by: 'role' | 'remove' } | null>(null);
+	const said = lastAdmin && tried !== null && pressSeq - tried.at <= 1 ? tried.by : null;
 	const press = {
 		...rolePress,
-		refusal: rolePress.refusal ?? (removeSaid ? ONLY_ADMIN : null),
+		refusal: rolePress.refusal ?? (said === null ? null : LAST_ADMIN_SAID[said]),
 		// each press is a new text node in the alert, so a repeat is announced again.
-		saidKey: triedAt
+		saidKey: tried?.at ?? null,
+		// the alert speaks for one control at a time: the other is not described by a sentence about
+		// the first. a refusal the switch's own press brought back describes the switch alone.
+		roleDescribed: rolePress.refusal !== null || said === 'role',
+		removeDescribed: rolePress.refusal === null && said === 'remove'
 	};
 
 	return (
@@ -1194,7 +1217,7 @@ function HostedMemberRow({
 						alertId={alertId}
 						// the last admin's press to stop being one is answered here, as Remove's is, and
 						// sends nothing: the action refuses it too, for a body that did not come from this screen.
-						onOnlyAdmin={lastAdmin ? () => setTriedAt(pressSeq) : undefined}
+						onOnlyAdmin={lastAdmin ? () => setTried({ at: pressSeq, by: 'role' }) : undefined}
 					/>
 				) : (
 					<RoleWords word={word} refusal={press.refusal} />
@@ -1218,8 +1241,8 @@ function HostedMemberRow({
 						size="sm"
 						id={removeId(row.id)}
 						aria-label={removeName(row)}
-						aria-describedby={press.refusal === null ? undefined : alertId}
-						onClick={() => setTriedAt(pressSeq)}
+						aria-describedby={press.removeDescribed ? alertId : undefined}
+						onClick={() => setTried({ at: pressSeq, by: 'remove' })}
 					>
 						Remove
 					</Button>
@@ -1321,12 +1344,15 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
  */
 function RoleSwitch({
 	row,
-	press: { fetcher, out, saving, refusal, saidKey },
+	press: { fetcher, out, saving, refusal, saidKey, roleDescribed },
 	alertId,
 	onOnlyAdmin
 }: {
 	readonly row: HostedRow;
-	readonly press: ReturnType<typeof useRolePress> & { readonly saidKey: number | null };
+	readonly press: ReturnType<typeof useRolePress> & {
+		readonly saidKey: number | null;
+		readonly roleDescribed: boolean;
+	};
 	readonly alertId: string;
 	/** set on the last admin's row: called by a press that would turn them off, which sends nothing. */
 	readonly onOnlyAdmin: (() => void) | undefined;
@@ -1376,7 +1402,7 @@ function RoleSwitch({
 					// the column header says Role and the switch says whether the row is an admin, so the
 					// name is stated rather than taken from the two headers.
 					aria-label={`${ADMIN_WORD} ${row.email}`}
-					aria-describedby={refusal === null ? undefined : alertId}
+					aria-describedby={roleDescribed ? alertId : undefined}
 					aria-busy={out || undefined}
 					// the press is read off the click, from the row's own position (`on`) rather than the
 					// box's checked value, and the box is held where it is: it moves only when the row does.
