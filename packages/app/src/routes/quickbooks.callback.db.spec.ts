@@ -189,7 +189,7 @@ type LoaderData = Route.ComponentProps['loaderData'];
 /** the trip back, as Intuit makes it: a code, the realm it is for, and the `state` that went out. */
 async function back(
 	query: Record<string, string> = { code: 'intuit-code', realmId: REALM, state: STATE },
-	cookie: string | null = `quickbooks_connect_state=${STATE}`,
+	cookie: string | null = `__Host-quickbooks_connect_state=${STATE}`,
 	vars: Record<string, string | undefined> = {}
 ): Promise<{ status: number; data: LoaderData; headers: Headers }> {
 	const url = new URL(`${OWN}/quickbooks/callback`);
@@ -598,7 +598,7 @@ describe('GET /quickbooks/callback', () => {
 	it('refuses a state that is not the one that went out', async () => {
 		const answered = await back(
 			{ code: 'intuit-code', realmId: REALM, state: STATE },
-			'quickbooks_connect_state=someone-elses-state'
+			'__Host-quickbooks_connect_state=someone-elses-state'
 		);
 
 		expect(answered.status).toBe(403);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	CLEARED_CONNECT_STATE_COOKIE,
 	CONNECT_LINK_LIFETIME_MS,
 	connectFlowOrigin,
 	connectStateCookie,
@@ -94,5 +95,22 @@ describe('the state cookie', () => {
 
 	it('reads nothing off a request carrying no cookie at all', () => {
 		expect(connectStateFrom(new Headers())).toBeNull();
+	});
+
+	it('sets and clears under `__Host-` with Path=/, Secure, HttpOnly, SameSite=Lax and no Domain', () => {
+		const set = connectStateCookie('abc123');
+		expect(set).toMatch(
+			/^__Host-quickbooks_connect_state=abc123; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=\d+$/
+		);
+		expect(set).not.toContain('Domain=');
+		expect(CLEARED_CONNECT_STATE_COOKIE).toBe(
+			'__Host-quickbooks_connect_state=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'
+		);
+	});
+
+	it('ignores an unprefixed quickbooks_connect_state cookie', () => {
+		expect(
+			connectStateFrom(new Headers({ cookie: 'quickbooks_connect_state=planted' }))
+		).toBeNull();
 	});
 });
