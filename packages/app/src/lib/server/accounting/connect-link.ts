@@ -134,25 +134,24 @@ export async function readConnectLink(input: {
 }
 
 /**
- * the cookie the `state` rides in, scoped to the two addresses of this flow.
+ * the cookie the `state` rides in.
  *
- * the path keeps it off every other request this deployment answers, the donation form's included —
- * a value with nothing to do with a donor has no business on their page's requests.
+ * `__Host-` holds the browser to `Secure`, `Path=/` and no `Domain`, so a sibling host under the
+ * same parent domain cannot plant a `state` cookie that pairs with a forged `/quickbooks/callback`
+ * (which has no session check of its own).
  */
-const STATE_COOKIE = 'quickbooks_connect_state';
-
-/** the path both addresses of this flow sit under, and what the cookie is scoped to. */
-const COOKIE_PATH = '/quickbooks';
+const STATE_COOKIE = '__Host-quickbooks_connect_state';
 
 /**
  * every attribute the cookie carries, in one place so the set and the clear cannot differ.
  *
- * `HttpOnly` because nothing in a page ever reads it; `Secure` because this flow happens over TLS
- * on a deployment; `SameSite=Lax` because the request that has to carry it is a top-level
- * navigation arriving from Intuit, which `Strict` would strip — and stripping it is the callback
- * refusing every real round trip.
+ * `Path=/`, `Secure` and no `Domain` are what `__Host-` requires (`Secure` also matches that this
+ * flow happens over TLS on a deployment); `HttpOnly` because nothing in a page ever reads it;
+ * `SameSite=Lax` because the request that has to carry it is a top-level navigation arriving from
+ * Intuit, which `Strict` would strip — and stripping it is the callback refusing every real round
+ * trip.
  */
-const COOKIE_ATTRIBUTES = `Path=${COOKIE_PATH}; HttpOnly; Secure; SameSite=Lax`;
+const COOKIE_ATTRIBUTES = 'Path=/; HttpOnly; Secure; SameSite=Lax';
 
 /** a fresh `state`: 32 random bytes as 64 hex characters. */
 export function mintConnectState(): string {
