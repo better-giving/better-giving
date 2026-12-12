@@ -379,7 +379,9 @@ describe('a sponsored site’s served config', () => {
 
 		const result = await served(SPONSOR_ENV);
 
-		const rules = result.ok ? result.config.feeRules : null;
+		// the sponsor takes gifts in US dollars alone, so its site offers that one currency.
+		expect(result.ok && result.config.currencies.map(({ code }) => code)).toEqual(['USD']);
+		const rules = result.ok ? result.config.currencies[0].feeRules : null;
 		expect(rules?.card).toEqual({ percent: 0.0399, fixedMinor: 25 });
 		expect(rules?.ach).toEqual({ percent: 0.01, fixedMinor: 0, capMinor: 700, roundUpMinor: 5 });
 		// a rate that is no fraction is none, and a pledge rail is never priced by the sponsor.
@@ -395,8 +397,14 @@ describe('a sponsored site’s served config', () => {
 
 		const result = await served(SPONSOR_ENV);
 
-		expect(result.ok && result.config.feeRules.card).toEqual({ percent: 0.029, fixedMinor: 30 });
-		expect(result.ok && result.config.feeRules.crypto).toEqual({ percent: 0.01, fixedMinor: 0 });
+		expect(result.ok && result.config.currencies[0].feeRules.card).toEqual({
+			percent: 0.029,
+			fixedMinor: 30
+		});
+		expect(result.ok && result.config.currencies[0].feeRules.crypto).toEqual({
+			percent: 0.01,
+			fixedMinor: 0
+		});
 	});
 
 	it('answers a sponsor-only site with no rail of its own and nothing unreadable', async () => {

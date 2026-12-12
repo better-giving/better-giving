@@ -10,6 +10,7 @@ import type {
 	PaymentElementLike,
 	StripeLike
 } from '@better-giving/form/embed/stripe';
+import { asPriced } from '@better-giving/form/currency';
 import { CHARIOT_TAG } from '@better-giving/form/embed/chariot';
 import type { ChallengeSeams } from '@better-giving/form/embed/challenge';
 import type { TurnstileLike } from '@better-giving/form/embed/turnstile';
@@ -121,14 +122,18 @@ const FEE_RULES: FeeRules = {
 const CONFIG: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000001',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [1000, 2500, 5000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [1000, 2500, 5000],
+			feeRules: FEE_RULES
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 500000,
 	frequencies: ['one_time', 'monthly', 'yearly'],
 	paymentMethods: ['card'],
 	feeCoverage: 'optional',
-	feeRules: FEE_RULES,
 	locale: 'en-US',
 	orgLegalName: 'Helping Hands',
 	ein: '12-3456789',
@@ -2851,7 +2856,7 @@ describe('what the donor gives, on the first step', () => {
 		expect(button.getAttribute('aria-haspopup')).toBe('dialog');
 		expect(button.getAttribute('aria-expanded')).toBe('false');
 		expect(button.getAttribute('aria-label')).toBe(
-			unitPill(WITH_CRYPTO, { coin: true, stock: false }, undefined).name
+			unitPill(asPriced(WITH_CRYPTO), { coin: true, stock: false }, undefined).name
 		);
 		expect(button.querySelector('.unit-code')?.textContent).toBe('USD');
 		expect(button.querySelector('.ds-avatar-group')?.getAttribute('aria-hidden')).toBe('true');
@@ -2863,7 +2868,7 @@ describe('what the donor gives, on the first step', () => {
 
 		const everything = await card(WITH_EVERYTHING);
 		expect(pill(everything.root).getAttribute('aria-label')).toBe(
-			unitPill(WITH_EVERYTHING, { coin: true, stock: true }, undefined).name
+			unitPill(asPriced(WITH_EVERYTHING), { coin: true, stock: true }, undefined).name
 		);
 		expect(discs(everything.root)).toEqual([
 			FLAG_SRC.us,
@@ -3584,7 +3589,7 @@ describe('a crypto gift', () => {
 
 	/** the review step's words for the USDT gift at $25.00, by whether the fee is covered. */
 	const reviewOf = (covers: boolean) =>
-		coinReview(CRYPTO, {
+		coinReview(asPriced(CRYPTO), {
 			giftMinor: 2500,
 			covers,
 			// the crypto rule's 1% (`FEE_RULES` above), grossed up so the gift arrives whole.
@@ -4309,7 +4314,7 @@ describe('a crypto gift', () => {
 		expect(one(root, '#amount-problem').textContent).toBe(
 			coinRefusalSentence(
 				{ code: 'below_minimum', coin: 'usdttrc20', minAmountMinor: 1200 },
-				CRYPTO
+				asPriced(CRYPTO)
 			)
 		);
 		expect(document.activeElement).toBe(quantity(root));
@@ -4330,7 +4335,7 @@ describe('a crypto gift', () => {
 			await throughReview(root);
 
 			expect(one(root, '#amount-problem').textContent).toBe(
-				coinRefusalSentence({ code, coin: 'usdttrc20' }, CRYPTO)
+				coinRefusalSentence({ code, coin: 'usdttrc20' }, asPriced(CRYPTO))
 			);
 		}
 	);
@@ -4345,7 +4350,7 @@ describe('a crypto gift', () => {
 
 		expect(onFirstStep(root)).toBe(true);
 		expect(one(root, '#amount-problem').textContent).toBe(
-			coinRefusalSentence({ code: 'coin_not_accepted', coin: 'usdttrc20' }, CRYPTO)
+			coinRefusalSentence({ code: 'coin_not_accepted', coin: 'usdttrc20' }, asPriced(CRYPTO))
 		);
 		expect(document.activeElement).toBe(pill(root));
 		// the caret lands on the pill, so the pill is what says why.

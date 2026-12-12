@@ -188,7 +188,7 @@ describe('the donation box in a preview', () => {
 
 		const { config } = await open(campaign.id);
 		expect(config.formId).toBe(campaign.formId);
-		expect(config.suggestedAmountsMinor).toEqual([2500, 5000, 10000]);
+		expect(config.currencies[0].suggestedAmountsMinor).toEqual([2500, 5000, 10000]);
 	});
 
 	it('is drawn for a live campaign past its published end date, as for one End ended', async () => {
@@ -231,7 +231,7 @@ describe('the donation box in a preview', () => {
 		);
 
 		const { config } = await open(campaign.id);
-		expect(config.suggestedAmountsMinor).toEqual([1500, 4000]);
+		expect(config.currencies[0].suggestedAmountsMinor).toEqual([1500, 4000]);
 		expect(config.minAmountMinor).toBe(500);
 		expect(config.maxAmountMinor).toBe(50_000);
 	});

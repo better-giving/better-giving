@@ -199,7 +199,7 @@ describe('GET /api/v1/forms/:id/config', () => {
 		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
 		expect(await response.json()).toMatchObject({
 			formId: FORM_ID,
-			currency: 'USD',
+			currencies: [{ code: 'USD' }],
 			minAmountMinor: 500,
 			orgLegalName: 'Hope Foundation',
 			// what the cache held, which the row seeded above does not agree with: this endpoint is

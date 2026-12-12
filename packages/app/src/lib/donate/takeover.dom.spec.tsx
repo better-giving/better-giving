@@ -42,21 +42,25 @@ const FEE_RULES: FeeRules = {
 const CONFIG: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000001',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500],
+			feeRules: FEE_RULES
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 500000,
 	frequencies: ['one_time', 'monthly'],
 	paymentMethods: ['card', 'ach'],
 	feeCoverage: 'optional',
-	feeRules: FEE_RULES,
 	locale: 'en-US',
 	orgLegalName: 'Helping Hands',
 	ein: '12-3456789',
 	deductibilityStatement: 'Helping Hands is a 501(c)(3).'
 };
 
-const money = (minor: number) => formatMinor(minor, CONFIG.locale, CONFIG.currency);
+const money = (minor: number) => formatMinor(minor, CONFIG.locale, CONFIG.currencies[0].code);
 
 const GIFT: FormValue = { amountMinor: 2500, frequency: 'monthly', programId: null };
 const QUOTE: Quote = { paymentToken: 'pi_1', feeMinor: 106, totalMinor: 2606 };

@@ -1,3 +1,4 @@
+import { asPriced } from '@better-giving/form/currency';
 import { currencySymbol, formatOffer, parseMinor } from '@better-giving/form/money';
 import { part, partWhen, REGISTRY_CLASS } from '@better-giving/form/parts';
 import type { AmountDecision } from '@better-giving/form/value';
@@ -145,7 +146,7 @@ export function AmountStep({
 	drawsProgram,
 	amountLabels
 }: AmountStepProps) {
-	const { locale, currency } = config;
+	const { locale, currency } = asPriced(config);
 	const offer = (minor: number) => formatOffer(minor, locale, currency);
 
 	const busy = api.continueButton['aria-busy'];

@@ -4,7 +4,8 @@ import { PLEDGE_RAILS } from '@better-giving/form/embed/rails';
 import {
 	estimateDeductedFee,
 	estimateFee,
-	estimateWithContribution
+	estimateWithContribution,
+	feeRuleIn
 } from '@better-giving/form/fee';
 import {
 	type ApiErrorCode,
@@ -442,7 +443,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 
 	// the authoritative numbers, both of them the server's own. the donor's amount is an input that
 	// has already been looked up against the form's bounds; nothing they sent is charged.
-	const rule = config.feeRules[submission.method];
+	const rule = feeRuleIn(config.currencies, submission.currency, submission.method);
 	const priced = price(submission, rule);
 	const contribution = priceContribution(contributed, rule);
 	if (priced === null || contribution === null) {
@@ -463,7 +464,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 			form,
 			submission,
 			submission.frequency,
-			config.currency,
+			submission.currency,
 			priced,
 			attempt
 		);
@@ -483,7 +484,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 
 	const intent = await provider.createIntent({
 		amountMinor: priced.chargeMinor,
-		currency: config.currency,
+		currency: submission.currency,
 		method: submission.method,
 		// one key per attempt, because one press is one attempt: `CheckoutPorts.quote` in
 		// packages/form/src/ports.ts says a donor who backs out of the confirm screen and presses again is
@@ -548,7 +549,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		donor: submission.donor,
 		formId: form.id,
 		origin: attributedOrigin(attempt.request, form.allowedOrigins),
-		currency: config.currency,
+		currency: submission.currency,
 		totalMinor: priced.chargeMinor,
 		feeMinor: priced.feeMinor,
 		lines: [
@@ -740,7 +741,9 @@ async function mintPledge(
 			id: pledgeId,
 			formId: form.id,
 			origin: attributedOrigin(attempt.request, form.allowedOrigins),
-			currency: config.currency,
+			// both pledge rails are valued in dollars: a stock on the SEC's list, and an IRA (QCD)
+			// pledge `parsePledgeRequest` in ./quote-input.ts takes in USD alone.
+			currency: 'USD',
 			pledged,
 			donor: giver.donor,
 			consentedToContact: giver.consentedToContact,
@@ -1081,17 +1084,13 @@ async function mintGrant(
 	attempt: QuoteAttempt,
 	origin: string
 ): Promise<QuoteResult> {
-	if (config.currency !== 'USD') {
-		return refuse(
-			form,
-			'invalid_request',
-			`A donor-advised fund gift is granted in USD, and this form is priced in ${config.currency}.`,
-			'Offer the donor-advised fund option on a form priced in USD.'
-		);
-	}
-
+	// in USD, which `parseQuoteRequest` in ./quote-input.ts holds a `daf` gift to.
 	const total = authorization.authorizedMinor;
-	const split = splitGrant(total, submission.coversFee, config.feeRules.daf);
+	const split = splitGrant(
+		total,
+		submission.coversFee,
+		feeRuleIn(config.currencies, submission.currency, 'daf')
+	);
 	const gift = split === null ? 0 : total - split.feeMinor;
 	if (split === null || gift < config.minAmountMinor || gift > config.maxAmountMinor) {
 		const range = `$${majorText(config.minAmountMinor, 'USD')} to $${majorText(config.maxAmountMinor, 'USD')}`;
@@ -1109,7 +1108,7 @@ async function mintGrant(
 	const provider = deps.processors.forRail('daf');
 	const created = await provider.createIntent({
 		amountMinor: total,
-		currency: config.currency,
+		currency: submission.currency,
 		method: 'daf',
 		idempotencyKey: donationId,
 		deploymentOrigin: origin,
@@ -1173,7 +1172,7 @@ async function mintGrant(
 		donor: submission.donor,
 		formId: form.id,
 		origin: attributedOrigin(attempt.request, form.allowedOrigins),
-		currency: config.currency,
+		currency: submission.currency,
 		totalMinor: total,
 		feeMinor: split.feeMinor,
 		lines: [{ label: LINE_LABEL, revenueAccountId: form.revenueAccountId, amountMinor: total }],
@@ -1199,7 +1198,7 @@ async function mintGrant(
 				donorEmail: submission.donor.primaryEmail,
 				// the gift portion the form's bounds held, never the total with a covered fee in it.
 				amountMinor: gift,
-				currency: config.currency,
+				currency: submission.currency,
 				tribute: submission.tribute
 			})
 		);
