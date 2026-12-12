@@ -69,10 +69,6 @@
 						{
 							"name": "--donate-shade",
 							"description": "Retained for pages that set it, and it has no effect: every value draws the registry's grey. The card has one grey scale, the design registry's, and no seed moves it; a page that sets `light`, `warm` or `cool` gets the same card as one that sets nothing."
-						},
-						{
-							"name": "--ds-payment-disc-ring",
-							"description": "The colour of the ring around each payment-method disc inside the first step's Continue, the stack of discs that shows the methods the next step takes. Its default is the design registry's `--primary`, the fill the discs stand on, and the element sets it to `--primary-hover` while the button is hovered or pressed, so the ring follows the fill. Set on the element or anything above it, like --donate-primary, and a value set above the button is the one the ring takes at rest."
 						}
 					],
 					"cssParts": [

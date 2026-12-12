@@ -624,7 +624,8 @@ export type CheckoutApi<
 	readonly quantityField: T['field'];
 	/**
 	 * the cadences, each with whether the flow takes it now: `unavailable` is a repeating cadence on
-	 * a gift in kind, drawn `aria-disabled` over the note `unit.cadenceNote`, and its press is refused.
+	 * a gift in kind, drawn `aria-disabled` and named why by `gift.cadenceNames`, with no note beside it,
+	 * and its press is refused.
 	 */
 	readonly frequencyGroup: T['group'];
 	readonly amountGroup: T['group'];
