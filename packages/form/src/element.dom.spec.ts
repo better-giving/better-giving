@@ -7569,8 +7569,8 @@ describe('the first step’s ways to pay', () => {
 	const direction = (options: Options = {}) =>
 		mount({ config: DIRECTION, ports: PORTS_IN_KIND, wallets: ['apple_pay'], ...options });
 	const trigger = (card: Mounted) => card.find('.ds-avatar-trigger');
-	const sheet = (card: Mounted) => card.find('.ds-sheet');
-	const rows = (card: Mounted) => card.all('.ds-sheet .ds-list-row');
+	const sheet = (card: Mounted) => card.find('.ds-bottom-sheet-layer');
+	const rows = (card: Mounted) => card.all('.ds-bottom-sheet .ds-list-row');
 	const row = (card: Mounted, label: string) => {
 		const found = rows(card).find(
 			(node) => node.querySelector('.ds-list-row-label')?.textContent === label
@@ -7615,23 +7615,25 @@ describe('the first step’s ways to pay', () => {
 		trigger(card).click();
 		await settle();
 
-		const dialog = card.find('.ds-sheet [role="dialog"]');
+		const dialog = card.find('.ds-bottom-sheet[role="dialog"]');
 		expect(sheet(card).hidden).toBe(false);
 		expect(dialog.getAttribute('aria-modal')).toBe('true');
 		expect(card.find(`#${dialog.getAttribute('aria-labelledby')}`).textContent).toBe(
 			'Choose payment methods'
 		);
 		expect(trigger(card).getAttribute('aria-expanded')).toBe('true');
+		expect(trigger(card).getAttribute('aria-controls')).toBe(dialog.id);
+		expect(sheet(card).parentElement?.classList.contains('ds-bottom-sheet-host')).toBe(true);
 		expect(card.find('.card-body').inert).toBe(true);
-		expect(focused(card)).toBe(card.find('.ds-sheet-close'));
+		expect(focused(card)).toBe(card.find('.ds-bottom-sheet-head [data-ds-bottom-sheet-close]'));
 	});
 
 	it('closes on its X, on the scrim and on Escape, the caret back on the trigger each time', async () => {
 		const card = await direction();
 		for (const close of [
-			() => card.find('.ds-sheet-close').click(),
-			() => card.find('.ds-sheet-scrim').click(),
-			() => key(card.find('.ds-sheet-close'), 'Escape')
+			() => card.find('.ds-bottom-sheet-head [data-ds-bottom-sheet-close]').click(),
+			() => card.find('.ds-bottom-sheet-scrim').click(),
+			() => key(card.find('.ds-bottom-sheet-head [data-ds-bottom-sheet-close]'), 'Escape')
 		]) {
 			trigger(card).click();
 			await settle();
@@ -7649,7 +7651,7 @@ describe('the first step’s ways to pay', () => {
 		const card = await direction();
 		trigger(card).click();
 		await settle();
-		const close = card.find('.ds-sheet-close');
+		const close = card.find('.ds-bottom-sheet-head [data-ds-bottom-sheet-close]');
 		const last = rows(card).at(-1) as HTMLElement;
 
 		last.focus();

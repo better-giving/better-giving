@@ -2533,8 +2533,9 @@ export function createCard(
 	);
 	const drawer = createMethodDrawer(doc, {
 		config,
-		behind: () => body,
+		host: () => root,
 		onPick: (method) => now().pickMethod(method),
+		sheetId: 'method-sheet',
 		titleId: 'method-sheet-title'
 	});
 	const nextAction = make(doc, 'div', { class: 'next' }, [continueButton, drawer.trigger]);
@@ -3534,10 +3535,14 @@ export function createCard(
 	// declares the language its own strings are written in rather than the host's: dropped into an
 	// `<html lang="es">` page, an undeclared shadow tree is a card spoken with Spanish phonetics.
 	// never on the host element, whose attributes belong to whoever pasted the snippet.
-	const root = make(doc, 'div', { part: part('card'), lang: 'en', 'data-theme': CARD_THEME }, [
-		body,
-		drawer.sheet
-	]);
+	// the card is the drawer's bottom-sheet host, which takes exactly two children: the body holding
+	// every step, and the sheet's layer (../registry/styles/bottom-sheet-css.usage.md).
+	const root = make(
+		doc,
+		'div',
+		{ part: part('card'), class: 'ds-bottom-sheet-host', lang: 'en', 'data-theme': CARD_THEME },
+		[body, drawer.sheet]
+	);
 
 	// ── the options, built from the first projection ────────────────────────────────────────────
 

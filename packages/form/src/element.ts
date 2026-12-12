@@ -48,6 +48,8 @@ import type { FundReports, PaymentReading } from './ports';
 import type { FormConfig, Frequency, PaymentMethod, TickerMatch, WalletMethod } from './v1';
 import avatarStyles from './registry/styles/avatar-css.css?inline';
 import badgeStyles from './registry/styles/badge-css.css?inline';
+import bareIconStyles from './registry/styles/bare-icon-button-css.css?inline';
+import bottomSheetStyles from './registry/styles/bottom-sheet-css.css?inline';
 import buttonStyles from './registry/styles/button-css.css?inline';
 import checkboxStyles from './registry/styles/checkbox-css.css?inline';
 import fieldStyles from './registry/styles/field-css.css?inline';
@@ -447,7 +449,7 @@ function sheetsFor(doc: Document): readonly CSSStyleSheet[] {
 	const shadow = [
 		build(tokens),
 		build(
-			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}`
+			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}\n${bareIconStyles}\n${bottomSheetStyles}`
 		),
 		build(partStyles),
 		build(seamStyles),
