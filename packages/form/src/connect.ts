@@ -291,8 +291,7 @@ export type State =
 			readonly method?: PaymentMethod;
 			/**
 			 * the row naming the rail the first step picked, where the rail is that pick
-			 * (`CheckoutInput.railFromPick`) and is not card (`reviewMethod` in ./methods.ts). its
-			 * Change is `stepButtons[0]`.
+			 * (`CheckoutInput.railFromPick`) and is not card (`reviewMethod` in ./methods.ts).
 			 */
 			readonly methodRow?: ReviewMethod;
 			/**
