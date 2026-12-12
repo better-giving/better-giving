@@ -2200,16 +2200,6 @@ describe('the box a payment provider paints in', () => {
 		return node as HTMLElement;
 	}
 
-	/** the sentence the element is saying out loud, off the region that outlives every card. */
-	function said(shadow: ShadowRoot): string {
-		return (shadow.querySelector('[role="status"]') as HTMLElement).textContent ?? '';
-	}
-
-	/** the press that spends the money, on whichever step is on screen. */
-	function donate(shadow: ShadowRoot): void {
-		(shadow.querySelector(".step:not([hidden]) [part~='submit']") as HTMLElement).click();
-	}
-
 	// the reserve, measured: the provider's frame arrives whole tasks after the step is drawn, and a
 	// box that grows from nothing under a donor's eyes moves the button they are reaching for.
 	it('holds its reserved height on the step it is drawn on', async () => {
@@ -2222,52 +2212,6 @@ describe('the box a payment provider paints in', () => {
 		// and the node the provider is handed is inside it, which is what makes that box the one a
 		// frame would be measured against.
 		expect(mountNode(host).getBoundingClientRect().width).toBeGreaterThan(0);
-	});
-
-	// both channels, in a browser with a real caret in it: the box takes the caret and carries the
-	// sentence by `aria-describedby`, and the region says it as well.
-	it('takes the caret a refused press puts on it, and says the refusal too', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		donate(shadow);
-		await settle();
-
-		expect(shadow.activeElement).toBe(paymentBox(shadow));
-		expect(said(shadow)).toBe('Choose a payment method');
-	});
-
-	// and again on the press after it. the words do not change, so a region handed them a second
-	// time is not a change and is announced by nobody — the region is emptied and written again a
-	// task later, which is the whole of what a donor pressing Donate twice has to hear. Safari on
-	// macOS focuses no button on a click, so there the caret does not move on that second press
-	// either and this is the only channel left.
-	it('says the refusal again on the press after it', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		donate(shadow);
-		await settle();
-		donate(shadow);
-
-		expect(said(shadow)).toBe('');
-
-		await settle();
-
-		expect(said(shadow)).toBe('Choose a payment method');
-	});
-
-	// and the state the caret's own channel does not survive, which a host page can reach on its
-	// own: a `::part(payment)` rule wins over this element's own (every case above), so a page that
-	// hides the box takes the caret's landing place away with it. `focus()` on a box with no layout
-	// box is a no-op the platform reports to nobody.
-	it('announces the refusal where the box cannot take the caret', async () => {
-		const { tag, shadow } = await mount();
-		await atReview(shadow);
-		page(`${tag}::part(payment) { display: none }`);
-		donate(shadow);
-		await settle();
-
-		expect(shadow.activeElement).not.toBe(paymentBox(shadow));
-		expect(said(shadow)).toBe('Choose a payment method');
 	});
 });
 

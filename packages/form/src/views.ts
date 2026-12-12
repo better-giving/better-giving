@@ -44,14 +44,15 @@ import {
 	COVER_THE_FEE,
 	coinRefusalSentence,
 	REVIEW,
-	TOTAL_TODAY,
+	TOTAL,
 	type CoinReview,
 	type UnitMark,
 	type UnitPill
 } from './unit';
 import { createMethodDrawer } from './method-drawer';
+import { methodMark } from './method-marks';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
-import type { AmountDecision, PayerField } from './value';
+import { isWalletMethod, type AmountDecision, type PayerField } from './value';
 import { RECONCILIATION_LABELS } from './fee';
 import { currencySymbol, formatFigure, formatMinor, formatOffer, parseMinor } from './money';
 import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
@@ -1249,7 +1250,7 @@ const NOTIFY_OPEN = '\u2212 Notify recipient';
  */
 const PAYMENT_PROBLEM = 'Choose a payment method';
 
-/** the payment box's name where no header stands over it to name it. */
+/** the payment box's name. */
 const PAYMENT_NAME = 'Payment details';
 
 /**
@@ -1279,6 +1280,23 @@ function coinReviewOf(state: State): CoinReview | undefined {
 	return state.step === 'give' ? state.coinReview : undefined;
 }
 
+/**
+ * the rail the review step's method row names (`methodRow` in ./connect.ts), which is every pick but
+ * card's on a card whose rail is the first step's pick.
+ */
+function rowRail(state: State): PaymentMethod | undefined {
+	return state.step === 'give' ? state.methodRow?.method : undefined;
+}
+
+/**
+ * the rails whose press is the processor's own control in the payment box, so Donate is not drawn
+ * beside it: a wallet's button (./embed/wallet-button.ts) and a fund's (./embed/chariot.ts).
+ */
+const PRESSED_IN_BOX: readonly PaymentMethod[] = ['apple_pay', 'google_pay', 'daf'];
+
+/** the rails whose window Donate opens (./embed/paypal.ts), with nothing drawn in the box. */
+const OPENED_BY_DONATE: readonly PaymentMethod[] = ['paypal', 'venmo'];
+
 /** the repeating cadence an offer is made over, which is never one-time while one stands. */
 function oneTimeFrequency(state: State & { readonly step: 'give' }): 'monthly' | 'yearly' {
 	return state.fv.frequency === 'yearly' ? 'yearly' : 'monthly';
@@ -1295,9 +1313,6 @@ const SECONDARY_BUTTON = 'ds-btn ds-btn-secondary ds-btn-lg';
  * the custodian a save named. one sentence for both, in the details step's imperative.
  */
 const CUSTODIAN_PROBLEM = 'Enter your IRA custodian’s name';
-
-/** the id the payment box's header carries, which the box is named by while it stands. */
-const PAYMENT_HEADING = 'payment-heading';
 
 /**
  * a sentence a moment said, rather than one the screen says while it stands.
@@ -1400,13 +1415,6 @@ export type CardView = {
 	 */
 	focus(): void;
 	update(api: DomApi): void;
-	/**
-	 * how many options the payment box lists, as the payment surface counts them.
-	 *
-	 * a header saying there is a method to select stands over the box only where there is more than
-	 * one, and the box is named by that header where it stands and by its own label where it does not.
-	 */
-	paymentRows(count: number): void;
 	/**
 	 * everything this card holds outside its own subtree and can let go of, let go of.
 	 *
@@ -2715,24 +2723,28 @@ export function createCard(
 		placeholder: 'Enter contribution amount',
 		'aria-describedby': 'contribution-note'
 	});
-	// the free entry's marks (`entryTile` above): the symbol in front where the locale writes one, and
-	// the code behind where it writes none, so the currency is stated once either way.
-	const symbol = currencySymbol(locale, currency);
-	const code = currency.toUpperCase();
-	const contributionBox = make(
-		doc,
-		'div',
-		{ part: part('amount-input') },
-		symbol === code
-			? [
-					contributionInput,
-					make(doc, 'span', { class: 'adorn-trail', 'aria-hidden': 'true' }, [code])
-				]
-			: [
-					make(doc, 'span', { class: 'adorn-lead', 'aria-hidden': 'true' }, [symbol]),
-					contributionInput
-				]
-	);
+	const contributionBox = make(doc, 'div', { part: part('amount-input') });
+	/**
+	 * the free entry's marks (`entryTile` above) for the currency the card is drawn in, which a pick on
+	 * the pill moves: the symbol in front where the locale writes one, and the code behind where it
+	 * writes none, so the currency is stated once either way.
+	 */
+	function markContribution(): void {
+		const symbol = currencySymbol(locale, currency);
+		const code = currency.toUpperCase();
+		contributionBox.replaceChildren(
+			...(symbol === code
+				? [
+						contributionInput,
+						make(doc, 'span', { class: 'adorn-trail', 'aria-hidden': 'true' }, [code])
+					]
+				: [
+						make(doc, 'span', { class: 'adorn-lead', 'aria-hidden': 'true' }, [symbol]),
+						contributionInput
+					])
+		);
+	}
+	markContribution();
 	// a bare tray around the box, so it takes the free entry's own edge, refusal and ring standing
 	// alone (./styles/parts.css), under the line at the group's full width.
 	const contributionEntry = make(doc, 'div', { class: 'bare contribution-entry', hidden: true }, [
@@ -2918,7 +2930,7 @@ export function createCard(
 	// between `giveStep` and `receiptSlot` and both are in it — and an `<output>` submits nothing, so
 	// the form is unchanged by it.
 	const totalFigure = make(doc, 'output', { class: 'figure' });
-	const totalLabel = make(doc, 'span', { class: 'row-label' }, [TOTAL_TODAY]);
+	const totalLabel = make(doc, 'span', { class: 'row-label' }, [TOTAL]);
 	// inside the block rather than under it: the ongoing obligation, and "nothing has been charged
 	// yet", are statements about the total, so a donor reading the figure reads them with it.
 	const receiptNote = make(doc, 'p', { class: 'receipt-note', hidden: true });
@@ -3155,10 +3167,9 @@ export function createCard(
 	// the provider paints its fields inside its own frame on its own origin. this is the box that
 	// frame appears in, and it is empty until ./element.ts opens it — the node the frame is actually
 	// mounted into is a light-DOM child of the host, projected in here through a slot, because a
-	// provider's script cannot complete a mount inside a shadow root. the rail is chosen inside it
-	// too — this card draws no picker of its own, because the provider's own fields collect for
-	// whichever rail they are showing and a second control here would be the copy that is wrong.
-	// `tabindex="-1"` so a refused press can put the caret here. it is the one thing on this step
+	// provider's script cannot complete a mount inside a shadow root. the rail is the first step's
+	// pick, and the box holds that rail's fields or button alone (`FormCheckout.show` in
+	// ./element.ts). `tabindex="-1"` so a refused press can put the caret here. it is the one thing on this step
 	// with a problem and no control of ours to land on: the fields inside are the provider's, in a
 	// frame on its own origin, and nothing here can reach one to focus it.
 	//
@@ -3183,16 +3194,28 @@ export function createCard(
 		tabindex: -1,
 		hidden: true
 	});
-	// the step's header for the box, dressed as the other steps' headers are, and drawn only while
-	// the box lists a choice (`paymentRows` below). one group with the box so it stands at the
-	// header's own distance above it rather than at the step's.
-	const paymentHeading = make(
+	const paymentGroup = make(doc, 'div', { class: 'group' }, [payment]);
+
+	// the rail the first step picked, under the receipt, with the way back to that step for another
+	// (`methodRow` in ./connect.ts); card's fields stand on the step instead. a registry seam, the
+	// list row with a trailing action (./styles/seams.css). the Change is named for what it changes,
+	// its visible word first in that name.
+	const methodMarkSlot = make(doc, 'span', { class: 'ds-list-row-mark' });
+	const methodName = make(doc, 'span', { class: 'ds-list-row-label' });
+	const methodChange = make(
 		doc,
-		'h3',
-		{ part: part('label'), id: PAYMENT_HEADING, hidden: true },
-		['Select payment method']
+		'button',
+		{ part: part('action-quiet'), type: 'button', 'aria-label': 'Change payment method' },
+		['Change']
 	);
-	const paymentGroup = make(doc, 'div', { class: 'group' }, [paymentHeading, payment]);
+	methodChange.addEventListener('click', () => now().stepButtons[0]?.onClick());
+	const methodRow = make(doc, 'div', { class: 'ds-list-row ds-list-row-static', hidden: true }, [
+		methodMarkSlot,
+		methodName,
+		methodChange
+	]);
+	/** the row's rail and name as last drawn, so a patch that keeps them writes nothing. */
+	let methodDrawn = '';
 	// built empty, because more than one sentence reaches it and `updatePayment` below writes every
 	// one of them. words here would be a second statement of one of the two, gone stale the first
 	// time it is reworded at its own site.
@@ -3313,6 +3336,7 @@ export function createCard(
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
 		giveHead.head,
 		summary,
+		methodRow,
 		paymentGroup,
 		oneTimeGroup,
 		paymentMessage,
@@ -3968,6 +3992,7 @@ export function createCard(
 		if (api.gift.currency !== currency) {
 			currency = api.gift.currency;
 			markEntry();
+			markContribution();
 			buildTiles(api);
 		}
 		updateUnitPill(api.gift.pill);
@@ -4055,6 +4080,8 @@ export function createCard(
 		const missingFields = updateDetails(api);
 		const refusedPayment = updatePayment(api);
 		const offerArrived = updateOneTimeOffer(api);
+		updateMethodRow(api.state);
+		placePayment(api.state);
 		// what a numbered step was refused for, said out loud, and one sentence however many steps
 		// there are: the three are mutually exclusive, because a press is refused on the step it was
 		// made on. every missing decision at once, for the reason `missingDecisions` above gives
@@ -4392,9 +4419,37 @@ export function createCard(
 		return (pressed && state.custodianMissing) || state.custodianRefused ? CUSTODIAN_PROBLEM : '';
 	}
 
+	/** the review step's method row, drawn again only where its rail or name moved. */
+	function updateMethodRow(state: State): void {
+		const row = state.step === 'give' ? state.methodRow : undefined;
+		setHidden(methodRow, row === undefined);
+		if (row === undefined) return;
+		const drawn = `${row.method} ${row.name}`;
+		if (drawn === methodDrawn) return;
+		methodDrawn = drawn;
+		methodMarkSlot.replaceChildren(methodMark(doc, row.method, config));
+		setText(methodName, row.name);
+	}
+
+	/**
+	 * the payment box in the review step, or on the correction screen of a wallet's gift in place of
+	 * its Confirm: a wallet's sheet is opened by the processor's own button alone, so that button is
+	 * the press that confirms the corrected total (./embed/wallet-button.ts). the box is moved rather
+	 * than copied, as the receipt is, and the slot inside it carries the provider's nodes with it.
+	 */
+	function placePayment(state: State): void {
+		const onCorrection = state.step === 'confirm' && isWalletMethod(state.method);
+		if (onCorrection) {
+			setHidden(primaryButton, true);
+			if (payment.parentElement !== takeover) takeover.insertBefore(payment, primaryButton);
+		} else if (payment.parentElement !== paymentGroup) paymentGroup.append(payment);
+	}
+
 	/**
 	 * the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	 * the flow makes it (`oneTimeInstead` in ./connect.ts), and its words where it has just appeared.
+	 * the box and Donate also stand down for the rails that draw nothing in the box or press there
+	 * (`OPENED_BY_DONATE`, `PRESSED_IN_BOX`).
 	 *
 	 * appearing is said on the region: it arrives whenever the processors fail, which is as likely to
 	 * be while the donor is reading the step as on the way into it, and nothing moves the caret to it.
@@ -4405,8 +4460,14 @@ export function createCard(
 		const words = offered ? oneTimeOfferWords(oneTimeFrequency(state)) : '';
 		setText(oneTimeOffer, words);
 		setHidden(oneTimeGroup, !offered);
-		setHidden(paymentGroup, offered || coinReviewOf(state) !== undefined);
-		setHidden(submitButton, offered);
+		const rail = rowRail(state);
+		setHidden(
+			paymentGroup,
+			offered ||
+				coinReviewOf(state) !== undefined ||
+				(rail !== undefined && OPENED_BY_DONATE.includes(rail))
+		);
+		setHidden(submitButton, offered || (rail !== undefined && PRESSED_IN_BOX.includes(rail)));
 		const arrived = offered && !offerDrawn;
 		offerDrawn = offered;
 		return arrived ? words : '';
@@ -4780,8 +4841,7 @@ export function createCard(
 		setText(totalFigure, coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:
 		// the gift is charged today, or it is one a bank has not moved yet.
-		const totalName =
-			coin?.totalLabel ?? (screen.totalLabel === '' ? TOTAL_TODAY : screen.totalLabel);
+		const totalName = coin?.totalLabel ?? (screen.totalLabel === '' ? TOTAL : screen.totalLabel);
 		setText(totalLabel, totalName);
 		// the repeat sentence is owed on the review step too, and that is a correctness requirement
 		// rather than a preference: the takeovers state it, and a monthly donor whose only sight of
@@ -4800,8 +4860,12 @@ export function createCard(
 		// a receipt this deployment cannot send.
 		// a pledge's receipt is sent when staff mark it received, which its thank-you's notice says, so
 		// the line promising one now is not drawn over it. nor over a coin gift's press, which mints an
-		// address rather than making the gift: the design draws that step with no such line.
-		const email = pledging || coin !== undefined ? '' : api.emailField.value.trim();
+		// address rather than making the gift, nor under a method row: the design draws the line on
+		// card's review step alone, over the fields the donor types the card into.
+		const email =
+			pledging || coin !== undefined || rowRail(state) !== undefined
+				? ''
+				: api.emailField.value.trim();
 		const receiptLine =
 			email === ''
 				? ''
@@ -4827,19 +4891,6 @@ export function createCard(
 		update(api) {
 			if (current === null) build(api);
 			update(api);
-		},
-		paymentRows(count) {
-			// the box's own `hidden` is read rather than tracked: `#openPaymentBox` in ./element.ts is
-			// what un-hides it, and a header over a box that is not drawn heads nothing.
-			const heads = count > 1 && !payment.hidden;
-			paymentHeading.hidden = !heads;
-			if (heads) {
-				payment.removeAttribute('aria-label');
-				payment.setAttribute('aria-labelledby', PAYMENT_HEADING);
-			} else {
-				payment.removeAttribute('aria-labelledby');
-				payment.setAttribute('aria-label', PAYMENT_NAME);
-			}
 		},
 		reattached() {
 			programSelect.reattached();

@@ -14,8 +14,10 @@ import {
 	type PaymentChangeLike,
 	type PaymentElementLike,
 	type PaymentLoadErrorLike,
-	type StripeLike
+	type StripeLike,
+	type WalletHooks
 } from './stripe';
+import type { ExpressCheckoutElementLike } from './wallet-button';
 import { UNCONFIRMABLE, type ConfirmResult } from './outcome';
 
 // the dom pool, and a provider that is a plain object. what is worth asserting here is what this
@@ -78,6 +80,10 @@ type Recorder = {
 	readonly updates: Record<string, unknown>[];
 	readonly confirmations: Record<string, unknown>[];
 	readonly mounted: HTMLElement[];
+	/** the type of every element created from the group, in order. */
+	readonly created: string[];
+	/** every change asked of the wallet button. */
+	readonly expressUpdates: Record<string, unknown>[];
 	readonly retrieved: string[];
 	/** every event the adapter unsubscribed from, in the order it let each one go. */
 	readonly offs: string[];
@@ -110,6 +116,8 @@ function recorder(answers: Answers = {}): Recorder {
 	const updates: Record<string, unknown>[] = [];
 	const confirmations: Record<string, unknown>[] = [];
 	const mounted: HTMLElement[] = [];
+	const created: string[] = [];
+	const expressUpdates: Record<string, unknown>[] = [];
 	const retrieved: string[] = [];
 	const listeners: ((event: PaymentChangeLike) => void)[] = [];
 	const readies: (() => void)[] = [];
@@ -171,11 +179,20 @@ function recorder(answers: Answers = {}): Recorder {
 		}
 	};
 
+	const express: ExpressCheckoutElementLike = {
+		mount: () => {},
+		update: (options) => void expressUpdates.push(options),
+		on: () => {},
+		destroy: () => {}
+	};
+
 	const elements: ElementsLike = {
-		create: (_type, options) => {
+		// one function for both of the group's elements, so it is cast onto the overloads it answers.
+		create: ((type: string, options: Record<string, unknown>) => {
 			createOptions.push(options);
-			return element;
-		},
+			created.push(type);
+			return type === 'expressCheckout' ? express : element;
+		}) as ElementsLike['create'],
 		update: async (options) => {
 			updates.push(options);
 			if (answers.update !== undefined) await answers.update(options);
@@ -204,6 +221,8 @@ function recorder(answers: Answers = {}): Recorder {
 		},
 		elementsOptions,
 		createOptions,
+		created,
+		expressUpdates,
 		updates,
 		confirmations,
 		mounted,
@@ -271,6 +290,7 @@ function surfaceOn(
 		readonly unavailable?: Failure[];
 		readonly delay?: (run: () => void, ms: number) => () => void;
 		readonly load?: () => Promise<StripeLike | null>;
+		readonly wallet?: WalletHooks;
 	} = {}
 ): ReturnType<typeof createPaymentSurface> {
 	return createPaymentSurface(
@@ -281,7 +301,8 @@ function surfaceOn(
 		{
 			load: extra.load ?? (async () => kit.stripe),
 			...(extra.delay === undefined ? {} : { delay: extra.delay })
-		}
+		},
+		extra.wallet
 	);
 }
 
@@ -1857,5 +1878,76 @@ describe('the provider’s script through a second attempt', () => {
 		await loadStripeScript(doc, '');
 
 		expect(doc.querySelectorAll('script')).toHaveLength(0);
+	});
+});
+
+describe('the currency the gift is given in', () => {
+	it('prices the fields in the currency the quote was minted in', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit);
+		await settle();
+
+		surface.quoted({ ...REQUEST, currency: 'EUR' }, QUOTE);
+		await settle();
+
+		expect(kit.updates).toEqual([{ amount: 2603, currency: 'eur' }]);
+	});
+});
+
+describe('a rail picked on the first step', () => {
+	const WALLETS: FormConfig = { ...CONFIG, paymentMethods: ['card', 'ach', 'apple_pay'] };
+	const hooks = (): WalletHooks => ({ node: box(), onWallets: () => {}, onPress: () => true });
+	const reading = (method: PaymentMethod, currency = 'USD') => ({
+		method,
+		currency,
+		lines: [{ name: 'Donation', amountMinor: 2500 }],
+		totalMinor: 2500,
+		quote: null
+	});
+
+	it('draws the wallets as their own button, and none inside the fields', async () => {
+		const kit = recorder();
+		surfaceOn(box(), kit, [], WALLETS, { wallet: hooks() });
+		await settle();
+
+		expect(kit.created).toEqual(['payment', 'expressCheckout']);
+		expect(kit.createOptions[0]?.wallets).toEqual({
+			applePay: 'never',
+			googlePay: 'never',
+			link: 'auto'
+		});
+	});
+
+	it('narrows the fields to the rail picked, and stands the wallet button alone for a wallet', async () => {
+		const kit = recorder();
+		const fields = box();
+		const wallet = hooks();
+		const surface = surfaceOn(fields, kit, [], WALLETS, { wallet });
+		await settle();
+		const button = wallet.node;
+		expect(button.style.display).toBe('none');
+
+		surface.show(reading('ach'));
+		await settle();
+
+		expect(railsOffered(kit)).toEqual(['us_bank_account']);
+		expect([fields.style.display, button.style.display]).toEqual(['block', 'none']);
+
+		surface.show(reading('apple_pay'));
+		await settle();
+
+		expect([fields.style.display, button.style.display]).toEqual(['none', 'block']);
+		expect(kit.expressUpdates).toEqual([{ paymentMethodOrder: ['applePay'] }]);
+	});
+
+	it('prices the fields in the currency picked before a quote is minted', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit, [], WALLETS, { wallet: hooks() });
+		await settle();
+
+		surface.show(reading('card', 'EUR'));
+		await settle();
+
+		expect(kit.updates).toContainEqual({ currency: 'eur' });
 	});
 });

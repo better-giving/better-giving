@@ -25,6 +25,7 @@ import {
 	checkoutMachine,
 	fundIsOffered,
 	openFund,
+	pickedCurrency,
 	pledgeIsOffered,
 	venmoIsOffered,
 	type CheckoutContext,
@@ -32,9 +33,8 @@ import {
 	type CheckoutInput,
 	type Failure
 } from './checkout.machine';
-import { connect, type State } from './connect';
+import { connect, paymentReading, type State } from './connect';
 import { readFormConfig } from './config';
-import { giftCurrency } from './currency';
 import { CARD_THEME, SLOT_NAMES } from './parts';
 import {
 	createAnnouncer,
@@ -44,7 +44,7 @@ import {
 	domPropTypes,
 	put
 } from './views';
-import type { FundReports } from './ports';
+import type { FundReports, PaymentReading } from './ports';
 import type { FormConfig, Frequency, PaymentMethod, TickerMatch, WalletMethod } from './v1';
 import avatarStyles from './registry/styles/avatar-css.css?inline';
 import badgeStyles from './registry/styles/badge-css.css?inline';
@@ -149,14 +149,6 @@ export type FormCheckout = {
 	 */
 	readonly searchTickers?: (query: string, signal: AbortSignal) => Promise<readonly TickerMatch[]>;
 	/**
-	 * how many options the payment box lists, handed to `listener` now and on every change.
-	 *
-	 * the card heads the box only where there is a choice in it, and the count moves after the flow
-	 * does not: a processor's rows are drawn when its own script answers, and the fund's with the
-	 * cadence.
-	 */
-	readonly rows: (listener: (count: number) => void) => void;
-	/**
 	 * `listener` called once no processor still up takes a repeating gift while one taking a
 	 * one-time gift is — now, where that has already happened, or when it does.
 	 *
@@ -172,6 +164,18 @@ export type FormCheckout = {
 	 * (`SET_WALLETS` in ./checkout.machine.ts); absent, it lists neither.
 	 */
 	readonly wallets?: (listener: (wallets: readonly WalletMethod[]) => void) => void;
+	/**
+	 * the rail the first step picked and what the review step states for it (`paymentReading` in
+	 * ./connect.ts), told on every reading: the payment box stands that rail's fields or button
+	 * alone. absent on a runtime with nothing to narrow.
+	 */
+	readonly show?: (reading: PaymentReading | null) => void;
+	/**
+	 * `listener` called on a press of a wallet's own button, which the card makes its own press
+	 * (`walletPressed` below) and answers whether the flow took it. absent on a runtime that draws no
+	 * wallet button.
+	 */
+	readonly walletPressed?: (listener: () => boolean) => void;
 	/**
 	 * takes the provider's own fields down, which removing the node they were mounted into does not
 	 * do.
@@ -281,9 +285,9 @@ export type FormRuntime = {
 	 * callbacks rather than return values because both answer whenever the provider's script gets
 	 * around to it, which is long after this call returns.
 	 *
-	 * this card draws no rail control: the provider's own fields are the picker, so the runtime
-	 * reports what they hold and `#start` below turns each report into a `SET_METHOD`. `null` is
-	 * one of the answers — see `chosenRail` in ./embed/stripe.ts.
+	 * `onRail` is the provider's own picker reporting what it holds. the rail is the first step's
+	 * pick and the payment box is narrowed to it (`FormCheckout.show`), so `#start` reads nothing
+	 * off these reports.
 	 *
 	 * `onUnavailable` is the payment surface saying it never came up, at most once, carrying the
 	 * sentence a donor reads and the fix whoever embedded the form needs. `#start` turns it into a
@@ -517,9 +521,22 @@ function successDetail(context: CheckoutContext): DonateFormEventDetails['bg-don
 	return {
 		formId: context.config.formId,
 		amountMinor: quote === null || quote.deposit !== undefined ? null : quote.totalMinor,
-		currency: giftCurrency(context.config).code,
+		currency: pickedCurrency(context).code,
 		frequency: context.fv?.frequency ?? null
 	};
+}
+
+/**
+ * a wallet's own button pressed, made this card's press: the review step's Donate, which mints the
+ * quote, or the correction screen's Confirm, which confirms the one in hand. answers whether the flow
+ * took it, which is whether the wallet's sheet opens (./embed/wallet-button.ts).
+ */
+function walletPressed(actor: Actor<typeof checkoutMachine>): boolean {
+	const on = actor.getSnapshot().value;
+	if (on === 'give') actor.send({ type: 'SUBMIT' });
+	else if (on === 'confirm') actor.send({ type: 'CONFIRM' });
+	else return false;
+	return actor.getSnapshot().value !== on;
 }
 
 /** what the wait before a configuration lands is called, for a reader with no skeleton to watch. */
@@ -1294,7 +1311,6 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			// callback while the actor is still being constructed, so there is nothing to send to
 			// yet. every real report arrives with the provider's script, which is later than both
 			// this assignment and `start` below.
-			let report: (method: PaymentMethod | null) => void = () => {};
 			let stop: (failure: Failure) => void = () => {};
 			let minted: (token: string) => void = () => {};
 			let unchallengeable: (failure: Failure) => void = () => {};
@@ -1308,7 +1324,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			const checkout = runtime.checkout(
 				config,
 				mount,
-				(method) => report(method),
+				// the rail is the first step's pick (`standOnGift` in ./checkout.machine.ts), and a
+				// surface narrowed to it (`FormCheckout.show`) reports nothing the flow reads.
+				() => {},
 				(failure) => stop(failure),
 				boot,
 				{
@@ -1321,12 +1339,14 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			this.#checkout = checkout;
 			if (this.#hasTouched) checkout.touch?.();
 			if (checkout.searchTickers !== undefined) searchTickers = checkout.searchTickers;
-			checkout.rows((count) => view.paymentRows(count));
-			const actor = createActor(checkoutMachine, { input: checkout.input });
-			report = (method) => actor.send({ type: 'SET_METHOD', method });
+			// this card's first step draws the drawer the rail is picked in.
+			const actor = createActor(checkoutMachine, {
+				input: { ...checkout.input, railFromPick: true }
+			});
 			stop = (failure) => actor.send({ type: 'PAYMENT_UNAVAILABLE', failure });
 			checkout.repeatingUnavailable(() => actor.send({ type: 'REPEATING_UNAVAILABLE' }));
 			checkout.wallets?.((wallets) => actor.send({ type: 'SET_WALLETS', wallets }));
+			checkout.walletPressed?.(() => walletPressed(actor));
 			// through the same door a host writing their own layout has, rather than at the actor: a
 			// projection is what publishes `setTurnstileToken` (./connect.ts), so the token this
 			// element collects and the token a headless integrator hands in travel one path. built per
@@ -1359,6 +1379,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				checkout.offerFund(fundIsOffered(snapshot));
 				checkout.offerVenmo(venmoIsOffered(snapshot));
 				checkout.offerIra?.(pledgeIsOffered(snapshot, 'ira_qcd'));
+				checkout.show?.(paymentReading(snapshot));
 				view.update(api);
 				const { step } = api.state;
 

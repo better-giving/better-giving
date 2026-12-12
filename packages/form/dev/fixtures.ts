@@ -770,7 +770,9 @@ export function devRuntime(
 					onUnavailable,
 					fund,
 					{ stripe: { load: async () => null } },
-					ira
+					ira,
+					false,
+					true
 				);
 				const fake = ports(config, ending, employer, told);
 				const quote: CheckoutPorts['quote'] = async (request) => {
@@ -790,8 +792,8 @@ export function devRuntime(
 					steer: (send) => {
 						steering = send;
 					},
-					rows: surface.rows,
 					repeatingUnavailable: surface.repeatingUnavailable,
+					show: surface.show,
 					wallets: (listener) =>
 						listener(config.formId === DIRECTION.formId ? ['apple_pay', 'google_pay'] : []),
 					searchTickers: async (query) =>
@@ -801,16 +803,11 @@ export function devRuntime(
 					stop: surface.stop
 				};
 			}
-			// after the caller has finished starting the flow, the way a provider's own report always
-			// arrives: a rail named inside this call would reach a machine that does not exist yet.
-			queueMicrotask(() => onRail(config.paymentMethods[0] ?? null));
 			return {
 				input: { config, ports: ports(config, ending, employer, told) },
 				cadence: () => {},
 				offerFund: () => {},
 				offerVenmo: () => {},
-				// no provider draws here, so the box is headed as though every offered rail were a row.
-				rows: (listener) => listener(config.paymentMethods.length),
 				repeatingUnavailable: () => {},
 				stop: () => {}
 			};

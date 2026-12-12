@@ -31,17 +31,19 @@
 // ./runtime.ts does here.
 
 import type { Failure } from '../checkout.machine';
-import type { CheckoutPorts, ConfirmOutcome, FundReports } from '../ports';
-import type { FormConfig, PaymentMethod } from '../v1';
+import type { CheckoutPorts, ConfirmOutcome, FundReports, PaymentReading } from '../ports';
+import type { FormConfig, PaymentMethod, WalletMethod } from '../v1';
 import { createPaymentSurface as createChariotSurface, type ChariotSeam } from './chariot';
 import { createPaymentSurface as createPaypalSurface, type PaypalSeam } from './paypal';
 import { createPaymentSurface as createPledgeSurface } from './pledge';
+import { isWalletMethod } from '../value';
 import { isChariotRail, isPaypalRail, isStripeRail } from './rails';
 import type { Row, RowList } from './rows';
 import {
 	createPaymentSurface as createStripeSurface,
 	type PaymentSeam,
-	type PaymentSurface
+	type PaymentSurface,
+	type WalletHooks
 } from './stripe';
 
 /**
@@ -116,6 +118,23 @@ export type ComposedPaymentSurface = PaymentSurface & {
 	 * `createPaymentSurface` below says why this is not `onUnavailable`.
 	 */
 	repeatingUnavailable(listener: () => void): void;
+	/**
+	 * what the review step states and on which rail, on a surface built with `picksOnFirstStep`: the
+	 * box stands the picked rail's processor alone and each adapter narrows to it. told on every
+	 * reading; nothing elsewhere.
+	 */
+	show(reading: PaymentReading | null): void;
+	/**
+	 * `listener` handed the wallets this device can pay with, now where they are known and on every
+	 * report, on a surface built with `picksOnFirstStep`. one listener; a second call replaces the
+	 * first.
+	 */
+	wallets(listener: (wallets: readonly WalletMethod[]) => void): void;
+	/**
+	 * `listener` called on a press of a wallet's own button, answering whether the flow took it,
+	 * which is whether the wallet's sheet opens (./wallet-button.ts). one listener.
+	 */
+	walletPressed(listener: () => boolean): void;
 };
 
 /**
@@ -194,7 +213,14 @@ export function createPaymentSurface(
 	 * spam check's challenge is not held; it starts on the details step); the deployment's own
 	 * donation page, which has no `touch` to call, leaves them starting at once.
 	 */
-	holdUntilTouch = false
+	holdUntilTouch = false,
+	/**
+	 * whether the rail is the first step's pick (the embedded element's drawer): the box then stands
+	 * the picked rail's processor alone (`show`), and Apple Pay and Google Pay are the processor's own
+	 * button rather than options in its fields (`WalletHooks` in ./stripe.ts). the deployment's own
+	 * donation page, whose box is the picker, leaves it off.
+	 */
+	picksOnFirstStep = false
 ): ComposedPaymentSurface {
 	const doc = mount.ownerDocument;
 	const parts: Part[] = [];
@@ -324,7 +350,7 @@ export function createPaymentSurface(
 	 * counts as listing from the start, because its rails are counted off the config (`inlineRows`),
 	 * until its processor is down (`down` above): a frame that never drew lists nothing.
 	 *
-	 * an inline declaration for the reason `PINNED` below is one, and a token rather than a literal
+	 * an inline declaration for the reason `PINNED` above is one, and a token rather than a literal
 	 * because this one is a look: the step resolves on the node through the slot it is projected by.
 	 */
 	const space = (): void => {
@@ -356,9 +382,27 @@ export function createPaymentSurface(
 		return node;
 	};
 
+	// the wallet button's two reports, held for listeners the card hands over once its flow exists.
+	let walletsListener: ((wallets: readonly WalletMethod[]) => void) | null = null;
+	let walletsKnown: readonly WalletMethod[] | null = null;
+	let pressListener: (() => boolean) | null = null;
+
 	let inlinePart: Part | null = null;
 	if (config.paymentMethods.some(isStripeRail)) {
 		const node = open();
+		// the wallet button's own node, under the fields' and standing in their place while a wallet is
+		// picked (`show` on ./stripe.ts).
+		const walletHooks: WalletHooks | undefined =
+			picksOnFirstStep && config.paymentMethods.some(isWalletMethod)
+				? {
+						node: open(),
+						onWallets: (wallets) => {
+							walletsKnown = wallets;
+							walletsListener?.(wallets);
+						},
+						onPress: () => pressListener?.() ?? false
+					}
+				: undefined;
 		const inline = createStripeSurface(
 			config,
 			node,
@@ -368,7 +412,8 @@ export function createPaymentSurface(
 				reported(part, rail);
 			},
 			heldAt(),
-			{ ...seams?.stripe, ...gate }
+			{ ...seams?.stripe, ...gate },
+			walletHooks
 		);
 		collapseInline = () => inline.collapse();
 		const part: Part = {
@@ -505,6 +550,20 @@ export function createPaymentSurface(
 		repeatingUnavailable(next) {
 			repeatingListener = next;
 			if (repeatingDown) next();
+		},
+		show(reading) {
+			if (!picksOnFirstStep || reading === null) return;
+			for (const part of parts) {
+				part.node.style.setProperty('display', part.owns(reading.method) ? 'block' : 'none');
+				part.surface.show?.(reading);
+			}
+		},
+		wallets(next) {
+			walletsListener = next;
+			if (walletsKnown !== null) next(walletsKnown);
+		},
+		walletPressed(next) {
+			pressListener = next;
 		},
 		quoting(request, minted) {
 			touch();

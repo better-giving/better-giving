@@ -11,7 +11,7 @@ import {
 } from './element';
 import manifestText from '../custom-elements.json?raw';
 import { CARD_THEME, PART_NAMES, REGISTRY_CLASS, ROLE_TOKENS, STATE_TOKENS } from './parts';
-import type { CheckoutPorts, FundReports } from './ports';
+import type { CheckoutPorts, FundReports, PaymentReading } from './ports';
 import {
 	type CheckoutEvent,
 	DEPOSIT_POLL_MS,
@@ -110,14 +110,6 @@ type Mounted = {
 	find(selector: string): HTMLElement;
 	all(selector: string): HTMLElement[];
 	text(selector: string): string;
-	/**
-	 * the payment provider reporting which rail its own fields are collecting for.
-	 *
-	 * this card draws no rail control, so this is how a donor picks one here: the provider's
-	 * picker lives inside its own frame, and the runtime is handed a callback to report it
-	 * through. `null` is the reading for a picker with nothing chosen in it.
-	 */
-	rail(method: PaymentMethod | null): void;
 	/** the payment provider reporting that its own fields never came up. */
 	unavailable(failure: Failure): void;
 	/** the challenge widget handing over a token it has just minted. */
@@ -128,8 +120,8 @@ type Mounted = {
 	interactive(needed: boolean): void;
 	/** what a donor-advised fund's window reports, as the runtime was handed it. */
 	fund(): FundReports;
-	/** the payment surface saying how many options its box now lists. */
-	rows(count: number): void;
+	/** a press of the wallet's own button, answering whether the card took it. */
+	pressWallet(): boolean;
 	/** the payment surface saying no processor still up takes a repeating gift. */
 	repeatingUnavailable(): void;
 	/** an event sent through the runtime's hold on the flow (`FormCheckout.steer` in ./element.ts). */
@@ -140,13 +132,12 @@ function view(
 	host: HTMLElement
 ): Omit<
 	Mounted,
-	| 'rail'
 	| 'unavailable'
 	| 'token'
 	| 'challengeUnavailable'
 	| 'interactive'
 	| 'fund'
-	| 'rows'
+	| 'pressWallet'
 	| 'repeatingUnavailable'
 	| 'steer'
 > {
@@ -214,12 +205,12 @@ type Options = {
 	readonly iraOffers?: (offered: boolean) => void;
 	/** the unit panel's Stocks search, as the runtime answers it; none where unsaid. */
 	readonly searchTickers?: FormCheckout['searchTickers'];
-	/** how many options the payment box lists when the card first asks; one where unsaid. */
-	readonly rowCount?: number;
+	/** every reading the card told the payment surface (`FormCheckout.show`), in order. */
+	readonly shown?: (reading: PaymentReading | null) => void;
 	/**
 	 * the processors' scripts, as ./embed/runtime.ts's payment surface would load them. where given,
 	 * the checkout is that surface (`createPaymentSurface` in ./embed/surface.ts) rather than a stand-in,
-	 * and `rail`, `unavailable`, `rows` and `repeatingUnavailable` above are what it reports.
+	 * and `unavailable` and `repeatingUnavailable` above are what it reports.
 	 */
 	readonly seams?: PaymentSeams;
 	readonly attributes?: Readonly<Record<string, string>>;
@@ -228,6 +219,8 @@ type Options = {
 	readonly parent?: ParentNode;
 	/** the wallets the payment surface says this device can pay with; none where unsaid. */
 	readonly wallets?: readonly WalletMethod[];
+	/** the rail the first step's drawer picks on the way to the details step; card where unsaid. */
+	readonly method?: PaymentMethod;
 };
 
 /**
@@ -250,13 +243,12 @@ function dropCaret(): void {
 async function mount(options: Options = {}): Promise<Mounted> {
 	dropCaret();
 	const tag = `${DONATE_FORM_TAG}-${(tags += 1)}`;
-	let report: (method: PaymentMethod | null) => void = () => {};
 	let stop: (failure: Failure) => void = () => {};
 	let minted: (token: string) => void = () => {};
 	let unchallengeable: (failure: Failure) => void = () => {};
 	let interacting: (needed: boolean) => void = () => {};
 	let reports: FundReports | null = null;
-	let counted: (count: number) => void = () => {};
+	let pressing: () => boolean = () => false;
 	let repeating: () => void = () => {};
 	let steering: (event: CheckoutEvent) => void = () => {};
 	defineDonateForm(
@@ -296,7 +288,9 @@ async function mount(options: Options = {}): Promise<Mounted> {
 						onUnavailable,
 						fund,
 						options.seams,
-						ira
+						ira,
+						false,
+						true
 					);
 					return {
 						...surface,
@@ -317,7 +311,6 @@ async function mount(options: Options = {}): Promise<Mounted> {
 				if (ira !== undefined) mount.appendChild(ira);
 				options.mounted?.(mount);
 				options.boots?.(boot);
-				report = onRail;
 				stop = onUnavailable;
 				return {
 					input: {
@@ -332,14 +325,14 @@ async function mount(options: Options = {}): Promise<Mounted> {
 					steer: (send) => {
 						steering = send;
 					},
-					rows: (listener) => {
-						counted = listener;
-						listener(options.rowCount ?? 1);
-					},
 					repeatingUnavailable: (listener) => {
 						repeating = listener;
 					},
 					wallets: (listener) => listener(options.wallets ?? []),
+					show: (reading) => options.shown?.(reading),
+					walletPressed: (listener) => {
+						pressing = listener;
+					},
 					...(options.searchTickers === undefined ? {} : { searchTickers: options.searchTickers }),
 					stop: () => options.torn?.()
 				};
@@ -351,13 +344,12 @@ async function mount(options: Options = {}): Promise<Mounted> {
 	// rest of the file. so the listeners the card handed this runtime are dropped as the case ends, or
 	// every card the file mounts stays reachable through them and the file runs out of heap.
 	onTestFinished(() => {
-		report = () => {};
 		stop = () => {};
 		minted = () => {};
 		unchallengeable = () => {};
 		interacting = () => {};
 		reports = null;
-		counted = () => {};
+		pressing = () => false;
 		repeating = () => {};
 		steering = () => {};
 	});
@@ -370,7 +362,6 @@ async function mount(options: Options = {}): Promise<Mounted> {
 	await settle();
 	return {
 		...view(host),
-		rail: (method) => report(method),
 		unavailable: (failure) => stop(failure),
 		token: (value) => minted(value),
 		challengeUnavailable: (failure) => unchallengeable(failure),
@@ -379,7 +370,7 @@ async function mount(options: Options = {}): Promise<Mounted> {
 			if (reports === null) throw new Error('the runtime was never asked for a checkout');
 			return reports;
 		},
-		rows: (count) => counted(count),
+		pressWallet: () => pressing(),
 		repeatingUnavailable: () => repeating(),
 		steer: (event) => steering(event)
 	};
@@ -449,7 +440,6 @@ function placed(attributes: Readonly<Record<string, string>> = { form: 'frm_a8x2
 							cadence: () => {},
 							offerFund: () => {},
 							offerVenmo: () => {},
-							rows: () => {},
 							repeatingUnavailable: () => {},
 							stop: () => {}
 						};
@@ -526,31 +516,31 @@ function dot(card: Mounted, step: number): HTMLElement {
 	return card.all('.step:not([hidden]) .step-dot')[step - 1] as HTMLElement;
 }
 
-/** the donor at the details step, with an amount and a frequency decided. */
+/** the first step's drawer opened and `method`'s row pressed, the way a donor picks a rail. */
+async function pickRail(card: Mounted, method: PaymentMethod): Promise<void> {
+	card.find('.ds-avatar-trigger').click();
+	await settle();
+	card.find(`.ds-list-row[data-method="${method}"]`).click();
+	await settle();
+}
+
+/**
+ * the donor at the details step, with an amount and a frequency decided, on the rail `method` names
+ * where the options name one and on card, which the first step rests on, where they do not.
+ */
 async function atDetailsStep(options: Options = {}): Promise<Mounted> {
 	const card = await mount(options);
 	press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
 	press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+	if (options.method !== undefined && options.method !== 'card') {
+		await pickRail(card, options.method);
+	}
 	proceed(card);
 	return card;
 }
 
-/** the donor at the review step, with the details behind it given and a rail reported. */
+/** the donor at the review step, with the details behind it given. */
 async function atReview(options: Options = {}): Promise<Mounted> {
-	const card = await atReviewBeforeRail(options);
-	card.rail('card');
-	return card;
-}
-
-/**
- * the donor at the review step with no rail reported, which is where every donor arrives.
- *
- * the fee is priced per rail, and the rail is chosen inside the payment provider's own fields on
- * this very step — so every donor stands here for a moment with none reported. the card rate is
- * what the row states until one is (`displayRail` in ./checkout.machine.ts), which is why this
- * fixture and `atReview` above show the same figures on the config above.
- */
-async function atReviewBeforeRail(options: Options = {}): Promise<Mounted> {
 	const card = await atDetailsStep(options);
 	type(card.find('#email'), 'donor@example.org');
 	type(card.find('#first-name'), 'Ada');
@@ -580,7 +570,7 @@ const NO_RULE_FOR_CARD: FormConfig = {
 
 /** the donor at the review step where nothing on the card can price the fee. */
 async function atUnpricedReview(options: Options = {}): Promise<Mounted> {
-	return atReviewBeforeRail({ config: NO_RULE_FOR_CARD, ...options });
+	return atReview({ config: NO_RULE_FOR_CARD, ...options });
 }
 
 /**
@@ -608,15 +598,16 @@ const EVERY_RAIL: FormConfig = { ...CONFIG, paymentMethods: [...PAYMENT_METHODS]
  * total of its own and a fixed quote would route four of them onto the correction screen.
  */
 async function atSubmittedOn(method: PaymentMethod, options: Options = {}): Promise<Mounted> {
-	const card = await atReviewBeforeRail({
+	const card = await atReview({
 		config: EVERY_RAIL,
+		wallets: ['apple_pay', 'google_pay'],
 		...options,
+		method,
 		ports: {
 			quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 0, totalMinor: 2500 }),
 			...options.ports
 		}
 	});
-	card.rail(method);
 	press(card.find('.row.fee [part~="checkbox"]'));
 	card.find('[part~="submit"]').click();
 	await settle();
@@ -1162,7 +1153,6 @@ describe('the live region', () => {
 					cadence: () => {},
 					offerFund: () => {},
 					offerVenmo: () => {},
-					rows: () => {},
 					repeatingUnavailable: () => {},
 					stop: () => {}
 				}),
@@ -2530,7 +2520,6 @@ describe('the gift the donor dedicates', () => {
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
-		card.rail('card');
 		card.find('[part~="submit"]').click();
 		await settle();
 
@@ -2828,7 +2817,6 @@ describe('the details step', () => {
 	// themselves.
 	it('states no gift figure, no fee and no total', async () => {
 		const card = await atDetailsStep();
-		card.rail('card');
 
 		expect(card.find('.step-details').contains(card.find('[part~="summary"]'))).toBe(false);
 		expect(card.find('.step-details').contains(card.find('[part~="payment"]'))).toBe(false);
@@ -2986,7 +2974,6 @@ describe('the review step', () => {
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
-		card.rail('card');
 
 		expect(shows(card, '.receipt-note')).toBe('Then $26.06 monthly until you cancel.');
 	});
@@ -2997,68 +2984,26 @@ describe('the review step', () => {
 		expect(shows(card, '.receipt-note')).toBe('');
 	});
 
-	// the fee is priced per rail, so the figure on the control has to follow the donor across the
-	// provider's own picker. nothing on this card knows which rail that is except the report.
-	it('reprices the gift when the provider says the donor moved to another rail', async () => {
+	// the fee is priced per rail, so the figure on the control follows the rail the first step picked.
+	it('prices the gift on the rail the first step picked', async () => {
 		const card = await atReview();
-		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
-
-		card.rail('ach');
-
-		expect(card.text('[part~="submit"]')).toBe('Donate $25.21');
-	});
-
-	// the rail is chosen inside the provider's own fields on this step, so every donor stands here
-	// with none reported for as long as it takes them to fill those fields in. a row that priced
-	// nothing until then is the fee decision asked with no number attached to either answer.
-	it('prices the fee at the card rate before the provider reports a rail', async () => {
-		const card = await atReviewBeforeRail();
-
 		expect(card.find('.row.fee .figure').textContent).toBe('+ $1.06');
 		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
-	});
 
-	// `null` is a real answer from the provider — a collapsed picker, or a selection this form does
-	// not take — and it puts the row back where every donor found it rather than blanking it. the
-	// figure the flow states is the one it would charge, and a donor who has chosen no rail is a
-	// donor the card rate is the honest quote for.
-	it('goes back to the card rate once the provider reports no rail', async () => {
-		const card = await atReview();
-		card.rail('ach');
-		expect(card.find('.row.fee .figure').textContent).toBe('+ $0.21');
+		const bank = await atReview({ method: 'ach' });
 
-		card.rail(null);
-
-		expect(card.find('.row.fee .figure').textContent).toBe('+ $1.06');
-		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
+		expect(bank.text('[part~="submit"]')).toBe('Donate $25.21');
 	});
 
 	// the display default is the first rail the deployment offers, in the order ./v1.ts lists them,
 	// and a deployment that does not offer card must not be quoted at card's price. every rail but
 	// ach settles as a card, so this is the one configuration where the default is visible.
 	it('prices the default against the rails the deployment actually offers', async () => {
-		const card = await atReviewBeforeRail({
+		const card = await atReview({
 			config: { ...CONFIG, paymentMethods: ['ach'] }
 		});
 
 		expect(card.find('.row.fee .figure').textContent).toBe('+ $0.21');
-		expect(card.text('[part~="submit"]')).toBe('Donate $25.21');
-	});
-
-	// the provider's fields are mounted for the life of the card and its script arrives when it
-	// arrives, so a report can land before the donor has reached the payment step. dropped there,
-	// it is a rail the flow never hears about again — the provider re-reports only on a change.
-	it('keeps a rail the provider reported before the donor reached the payment step', async () => {
-		const card = await mount();
-		card.rail('ach');
-		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
-		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		proceed(card);
-		type(card.find('#email'), 'donor@example.org');
-		type(card.find('#first-name'), 'Ada');
-		type(card.find('#last-name'), 'Lovelace');
-		proceed(card);
-
 		expect(card.text('[part~="submit"]')).toBe('Donate $25.21');
 	});
 
@@ -3095,11 +3040,10 @@ describe('the review step', () => {
 		expect(card.find('.row.fee [part~="checkbox"]').hasAttribute('aria-describedby')).toBe(false);
 	});
 
-	// the fee is priced per rail, so a donor who moves rails is told what covering now adds. ach at
-	// 0.8% and no flat charge is a different number.
-	it('reprices what covering adds when the donor moves to another rail', async () => {
-		const card = await atReview();
-		card.rail('ach');
+	// the fee is priced per rail, so covering adds what the picked rail charges. ach at 0.8% and no
+	// flat charge is a different number.
+	it('says what covering adds on the rail picked', async () => {
+		const card = await atReview({ method: 'ach' });
 
 		expect(shows(card, '.fee-note')).toBe(
 			'You add $0.21 so Acme Relief Fund receives the full $25.00.'
@@ -3151,7 +3095,7 @@ describe('the review step', () => {
 		press(card.find('.row.fee [part~="checkbox"]'));
 		await settle();
 
-		expect(card.text('[role="status"]')).toBe('Total today is $25.00.');
+		expect(card.text('[role="status"]')).toBe('Total is $25.00.');
 	});
 
 	// and says nothing where nothing moved. a config carrying no rule for the rail the row prices
@@ -3167,20 +3111,6 @@ describe('the review step', () => {
 		expect(card.text('[role="status"]')).toBe('');
 	});
 
-	// the provider reports its rail on its own schedule rather than the donor's, so a reading with
-	// nothing to say can land in the instant the total is said. the sentence stays until the heading
-	// changes or another replaces it.
-	it('keeps the total it said through a reading that changes nothing it states', async () => {
-		const card = await atReview();
-		press(card.find('.row.fee [part~="checkbox"]'));
-		await settle();
-
-		card.rail('card');
-		await settle();
-
-		expect(card.text('[role="status"]')).toBe('Total today is $25.00.');
-	});
-
 	it('stops saying the total once the donor goes back a step', async () => {
 		const card = await atReview();
 		press(card.find('.row.fee [part~="checkbox"]'));
@@ -3191,42 +3121,6 @@ describe('the review step', () => {
 
 		expect(card.find('.step-details').hidden).toBe(false);
 		expect(card.text('[role="status"]')).toBe('');
-	});
-
-	// and no longer than the figure it names: a rail that reprices the total has left the sentence
-	// stating a total the card no longer charges, and the figure itself says the new one.
-	it('drops the total it said once a rail reprices it', async () => {
-		const card = await atReview();
-		press(card.find('.row.fee [part~="checkbox"]'));
-		press(card.find('.row.fee [part~="checkbox"]'));
-		await settle();
-		expect(card.text('[role="status"]')).toBe('Total today is $26.06.');
-
-		card.rail('ach');
-		await settle();
-
-		expect(card.find('[part~="submit"]').textContent).not.toContain('$26.06');
-		expect(card.text('[role="status"]')).toBe('');
-	});
-
-	// a press re-says what it chose, and a total kept from before it does not change what that is.
-	it('says the refusal a press chose again after a total it was keeping', async () => {
-		const card = await atReview();
-		card.rail(null);
-		press(card.find('.row.fee [part~="checkbox"]'));
-		await settle();
-		expect(card.text('[role="status"]')).toMatch(/^Total today is /);
-		card.find('[part~="submit"]').click();
-		await settle();
-		expect(card.text('[role="status"]')).toBe('Choose a payment method');
-
-		card.find('[part~="submit"]').click();
-
-		expect(card.text('[role="status"]')).toBe('');
-
-		await settle();
-
-		expect(card.text('[role="status"]')).toBe('Choose a payment method');
 	});
 
 	// the box is a form control inside the card's form, so Enter on it implicitly submits — and the
@@ -4101,6 +3995,48 @@ describe('the details step’s refusals', () => {
 		expect(card.text('#email-problem')).toBe('Enter an email address like name@example.org');
 	});
 
+	// an id is a name inside one root, so one repeated is a description that resolves to whichever
+	// node the engine finds first — the next field's refusal read out under this one.
+	it('gives every field on the details and review steps an error id of its own', async () => {
+		const sponsored: FormConfig = {
+			...CONFIG,
+			sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+			contribution: { options: [0.1, 0.15, 0.2], startsAt: 0.1 }
+		};
+		const card = await atDetailsStep({ config: sponsored });
+		proceed(card);
+		const repeated = (): string[] => {
+			const ids = card.all('[id]').map((node) => node.id);
+			return ids.filter((id, at) => ids.indexOf(id) !== at);
+		};
+		const described = (scope: string): string[][] =>
+			card
+				.all(`${scope} [aria-describedby]`)
+				.map((node) => (node.getAttribute('aria-describedby') ?? '').split(' '));
+
+		expect(repeated()).toEqual([]);
+		const onDetails = card.all('.step-details input:not([type="checkbox"])');
+		expect(onDetails.map((field) => field.getAttribute('aria-describedby'))).toEqual([
+			'email-problem',
+			'first-name-problem',
+			'last-name-problem'
+		]);
+		for (const ids of described('.step-details')) {
+			for (const id of ids) expect(card.all(`#${id}`)).toHaveLength(1);
+		}
+
+		type(card.find('#email'), 'donor@example.org');
+		type(card.find('#first-name'), 'Ada');
+		type(card.find('#last-name'), 'Lovelace');
+		proceed(card);
+
+		expect(card.find('.step-give').hidden).toBe(false);
+		expect(repeated()).toEqual([]);
+		for (const ids of described('.step-give')) {
+			for (const id of ids) expect(card.all(`#${id}`)).toHaveLength(1);
+		}
+	});
+
 	it('ties each sentence to its own field with aria-describedby', async () => {
 		const card = await atDetailsStep();
 		proceed(card);
@@ -4330,109 +4266,13 @@ describe('the review step’s one refusal', () => {
 		expect(card.find('#payment-problem').hidden).toBe(true);
 	});
 
-	it('tells a donor with no usable rail that the payment details are what is missing', async () => {
-		// the provider's fields are in a frame on its own origin and no `checkValidity()` reaches
-		// them, so an unfinished card arrives here as a rail this control cannot charge. without
-		// this branch the press is a button that does nothing.
+	// the box names itself, since the provider's fields inside it are in a frame nothing here reaches.
+	it('names the payment box', async () => {
 		const card = await atReview();
-		card.rail(null);
-		card.find('[part~="submit"]').click();
-
-		expect(card.find('#payment-problem').hidden).toBe(false);
-		expect(card.shadow.activeElement).toBe(card.find('[part~="payment"]'));
-	});
-
-	it('says the payment refusal on the box the caret lands on, and on the region as well', async () => {
-		// the box is where the refused press puts the caret and it carries the sentence itself, by a
-		// role, a name and `aria-describedby`. the region carries it too, because the caret landing
-		// is not something this element can rely on: Safari on macOS focuses no button on a click, so
-		// a mouse donor's second press re-focuses a box the caret is already on. `aria-invalid` is
-		// deliberately absent: `group` does not support it.
-		const card = await atReview();
-		card.rail(null);
-		card.find('[part~="submit"]').click();
 		const box = card.find('[part~="payment"]');
-		await settle();
 
 		expect(box.getAttribute('role')).toBe('group');
 		expect(box.getAttribute('aria-label')).toBe('Payment details');
-		expect(box.getAttribute('aria-describedby')).toBe('payment-problem');
-		expect(box.hasAttribute('aria-invalid')).toBe(false);
-		expect(card.shadow.activeElement).toBe(box);
-		expect(card.text('#payment-problem')).toBe('Choose a payment method');
-		expect(card.text('[role="status"]')).toBe('Choose a payment method');
-	});
-
-	// a header over one option is a question with one answer, so it is drawn only where the box
-	// lists a choice — and the box takes its name from it where it is drawn.
-	it('heads the payment box only while it lists more than one option, and names the box by it', async () => {
-		const card = await atReview();
-		const box = card.find('[part~="payment"]');
-		const header = card.find('#payment-heading');
-
-		expect(header.hidden).toBe(true);
-		expect(box.getAttribute('aria-label')).toBe('Payment details');
-		expect(box.hasAttribute('aria-labelledby')).toBe(false);
-
-		card.rows(2);
-		expect(header.hidden).toBe(false);
-		expect(header.textContent).toBe('Select payment method');
-		expect(header.getAttribute('part')).toBe('label');
-		expect(box.getAttribute('aria-labelledby')).toBe('payment-heading');
-		expect(box.hasAttribute('aria-label')).toBe(false);
-
-		card.rows(1);
-		expect(header.hidden).toBe(true);
-		expect(box.getAttribute('aria-label')).toBe('Payment details');
-	});
-
-	it('heads the payment box from the count the surface gives when it is built', async () => {
-		const card = await atReview({ rowCount: 3 });
-		expect(card.find('#payment-heading').hidden).toBe(false);
-	});
-
-	// the second press is the whole of this one. a `role="status"` node handed the sentence it is
-	// already holding is not a change, and nothing announces it — so the region is emptied and
-	// written again a task later, which is the shortest gap assistive technology reads as two
-	// sentences rather than one.
-	it('says the refusal again on a press that moved nothing', async () => {
-		const card = await atReview();
-		card.rail(null);
-		card.find('[part~="submit"]').click();
-		await settle();
-
-		expect(card.text('[role="status"]')).toBe('Choose a payment method');
-
-		// the caret is already on the box, which is where a Safari donor's second press finds it.
-		card.find('[part~="payment"]').focus();
-		card.find('[part~="submit"]').click();
-
-		expect(card.text('[role="status"]')).toBe('');
-
-		await settle();
-
-		expect(card.text('[role="status"]')).toBe('Choose a payment method');
-	});
-
-	it('clears the payment sentence once the provider reports a rail it can charge', async () => {
-		const card = await atReview();
-		card.rail(null);
-		card.find('[part~="submit"]').click();
-		card.rail('card');
-
-		expect(card.find('#payment-problem').hidden).toBe(true);
-		expect(card.find('[part~="payment"]').hasAttribute('aria-describedby')).toBe(false);
-		expect(card.text('[role="status"]')).toBe('');
-	});
-
-	it('reads a rail the deployment does not offer as no rail this control may charge', async () => {
-		// the config's own list is the gate `completePayer` keeps, and a rail outside it is a report
-		// from nowhere — a refusal with nothing named is the silence this whole block exists to end.
-		const card = await atReview();
-		card.rail('google_pay');
-		card.find('[part~="submit"]').click();
-
-		expect(card.find('#payment-problem').hidden).toBe(false);
 	});
 
 	it('does not read a second press during a charge as a refusal', async () => {
@@ -4445,20 +4285,6 @@ describe('the review step’s one refusal', () => {
 		card.find('[part~="submit"]').click();
 
 		expect(card.find('[part~="submit"]').getAttribute('aria-busy')).toBe('true');
-		expect(card.find('#payment-problem').hidden).toBe(true);
-	});
-
-	it('forgets a refusal the donor walked away from', async () => {
-		const card = await atReview();
-		card.rail(null);
-		card.find('[part~="submit"]').click();
-
-		expect(card.find('#payment-problem').hidden).toBe(false);
-
-		dot(card, 2).click();
-		proceed(card);
-
-		expect(card.find('.step-give').hidden).toBe(false);
 		expect(card.find('#payment-problem').hidden).toBe(true);
 	});
 });
@@ -4659,7 +4485,6 @@ describe('the correction screen', () => {
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
-		card.rail('card');
 		card.find('[part~="submit"]').click();
 		await settle();
 
@@ -4879,7 +4704,6 @@ describe('the endings', () => {
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
-		card.rail('card');
 		card.find('[part~="submit"]').click();
 		await settle();
 		// the gift landed, rather than any other ending: this control is on one screen only.
@@ -6419,52 +6243,9 @@ describe('where a payment provider paints', () => {
 			await settle();
 			expect(card.text('[role="status"]')).toBe('This is now a one-time gift.');
 
-			card.rail('card');
 			await settle();
 
 			expect(card.text('[role="status"]')).toBe('This is now a one-time gift.');
-		});
-
-		// a Donate press with no custodian named is answered by the custodian box, where the caret
-		// lands; the sentence the offer's press said is not that answer and is not read out again
-		// beside it.
-		it('says nothing it was keeping on an IRA (QCD) press with no custodian named', async () => {
-			const card = await atMonthlyReview(
-				{ paymentMethods: ['card', 'ira_qcd'] },
-				{
-					ports: {
-						pledges: {
-							id: () => 'pledge-1',
-							save: async () => ({ paymentToken: 'pledge-1', feeMinor: 0, totalMinor: 2500 }),
-							told: async () => {}
-						}
-					}
-				}
-			);
-			card.repeatingUnavailable();
-			makeOneTime(card).click();
-			card.rail('ira_qcd');
-			await settle();
-			expect(card.text('[role="status"]')).toBe('This is now a one-time gift.');
-
-			card.find('[part~="submit"]').click();
-			await settle();
-
-			expect(card.text('[role="status"]')).toBe('');
-		});
-
-		// a Donate press with no rail is refused about the payment box, and the offer then takes that
-		// box off the step: the refusal is about nothing the donor can see, and the offer is what is said.
-		it('says the offer in place of a refusal about the box it took away', async () => {
-			const card = await atMonthlyReview({ paymentMethods: ['card', 'daf'] });
-			card.find('[part~="submit"]').click();
-			await settle();
-			expect(card.text('[role="status"]')).toBe('Choose a payment method');
-
-			card.repeatingUnavailable();
-			await settle();
-
-			expect(card.text('[role="status"]')).toBe(OFFER);
 		});
 
 		it('names the cadence the donor chose', async () => {
@@ -6674,7 +6455,6 @@ describe('the anti-abuse challenge', () => {
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
-		card.rail('card');
 		card.find('[part~="submit"]').click();
 		await settle();
 
@@ -6748,7 +6528,6 @@ describe('the anti-abuse challenge', () => {
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
-		card.rail('card');
 		card.find('[part~="submit"]').click();
 		await settle();
 
@@ -6757,7 +6536,6 @@ describe('the anti-abuse challenge', () => {
 		card.token('tok_second');
 		// the retry lands on the review step, which is the earliest one still short of anything.
 		primary(card).click();
-		card.rail('card');
 		card.find('[part~="submit"]').click();
 		await settle();
 
@@ -6813,7 +6591,7 @@ describe('a donor-advised fund’s window', () => {
 	// window closes on is what the gift is quoted with.
 	it('answers the press in the same call and quotes the gift on the fund’s approval', async () => {
 		const quoted: QuoteRequest[] = [];
-		const card = await atReviewBeforeRail({
+		const card = await atReview({
 			config: DAF_CONFIG,
 			ports: {
 				quote: async (request) => {
@@ -6838,7 +6616,7 @@ describe('a donor-advised fund’s window', () => {
 	// approved — so the ending states the server's figures for it, not the form's, and names the fund
 	// rather than a charge.
 	it('states the granted figures on the ending, not the ones the form showed', async () => {
-		const card = await atReviewBeforeRail({
+		const card = await atReview({
 			config: DAF_CONFIG,
 			ports: { quote: async () => ({ paymentToken: 'grant_1', feeMinor: 200, totalMinor: 5200 }) }
 		});
@@ -6860,7 +6638,7 @@ describe('a donor-advised fund’s window', () => {
 		};
 		document.addEventListener('bg-donate:success', listener);
 		onTestFinished(() => document.removeEventListener('bg-donate:success', listener));
-		const card = await atReviewBeforeRail({
+		const card = await atReview({
 			config: DAF_CONFIG,
 			ports: { quote: async () => ({ paymentToken: 'grant_1', feeMinor: 200, totalMinor: 5200 }) }
 		});
@@ -6876,7 +6654,7 @@ describe('a donor-advised fund’s window', () => {
 	// step of a one-time gift, and not once the donor has left it.
 	it('tells the payment surface whether a fund is offered on every reading', async () => {
 		const offers: boolean[] = [];
-		const card = await atReviewBeforeRail({
+		const card = await atReview({
 			config: DAF_CONFIG,
 			offers: (offered) => offers.push(offered)
 		});
@@ -7803,7 +7581,7 @@ describe('the first step’s ways to pay', () => {
 		mount({ config: DIRECTION, ports: PORTS_IN_KIND, wallets: ['apple_pay'], ...options });
 	const trigger = (card: Mounted) => card.find('.ds-avatar-trigger');
 	const sheet = (card: Mounted) => card.find('.ds-sheet');
-	const rows = (card: Mounted) => card.all('.ds-list-row');
+	const rows = (card: Mounted) => card.all('.ds-sheet .ds-list-row');
 	const row = (card: Mounted, label: string) => {
 		const found = rows(card).find(
 			(node) => node.querySelector('.ds-list-row-label')?.textContent === label
@@ -7968,6 +7746,54 @@ describe('the first step’s ways to pay', () => {
 		expect(sheet(card).hidden).toBe(false);
 	});
 
+	it('names the currency picked on the success a host page hears', async () => {
+		const heard: unknown[] = [];
+		const listener = (event: Event) => heard.push((event as CustomEvent).detail);
+		document.addEventListener('bg-donate:success', listener);
+		onTestFinished(() => document.removeEventListener('bg-donate:success', listener));
+		const card = await direction({
+			ports: {
+				...PORTS_IN_KIND,
+				quote: async () => ({ paymentToken: 'pi_eur_secret_x', feeMinor: 0, totalMinor: 2000 })
+			}
+		});
+		await give(card, 'currency:EUR');
+		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		await throughDetails(card);
+		press(card.find('.row.fee [part~="checkbox"]'));
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(heard).toEqual([
+			{ formId: 'frm_a8x2k9', amountMinor: 2000, currency: 'EUR', frequency: 'one_time' }
+		]);
+	});
+
+	it('takes a typed contribution in the currency picked', async () => {
+		const card = await direction({
+			config: {
+				...DIRECTION,
+				sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+				contribution: { options: [0.1], startsAt: 0.1 }
+			}
+		});
+		await give(card, 'currency:EUR');
+		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		await throughDetails(card);
+		press(card.all('.row.contribution [role="radiogroup"] input').at(-1) as HTMLElement);
+		await settle();
+		const entry = card.find('#contribution-entry') as HTMLInputElement;
+		type(entry, '5');
+		entry.dispatchEvent(new Event('blur'));
+		await settle();
+
+		expect(card.text('.contribution-entry .adorn-lead')).toBe('€');
+		expect(entry.value).toBe('5.00');
+		expect(card.text('.row.sponsor .figure')).toBe('€5.00');
+	});
+
 	it('draws the currency as plain text where the form offers one', async () => {
 		const card = await mount({ config: { ...DIRECTION, currencies: [DIRECTION.currencies[0]] } });
 
@@ -8107,7 +7933,7 @@ describe('a crypto gift', () => {
 
 	opensTheUnitPanel();
 
-	it('reaches step 3 with the receipt and the fee switch, and no payment method', async () => {
+	it('reaches step 3 with the receipt, the fee switch and the coin’s method row, and no payment box', async () => {
 		const card = await onCoin();
 		await throughDetails(card);
 		const step = card.find('.step-give');
@@ -8125,7 +7951,8 @@ describe('a crypto gift', () => {
 		expect(drawn(card.find('.fee-decision'))).toBe(true);
 		expect(card.find('.fee-decision').textContent).toBe('Cover the processing fee');
 		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
-		expect(drawn(card.find('#payment-heading'))).toBe(false);
+		expect(drawn(card.find('.step-give .ds-list-row-static'))).toBe(true);
+		expect(card.text('.step-give .ds-list-row-static .ds-list-row-label')).toBe('Crypto, 25 USDT');
 		expect(drawn(card.find('.step-give .aside'))).toBe(false);
 		expect(action(card).textContent).toBe('Continue');
 	});
@@ -9111,7 +8938,7 @@ describe('the Venmo option', () => {
 
 	it('tells the card which way Venmo is offered as the cadence moves', async () => {
 		const offers: boolean[] = [];
-		const card = await atReviewBeforeRail({
+		const card = await atReview({
 			config: WALLETS,
 			venmoOffers: (offered) => offers.push(offered)
 		});
@@ -9152,7 +8979,6 @@ describe('the events a host page hears', () => {
 					cadence: () => {},
 					offerFund: () => {},
 					offerVenmo: () => {},
-					rows: () => {},
 					repeatingUnavailable: () => {},
 					stop: () => {}
 				}),
@@ -9347,7 +9173,6 @@ describe('the events a host page hears', () => {
 		const success = heard('bg-donate:success');
 		const card = await atSubmitted();
 		// a reading after the ending, which is a re-render and not a second gift.
-		card.rail('card');
 		await settle();
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
@@ -9445,7 +9270,6 @@ describe('the events a host page hears', () => {
 						cadence: () => {},
 						offerFund: () => {},
 						offerVenmo: () => {},
-						rows: () => {},
 						repeatingUnavailable: () => {}
 					};
 				}
@@ -9601,7 +9425,6 @@ describe('the events a host page hears', () => {
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
-		card.rail('card');
 		card.find('[part~="submit"]').click();
 		await settle();
 
@@ -10044,11 +9867,8 @@ describe('a stock or IRA (QCD) pledge', () => {
 	const custodian = (card: Mounted) => panel(card).querySelector('#custodian') as HTMLInputElement;
 
 	/** the review step with the IRA (QCD) option open. */
-	const onIra = async (options: PledgeOptions = {}) => {
-		const card = await atReviewBeforeRail(pledging(options));
-		card.rail('ira_qcd');
-		return card;
-	};
+	const onIra = async (options: PledgeOptions = {}) =>
+		atReview({ ...pledging(options), method: 'ira_qcd' });
 	/** the IRA (QCD) pending screen, its pledge saved. */
 	const iraPending = async (options: PledgeOptions = {}) => {
 		const card = await onIra(options);
@@ -10098,14 +9918,20 @@ describe('a stock or IRA (QCD) pledge', () => {
 		...panel(card).querySelectorAll('[disabled]')
 	];
 
+	// the rail takes no repeating gift, so while it is picked the first step holds the gift one-time
+	// and names a repeating cadence unavailable for it.
 	it('offers the IRA (QCD) option on a one-time gift only', async () => {
 		const offers: boolean[] = [];
 		const card = await onIra({ iraOffers: (offered) => offers.push(offered) });
 		expect(offers.at(-1)).toBe(true);
 
 		dot(card, 1).click();
-		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
-		expect(offers.at(-1)).toBe(false);
+		const monthly = card.all('[part~="frequency-option"] input')[1] as HTMLElement;
+		press(monthly);
+
+		expect(offers.at(-1)).toBe(true);
+		expect(monthly.getAttribute('aria-disabled')).toBe('true');
+		expect(monthly.getAttribute('aria-label')).toBe('Monthly, not available for IRA (QCD) gifts');
 	});
 
 	it('shows the gift alone in the receipt, the custodian box and the benefits, and Continue', async () => {
@@ -10125,8 +9951,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 	});
 
 	it('keeps the fee switch for a card gift on the same form', async () => {
-		const card = await atReviewBeforeRail(pledging());
-		card.rail('card');
+		const card = await atReview(pledging());
 		expect(card.find('.step-give .row.fee').hidden).toBe(false);
 		expect(shows(card, '[part~="submit"] .action-label')).toBe('Donate $26.06');
 	});
@@ -11132,7 +10957,7 @@ describe('the contribution row', () => {
 		expect(shows(card, '#contribution-note')).toBe(
 			'Your contribution to Better Giving 501(c)(3) is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.'
 		);
-		expect(said(card)).toBe('Contribution of $5.00 added. Total today is $30.00.');
+		expect(said(card)).toBe('Contribution of $5.00 added. Total is $30.00.');
 		expect(card.find('.contribution-entry').hidden).toBe(true);
 	});
 
@@ -11175,7 +11000,7 @@ describe('the contribution row', () => {
 			expect(shows(card, '#contribution-note')).toBe(
 				'Better Giving 501(c)(3) is a nonprofit and charges no platform fees. A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
 			);
-			expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
+			expect(said(card)).toBe('Contribution removed. Total is $26.06.');
 		}
 	);
 
@@ -11276,7 +11101,7 @@ describe('the contribution row', () => {
 		leave(box(card));
 		await settle();
 		expect(box(card).value).toBe('10.00');
-		expect(said(card)).toBe('Total today is $36.36.');
+		expect(said(card)).toBe('Total is $36.36.');
 
 		press(tile(card, 0));
 		await settle();
@@ -11379,7 +11204,7 @@ describe('the contribution row', () => {
 			expect(card.find('.row.sponsor').hidden).toBe(true);
 			expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe('One-time gift');
 			expect(card.text('.row.total .figure')).toBe('$26.06');
-			expect(said(card)).toBe(`${words} Total today is $26.06.`);
+			expect(said(card)).toBe(`${words} Total is $26.06.`);
 
 			card.find('[part~="submit"]').click();
 			await settle();
@@ -11410,7 +11235,7 @@ describe('the contribution row', () => {
 		expect(quoted).toEqual([]);
 		expect(card.shadow.activeElement).toBe(box(card));
 		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
-		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+		expect(said(card)).toBe('Enter at least $0.01. Total is $26.06.');
 	});
 
 	it('takes a refused pencil pick back to nothing on a second press of the pencil', async () => {
@@ -11429,7 +11254,7 @@ describe('the contribution row', () => {
 		expect(shows(card, '#contribution-note')).toBe(
 			'Better Giving 501(c)(3) is a nonprofit and charges no platform fees. A small optional contribution, separate from any payment processing fee, helps keep this free for every nonprofit.'
 		);
-		expect(said(card)).toBe('Contribution removed. Total today is $26.06.');
+		expect(said(card)).toBe('Contribution removed. Total is $26.06.');
 	});
 
 	// the refusal already stands on screen and was said once; leaving the box again with nothing
@@ -11440,21 +11265,21 @@ describe('the contribution row', () => {
 		type(box(card), '0');
 		leave(box(card));
 		await settle();
-		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+		expect(said(card)).toBe('Enter at least $0.01. Total is $26.06.');
 
 		card.find('.row.fee [part~="checkbox"]').click();
 		await settle();
-		expect(said(card)).toBe('Total today is $25.00.');
+		expect(said(card)).toBe('Total is $25.00.');
 
 		leave(box(card));
 		await settle();
-		expect(said(card)).toBe('Total today is $25.00.');
+		expect(said(card)).toBe('Total is $25.00.');
 		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
 
 		type(box(card), '0');
 		leave(box(card));
 		await settle();
-		expect(said(card)).toBe('Enter at least $0.01. Total today is $25.00.');
+		expect(said(card)).toBe('Enter at least $0.01. Total is $25.00.');
 	});
 
 	// Donate said the refusal, so what was typed before the press has been answered.
@@ -11464,15 +11289,15 @@ describe('the contribution row', () => {
 		type(box(card), '0');
 		card.find('[part~="submit"]').click();
 		await settle();
-		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+		expect(said(card)).toBe('Enter at least $0.01. Total is $26.06.');
 
 		card.find('.row.fee [part~="checkbox"]').click();
 		await settle();
-		expect(said(card)).toBe('Total today is $25.00.');
+		expect(said(card)).toBe('Total is $25.00.');
 
 		leave(box(card));
 		await settle();
-		expect(said(card)).toBe('Total today is $25.00.');
+		expect(said(card)).toBe('Total is $25.00.');
 		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
 	});
 
@@ -11502,13 +11327,13 @@ describe('the contribution row', () => {
 
 		submit.click();
 		await settle();
-		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+		expect(said(card)).toBe('Enter at least $0.01. Total is $26.06.');
 		expect(card.shadow.activeElement).toBe(box(card));
 	});
 
 	it.each([
-		['a rate', 0, 'Contribution of $2.50 added. Total today is $28.64.'],
-		['the pencil again', 2, 'Contribution removed. Total today is $26.06.']
+		['a rate', 0, 'Contribution of $2.50 added. Total is $28.64.'],
+		['the pencil again', 2, 'Contribution removed. Total is $26.06.']
 	])(
 		'says no refusal on leaving an empty box for a pointer press of %s, only what the press did',
 		async (_, index, words) => {
@@ -11538,7 +11363,7 @@ describe('the contribution row', () => {
 
 		leave(box(card));
 		await settle();
-		expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+		expect(said(card)).toBe('Enter at least $0.01. Total is $26.06.');
 	});
 
 	// a touch scroll that starts on a chip or on Donate: the finger goes down and the browser takes
@@ -11565,7 +11390,7 @@ describe('the contribution row', () => {
 
 			leave(box(card));
 			await settle();
-			expect(said(card)).toBe('Enter at least $0.01. Total today is $26.06.');
+			expect(said(card)).toBe('Enter at least $0.01. Total is $26.06.');
 			expect(box(card).getAttribute('aria-invalid')).toBe('true');
 		}
 	);
@@ -11582,7 +11407,7 @@ describe('the contribution row', () => {
 		await settle();
 
 		expect(tiles(card).map((input) => input.checked)).toEqual([true, false, false]);
-		expect(said(card)).toBe('Contribution of $2.50 added. Total today is $28.64.');
+		expect(said(card)).toBe('Contribution of $2.50 added. Total is $28.64.');
 		expect(repeat.defaultPrevented).toBe(true);
 	});
 
@@ -11600,27 +11425,26 @@ describe('the contribution row', () => {
 		expect(card.text('[part~="submit"]')).toBe('Donate $28.64');
 	});
 
-	it('draws no row on a rail the sponsor does not take, and draws it again on one it does', async () => {
-		const card = await atReview({
-			config: { ...SPONSORED, paymentMethods: ['card', 'ira_qcd'] }
+	it('draws no row on a rail the sponsor does not take', async () => {
+		const config: FormConfig = { ...SPONSORED, paymentMethods: ['card', 'ira_qcd'] };
+		const card = await atReview({ config });
+		expect(card.find('.row.contribution').hidden).toBe(false);
+
+		const ira = await atReview({
+			config,
+			method: 'ira_qcd',
+			ports: {
+				pledges: {
+					id: () => 'pledge-1',
+					save: async () => ({ paymentToken: 'pledge-1', feeMinor: 0, totalMinor: 2500 }),
+					told: async () => {}
+				}
+			}
 		});
-		press(tile(card, 0));
-		await settle();
-		expect(card.find('.row.contribution').hidden).toBe(false);
 
-		card.rail('ira_qcd');
-		await settle();
-
-		expect(card.find('.row.contribution').hidden).toBe(true);
-		expect(card.text('.row.total .figure')).toBe('$25.00');
-		expect(card.text('[part~="submit"]')).toBe('Continue');
-
-		card.rail('card');
-		await settle();
-
-		expect(card.find('.row.contribution').hidden).toBe(false);
-		expect(tile(card, 0).checked).toBe(true);
-		expect(card.text('.row.total .figure')).toBe('$28.64');
+		expect(ira.find('.row.contribution').hidden).toBe(true);
+		expect(ira.text('.row.total .figure')).toBe('$25.00');
+		expect(ira.text('[part~="submit"]')).toBe('Continue');
 	});
 
 	it.each([
@@ -11641,7 +11465,6 @@ describe('the contribution row', () => {
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
-		card.rail('card');
 		await settle();
 
 		expect(card.find('.row.contribution').hidden).toBe(true);
@@ -11872,5 +11695,178 @@ describe('the contribution row', () => {
 			)
 			.find((rule) => rule !== undefined);
 		expect(focused?.replace(/\s+/g, ' ').trim()).toBe('outline-offset: var(--_border);');
+	});
+});
+
+describe('the review step, per way to pay', () => {
+	const SPONSORED: FormConfig = {
+		...EVERY_RAIL,
+		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+		contribution: { options: [0.1, 0.15, 0.2], startsAt: 0.1 }
+	};
+	const PLEDGE_PORTS: Partial<CheckoutPorts> = {
+		pledges: {
+			id: () => 'pledge-1',
+			save: async () => ({ paymentToken: 'pledge-1', feeMinor: 0, totalMinor: 2500 }),
+			told: async () => {}
+		}
+	};
+	const row = (card: Mounted) => card.find('.step-give .ds-list-row-static');
+	const change = (card: Mounted) => row(card).querySelector('button') as HTMLElement;
+	const submit = (card: Mounted) => card.find('[part~="submit"]');
+	const box = (card: Mounted) => card.find('.step-give .group:has(> [part~="payment"])');
+	const NO_FEES = 'charges no platform fees';
+
+	it('draws card with its fields, the receipt line and Donate stating the total, and no method row', async () => {
+		const card = await atReview({ config: { ...CONFIG, receipts: true } });
+
+		expect(row(card).hidden).toBe(true);
+		expect(box(card).hidden).toBe(false);
+		expect(card.text('.step-give .row.total .row-label')).toBe('Total');
+		expect(shows(card, '.step-give .aside')).toBe('Receipt to donor@example.org');
+		expect(submit(card).hidden).toBe(false);
+		expect(submit(card).textContent).toBe('Donate $26.06');
+	});
+
+	it('names a bank pick in a row under the receipt, with its mark and a quiet Change', async () => {
+		const card = await atReview({ config: { ...EVERY_RAIL, receipts: true }, method: 'ach' });
+
+		expect(row(card).hidden).toBe(false);
+		expect(row(card).previousElementSibling).toBe(card.find('.step-give [part~="summary"]'));
+		expect(row(card).querySelector('.ds-list-row-label')?.textContent).toBe('Bank account');
+		expect(row(card).querySelector('.ds-list-row-mark svg')?.getAttribute('aria-hidden')).toBe(
+			'true'
+		);
+		expect(change(card).textContent).toBe('Change');
+		expect(change(card).getAttribute('aria-label')).toBe('Change payment method');
+		expect(change(card).getAttribute('part')).toBe('action-quiet');
+		// the bank's flow starts from Donate, and the receipt line is card's alone.
+		expect(submit(card).textContent).toBe('Donate $25.21');
+		expect(shows(card, '.step-give .aside')).toBe('');
+	});
+
+	it('goes back to the first step on Change, the pick standing', async () => {
+		const card = await atReview({ config: EVERY_RAIL, method: 'ach' });
+
+		change(card).click();
+		await settle();
+
+		expect(card.find('.step').hidden).toBe(false);
+		expect(card.find('.step-give').hidden).toBe(true);
+		expect(card.find('.step:not([hidden]) [part~="action"]').textContent).toBe(
+			'Continue with bank account'
+		);
+	});
+
+	it('draws no Donate beside a wallet’s own button, and makes that button’s press its own', async () => {
+		const asked: QuoteRequest[] = [];
+		const card = await atReview({
+			config: EVERY_RAIL,
+			wallets: ['apple_pay'],
+			method: 'apple_pay',
+			ports: {
+				quote: async (request) => {
+					asked.push(request);
+					return new Promise<never>(() => {});
+				}
+			}
+		});
+
+		expect(row(card).querySelector('.ds-list-row-label')?.textContent).toBe('Apple Pay');
+		expect(submit(card).hidden).toBe(true);
+		expect(box(card).hidden).toBe(false);
+
+		expect(card.pressWallet()).toBe(true);
+		await settle();
+
+		expect(asked.map((request) => request.method)).toEqual(['apple_pay']);
+	});
+
+	// the server moved the total the wallet's sheet stated, so the sheet was refused
+	// (./embed/wallet-button.ts) and the corrected total is redrawn on the correction screen — with
+	// the wallet's own button where Confirm stands, since that button is the one press that opens its
+	// sheet. its press there confirms the quote already in hand.
+	it('redraws a corrected wallet total with the wallet’s own button in place of Confirm', async () => {
+		const card = await atReview({
+			config: EVERY_RAIL,
+			wallets: ['apple_pay'],
+			method: 'apple_pay',
+			ports: {
+				quote: async () => ({ paymentToken: 'pi_2_secret_x', feeMinor: 150, totalMinor: 2650 })
+			}
+		});
+
+		card.pressWallet();
+		await settle();
+
+		const takeover = card.find('.takeover');
+		expect(takeover.hidden).toBe(false);
+		expect(card.text('.receipt-slot .row.total .figure')).toBe('$26.50');
+		expect(card.find('[part~="payment"]').parentElement).toBe(takeover);
+		expect(primary(card).hidden).toBe(true);
+
+		expect(card.pressWallet()).toBe(true);
+	});
+
+	it('takes no wallet press off the review step', async () => {
+		const card = await atDetailsStep({
+			config: EVERY_RAIL,
+			wallets: ['apple_pay'],
+			method: 'apple_pay'
+		});
+
+		expect(card.pressWallet()).toBe(false);
+	});
+
+	it('draws nothing in the box for PayPal, whose window Donate opens', async () => {
+		const card = await atReview({ config: EVERY_RAIL, method: 'paypal' });
+
+		expect(row(card).querySelector('.ds-list-row-label')?.textContent).toBe('PayPal');
+		expect(box(card).hidden).toBe(true);
+		expect(submit(card).hidden).toBe(false);
+	});
+
+	it('tells the payment surface the rail, the currency and the lines the receipt states', async () => {
+		const readings: (PaymentReading | null)[] = [];
+		await atReview({
+			config: EVERY_RAIL,
+			method: 'ach',
+			shown: (reading) => readings.push(reading)
+		});
+
+		expect(readings.at(-1)).toEqual({
+			method: 'ach',
+			currency: 'USD',
+			lines: [
+				{ name: 'Donation', amountMinor: 2500 },
+				{ name: 'Processing fee', amountMinor: 21 }
+			],
+			totalMinor: 2521,
+			quote: null
+		});
+	});
+
+	// the platform's line saying it charges no fees stands with the contribution ask and nowhere
+	// else: not on a form with no sponsor, not on a rail the sponsor takes no contribution beside,
+	// and not beside a repeating gift.
+	it('says the platform charges no fees only beside the contribution it asks for', async () => {
+		const asked = await atReview({ config: SPONSORED });
+		expect(asked.text('.step-give')).toContain(NO_FEES);
+
+		const unsponsored = await atReview({ config: EVERY_RAIL });
+		expect(unsponsored.text('.card-body')).not.toContain(NO_FEES);
+
+		const ira = await atReview({ config: SPONSORED, method: 'ira_qcd', ports: PLEDGE_PORTS });
+		expect(shows(ira, '.row.contribution')).not.toContain(NO_FEES);
+
+		const monthly = await mount({ config: SPONSORED });
+		press(monthly.all('[part~="frequency-option"] input')[1] as HTMLElement);
+		press(monthly.all('[part~="amount-option"] input')[0] as HTMLElement);
+		proceed(monthly);
+		type(monthly.find('#email'), 'donor@example.org');
+		type(monthly.find('#first-name'), 'Ada');
+		type(monthly.find('#last-name'), 'Lovelace');
+		proceed(monthly);
+		expect(shows(monthly, '.row.contribution')).not.toContain(NO_FEES);
 	});
 });

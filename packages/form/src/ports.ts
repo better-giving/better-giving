@@ -295,3 +295,21 @@ export type FundReports = {
 	approved(authorization: FundAuthorization): void;
 	closed(): void;
 };
+
+/** one line of what the review step states, in the currency's minor units. */
+export type ReadingLine = { readonly name: string; readonly amountMinor: number };
+
+/**
+ * the rail the first step picked and what the review step states for it, told to a payment surface
+ * on every reading where the rail is that pick (`paymentReading` in ./connect.ts): the surface
+ * narrows its box to `method` and prices in `currency` (a `FormCurrency.code`), and a wallet's sheet
+ * states `lines`, which add up to `totalMinor`. `quote` is the correction screen's, which a wallet's
+ * press confirms rather than mints (./embed/wallet-button.ts).
+ */
+export type PaymentReading = {
+	readonly method: PaymentMethod;
+	readonly currency: string;
+	readonly lines: readonly ReadingLine[];
+	readonly totalMinor: number;
+	readonly quote: Quote | null;
+};

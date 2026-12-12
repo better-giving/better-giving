@@ -1,7 +1,7 @@
 /*
- * the registry seams: parts the first step draws that the design registry does not have yet, laid
- * out here and nowhere else so its release replaces this sheet whole. each block names the part the
- * registry owes. nothing here is decoration of the form's own: positions, sizes from ./tokens.css,
+ * the registry seams: parts the first and review steps draw that the design registry does not have
+ * yet, laid out here and nowhere else so its release replaces this sheet whole. each block names the
+ * part the registry owes. nothing here is decoration of the form's own: positions, sizes from ./tokens.css,
  * and the colours the design gives each piece, through the same aliases every sheet reads.
  */
 
@@ -171,6 +171,23 @@
 
 .ds-list-row-check[hidden] {
 	display: none;
+}
+
+/*
+ * the list row with a trailing action (../views.ts, the review step's method row): the rail picked,
+ * its mark and name, and the quiet Change at its end. it stands alone under the receipt, so no rule
+ * over it, and the action sits on the row's centre line like the mark and the name.
+ */
+.ds-list-row-static {
+	border-block-start: 0;
+}
+
+.ds-list-row-static[hidden] {
+	display: none;
+}
+
+.ds-list-row-static > [part~='action-quiet'] {
+	align-self: center;
 }
 
 /*
