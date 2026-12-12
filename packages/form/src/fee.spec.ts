@@ -3,12 +3,13 @@ import {
 	estimateDeductedFee,
 	estimateFee,
 	estimateWithContribution,
+	feeRuleIn,
 	MAX_FEE_PERCENT,
 	reconcile,
 	RECONCILIATION_KINDS,
 	RECONCILIATION_LABELS
 } from './fee';
-import type { FeeRule } from './v1';
+import type { FeeRule, FeeRules, FormCurrency } from './v1';
 
 // node pool, no browser and no Stripe — the whole point of keeping the fee arithmetic in a
 // module of its own. Every claim below is decidable from two numbers and a rule.
@@ -517,5 +518,41 @@ describe('a gift with a contribution to the sponsor beside it', () => {
 		['a sum too large to price when the gift is not', 5000, 9_000_000_000_000, CARD]
 	])('says nothing on %s', (_, gift, contribution, rule) => {
 		expect(estimateWithContribution(gift, contribution, rule)).toBeNull();
+	});
+});
+
+describe('pricing in the currency the donor gives in', () => {
+	/** dollars at the US card price, euros at a cheaper one, each total over nothing but card and bank. */
+	const CURRENCIES: readonly FormCurrency[] = [
+		{ code: 'USD', suggestedAmountsMinor: [], feeRules: { card: CARD, ach: ACH } as FeeRules },
+		{
+			code: 'EUR',
+			suggestedAmountsMinor: [],
+			feeRules: { card: { percent: 0.015, fixedMinor: 25 }, ach: ACH } as FeeRules
+		}
+	];
+
+	it('prices a gift at the rule of the currency it is given in', () => {
+		expect(estimateFee(10_000, feeRuleIn(CURRENCIES, 'USD', 'card'))).toEqual({
+			feeMinor: 330,
+			totalMinor: 10_330
+		});
+		expect(estimateFee(10_000, feeRuleIn(CURRENCIES, 'EUR', 'card'))).toEqual({
+			feeMinor: 178,
+			totalMinor: 10_178
+		});
+	});
+
+	it('reads the currency code in either case', () => {
+		expect(feeRuleIn(CURRENCIES, 'eur', 'card')).toEqual({ percent: 0.015, fixedMinor: 25 });
+	});
+
+	it('holds no price for a currency the form does not offer', () => {
+		expect(feeRuleIn(CURRENCIES, 'GBP', 'card')).toBeUndefined();
+	});
+
+	it('holds no price for a rail in a currency it does not take, whatever the table says', () => {
+		expect(feeRuleIn(CURRENCIES, 'EUR', 'ach')).toBeUndefined();
+		expect(feeRuleIn(CURRENCIES, 'USD', 'ach')).toEqual(ACH);
 	});
 });

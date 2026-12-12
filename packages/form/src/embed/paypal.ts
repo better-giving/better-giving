@@ -42,6 +42,7 @@
 // learns that a deployment holds two processors.
 
 import type { Failure } from '../checkout.machine';
+import { giftCurrency } from '../currency';
 import type { CheckoutPorts, ConfirmOutcome } from '../ports';
 import {
 	PAYPAL_SDK_PATH,
@@ -976,7 +977,10 @@ export function createPaymentSurface(
 			cannotRepeat('PayPal never answered whether it can start one');
 		}, MOUNT_DEADLINE_MS);
 		sdk
-			.findEligibleMethods({ currencyCode: config.currency, paymentFlow: 'RECURRING_PAYMENT' })
+			.findEligibleMethods({
+				currencyCode: giftCurrency(config).code,
+				paymentFlow: 'RECURRING_PAYMENT'
+			})
 			.then(
 				(answer) => {
 					disarmRepeat();
@@ -1096,7 +1100,7 @@ export function createPaymentSurface(
 		// form on every load.
 		let eligible: EligibilityLike;
 		try {
-			eligible = await sdk.findEligibleMethods({ currencyCode: config.currency });
+			eligible = await sdk.findEligibleMethods({ currencyCode: giftCurrency(config).code });
 		} catch (thrown) {
 			unavailable(noButtonFix(named(thrown)));
 			return null;

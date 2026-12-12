@@ -75,6 +75,7 @@ import {
 	type FormValue,
 	type PayerField
 } from './value';
+import { asPriced, giftCurrency } from './currency';
 import { employerAnswer } from './employer';
 import {
 	FREQUENCIES,
@@ -493,7 +494,7 @@ export function sponsorShortName(legalName: string): string {
  * ./money.ts gives — `parseMinor` reads it back.
  */
 export function contributionFigure(minor: number, config: FormConfig): string {
-	const digits = minorUnitDigits(config.locale, config.currency);
+	const digits = minorUnitDigits(config.locale, giftCurrency(config).code);
 	const options = {
 		numberingSystem: 'latn',
 		useGrouping: false,
@@ -870,7 +871,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
 							: { method: context.payerDraft.method }),
 						...(fv.inKind?.kind === 'coin'
 							? {
-									coinReview: coinReview(context.config, {
+									coinReview: coinReview(asPriced(context.config), {
 										giftMinor: fv.amountMinor,
 										covers: payerCoversFee(context.payerDraft),
 										feeMinor: context.estimate?.feeMinor ?? null,
@@ -977,7 +978,7 @@ const NO_PROGRAM = '';
 
 /** the deployment's own currency as the unit list's Currencies group lists it. */
 function currencyOption(config: FormConfig) {
-	const { code, ...currency } = currencyOf(config.currency, config.locale);
+	const { code, ...currency } = currencyOf(giftCurrency(config).code, config.locale);
 	return { group: 'currency', value: unitKey({ kind: 'currency' }), label: code, ...currency };
 }
 
@@ -1026,8 +1027,8 @@ export function connect<
 		state,
 
 		unit: {
-			pill: unitPill(config, offered, draft.unit),
-			entry: unitEntry(config, draft.unit, estimate),
+			pill: unitPill(asPriced(config), offered, draft.unit),
+			entry: unitEntry(asPriced(config), draft.unit, estimate),
 			cadenceNote: cadenceNote(draft.unit),
 			next: continueCase(config, inKind),
 			returned: context.unitReturned
@@ -1092,7 +1093,7 @@ export function connect<
 		// record of which control was pressed.
 		amountGroup: normalize.group({
 			name: 'amount',
-			options: config.suggestedAmountsMinor.map((amountMinor) => ({
+			options: giftCurrency(config).suggestedAmountsMinor.map((amountMinor) => ({
 				value: amountMinor,
 				checked: amountMinor === draft.amountMinor,
 				onChange: () => send({ type: 'SET_AMOUNT', amountMinor })
@@ -1303,7 +1304,7 @@ export function connect<
 					send({ type: 'SET_CONTRIBUTION', amountMinor: null });
 					return;
 				}
-				const amountMinor = parseMinor(text, config.locale, config.currency);
+				const amountMinor = parseMinor(text, config.locale, giftCurrency(config).code);
 				if (amountMinor !== null) send({ type: 'SET_CONTRIBUTION', amountMinor });
 			},
 			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })

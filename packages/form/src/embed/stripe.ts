@@ -34,6 +34,7 @@
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import type { Failure } from '../checkout.machine';
+import { giftCurrency } from '../currency';
 import type { CheckoutPorts, ConfirmOutcome } from '../ports';
 import { resolveAppearance } from '../styles/resolve';
 import { INJECTING_NONCE } from './nonce';
@@ -473,7 +474,7 @@ export function createPaymentSurface(
 	 */
 	const publishableKey =
 		config.providers.find((entry) => entry.name === PROVIDER_NAME)?.publishableKey ?? null;
-	const currency = config.currency.toLowerCase();
+	const currency = giftCurrency(config).code.toLowerCase();
 	/**
 	 * where a donor sent to their bank comes back to, decided here rather than at the press.
 	 *

@@ -295,6 +295,22 @@ export type FeeRule = {
  */
 export type FeeRules = Readonly<Record<PaymentMethod, FeeRule>>;
 
+/**
+ * one currency a form takes gifts in, with the preset amounts and the prices that are its own.
+ *
+ * `code` is ISO 4217 in capitals (`USD`), and the value `QuoteRequest.currency` carries back.
+ * `suggestedAmountsMinor` and `feeRules` are in that currency's minor units, and a quote in this
+ * currency is priced at these rules (`feeRuleIn` in ./fee.ts).
+ *
+ * which rails take a gift in this currency is not here: `methodInCurrency` in ./currency.ts is the
+ * one table.
+ */
+export type FormCurrency = {
+	readonly code: string;
+	readonly suggestedAmountsMinor: readonly number[];
+	readonly feeRules: FeeRules;
+};
+
 /** the org-authored monthly-ask copy, absent when the org has not enabled the interstitial. */
 export type MonthlyAsk = {
 	readonly headline: string;
@@ -387,7 +403,7 @@ export type PayableCoin = {
  *
  * untrusted JSON, and the type is a description rather than a guarantee. It arrives over the
  * network into code running on a stranger's page, so a field the type calls required may be
- * absent at runtime — `feeRules` missing one rail is the case that actually happens. Every
+ * absent at runtime — a currency's `feeRules` missing one rail is the case that actually happens. Every
  * reader in this directory degrades on that rather than throwing, because an exception here
  * stops a donation form from working at all.
  *
@@ -415,8 +431,13 @@ export type FormConfig = {
 	 * which entry is its own.
 	 */
 	readonly providers: readonly Provider[];
-	readonly currency: string;
-	readonly suggestedAmountsMinor: readonly number[];
+	/**
+	 * the currencies a donor may give in, the one the form opens on first. never empty: ./config.ts
+	 * refuses a config naming none. a site whose gifts Better Giving takes serves `USD` alone.
+	 *
+	 * the bounds below are one pair for every currency, in its own minor units.
+	 */
+	readonly currencies: readonly [FormCurrency, ...FormCurrency[]];
 	readonly minAmountMinor: number;
 	readonly maxAmountMinor: number;
 	readonly frequencies: readonly Frequency[];
@@ -432,7 +453,6 @@ export type FormConfig = {
 	 */
 	readonly paymentMethods: readonly PaymentMethod[];
 	readonly feeCoverage: FeeCoverage;
-	readonly feeRules: FeeRules;
 	readonly locale: string;
 	readonly orgLegalName: string;
 	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
@@ -664,6 +684,12 @@ export const MAX_CONTRIBUTION_MINOR = 500_000;
 export type QuoteRequest = {
 	readonly formId: string;
 	readonly amountMinor: number;
+	/**
+	 * the `FormCurrency.code` the donor gives in, and the currency `amountMinor` and every figure on
+	 * the `Quote` are in. the endpoint refuses one the served config does not list, and one the rail
+	 * does not take (`methodInCurrency` in ./currency.ts).
+	 */
+	readonly currency: string;
 	readonly frequency: Frequency;
 	readonly method: PaymentMethod;
 	readonly coversFee: boolean;
@@ -853,8 +879,8 @@ export const MAX_CUSTODIAN = 200;
 /**
  * what the machine sends to save a stock pledge, to the same `POST /api/v1/forms/:id/donations`.
  *
- * a `QuoteRequest` with no `amountMinor` and no `coversFee`: the donor states shares rather than an
- * amount, the gift's value is set when the shares arrive, and a pledge carries no fee.
+ * a `QuoteRequest` with no `amountMinor`, no `currency` and no `coversFee`: the donor states shares
+ * rather than an amount, the gift's value is set when the shares arrive, and a pledge carries no fee.
  * `amountMinor` sent here is refused, and `contributionMinor` is not a field of it: a contribution is
  * a share of a gift's amount and a pledge states none. `ticker` is one `symbol` from
  * `GET /api/v1/forms/:id/tickers`, refused as `ticker_not_listed` where the list does not hold it.
@@ -863,7 +889,7 @@ export const MAX_CUSTODIAN = 200;
  */
 export type StockPledgeRequest = Omit<
 	QuoteRequest,
-	'amountMinor' | 'coversFee' | 'method' | 'contributionMinor'
+	'amountMinor' | 'currency' | 'coversFee' | 'method' | 'contributionMinor'
 > & {
 	readonly method: 'stock';
 	readonly pledgeId: string;

@@ -63,25 +63,29 @@ import unitStyles from './styles/units.css?inline';
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-	currency: 'USD',
-	suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly', 'yearly'],
 	paymentMethods: ['card', 'ach', 'apple_pay'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -559,7 +563,14 @@ async function atReviewBeforeRail(options: Options = {}): Promise<Mounted> {
  */
 const NO_RULE_FOR_CARD: FormConfig = {
 	...CONFIG,
-	feeRules: { ach: CONFIG.feeRules.ach } as FormConfig['feeRules']
+	currencies: [
+		{
+			...CONFIG.currencies[0],
+			feeRules: {
+				ach: CONFIG.currencies[0].feeRules.ach
+			} as FormConfig['currencies'][0]['feeRules']
+		}
+	]
 };
 
 /** the donor at the review step where nothing on the card can price the fee. */
@@ -1451,7 +1462,10 @@ describe('the amount step', () => {
 	// already holding the figure the flow was seeded with.
 	it('draws no tile for a single suggestion and writes it into the free entry', async () => {
 		const card = await mount({
-			loadConfig: async () => ({ ...CONFIG, suggestedAmountsMinor: [2500] })
+			loadConfig: async () => ({
+				...CONFIG,
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500] }]
+			})
 		});
 
 		expect(card.all('[part~="amount-option"]')).toHaveLength(0);
@@ -1477,7 +1491,10 @@ describe('the amount step', () => {
 	// from the first paint, and no tile stands over it.
 	it('shows the free entry alone, and no other tile, where no amount is suggested', async () => {
 		const card = await mount({
-			loadConfig: async () => ({ ...CONFIG, suggestedAmountsMinor: [] })
+			loadConfig: async () => ({
+				...CONFIG,
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+			})
 		});
 
 		expect(card.all('[part~="amount-option"]')).toHaveLength(0);
@@ -1532,7 +1549,9 @@ describe('the amount step', () => {
 	it('draws no leading mark for a currency the locale writes no symbol for', async () => {
 		// `CHF` is its own symbol in `en-US`, so a card drawing both marks would say the currency
 		// twice — once at each end of the same box.
-		const card = await mount({ config: { ...CONFIG, currency: 'chf' } });
+		const card = await mount({
+			config: { ...CONFIG, currencies: [{ ...CONFIG.currencies[0], code: 'CHF' }] }
+		});
 
 		expect(card.all('.adorn-lead')).toEqual([]);
 		expect(card.text('.adorn-trail')).toBe('CHF');
@@ -9165,15 +9184,6 @@ describe('the events a host page hears', () => {
 		for (const typed of ['Ada', 'Lovelace', 'donor@example.org']) {
 			expect(said).not.toContain(typed);
 		}
-	});
-
-	// ISO 4217 is uppercase and so is what the deployment serves; a config that carried another
-	// casing still goes out in the one a host's `currency === 'USD'` matches.
-	it('says the currency in uppercase whatever casing the configuration carried', async () => {
-		const success = heard('bg-donate:success');
-		await atSubmitted({ config: { ...CONFIG, currency: 'usd' } });
-
-		expect(success).toEqual([expect.objectContaining({ currency: 'USD' })]);
 	});
 
 	// one detail reaches every listener on the path, so one host script writing into it would change

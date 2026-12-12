@@ -21,7 +21,14 @@ import {
 import type { CheckoutEvent, CheckoutInput } from './checkout.machine';
 import type { CheckoutPorts, ConfirmInput } from './ports';
 import { toState } from './connect';
-import type { DonationStatus, FormConfig, Quote, QuoteRequest, StockPledgeRequest } from './v1';
+import type {
+	DonationStatus,
+	FeeRules,
+	FormConfig,
+	Quote,
+	QuoteRequest,
+	StockPledgeRequest
+} from './v1';
 
 // node pool: no browser, no DOM, no Stripe. that is the claim the machine exists to earn —
 // the client's money path gets the same treatment as `src/lib/server/ledger/posting.ts` gets on
@@ -31,25 +38,29 @@ import type { DonationStatus, FormConfig, Quote, QuoteRequest, StockPledgeReques
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500, 10_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 10_000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly'],
 	paymentMethods: ['card', 'ach', 'apple_pay'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -298,10 +309,12 @@ describe('the amount step', () => {
 	it('opens with the lowest suggestion as the amount, and none where nothing is suggested', () => {
 		const { actor } = harness();
 		expect(actor.getSnapshot().context.draft.amountMinor).toBe(
-			Math.min(...CONFIG.suggestedAmountsMinor)
+			Math.min(...CONFIG.currencies[0].suggestedAmountsMinor)
 		);
 
-		const bare = harness({ config: { ...CONFIG, suggestedAmountsMinor: [] } });
+		const bare = harness({
+			config: { ...CONFIG, currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }] }
+		});
 		expect(bare.actor.getSnapshot().context.draft.amountMinor).toBeUndefined();
 	});
 
@@ -790,6 +803,7 @@ describe('the press that spends the money', () => {
 		expect(calls.quote[0]).toEqual({
 			formId: 'frm_a8x2k9',
 			amountMinor: 2500,
+			currency: 'USD',
 			frequency: 'one_time',
 			method: 'card',
 			coversFee: true,
@@ -1268,17 +1282,22 @@ describe('where the correction screen is and is not shown', () => {
 		const { actor } = await route({
 			config: {
 				...CONFIG,
-				feeRules: {
-					ach: { percent: 0.008, fixedMinor: 0 },
-					apple_pay: { percent: 0.029, fixedMinor: 30 },
-					google_pay: { percent: 0.029, fixedMinor: 30 },
-					paypal: { percent: 0.0349, fixedMinor: 49 },
-					venmo: { percent: 0.0349, fixedMinor: 49 },
-					daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-					crypto: { percent: 0.01, fixedMinor: 0 },
-					stock: { percent: 0, fixedMinor: 0 },
-					ira_qcd: { percent: 0, fixedMinor: 0 }
-				} as FormConfig['feeRules']
+				currencies: [
+					{
+						...CONFIG.currencies[0],
+						feeRules: {
+							ach: { percent: 0.008, fixedMinor: 0 },
+							apple_pay: { percent: 0.029, fixedMinor: 30 },
+							google_pay: { percent: 0.029, fixedMinor: 30 },
+							paypal: { percent: 0.0349, fixedMinor: 49 },
+							venmo: { percent: 0.0349, fixedMinor: 49 },
+							daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+							crypto: { percent: 0.01, fixedMinor: 0 },
+							stock: { percent: 0, fixedMinor: 0 },
+							ira_qcd: { percent: 0, fixedMinor: 0 }
+						} as FeeRules
+					}
+				]
 			},
 			quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 0, totalMinor: 2500 })
 		});
@@ -1313,17 +1332,22 @@ describe('where the correction screen is and is not shown', () => {
 		const { actor, calls } = await route({
 			config: {
 				...CONFIG,
-				feeRules: {
-					ach: { percent: 0.008, fixedMinor: 0 },
-					apple_pay: { percent: 0.029, fixedMinor: 30 },
-					google_pay: { percent: 0.029, fixedMinor: 30 },
-					paypal: { percent: 0.0349, fixedMinor: 49 },
-					venmo: { percent: 0.0349, fixedMinor: 49 },
-					daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-					crypto: { percent: 0.01, fixedMinor: 0 },
-					stock: { percent: 0, fixedMinor: 0 },
-					ira_qcd: { percent: 0, fixedMinor: 0 }
-				} as FormConfig['feeRules']
+				currencies: [
+					{
+						...CONFIG.currencies[0],
+						feeRules: {
+							ach: { percent: 0.008, fixedMinor: 0 },
+							apple_pay: { percent: 0.029, fixedMinor: 30 },
+							google_pay: { percent: 0.029, fixedMinor: 30 },
+							paypal: { percent: 0.0349, fixedMinor: 49 },
+							venmo: { percent: 0.0349, fixedMinor: 49 },
+							daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+							crypto: { percent: 0.01, fixedMinor: 0 },
+							stock: { percent: 0, fixedMinor: 0 },
+							ira_qcd: { percent: 0, fixedMinor: 0 }
+						} as FeeRules
+					}
+				]
 			},
 			quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 175, totalMinor: 2675 })
 		});
@@ -2016,17 +2040,22 @@ describe('a config the wire mangled', () => {
 		const { actor } = readyToSubmit({
 			config: {
 				...CONFIG,
-				feeRules: {
-					ach: { percent: 0.008, fixedMinor: 0 },
-					apple_pay: { percent: 0.029, fixedMinor: 30 },
-					google_pay: { percent: 0.029, fixedMinor: 30 },
-					paypal: { percent: 0.0349, fixedMinor: 49 },
-					venmo: { percent: 0.0349, fixedMinor: 49 },
-					daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-					crypto: { percent: 0.01, fixedMinor: 0 },
-					stock: { percent: 0, fixedMinor: 0 },
-					ira_qcd: { percent: 0, fixedMinor: 0 }
-				} as FormConfig['feeRules']
+				currencies: [
+					{
+						...CONFIG.currencies[0],
+						feeRules: {
+							ach: { percent: 0.008, fixedMinor: 0 },
+							apple_pay: { percent: 0.029, fixedMinor: 30 },
+							google_pay: { percent: 0.029, fixedMinor: 30 },
+							paypal: { percent: 0.0349, fixedMinor: 49 },
+							venmo: { percent: 0.0349, fixedMinor: 49 },
+							daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+							crypto: { percent: 0.01, fixedMinor: 0 },
+							stock: { percent: 0, fixedMinor: 0 },
+							ira_qcd: { percent: 0, fixedMinor: 0 }
+						} as FeeRules
+					}
+				]
 			}
 		});
 		expect(actor.getSnapshot().status).toBe('active');
@@ -3425,6 +3454,7 @@ describe('an IRA (QCD) pledge', () => {
 				method: 'ira_qcd',
 				pledgeId: 'pledge-1',
 				amountMinor: 2500,
+				currency: 'USD',
 				frequency: 'one_time',
 				coversFee: false,
 				custodian: 'Fidelity Investments',

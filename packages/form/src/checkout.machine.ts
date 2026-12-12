@@ -94,6 +94,7 @@ import {
 import {
 	depositIsUsable,
 	estimateWithContribution,
+	feeRuleIn,
 	quoteIsUsable,
 	reconcile,
 	type FeeEstimate,
@@ -124,6 +125,7 @@ import {
 	type Payer,
 	type PayerDraft
 } from './value';
+import { giftCurrency } from './currency';
 import { employerAnswer, giftToken } from './employer';
 import { isChariotRail, isPledgeRail } from './embed/rails';
 import { pledgeIsUsable } from './pledge';
@@ -196,7 +198,7 @@ export type CheckoutInput = {
  */
 function settledDraft(config: FormConfig): AmountDraft {
 	const frequency = FREQUENCIES.find((offered) => config.frequencies.includes(offered));
-	const offered = config.suggestedAmountsMinor;
+	const offered = giftCurrency(config).suggestedAmountsMinor;
 	return {
 		...(frequency === undefined ? {} : { frequency }),
 		...(offered.length === 0 ? {} : { amountMinor: Math.min(...offered) })
@@ -965,6 +967,7 @@ function quoteRequest(context: CheckoutContext, payer: Payer): QuoteRequest {
 	return {
 		formId: context.config.formId,
 		amountMinor: fv.amountMinor,
+		currency: giftCurrency(context.config).code,
 		frequency: fv.frequency,
 		method: payer.method,
 		// the review step's switch, a coin gift's as well: covered, the server grosses the price the
@@ -1024,7 +1027,13 @@ function pledgeRequest(
 	}
 	if (context.stock === null)
 		throw new Error('unreachable: `chooseStock` sets the shares with the stock rail');
-	const { amountMinor: _amount, coversFee: _covers, method: _method, ...rest } = gift;
+	const {
+		amountMinor: _amount,
+		currency: _currency,
+		coversFee: _covers,
+		method: _method,
+		...rest
+	} = gift;
 	return { ...rest, method: 'stock', pledgeId, ...context.stock };
 }
 
@@ -1088,7 +1097,7 @@ function flatTribute(tribute: FormValue['tribute']): Partial<QuoteRequest> {
  *
  * the first rail the deployment offers, in the order ./v1.ts lists them, which puts card first and
  * ach second. so where card is on offer the figure moves only for a donor who picks ach. that is
- * what the rules this app serves say, not a property of the input: `config.feeRules` is untrusted
+ * what the rules this app serves say, not a property of the input: a currency's `feeRules` is untrusted
  * wire JSON, as `currentEstimate` below notes, so this picks which rail is priced and promises
  * nothing about the price.
  *
@@ -1130,7 +1139,7 @@ function currentEstimate(context: CheckoutContext): FeeEstimate | null {
 	if (!payerCoversFee(payerDraft)) return null;
 	// `feeRules` is untrusted JSON keyed by rail, and the type saying every rail has a rule does
 	// not make the response carry one.
-	const rule: FeeRule | undefined = config.feeRules[method];
+	const rule: FeeRule | undefined = feeRuleIn(config.currencies, giftCurrency(config).code, method);
 	const priced = estimateWithContribution(fv.amountMinor, contributionMinor(context), rule);
 	return priced === null
 		? null

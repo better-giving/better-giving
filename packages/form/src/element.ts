@@ -34,6 +34,7 @@ import {
 } from './checkout.machine';
 import { connect, type State } from './connect';
 import { readFormConfig } from './config';
+import { giftCurrency } from './currency';
 import { CARD_THEME, SLOT_NAMES } from './parts';
 import {
 	createAnnouncer,
@@ -507,7 +508,7 @@ function successDetail(context: CheckoutContext): DonateFormEventDetails['bg-don
 	return {
 		formId: context.config.formId,
 		amountMinor: quote === null || quote.deposit !== undefined ? null : quote.totalMinor,
-		currency: context.config.currency.toUpperCase(),
+		currency: giftCurrency(context.config).code,
 		frequency: context.fv?.frequency ?? null
 	};
 }

@@ -24,6 +24,7 @@ import {
 	type State
 } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
+import { asPriced } from './currency';
 import { createSelect } from './select';
 import { filledMark, glyph, officialMark, type FilledMarkName, type GlyphName } from './glyph';
 import type { OfficialMarkName } from './official-marks';
@@ -1459,7 +1460,7 @@ export function createCard(
 	/** the unit panel's ticker search (`UnitPanelHandlers` in ./unit-panel.ts). */
 	searchTickers: UnitPanelHandlers['searchTickers']
 ): CardView {
-	const { locale, currency } = config;
+	const { locale, currency } = asPriced(config);
 	const money = (minor: number) => formatMinor(minor, locale, currency);
 	/** the same figure as a tile offers it rather than as a row states it (./money.ts). */
 	const offer = (minor: number) => formatOffer(minor, locale, currency);
@@ -2651,7 +2652,7 @@ export function createCard(
 	function coinRefusalWords(
 		refusal: NonNullable<(State & { step: 'amount' })['coinRefusal']>
 	): string {
-		return coinRefusalSentence(refusal, config);
+		return coinRefusalSentence(refusal, asPriced(config));
 	}
 
 	/**

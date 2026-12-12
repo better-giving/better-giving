@@ -592,7 +592,7 @@ describe('the employer write the shipped ports make', () => {
 			{
 				formId: 'frm_a8x2k9',
 				providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-				currency: 'USD',
+				currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
 				minAmountMinor: 500,
 				paymentMethods: ['card']
 			} as never,
@@ -619,7 +619,7 @@ describe('the pledge ports the shipped runtime makes', () => {
 			{
 				formId: 'frm_a8x2k9',
 				providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-				currency: 'USD',
+				currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
 				minAmountMinor: 500,
 				paymentMethods: ['card', 'ira_qcd']
 			} as never,
@@ -672,7 +672,7 @@ describe('the clock the shipped ports read', () => {
 				{
 					formId: 'frm_a8x2k9',
 					providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-					currency: 'USD',
+					currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
 					minAmountMinor: 500,
 					paymentMethods: ['card']
 				} as never,
@@ -828,6 +828,7 @@ describe('the quote port the element is handed', () => {
 	const SUBMISSION = {
 		formId: 'frm_a8x2k9',
 		amountMinor: 2500,
+		currency: 'USD',
 		frequency: 'one_time',
 		method: 'card',
 		coversFee: false,
@@ -851,7 +852,7 @@ describe('the quote port the element is handed', () => {
 		const checkout = fresh.createFormRuntime(DEPLOYMENT, document).checkout(
 			{
 				formId: SUBMISSION.formId,
-				currency: 'USD',
+				currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
 				frequencies: ['one_time'],
 				paymentMethods: ['card'],
 				providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }]
@@ -896,7 +897,7 @@ describe('the rails a runtime offers', () => {
 		({
 			formId: 'frm_a8x2k9',
 			providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-			currency: 'USD',
+			currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
 			minAmountMinor: 500,
 			paymentMethods
 		}) as never;
@@ -952,7 +953,7 @@ describe('a donor coming back from their bank', () => {
 	const config = {
 		formId: 'frm_a8x2k9',
 		providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-		currency: 'USD',
+		currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
 		minAmountMinor: 500,
 		paymentMethods: ['card']
 	} as never;
@@ -1231,27 +1232,31 @@ describe('a page holding several forms', () => {
 	const SERVED = {
 		formId: 'frm_a8x2k9',
 		providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-		currency: 'USD',
-		suggestedAmountsMinor: [2500],
+		currencies: [
+			{
+				code: 'USD',
+				suggestedAmountsMinor: [2500],
+				feeRules: Object.fromEntries(
+					[
+						'card',
+						'ach',
+						'apple_pay',
+						'google_pay',
+						'paypal',
+						'venmo',
+						'daf',
+						'crypto',
+						'stock',
+						'ira_qcd'
+					].map((rail) => [rail, { percent: 0.01, fixedMinor: 0 }])
+				)
+			}
+		],
 		minAmountMinor: 500,
 		maxAmountMinor: 5_000_000,
 		frequencies: ['one_time'],
 		paymentMethods: ['card'],
 		feeCoverage: 'optional',
-		feeRules: Object.fromEntries(
-			[
-				'card',
-				'ach',
-				'apple_pay',
-				'google_pay',
-				'paypal',
-				'venmo',
-				'daf',
-				'crypto',
-				'stock',
-				'ira_qcd'
-			].map((rail) => [rail, { percent: 0.01, fixedMinor: 0 }])
-		),
 		locale: 'en-US',
 		orgLegalName: 'Acme Relief Fund',
 		ein: '12-3456789',
