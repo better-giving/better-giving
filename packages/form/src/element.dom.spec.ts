@@ -11900,6 +11900,42 @@ describe('the review step, per way to pay', () => {
 		expect(card.pressWallet()).toBe(true);
 	});
 
+	// a wallet's sheet covers the page, so a challenge asking for the donor is drawn beside the
+	// wallet's button and solved before the press opens the sheet, never behind it.
+	it('opens no wallet sheet while the challenge is asking for the donor', async () => {
+		const asked: QuoteRequest[] = [];
+		const drawn: HTMLElement[] = [];
+		const card = await atReview({
+			config: EVERY_RAIL,
+			wallets: ['apple_pay'],
+			method: 'apple_pay',
+			mints: false,
+			redraws: (node) => void drawn.push(node),
+			ports: {
+				quote: async (request) => {
+					asked.push(request);
+					return new Promise<never>(() => {});
+				}
+			}
+		});
+		card.interactive(true);
+		await settle();
+
+		expect(card.pressWallet()).toBe(false);
+		await settle();
+		expect(asked).toEqual([]);
+		expect(drawn.at(-1)?.closest('[hidden]')).toBeNull();
+		expect(card.find('.step-give').contains(drawn.at(-1) ?? null)).toBe(true);
+
+		card.token('tk_solved');
+		card.interactive(false);
+		await settle();
+
+		expect(card.pressWallet()).toBe(true);
+		await settle();
+		expect(asked.map((request) => request.method)).toEqual(['apple_pay']);
+	});
+
 	it('takes no wallet press off the review step', async () => {
 		const card = await atDetailsStep({
 			config: EVERY_RAIL,

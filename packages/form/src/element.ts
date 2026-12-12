@@ -22,10 +22,12 @@
 
 import { createActor, type Actor } from 'xstate';
 import {
+	challengeAwaitsDonor,
 	checkoutMachine,
 	fundIsOffered,
 	openFund,
 	pickedCurrency,
+	pickedMethod,
 	pledgeIsOffered,
 	venmoIsOffered,
 	type CheckoutContext,
@@ -45,6 +47,7 @@ import {
 	put
 } from './views';
 import type { FundReports, PaymentReading } from './ports';
+import { isWalletMethod } from './value';
 import type { FormConfig, Frequency, PaymentMethod, TickerMatch, WalletMethod } from './v1';
 import avatarStyles from './registry/styles/avatar-css.css?inline';
 import badgeStyles from './registry/styles/badge-css.css?inline';
@@ -537,7 +540,10 @@ function successDetail(context: CheckoutContext): DonateFormEventDetails['bg-don
  * took it, which is whether the wallet's sheet opens (./embed/wallet-button.ts).
  */
 function walletPressed(actor: Actor<typeof checkoutMachine>): boolean {
-	const on = actor.getSnapshot().value;
+	const { value: on, context } = actor.getSnapshot();
+	// the sheet would cover the challenge the donor is being asked to solve, which is drawn beside
+	// this button instead (`#start` below), so the press is refused until it is solved.
+	if (on === 'give' && challengeAwaitsDonor(context)) return false;
 	if (on === 'give') actor.send({ type: 'SUBMIT' });
 	else if (on === 'confirm') actor.send({ type: 'CONFIRM' });
 	else return false;
@@ -1413,7 +1419,14 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				// on: the details step's own box for a stock pledged from there (`PLEDGE_STOCK`, `holding` in
 				// ./connect.ts), the review step's beside the press for every other. a redraw into the
 				// box it is already in does nothing, so this is said on every reading of that state.
-				if (snapshot.value === 'holding' && snapshot.context.challengeInteractive) {
+				// a wallet's own button is drawn the same way before its press, which is refused while the
+				// challenge asks for the donor (`walletPressed` above).
+				const walletWaits =
+					snapshot.value === 'give' && isWalletMethod(pickedMethod(snapshot.context) ?? 'card');
+				if (
+					(snapshot.value === 'holding' || walletWaits) &&
+					snapshot.context.challengeInteractive
+				) {
 					this.#challenge?.redraw?.(step === 'details' ? view.challenge : view.heldChallenge);
 				}
 				// and the same for a lost pledge's save made again, which waits on the pledge screen.
