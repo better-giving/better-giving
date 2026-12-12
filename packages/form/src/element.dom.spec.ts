@@ -7804,6 +7804,37 @@ describe('the first step’s ways to pay', () => {
 		]);
 	});
 
+	it('shows the opening amount in the box when the currency changes before a tile is pressed', async () => {
+		const heard: unknown[] = [];
+		const listener = (event: Event) => heard.push((event as CustomEvent).detail);
+		document.addEventListener('bg-donate:success', listener);
+		onTestFinished(() => document.removeEventListener('bg-donate:success', listener));
+		const card = await direction({
+			ports: {
+				...PORTS_IN_KIND,
+				quote: async () => ({ paymentToken: 'pi_eur_secret_y', feeMinor: 0, totalMinor: 2500 })
+			}
+		});
+
+		await give(card, 'currency:EUR');
+
+		const other = card.find('[part~="amount-option"].other input') as HTMLInputElement;
+		const presets = card.all('[part~="amount-option"]:not(.other) input') as HTMLInputElement[];
+		expect(presets.filter((input) => input.checked)).toEqual([]);
+		expect(other.checked).toBe(true);
+		expect((card.find('#amount-entry') as HTMLInputElement).value).toBe('25');
+		expect(card.find('[part~="amount-input"]').closest('[hidden]')).toBeNull();
+
+		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
+		await throughDetails(card);
+		press(card.find('.row.fee [part~="checkbox"]'));
+		card.find('[part~="submit"]').click();
+		await settle();
+		expect(heard).toEqual([
+			{ formId: 'frm_a8x2k9', amountMinor: 2500, currency: 'EUR', frequency: 'one_time' }
+		]);
+	});
+
 	it('takes a typed contribution in the currency picked', async () => {
 		const card = await direction({
 			config: {
