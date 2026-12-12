@@ -1411,28 +1411,23 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a coin amount's estimate, drawn in the box before the unit while the tray says it fits
- * (`placeFigure` in ../views.ts). the two marks then stand in the box's row rather than over it, so
- * the input stops short of the whole group and its end padding is the gap between the typed figure
- * and the estimate; the group keeps the unit where it stood. the estimate takes the unit's ink and
- * size, and not its tracking, which is set for capitals.
+ * a gift in kind's estimate, the registry field's suffix (`placeFigure` in ../views.ts): in the box's
+ * row after the typed figure while the tray says it fits, its ink, end inset and one line the
+ * suffix's own. field-css centres a suffix and sets it at the field's size through
+ * `.ds-field-input-container`, which this box is not, so those two are stated here; its weight is
+ * the one the suffix inherits. the input's end padding is then the gap between the figure and the
+ * estimate.
  */
-[data-figure='inside'] .adorn-trail {
-	position: static;
-	flex: none;
-	gap: var(--_sp2);
-	padding-inline-end: var(--_adorn-trail-inset);
+[part~='amount-input'] > .ds-field-suffix {
+	align-self: center;
+	font-size: var(--_t-sm);
 }
 
 [data-figure='inside'] [part~='amount-input'] input {
 	padding-inline-end: var(--_sp2);
 }
 
-.adorn-figure {
-	letter-spacing: normal;
-}
-
-[data-figure='below'] .adorn-figure {
+[data-figure='below'] .ds-field-suffix {
 	display: none;
 }
 

@@ -1746,7 +1746,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 		await frames();
 		await userEvent.fill(root.querySelector('#quantity-entry') as HTMLInputElement, amount);
 		await vi.waitFor(() => {
-			if (root.querySelector<HTMLElement>('.adorn-figure')?.hidden !== false)
+			if (root.querySelector<HTMLElement>('.ds-field-suffix')?.hidden !== false)
 				throw new Error('the coin amount is not priced yet');
 		});
 		return root;
@@ -1757,7 +1757,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 	it('draws a short coin amount and its estimate in one box, the estimate before the unit', async () => {
 		const root = await pricedAt(375, '0.005', 30_500);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
-		const figure = (root.querySelector('.adorn-figure') as HTMLElement).getBoundingClientRect();
+		const figure = (root.querySelector('.ds-field-suffix') as HTMLElement).getBoundingClientRect();
 		const unit = (root.querySelector('.adorn-unit') as HTMLElement).getBoundingClientRect();
 
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('inside');
@@ -1791,7 +1791,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(drawnIn(box, over)).toBeLessThanOrEqual(roomOf(box));
 		// the amount typed is drawn whole: the box's value takes no more than the box's own width.
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
-		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(false);
+		expect((root.querySelector('.ds-field-suffix') as HTMLElement).checkVisibility()).toBe(false);
 		expect(under.checkVisibility()).toBe(true);
 		expect(under.textContent).toBe('≈ $1,234,567.89');
 		expect(line.top).toBeGreaterThanOrEqual(tile.bottom);
@@ -1893,7 +1893,10 @@ describe('the first step’s pill, Continue and drawer', () => {
 		const widthOf = (selector: string) =>
 			(root.querySelector(selector) as HTMLElement).getBoundingClientRect().width;
 		const spareIfDoubled =
-			tile.clientWidth - widthOf('.adorn-unit') - 2 * widthOf('.adorn-figure') - drawnIn(box, fits);
+			tile.clientWidth -
+			widthOf('.adorn-unit') -
+			2 * widthOf('.ds-field-suffix') -
+			drawnIn(box, fits);
 		root.host.remove();
 		return { fits, over: fits + digit, room, spareIfDoubled };
 	}
@@ -1908,7 +1911,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('inside');
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect(drawnIn(box, fits)).toBeLessThanOrEqual(roomOf(box));
-		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(true);
+		expect((root.querySelector('.ds-field-suffix') as HTMLElement).checkVisibility()).toBe(true);
 	});
 
 	it('moves the estimate under the box for an amount a digit too wide beside it, and keeps it whole', async () => {

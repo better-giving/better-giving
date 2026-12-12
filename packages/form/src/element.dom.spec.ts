@@ -6892,13 +6892,15 @@ describe('what the donor gives, on the first step', () => {
 	/** whether the currency's tiles are on the step. */
 	const tilesShown = (card: Mounted) =>
 		card.all('[part~="amount-option"]').every((tile) => tile.closest('[hidden]') === null);
-	/** the box's trailing group, as each of its marks shows: an unshown one reads as nothing. */
+	/** the box's trailing slot, the field's suffix, as it shows: unshown it reads as nothing. */
 	const trailGroup = (card: Mounted) =>
-		quantity(card).closest('[part~="amount-input"]')?.querySelector('.adorn-trail') as HTMLElement;
-	const trail = (card: Mounted) =>
-		[...trailGroup(card).children].map((mark) =>
-			(mark as HTMLElement).hidden ? '' : (mark.textContent ?? '')
-		);
+		quantity(card)
+			.closest('[part~="amount-input"]')
+			?.querySelector(':scope > .ds-field-affix.ds-field-suffix') as HTMLElement;
+	const trail = (card: Mounted) => {
+		const suffix = trailGroup(card);
+		return [suffix.hidden ? '' : (suffix.textContent ?? '')];
+	};
 
 	it('takes a coin amount in one box named Amount, its dollar estimate in the trailing slot', async () => {
 		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
@@ -6914,6 +6916,20 @@ describe('what the donor gives, on the first step', () => {
 		expect(trailGroup(card).getAttribute('aria-hidden')).toBe('true');
 		expect(trail(card)).toEqual(['~$482.10']);
 		expect(card.shadow.textContent).not.toContain('valued in US dollars');
+	});
+
+	it('puts the caret in the box on a press of its trailing estimate', async () => {
+		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
+		await give(card, 'coin:btc');
+		type(quantity(card), '0.005');
+		await priced();
+		quantity(card).blur();
+
+		const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, composed: true });
+		trailGroup(card).dispatchEvent(press);
+
+		expect(press.defaultPrevented).toBe(true);
+		expect(card.shadow.activeElement).toBe(quantity(card));
 	});
 
 	it('describes the coin amount’s box by its estimate in words while one is drawn', async () => {
@@ -7813,7 +7829,7 @@ describe('the first step’s ways to pay', () => {
 		expect(pill(card).getAttribute('aria-label')).toBe('Crypto: BTC');
 		type(quantity(card), '0.005');
 		await priced();
-		expect(card.find('#quantity-entry ~ .adorn-trail').textContent).toBe('~$482.10');
+		expect(card.find('#quantity-entry ~ .ds-field-suffix').textContent).toBe('~$482.10');
 		const monthly = card.find('[part~="frequency-option"] input[value="monthly"]');
 		expect(monthly.getAttribute('aria-disabled')).toBe('true');
 		expect(monthly.getAttribute('aria-label')).toBe('Monthly, not available for crypto gifts');
@@ -7834,7 +7850,7 @@ describe('the first step’s ways to pay', () => {
 		expect(
 			card.find('[part~="frequency-option"] input[value="monthly"]').getAttribute('aria-label')
 		).toBe('Monthly, not available for stock gifts');
-		expect(card.find('#quantity-entry ~ .adorn-trail').textContent).toBe('');
+		expect(card.find('#quantity-entry ~ .ds-field-suffix').textContent).toBe('');
 	});
 });
 
@@ -8132,7 +8148,7 @@ describe('a crypto gift', () => {
 		type(quantity(card), '0.005');
 		await priced();
 		expect(shows(card, '#amount-problem')).toBe('');
-		expect(shows(card, '.adorn-figure')).toBe('~$25.00');
+		expect(shows(card, '.ds-field-suffix')).toBe('~$25.00');
 	});
 
 	// the two never stand together: the bounds are said of an amount that priced, this of one that did not.
@@ -8144,7 +8160,7 @@ describe('a crypto gift', () => {
 		await priced();
 		proceed(card);
 		expect(shows(card, '#amount-problem')).toBe('Enter an amount between $5 and $50,000');
-		expect(shows(card, '.adorn-figure')).toBe('~$0.95');
+		expect(shows(card, '.ds-field-suffix')).toBe('~$0.95');
 		expect(quantity(card).getAttribute('aria-describedby')).toBe(
 			'quantity-estimate amount-problem'
 		);
@@ -8185,7 +8201,7 @@ describe('a crypto gift', () => {
 		type(quantity(card), '0.005');
 		await priced();
 		expect(asked).toEqual(['0.005']);
-		expect(shows(card, '.adorn-figure')).toBe('');
+		expect(shows(card, '.ds-field-suffix')).toBe('');
 
 		answer = async () => 2500;
 		await give(card, KEYS.USDT ?? '');
@@ -8195,16 +8211,16 @@ describe('a crypto gift', () => {
 		await priced();
 
 		expect(asked).toEqual(['0.005', '0.005']);
-		expect(shows(card, '.adorn-figure')).toBe('~$25.00');
+		expect(shows(card, '.ds-field-suffix')).toBe('~$25.00');
 
-		const estimate = shows(card, '.adorn-figure');
+		const estimate = shows(card, '.ds-field-suffix');
 		const named = pill(card).getAttribute('aria-label');
 		await give(card, KEYS.USDT ?? '');
 		await priced();
 
 		expect(asked).toEqual(['0.005', '0.005']);
 		expect(quantity(card).value).toBe('0.005');
-		expect(shows(card, '.adorn-figure')).toBe(estimate);
+		expect(shows(card, '.ds-field-suffix')).toBe(estimate);
 		expect(pill(card).getAttribute('aria-label')).toBe(named);
 
 		proceed(card);
