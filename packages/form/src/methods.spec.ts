@@ -121,6 +121,21 @@ describe('the trigger', () => {
 			'Choose other payment methods: Apple Pay, Google Pay, PayPal, Crypto, Stocks'
 		);
 	});
+
+	// card picked in euros with only US-dollar rails beside it: the drawer still lists them, refused,
+	// and the trigger that opens it lists none.
+	it('names no rail and stacks no mark where every other rail is refused', () => {
+		const trigger = methodTrigger(
+			methodRows(CONFIG, at({ currency: 'EUR', offered: ['card', 'ach', 'venmo'] }))
+		);
+
+		expect(trigger).toEqual({
+			label: 'Choose other payment methods',
+			name: 'Choose other payment methods',
+			marks: [],
+			more: 0
+		});
+	});
 });
 
 describe('the first step’s button', () => {
