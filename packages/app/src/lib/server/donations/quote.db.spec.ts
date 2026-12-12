@@ -101,17 +101,18 @@ beforeEach(async () => {
 	);
 });
 
-async function seedForm(over: { status?: string } = {}): Promise<void> {
+async function seedForm(over: { status?: string; currency?: string } = {}): Promise<void> {
 	await run(stmt('delete from form'));
 	await run(
 		stmt(
 			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
 		                   suggested_amounts, allowed_origins,
 		                   created_at, updated_at)
-		 values (?, 'General Fund', ?, ?, 'USD', 500, 1000000, '[2500,5000]', ?, 0, 0)`,
+		 values (?, 'General Fund', ?, ?, ?, 500, 1000000, '[2500,5000]', ?, 0, 0)`,
 			FORM_ID,
 			over.status ?? 'live',
 			revenueAccountId,
+			over.currency ?? 'USD',
 			JSON.stringify([ALLOWED])
 		)
 	);
@@ -723,6 +724,27 @@ describe('mintQuote() — the currency', () => {
 		expect(await db.select({ currency: donation.currency }).from(donation)).toEqual([
 			{ currency: 'USD' }
 		]);
+	});
+
+	// a form served in euros: every case above is in dollars, so a card path that charged or recorded
+	// a fixed USD would pass them all.
+	it('charges, records and prices a card gift in a form’s euros', async () => {
+		await seedForm({ currency: 'EUR' });
+		const port = provider();
+
+		const result = await mint(deps({ provider: port.port }), { currency: 'eur', coversFee: true });
+
+		expect(result.ok).toBe(true);
+		expect(port.requests[0]).toMatchObject({ currency: 'EUR', method: 'card' });
+		expect(await db.select({ currency: donation.currency }).from(donation)).toEqual([
+			{ currency: 'EUR' }
+		]);
+		const charged = port.requests[0]?.amountMinor;
+		expect(result.ok && result.quote.totalMinor).toBe(charged);
+		expect(charged).toBeGreaterThan(10_000);
+
+		const dollars = await mint(deps({ provider: provider().port }), { currency: 'USD' });
+		expect(dollars.ok || dollars.reason).toBe('invalid_request');
 	});
 
 	it('refuses a currency the form does not offer, before anything is charged', async () => {
