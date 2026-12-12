@@ -4,8 +4,8 @@
 // a wallet's sheet is opened by the processor's button and nothing else, so the press that opens it
 // is the one that mints the quote (`onPress`, which the card turns into its own press), and the
 // sheet states the review step's lines, resolved inside the click as the processor requires
-// (https://docs.stripe.com/js/elements_object/express_checkout_element_click_event, "within 1
-// second"). what the sheet authorizes is held until the quote is in: a server total other than the
+// (within one second, per https://docs.stripe.com/js/elements_object/express_checkout_element_click_event).
+// what the sheet authorizes is held until the quote is in: a server total other than the
 // one the sheet stated is refused in the sheet (`paymentFailed`) with nothing confirmed, and the flow
 // redraws the corrected total on its correction screen, whose own press on this button confirms the
 // quote it already holds. so a donor never pays a total they were not shown.
