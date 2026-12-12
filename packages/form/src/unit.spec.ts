@@ -282,7 +282,7 @@ describe('a coin gift’s review step', () => {
 			feeSwitch: 'Cover the processing fee',
 			fee: '+ about $22.73',
 			feeLine: 'You add about $22.73 toward the processing fee.',
-			totalLabel: 'Total today',
+			totalLabel: 'Total',
 			total: 'About $2,272.73',
 			action: 'Continue'
 		});

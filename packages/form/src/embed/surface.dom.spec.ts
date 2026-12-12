@@ -123,7 +123,8 @@ function kit(answers: Answers = {}): Kit {
 		destroy: () => {}
 	} as unknown as PaymentElementLike;
 	const elements: ElementsLike = {
-		create: () => element,
+		// the payment element is the only one a surface whose fields are the picker creates.
+		create: (() => element) as unknown as ElementsLike['create'],
 		update: (options) => {
 			elementUpdates.push(options);
 			return Promise.resolve();
@@ -1398,5 +1399,63 @@ describe('the quote port the surface is told through', () => {
 		const quote = quoteThrough(surface, () => Promise.resolve(QUOTE));
 		await expect(quote(REQUEST)).resolves.toEqual(QUOTE);
 		expect(told).toEqual([QUOTE]);
+	});
+});
+
+describe('a surface whose rail is the first step’s pick', () => {
+	afterEach(() => {
+		stopBuilt();
+		document.body.replaceChildren();
+	});
+
+	const reading = (method: PaymentMethod) => ({
+		method,
+		currency: 'USD',
+		lines: [{ name: 'Donation', amountMinor: 2500 }],
+		totalMinor: 2500,
+		quote: null
+	});
+
+	async function picked(k: Kit) {
+		const surface = createPaymentSurface(
+			CONFIG,
+			k.mount,
+			(rail) => k.rails.push(rail),
+			(failure) => k.unavailable.push(failure),
+			NO_FUND,
+			k.seams,
+			undefined,
+			false,
+			true
+		);
+		built.push(surface);
+		await turns();
+		return surface;
+	}
+
+	it('stands the processor of the rail picked alone in the box', async () => {
+		const k = kit();
+		const surface = await picked(k);
+		const [stripe, paypal] = [...k.mount.children] as HTMLElement[];
+
+		surface.show(reading('paypal'));
+		expect([stripe?.style.display, paypal?.style.display]).toEqual(['none', 'block']);
+
+		surface.show(reading('card'));
+		expect([stripe?.style.display, paypal?.style.display]).toEqual(['block', 'none']);
+
+		// past the review step a reading names nothing, and the box stays as the last one left it.
+		surface.show(null);
+		expect([stripe?.style.display, paypal?.style.display]).toEqual(['block', 'none']);
+	});
+
+	it('leaves every processor standing on a surface whose box is the picker', async () => {
+		const k = kit();
+		const surface = await composed(k);
+		const [stripe, paypal] = [...k.mount.children] as HTMLElement[];
+
+		surface.show(reading('paypal'));
+
+		expect([stripe?.style.display, paypal?.style.display]).toEqual(['block', 'block']);
 	});
 });

@@ -10,7 +10,8 @@
 
 import { formatMinor, formatOffer } from './money';
 import type { CoinRefusal, coinEstimate } from './checkout.machine';
-import { isInKind, type GiftUnit } from './value';
+import { railGifts } from './methods';
+import { givesOnce, isInKind, type AmountDraft, type GiftUnit } from './value';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
 
 /** what a figure is written with: the config's locale and the `FormCurrency.code` it is in. */
@@ -83,7 +84,7 @@ export const CONTINUE_TO_PAYMENT = 'Continue to payment';
 export const REVIEW = 'Review';
 export const ONE_TIME_GIFT = 'One-time gift';
 export const COVER_THE_FEE = 'Cover the processing fee';
-export const TOTAL_TODAY = 'Total today';
+export const TOTAL = 'Total';
 
 /**
  * a coin gift's review step as it reads: the money step's receipt with its fee switch, every figure
@@ -98,7 +99,7 @@ export type CoinReview = {
 	readonly feeSwitch: typeof COVER_THE_FEE;
 	readonly fee: string | null;
 	readonly feeLine: string | null;
-	readonly totalLabel: typeof TOTAL_TODAY;
+	readonly totalLabel: typeof TOTAL;
 	readonly total: string;
 	readonly action: typeof CONTINUE;
 };
@@ -131,7 +132,7 @@ export function coinReview(
 			: added === null
 				? null
 				: `You add about ${added} toward the processing fee.`,
-		totalLabel: TOTAL_TODAY,
+		totalLabel: TOTAL,
 		total: aboutEstimate(figures.totalMinor, config),
 		action: CONTINUE
 	};
@@ -398,13 +399,18 @@ export const HOW_MUCH = 'How much';
 export const HOW_MANY_SHARES = 'How many shares';
 
 /**
- * a repeating cadence's accessible name while a coin or stock is picked, which says why it is not
- * taken in place of a note under the track: `Monthly, not available for crypto gifts`.
+ * a repeating cadence's accessible name while the gift is one-time whatever the track holds
+ * (`givesOnce` in ./value.ts), which says why it is not taken in place of a note under the track:
+ * `Monthly, not available for crypto gifts`, `Monthly, not available for Venmo gifts`.
  */
-export function unavailableCadenceName(label: string, picked: GiftUnit | undefined): string | null {
-	if (picked?.kind === 'coin') return `${label}, not available for crypto gifts`;
-	if (picked?.kind === 'stock') return `${label}, not available for stock gifts`;
-	return null;
+export function unavailableCadenceName(
+	label: string,
+	draft: Pick<AmountDraft, 'unit' | 'method'>
+): string | null {
+	if (draft.unit?.kind === 'coin') return `${label}, not available for crypto gifts`;
+	if (draft.unit?.kind === 'stock') return `${label}, not available for stock gifts`;
+	if (!givesOnce(draft) || draft.method === undefined) return null;
+	return `${label}, not available for ${railGifts(draft.method)}`;
 }
 
 /**

@@ -72,7 +72,9 @@ import {
 	NAME_PATTERN,
 	OPENED_TRIBUTE,
 	payerCoversFee,
+	givesOnce,
 	isInKind,
+	ONE_TIME_RAILS,
 	sharesOf,
 	type AmountDecision,
 	type FormValue,
@@ -98,12 +100,15 @@ import {
 	type TickerMatch,
 	type TributeKind
 } from './v1';
+import type { PaymentReading } from './ports';
 import {
 	continueLabel,
 	methodRows,
 	methodTrigger,
+	reviewMethod,
 	type MethodRow,
-	type MethodTrigger
+	type MethodTrigger,
+	type ReviewMethod
 } from './methods';
 import {
 	cadenceNote,
@@ -284,6 +289,12 @@ export type State =
 			 */
 			readonly method?: PaymentMethod;
 			/**
+			 * the row naming the rail the first step picked, where the rail is that pick
+			 * (`CheckoutInput.railFromPick`) and is not card (`reviewMethod` in ./methods.ts). its
+			 * Change is `stepButtons[0]`.
+			 */
+			readonly methodRow?: ReviewMethod;
+			/**
 			 * whether this repeating gift is offered as one-time instead, because no processor still
 			 * up takes a repeating one — `oneTimeIsOfferedInstead` in ./checkout.machine.ts.
 			 * `oneTimeButton` below is the press that takes the offer.
@@ -324,10 +335,9 @@ export type State =
 			/**
 			 * the rail this gift is about to go down, echoed back before it is authorized.
 			 *
-			 * off the committed payer rather than off a control, because this form draws no rail
-			 * control — the payment provider's own fields are the picker, and they report through
-			 * `SET_METHOD` (./checkout.machine.ts). taken at the point the intent was minted for it,
-			 * so the word on this screen names the rail the quote was actually minted on.
+			 * off the committed payer, which stands on the first step's pick (`standOnGift` in
+			 * ./checkout.machine.ts). taken at the point the intent was minted for it, so the word on
+			 * this screen names the rail the quote was actually minted on.
 			 */
 			readonly method: PaymentMethod;
 	  }
@@ -530,8 +540,8 @@ export function sponsorShortName(legalName: string): string {
  * `10.00` as the row's figures do, latin digits and no grouping for the reasons `formatFigure` in
  * ./money.ts gives — `parseMinor` reads it back.
  */
-export function contributionFigure(minor: number, config: FormConfig): string {
-	const digits = minorUnitDigits(config.locale, giftCurrency(config).code);
+export function contributionFigure(minor: number, locale: string, currency: string): string {
+	const digits = minorUnitDigits(locale, currency);
 	const options = {
 		numberingSystem: 'latn',
 		useGrouping: false,
@@ -540,7 +550,7 @@ export function contributionFigure(minor: number, config: FormConfig): string {
 	} as const;
 	const major = minor / 10 ** digits;
 	try {
-		return new Intl.NumberFormat(config.locale, options).format(major);
+		return new Intl.NumberFormat(locale, options).format(major);
 	} catch {
 		return major.toFixed(digits);
 	}
@@ -784,6 +794,49 @@ function employerAskOf(snapshot: CheckoutSnapshot): EmployerAsk | null {
 }
 
 /**
+ * what the review step states and on which rail, for the payment surface (`FormCheckout.show` in
+ * ./element.ts): the gift, the contribution and the covered fee as their own lines, which add up to
+ * the total the Donate label states — or, on the correction screen, to the quote's, with the quote
+ * its press confirms. `null` off those two screens, on a gift in kind, and where the payment box
+ * is the picker (`CheckoutInput.railFromPick` absent).
+ */
+export function paymentReading(snapshot: CheckoutSnapshot): PaymentReading | null {
+	const { context, value } = snapshot;
+	const { fv, quote } = context;
+	const { method } = context.payerDraft;
+	if (!context.railFromPick || fv === null || fv.inKind !== undefined || method === undefined) {
+		return null;
+	}
+	const correcting = value === 'confirm' && quote !== null;
+	if (!correcting && value !== 'give') return null;
+	const contribution = contributionMinor(context);
+	const totalMinor = correcting ? quote.totalMinor : (shownTotalMinor(context) ?? fv.amountMinor);
+	const feeMinor = totalMinor - fv.amountMinor - contribution;
+	return {
+		method,
+		currency: pickedCurrency(context).code,
+		lines: [
+			{ name: 'Donation', amountMinor: fv.amountMinor },
+			...(contribution > 0 ? [{ name: 'Contribution', amountMinor: contribution }] : []),
+			...(feeMinor > 0 ? [{ name: 'Processing fee', amountMinor: feeMinor }] : [])
+		],
+		totalMinor,
+		quote: correcting ? quote : null
+	};
+}
+
+/** the review step's `methodRow`, where the rail is the first step's pick. */
+function reviewMethodOf(
+	context: CheckoutSnapshot['context'],
+	fv: FormValue
+): { readonly methodRow?: ReviewMethod } {
+	const { method } = context.payerDraft;
+	if (!context.railFromPick || method === undefined) return {};
+	const row = reviewMethod(method, fv.inKind, context.config.coins);
+	return row === null ? {} : { methodRow: row };
+}
+
+/**
  * the machine's flat snapshot as the value-carrying union above.
  *
  * total, with no arm that invents a step. a projection that fell through to something plausible
@@ -916,6 +969,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						...(context.payerDraft.method === undefined
 							? {}
 							: { method: context.payerDraft.method }),
+						...reviewMethodOf(context, fv),
 						...(fv.inKind?.kind === 'coin'
 							? {
 									coinReview: coinReview(asPriced(context.config), {
@@ -1040,15 +1094,18 @@ function sortedCoins(config: FormConfig): PayableCoin[] {
 }
 
 /**
- * the rails the drawer lists: the form's, a coin or stock where the step offers one, and a wallet
+ * the rails the drawer lists: the form's, a coin or stock where the step offers one, a one-time rail
+ * only on a form taking a one-time gift (`methodIsPickable` in ./checkout.machine.ts), and a wallet
  * only where a payment surface reported this device can pay with it (`CheckoutContext.wallets`). a
  * rail the picked currency does not take is listed and refused (./methods.ts).
  */
 function drawerRails(context: CheckoutSnapshot['context']): readonly PaymentMethod[] {
 	const offered = unitsOffered(context);
+	const oneTime = context.config.frequencies.includes('one_time');
 	return context.config.paymentMethods.filter((method) => {
 		if (method === 'crypto') return offered.coin;
 		if (method === 'stock') return offered.stock;
+		if (ONE_TIME_RAILS.includes(method)) return oneTime;
 		if (method === 'apple_pay' || method === 'google_pay') return context.wallets.includes(method);
 		return true;
 	});
@@ -1074,9 +1131,7 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 	const cadenceNames: Partial<Record<Frequency, string>> = {};
 	for (const frequency of FREQUENCIES) {
 		const name =
-			frequency === 'one_time'
-				? null
-				: unavailableCadenceName(FREQUENCY_LABELS[frequency], draft.unit);
+			frequency === 'one_time' ? null : unavailableCadenceName(FREQUENCY_LABELS[frequency], draft);
 		if (name !== null) cadenceNames[frequency] = name;
 	}
 	return {
@@ -1223,7 +1278,7 @@ export function connect<
 					value: frequency,
 					label: FREQUENCY_LABELS[frequency],
 					checked: frequency === selectedFrequency,
-					unavailable: inKind && frequency !== 'one_time',
+					unavailable: givesOnce(draft) && frequency !== 'one_time',
 					onChange: () => send({ type: 'SET_FREQUENCY', frequency })
 				})
 			)
@@ -1382,11 +1437,8 @@ export function connect<
 
 		continueButton: button({ onClick: () => send({ type: 'CONTINUE' }) }),
 
-		// no rail control, and its absence is the decision. the payment provider's own fields draw
-		// a picker over the rails the deployment offers, and a second one here would be a choice a
-		// donor could set two ways — the provider's fields collect for whichever one they hold, so
-		// ours would be the copy that is wrong. the flow learns the rail from the provider instead,
-		// through `SET_METHOD` (./checkout.machine.ts).
+		// no rail control past the first step: the drawer's pick (`pickMethod` above) is the rail, and
+		// the review step's Change goes back to that step for another.
 
 		// the receipt needs a name and somewhere to send itself; nothing here is a marketing
 		// field. each carries its own value so a layout never reads `payerDraft` directly.
@@ -1464,13 +1516,17 @@ export function connect<
 			value:
 				context.contribution?.typedMinor == null
 					? ''
-					: contributionFigure(context.contribution.typedMinor, config),
+					: contributionFigure(
+							context.contribution.typedMinor,
+							config.locale,
+							pickedCurrency(context).code
+						),
 			onChange: (text: string) => {
 				if (text.trim() === '') {
 					send({ type: 'SET_CONTRIBUTION', amountMinor: null });
 					return;
 				}
-				const amountMinor = parseMinor(text, config.locale, giftCurrency(config).code);
+				const amountMinor = parseMinor(text, config.locale, pickedCurrency(context).code);
 				if (amountMinor !== null) send({ type: 'SET_CONTRIBUTION', amountMinor });
 			},
 			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })

@@ -275,7 +275,9 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				fund,
 				undefined,
 				ira,
-				HOLD_UNTIL_TOUCH
+				HOLD_UNTIL_TOUCH,
+				// the element's first step draws the drawer the rail is picked in.
+				true
 			);
 			// the quote port, wrapped so the payment surface hears of the quote on the press and
 			// again once it lands — `quoteThrough` in ./surface.ts says why both.
@@ -306,10 +308,13 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				// the Venmo and IRA (QCD) options' readings, passed straight through for the fund's reason.
 				offerVenmo: surface.offerVenmo,
 				offerIra: surface.offerIra,
-				// the count the card heads the payment box from, passed straight through.
-				rows: surface.rows,
-				// what the processors still up can take, passed straight through as the count is.
+				// what the processors still up can take, passed straight through.
 				repeatingUnavailable: surface.repeatingUnavailable,
+				// the review step's reading and the wallet button's two reports, passed straight through
+				// for the cadence's reason.
+				show: surface.show,
+				wallets: surface.wallets,
+				walletPressed: surface.walletPressed,
 				claimSuccess: () => claimSuccess(resumeToken),
 				searchTickers: createTickerRead(origin, config.formId),
 				// the card letting go of the surface built for this configuration, and it is this
