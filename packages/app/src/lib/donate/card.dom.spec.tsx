@@ -3262,15 +3262,16 @@ describe('what the donor gives, on the first step', () => {
 		expect(continueOf(root).querySelector('.action-label')?.textContent).toBe(copy.CONTINUE);
 	});
 
-	// the slot the payment methods' circles mount in stands empty and draws nothing.
-	it('holds an empty, hidden slot for the method circles inside Continue', async () => {
+	// the methods are drawn under Continue, on the form's trigger, and nothing inside it holds them.
+	it('draws no slot for method circles inside Continue', async () => {
 		deployment();
 		const { root } = await card(WITH_EVERYTHING);
-		const slot = one(continueOf(root), '.method-marks');
 
-		expect(slot.hidden).toBe(true);
-		expect(slot.getAttribute('aria-hidden')).toBe('true');
-		expect(slot.childNodes).toHaveLength(0);
+		expect(continueOf(root).querySelector('.method-marks')).toBeNull();
+		expect([...continueOf(root).children].map((child) => child.className)).toEqual([
+			'action-label',
+			'ds-spinner'
+		]);
 	});
 
 	it('goes from a stock picked on step 1 through the details to the stock pending screen', async () => {

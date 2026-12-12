@@ -786,8 +786,6 @@ export function AmountStep({
 					onClick={onContinue}
 				>
 					<span className="action-label">{next.label}</span>
-					{/* where the payment methods' circles stand once they are decided; empty, so hidden. */}
-					<span className="method-marks" aria-hidden="true" hidden />
 					<span className="ds-spinner" aria-hidden="true" />
 				</button>
 				{toPayment === null ? null : (
