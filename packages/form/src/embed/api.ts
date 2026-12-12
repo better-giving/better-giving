@@ -344,8 +344,9 @@ export function tickersUrl(origin: string, formId: string, query: string): strin
  * the search the unit panel's Stocks group makes: `GET /api/v1/forms/:id/tickers?q=`, for
  * `TickerSearchPorts.search` in ../ticker-search.ts.
  *
- * the rows that are `{ symbol, name, priceMinor }`, in the deployment's order (`tickerMatchOf`); an answer that is no list, a
- * refusal and an unreachable deployment all reject, which the group states as the search failing.
+ * the rows that are `{ symbol, name, priceMinor }`, in the deployment's order (`tickerMatchOf`); an
+ * answer that is no list, a refusal and an unreachable deployment all reject, which the group states
+ * as the search failing.
  * `credentials: 'omit'` for `createQuote`'s reason.
  */
 export function createTickerRead(
