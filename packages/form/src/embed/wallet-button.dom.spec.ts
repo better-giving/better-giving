@@ -129,6 +129,16 @@ describe('the wallet button', () => {
 		});
 	});
 
+	// one button and no overflow menu, in a layout Stripe accepts: `overflow: 'never'` cannot be
+	// combined with a `maxRows` above 0 (https://docs.stripe.com/js, the Express Checkout Element's
+	// `layout`), and Stripe.js takes the pair at create() without saying so.
+	it('lays out one column with no overflow menu and no row limit', () => {
+		const k = kit();
+		createWalletButton(k.stripe, document.createElement('div'), options());
+
+		expect(k.created[0]?.layout).toEqual({ maxColumns: 1, overflow: 'never' });
+	});
+
 	it('reports the wallets this device can pay with, among the ones offered', () => {
 		const k = kit();
 		const reported: unknown[] = [];
