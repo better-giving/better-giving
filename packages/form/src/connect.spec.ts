@@ -891,7 +891,7 @@ describe('what the donor gives, projected', () => {
 		expect(get().unit.entry).toEqual({
 			name: 'Amount',
 			unitLabel: 'BTC',
-			estimate: '≈ $482.10',
+			estimate: '~$482.10',
 			estimateDescription: 'About $482.10 in US dollars',
 			unpriced: null
 		});
@@ -932,7 +932,7 @@ describe('what the donor gives, projected', () => {
 		answer = async () => 48_210;
 		typeIn('0.005');
 		await priced();
-		expect(get().unit.entry).toMatchObject({ estimate: '≈ $482.10', unpriced: null });
+		expect(get().unit.entry).toMatchObject({ estimate: '~$482.10', unpriced: null });
 
 		answer = async () => null;
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });

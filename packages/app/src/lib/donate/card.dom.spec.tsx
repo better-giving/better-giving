@@ -2987,7 +2987,7 @@ describe('what the donor gives, on the first step', () => {
 
 		expect(trail().querySelector('.adorn-figure + .adorn-unit')).not.toBeNull();
 		expect(one(root, '.adorn-figure').hidden).toBe(false);
-		expect(one(root, '.adorn-figure').textContent).toBe('≈ $482.10');
+		expect(one(root, '.adorn-figure').textContent).toBe('~$482.10');
 		expect(one(root, '.adorn-unit').textContent).toBe('BTC');
 		expect(root.querySelector('.unit-estimate')).toBeNull();
 		expect(root.textContent).not.toContain('valued in US dollars');
@@ -3060,7 +3060,7 @@ describe('what the donor gives, on the first step', () => {
 			await priced();
 			expect(tray.getAttribute('data-figure')).toBe('below');
 			const under = one(root, '.unit-figure');
-			expect(under.textContent).toBe('≈ $482.10');
+			expect(under.textContent).toBe('~$482.10');
 			expect(under.getAttribute('aria-hidden')).toBe('true');
 
 			type(quantity(root), '0.005');
@@ -3074,7 +3074,7 @@ describe('what the donor gives, on the first step', () => {
 	});
 
 	// a laid-out row, given since happy-dom lays nothing out: every line is 12 per character, so the
-	// figure `≈ $482.10` is 108 and `BTC` 36; the tile is 300, and the box beside its marks is 136
+	// figure `~$482.10` is 96 and `BTC` 36; the tile is 300, and the box beside its marks is 136
 	// (`clientWidth`, and the `inline-size` `contentRoom` in ./steps/amount.tsx reads) with no border
 	// and 12 and 8 of inline padding, so the value has 116 of room.
 	const laidOut = async (amount: string): Promise<HTMLElement> => {
@@ -3797,7 +3797,7 @@ describe('a crypto gift', () => {
 				await priced();
 
 				expect(underBox(root)).toBeNull();
-				expect(one(root, '.adorn-figure').textContent).toBe('≈ $25.00');
+				expect(one(root, '.adorn-figure').textContent).toBe('~$25.00');
 				expect(quantity(root).getAttribute('aria-describedby')).toBe('amount-estimate');
 				expect(one(root, '#amount-estimate').textContent).toBe('About $25.00 in US dollars');
 				expect(said(root)).not.toContain(COIN_PRICE_FAILED);
