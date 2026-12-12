@@ -130,7 +130,11 @@ export function methodTrigger(rows: readonly MethodRow[]): MethodTrigger | null 
 	const marks = branded.length <= MARKS_SHOWN ? branded : branded.slice(0, MARKS_SHOWN - 1);
 	return {
 		label: TRIGGER_LABEL,
-		name: `${TRIGGER_LABEL}: ${others.map((row) => row.label).join(', ')}`,
+		// every other row refused leaves no rail to list, and the drawer still opens on the refusals.
+		name:
+			others.length === 0
+				? TRIGGER_LABEL
+				: `${TRIGGER_LABEL}: ${others.map((row) => row.label).join(', ')}`,
 		marks,
 		more: branded.length <= MARKS_SHOWN ? 0 : others.length - marks.length
 	};
