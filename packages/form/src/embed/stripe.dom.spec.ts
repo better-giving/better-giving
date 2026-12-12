@@ -1947,7 +1947,9 @@ describe('a rail picked on the first step', () => {
 		await settle();
 
 		expect([fields.style.display, button.style.display]).toEqual(['none', 'block']);
-		expect(kit.expressUpdates).toEqual([{ paymentMethodOrder: ['applePay'] }]);
+		// the wallet's own button draws that wallet alone (./wallet-button.ts), so nothing is reordered.
+		expect(kit.expressUpdates).toEqual([]);
+		expect((button.firstElementChild as HTMLElement).style.display).toBe('block');
 	});
 
 	it('destroys the wallet button on stop and asks nothing of it after', async () => {

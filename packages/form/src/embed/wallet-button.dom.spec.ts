@@ -39,22 +39,29 @@ function kit(
 	const groupUpdates: Record<string, unknown>[] = [];
 	const updates: Record<string, unknown>[] = [];
 	const confirmations: Record<string, unknown>[] = [];
-	const handlers: Record<string, (event: never) => void> = {};
-	const element: ExpressCheckoutElementLike = {
-		mount: () => {},
-		update: (options) => void updates.push(options),
-		on: (event: string, handler: (payload: never) => void) => {
-			handlers[event] = handler;
-		},
-		destroy: () => {}
-	} as ExpressCheckoutElementLike;
+	/** each element's own handlers, in the order the elements were created. */
+	const handlers: Record<string, (event: never) => void>[] = [];
+	/** the node each element was mounted in, in the same order. */
+	const mounted: HTMLElement[] = [];
+	const element = (): ExpressCheckoutElementLike => {
+		const own: Record<string, (event: never) => void> = {};
+		handlers.push(own);
+		return {
+			mount: (node: HTMLElement) => void mounted.push(node),
+			update: (options: Record<string, unknown>) => void updates.push(options),
+			on: (event: string, handler: (payload: never) => void) => {
+				own[event] = handler;
+			},
+			destroy: () => {}
+		} as ExpressCheckoutElementLike;
+	};
 	const stripe: WalletStripeLike = {
 		elements: (options) => {
 			groups.push(options);
 			return {
 				create: (_type, options) => {
 					created.push(options);
-					return element;
+					return element();
 				},
 				update: async (options) => void groupUpdates.push(options),
 				submit: async () => ({})
@@ -65,8 +72,10 @@ function kit(
 			return confirm();
 		}
 	};
-	const fire = <T>(event: string, payload: T) => (handlers[event] as (payload: T) => void)(payload);
-	return { stripe, created, groups, groupUpdates, updates, confirmations, fire };
+	/** `event` from the element created `at`th, the first where unsaid. */
+	const fire = <T>(event: string, payload: T, at = 0) =>
+		(handlers[at]?.[event] as (payload: T) => void)(payload);
+	return { stripe, created, groups, groupUpdates, updates, confirmations, mounted, fire };
 }
 
 function options(over: Partial<WalletButtonOptions> = {}): WalletButtonOptions {
@@ -151,16 +160,54 @@ describe('the wallet button', () => {
 			})
 		);
 
-		const ready: ExpressCheckoutReadyLike = {
-			availablePaymentMethods: { applePay: false, googlePay: true }
-		};
-		k.fire('ready', ready);
-		k.fire('ready', { availablePaymentMethods: undefined } satisfies ExpressCheckoutReadyLike);
+		// each wallet's own button says whether this device can pay with it.
+		const apple: ExpressCheckoutReadyLike = { availablePaymentMethods: { applePay: false } };
+		const google: ExpressCheckoutReadyLike = { availablePaymentMethods: { googlePay: true } };
+		k.fire('ready', apple, 0);
+		k.fire('ready', google, 1);
+		k.fire('ready', { availablePaymentMethods: undefined } satisfies ExpressCheckoutReadyLike, 1);
 
-		expect(reported).toEqual([['google_pay'], []]);
+		expect(reported).toEqual([[], ['google_pay'], []]);
 	});
 
-	it('draws the picked wallet first, in the currency and total the review step states', async () => {
+	// `paymentMethods` is fixed at create() (`StripeExpressCheckoutElementUpdateOptions` in
+	// @stripe/stripe-js 9.12.1 has no such key), so each offered wallet has a button of its own that
+	// draws that wallet alone, and the pick decides which one shows.
+	it('draws each offered wallet in a button of its own that shows that wallet alone', () => {
+		const k = kit();
+		createWalletButton(
+			k.stripe,
+			document.createElement('div'),
+			options({ offered: ['apple_pay', 'google_pay'] })
+		);
+
+		expect(k.groups).toHaveLength(2);
+		expect(k.created.map((created) => created.paymentMethods)).toEqual([
+			expect.objectContaining({ applePay: 'auto', googlePay: 'never' }),
+			expect.objectContaining({ applePay: 'never', googlePay: 'auto' })
+		]);
+	});
+
+	it('shows the picked wallet’s button and hides the other', () => {
+		const k = kit();
+		const node = document.createElement('div');
+		const button = createWalletButton(
+			k.stripe,
+			node,
+			options({ offered: ['apple_pay', 'google_pay'] })
+		);
+		const shown = () => k.mounted.map((mount) => mount.style.display);
+		expect(k.mounted.every((mount) => mount.parentElement === node)).toBe(true);
+
+		button.show(SHEET);
+		expect(shown()).toEqual(['block', 'none']);
+		button.show({ ...SHEET, method: 'google_pay' });
+		expect(shown()).toEqual(['none', 'block']);
+		button.show(null);
+		expect(shown()).toEqual(['none', 'none']);
+	});
+
+	it('states the currency and total the review step states on the picked wallet’s button', async () => {
 		const k = kit();
 		const button = createWalletButton(k.stripe, document.createElement('div'), options());
 
@@ -168,7 +215,8 @@ describe('the wallet button', () => {
 		await settle();
 
 		expect(k.groupUpdates).toEqual([{ amount: 2606, currency: 'eur' }]);
-		expect(k.updates).toEqual([{ paymentMethodOrder: ['applePay'] }]);
+		// one wallet per button, so there is no order to ask the processor for.
+		expect(k.updates).toEqual([]);
 	});
 
 	it('mints the quote at the press and states the review step’s lines in the sheet', () => {
