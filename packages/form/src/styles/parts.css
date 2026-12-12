@@ -3073,7 +3073,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the transparent outline is not decoration. forced-colors mode replaces the box-shadow with
  * nothing and paints the outline in the user's own colour, so removing the outline outright is
  * what would leave that user with no focus indicator at all. the two blocks below that have no
- * transparent outline are the two whose ring *is* an outline, and each says so where it stands.
+ * transparent outline are the two whose ring *is* an outline, and each says so where it stands. the
+ * amount box's input draws no ring at all: its box's layer carries the transparent outline.
  *
  * the registry's button and tick box — `.ds-btn`, `.ds-checkbox` — ring themselves in the registry's
  * way (`:focus-visible` in ../registry/styles/button-css.css and checkbox-css.css) and are taken out
