@@ -534,7 +534,7 @@ function successDetail(context: CheckoutContext): DonateFormEventDetails['bg-don
 	};
 }
 
-/** what a wallet press refused while the challenge asks for the donor says on the card's live region. */
+/** what the card's live region says when a wallet press is refused while the challenge is unsolved. */
 export const WALLET_WAITS_ON_CHALLENGE =
 	'Complete the security check below, then press the button again.';
 

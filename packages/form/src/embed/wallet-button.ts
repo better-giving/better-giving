@@ -291,7 +291,8 @@ export function createWalletButton(
 				try {
 					element.destroy();
 				} catch {
-					// what survives is inside the processor's own script, out of reach from here.
+					// `destroy()` can throw on an element the processor already tore down, and nothing
+					// is left to recover.
 				}
 			}
 		}
