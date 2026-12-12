@@ -89,6 +89,8 @@ type Recorder = {
 	readonly offs: string[];
 	/** one entry per element group the adapter destroyed. */
 	readonly destroyed: number[];
+	/** one entry per wallet button the adapter destroyed. */
+	readonly expressDestroyed: number[];
 	/** how many times the adapter moved the caret into the provider's own fields. */
 	readonly focused: number;
 	readonly collapsed: number;
@@ -179,11 +181,17 @@ function recorder(answers: Answers = {}): Recorder {
 		}
 	};
 
+	// the real one refuses an update once destroyed, so a call reaching it after the surface stopped
+	// throws here as it would on the host page.
+	const expressDestroyed: number[] = [];
 	const express: ExpressCheckoutElementLike = {
 		mount: () => {},
-		update: (options) => void expressUpdates.push(options),
+		update: (options) => {
+			if (expressDestroyed.length > 0) throw new Error('the wallet button was destroyed');
+			expressUpdates.push(options);
+		},
 		on: () => {},
-		destroy: () => {}
+		destroy: () => void expressDestroyed.push(expressDestroyed.length + 1)
 	};
 
 	const elements: ElementsLike = {
@@ -229,6 +237,7 @@ function recorder(answers: Answers = {}): Recorder {
 		retrieved,
 		offs,
 		destroyed,
+		expressDestroyed,
 		// a getter, because every other field here is an array a case reads after the fact and a
 		// number read off the object at return time would be the count before anything happened.
 		get focused() {
@@ -1938,6 +1947,20 @@ describe('a rail picked on the first step', () => {
 
 		expect([fields.style.display, button.style.display]).toEqual(['none', 'block']);
 		expect(kit.expressUpdates).toEqual([{ paymentMethodOrder: ['applePay'] }]);
+	});
+
+	it('destroys the wallet button on stop and asks nothing of it after', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit, [], WALLETS, { wallet: hooks() });
+		await settle();
+
+		surface.stop();
+		surface.show(reading('apple_pay'));
+		surface.cadence('monthly');
+		await settle();
+
+		expect(kit.expressDestroyed).toHaveLength(1);
+		expect(kit.expressUpdates).toEqual([]);
 	});
 
 	it('prices the fields in the currency picked before a quote is minted', async () => {
