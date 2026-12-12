@@ -27,7 +27,8 @@ import {
 	type Program,
 	type Quote,
 	type QuoteRequest,
-	type StockPledgeRequest
+	type StockPledgeRequest,
+	type WalletMethod
 } from './v1';
 import { DEFAULT_SHAPE } from './views';
 import { EMPLOYER_CLASS } from './employer-ask';
@@ -38,6 +39,7 @@ import { createFormRuntime } from './embed/runtime';
 import { createPaymentSurface, type PaymentSeams, quoteThrough } from './embed/surface';
 import { APPEARANCE_INPUTS } from './styles/appearance';
 import partStyles from './styles/parts.css?inline';
+import seamStyles from './styles/seams.css?inline';
 import layoutStyles from './styles/layout.css?inline';
 import motionStyles from './styles/motion.css?inline';
 import tokenStyles from './styles/tokens.css?inline';
@@ -224,6 +226,8 @@ type Options = {
 	readonly children?: string;
 	/** where the element is put; the document's body where unsaid. */
 	readonly parent?: ParentNode;
+	/** the wallets the payment surface says this device can pay with; none where unsaid. */
+	readonly wallets?: readonly WalletMethod[];
 };
 
 /**
@@ -335,6 +339,7 @@ async function mount(options: Options = {}): Promise<Mounted> {
 					repeatingUnavailable: (listener) => {
 						repeating = listener;
 					},
+					wallets: (listener) => listener(options.wallets ?? []),
 					...(options.searchTickers === undefined ? {} : { searchTickers: options.searchTickers }),
 					stop: () => options.torn?.()
 				};
@@ -1260,8 +1265,8 @@ describe('the style adoption', () => {
 		const card = await mount();
 
 		expect(documentSheets(card)).toHaveLength(1);
-		// the shared five, and the element's own brand scale after them (./styles/brand.ts)
-		expect(card.shadow.adoptedStyleSheets).toHaveLength(6);
+		// the shared six, and the element's own brand scale after them (./styles/brand.ts)
+		expect(card.shadow.adoptedStyleSheets).toHaveLength(7);
 	});
 
 	it('hands the document the seed registrations, and no face and no rule a host page could match', () => {
@@ -1319,7 +1324,7 @@ describe('the style adoption', () => {
 		// whose `ownerDocument` is already the new one, which is what an engine does.
 		(card.host as HTMLElement & { adoptedCallback(): void }).adoptedCallback();
 
-		expect(card.shadow.adoptedStyleSheets).toHaveLength(6);
+		expect(card.shadow.adoptedStyleSheets).toHaveLength(7);
 		expect(other.adoptedStyleSheets).toHaveLength(1);
 		expect(other.adoptedStyleSheets[0]).not.toBe(before);
 		expect(document.adoptedStyleSheets).not.toContain(card.shadow.adoptedStyleSheets[0]);
@@ -5289,7 +5294,7 @@ describe('the stylesheets', () => {
 	// case in this block is reading.
 	const COMMENT = /\/\*[\s\S]*?\*\//g;
 	const declarations = (sheet: string) => sheet.replace(COMMENT, '');
-	const still = `${declarations(partStyles)}\n${declarations(layoutStyles)}`;
+	const still = `${declarations(partStyles)}\n${declarations(seamStyles)}\n${declarations(layoutStyles)}`;
 	const moving = declarations(motionStyles);
 	const css = `${still}\n${moving}`;
 	// the two sheets the card's own three do not cover: the unit panel's (./unit-panel.ts) and the
@@ -5537,6 +5542,7 @@ describe('the stylesheets', () => {
 			'motion.css',
 			'parts.css',
 			'rows.css',
+			'seams.css',
 			'tokens.css',
 			'units.css'
 		]);
@@ -6934,8 +6940,18 @@ const unitPanel = (card: Mounted): ShadowRoot => {
 	return host.shadowRoot;
 };
 
-/** the donor opening the panel and picking the row keyed `value` (`unitKey` in ./unit.ts). */
+/**
+ * the donor picking the row keyed `value` (`unitKey` in ./unit.ts, `currency:<code>` for a currency):
+ * a coin or a stock is the drawer's Crypto or Stocks row first, which is what puts the coins or the
+ * ticker search in the pill's list, then the pill's row.
+ */
 async function give(card: Mounted, value: string): Promise<void> {
+	const rail = value.startsWith('coin:') ? 'crypto' : value.startsWith('stock:') ? 'stock' : null;
+	const row = rail === null ? null : card.find(`.ds-list-row[data-method="${rail}"]`);
+	if (row !== null && row.getAttribute('aria-pressed') !== 'true') {
+		row.click();
+		await settle();
+	}
 	pill(card).click();
 	await settle();
 	(unitPanel(card).querySelector(`[role="option"][data-value="${value}"]`) as HTMLElement).click();
@@ -6996,7 +7012,7 @@ describe('what the donor gives, on the first step', () => {
 		const card = await mount();
 		const head = amountHead(card);
 
-		expect(head.querySelector('button')).toBeNull();
+		expect((head.querySelector('button') as HTMLElement).hidden).toBe(true);
 		expect(head.querySelector('.unit-text')?.textContent).toBe('USD');
 		expect(head.querySelector('[role="button"]')).toBeNull();
 	});
@@ -7006,33 +7022,30 @@ describe('what the donor gives, on the first step', () => {
 		[...pill(card).querySelectorAll('.ds-avatar-group > .ds-avatar')].map(
 			(disc) => disc.querySelector('img')?.getAttribute('src') ?? ''
 		);
+	/** the drawer's row for `method`, pressed. */
+	const pickRail = async (card: Mounted, method: PaymentMethod) => {
+		card.find(`.ds-list-row[data-method="${method}"]`).click();
+		await settle();
+	};
 
-	it('draws a pill naming the currency and only the other kinds the deployment takes', async () => {
-		const crypto = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
-		const button = pill(crypto);
+	it('turns the plain currency into a pill holding the coin once crypto is picked', async () => {
+		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
+		await pickRail(card, 'crypto');
+		const button = pill(card);
 
-		expect(button.getAttribute('type')).toBe('button');
+		expect(button.hidden).toBe(false);
+		expect(amountHead(card).querySelector('.unit-text')?.hasAttribute('hidden')).toBe(true);
 		expect(button.getAttribute('aria-haspopup')).toBe('dialog');
 		expect(button.getAttribute('aria-expanded')).toBe('false');
-		expect(button.getAttribute('aria-label')).toBe('Currency: USD. Also crypto');
-		expect(button.querySelector('.unit-code')?.textContent).toBe('USD');
+		expect(button.getAttribute('aria-label')).toBe('Crypto: BTC');
+		expect(button.querySelector('.unit-code')?.textContent).toBe('BTC');
 		expect(button.querySelector('.ds-avatar-group')?.getAttribute('aria-hidden')).toBe('true');
 		expect(
 			[...button.querySelectorAll('.ds-avatar')].every((disc) =>
 				disc.classList.contains('ds-avatar-xs')
 			)
 		).toBe(true);
-		const [flag, coin] = discs(crypto);
-		expect(discs(crypto)).toHaveLength(2);
-		expect(flag).toMatch(/^data:image\/svg\+xml,/);
-		expect(coin).toBe('https://processor.example/btc.svg');
-		crypto.host.remove();
-
-		const everything = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
-		expect(pill(everything).getAttribute('aria-label')).toBe(
-			'Currency: USD. Also crypto and stocks'
-		);
-		expect(discs(everything)).toHaveLength(3);
+		expect(discs(card)).toEqual(['https://processor.example/btc.svg']);
 	});
 
 	// where the caret ends is ./element.browser.spec.ts's: the panel's machine puts it back in its
@@ -7040,6 +7053,7 @@ describe('what the donor gives, on the first step', () => {
 	// which shows no popover, does not. what is asserted here is that the card puts it on the pill.
 	it('opens the panel from the pill, and puts the caret back on the pill after a pick', async () => {
 		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
+		await pickRail(card, 'crypto');
 		const dialog = unitPanel(card).querySelector('[role="dialog"]') as HTMLElement;
 		expect(dialog.getAttribute('aria-label')).toBe('What you give');
 
@@ -7047,25 +7061,30 @@ describe('what the donor gives, on the first step', () => {
 		await settle();
 		expect(pill(card).getAttribute('aria-expanded')).toBe('true');
 		expect(unitPanel(card).activeElement).toBe(unitPanel(card).querySelector('[role="combobox"]'));
+		expect(
+			[...unitPanel(card).querySelectorAll('[role="option"]')].map((row) =>
+				row.getAttribute('data-value')
+			)
+		).toEqual(['coin:btc', 'coin:eth']);
 		let focused = 0;
 		pill(card).addEventListener('focus', () => {
 			focused += 1;
 		});
 
 		(
-			unitPanel(card).querySelector('[role="option"][data-value="coin:btc"]') as HTMLElement
+			unitPanel(card).querySelector('[role="option"][data-value="coin:eth"]') as HTMLElement
 		).click();
 		await settle();
 
 		expect(pill(card).getAttribute('aria-expanded')).toBe('false');
-		expect(pill(card).getAttribute('aria-label')).toBe('Crypto: BTC');
-		expect(pill(card).querySelector('.unit-code')?.textContent).toBe('BTC');
-		expect(discs(card)).toEqual(['https://processor.example/btc.svg']);
+		expect(pill(card).getAttribute('aria-label')).toBe('Crypto: ETH');
+		expect(pill(card).querySelector('.unit-code')?.textContent).toBe('ETH');
 		expect(focused).toBe(1);
 	});
 
 	it('closes the panel on a second press of the pill', async () => {
 		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
+		await pickRail(card, 'crypto');
 		pill(card).click();
 		await settle();
 
@@ -7073,7 +7092,7 @@ describe('what the donor gives, on the first step', () => {
 		await settle();
 
 		expect(pill(card).getAttribute('aria-expanded')).toBe('false');
-		expect(pill(card).getAttribute('aria-label')).toBe('Currency: USD. Also crypto');
+		expect(pill(card).getAttribute('aria-label')).toBe('Crypto: BTC');
 	});
 
 	/** a card on the everything deployment with AAPL picked, as a donor searches for it. */
@@ -7084,6 +7103,7 @@ describe('what the donor gives, on the first step', () => {
 			searchTickers: async () => [{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null }],
 			...options
 		});
+		await pickRail(card, 'stock');
 		pill(card).click();
 		await settle();
 		const box = unitPanel(card).querySelector('[role="combobox"]') as HTMLInputElement;
@@ -7107,20 +7127,19 @@ describe('what the donor gives, on the first step', () => {
 			(mark as HTMLElement).hidden ? '' : (mark.textContent ?? '')
 		);
 
-	it('takes a coin amount in one box named Amount, its estimate in the box before the unit', async () => {
+	it('takes a coin amount in one box named Amount, its dollar estimate in the trailing slot', async () => {
 		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
 		await give(card, 'coin:btc');
 
 		expect(tilesShown(card)).toBe(false);
 		expect(card.find(`label[for="quantity-entry"]`).textContent).toBe('Amount');
-		expect(trail(card)).toEqual(['', 'BTC']);
+		expect(trail(card)).toEqual(['']);
 
 		type(quantity(card), '0.005');
 		await priced();
 
 		expect(trailGroup(card).getAttribute('aria-hidden')).toBe('true');
-		expect(trailGroup(card).querySelector('.adorn-figure + .adorn-unit')).not.toBeNull();
-		expect(trail(card)).toEqual(['≈ $482.10', 'BTC']);
+		expect(trail(card)).toEqual(['~$482.10']);
 		expect(card.shadow.textContent).not.toContain('valued in US dollars');
 	});
 
@@ -7187,8 +7206,8 @@ describe('what the donor gives, on the first step', () => {
 			type(quantity(card), '1234.5678901234567890123');
 			await priced();
 			expect(tray.getAttribute('data-figure')).toBe('below');
-			expect(shows(card, '.unit-figure')).toBe('≈ $482.10');
-			expect(trail(card)).toEqual(['≈ $482.10', 'BTC']);
+			expect(shows(card, '.unit-figure')).toBe('~$482.10');
+			expect(trail(card)).toEqual(['~$482.10']);
 
 			type(quantity(card), '0.005');
 			await priced();
@@ -7202,43 +7221,66 @@ describe('what the donor gives, on the first step', () => {
 		}
 	});
 
-	it('takes a share count in the same box, with no estimate and nothing under it', async () => {
+	it('takes a share count in the same box labelled How many shares, with no estimate without a price', async () => {
 		const card = await giveStock();
 		type(quantity(card), '50');
 		await priced();
 
 		expect(tilesShown(card)).toBe(false);
-		expect(card.find(`label[for="quantity-entry"]`).textContent).toBe('Number of shares');
-		expect(trail(card)).toEqual(['', 'shares']);
+		expect(card.find(`label[for="quantity-entry"]`).textContent).toBe('How many shares');
+		expect(trail(card)).toEqual(['']);
 		expect(quantity(card).closest('.tiles')?.hasAttribute('data-figure')).toBe(false);
 		expect(shows(card, '.unit-figure')).toBe('');
 		expect(quantity(card).hasAttribute('aria-describedby')).toBe(false);
 		expect(pill(card).getAttribute('aria-label')).toBe('Stock: AAPL');
-		expect(card.shadow.textContent).not.toContain('valued in US dollars');
+	});
+
+	it('estimates the shares in the trailing slot where the search answers a price', async () => {
+		const card = await mount({
+			config: WITH_EVERYTHING,
+			ports: UNIT_PORTS,
+			searchTickers: async () => [{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: 23_280 }]
+		});
+		await pickRail(card, 'stock');
+		pill(card).click();
+		await settle();
+		type(unitPanel(card).querySelector('[role="combobox"]') as HTMLInputElement, 'aa');
+		await new Promise((resolve) => setTimeout(resolve, TICKER_DEBOUNCE_MS + 20));
+		(
+			unitPanel(card).querySelector('[role="option"][data-value="stock:AAPL"]') as HTMLElement
+		).click();
+		await settle();
+
+		type(quantity(card), '50');
+		await settle();
+
+		expect(trail(card)).toEqual(['~$11,640.00']);
+		expect(card.find('#quantity-estimate').textContent).toBe('About $11,640.00 in US dollars');
 	});
 
 	const cadences = (card: Mounted) =>
 		card.all('[part~="frequency-option"] input') as HTMLInputElement[];
 
-	it('holds a coin gift to one-time, saying so under the track, with every cadence a real control', async () => {
+	it('holds a coin gift to one-time, naming each repeating cadence unavailable, every cadence a real control', async () => {
 		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
 		expect(cadences(card).map((input) => input.getAttribute('aria-disabled'))).toEqual([
 			null,
 			null,
 			null
 		]);
-		expect(shows(card, '#cadence-note')).toBe('');
 
 		await give(card, 'coin:btc');
 		const [oneTime, monthly, yearly] = cadences(card);
 
-		expect(shows(card, '#cadence-note')).toBe('Crypto gifts are one-time only.');
+		expect(monthly?.getAttribute('aria-label')).toBe('Monthly, not available for crypto gifts');
+		expect(yearly?.getAttribute('aria-label')).toBe('Yearly, not available for crypto gifts');
 		for (const repeating of [monthly, yearly]) {
 			expect(repeating?.getAttribute('aria-disabled')).toBe('true');
-			expect(repeating?.getAttribute('aria-describedby')).toBe('cadence-note');
+			expect(repeating?.hasAttribute('aria-describedby')).toBe(false);
 			expect(repeating?.disabled).toBe(false);
 		}
 		expect(oneTime?.hasAttribute('aria-disabled')).toBe(false);
+		expect(oneTime?.hasAttribute('aria-label')).toBe(false);
 
 		press(monthly as HTMLElement);
 
@@ -7246,136 +7288,34 @@ describe('what the donor gives, on the first step', () => {
 		expect(monthly?.checked).toBe(false);
 	});
 
-	it('says a stock gift is one-time only', async () => {
+	it('names Monthly unavailable for a stock gift', async () => {
 		const card = await giveStock();
 
-		expect(shows(card, '#cadence-note')).toBe('Stock gifts are one-time only.');
+		expect(cadences(card)[1]?.getAttribute('aria-label')).toBe(
+			'Monthly, not available for stock gifts'
+		);
 		expect(cadences(card)[1]?.getAttribute('aria-disabled')).toBe('true');
 	});
 
-	/** the amount step's Continue, and the eyebrow standing over it. */
-	const next = (card: Mounted) => card.find('.next > [part~="action"]');
-	const eyebrow = (card: Mounted) => shows(card, '.next > .eyebrow');
-	const described = (card: Mounted) =>
-		card.shadow.getElementById(next(card).getAttribute('aria-describedby') ?? '')?.textContent;
-
-	it('heads Continue with the next step and names the methods there, where several are offered', async () => {
-		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
-		const button = next(card);
-
-		expect(eyebrow(card)).toBe('Next: payment');
-		expect(button.previousElementSibling?.classList.contains('eyebrow')).toBe(true);
-		expect(button.getAttribute('aria-label')).toBe('Continue to payment');
-		expect(button.querySelector('.action-label')?.textContent).toBe('Continue');
-		expect(described(card)).toBe('Payment methods on the next step: Card, Bank account');
-		expect(card.find('.step').querySelectorAll('[part~="action"]')).toHaveLength(1);
-	});
-
-	it('keeps the eyebrow over a deployment with one method, and names that one', async () => {
-		const card = await mount({ config: { ...CONFIG, paymentMethods: ['card'] } });
-
-		expect(eyebrow(card)).toBe('Next: payment');
-		expect(next(card).getAttribute('aria-label')).toBe('Continue to payment');
-		expect(described(card)).toBe('Payment methods on the next step: Card');
-	});
-
-	it('is a plain Continue once a coin is picked, which skips the payment step', async () => {
-		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
-		await give(card, 'coin:btc');
-
-		expect(eyebrow(card)).toBe('');
-		expect(next(card).hasAttribute('aria-label')).toBe(false);
-		expect(next(card).hasAttribute('aria-describedby')).toBe(false);
-		expect(next(card).querySelector('.action-label')?.textContent).toBe('Continue');
-	});
-
-	// the payment methods' discs inside Continue: the first four in the design's order, then a "+N"
-	// for the rest. they are decoration, so the description above stays the only thing naming them.
-	const marks = (card: Mounted) => next(card).querySelector('.method-marks') as HTMLElement;
-	const methodDiscs = (card: Mounted) =>
-		[...marks(card).querySelectorAll('[data-method]')].map((disc) =>
-			disc.getAttribute('data-method')
-		);
-	// one chip per count of discs the room might draw, by that count: the stack's width picks which
-	// shows (./styles/parts.css, which element.browser.spec.ts measures).
-	const chips = (card: Mounted) =>
-		[...marks(card).querySelectorAll('[data-after]')].map((chip) => [
-			chip.getAttribute('data-after'),
-			chip.textContent
-		]);
-
-	it('draws a disc per method in order, aria-hidden, where up to four are offered', async () => {
-		const two = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
-		expect(marks(two).hidden).toBe(false);
-		expect(marks(two).getAttribute('aria-hidden')).toBe('true');
-		expect(methodDiscs(two)).toEqual(['card', 'ach']);
-		expect(chips(two)).toEqual([
-			['0', '+2'],
-			['1', '+1']
-		]);
-		expect(described(two)).toBe('Payment methods on the next step: Card, Bank account');
-
-		const four = await mount({
-			config: { ...CONFIG, paymentMethods: ['venmo', 'card', 'paypal', 'ach'] }
+	it('draws Apple Pay and Google Pay rows with the logo of their official marks', async () => {
+		const card = await mount({
+			config: WITH_EVERYTHING,
+			ports: UNIT_PORTS,
+			wallets: ['apple_pay', 'google_pay']
 		});
-		expect(methodDiscs(four)).toEqual(['card', 'ach', 'paypal', 'venmo']);
-		// no chip for the count that draws all four: nothing is hidden there.
-		expect(chips(four).map(([drawn]) => drawn)).toEqual(['0', '1', '2', '3']);
-	});
-
-	it('draws four discs and a chip per count, each the whole remainder, for more than four', async () => {
-		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
-
-		expect(methodDiscs(card)).toEqual(['card', 'ach', 'apple_pay', 'google_pay']);
-		expect(chips(card)).toEqual([
-			['0', '+8'],
-			['1', '+7'],
-			['2', '+6'],
-			['3', '+5'],
-			['4', '+4']
-		]);
-		expect(marks(card).querySelector('svg')).not.toBeNull();
-		expect(described(card)).toBe(
-			'Payment methods on the next step: Card, Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, IRA (QCD)'
-		);
-	});
-
-	it('draws Apple Pay and Google Pay as the logo of their official marks, in discs like the others', async () => {
-		// the first four rails are the card, the bank, Apple Pay and Google Pay.
-		const card = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
-		const disc = (method: string) => marks(card).querySelector(`[data-method="${method}"]`);
-		const mark = (method: string) => disc(method)?.querySelector('svg') as SVGElement;
+		const mark = (method: string) =>
+			card.find(`.ds-list-row[data-method="${method}"] .ds-list-row-mark > svg`);
 
 		// the boxes the logos' own path data spans: no "Pay" wordmark, frame or base.
 		expect(mark('apple_pay').getAttribute('viewBox')).toBe('22.43 29.05 33.44 41.1');
 		expect(mark('google_pay').getAttribute('viewBox')).toBe('285.2 284.4 167.73 171.29');
 		for (const name of ['apple_pay', 'google_pay']) {
-			expect(disc(name)?.classList.contains('ds-avatar')).toBe(true);
-			expect(disc(name)?.classList.contains('method-brand')).toBe(false);
-			expect(mark(name).getAttribute('class')).toBe('method-mark');
 			expect(mark(name).getAttribute('aria-hidden')).toBe('true');
-			// the artwork keeps its own fills: nothing takes the button's ink.
+			// the artwork keeps its own fills: nothing takes the row's ink.
 			expect(mark(name).getAttribute('fill')).toBeNull();
 		}
-		expect(mark('apple_pay').querySelectorAll('path')).toHaveLength(2);
-		expect(mark('google_pay').querySelectorAll('path')).toHaveLength(4);
 		expect(mark('google_pay').querySelectorAll('[fill="#4285F4"]')).toHaveLength(1);
-		// no item carries a gap, a width or an item of its own: they are the same discs.
-		expect(marks(card).querySelector('[data-gap], [data-lo], .method-brand')).toBeNull();
-		expect(marks(card).querySelector('[data-method="card"] svg')?.getAttribute('stroke')).toBe(
-			'currentColor'
-		);
-	});
-
-	it('draws no discs for one method, and none once a coin is picked', async () => {
-		const one = await mount({ config: { ...CONFIG, paymentMethods: ['card'] } });
-		expect(marks(one).hidden).toBe(true);
-		expect(marks(one).childNodes).toHaveLength(0);
-
-		const coin = await mount({ config: WITH_EVERYTHING, ports: UNIT_PORTS });
-		await give(coin, 'coin:btc');
-		expect(marks(coin).hidden).toBe(true);
-		expect(marks(coin).childNodes).toHaveLength(0);
+		expect(mark('card').getAttribute('stroke')).toBe('currentColor');
 	});
 
 	const BTC_QUOTE: Quote = {
@@ -7831,6 +7771,245 @@ describe('what the donor gives, on the first step', () => {
 	});
 });
 
+describe('the first step’s ways to pay', () => {
+	const RULES = CONFIG.currencies[0].feeRules;
+	const DIRECTION: FormConfig = {
+		...CONFIG,
+		currencies: [
+			{ code: 'USD', suggestedAmountsMinor: [2500, 10_000], feeRules: RULES },
+			{ code: 'EUR', suggestedAmountsMinor: [2000, 9000], feeRules: RULES }
+		],
+		paymentMethods: [...PAYMENT_METHODS],
+		coins: [
+			{
+				coin: 'btc',
+				ticker: 'btc',
+				name: 'Bitcoin',
+				network: 'Bitcoin',
+				memoRequired: false,
+				logo: 'https://processor.example/btc.svg'
+			}
+		]
+	};
+	const PORTS_IN_KIND: Partial<CheckoutPorts> = {
+		estimate: async () => 48_210,
+		pledges: {
+			id: () => 'pledge_1',
+			save: async () => ({ paymentToken: 'pledge_1', feeMinor: 0, totalMinor: 0 }),
+			told: async () => {}
+		}
+	};
+	const direction = (options: Options = {}) =>
+		mount({ config: DIRECTION, ports: PORTS_IN_KIND, wallets: ['apple_pay'], ...options });
+	const trigger = (card: Mounted) => card.find('.ds-avatar-trigger');
+	const sheet = (card: Mounted) => card.find('.ds-sheet');
+	const rows = (card: Mounted) => card.all('.ds-list-row');
+	const row = (card: Mounted, label: string) => {
+		const found = rows(card).find(
+			(node) => node.querySelector('.ds-list-row-label')?.textContent === label
+		);
+		if (found === undefined) throw new Error(`the drawer lists no ${label}`);
+		return found;
+	};
+	const action = (card: Mounted) => card.find('.step:not([hidden]) [part~="action"]');
+	const focused = (card: Mounted) => card.shadow.activeElement;
+	const key = (node: Element, name: string, shiftKey = false) =>
+		node.dispatchEvent(
+			new KeyboardEvent('keydown', { key: name, shiftKey, bubbles: true, composed: true })
+		);
+
+	opensTheUnitPanel();
+
+	it('draws no trigger where card is the one way to pay', async () => {
+		const card = await mount({ config: { ...DIRECTION, paymentMethods: ['card'] } });
+
+		expect(trigger(card).hidden).toBe(true);
+		expect(action(card).textContent).toBe('Continue with card');
+	});
+
+	it('names every other way to pay on the trigger and keeps its stack decorative', async () => {
+		const card = await direction();
+		const button = trigger(card);
+
+		expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+		expect(button.getAttribute('aria-expanded')).toBe('false');
+		expect(button.getAttribute('aria-label')).toBe(
+			'Choose other payment methods: Bank account, Apple Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)'
+		);
+		expect(button.querySelector('.ds-avatar-trigger-label')?.textContent).toBe(
+			'Choose other payment methods'
+		);
+		expect(button.querySelector('.ds-avatar-group')?.getAttribute('aria-hidden')).toBe('true');
+		expect(sheet(card).hidden).toBe(true);
+	});
+
+	it('opens the drawer as a modal sheet on the card, the rest of the card out of reach', async () => {
+		const card = await direction();
+		trigger(card).click();
+		await settle();
+
+		const dialog = card.find('.ds-sheet [role="dialog"]');
+		expect(sheet(card).hidden).toBe(false);
+		expect(dialog.getAttribute('aria-modal')).toBe('true');
+		expect(card.find(`#${dialog.getAttribute('aria-labelledby')}`).textContent).toBe(
+			'Choose payment methods'
+		);
+		expect(trigger(card).getAttribute('aria-expanded')).toBe('true');
+		expect(card.find('.card-body').inert).toBe(true);
+		expect(focused(card)).toBe(card.find('.ds-sheet-close'));
+	});
+
+	it('closes on its X, on the scrim and on Escape, the caret back on the trigger each time', async () => {
+		const card = await direction();
+		for (const close of [
+			() => card.find('.ds-sheet-close').click(),
+			() => card.find('.ds-sheet-scrim').click(),
+			() => key(card.find('.ds-sheet-close'), 'Escape')
+		]) {
+			trigger(card).click();
+			await settle();
+			close();
+			await settle();
+
+			expect(sheet(card).hidden).toBe(true);
+			expect(trigger(card).getAttribute('aria-expanded')).toBe('false');
+			expect(card.find('.card-body').inert).toBe(false);
+			expect(focused(card)).toBe(trigger(card));
+		}
+	});
+
+	it('keeps the caret inside the sheet while it is open', async () => {
+		const card = await direction();
+		trigger(card).click();
+		await settle();
+		const close = card.find('.ds-sheet-close');
+		const last = rows(card).at(-1) as HTMLElement;
+
+		last.focus();
+		key(last, 'Tab');
+		expect(focused(card)).toBe(close);
+		key(close, 'Tab', true);
+		expect(focused(card)).toBe(last);
+	});
+
+	it('lists the offered ways in the design’s order, the check on card, a wallet only where the device has one', async () => {
+		const card = await direction();
+
+		expect(rows(card).map((node) => node.querySelector('.ds-list-row-label')?.textContent)).toEqual(
+			[
+				'Card',
+				'Bank account',
+				'Apple Pay',
+				'PayPal',
+				'Venmo',
+				'Donor-advised fund',
+				'Crypto',
+				'Stocks',
+				'IRA (QCD)'
+			]
+		);
+		expect(rows(card).filter((node) => node.getAttribute('aria-pressed') === 'true')).toEqual([
+			row(card, 'Card')
+		]);
+		expect(row(card, 'Bank account').querySelector('.ds-list-row-trail')?.textContent).toMatch(
+			/^Saves \$/
+		);
+		expect(row(card, 'Stocks').querySelector('.ds-list-row-trail')?.textContent).toBe('No fee');
+	});
+
+	it('continues with the way picked, keeping the amount, and puts the caret back on the trigger', async () => {
+		const card = await direction();
+		trigger(card).click();
+		await settle();
+
+		row(card, 'Bank account').click();
+		await settle();
+
+		expect(sheet(card).hidden).toBe(true);
+		expect(action(card).textContent).toBe('Continue with bank account');
+		expect(focused(card)).toBe(trigger(card));
+		expect(trigger(card).getAttribute('aria-label')).toContain('Card, Apple Pay');
+		trigger(card).click();
+		await settle();
+		expect(row(card, 'Bank account').getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('shows the tray in the currency picked and keeps the US-dollar ways listed but refused', async () => {
+		const card = await direction();
+		const tiles = () =>
+			card.all('[part~="amount-option"]:not(.other)').map((tile) => tile.textContent);
+		expect(tiles()).toEqual(['$25', '$100']);
+
+		await give(card, 'currency:EUR');
+
+		expect(pill(card).getAttribute('aria-label')).toBe('Currency: EUR');
+		expect(tiles()).toEqual(['€20', '€90']);
+		const refused = rows(card).filter((node) => node.getAttribute('aria-disabled') === 'true');
+		expect(refused.map((node) => node.getAttribute('aria-label'))).toEqual([
+			'Bank account, US dollars only',
+			'Venmo, US dollars only',
+			'Donor-advised fund, US dollars only',
+			'IRA (QCD), US dollars only'
+		]);
+		expect(refused.map((node) => node.querySelector('.ds-badge')?.textContent)).toEqual([
+			'USD ONLY',
+			'USD ONLY',
+			'USD ONLY',
+			'USD ONLY'
+		]);
+		expect(row(card, 'Stocks').hasAttribute('aria-disabled')).toBe(false);
+		expect(row(card, 'Crypto').hasAttribute('aria-disabled')).toBe(false);
+
+		trigger(card).click();
+		await settle();
+		row(card, 'Bank account').click();
+		await settle();
+		expect(action(card).textContent).toBe('Continue with card');
+		expect(sheet(card).hidden).toBe(false);
+	});
+
+	it('draws the currency as plain text where the form offers one', async () => {
+		const card = await mount({ config: { ...DIRECTION, currencies: [DIRECTION.currencies[0]] } });
+
+		expect(card.find('.amount-head .unit-text').textContent).toBe('USD');
+		expect(card.find('.amount-head > button').hidden).toBe(true);
+	});
+
+	it('holds a coin in the pill and its dollar estimate in the box, Monthly named unavailable', async () => {
+		const card = await direction();
+		trigger(card).click();
+		await settle();
+		row(card, 'Crypto').click();
+		await settle();
+
+		expect(pill(card).getAttribute('aria-label')).toBe('Crypto: BTC');
+		type(quantity(card), '0.005');
+		await priced();
+		expect(card.find('#quantity-entry ~ .adorn-trail').textContent).toBe('~$482.10');
+		const monthly = card.find('[part~="frequency-option"] input[value="monthly"]');
+		expect(monthly.getAttribute('aria-disabled')).toBe('true');
+		expect(monthly.getAttribute('aria-label')).toBe('Monthly, not available for crypto gifts');
+		expect(card.text('[part~="card"]')).not.toContain('one-time only');
+		expect(action(card).textContent).toBe('Continue with crypto');
+	});
+
+	it('labels the stock box How many shares', async () => {
+		const card = await direction();
+		trigger(card).click();
+		await settle();
+		row(card, 'Stocks').click();
+		await settle();
+
+		const box = quantity(card);
+		const label = card.find(`#${box.getAttribute('aria-labelledby')}`);
+		expect(label.textContent).toBe('How many shares');
+		expect(
+			card.find('[part~="frequency-option"] input[value="monthly"]').getAttribute('aria-label')
+		).toBe('Monthly, not available for stock gifts');
+		expect(card.find('#quantity-entry ~ .adorn-trail').textContent).toBe('');
+	});
+});
+
 describe('a crypto gift', () => {
 	const CRYPTO: FormConfig = {
 		...CONFIG,
@@ -8018,11 +8197,13 @@ describe('a crypto gift', () => {
 
 	it('lists the account’s coins by ticker and sends the one the donor picks', async () => {
 		const card = await mount({ config: CRYPTO, ports: PRICED });
+		card.find('.ds-list-row[data-method="crypto"]').click();
+		await settle();
 		expect(
 			[...unitPanel(card).querySelectorAll('[role="option"] .ds-option-label')].map(
 				(node) => node.textContent
 			)
-		).toEqual(['USD', 'BTC', 'USDT', 'XRP']);
+		).toEqual(['BTC', 'USDT', 'XRP']);
 		card.host.remove();
 
 		const { quotes } = await atAddress();
@@ -8122,7 +8303,7 @@ describe('a crypto gift', () => {
 		type(quantity(card), '0.005');
 		await priced();
 		expect(shows(card, '#amount-problem')).toBe('');
-		expect(shows(card, '.adorn-figure')).toBe('≈ $25.00');
+		expect(shows(card, '.adorn-figure')).toBe('~$25.00');
 	});
 
 	// the two never stand together: the bounds are said of an amount that priced, this of one that did not.
@@ -8134,7 +8315,7 @@ describe('a crypto gift', () => {
 		await priced();
 		proceed(card);
 		expect(shows(card, '#amount-problem')).toBe('Enter an amount between $5 and $50,000');
-		expect(shows(card, '.adorn-figure')).toBe('≈ $0.95');
+		expect(shows(card, '.adorn-figure')).toBe('~$0.95');
 		expect(quantity(card).getAttribute('aria-describedby')).toBe(
 			'quantity-estimate amount-problem'
 		);
@@ -8185,7 +8366,7 @@ describe('a crypto gift', () => {
 		await priced();
 
 		expect(asked).toEqual(['0.005', '0.005']);
-		expect(shows(card, '.adorn-figure')).toBe('≈ $25.00');
+		expect(shows(card, '.adorn-figure')).toBe('~$25.00');
 
 		const estimate = shows(card, '.adorn-figure');
 		const named = pill(card).getAttribute('aria-label');
@@ -8220,7 +8401,8 @@ describe('a crypto gift', () => {
 			(card.all('[part~="amount-option"] input') as HTMLInputElement[]).map(
 				(input) => input.checked
 			);
-		await give(card, 'currency');
+		card.find('.ds-list-row[data-method="card"]').click();
+		await settle();
 		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
 		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
 		await throughDetails(card);
@@ -8236,7 +8418,8 @@ describe('a crypto gift', () => {
 		};
 		expect(card.find('.step').hidden).toBe(false);
 
-		await give(card, 'currency');
+		card.find('.ds-list-row[data-method="card"]').click();
+		await settle();
 		await priced();
 
 		expect(card.find('.step').hidden).toBe(false);
@@ -8270,6 +8453,8 @@ describe('a crypto gift', () => {
 			},
 			searchTickers: async () => [{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null }]
 		});
+		card.find('.ds-list-row[data-method="stock"]').click();
+		await settle();
 		const pickAapl = async () => {
 			pill(card).click();
 			await settle();

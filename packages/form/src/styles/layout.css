@@ -481,7 +481,7 @@ form {
 	gap: var(--_sp3);
 }
 
-.amount-head:has(> .unit-pill) {
+.amount-head:has(> .unit-pill:not([hidden])) {
 	/* raw-length-ok: the design's 36px How much line the 28px pill centres in. */
 	min-block-size: 36px;
 }
