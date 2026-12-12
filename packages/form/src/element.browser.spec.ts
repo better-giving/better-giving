@@ -1461,7 +1461,7 @@ describe('the brand scale the element generates', () => {
 	});
 });
 
-describe('the first step’s unit pill and Continue', () => {
+describe('the first step’s pill, Continue and drawer', () => {
 	/** a deployment taking its currency and stock, on a surface that saves a pledge. */
 	const WITH_STOCK: FormConfig = { ...CONFIG, paymentMethods: ['card', 'ach', 'stock'] };
 	const PLEDGES: Partial<CheckoutPorts> = {
@@ -1495,26 +1495,19 @@ describe('the first step’s unit pill and Continue', () => {
 	const frames = () =>
 		new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
+	/** a press on the drawer's row for `method`, which puts its coins or tickers in the pill's list. */
+	const pickRail = async (root: ShadowRoot, method: string) => {
+		const row = root.querySelector<HTMLElement>(`.ds-list-row[data-method="${method}"]`);
+		if (row === null) throw new Error(`no ${method} row`);
+		row.click();
+		await frames();
+	};
+
 	// the panel's machine puts the caret back in its own box a frame after a pick; the panel is no
 	// longer shown by then, so the caret stays where the card put it.
 	it('leaves the caret on the pill after a pick', async () => {
-		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
-		await userEvent.click(pillOf(root));
-		await frames();
-		const usd = panelOf(root).querySelector<HTMLElement>('[role="option"][data-value="currency"]');
-		if (usd === null) throw new Error('no currency row');
-
-		await userEvent.click(usd);
-		await frames();
-
-		expect(root.activeElement).toBe(pillOf(root));
-		expect(pillOf(root).getAttribute('aria-expanded')).toBe('false');
-	});
-
-	// the case ./element.dom.spec.ts leaves here: a pick of another unit redraws the pill, and the
-	// caret the card puts on it is still there once the panel's machine has had its frame.
-	it('leaves the caret on the pill after a pick of another unit', async () => {
 		const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
+		await pickRail(root, 'crypto');
 		await userEvent.click(pillOf(root));
 		await frames();
 		const btc = panelOf(root).querySelector<HTMLElement>('[role="option"][data-value="coin:btc"]');
@@ -1536,6 +1529,7 @@ describe('the first step’s unit pill and Continue', () => {
 		planted.push(outer);
 		const closedRoot = outer.attachShadow({ mode: 'closed' });
 		const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED, parent: closedRoot }));
+		await pickRail(root, 'crypto');
 		// a locator cannot reach into a closed root, so the press is a real one at the node's centre,
 		// aimed through the page's root element, and the engine's hit test finds the node.
 		const press = async (node: HTMLElement) => {
@@ -1573,22 +1567,16 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(dialog().matches(':popover-open')).toBe(false);
 	});
 
-	it('draws the pill 28px tall, centred in the 36px line, its discs 14px a quarter over each other', async () => {
-		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+	it('draws the pill 28px tall, centred in the 36px line', async () => {
+		const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
+		await pickRail(root, 'crypto');
 		const pill = pillOf(root).getBoundingClientRect();
 		const line = (root.querySelector('.amount-head') as HTMLElement).getBoundingClientRect();
-		const discs = [...root.querySelectorAll<HTMLElement>('.unit-pill .ds-avatar')].map((disc) =>
-			disc.getBoundingClientRect()
-		);
 
 		expect(pill.height).toBe(28);
 		expect(line.height).toBe(36);
 		expect(pill.top - line.top).toBe(line.bottom - pill.bottom);
 		expect(Math.round(line.right)).toBe(Math.round(pill.right));
-		expect(discs).toHaveLength(2);
-		for (const disc of discs) expect([disc.width, disc.height]).toEqual([14, 14]);
-		const [flag, apple] = discs as [DOMRect, DOMRect];
-		expect(flag.right - apple.left).toBe(3.5);
 	});
 
 	// the panel's host is the line's last child, after the pill (`howMuchLine` in ./views.ts), and
@@ -1603,6 +1591,7 @@ describe('the first step’s unit pill and Continue', () => {
 			// vitest's own default viewport, which every other case in this file runs at.
 			onTestFinished(() => page.viewport(414, 896));
 			const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
+			await pickRail(root, 'crypto');
 			const line = root.querySelector('.amount-head') as HTMLElement;
 			const dialog = panelOf(root).querySelector('[role="dialog"]') as HTMLElement;
 			const ends = () =>
@@ -1623,197 +1612,63 @@ describe('the first step’s unit pill and Continue', () => {
 		});
 	}
 
-	it('stands the eyebrow 6px over a full-width 52px Continue whose label leads', async () => {
+	it('draws a full-width 52px Continue naming the rail, the trigger under it', async () => {
 		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
-		const eyebrow = (root.querySelector('.next > .eyebrow') as HTMLElement).getBoundingClientRect();
 		const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
 		const box = button.getBoundingClientRect();
-		const label = (button.querySelector('.action-label') as HTMLElement).getBoundingClientRect();
+		const trigger = (
+			root.querySelector('.ds-avatar-trigger') as HTMLElement
+		).getBoundingClientRect();
 		const step = (root.querySelector('.step') as HTMLElement).getBoundingClientRect();
 
-		expect(box.top - eyebrow.bottom).toBe(6);
+		expect(button.textContent).toBe('Continue with card');
 		expect(box.height).toBe(52);
 		expect(Math.round(box.width)).toBe(Math.round(step.width));
-		expect(label.left - box.left).toBeLessThan(box.right - label.right);
+		expect(trigger.top).toBeGreaterThan(box.bottom);
+		expect(trigger.height).toBeGreaterThanOrEqual(44);
 	});
 
-	// the discs are 30px on the button's 28px line, so the button stays 52px with one method (no
-	// discs), two, or eight (four discs and a "+4").
-	for (const [width, height] of [
-		[1440, 900],
-		[375, 812]
+	// the trigger follows the card's own width (`@container donate` in ./styles/seams.css): the 1440
+	// frames' 480px card keeps it at the start, and a narrower card spans and centres it.
+	for (const [width, centred] of [
+		[1440, false],
+		[375, true]
 	] as const) {
-		it(`holds Continue at 52px with the method discs and without them at ${width}px`, async () => {
-			await page.viewport(width, height);
+		it(`${centred ? 'centres' : 'starts'} the trigger under Continue at ${width}px`, async () => {
+			await page.viewport(width, 812);
 			onTestFinished(() => page.viewport(414, 896));
-			const heightWith = async (paymentMethods: FormConfig['paymentMethods']) => {
-				const root = shadow(await mount({ ...WITH_STOCK, paymentMethods }, { ports: PLEDGES }));
-				const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
-				const marks = button.querySelector('.method-marks') as HTMLElement;
-				return { drawn: !marks.hidden, height: button.getBoundingClientRect().height };
-			};
+			const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+			const step = (root.querySelector('.step') as HTMLElement).getBoundingClientRect();
+			const trigger = root.querySelector('.ds-avatar-trigger') as HTMLElement;
+			const words = (
+				trigger.querySelector('.ds-avatar-trigger-label') as HTMLElement
+			).getBoundingClientRect();
 
-			expect(await heightWith(['card'])).toEqual({ drawn: false, height: 52 });
-			expect(await heightWith(['card', 'ach'])).toEqual({ drawn: true, height: 52 });
-			expect(
-				await heightWith([
-					'card',
-					'ach',
-					'apple_pay',
-					'google_pay',
-					'paypal',
-					'venmo',
-					'daf',
-					'ira_qcd'
-				])
-			).toEqual({ drawn: true, height: 52 });
+			expect(Math.round(trigger.getBoundingClientRect().left)).toBe(Math.round(step.left));
+			if (centred) {
+				expect(Math.round(trigger.getBoundingClientRect().width)).toBe(Math.round(step.width));
+				expect(words.left - step.left).toBeGreaterThan(0);
+			} else {
+				expect(Math.round(words.left)).toBe(Math.round(step.left));
+			}
 		});
 	}
 
-	// the stack folds from its end as its own room narrows (`@container` in ./styles/parts.css) and
-	// never scales: the room is the row after the label inside the button's 32px inline padding, so
-	// it follows the host's card width and not the viewport.
-	describe('the method discs in a narrow host', () => {
-		const EIGHT = [
-			'card',
-			'ach',
-			'apple_pay',
-			'google_pay',
-			'paypal',
-			'venmo',
-			'daf',
-			'ira_qcd'
-		] as const;
-		const shown = (node: Element) => getComputedStyle(node).display !== 'none';
-		/** what the donor sees in the stack, and where it stands against the button. */
-		const seen = async (paymentMethods: FormConfig['paymentMethods'], room?: number) => {
-			const root = shadow(await mount({ ...WITH_STOCK, paymentMethods }, { ports: PLEDGES }));
-			const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
-			const marks = button.querySelector('.method-marks') as HTMLElement;
-			// pins the stack's own room, which is the whole of the row a host's width decides.
-			if (room !== undefined) {
-				marks.style.flex = 'none';
-				marks.style.inlineSize = `${room}px`;
-			}
-			const drawn = [...marks.children].filter(shown);
-			const chip = drawn.find((node) => node.hasAttribute('data-after'));
-			const box = button.getBoundingClientRect();
-			const inset = Number.parseFloat(getComputedStyle(button).paddingInlineEnd);
-			const last = drawn.at(-1)?.getBoundingClientRect();
-			const first = drawn.at(0)?.getBoundingClientRect();
-			const label = (button.querySelector('.action-label') as HTMLElement).getBoundingClientRect();
-			return {
-				// the stack starts where the label ends or after, so it never draws over the words.
-				clear: first === undefined ? true : first.left >= label.right,
-				discs: drawn.filter((node) => node.hasAttribute('data-method')).length,
-				chip: chip?.textContent ?? null,
-				chips: drawn.filter((node) => node.hasAttribute('data-after')).length,
-				height: box.height,
-				inside: last === undefined ? true : last.right <= box.right - inset,
-				// every item is exactly 30px tall, unrounded: a disc holds its mark and a fractional
-				// height or margin on an item would round apart and grow the button.
-				heights: drawn.map((node) => node.getBoundingClientRect().height),
-				described: root.getElementById('continue-methods')?.textContent
-			};
-		};
-		const ALL = `Payment methods on the next step: Card, Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, IRA (QCD)`;
+	// the sheet is the card's and never the page's: its scrim is the card's box, clipped to its corners
+	// by the card, and the sheet stands on the card's bottom edge.
+	it('opens the drawer over the card alone, its sheet on the card’s bottom edge', async () => {
+		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
+		await frames();
+		const card = (root.querySelector('[part~="card"]') as HTMLElement).getBoundingClientRect();
+		const scrim = (root.querySelector('.ds-sheet-scrim') as HTMLElement).getBoundingClientRect();
+		const panel = (root.querySelector('.ds-sheet-panel') as HTMLElement).getBoundingClientRect();
 
-		// how many discs fit at 320px depends on the host page the spec mounts in, so this holds what
-		// is true of any room: the chip is the whole remainder, no disc is scaled, and nothing spills.
-		it('folds eight rails at 320px with the chip the whole remainder, inside a 52px button', async () => {
-			await page.viewport(320, 812);
-			onTestFinished(() => page.viewport(414, 896));
-			const stack = await seen([...EIGHT]);
-
-			expect(stack.chip).toBe(`+${8 - stack.discs}`);
-			expect(stack.heights.every((height) => height === 30)).toBe(true);
-			expect(stack).toMatchObject({ height: 52, inside: true, clear: true });
-			expect(stack.described).toBe(ALL);
-		});
-
-		// the folds are the discs' own px geometry, so a host's root font size moves none of them.
-		for (const root of ['14px', '22px']) {
-			it(`folds what fits beside the label at 320px under a ${root} root font size`, async () => {
-				await page.viewport(320, 812);
-				document.documentElement.style.fontSize = root;
-				onTestFinished(() => {
-					document.documentElement.style.fontSize = '';
-					return page.viewport(414, 896);
-				});
-				// the button's own height follows the root's type scale, so what is held is that the stack
-				// does not grow it: the same height with one rail, which draws none, and with eight.
-				const bare = await seen(['card']);
-				const stack = await seen([...EIGHT]);
-
-				expect(stack.chip).toBe(`+${8 - stack.discs}`);
-				expect(stack.heights.every((height) => height === 30)).toBe(true);
-				expect(stack).toMatchObject({ inside: true, clear: true });
-				expect(stack.height).toBe(bare.height);
-			});
-		}
-
-		for (const width of [375, 1440]) {
-			// four discs and the chip need 138px, which both a 375px and a 1440px page have. the button is
-			// exactly 52px at the 16px root with the official marks' discs in the stack, and every item
-			// exactly 30px tall.
-			it(`draws four discs and "+4" for eight rails in a 52px button at ${width}px`, async () => {
-				await page.viewport(width, 812);
-				onTestFinished(() => page.viewport(414, 896));
-				const stack = await seen([...EIGHT]);
-
-				expect(stack.height).toBe(52);
-				expect(stack.heights.every((height) => height === 30)).toBe(true);
-				expect(stack).toMatchObject({ discs: 4, chip: '+4', inside: true, clear: true });
-			});
-
-			it(`draws exactly four rails as four discs and no chip at ${width}px`, async () => {
-				await page.viewport(width, 812);
-				onTestFinished(() => page.viewport(414, 896));
-
-				expect(await seen(['card', 'ach', 'paypal', 'venmo'])).toMatchObject({
-					discs: 4,
-					chip: null
-				});
-			});
-		}
-
-		it('draws three rails as three discs and no chip in a room that holds three discs', async () => {
-			expect(await seen(['card', 'ach', 'paypal'], 120)).toMatchObject({ discs: 3, chip: null });
-		});
-
-		it('counts the whole remainder at each step of the fold', async () => {
-			// every item is a 30px disc, so the rooms are 57, 84, 111 and 138px: k discs and the chip are
-			// k + 1 discs less k overlaps, and the chip alone is 30px.
-			for (const [room, discs, chip] of [
-				[150, 4, '+4'],
-				[120, 3, '+5'],
-				[90, 2, '+6'],
-				[60, 1, '+7'],
-				[40, 0, '+8']
-			] as const) {
-				expect(await seen([...EIGHT], room)).toMatchObject({ discs, chip });
-			}
-			expect(await seen([...EIGHT], 20)).toMatchObject({ discs: 0, chip: null });
-
-			// the rooms either side of each threshold: exactly one chip shows, it is the whole remainder,
-			// and the discs are the count that room holds.
-			for (const [room, discs] of [
-				[56, 0],
-				[57, 1],
-				[83, 1],
-				[84, 2],
-				[110, 2],
-				[111, 3],
-				[137, 3],
-				[138, 4],
-				[139, 4]
-			] as const) {
-				const stack = await seen([...EIGHT], room);
-
-				expect([room, stack.chips, stack.discs]).toEqual([room, 1, discs]);
-				expect(stack.discs + Number(stack.chip?.slice(1))).toBe(8);
-			}
-		});
+		expect([scrim.left, scrim.top, scrim.right, scrim.bottom].map(Math.round)).toEqual(
+			[card.left + 1, card.top + 1, card.right - 1, card.bottom - 1].map(Math.round)
+		);
+		expect(Math.round(panel.bottom)).toBe(Math.round(card.bottom - 1));
+		expect(panel.top).toBeGreaterThanOrEqual(card.top);
 	});
 
 	// a coin gift's review step is the receipt, its fee switch and one Continue (`coinReview` in
@@ -1827,6 +1682,7 @@ describe('the first step’s unit pill and Continue', () => {
 			await page.viewport(width, height);
 			onTestFinished(() => page.viewport(414, 896));
 			const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
+			await pickRail(root, 'crypto');
 			await userEvent.click(pillOf(root));
 			await frames();
 			await userEvent.click(
@@ -1877,6 +1733,7 @@ describe('the first step’s unit pill and Continue', () => {
 		const root = shadow(
 			await mount(WITH_CRYPTO, { ports: { ...PLEDGES, estimate: async () => minor } })
 		);
+		await pickRail(root, 'crypto');
 		await userEvent.click(pillOf(root));
 		await frames();
 		await userEvent.click(

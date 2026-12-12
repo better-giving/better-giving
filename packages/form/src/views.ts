@@ -26,8 +26,7 @@ import {
 import type { ContributionRefusal } from './checkout.machine';
 import { asPriced } from './currency';
 import { createSelect } from './select';
-import { filledMark, glyph, officialMark, type FilledMarkName, type GlyphName } from './glyph';
-import type { OfficialMarkName } from './official-marks';
+import { glyph } from './glyph';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
 import {
 	coinDifference,
@@ -47,10 +46,10 @@ import {
 	REVIEW,
 	TOTAL_TODAY,
 	type CoinReview,
-	type ContinueCase,
 	type UnitMark,
 	type UnitPill
 } from './unit';
+import { createMethodDrawer } from './method-drawer';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
 import type { AmountDecision, PayerField } from './value';
 import { RECONCILIATION_LABELS } from './fee';
@@ -62,6 +61,7 @@ import {
 	NO_PROGRAM_LABEL,
 	PAYMENT_METHOD_LABELS,
 	type FormConfig,
+	type Frequency,
 	type PaymentMethod
 } from './v1';
 
@@ -120,9 +120,9 @@ type SelectProps = {
 	readonly onChange: (value: string) => void;
 };
 
-/** the unit list as ./connect.ts projects it (`unitSelect`): a select, and what the panel reads beside. */
-type UnitSelectProps = Omit<SelectProps, 'options'> &
-	Pick<UnitChoice, 'search' | 'stocks' | 'options'>;
+/** the gift pill's list as ./connect.ts projects it (`giftSelect`): a select, and what the panel reads beside. */
+type UnitSelectProps = Omit<SelectProps, 'options' | 'onChange'> &
+	Pick<UnitChoice, 'search' | 'stocks' | 'options' | 'onChange'>;
 
 type ButtonProps = {
 	readonly 'aria-busy': boolean;
@@ -1460,7 +1460,9 @@ export function createCard(
 	/** the unit panel's ticker search (`UnitPanelHandlers` in ./unit-panel.ts). */
 	searchTickers: UnitPanelHandlers['searchTickers']
 ): CardView {
-	const { locale, currency } = asPriced(config);
+	const { locale } = config;
+	/** the currency every figure on the card is drawn in: the one picked on the pill (`gift.currency`). */
+	let currency = asPriced(config).currency;
 	const money = (minor: number) => formatMinor(minor, locale, currency);
 	/** the same figure as a tile offers it rather than as a row states it (./money.ts). */
 	const offer = (minor: number) => formatOffer(minor, locale, currency);
@@ -1760,16 +1762,12 @@ export function createCard(
 
 	const frequencyOptions: { label: HTMLElement; input: HTMLInputElement }[] = [];
 	const frequencyTrack = make(doc, 'div', { class: 'segment' });
-	// the one sentence under the track: a gift in kind is one-time only, and each repeating cadence
-	// is drawn `aria-disabled` and described by this (`cadenceNote` in ./unit.ts).
-	const cadenceNote = make(doc, 'p', { class: 'unit-note', id: 'cadence-note', hidden: true });
 	// a native `<fieldset>` of radios and no refusal under it. the cadence opens already chosen
 	// (`settledDraft` in ./checkout.machine.ts) and no control here can un-choose it, so there is no
 	// press this group can be refused for and nothing for a message to say.
 	const frequencyGroup = make(doc, 'fieldset', { class: 'group' }, [
 		make(doc, 'legend', { part: part('label') }, ['How often']),
-		frequencyTrack,
-		cadenceNote
+		frequencyTrack
 	]);
 
 	// ── amounts ────────────────────────────────────────────────────────────────────────────────
@@ -1853,20 +1851,26 @@ export function createCard(
 	//
 	// the leading one is conditional and the trailing one is not: `en-US` writes `CHF` as `CHF`, and
 	// a card drawing that at both ends states the currency twice (`currencySymbol` in ./money.ts).
-	const symbol = currencySymbol(locale, currency);
-	const code = currency.toUpperCase();
+	const entryLead = make(doc, 'span', { class: 'adorn-lead', 'aria-hidden': 'true' });
+	const entryTrail = make(doc, 'span', { class: 'adorn-trail', 'aria-hidden': 'true' });
 	const entryTile = make(doc, 'div', { part: part('amount-input'), class: 'tile entry' }, [
-		...(symbol === code
-			? []
-			: [make(doc, 'span', { class: 'adorn-lead', 'aria-hidden': 'true' }, [symbol])]),
 		entryInput,
-		make(doc, 'span', { class: 'adorn-trail', 'aria-hidden': 'true' }, [code])
+		entryTrail
 	]);
+	/** the two marks written for the currency picked, the lead taken out where it is the code. */
+	function markEntry(): void {
+		const symbol = currencySymbol(locale, currency);
+		const code = currency.toUpperCase();
+		setText(entryLead, symbol);
+		setText(entryTrail, code);
+		presentIn(entryTile, entryLead, symbol !== code, 'prepend');
+	}
+	markEntry();
 
-	// the entry for a gift in kind (`unitEntry` in ./unit.ts): one box for a coin amount or a share
-	// count, the unit at its end and the tiles off the step while it stands, drawn as the free entry
-	// on a bare tray is. its marks at the end — a priced coin amount's estimate, then the unit — are
-	// hidden as the currency's code is, so the box's name (`UnitEntry.name`) says what it counts and
+	// the entry for a gift in kind (`giftEntry` in ./unit.ts): one box for a coin amount or a share
+	// count, the tiles off the step while it stands, drawn as the free entry on a bare tray is. its
+	// trailing slot holds the gift's estimate and no unit, the unit being the pill's; the slot is
+	// hidden as the currency's code is, so the box's name (`GiftEntry.name`) says what it counts and
 	// `#quantity-estimate` says the estimate in words.
 	const quantityInput = make(doc, 'input', {
 		id: 'quantity-entry',
@@ -1875,14 +1879,10 @@ export function createCard(
 		autocomplete: 'off'
 	});
 	const quantityFigure = make(doc, 'span', { class: 'adorn-figure', hidden: true });
-	const quantityUnit = make(doc, 'span', { class: 'adorn-unit' });
 	const quantityMeasure = make(doc, 'span', { class: 'adorn-measure', 'aria-hidden': 'true' });
 	const quantityTile = make(doc, 'div', { part: part('amount-input'), class: 'tile entry' }, [
 		quantityInput,
-		make(doc, 'span', { class: 'adorn-trail', 'aria-hidden': 'true' }, [
-			quantityFigure,
-			quantityUnit
-		]),
+		make(doc, 'span', { class: 'adorn-trail', 'aria-hidden': 'true' }, [quantityFigure]),
 		quantityMeasure
 	]);
 	// the estimate again, under the box, for where the typed amount and the estimate cannot share
@@ -1909,7 +1909,7 @@ export function createCard(
 	});
 
 	/**
-	 * the estimate inside the box before the unit, or under the box where the typed amount would not
+	 * the estimate inside the box at its end, or under the box where the typed amount would not
 	 * fit beside it, so the amount a donor typed is not cut short or covered.
 	 *
 	 * placed on every patch, on the window changing size and once the document's faces have loaded,
@@ -1940,19 +1940,23 @@ export function createCard(
 		if (amount > contentRoom(quantityInput)) quantityTray.setAttribute('data-figure', 'below');
 	}
 
+	/**
+	 * the box for a gift in kind: its estimate in the trailing slot, the unit being the pill's alone,
+	 * and where the line's words name the box itself (`How many shares`) the box is labelled by them.
+	 */
 	function updateUnitEntry(api: DomApi): void {
-		const { entry } = api.unit;
+		const { entry } = api.gift;
 		setHidden(amountTiles, entry !== null);
 		setHidden(quantityTray, entry === null);
 		setText(quantityLabel, entry?.name ?? 'Amount');
-		setText(quantityUnit, entry?.unitLabel ?? '');
+		toggleAttribute(quantityInput, 'aria-labelledby', entry?.label ? 'amount-label' : null);
 		setValue(quantityInput, api.quantityField.value);
-		const estimate = entry?.estimate ?? null;
+		const estimate = entry?.figure ?? null;
 		for (const figure of [quantityFigure, figureBelow]) {
 			setText(figure, estimate ?? '');
 			setHidden(figure, estimate === null);
 		}
-		setText(quantityEstimate, entry?.estimateDescription ?? '');
+		setText(quantityEstimate, entry?.description ?? '');
 		placeFigure();
 	}
 
@@ -1960,17 +1964,19 @@ export function createCard(
 	// twice: `update` reads this same string onto the live region, under the entry's label. they are
 	// offered the way a tile is, not stated the way a row is (./money.ts): `$5.00` here claims a
 	// precision nobody set.
-	const amountProblem = `Enter an amount between ${offer(config.minAmountMinor)} and ${offer(config.maxAmountMinor)}`;
+	const amountProblem = () =>
+		`Enter an amount between ${offer(config.minAmountMinor)} and ${offer(config.maxAmountMinor)}`;
 	const amountMessage = make(doc, 'p', { class: 'message', id: 'amount-problem', hidden: true }, [
-		amountProblem
+		amountProblem()
 	]);
 	// the How much line: the words at its start and what the donor gives at its end — the unit pill, or
 	// the currency's code as plain text where it is the one unit offered (`build` below). a
 	// line of its own rather than the fieldset's legend, which would take the pill's words into the
 	// group's name; the group is named by the words alone.
-	const howMuchLine = make(doc, 'div', { class: 'amount-head' }, [
-		make(doc, 'span', { part: part('label'), id: 'amount-label' }, ['How much'])
-	]);
+	const amountLabel = make(doc, 'span', { part: part('label'), id: 'amount-label' }, ['How much']);
+	const howMuchLine = make(doc, 'div', { class: 'amount-head' }, [amountLabel]);
+	/** the currency as plain text, where the form offers one and money is given. */
+	const unitText = make(doc, 'span', { class: 'unit-text' });
 	// the unit pill: the code, then the marks of what it stands for in the registry's 14px avatar
 	// stack (avatar-css.usage.md, `ds-avatar-xs` in a `ds-avatar-group`), which is decorative inside
 	// a control named by its own `aria-label` (`unitPill` in ./unit.ts). the panel it opens is
@@ -2053,11 +2059,15 @@ export function createCard(
 			search: select.search,
 			options: select.options,
 			stocks: select.stocks,
-			onChange: (value) => now().unitSelect.onChange(value)
+			onChange: (value, stock) => (now().giftSelect as UnitSelectProps).onChange(value, stock)
 		});
 	}
 
 	function updateUnitPill(pill: UnitPill): void {
+		setText(unitText, pill.code);
+		setHidden(unitText, pill.state !== 'text');
+		setHidden(unitPillButton, pill.state === 'text');
+		if (pill.state === 'text') shutUnitPanel();
 		setText(unitCode, pill.code);
 		toggleAttribute(unitPillButton, 'aria-label', pill.name);
 		const marks = pill.marks.map((mark) => mark.src).join('\n');
@@ -2504,106 +2514,27 @@ export function createCard(
 
 	// ── the amount step ────────────────────────────────────────────────────────────────────────
 
-	// where the payment methods' discs stand inside the button, after its label: the registry's
-	// avatar stack (`ds-avatar-group`, avatar-css.usage.md) on the primary fill, aria-hidden because
-	// the methods are named once in `nextMethods` below. empty and hidden unless the Continue is the
-	// `methods` case, so the button keeps the registry's own inset and centre everywhere else.
-	const methodMarks = make(doc, 'span', {
-		class: 'method-marks ds-avatar-group',
-		'aria-hidden': 'true',
-		hidden: true
-	});
+	// the step's button names the rail it continues with, and the drawer of other rails opens from the
+	// trigger under it (./method-drawer.ts). the sheet stands on the card itself and makes the steps
+	// behind it inert while it is open.
+	const continueLabelNode = make(doc, 'span', { class: 'action-label' }, [CONTINUE]);
 	const continueButton = make(
 		doc,
 		'button',
 		{ part: part('action'), class: REGISTRY_CLASS.action, type: 'button' },
-		[make(doc, 'span', { class: 'action-label' }, [CONTINUE]), methodMarks, spinner(doc)]
+		[continueLabelNode, spinner(doc)]
 	);
-	// the Continue's case (`continueCase` in ./unit.ts): toward the payment step it is headed by the
-	// eyebrow, named for where it goes and described by the methods there; a gift in kind chooses no
-	// method there, and it is a plain Continue.
-	const nextEyebrow = make(doc, 'p', { class: 'eyebrow', hidden: true });
-	const nextMethods = make(doc, 'span', { class: 'vh', id: 'continue-methods' });
-	const nextAction = make(doc, 'div', { class: 'next' }, [
-		nextEyebrow,
-		continueButton,
-		nextMethods
-	]);
+	const drawer = createMethodDrawer(doc, {
+		config,
+		behind: () => body,
+		onPick: (method) => now().pickMethod(method),
+		titleId: 'method-sheet-title'
+	});
+	const nextAction = make(doc, 'div', { class: 'next' }, [continueButton, drawer.trigger]);
 
-	type MethodMark =
-		| { readonly filled: FilledMarkName }
-		| { readonly stroke: GlyphName }
-		| { readonly official: OfficialMarkName };
-	const METHOD_MARK: Partial<Record<PaymentMethod, MethodMark>> = {
-		card: { stroke: 'card' },
-		ach: { stroke: 'bank' },
-		apple_pay: { official: 'apple_pay' },
-		google_pay: { official: 'google_pay' },
-		paypal: { filled: 'paypal' },
-		venmo: { filled: 'venmo' },
-		daf: { stroke: 'fund' },
-		ira_qcd: { stroke: 'qcd' }
-	};
-	/** how many discs the stack draws before it counts the rest, at every width. */
-	const MARKS_SHOWN = 4;
-	/** the methods the stack last drew, so a patch that changes none rebuilds none. */
-	let drawnMethods = '';
-
-	/**
-	 * one disc of the stack: a 30px circle holding a mark, the nth drawn (`data-n`). Apple Pay and
-	 * Google Pay hold the logo of their official marks, cropped to the symbol (./glyph.ts
-	 * `officialMark`), like every other disc.
-	 */
-	function methodDisc(method: PaymentMethod, n: number): HTMLElement {
-		const mark = METHOD_MARK[method];
-		const art =
-			mark === undefined
-				? null
-				: 'official' in mark
-					? officialMark(doc, mark.official, 'method-mark')
-					: 'filled' in mark
-						? filledMark(doc, mark.filled, 'method-mark')
-						: glyph(doc, mark.stroke, 'method-mark');
-		return make(
-			doc,
-			'span',
-			{ class: 'ds-avatar', 'data-method': method, 'data-n': String(n) },
-			art ? [art] : []
-		);
-	}
-
-	/**
-	 * the stack for a `methods` Continue: the first four rails as discs, then one chip for each count
-	 * of discs the room might draw (0 to 4, never more than the rails there are), each reading the
-	 * whole remainder. the chip's text depends on how many discs the stack's own width lets it draw,
-	 * which CSS cannot count, so every candidate is rendered and ./styles/parts.css shows exactly one
-	 * for the room there is, and none once every rail is a disc. nothing for one method or in kind.
-	 */
-	function updateMethodMarks(next: ContinueCase): void {
-		const methods = next.case === 'methods' ? next.methods.map((entry) => entry.method) : [];
-		const key = methods.join(',');
-		if (key !== drawnMethods) {
-			drawnMethods = key;
-			const discs = methods.slice(0, MARKS_SHOWN).map((method, at) => methodDisc(method, at + 1));
-			const chips = Array.from({ length: Math.min(methods.length, MARKS_SHOWN + 1) }, (_, drawn) =>
-				make(doc, 'span', { class: 'ds-avatar ds-avatar-more', 'data-after': String(drawn) }, [
-					`+${methods.length - drawn}`
-				])
-			);
-			methodMarks.replaceChildren(...discs, ...chips);
-		}
-		setHidden(methodMarks, methods.length === 0);
-	}
-
-	function updateContinue(next: ContinueCase): void {
-		const toPayment = next.case !== 'in-kind';
-		setText(nextEyebrow, toPayment ? next.eyebrow : '');
-		setHidden(nextEyebrow, !toPayment);
-		setText(nextMethods, toPayment ? next.description : '');
-		toggleAttribute(continueButton, 'aria-label', toPayment ? next.name : null);
-		toggleAttribute(continueButton, 'aria-describedby', toPayment ? 'continue-methods' : null);
-		toggleAttribute(continueButton, 'data-next', toPayment ? 'payment' : null);
-		updateMethodMarks(next);
+	function updateContinue(api: DomApi): void {
+		setText(continueLabelNode, api.gift.action);
+		drawer.update({ rows: api.gift.rows, trigger: api.gift.trigger });
 	}
 	continueButton.addEventListener('click', () => {
 		const pressedOn = now().state.step;
@@ -2645,7 +2576,8 @@ export function createCard(
 		if (first === 'note') return noteField;
 		const box = tributeBoxes.find((entry) => entry.key === first);
 		if (box !== undefined) return box.field;
-		return now().unit.entry === null ? entryInput : quantityInput;
+		if (first === 'unit') return unitPillButton;
+		return now().gift.entry === null ? entryInput : quantityInput;
 	}
 
 	/** a coin gift's refusal, as the predicate under `How much` (./unit.ts). */
@@ -2660,7 +2592,7 @@ export function createCard(
 	 * the amount, and otherwise the tile that does.
 	 */
 	function figureControl(): HTMLElement {
-		if (now().unit.entry !== null) return quantityInput;
+		if (now().gift.entry !== null) return quantityInput;
 		if (otherTile === null || otherChosen) return entryInput;
 		return amountOptions.find((option) => option.input.checked)?.input ?? entryInput;
 	}
@@ -2785,6 +2717,8 @@ export function createCard(
 	});
 	// the free entry's marks (`entryTile` above): the symbol in front where the locale writes one, and
 	// the code behind where it writes none, so the currency is stated once either way.
+	const symbol = currencySymbol(locale, currency);
+	const code = currency.toUpperCase();
 	const contributionBox = make(
 		doc,
 		'div',
@@ -3582,7 +3516,8 @@ export function createCard(
 	// `<html lang="es">` page, an undeclared shadow tree is a card spoken with Spanish phonetics.
 	// never on the host element, whose attributes belong to whoever pasted the snippet.
 	const root = make(doc, 'div', { part: part('card'), lang: 'en', 'data-theme': CARD_THEME }, [
-		body
+		body,
+		drawer.sheet
 	]);
 
 	// ── the options, built from the first projection ────────────────────────────────────────────
@@ -3618,24 +3553,14 @@ export function createCard(
 		});
 	}
 
-	function build(api: DomApi): void {
-		// nothing where the cadence is settled: the group is not in the step, so options built into
-		// it would be radios in a detached track and `firstAmountProblem` would send a refused press
-		// at one.
-		if (chooses) {
-			buildOptions(
-				frequencyTrack,
-				frequencyOptions,
-				api.frequencyGroup,
-				(option, input) =>
-					make(doc, 'label', { part: part('frequency-option') }, [
-						input,
-						make(doc, 'span', {}, [option.label ?? String(option.value)])
-					]),
-				(next) => next.frequencyGroup
-			);
-		}
-
+	/**
+	 * the tray for the currency the projection names, built again whenever the pill picks another:
+	 * each currency suggests its own figures.
+	 */
+	function buildTiles(api: DomApi): void {
+		amountOptions.length = 0;
+		otherTile = null;
+		amountTiles.replaceChildren();
 		// one suggestion is no choice: a tray with one tile and an other tile beside it offers a
 		// press that changes nothing, so a form suggesting one amount draws the box alone with that
 		// figure already in it, and a form suggesting none draws the box alone and empty. either way
@@ -3645,7 +3570,10 @@ export function createCard(
 		const tiled = api.amountGroup.options.length > 1;
 		amountTiles.classList.toggle('bare', !tiled);
 		const sole = api.amountGroup.options[0];
-		if (!tiled && sole !== undefined) setValue(entryInput, figure(Number(sole.value)));
+		// written once, into an empty box: a currency picked later keeps the number the donor holds.
+		if (!tiled && sole !== undefined && entryInput.value === '') {
+			setValue(entryInput, figure(Number(sole.value)));
+		}
 		if (tiled)
 			buildOptions(
 				amountTiles,
@@ -3703,15 +3631,32 @@ export function createCard(
 		// the amount is one decision in one place rather than a row of shortcuts with an escape
 		// hatch under it.
 		put(doc, amountTiles, [entryTile]);
+	}
 
-		// what is offered is the configuration's and the surface's, neither of which changes on a
-		// card, so the line holds a pill or the plain code for the card's life.
-		if (api.unit.pill.state === 'text') {
-			put(doc, howMuchLine, [make(doc, 'span', { class: 'unit-text' }, [api.unit.pill.code])]);
-		} else {
-			// the panel's host inside the card, which its tokens reach it from (./unit-panel.ts).
-			put(doc, howMuchLine, [unitPillButton, unitPanel.host]);
+	function build(api: DomApi): void {
+		// nothing where the cadence is settled: the group is not in the step, so options built into
+		// it would be radios in a detached track and `firstAmountProblem` would send a refused press
+		// at one.
+		if (chooses) {
+			buildOptions(
+				frequencyTrack,
+				frequencyOptions,
+				api.frequencyGroup,
+				(option, input) =>
+					make(doc, 'label', { part: part('frequency-option') }, [
+						input,
+						make(doc, 'span', {}, [option.label ?? String(option.value)])
+					]),
+				(next) => next.frequencyGroup
+			);
 		}
+
+		buildTiles(api);
+
+		// the line holds the plain code and the pill both, and the patch shows the one the gift is
+		// given in now: a crypto or stock pick on a form of one currency turns the code into a pill.
+		// the panel's host is inside the card, which its tokens reach it from (./unit-panel.ts).
+		put(doc, howMuchLine, [unitText, unitPillButton, unitPanel.host]);
 	}
 
 	// ── the patch ──────────────────────────────────────────────────────────────────────────────
@@ -3946,9 +3891,9 @@ export function createCard(
 		const coinRefusal = api.state.step === 'amount' ? api.state.coinRefusal : undefined;
 		// a coin amount whose price check failed is said in the same place, with no press asking: the
 		// bounds are said only of an amount that priced, so the two never stand together.
-		const unpriced = api.state.step === 'amount' ? (api.unit.entry?.unpriced ?? null) : null;
+		const unpriced = api.state.step === 'amount' ? (api.gift.entry?.unpriced ?? null) : null;
 		const amountWords = missingAmount
-			? amountProblem
+			? amountProblem()
 			: coinRefusal !== undefined
 				? coinRefusalWords(coinRefusal)
 				: (unpriced ?? '');
@@ -3958,7 +3903,7 @@ export function createCard(
 		// too, with no sentence of its own: no copy names a missing quantity (`AmountDecision` in
 		// ./value.ts); a coin amount whose price check failed carries the sentence above instead.
 		const amountRefused = missingAmount || missing.includes('quantity') || refusal !== undefined;
-		const inKind = api.unit.entry !== null;
+		const inKind = api.gift.entry !== null;
 		const tilesRefused = amountRefused && !inKind;
 		setText(amountMessage, amountWords);
 		setHidden(amountMessage, amountWords === '');
@@ -3978,7 +3923,7 @@ export function createCard(
 		// the box is described by its estimate in words while one is drawn, and by the refusal beside
 		// it; a bound refuses an amount that priced, so the two can stand together.
 		const quantityWords = [
-			...((api.unit.entry?.estimateDescription ?? null) === null ? [] : ['quantity-estimate']),
+			...((api.gift.entry?.description ?? null) === null ? [] : ['quantity-estimate']),
 			...(inKind && amountWords !== '' ? ['amount-problem'] : [])
 		].join(' ');
 		toggleAttribute(quantityInput, 'aria-describedby', quantityWords === '' ? null : quantityWords);
@@ -4010,18 +3955,26 @@ export function createCard(
 		// never invalid: a cadence is chosen from the first paint and cannot be taken back, so this
 		// group has no refused state to draw.
 		updateOptions(frequencyOptions, api.frequencyGroup, 'frequency-option', false);
-		const onceOnly = api.unit.cadenceNote;
-		setText(cadenceNote, onceOnly ?? '');
-		setHidden(cadenceNote, onceOnly === null);
+		// a cadence a gift in kind does not take says why in its own name, with no note under the track.
 		frequencyOptions.forEach(({ input }, index) => {
-			const unavailable = api.frequencyGroup.options[index]?.unavailable === true;
+			const option = api.frequencyGroup.options[index];
+			const unavailable = option?.unavailable === true;
+			const name =
+				option === undefined ? null : (api.gift.cadenceNames[option.value as Frequency] ?? null);
 			toggleAttribute(input, 'aria-disabled', unavailable ? 'true' : null);
-			toggleAttribute(input, 'aria-describedby', unavailable ? 'cadence-note' : null);
+			toggleAttribute(input, 'aria-label', unavailable ? name : null);
 		});
-		updateUnitPill(api.unit.pill);
-		updateUnitPanel(api.unitSelect as UnitSelectProps);
+		setText(amountLabel, api.gift.label);
+		if (api.gift.currency !== currency) {
+			currency = api.gift.currency;
+			markEntry();
+			buildTiles(api);
+		}
+		updateUnitPill(api.gift.pill);
+		updateUnitPanel(api.giftSelect as UnitSelectProps);
 		updateUnitEntry(api);
-		updateContinue(api.unit.next);
+		updateContinue(api);
+		if (step !== 'amount') drawer.close();
 		// a figure the flow holds that no preset equals is the other way already taken — a resume,
 		// or a donor coming back to this step — so the box holding it is not closed over it.
 		const typed = parseMinor(entryInput.value, locale, currency) !== null;

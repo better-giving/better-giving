@@ -10,7 +10,7 @@
 
 import { formatMinor, formatOffer } from './money';
 import type { CoinRefusal, coinEstimate } from './checkout.machine';
-import type { GiftUnit } from './value';
+import { isInKind, type GiftUnit } from './value';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
 
 /** what a figure is written with: the config's locale and the `FormCurrency.code` it is in. */
@@ -368,6 +368,100 @@ export function unitEntry(
 		estimate: words?.figure ?? null,
 		estimateDescription: words?.description ?? null,
 		unpriced: estimate?.status === 'unpriced' ? COIN_PRICE_FAILED : null
+	};
+}
+
+/** the pill's code while a stock is picked and no ticker named. */
+export const NO_TICKER = 'Ticker';
+
+/**
+ * the first step's pill for what the gift is given in: the coin or the ticker while one is picked,
+ * and otherwise the currency, plain text where the form offers one (`config.currency` is the one
+ * picked).
+ */
+export function giftPill(
+	config: PillConfig & Pick<FormConfig, 'currencies'>,
+	picked: GiftUnit | undefined
+): UnitPill {
+	if (picked?.kind === 'stock' && picked.ticker === '') {
+		return { state: 'picked', code: NO_TICKER, name: 'Stock: choose a ticker', marks: [] };
+	}
+	if (isInKind(picked)) return unitPill(config, { coin: true, stock: true }, picked);
+	const code = currencyOf(config.currency, config.locale).code;
+	return config.currencies.length > 1
+		? { state: 'picked', code, name: `Currency: ${code}`, marks: [] }
+		: { state: 'text', code, name: code, marks: [] };
+}
+
+/** the amount's label: shares are counted, everything else is how much. */
+export const HOW_MUCH = 'How much';
+export const HOW_MANY_SHARES = 'How many shares';
+
+/**
+ * a repeating cadence's accessible name while a coin or stock is picked, which says why it is not
+ * taken in place of a note under the track: `Monthly, not available for crypto gifts`.
+ */
+export function unavailableCadenceName(label: string, picked: GiftUnit | undefined): string | null {
+	if (picked?.kind === 'coin') return `${label}, not available for crypto gifts`;
+	if (picked?.kind === 'stock') return `${label}, not available for stock gifts`;
+	return null;
+}
+
+/**
+ * the box a coin amount or share count is typed in, as the first step draws it: its visible label
+ * where the label names the box itself (`How many shares`), its accessible name, and the estimate of
+ * the gift in its trailing slot — `figure` drawn (`~$482.10`) and `description` read — where one is
+ * priced. the unit is the pill's alone.
+ */
+export type GiftEntry = {
+	readonly label: string | null;
+	readonly name: string;
+	readonly figure: string | null;
+	readonly description: string | null;
+	readonly unpriced: string | null;
+};
+
+/**
+ * `estimate` is the coin amount's (`coinEstimate`), in the opening currency `config` names; a share
+ * count is priced at the ticker's price where the search answered one, which is in US dollars
+ * (`TickerMatch.priceMinor` in ./v1.ts).
+ */
+export function giftEntry(
+	config: Priced,
+	picked: GiftUnit | undefined,
+	estimate: ReturnType<typeof coinEstimate>,
+	shares: string | null
+): GiftEntry | null {
+	if (picked?.kind === 'stock') {
+		const price = picked.priceMinor;
+		const minor =
+			price === undefined || shares === null ? null : Math.round(Number(shares) * price);
+		return {
+			label: HOW_MANY_SHARES,
+			name: HOW_MANY_SHARES,
+			...trailing(minor, { locale: config.locale, currency: 'USD' }),
+			unpriced: null
+		};
+	}
+	if (picked?.kind !== 'coin') return null;
+	const minor = estimate?.status === 'priced' ? estimate.minor : null;
+	return {
+		label: null,
+		name: 'Amount',
+		...trailing(minor, config),
+		unpriced: estimate?.status === 'unpriced' ? COIN_PRICE_FAILED : null
+	};
+}
+
+function trailing(
+	minor: number | null,
+	config: Priced
+): { readonly figure: string | null; readonly description: string | null } {
+	if (minor === null || !Number.isSafeInteger(minor)) return { figure: null, description: null };
+	const usd = currencyOf(config.currency, config.locale).code === 'USD';
+	return {
+		figure: `~${formatMinor(minor, config.locale, config.currency)}`,
+		description: `${aboutEstimate(minor, config)}${usd ? ' in US dollars' : ''}`
 	};
 }
 

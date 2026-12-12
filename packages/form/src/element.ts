@@ -45,8 +45,9 @@ import {
 	put
 } from './views';
 import type { FundReports } from './ports';
-import type { FormConfig, Frequency, PaymentMethod, TickerMatch } from './v1';
+import type { FormConfig, Frequency, PaymentMethod, TickerMatch, WalletMethod } from './v1';
 import avatarStyles from './registry/styles/avatar-css.css?inline';
+import badgeStyles from './registry/styles/badge-css.css?inline';
 import buttonStyles from './registry/styles/button-css.css?inline';
 import checkboxStyles from './registry/styles/checkbox-css.css?inline';
 import fieldStyles from './registry/styles/field-css.css?inline';
@@ -54,6 +55,7 @@ import spinnerStyles from './registry/styles/spinner-css.css?inline';
 import noticeStyles from './registry/styles/notice-card-css.css?inline';
 import tokens from './styles/tokens.css?inline';
 import partStyles from './styles/parts.css?inline';
+import seamStyles from './styles/seams.css?inline';
 import layoutStyles from './styles/layout.css?inline';
 import motionStyles from './styles/motion.css?inline';
 import { brandCss, brandSeedOf, seedWatch } from './styles/brand';
@@ -164,6 +166,12 @@ export type FormCheckout = {
 	 * ./checkout.machine.ts).
 	 */
 	readonly repeatingUnavailable: (listener: () => void) => void;
+	/**
+	 * `listener` handed the wallets this device can pay with, now where they are known and on every
+	 * change. the first step's drawer lists Apple Pay and Google Pay only once reported here
+	 * (`SET_WALLETS` in ./checkout.machine.ts); absent, it lists neither.
+	 */
+	readonly wallets?: (listener: (wallets: readonly WalletMethod[]) => void) => void;
 	/**
 	 * takes the provider's own fields down, which removing the node they were mounted into does not
 	 * do.
@@ -435,9 +443,10 @@ function sheetsFor(doc: Document): readonly CSSStyleSheet[] {
 	const shadow = [
 		build(tokens),
 		build(
-			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}`
+			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}`
 		),
 		build(partStyles),
+		build(seamStyles),
 		build(layoutStyles),
 		build(motionStyles)
 	];
@@ -1317,6 +1326,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			report = (method) => actor.send({ type: 'SET_METHOD', method });
 			stop = (failure) => actor.send({ type: 'PAYMENT_UNAVAILABLE', failure });
 			checkout.repeatingUnavailable(() => actor.send({ type: 'REPEATING_UNAVAILABLE' }));
+			checkout.wallets?.((wallets) => actor.send({ type: 'SET_WALLETS', wallets }));
 			// through the same door a host writing their own layout has, rather than at the actor: a
 			// projection is what publishes `setTurnstileToken` (./connect.ts), so the token this
 			// element collects and the token a headless integrator hands in travel one path. built per

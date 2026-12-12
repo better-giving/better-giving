@@ -61,7 +61,30 @@ type ServedConfig = {
 	readonly deductibilityStatement: string;
 	readonly program?: Program;
 	readonly coins?: readonly PayableCoin[];
+	/** currencies served after `currency`, each at `feeRules` with presets of its own. */
+	readonly also?: readonly {
+		readonly code: string;
+		readonly suggestedAmountsMinor: readonly number[];
+	}[];
 };
+
+/**
+ * a fixture as the deployment serves it: `currency`, its presets and `feeRules` as the first entry of
+ * `currencies` (`currencies` in ../src/config.ts), then `also`. an answer that is no fixture, as the
+ * `unavailable` one is, passes through.
+ */
+function served(value: unknown): unknown {
+	if (typeof value !== 'object' || value === null || !('currency' in value)) return value;
+	const { currency, suggestedAmountsMinor, feeRules, also, ...rest } = value as ServedConfig;
+	const rules = feeRules ?? {};
+	return {
+		...rest,
+		currencies: [
+			{ code: currency, suggestedAmountsMinor: suggestedAmountsMinor ?? [], feeRules: rules },
+			...(also ?? []).map((entry) => ({ ...entry, feeRules: rules }))
+		]
+	};
+}
 
 /**
  * the provider set every fixture carries.
@@ -334,6 +357,28 @@ const PLEDGES: ServedConfig = {
 	ein: '47-3829105'
 };
 
+/**
+ * the Direction design's step 1: US dollars and euros, every rail, coins and stock, a cause to pick,
+ * as canvas juUQQmFO_M draws it.
+ */
+const DIRECTION: ServedConfig = {
+	...DEFAULT,
+	formId: 'frm_direction',
+	suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000],
+	also: [{ code: 'EUR', suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000] }],
+	paymentMethods: PAYMENT_METHODS,
+	coins: COINS,
+	program: {
+		mode: 'choice',
+		options: [
+			{ id: 'prg_pantry', name: 'Weekend food boxes' },
+			{ id: 'prg_garden', name: 'Community garden' }
+		]
+	},
+	orgLegalName: 'Cedar Fork Community Pantry Inc.',
+	ein: '47-3829105'
+};
+
 /** the body the `slow` fixture answers with once it has finished being slow. */
 const SLOW: ServedConfig = { ...DEFAULT, formId: 'frm_slow' };
 
@@ -358,6 +403,7 @@ export const FIXTURE_NAMES = [
 	'choice',
 	'crypto',
 	'pledges',
+	'direction',
 	'one',
 	'five',
 	'seven',
@@ -416,6 +462,11 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 		formId: PLEDGES.formId,
 		note: 'Card, IRA (QCD) and stock. Open IRA (QCD) on the review step; on the details step, Pledge stock below saves 50 shares of AAPL. ?told=refused fails the first “I’ve …” press, for the error notice.',
 		load: async () => PLEDGES
+	},
+	direction: {
+		formId: DIRECTION.formId,
+		note: 'The Direction step 1: USD and EUR, every rail with Apple Pay and Google Pay reported, coins and stock.',
+		load: async () => DIRECTION
 	},
 	one: {
 		formId: PRESETS_1.formId,
@@ -704,10 +755,14 @@ export function devRuntime(
 					`No fixture in packages/form/dev/fixtures.ts serves the id ${formId}. The picker sets one that does.`
 				);
 			}
-			return fixture.load();
+			return served(await fixture.load());
 		},
 		checkout: (config, mount, onRail, onUnavailable, _boot, fund, ira) => {
-			if (config.formId === CRYPTO.formId || config.formId === PLEDGES.formId) {
+			if (
+				config.formId === CRYPTO.formId ||
+				config.formId === PLEDGES.formId ||
+				config.formId === DIRECTION.formId
+			) {
 				const surface = createPaymentSurface(
 					config,
 					mount,
@@ -737,6 +792,12 @@ export function devRuntime(
 					},
 					rows: surface.rows,
 					repeatingUnavailable: surface.repeatingUnavailable,
+					wallets: (listener) =>
+						listener(config.formId === DIRECTION.formId ? ['apple_pay', 'google_pay'] : []),
+					searchTickers: async (query) =>
+						[{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: 23_280 }].filter((match) =>
+							match.symbol.startsWith(query.trim().toUpperCase())
+						),
 					stop: surface.stop
 				};
 			}
