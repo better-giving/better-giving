@@ -1776,6 +1776,18 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(
 			(root.querySelector('#quantity-estimate') as HTMLElement).getBoundingClientRect().width
 		).toBeLessThanOrEqual(1);
+		// the caret in the box rings the whole box, the estimate inside it, and not the input alone.
+		box.blur();
+		box.focus();
+		const surface = box.closest('[part~="amount-input"]') as HTMLElement;
+		const ring = getComputedStyle(surface, '::before');
+		expect(ring.boxShadow).not.toBe('none');
+		expect([parseFloat(ring.width), parseFloat(ring.height)]).toEqual([
+			surface.clientWidth,
+			surface.clientHeight
+		]);
+		expect(getComputedStyle(box).boxShadow).toBe('none');
+		expect(figure.left).toBeGreaterThanOrEqual(tile.left);
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect(root.querySelector<HTMLElement>('.unit-figure')?.checkVisibility()).toBe(false);
 	});

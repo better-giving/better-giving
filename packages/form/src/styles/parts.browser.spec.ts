@@ -4354,6 +4354,10 @@ describe('a refusal under its box', () => {
 			expect(box.checkVisibility(), box.className).toBe(true);
 		}
 		expect(columns()).toBe(before);
+		// read with the caret off the tray: the box the caret is in draws its focus ring on its own
+		// `::before` (`[part~='amount-input']:has(input:focus-visible)::before` in ./parts.css), which
+		// is no line of the tray's.
+		(shadow.activeElement as HTMLElement | null)?.blur();
 		expect(lines()).toEqual(ruled);
 	});
 
