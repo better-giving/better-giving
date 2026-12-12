@@ -1768,6 +1768,14 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(figure.width).toBeGreaterThan(0);
 		expect(box.getBoundingClientRect().right).toBeLessThanOrEqual(figure.left);
 		expect(figure.right).toBeLessThanOrEqual(tile.right);
+		// the suffix at the regular weight it inherits, the figure the donor typed being the bold one,
+		// and the words a reader hears for it drawn nowhere.
+		expect(getComputedStyle(root.querySelector('.ds-field-suffix') as HTMLElement).fontWeight).toBe(
+			'400'
+		);
+		expect(
+			(root.querySelector('#quantity-estimate') as HTMLElement).getBoundingClientRect().width
+		).toBeLessThanOrEqual(1);
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect(root.querySelector<HTMLElement>('.unit-figure')?.checkVisibility()).toBe(false);
 	});

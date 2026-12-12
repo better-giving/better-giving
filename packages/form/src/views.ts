@@ -1911,7 +1911,7 @@ export function createCard(
 	]);
 	// the box's description while the estimate is drawn: the visible marks are hidden from a
 	// screen reader, so this is how it hears the estimate.
-	const quantityEstimate = make(doc, 'span', { class: 'vh', id: 'quantity-estimate' });
+	const quantityEstimate = make(doc, 'span', { class: 'ds-sr-only', id: 'quantity-estimate' });
 	const quantityLabel = make(
 		doc,
 		'label',
