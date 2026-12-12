@@ -10,6 +10,13 @@
         "styles/avatar-css.usage.md": "7531730871107c894908fc0dfea880551f2c247e511f47a3f6f1ae7063604672"
       }
     },
+    "avatar-trigger-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/avatar-trigger-css.css": "4562b7223b93f8045d4783bdec2fed9e284b0b4f6fba81359367205b60e9c238",
+        "styles/avatar-trigger-css.usage.md": "1cfebf43b145cc984bcd2e1d01248738cc9068ce2946213545efef8e925d0221"
+      }
+    },
     "badge-css": {
       "version": "1.2.1",
       "files": {
@@ -105,6 +112,13 @@
       "files": {
         "styles/spinner-css.css": "8f3629f4ba32f527f8617f64b0f337b24dd954105c51571e9e7221a823ae8a85",
         "styles/spinner-css.usage.md": "7930ca9748309847dfce826640fecd4383b5fd7b7d3503d5cd45d384172405af"
+      }
+    },
+    "text-button-css": {
+      "version": "1.0.2",
+      "files": {
+        "styles/text-button-css.css": "f5f8db18f4eeac123a3c81d927538df158acc1160c177bf74c4efb8a11c7c8f6",
+        "styles/text-button-css.usage.md": "88a98dc3263d4b28b7f792a8ebc39b041934f3f696f2f0de32f08daa2c7de3ee"
       }
     },
     "variables": {

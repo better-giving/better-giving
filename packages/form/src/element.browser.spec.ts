@@ -1628,8 +1628,9 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(trigger.height).toBeGreaterThanOrEqual(44);
 	});
 
-	// the trigger follows the card's own width (`@container donate` in ./styles/seams.css): the 1440
-	// frames' 480px card keeps it at the start, and a narrower card spans and centres it.
+	// the trigger follows the card's own width, the card being its nearest query container
+	// (./registry/styles/avatar-trigger-css.css): the 1440 frames' 480px card keeps it at the start,
+	// and a card under 400px inside spans and centres it.
 	for (const [width, centred] of [
 		[1440, false],
 		[375, true]
@@ -1641,7 +1642,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 			const step = (root.querySelector('.step') as HTMLElement).getBoundingClientRect();
 			const trigger = root.querySelector('.ds-avatar-trigger') as HTMLElement;
 			const words = (
-				trigger.querySelector('.ds-avatar-trigger-label') as HTMLElement
+				trigger.querySelector('.ds-avatar-trigger-text') as HTMLElement
 			).getBoundingClientRect();
 
 			expect(Math.round(trigger.getBoundingClientRect().left)).toBe(Math.round(step.left));

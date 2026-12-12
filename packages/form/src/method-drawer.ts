@@ -1,12 +1,9 @@
-// registry seam: the first step's "Choose other payment methods" trigger with its stacked marks. the
-// registry has none yet, so the markup here is the shape its `*-css` part would take and
-// ./styles/seams.css lays it out with nothing but the form's own aliases.
+// the first step's "Choose other payment methods" trigger and the drawer it opens.
 //
-//   trigger   <button class="ds-avatar-trigger" aria-haspopup="dialog" aria-expanded aria-controls
-//             aria-label>
-//               <span class="ds-avatar-trigger-label">  the words
-//               <span class="ds-avatar-group" aria-hidden="true">  a `ds-avatar ds-avatar-xs
-//                 ds-avatar-logo` per mark, then a `ds-avatar ds-avatar-more` count
+// the trigger is the registry's avatar trigger (./registry/styles/avatar-trigger-css.usage.md) on its
+// primary small text button: the words, then an `aria-hidden` stack of up to four marks, or three and
+// a count of the rest. the stack repeats what the drawer lists, so the button's name carries the
+// method names.
 //
 // the drawer is the registry's bottom sheet (./registry/styles/bottom-sheet-css.usage.md): the card
 // is its host, and the sheet's script makes the card's body inert while it is open, keeps the caret
@@ -47,13 +44,13 @@ export type MethodDrawerOptions = {
 
 export function createMethodDrawer(doc: Document, options: MethodDrawerOptions): MethodDrawer {
 	const triggerLabel = doc.createElement('span');
-	triggerLabel.className = 'ds-avatar-trigger-label';
+	triggerLabel.className = 'ds-avatar-trigger-text';
 	const stack = doc.createElement('span');
 	stack.className = 'ds-avatar-group';
 	stack.setAttribute('aria-hidden', 'true');
 	const trigger = doc.createElement('button');
 	trigger.type = 'button';
-	trigger.className = 'ds-avatar-trigger';
+	trigger.className = 'ds-text-btn ds-text-btn-primary ds-text-btn-sm ds-avatar-trigger';
 	trigger.setAttribute('aria-haspopup', 'dialog');
 	trigger.setAttribute('aria-expanded', 'false');
 	trigger.setAttribute('aria-controls', options.sheetId);
@@ -179,8 +176,10 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 			drawnMarks = marks;
 			const discs = shown.marks.map((method) => {
 				const disc = doc.createElement('span');
-				disc.className = 'ds-avatar ds-avatar-xs ds-avatar-logo';
-				disc.appendChild(methodMark(doc, method));
+				disc.className = 'ds-avatar ds-avatar-xs';
+				const mark = methodMark(doc, method);
+				if (mark.localName === 'img') mark.classList.add('ds-avatar-img');
+				disc.appendChild(mark);
 				return disc;
 			});
 			const more =
