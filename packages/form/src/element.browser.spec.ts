@@ -176,7 +176,7 @@ afterEach(() => {
 });
 
 describe('the element in a second document', () => {
-	// the premise behind rebuilding all six sheets rather than re-assigning the ones the shadow root
+	// the premise behind rebuilding all seven sheets rather than re-assigning the ones the shadow root
 	// is already holding: they belong to the document they were constructed in and no other will take
 	// them (https://developer.mozilla.org/en-US/docs/Web/API/Document/adoptedStyleSheets).
 	it('cannot hand a document a sheet constructed in another one', () => {
@@ -200,7 +200,7 @@ describe('the element in a second document', () => {
 		await settle();
 
 		expect(host.ownerDocument).toBe(other);
-		expect(host.shadowRoot?.adoptedStyleSheets).toHaveLength(6);
+		expect(host.shadowRoot?.adoptedStyleSheets).toHaveLength(7);
 		expect(background(host)).toBe(painted);
 	});
 });
@@ -1165,7 +1165,7 @@ describe('the brand scale the element generates', () => {
 		const scale = generateBrandScale(UNSEEDED);
 		if (scale === null) throw new Error('the registered default is a seed the generator reads');
 
-		const brand = shadow(host).adoptedStyleSheets[5];
+		const brand = shadow(host).adoptedStyleSheets.at(-1);
 		expect([...(brand?.cssRules ?? [])].map((rule) => rule.constructor.name)).toEqual([
 			'CSSKeyframesRule'
 		]);
@@ -1337,8 +1337,8 @@ describe('the brand scale the element generates', () => {
 		await settle();
 
 		const sheets = shadow(host).adoptedStyleSheets;
-		expect(sheets).toHaveLength(6);
-		expect(sheets[5]).toBeInstanceOf(
+		expect(sheets).toHaveLength(7);
+		expect(sheets[6]).toBeInstanceOf(
 			(other.defaultView as Window & typeof globalThis).CSSStyleSheet
 		);
 		const scale = expected('#8e4ec6');

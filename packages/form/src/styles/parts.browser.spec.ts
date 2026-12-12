@@ -402,8 +402,9 @@ describe('the sheets the element adopts', () => {
 	it('puts none of its own rules in a layer', async () => {
 		const { shadow } = await mount();
 
-		// the shared five and the element's own brand scale (../styles/brand.ts)
-		expect(shadow.adoptedStyleSheets.length).toBe(6);
+		// the shared six (the tokens, the registry's controls, ./parts.css, the registry seam in
+		// ./seams.css, ./layout.css and ./motion.css) and the element's own brand scale (./brand.ts)
+		expect(shadow.adoptedStyleSheets.length).toBe(7);
 		expect(shadow.adoptedStyleSheets.filter(declaresALayer).length).toBe(0);
 	});
 });

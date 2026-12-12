@@ -814,8 +814,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 *
 		 * a constructed stylesheet may only be adopted by the document it was constructed in — a
 		 * sheet from another one is a `NotAllowedError`
-		 * (https://developer.mozilla.org/en-US/docs/Web/API/Document/adoptedStyleSheets) — so the six
-		 * this root is holding are not the new document's to keep. all six are rebuilt rather than
+		 * (https://developer.mozilla.org/en-US/docs/Web/API/Document/adoptedStyleSheets) — so the seven
+		 * this root is holding are not the new document's to keep. all seven are rebuilt rather than
 		 * re-assigned, the brand scale's against the seed the new document gives. the document sheet
 		 * also has to reach the new document's own list, because `@property` registrations are
 		 * collected from the document tree.
