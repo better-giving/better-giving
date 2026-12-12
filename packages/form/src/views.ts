@@ -1885,11 +1885,21 @@ export function createCard(
 		inputmode: 'decimal',
 		autocomplete: 'off'
 	});
-	const quantityFigure = make(doc, 'span', { class: 'adorn-figure', hidden: true });
+	// the slot is the registry field's suffix (./registry/styles/field-css.usage.md → A prefix or a
+	// suffix), and a press on it puts the caret in the box, as that note asks.
+	const quantityFigure = make(doc, 'span', {
+		class: 'ds-field-affix ds-field-suffix',
+		'aria-hidden': 'true',
+		hidden: true
+	});
+	quantityFigure.addEventListener('mousedown', (event) => {
+		event.preventDefault();
+		quantityInput.focus();
+	});
 	const quantityMeasure = make(doc, 'span', { class: 'adorn-measure', 'aria-hidden': 'true' });
 	const quantityTile = make(doc, 'div', { part: part('amount-input'), class: 'tile entry' }, [
 		quantityInput,
-		make(doc, 'span', { class: 'adorn-trail', 'aria-hidden': 'true' }, [quantityFigure]),
+		quantityFigure,
 		quantityMeasure
 	]);
 	// the estimate again, under the box, for where the typed amount and the estimate cannot share
