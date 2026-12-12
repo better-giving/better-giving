@@ -6948,6 +6948,9 @@ describe('what the donor gives, on the first step', () => {
 
 		expect(quantity(card).getAttribute('aria-describedby')).toBe('quantity-estimate');
 		expect(card.find('#quantity-estimate').textContent).toBe('About $482.10 in US dollars');
+		// the registry's hidden text, since the estimate drawn in the box's suffix is hidden from it.
+		expect(card.find('#quantity-estimate').className).toBe('ds-sr-only');
+		expect(card.find('.ds-field-suffix').getAttribute('aria-hidden')).toBe('true');
 
 		type(quantity(card), '');
 		await priced();
