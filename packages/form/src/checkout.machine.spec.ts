@@ -27,6 +27,7 @@ import type {
 	DonationStatus,
 	FeeRules,
 	FormConfig,
+	PaymentMethod,
 	Quote,
 	QuoteRequest,
 	StockPledgeRequest
@@ -139,6 +140,13 @@ const QUOTE: Quote = { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor:
 
 type HarnessOptions = {
 	readonly config?: FormConfig;
+	/** the rail the first step's drawer picks on the way to the details step; card where unsaid. */
+	readonly method?: PaymentMethod;
+	/**
+	 * `CheckoutInput.railFromPick`: the embedded element's flow where unsaid, `false` for the
+	 * deployment's own donation page, whose payment box reports the rail.
+	 */
+	readonly railFromPick?: boolean;
 	readonly resume?: { readonly paymentToken: string };
 	readonly opening?: CheckoutInput['opening'];
 	readonly pageProgramId?: string;
@@ -231,6 +239,7 @@ function harness(options: HarnessOptions = {}) {
 		input: {
 			config: options.config ?? CONFIG,
 			ports,
+			railFromPick: options.railFromPick ?? true,
 			...(options.resume ? { resume: options.resume } : {}),
 			...(options.opening ? { opening: options.opening } : {}),
 			...(options.pageProgramId ? { pageProgramId: options.pageProgramId } : {})
@@ -255,11 +264,11 @@ function atDetails(options: HarnessOptions = {}) {
 	const h = harness(options);
 	h.actor.send({ type: 'SET_AMOUNT', amountMinor: 2500 });
 	h.actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+	if (options.method !== undefined) h.actor.send({ type: 'PICK_METHOD', method: options.method });
 	h.actor.send({ type: 'CONTINUE' });
 	return h;
 }
 
-/** the review step, with the details behind it filled in and the rail reported. */
 /**
  * the donor on the review step with a rail chosen and a challenge token already minted, which is
  * the ordinary press: the widget or the solve answers while the details step is being filled in.
@@ -280,7 +289,6 @@ function reviewed(options: HarnessOptions = {}) {
 		lastName: 'Lovelace'
 	});
 	h.actor.send({ type: 'CONTINUE' });
-	h.actor.send({ type: 'SET_METHOD', method: 'card' });
 	return h;
 }
 
@@ -612,7 +620,6 @@ describe('a flow the page opens preset', () => {
 			lastName: 'Lovelace'
 		});
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
@@ -641,10 +648,7 @@ describe('the details step', () => {
 		expect(actor.getSnapshot().value).toBe('give');
 	});
 
-	it('never holds the donor to a rail here, because the rail is on the step after', () => {
-		// the fields are this step's whole question. the payment provider's own picker is on the
-		// review step, so a guard that asked for a rail would refuse a Continue for the one thing
-		// the donor has had no opportunity to do.
+	it('asks nothing about the rail here, which the first step already picked', () => {
 		const { actor } = atDetails();
 		actor.send({
 			type: 'SET_CONTACT',
@@ -655,7 +659,7 @@ describe('the details step', () => {
 		actor.send({ type: 'CONTINUE' });
 
 		expect(actor.getSnapshot().value).toBe('give');
-		expect(actor.getSnapshot().context.payerDraft.method).toBeUndefined();
+		expect(actor.getSnapshot().context.payerDraft.method).toBe('card');
 	});
 
 	it('keeps what was typed when the donor goes back for the amount and returns', () => {
@@ -674,30 +678,11 @@ describe('the details step', () => {
 });
 
 describe('the review step', () => {
-	it('refuses to submit until the provider has reported a rail it can charge', () => {
-		const { actor, calls } = atDetails();
-		actor.send({
-			type: 'SET_CONTACT',
-			email: 'donor@example.org',
-			firstName: 'Ada',
-			lastName: 'Lovelace'
-		});
-		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SUBMIT' });
-
-		expect(actor.getSnapshot().value).toBe('give');
-		expect(calls.quote).toHaveLength(0);
-	});
-
-	it('states an estimated fee before any rail is known, at the first rail on offer', () => {
+	it('states an estimated fee on card where the first step picked nothing', () => {
 		// the fee line is a stated amount rather than an abstract toggle, so a number has to exist
-		// before the intent does — and the rail is picked inside the provider's own fields on the
-		// review step, so waiting for one leaves the decision priced at nothing for as long as the
-		// donor takes to fill them in. $25.00 at card's 2.9% + 30c grosses up to $26.06, and
-		// `displayRail` reads card off `paymentMethods` above.
+		// before the intent does. $25.00 at card's 2.9% + 30c grosses up to $26.06, and card is what
+		// the first step rests on (`pickedMethod`).
 		const { actor } = atDetails();
-		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
 	});
 
@@ -710,52 +695,42 @@ describe('the review step', () => {
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
 	});
 
-	it('re-estimates when the donor changes rails, because Stripe’s price is per rail', () => {
+	it('estimates on the rail the first step picked, because Stripe’s price is per rail', () => {
 		// the whole reason `feeRules` is keyed by method. A bank debit at 0.8% and no flat
 		// charge is a different number, and a fee line that did not move on a rail change would
 		// be stating the wrong one.
-		const { actor } = atDetails();
-		actor.send({ type: 'SET_METHOD', method: 'ach' });
+		const { actor } = atDetails({ method: 'ach' });
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
 	});
 
-	it('drops the rail when the provider reports no selection, and prices the row as it found it', () => {
-		// the report comes from the provider's own picker and `null` is one of its answers — a
-		// collapsed picker, or a selection this form does not take. the payer is what it clears, and
-		// that is the half that costs money: a rail left standing is a submit on one the donor is not
-		// on. the stated figure goes back to the default rather than blank, which is where every
-		// donor found the row before they touched the picker.
-		const { actor } = readyToSubmit();
-		actor.send({ type: 'SET_METHOD', method: 'ach' });
-		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
+	describe('where the payment box is the picker', () => {
+		const boxed = { railFromPick: false };
 
-		actor.send({ type: 'SET_METHOD', method: null });
+		it('stands the review step on no rail until the box reports one', () => {
+			const { actor, calls } = readyToSubmit(boxed);
+			expect(actor.getSnapshot().context.payerDraft.method).toBeUndefined();
 
-		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
-		expect(actor.getSnapshot().context.payerDraft.method).toBeUndefined();
-	});
+			actor.send({ type: 'SUBMIT' });
 
-	// the guarantee the default is allowed to exist under, and it is a property of the guards rather
-	// than of the figure: a rail nobody chose can never be the rail a gift is reconciled against,
-	// because no press that mints an intent is taken while none is chosen. without it the default
-	// would be a figure the correction screen measures a real charge against.
-	it('never carries the default rail’s figure into a reconciliation', () => {
-		const { actor } = atDetails();
-		actor.send({
-			type: 'SET_CONTACT',
-			email: 'donor@example.org',
-			firstName: 'Ada',
-			lastName: 'Lovelace'
+			expect(actor.getSnapshot().value).toBe('give');
+			expect(calls.quote).toHaveLength(0);
 		});
-		actor.send({ type: 'CONTINUE' });
-		// the donor is standing on the review step with the default priced and no rail chosen.
-		expect(actor.getSnapshot().value).toBe('give');
-		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
 
-		actor.send({ type: 'SUBMIT' });
+		it('re-estimates when the box reports another rail', () => {
+			const { actor } = readyToSubmit(boxed);
+			actor.send({ type: 'SET_METHOD', method: 'ach' });
+			expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
+		});
 
-		expect(actor.getSnapshot().value).toBe('give');
-		expect(actor.getSnapshot().context.reconciliation).toBeNull();
+		it('drops the rail when the box reports no selection, and prices the row as it found it', () => {
+			const { actor } = readyToSubmit(boxed);
+			actor.send({ type: 'SET_METHOD', method: 'ach' });
+
+			actor.send({ type: 'SET_METHOD', method: null });
+
+			expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
+			expect(actor.getSnapshot().context.payerDraft.method).toBeUndefined();
+		});
 	});
 
 	it('lets the donor decline the fee, and change their mind again', () => {
@@ -775,7 +750,6 @@ describe('the review step', () => {
 		// the control is inside the receipt and the receipt is here, so an event sent from the
 		// details step is one the flow drops rather than a fee changed on a screen not showing one.
 		const { actor } = atDetails();
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
 
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 106, totalMinor: 2606 });
@@ -827,7 +801,6 @@ describe('the press that spends the money', () => {
 		actor.send({ type: 'SET_TRIBUTE', kind: 'memory', honoree: 'Margaret Chen' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(calls.quote[0]).toMatchObject({
@@ -846,7 +819,6 @@ describe('the press that spends the money', () => {
 		actor.send({ type: 'TOGGLE_NOTE_PUBLIC' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -863,7 +835,6 @@ describe('the press that spends the money', () => {
 		actor.send({ type: 'TOGGLE_NOTE_ANONYMOUS' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -878,7 +849,6 @@ describe('the press that spends the money', () => {
 		actor.send({ type: 'SET_NOTE', note: 'for the gala' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -912,7 +882,6 @@ describe('the press that spends the money', () => {
 			actor.send({ type: 'SET_NOTE', note: 'for the gala' });
 			actor.send({ type: 'CONTINUE' });
 			actor.send({ type: 'CONTINUE' });
-			actor.send({ type: 'SET_METHOD', method: 'card' });
 			actor.send({ type: 'SUBMIT' });
 			await settle();
 
@@ -930,7 +899,6 @@ describe('the press that spends the money', () => {
 		actor.send({ type: 'SET_PROGRAM', programId: 'prg_school' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -955,7 +923,6 @@ describe('the press that spends the money', () => {
 		actor.send({ type: 'SET_PROGRAM', programId: 'prg_school' });
 		expect(actor.getSnapshot().context.draft.programId).toBe('prg_school');
 
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
@@ -1029,7 +996,6 @@ describe('the press that spends the money', () => {
 		actor.send({ type: 'SET_PROGRAM', programId: 'prg_school' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -1378,8 +1344,7 @@ describe('the ACH mandate', () => {
 		// Stripe's wording rather than ours — writing one would be authoring a legal instrument
 		// on the org's behalf. it hangs off the same junction the correction screen does, so a
 		// gift whose total never moved still cannot reach the charge without passing through it.
-		const { actor, calls } = readyToSubmit(withMandate);
-		actor.send({ type: 'SET_METHOD', method: 'ach' });
+		const { actor, calls } = readyToSubmit({ ...withMandate, method: 'ach' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(actor.getSnapshot().value).toBe('mandate');
@@ -1390,6 +1355,7 @@ describe('the ACH mandate', () => {
 		// ordering, and it is the rule rather than an accident: an authorization collected over a
 		// figure the donor was never shown is a debit authorized for the wrong number.
 		const { actor } = readyToSubmit({
+			method: 'ach',
 			quote: async (): Promise<Quote> => ({
 				paymentToken: 'pi_ach_secret_x',
 				feeMinor: 50,
@@ -1397,7 +1363,6 @@ describe('the ACH mandate', () => {
 				mandate: { text: 'By continuing you authorize Acme Relief Fund to debit your account.' }
 			})
 		});
-		actor.send({ type: 'SET_METHOD', method: 'ach' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(actor.getSnapshot().value).toBe('confirm');
@@ -1410,8 +1375,7 @@ describe('the ACH mandate', () => {
 		// passed rather than assumed, so an adapter cannot confirm a debit that no mandate state
 		// was entered for — the ordering in the machine and the flag on the wire say the same
 		// thing.
-		const { actor, calls } = readyToSubmit(withMandate);
-		actor.send({ type: 'SET_METHOD', method: 'ach' });
+		const { actor, calls } = readyToSubmit({ ...withMandate, method: 'ach' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		actor.send({ type: 'ACCEPT_MANDATE' });
@@ -1422,13 +1386,11 @@ describe('the ACH mandate', () => {
 	it('treats a declined authorization as a change of rail, not a failure', async () => {
 		// refusing to let someone debit your bank account is not an error and must not be shown
 		// as one; the donor lands back on the form with a card still available.
-		const { actor } = readyToSubmit(withMandate);
-		actor.send({ type: 'SET_METHOD', method: 'ach' });
+		const { actor } = readyToSubmit({ ...withMandate, method: 'ach' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		actor.send({ type: 'DECLINE_MANDATE' });
-		// back on the review step, where the provider's own fields are: changing rail is what a
-		// declined authorization is, and the picker is there.
+		// back on the review step, whose Change is the way to another rail.
 		expect(actor.getSnapshot().value).toBe('give');
 	});
 });
@@ -1724,15 +1686,12 @@ describe('backing out of the correction screen', () => {
 	});
 });
 
-describe('a wallet rail and the ordinary Donate button', () => {
+describe('a wallet rail', () => {
 	it('mints an intent for a wallet through the same press a card uses', async () => {
-		// the wallet's sheet is opened by the confirmation rather than by this press, so the whole
-		// of the flow in front of it is the card's: the quote is minted first, and a total the
-		// server moved reaches the correction screen while the donor is still looking at this page
-		// and nothing has been authorized. that ordering is the reason a wallet is drawn inside the
-		// provider's own box instead of as a button of its own.
-		const { actor, calls } = readyToSubmit();
-		actor.send({ type: 'SET_METHOD', method: 'apple_pay' });
+		// the wallet button's press is a `SUBMIT` like Donate's (`walletPressed` in ./element.ts), so
+		// the quote is minted first, and a total the server moved reaches the correction screen
+		// while the sheet is refused (`createWalletButton` in ./embed/stripe.ts).
+		const { actor, calls } = readyToSubmit({ method: 'apple_pay' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(calls.quote).toHaveLength(1);
@@ -1740,14 +1699,9 @@ describe('a wallet rail and the ordinary Donate button', () => {
 	});
 
 	it('refuses a wallet the config does not offer', () => {
-		// `completePayer` gates on the config's own list, which is what the `payerIsComplete` guard
-		// is made of — the last gate standing if a rail the deployment was never approved for
-		// reaches `payerDraft.method` through `SET_METHOD`.
-		const { actor, calls } = readyToSubmit();
-		actor.send({ type: 'SET_METHOD', method: 'google_pay' });
-		actor.send({ type: 'SUBMIT' });
-		expect(actor.getSnapshot().value).toBe('give');
-		expect(calls.quote).toHaveLength(0);
+		// `methodIsPickable` gates on the config's own list, so the review step stands on card.
+		const { actor } = readyToSubmit({ method: 'google_pay' });
+		expect(actor.getSnapshot().context.payerDraft.method).toBe('card');
 	});
 });
 
@@ -1758,6 +1712,7 @@ describe('a retried gift', () => {
 		// different intent, which is a charge nobody authorized.
 		let minted = 0;
 		const { actor, calls } = readyToSubmit({
+			method: 'ach',
 			quote: async () => {
 				minted += 1;
 				return minted === 1
@@ -1773,7 +1728,6 @@ describe('a retried gift', () => {
 			},
 			confirm: async () => ({ kind: 'declined', message: 'Your bank declined the payment.' })
 		});
-		actor.send({ type: 'SET_METHOD', method: 'ach' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		actor.send({ type: 'ACCEPT_MANDATE' });
@@ -1785,7 +1739,6 @@ describe('a retried gift', () => {
 		// anything: the gift and the details were both decided before the refusal.
 		actor.send({ type: 'RETRY' });
 		expect(actor.getSnapshot().value).toBe('give');
-		actor.send({ type: 'SET_METHOD', method: 'ach' });
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
@@ -3391,11 +3344,9 @@ describe('the employer ask on the thank-you', () => {
 describe('an IRA (QCD) pledge', () => {
 	const IRA_CONFIG: FormConfig = { ...CONFIG, paymentMethods: ['card', 'ira_qcd', 'stock'] };
 
-	/** the review step of a one-time gift with the IRA (QCD) row open and a token minted. */
+	/** the review step of a one-time gift picked on the IRA (QCD) rail, a token minted. */
 	function onIraRail(options: HarnessOptions = {}) {
-		const h = readyToSubmit({ config: IRA_CONFIG, ...options });
-		h.actor.send({ type: 'SET_METHOD', method: 'ira_qcd' });
-		return h;
+		return readyToSubmit({ config: IRA_CONFIG, method: 'ira_qcd', ...options });
 	}
 
 	it('offers the rail on a one-time gift only, on a form taking it', () => {
@@ -4694,7 +4645,6 @@ describe('what the donor gives', () => {
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'currency' } });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
@@ -4712,7 +4662,6 @@ describe('what the donor gives', () => {
 		await settle();
 		actor.send({ type: 'RETRY' });
 
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
 		await settle();
 
@@ -5059,20 +5008,19 @@ describe('the contribution row', () => {
 		expect(calls.quote[0]).not.toHaveProperty('contributionMinor');
 	});
 
-	it.each(['daf', 'crypto', 'stock', 'ira_qcd'] as const)(
+	// a coin gift's review step is the other rail without one, held by `coinReview`; a stock gift has
+	// no review step.
+	it.each(['daf', 'ira_qcd'] as const)(
 		'neither counts nor takes a contribution on %s',
 		(method) => {
-			const { actor } = contributing({
-				...SPONSORED,
-				paymentMethods: ['card', method]
-			});
+			const { actor } = contributing(
+				{ ...SPONSORED, paymentMethods: ['card', method] },
+				{ method }
+			);
 			actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
 			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.1 });
-			actor.send({ type: 'SET_METHOD', method });
 			expect(shownTotal(actor)).toBe(2500);
-			actor.send({ type: 'PICK_CONTRIBUTION', option: 0.2 });
-			expect(shownTotal(actor)).toBe(2500);
-			expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: 0.1 });
+			expect(actor.getSnapshot().context.contribution).toMatchObject({ pick: null });
 		}
 	);
 
@@ -5318,7 +5266,6 @@ describe('the method picked on the first step', () => {
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'SET_CONTACT', email: 'a@example.org', firstName: 'A', lastName: 'B' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
 
 		// 1.5% + 25 grossed up on 20.00: (2000 + 25) / 0.985 rounds up to 2056.
@@ -5326,6 +5273,72 @@ describe('the method picked on the first step', () => {
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(calls.quote[0]).toMatchObject({ currency: 'EUR', amountMinor: 2000 });
+	});
+
+	/** from the first step through a filled details step to the review step. */
+	function toReview(actor: ReturnType<typeof harness>['actor']): void {
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'SET_CONTACT', email: 'a@example.org', firstName: 'A', lastName: 'B' });
+		actor.send({ type: 'CONTINUE' });
+	}
+
+	it('stands the review step on the rail picked, which no report from the payment box moves', async () => {
+		const { actor, calls } = harness({ config: DIRECTION });
+		actor.send({ type: 'PICK_METHOD', method: 'ach' });
+		toReview(actor);
+
+		expect(actor.getSnapshot().value).toBe('give');
+		expect(actor.getSnapshot().context.payerDraft.method).toBe('ach');
+		actor.send({ type: 'SET_METHOD', method: 'card' });
+		actor.send({ type: 'SET_METHOD', method: null });
+		expect(actor.getSnapshot().context.payerDraft.method).toBe('ach');
+		// 0.8% on $25.00 grossed up: (2500) / 0.992 rounds up to 2521.
+		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
+
+		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote[0]).toMatchObject({ method: 'ach' });
+	});
+
+	it('stands the review step on card where nothing was picked', () => {
+		const { actor } = harness({ config: DIRECTION });
+		toReview(actor);
+
+		expect(actor.getSnapshot().context.payerDraft.method).toBe('card');
+	});
+
+	it('gives one-time on a rail that takes no repeating gift, and brings the cadence back', () => {
+		const config: FormConfig = {
+			...DIRECTION,
+			paymentMethods: [...DIRECTION.paymentMethods, 'daf', 'ira_qcd']
+		};
+		const { actor } = harness({ config, opening: { monthly: true } });
+		expect(actor.getSnapshot().context.draft.frequency).toBe('monthly');
+
+		for (const method of ['venmo', 'daf', 'ira_qcd'] as const) {
+			actor.send({ type: 'PICK_METHOD', method });
+			expect(actor.getSnapshot().context.draft).toMatchObject({ method, frequency: 'one_time' });
+			actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+			expect(actor.getSnapshot().context.draft.frequency).toBe('one_time');
+			actor.send({ type: 'PICK_METHOD', method: 'card' });
+			expect(actor.getSnapshot().context.draft.frequency).toBe('monthly');
+		}
+		// and one such rail to another keeps the cadence it displaced.
+		actor.send({ type: 'PICK_METHOD', method: 'venmo' });
+		actor.send({ type: 'PICK_METHOD', method: 'crypto' });
+		actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		expect(actor.getSnapshot().context.draft.frequency).toBe('monthly');
+	});
+
+	it('refuses a rail that takes no repeating gift on a form taking no one-time gift', () => {
+		const { actor } = harness({
+			config: { ...DIRECTION, frequencies: ['monthly'], paymentMethods: ['card', 'venmo'] }
+		});
+
+		actor.send({ type: 'PICK_METHOD', method: 'venmo' });
+
+		expect(actor.getSnapshot().context.draft.method).toBeUndefined();
 	});
 
 	it('carries the pick through the details step unchanged', () => {

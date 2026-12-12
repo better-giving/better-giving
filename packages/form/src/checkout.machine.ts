@@ -117,7 +117,9 @@ import {
 	missingPayerFields,
 	payerCoversFee,
 	OPENED_TRIBUTE,
+	givesOnce,
 	isInKind,
+	ONE_TIME_RAILS,
 	type AmountDecision,
 	type AmountDraft,
 	type FormValue,
@@ -167,6 +169,13 @@ export type CheckoutInput = {
 	 * (./v1.ts). the page's, not the donor's: it is no draft value and no event changes it.
 	 */
 	readonly pageProgramId?: string;
+	/**
+	 * whether the rail is the first step's drawer pick (`PICK_METHOD`), which the review step stands on
+	 * (`standOnGift`) and which no report from the payment box moves — the embedded element, whose box
+	 * is narrowed to the pick. absent, the payment box's own picker reports the rail (`SET_METHOD`),
+	 * which is the deployment's own donation page.
+	 */
+	readonly railFromPick?: boolean;
 };
 
 /**
@@ -456,6 +465,8 @@ export type CheckoutContext = {
 	 * until one does, so the first step's drawer lists no wallet a device cannot open.
 	 */
 	readonly wallets: readonly WalletMethod[];
+	/** `CheckoutInput.railFromPick`, held for the flow's life. */
+	readonly railFromPick: boolean;
 };
 
 /**
@@ -525,10 +536,10 @@ export function contributionRates(
 /**
  * whether the review step draws the contribution row: the card asks one, the gift is one-time, and
  * the rail is one a quote takes a contribution beside. the rail is the one the fee row prices
- * (`displayRail` below) while none is chosen. off this, the draft is kept and nothing is counted.
+ * (`currentEstimate` below). off this, the draft is kept and nothing is counted.
  */
 export function contributionIsAsked(context: CheckoutContext): boolean {
-	const method = context.payerDraft.method ?? displayRail(context.config);
+	const method = context.payerDraft.method ?? pickedMethod(context);
 	return (
 		context.contribution !== null &&
 		context.fv?.frequency === 'one_time' &&
@@ -727,9 +738,10 @@ export type CheckoutEvent =
 	| { readonly type: 'SET_METHOD'; readonly method: PaymentMethod | null }
 	/**
 	 * a row pressed in the first step's drawer: the rail the gift is given on, which the step's button
-	 * names. refused for a rail the step does not offer in the picked currency (`methodIsPickable`).
-	 * its own event rather than `SET_METHOD` above, which is the payment provider's report of its own
-	 * picker and arrives whenever that picker mounts.
+	 * names and, where the rail is the pick (`CheckoutInput.railFromPick`), the review step stands on
+	 * (`standOnGift`). refused for a rail the step does not offer in the picked currency
+	 * (`methodIsPickable`). its own event rather than `SET_METHOD` above, which is the payment
+	 * provider's report of its own picker.
 	 */
 	| { readonly type: 'PICK_METHOD'; readonly method: PaymentMethod }
 	/** the pill's currency picked, as a `FormCurrency.code` the config offers. */
@@ -1106,27 +1118,13 @@ function flatTribute(tribute: FormValue['tribute']): Partial<QuoteRequest> {
 }
 
 /**
- * which rail the fee row prices against while the donor has chosen none.
- *
- * the rail is picked inside the payment provider's own fields, which are on the review step — so
- * every donor stands in front of the fee decision for a while with no rail reported. priced against
- * nothing, that row asks a donor to decide something with no figure attached to either answer, which
- * is the state this exists to end.
- *
- * the first rail the deployment offers, in the order ./v1.ts lists them, which puts card first and
- * ach second. so where card is on offer the figure moves only for a donor who picks ach. that is
- * what the rules this app serves say, not a property of the input: a currency's `feeRules` is untrusted
- * wire JSON, as `currentEstimate` below notes, so this picks which rail is priced and promises
- * nothing about the price.
- *
- * the fee row's estimate and the contribution row's rail (`contributionIsAsked`) both read this one
- * expression, so the two can never stand on different rails.
+ * the rail the first step rests on where the form takes no card (`pickedMethod`): the first rail the
+ * deployment offers, in the order ./v1.ts lists them.
  *
  * `undefined` where the config offers no rail at all, which no config the machine is handed ever is:
  * `parseConfig` in ./config.ts returns `null` on an empty `paymentMethods`, and a card that fails to
  * parse never renders. the branch is kept because it is `find`'s answer rather than a state — a
- * total return type is what would let it be dropped, and both callers below already hold a `null`
- * for a figure they cannot price.
+ * total return type is what would let it be dropped.
  */
 function displayRail(config: FormConfig): PaymentMethod | undefined {
 	return PAYMENT_METHODS.find((method) => config.paymentMethods.includes(method));
@@ -1141,18 +1139,14 @@ function displayRail(config: FormConfig): PaymentMethod | undefined {
  * estimate to reconcile against — and ./fee.ts's `unestimated` kind is what says so out loud rather
  * than a zero standing in for a number nobody saw.
  *
- * a rail nobody has chosen yet is priced at `displayRail` above rather than withheld, and that
- * default belongs to this figure rather than to the render surface because the receipt is one column
- * of arithmetic: the fee row, the total under it and the Donate label are `shownTotalMinor` below
- * read three times, and a fee stated outside that expression is a receipt whose rows do not add up.
- *
- * the default can never be reconciled against, which is what keeps it out of the correction screen.
- * `payerIsComplete` refuses a `SUBMIT` while no rail is chosen, so every path into `acceptQuote` has
- * re-run `refreshEstimate` on a rail the donor is actually on.
+ * priced on the payer's rail, which the review step stands on (`standOnGift`), and on the first
+ * step's pick before it. the fee row, the total under it and the Donate label are `shownTotalMinor`
+ * below read three times, and a fee stated outside that expression is a receipt whose rows do not
+ * add up.
  */
 function currentEstimate(context: CheckoutContext): FeeEstimate | null {
 	const { fv, config, payerDraft } = context;
-	const method = payerDraft.method ?? displayRail(config);
+	const method = payerDraft.method ?? pickedMethod(context);
 	if (fv === null || method === undefined) return null;
 	if (!payerCoversFee(payerDraft)) return null;
 	// `feeRules` is untrusted JSON keyed by rail, and the type saying every rail has a rule does
@@ -1372,11 +1366,15 @@ export function pickedMethod(context: CheckoutContext): PaymentMethod | undefine
 
 /**
  * whether the drawer may pick `method`: a rail the form takes, in the currency picked now
- * (`methodInCurrency` in ./currency.ts), and a coin or stock only where the first step offers one
+ * (`methodInCurrency` in ./currency.ts), a one-time rail (`ONE_TIME_RAILS` in ./value.ts) only on a
+ * form taking a one-time gift, and a coin or stock only where the first step offers one
  * (`unitsOffered`).
  */
 export function methodIsPickable(context: CheckoutContext, method: PaymentMethod): boolean {
 	if (!context.config.paymentMethods.includes(method)) return false;
+	if (ONE_TIME_RAILS.includes(method) && !context.config.frequencies.includes('one_time')) {
+		return false;
+	}
 	if (!methodInCurrency(method, pickedCurrency(context).code).ok) return false;
 	const offered = unitsOffered(context);
 	if (method === 'crypto') return offered.coin;
@@ -1393,17 +1391,20 @@ export function methodIsPickable(context: CheckoutContext, method: PaymentMethod
  */
 function draftOnMethod(context: CheckoutContext, method: PaymentMethod): AmountDraft {
 	const { draft } = context;
-	const { quantity: _quantity, cadenceBeforeInKind, ...rest } = draft;
-	const displaced = isInKind(draft.unit) ? cadenceBeforeInKind : draft.frequency;
+	const { quantity: _quantity, displacedCadence, ...rest } = draft;
+	const displaced = givesOnce(draft) ? displacedCadence : draft.frequency;
 	if (method === 'crypto' || method === 'stock') {
 		const unit: GiftUnit =
 			method === 'crypto'
 				? { kind: 'coin', coin: openingCoin(context) }
 				: { kind: 'stock', ticker: draft.unit?.kind === 'stock' ? draft.unit.ticker : '' };
 		if (sameUnit(draft.unit, unit)) return { ...draft, method };
-		return { ...rest, method, unit, frequency: 'one_time', cadenceBeforeInKind: displaced };
+		return { ...rest, method, unit, frequency: 'one_time', displacedCadence: displaced };
 	}
 	const { unit: _unit, ...money } = rest;
+	if (ONE_TIME_RAILS.includes(method)) {
+		return { ...money, method, frequency: 'one_time', displacedCadence: displaced };
+	}
 	return { ...money, method, frequency: displaced ?? draft.frequency };
 }
 
@@ -1768,6 +1769,9 @@ export const checkoutMachine = setup({
 			return method !== undefined && isHeldRail(method);
 		},
 
+		/** the rail is the first step's pick (`CheckoutInput.railFromPick`). */
+		railIsPicked: ({ context }) => context.railFromPick,
+
 		/** a pick the first step offers — see `unitsOffered`. */
 		unitIsOffered: ({ context, event }) =>
 			event.type === 'SET_UNIT' && unitIsOffered(context, event.unit),
@@ -1785,10 +1789,10 @@ export const checkoutMachine = setup({
 		pricesWhatIsTyped: ({ context, event }) =>
 			event.type === 'COIN_PRICED' && samePricing(context.pricing, event),
 
-		/** a cadence the gift may take: any, except a repeating one on a gift in kind. */
+		/** a cadence the gift may take: any, except a repeating one on a one-time rail (`givesOnce`). */
 		cadenceIsOpen: ({ context, event }) =>
 			event.type === 'SET_FREQUENCY' &&
-			(event.frequency === 'one_time' || !isInKind(context.draft.unit)),
+			(event.frequency === 'one_time' || !givesOnce(context.draft)),
 
 		// the two predicates a step's own Continue is refused on, and the two `stepIsReachable`
 		// above asks of a mark pressed forwards. stated once as functions rather than twice as
@@ -2157,12 +2161,20 @@ export const checkoutMachine = setup({
 		/**
 		 * the review step's rail, off the decided gift: a coin gift stands on the crypto rail in the coin
 		 * picked on the first step, and the rail it displaces is kept to stand on again once the gift is
-		 * money again (`displacedRail`). any other gift carries no coin, so no request names one.
+		 * money again (`displacedRail`). any other gift carries no coin, so no request names one, and
+		 * stands on the rail the first step picked (`pickedMethod`) where the rail is that pick
+		 * (`CheckoutInput.railFromPick`).
 		 */
 		standOnGift: assign(({ context }) => {
 			const { coin: _coin, ...payerDraft } = context.payerDraft;
 			const inKind = context.fv?.inKind;
-			if (inKind?.kind !== 'coin') return { payerDraft };
+			if (inKind?.kind !== 'coin') {
+				return {
+					payerDraft: context.railFromPick
+						? { ...payerDraft, method: pickedMethod(context) }
+						: payerDraft
+				};
+			}
 			return {
 				displacedRail: standingRail(context),
 				payerDraft: { ...payerDraft, method: 'crypto' as const, coin: inKind.coin }
@@ -2363,7 +2375,8 @@ export const checkoutMachine = setup({
 		unitReturned: false,
 		pricing: null,
 		estimateRead: null,
-		wallets: []
+		wallets: [],
+		railFromPick: input.railFromPick === true
 	}),
 	// four reports from surfaces that resolve on their own schedule. none of them is a step in the
 	// flow and none moves it from here, so all four are accepted wherever the machine happens to be.
@@ -2408,22 +2421,23 @@ export const checkoutMachine = setup({
 			actions: assign({ wallets: ({ event }) => event.wallets })
 		},
 		/**
-		 * the rail, as the payment provider's own fields report it.
+		 * the rail, as the payment provider's own fields report it, on a surface whose payment box is
+		 * the picker (`CheckoutInput.railFromPick` absent). dropped where the rail is the first step's
+		 * pick: that box is narrowed to the pick, and a report from it moves nothing.
 		 *
-		 * not a control this form draws: the provider's picker is the one on screen, and
-		 * `createPaymentSurface` in ./embed/stripe.ts turns each of its `change` events into one of
-		 * these. that is why it is here rather than on `give` — those fields are mounted for the
-		 * life of the card and may report before a donor has reached the payment step, and an
-		 * event dropped there is a rail the flow would never hear about again.
+		 * here rather than on `give` because those fields are mounted for the life of the card and may
+		 * report before a donor has reached the payment step, and an event dropped there is a rail the
+		 * flow would never hear about again.
 		 *
 		 * `null` is a real answer and never a rail: a collapsed picker, an empty payload and a
-		 * selection this form does not take all arrive as one. it clears the draft, which is what
-		 * has `completePayer` in ./value.ts refuse a submit — a gift charged on a rail the donor is
-		 * not on is what this answer exists to stop. the stated figure goes back to `displayRail`'s
-		 * above rather than blank, which is where every donor found the row before they touched the
-		 * picker, and that default is display alone: nothing is reconciled against it.
+		 * selection this form does not take all arrive as one. it clears the draft, which is what has
+		 * `completePayer` in ./value.ts refuse a submit — a gift charged on a rail the donor is not on
+		 * is what this answer exists to stop. the stated figure goes back to `pickedMethod`'s, which is
+		 * where every donor found the row before they touched the picker, and that default is display
+		 * alone: nothing is reconciled against it.
 		 */
 		SET_METHOD: [
+			{ guard: 'railIsPicked' },
 			// while the flow holds a rail (`isHeldRail`) — a fund's window, a gift in kind's — the box's
 			// report is the rail that hold displaced, which the donor stands on again once it is over.
 			{

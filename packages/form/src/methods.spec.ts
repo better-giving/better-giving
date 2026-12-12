@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { continueLabel, methodRows, methodTrigger } from './methods';
+import { continueLabel, methodRows, methodTrigger, reviewMethod } from './methods';
 import type { FeeRules, FormConfig } from './v1';
 
 // flat fees, so each figure below reads straight off its rule: card 3.30, a bank debit 0.90.
@@ -130,5 +130,27 @@ describe('the first step’s button', () => {
 		expect(continueLabel('apple_pay')).toBe('Continue with Apple Pay');
 		expect(continueLabel('stock')).toBe('Continue with stocks');
 		expect(continueLabel('ira_qcd')).toBe('Continue with IRA (QCD)');
+	});
+});
+
+describe('the review step’s method row', () => {
+	const coins = [
+		{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'Bitcoin', memoRequired: false }
+	];
+
+	it('names the rail picked, and stands no row for card', () => {
+		expect(reviewMethod('card', undefined, coins)).toBeNull();
+		expect(reviewMethod('ach', undefined, coins)).toEqual({ method: 'ach', name: 'Bank account' });
+		expect(reviewMethod('apple_pay', undefined, coins)).toEqual({
+			method: 'apple_pay',
+			name: 'Apple Pay'
+		});
+		expect(reviewMethod('stock', undefined, coins)).toEqual({ method: 'stock', name: 'Stocks' });
+	});
+
+	it('names a coin gift’s amount and ticker beside the rail', () => {
+		expect(reviewMethod('crypto', { kind: 'coin', coin: 'btc', quantity: '0.005' }, coins)).toEqual(
+			{ method: 'crypto', name: 'Crypto, 0.005 BTC' }
+		);
 	});
 });
