@@ -219,6 +219,8 @@ type Options = {
 	readonly parent?: ParentNode;
 	/** the wallets the payment surface says this device can pay with; none where unsaid. */
 	readonly wallets?: readonly WalletMethod[];
+	/** takes the wallets listener in place of `wallets`, to report them when the spec says. */
+	readonly walletsReported?: (listener: (wallets: readonly WalletMethod[]) => void) => void;
 	/** the rail the first step's drawer picks on the way to the details step; card where unsaid. */
 	readonly method?: PaymentMethod;
 };
@@ -328,7 +330,10 @@ async function mount(options: Options = {}): Promise<Mounted> {
 					repeatingUnavailable: (listener) => {
 						repeating = listener;
 					},
-					wallets: (listener) => listener(options.wallets ?? []),
+					wallets: (listener) =>
+						options.walletsReported === undefined
+							? listener(options.wallets ?? [])
+							: options.walletsReported(listener),
 					show: (reading) => options.shown?.(reading),
 					walletPressed: (listener) => {
 						pressing = listener;
@@ -7688,6 +7693,28 @@ describe('the first step’s ways to pay', () => {
 		expect(focused(card)).toBe(close);
 		key(close, 'Tab', true);
 		expect(focused(card)).toBe(last);
+	});
+
+	it('keeps the caret on its row when a wallet is reported while the drawer is open', async () => {
+		let report: (wallets: readonly WalletMethod[]) => void = () => {};
+		const card = await direction({
+			walletsReported: (listener) => {
+				report = listener;
+			}
+		});
+		trigger(card).click();
+		await settle();
+		row(card, 'Stocks').focus();
+
+		report(['apple_pay']);
+		await settle();
+
+		expect(rows(card).some((node) => node.dataset.method === 'apple_pay')).toBe(true);
+		expect(focused(card)).toBe(row(card, 'Stocks'));
+		key(row(card, 'Stocks'), 'Escape');
+		await settle();
+		expect(sheet(card).hidden).toBe(true);
+		expect(focused(card)).toBe(trigger(card));
 	});
 
 	it('lists the offered ways in the design’s order, the check on card, a wallet only where the device has one', async () => {
