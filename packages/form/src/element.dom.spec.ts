@@ -520,7 +520,7 @@ function dot(card: Mounted, step: number): HTMLElement {
 async function pickRail(card: Mounted, method: PaymentMethod): Promise<void> {
 	card.find('.ds-avatar-trigger').click();
 	await settle();
-	card.find(`.ds-list-row[data-method="${method}"]`).click();
+	card.find(`.ds-option-row[data-method="${method}"]`).click();
 	await settle();
 }
 
@@ -6720,8 +6720,8 @@ const unitPanel = (card: Mounted): ShadowRoot => {
  */
 async function give(card: Mounted, value: string): Promise<void> {
 	const rail = value.startsWith('coin:') ? 'crypto' : value.startsWith('stock:') ? 'stock' : null;
-	const row = rail === null ? null : card.find(`.ds-list-row[data-method="${rail}"]`);
-	if (row !== null && row.getAttribute('aria-pressed') !== 'true') {
+	const row = rail === null ? null : card.find(`.ds-option-row[data-method="${rail}"]`);
+	if (row !== null && row.getAttribute('aria-current') !== 'true') {
 		row.click();
 		await settle();
 	}
@@ -6797,7 +6797,7 @@ describe('what the donor gives, on the first step', () => {
 		);
 	/** the drawer's row for `method`, pressed. */
 	const pickRail = async (card: Mounted, method: PaymentMethod) => {
-		card.find(`.ds-list-row[data-method="${method}"]`).click();
+		card.find(`.ds-option-row[data-method="${method}"]`).click();
 		await settle();
 	};
 
@@ -7077,7 +7077,7 @@ describe('what the donor gives, on the first step', () => {
 			wallets: ['apple_pay', 'google_pay']
 		});
 		const mark = (method: string) =>
-			card.find(`.ds-list-row[data-method="${method}"] .ds-list-row-mark > svg`);
+			card.find(`.ds-option-row[data-method="${method}"] .ds-option-row-logo > svg`);
 
 		// the boxes the logos' own path data spans: no "Pay" wordmark, frame or base.
 		expect(mark('apple_pay').getAttribute('viewBox')).toBe('22.43 29.05 33.44 41.1');
@@ -7570,10 +7570,10 @@ describe('the first step’s ways to pay', () => {
 		mount({ config: DIRECTION, ports: PORTS_IN_KIND, wallets: ['apple_pay'], ...options });
 	const trigger = (card: Mounted) => card.find('.ds-avatar-trigger');
 	const sheet = (card: Mounted) => card.find('.ds-bottom-sheet-layer');
-	const rows = (card: Mounted) => card.all('.ds-bottom-sheet .ds-list-row');
+	const rows = (card: Mounted) => card.all('.ds-bottom-sheet .ds-option-row');
 	const row = (card: Mounted, label: string) => {
 		const found = rows(card).find(
-			(node) => node.querySelector('.ds-list-row-label')?.textContent === label
+			(node) => node.querySelector('.ds-option-row-name')?.textContent === label
 		);
 		if (found === undefined) throw new Error(`the drawer lists no ${label}`);
 		return found;
@@ -7664,26 +7664,40 @@ describe('the first step’s ways to pay', () => {
 	it('lists the offered ways in the design’s order, the check on card, a wallet only where the device has one', async () => {
 		const card = await direction();
 
-		expect(rows(card).map((node) => node.querySelector('.ds-list-row-label')?.textContent)).toEqual(
-			[
-				'Card',
-				'Bank account',
-				'Apple Pay',
-				'PayPal',
-				'Venmo',
-				'Donor-advised fund',
-				'Crypto',
-				'Stocks',
-				'IRA (QCD)'
-			]
-		);
-		expect(rows(card).filter((node) => node.getAttribute('aria-pressed') === 'true')).toEqual([
+		expect(
+			rows(card).map((node) => node.querySelector('.ds-option-row-name')?.textContent)
+		).toEqual([
+			'Card',
+			'Bank account',
+			'Apple Pay',
+			'PayPal',
+			'Venmo',
+			'Donor-advised fund',
+			'Crypto',
+			'Stocks',
+			'IRA (QCD)'
+		]);
+		expect(rows(card).filter((node) => node.getAttribute('aria-current') === 'true')).toEqual([
 			row(card, 'Card')
 		]);
-		expect(row(card, 'Bank account').querySelector('.ds-list-row-trail')?.textContent).toMatch(
+		expect(row(card, 'Bank account').querySelector('.ds-option-row-meta')?.textContent).toMatch(
 			/^Saves \$/
 		);
-		expect(row(card, 'Stocks').querySelector('.ds-list-row-trail')?.textContent).toBe('No fee');
+		expect(row(card, 'Stocks').querySelector('.ds-option-row-meta')?.textContent).toBe('No fee');
+		expect(
+			row(card, 'Bank account')
+				.querySelector('.ds-option-row-meta')
+				?.classList.contains('ds-option-row-saving')
+		).toBe(true);
+		expect(
+			row(card, 'Stocks')
+				.querySelector('.ds-option-row-meta')
+				?.classList.contains('ds-option-row-saving')
+		).toBe(false);
+		const trailing = (label: string) =>
+			[...row(card, label).children].filter((node) => !node.hasAttribute('hidden')).at(-1);
+		expect(trailing('Card')?.classList.contains('ds-option-row-check')).toBe(true);
+		expect(trailing('Bank account')?.classList.contains('ds-option-row-check')).toBe(false);
 	});
 
 	it('continues with the way picked, keeping the amount, and puts the caret back on the trigger', async () => {
@@ -7700,7 +7714,7 @@ describe('the first step’s ways to pay', () => {
 		expect(trigger(card).getAttribute('aria-label')).toContain('Card, Apple Pay');
 		trigger(card).click();
 		await settle();
-		expect(row(card, 'Bank account').getAttribute('aria-pressed')).toBe('true');
+		expect(row(card, 'Bank account').getAttribute('aria-current')).toBe('true');
 	});
 
 	it('shows the tray in the currency picked and keeps the US-dollar ways listed but refused', async () => {
@@ -7721,10 +7735,10 @@ describe('the first step’s ways to pay', () => {
 			'IRA (QCD), US dollars only'
 		]);
 		expect(refused.map((node) => node.querySelector('.ds-badge')?.textContent)).toEqual([
-			'USD ONLY',
-			'USD ONLY',
-			'USD ONLY',
-			'USD ONLY'
+			'USD only',
+			'USD only',
+			'USD only',
+			'USD only'
 		]);
 		expect(row(card, 'Stocks').hasAttribute('aria-disabled')).toBe(false);
 		expect(row(card, 'Crypto').hasAttribute('aria-disabled')).toBe(false);
@@ -8015,7 +8029,7 @@ describe('a crypto gift', () => {
 
 	it('lists the account’s coins by ticker and sends the one the donor picks', async () => {
 		const card = await mount({ config: CRYPTO, ports: PRICED });
-		card.find('.ds-list-row[data-method="crypto"]').click();
+		card.find('.ds-option-row[data-method="crypto"]').click();
 		await settle();
 		expect(
 			[...unitPanel(card).querySelectorAll('[role="option"] .ds-option-label')].map(
@@ -8219,7 +8233,7 @@ describe('a crypto gift', () => {
 			(card.all('[part~="amount-option"] input') as HTMLInputElement[]).map(
 				(input) => input.checked
 			);
-		card.find('.ds-list-row[data-method="card"]').click();
+		card.find('.ds-option-row[data-method="card"]').click();
 		await settle();
 		press(card.all('[part~="frequency-option"] input')[1] as HTMLElement);
 		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
@@ -8236,7 +8250,7 @@ describe('a crypto gift', () => {
 		};
 		expect(card.find('.step').hidden).toBe(false);
 
-		card.find('.ds-list-row[data-method="card"]').click();
+		card.find('.ds-option-row[data-method="card"]').click();
 		await settle();
 		await priced();
 
@@ -8271,7 +8285,7 @@ describe('a crypto gift', () => {
 			},
 			searchTickers: async () => [{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null }]
 		});
-		card.find('.ds-list-row[data-method="stock"]').click();
+		card.find('.ds-option-row[data-method="stock"]').click();
 		await settle();
 		const pickAapl = async () => {
 			pill(card).click();

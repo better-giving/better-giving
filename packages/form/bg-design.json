@@ -67,6 +67,13 @@
         "styles/notice-card-css.usage.md": "c688d2c9b29ff134bfe0b973df0e678f25c2d9d639395f732027fa32aa92f4cf"
       }
     },
+    "option-row-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/option-row-css.css": "e6bb5f30900c8cb1ac9557e9f6bd037424efc1e9e6c3f6de526c33cd656b3b4b",
+        "styles/option-row-css.usage.md": "c993c40e76c7d0ca1fe003a617b007bfdbac2d41189bdf37d931655180eaa841"
+      }
+    },
     "radio-css": {
       "version": "1.2.1",
       "files": {

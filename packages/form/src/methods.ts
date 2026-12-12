@@ -32,9 +32,9 @@ export type MethodRow = {
 export const DRAWER_TITLE = 'Choose payment methods';
 export const TRIGGER_LABEL = 'Choose other payment methods';
 
-/** the words a refused row adds to its name, and the tag drawn at its end. */
+/** the words a refused row adds to its name, and the tag drawn at its end, in sentence case: the tag's sheet sets the capitals (./registry/styles/option-row-css.usage.md). */
 const REFUSAL_WORDS: Readonly<Record<MethodCurrencyRefusal, { name: string; tag: string }>> = {
-	usd_only: { name: 'US dollars only', tag: 'USD ONLY' }
+	usd_only: { name: 'US dollars only', tag: 'USD only' }
 };
 
 /** what the first step stands on when the drawer lists its rows. */
