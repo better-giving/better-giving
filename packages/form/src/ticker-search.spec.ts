@@ -10,8 +10,8 @@ import type { TickerMatch } from './v1';
 // node pool: the panel's ticker search with its timers and its request handed in, so a debounce and
 // an out-of-order answer are arithmetic rather than waits.
 
-const AAPL: TickerMatch = { symbol: 'AAPL', name: 'Apple Inc.' };
-const AAL: TickerMatch = { symbol: 'AAL', name: 'American Airlines Group Inc.' };
+const AAPL: TickerMatch = { symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null };
+const AAL: TickerMatch = { symbol: 'AAL', name: 'American Airlines Group Inc.', priceMinor: null };
 
 /** a search over timers the spec fires by hand, and a request per query it answers by hand. */
 function controller() {

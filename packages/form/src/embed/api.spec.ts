@@ -434,14 +434,14 @@ describe('the ticker search the stock group makes', () => {
 	it('asks for the typed text and answers the listed rows', async () => {
 		const fetched = stubFetch(
 			json([
-				{ symbol: 'AAPL', name: 'Apple Inc.' },
-				{ symbol: 'VFIAX', name: null }
+				{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: 23_280 },
+				{ symbol: 'VFIAX', name: null, priceMinor: null }
 			])
 		);
 
 		expect(await read('a&b')).toEqual([
-			{ symbol: 'AAPL', name: 'Apple Inc.' },
-			{ symbol: 'VFIAX', name: null }
+			{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: 23_280 },
+			{ symbol: 'VFIAX', name: null, priceMinor: null }
 		]);
 		expect(fetched).toHaveBeenCalledWith(
 			'https://donate.example/api/v1/forms/frm%20a/tickers?q=a%26b',
@@ -451,9 +451,20 @@ describe('the ticker search the stock group makes', () => {
 
 	it('drops a row that is not one, and refuses an answer that is not a list', async () => {
 		stubFetch(json([{ symbol: 'AAPL', name: 'Apple Inc.' }, { symbol: 7 }, null]));
-		expect(await read('aa')).toEqual([{ symbol: 'AAPL', name: 'Apple Inc.' }]);
+		expect(await read('aa')).toEqual([{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null }]);
 
 		stubFetch(json({ rows: [] }));
 		await expect(read('aa')).rejects.toThrow();
+	});
+
+	it('reads a share price that is no whole count of cents above zero as none', async () => {
+		stubFetch(
+			json([
+				{ symbol: 'A', name: null, priceMinor: 12.5 },
+				{ symbol: 'B', name: null, priceMinor: -1 },
+				{ symbol: 'C', name: null, priceMinor: '100' }
+			])
+		);
+		expect((await read('a')).map((row) => row.priceMinor)).toEqual([null, null, null]);
 	});
 });

@@ -344,7 +344,7 @@ export function tickersUrl(origin: string, formId: string, query: string): strin
  * the search the unit panel's Stocks group makes: `GET /api/v1/forms/:id/tickers?q=`, for
  * `TickerSearchPorts.search` in ../ticker-search.ts.
  *
- * the rows that are `{ symbol, name }`, in the deployment's order; an answer that is no list, a
+ * the rows that are `{ symbol, name, priceMinor }`, in the deployment's order (`tickerMatchOf`); an answer that is no list, a
  * refusal and an unreachable deployment all reject, which the group states as the search failing.
  * `credentials: 'omit'` for `createQuote`'s reason.
  */
@@ -367,14 +367,28 @@ export function createTickerRead(
 		if (!parsed.ok || !Array.isArray(parsed.value)) {
 			throw new Error(`GET ${url} answered a body that is not a list`);
 		}
-		return parsed.value.filter(isTickerMatch);
+		return parsed.value.flatMap((row) => {
+			const match = tickerMatchOf(row);
+			return match === null ? [] : [match];
+		});
 	};
 }
 
-function isTickerMatch(row: unknown): row is TickerMatch {
-	if (typeof row !== 'object' || row === null) return false;
-	const { symbol, name } = row as { symbol?: unknown; name?: unknown };
-	return typeof symbol === 'string' && symbol !== '' && (typeof name === 'string' || name === null);
+/** a row as a ticker, its price `null` where it is no whole count of cents above zero. */
+function tickerMatchOf(row: unknown): TickerMatch | null {
+	if (typeof row !== 'object' || row === null) return null;
+	const { symbol, name, priceMinor } = row as {
+		symbol?: unknown;
+		name?: unknown;
+		priceMinor?: unknown;
+	};
+	if (typeof symbol !== 'string' || symbol === '') return null;
+	if (typeof name !== 'string' && name !== null) return null;
+	const price =
+		typeof priceMinor === 'number' && Number.isSafeInteger(priceMinor) && priceMinor > 0
+			? priceMinor
+			: null;
+	return { symbol, name, priceMinor: price };
 }
 
 /** where the thank-you names a gift's employer. `v1` is permanent, so this path is too. */
