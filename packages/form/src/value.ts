@@ -117,6 +117,22 @@ export type AmountDraft = {
 	 * (`StockPledgeRequest.shares`).
 	 */
 	readonly quantity?: string | undefined;
+	/**
+	 * the `FormCurrency.code` the donor picked on the pill, absent while they give in the one the form
+	 * opens on (`giftCurrency` in ./currency.ts).
+	 */
+	readonly currency?: string | undefined;
+	/**
+	 * the rail the donor picked from the first step's drawer, absent while they stand on the one the
+	 * step rests on (`pickedMethod` in ./checkout.machine.ts). kept from that step to the review step,
+	 * and the details step writes nothing here.
+	 */
+	readonly method?: PaymentMethod | undefined;
+	/**
+	 * the cadence a coin or stock pick displaced, which picking a way to give money again restores. set
+	 * by that pick and dropped by the pick that restores it.
+	 */
+	readonly cadenceBeforeInKind?: Frequency | undefined;
 };
 
 /**
@@ -127,7 +143,12 @@ export type AmountDraft = {
 export type GiftUnit =
 	| { readonly kind: 'currency' }
 	| { readonly kind: 'coin'; readonly coin: string }
-	| { readonly kind: 'stock'; readonly ticker: string };
+	| {
+			readonly kind: 'stock';
+			readonly ticker: string;
+			/** one share's price in US cents as the ticker search answered it (`TickerMatch`), where it did. */
+			readonly priceMinor?: number;
+	  };
 
 /**
  * a unit other than the currency, which makes the gift one-time with no payment method to choose: a
@@ -328,6 +349,8 @@ export type Payer = {
  * box alone.
  */
 export type AmountDecision =
+	/** a stock picked with no ticker named yet: the pill is what names one. */
+	| 'unit'
 	| 'amount'
 	| 'quantity'
 	| 'note'
@@ -380,6 +403,7 @@ export function missingAmountDecisions(
 	const { note } = draft;
 	const missing: AmountDecision[] = [];
 
+	if (draft.unit?.kind === 'stock' && draft.unit.ticker.trim() === '') missing.push('unit');
 	if (giftMinorOf(draft, config, pricedMinor) === null) {
 		// a coin amount with an estimate was priced outside the bounds, which is the currency's refusal.
 		const priced =
