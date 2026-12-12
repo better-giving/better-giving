@@ -3917,9 +3917,17 @@ describe('a stock pledge', () => {
 		}
 	};
 
-	/** the details step filled in, with a token minted, on a form taking stock. */
+	/**
+	 * the details step filled in, with a token minted, on a form taking stock, where the payment box is
+	 * the picker and a stock gift is saved from this step (`pressesOnDetails`).
+	 */
 	function detailsGiven(options: HarnessOptions = {}) {
-		const h = atDetails({ config: STOCK_CONFIG, pledge: async () => STOCK_PLEDGE, ...options });
+		const h = atDetails({
+			config: STOCK_CONFIG,
+			railFromPick: false,
+			pledge: async () => STOCK_PLEDGE,
+			...options
+		});
 		h.actor.send({
 			type: 'SET_CONTACT',
 			email: 'donor@example.org',
@@ -4585,9 +4593,12 @@ describe('what the donor gives', () => {
 		expect(calls.quote).toMatchObject([{ method: 'crypto', amountMinor: 48_210, coversFee: true }]);
 	});
 
-	/** the details step of 50 shares of AAPL, filled in, with a token minted. */
+	/**
+	 * the details step of 50 shares of AAPL, filled in, with a token minted, where the payment box is
+	 * the picker and a stock gift has no review step (`pressesOnDetails`).
+	 */
 	function stockDetails(options: HarnessOptions = {}) {
-		const h = harness({ config: EVERYTHING, ...options });
+		const h = harness({ config: EVERYTHING, railFromPick: false, ...options });
 		h.actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
 		h.actor.send({ type: 'SET_QUANTITY', quantity: '50' });
 		h.actor.send({ type: 'CONTINUE' });
@@ -4645,6 +4656,7 @@ describe('what the donor gives', () => {
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'currency' } });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'SET_METHOD', method: 'card' });
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
@@ -4689,9 +4701,9 @@ describe('what the donor gives', () => {
 		expect(calls.pledge).toHaveLength(1);
 	});
 
-	/** the stock press held on an interactive challenge, its token not yet minted. */
+	/** the details step's stock press held on an interactive challenge, its token not yet minted. */
 	function heldOnPuzzle() {
-		const h = harness({ config: EVERYTHING });
+		const h = harness({ config: EVERYTHING, railFromPick: false });
 		h.actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
 		h.actor.send({ type: 'SET_QUANTITY', quantity: '50' });
 		h.actor.send({ type: 'CONTINUE' });
@@ -5299,6 +5311,48 @@ describe('the method picked on the first step', () => {
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(calls.quote[0]).toMatchObject({ method: 'ach' });
+	});
+
+	it('reviews a stock gift and saves its pledge from the review step’s Continue', async () => {
+		const { actor, calls } = harness({
+			config: DIRECTION,
+			pledge: async (request) => ({
+				paymentToken: request.pledgeId ?? 'pledge-1',
+				feeMinor: 0,
+				totalMinor: 0,
+				pledge: {
+					id: request.pledgeId ?? 'pledge-1',
+					method: 'stock',
+					reference: 'ACME-AAPL-7Q2D',
+					receiptTo: 'a@example.org',
+					ticker: 'AAPL',
+					shares: '50',
+					deliverTo: 'Harbor Street Securities',
+					dtcNumber: '0164',
+					accountNumber: 'Z12-345678',
+					accountName: 'Acme Relief Fund'
+				}
+			})
+		});
+		actor.send({ type: 'PICK_METHOD', method: 'stock' });
+		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
+		actor.send({ type: 'SET_QUANTITY', quantity: '50' });
+		toReview(actor);
+
+		expect(actor.getSnapshot().value).toBe('give');
+		expect(calls.pledge).toEqual([]);
+		expect(toState(actor.getSnapshot())).toMatchObject({
+			step: 'give',
+			methodRow: { method: 'stock', name: 'Stocks' }
+		});
+
+		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(calls.pledge).toHaveLength(1);
+		expect(calls.pledge[0]).toMatchObject({ method: 'stock', ticker: 'AAPL', shares: '50' });
+		expect(actor.getSnapshot().matches('pledged')).toBe(true);
 	});
 
 	it('stands the review step on card where nothing was picked', () => {

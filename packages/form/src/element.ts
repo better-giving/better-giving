@@ -138,7 +138,7 @@ export type FormCheckout = {
 	 * absent on every runtime a deployment serves.
 	 *
 	 * the dev page's stock pledge is the one such control (packages/form/dev): no screen sends
-	 * `PLEDGE_STOCK`, because a stock picked on the first step is saved by the details step's own
+	 * `PLEDGE_STOCK`, because a stock picked on the first step is saved by the review step's own
 	 * press, and the stock screens are drawn from the element itself rather than from a copy of it.
 	 */
 	readonly steer?: (send: (event: CheckoutEvent) => void) => void;
@@ -1405,7 +1405,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 
 				// a press held for a token while the widget asks the donor to solve something, which a
 				// widget in a hidden box cannot do. so it is drawn on the step the held press is projected
-				// on: the details step's own box for a stock gift, which has no review step (`holding` in
+				// on: the details step's own box for a stock pledged from there (`PLEDGE_STOCK`, `holding` in
 				// ./connect.ts), the review step's beside the press for every other. a redraw into the
 				// box it is already in does nothing, so this is said on every reading of that state.
 				if (snapshot.value === 'holding' && snapshot.context.challengeInteractive) {

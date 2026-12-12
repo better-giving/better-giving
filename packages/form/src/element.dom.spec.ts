@@ -7182,9 +7182,16 @@ describe('what the donor gives, on the first step', () => {
 		expect(quantity(card).value).toBe('0.005');
 	});
 
-	it('goes from a stock picked on step 1 through the details to the stock pending screen', async () => {
+	it('goes from a stock picked on step 1 through the details and its review to the stock pending screen', async () => {
 		const saved: unknown[] = [];
 		const card = await giveStock({
+			config: {
+				...WITH_EVERYTHING,
+				program: {
+					mode: 'choice',
+					options: [{ id: 'prg_water', name: 'Clean water' }]
+				}
+			},
 			ports: {
 				...UNIT_PORTS,
 				pledges: {
@@ -7214,22 +7221,33 @@ describe('what the donor gives, on the first step', () => {
 			}
 		});
 		type(quantity(card), '50');
-		// a stock gift has no review step, so the review step is never shown on the way.
-		let reviewed = false;
-		const watch = new MutationObserver(() => {
-			if (!card.find('.step-give').hidden) reviewed = true;
-		});
-		watch.observe(card.shadow, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
-		onTestFinished(() => watch.disconnect());
 
 		await throughDetails(card);
 
-		expect(reviewed).toBe(false);
+		// the review step, as drawn: the gift and its program as a list, the method row, and Continue
+		// in place of a receipt and a payment box. nothing is saved until Continue is pressed.
+		expect(card.find('.step-give').hidden).toBe(false);
+		expect(saved).toEqual([]);
+		expect(
+			card
+				.all('.step-give .pledge-summary .pledge-row')
+				.map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent])
+		).toEqual([
+			['Gift', '50 shares of AAPL'],
+			['Program', 'Where it’s needed most']
+		]);
+		expect(card.find('.step-give [part~="summary"]').hidden).toBe(true);
+		expect(card.text('.step-give .ds-list-row-static .ds-list-row-label')).toBe('Stocks');
+		expect(card.find('.step-give .group:has(> [part~="payment"])').hidden).toBe(true);
+		expect(card.find('[part~="submit"]').textContent).toBe('Continue');
+
+		card.find('[part~="submit"]').click();
+		await settle();
+
 		expect(card.find('.step-give').hidden).toBe(true);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
-		expect(saved).toHaveLength(1);
-		// the review step never showed the statement, so the pending screen does, once, over the
-		// transfer instructions.
+		expect(saved).toEqual([expect.objectContaining({ ticker: 'AAPL', shares: '50' })]);
+		// the pending screen states the statement once, over the transfer instructions.
 		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
 			CONFIG.deductibilityStatement
 		]);
@@ -7264,11 +7282,16 @@ describe('what the donor gives, on the first step', () => {
 				accountName: 'Acme Relief Fund'
 			}
 		});
-		/** the details step's own challenge box, where the widget is first drawn. */
-		const detailsBox = (card: Mounted) => card.find('.step-details .challenge');
+		/** the review step's challenge box, beside the Continue that saves the pledge. */
+		const reviewBox = (card: Mounted) => card.find('.step-give .challenge');
+		/** the details given and the review step's Continue pressed. */
+		const pressed = async (card: Mounted) => {
+			await throughDetails(card);
+			card.find('[part~="submit"]').click();
+			await settle();
+		};
 
-		// a stock gift has no review step, so the review step's box beside its press is hidden.
-		it('draws the puzzle in the details step’s own box, and saves once on the token it mints', async () => {
+		it('draws the puzzle in the review step’s box, and saves once on the token it mints', async () => {
 			const drawn: HTMLElement[] = [];
 			const saves: (QuoteRequest | StockPledgeRequest)[] = [];
 			const card = await giveStock({
@@ -7287,15 +7310,15 @@ describe('what the donor gives, on the first step', () => {
 				}
 			});
 			type(quantity(card), '50');
-			await throughDetails(card);
+			await pressed(card);
 
 			card.interactive(true);
 			await settle();
 
-			expect(card.find('.step-details').hidden).toBe(false);
+			expect(card.find('.step-give').hidden).toBe(false);
 			expect(drawn.length).toBeGreaterThan(0);
-			expect(drawn.every((node) => node === detailsBox(card))).toBe(true);
-			expect(detailsBox(card).closest('[hidden]')).toBeNull();
+			expect(drawn.every((node) => node === reviewBox(card))).toBe(true);
+			expect(reviewBox(card).closest('[hidden]')).toBeNull();
 			expect(saves).toEqual([]);
 
 			card.token('tk_solved');
@@ -7310,14 +7333,14 @@ describe('what the donor gives, on the first step', () => {
 		it('takes the busy flag off the card interior while the donor is solving, leaving it on Continue', async () => {
 			const card = await giveStock({ mints: false });
 			type(quantity(card), '50');
-			await throughDetails(card);
+			await pressed(card);
 			expect(card.find('.card-body').getAttribute('aria-busy')).toBe('true');
 
 			card.interactive(true);
 			await settle();
 
 			expect(card.find('.card-body').hasAttribute('aria-busy')).toBe(false);
-			expect(card.find('.step-details [part~="action"]').getAttribute('aria-busy')).toBe('true');
+			expect(card.find('.step-give [part~="submit"]').getAttribute('aria-busy')).toBe('true');
 
 			card.interactive(false);
 			await settle();
@@ -7325,40 +7348,7 @@ describe('what the donor gives, on the first step', () => {
 			expect(card.find('.card-body').getAttribute('aria-busy')).toBe('true');
 		});
 
-		// the press is held, not refused: the caret stays put, nothing says the card is working while
-		// the puzzle waits on the donor, and a box typed in meanwhile is what the save sends.
-		it('keeps the caret, the boxes and the silence while the donor solves the puzzle', async () => {
-			const saves: StockPledgeRequest[] = [];
-			const card = await giveStock({
-				mints: false,
-				ports: {
-					...UNIT_PORTS,
-					pledges: {
-						id: () => 'pledge_1',
-						save: async (request) => {
-							saves.push(request as StockPledgeRequest);
-							return AAPL_PLEDGE('pledge_1');
-						},
-						told: async () => {}
-					}
-				}
-			});
-			type(quantity(card), '50');
-			await throughDetails(card);
-			card.interactive(true);
-			await settle();
-
-			expect(card.shadow.activeElement).not.toBe(card.find('#email'));
-			expect(card.text('[role="status"]')).not.toBe('Working on your gift.');
-
-			type(card.find('#email'), 'ada@example.org');
-			expect((card.find('#email') as HTMLInputElement).value).toBe('ada@example.org');
-			card.token('tk_solved');
-			await settle();
-			expect(saves).toMatchObject([{ email: 'ada@example.org' }]);
-		});
-
-		it('presses a failed save again on Try again, with its puzzle in the details step', async () => {
+		it('presses a failed save again on Try again, with its puzzle on the review step', async () => {
 			const drawn: HTMLElement[] = [];
 			const saves: (QuoteRequest | StockPledgeRequest)[] = [];
 			let resets = 0;
@@ -7380,7 +7370,7 @@ describe('what the donor gives, on the first step', () => {
 				}
 			});
 			type(quantity(card), '50');
-			await throughDetails(card);
+			await pressed(card);
 			card.token('tk_first');
 			await settle();
 			expect(primary(card).textContent).toBe('Try again');
@@ -7388,11 +7378,13 @@ describe('what the donor gives, on the first step', () => {
 
 			primary(card).click();
 			await settle();
+			card.find('[part~="submit"]').click();
+			await settle();
 			card.interactive(true);
 			await settle();
 
 			expect(card.find('.takeover').hidden).toBe(true);
-			expect(card.find('.step-details').hidden).toBe(false);
+			expect(card.find('.step-give').hidden).toBe(false);
 			const shown = card
 				.all('button')
 				.filter((button) => button.closest('[hidden]') === null)
@@ -7401,8 +7393,8 @@ describe('what the donor gives, on the first step', () => {
 			expect(resetBeforeRetry).toBeGreaterThan(0);
 			expect(resets).toBe(resetBeforeRetry);
 			expect(drawn.length).toBeGreaterThan(0);
-			expect(drawn.every((node) => node === detailsBox(card))).toBe(true);
-			expect(detailsBox(card).closest('[hidden]')).toBeNull();
+			expect(drawn.every((node) => node === reviewBox(card))).toBe(true);
+			expect(reviewBox(card).closest('[hidden]')).toBeNull();
 
 			card.token('tk_solved');
 			await settle();
@@ -7536,6 +7528,8 @@ describe('what the donor gives, on the first step', () => {
 			type(quantity(card), '50');
 
 			await throughDetails(card);
+			card.find('[part~="submit"]').click();
+			await settle();
 
 			expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
 		});

@@ -37,7 +37,13 @@ import {
 } from './deposit';
 import { createIraPanel } from './ira-panel';
 import { instructionsMailto, pledgeDetails, pledgeSummary } from './pledge';
-import { BENEFITS, createPledgeBlock, type PledgeNotice, type PledgeScreen } from './pledge-screen';
+import {
+	BENEFITS,
+	createPledgeBlock,
+	createPledgeList,
+	type PledgeNotice,
+	type PledgeScreen
+} from './pledge-screen';
 import {
 	CHANGE_WHAT_YOU_GIVE,
 	CONTINUE,
@@ -1294,8 +1300,11 @@ function rowRail(state: State): PaymentMethod | undefined {
  */
 const PRESSED_IN_BOX: readonly PaymentMethod[] = ['apple_pay', 'google_pay', 'daf'];
 
-/** the rails whose window Donate opens (./embed/paypal.ts), with nothing drawn in the box. */
-const OPENED_BY_DONATE: readonly PaymentMethod[] = ['paypal', 'venmo'];
+/**
+ * the rails that draw nothing in the payment box: PayPal's and Venmo's, whose window Donate opens
+ * (./embed/paypal.ts), and a stock gift's, whose Continue saves its pledge.
+ */
+const NOTHING_IN_BOX: readonly PaymentMethod[] = ['paypal', 'venmo', 'stock'];
 
 /** the repeating cadence an offer is made over, which is never one-time while one stands. */
 function oneTimeFrequency(state: State & { readonly step: 'give' }): 'monthly' | 'yearly' {
@@ -3216,6 +3225,10 @@ export function createCard(
 	]);
 	/** the row's rail and name as last drawn, so a patch that keeps them writes nothing. */
 	let methodDrawn = '';
+	// a stock gift's gift and program, listed the way the pledge screens list what was pledged
+	// (`stockSummary` in ./connect.ts), in place of the receipt.
+	const stockSummary = createPledgeList(doc, 'pledge-summary', 'review-summary');
+	stockSummary.set(null);
 	// built empty, because more than one sentence reaches it and `updatePayment` below writes every
 	// one of them. words here would be a second statement of one of the two, gone stale the first
 	// time it is reworded at its own site.
@@ -3335,6 +3348,7 @@ export function createCard(
 	const giveHead = stepHead();
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
 		giveHead.head,
+		stockSummary.node,
 		summary,
 		methodRow,
 		paymentGroup,
@@ -4081,6 +4095,7 @@ export function createCard(
 		const refusedPayment = updatePayment(api);
 		const offerArrived = updateOneTimeOffer(api);
 		updateMethodRow(api.state);
+		updateStockSummary(api.state);
 		placePayment(api.state);
 		// what a numbered step was refused for, said out loud, and one sentence however many steps
 		// there are: the three are mutually exclusive, because a press is refused on the step it was
@@ -4431,6 +4446,13 @@ export function createCard(
 		setText(methodName, row.name);
 	}
 
+	/** a stock gift's list on the review step, standing in the receipt's place there and nowhere else. */
+	function updateStockSummary(state: State): void {
+		const rows = state.step === 'give' ? state.stockSummary : undefined;
+		stockSummary.set(rows ?? null);
+		setHidden(summary, rows !== undefined);
+	}
+
 	/**
 	 * the payment box in the review step, or on the correction screen of a wallet's gift in place of
 	 * its Confirm: a wallet's sheet is opened by the processor's own button alone, so that button is
@@ -4449,7 +4471,7 @@ export function createCard(
 	 * the offer of a one-time gift, standing in place of the payment box and the Donate button while
 	 * the flow makes it (`oneTimeInstead` in ./connect.ts), and its words where it has just appeared.
 	 * the box and Donate also stand down for the rails that draw nothing in the box or press there
-	 * (`OPENED_BY_DONATE`, `PRESSED_IN_BOX`).
+	 * (`NOTHING_IN_BOX`, `PRESSED_IN_BOX`).
 	 *
 	 * appearing is said on the region: it arrives whenever the processors fail, which is as likely to
 	 * be while the donor is reading the step as on the way into it, and nothing moves the caret to it.
@@ -4465,7 +4487,7 @@ export function createCard(
 			paymentGroup,
 			offered ||
 				coinReviewOf(state) !== undefined ||
-				(rail !== undefined && OPENED_BY_DONATE.includes(rail))
+				(rail !== undefined && NOTHING_IN_BOX.includes(rail))
 		);
 		setHidden(submitButton, offered || (rail !== undefined && PRESSED_IN_BOX.includes(rail)));
 		const arrived = offered && !offerDrawn;
@@ -4758,12 +4780,14 @@ export function createCard(
 		// answers `TOGGLE_FEE_COVERAGE` on (./checkout.machine.ts). the receipt travels past it onto
 		// the correction screen and every ending, and a control carried along that renders and does
 		// nothing is worse than one that is not there.
-		// an IRA (QCD) gift is pledged rather than charged: no processor, a fee of nothing, and nothing
-		// totalled today. the receipt states the gift alone, the fee decision is not offered, and the
-		// press saves the pledge rather than spending money, so it says Continue. the save in flight is
-		// `working` on the same rail, and keeps the review step on screen (`visibleStep` above).
+		// an IRA (QCD) or stock gift is pledged rather than charged: no processor, a fee of nothing, and
+		// nothing totalled today. the receipt states the gift alone, the fee decision is not offered, and
+		// the press saves the pledge rather than spending money, so it says Continue. the save in flight
+		// is `working` on the same rail, and keeps the review step on screen (`visibleStep` above). a
+		// stock gift's review step lists its gift in place of the receipt (`stockSummary` below).
 		const pledging =
-			(state.step === 'give' || state.step === 'working') && state.method === 'ira_qcd';
+			(state.step === 'give' || state.step === 'working') &&
+			(state.method === 'ira_qcd' || state.method === 'stock');
 		const changeable = state.step === 'give' && !pledging;
 		// a coin gift's review step words every line of this block itself, each figure "about" because
 		// the coin is valued when it arrives (`coinReview` in ./unit.ts); only the rows are this file's.

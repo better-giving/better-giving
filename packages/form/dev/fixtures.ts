@@ -344,7 +344,7 @@ const CRYPTO: ServedConfig = {
 
 /**
  * card beside both pledge rails. IRA (QCD) is a row on the review step; a stock is picked in the
- * first step's What you give panel and saved by the details step's Continue, with no review step.
+ * first step's What you give panel and saved by the review step's Continue.
  * the dev page's Pledge stock (./main.ts) saves 50 AAPL from the details step whatever the first
  * step picked, as the one sender of `PLEDGE_STOCK` (`steer` in ../src/element.ts).
  */
