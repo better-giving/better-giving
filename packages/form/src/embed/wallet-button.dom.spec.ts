@@ -73,8 +73,11 @@ function kit(
 		}
 	};
 	/** `event` from the element created `at`th, the first where unsaid. */
-	const fire = <T>(event: string, payload: T, at = 0) =>
-		(handlers[at]?.[event] as (payload: T) => void)(payload);
+	const fire = <T>(event: string, payload: T, at = 0) => {
+		const handler = handlers[at]?.[event] as ((payload: T) => void) | undefined;
+		if (handler === undefined) throw new Error(`element ${at} has no ${event} handler`);
+		handler(payload);
+	};
 	return { stripe, created, groups, groupUpdates, updates, confirmations, mounted, fire };
 }
 
