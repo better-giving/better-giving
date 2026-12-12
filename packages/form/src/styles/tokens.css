@@ -869,13 +869,6 @@
 	--_ok-ink: var(--success-subtle-fg);
 
 	/*
-	 * the scrim the first step's drawer lays over the card's face, the registry's `--overlay` (gray-12
-	 * at its theme's strength, colors.css), on the card alone and never on the host page
-	 * (`.ds-sheet-scrim` in ./seams.css).
-	 */
-	--_scrim: var(--overlay);
-
-	/*
 	 * the edge every box a donor operates carries at rest — a floating text box, the free entry
 	 * standing on its own, a payment rail, a step mark — is step 7, the step the registry's `--input`
 	 * is, and under the pointer it is step 8, its `--input-hover`. the trays carry step 7 by the same

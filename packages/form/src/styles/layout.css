@@ -125,9 +125,11 @@ form {
 	/*
 	 * the query container every breakpoint below resolves against, and the reason the form is
 	 * correct in a sidebar it was never measured in. named rather than anonymous so a condition
-	 * cannot silently start resolving against something nested inside it later.
+	 * cannot silently start resolving against something nested inside it later. `ds-bottom-sheet` is
+	 * the name the registry's bottom sheet queries its host by, which this declaration would otherwise
+	 * drop (../registry/styles/bottom-sheet-css.css).
 	 */
-	container: donate / inline-size;
+	container: donate ds-bottom-sheet / inline-size;
 	display: grid;
 	/*
 	 * the rows are their own height and the card keeps whatever is left over. it matters on the

@@ -1661,8 +1661,10 @@ describe('the first step’s pill, Continue and drawer', () => {
 		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
 		await frames();
 		const card = (root.querySelector('[part~="card"]') as HTMLElement).getBoundingClientRect();
-		const scrim = (root.querySelector('.ds-sheet-scrim') as HTMLElement).getBoundingClientRect();
-		const panel = (root.querySelector('.ds-sheet-panel') as HTMLElement).getBoundingClientRect();
+		const scrim = (
+			root.querySelector('.ds-bottom-sheet-scrim') as HTMLElement
+		).getBoundingClientRect();
+		const panel = (root.querySelector('.ds-bottom-sheet') as HTMLElement).getBoundingClientRect();
 
 		expect([scrim.left, scrim.top, scrim.right, scrim.bottom].map(Math.round)).toEqual(
 			[card.left + 1, card.top + 1, card.right - 1, card.bottom - 1].map(Math.round)
