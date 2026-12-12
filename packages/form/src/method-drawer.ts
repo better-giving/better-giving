@@ -145,7 +145,17 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 		const key = view.rows.map((row) => `${row.method}:${row.refusal ?? ''}`).join(',');
 		if (key !== drawnRows) {
 			drawnRows = key;
+			// a wallet reported while the sheet is open rebuilds the rows under the caret: it goes back
+			// to its rail's new row, or to the close where that row is gone, so the sheet keeps it.
+			const at = (list.getRootNode() as Document | ShadowRoot).activeElement;
+			const held = at instanceof Element && list.contains(at) ? at.closest('.ds-option-row') : null;
 			list.replaceChildren(...view.rows.map(rowNode));
+			if (held instanceof HTMLElement) {
+				const again = [...list.querySelectorAll<HTMLElement>('.ds-option-row')].find(
+					(node) => node.dataset.method === held.dataset.method
+				);
+				(again ?? close).focus();
+			}
 		}
 		// the trailing slot holds one thing: the check on the picked row, else the row's cost.
 		for (const button of list.querySelectorAll<HTMLElement>('.ds-option-row')) {
