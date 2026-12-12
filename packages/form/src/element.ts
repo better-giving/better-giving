@@ -541,11 +541,13 @@ export const WALLET_WAITS_ON_CHALLENGE =
 /**
  * a wallet's own button pressed, made this card's press: the review step's Donate, which mints the
  * quote, or the correction screen's Confirm, which confirms the one in hand. answers whether the flow
- * took it, which is whether the wallet's sheet opens (./embed/wallet-button.ts).
+ * took it, which is whether the wallet's sheet opens (./embed/wallet-button.ts). a review-step
+ * press the flow refused is answered by `refused`, as the card answers its own Donate.
  */
 function walletPressed(
 	actor: Actor<typeof checkoutMachine>,
-	say: (words: string) => void
+	say: (words: string) => void,
+	refused: () => void
 ): boolean {
 	const { value: on, context } = actor.getSnapshot();
 	// the sheet would cover the challenge the donor is being asked to solve, which is drawn at the
@@ -558,7 +560,9 @@ function walletPressed(
 	if (on === 'give') actor.send({ type: 'SUBMIT' });
 	else if (on === 'confirm') actor.send({ type: 'CONFIRM' });
 	else return false;
-	return actor.getSnapshot().value !== on;
+	const took = actor.getSnapshot().value !== on;
+	if (!took && on === 'give') refused();
+	return took;
 }
 
 /** what the wait before a configuration lands is called, for a reader with no skeleton to watch. */
@@ -1368,7 +1372,13 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			stop = (failure) => actor.send({ type: 'PAYMENT_UNAVAILABLE', failure });
 			checkout.repeatingUnavailable(() => actor.send({ type: 'REPEATING_UNAVAILABLE' }));
 			checkout.wallets?.((wallets) => actor.send({ type: 'SET_WALLETS', wallets }));
-			checkout.walletPressed?.(() => walletPressed(actor, (words) => this.#announce(words, true)));
+			checkout.walletPressed?.(() =>
+				walletPressed(
+					actor,
+					(words) => this.#announce(words, true),
+					() => view.pressRefused()
+				)
+			);
 			// through the same door a host writing their own layout has, rather than at the actor: a
 			// projection is what publishes `setTurnstileToken` (./connect.ts), so the token this
 			// element collects and the token a headless integrator hands in travel one path. built per

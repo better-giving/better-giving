@@ -11392,6 +11392,34 @@ describe('the contribution row', () => {
 		}
 	);
 
+	// a wallet's own button stands in for Donate, so its refused press answers as Donate's does: the
+	// refusal said and the caret sent to the box.
+	it('refuses a wallet’s press over a pencil pick whose box was never typed in, as Donate does', async () => {
+		const quoted: QuoteRequest[] = [];
+		const card = await atReview({
+			config: { ...SPONSORED, paymentMethods: ['card', 'apple_pay'] },
+			wallets: ['apple_pay'],
+			method: 'apple_pay',
+			ports: {
+				quote: async (request) => {
+					quoted.push(request);
+					return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+				}
+			}
+		});
+		press(tile(card, 2));
+		await settle();
+		expect(card.find('[part~="submit"]').hidden).toBe(true);
+
+		expect(card.pressWallet()).toBe(false);
+		await settle();
+
+		expect(quoted).toEqual([]);
+		expect(card.shadow.activeElement).toBe(box(card));
+		expect(shows(card, '#contribution-problem')).toBe('Enter at least $0.01.');
+		expect(said(card)).toContain('Enter at least $0.01.');
+	});
+
 	it('refuses Donate over a pencil pick whose box was never typed in', async () => {
 		const quoted: QuoteRequest[] = [];
 		const card = await atReview({
