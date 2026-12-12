@@ -7832,35 +7832,71 @@ describe('the first step’s ways to pay', () => {
 		]);
 	});
 
+	/** the tray's state: the preset tiles lit, whether Other is lit, and the box's text where it shows. */
+	const tray = (card: Mounted) => ({
+		lit: (card.all('[part~="amount-option"]:not(.other) input') as HTMLInputElement[])
+			.filter((input) => input.checked)
+			.map((input) => input.closest('label')?.textContent),
+		other: (card.find('[part~="amount-option"].other input') as HTMLInputElement).checked,
+		box:
+			card.find('[part~="amount-input"]').closest('[hidden]') === null
+				? (card.find('#amount-entry') as HTMLInputElement).value
+				: null
+	});
+
 	it('shows the opening amount in the box when the currency changes before a tile is pressed', async () => {
-		const heard: unknown[] = [];
-		const listener = (event: Event) => heard.push((event as CustomEvent).detail);
-		document.addEventListener('bg-donate:success', listener);
-		onTestFinished(() => document.removeEventListener('bg-donate:success', listener));
+		const asked: QuoteRequest[] = [];
 		const card = await direction({
 			ports: {
 				...PORTS_IN_KIND,
-				quote: async () => ({ paymentToken: 'pi_eur_secret_y', feeMinor: 0, totalMinor: 2500 })
+				quote: async (request) => {
+					asked.push(request);
+					return { paymentToken: 'pi_eur_secret_y', feeMinor: 0, totalMinor: 2500 };
+				}
 			}
 		});
 
 		await give(card, 'currency:EUR');
 
-		const other = card.find('[part~="amount-option"].other input') as HTMLInputElement;
-		const presets = card.all('[part~="amount-option"]:not(.other) input') as HTMLInputElement[];
-		expect(presets.filter((input) => input.checked)).toEqual([]);
-		expect(other.checked).toBe(true);
-		expect((card.find('#amount-entry') as HTMLInputElement).value).toBe('25');
-		expect(card.find('[part~="amount-input"]').closest('[hidden]')).toBeNull();
+		expect(tray(card)).toEqual({ lit: [], other: true, box: '25' });
 
 		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
 		await throughDetails(card);
-		press(card.find('.row.fee [part~="checkbox"]'));
 		card.find('[part~="submit"]').click();
 		await settle();
-		expect(heard).toEqual([
-			{ formId: 'frm_a8x2k9', amountMinor: 2500, currency: 'EUR', frequency: 'one_time' }
-		]);
+		expect(asked[0]).toMatchObject({ amountMinor: 2500, currency: 'EUR' });
+	});
+
+	it('shows a tile’s amount in the box when the new currency offers no such tile', async () => {
+		const card = await direction();
+		press(card.all('[part~="amount-option"]:not(.other) input')[1] as HTMLElement);
+		await settle();
+		expect(tray(card)).toEqual({ lit: ['$100'], other: false, box: null });
+
+		await give(card, 'currency:EUR');
+
+		expect(tray(card)).toEqual({ lit: [], other: true, box: '100' });
+	});
+
+	it('lights the tile the held amount is once the currency offers it again', async () => {
+		const card = await direction();
+		await give(card, 'currency:EUR');
+		expect(tray(card)).toEqual({ lit: [], other: true, box: '25' });
+
+		await give(card, 'currency:USD');
+
+		expect(tray(card)).toEqual({ lit: ['$25'], other: false, box: null });
+	});
+
+	it('writes nothing into an emptied box when the currency changes', async () => {
+		const card = await direction();
+		press(card.find('[part~="amount-option"].other input'));
+		await settle();
+		expect(tray(card)).toEqual({ lit: [], other: true, box: '' });
+
+		await give(card, 'currency:EUR');
+
+		expect(tray(card)).toEqual({ lit: [], other: true, box: '' });
 	});
 
 	it('takes a typed contribution in the currency picked', async () => {

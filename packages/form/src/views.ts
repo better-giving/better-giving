@@ -4004,12 +4004,16 @@ export function createCard(
 			markContribution();
 			buildTiles(api);
 			// the amount keeps its number across the change, and a number no tile of the new currency
-			// offers is drawn in the box, chosen, so what Continue charges is what the donor sees.
+			// offers is drawn in the box, chosen, so what Continue charges is what the donor sees; one
+			// a tile offers is that tile, lit, and the box closes over it.
 			const held = api.gift.amountMinor;
 			const offered = api.amountGroup.options.some((option) => option.checked);
-			if (otherTile !== null && held !== null && !offered) {
-				setValue(entryInput, figure(held));
-				otherChosen = true;
+			if (otherTile !== null && held !== null) {
+				if (offered) otherChosen = false;
+				else {
+					setValue(entryInput, figure(held));
+					otherChosen = true;
+				}
 			}
 		}
 		updateUnitPill(api.gift.pill);
