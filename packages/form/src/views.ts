@@ -4505,10 +4505,11 @@ export function createCard(
 	 * (`paintTakeover` below) precisely so a failure cannot survive onto the thank-you, and a
 	 * sentence held on the review step under it would be the same defect one node along.
 	 *
-	 * `payable` is the whole of what this layer can read the rail off — the provider's picker is in
-	 * a frame on its own origin and the projection carries no rail on this step (`State` in
-	 * ./connect.ts) — so a picker emptied or refilled clears the sentence and a donor moving between
-	 * two rails it can charge keeps it until they press.
+	 * the rail itself does not move on this step: it is the first step's pick, which the step names in
+	 * its method row (`methodRow` in ./connect.ts). what can move is `payable`, whether the provider's
+	 * own fields can charge as they stand, which is read from a frame on the provider's own origin, so
+	 * fields emptied or refilled to a state that flips it clear the sentence, and a donor whose fields
+	 * stay chargeable keeps it until they press.
 	 */
 	function carryDecline(state: State): void {
 		if (state.step === 'failed') {
