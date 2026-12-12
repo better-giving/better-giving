@@ -825,7 +825,9 @@ export function createPaymentSurface(
 					// nothing to say to a donor and nothing to retry: the subscriptions are already off,
 					// so what survives is inside the provider's own script, out of reach from here.
 				}
+				// let go with it, so a later show or cadence reaches no destroyed button.
 				walletButton?.stop();
+				walletButton = null;
 			};
 			// armed before the mount rather than after it, because the failure this catches is a
 			// mount that starts and never returns an answer of any kind.
