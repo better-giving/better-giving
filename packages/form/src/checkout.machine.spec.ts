@@ -5271,6 +5271,18 @@ describe('the method picked on the first step', () => {
 		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
 	});
 
+	// a deployment holding PayPal's keys alone offers PayPal and Venmo and no card
+	// (`offeredRails` in packages/app/src/lib/server/forms/offered-rails.ts).
+	it('goes back to the first rail the new currency takes where the form offers no card', () => {
+		const { actor } = harness({ config: { ...DIRECTION, paymentMethods: ['paypal', 'venmo'] } });
+		actor.send({ type: 'PICK_METHOD', method: 'venmo' });
+
+		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
+
+		expect(actor.getSnapshot().context.draft.method).toBe('paypal');
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+	});
+
 	it('quotes and prices the gift in the currency picked', async () => {
 		const { actor, calls } = harness({ config: DIRECTION });
 		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });

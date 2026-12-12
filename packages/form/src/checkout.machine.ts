@@ -2612,17 +2612,21 @@ export const checkoutMachine = setup({
 				},
 				/**
 				 * the pill's currency picked. the amount keeps its number, and a rail the new currency does
-				 * not take (`methodInCurrency` in ./currency.ts) gives way to card, as the drawer offers it.
+				 * not take (`methodInCurrency` in ./currency.ts) gives way to card, as the drawer offers it,
+				 * or on a form with no card to the first rail it offers that the new currency takes.
 				 */
 				SET_CURRENCY: {
 					guard: 'currencyIsOffered',
 					actions: assign({
 						draft: ({ context, event }) => {
 							const draft = { ...context.draft, currency: event.currency };
-							const method = pickedMethod({ ...context, draft });
-							return method === undefined || methodInCurrency(method, event.currency).ok
-								? draft
-								: { ...draft, method: 'card' as const };
+							const next = { ...context, draft };
+							const method = pickedMethod(next);
+							if (method === undefined || methodInCurrency(method, event.currency).ok) return draft;
+							const fallback = (['card', ...context.config.paymentMethods] as const).find((rail) =>
+								methodIsPickable(next, rail)
+							);
+							return fallback === undefined ? draft : { ...draft, method: fallback };
 						}
 					})
 				},
