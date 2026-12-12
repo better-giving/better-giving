@@ -6720,6 +6720,23 @@ const unitPanel = (card: Mounted): ShadowRoot => {
 };
 
 /**
+ * the ticker search's row for `symbol` once the debounced search has answered (`TICKER_DEBOUNCE_MS`
+ * in ./ticker-search.ts), waited for by its arrival rather than by a fixed sleep a loaded runner
+ * can outlast.
+ */
+const tickerRow = (card: Mounted, symbol: string): Promise<HTMLElement> =>
+	vi.waitFor(
+		() => {
+			const row = unitPanel(card).querySelector<HTMLElement>(
+				`[role="option"][data-value="stock:${symbol}"]`
+			);
+			if (row === null) throw new Error(`the search has not listed ${symbol} yet`);
+			return row;
+		},
+		{ timeout: TICKER_DEBOUNCE_MS * 20 }
+	);
+
+/**
  * the donor picking the row keyed `value` (`unitKey` in ./unit.ts, `currency:<code>` for a currency):
  * a coin or a stock is the drawer's Crypto or Stocks row first, which is what puts the coins or the
  * ticker search in the pill's list, then the pill's row.
@@ -6887,10 +6904,7 @@ describe('what the donor gives, on the first step', () => {
 		await settle();
 		const box = unitPanel(card).querySelector('[role="combobox"]') as HTMLInputElement;
 		type(box, 'aa');
-		await new Promise((resolve) => setTimeout(resolve, TICKER_DEBOUNCE_MS + 20));
-		(
-			unitPanel(card).querySelector('[role="option"][data-value="stock:AAPL"]') as HTMLElement
-		).click();
+		(await tickerRow(card, 'AAPL')).click();
 		await settle();
 		return card;
 	};
@@ -7043,10 +7057,7 @@ describe('what the donor gives, on the first step', () => {
 		pill(card).click();
 		await settle();
 		type(unitPanel(card).querySelector('[role="combobox"]') as HTMLInputElement, 'aa');
-		await new Promise((resolve) => setTimeout(resolve, TICKER_DEBOUNCE_MS + 20));
-		(
-			unitPanel(card).querySelector('[role="option"][data-value="stock:AAPL"]') as HTMLElement
-		).click();
+		(await tickerRow(card, 'AAPL')).click();
 		await settle();
 
 		type(quantity(card), '50');
@@ -8455,10 +8466,7 @@ describe('a crypto gift', () => {
 			pill(card).click();
 			await settle();
 			type(unitPanel(card).querySelector('[role="combobox"]') as HTMLInputElement, 'aa');
-			await new Promise((resolve) => setTimeout(resolve, TICKER_DEBOUNCE_MS + 20));
-			(
-				unitPanel(card).querySelector('[role="option"][data-value="stock:AAPL"]') as HTMLElement
-			).click();
+			(await tickerRow(card, 'AAPL')).click();
 			await settle();
 		};
 		const cadences = () =>
