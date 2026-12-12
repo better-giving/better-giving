@@ -1413,6 +1413,12 @@ export type CardView = {
 	 * one has to be asked — `#start` in ./element.ts is where the asking is decided.
 	 */
 	focus(): void;
+	/**
+	 * a press on the review step made outside the card, a wallet's own button standing in for
+	 * Donate, which the flow refused: answered as Donate's own refusal is, the reason said and the
+	 * caret sent to the box it names.
+	 */
+	pressRefused(): void;
 	update(api: DomApi): void;
 	/**
 	 * everything this card holds outside its own subtree and can let go of, let go of.
@@ -3270,6 +3276,14 @@ export function createCard(
 	submitButton.addEventListener('click', () => {
 		const pressedOn = now().state.step;
 		now().submitButton.onClick();
+		answerPress(pressedOn);
+	});
+
+	/**
+	 * the review step's answer to a press the flow may have refused: Donate's own, or a wallet's
+	 * button standing in for it (`pressRefused` on the card).
+	 */
+	function answerPress(pressedOn: State['step']): void {
 		const after = now().state;
 		// the same rule the Continue button above keeps, on the button that spends the money: the
 		// flow refuses a press whose payer it cannot complete, and refusing silently is a button
@@ -3305,7 +3319,7 @@ export function createCard(
 		// the typed fields were settled on the step before this one and the rail is the first step's
 		// pick, so what else a press here is refused for is IRA (QCD)'s custodian, whose box is ours.
 		if (after.step === 'give' && after.method === 'ira_qcd') iraPanel.focus();
-	});
+	}
 
 	// the line that closes the gap the split opens: the step that takes the money shows no field
 	// the donor filled in. an empty address leaves it empty and hidden. `config.receipts === true`
@@ -4883,6 +4897,9 @@ export function createCard(
 		ira: iraPanel.host,
 		focus() {
 			headings[shown].focus();
+		},
+		pressRefused() {
+			answerPress('give');
 		},
 		update(api) {
 			if (current === null) build(api);
