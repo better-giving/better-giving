@@ -1,64 +1,75 @@
-// registry seam: the official payment-brand logo set. each rail's mark as the drawer's rows and the
-// trigger's stack draw it, in one place so the registry's set replaces this file whole.
+// each rail's mark as the drawer's rows, the trigger's stack and the review step's method row draw
+// it. a brand's is the registry's payment-logos file (./registry/styles/payment-logos.usage.md);
+// card, bank, stocks and IRA keep one stroke glyph each, as the design does.
 //
-// what is official today: Apple Pay's and Google Pay's published logos (./official-marks.ts), and a
-// coin's own logo as the processor serves it. PayPal and Venmo are drawn as plain shapes
-// (`FILLED_MARKS` in ./glyph.ts) and the donor-advised fund as the stroke glyph, where the design
-// draws PayPal's "P", Venmo's V and Chariot's vector: the registry's set is what carries those. card,
-// bank, stocks and IRA keep one stroke glyph each, as the design does.
+// the files reach the card inside the bundle, so a form embedded in a page this project does not own
+// asks no origin for a mark: a multi-colour file as an image's `data:` source, as the flags are
+// (`FLAG_SRC` in ./unit.ts), and Apple's, which fills with `currentColor`, inlined, since as an image
+// it draws black whatever ink surrounds it.
 
-import { filledMark, glyph, officialMark } from './glyph';
-import type { FormConfig, PaymentMethod } from './v1';
+import { type GlyphName, glyph } from './glyph';
+import apple from './registry/styles/payment-logos/apple.svg?raw';
+import bitcoin from './registry/styles/payment-logos/bitcoin.svg?raw';
+import chariot from './registry/styles/payment-logos/chariot.svg?raw';
+import google from './registry/styles/payment-logos/google.svg?raw';
+import paypal from './registry/styles/payment-logos/paypal.svg?raw';
+import venmo from './registry/styles/payment-logos/venmo.svg?raw';
+import type { PaymentMethod } from './v1';
 
-/** the class every mark is drawn with, which ./styles/seams.css sizes in its row or disc. */
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** the class every mark is drawn with, which ./styles/seams.css sizes in the review step's row. */
 const MARK = 'method-mark';
 
+/** a multi-colour file drawn as it ships, Apple's inlined, or a stroke glyph. */
+type Mark =
+	| { readonly file: string }
+	| { readonly inline: 'apple' }
+	| { readonly glyph: GlyphName };
+
+const MARKS: Readonly<Record<PaymentMethod, Mark>> = {
+	card: { glyph: 'card' },
+	ach: { glyph: 'bank' },
+	apple_pay: { inline: 'apple' },
+	google_pay: { file: google },
+	paypal: { file: paypal },
+	venmo: { file: venmo },
+	daf: { file: chariot },
+	crypto: { file: bitcoin },
+	stock: { glyph: 'trending-up' },
+	ira_qcd: { glyph: 'qcd' }
+};
+
+/** whether `method`'s mark fills with the ink around it: a sheet drawing a brand mark in the name's ink reads it. */
+export function followsInk(method: PaymentMethod): boolean {
+	return 'inline' in MARKS[method];
+}
+
 /**
- * the coin logo standing for the crypto rail: Bitcoin's where the deployment's account takes it, else
- * the first served coin's by ticker. `null` where no coin carries a logo.
+ * Apple's file built as nodes rather than parsed as markup: a host page's Trusted Types policy refuses
+ * `innerHTML`. the file is one path in a view box.
  */
-function cryptoLogo(config: Pick<FormConfig, 'coins'>): string | null {
-	const coins = [...(config.coins ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker));
-	return (coins.find((coin) => coin.ticker === 'btc') ?? coins[0])?.logo ?? null;
+function appleMark(doc: Document): SVGElement {
+	const svg = doc.createElementNS(SVG, 'svg');
+	svg.setAttribute('class', MARK);
+	svg.setAttribute('viewBox', /viewBox="([^"]+)"/.exec(apple)?.[1] ?? '');
+	svg.setAttribute('fill', 'currentColor');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('focusable', 'false');
+	const path = doc.createElementNS(SVG, 'path');
+	path.setAttribute('d', / d="([^"]+)"/.exec(apple)?.[1] ?? '');
+	svg.appendChild(path);
+	return svg;
 }
 
 /** `method`'s mark, decorative: the row or the trigger names the rail. */
-export function methodMark(
-	doc: Document,
-	method: PaymentMethod,
-	config: Pick<FormConfig, 'coins'>
-): Element {
-	switch (method) {
-		case 'apple_pay':
-		case 'google_pay':
-			return officialMark(doc, method, MARK);
-		case 'paypal':
-		case 'venmo':
-			return filledMark(doc, method, MARK);
-		case 'crypto': {
-			const logo = cryptoLogo(config);
-			// no glyph stands for a coin, so a list with no logo leaves the mark's column empty.
-			if (logo === null) return doc.createElement('span');
-			// the processor's image, fetched into a page this project does not own: lazy, no referrer,
-			// as the unit panel draws a coin (`markNode` in ./unit-panel.ts).
-			const image = doc.createElement('img');
-			image.className = MARK;
-			image.alt = '';
-			image.decoding = 'async';
-			image.loading = 'lazy';
-			image.referrerPolicy = 'no-referrer';
-			image.src = logo;
-			return image;
-		}
-		case 'card':
-			return glyph(doc, 'card', MARK);
-		case 'ach':
-			return glyph(doc, 'bank', MARK);
-		case 'daf':
-			return glyph(doc, 'fund', MARK);
-		case 'stock':
-			return glyph(doc, 'trending-up', MARK);
-		case 'ira_qcd':
-			return glyph(doc, 'qcd', MARK);
-	}
+export function methodMark(doc: Document, method: PaymentMethod): Element {
+	const mark = MARKS[method];
+	if ('glyph' in mark) return glyph(doc, mark.glyph, MARK);
+	if ('inline' in mark) return appleMark(doc);
+	const image = doc.createElement('img');
+	image.className = MARK;
+	image.alt = '';
+	image.src = `data:image/svg+xml,${encodeURIComponent(mark.file)}`;
+	return image;
 }

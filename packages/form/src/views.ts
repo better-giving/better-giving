@@ -2532,7 +2532,6 @@ export function createCard(
 		[continueLabelNode, spinner(doc)]
 	);
 	const drawer = createMethodDrawer(doc, {
-		config,
 		host: () => root,
 		onPick: (method) => now().pickMethod(method),
 		sheetId: 'method-sheet',
@@ -4392,7 +4391,7 @@ export function createCard(
 		const drawn = `${row.method} ${row.name}`;
 		if (drawn === methodDrawn) return;
 		methodDrawn = drawn;
-		methodMarkSlot.replaceChildren(methodMark(doc, row.method, config));
+		methodMarkSlot.replaceChildren(methodMark(doc, row.method));
 		setText(methodName, row.name);
 	}
 

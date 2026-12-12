@@ -7070,25 +7070,22 @@ describe('what the donor gives, on the first step', () => {
 		expect(cadences(card)[1]?.getAttribute('aria-disabled')).toBe('true');
 	});
 
-	it('draws Apple Pay and Google Pay rows with the logo of their official marks', async () => {
+	it('draws the brands’ rows with the registry’s marks, Apple’s in the name’s ink', async () => {
 		const card = await mount({
 			config: WITH_EVERYTHING,
 			ports: UNIT_PORTS,
 			wallets: ['apple_pay', 'google_pay']
 		});
-		const mark = (method: string) =>
-			card.find(`.ds-option-row[data-method="${method}"] .ds-option-row-logo > svg`);
+		const logo = (method: string) =>
+			card.find(`.ds-option-row[data-method="${method}"] .ds-option-row-logo`);
 
-		// the boxes the logos' own path data spans: no "Pay" wordmark, frame or base.
-		expect(mark('apple_pay').getAttribute('viewBox')).toBe('22.43 29.05 33.44 41.1');
-		expect(mark('google_pay').getAttribute('viewBox')).toBe('285.2 284.4 167.73 171.29');
-		for (const name of ['apple_pay', 'google_pay']) {
-			expect(mark(name).getAttribute('aria-hidden')).toBe('true');
-			// the artwork keeps its own fills: nothing takes the row's ink.
-			expect(mark(name).getAttribute('fill')).toBeNull();
+		expect(logo('apple_pay').classList.contains('ds-option-row-logo-brand')).toBe(true);
+		expect(logo('apple_pay').querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
+		for (const method of ['google_pay', 'paypal', 'venmo', 'daf', 'crypto']) {
+			expect(logo(method).classList.contains('ds-option-row-logo-brand')).toBe(false);
+			expect(logo(method).querySelector('img')?.getAttribute('alt')).toBe('');
 		}
-		expect(mark('google_pay').querySelectorAll('[fill="#4285F4"]')).toHaveLength(1);
-		expect(mark('card').getAttribute('stroke')).toBe('currentColor');
+		expect(logo('card').querySelector('svg')?.getAttribute('stroke')).toBe('currentColor');
 	});
 
 	const BTC_QUOTE: Quote = {

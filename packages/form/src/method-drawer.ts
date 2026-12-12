@@ -16,10 +16,10 @@
 // with the reason in its name and the quiet tag at its end, a press on it doing nothing.
 
 import { glyph } from './glyph';
-import { methodMark } from './method-marks';
+import { followsInk, methodMark } from './method-marks';
 import { DRAWER_TITLE, type MethodRow, type MethodTrigger } from './methods';
 import { type BottomSheet, bottom_sheet } from './registry/styles/bottom-sheet-css.js';
-import type { FormConfig, PaymentMethod } from './v1';
+import type { PaymentMethod } from './v1';
 
 export type MethodDrawerView = {
 	readonly rows: readonly MethodRow[];
@@ -37,7 +37,6 @@ export type MethodDrawer = {
 };
 
 export type MethodDrawerOptions = {
-	readonly config: Pick<FormConfig, 'coins'>;
 	/** the card the sheet rises in, `ds-bottom-sheet-host`; read on the first open, as it is built after. */
 	readonly host: () => HTMLElement;
 	readonly onPick: (method: PaymentMethod) => void;
@@ -47,8 +46,6 @@ export type MethodDrawerOptions = {
 };
 
 export function createMethodDrawer(doc: Document, options: MethodDrawerOptions): MethodDrawer {
-	const { config } = options;
-
 	const triggerLabel = doc.createElement('span');
 	triggerLabel.className = 'ds-avatar-trigger-label';
 	const stack = doc.createElement('span');
@@ -110,8 +107,10 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 
 	function rowNode(row: MethodRow): HTMLLIElement {
 		const mark = doc.createElement('span');
-		mark.className = 'ds-option-row-logo';
-		mark.appendChild(methodMark(doc, row.method, config));
+		mark.className = followsInk(row.method)
+			? 'ds-option-row-logo ds-option-row-logo-brand'
+			: 'ds-option-row-logo';
+		mark.appendChild(methodMark(doc, row.method));
 		const label = doc.createElement('span');
 		label.className = 'ds-option-row-name';
 		label.textContent = row.label;
@@ -181,7 +180,7 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 			const discs = shown.marks.map((method) => {
 				const disc = doc.createElement('span');
 				disc.className = 'ds-avatar ds-avatar-xs ds-avatar-logo';
-				disc.appendChild(methodMark(doc, method, config));
+				disc.appendChild(methodMark(doc, method));
 				return disc;
 			});
 			const more =
