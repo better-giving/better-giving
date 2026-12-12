@@ -61,8 +61,8 @@ const OPTIONS: UnitChoice['options'] = [
 ];
 
 const STOCKS: readonly TickerMatch[] = [
-	{ symbol: 'AAPL', name: 'Apple Inc.' },
-	{ symbol: 'AAL', name: 'American Airlines Group Inc.' }
+	{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null },
+	{ symbol: 'AAL', name: 'American Airlines Group Inc.', priceMinor: null }
 ];
 
 const panels: UnitPanel[] = [];
@@ -339,9 +339,11 @@ describe('the unit panel', () => {
 		});
 		await typed('aa', SEARCHED);
 		await typed('aap', SEARCHED);
-		pending.get('aap')?.([{ symbol: 'AAPL', name: 'Apple Inc.' }]);
+		pending.get('aap')?.([{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null }]);
 		await settle();
-		pending.get('aa')?.([{ symbol: 'AAL', name: 'American Airlines Group Inc.' }]);
+		pending.get('aa')?.([
+			{ symbol: 'AAL', name: 'American Airlines Group Inc.', priceMinor: null }
+		]);
 		await settle();
 
 		expect(listed()).toEqual(['AAPL']);

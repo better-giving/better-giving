@@ -7,11 +7,13 @@ import { formNotFound } from '$lib/server/forms/published-config';
 import { readForm, readFormOrigins } from '$lib/server/forms/queries';
 import { readPledgeRails } from '$lib/server/payments/pledge-rails';
 import { database, platform } from '../context';
+import type { TickerMatch } from '@better-giving/form/v1';
 import type { Route } from './+types/api.v1.forms.$id.tickers';
 
 // the stock step's ticker search: what a donor types as `?q=`, answered from the list
 // $lib/server/donations/ticker-refresh.ts keeps from the SEC's files, so a donor never reaches
-// sec.gov. each row is `{ symbol, name }`, `name` null on a mutual fund, best match first.
+// sec.gov. each row is `{ symbol, name, priceMinor }`, `name` null on a mutual fund, best match first.
+// `priceMinor` is null on every row: the SEC's files carry no price and the deployment holds none.
 //
 // a resource route: `GET`, `HEAD` and `OPTIONS` reach the loader, and react router answers every
 // other method 405 itself. the surface's rate limit is the layout's (./api.v1.ts). CORS is owed for
@@ -58,10 +60,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 		new Date()
 	);
 	const found = await searchTickers(db, query, RESULTS_MAX);
-	return Response.json(
-		found.map(({ symbol, name }) => ({ symbol, name })),
-		{ headers }
-	);
+	const rows: TickerMatch[] = found.map(({ symbol, name }) => ({ symbol, name, priceMinor: null }));
+	return Response.json(rows, { headers });
 }
 
 const GRANT = { methods: 'GET, OPTIONS', headers: null, maxAge: '600' } as const;

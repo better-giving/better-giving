@@ -7081,7 +7081,7 @@ describe('what the donor gives, on the first step', () => {
 		const card = await mount({
 			config: WITH_EVERYTHING,
 			ports: UNIT_PORTS,
-			searchTickers: async () => [{ symbol: 'AAPL', name: 'Apple Inc.' }],
+			searchTickers: async () => [{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null }],
 			...options
 		});
 		pill(card).click();
@@ -8268,7 +8268,7 @@ describe('a crypto gift', () => {
 					told: async () => {}
 				}
 			},
-			searchTickers: async () => [{ symbol: 'AAPL', name: 'Apple Inc.' }]
+			searchTickers: async () => [{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null }]
 		});
 		const pickAapl = async () => {
 			pill(card).click();

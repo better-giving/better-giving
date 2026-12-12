@@ -904,6 +904,11 @@ export type StockPledgeRequest = Omit<
 export type TickerMatch = {
 	readonly symbol: string;
 	readonly name: string | null;
+	/**
+	 * one share's price in US cents, `null` where the deployment holds none: the SEC's ticker files
+	 * it lists from carry no price.
+	 */
+	readonly priceMinor: number | null;
 };
 
 /**
