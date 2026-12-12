@@ -1,5 +1,6 @@
 import { connect, type CheckoutSnapshot, type State } from '@better-giving/form/connect';
 import { createDepositBlock, type DepositView } from '@better-giving/form/deposit';
+import { asPriced } from '@better-giving/form/currency';
 import { takeResumeToken } from '@better-giving/form/embed/resume';
 import { checkoutMachine, type CheckoutEvent } from '@better-giving/form/machine';
 import { formatFigure, formatMinor, formatOffer, parseMinor } from '@better-giving/form/money';
@@ -295,7 +296,7 @@ function CheckoutCard({
 	dedication: boolean;
 }) {
 	const brandScope = useBrandScope();
-	const { locale, currency } = config;
+	const { locale, currency } = asPriced(config);
 	const money = (minor: number) => formatMinor(minor, locale, currency);
 	const offer = (minor: number) => formatOffer(minor, locale, currency);
 
@@ -618,7 +619,8 @@ function CheckoutCard({
 	// a coin gift's refusal, stated under `How much` where the gift is fixed: of its amount, which marks
 	// the box it was typed in, or of the coin itself, which marks none.
 	const coinRefusal = api.state.step === 'amount' ? api.state.coinRefusal : undefined;
-	const refusalWords = coinRefusal === undefined ? '' : coinRefusalSentence(coinRefusal, config);
+	const refusalWords =
+		coinRefusal === undefined ? '' : coinRefusalSentence(coinRefusal, asPriced(config));
 	const refusedAmount = api.state.step === 'amount' && api.state.refusal !== undefined;
 	// a coin amount whose price check failed, said in the same place at the lowest rank: the bounds,
 	// then the coin's refusal, then this. the bounds are said only of an amount that priced, so the two

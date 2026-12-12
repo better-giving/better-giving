@@ -305,6 +305,7 @@ const request = (origin: string | null = ALLOWED): Request =>
 const body = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 	formId: FORM_ID,
 	amountMinor: 10_000,
+	currency: 'USD',
 	frequency: 'one_time',
 	method: 'card',
 	coversFee: false,
@@ -498,10 +499,10 @@ describe('mintQuote() — a gift that goes through', () => {
 		});
 	});
 
-	it('charges the currency and rail the form and the donor decided, never the body’s', async () => {
+	it('charges the rail the donor picked, in the currency they gave in', async () => {
 		const port = provider();
 
-		await mint(deps({ provider: port.port }), { method: 'ach', currency: 'ZAR' });
+		await mint(deps({ provider: port.port }), { method: 'ach' });
 
 		expect(port.requests[0]).toMatchObject({ currency: 'USD', method: 'ach' });
 	});
@@ -707,6 +708,33 @@ describe('mintQuote() — a note the donor asked to show on the page', () => {
 		if (result.ok) return;
 		expect(result.reason).toBe('invalid_request');
 		expect(result.message).toContain('note_public');
+		expect(await db.select().from(donation)).toEqual([]);
+	});
+});
+
+describe('mintQuote() — the currency', () => {
+	it('opens the intent and records the gift in the currency the donor gave in', async () => {
+		const port = provider();
+
+		const result = await mint(deps({ provider: port.port }), { currency: 'usd' });
+
+		expect(result.ok).toBe(true);
+		expect(port.requests[0]?.currency).toBe('USD');
+		expect(await db.select({ currency: donation.currency }).from(donation)).toEqual([
+			{ currency: 'USD' }
+		]);
+	});
+
+	it('refuses a currency the form does not offer, before anything is charged', async () => {
+		const port = provider();
+
+		const result = await mint(deps({ provider: port.port }), { currency: 'EUR' });
+
+		expect(result.ok || result.reason).toBe('invalid_request');
+		expect(result.ok || result.message).toBe(
+			'`currency` is `EUR`, which is not a currency this form takes gifts in.'
+		);
+		expect(port.requests).toEqual([]);
 		expect(await db.select().from(donation)).toEqual([]);
 	});
 });
@@ -971,13 +999,12 @@ describe('mintQuote() — a repeating gift', () => {
 		expect(carried).not.toContain('Okafor');
 	});
 
-	it('sends the amount, currency and cadence the server decided, never the body’s', async () => {
+	it('sends the amount and cadence the server decided, never the body’s', async () => {
 		const port = provider();
 
 		await mint(deps({ provider: port.port }), {
 			frequency: 'monthly',
 			coversFee: true,
-			currency: 'ZAR',
 			interval: 'yearly',
 			amountMinor: 10_000
 		});
@@ -2503,8 +2530,7 @@ describe('mintQuote() — a gift sent in crypto', () => {
 				totalMinor: 1,
 				feeMinor: 0,
 				price_amount: 0.01,
-				pay_currency: 'btc',
-				currency: 'EUR'
+				pay_currency: 'btc'
 			})
 		);
 

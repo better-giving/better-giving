@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { methodInCurrency } from '@better-giving/form/currency';
 import { PLEDGE_RAILS, type PledgeRail, type ProcessorRail } from '@better-giving/form/embed/rails';
 import {
 	FREQUENCIES,
@@ -45,6 +46,8 @@ import { asSecSymbol } from './tickers';
 export type ParsedQuoteRequest = {
 	/** minor units, within the form's own bounds. what the donor chose to give. */
 	readonly amountMinor: number;
+	/** a `FormCurrency.code` the served config lists, on a rail that takes it. */
+	readonly currency: string;
 	readonly frequency: Frequency;
 	/** one of the rails this deployment offers. */
 	readonly method: ProcessorRail;
@@ -403,6 +406,40 @@ function parseCoin(
 	return { ok: true, value: coin.data.toLowerCase() };
 }
 
+/** an ISO 4217 code, the one shape of a stranger's string a refusal may quote back. */
+const CURRENCY_CODE = /^[A-Za-z]{3}$/;
+
+/**
+ * the currency a gift is given in, as `FormCurrency.code` spells it: one the served config lists,
+ * on a rail that takes it (`methodInCurrency` in packages/form/src/currency.ts, the form's own
+ * table).
+ *
+ * held to the config this request read rather than to a vocabulary, unlike `method`: a currency
+ * names a price, and a gift in one the form does not list has no rule to be quoted at.
+ */
+function parseCurrency(
+	posted: Record<string, unknown>,
+	method: PaymentMethod,
+	config: FormConfig
+): { readonly ok: true; readonly value: string } | Refusal {
+	const sent = posted.currency;
+	const code = typeof sent === 'string' && CURRENCY_CODE.test(sent) ? sent.toUpperCase() : null;
+	const offered = config.currencies.map((currency) => currency.code);
+	if (code === null || !offered.includes(code)) {
+		return refusal(
+			`\`currency\` is ${code === null ? describe(sent) : `\`${code}\``}, which is not a currency this form takes gifts in.`,
+			`Send one of ${quoted(offered)}, the \`code\` of each entry in \`currencies\` on this form’s config route.`
+		);
+	}
+	if (!methodInCurrency(method, code).ok) {
+		return refusal(
+			`\`method\` \`${method}\` takes a gift in USD alone, and \`currency\` is \`${code}\`.`,
+			`Send \`currency\` \`USD\` on \`method\` \`${method}\`, or give in ${code} on another rail.`
+		);
+	}
+	return { ok: true, value: code };
+}
+
 /** whether the donor is paying the processing fee. a real boolean, never a string spelling one. */
 const COVERS_FEE = z.boolean({
 	error: (issue) => `\`coversFee\` is ${describe(issue.input)}, which is not a boolean.`
@@ -750,7 +787,7 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 	if (!shape.success) {
 		return refusal(
 			'The request body is not a JSON object.',
-			'POST a JSON object with `amountMinor`, `frequency`, `method`, `coversFee`, `email`, ' +
+			'POST a JSON object with `amountMinor`, `currency`, `frequency`, `method`, `coversFee`, `email`, ' +
 				'`firstName`, `lastName` and `consentedToContact`, under `content-type: application/json`.'
 		);
 	}
@@ -780,6 +817,9 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 		);
 	}
 
+	const currency = parseCurrency(posted, method.data, config);
+	if (!currency.ok) return currency;
+
 	const authorization = parseAuthorization(posted, method.data, frequency.data);
 	if (!authorization.ok) return authorization;
 
@@ -799,6 +839,7 @@ export function parseQuoteRequest(body: unknown, config: FormConfig): QuoteInput
 		ok: true,
 		value: {
 			amountMinor: amount,
+			currency: currency.value,
 			frequency: frequency.data,
 			method: method.data,
 			coversFee: coversFee.data,
@@ -1102,6 +1143,8 @@ function parseIraPledge(
 	if (!whole.success) return refusal(first(whole.error), MINOR_UNITS_FIX);
 	const within = withinFormBounds(config).safeParse(whole.data);
 	if (!within.success) return refusal(first(within.error), RANGE_FIX);
+	const currency = parseCurrency(posted, 'ira_qcd', config);
+	if (!currency.ok) return currency;
 
 	const custodian = tributeText(posted.custodian, 'custodian', MAX_CUSTODIAN, {
 		singleLine: true

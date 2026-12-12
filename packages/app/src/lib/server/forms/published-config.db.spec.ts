@@ -111,8 +111,7 @@ describe('readPublishedConfig', () => {
 		if (!result.ok) return;
 		expect(result.config).toMatchObject({
 			formId: FORM_ID,
-			currency: 'USD',
-			suggestedAmountsMinor: [2500, 5000],
+			currencies: [{ code: 'USD', suggestedAmountsMinor: [2500, 5000] }],
 			// what the cadence read handed in. no row could disagree: what a donor may pick has no
 			// column behind it any more.
 			frequencies: ['one_time', 'monthly', 'yearly'],
@@ -458,8 +457,8 @@ describe('readPublishedConfig', () => {
 
 			const config = await served();
 			expect(config.paymentMethods).toEqual([...OFFERED_PAYMENT_METHODS, 'stock', 'ira_qcd']);
-			expect(config.feeRules.stock).toEqual({ percent: 0, fixedMinor: 0 });
-			expect(config.feeRules.ira_qcd).toEqual({ percent: 0, fixedMinor: 0 });
+			expect(config.currencies[0].feeRules.stock).toEqual({ percent: 0, fixedMinor: 0 });
+			expect(config.currencies[0].feeRules.ira_qcd).toEqual({ percent: 0, fixedMinor: 0 });
 		});
 
 		it('stops offering a rail once it is disabled, keeping the other', async () => {

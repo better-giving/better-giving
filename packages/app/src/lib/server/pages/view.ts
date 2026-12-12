@@ -1,3 +1,4 @@
+import { giftCurrency } from '@better-giving/form/currency';
 import type { FormConfig } from '@better-giving/form/v1';
 import { data } from 'react-router';
 import type { OrgInfo, PageMoney } from '../../donate/sections/types';
@@ -140,7 +141,7 @@ export async function loadPageView(
 	// the name the document was drafted with, so a rename reaches donors at Publish.
 	const pageName = page.name ?? source.name;
 	const orgName = config.orgLegalName;
-	const money = { locale: config.locale, currency: config.currency };
+	const money = { locale: config.locale, currency: giftCurrency(config).code };
 	const isDonationPage = source.type === 'donation_page';
 	const [goal, messages] = await Promise.all([
 		pageGoal(db, source.formId, page, config.locale),
@@ -305,7 +306,7 @@ export async function loadFundraiserFrame(
 		config,
 		org: { name: config.orgLegalName, taxId: config.ein, logo },
 		look: { brandColour: profile?.brandColour ?? null },
-		money: { locale: config.locale, currency: config.currency },
+		money: { locale: config.locale, currency: giftCurrency(config).code },
 		contact: donorContact(profile)
 	};
 }

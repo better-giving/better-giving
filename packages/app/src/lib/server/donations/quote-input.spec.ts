@@ -19,14 +19,18 @@ import { parsePledgeRequest, parseQuoteRequest } from './quote-input';
 const CONFIG: FormConfig = {
 	formId: 'frm_quoteinput00001',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }],
-	currency: 'USD',
-	suggestedAmountsMinor: [2_500, 5_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2_500, 5_000],
+			feeRules: servedFeeRules(PAYPAL_US_FEE_RULES_STANDARD)
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 1_000_000,
 	frequencies: ['one_time', 'monthly'],
 	paymentMethods: ['card', 'ach'],
 	feeCoverage: 'optional',
-	feeRules: servedFeeRules(PAYPAL_US_FEE_RULES_STANDARD),
 	locale: 'en-US',
 	orgLegalName: 'Hope Foundation',
 	ein: '12-3456789',
@@ -37,6 +41,7 @@ const CONFIG: FormConfig = {
 const body = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 	formId: CONFIG.formId,
 	amountMinor: 10_000,
+	currency: 'USD',
 	frequency: 'one_time',
 	method: 'card',
 	coversFee: true,
@@ -127,6 +132,59 @@ describe('parseQuoteRequest() — the amount', () => {
 	it('accepts both ends of the range', () => {
 		expect(parseQuoteRequest(body({ amountMinor: 500 }), CONFIG).ok).toBe(true);
 		expect(parseQuoteRequest(body({ amountMinor: 1_000_000 }), CONFIG).ok).toBe(true);
+	});
+});
+
+/** `CONFIG` offering euros beside its dollars, each at its own price. */
+const WITH_EUROS: FormConfig = {
+	...CONFIG,
+	paymentMethods: ['card', 'ach', 'venmo', 'daf'],
+	currencies: [
+		...CONFIG.currencies,
+		{
+			code: 'EUR',
+			suggestedAmountsMinor: [],
+			feeRules: servedFeeRules(PAYPAL_US_FEE_RULES_STANDARD)
+		}
+	]
+};
+
+describe('parseQuoteRequest() — the currency', () => {
+	it('carries the currency the donor gives in, in capitals', () => {
+		const result = parseQuoteRequest(body({ currency: 'eur' }), WITH_EUROS);
+
+		expect(result.ok && result.value.currency).toBe('EUR');
+	});
+
+	it('refuses a body naming no currency', () => {
+		expect(refusal({ currency: undefined }).message).toBe(
+			'`currency` is missing, which is not a currency this form takes gifts in.'
+		);
+	});
+
+	it('refuses a currency the form does not offer, and names the ones it does', () => {
+		const result = refusal({ currency: 'GBP' });
+
+		expect(result.message).toBe(
+			'`currency` is `GBP`, which is not a currency this form takes gifts in.'
+		);
+		expect(result.fix).toBe(
+			'Send one of `USD`, the `code` of each entry in `currencies` on this form’s config route.'
+		);
+	});
+
+	it.each(['ach', 'venmo', 'daf'])('refuses %s in a currency other than USD', (method) => {
+		const result = parseQuoteRequest(body({ method, currency: 'EUR' }), WITH_EUROS);
+
+		expect(result.ok ? null : result.message).toBe(
+			`\`method\` \`${method}\` takes a gift in USD alone, and \`currency\` is \`EUR\`.`
+		);
+	});
+
+	it('takes a card gift in euros where the form offers them', () => {
+		const result = parseQuoteRequest(body({ currency: 'EUR' }), WITH_EUROS);
+
+		expect(result.ok && result.value).toMatchObject({ method: 'card', currency: 'EUR' });
 	});
 });
 
@@ -705,6 +763,7 @@ describe('parseQuoteRequest() — a body that is not one', () => {
 const stockBody = (over: Record<string, unknown> = {}): Record<string, unknown> => {
 	const {
 		amountMinor: _none,
+		currency: _currency,
 		coversFee: _fee,
 		...rest
 	} = body({
@@ -793,6 +852,14 @@ describe('parsePledgeRequest() — an IRA (QCD) pledge', () => {
 		expect(pledgeRefusal(iraBody({ custodian: 'x'.repeat(201) }))).toMatchObject({
 			field: 'custodian'
 		});
+	});
+
+	it('refuses an IRA (QCD) pledge in a currency other than USD', () => {
+		const result = parsePledgeRequest(iraBody({ currency: 'EUR' }), WITH_EUROS);
+
+		expect(result.ok ? null : result.message).toBe(
+			'`method` `ira_qcd` takes a gift in USD alone, and `currency` is `EUR`.'
+		);
 	});
 
 	it('holds the amount to the form’s own bounds, as every other rail is held', () => {

@@ -8,6 +8,7 @@ import type { OrgProfile } from '../db/schema';
 import {
 	PAYPAL_US_FEE_RULES_CHARITY,
 	PAYPAL_US_FEE_RULES_STANDARD,
+	servedFeeRules,
 	STRIPE_US_FEE_RULES
 } from '../payments/fees';
 import type { FormRecord } from './form-input';
@@ -772,11 +773,21 @@ describe('publishedConfig — the config it serves', () => {
 	it('carries the form’s own amounts', () => {
 		expect(served()).toMatchObject({
 			formId: FORM_ID,
-			currency: 'USD',
-			suggestedAmountsMinor: [2500, 5000, 10000],
 			minAmountMinor: 500,
 			maxAmountMinor: 1000000
 		});
+	});
+
+	it('offers the form’s own currency alone, with its presets and the served prices', () => {
+		const config = served();
+
+		expect(config.currencies).toEqual([
+			{
+				code: 'USD',
+				suggestedAmountsMinor: [2500, 5000, 10000],
+				feeRules: servedFeeRules(PAYPAL_US_FEE_RULES_STANDARD)
+			}
+		]);
 	});
 
 	/**
@@ -1066,7 +1077,7 @@ describe('publishedConfig — the config it serves', () => {
 	 * claim to make about the rules inside it rather than about the object holding them.
 	 */
 	it('serves the published fee rules unchanged, rail by rail', () => {
-		const feeRules = served().feeRules;
+		const { feeRules } = served().currencies[0];
 
 		for (const rail of STRIPE_RAILS) expect(feeRules[rail]).toBe(STRIPE_US_FEE_RULES[rail]);
 		for (const rail of PAYPAL_RAILS) {
@@ -1081,7 +1092,8 @@ describe('publishedConfig — the config it serves', () => {
 	 * price disjoint rails.
 	 */
 	it('quotes PayPal’s rails at the charity rate where the organisation is approved for it', () => {
-		const feeRules = served({ env: { ...STRIPE, PAYPAL_CHARITY_RATE_APPROVED: 'true' } }).feeRules;
+		const { feeRules } = served({ env: { ...STRIPE, PAYPAL_CHARITY_RATE_APPROVED: 'true' } })
+			.currencies[0];
 
 		for (const rail of PAYPAL_RAILS) expect(feeRules[rail]).toBe(PAYPAL_US_FEE_RULES_CHARITY[rail]);
 		for (const rail of STRIPE_RAILS) expect(feeRules[rail]).toBe(STRIPE_US_FEE_RULES[rail]);

@@ -904,6 +904,7 @@ describe('/ after the editor’s presses', () => {
 				body: JSON.stringify({
 					formId: config.formId,
 					amountMinor,
+					currency: 'USD',
 					frequency: 'one_time',
 					method: 'card',
 					coversFee: false,
@@ -988,7 +989,7 @@ describe('/ after the editor’s presses', () => {
 		expect((await drawn()).config).toMatchObject({
 			minAmountMinor: 20_000,
 			maxAmountMinor: 2_000_000,
-			suggestedAmountsMinor: [25_000]
+			currencies: [{ suggestedAmountsMinor: [25_000] }]
 		});
 	});
 

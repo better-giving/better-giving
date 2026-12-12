@@ -433,6 +433,7 @@ describe('a gift made on a program’s page', () => {
 				body: JSON.stringify({
 					formId,
 					amountMinor: 5_000,
+					currency: 'USD',
 					frequency: 'one_time',
 					method: 'card',
 					coversFee: false,
