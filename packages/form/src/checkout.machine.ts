@@ -2622,7 +2622,10 @@ export const checkoutMachine = setup({
 				/**
 				 * the pill's currency picked. the amount keeps its number, and a rail the new currency does
 				 * not take (`methodInCurrency` in ./currency.ts) gives way to card, as the drawer offers it,
-				 * or on a form with no card to the first rail it offers that the new currency takes.
+				 * or on a form with no card to the first rail of money it offers that the new currency
+				 * takes, as the drawer would pick it (`draftOnMethod`), so a cadence a one-time rail
+				 * displaced comes back. a gift is never moved onto a coin or stock, and stays where it is
+				 * when no rail of money takes the new currency.
 				 */
 				SET_CURRENCY: {
 					guard: 'currencyIsOffered',
@@ -2632,10 +2635,10 @@ export const checkoutMachine = setup({
 							const next = { ...context, draft };
 							const method = pickedMethod(next);
 							if (method === undefined || methodInCurrency(method, event.currency).ok) return draft;
-							const fallback = (['card', ...context.config.paymentMethods] as const).find((rail) =>
-								methodIsPickable(next, rail)
+							const fallback = (['card', ...context.config.paymentMethods] as const).find(
+								(rail) => rail !== 'crypto' && rail !== 'stock' && methodIsPickable(next, rail)
 							);
-							return fallback === undefined ? draft : { ...draft, method: fallback };
+							return fallback === undefined ? draft : draftOnMethod(next, fallback);
 						}
 					})
 				},

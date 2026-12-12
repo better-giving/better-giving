@@ -23,6 +23,7 @@ import {
 import type { CheckoutEvent, CheckoutInput } from './checkout.machine';
 import type { CheckoutPorts, ConfirmInput } from './ports';
 import { toState } from './connect';
+import { methodInCurrency } from './currency';
 import type {
 	DonationStatus,
 	FeeRules,
@@ -5274,6 +5275,9 @@ describe('the method picked on the first step', () => {
 	// a deployment holding PayPal's keys alone offers PayPal and Venmo and no card
 	// (`offeredRails` in packages/app/src/lib/server/forms/offered-rails.ts).
 	it('goes back to the first rail the new currency takes where the form offers no card', () => {
+		// the premise: Venmo takes US dollars alone, PayPal any currency (./currency.ts).
+		expect(methodInCurrency('venmo', 'EUR').ok).toBe(false);
+		expect(methodInCurrency('paypal', 'EUR').ok).toBe(true);
 		const { actor } = harness({ config: { ...DIRECTION, paymentMethods: ['paypal', 'venmo'] } });
 		actor.send({ type: 'PICK_METHOD', method: 'venmo' });
 
@@ -5281,6 +5285,34 @@ describe('the method picked on the first step', () => {
 
 		expect(actor.getSnapshot().context.draft.method).toBe('paypal');
 		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+	});
+
+	it('gives back the cadence a one-time rail displaced when a currency change leaves it', () => {
+		const { actor } = harness({ config: { ...DIRECTION, paymentMethods: ['paypal', 'venmo'] } });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		actor.send({ type: 'PICK_METHOD', method: 'venmo' });
+		expect(actor.getSnapshot().context.draft.frequency).toBe('one_time');
+
+		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
+
+		expect(actor.getSnapshot().context.draft).toMatchObject({
+			method: 'paypal',
+			frequency: 'monthly'
+		});
+	});
+
+	// Chariot and NOWPayments with no card: a money gift is never moved onto a coin.
+	it('moves a money gift onto no coin or stock when the currency refuses its rail', () => {
+		const { actor } = harness({ config: { ...DIRECTION, paymentMethods: ['daf', 'crypto'] } });
+		actor.send({ type: 'PICK_METHOD', method: 'daf' });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 4200 });
+
+		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
+
+		const { draft } = actor.getSnapshot().context;
+		expect(draft.method).toBe('daf');
+		expect(draft.unit).toBeUndefined();
+		expect(draft.amountMinor).toBe(4200);
 	});
 
 	it('quotes and prices the gift in the currency picked', async () => {
