@@ -125,7 +125,7 @@ import {
 	type Payer,
 	type PayerDraft
 } from './value';
-import { giftCurrency } from './currency';
+import { giftCurrency, methodInCurrency } from './currency';
 import { employerAnswer, giftToken } from './employer';
 import { isChariotRail, isPledgeRail } from './embed/rails';
 import { pledgeIsUsable } from './pledge';
@@ -137,11 +137,13 @@ import {
 	type DonationStatus,
 	type FeeRule,
 	type FormConfig,
+	type FormCurrency,
 	type PaymentMethod,
 	type Quote,
 	type QuoteRequest,
 	type StockPledgeRequest,
-	type TributeKind
+	type TributeKind,
+	type WalletMethod
 } from './v1';
 
 /**
@@ -449,6 +451,11 @@ export type CheckoutContext = {
 	 * second refusal is a failure rather than another id. cleared by the press that starts a save.
 	 */
 	readonly pledgeIdRetaken: boolean;
+	/**
+	 * the wallets this device can pay with, as a payment surface reports them (`SET_WALLETS`). none
+	 * until one does, so the first step's drawer lists no wallet a device cannot open.
+	 */
+	readonly wallets: readonly WalletMethod[];
 };
 
 /**
@@ -718,6 +725,15 @@ export type CheckoutEvent =
 	 */
 	| { readonly type: 'GO_TO_STEP'; readonly step: NumberedStep }
 	| { readonly type: 'SET_METHOD'; readonly method: PaymentMethod | null }
+	/**
+	 * a row pressed in the first step's drawer: the rail the gift is given on, which the step's button
+	 * names. refused for a rail the step does not offer in the picked currency (`methodIsPickable`).
+	 * its own event rather than `SET_METHOD` above, which is the payment provider's report of its own
+	 * picker and arrives whenever that picker mounts.
+	 */
+	| { readonly type: 'PICK_METHOD'; readonly method: PaymentMethod }
+	/** the pill's currency picked, as a `FormCurrency.code` the config offers. */
+	| { readonly type: 'SET_CURRENCY'; readonly currency: string }
 	/** the IRA custodian an `ira_qcd` pledge names, as the donor types it on the review step. */
 	| { readonly type: 'SET_CUSTODIAN'; readonly custodian: string }
 	/**
@@ -731,6 +747,8 @@ export type CheckoutEvent =
 	| { readonly type: 'PAYMENT_UNAVAILABLE'; readonly failure: Failure }
 	| { readonly type: 'CHALLENGE_UNAVAILABLE'; readonly failure: Failure }
 	| { readonly type: 'REPEATING_UNAVAILABLE' }
+	/** a payment surface's report of the wallets this device can pay with (`CheckoutContext.wallets`). */
+	| { readonly type: 'SET_WALLETS'; readonly wallets: readonly WalletMethod[] }
 	| { readonly type: 'MAKE_ONE_TIME' }
 	| {
 			readonly type: 'SET_CONTACT';
@@ -967,7 +985,7 @@ function quoteRequest(context: CheckoutContext, payer: Payer): QuoteRequest {
 	return {
 		formId: context.config.formId,
 		amountMinor: fv.amountMinor,
-		currency: giftCurrency(context.config).code,
+		currency: pickedCurrency(context).code,
 		frequency: fv.frequency,
 		method: payer.method,
 		// the review step's switch, a coin gift's as well: covered, the server grosses the price the
@@ -1139,7 +1157,11 @@ function currentEstimate(context: CheckoutContext): FeeEstimate | null {
 	if (!payerCoversFee(payerDraft)) return null;
 	// `feeRules` is untrusted JSON keyed by rail, and the type saying every rail has a rule does
 	// not make the response carry one.
-	const rule: FeeRule | undefined = feeRuleIn(config.currencies, giftCurrency(config).code, method);
+	const rule: FeeRule | undefined = feeRuleIn(
+		config.currencies,
+		pickedCurrency(context).code,
+		method
+	);
 	const priced = estimateWithContribution(fv.amountMinor, contributionMinor(context), rule);
 	return priced === null
 		? null
@@ -1322,6 +1344,75 @@ function unitIsOffered(context: CheckoutContext, unit: GiftUnit): boolean {
 		case 'stock':
 			return offered.stock && unit.ticker.trim() !== '';
 	}
+}
+
+/**
+ * the currency the donor gives money in: the pill's pick, or the one the form opens on. a coin gift
+ * is valued in the opening currency whatever the pill held, since that is the currency the estimate
+ * of its quantity is made in (`EstimateAnswer` in ./v1.ts), so its quote and fee are priced there too.
+ * exported for ./connect.ts, which draws the tiles and figures of the first step in it.
+ */
+export function pickedCurrency(context: CheckoutContext): FormCurrency {
+	const { config, draft } = context;
+	if (draft.unit?.kind === 'coin') return giftCurrency(config);
+	return (
+		config.currencies.find((offered) => offered.code === draft.currency) ?? giftCurrency(config)
+	);
+}
+
+/**
+ * the rail the first step's button names: the drawer's pick, or card, which the step rests on, where
+ * the form takes card and the first rail it does take where it does not.
+ */
+export function pickedMethod(context: CheckoutContext): PaymentMethod | undefined {
+	const { config, draft } = context;
+	if (draft.method !== undefined) return draft.method;
+	return config.paymentMethods.includes('card') ? 'card' : displayRail(config);
+}
+
+/**
+ * whether the drawer may pick `method`: a rail the form takes, in the currency picked now
+ * (`methodInCurrency` in ./currency.ts), and a coin or stock only where the first step offers one
+ * (`unitsOffered`).
+ */
+export function methodIsPickable(context: CheckoutContext, method: PaymentMethod): boolean {
+	if (!context.config.paymentMethods.includes(method)) return false;
+	if (!methodInCurrency(method, pickedCurrency(context).code).ok) return false;
+	const offered = unitsOffered(context);
+	if (method === 'crypto') return offered.coin;
+	if (method === 'stock') return offered.stock;
+	return true;
+}
+
+/**
+ * the draft once the drawer picks `method`. every other choice on the step stands. a coin or stock is
+ * counted in a box of its own, which opens empty, and the gift is one-time while one is picked; the
+ * amount of money is never touched by either, so the way back to money finds it, and the cadence the
+ * pick displaced, as they were. the coin opens on the one the pill last held, else Bitcoin where it is
+ * served, else the first by ticker; a stock opens naming no ticker (`'unit'` in ./value.ts).
+ */
+function draftOnMethod(context: CheckoutContext, method: PaymentMethod): AmountDraft {
+	const { draft } = context;
+	const { quantity: _quantity, cadenceBeforeInKind, ...rest } = draft;
+	const displaced = isInKind(draft.unit) ? cadenceBeforeInKind : draft.frequency;
+	if (method === 'crypto' || method === 'stock') {
+		const unit: GiftUnit =
+			method === 'crypto'
+				? { kind: 'coin', coin: openingCoin(context) }
+				: { kind: 'stock', ticker: draft.unit?.kind === 'stock' ? draft.unit.ticker : '' };
+		if (sameUnit(draft.unit, unit)) return { ...draft, method };
+		return { ...rest, method, unit, frequency: 'one_time', cadenceBeforeInKind: displaced };
+	}
+	const { unit: _unit, ...money } = rest;
+	return { ...money, method, frequency: displaced ?? draft.frequency };
+}
+
+/** the coin a crypto pick opens on — see `draftOnMethod`. */
+function openingCoin(context: CheckoutContext): string {
+	const { draft, config } = context;
+	if (draft.unit?.kind === 'coin') return draft.unit.coin;
+	const coins = [...(config.coins ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker));
+	return (coins.find((coin) => coin.ticker === 'btc') ?? coins[0])?.coin ?? '';
 }
 
 /** whether two picks name the same unit. */
@@ -1680,6 +1771,15 @@ export const checkoutMachine = setup({
 		/** a pick the first step offers — see `unitsOffered`. */
 		unitIsOffered: ({ context, event }) =>
 			event.type === 'SET_UNIT' && unitIsOffered(context, event.unit),
+
+		/** a currency the form offers. */
+		currencyIsOffered: ({ context, event }) =>
+			event.type === 'SET_CURRENCY' &&
+			context.config.currencies.some((offered) => offered.code === event.currency),
+
+		/** a drawer row the first step offers — see `methodIsPickable`. */
+		methodIsPickable: ({ context, event }) =>
+			event.type === 'PICK_METHOD' && methodIsPickable(context, event.method),
 
 		/** an estimate's answer for the coin amount waiting to be priced. */
 		pricesWhatIsTyped: ({ context, event }) =>
@@ -2262,7 +2362,8 @@ export const checkoutMachine = setup({
 		coinPrice: null,
 		unitReturned: false,
 		pricing: null,
-		estimateRead: null
+		estimateRead: null,
+		wallets: []
 	}),
 	// four reports from surfaces that resolve on their own schedule. none of them is a step in the
 	// flow and none moves it from here, so all four are accepted wherever the machine happens to be.
@@ -2301,6 +2402,10 @@ export const checkoutMachine = setup({
 		 */
 		REPEATING_UNAVAILABLE: {
 			actions: assign({ repeatingUnavailable: true })
+		},
+		/** a surface's report of the device's wallets, which moves nothing. */
+		SET_WALLETS: {
+			actions: assign({ wallets: ({ event }) => event.wallets })
 		},
 		/**
 		 * the rail, as the payment provider's own fields report it.
@@ -2396,17 +2501,31 @@ export const checkoutMachine = setup({
 				/**
 				 * a unit picked. a different unit drops the typed quantity, which was a count of the old
 				 * one; picking the currency again restores no cadence the coin or stock displaced. the same
-				 * coin picked again over an amount no read has priced asks again (`priceTyped`).
+				 * coin picked again over an amount no read has priced asks again (`priceTyped`). a ticker
+				 * named for a stock picked with none keeps the count typed under it. the drawer's pick
+				 * follows the unit, so a coin or stock picked here is the rail the step's button names.
 				 */
 				SET_UNIT: {
 					guard: 'unitIsOffered',
 					actions: [
 						assign(({ context, event }) => {
-							const changed = !sameUnit(context.draft.unit, event.unit);
+							const { unit: before, method } = context.draft;
+							const named = before?.kind === 'stock' && before.ticker === '';
+							const changed =
+								!sameUnit(before, event.unit) && !(named && event.unit.kind === 'stock');
+							const rail =
+								event.unit.kind === 'coin'
+									? 'crypto'
+									: event.unit.kind === 'stock'
+										? 'stock'
+										: method === 'crypto' || method === 'stock'
+											? undefined
+											: method;
 							return {
 								draft: {
 									...context.draft,
 									unit: event.unit,
+									method: rail,
 									...(changed ? { quantity: undefined } : {}),
 									...(isInKind(event.unit) ? { frequency: 'one_time' as const } : {})
 								},
@@ -2468,6 +2587,37 @@ export const checkoutMachine = setup({
 							estimateRead: null
 						});
 					})
+				},
+				/**
+				 * the pill's currency picked. the amount keeps its number, and a rail the new currency does
+				 * not take (`methodInCurrency` in ./currency.ts) gives way to card, as the drawer offers it.
+				 */
+				SET_CURRENCY: {
+					guard: 'currencyIsOffered',
+					actions: assign({
+						draft: ({ context, event }) => {
+							const draft = { ...context.draft, currency: event.currency };
+							const method = pickedMethod({ ...context, draft });
+							return method === undefined || methodInCurrency(method, event.currency).ok
+								? draft
+								: { ...draft, method: 'card' as const };
+						}
+					})
+				},
+				PICK_METHOD: {
+					guard: 'methodIsPickable',
+					actions: [
+						assign(({ context, event }) => {
+							const draft = draftOnMethod(context, event.method);
+							const changed = !sameUnit(context.draft.unit, draft.unit);
+							return {
+								draft,
+								coinRefusal: changed ? null : context.coinRefusal,
+								unitReturned: false
+							};
+						}),
+						'priceTyped'
+					]
 				},
 				SET_NOTE: {
 					actions: assign({

@@ -9,6 +9,8 @@ import {
 	pledgeIsOffered,
 	contributionMinor,
 	contributionRates,
+	pickedCurrency,
+	pickedMethod,
 	shownTotalMinor,
 	stepIsReachable,
 	unitsOffered,
@@ -1855,7 +1857,10 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	RETRY: { type: 'RETRY' },
 	SET_EMPLOYER: { type: 'SET_EMPLOYER', employer: 'Northwind Logistics' },
 	SEND_EMPLOYER: { type: 'SEND_EMPLOYER' },
-	SKIP_EMPLOYER: { type: 'SKIP_EMPLOYER' }
+	SKIP_EMPLOYER: { type: 'SKIP_EMPLOYER' },
+	PICK_METHOD: { type: 'PICK_METHOD', method: 'ach' },
+	SET_CURRENCY: { type: 'SET_CURRENCY', currency: 'USD' },
+	SET_WALLETS: { type: 'SET_WALLETS', wallets: ['apple_pay'] }
 } satisfies { [K in CheckoutEvent['type']]: Extract<CheckoutEvent, { type: K }> });
 
 describe('an outcome nobody can classify', () => {
@@ -5187,3 +5192,151 @@ describe('the contribution row', () => {
 function shownTotal(actor: ReturnType<typeof harness>['actor']): number | null {
 	return shownTotalMinor(actor.getSnapshot().context);
 }
+
+describe('the method picked on the first step', () => {
+	const COINS = [
+		{ coin: 'eth', ticker: 'eth', name: 'Ethereum', network: 'eth', memoRequired: false },
+		{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }
+	];
+	const RULES = CONFIG.currencies[0].feeRules;
+	const DIRECTION: FormConfig = {
+		...CHOICE_CONFIG,
+		currencies: [
+			{ code: 'USD', suggestedAmountsMinor: [2500, 10_000], feeRules: RULES },
+			{
+				code: 'EUR',
+				suggestedAmountsMinor: [2000, 9000],
+				feeRules: { ...RULES, card: { percent: 0.015, fixedMinor: 25 } }
+			}
+		],
+		paymentMethods: ['card', 'ach', 'paypal', 'venmo', 'crypto', 'stock'],
+		coins: COINS
+	};
+
+	it('keeps every other choice on the step when the method changes', () => {
+		const { actor } = harness({ config: DIRECTION, opening: { monthly: true } });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 4200 });
+		actor.send({ type: 'SET_PROGRAM', programId: 'prg_water' });
+		actor.send({ type: 'TOGGLE_TRIBUTE' });
+		actor.send({ type: 'SET_TRIBUTE', honoree: 'Grace' });
+		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
+		const before = actor.getSnapshot().context;
+
+		actor.send({ type: 'PICK_METHOD', method: 'ach' });
+
+		const after = actor.getSnapshot().context;
+		expect(after.draft).toEqual({ ...before.draft, method: 'ach' });
+		expect(after.payerDraft).toEqual(before.payerDraft);
+	});
+
+	it('refuses a rail the form does not offer', () => {
+		const { actor } = harness({ config: DIRECTION });
+
+		actor.send({ type: 'PICK_METHOD', method: 'daf' });
+
+		expect(actor.getSnapshot().context.draft.method).toBeUndefined();
+	});
+
+	it('blanks the amount for crypto, gives one-time, and brings both back on the way back', () => {
+		const { actor } = harness({ config: DIRECTION, opening: { monthly: true } });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 4200 });
+
+		actor.send({ type: 'PICK_METHOD', method: 'crypto' });
+		expect(actor.getSnapshot().context.draft).toMatchObject({
+			method: 'crypto',
+			unit: { kind: 'coin', coin: 'btc' },
+			frequency: 'one_time'
+		});
+		expect(actor.getSnapshot().context.draft.quantity).toBeUndefined();
+		actor.send({ type: 'SET_QUANTITY', quantity: '0.005' });
+
+		actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		expect(actor.getSnapshot().context.draft).toMatchObject({
+			method: 'paypal',
+			amountMinor: 4200,
+			frequency: 'monthly'
+		});
+		expect(actor.getSnapshot().context.draft.unit).toBeUndefined();
+		expect(actor.getSnapshot().context.draft.quantity).toBeUndefined();
+	});
+
+	it('blanks the share count for stocks, with no ticker until the donor names one', () => {
+		const { actor } = harness({ config: DIRECTION });
+		actor.send({ type: 'PICK_METHOD', method: 'crypto' });
+		actor.send({ type: 'SET_QUANTITY', quantity: '0.005' });
+
+		actor.send({ type: 'PICK_METHOD', method: 'stock' });
+		expect(actor.getSnapshot().context.draft).toMatchObject({
+			method: 'stock',
+			unit: { kind: 'stock', ticker: '' },
+			frequency: 'one_time'
+		});
+		expect(actor.getSnapshot().context.draft.quantity).toBeUndefined();
+
+		actor.send({ type: 'SET_QUANTITY', quantity: '50' });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('amount');
+		expect(toState(actor.getSnapshot())).toMatchObject({ missing: ['unit'] });
+
+		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
+		expect(actor.getSnapshot().context.draft.quantity).toBe('50');
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('details');
+	});
+
+	it('keeps the number when the currency changes, and refuses one the form does not offer', () => {
+		const { actor } = harness({ config: DIRECTION });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 4200 });
+
+		actor.send({ type: 'SET_CURRENCY', currency: 'GBP' });
+		expect(pickedCurrency(actor.getSnapshot().context).code).toBe('USD');
+
+		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
+		expect(pickedCurrency(actor.getSnapshot().context).code).toBe('EUR');
+		expect(actor.getSnapshot().context.draft.amountMinor).toBe(4200);
+	});
+
+	it('goes back to card where the new currency does not take the rail picked', () => {
+		const { actor } = harness({ config: DIRECTION });
+		actor.send({ type: 'PICK_METHOD', method: 'ach' });
+
+		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
+
+		expect(actor.getSnapshot().context.draft.method).toBe('card');
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('card');
+		actor.send({ type: 'PICK_METHOD', method: 'venmo' });
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('card');
+		actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		actor.send({ type: 'SET_CURRENCY', currency: 'USD' });
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+	});
+
+	it('quotes and prices the gift in the currency picked', async () => {
+		const { actor, calls } = harness({ config: DIRECTION });
+		actor.send({ type: 'SET_CURRENCY', currency: 'EUR' });
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 2000 });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'SET_CONTACT', email: 'a@example.org', firstName: 'A', lastName: 'B' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'SET_METHOD', method: 'card' });
+		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+
+		// 1.5% + 25 grossed up on 20.00: (2000 + 25) / 0.985 rounds up to 2056.
+		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 56, totalMinor: 2056 });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote[0]).toMatchObject({ currency: 'EUR', amountMinor: 2000 });
+	});
+
+	it('carries the pick through the details step unchanged', () => {
+		const { actor } = harness({ config: DIRECTION });
+		actor.send({ type: 'PICK_METHOD', method: 'paypal' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'SET_CONTACT', email: 'a@example.org', firstName: 'A', lastName: 'B' });
+		actor.send({ type: 'PICK_METHOD', method: 'ach' });
+		actor.send({ type: 'CONTINUE' });
+
+		expect(actor.getSnapshot().value).toBe('give');
+		expect(pickedMethod(actor.getSnapshot().context)).toBe('paypal');
+	});
+});
