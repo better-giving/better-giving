@@ -4057,8 +4057,8 @@ export const checkoutMachine = setup({
 					{ guard: not('payerFieldsAreGiven'), target: 'details' },
 					{ guard: 'stockIsRefused', target: 'amount' },
 					// a stock gift saved by the details step's Continue has no review step
-					// (`pressesOnDetails`), so its Try again is that save again, on the rail it held:
-					// straight to `holding`: landing on the details step would drop the rail
+					// (`pressesOnDetails`), so its Try again is that save again, on the rail it held. it
+					// goes straight to `holding`, because landing on the details step would drop the rail
 					// (`beginAttempt`) and ask for the press a second time.
 					{ guard: 'givesStock', target: 'holding' },
 					// a gift of money with no payment box goes back to the first step, where a coin or

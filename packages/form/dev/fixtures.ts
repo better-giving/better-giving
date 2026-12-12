@@ -465,7 +465,7 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 	},
 	direction: {
 		formId: DIRECTION.formId,
-		note: 'The Direction step 1: USD and EUR, every rail with Apple Pay and Google Pay reported, coins and stock.',
+		note: 'USD and EUR, every way to give with Apple Pay and Google Pay reported, coins and stock.',
 		load: async () => DIRECTION
 	},
 	one: {
