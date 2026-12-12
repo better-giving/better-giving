@@ -117,7 +117,42 @@ export type AmountDraft = {
 	 * (`StockPledgeRequest.shares`).
 	 */
 	readonly quantity?: string | undefined;
+	/**
+	 * the `FormCurrency.code` the donor picked on the pill, absent while they give in the one the form
+	 * opens on (`giftCurrency` in ./currency.ts).
+	 */
+	readonly currency?: string | undefined;
+	/**
+	 * the rail the donor picked from the first step's drawer, absent while they stand on the one the
+	 * step rests on (`pickedMethod` in ./checkout.machine.ts). kept from that step to the review step,
+	 * and the details step writes nothing here.
+	 */
+	readonly method?: PaymentMethod | undefined;
+	/**
+	 * the cadence a pick of a one-time rail displaced (`givesOnce`), which picking a rail that repeats
+	 * again restores. set by that pick and dropped by the pick that restores it.
+	 */
+	readonly displacedCadence?: Frequency | undefined;
 };
+
+/**
+ * the rails that take no repeating gift: Venmo has no subscription session (`venmoIsOffered` in
+ * ./checkout.machine.ts), a fund's grant and both pledge rails are one-time, and a coin is sent once.
+ */
+export const ONE_TIME_RAILS: readonly PaymentMethod[] = [
+	'venmo',
+	'daf',
+	'crypto',
+	'stock',
+	'ira_qcd'
+];
+
+/** whether the draft stands on a gift that is one-time whatever the cadence control holds. */
+export function givesOnce(draft: Pick<AmountDraft, 'unit' | 'method'>): boolean {
+	return (
+		isInKind(draft.unit) || (draft.method !== undefined && ONE_TIME_RAILS.includes(draft.method))
+	);
+}
 
 /**
  * what a gift is given in: the deployment's own currency, a coin as `PayableCoin.coin` names it, or
@@ -127,11 +162,16 @@ export type AmountDraft = {
 export type GiftUnit =
 	| { readonly kind: 'currency' }
 	| { readonly kind: 'coin'; readonly coin: string }
-	| { readonly kind: 'stock'; readonly ticker: string };
+	| {
+			readonly kind: 'stock';
+			readonly ticker: string;
+			/** one share's price in US cents as the ticker search answered it (`TickerMatch`), where it did. */
+			readonly priceMinor?: number;
+	  };
 
 /**
  * a unit other than the currency, which makes the gift one-time with no payment method to choose: a
- * coin's review step lists no method rows, and a stock has no review step.
+ * coin or stock is on its own rail, which the review step names in its method row.
  */
 export function isInKind(
 	unit: GiftUnit | undefined
@@ -328,6 +368,8 @@ export type Payer = {
  * box alone.
  */
 export type AmountDecision =
+	/** a stock picked with no ticker named yet: the pill is what names one. */
+	| 'unit'
 	| 'amount'
 	| 'quantity'
 	| 'note'
@@ -380,6 +422,7 @@ export function missingAmountDecisions(
 	const { note } = draft;
 	const missing: AmountDecision[] = [];
 
+	if (draft.unit?.kind === 'stock' && draft.unit.ticker.trim() === '') missing.push('unit');
 	if (giftMinorOf(draft, config, pricedMinor) === null) {
 		// a coin amount with an estimate was priced outside the bounds, which is the currency's refusal.
 		const priced =

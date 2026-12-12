@@ -228,13 +228,14 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
  * the subset whose own sheet is the consent moment.
  *
  * a wallet is a way of presenting a card rather than a rail of its own, and that is the whole of
- * what this names: the `wallets` hash in ./embed/stripe.ts draws each of these inside the
- * provider's own box where the deployment offers it, `RAILS` in ./embed/rails.ts maps it onto the
- * card wire type, and the sheet opens at confirmation rather than at the press — the donor picks
- * the wallet as an option, presses the form's own control, and the quote is minted before any
- * authorization is taken. Link is drawn by that same hash and is deliberately not a member here:
- * it has no name in `PAYMENT_METHODS` above, and `chosenRail` in ./embed/stripe.ts quotes a donor
- * who picks it on the card rail.
+ * what this names: `RAILS` in ./embed/rails.ts maps it onto the card wire type. on the embedded
+ * element the first step picks it and the review step draws the processor's own button for it
+ * (./embed/wallet-button.ts), whose press mints the quote and whose sheet is refused a total the
+ * server moved. on the deployment's own donation page the `wallets` hash in ./embed/stripe.ts draws
+ * it as an option inside the provider's own box, and the sheet opens at confirmation, after the
+ * form's own press has minted the quote. Link is drawn by that same hash and is deliberately not
+ * a member here: it has no name in `PAYMENT_METHODS` above, and `chosenRail` in ./embed/stripe.ts
+ * quotes a donor who picks it on the card rail.
  *
  * `satisfies` rather than an annotation, so this stays a two-member literal union and is
  * checked to be a subset of `PAYMENT_METHODS`. A wallet added to one list and not the other is
@@ -294,6 +295,22 @@ export type FeeRule = {
  * rather than a fee line that silently reads zero.
  */
 export type FeeRules = Readonly<Record<PaymentMethod, FeeRule>>;
+
+/**
+ * one currency a form takes gifts in, with the preset amounts and the prices that are its own.
+ *
+ * `code` is ISO 4217 in capitals (`USD`), and the value `QuoteRequest.currency` carries back.
+ * `suggestedAmountsMinor` and `feeRules` are in that currency's minor units, and a quote in this
+ * currency is priced at these rules (`feeRuleIn` in ./fee.ts).
+ *
+ * which rails take a gift in this currency is not here: `methodInCurrency` in ./currency.ts is the
+ * one table.
+ */
+export type FormCurrency = {
+	readonly code: string;
+	readonly suggestedAmountsMinor: readonly number[];
+	readonly feeRules: FeeRules;
+};
 
 /** the org-authored monthly-ask copy, absent when the org has not enabled the interstitial. */
 export type MonthlyAsk = {
@@ -385,10 +402,10 @@ export type PayableCoin = {
  *
  * nothing here is secret, by construction: it is embedded in public HTML on the org's site.
  *
- * untrusted JSON, and the type is a description rather than a guarantee. It arrives over the
+ * untrusted JSON, and the type is a description rather than a guarantee. it arrives over the
  * network into code running on a stranger's page, so a field the type calls required may be
- * absent at runtime — `feeRules` missing one rail is the case that actually happens. Every
- * reader in this directory degrades on that rather than throwing, because an exception here
+ * absent at runtime — a currency's `feeRules` missing one rail is the case that actually happens.
+ * every reader in this directory degrades on that rather than throwing, because an exception here
  * stops a donation form from working at all.
  *
  * the legal identity fields are neither optional nor cosmetic. `orgLegalName`, `ein` and
@@ -415,8 +432,13 @@ export type FormConfig = {
 	 * which entry is its own.
 	 */
 	readonly providers: readonly Provider[];
-	readonly currency: string;
-	readonly suggestedAmountsMinor: readonly number[];
+	/**
+	 * the currencies a donor may give in, the one the form opens on first. never empty: ./config.ts
+	 * refuses a config naming none. a site whose gifts Better Giving takes serves `USD` alone.
+	 *
+	 * the bounds below are one pair for every currency, in its own minor units.
+	 */
+	readonly currencies: readonly [FormCurrency, ...FormCurrency[]];
 	readonly minAmountMinor: number;
 	readonly maxAmountMinor: number;
 	readonly frequencies: readonly Frequency[];
@@ -432,7 +454,6 @@ export type FormConfig = {
 	 */
 	readonly paymentMethods: readonly PaymentMethod[];
 	readonly feeCoverage: FeeCoverage;
-	readonly feeRules: FeeRules;
 	readonly locale: string;
 	readonly orgLegalName: string;
 	/** the sponsor's, where `sponsor` below is present; the organisation's otherwise. */
@@ -664,6 +685,12 @@ export const MAX_CONTRIBUTION_MINOR = 500_000;
 export type QuoteRequest = {
 	readonly formId: string;
 	readonly amountMinor: number;
+	/**
+	 * the `FormCurrency.code` the donor gives in, and the currency `amountMinor` and every figure on
+	 * the `Quote` are in. the endpoint refuses one the served config does not list, and one the rail
+	 * does not take (`methodInCurrency` in ./currency.ts).
+	 */
+	readonly currency: string;
 	readonly frequency: Frequency;
 	readonly method: PaymentMethod;
 	readonly coversFee: boolean;
@@ -853,8 +880,8 @@ export const MAX_CUSTODIAN = 200;
 /**
  * what the machine sends to save a stock pledge, to the same `POST /api/v1/forms/:id/donations`.
  *
- * a `QuoteRequest` with no `amountMinor` and no `coversFee`: the donor states shares rather than an
- * amount, the gift's value is set when the shares arrive, and a pledge carries no fee.
+ * a `QuoteRequest` with no `amountMinor`, no `currency` and no `coversFee`: the donor states shares
+ * rather than an amount, the gift's value is set when the shares arrive, and a pledge carries no fee.
  * `amountMinor` sent here is refused, and `contributionMinor` is not a field of it: a contribution is
  * a share of a gift's amount and a pledge states none. `ticker` is one `symbol` from
  * `GET /api/v1/forms/:id/tickers`, refused as `ticker_not_listed` where the list does not hold it.
@@ -863,7 +890,7 @@ export const MAX_CUSTODIAN = 200;
  */
 export type StockPledgeRequest = Omit<
 	QuoteRequest,
-	'amountMinor' | 'coversFee' | 'method' | 'contributionMinor'
+	'amountMinor' | 'currency' | 'coversFee' | 'method' | 'contributionMinor'
 > & {
 	readonly method: 'stock';
 	readonly pledgeId: string;
@@ -878,6 +905,11 @@ export type StockPledgeRequest = Omit<
 export type TickerMatch = {
 	readonly symbol: string;
 	readonly name: string | null;
+	/**
+	 * one share's price in US cents, `null` where the deployment holds none: the SEC's ticker files
+	 * it lists from carry no price.
+	 */
+	readonly priceMinor: number | null;
 };
 
 /**

@@ -9,19 +9,37 @@ import { estimateFee } from './fee';
 const RESPONSE = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500, 10_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 10_000],
+			feeRules: { card: { percent: 0.029, fixedMinor: 30 } }
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly'],
 	paymentMethods: ['card', 'apple_pay'],
 	feeCoverage: 'optional',
-	feeRules: { card: { percent: 0.029, fixedMinor: 30 } },
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
 	deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
 };
+
+/** the response with its one currency priced by `feeRules` instead. */
+function pricedAt(feeRules: unknown): unknown {
+	return { ...RESPONSE, currencies: [{ ...RESPONSE.currencies[0], feeRules }] };
+}
+
+/** the response with its one currency suggesting `amounts` instead, or none where undefined. */
+function suggesting(amounts: unknown): unknown {
+	const { suggestedAmountsMinor: _, ...usd } = RESPONSE.currencies[0] ?? {};
+	return {
+		...RESPONSE,
+		currencies: [amounts === undefined ? usd : { ...usd, suggestedAmountsMinor: amounts }]
+	};
+}
 
 /** one coin as the response lists it, with every field of it readable. */
 const TETHER = {
@@ -94,15 +112,21 @@ describe('reading a usable response', () => {
 		const config = readFormConfig({
 			...RESPONSE,
 			paymentMethods: ['stock', 'card', 'ira_qcd'],
-			feeRules: {
-				card: { percent: 0.029, fixedMinor: 30 },
-				stock: { percent: 0, fixedMinor: 0 },
-				ira_qcd: { percent: 0, fixedMinor: 0 }
-			}
+			currencies: [
+				{
+					code: 'USD',
+					suggestedAmountsMinor: [],
+					feeRules: {
+						card: { percent: 0.029, fixedMinor: 30 },
+						stock: { percent: 0, fixedMinor: 0 },
+						ira_qcd: { percent: 0, fixedMinor: 0 }
+					}
+				}
+			]
 		});
 
 		expect(config?.paymentMethods).toEqual(['card', 'stock', 'ira_qcd']);
-		expect(estimateFee(10_000, config?.feeRules.ira_qcd)).toEqual({
+		expect(estimateFee(10_000, config?.currencies[0]?.feeRules.ira_qcd)).toEqual({
 			feeMinor: 0,
 			totalMinor: 10_000
 		});
@@ -152,7 +176,7 @@ describe('a response the form cannot solicit a gift on', () => {
 		}
 	);
 
-	it.each(['formId', 'currency', 'providers'])('refuses a config with no %s', (field) => {
+	it.each(['formId', 'currencies', 'providers'])('refuses a config with no %s', (field) => {
 		expect(readFormConfig(withField(field, undefined))).toBeNull();
 	});
 
@@ -293,14 +317,14 @@ describe('a response with a safe reading', () => {
 		// `estimateFee` takes `undefined` for exactly this, so a missing rail is a fee line that
 		// does not render rather than a throw inside a state transition.
 		const config = readFormConfig(
-			withField('feeRules', {
+			pricedAt({
 				card: { percent: 0.029, fixedMinor: 30 },
 				ach: { percent: 'free' },
 				google_pay: { percent: -1, fixedMinor: 0 }
 			})
 		);
 
-		expect(Object.keys(config?.feeRules ?? {})).toEqual(['card']);
+		expect(Object.keys(config?.currencies[0]?.feeRules ?? {})).toEqual(['card']);
 	});
 
 	it('carries a rail’s fee cap through', () => {
@@ -308,21 +332,23 @@ describe('a response with a safe reading', () => {
 		// the processor takes, so dropping it silently would restore the over-collection on the
 		// screen that asks for money — see `estimateFee` in ./fee.ts.
 		const config = readFormConfig(
-			withField('feeRules', { ach: { percent: 0.008, fixedMinor: 0, capMinor: 500 } })
+			pricedAt({ ach: { percent: 0.008, fixedMinor: 0, capMinor: 500 } })
 		);
 
-		expect(config?.feeRules.ach).toEqual({ percent: 0.008, fixedMinor: 0, capMinor: 500 });
+		expect(config?.currencies[0]?.feeRules.ach).toEqual({
+			percent: 0.008,
+			fixedMinor: 0,
+			capMinor: 500
+		});
 	});
 
 	it('leaves a rail priced without a cap uncapped rather than bounding it at zero', () => {
 		// an absent bound is not a bound of nothing. defaulted to zero it would price every card
 		// gift at the flat charge alone, which is a fee line under what the processor takes.
-		const config = readFormConfig(
-			withField('feeRules', { card: { percent: 0.029, fixedMinor: 30 } })
-		);
+		const config = readFormConfig(pricedAt({ card: { percent: 0.029, fixedMinor: 30 } }));
 
-		expect(config?.feeRules.card).toEqual({ percent: 0.029, fixedMinor: 30 });
-		expect('capMinor' in (config?.feeRules.card ?? {})).toBe(false);
+		expect(config?.currencies[0]?.feeRules.card).toEqual({ percent: 0.029, fixedMinor: 30 });
+		expect('capMinor' in (config?.currencies[0]?.feeRules.card ?? {})).toBe(false);
 	});
 
 	it('drops a rail whose cap is not a whole non-negative amount', () => {
@@ -331,7 +357,7 @@ describe('a response with a safe reading', () => {
 		// stripped would quote the uncapped rate, which is the over-collection this field exists
 		// to prevent, arrived at by discarding the field.
 		const config = readFormConfig(
-			withField('feeRules', {
+			pricedAt({
 				card: { percent: 0.029, fixedMinor: 30 },
 				ach: { percent: 0.008, fixedMinor: 0, capMinor: 500.5 },
 				apple_pay: { percent: 0.029, fixedMinor: 30, capMinor: -500 },
@@ -339,22 +365,26 @@ describe('a response with a safe reading', () => {
 			})
 		);
 
-		expect(Object.keys(config?.feeRules ?? {})).toEqual(['card']);
+		expect(Object.keys(config?.currencies[0]?.feeRules ?? {})).toEqual(['card']);
 	});
 
 	it('carries a rail’s rounding step through', () => {
 		// a DAF grant's fee is rounded up to a whole dollar; dropped, the fee line quotes cents under it.
 		const config = readFormConfig(
-			withField('feeRules', { daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 } })
+			pricedAt({ daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 } })
 		);
 
-		expect(config?.feeRules.daf).toEqual({ percent: 0.029, fixedMinor: 0, roundUpMinor: 100 });
+		expect(config?.currencies[0]?.feeRules.daf).toEqual({
+			percent: 0.029,
+			fixedMinor: 0,
+			roundUpMinor: 100
+		});
 	});
 
 	it('drops a rail whose rounding step is not a whole positive amount', () => {
 		// kept with the step stripped, the rule would quote under the rounded fee the fund charges.
 		const config = readFormConfig(
-			withField('feeRules', {
+			pricedAt({
 				card: { percent: 0.029, fixedMinor: 30 },
 				ach: { percent: 0.008, fixedMinor: 0, capMinor: 500, roundUpMinor: 0 },
 				apple_pay: { percent: 0.029, fixedMinor: 30, roundUpMinor: -100 },
@@ -363,7 +393,7 @@ describe('a response with a safe reading', () => {
 			})
 		);
 
-		expect(Object.keys(config?.feeRules ?? {})).toEqual(['card']);
+		expect(Object.keys(config?.currencies[0]?.feeRules ?? {})).toEqual(['card']);
 	});
 
 	it('reads a coin’s logo, and only from an absolute https url', () => {
@@ -453,7 +483,7 @@ describe('a response with a safe reading', () => {
 		});
 
 		expect(config?.paymentMethods).toEqual(['card', 'crypto']);
-		expect(estimateFee(2500, config?.feeRules.crypto)).toBeNull();
+		expect(estimateFee(2500, config?.currencies[0]?.feeRules.crypto)).toBeNull();
 	});
 
 	it('reads a choice between no causes as no program at all', () => {
@@ -471,18 +501,14 @@ describe('a response with a safe reading', () => {
 	it('drops a suggested amount the form would refuse anyway', () => {
 		// a tile the bounds check in ./value.ts cannot accept is a tile that does nothing when
 		// pressed, which is worse than one fewer tile.
-		const config = readFormConfig(
-			withField('suggestedAmountsMinor', [100, 2500, 25.5, 'lots', 9_000_000])
-		);
+		const config = readFormConfig(suggesting([100, 2500, 25.5, 'lots', 9_000_000]));
 
-		expect(config?.suggestedAmountsMinor).toEqual([2500]);
+		expect(config?.currencies[0]?.suggestedAmountsMinor).toEqual([2500]);
 	});
 
 	it('accepts a form with no suggested amounts at all', () => {
 		// the free amount entry is still there, so this is a usable form rather than a broken one.
-		expect(
-			readFormConfig(withField('suggestedAmountsMinor', undefined))?.suggestedAmountsMinor
-		).toEqual([]);
+		expect(readFormConfig(suggesting(undefined))?.currencies[0]?.suggestedAmountsMinor).toEqual([]);
 	});
 
 	it('orders the vocabularies by the contract rather than by the response', () => {
@@ -499,6 +525,62 @@ describe('a response with a safe reading', () => {
 	});
 });
 
+/** a euro offer beside `RESPONSE`'s dollars, with presets and a price of its own. */
+const EUR = {
+	code: 'EUR',
+	suggestedAmountsMinor: [2000, 5000],
+	feeRules: { card: { percent: 0.015, fixedMinor: 25 } }
+};
+
+describe('the currencies a form offers', () => {
+	it('carries each currency with its own presets and its own price, in the order served', () => {
+		const config = readFormConfig({ ...RESPONSE, currencies: [...RESPONSE.currencies, EUR] });
+
+		expect(config?.currencies).toEqual([...RESPONSE.currencies, EUR]);
+	});
+
+	it('reads a currency code in capitals whatever case it arrived in', () => {
+		const config = readFormConfig({ ...RESPONSE, currencies: [{ ...EUR, code: 'eur' }] });
+
+		expect(config?.currencies.map(({ code }) => code)).toEqual(['EUR']);
+	});
+
+	it('drops a currency whose code is not three letters and keeps the ones it can read', () => {
+		const config = readFormConfig({
+			...RESPONSE,
+			currencies: [{ ...EUR, code: 'EURO' }, { ...EUR, code: 42 }, 'USD', EUR]
+		});
+
+		expect(config?.currencies).toEqual([EUR]);
+	});
+
+	it('keeps the first of a currency served twice', () => {
+		const config = readFormConfig({
+			...RESPONSE,
+			currencies: [EUR, { ...EUR, suggestedAmountsMinor: [9900] }]
+		});
+
+		expect(config?.currencies).toEqual([EUR]);
+	});
+
+	it.each([
+		['an empty list', []],
+		['no list', 'USD'],
+		['only unreadable entries', [{ code: '' }]]
+	])('refuses a config offering %s', (_, currencies) => {
+		expect(readFormConfig({ ...RESPONSE, currencies })).toBeNull();
+	});
+
+	it('holds each currency’s presets to the form’s bounds', () => {
+		const config = readFormConfig({
+			...RESPONSE,
+			currencies: [{ ...EUR, suggestedAmountsMinor: [100, 2000, 9_000_000] }]
+		});
+
+		expect(config?.currencies[0]?.suggestedAmountsMinor).toEqual([2000]);
+	});
+});
+
 /** a fiscal sponsor as the response names one, its `ein` the one `RESPONSE` states. */
 const SPONSOR = { legalName: 'Better Giving Fiscal Sponsorship Inc.', ein: '12-3456789' };
 
@@ -510,14 +592,18 @@ describe('a fiscal sponsor and the contribution offered beside it', () => {
 		expect(readFormConfig(RESPONSE)).toStrictEqual({
 			formId: 'frm_a8x2k9',
 			providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }],
-			currency: 'usd',
-			suggestedAmountsMinor: [2500, 10_000],
+			currencies: [
+				{
+					code: 'USD',
+					suggestedAmountsMinor: [2500, 10_000],
+					feeRules: { card: { percent: 0.029, fixedMinor: 30 } }
+				}
+			],
 			minAmountMinor: 500,
 			maxAmountMinor: 5_000_000,
 			frequencies: ['one_time', 'monthly'],
 			paymentMethods: ['card', 'apple_pay'],
 			feeCoverage: 'optional',
-			feeRules: { card: { percent: 0.029, fixedMinor: 30 } },
 			locale: 'en-US',
 			orgLegalName: 'Acme Relief Fund',
 			ein: '12-3456789',

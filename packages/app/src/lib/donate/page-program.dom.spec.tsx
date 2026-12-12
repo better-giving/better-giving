@@ -45,14 +45,18 @@ const PROGRAMS = [
 const NO_PROGRAM: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000001',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [1000, 2500, 5000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [1000, 2500, 5000],
+			feeRules: FEE_RULES
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 500000,
 	frequencies: ['one_time', 'monthly'],
 	paymentMethods: ['card'],
 	feeCoverage: 'optional',
-	feeRules: FEE_RULES,
 	locale: 'en-US',
 	orgLegalName: 'Northside Neighbors',
 	ein: '84-2913377',
@@ -150,7 +154,7 @@ async function donationPage(config: FormConfig) {
 				look={{ brandColour: null }}
 				sharing={{ message: '', url: 'https://give.example.org/donate' }}
 				goal={null}
-				money={{ locale: config.locale, currency: config.currency }}
+				money={{ locale: config.locale, currency: config.currencies[0].code }}
 			/>
 		);
 	});

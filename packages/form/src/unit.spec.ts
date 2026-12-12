@@ -40,7 +40,7 @@ const CONFIG = {
 	locale: 'en-US',
 	paymentMethods: ['card', 'ach', 'crypto', 'stock'],
 	coins: [ETH, BTC]
-} as unknown as FormConfig;
+} as unknown as FormConfig & { readonly currency: string };
 
 const BOTH = { coin: true, stock: true };
 
@@ -80,7 +80,7 @@ describe('the unit pill', () => {
 	});
 
 	it('stacks no flag for a currency the table has none for', () => {
-		const yen = { ...CONFIG, currency: 'jpy' } as FormConfig;
+		const yen = { ...CONFIG, currency: 'jpy' };
 		expect(unitPill(yen, { coin: false, stock: true }, undefined).marks).toEqual([APPLE]);
 	});
 
@@ -195,13 +195,13 @@ describe('the entry for a gift in kind', () => {
 		expect(unitEntry(CONFIG, BTC_UNIT, { status: 'priced', minor: 48_210 })).toEqual({
 			name: 'Amount',
 			unitLabel: 'BTC',
-			estimate: '≈ $482.10',
+			estimate: '~$482.10',
 			estimateDescription: 'About $482.10 in US dollars',
 			unpriced: null
 		});
 		expect(
 			unitEntry({ ...CONFIG, currency: 'eur' }, BTC_UNIT, { status: 'priced', minor: 48_210 })
-		).toMatchObject({ estimate: '≈ €482.10', estimateDescription: 'About €482.10' });
+		).toMatchObject({ estimate: '~€482.10', estimateDescription: 'About €482.10' });
 	});
 
 	it('states no valuation sentence and no figure under a share count', () => {
@@ -270,7 +270,7 @@ describe('the Continue on the first step', () => {
 });
 
 describe('a coin gift’s review step', () => {
-	const ORG = { ...CONFIG, orgLegalName: 'Cedar Fork Community Pantry Inc.' } as FormConfig;
+	const ORG = { ...CONFIG, orgLegalName: 'Cedar Fork Community Pantry Inc.' };
 
 	it('states the gift, the fee it adds and the total, each as about, with the switch on', () => {
 		expect(
@@ -282,7 +282,7 @@ describe('a coin gift’s review step', () => {
 			feeSwitch: 'Cover the processing fee',
 			fee: '+ about $22.73',
 			feeLine: 'You add about $22.73 toward the processing fee.',
-			totalLabel: 'Total today',
+			totalLabel: 'Total',
 			total: 'About $2,272.73',
 			action: 'Continue'
 		});

@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { continueLabel, methodRows, methodTrigger, reviewMethod } from './methods';
+import type { FeeRules, FormConfig } from './v1';
+
+// flat fees, so each figure below reads straight off its rule: card 3.30, a bank debit 0.90.
+const RULES: FeeRules = {
+	card: { percent: 0, fixedMinor: 330 },
+	ach: { percent: 0, fixedMinor: 90 },
+	apple_pay: { percent: 0, fixedMinor: 330 },
+	google_pay: { percent: 0, fixedMinor: 330 },
+	paypal: { percent: 0, fixedMinor: 408 },
+	venmo: { percent: 0, fixedMinor: 408 },
+	daf: { percent: 0, fixedMinor: 330 },
+	crypto: { percent: 0, fixedMinor: 330 },
+	stock: { percent: 0, fixedMinor: 0 },
+	ira_qcd: { percent: 0, fixedMinor: 0 }
+};
+
+const CONFIG: Pick<FormConfig, 'currencies' | 'locale'> = {
+	locale: 'en-US',
+	currencies: [
+		{ code: 'USD', suggestedAmountsMinor: [10_000], feeRules: RULES },
+		{ code: 'EUR', suggestedAmountsMinor: [10_000], feeRules: RULES }
+	]
+};
+
+const EVERY = [
+	'card',
+	'ach',
+	'apple_pay',
+	'google_pay',
+	'paypal',
+	'venmo',
+	'daf',
+	'crypto',
+	'stock',
+	'ira_qcd'
+] as const;
+
+const at = (over: Partial<Parameters<typeof methodRows>[1]> = {}) => ({
+	offered: EVERY,
+	picked: 'card' as const,
+	currency: 'USD',
+	amountMinor: 10_000,
+	coversFee: true,
+	...over
+});
+
+describe('the drawer rows', () => {
+	it('lists the offered rails in the design’s order with the check on the one picked', () => {
+		const rows = methodRows(CONFIG, at({ offered: ['stock', 'paypal', 'card'], picked: 'paypal' }));
+
+		expect(rows.map((row) => [row.method, row.label, row.picked])).toEqual([
+			['card', 'Card', false],
+			['paypal', 'PayPal', true],
+			['stock', 'Stocks', false]
+		]);
+	});
+
+	it('states what a rail costs beside card, a saving only while the fee is covered', () => {
+		const words = (coversFee: boolean) =>
+			Object.fromEntries(
+				methodRows(CONFIG, at({ coversFee })).map((row) => [row.method, row.cost?.words ?? null])
+			);
+
+		expect(words(true)).toMatchObject({
+			card: null,
+			ach: 'Saves $2.40',
+			apple_pay: null,
+			paypal: '$0.78 more',
+			stock: 'No fee',
+			ira_qcd: 'No fee'
+		});
+		expect(methodRows(CONFIG, at()).find((row) => row.method === 'ach')?.cost?.kind).toBe('saves');
+		expect(words(false)).toMatchObject({ ach: null, paypal: null, stock: 'No fee' });
+	});
+
+	it('states no cost before there is an amount', () => {
+		const rows = methodRows(CONFIG, at({ amountMinor: undefined }));
+		expect(rows.every((row) => row.cost === null)).toBe(true);
+	});
+
+	it('keeps the US-dollar rails listed and refused in another currency, stocks and crypto taken', () => {
+		const rows = methodRows(CONFIG, at({ currency: 'EUR' }));
+		const refused = rows.filter((row) => row.refusal !== null).map((row) => row.method);
+
+		expect(refused).toEqual(['ach', 'venmo', 'daf', 'ira_qcd']);
+		expect(rows.find((row) => row.method === 'ach')).toMatchObject({
+			name: 'Bank account, US dollars only',
+			tag: 'USD only',
+			cost: null
+		});
+		expect(rows.find((row) => row.method === 'paypal')?.cost?.words).toBe('€0.78 more');
+	});
+});
+
+describe('the trigger', () => {
+	it('is absent where card is the one rail', () => {
+		expect(methodTrigger(methodRows(CONFIG, at({ offered: ['card'] })))).toBeNull();
+	});
+
+	it('names every other rail and stacks three marks and a count where more are offered', () => {
+		const trigger = methodTrigger(methodRows(CONFIG, at()));
+
+		expect(trigger).toEqual({
+			label: 'Choose other payment methods',
+			name: 'Choose other payment methods: Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)',
+			marks: ['apple_pay', 'google_pay', 'paypal'],
+			more: 6
+		});
+	});
+
+	it('stacks every mark with no count where four or fewer rails carry one', () => {
+		const trigger = methodTrigger(methodRows(CONFIG, at({ currency: 'EUR' })));
+
+		expect(trigger).toMatchObject({
+			marks: ['apple_pay', 'google_pay', 'paypal', 'crypto'],
+			more: 0
+		});
+		expect(trigger?.name).toBe(
+			'Choose other payment methods: Apple Pay, Google Pay, PayPal, Crypto, Stocks'
+		);
+	});
+
+	// card picked in euros with only US-dollar rails beside it: the drawer still lists them, refused,
+	// and the trigger that opens it lists none.
+	it('names no rail and stacks no mark where every other rail is refused', () => {
+		const trigger = methodTrigger(
+			methodRows(CONFIG, at({ currency: 'EUR', offered: ['card', 'ach', 'venmo'] }))
+		);
+
+		expect(trigger).toEqual({
+			label: 'Choose other payment methods',
+			name: 'Choose other payment methods',
+			marks: [],
+			more: 0
+		});
+	});
+});
+
+describe('the first step’s button', () => {
+	it('names the rail it continues with', () => {
+		expect(continueLabel('card')).toBe('Continue with card');
+		expect(continueLabel('ach')).toBe('Continue with bank account');
+		expect(continueLabel('apple_pay')).toBe('Continue with Apple Pay');
+		expect(continueLabel('stock')).toBe('Continue with stocks');
+		expect(continueLabel('ira_qcd')).toBe('Continue with IRA (QCD)');
+	});
+});
+
+describe('the review step’s method row', () => {
+	const coins = [
+		{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'Bitcoin', memoRequired: false }
+	];
+
+	it('names the rail picked, and stands no row for card', () => {
+		expect(reviewMethod('card', undefined, coins)).toBeNull();
+		expect(reviewMethod('ach', undefined, coins)).toEqual({ method: 'ach', name: 'Bank account' });
+		expect(reviewMethod('apple_pay', undefined, coins)).toEqual({
+			method: 'apple_pay',
+			name: 'Apple Pay'
+		});
+		expect(reviewMethod('stock', undefined, coins)).toEqual({ method: 'stock', name: 'Stocks' });
+	});
+
+	it('names a coin gift’s amount and ticker beside the rail', () => {
+		expect(reviewMethod('crypto', { kind: 'coin', coin: 'btc', quantity: '0.005' }, coins)).toEqual(
+			{ method: 'crypto', name: 'Crypto, 0.005 BTC' }
+		);
+	});
+});

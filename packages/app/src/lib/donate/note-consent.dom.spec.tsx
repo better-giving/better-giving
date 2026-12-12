@@ -40,14 +40,18 @@ const FEE_RULES: FeeRules = {
 const CONFIG: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000001',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [1000, 2500, 5000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [1000, 2500, 5000],
+			feeRules: FEE_RULES
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 500000,
 	frequencies: ['one_time'],
 	paymentMethods: ['card'],
 	feeCoverage: 'optional',
-	feeRules: FEE_RULES,
 	locale: 'en-US',
 	orgLegalName: 'Helping Hands',
 	ein: '12-3456789',

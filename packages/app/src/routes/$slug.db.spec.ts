@@ -634,6 +634,7 @@ async function giftAnswers(formId: string) {
 			body: JSON.stringify({
 				formId,
 				amountMinor: 5_000,
+				currency: 'USD',
 				frequency: 'one_time',
 				method: 'card',
 				coversFee: false,

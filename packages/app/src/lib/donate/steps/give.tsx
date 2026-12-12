@@ -1,4 +1,5 @@
 import type { ContributionView } from '@better-giving/form/connect';
+import { giftCurrency } from '@better-giving/form/currency';
 import type { ContributionRefusal } from '@better-giving/form/machine';
 import { currencySymbol, formatMinor } from '@better-giving/form/money';
 import { part, partWhen, REGISTRY_CLASS } from '@better-giving/form/parts';
@@ -79,8 +80,8 @@ function readContribution(
 ): ContributionReading | null {
 	if (view === null) return null;
 	const { shortName } = view.sponsor;
-	const symbol = currencySymbol(config.locale, config.currency);
-	const code = config.currency.toUpperCase();
+	const { code } = giftCurrency(config);
+	const symbol = currencySymbol(config.locale, code);
 	return {
 		label: copy.CONTRIBUTION_LABEL,
 		sponsorLabel: copy.donationFor(shortName),
@@ -150,7 +151,7 @@ export function readReceipt(
 	last: ReceiptReading | null
 ): ReceiptReading | null {
 	const { state } = api;
-	const money = (minor: number) => formatMinor(minor, config.locale, config.currency);
+	const money = (minor: number) => formatMinor(minor, config.locale, giftCurrency(config).code);
 	const receiptTo = copy.receiptTo(api.emailField.box.value.trim(), config.receipts === true);
 
 	const fv = 'fv' in state ? state.fv : undefined;

@@ -185,6 +185,7 @@ const ira = (over: Record<string, unknown> = {}) => ({
 	method: 'ira_qcd',
 	frequency: 'one_time',
 	amountMinor: 10_000,
+	currency: 'USD',
 	coversFee: false,
 	pledgeId: PLEDGE_ID,
 	custodian: 'Fidelity Investments',

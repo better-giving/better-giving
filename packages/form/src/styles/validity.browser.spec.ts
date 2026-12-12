@@ -1,6 +1,6 @@
 // the provider's augmentation is what types `cdp()`'s `send`.
 /// <reference types="@vitest/browser-playwright" />
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import { defineDonateForm, DONATE_FORM_TAG } from '../element';
 import type { CheckoutPorts } from '../ports';
@@ -37,25 +37,29 @@ import type { FormConfig } from '../v1';
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly', 'yearly'],
 	paymentMethods: ['card', 'ach', 'apple_pay'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -485,11 +489,18 @@ describe('the browser’s own email rule against the flow’s', () => {
 	});
 });
 
-// the free entry is ringed on its input rather than on its surface (`[part~='amount-input']
-// input:focus-visible` in ../styles/parts.css): the surface is the part a host restyles, and the
-// input covers it edge to edge, so a ring laid outside the input is laid outside the surface.
+// the free entry is ringed around its whole box, the input, the estimate and the currency marks
+// alike, as the registry rings a field's container
+// (`.ds-field-input-container:has(input:focus-visible)` in ../registry/styles/field-css.css). the
+// ring is the box's `::before`, `[part~='amount-input']:has(input:focus-visible)::before` in
+// ../styles/parts.css, which a host's rule on the part itself does not reach, and the input draws
+// none of its own.
+
+/** the box's ring layer, which a `::part()` rule on the box leaves alone. */
+const ringOf = (surface: HTMLElement) => getComputedStyle(surface, '::before');
+
 describe('the free entry the donor has already typed into', () => {
-	it('rings its input on focus, and keeps the outline forced-colors paints', async () => {
+	it('rings its whole box on focus, and keeps the outline forced-colors paints', async () => {
 		const card = await mount();
 		await userEvent.click(card.find('.other input'));
 		const entry = card.find('#amount-entry') as HTMLInputElement;
@@ -504,16 +515,23 @@ describe('the free entry the donor has already typed into', () => {
 		expect(card.shadow.activeElement).toBe(entry);
 		entry.blur();
 		await painted(entry, surface);
-		expect(getComputedStyle(entry).boxShadow).toBe('none');
+		expect(ringOf(surface).boxShadow).toBe('none');
 
 		entry.focus();
 		await painted(entry, surface);
-		const drawn = getComputedStyle(entry);
+		const drawn = ringOf(surface);
 
 		expect(outerShadowColour(drawn.boxShadow)).toBe(tokenOf(card, '--_focus-ring'));
+		expect(getComputedStyle(entry).boxShadow).toBe('none');
+		expect(getComputedStyle(entry).outlineStyle).toBe('none');
 		expect(getComputedStyle(surface).boxShadow).toBe('none');
 		expect(drawn.outlineStyle).toBe('solid');
 		expect(resolved(drawn.outlineColor)).toBe(resolved('transparent'));
+		// the ring layer is the box's own padding box, so its shadow lies outside the whole box.
+		expect([parseFloat(drawn.width), parseFloat(drawn.height)]).toEqual([
+			surface.clientWidth,
+			surface.clientHeight
+		]);
 	});
 
 	/** every layer of a shadow, in the order the engine serialized them, as its colour alone. */
@@ -524,34 +542,37 @@ describe('the free entry the donor has already typed into', () => {
 
 	/**
 	 * where the entry stands, whether the press was refused, and the colour of every shadow layer on
-	 * the input and on the surface while the keyboard is in it. a colour is a token's name, or
-	 * `danger` for the colour the sentence under a refused field is set in.
+	 * the box's ring and on the surface itself while the keyboard is in it. a colour is a token's
+	 * name, or `danger` for the colour the sentence under a refused field is set in.
 	 */
 	const STANDINGS = [
 		{
 			standing: 'on a tray',
-			suggested: CONFIG.suggestedAmountsMinor,
+			suggested: CONFIG.currencies[0].suggestedAmountsMinor,
 			refused: false,
-			input: ['--_n1', '--_focus-ring'],
+			ring: ['--_n1', '--_focus-ring'],
 			surface: []
 		},
 		{
 			standing: 'on a tray',
-			suggested: CONFIG.suggestedAmountsMinor,
+			suggested: CONFIG.currencies[0].suggestedAmountsMinor,
 			refused: true,
 			// the tray carries the one red border, so the entry in it keeps its ordinary ring.
-			input: ['--_n1', '--_focus-ring'],
+			ring: ['--_n1', '--_focus-ring'],
 			surface: []
 		},
-		{ standing: 'alone', suggested: [], refused: false, input: ['--_focus-ring'], surface: [] },
+		{ standing: 'alone', suggested: [], refused: false, ring: ['--_focus-ring'], surface: [] },
 		// standing alone a refused entry carries the field's own mark, the inset hairline inside its
 		// danger edge, and the ring outside it is the mark's colour rather than the ordinary ring's.
-		{ standing: 'alone', suggested: [], refused: true, input: ['danger'], surface: ['danger'] }
+		{ standing: 'alone', suggested: [], refused: true, ring: ['danger'], surface: ['danger'] }
 	] as const;
 
-	for (const { standing, suggested, refused, input, surface: marked } of STANDINGS) {
+	for (const { standing, suggested, refused, ring, surface: marked } of STANDINGS) {
 		it(`rings ${refused ? 'a refused' : 'an accepted'} entry standing ${standing}`, async () => {
-			const card = await mount({ ...CONFIG, suggestedAmountsMinor: [...suggested] });
+			const card = await mount({
+				...CONFIG,
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [...suggested] }]
+			});
 			if (suggested.length > 1) (card.find('.other input') as HTMLInputElement).click();
 			if (refused) proceed(card);
 			const surface = card.find("[part~='amount-input']");
@@ -563,13 +584,14 @@ describe('the free entry the donor has already typed into', () => {
 
 			expect(card.find('.tiles').classList.contains('bare')).toBe(standing === 'alone');
 			expect(surface.getAttribute('part')?.includes('invalid')).toBe(refused);
-			expect(layers(getComputedStyle(entry).boxShadow)).toEqual(input.map(colour));
+			expect(layers(ringOf(surface).boxShadow)).toEqual(ring.map(colour));
+			expect(getComputedStyle(entry).boxShadow).toBe('none');
 			expect(layers(getComputedStyle(surface).boxShadow)).toEqual(marked.map(colour));
 			// standing alone it is a field like any other, and a field's ring is its edge recoloured
 			// with the ring flush outside it (`[part~='field']:focus-visible` in ../styles/parts.css).
-			// the input stands inside the surface's edge, so its ring is that edge's width wider.
+			// the ring layer stands inside the surface's edge, so its ring is that edge's width wider.
 			if (standing === 'alone') {
-				const spread = /0px 0px 0px ([\d.]+)px/.exec(getComputedStyle(entry).boxShadow)?.[1];
+				const spread = /0px 0px 0px ([\d.]+)px/.exec(ringOf(surface).boxShadow)?.[1];
 				expect(Number(spread)).toBe(
 					parseFloat(getComputedStyle(surface).borderTopWidth) + lengthOf(card, '--_focus-width')
 				);
@@ -577,10 +599,13 @@ describe('the free entry the donor has already typed into', () => {
 		});
 	}
 
-	// forced-colors drops every shadow above, so what is left of the ring is the outline the input
-	// keeps from the general focus rule, in the system's own colour.
+	// forced-colors drops every shadow above, so what is left of the ring is the transparent outline
+	// the ring layer carries, in the system's own colour, around the whole box.
 	it('keeps an outline the system paints when it forces its own colours', async () => {
-		const card = await mount({ ...CONFIG, suggestedAmountsMinor: [] });
+		const card = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		});
 		const entry = card.find("[part~='amount-input'] input") as HTMLInputElement;
 		const session = cdp();
 		await session.send('Emulation.setEmulatedMedia', {
@@ -591,9 +616,11 @@ describe('the free entry the donor has already typed into', () => {
 			entry.blur();
 			entry.focus();
 			await painted(entry);
-			const drawn = getComputedStyle(entry);
+			const surface = card.find("[part~='amount-input']");
+			const drawn = ringOf(surface);
 
 			expect(drawn.boxShadow).toBe('none');
+			expect(getComputedStyle(entry).outlineStyle).toBe('none');
 			expect(drawn.outlineStyle).toBe('solid');
 			expect(parseFloat(drawn.outlineWidth)).toBeGreaterThan(0);
 			// read raw: the mode forces the colour of any probe `resolved` would read it through.
@@ -604,13 +631,15 @@ describe('the free entry the donor has already typed into', () => {
 	});
 
 	// a host page's normal `::part()` rule outranks every rule the element's own sheets write on that
-	// part (./parts.browser.spec.ts measures the cascade), so a page resetting shadows on the part it
-	// restyles would take the keyboard donor's only indicator with it.
-	it('keeps its ring under a host page that clears the part’s shadow', async () => {
+	// part (./parts.browser.spec.ts measures the cascade), so a page resetting shadows and outlines on
+	// the part it restyles would take the keyboard donor's only indicator with it were the ring drawn
+	// on the part itself.
+	it('keeps its ring under a host page that clears the part’s shadow and outline', async () => {
 		const card = await mount();
 		const style = document.createElement('style');
-		style.textContent = `${card.shadow.host.localName}::part(amount-input) { box-shadow: none; }`;
+		style.textContent = `${card.shadow.host.localName}::part(amount-input) { box-shadow: none; outline: none; }`;
 		document.body.appendChild(style);
+		onTestFinished(() => style.remove());
 		await userEvent.click(card.find('.other input'));
 		const surface = card.find("[part~='amount-input']");
 		const entry = card.find('#amount-entry') as HTMLInputElement;
@@ -619,10 +648,7 @@ describe('the free entry the donor has already typed into', () => {
 		await painted(entry, surface);
 		const ring = tokenOf(card, '--_focus-ring');
 
-		const ringed = [surface, entry].filter(
-			(node) => outerShadowColour(getComputedStyle(node).boxShadow) === ring
-		);
-		expect(ringed).not.toEqual([]);
+		expect(outerShadowColour(ringOf(surface).boxShadow)).toBe(ring);
 	});
 });
 
@@ -719,7 +745,10 @@ describe('the amount step’s problem edge', () => {
 	// and a form suggesting one amount or none has no tray to mark: the entry is the outermost box
 	// there, standing on the card as every other field does, so it takes the field's own mark.
 	it('is drawn on the free entry itself where the entry stands alone', async () => {
-		const card = await mount({ ...CONFIG, suggestedAmountsMinor: [] });
+		const card = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		});
 		proceed(card);
 		const entry = card.find("[part~='amount-input']");
 		// with the caret elsewhere, for the reason the details block above gives: the refused press

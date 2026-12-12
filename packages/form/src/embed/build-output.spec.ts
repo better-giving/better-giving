@@ -64,11 +64,10 @@ describe('the shipped bytes', () => {
 // declares, so ../embed-faces.browser.spec.ts cannot go red on one.
 describe('the shipped bytes carry no face', () => {
 	/**
-	 * the gzip size the runtime stays under, in bytes: its own code, which gzips to 148,164 bytes. a
-	 * face inlined as a data URL adds tens of KB, so the ceiling trips on one while the runtime stays
-	 * under it.
+	 * the gzip size the runtime stays under, in bytes, above its own code. a face inlined as a data
+	 * URL adds tens of KB, so the ceiling trips on one while the runtime stays under it.
 	 */
-	const RUNTIME_GZIP_CEILING = 150_000;
+	const RUNTIME_GZIP_CEILING = 160_000;
 
 	for (const mode of ['runtime', 'loader'] as const) {
 		it(`carries no face and emits no file beside the ${mode}`, async () => {

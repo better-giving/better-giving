@@ -1,0 +1,149 @@
+/* the registry's bottom sheet as plain css, no tailwind: a sheet that rises
+   from the bottom edge of its container, not the viewport's, over a scrim
+   that covers that container and nothing outside it. the container is the
+   host (a card); bottom-sheet-css.js opens and closes it. not a native modal
+   <dialog>: the top layer would lift the sheet out of the host and dim the
+   whole page. reads only the variables the `variables` item declares.
+   bottom-sheet-css.test.tsx asserts its computed look in light and dark, for
+   the default and example themes, and its padding either side of 400px.
+
+   the spacing step, the type size, the line height, the weight, the easing
+   and the modal layer's z-index live only in tailwind's theme; they are
+   declared here under ds- names with the same values, and the test holds
+   them equal. */
+
+/* the host stacks its content and the layer in one grid cell, so it is as
+   tall as the taller of the two: a sheet taller than the host's content
+   grows the host instead of spilling out of it. it is the inline-size
+   query container the sheet's padding (and the parts inside it) read */
+.ds-bottom-sheet-host {
+  container: ds-bottom-sheet / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ds-bottom-sheet-host > * {
+  grid-area: 1 / 1;
+}
+
+/* the layer: the scrim and the sheet, over the host's content and clipped to
+   the host's corners, so the sheet rises from the host's bottom edge and its
+   bottom corners are the host's. hidden is its closed state; display is held
+   for the exit, so the sheet leaves before the layer goes */
+.ds-bottom-sheet-layer {
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ds-z-index-modal: 50;
+  position: relative;
+  z-index: var(--ds-z-index-modal);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  overflow: clip;
+  border-radius: inherit;
+  transition-property: display;
+  transition-duration: var(--duration-fast);
+  transition-behavior: allow-discrete;
+}
+.ds-bottom-sheet-layer[hidden] {
+  display: none;
+}
+.ds-bottom-sheet-layer > * {
+  grid-area: 1 / 1;
+}
+
+/* the scrim: --overlay over the host, fading with the popup motion */
+.ds-bottom-sheet-scrim {
+  align-self: stretch;
+  background-color: var(--overlay);
+  transition-property: opacity;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-bottom-sheet-layer[hidden] > .ds-bottom-sheet-scrim {
+  opacity: 0;
+}
+@starting-style {
+  .ds-bottom-sheet-layer:not([hidden]) > .ds-bottom-sheet-scrim {
+    opacity: 0;
+  }
+}
+
+/* the sheet: the floating fill, the full width of the host, its top corners
+   the card corner. it rises from below the host's bottom edge with the popup
+   motion, --duration-fast easing out, and leaves the same way. under
+   prefers-reduced-motion the speed ladder in `variables` makes it instant */
+.ds-bottom-sheet {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-lg: calc(1.125 * var(--ds-rem, 1rem));
+  --ds-leading-tight: 1.25;
+  --ds-font-weight-semibold: 600;
+  box-sizing: border-box;
+  padding: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 6)
+    calc(var(--ds-spacing) * 3);
+  border-block-start: 1px solid var(--hairline);
+  border-start-start-radius: var(--radius-card);
+  border-start-end-radius: var(--radius-card);
+  background-color: var(--popover);
+  color: var(--gray-12);
+  box-shadow: var(--shadow-floating);
+  transition-property: translate;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-bottom-sheet-layer[hidden] > .ds-bottom-sheet {
+  translate: 0 100%;
+}
+@starting-style {
+  .ds-bottom-sheet-layer:not([hidden]) > .ds-bottom-sheet {
+    translate: 0 100%;
+  }
+}
+/* the sheet itself holds focus only when nothing in it can */
+.ds-bottom-sheet:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* 16px in at the sides when the host is narrower than 400px (25rem). a
+   container query measures the host's content box (its width less its
+   border and padding), never the viewport: a 480px card is wide, a 343px
+   card (a 375 screen less its 16px sides) narrow */
+@container ds-bottom-sheet (width < 25rem) {
+  .ds-bottom-sheet {
+    padding-inline: calc(var(--ds-spacing) * 4);
+  }
+}
+
+/* the grabber: a 36 by 4 pill in the interactive-border step, centred at the
+   top. it marks the sheet; it does not drag */
+.ds-bottom-sheet-grabber {
+  inline-size: calc(var(--ds-spacing) * 9);
+  block-size: var(--ds-spacing);
+  margin-block: 0 var(--ds-spacing);
+  margin-inline: auto;
+  border-radius: calc(infinity * 1px);
+  background-color: var(--gray-7);
+}
+
+/* the head: the title, and the close at the end on the title's first line */
+.ds-bottom-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(var(--ds-spacing) * 3);
+  padding-block: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 3);
+  font-size: var(--ds-text-lg);
+  line-height: var(--ds-leading-tight);
+}
+.ds-bottom-sheet-title {
+  min-inline-size: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--ds-text-lg);
+  line-height: var(--ds-leading-tight);
+  font-weight: var(--ds-font-weight-semibold);
+  overflow-wrap: break-word;
+}
+/* the bare close, its glyph centred on the title's first line */
+.ds-bottom-sheet-head > .ds-icon-bare {
+  margin-block: calc((1lh - var(--ds-icon)) / 2);
+}

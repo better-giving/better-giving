@@ -125,9 +125,11 @@ form {
 	/*
 	 * the query container every breakpoint below resolves against, and the reason the form is
 	 * correct in a sidebar it was never measured in. named rather than anonymous so a condition
-	 * cannot silently start resolving against something nested inside it later.
+	 * cannot silently start resolving against something nested inside it later. `ds-bottom-sheet` is
+	 * the name the registry's bottom sheet queries its host by, which this declaration would otherwise
+	 * drop (../registry/styles/bottom-sheet-css.css).
 	 */
-	container: donate / inline-size;
+	container: donate ds-bottom-sheet / inline-size;
 	display: grid;
 	/*
 	 * the rows are their own height and the card keeps whatever is left over. it matters on the
@@ -481,7 +483,7 @@ form {
 	gap: var(--_sp3);
 }
 
-.amount-head:has(> .unit-pill) {
+.amount-head:has(> .unit-pill:not([hidden])) {
 	/* raw-length-ok: the design's 36px How much line the 28px pill centres in. */
 	min-block-size: 36px;
 }
@@ -1265,12 +1267,21 @@ form {
  * own layout rules are written around does nothing without this line: `.step[hidden]` still
  * computes `display: flex` from `.step`, and both steps render stacked on top of each other.
  *
- * it is last in the file on purpose. every selector it has to beat is `[hidden]`'s own specificity
- * or lower, so source order is what decides, and a rule added after this one that sets `display`
- * on something the element hides silently undoes it. "hides what it marks hidden" in
- * ./layout.browser.spec.ts is what catches that; a lightweight DOM reads the `hidden` property and
- * agrees either way.
+ * it is last in the file but one on purpose. every selector it has to beat, bar the one under it,
+ * is `[hidden]`'s own specificity or lower, so source order is what decides, and a rule added
+ * after this one that sets `display` on something the element hides silently undoes it. "hides
+ * what it marks hidden" in ./layout.browser.spec.ts is what catches that; a lightweight DOM reads
+ * the `hidden` property and agrees either way.
  */
 [hidden] {
+	display: none;
+}
+
+/*
+ * the one hidden box above `[hidden]`'s specificity: the registry lays the trigger out on
+ * `.ds-text-btn.ds-avatar-trigger` (../registry/styles/avatar-trigger-css.css), which source order
+ * cannot beat, and a card with no other way to pay hides it.
+ */
+.ds-text-btn.ds-avatar-trigger[hidden] {
 	display: none;
 }

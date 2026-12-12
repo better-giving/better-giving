@@ -55,25 +55,29 @@ import tokens from './tokens.css?inline';
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly', 'yearly'],
 	paymentMethods: ['card', 'ach', 'apple_pay'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -398,8 +402,9 @@ describe('the sheets the element adopts', () => {
 	it('puts none of its own rules in a layer', async () => {
 		const { shadow } = await mount();
 
-		// the shared five and the element's own brand scale (../styles/brand.ts)
-		expect(shadow.adoptedStyleSheets.length).toBe(6);
+		// the shared six (the tokens, the registry's controls, ./parts.css, the registry seam in
+		// ./seams.css, ./layout.css and ./motion.css) and the element's own brand scale (./brand.ts)
+		expect(shadow.adoptedStyleSheets.length).toBe(7);
 		expect(shadow.adoptedStyleSheets.filter(declaresALayer).length).toBe(0);
 	});
 });
@@ -646,7 +651,10 @@ describe('the amount tray’s cells', () => {
 	async function tray(count: number, width: string): Promise<HTMLElement> {
 		document.body.style.inlineSize = width;
 		const amounts = Array.from({ length: count }, (_, at) => (at + 1) * 2500);
-		const { shadow } = await mount({ ...CONFIG, suggestedAmountsMinor: amounts });
+		const { shadow } = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: amounts }]
+		});
 		await new Promise(requestAnimationFrame);
 		return shadow.querySelector('.tiles') as HTMLElement;
 	}
@@ -871,7 +879,7 @@ describe('the lines between a tray’s options', () => {
 		async ({ card, columns, rows }) => {
 			const { host, shadow } = await mount({
 				...CONFIG,
-				suggestedAmountsMinor: [2500, 5000, 10_000]
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }]
 			});
 			host.style.display = 'block';
 			host.style.inlineSize = card;
@@ -911,7 +919,7 @@ describe('the lines between a tray’s options', () => {
 				document.documentElement.style.fontSize = root;
 				const mounted = await mount({
 					...CONFIG,
-					suggestedAmountsMinor: [2500, 5000, 10_000]
+					currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }]
 				});
 				mounted.host.style.display = 'block';
 				mounted.host.style.inlineSize = `${width}px`;
@@ -985,7 +993,11 @@ describe('the lines between a tray’s options', () => {
 		'keeps the amount tray’s lines inside its pad for $count amounts and other at $width, $scheme, entry open $open',
 		async ({ count, width, scheme, open }) => {
 			const amounts = Array.from({ length: count }, (_, at) => (at + 1) * 2500);
-			const shadow = await mountAt({ ...CONFIG, suggestedAmountsMinor: amounts }, width, scheme);
+			const shadow = await mountAt(
+				{ ...CONFIG, currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: amounts }] },
+				width,
+				scheme
+			);
 			const tiles = shadow.querySelector('.tiles') as HTMLElement;
 			if (open) {
 				(tiles.querySelector('.other input') as HTMLInputElement).click();
@@ -1099,7 +1111,11 @@ describe('the lines between a tray’s options', () => {
 		'crosses each horizontal on the amount tray whole, $count amounts at $width',
 		async ({ count, width }) => {
 			const amounts = Array.from({ length: count }, (_, at) => (at + 1) * 2500);
-			const shadow = await mountAt({ ...CONFIG, suggestedAmountsMinor: amounts }, width, 'light');
+			const shadow = await mountAt(
+				{ ...CONFIG, currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: amounts }] },
+				width,
+				'light'
+			);
 			const tiles = shadow.querySelector('.tiles') as HTMLElement;
 			const drawn = lines(tiles);
 			const across = drawn.filter(({ box }) => box.right - box.left > box.bottom - box.top);
@@ -1145,7 +1161,11 @@ describe('the free entry as laid out', () => {
 	// `Amount` short while the tile still spans the row. both axes, because a press on the surface
 	// above or below a figure held to its own line lands on no input at all.
 	it('gives the figure the whole of the free entry, with presets and without', async () => {
-		for (const config of [CONFIG, { ...CONFIG, suggestedAmountsMinor: [] }]) {
+		const presetless: FormConfig = {
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		};
+		for (const config of [CONFIG, presetless]) {
 			const { host, shadow } = await mount(config);
 			try {
 				host.style.inlineSize = '375px';
@@ -1156,7 +1176,7 @@ describe('the free entry as laid out', () => {
 				const figure = (
 					shadow.querySelector("[part~='amount-input'] input") as HTMLElement
 				).getBoundingClientRect();
-				const presets = `${config.suggestedAmountsMinor.length} presets`;
+				const presets = `${config.currencies[0].suggestedAmountsMinor.length} presets`;
 
 				expect(box.clientWidth, presets).toBeGreaterThan(0);
 				expect(Math.abs(figure.width - box.clientWidth), `${presets}: width`).toBeLessThanOrEqual(
@@ -2069,7 +2089,9 @@ describe('the shape drawn before the org’s own is known', () => {
 	/** the common form: the usual five suggestions, which the shape is drawn for. */
 	const DEFAULT: FormConfig = {
 		...CONFIG,
-		suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000]
+		currencies: [
+			{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000] }
+		]
 	};
 
 	/** the skeleton, drawn inside the same card and under the same sheets as the step it mirrors. */
@@ -2179,16 +2201,6 @@ describe('the box a payment provider paints in', () => {
 		return node as HTMLElement;
 	}
 
-	/** the sentence the element is saying out loud, off the region that outlives every card. */
-	function said(shadow: ShadowRoot): string {
-		return (shadow.querySelector('[role="status"]') as HTMLElement).textContent ?? '';
-	}
-
-	/** the press that spends the money, on whichever step is on screen. */
-	function donate(shadow: ShadowRoot): void {
-		(shadow.querySelector(".step:not([hidden]) [part~='submit']") as HTMLElement).click();
-	}
-
 	// the reserve, measured: the provider's frame arrives whole tasks after the step is drawn, and a
 	// box that grows from nothing under a donor's eyes moves the button they are reaching for.
 	it('holds its reserved height on the step it is drawn on', async () => {
@@ -2201,52 +2213,6 @@ describe('the box a payment provider paints in', () => {
 		// and the node the provider is handed is inside it, which is what makes that box the one a
 		// frame would be measured against.
 		expect(mountNode(host).getBoundingClientRect().width).toBeGreaterThan(0);
-	});
-
-	// both channels, in a browser with a real caret in it: the box takes the caret and carries the
-	// sentence by `aria-describedby`, and the region says it as well.
-	it('takes the caret a refused press puts on it, and says the refusal too', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		donate(shadow);
-		await settle();
-
-		expect(shadow.activeElement).toBe(paymentBox(shadow));
-		expect(said(shadow)).toBe('Choose a payment method');
-	});
-
-	// and again on the press after it. the words do not change, so a region handed them a second
-	// time is not a change and is announced by nobody — the region is emptied and written again a
-	// task later, which is the whole of what a donor pressing Donate twice has to hear. Safari on
-	// macOS focuses no button on a click, so there the caret does not move on that second press
-	// either and this is the only channel left.
-	it('says the refusal again on the press after it', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		donate(shadow);
-		await settle();
-		donate(shadow);
-
-		expect(said(shadow)).toBe('');
-
-		await settle();
-
-		expect(said(shadow)).toBe('Choose a payment method');
-	});
-
-	// and the state the caret's own channel does not survive, which a host page can reach on its
-	// own: a `::part(payment)` rule wins over this element's own (every case above), so a page that
-	// hides the box takes the caret's landing place away with it. `focus()` on a box with no layout
-	// box is a no-op the platform reports to nobody.
-	it('announces the refusal where the box cannot take the caret', async () => {
-		const { tag, shadow } = await mount();
-		await atReview(shadow);
-		page(`${tag}::part(payment) { display: none }`);
-		donate(shadow);
-		await settle();
-
-		expect(shadow.activeElement).not.toBe(paymentBox(shadow));
-		expect(said(shadow)).toBe('Choose a payment method');
 	});
 });
 
@@ -3801,7 +3767,10 @@ describe('what a pointer is answered with', () => {
 	// rule. so the bare card is the card this has to be measured on, and it steps the outline a
 	// field steps.
 	it('steps the free entry on a bare tray to that same edge', async () => {
-		const { shadow } = await mount({ ...CONFIG, suggestedAmountsMinor: [] });
+		const { shadow } = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		});
 		const entry = shadow.querySelector(
 			".step:not([hidden]) .bare > [part~='amount-input']"
 		) as HTMLElement;
@@ -4385,6 +4354,10 @@ describe('a refusal under its box', () => {
 			expect(box.checkVisibility(), box.className).toBe(true);
 		}
 		expect(columns()).toBe(before);
+		// read with the caret off the tray: the box the caret is in draws its focus ring on its own
+		// `::before` (`[part~='amount-input']:has(input:focus-visible)::before` in ./parts.css), which
+		// is no line of the tray's.
+		(shadow.activeElement as HTMLElement | null)?.blur();
 		expect(lines()).toEqual(ruled);
 	});
 

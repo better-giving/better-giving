@@ -13,25 +13,29 @@ export const CURSOR = 'cursor/after+6';
 const CONFIG: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000001',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [1000, 2500, 5000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [1000, 2500, 5000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0, capMinor: 500 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 500000,
 	frequencies: ['one_time'],
 	paymentMethods: ['card'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0, capMinor: 500 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Northside Neighbors',
 	ein: '84-2913377',

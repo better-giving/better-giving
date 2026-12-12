@@ -34,14 +34,9 @@ const element = manifest.modules
 // read the live seeds alone.
 const RETIRED_SEEDS = ['--donate-shade'];
 
-// published for a host to set, and not a seed: nothing registers it, and it is read with a fallback
-// (`--ds-payment-disc-ring` in ./styles/parts.css).
-const PLAIN_PROPERTIES = ['--ds-payment-disc-ring'];
-
 const publishedSeeds = Object.fromEntries(
 	(element?.cssProperties ?? [])
 		.filter((property) => !RETIRED_SEEDS.includes(property.name))
-		.filter((property) => !PLAIN_PROPERTIES.includes(property.name))
 		.map((property) => [property.name, property])
 );
 
@@ -252,16 +247,20 @@ describe('the published manifest', () => {
 		expect(label?.description).toContain('`bg-donate-form::part(label)` does not reach it');
 	});
 
-	it('publishes the two seeds, the retired shade and the one plain property, and no more', () => {
+	it('publishes the two seeds and the retired shade, and no more', () => {
 		const published = (element?.cssProperties ?? []).map((property) => property.name);
 
-		expect(published).toEqual([
-			'--donate-primary',
-			'--donate-corner',
-			...RETIRED_SEEDS,
-			...PLAIN_PROPERTIES
-		]);
+		expect(published).toEqual(['--donate-primary', '--donate-corner', ...RETIRED_SEEDS]);
 		expect(Object.keys(publishedSeeds)).toEqual(['--donate-primary', '--donate-corner']);
+	});
+
+	// the Continue draws no stack of payment discs (the trigger under it carries the marks), so the
+	// sheet styles none and reads no ring for one.
+	it('styles no payment disc stack on the Continue', () => {
+		const sheet = readFileSync(new URL('./styles/parts.css', import.meta.url), 'utf8');
+
+		expect(sheet).not.toMatch(/\.method-marks\b/);
+		expect(sheet).not.toContain('--ds-payment-disc-ring');
 	});
 
 	it('registers nothing for a retired seed', () => {
@@ -454,17 +453,24 @@ describe('the free amount entry with the keyboard in it', () => {
 			)
 			.map(([, , body]) => squash(body ?? ''));
 
-	it('rings the entry from the focus-ring token', () => {
-		const drawn = rulesFor("[part~='amount-input'] input:focus-visible");
+	it('rings the whole box from the focus-ring token, and the input not at all', () => {
+		const drawn = rulesFor("[part~='amount-input']:has(input:focus-visible)::before");
 
 		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_focus-ring\)/.test(body))).toBe(true);
+		expect(rulesFor("[part~='amount-input'] input:focus-visible")).toEqual([
+			'outline: none; box-shadow: none;'
+		]);
 	});
 
 	it('rings a refused entry in the danger colour only where it stands alone on a bare tray', () => {
-		const drawn = rulesFor(".bare > [part~='amount-input'][part~='invalid'] input:focus-visible");
+		const drawn = rulesFor(
+			".bare > [part~='amount-input'][part~='invalid']:has(input:focus-visible)::before"
+		);
 
 		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_bad-edge\)/.test(body))).toBe(true);
-		expect(rulesFor("[part~='amount-input'][part~='invalid'] input:focus-visible")).toEqual([]);
+		expect(
+			rulesFor("[part~='amount-input'][part~='invalid']:has(input:focus-visible)::before")
+		).toEqual([]);
 	});
 });
 

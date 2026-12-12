@@ -34,12 +34,27 @@
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import type { Failure } from '../checkout.machine';
-import type { CheckoutPorts, ConfirmOutcome } from '../ports';
-import { resolveAppearance } from '../styles/resolve';
+import { giftCurrency } from '../currency';
+import type { CheckoutPorts, ConfirmOutcome, PaymentReading } from '../ports';
+import { resolveAppearance, resolveLength } from '../styles/resolve';
 import { INJECTING_NONCE } from './nonce';
 import { isStripeRail, RAILS, type StripeRail } from './rails';
 import { stampReturnUrl } from './resume';
-import type { FormConfig, Frequency, PaymentMethod, Quote, QuoteRequest } from '../v1';
+import {
+	WALLET_METHODS,
+	type FormConfig,
+	type Frequency,
+	type PaymentMethod,
+	type Quote,
+	type QuoteRequest,
+	type WalletMethod
+} from '../v1';
+import {
+	createWalletButton,
+	type ExpressCheckoutElementLike,
+	type WalletButton,
+	type WalletButtonOptions
+} from './wallet-button';
 import {
 	donorsOwn,
 	outcomeOf,
@@ -287,6 +302,7 @@ export type PaymentElementLike = {
  */
 export type ElementsLike = {
 	create(type: 'payment', options: Record<string, unknown>): PaymentElementLike;
+	create(type: 'expressCheckout', options: Record<string, unknown>): ExpressCheckoutElementLike;
 	update(options: Record<string, unknown>): Promise<void>;
 	submit(): Promise<{ error?: StripeErrorLike | null }>;
 };
@@ -386,6 +402,12 @@ export type PaymentSurface = {
 	 */
 	cadence(frequency: Frequency | undefined): void;
 	/**
+	 * what the review step states, on a surface whose rail is the first step's pick; absent on an
+	 * adapter with nothing to narrow or price. told on every reading, `null` off that step and the
+	 * correction screen.
+	 */
+	show?(reading: PaymentReading | null): void;
+	/**
 	 * everything this surface holds outside the mount node, let go of.
 	 *
 	 * the node the card hands over is the card's to remove and removing it collects the DOM, which
@@ -402,10 +424,21 @@ export type PaymentSurface = {
 	stop(): void;
 };
 
+/**
+ * where the wallet button mounts and what it reports, given to an adapter whose rail is the first
+ * step's pick: that adapter draws Apple Pay and Google Pay as the processor's own button
+ * (./wallet-button.ts) in `node` and none inside its fields. absent, the wallets are options inside
+ * the fields, which is the deployment's own donation page.
+ */
+export type WalletHooks = Pick<WalletButtonOptions, 'onWallets' | 'onPress'> & {
+	readonly node: HTMLElement;
+};
+
 /** the payment surface this adapter presents, plus the one thing ./surface.ts asks of its rails. */
 export type StripePaymentSurface = PaymentSurface & {
 	/** every rail in the provider's own fields closed, for a row opened outside them. */
 	collapse(): void;
+	show(reading: PaymentReading | null): void;
 };
 
 /**
@@ -424,6 +457,19 @@ function takesCard(config: FormConfig): boolean {
 /** whether two rail lists say the same thing, in order, which is how the group is given them. */
 function same(one: readonly string[], other: readonly string[]): boolean {
 	return one.length === other.length && one.every((rail, at) => rail === other[at]);
+}
+
+/**
+ * the wallet button's height: the registry's large button, thirteen of its spacing steps
+ * (`.ds-btn-lg` in ../registry/styles/button-css.css), read off the card's own spacing step under
+ * `mount` and held to the 40 to 55px the provider takes
+ * (https://docs.stripe.com/js/elements_object/create_express_checkout_element). nothing where the
+ * step does not resolve, which leaves the provider's own height.
+ */
+function walletButtonHeight(mount: HTMLElement): { readonly buttonHeight?: number } {
+	const step = resolveLength(mount, '--_sp1');
+	if (step === null) return {};
+	return { buttonHeight: Math.min(55, Math.max(40, Math.round(step * 13))) };
 }
 
 /** a minor-unit figure the provider will accept, or nothing. */
@@ -452,7 +498,8 @@ export function createPaymentSurface(
 	mount: HTMLElement,
 	onRail: (rail: PaymentMethod | null) => void,
 	onUnavailable: (failure: Failure) => void,
-	seam?: PaymentSeam
+	seam?: PaymentSeam,
+	wallet?: WalletHooks
 ): StripePaymentSurface {
 	/**
 	 * the rails on offer that this processor settles, and never the whole offered list.
@@ -463,6 +510,16 @@ export function createPaymentSurface(
 	 * card rail was fine.
 	 */
 	const rails = config.paymentMethods.filter(isStripeRail);
+	/** the wallets drawn as their own button where `wallet` is given (`WalletHooks`), and none else. */
+	const walletRails: readonly WalletMethod[] =
+		wallet === undefined ? [] : WALLET_METHODS.filter((method) => rails.includes(method));
+	/** the rails the fields collect: every rail but the wallets drawn as their own button. */
+	const fieldRails = rails.filter((rail) => !(walletRails as readonly StripeRail[]).includes(rail));
+	/**
+	 * the one rail the fields collect for, where the review step names it (`show`), so the fields are
+	 * that rail's alone; `null` before it does and on a surface whose fields are the picker.
+	 */
+	let pickedRail: StripeRail | null = null;
 	/**
 	 * the publishable key for this file's own processor, off a config that may name several.
 	 *
@@ -473,7 +530,11 @@ export function createPaymentSurface(
 	 */
 	const publishableKey =
 		config.providers.find((entry) => entry.name === PROVIDER_NAME)?.publishableKey ?? null;
-	const currency = config.currency.toLowerCase();
+	/**
+	 * the currency the groups collect in: the one the form opens on, then the one the review step
+	 * names (`show`) or a quote was minted in (`quoted`), lowercase as the provider takes it.
+	 */
+	let currency = giftCurrency(config).code.toLowerCase();
 	/**
 	 * where a donor sent to their bank comes back to, decided here rather than at the press.
 	 *
@@ -491,6 +552,11 @@ export function createPaymentSurface(
 	// for the surfaces that state a figure, and it is replaced by the server's own total the
 	// moment one exists — see `quoted`.
 	const opening = amount(config.minAmountMinor) ?? 100;
+
+	// the wallet button stands only while the review step names a wallet (`show`).
+	wallet?.node.style.setProperty('display', 'none');
+	/** the wallet button, once the provider's script is up and where a wallet is drawn as one. */
+	let walletButton: WalletButton | null = null;
 
 	let billing: { readonly name: string; readonly email: string } | null = null;
 	/**
@@ -525,12 +591,14 @@ export function createPaymentSurface(
 	 */
 	const railTypes = (): string[] => {
 		const types: string[] = [];
-		for (const rail of rails) {
+		for (const rail of pickedRail === null ? fieldRails : [pickedRail]) {
 			if (mode !== 'payment' && !REPEATING_RAILS[rail]) continue;
 			const type = RAILS[rail];
 			if (!types.includes(type)) types.push(type);
 		}
-		return types;
+		// a form whose only rails here are wallets drawn as their own button still has a group to
+		// build their button from, and the provider refuses one naming no type.
+		return types.length === 0 && walletRails.length > 0 ? [RAILS.card] : types;
 	};
 
 	/**
@@ -632,12 +700,13 @@ export function createPaymentSurface(
 			// here would mount into a node already off the page and arm a fresh deadline behind it,
 			// which is the orphan `stop` exists to prevent, one load later.
 			if (stopped) return null;
+			const appearance = resolveAppearance(mount);
 			const elements = stripe.elements({
 				mode,
 				amount: opening,
 				currency,
 				paymentMethodTypes: railTypes(),
-				appearance: resolveAppearance(mount)
+				appearance
 			});
 			// the donor's name and email are the card's own fields, so the provider is told never
 			// to ask for them again; they are handed over at confirmation instead. a rail that
@@ -663,12 +732,14 @@ export function createPaymentSurface(
 			// (https://docs.stripe.com/payments/payment-methods/dynamic-payment-methods#exclude-payment-methods,
 			// https://docs.stripe.com/js/elements_object/create_payment_element).
 			//
-			// what a donor picking one of them gets is an *option* rather than a button, and that
-			// is the whole reason this box is where they are drawn: the sheet opens inside
-			// `confirmPayment` below, so the press is the form's own Donate, the quote is minted
-			// before it, and a total the server moved is corrected on this app's own screen while
-			// nothing has yet been authorized. a wallet pressed as a button authorizes first, and
-			// there is no drawing a correction underneath an open sheet.
+			// on a surface whose fields are the picker, a donor picking one of them gets an *option*
+			// rather than a button: the sheet opens inside `confirmPayment` below, so the press is the
+			// form's own Donate, the quote is minted before it, and a total the server moved is
+			// corrected on this app's own screen while nothing has yet been authorized. where the rail
+			// is the first step's pick (`wallet`), the two wallets are `never` here and are the
+			// processor's own button instead (./wallet-button.ts), which holds the sheet's
+			// authorization until the quote is in and refuses a total it did not state — so no
+			// wallet button is drawn twice.
 			//
 			// each key is `never` unless the deployment offers something the wallet can settle as,
 			// and that is not caution — the provider draws a wallet whenever the group takes
@@ -711,13 +782,13 @@ export function createPaymentSurface(
 			// unchecked — a rail name or a layout value the provider does not know is an error it
 			// raises at mount, on a donor's screen, where this module can only report that the
 			// fields are not coming up. checked against the vendor's own type it is a failed build.
-			const wallet = (rail: StripeRail): 'auto' | 'never' =>
-				rails.includes(rail) ? 'auto' : 'never';
+			const inFields = (rail: StripeRail): 'auto' | 'never' =>
+				fieldRails.includes(rail) ? 'auto' : 'never';
 			const element = elements.create('payment', {
 				fields: { billingDetails: { name: 'never', email: 'never' } },
 				wallets: {
-					applePay: wallet('apple_pay'),
-					googlePay: wallet('google_pay'),
+					applePay: inFields('apple_pay'),
+					googlePay: inFields('google_pay'),
 					link: takesCard(config) ? 'auto' : 'never'
 				},
 				layout: { type: 'accordion', spacedAccordionItems: true, radios: 'never' }
@@ -754,6 +825,9 @@ export function createPaymentSurface(
 					// nothing to say to a donor and nothing to retry: the subscriptions are already off,
 					// so what survives is inside the provider's own script, out of reach from here.
 				}
+				// let go with it, so a later show or cadence reaches no destroyed button.
+				walletButton?.stop();
+				walletButton = null;
 			};
 			// armed before the mount rather than after it, because the failure this catches is a
 			// mount that starts and never returns an answer of any kind.
@@ -762,6 +836,19 @@ export function createPaymentSurface(
 				MOUNT_DEADLINE_MS
 			);
 			element.mount(mount);
+			if (wallet !== undefined && walletRails.length > 0) {
+				walletButton = createWalletButton(stripe, wallet.node, {
+					offered: walletRails,
+					mode,
+					currency,
+					amountMinor: opening,
+					appearance,
+					...walletButtonHeight(mount),
+					returnTo,
+					onWallets: wallet.onWallets,
+					onPress: wallet.onPress
+				});
+			}
 			return { stripe, elements, element };
 		})
 		.catch(() => null);
@@ -836,6 +923,12 @@ export function createPaymentSurface(
 		// nothing reached the provider, so nothing was authorized. said as a refusal rather than
 		// as an unanswered confirmation, which is the one thing this is definitely not.
 		if (live === null) return { kind: 'declined', message: UNLOADABLE };
+		// a wallet drawn as its own button is confirmed through the sheet its press opened.
+		if ((walletRails as readonly PaymentMethod[]).includes(method)) {
+			return walletButton === null
+				? { kind: 'declined', message: UNLOADABLE }
+				: walletButton.confirm(paymentToken);
+		}
 
 		// everything the element group was asked for is a request of its own, so a donor whose quote
 		// lands in the same breath as their press waits for it to be applied first — and so does the
@@ -959,8 +1052,13 @@ export function createPaymentSurface(
 				if (live !== null && !stopped) live.element.collapse();
 			});
 		},
-		// the inline fields open no window of their own; `confirm` is where their gift is taken.
-		quoting() {},
+		// the inline fields open no window of their own; `confirm` is where their gift is taken. a
+		// wallet's button is told the quote its press minted, which its sheet is measured against.
+		quoting(request, minted) {
+			if ((walletRails as readonly PaymentMethod[]).includes(request.method)) {
+				walletButton?.quoting(minted);
+			}
+		},
 		quoted(request, quote) {
 			billing = {
 				name: `${request.firstName} ${request.lastName}`.trim(),
@@ -968,7 +1066,35 @@ export function createPaymentSurface(
 			};
 			const total = amount(quote.totalMinor);
 			if (total === undefined) return;
-			void ask({ amount: total });
+			// the intent is minted in the request's currency, and the group confirms against it.
+			const minted = request.currency.toLowerCase();
+			const moved = minted !== currency;
+			currency = minted;
+			void ask(moved ? { amount: total, currency } : { amount: total });
+		},
+		// a reading of nothing changes nothing: the screens past a press carry none, and a sheet the
+		// press opened may still be open over them. a rail another processor takes leaves the fields'
+		// node to ./surface.ts, which stands that processor's node alone.
+		show(reading) {
+			if (wallet === undefined || reading === null) return;
+			const { method } = reading;
+			const onWallet = (walletRails as readonly PaymentMethod[]).includes(method);
+			wallet.node.style.setProperty('display', onWallet ? 'block' : 'none');
+			if (!isStripeRail(method)) return;
+			mount.style.setProperty('display', onWallet ? 'none' : 'block');
+			const next = reading.currency.toLowerCase();
+			if (next !== currency) {
+				currency = next;
+				void ask({ currency });
+			}
+			const rail = fieldRails.find((candidate) => candidate === method) ?? null;
+			if (rail !== null && rail !== pickedRail) {
+				pickedRail = rail;
+				void offer(railTypes());
+			}
+			void ready.then(() =>
+				walletButton?.show(onWallet ? { ...reading, method: method as WalletMethod } : null)
+			);
 		},
 		/**
 		 * the cadence the gift is committed to, which is what the provider's own fields are drawn
@@ -994,6 +1120,7 @@ export function createPaymentSurface(
 			mode = next;
 			offered = railTypes();
 			void ask({ mode, paymentMethodTypes: [...offered] });
+			void ready.then(() => walletButton?.cadence(next));
 		},
 		stop() {
 			if (stopped) return;

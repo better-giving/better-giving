@@ -1411,28 +1411,23 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a coin amount's estimate, drawn in the box before the unit while the tray says it fits
- * (`placeFigure` in ../views.ts). the two marks then stand in the box's row rather than over it, so
- * the input stops short of the whole group and its end padding is the gap between the typed figure
- * and the estimate; the group keeps the unit where it stood. the estimate takes the unit's ink and
- * size, and not its tracking, which is set for capitals.
+ * a gift in kind's estimate, the registry field's suffix (`placeFigure` in ../views.ts): in the box's
+ * row after the typed figure while the tray says it fits, its ink, end inset and one line the
+ * suffix's own. field-css centres a suffix and sets it at the field's size through
+ * `.ds-field-input-container`, which this box is not, so those two are stated here; its weight is
+ * the one the suffix inherits. the input's end padding is then the gap between the figure and the
+ * estimate.
  */
-[data-figure='inside'] .adorn-trail {
-	position: static;
-	flex: none;
-	gap: var(--_sp2);
-	padding-inline-end: var(--_adorn-trail-inset);
+[part~='amount-input'] > .ds-field-suffix {
+	align-self: center;
+	font-size: var(--_t-sm);
 }
 
 [data-figure='inside'] [part~='amount-input'] input {
 	padding-inline-end: var(--_sp2);
 }
 
-.adorn-figure {
-	letter-spacing: normal;
-}
-
-[data-figure='below'] .adorn-figure {
+[data-figure='below'] .ds-field-suffix {
 	display: none;
 }
 
@@ -2122,179 +2117,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 [part~='action'] > .ds-spinner {
 	position: absolute;
 	inset-inline-end: var(--_sp4);
-}
-
-/*
- * the Continue that draws the payment methods' discs (`methodMarks` in ../views.ts) leads with its
- * label at the start and stands the discs at the end; any Continue without them (one method, a gift
- * in kind) keeps the registry's centre. the discs' own `hidden` is what tells the two apart, not
- * `data-next`, which the one-method Continue carries too.
- */
-[part~='action']:has(> .method-marks:not([hidden])) {
-	justify-content: space-between;
-	text-align: start;
-}
-
-/*
- * the discs: the form's own payment-method disc stack, drawn on the registry's avatar classes
- * (`ds-avatar-group`, ../registry/styles/avatar-css.css) for their ring and overlap plumbing. it is
- * not an `AvatarGroup` variant (that piece is people: 14 to 96px, the host surface for a ring, a
- * gray-3 chip), so the numbers below are this stack's own and live in one place, for the discs and
- * the `+N` disc alike, written to be lifted into the registry as a disc stack.
- *
- * the ring is the host's to set: `--ds-payment-disc-ring`, defaulting to the primary fill the discs
- * stand on, which the registry's avatar reads as `--ds-avatar-ring-on` (avatar-css.usage.md). the
- * Continue sets it for hover and press so the ring follows the fill.
- *
- * `hidden` loses to the group's `display`, so it is restated; the busy ring stands where the discs
- * do, so busy hides them. the discs are 30px on a 28px line: the margin box is held to the line, so
- * the stack never grows the button's 52px, with one method or eight.
- */
-.method-marks[hidden],
-[part~='action'][aria-busy='true'] .method-marks {
-	display: none;
-}
-
-.method-marks {
-	/* raw-length-ok: the design's 30px disc. */
-	--_disc-size: 30px;
-	/* raw-length-ok: the design's 3px overlap. */
-	--_disc-overlap: 3px;
-	/* raw-length-ok: the design's 2px ring. */
-	--_disc-ring: 2px;
-	/* the Continue's own line, which the 30px discs paint over: 28px at the design's 16px root, and the line rather than that length, so the stack adds no height at any root. */
-	--_disc-line: 1lh;
-	--ds-avatar-ring-on: var(--ds-payment-disc-ring, var(--primary));
-	margin-block: calc((var(--_disc-line) - var(--_disc-size)) / 2);
-	/*
-	 * the stack is its own container, and it is exactly the room the row leaves after the label
-	 * (`flex: 1` with a zero basis), so the folds below follow the room the discs have and not the
-	 * viewport: a 320px sidebar on a wide page folds the same as a narrow page does.
-	 */
-	flex: 1;
-	min-inline-size: 0;
-	justify-content: flex-end;
-	container-type: inline-size;
-}
-
-[part~='action']:hover,
-[part~='action']:active {
-	--ds-payment-disc-ring: var(--primary-hover);
-}
-
-.method-marks > .ds-avatar {
-	--ds-avatar: var(--_disc-size);
-	--ds-avatar-ring-w: var(--_disc-ring);
-	background-color: var(--_n1);
-	color: var(--_n12);
-}
-
-.method-marks.ds-avatar-group > .ds-avatar:not(:first-child) {
-	margin-inline-start: calc(-1 * var(--_disc-overlap));
-}
-
-/*
- * fold, never scale: the discs stay 30px at every width, and as the room narrows the stack drops
- * discs from its end and counts them in the chip. each step is the room that many discs and the
- * chip occupy (138, 111, 84 and 57px for 4, 3, 2 and 1 discs: k discs and the chip are k + 1 discs
- * less k overlaps), then the chip alone from 30px, then no stack. they are px, not rem, because the
- * discs are fixed pixels and do not follow the root font size, and they are literals because a
- * container condition takes no `var()`, so they repeat `--_disc-size` and `--_disc-overlap` above.
- *
- * the chip's text is the whole remainder of the rails the deployment takes, which CSS cannot count,
- * so the view renders one chip per drawn count (`data-after`, ../views.ts) and one shows for the
- * room there is; none shows once every rail is a disc. the description still names every rail.
- *
- * an ascending `min-inline-size` ladder, each rule stating the whole state (which discs and which
- * chip draw) so the widest matching rule wins and no two can disagree: a browser rounds a
- * fractional container size up against a `min-` bound, so a room just under a threshold matches
- * that step's rule and draws the widest state that fits, over by a fraction of a pixel, and never
- * two chips. every disc and chip starts hidden, and under 30px nothing draws.
- */
-.method-marks > [data-n],
-.method-marks > [data-after] {
-	display: none;
-}
-
-/* raw-length-ok: 30px, the chip alone; it is the stack's first disc, so it takes no overlap. */
-@container (min-inline-size: 30px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
-	}
-
-	.method-marks > [data-after='0'] {
-		display: inline-grid;
-	}
-
-	/* a margin only, so a wider rule's hiding of this chip is not outranked. */
-	.method-marks.ds-avatar-group > .ds-avatar[data-after='0'] {
-		margin-inline-start: 0;
-	}
-}
-
-/* raw-length-ok: 57px, one disc and the chip. */
-@container (min-inline-size: 57px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
-	}
-
-	.method-marks > [data-n='1'],
-	.method-marks > [data-after='1'] {
-		display: inline-grid;
-	}
-}
-
-/* raw-length-ok: 84px, two discs and the chip. */
-@container (min-inline-size: 84px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
-	}
-
-	.method-marks > [data-n='1'],
-	.method-marks > [data-n='2'],
-	.method-marks > [data-after='2'] {
-		display: inline-grid;
-	}
-}
-
-/* raw-length-ok: 111px, three discs and the chip. */
-@container (min-inline-size: 111px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
-	}
-
-	.method-marks > [data-n='1'],
-	.method-marks > [data-n='2'],
-	.method-marks > [data-n='3'],
-	.method-marks > [data-after='3'] {
-		display: inline-grid;
-	}
-}
-
-/* raw-length-ok: 138px, four discs and the chip. */
-@container (min-inline-size: 138px) {
-	.method-marks > [data-n],
-	.method-marks > [data-after] {
-		display: none;
-	}
-
-	.method-marks > [data-n],
-	.method-marks > [data-after='4'] {
-		display: inline-grid;
-	}
-}
-
-/* a selector the registry's `.ds-avatar > svg` (55%, avatar-css.css) cannot outrank: the design's 18px glyph, not 55% of the disc. */
-.method-marks > .ds-avatar > .method-mark {
-	/* raw-length-ok: the design's 18px glyph at 80%, centred in its disc. */
-	inline-size: 18px;
-	/* raw-length-ok: the same 18px, square. */
-	block-size: 18px;
-	transform: scale(0.8);
 }
 
 /* the line over Continue naming the step it goes to. */
@@ -3230,11 +3052,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the control's own edge with no offset, so what is ringed is unambiguous on a card where controls
  * sit two tile-gaps apart.
  *
- * on the free entry the ring is the input's rather than the surface's: the surface is the part a
- * host restyles, and a host's `::part()` rule outranks any ring drawn on it (the free entry's block
- * below). the step marks are a control ringed somewhere the caret is not: the caret lands on a
- * target `--_target-min` by `--_row-min` around a mark a fraction of that, so the ring is drawn on
- * the mark instead, in the block below.
+ * on an amount box the ring goes round the whole box on a layer of its own rather than on the input
+ * or the surface: the surface is the part a host restyles, and a host's `::part()` rule outranks any
+ * ring drawn on it (the amount box's block below). the step marks are a control ringed somewhere
+ * the caret is not: the caret lands on a target `--_target-min` by `--_row-min` around a mark a
+ * fraction of that, so the ring is drawn on the mark instead, in the block below.
  *
  * a ring is `--_focus-ring` — the brand's step 8, the step the registry's `--ring` is — on every
  * control this sheet draws. the one control the brand fills, the action, is the registry's button
@@ -3251,7 +3073,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the transparent outline is not decoration. forced-colors mode replaces the box-shadow with
  * nothing and paints the outline in the user's own colour, so removing the outline outright is
  * what would leave that user with no focus indicator at all. the two blocks below that have no
- * transparent outline are the two whose ring *is* an outline, and each says so where it stands.
+ * transparent outline are the two whose ring *is* an outline, and each says so where it stands. the
+ * amount box's input draws no ring at all: its box's layer carries the transparent outline.
  *
  * the registry's button and tick box — `.ds-btn`, `.ds-checkbox` — ring themselves in the registry's
  * way (`:focus-visible` in ../registry/styles/button-css.css and checkbox-css.css) and are taken out
@@ -3318,31 +3141,44 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the free entry's ring, drawn on the input rather than on the surface it fills. the surface is the
- * part a host restyles, and a host page's `::part(amount-input)` rule outranks every rule here on
- * it, so a ring drawn there is one a page clearing its shadows takes away from a keyboard donor.
- * nothing outside reaches the input, and the input covers the surface edge to edge
- * (`[part~='amount-input'] input` above), so a shadow laid outside it is laid outside the surface.
+ * the amount box's ring, around the whole box: the typed figure, the estimate at its end and the
+ * currency marks, as the registry rings a field on its container
+ * (`.ds-field-input-container:has(input:focus-visible)` in ../registry/styles/field-css.css). the
+ * input draws none of its own. the box is the part a host restyles, and a host page's
+ * `::part(amount-input)` rule outranks every rule here on it, so the ring is a layer of the box's
+ * own, its `::before` over its padding box, which a page clearing the part's shadow or outline does
+ * not reach.
  *
  * on a tray of tiles it takes the marked controls' construction — a band of `--_n1` laid against the
  * box's edge first and the ring outside it — so the ring meets the card on its outside and the
  * near-white on its inside, and never shares a boundary with the tray's own fill.
  *
  * on a bare tray the surface is a field like any other and rings as one: the field's ring is its
- * edge recoloured and the ring flush outside it (`[part~='field']:focus-visible` above). the input
+ * edge recoloured and the ring flush outside it (`[part~='field']:focus-visible` above). the layer
  * stands inside that edge, so one shadow spread across the edge's width and the ring's paints both,
  * over the surface's border rather than beside it.
  *
- * the transparent outline from the first rule in this group stays on the input, so forced-colors,
- * which drops both shadows, still paints one there.
+ * the layer carries the transparent outline the first rule in this group gives a control, so
+ * forced-colors, which drops both shadows, still paints one around the box.
  */
 [part~='amount-input'] input:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+[part~='amount-input']:has(input:focus-visible)::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	outline: var(--_focus-width) solid transparent;
 	box-shadow:
 		0 0 0 var(--_border) var(--_n1),
 		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
+	pointer-events: none;
 }
 
-.bare > [part~='amount-input'] input:focus-visible {
+.bare > [part~='amount-input']:has(input:focus-visible)::before {
 	box-shadow: 0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
 }
 
@@ -3464,18 +3300,18 @@ button.step-dot:focus-visible .step-mark {
 /*
  * on an invalid control the ring itself carries the state rather than sitting beside it. one error
  * is one red border per group: a tray of tiles draws it round the whole tray
- * (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles and the free entry standing in
- * it keep the ring they always take and draw no red of their own. the free entry
- * carries the state alone only on a bare tray, where it is the outermost box and rings through its
- * input, because the token is on the part and the input inside it is what takes the focus; the ring
- * spans its edge as the ordinary one does there, and the edge is already the danger, so the two
- * read as one mark.
+ * (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles and the amount box standing in
+ * it keep the ring they always take and draw no red of their own. the amount box carries the state
+ * alone only on a bare tray, where it is the outermost box and rings through its ring layer,
+ * because the token is on the part and the input inside it is what takes the focus; the ring spans
+ * its edge as the ordinary one does there, and the edge is already the danger, so the two read as
+ * one mark.
  */
 [part~='invalid']:focus-visible {
 	box-shadow: 0 0 0 var(--_focus-width) var(--_bad-edge);
 }
 
-.bare > [part~='amount-input'][part~='invalid'] input:focus-visible {
+.bare > [part~='amount-input'][part~='invalid']:has(input:focus-visible)::before {
 	box-shadow: 0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_bad-edge);
 }
 

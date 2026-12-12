@@ -169,6 +169,7 @@ async function warmCadences(cadences: readonly string[]): Promise<void> {
 const body = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 	formId: FORM_ID,
 	amountMinor: 10_000,
+	currency: 'USD',
 	frequency: 'one_time',
 	method: 'card',
 	coversFee: false,

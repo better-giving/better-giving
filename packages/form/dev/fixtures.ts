@@ -2,7 +2,7 @@ import type { CheckoutEvent } from '../src/checkout.machine';
 import type { FormRuntime } from '../src/element';
 import { EmbedFailure } from '../src/embed/api';
 import { createPaymentSurface } from '../src/embed/surface';
-import { estimateFee } from '../src/fee';
+import { estimateFee, feeRuleIn } from '../src/fee';
 import type { CheckoutPorts } from '../src/ports';
 import {
 	FREQUENCIES,
@@ -61,7 +61,30 @@ type ServedConfig = {
 	readonly deductibilityStatement: string;
 	readonly program?: Program;
 	readonly coins?: readonly PayableCoin[];
+	/** currencies served after `currency`, each at `feeRules` with presets of its own. */
+	readonly also?: readonly {
+		readonly code: string;
+		readonly suggestedAmountsMinor: readonly number[];
+	}[];
 };
+
+/**
+ * a fixture as the deployment serves it: `currency`, its presets and `feeRules` as the first entry of
+ * `currencies` (`currencies` in ../src/config.ts), then `also`. an answer that is no fixture, as the
+ * `unavailable` one is, passes through.
+ */
+function served(value: unknown): unknown {
+	if (typeof value !== 'object' || value === null || !('currency' in value)) return value;
+	const { currency, suggestedAmountsMinor, feeRules, also, ...rest } = value as ServedConfig;
+	const rules = feeRules ?? {};
+	return {
+		...rest,
+		currencies: [
+			{ code: currency, suggestedAmountsMinor: suggestedAmountsMinor ?? [], feeRules: rules },
+			...(also ?? []).map((entry) => ({ ...entry, feeRules: rules }))
+		]
+	};
+}
 
 /**
  * the provider set every fixture carries.
@@ -321,7 +344,7 @@ const CRYPTO: ServedConfig = {
 
 /**
  * card beside both pledge rails. IRA (QCD) is a row on the review step; a stock is picked in the
- * first step's What you give panel and saved by the details step's Continue, with no review step.
+ * first step's What you give panel and saved by the review step's Continue.
  * the dev page's Pledge stock (./main.ts) saves 50 AAPL from the details step whatever the first
  * step picked, as the one sender of `PLEDGE_STOCK` (`steer` in ../src/element.ts).
  */
@@ -330,6 +353,28 @@ const PLEDGES: ServedConfig = {
 	formId: 'frm_pledges',
 	suggestedAmountsMinor: [10_000],
 	paymentMethods: ['card', 'ira_qcd', 'stock'],
+	orgLegalName: 'Cedar Fork Community Pantry Inc.',
+	ein: '47-3829105'
+};
+
+/**
+ * the first step with every way to give: US dollars and euros, every rail, coins and stock, and a
+ * cause to pick.
+ */
+const DIRECTION: ServedConfig = {
+	...DEFAULT,
+	formId: 'frm_direction',
+	suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000],
+	also: [{ code: 'EUR', suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000] }],
+	paymentMethods: PAYMENT_METHODS,
+	coins: COINS,
+	program: {
+		mode: 'choice',
+		options: [
+			{ id: 'prg_pantry', name: 'Weekend food boxes' },
+			{ id: 'prg_garden', name: 'Community garden' }
+		]
+	},
 	orgLegalName: 'Cedar Fork Community Pantry Inc.',
 	ein: '47-3829105'
 };
@@ -358,6 +403,7 @@ export const FIXTURE_NAMES = [
 	'choice',
 	'crypto',
 	'pledges',
+	'direction',
 	'one',
 	'five',
 	'seven',
@@ -416,6 +462,11 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 		formId: PLEDGES.formId,
 		note: 'Card, IRA (QCD) and stock. Open IRA (QCD) on the review step; on the details step, Pledge stock below saves 50 shares of AAPL. ?told=refused fails the first “I’ve …” press, for the error notice.',
 		load: async () => PLEDGES
+	},
+	direction: {
+		formId: DIRECTION.formId,
+		note: 'USD and EUR, every way to give with Apple Pay and Google Pay reported, coins and stock.',
+		load: async () => DIRECTION
 	},
 	one: {
 		formId: PRESETS_1.formId,
@@ -616,7 +667,10 @@ function ports(
 	return {
 		quote: async (request) => {
 			const covered = request.coversFee
-				? estimateFee(request.amountMinor, config.feeRules[request.method])
+				? estimateFee(
+						request.amountMinor,
+						feeRuleIn(config.currencies, request.currency, request.method)
+					)
 				: null;
 			const feeMinor = covered?.feeMinor ?? 0;
 			const totalMinor = covered?.totalMinor ?? request.amountMinor;
@@ -701,10 +755,14 @@ export function devRuntime(
 					`No fixture in packages/form/dev/fixtures.ts serves the id ${formId}. The picker sets one that does.`
 				);
 			}
-			return fixture.load();
+			return served(await fixture.load());
 		},
 		checkout: (config, mount, onRail, onUnavailable, _boot, fund, ira) => {
-			if (config.formId === CRYPTO.formId || config.formId === PLEDGES.formId) {
+			if (
+				config.formId === CRYPTO.formId ||
+				config.formId === PLEDGES.formId ||
+				config.formId === DIRECTION.formId
+			) {
 				const surface = createPaymentSurface(
 					config,
 					mount,
@@ -712,7 +770,9 @@ export function devRuntime(
 					onUnavailable,
 					fund,
 					{ stripe: { load: async () => null } },
-					ira
+					ira,
+					false,
+					true
 				);
 				const fake = ports(config, ending, employer, told);
 				const quote: CheckoutPorts['quote'] = async (request) => {
@@ -732,21 +792,22 @@ export function devRuntime(
 					steer: (send) => {
 						steering = send;
 					},
-					rows: surface.rows,
 					repeatingUnavailable: surface.repeatingUnavailable,
+					show: surface.show,
+					wallets: (listener) =>
+						listener(config.formId === DIRECTION.formId ? ['apple_pay', 'google_pay'] : []),
+					searchTickers: async (query) =>
+						[{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: 23_280 }].filter((match) =>
+							match.symbol.startsWith(query.trim().toUpperCase())
+						),
 					stop: surface.stop
 				};
 			}
-			// after the caller has finished starting the flow, the way a provider's own report always
-			// arrives: a rail named inside this call would reach a machine that does not exist yet.
-			queueMicrotask(() => onRail(config.paymentMethods[0] ?? null));
 			return {
 				input: { config, ports: ports(config, ending, employer, told) },
 				cadence: () => {},
 				offerFund: () => {},
 				offerVenmo: () => {},
-				// no provider draws here, so the box is headed as though every offered rail were a row.
-				rows: (listener) => listener(config.paymentMethods.length),
 				repeatingUnavailable: () => {},
 				stop: () => {}
 			};

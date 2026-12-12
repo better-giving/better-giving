@@ -226,3 +226,29 @@ export function resolveAppearance(host: HTMLElement): StripeAppearance {
 		wrapper.remove();
 	}
 }
+
+/**
+ * one length token in px as the card resolves it under `host`, through the length carrier and its
+ * sentinel above, or `null` where it did not resolve to px. the probe is removed before this returns.
+ */
+export function resolveLength(host: HTMLElement, token: string): number | null {
+	const doc = host.ownerDocument;
+	const view = doc.defaultView;
+	if (view === null) return null;
+	const probe = doc.createElement('div');
+	probe.style.cssText =
+		`position:absolute;visibility:hidden;pointer-events:none;` +
+		`text-indent:${UNRESOLVED_LENGTH};`;
+	const inner = doc.createElement('div');
+	inner.style.cssText = `${CARRIERS.length}: var(${token});`;
+	probe.appendChild(inner);
+	host.appendChild(probe);
+	try {
+		const resolved = view.getComputedStyle(inner).getPropertyValue(CARRIERS.length);
+		if (resolved === UNRESOLVED_LENGTH || !resolved.endsWith('px')) return null;
+		const px = Number.parseFloat(resolved);
+		return Number.isFinite(px) ? px : null;
+	} finally {
+		probe.remove();
+	}
+}

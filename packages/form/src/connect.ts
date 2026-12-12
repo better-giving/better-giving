@@ -46,6 +46,8 @@ import {
 	contributionMinor,
 	contributionRates,
 	pressesOnDetails,
+	pickedCurrency,
+	pickedMethod,
 	unitsOffered,
 	missingAmount,
 	NUMBERED_STEPS,
@@ -70,11 +72,15 @@ import {
 	NAME_PATTERN,
 	OPENED_TRIBUTE,
 	payerCoversFee,
+	givesOnce,
 	isInKind,
+	ONE_TIME_RAILS,
+	sharesOf,
 	type AmountDecision,
 	type FormValue,
 	type PayerField
 } from './value';
+import { asPriced, giftCurrency } from './currency';
 import { employerAnswer } from './employer';
 import {
 	FREQUENCIES,
@@ -91,10 +97,27 @@ import {
 	type Pledge,
 	type PaymentMethod,
 	type Quote,
+	type TickerMatch,
 	type TributeKind
 } from './v1';
+import type { PledgeRow } from './pledge';
+import type { PaymentReading } from './ports';
+import {
+	continueLabel,
+	methodRows,
+	methodTrigger,
+	reviewMethod,
+	type MethodRow,
+	type MethodTrigger,
+	type ReviewMethod
+} from './methods';
 import {
 	cadenceNote,
+	giftEntry,
+	giftPill,
+	HOW_MUCH,
+	unavailableCadenceName,
+	type GiftEntry,
 	coinReview,
 	continueCase,
 	currencyOf,
@@ -267,6 +290,17 @@ export type State =
 			 */
 			readonly method?: PaymentMethod;
 			/**
+			 * the row naming the rail the first step picked, where the rail is that pick
+			 * (`CheckoutInput.railFromPick`) and is not card (`reviewMethod` in ./methods.ts).
+			 */
+			readonly methodRow?: ReviewMethod;
+			/**
+			 * present exactly on a stock gift's review step: the gift and the program it goes to, as the
+			 * pledge screens list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a
+			 * receipt — there is no money to total — and `submitButton` saves the pledge.
+			 */
+			readonly stockSummary?: readonly PledgeRow[];
+			/**
 			 * whether this repeating gift is offered as one-time instead, because no processor still
 			 * up takes a repeating one — `oneTimeIsOfferedInstead` in ./checkout.machine.ts.
 			 * `oneTimeButton` below is the press that takes the offer.
@@ -307,10 +341,9 @@ export type State =
 			/**
 			 * the rail this gift is about to go down, echoed back before it is authorized.
 			 *
-			 * off the committed payer rather than off a control, because this form draws no rail
-			 * control — the payment provider's own fields are the picker, and they report through
-			 * `SET_METHOD` (./checkout.machine.ts). taken at the point the intent was minted for it,
-			 * so the word on this screen names the rail the quote was actually minted on.
+			 * off the committed payer, which stands on the first step's pick (`standOnGift` in
+			 * ./checkout.machine.ts). taken at the point the intent was minted for it, so the word on
+			 * this screen names the rail the quote was actually minted on.
 			 */
 			readonly method: PaymentMethod;
 	  }
@@ -455,6 +488,29 @@ export type UnitView = {
 };
 
 /**
+ * the first step as the card draws it: what the gift is given in and on, and the drawer of rails.
+ *
+ * `currency` is the code every figure on the step is drawn in, the tiles' included. `label` heads
+ * the amount (`How much`, or `How many shares`, which names the box itself — `entry.label`). `pill`
+ * holds the currency, the coin or the ticker, and `giftSelect` on `CheckoutApi` is its list. `action` is the step's
+ * button. `rows` are the drawer's, and `trigger` the control that opens it, `null` where card is the
+ * one rail. `cadenceNames` is each cadence's accessible name where it differs from its label: a
+ * repeating one while a coin or stock is picked.
+ */
+export type GiftView = {
+	readonly currency: string;
+	readonly label: string;
+	readonly pill: UnitPill;
+	readonly entry: GiftEntry | null;
+	readonly action: string;
+	readonly rows: readonly MethodRow[];
+	readonly trigger: MethodTrigger | null;
+	readonly cadenceNames: Readonly<Partial<Record<Frequency, string>>>;
+	/** the amount the flow holds, in the picked currency, whichever control set it. */
+	readonly amountMinor: number | null;
+};
+
+/**
  * the contribution row, where the card draws one: a choice on the review step, and an entry in the
  * account on every screen past it that charges one.
  *
@@ -492,8 +548,8 @@ export function sponsorShortName(legalName: string): string {
  * `10.00` as the row's figures do, latin digits and no grouping for the reasons `formatFigure` in
  * ./money.ts gives — `parseMinor` reads it back.
  */
-export function contributionFigure(minor: number, config: FormConfig): string {
-	const digits = minorUnitDigits(config.locale, config.currency);
+export function contributionFigure(minor: number, locale: string, currency: string): string {
+	const digits = minorUnitDigits(locale, currency);
 	const options = {
 		numberingSystem: 'latn',
 		useGrouping: false,
@@ -502,7 +558,7 @@ export function contributionFigure(minor: number, config: FormConfig): string {
 	} as const;
 	const major = minor / 10 ** digits;
 	try {
-		return new Intl.NumberFormat(config.locale, options).format(major);
+		return new Intl.NumberFormat(locale, options).format(major);
 	} catch {
 		return major.toFixed(digits);
 	}
@@ -545,6 +601,16 @@ export type CheckoutApi<
 	readonly state: State;
 	/** what the donor gives on the first step — see `UnitView`. */
 	readonly unit: UnitView;
+	/** the first step as the card draws it — see `GiftView`. */
+	readonly gift: GiftView;
+	/**
+	 * the gift pill's list: the form's currencies while money is given, the served coins while crypto
+	 * is picked, and the ticker search alone while stocks are. `onChange` takes a key, and the search's
+	 * row for a stock.
+	 */
+	readonly giftSelect: T['select'];
+	/** a drawer row pressed (`PICK_METHOD` in ./checkout.machine.ts). */
+	readonly pickMethod: (method: PaymentMethod) => void;
 	/**
 	 * the unit list: the currency and the served coins as `options`, each with the `group` it is listed
 	 * under, keyed by `unitKey` (./unit.ts); the picked one's key as `value` (`''` before a pick); its
@@ -557,7 +623,8 @@ export type CheckoutApi<
 	readonly quantityField: T['field'];
 	/**
 	 * the cadences, each with whether the flow takes it now: `unavailable` is a repeating cadence on
-	 * a gift in kind, drawn `aria-disabled` over the note `unit.cadenceNote`, and its press is refused.
+	 * a gift in kind, drawn `aria-disabled` and named why by `gift.cadenceNames`, with no note beside it,
+	 * and its press is refused.
 	 */
 	readonly frequencyGroup: T['group'];
 	readonly amountGroup: T['group'];
@@ -736,6 +803,67 @@ function employerAskOf(snapshot: CheckoutSnapshot): EmployerAsk | null {
 }
 
 /**
+ * what the review step states and on which rail, for the payment surface (`FormCheckout.show` in
+ * ./element.ts): the gift, the contribution and the covered fee as their own lines, which add up to
+ * the total the Donate label states — or, on the correction screen, to the quote's, with the quote
+ * its press confirms. `null` off those two screens, on a gift in kind, and where the payment box
+ * is the picker (`CheckoutInput.railFromPick` absent).
+ */
+export function paymentReading(snapshot: CheckoutSnapshot): PaymentReading | null {
+	const { context, value } = snapshot;
+	const { fv, quote } = context;
+	const { method } = context.payerDraft;
+	if (!context.railFromPick || fv === null || fv.inKind !== undefined || method === undefined) {
+		return null;
+	}
+	const correcting = value === 'confirm' && quote !== null;
+	if (!correcting && value !== 'give') return null;
+	const contribution = contributionMinor(context);
+	const totalMinor = correcting ? quote.totalMinor : (shownTotalMinor(context) ?? fv.amountMinor);
+	const feeMinor = totalMinor - fv.amountMinor - contribution;
+	return {
+		method,
+		currency: pickedCurrency(context).code,
+		lines: [
+			{ name: 'Donation', amountMinor: fv.amountMinor },
+			...(contribution > 0 ? [{ name: 'Contribution', amountMinor: contribution }] : []),
+			...(feeMinor > 0 ? [{ name: 'Processing fee', amountMinor: feeMinor }] : [])
+		],
+		totalMinor,
+		quote: correcting ? quote : null
+	};
+}
+
+/**
+ * a stock gift's review step's list: the shares and their ticker, and the program the gift goes to
+ * where the form carries one, named as the receipt names it.
+ */
+function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[] {
+	const { inKind } = fv;
+	if (inKind?.kind !== 'stock') return [];
+	const unit = inKind.shares === '1' ? 'share' : 'shares';
+	const gift: PledgeRow = { label: 'Gift', value: `${inKind.shares} ${unit} of ${inKind.ticker}` };
+	const { program } = config;
+	if (program === undefined) return [gift];
+	const name =
+		program.mode === 'pinned'
+			? program.name
+			: (program.options.find((option) => option.id === fv.programId)?.name ?? NO_PROGRAM_LABEL);
+	return [gift, { label: 'Program', value: name }];
+}
+
+/** the review step's `methodRow`, where the rail is the first step's pick. */
+function reviewMethodOf(
+	context: CheckoutSnapshot['context'],
+	fv: FormValue
+): { readonly methodRow?: ReviewMethod } {
+	const { method } = context.payerDraft;
+	if (!context.railFromPick || method === undefined) return {};
+	const row = reviewMethod(method, fv.inKind, context.config.coins);
+	return row === null ? {} : { methodRow: row };
+}
+
+/**
  * the machine's flat snapshot as the value-carrying union above.
  *
  * total, with no arm that invents a step. a projection that fell through to something plausible
@@ -843,9 +971,9 @@ export function toState(snapshot: CheckoutSnapshot): State {
 				: { step: 'details', fv, missing: missingPayerFields(context.payerDraft), solving: false };
 		case 'give':
 		// a press held for the challenge token is still the step it was made on, with its press busy:
-		// the review step's, or the details step's for a stock gift, which has no review step.
+		// the review step's, or the details step's for a stock gift where it has no review step.
 		case 'holding':
-			if (step === 'holding' && fv !== null && pressesOnDetails(context.payerDraft.method)) {
+			if (step === 'holding' && fv !== null && pressesOnDetails(context)) {
 				return {
 					step: 'details',
 					fv,
@@ -868,9 +996,13 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						...(context.payerDraft.method === undefined
 							? {}
 							: { method: context.payerDraft.method }),
+						...reviewMethodOf(context, fv),
+						...(fv.inKind?.kind === 'stock'
+							? { stockSummary: stockSummaryOf(context.config, fv) }
+							: {}),
 						...(fv.inKind?.kind === 'coin'
 							? {
-									coinReview: coinReview(context.config, {
+									coinReview: coinReview(asPriced(context.config), {
 										giftMinor: fv.amountMinor,
 										covers: payerCoversFee(context.payerDraft),
 										feeMinor: context.estimate?.feeMinor ?? null,
@@ -925,7 +1057,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
  */
 function numberedStepOf(snapshot: CheckoutSnapshot): NumberedStep | null {
 	const top = topLevelStateOf(snapshot);
-	const held = pressesOnDetails(snapshot.context.payerDraft.method) ? 'details' : 'give';
+	const held = pressesOnDetails(snapshot.context) ? 'details' : 'give';
 	const step = top === 'holding' ? held : top;
 	return (NUMBERED_STEPS as readonly string[]).includes(step) ? (step as NumberedStep) : null;
 }
@@ -977,7 +1109,7 @@ const NO_PROGRAM = '';
 
 /** the deployment's own currency as the unit list's Currencies group lists it. */
 function currencyOption(config: FormConfig) {
-	const { code, ...currency } = currencyOf(config.currency, config.locale);
+	const { code, ...currency } = currencyOf(giftCurrency(config).code, config.locale);
 	return { group: 'currency', value: unitKey({ kind: 'currency' }), label: code, ...currency };
 }
 
@@ -989,6 +1121,136 @@ function sortedCoins(config: FormConfig): PayableCoin[] {
 	return [...(config.coins ?? [])].sort(
 		(a, b) => a.ticker.localeCompare(b.ticker) || a.name.localeCompare(b.name)
 	);
+}
+
+/**
+ * the rails the drawer lists: the form's, a coin or stock where the step offers one, a one-time rail
+ * only on a form taking a one-time gift (`methodIsPickable` in ./checkout.machine.ts), and a wallet
+ * only where a payment surface reported this device can pay with it (`CheckoutContext.wallets`). a
+ * rail the picked currency does not take is listed and refused (./methods.ts).
+ */
+function drawerRails(context: CheckoutSnapshot['context']): readonly PaymentMethod[] {
+	const offered = unitsOffered(context);
+	const oneTime = context.config.frequencies.includes('one_time');
+	return context.config.paymentMethods.filter((method) => {
+		if (method === 'crypto') return offered.coin;
+		if (method === 'stock') return offered.stock;
+		if (ONE_TIME_RAILS.includes(method)) return oneTime;
+		if (method === 'apple_pay' || method === 'google_pay') return context.wallets.includes(method);
+		return true;
+	});
+}
+
+function giftView(context: CheckoutSnapshot['context']): GiftView {
+	const { config, draft } = context;
+	const currency = pickedCurrency(context).code;
+	const method = pickedMethod(context);
+	const rows = methodRows(config, {
+		offered: drawerRails(context),
+		picked: method,
+		currency,
+		amountMinor: draft.amountMinor,
+		coversFee: payerCoversFee(context.payerDraft)
+	});
+	const entry = giftEntry(
+		asPriced(config),
+		draft.unit,
+		coinEstimate(context),
+		sharesOf(draft.quantity ?? '')
+	);
+	const cadenceNames: Partial<Record<Frequency, string>> = {};
+	for (const frequency of FREQUENCIES) {
+		const name =
+			frequency === 'one_time' ? null : unavailableCadenceName(FREQUENCY_LABELS[frequency], draft);
+		if (name !== null) cadenceNames[frequency] = name;
+	}
+	return {
+		currency,
+		label: entry?.label ?? HOW_MUCH,
+		pill: giftPill({ ...config, currency }, draft.unit),
+		entry,
+		action: continueLabel(method ?? 'card'),
+		rows,
+		trigger: methodTrigger(rows),
+		cadenceNames,
+		amountMinor: draft.amountMinor ?? null
+	};
+}
+
+/** the gift pill's list — see `giftSelect` on `CheckoutApi`. */
+function giftSelectProps(
+	context: CheckoutSnapshot['context'],
+	send: (event: CheckoutEvent) => void
+) {
+	const { config, draft } = context;
+	const { unit } = draft;
+	const onChange = (value: string, stock?: TickerMatch) => {
+		if (value.startsWith(CURRENCY_KEY)) {
+			send({ type: 'SET_CURRENCY', currency: value.slice(CURRENCY_KEY.length) });
+			return;
+		}
+		const picked = unitOfKey(value);
+		if (picked === null) return;
+		// the search's price rides with the ticker it was answered for, where it answered one.
+		const price =
+			picked.kind === 'stock' && stock?.symbol === picked.ticker ? stock.priceMinor : null;
+		send({
+			type: 'SET_UNIT',
+			unit: picked.kind === 'stock' && price !== null ? { ...picked, priceMinor: price } : picked
+		});
+	};
+	if (unit?.kind === 'coin') {
+		return {
+			name: 'unit',
+			value: unitKey(unit),
+			search: SEARCH_COINS,
+			options: coinOptions(context),
+			stocks: false,
+			onChange
+		};
+	}
+	if (unit?.kind === 'stock') {
+		return {
+			name: 'unit',
+			value: unit.ticker === '' ? '' : unitKey(unit),
+			search: SEARCH_STOCKS,
+			options: [],
+			stocks: true,
+			onChange
+		};
+	}
+	return {
+		name: 'unit',
+		value: `${CURRENCY_KEY}${pickedCurrency(context).code}`,
+		search: SEARCH_CURRENCIES,
+		options: config.currencies.map((offered) => {
+			const { code, ...currency } = currencyOf(offered.code, config.locale);
+			return { group: 'currency', value: `${CURRENCY_KEY}${code}`, label: code, ...currency };
+		}),
+		stocks: false,
+		onChange
+	};
+}
+
+/** a currency's key in the gift pill's list: `currency:EUR`. */
+const CURRENCY_KEY = 'currency:';
+
+/** the gift pill's search box placeholder and hidden label, by what it lists. */
+const SEARCH_CURRENCIES = 'Search currencies';
+const SEARCH_COINS = 'Search crypto';
+const SEARCH_STOCKS = 'Search stocks';
+
+/** the served coins as the unit lists draw them. */
+function coinOptions(context: CheckoutSnapshot['context']) {
+	return sortedCoins(context.config).map((coin) => ({
+		group: 'coin',
+		value: unitKey({ kind: 'coin', coin: coin.coin }),
+		label: coin.ticker.toUpperCase(),
+		name: coin.name,
+		network: coin.network,
+		...(coin.logo === undefined ? {} : { logo: coin.logo }),
+		refused: context.refusedCoins.includes(coin.coin)
+	}));
 }
 
 /**
@@ -1026,12 +1288,16 @@ export function connect<
 		state,
 
 		unit: {
-			pill: unitPill(config, offered, draft.unit),
-			entry: unitEntry(config, draft.unit, estimate),
+			pill: unitPill(asPriced(config), offered, draft.unit),
+			entry: unitEntry(asPriced(config), draft.unit, estimate),
 			cadenceNote: cadenceNote(draft.unit),
 			next: continueCase(config, inKind),
 			returned: context.unitReturned
 		},
+
+		gift: giftView(context),
+		giftSelect: normalize.select(giftSelectProps(context, send)),
+		pickMethod: (method: PaymentMethod) => send({ type: 'PICK_METHOD', method }),
 
 		// the org's enabled frequencies in the contract's own order, each with the word a donor
 		// reads. the `name` is what makes them one native radio family, which is where the
@@ -1043,7 +1309,7 @@ export function connect<
 					value: frequency,
 					label: FREQUENCY_LABELS[frequency],
 					checked: frequency === selectedFrequency,
-					unavailable: inKind && frequency !== 'one_time',
+					unavailable: givesOnce(draft) && frequency !== 'one_time',
 					onChange: () => send({ type: 'SET_FREQUENCY', frequency })
 				})
 			)
@@ -1056,20 +1322,7 @@ export function connect<
 			name: 'unit',
 			value: draft.unit === undefined ? '' : unitKey(draft.unit),
 			search: offered.stock ? SEARCH_WITH_STOCK : SEARCH_WITHOUT_STOCK,
-			options: [
-				currencyOption(config),
-				...(offered.coin
-					? sortedCoins(config).map((coin) => ({
-							group: 'coin',
-							value: unitKey({ kind: 'coin', coin: coin.coin }),
-							label: coin.ticker.toUpperCase(),
-							name: coin.name,
-							network: coin.network,
-							...(coin.logo === undefined ? {} : { logo: coin.logo }),
-							refused: context.refusedCoins.includes(coin.coin)
-						}))
-					: [])
-			],
+			options: [currencyOption(config), ...(offered.coin ? coinOptions(context) : [])],
 			stocks: offered.stock,
 			onChange: (value: string) => {
 				const unit = unitOfKey(value);
@@ -1092,7 +1345,7 @@ export function connect<
 		// record of which control was pressed.
 		amountGroup: normalize.group({
 			name: 'amount',
-			options: config.suggestedAmountsMinor.map((amountMinor) => ({
+			options: pickedCurrency(context).suggestedAmountsMinor.map((amountMinor) => ({
 				value: amountMinor,
 				checked: amountMinor === draft.amountMinor,
 				onChange: () => send({ type: 'SET_AMOUNT', amountMinor })
@@ -1215,11 +1468,8 @@ export function connect<
 
 		continueButton: button({ onClick: () => send({ type: 'CONTINUE' }) }),
 
-		// no rail control, and its absence is the decision. the payment provider's own fields draw
-		// a picker over the rails the deployment offers, and a second one here would be a choice a
-		// donor could set two ways — the provider's fields collect for whichever one they hold, so
-		// ours would be the copy that is wrong. the flow learns the rail from the provider instead,
-		// through `SET_METHOD` (./checkout.machine.ts).
+		// no rail control past the first step: the drawer's pick (`pickMethod` above) is the rail, and
+		// the review step's Change goes back to that step for another.
 
 		// the receipt needs a name and somewhere to send itself; nothing here is a marketing
 		// field. each carries its own value so a layout never reads `payerDraft` directly.
@@ -1297,13 +1547,17 @@ export function connect<
 			value:
 				context.contribution?.typedMinor == null
 					? ''
-					: contributionFigure(context.contribution.typedMinor, config),
+					: contributionFigure(
+							context.contribution.typedMinor,
+							config.locale,
+							pickedCurrency(context).code
+						),
 			onChange: (text: string) => {
 				if (text.trim() === '') {
 					send({ type: 'SET_CONTRIBUTION', amountMinor: null });
 					return;
 				}
-				const amountMinor = parseMinor(text, config.locale, config.currency);
+				const amountMinor = parseMinor(text, config.locale, pickedCurrency(context).code);
 				if (amountMinor !== null) send({ type: 'SET_CONTRIBUTION', amountMinor });
 			},
 			onCommit: () => send({ type: 'COMMIT_CONTRIBUTION' })

@@ -251,16 +251,8 @@ SOFTWARE.
 - **Source:** Simple Icons, https://github.com/simple-icons/simple-icons.
 - **Licence:** CC0 1.0 Universal, a public domain dedication, at https://creativecommons.org/publicdomain/zero/1.0/. It asks for no notice; this entry records where the file came from. The mark itself is Apple Inc.'s trademark, which the dedication does not cover.
 
-## Apple Pay mark
+## Payment brand marks
 
-- **File:** `packages/form/src/official-marks.ts`, the `apple_pay` entry, which the donation form ships in the payment-method stack on its first step's Continue.
-- **What it is:** the Apple logo of Apple's Apple Pay mark (the published file is 166 by 106), cropped to the logo with the "Pay" wordmark, the frame and the base removed. The logo's two paths and their fills and transform are the published file's, unchanged (whitespace in a path's data collapsed to single spaces), and the `viewBox` is the box those paths span, so nothing is redrawn, recoloured, stretched or clipped. It is drawn in a 30px circle beside the other payment methods.
-- **Source:** Apple Inc., https://developer.apple.com/assets/elements/icons/apple-pay/apple-pay.svg.
-- **Brand rule:** Apple's Apple Pay marketing and identity guidelines allow the whole mark, unaltered and with clear space around it, to show that Apple Pay is accepted; they do not allow the logo alone to stand for the payment method. Showing the logo alone is the product owner's decision and not a use the brand rules cover. No licence text is distributed with the file. The mark is Apple Inc.'s trademark and this repository's licence does not cover it.
-
-## Google Pay acceptance mark
-
-- **File:** `packages/form/src/official-marks.ts`, the `google_pay` entry, which the donation form ships in the payment-method stack on its first step's Continue.
-- **What it is:** the four-colour "G" of Google's Google Pay acceptance mark (the published file is 1094 by 742), cropped to the G with the "Pay" wordmark, the base and the outline removed. The G's four paths and their fills are the published file's, unchanged (whitespace in a path's data collapsed to single spaces), and the `viewBox` is the box those paths span, so nothing is redrawn, recoloured, stretched or clipped. It is drawn in a 30px circle beside the other payment methods.
-- **Source:** Google LLC, the asset pack https://developers.google.com/static/pay/api/download-assets/Google-Pay-Acceptance.zip, file `Google Pay Mark/google-pay-mark_800.svg`.
-- **Brand rule:** the Google Pay API brand guidelines allow the whole acceptance mark, unaltered and with its clear space kept (at least half the cap height of the G on every side), to show that Google Pay is accepted; they do not allow the G alone to stand for the payment method. Showing the G alone is the product owner's decision and not a use the brand rules cover. No licence text is distributed with the file. The mark is Google LLC's trademark and this repository's licence does not cover it.
+- **Files:** `packages/form/src/registry/styles/payment-logos/*.svg` (Apple, Google, PayPal, Venmo, Bitcoin and Chariot), copied from the Better Giving design registry's `payment-logos` item by its CLI and drawn by `packages/form/src/method-marks.ts` in the donation form's payment-method drawer, its trigger and its review step.
+- **What they are:** each brand's own published vector, with the changes the registry lists and nothing else; `packages/form/src/registry/styles/payment-logos.usage.md` names each file's source and those changes.
+- **Licence:** none is distributed with the files. Each mark belongs to its brand's owner, used to name the payment method the form offers, and this repository's licence does not cover them.

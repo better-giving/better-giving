@@ -10,6 +10,7 @@ import type {
 	PaymentElementLike,
 	StripeLike
 } from '@better-giving/form/embed/stripe';
+import { asPriced } from '@better-giving/form/currency';
 import { CHARIOT_TAG } from '@better-giving/form/embed/chariot';
 import type { ChallengeSeams } from '@better-giving/form/embed/challenge';
 import type { TurnstileLike } from '@better-giving/form/embed/turnstile';
@@ -121,14 +122,18 @@ const FEE_RULES: FeeRules = {
 const CONFIG: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000001',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [1000, 2500, 5000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [1000, 2500, 5000],
+			feeRules: FEE_RULES
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 500000,
 	frequencies: ['one_time', 'monthly', 'yearly'],
 	paymentMethods: ['card'],
 	feeCoverage: 'optional',
-	feeRules: FEE_RULES,
 	locale: 'en-US',
 	orgLegalName: 'Helping Hands',
 	ein: '12-3456789',
@@ -2851,7 +2856,7 @@ describe('what the donor gives, on the first step', () => {
 		expect(button.getAttribute('aria-haspopup')).toBe('dialog');
 		expect(button.getAttribute('aria-expanded')).toBe('false');
 		expect(button.getAttribute('aria-label')).toBe(
-			unitPill(WITH_CRYPTO, { coin: true, stock: false }, undefined).name
+			unitPill(asPriced(WITH_CRYPTO), { coin: true, stock: false }, undefined).name
 		);
 		expect(button.querySelector('.unit-code')?.textContent).toBe('USD');
 		expect(button.querySelector('.ds-avatar-group')?.getAttribute('aria-hidden')).toBe('true');
@@ -2863,7 +2868,7 @@ describe('what the donor gives, on the first step', () => {
 
 		const everything = await card(WITH_EVERYTHING);
 		expect(pill(everything.root).getAttribute('aria-label')).toBe(
-			unitPill(WITH_EVERYTHING, { coin: true, stock: true }, undefined).name
+			unitPill(asPriced(WITH_EVERYTHING), { coin: true, stock: true }, undefined).name
 		);
 		expect(discs(everything.root)).toEqual([
 			FLAG_SRC.us,
@@ -2982,7 +2987,7 @@ describe('what the donor gives, on the first step', () => {
 
 		expect(trail().querySelector('.adorn-figure + .adorn-unit')).not.toBeNull();
 		expect(one(root, '.adorn-figure').hidden).toBe(false);
-		expect(one(root, '.adorn-figure').textContent).toBe('≈ $482.10');
+		expect(one(root, '.adorn-figure').textContent).toBe('~$482.10');
 		expect(one(root, '.adorn-unit').textContent).toBe('BTC');
 		expect(root.querySelector('.unit-estimate')).toBeNull();
 		expect(root.textContent).not.toContain('valued in US dollars');
@@ -3055,7 +3060,7 @@ describe('what the donor gives, on the first step', () => {
 			await priced();
 			expect(tray.getAttribute('data-figure')).toBe('below');
 			const under = one(root, '.unit-figure');
-			expect(under.textContent).toBe('≈ $482.10');
+			expect(under.textContent).toBe('~$482.10');
 			expect(under.getAttribute('aria-hidden')).toBe('true');
 
 			type(quantity(root), '0.005');
@@ -3069,7 +3074,7 @@ describe('what the donor gives, on the first step', () => {
 	});
 
 	// a laid-out row, given since happy-dom lays nothing out: every line is 12 per character, so the
-	// figure `≈ $482.10` is 108 and `BTC` 36; the tile is 300, and the box beside its marks is 136
+	// figure `~$482.10` is 96 and `BTC` 36; the tile is 300, and the box beside its marks is 136
 	// (`clientWidth`, and the `inline-size` `contentRoom` in ./steps/amount.tsx reads) with no border
 	// and 12 and 8 of inline padding, so the value has 116 of room.
 	const laidOut = async (amount: string): Promise<HTMLElement> => {
@@ -3257,15 +3262,16 @@ describe('what the donor gives, on the first step', () => {
 		expect(continueOf(root).querySelector('.action-label')?.textContent).toBe(copy.CONTINUE);
 	});
 
-	// the slot the payment methods' circles mount in stands empty and draws nothing.
-	it('holds an empty, hidden slot for the method circles inside Continue', async () => {
+	// the methods are drawn under Continue, on the form's trigger, and nothing inside it holds them.
+	it('draws no slot for method circles inside Continue', async () => {
 		deployment();
 		const { root } = await card(WITH_EVERYTHING);
-		const slot = one(continueOf(root), '.method-marks');
 
-		expect(slot.hidden).toBe(true);
-		expect(slot.getAttribute('aria-hidden')).toBe('true');
-		expect(slot.childNodes).toHaveLength(0);
+		expect(continueOf(root).querySelector('.method-marks')).toBeNull();
+		expect([...continueOf(root).children].map((child) => child.className)).toEqual([
+			'action-label',
+			'ds-spinner'
+		]);
 	});
 
 	it('goes from a stock picked on step 1 through the details to the stock pending screen', async () => {
@@ -3584,7 +3590,7 @@ describe('a crypto gift', () => {
 
 	/** the review step's words for the USDT gift at $25.00, by whether the fee is covered. */
 	const reviewOf = (covers: boolean) =>
-		coinReview(CRYPTO, {
+		coinReview(asPriced(CRYPTO), {
 			giftMinor: 2500,
 			covers,
 			// the crypto rule's 1% (`FEE_RULES` above), grossed up so the gift arrives whole.
@@ -3791,7 +3797,7 @@ describe('a crypto gift', () => {
 				await priced();
 
 				expect(underBox(root)).toBeNull();
-				expect(one(root, '.adorn-figure').textContent).toBe('≈ $25.00');
+				expect(one(root, '.adorn-figure').textContent).toBe('~$25.00');
 				expect(quantity(root).getAttribute('aria-describedby')).toBe('amount-estimate');
 				expect(one(root, '#amount-estimate').textContent).toBe('About $25.00 in US dollars');
 				expect(said(root)).not.toContain(COIN_PRICE_FAILED);
@@ -4309,7 +4315,7 @@ describe('a crypto gift', () => {
 		expect(one(root, '#amount-problem').textContent).toBe(
 			coinRefusalSentence(
 				{ code: 'below_minimum', coin: 'usdttrc20', minAmountMinor: 1200 },
-				CRYPTO
+				asPriced(CRYPTO)
 			)
 		);
 		expect(document.activeElement).toBe(quantity(root));
@@ -4330,7 +4336,7 @@ describe('a crypto gift', () => {
 			await throughReview(root);
 
 			expect(one(root, '#amount-problem').textContent).toBe(
-				coinRefusalSentence({ code, coin: 'usdttrc20' }, CRYPTO)
+				coinRefusalSentence({ code, coin: 'usdttrc20' }, asPriced(CRYPTO))
 			);
 		}
 	);
@@ -4345,7 +4351,7 @@ describe('a crypto gift', () => {
 
 		expect(onFirstStep(root)).toBe(true);
 		expect(one(root, '#amount-problem').textContent).toBe(
-			coinRefusalSentence({ code: 'coin_not_accepted', coin: 'usdttrc20' }, CRYPTO)
+			coinRefusalSentence({ code: 'coin_not_accepted', coin: 'usdttrc20' }, asPriced(CRYPTO))
 		);
 		expect(document.activeElement).toBe(pill(root));
 		// the caret lands on the pill, so the pill is what says why.

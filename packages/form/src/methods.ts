@@ -1,0 +1,187 @@
+// the ways to pay as the first step offers them: the drawer's rows, what each costs beside card, the
+// trigger that opens the drawer, and the words of the step's button.
+//
+// pure, with no DOM, so what the flow decides (`connect` in ./connect.ts) is handed to these words
+// and ./views.ts draws them. which rails are offered at all is the flow's (`methodIsPickable` in
+// ./checkout.machine.ts); a rail the picked currency does not take is still listed here, refused.
+
+import { methodInCurrency, type MethodCurrencyRefusal } from './currency';
+import { estimateFee, feeRuleIn } from './fee';
+import { formatMinor } from './money';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
+import type { FormValue } from './value';
+
+/** what a rail costs the donor beside card: less, more, or nothing at all. */
+export type MethodCost = { readonly kind: 'saves' | 'more' | 'none'; readonly words: string };
+
+/**
+ * one row of the drawer. `name` is the row's accessible name, which carries the refusal where there
+ * is one; `tag` is the short word drawn at its end in that case.
+ */
+export type MethodRow = {
+	readonly method: PaymentMethod;
+	readonly label: string;
+	readonly name: string;
+	readonly picked: boolean;
+	readonly refusal: MethodCurrencyRefusal | null;
+	readonly tag: string | null;
+	readonly cost: MethodCost | null;
+};
+
+/** the drawer's heading, and the trigger's words. */
+export const DRAWER_TITLE = 'Choose payment methods';
+export const TRIGGER_LABEL = 'Choose other payment methods';
+
+/**
+ * the words a refused row adds to its name, and the tag drawn at its end in sentence case, which
+ * the tag's sheet sets in capitals (./registry/styles/option-row-css.usage.md).
+ */
+const REFUSAL_WORDS: Readonly<Record<MethodCurrencyRefusal, { name: string; tag: string }>> = {
+	usd_only: { name: 'US dollars only', tag: 'USD only' }
+};
+
+/** what the first step stands on when the drawer lists its rows. */
+export type MethodStanding = {
+	/** the rails the drawer lists, in any order; the rows take the design's. */
+	readonly offered: readonly PaymentMethod[];
+	readonly picked: PaymentMethod | undefined;
+	/** the `FormCurrency.code` picked on the pill. */
+	readonly currency: string;
+	/** the gift of money on the draft, absent before there is one. */
+	readonly amountMinor: number | undefined;
+	readonly coversFee: boolean;
+};
+
+export function methodRows(
+	config: Pick<FormConfig, 'currencies' | 'locale'>,
+	standing: MethodStanding
+): readonly MethodRow[] {
+	return PAYMENT_METHODS.filter((method) => standing.offered.includes(method)).map((method) => {
+		const label = PAYMENT_METHOD_LABELS[method];
+		const taken = methodInCurrency(method, standing.currency);
+		const refusal = taken.ok ? null : taken.reason;
+		const words = refusal === null ? null : REFUSAL_WORDS[refusal];
+		return {
+			method,
+			label,
+			name: words === null ? label : `${label}, ${words.name}`,
+			picked: method === standing.picked,
+			refusal,
+			tag: words?.tag ?? null,
+			cost: refusal === null ? costBesideCard(config, standing, method) : null
+		};
+	});
+}
+
+/**
+ * what `method` costs the donor beside card at the amount on the draft, priced at the currency's
+ * rules: "No fee" where its rule takes nothing and card's takes something, and otherwise the
+ * difference in the fee the donor covers. a donor who does not cover the fee pays the gift on every
+ * rail, so no difference is stated then. `null` where there is nothing to state.
+ */
+function costBesideCard(
+	config: Pick<FormConfig, 'currencies' | 'locale'>,
+	standing: MethodStanding,
+	method: PaymentMethod
+): MethodCost | null {
+	const { amountMinor, currency } = standing;
+	if (method === 'card' || amountMinor === undefined) return null;
+	const fee = (rail: PaymentMethod) =>
+		estimateFee(amountMinor, feeRuleIn(config.currencies, currency, rail))?.feeMinor ?? null;
+	const own = fee(method);
+	const card = fee('card');
+	if (own === null || card === null || own === card) return null;
+	if (own === 0) return { kind: 'none', words: 'No fee' };
+	if (!standing.coversFee) return null;
+	const money = formatMinor(Math.abs(own - card), config.locale, currency);
+	return own < card
+		? { kind: 'saves', words: `Saves ${money}` }
+		: { kind: 'more', words: `${money} more` };
+}
+
+/**
+ * the trigger under the step's button: its words, its accessible name naming every other rail the
+ * drawer takes, and the marks its stack draws. `null` where card is the only row.
+ */
+export type MethodTrigger = {
+	readonly label: typeof TRIGGER_LABEL;
+	readonly name: string;
+	/** the rails whose own brand mark the stack draws, in the rows' order. */
+	readonly marks: readonly PaymentMethod[];
+	/** the count drawn after them, 0 for none. */
+	readonly more: number;
+};
+
+/** the rails drawn by their brand's own mark, which is what the stack shows. */
+const BRANDED: readonly PaymentMethod[] = [
+	'apple_pay',
+	'google_pay',
+	'paypal',
+	'venmo',
+	'daf',
+	'crypto'
+];
+
+/** how many marks the stack draws before it counts the rest. */
+const MARKS_SHOWN = 4;
+
+export function methodTrigger(rows: readonly MethodRow[]): MethodTrigger | null {
+	const others = rows.filter((row) => !row.picked && row.refusal === null);
+	if (rows.length < 2) return null;
+	const branded = others.filter((row) => BRANDED.includes(row.method)).map((row) => row.method);
+	// four marks fit beside the words; past that three are drawn and the count stands for the rest.
+	const marks = branded.length <= MARKS_SHOWN ? branded : branded.slice(0, MARKS_SHOWN - 1);
+	return {
+		label: TRIGGER_LABEL,
+		// every other row refused leaves no rail to list, and the drawer still opens on the refusals.
+		name:
+			others.length === 0
+				? TRIGGER_LABEL
+				: `${TRIGGER_LABEL}: ${others.map((row) => row.label).join(', ')}`,
+		marks,
+		more: branded.length <= MARKS_SHOWN ? 0 : others.length - marks.length
+	};
+}
+
+/** each rail as the step's button names it, in the middle of a sentence. */
+const CONTINUE_NAMES: Readonly<Record<PaymentMethod, string>> = {
+	card: 'card',
+	ach: 'bank account',
+	apple_pay: 'Apple Pay',
+	google_pay: 'Google Pay',
+	paypal: 'PayPal',
+	venmo: 'Venmo',
+	daf: 'donor-advised fund',
+	crypto: 'crypto',
+	stock: 'stocks',
+	ira_qcd: 'IRA (QCD)'
+};
+
+/** the first step's button: "Continue with card". */
+export function continueLabel(method: PaymentMethod): string {
+	return `Continue with ${CONTINUE_NAMES[method]}`;
+}
+
+/** the review step's row naming the rail picked, which its Change takes back to the first step. */
+export type ReviewMethod = { readonly method: PaymentMethod; readonly name: string };
+
+/**
+ * the review step's method row, or `null` on card, whose fields stand on the step instead. a coin
+ * gift names its amount and ticker beside the rail, which is the one place that step states them.
+ */
+export function reviewMethod(
+	method: PaymentMethod,
+	inKind: FormValue['inKind'],
+	coins: FormConfig['coins']
+): ReviewMethod | null {
+	if (method === 'card') return null;
+	const label = PAYMENT_METHOD_LABELS[method];
+	if (inKind?.kind !== 'coin') return { method, name: label };
+	const ticker = coins?.find((coin) => coin.coin === inKind.coin)?.ticker ?? inKind.coin;
+	return { method, name: `${label}, ${inKind.quantity} ${ticker.toUpperCase()}` };
+}
+
+/** the gifts a rail makes, in the middle of a sentence: "Venmo gifts". */
+export function railGifts(method: PaymentMethod): string {
+	return `${CONTINUE_NAMES[method]} gifts`;
+}

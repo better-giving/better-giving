@@ -79,7 +79,8 @@ export type UnitChoice = {
 	readonly options: readonly UnitOption[];
 	/** whether a ticker search stands under the list once the donor types. */
 	readonly stocks: boolean;
-	readonly onChange: (value: string) => void;
+	/** the key picked, and the search's row for it where the pick is a stock. */
+	readonly onChange: (value: string, stock?: TickerMatch) => void;
 };
 
 export type UnitPanelHandlers = {
@@ -459,7 +460,16 @@ export function createUnitPanel(doc: Document, handlers: UnitPanelHandlers): Uni
 		// on every pick, the picked row again included, which `onValueChange` does not hear: a re-pick
 		// is how a coin whose price check failed is asked again (`SET_UNIT` in ./checkout.machine.ts).
 		onSelect: ({ itemValue }: zag.SelectionDetails) => {
-			current?.onChange(itemValue);
+			const found =
+				stocks.status === 'results'
+					? stocks.matches
+					: stocks.status === 'loading'
+						? stocks.held
+						: [];
+			current?.onChange(
+				itemValue,
+				found.find((match) => unitKey({ kind: 'stock', ticker: match.symbol }) === itemValue)
+			);
 			dismiss(true);
 		}
 	}));

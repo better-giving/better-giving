@@ -22,9 +22,12 @@
 
 import { createActor, type Actor } from 'xstate';
 import {
+	challengeAwaitsDonor,
 	checkoutMachine,
 	fundIsOffered,
 	openFund,
+	pickedCurrency,
+	pickedMethod,
 	pledgeIsOffered,
 	venmoIsOffered,
 	type CheckoutContext,
@@ -32,7 +35,7 @@ import {
 	type CheckoutInput,
 	type Failure
 } from './checkout.machine';
-import { connect, type State } from './connect';
+import { connect, paymentReading, type State } from './connect';
 import { readFormConfig } from './config';
 import { CARD_THEME, SLOT_NAMES } from './parts';
 import {
@@ -43,16 +46,24 @@ import {
 	domPropTypes,
 	put
 } from './views';
-import type { FundReports } from './ports';
-import type { FormConfig, Frequency, PaymentMethod, TickerMatch } from './v1';
+import type { FundReports, PaymentReading } from './ports';
+import { isWalletMethod } from './value';
+import type { FormConfig, Frequency, PaymentMethod, TickerMatch, WalletMethod } from './v1';
 import avatarStyles from './registry/styles/avatar-css.css?inline';
+import badgeStyles from './registry/styles/badge-css.css?inline';
+import bareIconStyles from './registry/styles/bare-icon-button-css.css?inline';
+import bottomSheetStyles from './registry/styles/bottom-sheet-css.css?inline';
 import buttonStyles from './registry/styles/button-css.css?inline';
 import checkboxStyles from './registry/styles/checkbox-css.css?inline';
 import fieldStyles from './registry/styles/field-css.css?inline';
 import spinnerStyles from './registry/styles/spinner-css.css?inline';
 import noticeStyles from './registry/styles/notice-card-css.css?inline';
+import optionRowStyles from './registry/styles/option-row-css.css?inline';
+import textButtonStyles from './registry/styles/text-button-css.css?inline';
+import avatarTriggerStyles from './registry/styles/avatar-trigger-css.css?inline';
 import tokens from './styles/tokens.css?inline';
 import partStyles from './styles/parts.css?inline';
+import seamStyles from './styles/seams.css?inline';
 import layoutStyles from './styles/layout.css?inline';
 import motionStyles from './styles/motion.css?inline';
 import { brandCss, brandSeedOf, seedWatch } from './styles/brand';
@@ -135,7 +146,7 @@ export type FormCheckout = {
 	 * absent on every runtime a deployment serves.
 	 *
 	 * the dev page's stock pledge is the one such control (packages/form/dev): no screen sends
-	 * `PLEDGE_STOCK`, because a stock picked on the first step is saved by the details step's own
+	 * `PLEDGE_STOCK`, because a stock picked on the first step is saved by the review step's own
 	 * press, and the stock screens are drawn from the element itself rather than from a copy of it.
 	 */
 	readonly steer?: (send: (event: CheckoutEvent) => void) => void;
@@ -146,14 +157,6 @@ export type FormCheckout = {
 	 */
 	readonly searchTickers?: (query: string, signal: AbortSignal) => Promise<readonly TickerMatch[]>;
 	/**
-	 * how many options the payment box lists, handed to `listener` now and on every change.
-	 *
-	 * the card heads the box only where there is a choice in it, and the count moves after the flow
-	 * does not: a processor's rows are drawn when its own script answers, and the fund's with the
-	 * cadence.
-	 */
-	readonly rows: (listener: (count: number) => void) => void;
-	/**
 	 * `listener` called once no processor still up takes a repeating gift while one taking a
 	 * one-time gift is — now, where that has already happened, or when it does.
 	 *
@@ -163,6 +166,24 @@ export type FormCheckout = {
 	 * ./checkout.machine.ts).
 	 */
 	readonly repeatingUnavailable: (listener: () => void) => void;
+	/**
+	 * `listener` handed the wallets this device can pay with, now where they are known and on every
+	 * change. the first step's drawer lists Apple Pay and Google Pay only once reported here
+	 * (`SET_WALLETS` in ./checkout.machine.ts); absent, it lists neither.
+	 */
+	readonly wallets?: (listener: (wallets: readonly WalletMethod[]) => void) => void;
+	/**
+	 * the rail the first step picked and what the review step states for it (`paymentReading` in
+	 * ./connect.ts), told on every reading: the payment box stands that rail's fields or button
+	 * alone. absent on a runtime with nothing to narrow.
+	 */
+	readonly show?: (reading: PaymentReading | null) => void;
+	/**
+	 * `listener` called on a press of a wallet's own button, which the card makes its own press
+	 * (`walletPressed` below) and answers whether the flow took it. absent on a runtime that draws no
+	 * wallet button.
+	 */
+	readonly walletPressed?: (listener: () => boolean) => void;
 	/**
 	 * takes the provider's own fields down, which removing the node they were mounted into does not
 	 * do.
@@ -272,9 +293,9 @@ export type FormRuntime = {
 	 * callbacks rather than return values because both answer whenever the provider's script gets
 	 * around to it, which is long after this call returns.
 	 *
-	 * this card draws no rail control: the provider's own fields are the picker, so the runtime
-	 * reports what they hold and `#start` below turns each report into a `SET_METHOD`. `null` is
-	 * one of the answers — see `chosenRail` in ./embed/stripe.ts.
+	 * `onRail` is the provider's own picker reporting what it holds. the rail is the first step's
+	 * pick and the payment box is narrowed to it (`FormCheckout.show`), so `#start` reads nothing
+	 * off these reports.
 	 *
 	 * `onUnavailable` is the payment surface saying it never came up, at most once, carrying the
 	 * sentence a donor reads and the fix whoever embedded the form needs. `#start` turns it into a
@@ -434,9 +455,10 @@ function sheetsFor(doc: Document): readonly CSSStyleSheet[] {
 	const shadow = [
 		build(tokens),
 		build(
-			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}`
+			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}\n${bareIconStyles}\n${bottomSheetStyles}\n${optionRowStyles}\n${textButtonStyles}\n${avatarTriggerStyles}`
 		),
 		build(partStyles),
+		build(seamStyles),
 		build(layoutStyles),
 		build(motionStyles)
 	];
@@ -507,9 +529,40 @@ function successDetail(context: CheckoutContext): DonateFormEventDetails['bg-don
 	return {
 		formId: context.config.formId,
 		amountMinor: quote === null || quote.deposit !== undefined ? null : quote.totalMinor,
-		currency: context.config.currency.toUpperCase(),
+		currency: pickedCurrency(context).code,
 		frequency: context.fv?.frequency ?? null
 	};
+}
+
+/** what the card's live region says when a wallet press is refused while the challenge is unsolved. */
+export const WALLET_WAITS_ON_CHALLENGE =
+	'Complete the security check below, then press the button again.';
+
+/**
+ * a wallet's own button pressed, made this card's press: the review step's Donate, which mints the
+ * quote, or the correction screen's Confirm, which confirms the one in hand. answers whether the flow
+ * took it, which is whether the wallet's sheet opens (./embed/wallet-button.ts). a review-step
+ * press the flow refused is answered by `refused`, as the card answers its own Donate.
+ */
+function walletPressed(
+	actor: Actor<typeof checkoutMachine>,
+	say: (words: string) => void,
+	refused: () => void
+): boolean {
+	const { value: on, context } = actor.getSnapshot();
+	// the sheet would cover the challenge the donor is being asked to solve, which is drawn at the
+	// foot of the review step instead (`#start` below), so the press is refused, and says why, until
+	// it is solved.
+	if (on === 'give' && challengeAwaitsDonor(context)) {
+		say(WALLET_WAITS_ON_CHALLENGE);
+		return false;
+	}
+	if (on === 'give') actor.send({ type: 'SUBMIT' });
+	else if (on === 'confirm') actor.send({ type: 'CONFIRM' });
+	else return false;
+	const took = actor.getSnapshot().value !== on;
+	if (!took && on === 'give') refused();
+	return took;
 }
 
 /** what the wait before a configuration lands is called, for a reader with no skeleton to watch. */
@@ -765,8 +818,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 *
 		 * a constructed stylesheet may only be adopted by the document it was constructed in — a
 		 * sheet from another one is a `NotAllowedError`
-		 * (https://developer.mozilla.org/en-US/docs/Web/API/Document/adoptedStyleSheets) — so the six
-		 * this root is holding are not the new document's to keep. all six are rebuilt rather than
+		 * (https://developer.mozilla.org/en-US/docs/Web/API/Document/adoptedStyleSheets) — so the seven
+		 * this root is holding are not the new document's to keep. all seven are rebuilt rather than
 		 * re-assigned, the brand scale's against the seed the new document gives. the document sheet
 		 * also has to reach the new document's own list, because `@property` registrations are
 		 * collected from the document tree.
@@ -1284,7 +1337,6 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			// callback while the actor is still being constructed, so there is nothing to send to
 			// yet. every real report arrives with the provider's script, which is later than both
 			// this assignment and `start` below.
-			let report: (method: PaymentMethod | null) => void = () => {};
 			let stop: (failure: Failure) => void = () => {};
 			let minted: (token: string) => void = () => {};
 			let unchallengeable: (failure: Failure) => void = () => {};
@@ -1298,7 +1350,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			const checkout = runtime.checkout(
 				config,
 				mount,
-				(method) => report(method),
+				// the rail is the first step's pick (`standOnGift` in ./checkout.machine.ts), and a
+				// surface narrowed to it (`FormCheckout.show`) reports nothing the flow reads.
+				() => {},
 				(failure) => stop(failure),
 				boot,
 				{
@@ -1311,11 +1365,20 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			this.#checkout = checkout;
 			if (this.#hasTouched) checkout.touch?.();
 			if (checkout.searchTickers !== undefined) searchTickers = checkout.searchTickers;
-			checkout.rows((count) => view.paymentRows(count));
-			const actor = createActor(checkoutMachine, { input: checkout.input });
-			report = (method) => actor.send({ type: 'SET_METHOD', method });
+			// this card's first step draws the drawer the rail is picked in.
+			const actor = createActor(checkoutMachine, {
+				input: { ...checkout.input, railFromPick: true }
+			});
 			stop = (failure) => actor.send({ type: 'PAYMENT_UNAVAILABLE', failure });
 			checkout.repeatingUnavailable(() => actor.send({ type: 'REPEATING_UNAVAILABLE' }));
+			checkout.wallets?.((wallets) => actor.send({ type: 'SET_WALLETS', wallets }));
+			checkout.walletPressed?.(() =>
+				walletPressed(
+					actor,
+					(words) => this.#announce(words, true),
+					() => view.pressRefused()
+				)
+			);
 			// through the same door a host writing their own layout has, rather than at the actor: a
 			// projection is what publishes `setTurnstileToken` (./connect.ts), so the token this
 			// element collects and the token a headless integrator hands in travel one path. built per
@@ -1348,6 +1411,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				checkout.offerFund(fundIsOffered(snapshot));
 				checkout.offerVenmo(venmoIsOffered(snapshot));
 				checkout.offerIra?.(pledgeIsOffered(snapshot, 'ira_qcd'));
+				checkout.show?.(paymentReading(snapshot));
 				view.update(api);
 				const { step } = api.state;
 
@@ -1373,10 +1437,17 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 
 				// a press held for a token while the widget asks the donor to solve something, which a
 				// widget in a hidden box cannot do. so it is drawn on the step the held press is projected
-				// on: the details step's own box for a stock gift, which has no review step (`holding` in
+				// on: the details step's own box for a stock pledged from there (`PLEDGE_STOCK`, `holding` in
 				// ./connect.ts), the review step's beside the press for every other. a redraw into the
 				// box it is already in does nothing, so this is said on every reading of that state.
-				if (snapshot.value === 'holding' && snapshot.context.challengeInteractive) {
+				// and before a wallet's own press, which is refused while the challenge asks for the donor
+				// (`walletPressed` above): the challenge is drawn in the same box, at the review step's foot.
+				const walletWaits =
+					snapshot.value === 'give' && isWalletMethod(pickedMethod(snapshot.context) ?? 'card');
+				if (
+					(snapshot.value === 'holding' || walletWaits) &&
+					snapshot.context.challengeInteractive
+				) {
 					this.#challenge?.redraw?.(step === 'details' ? view.challenge : view.heldChallenge);
 				}
 				// and the same for a lost pledge's save made again, which waits on the pledge screen.

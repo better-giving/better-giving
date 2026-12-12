@@ -46,14 +46,18 @@ const FEE_RULES: FeeRules = {
 const CONFIG: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000002',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500, 5000, 10000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 5000, 10000],
+			feeRules: FEE_RULES
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 500000,
 	frequencies: ['one_time', 'monthly'],
 	paymentMethods: ['card'],
 	feeCoverage: 'optional',
-	feeRules: FEE_RULES,
 	locale: 'en-US',
 	orgLegalName: 'Cedar Fork Community Pantry Inc.',
 	ein: '47-3829105',

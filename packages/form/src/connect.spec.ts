@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { checkoutMachine, ESTIMATE_DEBOUNCE_MS } from './checkout.machine';
 import { COIN_PRICE_FAILED } from './unit';
 import type { CheckoutEvent } from './checkout.machine';
-import { connect, sponsorShortName, TOP_LEVEL_STATES, type PropTypes } from './connect';
+import {
+	connect,
+	paymentReading,
+	sponsorShortName,
+	TOP_LEVEL_STATES,
+	type PropTypes
+} from './connect';
 import type { CheckoutPorts } from './ports';
 import { PAYMENT_METHODS, type FormConfig, type PaymentMethod, type QuoteRequest } from './v1';
 
@@ -15,25 +21,29 @@ import { PAYMENT_METHODS, type FormConfig, type PaymentMethod, type QuoteRequest
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly'],
 	paymentMethods: ['card', 'apple_pay'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -66,7 +76,7 @@ const identity: PropTypes<{
 	select: (props) => props
 };
 
-/** a started machine plus its api, which is what a host holds. */
+/** a started machine plus its api, which is what a host holds, on the embedded element's flow. */
 function api(
 	drive: (send: (event: never) => void) => void = () => {},
 	overrides: { readonly config?: FormConfig; readonly ports?: Partial<CheckoutPorts> } = {},
@@ -76,6 +86,7 @@ function api(
 		input: {
 			config: overrides.config ?? CONFIG,
 			ports: { ...PORTS, ...overrides.ports },
+			railFromPick: true,
 			...(resume === undefined ? {} : { resume })
 		}
 	});
@@ -90,15 +101,16 @@ function settle(): Promise<void> {
 }
 
 /** the donor at the review step with everything a typed rail needs already filled in. */
-const readyToSubmit = (send: (event: never) => void) => {
-	reviewed(send);
+const readyToSubmit = (send: (event: never) => void, method?: PaymentMethod) => {
+	reviewed(send, method);
 	send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' } as never);
 };
 
-/** the same donor before the challenge has minted a token. */
-const reviewed = (send: (event: never) => void) => {
+/** the same donor before the challenge has minted a token, on the rail the first step picked. */
+const reviewed = (send: (event: never) => void, method?: PaymentMethod) => {
 	send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
 	send({ type: 'SET_FREQUENCY', frequency: 'one_time' } as never);
+	if (method !== undefined) send({ type: 'PICK_METHOD', method } as never);
 	send({ type: 'CONTINUE' } as never);
 	send({
 		type: 'SET_CONTACT',
@@ -107,7 +119,6 @@ const reviewed = (send: (event: never) => void) => {
 		lastName: 'Lovelace'
 	} as never);
 	send({ type: 'CONTINUE' } as never);
-	send({ type: 'SET_METHOD', method: 'card' } as never);
 };
 
 /** a deployment offering every rail, so a case can commit the one it is about. */
@@ -122,8 +133,7 @@ const EVERY_RAIL: FormConfig = { ...CONFIG, paymentMethods: [...PAYMENT_METHODS]
  * a detour these cases are not about.
  */
 const submittedOn = (method: PaymentMethod) => (send: (event: never) => void) => {
-	readyToSubmit(send);
-	send({ type: 'SET_METHOD', method } as never);
+	readyToSubmit(send, method);
 	send({ type: 'TOGGLE_FEE_COVERAGE' } as never);
 	send({ type: 'SUBMIT' } as never);
 };
@@ -229,6 +239,7 @@ describe('the state projection', () => {
 			(send) => {
 				send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
 				send({ type: 'SET_FREQUENCY', frequency: 'one_time' } as never);
+				send({ type: 'PICK_METHOD', method: 'ach' } as never);
 				send({ type: 'CONTINUE' } as never);
 				send({
 					type: 'SET_CONTACT',
@@ -237,7 +248,6 @@ describe('the state projection', () => {
 					lastName: 'Lovelace'
 				} as never);
 				send({ type: 'CONTINUE' } as never);
-				send({ type: 'SET_METHOD', method: 'ach' } as never);
 				send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' } as never);
 				send({ type: 'SUBMIT' } as never);
 			},
@@ -294,8 +304,7 @@ describe('the state projection', () => {
 	it('projects the fund’s open window as a busy beat of its own', () => {
 		const { get } = api(
 			(send) => {
-				readyToSubmit(send);
-				send({ type: 'SET_METHOD', method: 'daf' } as never);
+				readyToSubmit(send, 'daf');
 				send({ type: 'OPEN_FUND' } as never);
 			},
 			{ config: EVERY_RAIL }
@@ -311,8 +320,7 @@ describe('the state projection', () => {
 	it('carries the granted figures onto the ending of a fund’s gift', async () => {
 		const { get } = api(
 			(send) => {
-				readyToSubmit(send);
-				send({ type: 'SET_METHOD', method: 'daf' } as never);
+				readyToSubmit(send, 'daf');
 				send({ type: 'OPEN_FUND' } as never);
 				send({ type: 'FUND_APPROVED', authorizationId: 'wfs_1', authorizedMinor: 5200 } as never);
 			},
@@ -475,16 +483,55 @@ describe('the prop getters', () => {
 		expect(group.options.map((option) => option.value)).toEqual(['one_time', 'monthly']);
 	});
 
+	it('reads the payment surface what the review step states, on the rail picked', () => {
+		const { actor } = api((send) => reviewed(send, 'ach'), {
+			config: { ...CONFIG, paymentMethods: ['card', 'ach'] }
+		});
+
+		expect(paymentReading(actor.getSnapshot())).toEqual({
+			method: 'ach',
+			currency: 'USD',
+			lines: [
+				{ name: 'Donation', amountMinor: 2500 },
+				{ name: 'Processing fee', amountMinor: 21 }
+			],
+			totalMinor: 2521,
+			quote: null
+		});
+	});
+
+	it('reads the correction screen’s figures and the quote its press confirms', async () => {
+		const corrected = { paymentToken: 'pi_1_secret_x', feeMinor: 150, totalMinor: 2650 };
+		const { actor } = api((send) => readyToSubmit(send), {
+			ports: { quote: async () => corrected }
+		});
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(actor.getSnapshot().value).toBe('confirm');
+		expect(paymentReading(actor.getSnapshot())).toEqual({
+			method: 'card',
+			currency: 'USD',
+			lines: [
+				{ name: 'Donation', amountMinor: 2500 },
+				{ name: 'Processing fee', amountMinor: 150 }
+			],
+			totalMinor: 2650,
+			quote: corrected
+		});
+	});
+
+	it('reads nothing before the review step', () => {
+		const { actor } = api((send) => send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never));
+
+		expect(paymentReading(actor.getSnapshot())).toBeNull();
+	});
+
 	it('offers no rail control of its own, and no wallet control, on any deployment', () => {
-		// the payment provider's own fields are the picker. a second control here would be a
-		// choice a donor could set two ways, and the provider collects for whichever rail its own
-		// fields are showing — so ours would be the copy that is wrong. the flow learns the rail
-		// from the provider instead, through `SET_METHOD`.
-		//
-		// a wallet the deployment lists gets no control either, and that is the exclusion rather
-		// than an omission: nothing in this package opens a wallet sheet, so a button for one
-		// would take a donor's authorization and have nowhere to spend it. asserted on a config
-		// that lists both wallets, which is the only config on which the absence means anything.
+		// the first step's drawer is the picker (`pickMethod`), and a wallet's button is the
+		// processor's own, drawn by the payment surface: neither is a control on this projection.
+		// asserted on a config that lists both wallets, which is the only config on which the
+		// absence means anything.
 		const { get } = api(() => {}, {
 			config: { ...CONFIG, paymentMethods: ['card', 'ach', 'apple_pay', 'google_pay'] }
 		});
@@ -844,7 +891,7 @@ describe('what the donor gives, projected', () => {
 		expect(get().unit.entry).toEqual({
 			name: 'Amount',
 			unitLabel: 'BTC',
-			estimate: '≈ $482.10',
+			estimate: '~$482.10',
 			estimateDescription: 'About $482.10 in US dollars',
 			unpriced: null
 		});
@@ -885,7 +932,7 @@ describe('what the donor gives, projected', () => {
 		answer = async () => 48_210;
 		typeIn('0.005');
 		await priced();
-		expect(get().unit.entry).toMatchObject({ estimate: '≈ $482.10', unpriced: null });
+		expect(get().unit.entry).toMatchObject({ estimate: '~$482.10', unpriced: null });
 
 		answer = async () => null;
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
@@ -907,6 +954,40 @@ describe('what the donor gives, projected', () => {
 			{ value: 'monthly', unavailable: true }
 		]);
 		expect(get().unit.cadenceNote).toBe('Stock gifts are one-time only.');
+	});
+
+	it('flags Monthly unavailable, named for the rail, while a rail that takes no repeating gift is picked', () => {
+		const { actor, get } = api(undefined, {
+			config: { ...UNITS, paymentMethods: ['card', 'venmo', 'daf', 'ira_qcd'] },
+			ports: PRICED
+		});
+		const options = () =>
+			(get().frequencyGroup as { options: { value: string; unavailable: boolean }[] }).options;
+
+		for (const [method, name] of [
+			['venmo', 'Monthly, not available for Venmo gifts'],
+			['daf', 'Monthly, not available for donor-advised fund gifts'],
+			['ira_qcd', 'Monthly, not available for IRA (QCD) gifts']
+		] as const) {
+			actor.send({ type: 'PICK_METHOD', method });
+			expect(options()).toMatchObject([
+				{ value: 'one_time', unavailable: false },
+				{ value: 'monthly', unavailable: true }
+			]);
+			expect(get().gift.cadenceNames.monthly).toBe(name);
+		}
+		actor.send({ type: 'PICK_METHOD', method: 'card' });
+		expect(options().every((option) => !option.unavailable)).toBe(true);
+		expect(get().gift.cadenceNames).toEqual({});
+	});
+
+	it('lists no rail that takes no repeating gift on a form taking no one-time gift', () => {
+		const { get } = api(undefined, {
+			config: { ...UNITS, frequencies: ['monthly'], paymentMethods: ['card', 'ach', 'venmo'] },
+			ports: PRICED
+		});
+
+		expect(get().gift.rows.map((row) => row.method)).toEqual(['card', 'ach']);
 	});
 
 	it('names the payment step on Continue for money, and says nothing of it for a coin', () => {

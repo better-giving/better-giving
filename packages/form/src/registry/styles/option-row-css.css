@@ -1,0 +1,143 @@
+/* the registry's option rows as plain css, no tailwind: a list of 48px row
+   buttons, each a 32px logo column, the name, and a trailing slot (a cost, a
+   saving, the chosen row's check, or a badge-css tag on a row disabled with a
+   reason). a hairline between rows. reads only the variables the `variables`
+   item declares. option-row-css.test.tsx asserts its computed look in light
+   and dark, for the default and example themes.
+
+   the spacing step, the type sizes and the weight live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. */
+.ds-option-rows {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* the hairline sits on the item, so the row's fill can reach past it; the
+   track lets a long name wrap instead of widening the row */
+.ds-option-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-block-start: 1px solid var(--hairline);
+}
+
+/* a row: its fill reaches 8px past the list's sides, so a hovered row's
+   logo and tag do not touch the fill's edge; the text stays on the list's
+   edges, in line with the hairlines */
+.ds-option-row {
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
+  --ds-font-weight-normal: 400;
+  box-sizing: border-box;
+  display: flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 3);
+  min-block-size: calc(var(--ds-spacing) * 12);
+  margin: 0 calc(var(--ds-spacing) * -2);
+  padding: calc(var(--ds-spacing) * 1.5) calc(var(--ds-spacing) * 2);
+  border: 0;
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: var(--gray-12);
+  font-family: var(--font-body);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+  font-weight: var(--ds-font-weight-normal);
+  text-align: start;
+  cursor: pointer;
+  appearance: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-option-row:hover:not([aria-disabled="true"]) {
+    background-color: var(--gray-4);
+  }
+}
+/* pressed: a step darker than hover, on touch too */
+.ds-option-row:active:not([aria-disabled="true"]) {
+  background-color: var(--gray-5);
+}
+.ds-option-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* the logo column: 32px, the mark 20px tall at its start, its width from its
+   view box. a glyph that is not a brand mark takes the column's gray-11 */
+.ds-option-row-logo {
+  display: flex;
+  flex: none;
+  align-items: safe center;
+  inline-size: calc(var(--ds-spacing) * 8);
+  color: var(--gray-11);
+}
+/* a single-colour brand mark (Apple's) is drawn in the name's ink: gray-12,
+   and the off row's gray-11 */
+.ds-option-row-logo-brand {
+  color: inherit;
+}
+.ds-option-row-logo > :is(img, svg) {
+  display: block;
+  inline-size: auto;
+  block-size: calc(var(--ds-spacing) * 5);
+}
+.ds-option-row-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
+/* the trailing slot: a cost or a saving at 14px, the chosen row's check, or
+   a tag */
+.ds-option-row-meta {
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  flex: none;
+  color: var(--gray-11);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ds-option-row-saving {
+  color: var(--success-subtle-fg);
+}
+.ds-option-row-check {
+  flex: none;
+  inline-size: calc(var(--ds-spacing) * 4.5);
+  block-size: calc(var(--ds-spacing) * 4.5);
+  color: var(--accent-11);
+}
+/* the tag: badge-css's quiet chip, in capitals on the badge tracking role */
+.ds-option-row > .ds-badge {
+  flex: none;
+  text-transform: uppercase;
+  letter-spacing: var(--ds-tracking-badge);
+}
+
+/* off, with a reason: it keeps focus (aria-disabled), takes no fill, its
+   name in gray-11 and its mark greyed at the registry's disabled opacity;
+   the page's click handler ignores it */
+.ds-option-row[aria-disabled="true"] {
+  color: var(--gray-11);
+  cursor: not-allowed;
+}
+.ds-option-row[aria-disabled="true"] > .ds-option-row-logo {
+  filter: grayscale(100%);
+  opacity: 0.6;
+}
+
+/* forced colors: the off row and its tag in GrayText; the chosen row is told
+   by its check, a shape, and the hovered row by a ring as the fill drops */
+@media (forced-colors: active) {
+  .ds-option-row[aria-disabled="true"],
+  .ds-option-row[aria-disabled="true"] > .ds-badge {
+    color: GrayText;
+  }
+}
+@media (forced-colors: active) and (hover: hover) and (pointer: fine) {
+  .ds-option-row:hover:not([aria-disabled="true"]) {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+}

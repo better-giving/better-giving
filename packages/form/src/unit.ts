@@ -10,8 +10,12 @@
 
 import { formatMinor, formatOffer } from './money';
 import type { CoinRefusal, coinEstimate } from './checkout.machine';
-import type { GiftUnit } from './value';
+import { railGifts } from './methods';
+import { givesOnce, isInKind, type AmountDraft, type GiftUnit } from './value';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
+
+/** what a figure is written with: the config's locale and the `FormCurrency.code` it is in. */
+type Priced = { readonly locale: string; readonly currency: string };
 
 /** the What you give panel's dialog name (./unit-panel.ts). */
 export const UNIT_PANEL_NAME = 'What you give';
@@ -46,23 +50,24 @@ export const SHARES = 'shares';
 export const SHARE_COUNT = 'Number of shares';
 
 /** a figure the estimate priced, as the review step states it: `About $482.10`. */
-export function aboutEstimate(minor: number, config: Pick<FormConfig, 'locale' | 'currency'>) {
+export function aboutEstimate(minor: number, config: Priced) {
 	return `About ${formatMinor(minor, config.locale, config.currency)}`;
 }
 
 /**
- * a coin amount the estimate priced, twice: `figure` as drawn in the box before the unit
- * (`≈ $482.10`), and `description` as the box is described to a screen reader, which states the
- * approximate figure in words instead of the sign (`About $482.10 in US dollars`). the currency is
- * named on a deployment in US dollars alone, the one currency these words are written for.
+ * a gift in kind the estimate priced, twice: `figure` as drawn at the end of its box (`~$482.10`),
+ * and `description` as the box is described to a screen reader, which states the approximate figure
+ * in words instead of the sign (`About $482.10 in US dollars`). the currency is named on a
+ * deployment in US dollars alone, the one currency these words are written for. the one builder of
+ * both, for the form's own card and the deployment's donor page alike.
  */
 export function estimateWords(
 	minor: number,
-	config: Pick<FormConfig, 'locale' | 'currency'>
+	config: Priced
 ): { readonly figure: string; readonly description: string } {
 	const usd = currencyOf(config.currency, config.locale).code === 'USD';
 	return {
-		figure: `≈ ${formatMinor(minor, config.locale, config.currency)}`,
+		figure: `~${formatMinor(minor, config.locale, config.currency)}`,
 		description: `${aboutEstimate(minor, config)}${usd ? ' in US dollars' : ''}`
 	};
 }
@@ -80,7 +85,7 @@ export const CONTINUE_TO_PAYMENT = 'Continue to payment';
 export const REVIEW = 'Review';
 export const ONE_TIME_GIFT = 'One-time gift';
 export const COVER_THE_FEE = 'Cover the processing fee';
-export const TOTAL_TODAY = 'Total today';
+export const TOTAL = 'Total';
 
 /**
  * a coin gift's review step as it reads: the money step's receipt with its fee switch, every figure
@@ -95,7 +100,7 @@ export type CoinReview = {
 	readonly feeSwitch: typeof COVER_THE_FEE;
 	readonly fee: string | null;
 	readonly feeLine: string | null;
-	readonly totalLabel: typeof TOTAL_TODAY;
+	readonly totalLabel: typeof TOTAL;
 	readonly total: string;
 	readonly action: typeof CONTINUE;
 };
@@ -106,7 +111,7 @@ export type CoinReview = {
  * ./checkout.machine.ts), passed in rather than summed here so the receipt and the press state one.
  */
 export function coinReview(
-	config: Pick<FormConfig, 'locale' | 'currency' | 'orgLegalName'>,
+	config: Priced & Pick<FormConfig, 'orgLegalName'>,
 	figures: {
 		readonly giftMinor: number;
 		readonly covers: boolean;
@@ -128,7 +133,7 @@ export function coinReview(
 			: added === null
 				? null
 				: `You add about ${added} toward the processing fee.`,
-		totalLabel: TOTAL_TODAY,
+		totalLabel: TOTAL,
 		total: aboutEstimate(figures.totalMinor, config),
 		action: CONTINUE
 	};
@@ -148,7 +153,7 @@ export const COIN_REFUSED = 'no longer accepted';
  */
 export function coinRefusalSentence(
 	refusal: CoinRefusal,
-	config: Pick<FormConfig, 'coins' | 'locale' | 'currency'>
+	config: Priced & Pick<FormConfig, 'coins'>
 ): string {
 	const coinName =
 		config.coins?.find((coin) => coin.coin === refusal.coin)?.name ?? refusal.coin.toUpperCase();
@@ -287,7 +292,7 @@ export type UnitPill = {
 /** which kinds besides the currency the first step offers (`unitsOffered` in ./checkout.machine.ts). */
 export type UnitsOffered = { readonly coin: boolean; readonly stock: boolean };
 
-type PillConfig = Pick<FormConfig, 'currency' | 'locale' | 'coins'>;
+type PillConfig = Priced & Pick<FormConfig, 'coins'>;
 
 export function unitPill(
 	config: PillConfig,
@@ -326,8 +331,9 @@ export function unitPill(
 
 /**
  * the entry for a gift in kind: the unit at the end of its one box and, once a coin amount is priced,
- * its estimate before the unit (`estimateWords`); a share count has none. `null` on a gift in the
- * currency, which the amount tiles take.
+ * its estimate before the unit (`estimateWords`), as the deployment's donor page draws them
+ * (packages/app/src/lib/donate/steps/amount.tsx); the form's own card draws `giftEntry` below. a share
+ * count has none. `null` on a gift in the currency, which the amount tiles take.
  *
  * `unpriced` is `COIN_PRICE_FAILED` while the price check of the coin amount in the box has failed,
  * and `null` otherwise: while a read is out, once it prices, on an empty box and under a share count.
@@ -344,7 +350,7 @@ export type UnitEntry = {
 };
 
 export function unitEntry(
-	config: PillConfig & Pick<FormConfig, 'currency'>,
+	config: PillConfig,
 	picked: GiftUnit | undefined,
 	estimate: ReturnType<typeof coinEstimate>
 ): UnitEntry | null {
@@ -366,6 +372,101 @@ export function unitEntry(
 		estimateDescription: words?.description ?? null,
 		unpriced: estimate?.status === 'unpriced' ? COIN_PRICE_FAILED : null
 	};
+}
+
+/** the pill's code while a stock is picked and no ticker named. */
+export const NO_TICKER = 'Ticker';
+
+/**
+ * the first step's pill for what the gift is given in: the coin or the ticker while one is picked,
+ * and otherwise the currency, plain text where the form offers one (`config.currency` is the one
+ * picked).
+ */
+export function giftPill(
+	config: PillConfig & Pick<FormConfig, 'currencies'>,
+	picked: GiftUnit | undefined
+): UnitPill {
+	if (picked?.kind === 'stock' && picked.ticker === '') {
+		return { state: 'picked', code: NO_TICKER, name: 'Stock: choose a ticker', marks: [] };
+	}
+	if (isInKind(picked)) return unitPill(config, { coin: true, stock: true }, picked);
+	const code = currencyOf(config.currency, config.locale).code;
+	return config.currencies.length > 1
+		? { state: 'picked', code, name: `Currency: ${code}`, marks: [] }
+		: { state: 'text', code, name: code, marks: [] };
+}
+
+/** the amount's label: shares are counted, everything else is how much. */
+export const HOW_MUCH = 'How much';
+export const HOW_MANY_SHARES = 'How many shares';
+
+/**
+ * a repeating cadence's accessible name while the gift is one-time whatever the track holds
+ * (`givesOnce` in ./value.ts), which says why it is not taken in place of a note under the track:
+ * `Monthly, not available for crypto gifts`, `Monthly, not available for Venmo gifts`.
+ */
+export function unavailableCadenceName(
+	label: string,
+	draft: Pick<AmountDraft, 'unit' | 'method'>
+): string | null {
+	if (draft.unit?.kind === 'coin') return `${label}, not available for crypto gifts`;
+	if (draft.unit?.kind === 'stock') return `${label}, not available for stock gifts`;
+	if (!givesOnce(draft) || draft.method === undefined) return null;
+	return `${label}, not available for ${railGifts(draft.method)}`;
+}
+
+/**
+ * the box a coin amount or share count is typed in, as the first step draws it: its visible label
+ * where the label names the box itself (`How many shares`), its accessible name, and the estimate of
+ * the gift in its trailing slot — `figure` drawn (`~$482.10`) and `description` read — where one is
+ * priced. the unit is the pill's alone.
+ */
+export type GiftEntry = {
+	readonly label: string | null;
+	readonly name: string;
+	readonly figure: string | null;
+	readonly description: string | null;
+	readonly unpriced: string | null;
+};
+
+/**
+ * `estimate` is the coin amount's (`coinEstimate`), in the opening currency `config` names; a share
+ * count is priced at the ticker's price where the search answered one, which is in US dollars
+ * (`TickerMatch.priceMinor` in ./v1.ts).
+ */
+export function giftEntry(
+	config: Priced,
+	picked: GiftUnit | undefined,
+	estimate: ReturnType<typeof coinEstimate>,
+	shares: string | null
+): GiftEntry | null {
+	if (picked?.kind === 'stock') {
+		const price = picked.priceMinor;
+		const minor =
+			price === undefined || shares === null ? null : Math.round(Number(shares) * price);
+		return {
+			label: HOW_MANY_SHARES,
+			name: HOW_MANY_SHARES,
+			...trailing(minor, { locale: config.locale, currency: 'USD' }),
+			unpriced: null
+		};
+	}
+	if (picked?.kind !== 'coin') return null;
+	const minor = estimate?.status === 'priced' ? estimate.minor : null;
+	return {
+		label: null,
+		name: 'Amount',
+		...trailing(minor, config),
+		unpriced: estimate?.status === 'unpriced' ? COIN_PRICE_FAILED : null
+	};
+}
+
+function trailing(
+	minor: number | null,
+	config: Priced
+): { readonly figure: string | null; readonly description: string | null } {
+	if (minor === null || !Number.isSafeInteger(minor)) return { figure: null, description: null };
+	return estimateWords(minor, config);
 }
 
 /** the note under the cadence track, or `null` on a gift in the currency. */
