@@ -1246,16 +1246,6 @@ const FEE_TOGGLE_LABEL = COVER_THE_FEE;
 const NOTIFY_SHUT = '+ Notify recipient';
 const NOTIFY_OPEN = '\u2212 Notify recipient';
 
-/**
- * the one thing a press on the review step can be refused for, in words.
- *
- * it names the decision rather than the box: the fields inside are the provider's, in a frame on
- * its own origin, and a donor who has not picked a rail has nothing to type into yet. stated once
- * because it travels two channels — the sentence on the card, and the live region where the caret
- * cannot land (`updatePayment` below) — and two copies is how those two drift apart.
- */
-const PAYMENT_PROBLEM = 'Choose a payment method';
-
 /** the payment box's name. */
 const PAYMENT_NAME = 'Payment details';
 
@@ -3178,18 +3168,16 @@ export function createCard(
 	// mounted into is a light-DOM child of the host, projected in here through a slot, because a
 	// provider's script cannot complete a mount inside a shadow root. the rail is the first step's
 	// pick, and the box holds that rail's fields or button alone (`FormCheckout.show` in
-	// ./element.ts). `tabindex="-1"` so a refused press can put the caret here. it is the one thing on this step
-	// with a problem and no control of ours to land on: the fields inside are the provider's, in a
-	// frame on its own origin, and nothing here can reach one to focus it.
+	// ./element.ts). `tabindex="-1"` so the press that takes the one-time offer can put the caret
+	// here: the fields inside are the provider's, in a frame on its own origin, and nothing here can
+	// reach one to focus it.
 	//
 	// a role and a name, because the caret landing on a bare `<div>` announces nothing at all — a
-	// generic with no name is where a description goes unread and where the refusal a donor cannot
-	// see would be the one refusal nobody hears. `group` rather than `region`: a region is a
-	// landmark, and this card is inside a page it does not own. `aria-invalid` is deliberately not
-	// written here: it is not a global attribute and `group` does not support it, so it would be an
-	// attribute that reads as coverage and states nothing. the sentence reaches the box through
-	// `aria-describedby`, which is global — and it is one of the two channels the refusal travels,
-	// never the whole of it: `updatePayment` below says why the live region carries it as well.
+	// generic with no name is where a description goes unread. `group` rather than `region`: a
+	// region is a landmark, and this card is inside a page it does not own. `aria-invalid` is
+	// deliberately not written here: it is not a global attribute and `group` does not support it,
+	// so it would be an attribute that reads as coverage and states nothing. a decline carried back
+	// to the box reaches it through `aria-describedby`, which is global (`updatePayment` below).
 	//
 	// drawn `hidden`, which is the state of a box no provider is being prepared for: two empty rows
 	// above the button that spends the money read as a form still loading something. `#openPaymentBox`
@@ -3229,9 +3217,8 @@ export function createCard(
 	// (`stockSummary` in ./connect.ts), in place of the receipt.
 	const stockSummary = createPledgeList(doc, 'pledge-summary', 'review-summary');
 	stockSummary.set(null);
-	// built empty, because more than one sentence reaches it and `updatePayment` below writes every
-	// one of them. words here would be a second statement of one of the two, gone stale the first
-	// time it is reworded at its own site.
+	// built empty, because the sentence it carries is the rail's own decline, which `updatePayment`
+	// below writes.
 	const paymentMessage = make(doc, 'p', { class: 'message', id: 'payment-problem', hidden: true });
 
 	// the offer of a one-time gift, standing in place of the payment box and the Donate button while
@@ -3301,19 +3288,13 @@ export function createCard(
 			contributionInput.focus();
 			return;
 		}
-		// said on every press rather than on a press that moved the caret. two ways it does not move
-		// and neither is knowable from the press: a host page's own `::part(payment)` rule outranks
-		// this element's (../custom-elements.json), so a page that sets `display: none` on the box
-		// leaves `focus()` a no-op the platform reports to nobody — and Safari on macOS focuses no
-		// button on a click, so a mouse donor's second press re-focuses a box the caret is already on.
-		// the caret landing is a channel and never the only one.
+		// said on every press rather than on a press that moved the caret: Safari on macOS focuses no
+		// button on a click, so a mouse donor's second press finds the caret where the first left it.
 		repeated = true;
 		update(now());
-		// straight to the payment box, with no set to walk: the typed fields were settled on the
-		// step before this one and cannot be unsettled from here, so the rail is the whole of what
-		// this press can be refused for — or, on IRA (QCD), the custodian, whose box is ours.
+		// the typed fields were settled on the step before this one and the rail is the first step's
+		// pick, so what else a press here is refused for is IRA (QCD)'s custodian, whose box is ours.
 		if (after.step === 'give' && after.method === 'ira_qcd') iraPanel.focus();
-		else payment.focus();
 	});
 
 	// the line that closes the gap the split opens: the step that takes the money shows no field
@@ -4092,7 +4073,7 @@ export function createCard(
 		// after the values above, because the sentence a field shows is chosen off the value the
 		// control is holding at the time it is read.
 		const missingFields = updateDetails(api);
-		const refusedPayment = updatePayment(api);
+		updatePayment(api);
 		const offerArrived = updateOneTimeOffer(api);
 		updateMethodRow(api.state);
 		updateStockSummary(api.state);
@@ -4146,11 +4127,10 @@ export function createCard(
 		// own total and a figure said out loud before it is written is a figure from the patch before.
 		//
 		// the takeover's own words first: a screen that has taken the whole card is not one a numbered
-		// step is still asking anything on. the review step's refusal is on this channel as well as on
-		// the box the caret is sent to — `updatePayment` above says why both — and it stands ahead of
-		// the fee decision because it is a thing the donor has been asked for and has not done: a
-		// sentence written over it is the ask disappearing, and the next patch to write it back would
-		// announce it again with nobody having pressed anything.
+		// step is still asking anything on. a step's refusal stands ahead of the fee decision because
+		// it is a thing the donor has been asked for and has not done: a sentence written over it is
+		// the ask disappearing, and the next patch to write it back would announce it again with
+		// nobody having pressed anything.
 		//
 		// then the fee decision, which is the one press on this card that changes the money without
 		// moving the caret or the screen — a donor watching the control they just pressed is the donor
@@ -4158,14 +4138,7 @@ export function createCard(
 		//
 		// the retitled heading last: a screen's own sentence and the wait's both say more than its
 		// heading does. it, a Copy's outcome and every `News` are `held` past the patch that said them.
-		const standing =
-			screen.announce !== ''
-				? screen.announce
-				: askedFor !== ''
-					? askedFor
-					: refusedPayment
-						? PAYMENT_PROBLEM
-						: '';
+		const standing = screen.announce !== '' ? screen.announce : askedFor;
 		const askRefusal = screen.employer?.refusal ?? '';
 		const news: News | null =
 			unmoved && missingFields !== ''
@@ -4369,58 +4342,30 @@ export function createCard(
 	}
 
 	/**
-	 * everything the payment box says about itself, and whether a press was refused for the rail.
+	 * what the payment box says about itself: the reason a rail gave for the gift that was already
+	 * tried, carried back to the step a Try again lands on (`carryDecline` below). nothing on this
+	 * step was pressed to earn it, and the press that did is on a screen the donor has already left.
 	 *
-	 * one owner for one node. two sentences reach it — the refusal a press on this step was given,
-	 * and the reason a rail gave for the gift that was already tried — and a second writer would be
-	 * two functions taking turns hiding each other's words.
+	 * no press on this step is refused for the rail: it is the first step's pick, which the form takes,
+	 * and the fields it was settled with are the step before's. an IRA (QCD) press refused for its
+	 * custodian is said under that box instead (`custodianProblem` below).
 	 *
-	 * the refusal is two channels, and the answer this returns is what puts it on the second. the
-	 * caret is sent to the payment box, which carries a role, a name and this sentence by
-	 * `aria-describedby`, so arriving there is one announcement — but arriving is what a donor
-	 * pressing a second time in Safari never does, and a box a host page has taken off the screen is
-	 * never arrived at either. so the region carries it too, on every press, which is what the Donate
-	 * handler above asks for by saying the sentence again rather than by writing it twice.
-	 *
-	 * read off the same answer the flow's own guard reads — `payerIsComplete` in
-	 * ./checkout.machine.ts, projected as `payerComplete` — rather than off `payable`, which is the
-	 * rail alone. the two disagree wherever a press is refused for anything but the rail, and there
-	 * the caret lands on a group with nothing said about why.
-	 *
-	 * silent until a press has asked, on the same terms the details step's marks are. the carried
-	 * decline is not: nothing on this step was pressed to earn it, and the press that did is on a
-	 * screen the donor has already left.
-	 *
-	 * the refusal outranks the decline where both stand. the refusal names something the donor can
-	 * do next; the decline names what happened last.
-	 *
-	 * and the offer of a one-time gift ends it: the offer takes this box off the step
-	 * (`updateOneTimeOffer` below), so a refusal still standing would ask the donor for a rail in a
-	 * box they can no longer see, and outrank the offer that is the one thing they can do.
+	 * a press is forgotten on the way off the step, which is what `custodianProblem` reads.
 	 */
-	function updatePayment(api: DomApi): boolean {
+	function updatePayment(api: DomApi): void {
 		const { state } = api;
 		if (state.step !== 'give') pressed = false;
-		// an IRA (QCD) press is refused for its custodian, and that box says so under itself instead
-		// (`custodianProblem` below): the rail is chosen, so this box has nothing to say about it.
 		// a coin gift's review step draws no box (`coinReviewOf` above), so it has nothing to say here.
 		const boxed = state.step === 'give' && state.coinReview === undefined;
-		const refused =
-			pressed &&
-			boxed &&
-			!state.payerComplete &&
-			state.method !== 'ira_qcd' &&
-			!state.oneTimeInstead;
 		carryDecline(state);
 		// written only on the step this box is on. the node is inside the review step and every
 		// other screen hides that step, so a sentence written here off it is one kept quiet by the
 		// layout rather than by this function — and the next thing to un-hide a step for a reason of
-		// its own would put a refusal on a screen that has nothing to do with it.
-		const words = !boxed ? '' : refused ? PAYMENT_PROBLEM : declined;
+		// its own would put a decline on a screen that has nothing to do with it.
+		const words = boxed ? declined : '';
 		setText(paymentMessage, words);
 		setHidden(paymentMessage, words === '');
 		toggleAttribute(payment, 'aria-describedby', words === '' ? null : 'payment-problem');
-		return refused;
 	}
 
 	/**
