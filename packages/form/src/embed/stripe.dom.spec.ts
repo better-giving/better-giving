@@ -186,9 +186,10 @@ function recorder(answers: Answers = {}): Recorder {
 	const expressDestroyed: number[] = [];
 	const express: ExpressCheckoutElementLike = {
 		mount: () => {},
+		// recorded before the refusal, so a case sees the call the throw would otherwise hide.
 		update: (options) => {
-			if (expressDestroyed.length > 0) throw new Error('the wallet button was destroyed');
 			expressUpdates.push(options);
+			if (expressDestroyed.length > 0) throw new Error('the wallet button was destroyed');
 		},
 		on: () => {},
 		destroy: () => void expressDestroyed.push(expressDestroyed.length + 1)
