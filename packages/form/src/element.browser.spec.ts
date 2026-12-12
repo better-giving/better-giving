@@ -1755,16 +1755,16 @@ describe('the first step’s pill, Continue and drawer', () => {
 
 	// the estimate's seat is measured off the laid-out box (`placeFigure` in ./views.ts), so only a
 	// real layout shows the typed amount whole beside it, or the estimate under the box instead.
-	it('draws a short coin amount and its estimate in one box, the estimate before the unit', async () => {
+	it('draws a short coin amount and its estimate in one box, the estimate at its end', async () => {
 		const root = await pricedAt(375, '0.005', 30_500);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
 		const figure = (root.querySelector('.ds-field-suffix') as HTMLElement).getBoundingClientRect();
-		const unit = (root.querySelector('.adorn-unit') as HTMLElement).getBoundingClientRect();
+		const tile = (box.closest('[part~="amount-input"]') as HTMLElement).getBoundingClientRect();
 
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('inside');
 		expect(figure.width).toBeGreaterThan(0);
 		expect(box.getBoundingClientRect().right).toBeLessThanOrEqual(figure.left);
-		expect(figure.right).toBeLessThanOrEqual(unit.left);
+		expect(figure.right).toBeLessThanOrEqual(tile.right);
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect(root.querySelector<HTMLElement>('.unit-figure')?.checkVisibility()).toBe(false);
 	});
@@ -1783,7 +1783,6 @@ describe('the first step’s pill, Continue and drawer', () => {
 		const words = document.createRange();
 		words.selectNodeContents(under);
 		const line = words.getBoundingClientRect();
-		const unit = (root.querySelector('.adorn-unit') as HTMLElement).getBoundingClientRect();
 
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('below');
 		// the amount outgrew the room it had beside the estimate, which is why the estimate moved out,
@@ -1794,18 +1793,16 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect((root.querySelector('.ds-field-suffix') as HTMLElement).checkVisibility()).toBe(false);
 		expect(under.checkVisibility()).toBe(true);
-		expect(under.textContent).toBe('≈ $1,234,567.89');
+		expect(under.textContent).toBe('~$1,234,567.89');
 		expect(line.top).toBeGreaterThanOrEqual(tile.bottom);
 		expect(Math.round(line.right)).toBe(Math.round(tile.right));
-		expect(unit.right).toBeLessThanOrEqual(tile.right);
-		expect(unit.width).toBeGreaterThan(0);
 	});
 
 	// the edge itself: the room the box leaves its value, and an amount on each side of it. the
 	// face is whatever this browser sets the page in, so the amounts are found against it here
 	// rather than written down, a digit at a time.
 
-	/** a fourteen-character estimate, `≈ $1,234,567.89`, far wider than the box's own spacing. */
+	/** a fourteen-character estimate, `~$1,234,567.89`, far wider than the box's own spacing. */
 	const WIDE_ESTIMATE = 123_456_789;
 
 	/**
@@ -1874,7 +1871,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 	/**
 	 * the room a card at 375px leaves a coin amount beside the wide estimate, and the longest `1`
 	 * followed by `digit`s that is drawn within it, with the amount one `digit` longer, which is not.
-	 * `spareIfDoubled` is what `fits` leaves of the tile less the unit and the estimate taken twice,
+	 * `spareIfDoubled` is what `fits` leaves of the tile less the estimate taken twice,
 	 * which is under zero where a placement counting the estimate twice drops it. the card it
 	 * measured on is taken off the page, so the next one lays out alone.
 	 */
@@ -1893,11 +1890,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 		const tile = box.closest('[part~="amount-input"]') as HTMLElement;
 		const widthOf = (selector: string) =>
 			(root.querySelector(selector) as HTMLElement).getBoundingClientRect().width;
-		const spareIfDoubled =
-			tile.clientWidth -
-			widthOf('.adorn-unit') -
-			2 * widthOf('.ds-field-suffix') -
-			drawnIn(box, fits);
+		const spareIfDoubled = tile.clientWidth - 2 * widthOf('.ds-field-suffix') - drawnIn(box, fits);
 		root.host.remove();
 		return { fits, over: fits + digit, room, spareIfDoubled };
 	}
