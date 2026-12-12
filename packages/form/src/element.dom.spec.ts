@@ -7616,11 +7616,27 @@ describe('the first step’s ways to pay', () => {
 		expect(button.getAttribute('aria-label')).toBe(
 			'Choose other payment methods: Bank account, Apple Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)'
 		);
-		expect(button.querySelector('.ds-avatar-trigger-label')?.textContent).toBe(
+		expect(button.querySelector('.ds-avatar-trigger-text')?.textContent).toBe(
 			'Choose other payment methods'
 		);
 		expect(button.querySelector('.ds-avatar-group')?.getAttribute('aria-hidden')).toBe('true');
 		expect(sheet(card).hidden).toBe(true);
+		// the registry's avatar trigger on its primary small text button, up to four marks then a count.
+		expect([...button.classList]).toEqual([
+			'ds-text-btn',
+			'ds-text-btn-primary',
+			'ds-text-btn-sm',
+			'ds-avatar-trigger'
+		]);
+		const discs = [...button.querySelectorAll('.ds-avatar-group > .ds-avatar.ds-avatar-xs')];
+		expect(discs.map((disc) => disc.firstElementChild?.tagName.toLowerCase() ?? 'text')).toEqual([
+			'svg',
+			'img',
+			'img',
+			'text'
+		]);
+		expect(discs.at(-1)?.classList.contains('ds-avatar-more')).toBe(true);
+		expect(discs[1]?.querySelector('img')?.classList.contains('ds-avatar-img')).toBe(true);
 	});
 
 	it('opens the drawer as a modal sheet on the card, the rest of the card out of reach', async () => {

@@ -1,7 +1,7 @@
 /*
- * the registry seams: parts the first and review steps draw that the design registry does not have
- * yet, laid out here and nowhere else so its release replaces this sheet whole. each block names the
- * part the registry owes. nothing here is decoration of the form's own: positions, sizes from ./tokens.css,
+ * the registry seam: the one part the review step draws that the design registry does not have,
+ * laid out here and nowhere else so its release replaces this sheet whole. the block names the part
+ * the registry owes. nothing here is decoration of the form's own: positions, sizes from ./tokens.css,
  * and the colours the design gives each piece, through the same aliases every sheet reads.
  */
 
@@ -21,10 +21,6 @@
 	color: var(--_n12);
 }
 
-.ds-list-row[hidden] {
-	display: none;
-}
-
 .ds-list-row-mark {
 	display: flex;
 	flex: none;
@@ -40,51 +36,4 @@
 
 .ds-list-row-label {
 	flex: 1;
-}
-
-/*
- * the stacked-avatar trigger (../method-drawer.ts): link-coloured words with the marks after them,
- * on one line where they fit. left-aligned on a wide card; on a card narrower than 480px it spans the
- * card and centres. the marks are the registry's own avatar stack.
- */
-.ds-avatar-trigger {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	align-self: flex-start;
-	gap: calc(var(--_sp1) / 2) var(--_sp3);
-	min-block-size: var(--_row-min);
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--_a11);
-	font: inherit;
-	font-size: var(--_t-sm);
-	font-weight: var(--_w-bold);
-	text-align: start;
-}
-
-.ds-avatar-trigger[hidden] {
-	display: none;
-}
-
-.ds-avatar-trigger-label {
-	white-space: nowrap;
-}
-
-.ds-avatar-trigger > .ds-avatar-group > .ds-avatar > .method-mark {
-	inline-size: 100%;
-	block-size: 100%;
-}
-
-/*
- * raw-length-ok: a card narrower than the design's 480px, at the card's 16px root: its content box
- * (the card less its two 1px edges) under 478px. the 1440 frames' 480px card keeps the wide layout.
- */
-@container donate (width < calc(30em - 2px)) {
-	.ds-avatar-trigger {
-		align-self: stretch;
-		justify-content: center;
-		text-align: center;
-	}
 }

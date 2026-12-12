@@ -1267,12 +1267,21 @@ form {
  * own layout rules are written around does nothing without this line: `.step[hidden]` still
  * computes `display: flex` from `.step`, and both steps render stacked on top of each other.
  *
- * it is last in the file on purpose. every selector it has to beat is `[hidden]`'s own specificity
- * or lower, so source order is what decides, and a rule added after this one that sets `display`
+ * it is last in the file but one on purpose. every selector it has to beat, bar the one under it,
+ * is `[hidden]`'s own specificity or lower, so source order is what decides, and a rule added after this one that sets `display`
  * on something the element hides silently undoes it. "hides what it marks hidden" in
  * ./layout.browser.spec.ts is what catches that; a lightweight DOM reads the `hidden` property and
  * agrees either way.
  */
 [hidden] {
+	display: none;
+}
+
+/*
+ * the one hidden box above `[hidden]`'s specificity: the registry lays the trigger out on
+ * `.ds-text-btn.ds-avatar-trigger` (../registry/styles/avatar-trigger-css.css), which source order
+ * cannot beat, and a card with no other way to pay hides it.
+ */
+.ds-text-btn.ds-avatar-trigger[hidden] {
 	display: none;
 }

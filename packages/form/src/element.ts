@@ -56,6 +56,8 @@ import fieldStyles from './registry/styles/field-css.css?inline';
 import spinnerStyles from './registry/styles/spinner-css.css?inline';
 import noticeStyles from './registry/styles/notice-card-css.css?inline';
 import optionRowStyles from './registry/styles/option-row-css.css?inline';
+import textButtonStyles from './registry/styles/text-button-css.css?inline';
+import avatarTriggerStyles from './registry/styles/avatar-trigger-css.css?inline';
 import tokens from './styles/tokens.css?inline';
 import partStyles from './styles/parts.css?inline';
 import seamStyles from './styles/seams.css?inline';
@@ -450,7 +452,7 @@ function sheetsFor(doc: Document): readonly CSSStyleSheet[] {
 	const shadow = [
 		build(tokens),
 		build(
-			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}\n${bareIconStyles}\n${bottomSheetStyles}\n${optionRowStyles}`
+			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}\n${bareIconStyles}\n${bottomSheetStyles}\n${optionRowStyles}\n${textButtonStyles}\n${avatarTriggerStyles}`
 		),
 		build(partStyles),
 		build(seamStyles),

@@ -1,0 +1,79 @@
+/* the registry's avatar trigger as plain css, no tailwind: a text-button-css
+   primary text button ("Choose other payment methods") followed by a stack
+   of 20px logo avatars from avatar-css and a count. it adds only the layout
+   and the stack's size: the ink, hover, press, ring and hit area are
+   text-button-css's, the discs and their ring avatar-css's. reads only the
+   variables the `variables` item declares. avatar-trigger-css.test.tsx
+   asserts its computed look in light and dark, for the default and example
+   themes, and its alignment either side of 400px.
+
+   the spacing step, the type size and the weight live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. the rules on the button itself carry .ds-text-btn
+   too, so they win over text-button-css whichever file the page loads last. */
+
+/* the 14px of .ds-text-btn-sm, at least 44px tall, the stack 10px after the
+   words on one line while it fits. when they wrap, the lines sit 2px apart */
+.ds-text-btn.ds-avatar-trigger {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: flex;
+  flex-wrap: wrap;
+  align-content: safe center;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 0.5) calc(var(--ds-spacing) * 2.5);
+  inline-size: fit-content;
+  min-block-size: calc(var(--ds-spacing) * 11);
+  text-align: start;
+}
+/* the box is 44px or taller: the hit area is the box itself */
+.ds-text-btn.ds-avatar-trigger::after {
+  inset-block: 0;
+}
+/* the words keep one line while it fits; past the card's width (large
+   text, longer copy) they wrap, balanced, rather than run under its clip */
+.ds-avatar-trigger-text {
+  text-wrap: balance;
+}
+
+/* narrower than 400px (25rem): the full width, the words and the stack
+   centred together, each line centred if they wrap. the query measures the
+   nearest query container's content box (a bottom-sheet-css host or a card
+   the page makes one, its width less its border and padding), never the
+   viewport: a 480px card is wide, a 343px card narrow */
+@container (width < 25rem) {
+  .ds-text-btn.ds-avatar-trigger {
+    inline-size: 100%;
+    justify-content: safe center;
+    text-align: center;
+  }
+}
+
+/* the stack: avatar-css's group of xs logo tiles, grown to 20px, each 6px
+   over the one before, on a 1.5px gray-3 ring */
+.ds-avatar-trigger .ds-avatar-group {
+  --ds-avatar-ring-on: var(--gray-3);
+}
+.ds-avatar-trigger .ds-avatar {
+  --ds-avatar: calc(var(--ds-spacing) * 5);
+  color: var(--gray-12);
+}
+.ds-avatar-trigger .ds-avatar-group > .ds-avatar:not(:first-child) {
+  margin-inline-start: calc(var(--ds-spacing) * -1.5);
+}
+/* the mark: 11px tall in the middle of the disc, its width from its view
+   box. an inlined svg (Apple's) fills with the disc's gray-12 */
+.ds-avatar-trigger .ds-avatar > :is(.ds-avatar-img, svg) {
+  position: static;
+  inline-size: auto;
+  block-size: calc(var(--ds-spacing) * 2.75);
+  border-radius: 0;
+}
+/* the count, "+6": gray-11 at 10px and 600 on gray-4 */
+.ds-avatar-trigger .ds-avatar-more {
+  --ds-text-2xs: calc(0.625 * var(--ds-rem, 1rem));
+  --ds-font-weight-semibold: 600;
+  background-color: var(--gray-4);
+  color: var(--gray-11);
+  font-size: var(--ds-text-2xs);
+  font-weight: var(--ds-font-weight-semibold);
+}
