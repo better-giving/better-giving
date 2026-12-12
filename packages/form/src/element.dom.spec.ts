@@ -4259,13 +4259,7 @@ describe('the details step’s refusals', () => {
 	});
 });
 
-describe('the review step’s one refusal', () => {
-	it('says nothing at all until a press has asked', async () => {
-		const card = await atReview();
-
-		expect(card.find('#payment-problem').hidden).toBe(true);
-	});
-
+describe('the payment box and the press on the review step', () => {
 	// the box names itself, since the provider's fields inside it are in a frame nothing here reaches.
 	it('names the payment box', async () => {
 		const card = await atReview();
@@ -4277,15 +4271,16 @@ describe('the review step’s one refusal', () => {
 
 	it('does not read a second press during a charge as a refusal', async () => {
 		// `quoting` projects as `working` on both sides of the press, so a guard comparing only
-		// "did the step change" reads a dropped second press as a refused first one — and marks a
-		// card the flow is already charging.
+		// "did the step change" reads a dropped second press as a refused first one — and takes the
+		// caret off whatever the donor was looking at on a card the flow is already charging.
 		const card = await atReview({ ports: { quote: () => new Promise<never>(() => {}) } });
 		card.find('[part~="submit"]').click();
 		await settle();
+		const holder = card.shadow.activeElement;
 		card.find('[part~="submit"]').click();
 
 		expect(card.find('[part~="submit"]').getAttribute('aria-busy')).toBe('true');
-		expect(card.find('#payment-problem').hidden).toBe(true);
+		expect(card.shadow.activeElement).toBe(holder);
 	});
 });
 
