@@ -1,0 +1,221 @@
+/*
+ * the registry seams: parts the first step draws that the design registry does not have yet, laid
+ * out here and nowhere else so its release replaces this sheet whole. each block names the part the
+ * registry owes. nothing here is decoration of the form's own: positions, sizes from ./tokens.css,
+ * and the colours the design gives each piece, through the same aliases every sheet reads.
+ */
+
+/*
+ * the bottom sheet scoped to its container (../method-drawer.ts). the sheet stands in the card's own
+ * grid cell, over the steps, so a card shorter than the sheet grows to hold it; the scrim fills the
+ * card and the card's own `overflow: hidden` clips it to the corners. the host page is never
+ * covered: nothing here is fixed or in the top layer.
+ */
+[part~='card'] {
+	position: relative;
+}
+
+[part~='card'] > * {
+	grid-area: 1 / 1;
+}
+
+.ds-sheet {
+	display: grid;
+	align-self: end;
+	z-index: 1;
+}
+
+.ds-sheet[hidden] {
+	display: none;
+}
+
+.ds-sheet-scrim {
+	position: absolute;
+	inset: 0;
+	background: var(--_scrim);
+}
+
+.ds-sheet-panel {
+	position: relative;
+	padding: var(--_sp2) calc(var(--_sp4) * 1.5) var(--_sp3);
+	border-block-start: var(--_border) solid var(--_n6);
+	border-start-start-radius: var(--_r);
+	border-start-end-radius: var(--_r);
+	background: var(--_n1);
+}
+
+/* raw-length-ok: the design's 480px card, as the trigger's query below states it. */
+@container donate (width < calc(30em - 2px)) {
+	.ds-sheet-panel {
+		padding-inline: var(--_sp4);
+	}
+}
+
+.ds-sheet-grabber {
+	inline-size: calc(var(--_sp4) * 2.25);
+	block-size: var(--_sp1);
+	margin: 0 auto var(--_sp1);
+	border-radius: var(--_sp1);
+	background: var(--_n7);
+}
+
+.ds-sheet-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--_sp3);
+	padding-block: var(--_sp2) var(--_sp3);
+}
+
+.ds-sheet-title {
+	margin: 0;
+	font-size: var(--_t-lg);
+	font-weight: var(--_w-bold);
+	line-height: var(--_lh-tight);
+}
+
+/* the bare glyph, with an invisible 44px target centred over it. */
+.ds-sheet-close {
+	position: relative;
+	flex: none;
+	inline-size: var(--_sp5);
+	block-size: var(--_sp5);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--_n11);
+}
+
+.ds-sheet-close::after {
+	content: '';
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	inline-size: var(--_row-min);
+	block-size: var(--_row-min);
+	translate: -50% -50%;
+}
+
+.ds-sheet-close-glyph {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/*
+ * the list row, and the row refused with a reason (../method-drawer.ts): a mark in its own column,
+ * the name, and at the end what the rail costs, the check on the picked row, or the tag naming why it
+ * is refused. a refused row is the quiet ink with its mark greyed.
+ */
+.ds-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ds-list-row {
+	display: flex;
+	align-items: center;
+	gap: var(--_sp3);
+	inline-size: 100%;
+	min-block-size: calc(var(--_row-min) + var(--_sp1));
+	padding: 0;
+	border: 0;
+	border-block-start: var(--_border) solid var(--_n6);
+	background: none;
+	color: var(--_n12);
+	font: inherit;
+	text-align: start;
+}
+
+.ds-list-row[aria-disabled='true'] {
+	color: var(--_n11);
+}
+
+.ds-list-row-mark {
+	display: flex;
+	flex: none;
+	align-items: center;
+	inline-size: calc(var(--_sp4) * 2);
+	color: var(--_n11);
+}
+
+.ds-list-row[aria-disabled='true'] .ds-list-row-mark {
+	filter: grayscale(1);
+}
+
+.ds-list-row-mark > .method-mark {
+	inline-size: var(--_sp5);
+	block-size: var(--_sp5);
+}
+
+.ds-list-row-label {
+	flex: 1;
+}
+
+.ds-list-row-trail {
+	color: var(--_n11);
+	font-size: var(--_t-sm);
+}
+
+.ds-list-row-trail[data-kind='saves'] {
+	color: var(--_ok-ink);
+}
+
+.ds-list-row-check {
+	flex: none;
+	inline-size: var(--_glyph-beside);
+	block-size: var(--_glyph-beside);
+	color: var(--_a11);
+}
+
+.ds-list-row-check[hidden] {
+	display: none;
+}
+
+/*
+ * the stacked-avatar trigger (../method-drawer.ts): link-coloured words with the marks after them,
+ * on one line where they fit. left-aligned on a wide card; on a card narrower than 480px it spans the
+ * card and centres. the marks are the registry's own avatar stack.
+ */
+.ds-avatar-trigger {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	align-self: flex-start;
+	gap: calc(var(--_sp1) / 2) var(--_sp3);
+	min-block-size: var(--_row-min);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--_a11);
+	font: inherit;
+	font-size: var(--_t-sm);
+	font-weight: var(--_w-bold);
+	text-align: start;
+}
+
+.ds-avatar-trigger[hidden] {
+	display: none;
+}
+
+.ds-avatar-trigger-label {
+	white-space: nowrap;
+}
+
+.ds-avatar-trigger > .ds-avatar-group > .ds-avatar > .method-mark {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/*
+ * raw-length-ok: a card narrower than the design's 480px, at the card's 16px root: its content box
+ * (the card less its two 1px edges) under 478px. the 1440 frames' 480px card keeps the wide layout.
+ */
+@container donate (width < calc(30em - 2px)) {
+	.ds-avatar-trigger {
+		align-self: stretch;
+		justify-content: center;
+		text-align: center;
+	}
+}
