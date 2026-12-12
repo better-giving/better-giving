@@ -3300,12 +3300,12 @@ button.step-dot:focus-visible .step-mark {
 /*
  * on an invalid control the ring itself carries the state rather than sitting beside it. one error
  * is one red border per group: a tray of tiles draws it round the whole tray
- * (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles and the free entry standing in
- * it keep the ring they always take and draw no red of their own. the free entry
- * carries the state alone only on a bare tray, where it is the outermost box and rings through its
- * ring layer, because the token is on the part and the input inside it is what takes the focus; the
- * ring spans its edge as the ordinary one does there, and the edge is already the danger, so the two
- * read as one mark.
+ * (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles and the amount box standing in
+ * it keep the ring they always take and draw no red of their own. the amount box carries the state
+ * alone only on a bare tray, where it is the outermost box and rings through its ring layer,
+ * because the token is on the part and the input inside it is what takes the focus; the ring spans
+ * its edge as the ordinary one does there, and the edge is already the danger, so the two read as
+ * one mark.
  */
 [part~='invalid']:focus-visible {
 	box-shadow: 0 0 0 var(--_focus-width) var(--_bad-edge);
