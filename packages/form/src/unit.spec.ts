@@ -195,13 +195,13 @@ describe('the entry for a gift in kind', () => {
 		expect(unitEntry(CONFIG, BTC_UNIT, { status: 'priced', minor: 48_210 })).toEqual({
 			name: 'Amount',
 			unitLabel: 'BTC',
-			estimate: '≈ $482.10',
+			estimate: '~$482.10',
 			estimateDescription: 'About $482.10 in US dollars',
 			unpriced: null
 		});
 		expect(
 			unitEntry({ ...CONFIG, currency: 'eur' }, BTC_UNIT, { status: 'priced', minor: 48_210 })
-		).toMatchObject({ estimate: '≈ €482.10', estimateDescription: 'About €482.10' });
+		).toMatchObject({ estimate: '~€482.10', estimateDescription: 'About €482.10' });
 	});
 
 	it('states no valuation sentence and no figure under a share count', () => {

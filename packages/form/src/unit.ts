@@ -55,10 +55,11 @@ export function aboutEstimate(minor: number, config: Priced) {
 }
 
 /**
- * a coin amount the estimate priced, twice: `figure` as drawn in the box before the unit
- * (`≈ $482.10`), and `description` as the box is described to a screen reader, which states the
- * approximate figure in words instead of the sign (`About $482.10 in US dollars`). the currency is
- * named on a deployment in US dollars alone, the one currency these words are written for.
+ * a gift in kind the estimate priced, twice: `figure` as drawn at the end of its box (`~$482.10`),
+ * and `description` as the box is described to a screen reader, which states the approximate figure
+ * in words instead of the sign (`About $482.10 in US dollars`). the currency is named on a
+ * deployment in US dollars alone, the one currency these words are written for. the one builder of
+ * both, for the form's own card and the deployment's donor page alike.
  */
 export function estimateWords(
 	minor: number,
@@ -66,7 +67,7 @@ export function estimateWords(
 ): { readonly figure: string; readonly description: string } {
 	const usd = currencyOf(config.currency, config.locale).code === 'USD';
 	return {
-		figure: `≈ ${formatMinor(minor, config.locale, config.currency)}`,
+		figure: `~${formatMinor(minor, config.locale, config.currency)}`,
 		description: `${aboutEstimate(minor, config)}${usd ? ' in US dollars' : ''}`
 	};
 }
@@ -330,8 +331,9 @@ export function unitPill(
 
 /**
  * the entry for a gift in kind: the unit at the end of its one box and, once a coin amount is priced,
- * its estimate before the unit (`estimateWords`); a share count has none. `null` on a gift in the
- * currency, which the amount tiles take.
+ * its estimate before the unit (`estimateWords`), as the deployment's donor page draws them
+ * (packages/app/src/lib/donate/steps/amount.tsx); the form's own card draws `giftEntry` below. a share
+ * count has none. `null` on a gift in the currency, which the amount tiles take.
  *
  * `unpriced` is `COIN_PRICE_FAILED` while the price check of the coin amount in the box has failed,
  * and `null` otherwise: while a read is out, once it prices, on an empty box and under a share count.
@@ -464,11 +466,7 @@ function trailing(
 	config: Priced
 ): { readonly figure: string | null; readonly description: string | null } {
 	if (minor === null || !Number.isSafeInteger(minor)) return { figure: null, description: null };
-	const usd = currencyOf(config.currency, config.locale).code === 'USD';
-	return {
-		figure: `~${formatMinor(minor, config.locale, config.currency)}`,
-		description: `${aboutEstimate(minor, config)}${usd ? ' in US dollars' : ''}`
-	};
+	return estimateWords(minor, config);
 }
 
 /** the note under the cadence track, or `null` on a gift in the currency. */
