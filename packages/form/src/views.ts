@@ -4551,7 +4551,8 @@ export function createCard(
 		setHidden(receiptSlot, !wanted);
 		const home = wanted ? receiptSlot : giveStep;
 		if (summary.parentElement !== home) {
-			if (home === giveStep) giveStep.insertBefore(summary, paymentGroup);
+			// back where the step first drew it: over the method row, which stands over the payment box.
+			if (home === giveStep) giveStep.insertBefore(summary, methodRow);
 			else put(doc, home, [summary]);
 		}
 
