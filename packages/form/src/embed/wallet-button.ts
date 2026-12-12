@@ -112,6 +112,8 @@ const KEYS: Readonly<Record<WalletMethod, 'applePay' | 'googlePay'>> = {
  */
 type Press = {
 	readonly totalMinor: number;
+	/** the group of the wallet's button that was pressed, which confirms the payment. */
+	readonly elements: WalletElementsLike;
 	readonly quote: Promise<Quote>;
 	readonly settleQuote: (quote: Promise<Quote>) => void;
 	readonly answer: Promise<Answer>;
@@ -123,7 +125,7 @@ type Answer =
 	| { readonly kind: 'closed' }
 	| { readonly kind: 'refused' };
 
-function press(totalMinor: number): Press {
+function press(totalMinor: number, elements: WalletElementsLike): Press {
 	let settleQuote: (quote: Promise<Quote>) => void = () => {};
 	const quote = new Promise<Quote>((resolve, reject) => {
 		settleQuote = (minted) => void minted.then(resolve, reject);
@@ -139,7 +141,7 @@ function press(totalMinor: number): Press {
 			resolve(value);
 		};
 	});
-	return { totalMinor, quote, settleQuote, answer, settle };
+	return { totalMinor, elements, quote, settleQuote, answer, settle };
 }
 
 /** what a donor is told when the button's press cannot be confirmed. */
@@ -150,97 +152,116 @@ export function createWalletButton(
 	node: HTMLElement,
 	options: WalletButtonOptions
 ): WalletButton {
-	const elements = stripe.elements({
-		mode: options.mode,
-		amount: options.amountMinor,
-		currency: options.currency.toLowerCase(),
-		// a wallet settles as a card on the intent (`RAILS` in ./rails.ts).
-		paymentMethodTypes: ['card'],
-		appearance: options.appearance
-	});
-	const wallet = (method: WalletMethod): 'auto' | 'never' =>
-		options.offered.includes(method) ? 'auto' : 'never';
-	const element = elements.create('expressCheckout', {
-		// `donate` is a button type both wallets publish (`ApplePayButtonType` and
-		// `GooglePayButtonType` in @stripe/stripe-js 9.12.1, dist/stripe-js/elements/express-checkout.d.ts).
-		buttonType: { applePay: 'donate', googlePay: 'donate' },
-		...(options.buttonHeight === undefined ? {} : { buttonHeight: options.buttonHeight }),
-		paymentMethods: {
-			applePay: wallet('apple_pay'),
-			googlePay: wallet('google_pay'),
-			link: 'never',
-			paypal: 'never',
-			amazonPay: 'never',
-			klarna: 'never'
-		},
-		// one button, the picked wallet's, which `show` puts first. no `maxRows`: Stripe refuses it
-		// beside `overflow: 'never'` (https://docs.stripe.com/js, the Express Checkout Element's `layout`).
-		layout: { maxColumns: 1, overflow: 'never' }
-	});
-
 	let sheet: WalletSheet | null = null;
 	let pressing: Press | null = null;
+	/** the wallets a button has reported this device can pay with. */
+	const payable = new Set<WalletMethod>();
 
-	element.on('ready', (event) => {
-		const available = event.availablePaymentMethods;
-		options.onWallets(options.offered.filter((method) => available?.[KEYS[method]] === true));
-	});
-
-	element.on('click', (event) => {
-		const shown = sheet;
-		// the event names the wallet as the rail does (`ExpressPaymentType`), not by its options key.
-		if (shown === null || event.expressPaymentType !== shown.method) {
-			event.reject();
-			return;
-		}
-		const next = press(shown.totalMinor);
-		pressing?.settle({ kind: 'refused' });
-		pressing = next;
-		if (shown.quote !== null) next.settleQuote(Promise.resolve(shown.quote));
-		if (!options.onPress()) {
-			pressing = null;
-			event.reject();
-			return;
-		}
-		event.resolve({
-			lineItems: shown.lines.map((line) => ({ name: line.name, amount: line.amountMinor }))
+	// one button per offered wallet, each drawing that wallet alone: `paymentMethods` is fixed at
+	// create() (`StripeExpressCheckoutElementUpdateOptions` in @stripe/stripe-js 9.12.1 has no such
+	// key), so a single button offering both would stack them on a device that has both, the one not
+	// picked refusing its press. each is its own group, the processor taking one Express Checkout
+	// Element per group, and only the picked wallet's is shown (`show`).
+	const buttons = options.offered.map((method) => {
+		const elements = stripe.elements({
+			mode: options.mode,
+			amount: options.amountMinor,
+			currency: options.currency.toLowerCase(),
+			// a wallet settles as a card on the intent (`RAILS` in ./rails.ts).
+			paymentMethodTypes: ['card'],
+			appearance: options.appearance
 		});
-	});
+		const element = elements.create('expressCheckout', {
+			// `donate` is a button type both wallets publish (`ApplePayButtonType` and
+			// `GooglePayButtonType` in @stripe/stripe-js 9.12.1, dist/stripe-js/elements/express-checkout.d.ts).
+			buttonType: { applePay: 'donate', googlePay: 'donate' },
+			...(options.buttonHeight === undefined ? {} : { buttonHeight: options.buttonHeight }),
+			paymentMethods: {
+				applePay: method === 'apple_pay' ? 'auto' : 'never',
+				googlePay: method === 'google_pay' ? 'auto' : 'never',
+				link: 'never',
+				paypal: 'never',
+				amazonPay: 'never',
+				klarna: 'never'
+			},
+			// one button and no overflow menu. no `maxRows`: Stripe refuses it beside
+			// `overflow: 'never'` (https://docs.stripe.com/js, the Express Checkout Element's `layout`).
+			layout: { maxColumns: 1, overflow: 'never' }
+		});
+		const mount = node.ownerDocument.createElement('div');
+		mount.style.setProperty('display', 'none');
+		node.append(mount);
 
-	element.on('confirm', (event) => {
-		const current = pressing;
-		if (current === null) {
-			event.paymentFailed({ reason: 'fail' });
-			return;
-		}
-		void elements
-			.submit()
-			.then(async (submitted) => {
-				if (submitted.error) throw submitted.error;
-				const quote = await current.quote;
-				if (quote.totalMinor !== current.totalMinor) throw new Error('the server moved the total');
-				current.settle({ kind: 'authorized', event });
-			})
-			.catch(() => {
-				event.paymentFailed({ reason: 'fail' });
-				current.settle({ kind: 'refused' });
+		element.on('ready', (event) => {
+			if (event.availablePaymentMethods?.[KEYS[method]] === true) payable.add(method);
+			else payable.delete(method);
+			options.onWallets(options.offered.filter((offered) => payable.has(offered)));
+		});
+
+		element.on('click', (event) => {
+			const shown = sheet;
+			// the event names the wallet as the rail does (`ExpressPaymentType`), not by its options key.
+			if (shown === null || event.expressPaymentType !== shown.method) {
+				event.reject();
+				return;
+			}
+			const next = press(shown.totalMinor, elements);
+			pressing?.settle({ kind: 'refused' });
+			pressing = next;
+			if (shown.quote !== null) next.settleQuote(Promise.resolve(shown.quote));
+			if (!options.onPress()) {
+				pressing = null;
+				event.reject();
+				return;
+			}
+			event.resolve({
+				lineItems: shown.lines.map((line) => ({ name: line.name, amount: line.amountMinor }))
 			});
-	});
+		});
 
-	element.on('cancel', () => pressing?.settle({ kind: 'closed' }));
-	element.mount(node);
+		element.on('confirm', (event) => {
+			const current = pressing;
+			if (current === null) {
+				event.paymentFailed({ reason: 'fail' });
+				return;
+			}
+			void elements
+				.submit()
+				.then(async (submitted) => {
+					if (submitted.error) throw submitted.error;
+					const quote = await current.quote;
+					if (quote.totalMinor !== current.totalMinor)
+						throw new Error('the server moved the total');
+					current.settle({ kind: 'authorized', event });
+				})
+				.catch(() => {
+					event.paymentFailed({ reason: 'fail' });
+					current.settle({ kind: 'refused' });
+				});
+		});
+
+		element.on('cancel', () => pressing?.settle({ kind: 'closed' }));
+		element.mount(mount);
+		return { method, elements, element, mount };
+	});
 
 	return {
 		show(next) {
 			sheet = next;
-			if (next === null) return;
-			void elements
+			for (const button of buttons) {
+				button.mount.style.setProperty(
+					'display',
+					button.method === next?.method ? 'block' : 'none'
+				);
+			}
+			const picked = buttons.find((button) => button.method === next?.method);
+			if (next === null || picked === undefined) return;
+			void picked.elements
 				.update({ amount: next.totalMinor, currency: next.currency.toLowerCase() })
 				.catch(() => {});
-			element.update({ paymentMethodOrder: [KEYS[next.method]] });
 		},
 		cadence(mode) {
-			void elements.update({ mode }).catch(() => {});
+			for (const { elements } of buttons) void elements.update({ mode }).catch(() => {});
 		},
 		quoting(minted) {
 			// the flow answers a quote that failed; this button only refuses its sheet on it.
@@ -255,7 +276,7 @@ export function createWalletButton(
 			if (answer.kind === 'closed') return { kind: 'unfinished' };
 			if (answer.kind === 'refused') return { kind: 'declined', message: UNPRESSED };
 			const result = await stripe.confirmPayment({
-				elements,
+				elements: current.elements,
 				clientSecret: paymentToken,
 				confirmParams: { return_url: options.returnTo },
 				redirect: 'if_required'
@@ -266,10 +287,12 @@ export function createWalletButton(
 		stop() {
 			pressing?.settle({ kind: 'closed' });
 			pressing = null;
-			try {
-				element.destroy();
-			} catch {
-				// what survives is inside the processor's own script, out of reach from here.
+			for (const { element } of buttons) {
+				try {
+					element.destroy();
+				} catch {
+					// what survives is inside the processor's own script, out of reach from here.
+				}
 			}
 		}
 	};
