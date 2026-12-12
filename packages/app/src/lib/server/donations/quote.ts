@@ -742,7 +742,7 @@ async function mintPledge(
 			formId: form.id,
 			origin: attributedOrigin(attempt.request, form.allowedOrigins),
 			// both pledge rails are valued in dollars: a stock on the SEC's list, and an IRA (QCD)
-			// pledge `parsePledgeRequest` in ./quote-input.ts takes in USD alone.
+			// pledge, which `parsePledgeRequest` in ./quote-input.ts takes in USD alone.
 			currency: 'USD',
 			pledged,
 			donor: giver.donor,

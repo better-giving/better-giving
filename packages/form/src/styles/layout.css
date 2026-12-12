@@ -1268,10 +1268,10 @@ form {
  * computes `display: flex` from `.step`, and both steps render stacked on top of each other.
  *
  * it is last in the file but one on purpose. every selector it has to beat, bar the one under it,
- * is `[hidden]`'s own specificity or lower, so source order is what decides, and a rule added after this one that sets `display`
- * on something the element hides silently undoes it. "hides what it marks hidden" in
- * ./layout.browser.spec.ts is what catches that; a lightweight DOM reads the `hidden` property and
- * agrees either way.
+ * is `[hidden]`'s own specificity or lower, so source order is what decides, and a rule added
+ * after this one that sets `display` on something the element hides silently undoes it. "hides
+ * what it marks hidden" in ./layout.browser.spec.ts is what catches that; a lightweight DOM reads
+ * the `hidden` property and agrees either way.
  */
 [hidden] {
 	display: none;

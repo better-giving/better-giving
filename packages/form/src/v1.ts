@@ -233,9 +233,9 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
  * (./embed/wallet-button.ts), whose press mints the quote and whose sheet is refused a total the
  * server moved. on the deployment's own donation page the `wallets` hash in ./embed/stripe.ts draws
  * it as an option inside the provider's own box, and the sheet opens at confirmation, after the
- * form's own press has minted the quote. Link is drawn by that same hash and is deliberately not a member here:
- * it has no name in `PAYMENT_METHODS` above, and `chosenRail` in ./embed/stripe.ts quotes a donor
- * who picks it on the card rail.
+ * form's own press has minted the quote. Link is drawn by that same hash and is deliberately not
+ * a member here: it has no name in `PAYMENT_METHODS` above, and `chosenRail` in ./embed/stripe.ts
+ * quotes a donor who picks it on the card rail.
  *
  * `satisfies` rather than an annotation, so this stays a two-member literal union and is
  * checked to be a subset of `PAYMENT_METHODS`. A wallet added to one list and not the other is
@@ -402,10 +402,10 @@ export type PayableCoin = {
  *
  * nothing here is secret, by construction: it is embedded in public HTML on the org's site.
  *
- * untrusted JSON, and the type is a description rather than a guarantee. It arrives over the
+ * untrusted JSON, and the type is a description rather than a guarantee. it arrives over the
  * network into code running on a stranger's page, so a field the type calls required may be
- * absent at runtime — a currency's `feeRules` missing one rail is the case that actually happens. Every
- * reader in this directory degrades on that rather than throwing, because an exception here
+ * absent at runtime — a currency's `feeRules` missing one rail is the case that actually happens.
+ * every reader in this directory degrades on that rather than throwing, because an exception here
  * stops a donation form from working at all.
  *
  * the legal identity fields are neither optional nor cosmetic. `orgLegalName`, `ein` and

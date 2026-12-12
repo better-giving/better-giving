@@ -358,8 +358,8 @@ const PLEDGES: ServedConfig = {
 };
 
 /**
- * the Direction design's step 1: US dollars and euros, every rail, coins and stock, a cause to pick,
- * as canvas juUQQmFO_M draws it.
+ * the first step with every way to give: US dollars and euros, every rail, coins and stock, and a
+ * cause to pick.
  */
 const DIRECTION: ServedConfig = {
 	...DEFAULT,
