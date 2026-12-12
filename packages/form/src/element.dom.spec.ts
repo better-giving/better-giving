@@ -7718,6 +7718,43 @@ describe('the first step’s ways to pay', () => {
 		expect(focused(card)).toBe(trigger(card));
 	});
 
+	it('puts the caret on the close when the row holding it goes in a rebuild', async () => {
+		let report: (wallets: readonly WalletMethod[]) => void = () => {};
+		const card = await direction({
+			walletsReported: (listener) => {
+				report = listener;
+				listener(['apple_pay']);
+			}
+		});
+		trigger(card).click();
+		await settle();
+		row(card, 'Apple Pay').focus();
+
+		report([]);
+		await settle();
+
+		expect(rows(card).some((node) => node.dataset.method === 'apple_pay')).toBe(false);
+		expect(focused(card)).toBe(card.find('.ds-bottom-sheet-head [data-ds-bottom-sheet-close]'));
+	});
+
+	it('leaves the caret where it is when it is outside the rows at a rebuild', async () => {
+		let report: (wallets: readonly WalletMethod[]) => void = () => {};
+		const card = await direction({
+			walletsReported: (listener) => {
+				report = listener;
+			}
+		});
+		trigger(card).click();
+		await settle();
+		const close = card.find('.ds-bottom-sheet-head [data-ds-bottom-sheet-close]');
+		expect(focused(card)).toBe(close);
+
+		report(['apple_pay']);
+		await settle();
+
+		expect(focused(card)).toBe(close);
+	});
+
 	it('lists the offered ways in the design’s order, the check on card, a wallet only where the device has one', async () => {
 		const card = await direction();
 
