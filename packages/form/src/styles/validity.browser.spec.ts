@@ -490,10 +490,11 @@ describe('the browser’s own email rule against the flow’s', () => {
 });
 
 // the free entry is ringed around its whole box, the input, the estimate and the currency marks
-// alike, as the registry rings a field's container (`.ds-field-input-container:has(input:focus-visible)`
-// in ../registry/styles/field-css.css). the ring is the box's `::before` (`[part~='amount-input']
-// :has(input:focus-visible)::before` written without the space, in ../styles/parts.css), which a host's rule on the part itself
-// does not reach, and the input draws none of its own.
+// alike, as the registry rings a field's container
+// (`.ds-field-input-container:has(input:focus-visible)` in ../registry/styles/field-css.css). the
+// ring is the box's `::before`, `[part~='amount-input']:has(input:focus-visible)::before` in
+// ../styles/parts.css, which a host's rule on the part itself does not reach, and the input draws
+// none of its own.
 
 /** the box's ring layer, which a `::part()` rule on the box leaves alone. */
 const ringOf = (surface: HTMLElement) => getComputedStyle(surface, '::before');
