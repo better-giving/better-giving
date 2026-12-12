@@ -9,6 +9,7 @@ import { methodInCurrency, type MethodCurrencyRefusal } from './currency';
 import { estimateFee, feeRuleIn } from './fee';
 import { formatMinor } from './money';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
+import type { FormValue } from './value';
 
 /** what a rail costs the donor beside card: less, more, or nothing at all. */
 export type MethodCost = { readonly kind: 'saves' | 'more' | 'none'; readonly words: string };
@@ -152,4 +153,28 @@ const CONTINUE_NAMES: Readonly<Record<PaymentMethod, string>> = {
 /** the first step's button: "Continue with card". */
 export function continueLabel(method: PaymentMethod): string {
 	return `Continue with ${CONTINUE_NAMES[method]}`;
+}
+
+/** the review step's row naming the rail picked, which its Change takes back to the first step. */
+export type ReviewMethod = { readonly method: PaymentMethod; readonly name: string };
+
+/**
+ * the review step's method row, or `null` on card, whose fields stand on the step instead. a coin
+ * gift names its amount and ticker beside the rail, which is the one place that step states them.
+ */
+export function reviewMethod(
+	method: PaymentMethod,
+	inKind: FormValue['inKind'],
+	coins: FormConfig['coins']
+): ReviewMethod | null {
+	if (method === 'card') return null;
+	const label = PAYMENT_METHOD_LABELS[method];
+	if (inKind?.kind !== 'coin') return { method, name: label };
+	const ticker = coins?.find((coin) => coin.coin === inKind.coin)?.ticker ?? inKind.coin;
+	return { method, name: `${label}, ${inKind.quantity} ${ticker.toUpperCase()}` };
+}
+
+/** the gifts a rail makes, in the middle of a sentence: "Venmo gifts". */
+export function railGifts(method: PaymentMethod): string {
+	return `${CONTINUE_NAMES[method]} gifts`;
 }

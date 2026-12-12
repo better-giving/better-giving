@@ -129,11 +129,30 @@ export type AmountDraft = {
 	 */
 	readonly method?: PaymentMethod | undefined;
 	/**
-	 * the cadence a coin or stock pick displaced, which picking a way to give money again restores. set
-	 * by that pick and dropped by the pick that restores it.
+	 * the cadence a pick of a one-time rail displaced (`givesOnce`), which picking a rail that repeats
+	 * again restores. set by that pick and dropped by the pick that restores it.
 	 */
-	readonly cadenceBeforeInKind?: Frequency | undefined;
+	readonly displacedCadence?: Frequency | undefined;
 };
+
+/**
+ * the rails that take no repeating gift: Venmo has no subscription session (`venmoIsOffered` in
+ * ./checkout.machine.ts), a fund's grant and both pledge rails are one-time, and a coin is sent once.
+ */
+export const ONE_TIME_RAILS: readonly PaymentMethod[] = [
+	'venmo',
+	'daf',
+	'crypto',
+	'stock',
+	'ira_qcd'
+];
+
+/** whether the draft stands on a gift that is one-time whatever the cadence control holds. */
+export function givesOnce(draft: Pick<AmountDraft, 'unit' | 'method'>): boolean {
+	return (
+		isInKind(draft.unit) || (draft.method !== undefined && ONE_TIME_RAILS.includes(draft.method))
+	);
+}
 
 /**
  * what a gift is given in: the deployment's own currency, a coin as `PayableCoin.coin` names it, or
