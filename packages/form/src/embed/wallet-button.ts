@@ -173,8 +173,9 @@ export function createWalletButton(
 			amazonPay: 'never',
 			klarna: 'never'
 		},
-		// one button, the picked wallet's, which `show` puts first.
-		layout: { maxColumns: 1, maxRows: 1, overflow: 'never' }
+		// one button, the picked wallet's, which `show` puts first. no `maxRows`: Stripe refuses it
+		// beside `overflow: 'never'` (https://docs.stripe.com/js, the Express Checkout Element's `layout`).
+		layout: { maxColumns: 1, overflow: 'never' }
 	});
 
 	let sheet: WalletSheet | null = null;
