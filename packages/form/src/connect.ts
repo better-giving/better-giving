@@ -100,6 +100,7 @@ import {
 	type TickerMatch,
 	type TributeKind
 } from './v1';
+import type { PledgeRow } from './pledge';
 import type { PaymentReading } from './ports';
 import {
 	continueLabel,
@@ -294,6 +295,12 @@ export type State =
 			 * Change is `stepButtons[0]`.
 			 */
 			readonly methodRow?: ReviewMethod;
+			/**
+			 * present exactly on a stock gift's review step: the gift and the program it goes to, as the
+			 * pledge screens list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a
+			 * receipt — there is no money to total — and `submitButton` saves the pledge.
+			 */
+			readonly stockSummary?: readonly PledgeRow[];
 			/**
 			 * whether this repeating gift is offered as one-time instead, because no processor still
 			 * up takes a repeating one — `oneTimeIsOfferedInstead` in ./checkout.machine.ts.
@@ -825,6 +832,24 @@ export function paymentReading(snapshot: CheckoutSnapshot): PaymentReading | nul
 	};
 }
 
+/**
+ * a stock gift's review step's list: the shares and their ticker, and the program the gift goes to
+ * where the form carries one, named as the receipt names it.
+ */
+function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[] {
+	const { inKind } = fv;
+	if (inKind?.kind !== 'stock') return [];
+	const unit = inKind.shares === '1' ? 'share' : 'shares';
+	const gift: PledgeRow = { label: 'Gift', value: `${inKind.shares} ${unit} of ${inKind.ticker}` };
+	const { program } = config;
+	if (program === undefined) return [gift];
+	const name =
+		program.mode === 'pinned'
+			? program.name
+			: (program.options.find((option) => option.id === fv.programId)?.name ?? NO_PROGRAM_LABEL);
+	return [gift, { label: 'Program', value: name }];
+}
+
 /** the review step's `methodRow`, where the rail is the first step's pick. */
 function reviewMethodOf(
 	context: CheckoutSnapshot['context'],
@@ -944,9 +969,9 @@ export function toState(snapshot: CheckoutSnapshot): State {
 				: { step: 'details', fv, missing: missingPayerFields(context.payerDraft), solving: false };
 		case 'give':
 		// a press held for the challenge token is still the step it was made on, with its press busy:
-		// the review step's, or the details step's for a stock gift, which has no review step.
+		// the review step's, or the details step's for a stock gift where it has no review step.
 		case 'holding':
-			if (step === 'holding' && fv !== null && pressesOnDetails(context.payerDraft.method)) {
+			if (step === 'holding' && fv !== null && pressesOnDetails(context)) {
 				return {
 					step: 'details',
 					fv,
@@ -970,6 +995,9 @@ export function toState(snapshot: CheckoutSnapshot): State {
 							? {}
 							: { method: context.payerDraft.method }),
 						...reviewMethodOf(context, fv),
+						...(fv.inKind?.kind === 'stock'
+							? { stockSummary: stockSummaryOf(context.config, fv) }
+							: {}),
 						...(fv.inKind?.kind === 'coin'
 							? {
 									coinReview: coinReview(asPriced(context.config), {
@@ -1027,7 +1055,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
  */
 function numberedStepOf(snapshot: CheckoutSnapshot): NumberedStep | null {
 	const top = topLevelStateOf(snapshot);
-	const held = pressesOnDetails(snapshot.context.payerDraft.method) ? 'details' : 'give';
+	const held = pressesOnDetails(snapshot.context) ? 'details' : 'give';
 	const step = top === 'holding' ? held : top;
 	return (NUMBERED_STEPS as readonly string[]).includes(step) ? (step as NumberedStep) : null;
 }

@@ -52,7 +52,8 @@
 // amount was priced at and any fee covered on it, the donor sends the coin from their own wallet, and
 // the gift is read until it arrives (`success`) or the address closes empty (`depositExpired`). a
 // refusal of its amount or its coin lands back on the first step, which fixes it, rather than on
-// `failed`. a stock gift has no review step: its rail is `details ─► holding ─► quoting ─► pledged`.
+// `failed`. a stock gift's rail is `give ─► holding ─► quoting ─► pledged`, and where the payment box
+// is the picker (`pressesOnDetails`) it has no review step: `details ─► holding ─► quoting ─► pledged`.
 //
 // `quoted` is a junction rather than a screen. it routes to `confirm` where the total moved and
 // to `mandate` where the rail wants an authorization; both of those lead on to `confirming`, and
@@ -749,8 +750,8 @@ export type CheckoutEvent =
 	/** the IRA custodian an `ira_qcd` pledge names, as the donor types it on the review step. */
 	| { readonly type: 'SET_CUSTODIAN'; readonly custodian: string }
 	/**
-	 * shares of a ticker pledged from the details step, saved the way the details step's Continue
-	 * saves a stock picked on the first step. no screen sends it: the dev page's stock control does, through
+	 * shares of a ticker pledged from the details step, saved the way a stock picked on the first step
+	 * is saved. no screen sends it: the dev page's stock control does, through
 	 * `steer` in ./element.ts.
 	 */
 	| ({ readonly type: 'PLEDGE_STOCK' } & StockPick)
@@ -1206,12 +1207,14 @@ function isHeldRail(method: PaymentMethod): boolean {
 }
 
 /**
- * whether a press on `method` is the details step's: a stock gift has no review step, so its press,
- * its wait for a token and its Try again all belong to the details step. exported for ./connect.ts,
- * which projects the held press there.
+ * whether the press on the payer's rail is the details step's: a stock gift on a surface whose
+ * payment box is the picker has no review step, so its press, its wait for a token and its Try again
+ * all belong to the details step. where the rail is the first step's pick
+ * (`CheckoutInput.railFromPick`) the stock gift is reviewed and pressed on the review step like any
+ * other. exported for ./connect.ts, which projects the held press there.
  */
-export function pressesOnDetails(method: PaymentMethod | undefined): boolean {
-	return method === 'stock';
+export function pressesOnDetails(context: CheckoutContext): boolean {
+	return context.payerDraft.method === 'stock' && !context.railFromPick;
 }
 
 /**
@@ -1543,7 +1546,7 @@ function payerFieldsAreGiven(context: CheckoutContext): boolean {
 	return missingPayerFields(context.payerDraft).length === 0;
 }
 
-/** a stock pledge may be saved from the details step: the rail offered, and every field a receipt needs. */
+/** a stock pledge may be saved: the rail offered, and every field a receipt needs. */
 function stockCanPledge(context: CheckoutContext): boolean {
 	return pledgeIsOffered({ context }, 'stock') && payerFieldsAreGiven(context);
 }
@@ -1581,8 +1584,9 @@ export function stepIsReachable(
 	if (target < at) return true;
 	if (target === at) return false;
 	if (!amountIsDecided(context)) return false;
-	// a stock gift has no review step: its details step's press goes on to the pledge.
-	if (to === 'give' && context.draft.unit?.kind === 'stock') return false;
+	// a stock gift has no review step where the box is the picker: its details step's press goes on
+	// to the pledge (`pressesOnDetails`).
+	if (to === 'give' && context.draft.unit?.kind === 'stock' && !context.railFromPick) return false;
 	return to !== 'give' || payerFieldsAreGiven(context);
 }
 
@@ -1817,11 +1821,17 @@ export const checkoutMachine = setup({
 
 		stockCanPledge: ({ context }) => stockCanPledge(context),
 
-		// the details step's Continue, by what the decided gift gives.
+		// the details step's Continue, by what the decided gift gives: a stock gift is saved from there
+		// where it has no review step (`pressesOnDetails`), and reviewed like any other gift elsewhere.
 		givesStockFromHere: ({ context }) =>
-			context.fv?.inKind?.kind === 'stock' && stockCanPledge(context),
+			context.fv?.inKind?.kind === 'stock' && !context.railFromPick && stockCanPledge(context),
 		reviewsFromHere: ({ context }) =>
-			context.fv?.inKind?.kind !== 'stock' && payerFieldsAreGiven(context),
+			(context.fv?.inKind?.kind !== 'stock' || context.railFromPick) &&
+			payerFieldsAreGiven(context),
+
+		/** the review step's Continue on a stock gift, which saves its pledge. */
+		givesStockFromReview: ({ context }) =>
+			context.fv?.inKind?.kind === 'stock' && stockCanPledge(context),
 
 		/** the first step offers a coin or stock, which the payment box does not carry. */
 		givesInKindWithoutBox: ({ context }) => {
@@ -1834,16 +1844,14 @@ export const checkoutMachine = setup({
 			context.paymentUnavailable !== null && context.fv?.inKind === undefined,
 
 		/** the press being retried was a stock gift's, which is made from the details step. */
-		givesStock: ({ context }) => pressesOnDetails(context.payerDraft.method),
+		givesStock: ({ context }) => pressesOnDetails(context),
 
 		/** the failure is a stock save refused for its ticker or shares (`Failure.refusedStock`). */
 		stockIsRefused: ({ context }) => context.failure?.refusedStock === true,
 
 		/** a mark pressed for the first step while a stock gift's press is held. */
 		givesStockToFirstStep: ({ context, event }) =>
-			event.type === 'GO_TO_STEP' &&
-			event.step === 'amount' &&
-			pressesOnDetails(context.payerDraft.method),
+			event.type === 'GO_TO_STEP' && event.step === 'amount' && pressesOnDetails(context),
 
 		/** the donor has filled in everything a typed rail needs before an intent can be minted. */
 		payerIsComplete: ({ context }) => payerIsComplete(context),
@@ -2799,8 +2807,9 @@ export const checkoutMachine = setup({
 				// a press with a field still missing stays on this step, the way the amount step's
 				// own does: the guard is what stops a donor reaching the screen that spends the money
 				// with no address for the receipt it produces.
-				// a stock gift has no review step: its pledge is saved from this press, on the rail the pick
-				// set, through `holding` for a token. money and a coin go on to the review step.
+				// a stock gift with no review step (`pressesOnDetails`) has its pledge saved from this
+				// press, on the rail the pick set, through `holding` for a token. every other gift goes on
+				// to the review step.
 				CONTINUE: [
 					{ guard: 'givesStockFromHere', target: 'holding', actions: 'chooseStock' },
 					{ guard: 'reviewsFromHere', target: 'give' }
@@ -2940,6 +2949,9 @@ export const checkoutMachine = setup({
 						guard: 'contributionRefusesPress',
 						actions: ['commitContribution', 'refreshEstimate']
 					},
+					// a stock gift's Continue saves its pledge on the shares the first step picked,
+					// through `holding` as the details step's press does where it has no review step.
+					{ guard: 'givesStockFromReview', target: 'holding', actions: 'chooseStock' },
 					{
 						guard: 'payerIsComplete',
 						target: 'holding',
@@ -4028,8 +4040,9 @@ export const checkoutMachine = setup({
 					{ guard: not('amountIsDecided'), target: 'amount' },
 					{ guard: not('payerFieldsAreGiven'), target: 'details' },
 					{ guard: 'stockIsRefused', target: 'amount' },
-					// a stock gift is saved by the details step's Continue and has no review step, so its
-					// Try again is that save again, on the rail it held: straight to `holding`, where
+					// a stock gift saved by the details step's Continue has no review step
+					// (`pressesOnDetails`), so its Try again is that save again, on the rail it held:
+					// straight to `holding`, where
 					// landing on the details step would drop the rail (`beginAttempt`) and ask for the
 					// press a second time.
 					{ guard: 'givesStock', target: 'holding' },

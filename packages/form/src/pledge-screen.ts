@@ -179,38 +179,8 @@ export function createPledgeBlock(
 		return button;
 	};
 
-	/**
-	 * a list of rows, as `<dt>` and `<dd>` pairs in one `<div>` each, rebuilt when its rows change.
-	 *
-	 * a row's `<div>` may hold its `<dt>` and `<dd>` and nothing else
-	 * (https://html.spec.whatwg.org/multipage/grouping-content.html#the-dl-element), so a Copy stands
-	 * in the `<dd>` after the value's own `<span>`, which is what the Copy is described by and selects.
-	 */
-	const list = (className: string, prefix: string) => {
-		const node = make('dl', `pledge-list ${className}`);
-		let drawn = '';
-		return {
-			node,
-			set(rows: readonly PledgeRow[] | null) {
-				node.hidden = rows === null;
-				const key = JSON.stringify(rows);
-				if (rows === null || key === drawn) return;
-				drawn = key;
-				node.replaceChildren(
-					...rows.map((row, at) => {
-						const text = make('span', 'pledge-text', [row.value]);
-						text.id = `${prefix}-${at}`;
-						const value = make('dd', row.mono === true ? 'pledge-value mono' : 'pledge-value', [
-							text
-						]);
-						const { copy } = row;
-						if (copy !== undefined) value.append(copyControl({ ...row, copy }, text));
-						return make('div', 'pledge-row', [make('dt', 'pledge-label', [row.label]), value]);
-					})
-				);
-			}
-		};
-	};
+	const list = (className: string, prefix: string) =>
+		createPledgeList(doc, className, prefix, copyControl);
 
 	const topNotice = notice('pledge-notice-top');
 	const footNotice = notice('pledge-notice-foot');
@@ -243,6 +213,61 @@ export function createPledgeBlock(
 				benefitsDrawn = key;
 				benefits.replaceChildren(benefitsPanel(doc, screen.benefits, 'h3'));
 			}
+		}
+	};
+}
+
+/** a pledge list as `createPledgeList` builds it. */
+export type PledgeList = {
+	readonly node: HTMLElement;
+	/** the rows drawn, or the list taken off where they are `null`. */
+	set(rows: readonly PledgeRow[] | null): void;
+};
+
+/**
+ * a list of rows, as `<dt>` and `<dd>` pairs in one `<div>` each, rebuilt when its rows change. the
+ * pledge screens' lists, and the review step's for a stock gift (`stockSummary` in ./views.ts).
+ *
+ * a row's `<div>` may hold its `<dt>` and `<dd>` and nothing else
+ * (https://html.spec.whatwg.org/multipage/grouping-content.html#the-dl-element), so a Copy stands
+ * in the `<dd>` after the value's own `<span>`, which is what the Copy is described by and selects.
+ * `prefix` names the values' ids, so two lists on one card hold none in common.
+ */
+export function createPledgeList(
+	doc: Document,
+	className: string,
+	prefix: string,
+	copyControl?: (row: PledgeRow & { readonly copy: string }, value: HTMLElement) => HTMLElement
+): PledgeList {
+	const make = (tag: string, name: string, children: readonly (Node | string)[]): HTMLElement => {
+		const element = doc.createElement(tag);
+		element.className = name;
+		element.append(...children);
+		return element;
+	};
+	const node = make('dl', `pledge-list ${className}`, []);
+	let drawn = '';
+	return {
+		node,
+		set(rows) {
+			node.hidden = rows === null;
+			const key = JSON.stringify(rows);
+			if (rows === null || key === drawn) return;
+			drawn = key;
+			node.replaceChildren(
+				...rows.map((row, at) => {
+					const text = make('span', 'pledge-text', [row.value]);
+					text.id = `${prefix}-${at}`;
+					const value = make('dd', row.mono === true ? 'pledge-value mono' : 'pledge-value', [
+						text
+					]);
+					const { copy } = row;
+					if (copy !== undefined && copyControl !== undefined) {
+						value.append(copyControl({ ...row, copy }, text));
+					}
+					return make('div', 'pledge-row', [make('dt', 'pledge-label', [row.label]), value]);
+				})
+			);
 		}
 	};
 }
