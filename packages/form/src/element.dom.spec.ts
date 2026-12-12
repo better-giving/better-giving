@@ -11897,6 +11897,32 @@ describe('the review step, per way to pay', () => {
 		expect(submit(card).textContent).toBe('Donate $26.06');
 	});
 
+	// the receipt is carried onto the refusal screen and back (`receiptSlot` in ./views.ts), and it
+	// comes back to the same place: above the method row, as the step first drew it.
+	it('puts the receipt back above the method row after a refused gift is tried again', async () => {
+		const card = await atReview({
+			config: EVERY_RAIL,
+			method: 'ach',
+			ports: {
+				confirm: async () => ({ kind: 'declined' as const, message: 'Your bank declined.' })
+			}
+		});
+		submit(card).click();
+		await settle();
+		// the bank's authorization screen, then its refusal.
+		expect(shows(card, '.takeover > [part~="action"]')).toBe('Give $26.06');
+		card.find('.takeover > [part~="action"]').click();
+		await settle();
+		expect(shows(card, '.takeover > [part~="action"]')).toBe('Try again');
+
+		card.find('.takeover > [part~="action"]').click();
+		await settle();
+
+		expect(card.find('.step-give').hidden).toBe(false);
+		expect(row(card).hidden).toBe(false);
+		expect(row(card).previousElementSibling).toBe(card.find('.step-give [part~="summary"]'));
+	});
+
 	it('names a bank pick in a row under the receipt, with its mark and a quiet Change', async () => {
 		const card = await atReview({ config: { ...EVERY_RAIL, receipts: true }, method: 'ach' });
 
