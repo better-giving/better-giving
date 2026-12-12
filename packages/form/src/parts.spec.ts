@@ -453,17 +453,24 @@ describe('the free amount entry with the keyboard in it', () => {
 			)
 			.map(([, , body]) => squash(body ?? ''));
 
-	it('rings the entry from the focus-ring token', () => {
-		const drawn = rulesFor("[part~='amount-input'] input:focus-visible");
+	it('rings the whole box from the focus-ring token, and the input not at all', () => {
+		const drawn = rulesFor("[part~='amount-input']:has(input:focus-visible)::before");
 
 		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_focus-ring\)/.test(body))).toBe(true);
+		expect(rulesFor("[part~='amount-input'] input:focus-visible")).toEqual([
+			'outline: none; box-shadow: none;'
+		]);
 	});
 
 	it('rings a refused entry in the danger colour only where it stands alone on a bare tray', () => {
-		const drawn = rulesFor(".bare > [part~='amount-input'][part~='invalid'] input:focus-visible");
+		const drawn = rulesFor(
+			".bare > [part~='amount-input'][part~='invalid']:has(input:focus-visible)::before"
+		);
 
 		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_bad-edge\)/.test(body))).toBe(true);
-		expect(rulesFor("[part~='amount-input'][part~='invalid'] input:focus-visible")).toEqual([]);
+		expect(
+			rulesFor("[part~='amount-input'][part~='invalid']:has(input:focus-visible)::before")
+		).toEqual([]);
 	});
 });
 

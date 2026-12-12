@@ -3052,9 +3052,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the control's own edge with no offset, so what is ringed is unambiguous on a card where controls
  * sit two tile-gaps apart.
  *
- * on the free entry the ring is the input's rather than the surface's: the surface is the part a
- * host restyles, and a host's `::part()` rule outranks any ring drawn on it (the free entry's block
- * below). the step marks are a control ringed somewhere the caret is not: the caret lands on a
+ * on an amount box the ring goes round the whole box on a layer of its own rather than on the input
+ * or the surface: the surface is the part a host restyles, and a host's `::part()` rule outranks any
+ * ring drawn on it (the amount box's block below). the step marks are a control ringed somewhere the caret is not: the caret lands on a
  * target `--_target-min` by `--_row-min` around a mark a fraction of that, so the ring is drawn on
  * the mark instead, in the block below.
  *
@@ -3140,31 +3140,44 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the free entry's ring, drawn on the input rather than on the surface it fills. the surface is the
- * part a host restyles, and a host page's `::part(amount-input)` rule outranks every rule here on
- * it, so a ring drawn there is one a page clearing its shadows takes away from a keyboard donor.
- * nothing outside reaches the input, and the input covers the surface edge to edge
- * (`[part~='amount-input'] input` above), so a shadow laid outside it is laid outside the surface.
+ * the amount box's ring, around the whole box: the typed figure, the estimate at its end and the
+ * currency marks, as the registry rings a field on its container
+ * (`.ds-field-input-container:has(input:focus-visible)` in ../registry/styles/field-css.css). the
+ * input draws none of its own. the box is the part a host restyles, and a host page's
+ * `::part(amount-input)` rule outranks every rule here on it, so the ring is a layer of the box's
+ * own, its `::before` over its padding box, which a page clearing the part's shadow or outline does
+ * not reach.
  *
  * on a tray of tiles it takes the marked controls' construction — a band of `--_n1` laid against the
  * box's edge first and the ring outside it — so the ring meets the card on its outside and the
  * near-white on its inside, and never shares a boundary with the tray's own fill.
  *
  * on a bare tray the surface is a field like any other and rings as one: the field's ring is its
- * edge recoloured and the ring flush outside it (`[part~='field']:focus-visible` above). the input
+ * edge recoloured and the ring flush outside it (`[part~='field']:focus-visible` above). the layer
  * stands inside that edge, so one shadow spread across the edge's width and the ring's paints both,
  * over the surface's border rather than beside it.
  *
- * the transparent outline from the first rule in this group stays on the input, so forced-colors,
- * which drops both shadows, still paints one there.
+ * the layer carries the transparent outline the first rule in this group gives a control, so
+ * forced-colors, which drops both shadows, still paints one around the box.
  */
 [part~='amount-input'] input:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+[part~='amount-input']:has(input:focus-visible)::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	outline: var(--_focus-width) solid transparent;
 	box-shadow:
 		0 0 0 var(--_border) var(--_n1),
 		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
+	pointer-events: none;
 }
 
-.bare > [part~='amount-input'] input:focus-visible {
+.bare > [part~='amount-input']:has(input:focus-visible)::before {
 	box-shadow: 0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_focus-ring);
 }
 
@@ -3289,15 +3302,15 @@ button.step-dot:focus-visible .step-mark {
  * (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles and the free entry standing in
  * it keep the ring they always take and draw no red of their own. the free entry
  * carries the state alone only on a bare tray, where it is the outermost box and rings through its
- * input, because the token is on the part and the input inside it is what takes the focus; the ring
- * spans its edge as the ordinary one does there, and the edge is already the danger, so the two
+ * ring layer, because the token is on the part and the input inside it is what takes the focus; the
+ * ring spans its edge as the ordinary one does there, and the edge is already the danger, so the two
  * read as one mark.
  */
 [part~='invalid']:focus-visible {
 	box-shadow: 0 0 0 var(--_focus-width) var(--_bad-edge);
 }
 
-.bare > [part~='amount-input'][part~='invalid'] input:focus-visible {
+.bare > [part~='amount-input'][part~='invalid']:has(input:focus-visible)::before {
 	box-shadow: 0 0 0 calc(var(--_border) + var(--_focus-width)) var(--_bad-edge);
 }
 
