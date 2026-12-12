@@ -13,6 +13,9 @@ import type { CoinRefusal, coinEstimate } from './checkout.machine';
 import type { GiftUnit } from './value';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
 
+/** what a figure is written with: the config's locale and the `FormCurrency.code` it is in. */
+type Priced = { readonly locale: string; readonly currency: string };
+
 /** the What you give panel's dialog name (./unit-panel.ts). */
 export const UNIT_PANEL_NAME = 'What you give';
 /** the panel's search box placeholder and hidden label: with stocks offered, and without. */
@@ -46,7 +49,7 @@ export const SHARES = 'shares';
 export const SHARE_COUNT = 'Number of shares';
 
 /** a figure the estimate priced, as the review step states it: `About $482.10`. */
-export function aboutEstimate(minor: number, config: Pick<FormConfig, 'locale' | 'currency'>) {
+export function aboutEstimate(minor: number, config: Priced) {
 	return `About ${formatMinor(minor, config.locale, config.currency)}`;
 }
 
@@ -58,7 +61,7 @@ export function aboutEstimate(minor: number, config: Pick<FormConfig, 'locale' |
  */
 export function estimateWords(
 	minor: number,
-	config: Pick<FormConfig, 'locale' | 'currency'>
+	config: Priced
 ): { readonly figure: string; readonly description: string } {
 	const usd = currencyOf(config.currency, config.locale).code === 'USD';
 	return {
@@ -106,7 +109,7 @@ export type CoinReview = {
  * ./checkout.machine.ts), passed in rather than summed here so the receipt and the press state one.
  */
 export function coinReview(
-	config: Pick<FormConfig, 'locale' | 'currency' | 'orgLegalName'>,
+	config: Priced & Pick<FormConfig, 'orgLegalName'>,
 	figures: {
 		readonly giftMinor: number;
 		readonly covers: boolean;
@@ -148,7 +151,7 @@ export const COIN_REFUSED = 'no longer accepted';
  */
 export function coinRefusalSentence(
 	refusal: CoinRefusal,
-	config: Pick<FormConfig, 'coins' | 'locale' | 'currency'>
+	config: Priced & Pick<FormConfig, 'coins'>
 ): string {
 	const coinName =
 		config.coins?.find((coin) => coin.coin === refusal.coin)?.name ?? refusal.coin.toUpperCase();
@@ -287,7 +290,7 @@ export type UnitPill = {
 /** which kinds besides the currency the first step offers (`unitsOffered` in ./checkout.machine.ts). */
 export type UnitsOffered = { readonly coin: boolean; readonly stock: boolean };
 
-type PillConfig = Pick<FormConfig, 'currency' | 'locale' | 'coins'>;
+type PillConfig = Priced & Pick<FormConfig, 'coins'>;
 
 export function unitPill(
 	config: PillConfig,
@@ -344,7 +347,7 @@ export type UnitEntry = {
 };
 
 export function unitEntry(
-	config: PillConfig & Pick<FormConfig, 'currency'>,
+	config: PillConfig,
 	picked: GiftUnit | undefined,
 	estimate: ReturnType<typeof coinEstimate>
 ): UnitEntry | null {

@@ -2,7 +2,7 @@ import type { CheckoutEvent } from '../src/checkout.machine';
 import type { FormRuntime } from '../src/element';
 import { EmbedFailure } from '../src/embed/api';
 import { createPaymentSurface } from '../src/embed/surface';
-import { estimateFee } from '../src/fee';
+import { estimateFee, feeRuleIn } from '../src/fee';
 import type { CheckoutPorts } from '../src/ports';
 import {
 	FREQUENCIES,
@@ -616,7 +616,10 @@ function ports(
 	return {
 		quote: async (request) => {
 			const covered = request.coversFee
-				? estimateFee(request.amountMinor, config.feeRules[request.method])
+				? estimateFee(
+						request.amountMinor,
+						feeRuleIn(config.currencies, request.currency, request.method)
+					)
 				: null;
 			const feeMinor = covered?.feeMinor ?? 0;
 			const totalMinor = covered?.totalMinor ?? request.amountMinor;

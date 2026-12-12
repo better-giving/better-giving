@@ -38,6 +38,7 @@ import {
 	type FeeRule,
 	type FeeRules,
 	type FormConfig,
+	type FormCurrency,
 	type Frequency,
 	type PayableCoin,
 	type PaymentMethod,
@@ -170,6 +171,36 @@ function feeRules(value: unknown): FeeRules {
 		if (rule !== null) rules[method] = rule;
 	}
 	return rules as FeeRules;
+}
+
+/** an ISO 4217 code: three letters, read in capitals whatever case arrived. */
+const CURRENCY_CODE = /^[A-Za-z]{3}$/;
+
+/**
+ * the currencies a gift may be given in, holding only the entries it could read, each code once.
+ *
+ * an unreadable entry is dropped rather than refusing the config, for `providers`' reason: every
+ * currency still on the list is one the form can price and present. a code served twice keeps its
+ * first entry, so the pill never offers one currency at two prices. presets are held to the form's
+ * bounds as `readFormConfig` holds them: a tile the bounds would refuse does nothing when pressed.
+ */
+function currencies(value: unknown, minMinor: number, maxMinor: number): readonly FormCurrency[] {
+	const entries: FormCurrency[] = [];
+	for (const entry of list(value)) {
+		const source = record(entry);
+		const code = source === null ? null : text(source.code);
+		if (source === null || code === null || !CURRENCY_CODE.test(code)) continue;
+		const upper = code.toUpperCase();
+		if (entries.some((held) => held.code === upper)) continue;
+		entries.push({
+			code: upper,
+			suggestedAmountsMinor: list(source.suggestedAmountsMinor)
+				.map((amount) => wholeAtLeast(amount, minMinor))
+				.filter((amount): amount is number => amount !== null && amount <= maxMinor),
+			feeRules: feeRules(source.feeRules)
+		});
+	}
+	return entries;
 }
 
 /**
@@ -355,7 +386,6 @@ export function readFormConfig(value: unknown): FormConfig | null {
 	if (source === null) return null;
 
 	const formId = text(source.formId);
-	const currency = text(source.currency);
 	const orgLegalName = text(source.orgLegalName);
 	const ein = text(source.ein);
 	const deductibilityStatement = text(source.deductibilityStatement);
@@ -363,13 +393,16 @@ export function readFormConfig(value: unknown): FormConfig | null {
 	const minAmountMinor = wholeAtLeast(source.minAmountMinor, 1);
 	const maxAmountMinor = wholeAtLeast(source.maxAmountMinor, 1);
 
-	if (formId === null || currency === null || paymentProviders.length === 0) return null;
+	if (formId === null || paymentProviders.length === 0) return null;
 	// the identity a gift is solicited under. the form does not render without it.
 	if (orgLegalName === null || ein === null || deductibilityStatement === null) return null;
 	// without both bounds no amount is ever complete, so the form would render and then refuse
 	// every gift with nothing on screen to say why.
 	if (minAmountMinor === null || maxAmountMinor === null) return null;
 	if (minAmountMinor > maxAmountMinor) return null;
+	// a form offering no currency is one no amount can be given in.
+	const [opening, ...others] = currencies(source.currencies, minAmountMinor, maxAmountMinor);
+	if (opening === undefined) return null;
 
 	const frequencies: readonly Frequency[] = vocabulary(source.frequencies, FREQUENCIES);
 	const payableCoins = coins(source.coins);
@@ -379,10 +412,6 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		PAYMENT_METHODS
 	).filter((method) => method !== 'crypto' || payableCoins.length > 0);
 	if (frequencies.length === 0 || paymentMethods.length === 0) return null;
-
-	const suggestedAmountsMinor = list(source.suggestedAmountsMinor)
-		.map((amount) => wholeAtLeast(amount, minAmountMinor))
-		.filter((amount): amount is number => amount !== null && amount <= maxAmountMinor);
 
 	const turnstileSiteKey = text(source.turnstileSiteKey);
 	const altchaChallengeUrl = text(source.altchaChallengeUrl);
@@ -396,14 +425,12 @@ export function readFormConfig(value: unknown): FormConfig | null {
 	return {
 		formId,
 		providers: paymentProviders,
-		currency,
-		suggestedAmountsMinor,
+		currencies: [opening, ...others],
 		minAmountMinor,
 		maxAmountMinor,
 		frequencies,
 		paymentMethods,
 		feeCoverage: DONOR_DECIDES_FEE,
-		feeRules: feeRules(source.feeRules),
 		locale: text(source.locale) ?? FALLBACK_LOCALE,
 		orgLegalName,
 		ein,

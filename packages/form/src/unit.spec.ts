@@ -40,7 +40,7 @@ const CONFIG = {
 	locale: 'en-US',
 	paymentMethods: ['card', 'ach', 'crypto', 'stock'],
 	coins: [ETH, BTC]
-} as unknown as FormConfig;
+} as unknown as FormConfig & { readonly currency: string };
 
 const BOTH = { coin: true, stock: true };
 
@@ -80,7 +80,7 @@ describe('the unit pill', () => {
 	});
 
 	it('stacks no flag for a currency the table has none for', () => {
-		const yen = { ...CONFIG, currency: 'jpy' } as FormConfig;
+		const yen = { ...CONFIG, currency: 'jpy' };
 		expect(unitPill(yen, { coin: false, stock: true }, undefined).marks).toEqual([APPLE]);
 	});
 
@@ -270,7 +270,7 @@ describe('the Continue on the first step', () => {
 });
 
 describe('a coin gift’s review step', () => {
-	const ORG = { ...CONFIG, orgLegalName: 'Cedar Fork Community Pantry Inc.' } as FormConfig;
+	const ORG = { ...CONFIG, orgLegalName: 'Cedar Fork Community Pantry Inc.' };
 
 	it('states the gift, the fee it adds and the total, each as about, with the switch on', () => {
 		expect(

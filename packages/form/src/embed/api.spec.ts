@@ -22,6 +22,7 @@ const DEPLOYMENT = 'https://donate.example';
 const SUBMISSION = {
 	formId: 'frm_a8x2k9',
 	amountMinor: 2500,
+	currency: 'USD',
 	frequency: 'one_time',
 	method: 'card',
 	coversFee: false,

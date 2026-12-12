@@ -37,25 +37,29 @@ import type { FormConfig } from '../v1';
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly', 'yearly'],
 	paymentMethods: ['card', 'ach', 'apple_pay'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -530,14 +534,14 @@ describe('the free entry the donor has already typed into', () => {
 	const STANDINGS = [
 		{
 			standing: 'on a tray',
-			suggested: CONFIG.suggestedAmountsMinor,
+			suggested: CONFIG.currencies[0].suggestedAmountsMinor,
 			refused: false,
 			input: ['--_n1', '--_focus-ring'],
 			surface: []
 		},
 		{
 			standing: 'on a tray',
-			suggested: CONFIG.suggestedAmountsMinor,
+			suggested: CONFIG.currencies[0].suggestedAmountsMinor,
 			refused: true,
 			// the tray carries the one red border, so the entry in it keeps its ordinary ring.
 			input: ['--_n1', '--_focus-ring'],
@@ -551,7 +555,10 @@ describe('the free entry the donor has already typed into', () => {
 
 	for (const { standing, suggested, refused, input, surface: marked } of STANDINGS) {
 		it(`rings ${refused ? 'a refused' : 'an accepted'} entry standing ${standing}`, async () => {
-			const card = await mount({ ...CONFIG, suggestedAmountsMinor: [...suggested] });
+			const card = await mount({
+				...CONFIG,
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [...suggested] }]
+			});
 			if (suggested.length > 1) (card.find('.other input') as HTMLInputElement).click();
 			if (refused) proceed(card);
 			const surface = card.find("[part~='amount-input']");
@@ -580,7 +587,10 @@ describe('the free entry the donor has already typed into', () => {
 	// forced-colors drops every shadow above, so what is left of the ring is the outline the input
 	// keeps from the general focus rule, in the system's own colour.
 	it('keeps an outline the system paints when it forces its own colours', async () => {
-		const card = await mount({ ...CONFIG, suggestedAmountsMinor: [] });
+		const card = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		});
 		const entry = card.find("[part~='amount-input'] input") as HTMLInputElement;
 		const session = cdp();
 		await session.send('Emulation.setEmulatedMedia', {
@@ -719,7 +729,10 @@ describe('the amount step’s problem edge', () => {
 	// and a form suggesting one amount or none has no tray to mark: the entry is the outermost box
 	// there, standing on the card as every other field does, so it takes the field's own mark.
 	it('is drawn on the free entry itself where the entry stands alone', async () => {
-		const card = await mount({ ...CONFIG, suggestedAmountsMinor: [] });
+		const card = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		});
 		proceed(card);
 		const entry = card.find("[part~='amount-input']");
 		// with the caret elsewhere, for the reason the details block above gives: the refused press

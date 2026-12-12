@@ -227,25 +227,29 @@ describe('that core script, run', () => {
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'paypal', publishableKey: 'live_client_id' }],
-	currency: 'USD',
-	suggestedAmountsMinor: [2500],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time'],
 	paymentMethods: ['paypal', 'venmo'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -456,6 +460,7 @@ function pressed(
 	const request: QuoteRequest = {
 		formId: CONFIG.formId,
 		amountMinor: 2500,
+		currency: 'USD',
 		frequency,
 		method: 'paypal',
 		coversFee: false,
@@ -1281,6 +1286,7 @@ describe('windows the flow walks away from', () => {
 	const request = (method: 'paypal' | 'venmo' = 'paypal'): QuoteRequest => ({
 		formId: CONFIG.formId,
 		amountMinor: 2500,
+		currency: 'USD',
 		frequency: 'one_time',
 		method,
 		coversFee: false,

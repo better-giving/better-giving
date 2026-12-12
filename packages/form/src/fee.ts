@@ -15,11 +15,30 @@
 // silent overwrite is the failure mode this module exists to make unrepresentable, which is why
 // `reconcile` returns a named kind rather than a boolean.
 //
-// pure arithmetic: this file imports the contract vocabulary and nothing else — no framework,
-// no DOM, no Stripe — which is what lets every rounding claim in ./fee.spec.ts be asserted
-// with two numbers and no browser.
+// pure arithmetic: this file imports the contract vocabulary and ./currency.ts's table and nothing
+// else — no framework, no DOM, no Stripe — which is what lets every rounding claim in
+// ./fee.spec.ts be asserted with two numbers and no browser.
 
-import type { FeeRule, Quote } from './v1';
+import { methodInCurrency } from './currency';
+import type { FeeRule, FormCurrency, PaymentMethod, Quote } from './v1';
+
+/**
+ * the rule a gift on `method` in `currency` is priced at, or `undefined` where nothing prices it:
+ * a currency the form does not offer, or a rail that does not take that currency
+ * (`methodInCurrency` in ./currency.ts). every estimate below reads `undefined` as no fee line.
+ *
+ * the one lookup the form's fee line and the app's quote share, so the two price a gift in the
+ * same currency at the same rule.
+ */
+export function feeRuleIn(
+	currencies: readonly FormCurrency[],
+	currency: string,
+	method: PaymentMethod
+): FeeRule | undefined {
+	if (!methodInCurrency(method, currency).ok) return undefined;
+	const code = currency.toUpperCase();
+	return currencies.find((offered) => offered.code === code)?.feeRules[method];
+}
 
 /**
  * a fee and the total that carries it, both in minor units.
