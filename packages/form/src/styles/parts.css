@@ -3054,9 +3054,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * on an amount box the ring goes round the whole box on a layer of its own rather than on the input
  * or the surface: the surface is the part a host restyles, and a host's `::part()` rule outranks any
- * ring drawn on it (the amount box's block below). the step marks are a control ringed somewhere the caret is not: the caret lands on a
- * target `--_target-min` by `--_row-min` around a mark a fraction of that, so the ring is drawn on
- * the mark instead, in the block below.
+ * ring drawn on it (the amount box's block below). the step marks are a control ringed somewhere
+ * the caret is not: the caret lands on a target `--_target-min` by `--_row-min` around a mark a
+ * fraction of that, so the ring is drawn on the mark instead, in the block below.
  *
  * a ring is `--_focus-ring` — the brand's step 8, the step the registry's `--ring` is — on every
  * control this sheet draws. the one control the brand fills, the action, is the registry's button
