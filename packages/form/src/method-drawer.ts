@@ -1,22 +1,19 @@
-// registry seams: the first step's "Choose other payment methods" trigger with its stacked marks, and
-// the rows of the drawer it opens, a row refused with a reason among them. the registry has neither
-// yet, so the markup here is the shape its `*-css` parts would take and ./styles/seams.css lays it
-// out with nothing but the form's own aliases; the registry's parts replace both whole.
+// registry seam: the first step's "Choose other payment methods" trigger with its stacked marks. the
+// registry has none yet, so the markup here is the shape its `*-css` part would take and
+// ./styles/seams.css lays it out with nothing but the form's own aliases.
 //
 //   trigger   <button class="ds-avatar-trigger" aria-haspopup="dialog" aria-expanded aria-controls
 //             aria-label>
 //               <span class="ds-avatar-trigger-label">  the words
 //               <span class="ds-avatar-group" aria-hidden="true">  a `ds-avatar ds-avatar-xs
 //                 ds-avatar-logo` per mark, then a `ds-avatar ds-avatar-more` count
-//   rows      <ul class="ds-list"> of <button class="ds-list-row" aria-pressed> holding
-//               `ds-list-row-mark`, `ds-list-row-label`, then `ds-list-row-trail` (a cost) or a
-//               `ds-badge ds-badge-quiet` tag, and `ds-list-row-check` on the picked row
 //
-// the drawer is the registry's bottom sheet (../registry/styles/bottom-sheet-css.usage.md): the card
+// the drawer is the registry's bottom sheet (./registry/styles/bottom-sheet-css.usage.md): the card
 // is its host, and the sheet's script makes the card's body inert while it is open, keeps the caret
 // inside it, closes it on Escape, the X, the scrim and a row's pick, and hands the caret back to the
-// trigger. a refused row is `aria-disabled` with the reason in its name, and a press on it does
-// nothing.
+// trigger. its rows are the registry's option rows (./registry/styles/option-row-css.usage.md): the
+// picked row `aria-current` with its check, the others their cost, and a refused row `aria-disabled`
+// with the reason in its name and the quiet tag at its end, a press on it doing nothing.
 
 import { glyph } from './glyph';
 import { methodMark } from './method-marks';
@@ -82,7 +79,7 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 	grabber.className = 'ds-bottom-sheet-grabber';
 	grabber.setAttribute('aria-hidden', 'true');
 	const list = doc.createElement('ul');
-	list.className = 'ds-list';
+	list.className = 'ds-option-rows';
 	const panel = doc.createElement('div');
 	panel.className = 'ds-bottom-sheet';
 	panel.id = options.sheetId;
@@ -113,17 +110,17 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 
 	function rowNode(row: MethodRow): HTMLLIElement {
 		const mark = doc.createElement('span');
-		mark.className = 'ds-list-row-mark';
+		mark.className = 'ds-option-row-logo';
 		mark.appendChild(methodMark(doc, row.method, config));
 		const label = doc.createElement('span');
-		label.className = 'ds-list-row-label';
+		label.className = 'ds-option-row-name';
 		label.textContent = row.label;
 		const trail = doc.createElement('span');
-		trail.className = 'ds-list-row-trail';
-		const check = glyph(doc, 'tick', 'ds-list-row-check');
+		trail.className = 'ds-option-row-meta';
+		const check = glyph(doc, 'tick', 'ds-option-row-check');
 		const button = doc.createElement('button');
 		button.type = 'button';
-		button.className = 'ds-list-row';
+		button.className = 'ds-option-row';
 		button.dataset.method = row.method;
 		button.toggleAttribute('data-ds-bottom-sheet-close', true);
 		button.append(mark, label);
@@ -154,17 +151,19 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 			drawnRows = key;
 			list.replaceChildren(...view.rows.map(rowNode));
 		}
-		for (const button of list.querySelectorAll<HTMLElement>('.ds-list-row')) {
+		// the trailing slot holds one thing: the check on the picked row, else the row's cost.
+		for (const button of list.querySelectorAll<HTMLElement>('.ds-option-row')) {
 			const row = view.rows.find((entry) => entry.method === button.dataset.method);
 			if (row === undefined) continue;
-			button.setAttribute('aria-pressed', row.picked ? 'true' : 'false');
-			const trail = button.querySelector<HTMLElement>('.ds-list-row-trail');
+			if (row.picked) button.setAttribute('aria-current', 'true');
+			else button.removeAttribute('aria-current');
+			const trail = button.querySelector<HTMLElement>('.ds-option-row-meta');
 			if (trail !== null) {
 				trail.textContent = row.cost?.words ?? '';
-				if (row.cost === null) delete trail.dataset.kind;
-				else trail.dataset.kind = row.cost.kind;
+				trail.classList.toggle('ds-option-row-saving', row.cost?.kind === 'saves');
+				trail.toggleAttribute('hidden', row.picked || row.cost === null);
 			}
-			const check = button.querySelector<SVGElement>('.ds-list-row-check');
+			const check = button.querySelector<SVGElement>('.ds-option-row-check');
 			if (check !== null) check.toggleAttribute('hidden', !row.picked);
 		}
 

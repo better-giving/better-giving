@@ -3536,7 +3536,7 @@ export function createCard(
 	// `<html lang="es">` page, an undeclared shadow tree is a card spoken with Spanish phonetics.
 	// never on the host element, whose attributes belong to whoever pasted the snippet.
 	// the card is the drawer's bottom-sheet host, which takes exactly two children: the body holding
-	// every step, and the sheet's layer (../registry/styles/bottom-sheet-css.usage.md).
+	// every step, and the sheet's layer (./registry/styles/bottom-sheet-css.usage.md).
 	const root = make(
 		doc,
 		'div',

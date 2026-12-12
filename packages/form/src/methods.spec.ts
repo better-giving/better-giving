@@ -87,7 +87,7 @@ describe('the drawer rows', () => {
 		expect(refused).toEqual(['ach', 'venmo', 'daf', 'ira_qcd']);
 		expect(rows.find((row) => row.method === 'ach')).toMatchObject({
 			name: 'Bank account, US dollars only',
-			tag: 'USD ONLY',
+			tag: 'USD only',
 			cost: null
 		});
 		expect(rows.find((row) => row.method === 'paypal')?.cost?.words).toBe('€0.78 more');

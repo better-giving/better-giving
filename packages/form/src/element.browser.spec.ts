@@ -1497,7 +1497,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 
 	/** a press on the drawer's row for `method`, which puts its coins or tickers in the pill's list. */
 	const pickRail = async (root: ShadowRoot, method: string) => {
-		const row = root.querySelector<HTMLElement>(`.ds-list-row[data-method="${method}"]`);
+		const row = root.querySelector<HTMLElement>(`.ds-option-row[data-method="${method}"]`);
 		if (row === null) throw new Error(`no ${method} row`);
 		row.click();
 		await frames();
