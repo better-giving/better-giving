@@ -1656,11 +1656,14 @@ describe('the first step’s pill, Continue and drawer', () => {
 	}
 
 	// the sheet is the card's and never the page's: its scrim is the card's box, clipped to its corners
-	// by the card, and the sheet stands on the card's bottom edge.
+	// by the card, and the sheet comes to rest on the card's bottom edge once its rise from below that
+	// edge (the registry's popup motion, ./registry/styles/bottom-sheet-css.css) has run.
 	it('opens the drawer over the card alone, its sheet on the card’s bottom edge', async () => {
 		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
 		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
 		await frames();
+		const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+		await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
 		const card = (root.querySelector('[part~="card"]') as HTMLElement).getBoundingClientRect();
 		const scrim = (
 			root.querySelector('.ds-bottom-sheet-scrim') as HTMLElement
