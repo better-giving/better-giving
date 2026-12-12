@@ -4003,6 +4003,14 @@ export function createCard(
 			markEntry();
 			markContribution();
 			buildTiles(api);
+			// the amount keeps its number across the change, and a number no tile of the new currency
+			// offers is drawn in the box, chosen, so what Continue charges is what the donor sees.
+			const held = api.gift.amountMinor;
+			const offered = api.amountGroup.options.some((option) => option.checked);
+			if (otherTile !== null && held !== null && !offered) {
+				setValue(entryInput, figure(held));
+				otherChosen = true;
+			}
 		}
 		updateUnitPill(api.gift.pill);
 		updateUnitPanel(api.giftSelect as UnitSelectProps);

@@ -507,6 +507,8 @@ export type GiftView = {
 	readonly rows: readonly MethodRow[];
 	readonly trigger: MethodTrigger | null;
 	readonly cadenceNames: Readonly<Partial<Record<Frequency, string>>>;
+	/** the amount the flow holds, in the picked currency, whichever control set it. */
+	readonly amountMinor: number | null;
 };
 
 /**
@@ -1170,7 +1172,8 @@ function giftView(context: CheckoutSnapshot['context']): GiftView {
 		action: continueLabel(method ?? 'card'),
 		rows,
 		trigger: methodTrigger(rows),
-		cadenceNames
+		cadenceNames,
+		amountMinor: draft.amountMinor ?? null
 	};
 }
 
