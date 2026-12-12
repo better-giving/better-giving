@@ -1,6 +1,7 @@
 import { createActor } from 'xstate';
 import { describe, expect, it } from 'vitest';
 import {
+	challengeAwaitsDonor,
 	checkoutMachine,
 	coinEstimate,
 	fundIsOffered,
@@ -5243,6 +5244,23 @@ describe('the method picked on the first step', () => {
 		expect(actor.getSnapshot().context.draft.quantity).toBe('50');
 		actor.send({ type: 'CONTINUE' });
 		expect(actor.getSnapshot().value).toBe('details');
+	});
+
+	it.each([
+		['asking, no token', true, null, null, true],
+		['asking, a fresh token', true, 'tk_a', null, false],
+		['asking, the token already sent', true, 'tk_a', 'tk_a', true],
+		['not asking, no token', false, null, null, false]
+	] as const)('says the challenge awaits the donor: %s', (_, interactive, token, sent, awaits) => {
+		const { actor } = harness({ config: DIRECTION });
+		const context = {
+			...actor.getSnapshot().context,
+			challengeInteractive: interactive,
+			turnstileToken: token,
+			sentToken: sent
+		};
+
+		expect(challengeAwaitsDonor(context)).toBe(awaits);
 	});
 
 	it('keeps the number when the currency changes, and refuses one the form does not offer', () => {

@@ -1361,6 +1361,12 @@ export function pickedCurrency(context: CheckoutContext): FormCurrency {
  * the rail the first step's button names: the drawer's pick, or card, which the step rests on, where
  * the form takes card and the first rail it does take where it does not.
  */
+export function pickedMethod(context: CheckoutContext): PaymentMethod | undefined {
+	const { config, draft } = context;
+	if (draft.method !== undefined) return draft.method;
+	return config.paymentMethods.includes('card') ? 'card' : displayRail(config);
+}
+
 /**
  * whether the challenge is asking the donor to solve something and no fresh token is in hand: a
  * press made now would wait on the donor, which a wallet's sheet, covering the page, keeps them from.
@@ -1368,12 +1374,6 @@ export function pickedCurrency(context: CheckoutContext): FormCurrency {
 export function challengeAwaitsDonor(context: CheckoutContext): boolean {
 	const fresh = context.turnstileToken !== null && context.turnstileToken !== context.sentToken;
 	return context.challengeInteractive && !fresh;
-}
-
-export function pickedMethod(context: CheckoutContext): PaymentMethod | undefined {
-	const { config, draft } = context;
-	if (draft.method !== undefined) return draft.method;
-	return config.paymentMethods.includes('card') ? 'card' : displayRail(config);
 }
 
 /**
