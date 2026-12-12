@@ -534,16 +534,27 @@ function successDetail(context: CheckoutContext): DonateFormEventDetails['bg-don
 	};
 }
 
+/** what a wallet press refused while the challenge asks for the donor says on the card's live region. */
+export const WALLET_WAITS_ON_CHALLENGE =
+	'Complete the security check below, then press the button again.';
+
 /**
  * a wallet's own button pressed, made this card's press: the review step's Donate, which mints the
  * quote, or the correction screen's Confirm, which confirms the one in hand. answers whether the flow
  * took it, which is whether the wallet's sheet opens (./embed/wallet-button.ts).
  */
-function walletPressed(actor: Actor<typeof checkoutMachine>): boolean {
+function walletPressed(
+	actor: Actor<typeof checkoutMachine>,
+	say: (words: string) => void
+): boolean {
 	const { value: on, context } = actor.getSnapshot();
-	// the sheet would cover the challenge the donor is being asked to solve, which is drawn beside
-	// this button instead (`#start` below), so the press is refused until it is solved.
-	if (on === 'give' && challengeAwaitsDonor(context)) return false;
+	// the sheet would cover the challenge the donor is being asked to solve, which is drawn at the
+	// foot of the review step instead (`#start` below), so the press is refused, and says why, until
+	// it is solved.
+	if (on === 'give' && challengeAwaitsDonor(context)) {
+		say(WALLET_WAITS_ON_CHALLENGE);
+		return false;
+	}
 	if (on === 'give') actor.send({ type: 'SUBMIT' });
 	else if (on === 'confirm') actor.send({ type: 'CONFIRM' });
 	else return false;
@@ -1357,7 +1368,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			stop = (failure) => actor.send({ type: 'PAYMENT_UNAVAILABLE', failure });
 			checkout.repeatingUnavailable(() => actor.send({ type: 'REPEATING_UNAVAILABLE' }));
 			checkout.wallets?.((wallets) => actor.send({ type: 'SET_WALLETS', wallets }));
-			checkout.walletPressed?.(() => walletPressed(actor));
+			checkout.walletPressed?.(() => walletPressed(actor, (words) => this.#announce(words, true)));
 			// through the same door a host writing their own layout has, rather than at the actor: a
 			// projection is what publishes `setTurnstileToken` (./connect.ts), so the token this
 			// element collects and the token a headless integrator hands in travel one path. built per
@@ -1419,8 +1430,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				// on: the details step's own box for a stock pledged from there (`PLEDGE_STOCK`, `holding` in
 				// ./connect.ts), the review step's beside the press for every other. a redraw into the
 				// box it is already in does nothing, so this is said on every reading of that state.
-				// a wallet's own button is drawn the same way before its press, which is refused while the
-				// challenge asks for the donor (`walletPressed` above).
+				// and before a wallet's own press, which is refused while the challenge asks for the donor
+				// (`walletPressed` above): the challenge is drawn in the same box, at the review step's foot.
 				const walletWaits =
 					snapshot.value === 'give' && isWalletMethod(pickedMethod(snapshot.context) ?? 'card');
 				if (

@@ -5,6 +5,7 @@ import {
 	documentCss,
 	DONATE_FORM_TAG,
 	OBSERVED_ATTRIBUTES,
+	WALLET_WAITS_ON_CHALLENGE,
 	type FormBoot,
 	type FormCheckout,
 	type FormRuntime
@@ -11924,6 +11925,7 @@ describe('the review step, per way to pay', () => {
 		expect(card.pressWallet()).toBe(false);
 		await settle();
 		expect(asked).toEqual([]);
+		expect(card.text('[role="status"]')).toBe(WALLET_WAITS_ON_CHALLENGE);
 		expect(drawn.at(-1)?.closest('[hidden]')).toBeNull();
 		expect(card.find('.step-give').contains(drawn.at(-1) ?? null)).toBe(true);
 
