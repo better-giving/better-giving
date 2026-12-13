@@ -328,6 +328,76 @@ describe('the box a host page holds before the element upgrades', () => {
 		});
 	}
 
+	// the hosted donor page draws no amount before the element mounts, so the reserve is the first
+	// step's own height: the Direction content (five presets in two currencies, every way to give, a
+	// cause to pick) at an ordinary root. on a 375px viewport the card is 335px wide and stands its
+	// tiles two across, which is the tallest it opens; on a 1440px one it is 480px wide and four
+	// across, one row of tiles shorter, and gives that row back once as it mounts.
+	describe('the first step of the Direction content', () => {
+		const DIRECTION: FormConfig = {
+			...CONFIG,
+			currencies: [
+				{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000] },
+				{
+					...CONFIG.currencies[0],
+					code: 'EUR',
+					suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000]
+				}
+			],
+			paymentMethods: [
+				'card',
+				'ach',
+				'apple_pay',
+				'google_pay',
+				'paypal',
+				'venmo',
+				'daf',
+				'crypto',
+				'stock',
+				'ira_qcd'
+			],
+			coins: [{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }],
+			providers: [
+				{ name: 'stripe', publishableKey: 'pk_live_x' },
+				{ name: 'paypal', publishableKey: 'live_client_id' }
+			],
+			program: {
+				mode: 'choice',
+				options: [
+					{ id: 'prg_pantry', name: 'Weekend food boxes' },
+					{ id: 'prg_garden', name: 'Community garden' }
+				]
+			}
+		};
+
+		async function opened(viewport: number, width: number) {
+			const held = [window.innerWidth, window.innerHeight] as const;
+			await page.viewport(viewport, 900);
+			onTestFinished(() => page.viewport(held[0], held[1]));
+			const empty = waiting();
+			const card = await mount(DIRECTION);
+			card.style.inlineSize = `${width}px`;
+			await new Promise(requestAnimationFrame);
+			return {
+				reserve: empty.getBoundingClientRect().height,
+				card: card.getBoundingClientRect().height
+			};
+		}
+
+		it('is what the reserve holds, to the pixel, on a 375px viewport', async () => {
+			const { reserve, card } = await opened(375, 335);
+
+			expect(reserve - card).toBeGreaterThanOrEqual(0);
+			expect(reserve - card).toBeLessThan(1);
+		});
+
+		it('stands inside the reserve on a 1440px viewport', async () => {
+			const { reserve, card } = await opened(1440, 480);
+
+			expect(reserve).toBeGreaterThanOrEqual(card);
+		});
+	});
+
 	// the common shape on a phone: five presets and Other on a 375px card, two tiles across and so
 	// three rows of them (`.tiles` in ./styles/layout.css), every cadence offered, at the card's 18px
 	// ceiling and at an ordinary root. the first step is the card that replaces the wait, so a host
@@ -389,6 +459,20 @@ describe('the closed choices on the amount step', () => {
 			return found;
 		});
 	}
+
+	// the row is hidden by its `hidden` attribute alone, which the sheet's own `display` on the row
+	// must not outrank.
+	it('takes the cause’s row out of the layout while the page’s chooser holds the cause', async () => {
+		const host = await mount(CHOICE);
+		const row = shadow(host).querySelector<HTMLElement>('.field-row.program');
+		expect(row?.checkVisibility()).toBe(true);
+
+		host.setAttribute('program', 'prg_school');
+		await settle();
+
+		expect(row?.checkVisibility()).toBe(false);
+		expect(row?.getBoundingClientRect().height).toBe(0);
+	});
 
 	it('credits the gift to the cause a donor picks from the open list', async () => {
 		const host = await mount(CHOICE);

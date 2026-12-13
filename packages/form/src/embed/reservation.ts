@@ -49,14 +49,18 @@
  * font-size of whatever the element was pasted into, `vh` measures the viewport rather than the
  * card. what is left is the unit the clamp already bounds the content in.
  *
- * the number is the tallest the card stands in its common shapes, taken at that 18px ceiling and at
- * a card narrow enough to put its amount tiles two across (below `@container donate (min-width:
- * calc(26em - 2px))` in ../styles/layout.css). it is the top of a range rather than
- * a fit, and the range is the deployment's own configuration: a form suggesting a dozen amounts
- * stands past this floor and a short one stands well inside it. either way the page settles once,
- * when the card replaces the wait — down by the difference where the card is taller, up by it where
- * the card is shorter. that slack grew when the identity footer left the card and it was not taken
- * back: the height is frozen into pages this project cannot reach, so it is added to and never
+ * the number is the first step of the Direction content measured as it mounts — five presets in two
+ * currencies, every way to give and a cause to pick, at a 16px root — on a 375px viewport, where the
+ * card is 335px wide and stands its tiles two across (below `@container donate (min-width:
+ * calc(26em - 2px))` in ../styles/layout.css), rounded up to the pixel. the deployment's own donor
+ * pages draw no amount before the element mounts, so that card is the one they reserve for. on a
+ * 1440px viewport the same card is four tiles across, one row shorter, and stands inside it. "the
+ * first step of the Direction content" in ../element.browser.spec.ts measures both. it is the top of
+ * a range rather than a fit, and the range is the deployment's own configuration: a form suggesting a
+ * dozen amounts, labelling its tiles (`amountLabels` in ../v1.ts) or set at a larger root stands past
+ * this floor and a short one stands well inside it. either way the page settles once, when the card
+ * replaces the wait — down by the difference where the card is taller, up by it where the card is
+ * shorter. the height is frozen into pages this project cannot reach, so it is added to and never
  * reduced.
  *
  * the top is the end to sit at, because the two directions are not equally bad. a page that moves
@@ -69,7 +73,7 @@
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '620px';
+export const RESERVED_MIN_HEIGHT = '692px';
 
 /** the rule itself, which is what a host page's own stylesheet takes. */
 export const PRE_UPGRADE_RESERVATION_CSS = [
