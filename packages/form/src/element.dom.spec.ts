@@ -901,8 +901,62 @@ describe('the upgrade lifecycle', () => {
 });
 
 describe('the attribute surface', () => {
-	it('observes the two attributes it publishes and no third', () => {
-		expect([...OBSERVED_ATTRIBUTES]).toEqual(['form', 'variant']);
+	it('observes the attributes it publishes and no other', () => {
+		expect([...OBSERVED_ATTRIBUTES]).toEqual([
+			'form',
+			'variant',
+			'program',
+			'program-id',
+			'open-monthly',
+			'open-tribute'
+		]);
+	});
+
+	/** the cadence the card's track holds, by its words. */
+	function cadence(card: Mounted): string {
+		return card.find('[part~="frequency-option"][part~="selected"]').textContent ?? '';
+	}
+
+	it('opens on monthly where the page asks for it with `open-monthly`', async () => {
+		const card = await mount({ attributes: { form: 'frm_a8x2k9', 'open-monthly': '' } });
+
+		expect(cadence(card)).toBe('Monthly');
+	});
+
+	it('opens on the deployment’s own cadence where monthly is not offered, whatever the page asks', async () => {
+		const card = await mount({
+			config: { ...CONFIG, frequencies: ['one_time', 'yearly'] },
+			attributes: { form: 'frm_a8x2k9', 'open-monthly': '' }
+		});
+
+		expect(cadence(card)).toBe('One-time');
+	});
+
+	it('opens the dedication, empty, where the page asks for it with `open-tribute`', async () => {
+		const card = await mount({ attributes: { form: 'frm_a8x2k9', 'open-tribute': '' } });
+
+		expect(card.find('.tribute .disclosure-body').hidden).toBe(false);
+		expect((card.find('#tribute-honoree') as HTMLInputElement).value).toBe('');
+		expect(cadence(card)).toBe('One-time');
+	});
+
+	it('starts the card over on the opening the page asks for when a flag changes', async () => {
+		const reads: string[] = [];
+		const card = await mount({
+			loadConfig: async (formId) => {
+				reads.push(formId);
+				return CONFIG;
+			}
+		});
+		expect(cadence(card)).toBe('One-time');
+
+		card.host.setAttribute('open-monthly', '');
+		await settle();
+
+		expect(reads).toEqual(['frm_a8x2k9', 'frm_a8x2k9']);
+		expect(view(card.host).find('[part~="frequency-option"][part~="selected"]').textContent).toBe(
+			'Monthly'
+		);
 	});
 
 	it('renders an unrecognised variant as the one it has, rather than refusing', async () => {
@@ -2810,6 +2864,261 @@ describe('the cause a gift is credited to', () => {
 		await settle();
 
 		expect(showing(card, 'program')).toBe('Clean water');
+	});
+
+	describe('on a program page (`program-id`)', () => {
+		const PROGRAM_PAGE = { form: 'frm_a8x2k9', 'program-id': 'prg_school' };
+		const NOT_FOUND = Object.assign(new Error('This donation form is not available.'), {
+			fix: 'Check the form id.',
+			code: 'form_not_found'
+		});
+
+		it('draws no cause of its own, even on a form offering a choice', async () => {
+			const card = await reviewing(CHOICE);
+			expect(line(card)).not.toBeNull();
+
+			const paged = await mount({
+				config: { ...CONFIG, program: CHOICE },
+				attributes: PROGRAM_PAGE
+			});
+			expect(picker(paged)).toBeNull();
+		});
+
+		it('credits the page’s program on the quote, and no cause the form offers', async () => {
+			const requests: QuoteRequest[] = [];
+			const card = await atSubmitted({
+				config: { ...CONFIG, program: CHOICE },
+				attributes: PROGRAM_PAGE,
+				ports: {
+					quote: async (request) => {
+						requests.push(request);
+						return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+					}
+				}
+			});
+
+			expect(line(card)).toBeNull();
+			expect(requests).toHaveLength(1);
+			expect(requests[0]?.pageProgramId).toBe('prg_school');
+			expect(requests[0]).not.toHaveProperty('programId');
+		});
+
+		it('says the program stopped taking gifts where the quote is refused and the form still reads', async () => {
+			const reads: string[] = [];
+			const card = await atSubmitted({
+				attributes: PROGRAM_PAGE,
+				loadConfig: async (formId) => {
+					reads.push(formId);
+					return CONFIG;
+				},
+				ports: {
+					quote: async () => {
+						throw NOT_FOUND;
+					}
+				}
+			});
+			await settle();
+
+			// the boot's read, then the one that tells a stopped program from a form that is gone.
+			expect(reads).toEqual(['frm_a8x2k9', 'frm_a8x2k9']);
+			expect(card.text('.takeover [part~="heading"]')).toBe('This gift was not completed');
+			expect(shows(card, '.takeover .stopped')).toBe(
+				'This program stopped taking gifts. You can still give on the donate page.'
+			);
+			expect(card.find('.takeover .stopped a').getAttribute('href')).toBe('/');
+			expect(card.find('.takeover > [part~="action"]').hidden).toBe(true);
+		});
+
+		it('says the ordinary refusal where the form itself no longer reads', async () => {
+			let reads = 0;
+			const card = await atSubmitted({
+				attributes: PROGRAM_PAGE,
+				loadConfig: async () => {
+					reads += 1;
+					if (reads > 1) throw new Error('gone');
+					return CONFIG;
+				},
+				ports: {
+					quote: async () => {
+						throw NOT_FOUND;
+					}
+				}
+			});
+			await settle();
+
+			expect(shows(card, '.takeover .stopped')).toBe('');
+			expect(card.text('.takeover')).toContain('This donation form is not available.');
+		});
+
+		it('reads nothing again for the same refusal on a page with no program of its own', async () => {
+			const reads: string[] = [];
+			const card = await atSubmitted({
+				loadConfig: async (formId) => {
+					reads.push(formId);
+					return CONFIG;
+				},
+				ports: {
+					quote: async () => {
+						throw NOT_FOUND;
+					}
+				}
+			});
+			await settle();
+
+			expect(reads).toEqual(['frm_a8x2k9']);
+			expect(shows(card, '.takeover .stopped')).toBe('');
+		});
+	});
+
+	describe('chosen by the page (`program`)', () => {
+		/** the row the picker stands in, which the card hides while the page holds the choice. */
+		function pickerRow(card: Mounted): HTMLElement {
+			return card.find('.field-row.program');
+		}
+
+		/** every `bg-donate:program` the host heard, in order. */
+		function heard(card: Mounted): { programId: string | null; locked: boolean }[] {
+			const details: { programId: string | null; locked: boolean }[] = [];
+			card.host.addEventListener('bg-donate:program', (event) => {
+				details.push((event as CustomEvent).detail);
+			});
+			return details;
+		}
+
+		/** the review step reached from wherever the card stands, the gift and the donor decided. */
+		function toReview(card: Mounted): void {
+			press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
+			press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+			proceed(card);
+			type(card.find('#email'), 'donor@example.org');
+			type(card.find('#first-name'), 'Ada');
+			type(card.find('#last-name'), 'Lovelace');
+			proceed(card);
+		}
+
+		it('hides its own picker and credits the cause the page names', async () => {
+			const requests: QuoteRequest[] = [];
+			const card = await mount({
+				config: { ...CONFIG, program: CHOICE },
+				attributes: { form: 'frm_a8x2k9', program: 'prg_school' },
+				ports: {
+					quote: async (request) => {
+						requests.push(request);
+						return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+					}
+				}
+			});
+			expect(pickerRow(card).hidden).toBe(true);
+
+			toReview(card);
+			expect(card.text('.row.program .program-name')).toBe('Schools');
+			card.find('[part~="submit"]').click();
+			await settle();
+
+			expect(requests[0]?.programId).toBe('prg_school');
+		});
+
+		it('reads an empty `program` as the page choosing where it is needed most', async () => {
+			const card = await mount({
+				config: { ...CONFIG, program: CHOICE },
+				attributes: { form: 'frm_a8x2k9', program: '' }
+			});
+			expect(pickerRow(card).hidden).toBe(true);
+
+			toReview(card);
+			expect(card.text('.row.program .program-name')).toBe('Where it’s needed most');
+		});
+
+		it('ignores a cause the form does not offer, and draws its own picker', async () => {
+			const card = await mount({
+				config: { ...CONFIG, program: CHOICE },
+				attributes: { form: 'frm_a8x2k9', program: 'prg_closed' }
+			});
+
+			expect(pickerRow(card).hidden).toBe(false);
+			expect(showing(card, 'program')).toBe('Where it’s needed most');
+		});
+
+		it('follows the page’s pick while mounted, without starting the card over', async () => {
+			const reads: string[] = [];
+			const card = await mount({
+				config: { ...CONFIG, program: CHOICE },
+				loadConfig: async (formId) => {
+					reads.push(formId);
+					return { ...CONFIG, program: CHOICE };
+				}
+			});
+			expect(pickerRow(card).hidden).toBe(false);
+
+			card.host.setAttribute('program', 'prg_water');
+			await settle();
+			expect(pickerRow(card).hidden).toBe(true);
+			expect(showing(card, 'program')).toBe('Clean water');
+
+			card.host.removeAttribute('program');
+			expect(pickerRow(card).hidden).toBe(false);
+			// the pick stands until the donor makes another: the page stopped choosing, nobody unchose.
+			expect(showing(card, 'program')).toBe('Clean water');
+			expect(reads).toEqual(['frm_a8x2k9']);
+		});
+
+		it('tells the host the cause the gift holds, after ready, and every change of it', async () => {
+			const order: string[] = [];
+			document.addEventListener('bg-donate:ready', () => order.push('ready'), { once: true });
+			const listener = (event: Event) => order.push(JSON.stringify((event as CustomEvent).detail));
+			document.addEventListener('bg-donate:program', listener);
+			onTestFinished(() => document.removeEventListener('bg-donate:program', listener));
+			const card = await mount({ config: { ...CONFIG, program: CHOICE } });
+
+			expect(order).toEqual(['ready', '{"programId":null,"locked":false}']);
+
+			await choose(card, 'program', 'Schools');
+			expect(order.at(-1)).toBe('{"programId":"prg_school","locked":false}');
+
+			card.host.setAttribute('program', 'prg_water');
+			expect(order.at(-1)).toBe('{"programId":"prg_water","locked":false}');
+			expect(order).toHaveLength(4);
+		});
+
+		it('says the cause is locked from the press on Donate until the donor is back on a step', async () => {
+			let refuse: () => void = () => {};
+			const card = await mount({
+				config: { ...CONFIG, program: CHOICE },
+				attributes: { form: 'frm_a8x2k9', program: 'prg_water' },
+				ports: {
+					quote: () =>
+						new Promise((_resolve, reject) => {
+							refuse = () => reject(new Error('The processor is unavailable.'));
+						})
+				}
+			});
+			const details = heard(card);
+			toReview(card);
+			card.find('[part~="submit"]').click();
+			await settle();
+			expect(details.at(-1)).toEqual({ programId: 'prg_water', locked: true });
+
+			// a pick the page makes while the press is in flight waits for a step that takes one.
+			card.host.setAttribute('program', 'prg_school');
+			expect(details.at(-1)).toEqual({ programId: 'prg_water', locked: true });
+
+			refuse();
+			await settle();
+			primary(card).click();
+			await settle();
+
+			expect(details.at(-1)).toEqual({ programId: 'prg_school', locked: false });
+		});
+
+		it('tells the host nothing about a cause on a form offering no choice', async () => {
+			const details: unknown[] = [];
+			const listener = (event: Event) => details.push((event as CustomEvent).detail);
+			document.addEventListener('bg-donate:program', listener);
+			onTestFinished(() => document.removeEventListener('bg-donate:program', listener));
+			await mount({ config: { ...CONFIG, program: PINNED } });
+
+			expect(details).toEqual([]);
+		});
 	});
 });
 
@@ -9663,6 +9972,12 @@ describe('the events a host page hears', () => {
 		onTestFinished(() => spy.mockRestore());
 		await atSubmitted();
 		await mount({ attributes: {} });
+		await mount({
+			config: {
+				...CONFIG,
+				program: { mode: 'choice', options: [{ id: 'prg_water', name: 'Clean water' }] }
+			}
+		});
 
 		const manifest = JSON.parse(manifestText) as {
 			modules: { declarations: { tagName?: string; events?: { name: string }[] }[] }[];
@@ -9673,7 +9988,7 @@ describe('the events a host page hears', () => {
 			?.events?.map((event) => event.name);
 
 		expect([...names].sort()).toEqual([...(listed ?? [])].sort());
-		expect(names.size).toBe(3);
+		expect(names.size).toBe(4);
 	});
 });
 

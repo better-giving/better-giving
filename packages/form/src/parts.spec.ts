@@ -315,10 +315,13 @@ describe('the published manifest', () => {
 		expect(published).toEqual(registered);
 	});
 
-	it('publishes the two attributes and no third', () => {
+	// the same list `OBSERVED_ATTRIBUTES` in src/element.ts holds, which src/element.dom.spec.ts asserts.
+	it('publishes the attributes the element observes and no other', () => {
 		const published = (element?.attributes ?? []).map((attribute) => attribute.name);
 
-		expect(published.sort()).toEqual(['form', 'variant']);
+		expect(published.sort()).toEqual(
+			['form', 'variant', 'program', 'program-id', 'open-monthly', 'open-tribute'].sort()
+		);
 	});
 
 	// a slot name is as permanent as a part name and as unguessable: a host writing `slot="loading"`
@@ -490,6 +493,6 @@ describe('the events the element dispatches', () => {
 		const listed = (element?.events ?? []).map((event) => event.name);
 
 		expect([...spelled].sort()).toEqual([...listed].sort());
-		expect(listed).toHaveLength(3);
+		expect(listed).toHaveLength(4);
 	});
 });

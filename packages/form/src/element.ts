@@ -4,7 +4,7 @@
 // sites this project cannot reach, on top of whatever they already run. it consumes the flow in
 // ./checkout.machine.ts through ./connect.ts and renders it; it re-implements none of it.
 //
-// the public surface is closed and permanent. two attributes (`form`, `variant`), three seed custom
+// the public surface is closed and permanent. six attributes (`OBSERVED_ATTRIBUTES`), three seed custom
 // properties, fifteen `::part()` names and two slots — all published in `custom-elements.json`,
 // all add-never-rename, exactly like `v1` (CLAUDE.md, "Permanent contracts"). one object-valued
 // attribute would make React support version-dependent, so the attributes stay primitive.
@@ -44,11 +44,19 @@ import {
 	createSkeleton,
 	createUnavailable,
 	domPropTypes,
-	put
+	put,
+	type DomApi
 } from './views';
 import type { FundReports, PaymentReading } from './ports';
 import { isWalletMethod } from './value';
-import type { FormConfig, Frequency, PaymentMethod, TickerMatch, WalletMethod } from './v1';
+import type {
+	FormConfig,
+	Frequency,
+	PaymentMethod,
+	QuoteRequest,
+	TickerMatch,
+	WalletMethod
+} from './v1';
 import avatarStyles from './registry/styles/avatar-css.css?inline';
 import badgeStyles from './registry/styles/badge-css.css?inline';
 import bareIconStyles from './registry/styles/bare-icon-button-css.css?inline';
@@ -76,8 +84,49 @@ function noTickerSearch(): Promise<readonly TickerMatch[]> {
 /** the tag, and it is permanent: a breaking change ships as a second element beside this one. */
 export const DONATE_FORM_TAG = 'bg-donate-form';
 
-/** the attribute surface, and there is no third. */
-export const OBSERVED_ATTRIBUTES = ['form', 'variant'] as const;
+/**
+ * the attribute surface, every one a string or a boolean (`Boot` below reads them).
+ *
+ * `program` is the page's own program chooser and the one attribute a live card follows without a
+ * boot (`pageProgramPick` below); every other one but `variant` names what a boot starts on, so a
+ * change of it starts the card over.
+ */
+export const OBSERVED_ATTRIBUTES = [
+	'form',
+	'variant',
+	'program',
+	'program-id',
+	'open-monthly',
+	'open-tribute'
+] as const;
+
+/**
+ * what one boot is for, read off the attributes as the boot begins.
+ *
+ * `pageProgramId` is the program a program page was drawn for (`program-id`): the gift is credited to
+ * it whatever the form's program setting says (`CheckoutInput.pageProgramId` in
+ * ./checkout.machine.ts), so the card draws no cause of its own for that boot. `monthly` and
+ * `dedication` are where the page asks the card to start (`open-monthly`, `open-tribute`), laid over
+ * the draft by `openingDraft` in ./checkout.machine.ts.
+ */
+type Boot = {
+	readonly formId: string;
+	readonly pageProgramId: string | null;
+	readonly monthly: boolean;
+	readonly dedication: boolean;
+};
+
+/** one string per distinct boot, which is what `#live` compares. */
+function bootKey(boot: Boot): string {
+	return JSON.stringify([boot.formId, boot.pageProgramId, boot.monthly, boot.dedication]);
+}
+
+/** the config a boot runs on: a program page's own program replaces the form's cause. */
+function configFor(config: FormConfig, boot: Boot): FormConfig {
+	if (boot.pageProgramId === null) return config;
+	const { program: _, ...rest } = config;
+	return rest;
+}
 
 /**
  * how the form is projected into the page.
@@ -497,12 +546,18 @@ function describe(error: unknown): { message: string; fix?: string } {
 const DONATE_FORM_EVENTS = {
 	ready: 'bg-donate:ready',
 	unavailable: 'bg-donate:unavailable',
-	success: 'bg-donate:success'
+	success: 'bg-donate:success',
+	program: 'bg-donate:program'
 } as const;
 
 /** each event's `detail`, keyed by its name; ../custom-elements.json states the same shapes. */
 type DonateFormEventDetails = {
 	readonly 'bg-donate:ready': { readonly formId: string };
+	/**
+	 * the cause the gift holds (`null` for where it is needed most), and whether it takes a pick at
+	 * all: `locked` from the press on Donate until the donor is back on a step they edit.
+	 */
+	readonly 'bg-donate:program': { readonly programId: string | null; readonly locked: boolean };
 	readonly 'bg-donate:unavailable': { readonly message: string; readonly fix: string | null };
 	readonly 'bg-donate:success': {
 		readonly formId: string;
@@ -564,6 +619,32 @@ function walletPressed(
 	if (!took && on === 'give') refused();
 	return took;
 }
+
+/**
+ * the cause the page's own chooser names (`program`), in the select's own encoding (`''` for where it
+ * is needed most), or `undefined` where the page names none or one this form does not offer — the
+ * card then draws its own picker and the donor picks there.
+ */
+function pageProgramPick(
+	asked: string | null,
+	offered: DomApi['programSelect']
+): string | undefined {
+	if (asked === null) return undefined;
+	const id = asked.trim();
+	return offered.options.some((option) => option.value === id) ? id : undefined;
+}
+
+/** whether a port's rejection is the api refusal `code` (`EmbedFailure.code` in ./embed/api.ts). */
+function refusedAs(error: unknown, code: string): boolean {
+	return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === code;
+}
+
+/**
+ * how long a program page's refused quote waits on the form's own read before the refusal goes on
+ * as it came. inside `PORT_TIMEOUT_MS` (./checkout.machine.ts) with the request it follows, so the
+ * failure screen is still first drawn knowing which it is.
+ */
+export const REREAD_DEADLINE_MS = 5000;
 
 /** what the wait before a configuration lands is called, for a reader with no skeleton to watch. */
 const LOADING_WORDS = 'Loading the donation form.';
@@ -698,7 +779,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 */
 		#unnamed: (() => void) | null = null;
 		/**
-		 * the form id a live boot is for, or nothing while none is live.
+		 * the boot a live card is for (`bootKey` above), or nothing while none is live.
 		 *
 		 * this is what makes a boot a decision about the form the attributes name rather than a
 		 * reaction to being told something. an upgrade — markup parsed and connected, the defining
@@ -851,14 +932,29 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				this.#applyVariant();
 				return;
 			}
+			if (name === 'program') {
+				this.#follow?.();
+				return;
+			}
 			this.#bootIfNeeded();
 		}
 
-		/** boots for the form the attributes name, unless the live boot is already for that form. */
+		/** boots for what the attributes name, unless the live boot is already for that. */
 		#bootIfNeeded(): void {
-			const formId = this.getAttribute('form')?.trim() ?? '';
-			if (this.#live === formId) return;
-			this.#reboot(formId);
+			const asked = this.#asked();
+			if (this.#live === bootKey(asked)) return;
+			this.#reboot(asked);
+		}
+
+		/** the boot the attributes ask for now. */
+		#asked(): Boot {
+			const pageProgramId = this.getAttribute('program-id')?.trim() ?? '';
+			return {
+				formId: this.getAttribute('form')?.trim() ?? '',
+				pageProgramId: pageProgramId === '' ? null : pageProgramId,
+				monthly: this.hasAttribute('open-monthly'),
+				dedication: this.hasAttribute('open-tribute')
+			};
 		}
 
 		/**
@@ -884,13 +980,13 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 * move one on a page this element does not own. it is read before `#show` replaces the tree,
 		 * because that is what takes the node being read off the document.
 		 */
-		#reboot(formId: string): void {
+		#reboot(asked: Boot): void {
 			const root = this.#root();
 			this.#taking = root !== null && root.activeElement !== null;
 			this.#stop();
 			this.#mount();
-			this.#live = formId;
-			void this.#boot(formId);
+			this.#live = bootKey(asked);
+			void this.#boot(asked);
 		}
 
 		/**
@@ -1128,7 +1224,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 * and is therefore holding focus, which is the condition `#reboot` reads for itself.
 		 */
 		#bootAgain(): void {
-			this.#reboot(this.getAttribute('form')?.trim() ?? '');
+			this.#reboot(this.#asked());
 		}
 
 		/**
@@ -1164,13 +1260,43 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			return () => view.clearTimeout(timer);
 		}
 
+		/** the live card read again, for the `program` attribute moving; nothing while none is live. */
+		#follow: (() => void) | null = null;
+
+		/** aborted with the live boot, which every read `#formStillReads` makes for it ends with. */
+		#rereads: AbortController | null = null;
+
+		/**
+		 * whether the form still reads, asked by a program page whose quote was refused as an unknown
+		 * form: a read that answers a configuration is a form still taking gifts, so the refusal was the
+		 * page's program. a refusal, a failure, the deadline and the boot ending are all `false`.
+		 */
+		async #formStillReads(formId: string): Promise<boolean> {
+			const boot = this.#rereads;
+			if (boot === null) return false;
+			const read = new AbortController();
+			const abort = (): void => read.abort();
+			boot.signal.addEventListener('abort', abort, { once: true });
+			const deadline = this.#delay(abort, REREAD_DEADLINE_MS);
+			try {
+				const body = await runtime.loadConfig(formId, read.signal);
+				return !read.signal.aborted && readFormConfig(body) !== null;
+			} catch {
+				return false;
+			} finally {
+				deadline();
+				boot.signal.removeEventListener('abort', abort);
+			}
+		}
+
 		/** the deadline over the read that has stopped mattering, taken down. */
 		#disarm(): void {
 			this.#deadline?.();
 			this.#deadline = null;
 		}
 
-		async #boot(formId: string): Promise<void> {
+		async #boot(asked: Boot): Promise<void> {
+			const { formId } = asked;
 			if (formId.length === 0) {
 				this.#unnamed = this.#delay(() => {
 					this.#unnamed = null;
@@ -1223,7 +1349,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				);
 				return;
 			}
-			this.#start(config);
+			this.#start(configFor(config, asked), asked);
 		}
 
 		/**
@@ -1302,7 +1428,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			return node;
 		}
 
-		#start(config: FormConfig): void {
+		#start(config: FormConfig, asked: Boot): void {
 			// a second gift is the same door a Try again presses, and the region it speaks through is
 			// the element's rather than this card's — a card built with one announces its first screen
 			// into a region as new as the sentence, which is a screen nobody is told about. the card is
@@ -1311,12 +1437,18 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			// through a holder for the reason `report` below gives: the runtime that answers the search
 			// is asked for after the card is built.
 			let searchTickers: NonNullable<FormCheckout['searchTickers']> = noTickerSearch;
+			/** whether this program page's quote was refused because its program stopped taking gifts. */
+			let programStopped = false;
+			/** the page's own pick as the last reading found it (`pageProgramPick` above). */
+			let pagePick: string | undefined;
+			this.#rereads = new AbortController();
 			const view = createCard(
 				this.ownerDocument,
 				config,
 				() => this.#bootAgain(),
 				(words, again) => this.#announce(words, again),
-				(query, signal) => searchTickers(query, signal)
+				(query, signal) => searchTickers(query, signal),
+				{ holdsProgram: () => pagePick !== undefined, programStopped: () => programStopped }
 			);
 			// what this card holds on the host page's own `window`, so `#stop` can let go of it. it is
 			// latched before the card is shown because from here on every path out of this method ends
@@ -1366,8 +1498,40 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			if (this.#hasTouched) checkout.touch?.();
 			if (checkout.searchTickers !== undefined) searchTickers = checkout.searchTickers;
 			// this card's first step draws the drawer the rail is picked in.
+			const { ports } = checkout.input;
 			const actor = createActor(checkoutMachine, {
-				input: { ...checkout.input, railFromPick: true }
+				input: {
+					...checkout.input,
+					railFromPick: true,
+					...(asked.monthly || asked.dedication
+						? { opening: { monthly: asked.monthly, dedication: asked.dedication } }
+						: {}),
+					...(asked.pageProgramId === null
+						? {}
+						: {
+								pageProgramId: asked.pageProgramId,
+								// the endpoint refuses a program no longer active and a form that is gone with
+								// the same `form_not_found` (`QuoteRequest.pageProgramId` in ./v1.ts), so the
+								// form's own read tells the two apart, before the refusal reaches the flow and
+								// so before the failure screen is first drawn.
+								ports: {
+									...ports,
+									quote: async (request: QuoteRequest) => {
+										try {
+											return await ports.quote(request);
+										} catch (error) {
+											if (
+												refusedAs(error, 'form_not_found') &&
+												(await this.#formStillReads(asked.formId))
+											) {
+												programStopped = true;
+											}
+											throw error;
+										}
+									}
+								}
+							})
+				}
 			});
 			stop = (failure) => actor.send({ type: 'PAYMENT_UNAVAILABLE', failure });
 			checkout.repeatingUnavailable(() => actor.send({ type: 'REPEATING_UNAVAILABLE' }));
@@ -1404,9 +1568,37 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			// figures beside them are never a frame apart on what gift is being made. it is told on
 			// every reading rather than on a change: this element holds no memory of what it last
 			// said, and the surface is where a reading that changes nothing stops.
+			/**
+			 * the cause the gift holds as the last reading found it, and as it was last told to the host
+			 * (`bg-donate:program`). told only on a form offering a choice, and never before ready, for
+			 * the reason the ready event is last below.
+			 */
+			let programHeld: DonateFormEventDetails['bg-donate:program'] | null = null;
+			let toldProgram = '';
+			let ready = false;
+			const tellProgram = (): void => {
+				if (programHeld === null || config.program?.mode !== 'choice') return;
+				const said = JSON.stringify(programHeld);
+				if (said === toldProgram) return;
+				toldProgram = said;
+				this.#tell(DONATE_FORM_EVENTS.program, programHeld);
+			};
 			const render = () => {
 				const snapshot = actor.getSnapshot();
 				const api = connect(snapshot, actor.send, domPropTypes);
+				// the page's chooser goes through the select's own door, on the pick moving and on the
+				// flow arriving back on a step a donor edits: a pick made while a press was in flight
+				// was not taken, and a retry lands on the review step. a send handled at once has
+				// painted its own reading, so this one stops; one queued behind the reading being
+				// handled paints this one and then its own.
+				pagePick = pageProgramPick(this.getAttribute('program'), api.programSelect);
+				const held = api.programSelect.value;
+				const editing = ['amount', 'details', 'give'].includes(api.state.step);
+				if (pagePick !== undefined && pagePick !== held && editing) {
+					api.programSelect.onChange(pagePick);
+					if (actor.getSnapshot() !== snapshot) return;
+				}
+				programHeld = { programId: held === '' ? null : held, locked: !editing };
 				checkout.cadence(committedFrequency(api.state));
 				checkout.offerFund(fundIsOffered(snapshot));
 				checkout.offerVenmo(venmoIsOffered(snapshot));
@@ -1482,7 +1674,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				if (arrived && step === 'success' && (checkout.claimSuccess?.() ?? true)) {
 					this.#tell(DONATE_FORM_EVENTS.success, successDetail(snapshot.context));
 				}
+				if (ready) tellProgram();
 			};
+			this.#follow = render;
 
 			this.#actor = actor;
 			this.#subscription = actor.subscribe(render);
@@ -1494,6 +1688,10 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			// last, because a host's listener runs inside this call and may set the `form` attribute
 			// or take the element off the page, and either one stops this boot.
 			this.#tell(DONATE_FORM_EVENTS.ready, { formId: config.formId });
+			// a ready listener may have stopped this boot, and a stopped one tells nothing more.
+			if (this.#actor !== actor) return;
+			ready = true;
+			tellProgram();
 		}
 
 		/** an event the host page hears, on this element and every ancestor, across shadow roots. */
@@ -1549,6 +1747,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			this.#unnamed = null;
 			this.#reading?.abort();
 			this.#reading = null;
+			this.#rereads?.abort();
+			this.#rereads = null;
+			this.#follow = null;
 			this.#subscription?.unsubscribe();
 			this.#subscription = null;
 			this.#actor?.stop();

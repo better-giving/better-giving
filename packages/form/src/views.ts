@@ -672,7 +672,21 @@ type Takeover = {
 	 * and is never reached by a stock gift; `''` draws no node.
 	 */
 	readonly statement: string;
+	/** the program page's sentence sending the donor to the donate page (`PROGRAM_STOPPED` below). */
+	readonly programStopped: boolean;
 };
+
+/**
+ * what a program page's card says where its program stopped taking gifts, the link's words apart so
+ * they can be a link. `/` is the deployment's own Donation page, and `program-id` is set only on a
+ * page that deployment serves.
+ */
+export const PROGRAM_STOPPED = {
+	before: 'This program stopped taking gifts. You can still give on the ',
+	link: 'donate page',
+	href: '/',
+	after: '.'
+} as const;
 
 const BLANK: Takeover = {
 	heading: '',
@@ -695,7 +709,16 @@ const BLANK: Takeover = {
 	employer: null,
 	pledge: null,
 	secondaryLink: null,
-	statement: ''
+	statement: '',
+	programStopped: false
+};
+
+/** the failure screen where a program page's program stopped taking gifts: no Try again, a way on. */
+const PROGRAM_STOPPED_SCREEN: Takeover = {
+	...BLANK,
+	heading: 'This gift was not completed',
+	announce: `${PROGRAM_STOPPED.before}${PROGRAM_STOPPED.link}${PROGRAM_STOPPED.after}`,
+	programStopped: true
 };
 
 /**
@@ -1443,6 +1466,14 @@ export type CardView = {
 	reattached(): void;
 };
 
+/** what the page around the card decides about it, asked on every patch (`#start` in ./element.ts). */
+export type CardPage = {
+	/** whether the page's own chooser holds the gift's program (`program`), so the card draws none. */
+	readonly holdsProgram: () => boolean;
+	/** whether a program page's quote was refused because its program stopped taking gifts. */
+	readonly programStopped: () => boolean;
+};
+
 /**
  * the card, and the one thing on it that reaches past the card.
  *
@@ -1471,7 +1502,8 @@ export function createCard(
 	 */
 	say: (words: string, again?: boolean) => void,
 	/** the unit panel's ticker search (`UnitPanelHandlers` in ./unit-panel.ts). */
-	searchTickers: UnitPanelHandlers['searchTickers']
+	searchTickers: UnitPanelHandlers['searchTickers'],
+	page: CardPage
 ): CardView {
 	const { locale } = config;
 	/** the currency every figure on the card is drawn in: the one picked on the pill (`gift.currency`). */
@@ -3377,6 +3409,11 @@ export function createCard(
 	// never told about.
 	const takeoverHeading = make(doc, 'h2', { part: part('heading'), tabindex: -1 });
 	const takeoverBody = make(doc, 'p', { class: 'prose', hidden: true });
+	const takeoverStopped = make(doc, 'p', { class: 'prose stopped', hidden: true }, [
+		PROGRAM_STOPPED.before,
+		make(doc, 'a', { href: PROGRAM_STOPPED.href }, [PROGRAM_STOPPED.link]),
+		PROGRAM_STOPPED.after
+	]);
 	// where the receipt block is moved to, so there is one of it rather than a copy per screen.
 	// the same node carrying the same figure across the two-phase confirm is what makes the total
 	// the donor authorizes recognisably the one they were shown.
@@ -3488,6 +3525,7 @@ export function createCard(
 	const takeover = make(doc, 'section', { class: 'step takeover', hidden: true }, [
 		takeoverHeading,
 		takeoverBody,
+		takeoverStopped,
 		receiptSlot,
 		takeoverAside,
 		takeoverMethod,
@@ -3823,7 +3861,12 @@ export function createCard(
 		if (!painted) cardRoots.add(root.getRootNode());
 		const step = visibleStep(api, shown);
 		const busy = api.continueButton['aria-busy'];
-		const screen = step === 'takeover' ? takeoverFor(api.state, config, money) : BLANK;
+		const screen =
+			step !== 'takeover'
+				? BLANK
+				: api.state.step === 'failed' && page.programStopped()
+					? PROGRAM_STOPPED_SCREEN
+					: takeoverFor(api.state, config, money);
 
 		// which way the flow moved, which is the only thing the entry motion reports. a donor must
 		// know Back returned them rather than advanced them, and the screens are ordered, so their
@@ -4107,7 +4150,10 @@ export function createCard(
 		// the causes come off the projection for the reason the kind's options below do: which causes
 		// a form offers is the configuration's answer, and a list read out of `config` here would be
 		// that answer derived a second time on a page nobody here can reach.
-		if (choosesProgram) programSelect.update(api.programSelect);
+		if (choosesProgram) {
+			programSelect.update(api.programSelect);
+			setHidden(programField, page.holdsProgram());
+		}
 		setValue(emailField, api.emailField.value);
 		setValue(firstNameField, api.firstNameField.value);
 		setValue(lastNameField, api.lastNameField.value);
@@ -4543,6 +4589,7 @@ export function createCard(
 		setHidden(takeoverHeading, screen.heading === '');
 		setText(takeoverBody, screen.body);
 		setHidden(takeoverBody, screen.body === '');
+		setHidden(takeoverStopped, !screen.programStopped);
 		setText(takeoverAside, screen.aside);
 		setHidden(takeoverAside, screen.aside === '');
 		setText(takeoverMethod, screen.method === '' ? '' : `Paying by ${screen.method}`);

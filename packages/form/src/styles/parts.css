@@ -2368,6 +2368,16 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-size: var(--_t-md);
 }
 
+/* the stopped program's way on, in the sentence: the link ink of `[part~='link']` below, underlined. */
+.stopped a {
+	color: var(--_a11);
+	border-radius: var(--_r-in);
+}
+
+.stopped a:hover {
+	color: var(--_a12);
+}
+
 /*
  * on a pledge's pending screen the sentence introduces the lists under it rather than being the
  * screen's news, so it steps down to the small size in the quiet ink, at the registry's own leading

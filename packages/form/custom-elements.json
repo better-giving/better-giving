@@ -28,6 +28,34 @@
 							},
 							"default": "inline",
 							"description": "How the form is projected into the page. `inline` is the only value this version renders, and any other value — including a missing one — is rendered as `inline` rather than refused."
+						},
+						{
+							"name": "program",
+							"type": {
+								"text": "string"
+							},
+							"description": "The program a page's own program chooser picked, for a form whose configuration offers the donor a choice of program: one of that list's ids, or the empty string for where it's needed most. While it names one, the element hides its own Program select and the gift carries this program; the element follows a change of it without starting over, and takes it whenever the donor is on a step they edit, so a change made after Donate is pressed is taken when the donor is back on one. An id the configuration does not offer is ignored, and the element draws its own select. Pair it with `bg-donate:program` to keep the page's chooser showing what the gift holds. An attribute only."
+						},
+						{
+							"name": "program-id",
+							"type": {
+								"text": "string"
+							},
+							"description": "The program a program page was drawn for, on the deployment's own program pages. Every gift is credited to it whatever the form's program setting says, so the element draws no Program select and no Program row on the review step. Where the gift is refused because the program stopped taking gifts, the failure screen says so and links to the deployment's donate page (`/`) in place of Try again. A change starts the form over. An attribute only."
+						},
+						{
+							"name": "open-monthly",
+							"type": {
+								"text": "boolean"
+							},
+							"description": "Present, the form opens on a monthly gift where the configuration offers monthly; otherwise it opens on its own first cadence. A starting point the donor changes as ever. A change starts the form over."
+						},
+						{
+							"name": "open-tribute",
+							"type": {
+								"text": "boolean"
+							},
+							"description": "Present, the form opens with the dedication (a gift in honor or in memory of someone) open and empty. A starting point the donor changes as ever. A change starts the form over."
 						}
 					],
 					"events": [
@@ -51,6 +79,13 @@
 								"text": "CustomEvent<{ formId: string, amountMinor: number | null, currency: string, frequency: string | null }>"
 							},
 							"description": "A gift went through: the flow reached its thank-you screen. Dispatched once per gift, on arrival at that screen, even where a page shows the same form more than once, and never for a gift that was declined or is still waiting: a bank debit settling or waiting for the donor to confirm their bank account; a gift from a donor-advised fund, which the fund pays later; a crypto deposit not yet arrived; a redirect to the donor's bank; a stock or IRA (QCD) pledge, which the donor's broker or custodian sends later, neither when the pledge is saved nor when the donor says they have asked for the transfer, so a host page counting gifts from this event counts no pledge. `detail.amountMinor` is what the donor was charged, in minor units of `detail.currency` (uppercase ISO 4217, such as `USD`), including any processing fee they chose to cover and any contribution they added for the form's fiscal sponsor, so it is more than the gift itself wherever either was added; on a repeating gift it is one charge, not the gift's value over time. `detail.frequency` is `one_time`, `monthly` or `yearly`. `amountMinor` is `null` where the form does not know the amount: after a donor's return from their bank, which lands on a page that remembers nothing of the gift but its payment, so `frequency` is `null` there too, and for a crypto gift, which is valued at what arrives."
+						},
+						{
+							"name": "bg-donate:program",
+							"type": {
+								"text": "CustomEvent<{ programId: string | null, locked: boolean }>"
+							},
+							"description": "The program the gift holds, on a form whose configuration offers the donor a choice of program; never on any other form. Dispatched once after `bg-donate:ready` and again whenever either field changes: the donor picking in the element's own select, the `program` attribute moving, or the flow moving between the steps a donor edits and the screens after Donate. `detail.programId` is one of the configuration's program ids, or `null` for where it's needed most. `detail.locked` is `true` from the press on Donate until the donor is back on a step they edit, while the gift takes no pick, so a page's chooser can stop offering one."
 						}
 					],
 					"cssProperties": [
