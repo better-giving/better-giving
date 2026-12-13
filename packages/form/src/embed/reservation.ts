@@ -1,3 +1,6 @@
+// the app's scripts typecheck this module under a tsconfig that names no vite types, and it is the
+// one module they reach that imports a sheet.
+/// <reference types="vite/client" />
 import avatarTriggerSheet from '../registry/styles/avatar-trigger-css.css?raw';
 import buttonSheet from '../registry/styles/button-css.css?raw';
 import fieldSheet from '../registry/styles/field-css.css?raw';
