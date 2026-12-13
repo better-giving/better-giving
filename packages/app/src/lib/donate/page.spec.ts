@@ -1278,6 +1278,31 @@ describe('the page head’s lead over a cover', () => {
 	});
 });
 
+describe('the element parts ./page.css styles', () => {
+	// the form package's custom-elements.json, the part list an integrator reads, which its `exports`
+	// map does not name: a part renamed or dropped there leaves a `::part()` rule here matching nothing.
+	const manifest = JSON.parse(
+		readFileSync(join(dirname(FORM_TOKENS), '../../custom-elements.json'), 'utf8')
+	) as { modules: { declarations?: { cssParts?: { name: string }[] }[] }[] };
+	const published = new Set(
+		manifest.modules.flatMap(({ declarations = [] }) =>
+			declarations.flatMap(({ cssParts = [] }) => cssParts.map(({ name }) => name))
+		)
+	);
+	const styled = [...stripComments(pageText).matchAll(/::part\(([^)]*)\)/g)].flatMap((m) =>
+		(m[1] ?? '').trim().split(/\s+/)
+	);
+
+	it('finds the parts it is meant to be guarding', () => {
+		expect(published.size).toBeGreaterThan(0);
+		expect(styled).toContain('card');
+	});
+
+	it('styles only parts the element publishes', () => {
+		expect(styled.filter((name) => !published.has(name))).toEqual([]);
+	});
+});
+
 describe('the sections ./page.css draws', () => {
 	const here = relative(process.cwd(), import.meta.dirname);
 	const components = [

@@ -1,9 +1,9 @@
 import type { FeeRules, FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defaultDonationPage } from '../page/defaults';
-import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
+import { hydrateUpgraded, RESERVE, STEP_MARKUP } from './hydrate-form.testing';
 import { PageWithCard, type PageWithCardProps } from './page-with-card';
 
 // the Donation page's gift form and its program chooser, through `PageWithCard` in
@@ -21,6 +21,8 @@ const element = vi.hoisted(() => ({
 	defineDonateForm: vi.fn()
 }));
 vi.mock('@better-giving/form/element', () => element);
+// `restoreMocks` in vitest.config.ts restores spies and leaves these `vi.fn` counts standing
+beforeEach(() => vi.clearAllMocks());
 
 const FEE_RULES: FeeRules = {
 	card: { percent: 0.029, fixedMinor: 30 },
@@ -149,8 +151,8 @@ describe('the Donation page’s gift form', () => {
 		expect([...form(root).attributes].map((a) => [a.name, a.value])).toEqual([
 			['form', NO_PROGRAM.formId]
 		]);
-		expect(root.querySelector('[part]')).toBeNull();
-		expect(root.querySelector('section.step')).toBeNull();
+		expect(form(root).childNodes).toHaveLength(0);
+		expect(root.querySelector(STEP_MARKUP)).toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
 	});
 

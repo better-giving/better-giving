@@ -6,7 +6,7 @@ import type { FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as copy from './copy';
 import { DonateForm, type DonateFormProps } from './donate-form';
 import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
@@ -25,6 +25,8 @@ const element = vi.hoisted(() => ({
 	defineDonateForm: vi.fn()
 }));
 vi.mock('@better-giving/form/element', () => element);
+// `restoreMocks` in vitest.config.ts restores spies and leaves these `vi.fn` counts standing
+beforeEach(() => vi.clearAllMocks());
 
 const FORM_ID = 'ff000000-0000-4000-8000-000000000001';
 
@@ -142,8 +144,16 @@ describe('the mounted element', () => {
 	});
 
 	it('loads the element through the same-origin loader and defines nothing itself', () => {
-		mount({ formId: FORM_ID });
-		expect(document.head.querySelector('script[src="/embed.js"]')).not.toBeNull();
+		// a document of its own: react keeps one hoisted script per document for the run, so the
+		// shared head answers for whichever test mounted first.
+		const own = document.implementation.createHTMLDocument();
+		const host = own.createElement('div');
+		own.body.appendChild(host);
+		const root = createRoot(host);
+		onTestFinished(() => act(() => root.unmount()));
+		expect(own.head.querySelector('script')).toBeNull();
+		act(() => root.render(<DonateForm formId={FORM_ID} />));
+		expect(own.head.querySelector('script[src="/embed.js"]')).not.toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
 	});
 });

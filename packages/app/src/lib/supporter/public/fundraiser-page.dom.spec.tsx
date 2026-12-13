@@ -10,7 +10,7 @@ import {
 	type FundraiserPageViewProps,
 	firstName
 } from './fundraiser-page';
-import { hydrateUpgraded, RESERVE } from '../../donate/hydrate-form.testing';
+import { hydrateUpgraded, RESERVE, STEP_MARKUP } from '../../donate/hydrate-form.testing';
 import type { EndedFundraiserView, LiveFundraiserView } from './types';
 
 // a supporter's fundraiser at /f/<slug>, mounted in each answer the public read gives and each
@@ -473,7 +473,8 @@ describe('a live fundraiser with its gift form', () => {
 		expect(forms).toHaveLength(1);
 		expect(forms[0]?.getAttribute('form')).toBe(FORM_ID);
 		expect(root.querySelectorAll('bg-donate-form')).toHaveLength(1);
-		expect(root.querySelector('[part]')).toBeNull();
+		expect(forms[0]?.childNodes).toHaveLength(0);
+		expect(root.querySelector(STEP_MARKUP)).toBeNull();
 	});
 
 	it('hydrates over the server’s html with no mismatch, then mounts the form in its box', async () => {

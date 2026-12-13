@@ -1,8 +1,8 @@
 import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { hydrateUpgraded, RESERVE, STEP_MARKUP } from './hydrate-form.testing';
 import { EndedCampaignPage, PlainDonationPage } from './plain-page';
 import { NAMELESS_FOOTER, SiteFooter, type SiteFooterInfo } from './site-footer';
 import { StaffMarkerContext } from './staff-marker-context';
@@ -20,6 +20,8 @@ const element = vi.hoisted(() => ({
 	defineDonateForm: vi.fn()
 }));
 vi.mock('@better-giving/form/element', () => element);
+// `restoreMocks` in vitest.config.ts restores spies and leaves these `vi.fn` counts standing
+beforeEach(() => vi.clearAllMocks());
 
 function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
@@ -138,7 +140,8 @@ describe('the plain donation page', () => {
 		expect([...(forms[0]?.attributes ?? [])].map((a) => [a.name, a.value])).toEqual([
 			['form', CONFIG.formId]
 		]);
-		expect(root.querySelector('[part]')).toBeNull();
+		expect(forms[0]?.childNodes).toHaveLength(0);
+		expect(root.querySelector(STEP_MARKUP)).toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
 	});
 

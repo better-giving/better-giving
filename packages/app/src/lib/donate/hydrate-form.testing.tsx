@@ -11,6 +11,13 @@ import { onTestFinished, vi } from 'vitest';
 /** the box ./donate-form.tsx draws in the element's place until hydrated. */
 export const RESERVE = '[data-gift-form-reserve]';
 
+/**
+ * what a gift step is drawn with: its controls, and the element's `::part()` names
+ * (packages/form/src/parts.ts). the element draws these in its shadow root, so a donor page's own
+ * tree holds none of them.
+ */
+export const STEP_MARKUP = 'input, select, textarea, fieldset, [part]';
+
 export type Hydrated = {
 	readonly host: HTMLElement;
 	/** the server's html as it reached the document, before anything upgraded. */
@@ -25,7 +32,8 @@ export async function hydrateUpgraded(tree: ReactElement): Promise<Hydrated> {
 	document.body.appendChild(host);
 	const served = host.cloneNode(true) as HTMLElement;
 	// a whole document's render sends the loader in the head, where react finds it again
-	for (const script of host.querySelectorAll('script')) document.head.appendChild(script);
+	const scripts = [...host.querySelectorAll('script')];
+	for (const script of scripts) document.head.appendChild(script);
 	for (const sent of host.querySelectorAll('bg-donate-form')) {
 		const box = document.createElement('div');
 		box.setAttribute('slot', 'payment');
@@ -41,6 +49,7 @@ export async function hydrateUpgraded(tree: ReactElement): Promise<Hydrated> {
 		complained.mockRestore();
 		act(() => mounted.unmount());
 		host.remove();
+		for (const script of scripts) script.remove();
 	});
 	return { host, served, recovered, complained };
 }
