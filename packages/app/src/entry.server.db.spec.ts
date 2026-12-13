@@ -25,7 +25,9 @@ import { requestContext } from './request-context';
 import * as root from './root';
 import * as layout from './routes/_app';
 import * as dashboard from './routes/_app.admin._index';
+import * as campaignPage from './routes/$slug';
 import * as donorPage from './routes/_index';
+import * as fundraiserPage from './routes/f.$slug';
 import * as stripeWebhook from './routes/api.stripe.webhook';
 import * as sponsorEvents from './routes/api.sponsor.events';
 import * as publicApi from './routes/api.v1';
@@ -203,6 +205,8 @@ const handle = createRequestHandler(
 			path: 'programs/:id/preview',
 			module: programPreview
 		},
+		{ id: 'routes/$slug', parentId: 'root', path: ':slug', module: campaignPage },
+		{ id: 'routes/f.$slug', parentId: 'root', path: 'f/:slug', module: fundraiserPage },
 		{ id: 'routes/api.v1', parentId: 'root', path: 'api/v1', module: publicApi },
 		{
 			id: 'routes/api.v1.forms.$id.config',
@@ -562,6 +566,33 @@ describe('the donor page', () => {
 		expect(policy.has('script-src-elem')).toBe(false);
 		expect(policy.has('script-src-attr')).toBe(false);
 	});
+});
+
+/**
+ * every hosted page mounts the form element, whose `/embed.js` and the runtime it injects are
+ * this deployment's own files, so `'self'` in `script-src` is what loads them; the processors the
+ * runtime injects are allowed by origin. the Donation page is the case above; the previews and the
+ * program pages are below.
+ */
+describe('a campaign’s address and a supporter’s fundraiser', () => {
+	it.each([
+		{ page: 'a campaign', path: '/no-such-campaign' },
+		{ page: 'a fundraiser', path: '/f/no-such-fundraiser' }
+	])(
+		'draws $page under the donor page’s policy, loading scripts from this origin',
+		async ({ path }) => {
+			const response = await send(path);
+			expect(response.headers.get('content-type')).toMatch(/^text\/html/);
+			const policy = directives(response.headers.get('content-security-policy'));
+			const nonce = policyNonce(policy);
+			expect(policy.get('script-src')?.slice(0, 3)).toEqual([
+				"'self'",
+				`'nonce-${nonce}'`,
+				'https://js.stripe.com'
+			]);
+			expect(policy.get('connect-src')?.[0]).toBe("'self'");
+		}
+	);
 });
 
 describe('the editor’s preview of a page', () => {
