@@ -22,6 +22,11 @@
 // `action` and `action-quiet` is a button. the addition was decided with the employer-matching
 // thank-you, and a further name needs the same argument made again.
 //
+// `body` is the second, and it is the padded interior inside `card`: the deployment's own card
+// layout stands the form in a panel that already carries an inset, and the form's own inside it put
+// the controls two insets deep with no name that reached the second. naming it hands a host the
+// inset and nothing else — the interior's layout is its children's, and none of them is named.
+//
 // what is absent is load-bearing. across the shadow boundary a host's normal declaration beats an
 // inner one, so naming a surface is handing over control of it. layout containers are unnamed
 // because a host regridding the tile column reintroduces the horizontal overflow the 375px floor
@@ -47,6 +52,7 @@
  */
 export const PART_NAMES = [
 	'card',
+	'body',
 	'heading',
 	'label',
 	'field',

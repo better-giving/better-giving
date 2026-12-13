@@ -815,15 +815,20 @@ body {
 		margin-block-start: var(--page-card-inset);
 	}
 
-	/* the box on the panel is part of the plane it stands in: no fill, edge or corner of its own.
-	   its content keeps the form's own inset, which is `.card-body`'s and no part name reaches
-	   (packages/form/src/styles/layout.css). with no corner drawn there is nothing to clip to, and a
-	   focus ring at the box's edge paints into the panel's inset rather than being cut off. */
+	/* the box on the panel is part of the plane it stands in: no fill, edge or corner of its own,
+	   and no inset of its own either. the form's inset is on its `body` part
+	   (packages/form/custom-elements.json), so the content stands on the panel's inset alone rather
+	   than two insets deep. with no corner drawn there is nothing to clip to, and a focus ring at the
+	   box's edge paints into the panel's inset rather than being cut off. */
 	.page[data-layout='card'] .page-layout bg-donate-form::part(card) {
 		background: transparent;
 		border: 0;
 		border-radius: 0;
 		overflow: visible;
+	}
+
+	.page[data-layout='card'] .page-layout bg-donate-form::part(body) {
+		padding: 0;
 	}
 }
 

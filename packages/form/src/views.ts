@@ -3552,7 +3552,7 @@ export function createCard(
 	// browser's language, over a card that says what is wrong in the org's. `required` and `pattern`
 	// are still written onto the fields (`updateDetails`), because the sentence a field shows is
 	// chosen off the `validity` they produce.
-	const body = make(doc, 'form', { class: 'card-body', novalidate: true }, [
+	const body = make(doc, 'form', { class: 'card-body', part: part('body'), novalidate: true }, [
 		amountStep,
 		detailsStep,
 		giveStep,
@@ -5035,7 +5035,7 @@ export function createSkeleton(doc: Document): HTMLElement {
 		make(doc, 'div', { class: 'skeleton-block skeleton-row' }),
 		make(doc, 'div', { class: 'skeleton-block skeleton-action' })
 	]);
-	return make(doc, 'div', { class: 'card-body' }, [skeleton]);
+	return make(doc, 'div', { class: 'card-body', part: part('body') }, [skeleton]);
 }
 
 /**
@@ -5077,7 +5077,7 @@ export function createUnavailable(
 	if (fix !== undefined) {
 		put(doc, alert, [make(doc, 'p', { class: 'unavailable-fix' }, [fix])]);
 	}
-	const body = make(doc, 'div', { class: 'card-body' }, [alert]);
+	const body = make(doc, 'div', { class: 'card-body', part: part('body') }, [alert]);
 	if (retry !== undefined) {
 		// the published `action` name rather than one of its own: the vocabulary is closed
 		// (./parts.ts), and a host who has painted the form's primary control has painted this one.

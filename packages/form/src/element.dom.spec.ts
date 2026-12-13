@@ -822,6 +822,20 @@ describe('the upgrade lifecycle', () => {
 		expect(card.shadow.querySelector('.card-body .skeleton')).not.toBeNull();
 	});
 
+	// `body` is the padded interior's public name, on every state the card draws, so a host page that
+	// sets the inset through it sets it once for the wait, the form and the unavailable card alike.
+	it('names the padded interior `body` on the wait, the form and the unavailable card', async () => {
+		const waiting = await mount({ loadConfig: () => new Promise(() => {}) });
+		const drawn = await mount();
+		const refused = await mount({ loadConfig: () => Promise.reject(new Error('down')) });
+
+		for (const card of [waiting, drawn, refused]) {
+			const bodies = card.all('.card-body');
+			expect(bodies.length).toBeGreaterThan(0);
+			expect(bodies.map((node) => node.getAttribute('part'))).toEqual(bodies.map(() => 'body'));
+		}
+	});
+
 	it('sizes the skeleton from the shape the default form has', async () => {
 		// so the reflow when the real configuration lands is a change of content and not a change
 		// of height: every cadence, and no shortcut, because a form is created with none.

@@ -832,6 +832,10 @@ describe('the card layout', () => {
 			'border-radius': '0',
 			overflow: 'visible'
 		});
+		// and its interior stands on the panel's own inset, not one inset deeper.
+		expect(declared(page, WIDE, `${CARD} .page-layout bg-donate-form::part(body)`)).toEqual({
+			padding: '0'
+		});
 		expect(declared(page, WIDE, `${CARD} [data-area='title']`).margin).toBe(
 			'var(--page-card-inset) 0 0'
 		);

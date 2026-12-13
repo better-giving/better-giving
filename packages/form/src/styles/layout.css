@@ -166,11 +166,10 @@ form {
 }
 
 /*
- * the padded interior, and the reason it is a box of its own rather than padding on the card:
- * `[part~='card']` is named, so a host's `::part(card)` padding beats anything this sheet declares
- * there and the interior would be at their measure rather than at `--_inset`. one box inside it
- * that no part name reaches is what keeps the inset the element's own, which is what
- * ../../custom-elements.json tells an integrator on that part.
+ * the padded interior, and the reason it is a box of its own rather than padding on the card: a
+ * host's `::part(card)` padding is added to this inset rather than replacing it, and the inset has a
+ * public name of its own, `body` (../parts.ts), so a host standing the form in a panel that already
+ * carries an inset sets this one to zero there — ../../custom-elements.json says so on both parts.
  *
  * every state the card draws goes through here, and the padding is the whole of why: a node
  * appended to the card itself stands outside the inset with one pixel of border beside it.
