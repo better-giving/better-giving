@@ -413,6 +413,8 @@ describe('the first step’s height, reckoned before it mounts', () => {
 		readonly name: string;
 		readonly config: FormConfig;
 		readonly programOnPage?: true;
+		/** the page's own attributes on the element: `open-tribute`, `open-monthly`. */
+		readonly opens?: readonly ('open-tribute' | 'open-monthly')[];
 	}[] = [
 		{
 			// the seeded campaign pages: four suggestions, both cadences, a second way to pay.
@@ -455,6 +457,21 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			programOnPage: true
 		},
 		{
+			// a campaign page whose dedication switch is on.
+			name: 'four presets, the dedication opened by the page',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				paymentMethods: ['card', 'paypal']
+			},
+			opens: ['open-tribute']
+		},
+		{
+			name: 'three presets, opened on monthly and dedicated',
+			config: { ...CONFIG, currencies: [{ ...PRICED, suggestedAmountsMinor: presets(3) }] },
+			opens: ['open-monthly', 'open-tribute']
+		},
+		{
 			name: 'twelve presets, dollars and euros, yearly too',
 			config: {
 				...CONFIG,
@@ -475,18 +492,31 @@ describe('the first step’s height, reckoned before it mounts', () => {
 
 	it.each(CASES)(
 		'agrees with the $name card at $card px to the pixel',
-		async ({ config, programOnPage, viewport, card }) => {
+		async ({ config, programOnPage, opens = [], viewport, card }) => {
 			const held = [window.innerWidth, window.innerHeight] as const;
 			await page.viewport(viewport, 900);
 			onTestFinished(() => page.viewport(held[0], held[1]));
 			const host = await mount(config);
 			host.style.inlineSize = `${card}px`;
 			if (programOnPage) host.setAttribute('program', 'prg_pantry');
+			// each one starts the form over, as the page's own markup would have started it.
+			for (const name of opens) host.setAttribute(name, '');
+			await settle();
 			await document.fonts.ready;
 			await new Promise(requestAnimationFrame);
 			await new Promise(requestAnimationFrame);
+			// an opened dedication grows in from `0fr` (`.disclosure-body` in ./styles/motion.css).
+			await Promise.all(
+				shadow(host)
+					.getAnimations()
+					.map((running) => running.finished)
+			);
 			const drawn = host.getBoundingClientRect().height;
-			const reckoned = firstStepHeight(config, { programOnPage: programOnPage === true }, card);
+			const reckoned = firstStepHeight(
+				config,
+				{ programOnPage: programOnPage === true, openTribute: opens.includes('open-tribute') },
+				card
+			);
 
 			// read off the same sheets the card is drawn with, so held to the pixel: a sheet change the
 			// reckoning does not follow shows here first.

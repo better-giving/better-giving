@@ -37,7 +37,7 @@ const NEW_FORM: FormConfig = {
 	deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
 };
 
-const ALONE = { programOnPage: false };
+const ALONE = { programOnPage: false, openTribute: false };
 
 describe('the first step’s height, reckoned from the sheets', () => {
 	// the pasted snippet's fallback is this same reckoning for a new form on the 480px card, so the
@@ -78,9 +78,19 @@ describe('the first step’s height, reckoned from the sheets', () => {
 		const inside = firstStepHeight(choosing, ALONE, 480);
 
 		expect(inside).toBeGreaterThan(firstStepHeight(NEW_FORM, ALONE, 480));
-		expect(firstStepHeight(choosing, { programOnPage: true }, 480)).toBe(
+		expect(firstStepHeight(choosing, { ...ALONE, programOnPage: true }, 480)).toBe(
 			firstStepHeight(NEW_FORM, ALONE, 480)
 		);
+	});
+
+	it('stands the dedication’s body under its tick where the page opens it', () => {
+		const opened = { ...ALONE, openTribute: true };
+		const grown = (width: number) =>
+			firstStepHeight(NEW_FORM, opened, width) - firstStepHeight(NEW_FORM, ALONE, width);
+
+		// the kind and the name share a line on the wide card and stack on the narrow one.
+		expect(grown(335) - grown(480)).toBeGreaterThan(40);
+		expect(grown(480)).toBeGreaterThan(80);
 	});
 
 	it('leaves out the cadences, the pill line and the trigger where the form draws none', () => {

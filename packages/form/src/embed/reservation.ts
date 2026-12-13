@@ -121,6 +121,12 @@ export type PageChoices = {
 	 * `program` attribute) or a program page's own (`program-id`), so the form draws no select.
 	 */
 	readonly programOnPage: boolean;
+	/**
+	 * the page mounts the element with `open-tribute`, so the dedication stands open on the first
+	 * step. `open-monthly` moves no length on that step and has no field here: it picks a cadence on
+	 * a track that is drawn either way.
+	 */
+	readonly openTribute: boolean;
 };
 
 /**
@@ -131,7 +137,8 @@ export type PageChoices = {
  * every length is read out of the sheets the card is drawn with (../styles/lengths.ts), so a step
  * moved there moves this; the step's own order is `amountStep` in ../views.ts: the head, the
  * cadences where there is more than one, the amount, the program where the form draws one, the note
- * and the dedication, and the button with the other-methods trigger under it. two things it takes
+ * and the dedication (its body too where the page opens it), and the button with the other-methods
+ * trigger under it. two things it takes
  * as given: the trigger's words and marks on one line, which they are from a 335px card up, and no
  * wallet, whose rows only a device that supports one draws.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
@@ -155,7 +162,7 @@ export function firstStepHeight(
 		amountHeight(sheet, config),
 		...(choosesProgram(config, choices) ? [sheet.program] : []),
 		sheet.check,
-		sheet.check,
+		sheet.check + (choices.openTribute ? tributeBodyHeight(sheet, card.box) : 0),
 		sheet.action + (drawsTrigger(config) ? sheet.nextGap + sheet.trigger : 0)
 	];
 	const step =
@@ -202,16 +209,21 @@ function readSheets() {
 				length(declared(fieldSheet, '.ds-field-input', 'line-height'), fieldScope) +
 			2 * length(declared(fieldSheet, '.ds-field-input', 'border'), fieldScope)
 	);
+	/** the width of the container condition whose block restates `property` on `selector`. */
+	const turnOf = (selector: string, property: string): string => {
+		const width = conditionsOf(layoutSheet, '@container donate (min-width: ').find((at) => {
+			try {
+				declared(layoutSheet, selector, property, `@container donate (min-width: ${at})`);
+				return true;
+			} catch {
+				return false;
+			}
+		});
+		if (width === undefined) throw new Error(`no container condition restates ${selector}`);
+		return width;
+	};
 	// the card's wide breakpoint is the condition whose block widens the interior's inset.
-	const wideAt = conditionsOf(layoutSheet, '@container donate (min-width: ').find((width) => {
-		try {
-			declared(layoutSheet, '.card-body', 'padding', `@container donate (min-width: ${width})`);
-			return true;
-		} catch {
-			return false;
-		}
-	});
-	if (wideAt === undefined) throw new Error('no container condition widens .card-body');
+	const wideAt = turnOf('.card-body', 'padding');
 	const cadenceTrack = declared(layoutSheet, '.segment', 'grid-template-columns');
 	const cadenceLeast = /minmax\(([^,]+),/.exec(cadenceTrack)?.[1];
 	if (cadenceLeast === undefined) throw new Error(`no track minimum in ${cadenceTrack}`);
@@ -221,6 +233,19 @@ function readSheets() {
 			...host,
 			...declarations(layoutSheet, selector)
 		});
+	/** the press over the notify pair: its floor, less the slack it pays back over its words. */
+	const quiet = "[part~='action-quiet']:where(:not(.ds-btn))";
+	const quietSize = length(declared(partSheet, ".tribute [part~='action-quiet']", 'font-size'));
+	const quietLine =
+		quietSize * px(declared(partSheet, "[part~='card']", 'line-height'), host, { em: 0, rem: 0 });
+	const notify =
+		length(declared(partSheet, quiet, 'min-block-size')) +
+		length(
+			declared(layoutSheet, ".tribute [part~='action-quiet']", 'margin-block-start').replaceAll(
+				'1lh',
+				`${quietLine}px`
+			)
+		);
 	return {
 		cardBorder: length(declared(partSheet, "[part~='card']", 'border')),
 		inset: length(declared(layoutSheet, '.card-body', 'padding')),
@@ -244,6 +269,12 @@ function readSheets() {
 		tileColumns: repeatCount(declared(layoutSheet, '.tiles', 'grid-template-columns')),
 		entry: length(declared(partSheet, "[part~='amount-input']", 'min-block-size')),
 		program: labelLine + ownGap('.field-row') + fieldBox,
+		fieldBox,
+		// the breakpoint whose block stands the honoree's name beside the kind of dedication.
+		dedicationLineFrom: length(turnOf('.dedication > input', 'grid-column')),
+		dedicationGap: ownGap('.dedication'),
+		tributeGap: length(declared(layoutSheet, '.tribute .disclosure-inner', '--_column-gap')),
+		notify,
 		check: length(declared(layoutSheet, '.check-row', 'min-block-size')),
 		pairMargin: length(declared(layoutSheet, '.disclosure + .disclosure', 'margin-block-start')),
 		action: length(
@@ -269,10 +300,11 @@ function repeatCount(tracks: string): number {
 function cardShape(
 	sheet: SheetLengths,
 	width: number
-): { readonly inset: number; readonly content: number } {
-	// the container condition reads the card's content box, which is the card inside its hairlines.
-	const inset = width - 2 * sheet.cardBorder >= sheet.wideFrom ? sheet.insetWide : sheet.inset;
-	return { inset, content: width - 2 * sheet.cardBorder - 2 * inset };
+): { readonly inset: number; readonly box: number; readonly content: number } {
+	// the container conditions read the card's content box, which is the card inside its hairlines.
+	const box = width - 2 * sheet.cardBorder;
+	const inset = box >= sheet.wideFrom ? sheet.insetWide : sheet.inset;
+	return { inset, box, content: box - 2 * inset };
 }
 
 /** the How often group: its legend's line, then the track, which wraps where the card is too narrow. */
@@ -290,6 +322,18 @@ function cadenceHeight(sheet: SheetLengths, cadences: number, content: number): 
 		lines * sheet.cadence +
 		(lines - 1) * sheet.cadenceGap
 	);
+}
+
+/**
+ * the dedication's opened body, under its tick: the kind of dedication and the honoree's name on one
+ * line where the card's content box `box` is past the breakpoint that joins them and the name under
+ * the kind where it is not, then the press that opens the notify pair. its refusals and the pair
+ * itself are hidden on an opened, empty dedication.
+ */
+function tributeBodyHeight(sheet: SheetLengths, box: number): number {
+	const dedication =
+		box >= sheet.dedicationLineFrom ? sheet.fieldBox : 2 * sheet.fieldBox + sheet.dedicationGap;
+	return dedication + sheet.tributeGap + sheet.notify;
 }
 
 /**
