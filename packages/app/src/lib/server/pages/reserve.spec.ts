@@ -8,6 +8,7 @@ import {
 	giftFormReserve,
 	NARROWEST_CARD_PX,
 	PANEL_CARD_PX,
+	RESERVES_HELD,
 	WIDEST_CARD_PX
 } from './reserve';
 
@@ -139,6 +140,74 @@ describe('the gift form’s reserve', () => {
 			WIDTHS.filter((card) => heldAt(opened, card) !== firstStepHeight(FOUR, choices, card))
 		).toEqual([]);
 		expect(opened.panel).toBeGreaterThan(giftFormReserve(FOUR, PLAIN).panel);
+	});
+});
+
+describe('the reserve a page request reuses', () => {
+	it('hands the same steps back for the same form and page, whatever else the config carries', () => {
+		const first = giftFormReserve(FOUR, PLAIN);
+		expect(giftFormReserve({ ...FOUR }, { ...PLAIN })).toBe(first);
+		expect(
+			giftFormReserve({ ...FOUR, orgLegalName: 'Another name', turnstileSiteKey: 'key' }, PLAIN)
+		).toBe(first);
+	});
+
+	const CRYPTO: FormConfig = { ...FOUR, paymentMethods: ['card', 'crypto'] };
+	const COIN = { coin: 'btc', ticker: 'BTC', name: 'Bitcoin', network: 'btc', memoRequired: false };
+
+	it.each([
+		['another cadence', FOUR, { ...FOUR, frequencies: ['one_time', 'monthly'] }, PLAIN],
+		[
+			'a second currency',
+			FOUR,
+			{ ...FOUR, currencies: [FOUR.currencies[0], { ...FOUR.currencies[0], code: 'EUR' }] },
+			PLAIN
+		],
+		[
+			'another gift currency',
+			FOUR,
+			{ ...FOUR, currencies: [{ ...FOUR.currencies[0], code: 'EUR' }] },
+			PLAIN
+		],
+		[
+			'other suggestions',
+			FOUR,
+			{ ...FOUR, currencies: [{ ...FOUR.currencies[0], suggestedAmountsMinor: [1000, 2000] }] },
+			PLAIN
+		],
+		[
+			'a caption',
+			FOUR,
+			{ ...FOUR, amountLabels: { '2500': 'A bag of groceries for a family' } },
+			PLAIN
+		],
+		['a cause to pick', FOUR, { ...FOUR, program: PROGRAMS }, PLAIN],
+		['other ways to give', FOUR, { ...FOUR, paymentMethods: ['card'] }, PLAIN],
+		['a coin to pay in', CRYPTO, { ...CRYPTO, coins: [COIN] }, PLAIN],
+		[
+			'a program on the page',
+			{ ...FOUR, program: PROGRAMS },
+			{ ...FOUR, program: PROGRAMS },
+			{ ...PLAIN, programOnPage: true }
+		],
+		['an opened dedication', FOUR, FOUR, { ...PLAIN, openTribute: true }]
+	] as const)('reckons afresh for %s', (_, base, changed, choices) => {
+		const held = giftFormReserve(base, PLAIN);
+		const reserve = giftFormReserve(changed as FormConfig, choices);
+		expect(reserve).not.toBe(held);
+		expect(reserve.panel).toBe(firstStepHeight(changed as FormConfig, choices, PANEL_CARD_PX));
+	});
+
+	it('holds a bounded number, dropping the one reckoned longest ago', () => {
+		const captioned = (at: number): FormConfig => ({
+			...CONFIG,
+			amountLabels: { '2500': `bounded ${at}` }
+		});
+		const oldest = giftFormReserve(captioned(0), PLAIN);
+		for (let at = 1; at <= RESERVES_HELD; at += 1) giftFormReserve(captioned(at), PLAIN);
+		const newest = giftFormReserve(captioned(RESERVES_HELD), PLAIN);
+		expect(giftFormReserve(captioned(RESERVES_HELD), PLAIN)).toBe(newest);
+		expect(giftFormReserve(captioned(0), PLAIN)).not.toBe(oldest);
 	});
 });
 

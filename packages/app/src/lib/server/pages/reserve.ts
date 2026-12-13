@@ -1,3 +1,4 @@
+import { giftCurrency } from '@better-giving/form/currency';
 import { firstStepHeight, type PageChoices } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 
@@ -72,6 +73,46 @@ const EDGE_PX = 1 / 64;
  * in ./view.ts).
  */
 export function giftFormReserve(config: FormConfig, choices: PageChoices): GiftFormReserve {
+	const key = reserveKey(config, choices);
+	const held = RESERVES.get(key);
+	if (held !== undefined) return held;
+	const reserve = reckonReserve(config, choices);
+	const [oldest] = RESERVES.keys();
+	if (RESERVES.size >= RESERVES_HELD && oldest !== undefined) RESERVES.delete(oldest);
+	RESERVES.set(key, reserve);
+	return reserve;
+}
+
+/** how many reserves the process holds before it drops the one it reckoned longest ago. */
+export const RESERVES_HELD = 256;
+
+// a reserve is a pure derivation of its key, the same in every process, so this holds no total, no
+// donor's value and nothing a write makes stale (AGENTS.md → Storage): a changed form is a new key.
+const RESERVES = new Map<string, GiftFormReserve>();
+
+/**
+ * every part of `config` and `choices` `firstStepHeight` reads
+ * (packages/form/src/embed/reservation.ts), and nothing else, so a value it ignores, such as a
+ * processor's key, never splits one form's reserve in two. a field the reckoning comes to read
+ * joins this list, or two forms that differ in it share a reserve.
+ */
+function reserveKey(config: FormConfig, choices: PageChoices): string {
+	const gift = giftCurrency(config);
+	return JSON.stringify([
+		config.frequencies,
+		config.currencies.length,
+		gift.code,
+		gift.suggestedAmountsMinor,
+		config.amountLabels ?? null,
+		config.program?.mode ?? null,
+		config.paymentMethods,
+		(config.coins?.length ?? 0) > 0,
+		choices.programOnPage,
+		choices.openTribute
+	]);
+}
+
+function reckonReserve(config: FormConfig, choices: PageChoices): GiftFormReserve {
 	const at = (card: number) => firstStepHeight(config, choices, card);
 	const narrowest = at(NARROWEST_CARD_PX);
 	const steps: ReserveStep[] = [{ from: NARROWEST_CARD_PX, height: narrowest }];
