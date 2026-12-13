@@ -10,11 +10,10 @@
  *   - `max(16px, 1em)`, twice: on the text boxes this sheet draws and on the registry's,
  *     `.ds-field-input`. iOS Safari zooms the page when a focused control computes below 16px, and
  *     this form is on someone else's page.
- *   - `max(12px, var(--_t-xs))`, eight times: `.mandate`, `.fee-note`, the `(optional)` beside
- *     a label, the `.hint` under the note's consent, the notify press inside the tribute, the
- *     words of a floated label, the benefits panel's `.benefits-fine` and the labels of a saved
- *     pledge's transfer details. `em` compounds
- *     against a parent already at `--_t-sm`, so the step documented as 12px draws at 10.5px and
+ *   - `max(12px, var(--_t-xs))`, seven times: `.mandate`, `.fee-note`, the `.hint` under the
+ *     note's consent, the notify press inside the tribute, the words of a floated label, the
+ *     benefits panel's `.benefits-fine` and the labels of a saved pledge's transfer details. `em`
+ *     compounds against a parent already at `--_t-sm`, so the step documented as 12px draws at 10.5px and
  *     lower — the floor is what stops the compounding, and the token is what the size still follows
  *     above it. the press, the floated label, the pledge's detail labels and the benefits panel's
  *     fine print compound against nothing and take the floor for the clamp band alone. the
@@ -740,38 +739,24 @@ textarea[part~='field'] {
 }
 
 /*
- * what a donor does not have to fill in, said on the one control that does not have to be filled
- * in. quieter than the words it follows and never louder, because it qualifies a label rather than
- * competing with it — the required fields carry no answering mark, so this is the whole of what the
- * card says about the question and it says it once.
- *
- * unnamed, like every other surface a host has no business restyling: a "(optional)" a host could
- * paint out is a form that asks for a field it does not need without saying so.
- */
-.optional {
-	color: var(--_n11);
-	/*
-	 * the same floor the mandate carries, and here for a reason of arithmetic
-	 * rather than of law: `font-size` in `em` resolves against the parent's computed size, and this
-	 * one's parent is `.check-row` above at `--_t-sm`. the two compound — 0.75 of 0.875 of the root —
-	 * so the step named and documented as 12px draws at 10.5px on a default card and 9.84px at the
-	 * bottom of the clamp band. the floor is what stops the compounding; the token is what the size
-	 * still follows above it.
-	 *
-	 * raw-length-ok: the floor, for that reason.
-	 */
-	font-size: max(12px, var(--_t-xs));
-}
-
-/*
- * the line under the consent to show a note, saying how it will be signed. `.optional`'s voice and
- * its floor, for its reason: the parent is `.check-row` at `--_t-sm`. unnamed for that reason too —
- * a host that could paint it out could hide what a donor is agreeing to.
+ * the line under the consent to show a note, saying how it will be signed. quieter than the words
+ * it follows and never louder, because it qualifies a label rather than competing with it.
+ * unnamed, like every other surface a host has no business restyling: a host that could paint it
+ * out could hide what a donor is agreeing to.
  */
 .hint {
 	display: block;
 	color: var(--_n11);
-	/* raw-length-ok: `.optional`'s floor, for its reason. */
+	/*
+	 * the same floor the mandate carries, and here for a reason of arithmetic rather than of law:
+	 * `font-size` in `em` resolves against the parent's computed size, and this one's parent is
+	 * `.check-row` above at `--_t-sm`. the two compound — 0.75 of 0.875 of the root — so the step
+	 * named and documented as 12px draws at 10.5px on a default card and 9.84px at the bottom of the
+	 * clamp band. the floor is what stops the compounding; the token is what the size still follows
+	 * above it.
+	 *
+	 * raw-length-ok: the floor, for that reason.
+	 */
 	font-size: max(12px, var(--_t-xs));
 }
 
@@ -781,7 +766,7 @@ textarea[part~='field'] {
  * control rather than an ornament — the box below is the target and `.step-mark` after it is the
  * shape drawn in the middle of it.
  *
- * unnamed for the reason `.optional` is unnamed, and the stake is higher than it was. across the
+ * unnamed for the reason `.hint` is unnamed, and the stake is higher than it was. across the
  * shadow boundary a host's normal declaration beats an inner one, so a name here would hand over
  * the only thing on the card that says the form is three screens and not an unbounded number of
  * them — and now also the only way off the screen that spends the money without spending it.
@@ -2101,18 +2086,15 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the one of these that stands inside a block rather than under one, and it takes the floor and the
- * token the `(optional)` beside the tick above it takes: both are a qualification on the dedication
- * and a qualification set larger than the words it qualifies ranks the two the wrong way round. the
- * two draw at the same size wherever that floor holds, which is every card up to the 16px default;
- * above it this one follows `--_t-xs` off the card's own base while the `(optional)`, compounding
- * against `--_t-sm`, stays on the floor to the top of the band. the other quiet actions keep
+ * token `.hint` above takes: it is a qualification on the dedication, and a qualification set
+ * larger than the tick's words ranks the two the wrong way round. the other quiet actions keep
  * `--_t-sm` — each of those is the second control on a full-card screen, where there is nothing
  * above it for its size to be read against.
  *
  * scoped rather than written on the part, because `::part(action-quiet)` is one name over both
  * shapes and a host is still able to overrule this from outside.
  *
- * the floor `.optional` carries, and here for the clamp band rather than for compounding: this
+ * the floor `.hint` carries, and here for the clamp band rather than for compounding: this
  * one's parent is the card's own base, so `--_t-xs` draws at 11.25px at the bottom of the band
  * with nothing else on the card to read it against.
  */
@@ -2442,7 +2424,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * the quiet lines inside the receipt block: under the fee decision, what it does to the money, and
  * under the total, the ongoing obligation or what has not happened. quieter than the rows they
- * qualify and never louder, the way `.optional` above is.
+ * qualify and never louder, the way `.hint` above is.
  */
 .fee-note,
 .receipt-note {
@@ -2794,7 +2776,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * the details name their values a step down again, since the value under each is what is read. the
  * name is still what tells a donor which value they are copying into their broker's or custodian's
- * form, so it carries the floor `.optional` argues: its parent is the card's own base, and `--_t-xs` draws
+ * form, so it carries the floor `.hint` argues: its parent is the card's own base, and `--_t-xs` draws
  * at 11.25px at the bottom of the clamp band.
  */
 .pledge-details .pledge-label {

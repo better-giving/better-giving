@@ -1682,9 +1682,8 @@ export function createCard(
 	// where they go. the mark for the step the donor is already on carries no ordinal at all.
 	//
 	// nothing here carries a `::part()` name, and the argument is harder now than when these were
-	// ornament. the reason `.optional` gives in ./styles/parts.css still stands — a host able to paint out
-	// a donor's only sense of how many screens are left is a host able to make the form feel
-	// unbounded — and these are now also the only way back through the form, so a host rule that
+	// ornament. a host able to paint out a donor's only sense of how many screens are left is a host
+	// able to make the form feel unbounded — and these are now also the only way back through the form, so a host rule that
 	// hid them would leave a donor on the screen that spends the money with no way to change what
 	// it spends. there is nothing here they need to restyle instead.
 
@@ -2256,19 +2255,12 @@ export function createCard(
 			noteConsent
 		])
 	]);
-	// the note says it is optional, and it is the only control on the card that says anything about
-	// whether it has to be filled in. that is the convention the details step's required fields
-	// then read against — an unmarked field is one the form needs — and it is why they carry no
-	// mark of their own: three decorations to say the same thing about every field on a step is
-	// noise, and a donor who learns a field was required only by being refused has learnt it too
-	// late.
-	//
-	// the word qualifies the tick and not the note under it. ticking is the donor asking to write
-	// one, and from there the note is a decision like any other on this step (`AmountDraft` in
-	// ./value.ts) — so the box stays optional and stays marked as such.
+	// the tick is the ask, and an ask a donor leaves empty unless they want it says it is optional
+	// without a mark beside it. ticking is the donor asking to write one, and from there the note is
+	// a decision like any other on this step (`AmountDraft` in ./value.ts).
 	const noteRow = make(doc, 'label', { class: 'check-row' }, [
 		noteToggle,
-		make(doc, 'span', {}, ['Add a note ', make(doc, 'span', { class: 'optional' }, ['(optional)'])])
+		make(doc, 'span', {}, ['Add a note'])
 	]);
 	// the two as one thing on the step, which is what puts the step's own rhythm above the pair
 	// rather than between them: a field revealed a full step below the tick that revealed it reads
@@ -2475,9 +2467,7 @@ export function createCard(
 	// is drawn as words (`[part~='action-quiet']` in ./styles/parts.css) and an icon beside them
 	// would be a second thing to align against a line that wraps.
 	//
-	// it carries no `(optional)` mark. the tick already spends the one this card allows, and a
-	// second inside a disclosure the donor opened would be the same word about the same block
-	// twice. leaving both boxes empty is what tells nobody — which is what the second press writes,
+	// leaving both boxes empty is what tells nobody — which is what the second press writes,
 	// so the flow holds blank for both and reads as a gift nobody is told about (`settle` in
 	// ./value.ts) rather than as a pair the donor abandoned half-filled.
 	//
@@ -2544,14 +2534,10 @@ export function createCard(
 
 	// `Dedicate this gift`, which is the fundraiser's own word for this and is what the tick asks
 	// for rather than what it produces — the two kinds are inside, on the control that carries them.
-	// `(optional)` for the note's reason: the card marks what it does not need and leaves the rest
-	// unmarked, so a donor learns the convention once.
+	// unmarked for the note's reason: the tick is the ask.
 	const tributeRow = make(doc, 'label', { class: 'check-row' }, [
 		tributeToggle,
-		make(doc, 'span', {}, [
-			'Dedicate this gift ',
-			make(doc, 'span', { class: 'optional' }, ['(optional)'])
-		])
+		make(doc, 'span', {}, ['Dedicate this gift'])
 	]);
 	const tribute = make(doc, 'div', { class: 'disclosure tribute' }, [tributeRow, tributeBody]);
 

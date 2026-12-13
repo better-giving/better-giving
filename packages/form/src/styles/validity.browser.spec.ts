@@ -764,28 +764,6 @@ describe('the amount step’s problem edge', () => {
 	});
 });
 
-describe('the mark that says a field is optional', () => {
-	// the other half of what the card says about its own rules, and the half a donor reads before
-	// pressing anything: the note is the one control nobody has to fill in and the only one that
-	// says so, which is what leaves an unmarked field reading as one the form needs. measured here
-	// because both halves of the claim are a paint — that it is on the screen at all, and that it
-	// is quieter than the words it qualifies rather than a second label beside them.
-	it('is visible, and quieter than the words it follows', async () => {
-		const card = await mount();
-		const mark = card.find('.optional');
-		const beside = mark.parentElement as HTMLElement;
-		const marked = getComputedStyle(mark);
-		const around = getComputedStyle(beside);
-
-		expect(mark.getBoundingClientRect().width).toBeGreaterThan(0);
-		expect(parseFloat(marked.fontSize)).toBeLessThan(parseFloat(around.fontSize));
-		// quieter by size alone: the words it follows are already the quieter of the card's two text
-		// steps, and radix sets text in no third (the head of ./tokens.css).
-		expect(resolved(marked.color)).toBe(resolved(around.color));
-		expect(resolved(marked.color)).toBe(tokenOf(card, '--_n11'));
-	});
-});
-
 describe('the browser’s own name rule against the flow’s', () => {
 	// where the containment is narrowest: `required` is satisfied by a single space and the flow
 	// trims before it counts a character, so without a pattern the two rules disagree on exactly

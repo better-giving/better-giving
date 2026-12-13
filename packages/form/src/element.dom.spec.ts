@@ -1419,12 +1419,8 @@ describe('the part vocabulary as rendered', () => {
 		expect(card.find('#note-problem').hasAttribute('part')).toBe(false);
 		expect(card.find('#email-problem').hasAttribute('part')).toBe(false);
 		expect(card.find('#payment-problem').hasAttribute('part')).toBe(false);
-		// and the mark saying a field is optional, for the same reason: one a host could paint out
-		// is a card that asks for a field it does not need without saying so. how far through the
-		// donor is is the same argument about the same donor, and it now covers three nodes and
-		// carries more than it did: painted out, the form has no stated end and no way back.
-		expect(card.find('.optional').hasAttribute('part')).toBe(false);
-		// counted before they are asked about: `some` and `every` over nothing both answer the way
+		// and how far through the donor is, for the same reason: painted out, the form has no stated
+		// end and no way back. counted before they are asked about: `some` and `every` over nothing both answer the way
 		// this test wants, so a renamed class would leave it green over an empty selection.
 		expect(card.all('.step-count')).toHaveLength(3);
 		expect(card.all('.step-dots')).toHaveLength(3);
@@ -2400,11 +2396,11 @@ describe('the note the donor asks to show', () => {
 			.map((node) => node.id || node.closest('.check-row')?.textContent?.trim());
 
 		expect(stops.slice(0, 5)).toEqual([
-			'Add a note (optional)',
+			'Add a note',
 			'note',
 			'note-public',
 			'note-anonymous',
-			'Dedicate this gift (optional)'
+			'Dedicate this gift'
 		]);
 	});
 });
@@ -4572,21 +4568,14 @@ describe('the details step’s refusals', () => {
 		expect((card.find('#last-name') as HTMLInputElement).required).toBe(true);
 	});
 
-	it('says which field is optional rather than decorating the ones that are not', async () => {
-		// a donor who learns a field was required by being refused for it learnt it too late
-		// (WCAG 3.3.2). the card says it the other way round: the two disclosures are the things on
-		// it nobody has to fill in and the only controls that carry a mark, so an unmarked field is
-		// one the form needs. the marker is visible — a `vh` one would say it to a reader and not
-		// to the donor who is looking at the card.
-		//
-		// every mark is on a tick that opens a block, and none is on a box inside one: a word
-		// qualifying the ask covers everything the ask reveals, and repeating it under the tick
-		// would be the card saying the same thing about the same block twice.
+	// the two disclosures are ticks a donor leaves empty unless they want what each opens, so the
+	// ask is its own qualification and carries no mark beside it.
+	it('asks for a note and a dedication in the words alone', async () => {
 		const card = await mount();
 
-		expect(card.all('.optional').map((mark) => mark.closest('.check-row')?.textContent)).toEqual([
-			'Add a note (optional)',
-			'Dedicate this gift (optional)'
+		expect(card.all('.disclosure > .check-row').map((row) => row.textContent)).toEqual([
+			'Add a note',
+			'Dedicate this gift'
 		]);
 	});
 });
