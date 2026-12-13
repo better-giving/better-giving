@@ -477,7 +477,7 @@ describe('the face the reckoning measures words in', () => {
 
 // `firstStepHeight` (./embed/reservation.ts) reckons the first step from the served config and the
 // page's choices, before anything mounts; this mounts the element for the shapes the deployment's
-// donor pages take and holds the reckoning to the card it drew, at the card widths those pages give
+// donor pages take. it holds the reckoning to the card it drew, at the card widths those pages give
 // it, in the face they set it in.
 describe('the first step’s height, reckoned before it mounts', () => {
 	inThePagesFace();

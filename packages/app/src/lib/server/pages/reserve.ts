@@ -57,8 +57,8 @@ export const WIDE_CARD_PX = 416;
 export const PANEL_CARD_PX = 474;
 
 /**
- * the gap between the widths the scan reads before narrowing in on a change. a height the card
- * holds over less than this, between two widths at one same other height, can be missed.
+ * the gap between the widths the scan reads before narrowing in on a change. a change that starts
+ * and ends inside one gap, with the same height on both sides of it, goes unseen.
  */
 const SCAN_PX = 4;
 
