@@ -130,10 +130,19 @@
  * mark and cost back in by the same (`.ds-option-row` in ../registry/styles/option-row-css.css), so a
  * hovered row's fill stands past the divider at both ends. both are taken back here, by order at the
  * registry's own weight, and the mark and the cost stay on the list's edges.
+ *
+ * the registry rings the row inside its own box (`.ds-option-row:focus-visible` there), which with
+ * the padding taken back lands on the mark and the cost, so the same ring stands outside the box
+ * instead, at no offset: over the hairlines, clear of everything the row draws. the row takes no
+ * ring shadow of the card's (the focus block near the end of this sheet), so it is one ring.
  */
 .ds-option-row {
 	margin-inline: 0;
 	padding-inline: 0;
+}
+
+.ds-option-row:focus-visible {
+	outline-offset: 0;
 }
 
 [part~='card'] {
@@ -2983,9 +2992,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * transparent outline are the ones whose ring *is* an outline, and each says so where it stands. the
  * amount box's input draws no ring at all: its box's layer carries the transparent outline.
  *
- * the registry's button and tick box — `.ds-btn`, `.ds-checkbox` — ring themselves in the registry's
- * way (`:focus-visible` in ../registry/styles/button-css.css and checkbox-css.css) and are taken out
- * of the rule below inside its `:where()`. the registry's text box states only its ring's colour
+ * the registry's button, tick box and option row — `.ds-btn`, `.ds-checkbox`, `.ds-option-row` —
+ * ring themselves in the registry's way (`:focus-visible` in ../registry/styles/button-css.css,
+ * checkbox-css.css and option-row-css.css) and are taken out of the rule below inside its `:where()`. the registry's text box states only its ring's colour
  * (field-css.css), which leaves it the engine's own outline, so it takes this card's ring like every
  * box this sheet draws, and a refused one the refused ring below.
  *
@@ -2997,7 +3006,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the rule after it takes the engine's own outline back, which the exclusion alone would uncover.
  */
 :where(a[href], button, input, textarea, select, [tabindex]):where(
-	:not([tabindex='-1'], .ds-btn, .ds-checkbox)
+	:not([tabindex='-1'], .ds-btn, .ds-checkbox, .ds-option-row)
 ):focus-visible,
 [part~='amount-option']:has(:focus-visible) {
 	outline: var(--_focus-width) solid transparent;

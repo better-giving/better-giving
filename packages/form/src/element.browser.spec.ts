@@ -2072,6 +2072,62 @@ describe('the first step’s pill, Continue and drawer', () => {
 			expect(mark.left).toBeCloseTo(divider.left, 1);
 			await userEvent.unhover(row);
 		});
+
+		// the ring a row takes from the keys stands clear of what the row draws: its mark at the start
+		// and its tick or cost at the end, with both still on the divider's edges.
+		it(`rings a row the keys reach clear of its mark and its tick or cost at ${width}px`, async () => {
+			const host = await mount(WITH_STOCK, { ports: PLEDGES });
+			host.style.inlineSize = `${width}px`;
+			const root = shadow(host);
+			(root.querySelector('.ds-avatar-trigger') as HTMLElement).focus();
+			await userEvent.keyboard('{Enter}');
+			await frames();
+			const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+			await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
+			const rows = root.querySelectorAll('.ds-option-row:not([aria-disabled="true"])').length;
+			const reached: string[] = [];
+
+			for (let step = 0; step < rows + 2 && reached.length < rows; step += 1) {
+				await userEvent.keyboard('{Tab}');
+				const row = root.activeElement;
+				if (!(row instanceof HTMLElement) || !row.matches('.ds-option-row')) continue;
+				reached.push(row.dataset.method ?? '');
+				const drawn = getComputedStyle(row);
+				const box = row.getBoundingClientRect();
+				// the ring's inner edge: the row's border box moved out by the outline's offset.
+				const offset = Number.parseFloat(drawn.outlineOffset);
+				const inner = {
+					left: box.left - offset,
+					right: box.right + offset,
+					top: box.top - offset,
+					bottom: box.bottom + offset
+				};
+				const trailing = [
+					...row.querySelectorAll<Element>('.ds-option-row-meta, .ds-option-row-check')
+				].filter((node) => !node.hasAttribute('hidden'));
+				const divider = (row.parentElement as HTMLElement).getBoundingClientRect();
+				const mark = (
+					row.querySelector('.ds-option-row-logo') as HTMLElement
+				).getBoundingClientRect();
+				const name = `${row.dataset.method} at ${width}px`;
+
+				expect(drawn.outlineStyle, name).toBe('solid');
+				expect(Number.parseFloat(drawn.outlineWidth), name).toBeGreaterThan(0);
+				expect(mark.left, name).toBeGreaterThanOrEqual(inner.left - 0.01);
+				expect(mark.top, name).toBeGreaterThanOrEqual(inner.top - 0.01);
+				expect(mark.bottom, name).toBeLessThanOrEqual(inner.bottom + 0.01);
+				expect(mark.left, name).toBeCloseTo(divider.left, 1);
+				for (const node of trailing) {
+					const end = node.getBoundingClientRect();
+					expect(end.right, name).toBeLessThanOrEqual(inner.right + 0.01);
+					expect(end.right, name).toBeCloseTo(divider.right, 1);
+				}
+				// one ring: the card's own ring shadow is not drawn a second time around the row's.
+				expect(drawn.boxShadow, name).toBe('none');
+			}
+
+			expect(reached).toHaveLength(rows);
+		});
 	}
 
 	// a coin gift's review step is the receipt, its fee switch and one Continue (`coinReview` in
