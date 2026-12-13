@@ -435,7 +435,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-faq[data-folded] .page-faq-item:last-child | border-block-end': 'slate-6',
 				'.page-share-button | border': 'slate-6',
 				'.page-choose-option | border': 'slate-7',
-				".page-choose-option:has([aria-disabled='true']:not(:checked)) | border-color": 'slate-7',
 				[`.page-choose .page-choose-option:hover${IDLE} | border-color`]: 'slate-8',
 				[`.page-choose .page-choose-option:active${IDLE} | border-color`]: 'slate-8',
 				'.page-choose .page-choose-option:has(:checked) | border-color': 'brand-8',
@@ -1059,6 +1058,12 @@ describe('the program options', () => {
 					`.page-choose .page-choose-option${state}:not(:has(:checked, [aria-disabled='true']))`
 				)['border-color']
 			).toBe('var(--_n8)');
+	});
+
+	it('dashes an unavailable option’s resting edge and draws no edge of its own', () => {
+		expect(declared(page, ".page-choose-option:has([aria-disabled='true']:not(:checked))")).toEqual(
+			{ 'border-style': 'dashed' }
+		);
 	});
 
 	it('marks the chosen option as the form marks a chosen tile: step 1, a brand-8 edge, brand-11 words', () => {
