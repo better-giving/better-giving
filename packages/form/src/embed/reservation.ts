@@ -74,9 +74,10 @@ import { ONE_TIME_RAILS } from '../value';
  * three, and stands inside the reserve by the difference in inset. a page that comes back up closes
  * a gap under a card the donor is looking at; a page that moves *down* pushes what they were
  * reading out from under them, which is why the taller end is the one fitted. the rest of the range
- * is the deployment's own configuration and settles once, when the card replaces the wait: more suggestions, a program to pick
- * (`program.mode: 'choice'`) or a host root past 16px stand taller and move the page down by the
- * difference; a form offering one-time alone, or card alone, stands shorter and the page comes up.
+ * is the deployment's own configuration and settles once, when the card replaces the wait: more
+ * suggestions, a program to pick (`program.mode: 'choice'`) or a host root past 16px stand taller
+ * and move the page down by the difference; a form offering one-time alone, or card alone, stands
+ * shorter and the page comes up.
  * a pasted snippet keeps whatever number it was copied with, so a change here reaches only the
  * snippets pasted after it and the deployment's own pages.
  *

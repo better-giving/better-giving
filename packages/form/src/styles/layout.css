@@ -529,10 +529,9 @@ form {
 }
 
 /*
- * the amount grid: its cells are the org's presets and the other tile after them, three across on a
- * card of any width, as the design draws the tray at 1440 and at 375 (Direction frames cOa8MnnXcH
- * and xntuIdD-Q3 on canvas juUQQmFO_M). other is one cell like the presets and stands in the cell
- * after the last of them, so a count that does not fill its last row leaves the rest of that row
+ * the amount grid: its cells are the org's presets and the Other tile after them, three across on a
+ * card of any width, the design's three-across tray at 1440 and at 375 alike. Other is one cell like
+ * the presets and stands in the cell after the last of them, so a count that does not fill its last row leaves the rest of that row
  * empty: every box is the width of every other, because a wider one is two figures at two sizes
  * that mean the same thing.
  *
@@ -845,8 +844,8 @@ form {
  * step drawn at a different rhythm keeps the pair closed.
  *
  * with the gap taken back the two rows abut, and their words stand one `--_row-min` apart, which is
- * the 44px from one line to the next the design draws (Direction frames cOa8MnnXcH and xntuIdD-Q3
- * on canvas juUQQmFO_M). each row keeps its whole target and none overlaps the other. the pair
+ * the design's 44px from one ask's words to the next. each row keeps its whole target and none
+ * overlaps the other. the pair
  * still sits a step from the amount block above it and from the button below it, because the gaps
  * the step spends there are untouched.
  *

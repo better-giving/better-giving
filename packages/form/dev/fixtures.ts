@@ -193,7 +193,7 @@ const LADDER = [
  * a card offering exactly `count` presets, which is the one thing this page cannot otherwise be put
  * into: how the tiles wrap is settled by the count alone, and the fixtures above serve 0, 2 and 4.
  *
- * the counts worth looking at are the ones whose last row holds other alone — 3, 6, 9 and 12, three
+ * the counts worth looking at are the ones whose last row holds the Other tile alone — 3, 6, 9 and 12, three
  * across on a card of any width.
  */
 function counting(count: number): ServedConfig {
@@ -475,17 +475,17 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 	},
 	five: {
 		formId: PRESETS_5.formId,
-		note: 'Five suggested amounts, so other fills the second row of three.',
+		note: 'Five suggested amounts, so the Other tile ends the second row of three.',
 		load: async () => PRESETS_5
 	},
 	seven: {
 		formId: PRESETS_7.formId,
-		note: 'Seven suggested amounts, so the last row holds one amount and other.',
+		note: 'Seven suggested amounts, so the last row holds one amount and the Other tile.',
 		load: async () => PRESETS_7
 	},
 	twelve: {
 		formId: PRESETS_12.formId,
-		note: 'Twelve suggested amounts, the most an operator can save, and other alone on the last row.',
+		note: 'Twelve suggested amounts, the most an operator can save, and the Other tile alone on the last row.',
 		load: async () => PRESETS_12
 	},
 	unavailable: {

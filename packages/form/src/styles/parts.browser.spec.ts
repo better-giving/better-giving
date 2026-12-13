@@ -638,9 +638,9 @@ describe('the sizes the card draws its type at', () => {
 	});
 });
 
-// the amount tray as a board: its cells are the org's amounts and the other tile, three across on a
-// card of any width as the design draws it (frames cOa8MnnXcH and xntuIdD-Q3), with other in the
-// cell after the last amount — and every line the lattice draws runs between two tiles that exist
+// the amount tray as a board: its cells are the org's amounts and the Other tile, three across on a
+// card of any width as the design's three-across tray is, with Other in the cell after the last
+// amount — and every line the lattice draws runs between two tiles that exist
 // (`.tiles` in ./layout.css, the grid-line rules in ./parts.css).
 describe('the amount tray’s cells', () => {
 	afterEach(() => {
@@ -777,8 +777,8 @@ describe('the amount tray’s cells', () => {
 		});
 	});
 
-	// the design sets the figures at the regular weight and the chosen one a step heavier (frames
-	// cOa8MnnXcH and xntuIdD-Q3): the face and the lift are not the only things that say chosen.
+	// the design sets the figures at the regular weight and the chosen one a step heavier: the face
+	// and the lift are not the only things that say chosen.
 	it('draws the amounts at the regular weight and the chosen one at the medium', async () => {
 		const tiles = await tray(5, '1440px');
 		const weights = () =>
@@ -1996,8 +1996,7 @@ describe('the step marks as laid out', () => {
 		expect(shape?.height).toBeLessThan(target?.height ?? 0);
 	});
 
-	// the design's numbered circles (frames cOa8MnnXcH and xntuIdD-Q3 on canvas juUQQmFO_M): 24px
-	// across, the inside step apart, the last one on the head's end edge, at the default root.
+	// the design's numbered circles: 24px across, the inside step apart, the last one on the head's end edge, at the default root.
 	it('draws 24px circles 6px apart, the last on the end of the head', async () => {
 		const { shadow } = await mount();
 		const shapes = marks(shadow).map((mark) =>
@@ -2090,8 +2089,8 @@ describe('the step marks as laid out', () => {
 	});
 });
 
-// the two asks under the amount, as the design draws them (frames cOa8MnnXcH and xntuIdD-Q3): the
-// small type step in the card's own ink, one row apart.
+// the two asks under the amount, as the design draws them: the small type step in the card's own
+// ink, one row apart.
 describe('the note and the dedication rows', () => {
 	it('sets their words at the small step in the card’s ink, a row apart', async () => {
 		const { shadow } = await mount();

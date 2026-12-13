@@ -807,8 +807,8 @@ button.step-dot[aria-disabled='true'] {
 }
 
 /*
- * the shape itself: the design's numbered circle (Direction frames cOa8MnnXcH and xntuIdD-Q3 on
- * canvas juUQQmFO_M). the registry has no step-mark part, so it is drawn here from the card's own
+ * the shape itself: the design's numbered circle, one per step on the step's head. the registry
+ * has no step-mark part, so it is drawn here from the card's own
  * steps: every mark the donor is not standing on is the control rung, `--_n3`, with its number in
  * the quiet text step, `--_n11`; the one they are standing on is the brand's fill with its number in
  * the ink that fill takes. the number is the small type step at the card's bold weight.

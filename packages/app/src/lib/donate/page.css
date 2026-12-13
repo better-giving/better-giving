@@ -2628,10 +2628,10 @@ body {
 /* locked while the gift form says the program is (`bg-donate:program`, ./page-with-card.tsx). the
    pick standing keeps its mark, and every other option is drawn the way the form says a control is
    unavailable (packages/form/src/styles/tokens.css): its resting edge, dashed, and its name in the
-   quiet text step, slate 11, on the
-   option's slate 3, never on its hover or press step. the dash is a pattern
-   rather than a colour, so it still says so under forced-colors. each radio is `aria-disabled` and still focusable, so the ring a focus draws stays;
-   what goes is the pointer and the hover step, because no press is answered. */
+   quiet text step, slate 11, on the option's slate 3, never on its hover or press step. the dash
+   is a pattern rather than a colour, so it still says so under forced-colors. each radio is
+   `aria-disabled` and still focusable, so the ring a focus draws stays; what goes is the pointer
+   and the hover step, because no press is answered. */
 .page-choose-option:has([aria-disabled='true']) {
 	cursor: default;
 }

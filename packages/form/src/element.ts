@@ -4,10 +4,11 @@
 // sites this project cannot reach, on top of whatever they already run. it consumes the flow in
 // ./checkout.machine.ts through ./connect.ts and renders it; it re-implements none of it.
 //
-// the public surface is closed and permanent. six attributes (`OBSERVED_ATTRIBUTES`), three seed custom
-// properties and one reserve height (`RESERVE_PROPERTY` in ./embed/reservation.ts), sixteen `::part()` names and two slots — all published in `custom-elements.json`,
-// all add-never-rename, exactly like `v1` (CLAUDE.md, "Permanent contracts"). one object-valued
-// attribute would make React support version-dependent, so the attributes stay primitive.
+// the public surface is closed and permanent. six attributes (`OBSERVED_ATTRIBUTES`), three seed
+// custom properties and one reserve height (`RESERVE_PROPERTY` in ./embed/reservation.ts), sixteen
+// `::part()` names and two slots — all published in `custom-elements.json`, all add-never-rename,
+// exactly like `v1` (CLAUDE.md, "Permanent contracts"). one object-valued attribute would make
+// React support version-dependent, so the attributes stay primitive.
 //
 // the runtime is injected at registration, not imported. `defineDonateForm` takes the two things
 // this element cannot build for itself — the read that fetches a form's configuration, and the

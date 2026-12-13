@@ -193,9 +193,9 @@ afterEach(() => {
 	document.body.replaceChildren();
 });
 
-// three across on a card of any width, as the design draws the tray at 1440 and at 375 (frames
-// cOa8MnnXcH and xntuIdD-Q3 on canvas juUQQmFO_M): no column count here turns on a breakpoint, so
-// neither the card's root nor the host document's moves it.
+// three across on a card of any width, the design's three-across tray at 1440 and at 375 alike: no
+// column count here turns on a breakpoint, so neither the card's root nor the host document's
+// moves it.
 describe('how many tiles a row takes', () => {
 	it.each([
 		{ width: '320px', root: '16px' },
@@ -921,9 +921,8 @@ describe('the two ticks a step ends on', () => {
 		expect(inside).toBeLessThan(between(tribute.words, after));
 	});
 
-	// and how close: the design stands the two asks a row apart (44px from one line of words to
-	// the next in frames cOa8MnnXcH and xntuIdD-Q3), so each row keeps its whole target and none
-	// overlaps the other.
+	// and how close: the design stands the two asks a row apart, 44px from one line of words to
+	// the next, so each row keeps its whole target and none overlaps the other.
 	it('stands the pair one row apart, word to word', () => {
 		const { note, tribute } = tail('none');
 		const pitch =
