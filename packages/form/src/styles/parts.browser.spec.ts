@@ -777,6 +777,32 @@ describe('the amount tray’s cells', () => {
 		});
 	});
 
+	// the design sets the figures at the regular weight and the chosen one a step heavier (frames
+	// cOa8MnnXcH and xntuIdD-Q3): the face and the lift are not the only things that say chosen.
+	it('draws the amounts at the regular weight and the chosen one at the medium', async () => {
+		const tiles = await tray(5, '1440px');
+		const weights = () =>
+			Array.from(tiles.querySelectorAll<HTMLElement>(':scope > label'), (tile) => ({
+				chosen: (tile.getAttribute('part') ?? '').split(' ').includes('selected'),
+				weight: getComputedStyle(tile).fontWeight
+			}));
+
+		expect(weights().filter((tile) => tile.chosen)).toHaveLength(1);
+		for (const tile of weights()) expect(tile.weight).toBe(tile.chosen ? '500' : '400');
+		(
+			tiles.querySelectorAll<HTMLInputElement>(':scope > label input')[1] as HTMLInputElement
+		).click();
+		await settle();
+		expect(weights().map((tile) => tile.weight)).toEqual([
+			'400',
+			'500',
+			'400',
+			'400',
+			'400',
+			'400'
+		]);
+	});
+
 	// other chosen: the entry opens under the tray's tiles on a row of its own.
 	it('opens the entry across a whole row under the tiles once other is chosen', async () => {
 		const tiles = await tray(6, '1440px');

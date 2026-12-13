@@ -888,10 +888,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	justify-content: center;
 	text-align: center;
 	/*
-	 * one weight in both states, and it is the whole reason this token exists (`--_w-medium` in
-	 * ./tokens.css): a word that went bold on the press would be wider than the word beside it, and
-	 * a tray of figures would shift under the finger that chose one. what says chosen is the shade
-	 * and the ground.
+	 * a cadence holds one weight in both states (`--_w-medium` in ./tokens.css): a word that went
+	 * heavier on the press would be wider than the word beside it. an amount is a figure in its own
+	 * cell, centred, so the design's step from regular to medium on the chosen one
+	 * (`[part~='amount-option'][part~='selected']` below) moves nothing beside it.
 	 */
 	font-weight: var(--_w-medium);
 	cursor: pointer;
@@ -1151,8 +1151,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * donor reads — what separates the two is the ground and the edge rather than the type: a figure
  * standing bare on the tray's step-3 fill against a box at the same height on the card's own face
  * with a hairline and a caret in it. a figure is the card's own ink, the way a cadence on the
- * track is, chosen or not, and at the one weight both states are drawn at: what tells the chosen
- * one apart is its face and its lift.
+ * track is, chosen or not, at the regular weight; the chosen one is told apart by its face, its
+ * lift and the medium weight (the rule below).
  *
  * the block pad is a step the figure stands inside and never a height the tile adds: a figure at
  * `--_t-md` in a `--_lh-body` line is 24px, so the floor is what the tile is drawn at and the pad
@@ -1168,6 +1168,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	border: 0;
 	border-radius: var(--_r-in);
 	font-size: var(--_t-md);
+	font-weight: var(--_w-normal);
 	font-variant-numeric: tabular-nums lining-nums;
 }
 
@@ -1234,6 +1235,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  */
 [part~='amount-option'][part~='selected'] {
 	background: var(--_n1);
+	font-weight: var(--_w-medium);
 	outline: var(--_border) solid transparent;
 	outline-offset: calc(-1 * var(--_border));
 	box-shadow: var(--_lift);
