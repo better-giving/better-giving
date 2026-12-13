@@ -29,9 +29,10 @@ A child carrying `slot="loading"` (`<p slot="loading">Loading…</p>`, or a bloc
 
 ## Listen to the form
 
-The element dispatches three events. Each bubbles, so a listener on the element, on any ancestor, or on `document` hears it:
+The element dispatches four events. Each bubbles, so a listener on the element, on any ancestor, or on `document` hears it:
 
 - `bg-donate:ready` when the form has rendered. `detail` is `{ formId }`.
+- `bg-donate:program`, on a form that lets the donor choose a program, after `ready` and whenever the program the gift holds changes. `detail` is `{ programId, locked }`: one of the form's program ids, or `null` for where it's needed most, and whether the gift takes a pick right now (`locked` is `true` from the press on Donate until the donor is back on a step they edit).
 - `bg-donate:unavailable` when the element shows the card saying the form cannot be rendered. `detail` is `{ message, fix }`, the two sentences on that card. `fix` is `null` where the card shows none.
 - `bg-donate:success` when a gift went through. `detail` is `{ formId, amountMinor, currency, frequency }`: what the donor was charged in minor units of an uppercase ISO 4217 currency, any fee they chose to cover included, so `2606` with `USD` is $26.06. On a monthly or yearly gift it is one charge, not the gift's value over time.
 
