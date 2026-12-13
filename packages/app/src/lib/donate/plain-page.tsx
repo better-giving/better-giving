@@ -133,7 +133,7 @@ export function PlainDonationPage({
 }) {
 	return (
 		<PlainPage look={look} footer={footer}>
-			<DonateForm formId={config.formId} draftConfig={preview ? config : undefined} />
+			<DonateForm config={config} preview={preview} />
 		</PlainPage>
 	);
 }

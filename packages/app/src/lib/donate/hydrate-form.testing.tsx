@@ -1,3 +1,4 @@
+import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactElement } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -10,6 +11,56 @@ import { onTestFinished, vi } from 'vitest';
 
 /** the box ./donate-form.tsx draws in the element's place until hydrated. */
 export const RESERVE = '[data-gift-form-reserve]';
+
+const RULE = { percent: 0.029, fixedMinor: 30 };
+
+/**
+ * a served config for the form `formId`: card alone, one cadence, three suggestions and no cause to
+ * pick, which is what the box's height is reckoned from.
+ */
+export function servedConfig(formId: string): FormConfig {
+	return {
+		formId,
+		providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
+		currencies: [
+			{
+				code: 'USD',
+				suggestedAmountsMinor: [2500, 5000, 10_000],
+				feeRules: {
+					card: RULE,
+					ach: RULE,
+					apple_pay: RULE,
+					google_pay: RULE,
+					paypal: RULE,
+					venmo: RULE,
+					daf: RULE,
+					crypto: RULE,
+					stock: RULE,
+					ira_qcd: RULE
+				}
+			}
+		],
+		minAmountMinor: 500,
+		maxAmountMinor: 500_000,
+		frequencies: ['one_time'],
+		paymentMethods: ['card'],
+		feeCoverage: 'optional',
+		locale: 'en-US',
+		orgLegalName: 'Northside Neighbors',
+		ein: '84-2913377',
+		deductibilityStatement: 'Northside Neighbors is a 501(c)(3).'
+	};
+}
+
+/**
+ * the element's attributes as name and value, less the `style` that carries the box's two heights
+ * (`RESERVE_PROPERTIES` in ./donate-form.tsx), which ./donate-form.dom.spec.tsx holds.
+ */
+export function elementAttributes(node: Element | null | undefined): [string, string][] {
+	return [...(node?.attributes ?? [])]
+		.filter((attribute) => attribute.name !== 'style')
+		.map((attribute) => [attribute.name, attribute.value]);
+}
 
 /**
  * what a gift step is drawn with: its controls, and the element's `::part()` names

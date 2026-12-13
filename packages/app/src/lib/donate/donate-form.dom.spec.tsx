@@ -1,20 +1,26 @@
-import {
-	PRE_UPGRADE_RESERVATION_CSS,
-	RESERVED_MIN_HEIGHT
-} from '@better-giving/form/embed/reservation';
+import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as copy from './copy';
-import { DonateForm, type DonateFormProps } from './donate-form';
-import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
+import {
+	DonateForm,
+	type DonateFormProps,
+	PHONE_CARD_PX,
+	RESERVE_PROPERTIES,
+	WIDE_CARD_PX
+} from './donate-form';
+import { elementAttributes, hydrateUpgraded, RESERVE, servedConfig } from './hydrate-form.testing';
 
 // the one place a donor page mounts the gift form (./donate-form.tsx): the reserved box the server
-// writes in the element's place, the element and its attributes as react mounts and keeps them
-// once hydrated, the loader script and the reservation the page carries for it, the program the
+// writes in the element's place, at the first step its config draws, the element and its
+// attributes as react mounts and keeps them once hydrated, the loader script, the program the
 // element reports, and the preview's own definition of the element over the draft's config.
+//
+// the box's heights are `firstStepHeight` read off the form's sheets as `?raw`, which this pool
+// reads because vitest.config.ts includes the form's sheets in `css`.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,7 +34,59 @@ vi.mock('@better-giving/form/element', () => element);
 // `restoreMocks` in vitest.config.ts restores spies and leaves these `vi.fn` counts standing
 beforeEach(() => vi.clearAllMocks());
 
-const FORM_ID = 'ff000000-0000-4000-8000-000000000001';
+const CONFIG = servedConfig('ff000000-0000-4000-8000-000000000001');
+
+const PROGRAMS: FormConfig['program'] = {
+	mode: 'choice',
+	options: [
+		{ id: 'prog-food', name: 'Food pantry' },
+		{ id: 'prog-coats', name: 'Warm coats' }
+	]
+};
+
+/** configs whose first steps stand at different heights, each by what it holds. */
+const SHAPES: readonly (readonly [string, FormConfig])[] = [
+	['card alone, one cadence, three suggestions', CONFIG],
+	[
+		'both cadences and a way to give besides card',
+		{ ...CONFIG, frequencies: ['one_time', 'monthly'], paymentMethods: ['card', 'ach', 'paypal'] }
+	],
+	[
+		'six suggestions',
+		{
+			...CONFIG,
+			currencies: [
+				{
+					...CONFIG.currencies[0],
+					suggestedAmountsMinor: [1000, 2500, 5000, 10_000, 25_000, 50_000]
+				}
+			]
+		}
+	],
+	['a cause to pick', { ...CONFIG, program: PROGRAMS }]
+];
+
+/** the two heights a node carries, as ./page.css reads them. */
+function heights(node: Element | null | undefined) {
+	const style = (node as HTMLElement | null | undefined)?.style;
+	return {
+		phone: style?.getPropertyValue(RESERVE_PROPERTIES.phone),
+		wide: style?.getPropertyValue(RESERVE_PROPERTIES.wide)
+	};
+}
+
+function reckoned(config: FormConfig, programOnPage: boolean) {
+	return {
+		phone: `${firstStepHeight(config, { programOnPage }, PHONE_CARD_PX)}px`,
+		wide: `${firstStepHeight(config, { programOnPage }, WIDE_CARD_PX)}px`
+	};
+}
+
+function served(props: DonateFormProps): HTMLElement {
+	const holder = document.createElement('div');
+	holder.innerHTML = renderToString(<DonateForm {...props} />);
+	return holder;
+}
 
 function mount(props: DonateFormProps) {
 	const host = document.createElement('div');
@@ -53,24 +111,50 @@ function mount(props: DonateFormProps) {
 }
 
 describe('the server’s first html', () => {
-	it('writes the reserved box and no element, with the reservation and the loader', () => {
+	it('writes the reserved box and no element, with the loader and no reservation rule of its own', () => {
 		const html = renderToString(
-			<DonateForm formId={FORM_ID} program="" programId="prog-food" openMonthly openTribute />
+			<DonateForm config={CONFIG} program="" programId="prog-food" openMonthly openTribute />
 		);
 		expect(html).not.toContain('<bg-donate-form');
 		expect(html).toContain('<script src="/embed.js" async="">');
-		expect(html).toContain(`<style>${PRE_UPGRADE_RESERVATION_CSS}</style>`);
-		const served = document.createElement('div');
-		served.innerHTML = html;
-		const reserved = served.querySelectorAll<HTMLElement>(RESERVE);
-		expect(reserved).toHaveLength(1);
-		expect(reserved[0]?.style.minHeight).toBe(RESERVED_MIN_HEIGHT);
+		expect(html).not.toContain('<style');
+		const holder = document.createElement('div');
+		holder.innerHTML = html;
+		expect(holder.querySelectorAll(RESERVE)).toHaveLength(1);
+	});
+
+	it.each(SHAPES)(
+		'draws the box at the first step %s stands at, on a phone and wide',
+		(_, config) => {
+			const drawn = heights(served({ config }).querySelector(RESERVE));
+			expect(drawn).toEqual(reckoned(config, false));
+			expect(drawn.wide).not.toBe(drawn.phone);
+		}
+	);
+
+	it('draws different heights for configs whose first steps differ', () => {
+		const drawn = SHAPES.map(
+			([, config]) => heights(served({ config }).querySelector(RESERVE)).wide
+		);
+		expect(new Set(drawn).size).toBe(SHAPES.length);
+	});
+
+	it('leaves the program select out where the page holds the program, by its chooser or its own', () => {
+		const config = { ...CONFIG, program: PROGRAMS };
+		const formDraws = heights(served({ config }).querySelector(RESERVE));
+		const chooser = heights(served({ config, program: '' }).querySelector(RESERVE));
+		const programPage = heights(served({ config, programId: 'prog-food' }).querySelector(RESERVE));
+
+		expect(chooser).toEqual(reckoned(config, true));
+		expect(programPage).toEqual(reckoned(config, true));
+		expect(chooser).toEqual(heights(served({ config: CONFIG }).querySelector(RESERVE)));
+		expect(Number.parseFloat(formDraws.wide ?? '')).toBeGreaterThan(
+			Number.parseFloat(chooser.wide ?? '')
+		);
 	});
 
 	it('holds words a screen reader reads at the box, that the gift form is loading, hidden from sight', () => {
-		const served = document.createElement('div');
-		served.innerHTML = renderToString(<DonateForm formId={FORM_ID} />);
-		const reserved = served.querySelector(RESERVE);
+		const reserved = served({ config: CONFIG }).querySelector(RESERVE);
 		expect(reserved?.getAttribute('role')).toBe('status');
 		expect(reserved?.hasAttribute('aria-busy')).toBe(false);
 		expect(
@@ -79,21 +163,21 @@ describe('the server’s first html', () => {
 	});
 
 	it('writes no amount of its own', () => {
-		expect(renderToString(<DonateForm formId={FORM_ID} />)).not.toMatch(/\$\d/);
+		expect(renderToString(<DonateForm config={CONFIG} />)).not.toMatch(/\$\d/);
 	});
 });
 
 describe('hydrating the server’s html', () => {
 	it('meets no mismatch where the element upgraded first, and mounts the element after', async () => {
 		const { host, recovered, complained } = await hydrateUpgraded(
-			<DonateForm formId={FORM_ID} program="" programId="prog-food" openMonthly openTribute />
+			<DonateForm config={CONFIG} program="" programId="prog-food" openMonthly openTribute />
 		);
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
 		const forms = host.querySelectorAll('bg-donate-form');
 		expect(forms).toHaveLength(1);
-		expect([...(forms[0]?.attributes ?? [])].map((a) => [a.name, a.value])).toEqual([
-			['form', FORM_ID],
+		expect(elementAttributes(forms[0])).toEqual([
+			['form', CONFIG.formId],
 			['program', ''],
 			['program-id', 'prog-food'],
 			['open-monthly', ''],
@@ -104,9 +188,18 @@ describe('hydrating the server’s html', () => {
 		expect(host.textContent).not.toContain(copy.GIFT_FORM_LOADING);
 	});
 
+	it('carries the box’s two heights onto the element, which ./page.css holds until it is defined', async () => {
+		const config = { ...CONFIG, program: PROGRAMS };
+		const { host, served: html } = await hydrateUpgraded(<DonateForm config={config} />);
+		expect(heights(host.querySelector('bg-donate-form'))).toEqual(
+			heights(html.querySelector(RESERVE))
+		);
+		expect(heights(host.querySelector('bg-donate-form'))).toEqual(reckoned(config, false));
+	});
+
 	it('hands on the program the element reports once it mounts', async () => {
 		const onProgram = vi.fn();
-		const { host } = await hydrateUpgraded(<DonateForm formId={FORM_ID} onProgram={onProgram} />);
+		const { host } = await hydrateUpgraded(<DonateForm config={CONFIG} onProgram={onProgram} />);
 		act(() => {
 			host
 				.querySelector('bg-donate-form')
@@ -120,13 +213,13 @@ describe('hydrating the server’s html', () => {
 
 describe('the mounted element', () => {
 	it('carries the attributes it is handed and drops the ones taken away', () => {
-		const { node, rerender } = mount({ formId: FORM_ID, program: '', openMonthly: true });
-		expect(node.getAttribute('form')).toBe(FORM_ID);
+		const { node, rerender } = mount({ config: CONFIG, program: '', openMonthly: true });
+		expect(node.getAttribute('form')).toBe(CONFIG.formId);
 		expect(node.getAttribute('program')).toBe('');
 		expect(node.getAttribute('open-monthly')).toBe('');
 		expect(node.hasAttribute('open-tribute')).toBe(false);
 		expect(node.hasAttribute('program-id')).toBe(false);
-		rerender({ formId: FORM_ID, program: 'prog-coats', openTribute: true });
+		rerender({ config: CONFIG, program: 'prog-coats', openTribute: true });
 		expect(node.getAttribute('program')).toBe('prog-coats');
 		expect(node.hasAttribute('open-monthly')).toBe(false);
 		expect(node.getAttribute('open-tribute')).toBe('');
@@ -134,7 +227,7 @@ describe('the mounted element', () => {
 
 	it('hands on the program the element reports', () => {
 		const onProgram = vi.fn();
-		const { node } = mount({ formId: FORM_ID, onProgram });
+		const { node } = mount({ config: CONFIG, onProgram });
 		act(() => {
 			node.dispatchEvent(
 				new CustomEvent('bg-donate:program', { detail: { programId: 'prog-food', locked: true } })
@@ -152,7 +245,7 @@ describe('the mounted element', () => {
 		const root = createRoot(host);
 		onTestFinished(() => act(() => root.unmount()));
 		expect(own.head.querySelector('script')).toBeNull();
-		act(() => root.render(<DonateForm formId={FORM_ID} />));
+		act(() => root.render(<DonateForm config={CONFIG} />));
 		expect(own.head.querySelector('script[src="/embed.js"]')).not.toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
 	});
@@ -160,18 +253,15 @@ describe('the mounted element', () => {
 
 describe('the preview of a draft', () => {
 	it('defines the element over the draft’s config on this origin, and loads no loader', async () => {
-		const draft = { formId: FORM_ID } as FormConfig;
-		expect(renderToString(<DonateForm formId={FORM_ID} draftConfig={draft} />)).not.toContain(
-			'<script'
-		);
-		mount({ formId: FORM_ID, draftConfig: draft });
+		expect(renderToString(<DonateForm config={CONFIG} preview />)).not.toContain('<script');
+		mount({ config: CONFIG, preview: true });
 		await act(async () => {
 			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
 		});
 		const [origin, doc, loadConfig] = element.createFormRuntime.mock.calls[0] ?? [];
 		expect(origin).toBe(window.location.origin);
 		expect(doc).toBe(document);
-		await expect(loadConfig?.()).resolves.toBe(draft);
+		await expect(loadConfig?.()).resolves.toBe(CONFIG);
 		expect(element.defineDonateForm).toHaveBeenCalledWith(
 			element.createFormRuntime.mock.results[0]?.value
 		);

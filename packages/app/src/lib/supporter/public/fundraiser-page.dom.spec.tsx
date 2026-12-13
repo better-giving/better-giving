@@ -1,4 +1,3 @@
-import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -10,7 +9,12 @@ import {
 	type FundraiserPageViewProps,
 	firstName
 } from './fundraiser-page';
-import { hydrateUpgraded, RESERVE, STEP_MARKUP } from '../../donate/hydrate-form.testing';
+import {
+	hydrateUpgraded,
+	RESERVE,
+	STEP_MARKUP,
+	servedConfig
+} from '../../donate/hydrate-form.testing';
 import type { EndedFundraiserView, LiveFundraiserView } from './types';
 
 // a supporter's fundraiser at /f/<slug>, mounted in each answer the public read gives and each
@@ -466,9 +470,7 @@ describe('a hidden, pending or unknown fundraiser, as a visitor meets it', () =>
 describe('a live fundraiser with its gift form', () => {
 	it('mounts the one form for the fundraiser’s own row in its box, and none of the form’s steps', () => {
 		const { donationBox: _box, ...page } = props(PART_WAY);
-		const root = mount(
-			<FundraiserPageWithCard {...page} config={{ formId: FORM_ID } as FormConfig} />
-		);
+		const root = mount(<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} />);
 		const forms = root.querySelectorAll('[data-area="box"] bg-donate-form');
 		expect(forms).toHaveLength(1);
 		expect(forms[0]?.getAttribute('form')).toBe(FORM_ID);
@@ -480,7 +482,7 @@ describe('a live fundraiser with its gift form', () => {
 	it('hydrates over the server’s html with no mismatch, then mounts the form in its box', async () => {
 		const { donationBox: _box, ...page } = props(PART_WAY);
 		const { served, host, recovered, complained } = await hydrateUpgraded(
-			<FundraiserPageWithCard {...page} config={{ formId: FORM_ID } as FormConfig} />
+			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} />
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
 		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('role')).toBe(

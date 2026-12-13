@@ -1,7 +1,4 @@
-import {
-	PRE_UPGRADE_RESERVATION_CSS,
-	RESERVED_MIN_HEIGHT
-} from '@better-giving/form/embed/reservation';
+import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 import {
 	type CSSProperties,
@@ -31,14 +28,20 @@ import * as copy from './copy';
 // hydrates, and an upgraded element appends a light-dom child (`#openPaymentBox` in
 // packages/form/src/element.ts) that hydration reads as a mismatch and answers by redrawing the
 // tree, which `suppressHydrationWarning` does not cover. so the server and the hydrating render
-// draw a status box at the reservation's own height in its place. its words wear `.vh`
+// draw a status box in its place. its words wear `.vh`
 // (packages/form/src/styles/layout.css, which every donor page links): a screen reader reaching
 // the box reads that the form is loading, on a slow link or where the script never runs, and
 // nothing shows. the words are not announced, since a status already in the server's html is not a
 // change, and the box carries no `aria-busy`, since it is replaced whole and nothing would clear it.
-// the render after hydration swaps the element in, in one commit, held by the reservation rule
-// until defined and by its own wait after (`.loading` in packages/form/src/styles/layout.css): the
-// box and both of those are `RESERVED_MIN_HEIGHT`, so nothing moves.
+//
+// the box stands at the first step this config draws (`firstStepHeight` in
+// packages/form/src/embed/reservation.ts), reckoned for the card at both of the box's shapes and
+// written onto it as `RESERVE_PROPERTIES`; ./page.css picks between them at the page's `30rem`
+// and holds the undefined element to the same height, in place of the pasted snippet's fixed
+// `RESERVED_MIN_HEIGHT`. the render after hydration swaps the element in, in one commit, carrying
+// the same two properties until it is defined. from then until its config read lands the element
+// holds its own wait (`.loading` in packages/form/src/styles/layout.css), which is
+// `RESERVED_MIN_HEIGHT` and which no page rule reaches.
 //
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
 // that is on: react 19 sets a custom element's attribute from a string. events come in through a
@@ -68,7 +71,36 @@ const LOADER_PATH = '/embed.js';
 
 const PROGRAM_EVENT = 'bg-donate:program';
 
-const RESERVE_STYLE: CSSProperties = { minHeight: RESERVED_MIN_HEIGHT };
+/**
+ * the two heights the box is drawn at, which ./page.css reads: the card on a phone, and the card
+ * from the page's `30rem` on.
+ */
+export const RESERVE_PROPERTIES = {
+	phone: '--page-form-reserve',
+	wide: '--page-form-reserve-wide'
+} as const;
+
+/**
+ * the card's width from the page's `30rem` on: `--page-box` in ./page.css at a 16px root, which is
+ * wide enough for the card's wide inset (./page-box.spec.ts). the Donation page's profile column is
+ * wider still, and a step there stands no taller than at this width.
+ */
+export const WIDE_CARD_PX = 416;
+
+/**
+ * the card on a 375px phone: the viewport less a `--page-gutter` on each side (./page.css), which is
+ * 340.25px there, taken down to the pixel.
+ */
+export const PHONE_CARD_PX = 340;
+
+/** the box's two heights for `config`, as the properties ./page.css reads. */
+function reserveStyle(config: FormConfig, programOnPage: boolean): CSSProperties {
+	const height = (card: number) => `${firstStepHeight(config, { programOnPage }, card)}px`;
+	return {
+		[RESERVE_PROPERTIES.phone]: height(PHONE_CARD_PX),
+		[RESERVE_PROPERTIES.wide]: height(WIDE_CARD_PX)
+	} as CSSProperties;
+}
 
 // false on the server and through hydration, true from the render after it and on a client mount.
 const noChange = () => () => {};
@@ -76,8 +108,11 @@ const inBrowser = () => true;
 const onServer = () => false;
 
 export type DonateFormProps = {
-	/** the settings row the form takes gifts against: its served config's `formId`. */
-	readonly formId: string;
+	/**
+	 * the served config of the settings row the form takes gifts against, whose `formId` the element
+	 * names and whose first step the box is reserved for; in the preview, the draft's.
+	 */
+	readonly config: FormConfig;
 	/**
 	 * the page's own program chooser's pick: a program's id, or `''` for where it's needed most.
 	 * set, the element draws no Program select of its own; absent, it draws one where its config
@@ -92,21 +127,22 @@ export type DonateFormProps = {
 	readonly openTribute?: boolean | undefined;
 	/** the program the gift holds, on a form offering a choice of program. */
 	readonly onProgram?: ((held: ProgramHeld) => void) | undefined;
-	/** the editor's preview: the draft's config, which the element is defined with in place of its read. */
-	readonly draftConfig?: FormConfig | undefined;
+	/** the editor's preview: the element is defined with `config` in place of its own read. */
+	readonly preview?: boolean | undefined;
 };
 
 export function DonateForm({
-	formId,
+	config,
 	program,
 	programId,
 	openMonthly = false,
 	openTribute = false,
 	onProgram,
-	draftConfig
+	preview = false
 }: DonateFormProps) {
 	const node = useRef<HTMLElement>(null);
 	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
+	const reserve = reserveStyle(config, program !== undefined || programId !== undefined);
 
 	useEffect(() => {
 		const element = node.current;
@@ -117,29 +153,27 @@ export function DonateForm({
 	}, [hydrated, onProgram]);
 
 	useEffect(() => {
-		if (draftConfig === undefined) return;
+		if (!preview) return;
 		void import('@better-giving/form/element').then(({ createFormRuntime, defineDonateForm }) => {
-			defineDonateForm(
-				createFormRuntime(window.location.origin, document, async () => draftConfig)
-			);
+			defineDonateForm(createFormRuntime(window.location.origin, document, async () => config));
 		});
-	}, [draftConfig]);
+	}, [preview, config]);
 
 	return (
 		<>
-			<style>{PRE_UPGRADE_RESERVATION_CSS}</style>
-			{draftConfig === undefined ? <script src={LOADER_PATH} async /> : null}
+			{preview ? null : <script src={LOADER_PATH} async />}
 			{hydrated ? (
 				<bg-donate-form
 					ref={node}
-					form={formId}
+					style={reserve}
+					form={config.formId}
 					program={program}
 					program-id={programId}
 					open-monthly={openMonthly ? '' : undefined}
 					open-tribute={openTribute ? '' : undefined}
 				/>
 			) : (
-				<div data-gift-form-reserve="" role="status" style={RESERVE_STYLE}>
+				<div data-gift-form-reserve="" role="status" style={reserve}>
 					<span className="vh">{copy.GIFT_FORM_LOADING}</span>
 				</div>
 			)}

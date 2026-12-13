@@ -681,6 +681,27 @@ body {
 	max-inline-size: var(--page-box);
 }
 
+/* the gift form's reserve: the box ./donate-form.tsx draws until it hydrates, and the element it
+   swaps in until that is defined, stand at the first step the form's config draws. the two heights
+   are written on the node itself (`RESERVE_PROPERTIES` there), since only the config knows them:
+   the phone's card below 30rem and the wide card from it. the card takes its wide inset from a
+   page about 455px wide, so between that and 30rem the box is short by the difference. an undefined
+   element is inline, and `display: block` is what lets it hold a block size at all. this is the
+   page's own version of the pasted snippet's fixed rule (`PRE_UPGRADE_RESERVATION_CSS` in
+   packages/form/src/embed/reservation.ts), which no donor page carries. */
+.page [data-gift-form-reserve],
+.page bg-donate-form:not(:defined) {
+	display: block;
+	min-block-size: var(--page-form-reserve);
+}
+
+@container page (min-width: 30rem) {
+	.page [data-gift-form-reserve],
+	.page bg-donate-form:not(:defined) {
+		min-block-size: var(--page-form-reserve-wide);
+	}
+}
+
 /* the donation box on the page's own ground, the plain page's included, is a plane like the rest:
    the plane's step-6 edge and the plane's corner; the form draws its slate-1 face. in a plane it is
    none of these (the card layout's panel, below).
@@ -829,6 +850,21 @@ body {
 
 	.page[data-layout='card'] .page-layout bg-donate-form::part(body) {
 		padding: 0;
+	}
+
+	/* the reserve takes the same edge and inset off the wide card's height: the step is reckoned
+	   for a card drawn with both, at the wide inset its body takes (`.card-body` in
+	   packages/form/src/styles/layout.css). */
+	.page[data-layout='card']
+		.page-layout
+		:is([data-gift-form-reserve], bg-donate-form:not(:defined)) {
+		min-block-size: calc(
+			var(--page-form-reserve-wide) -
+			2 *
+			var(--_border) -
+			2 *
+			var(--_inset-wide)
+		);
 	}
 }
 

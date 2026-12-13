@@ -8,7 +8,7 @@ import {
 	type ProgramPageProgram,
 	type ProgramPageProps
 } from './program-page';
-import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
+import { elementAttributes, hydrateUpgraded, RESERVE } from './hydrate-form.testing';
 import { StaffMarkerContext } from './staff-marker-context';
 
 // a program's public page and the screen an archived or unknown program gets, through
@@ -222,7 +222,7 @@ describe('an active program’s page', () => {
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
 		expect(host.querySelector(RESERVE)).toBeNull();
-		expect([...giftForm(host).attributes].map((a) => [a.name, a.value])).toEqual([
+		expect(elementAttributes(giftForm(host))).toEqual([
 			['form', CONFIG.formId],
 			['program-id', 'prog-coats']
 		]);

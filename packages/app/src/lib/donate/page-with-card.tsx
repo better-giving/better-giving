@@ -56,12 +56,12 @@ export function PageWithCard({
 			onProgramPick={setPicked}
 			donationBox={({ hideProgramSelect }) => (
 				<DonateForm
-					formId={config.formId}
+					config={config}
 					program={hideProgramSelect ? (picked ?? '') : undefined}
 					openMonthly={opening?.monthly === true}
 					openTribute={opening?.dedication === true}
 					onProgram={setHeld}
-					draftConfig={page.preview === true ? config : undefined}
+					preview={page.preview === true}
 				/>
 			)}
 		/>

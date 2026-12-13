@@ -116,11 +116,7 @@ export function ProgramPage({
 								{copy.giveToProgram(program.name)}
 							</h2>
 							<div inert={preview}>
-								<DonateForm
-									formId={config.formId}
-									programId={program.id}
-									draftConfig={preview ? config : undefined}
-								/>
+								<DonateForm config={config} programId={program.id} preview={preview} />
 							</div>
 						</section>
 					</div>

@@ -1,9 +1,11 @@
+import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import type { FeeRules, FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defaultDonationPage } from '../page/defaults';
-import { hydrateUpgraded, RESERVE, STEP_MARKUP } from './hydrate-form.testing';
+import { RESERVE_PROPERTIES, WIDE_CARD_PX } from './donate-form';
+import { elementAttributes, hydrateUpgraded, RESERVE, STEP_MARKUP } from './hydrate-form.testing';
 import { PageWithCard, type PageWithCardProps } from './page-with-card';
 
 // the Donation page's gift form and its program chooser, through `PageWithCard` in
@@ -148,9 +150,7 @@ describe('the Donation page’s gift form', () => {
 		const root = donationPage(NO_PROGRAM);
 		const box = root.querySelector('[data-area="box"]');
 		expect(box?.contains(form(root))).toBe(true);
-		expect([...form(root).attributes].map((a) => [a.name, a.value])).toEqual([
-			['form', NO_PROGRAM.formId]
-		]);
+		expect(elementAttributes(form(root))).toEqual([['form', NO_PROGRAM.formId]]);
 		expect(form(root).childNodes).toHaveLength(0);
 		expect(root.querySelector(STEP_MARKUP)).toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
@@ -209,13 +209,16 @@ describe('the Donation page where donors choose the program', () => {
 			donationPageTree(CONFIG, { opening: { monthly: true } })
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
-		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('role')).toBe(
-			'status'
+		const reserve = served.querySelector<HTMLElement>(`[data-area="box"] ${RESERVE}`);
+		expect(reserve?.getAttribute('role')).toBe('status');
+		// the chooser holds the program, so the box is reckoned for a step with no select
+		expect(reserve?.style.getPropertyValue(RESERVE_PROPERTIES.wide)).toBe(
+			`${firstStepHeight(CONFIG, { programOnPage: true }, WIDE_CARD_PX)}px`
 		);
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
 		expect(host.querySelector(RESERVE)).toBeNull();
-		expect([...form(host).attributes].map((a) => [a.name, a.value])).toEqual([
+		expect(elementAttributes(form(host))).toEqual([
 			['form', CONFIG.formId],
 			['program', ''],
 			['open-monthly', '']

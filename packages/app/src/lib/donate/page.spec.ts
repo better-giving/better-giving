@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
+import { RESERVE_PROPERTIES } from './donate-form';
 import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
 
@@ -219,8 +220,8 @@ describe('the names ./page.css reads and writes', () => {
 		]);
 	});
 
-	it('reads every `--page-*` name from itself or from the page root', () => {
-		const inline = Object.keys(root().inline);
+	it('reads every `--page-*` name from itself, the page root, or the gift form’s reserve', () => {
+		const inline = [...Object.keys(root().inline), ...Object.values(RESERVE_PROPERTIES)];
 		const own = declares(pageText, '--page-');
 		expect(
 			[...reads(pageText, '--page-')].filter((n) => !own.has(n) && !inline.includes(n))

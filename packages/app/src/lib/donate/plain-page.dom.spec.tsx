@@ -2,7 +2,7 @@ import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { hydrateUpgraded, RESERVE, STEP_MARKUP } from './hydrate-form.testing';
+import { elementAttributes, hydrateUpgraded, RESERVE, STEP_MARKUP } from './hydrate-form.testing';
 import { EndedCampaignPage, PlainDonationPage } from './plain-page';
 import { NAMELESS_FOOTER, SiteFooter, type SiteFooterInfo } from './site-footer';
 import { StaffMarkerContext } from './staff-marker-context';
@@ -137,9 +137,7 @@ describe('the plain donation page', () => {
 		const root = mount(<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />);
 		const forms = root.querySelectorAll('main.stage > bg-donate-form');
 		expect(forms).toHaveLength(1);
-		expect([...(forms[0]?.attributes ?? [])].map((a) => [a.name, a.value])).toEqual([
-			['form', CONFIG.formId]
-		]);
+		expect(elementAttributes(forms[0])).toEqual([['form', CONFIG.formId]]);
 		expect(forms[0]?.childNodes).toHaveLength(0);
 		expect(root.querySelector(STEP_MARKUP)).toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();

@@ -316,7 +316,7 @@ export function FundraiserPageWithCard({
 	readonly config: FormConfig;
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 }) {
-	return <FundraiserPage {...page} donationBox={<DonateForm formId={config.formId} />} />;
+	return <FundraiserPage {...page} donationBox={<DonateForm config={config} />} />;
 }
 
 /** an ended fundraiser: an ended campaign's screen, its total under the thanks, and no box. */
