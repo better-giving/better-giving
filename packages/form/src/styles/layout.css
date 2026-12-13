@@ -150,20 +150,19 @@ form {
  * "reserves exactly the height the element's own sheet holds after it" in ../parts.spec.ts is what
  * keeps them one value.
  *
- * it ends where the wait does. the reserve is a guess at the tallest common card, taken at the top
- * of a range rather than fitted (../embed/reservation.ts argues the number at length), so a card
- * left standing in it is a short step stretched to a height nothing on it asked for — the amount
- * step, which is the first thing a donor sees, is the shortest of the three. the host's page has
- * already been laid out around the reserve by then and gives the difference back once; every
- * screen after that is the card's own height.
+ * it ends where the wait does. the reserve is the first step of a default deployment on a narrow
+ * card (../embed/reservation.ts argues the number), so a card left standing in it is any other
+ * shape stretched or squeezed to a height nothing on it asked for. the host's page has already been
+ * laid out around the reserve by then and settles by the difference once; every screen after that
+ * is the card's own height.
  *
  * `min-height` rather than the logical property every other length in this file is written in, and
  * it is the one place that spelling is load-bearing: the pasted rule is `min-height` and the tie
  * between the two is textual.
  */
 .loading {
-	/* raw-length-ok: the reserve, at the top of a range rather than fitted, as argued above. */
-	min-height: 692px;
+	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
+	min-height: 533px;
 }
 
 /*

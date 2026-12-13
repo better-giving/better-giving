@@ -362,8 +362,8 @@ describe('the reservation a host page holds before the element upgrades', () => 
 	});
 
 	// and the element's own floor ends with the wait rather than outliving it. held on `:host` it
-	// applies to every card the element ever draws, so a short step is stretched to a guess at the
-	// tallest one — see `.loading` in ./styles/layout.css, and "lets the card size to its own
+	// applies to every card the element ever draws, so every shorter step is stretched to one form's
+	// first step — see `.loading` in ./styles/layout.css, and "lets the card size to its own
 	// content once there is a card" in ./element.browser.spec.ts, which measures it.
 	it('puts that floor under the wait alone, not under every card that follows it', () => {
 		expect(hostBlock).not.toContain('min-height');
@@ -388,6 +388,12 @@ describe('the reservation a host page holds before the element upgrades', () => 
 		expect(element?.description).toContain(RESERVED_MIN_HEIGHT);
 		expect(element?.description).toContain('the same number `.loading` carries');
 		expect(element?.description).not.toContain('`:host` carries');
+	});
+
+	it('is the rule docs/embed.md tells an integrator to paste', () => {
+		const guide = readFileSync(new URL('../../../docs/embed.md', import.meta.url), 'utf8');
+
+		expect(guide).toContain(PRE_UPGRADE_RESERVATION);
 	});
 
 	// a host page's style-src is written against that list, so a writer it leaves out is one an

@@ -2086,12 +2086,10 @@ describe('the step marks as laid out', () => {
 // and not of height — and that is a laid-out fact about two trees under one set of tokens, which a
 // lightweight DOM cannot see.
 describe('the shape drawn before the org’s own is known', () => {
-	/** the common form: the usual five suggestions, which the shape is drawn for. */
+	/** the form a deployment starts with: three suggestions, which the shape is drawn for. */
 	const DEFAULT: FormConfig = {
 		...CONFIG,
-		currencies: [
-			{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000] }
-		]
+		currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }]
 	};
 
 	/** the skeleton, drawn inside the same card and under the same sheets as the step it mirrors. */
@@ -2121,10 +2119,10 @@ describe('the shape drawn before the org’s own is known', () => {
 			['skeleton-block skeleton-label', 'segment'],
 			['skeleton-block skeleton-label', 'tiles']
 		]);
-		// six shortcuts on the real grid, which is what wraps them into the rows a loaded tray has.
+		// four shortcuts on the real grid, which is what wraps them into the rows a loaded tray has.
 		const tiles = shape.querySelector('.tiles') as HTMLElement;
 		expect(Array.from(tiles.children).map((child) => child.className)).toEqual(
-			Array.from({ length: 6 }, () => 'skeleton-block skeleton-tile')
+			Array.from({ length: 4 }, () => 'skeleton-block skeleton-tile')
 		);
 	});
 

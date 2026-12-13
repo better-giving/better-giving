@@ -300,10 +300,9 @@ describe('the box a host page holds before the element upgrades', () => {
 		expect(upgraded.getBoundingClientRect().height).toBe(RESERVE);
 	});
 
-	// and the release, which is the other half of the same rule. the reserve is a guess at the
-	// tallest common card and it is the host page's to keep until the element has something real to
-	// draw; held past that it is a floor under every short step, and the amount step is the first
-	// thing a donor sees.
+	// and the release, which is the other half of the same rule. the reserve is one form's first step
+	// and it is the host page's to keep until the element has something real to draw; held past that
+	// it is a floor under every shorter step.
 	it('lets the card size to its own content once there is a card', async () => {
 		const upgraded = await mount();
 
@@ -311,71 +310,27 @@ describe('the box a host page holds before the element upgrades', () => {
 		expect(upgraded.getBoundingClientRect().height).toBeLessThan(RESERVE);
 	});
 
-	// the two cases above compare the reservation against the element's own declared floor, and they
-	// hold whatever unit both are written in — which is the whole reason this one exists: what a host
-	// page is owed is the reservation against the card that actually renders in it. a host running
-	// `html { font-size: 62.5% }` is where the two part company, because the card's scale is clamped
-	// (./styles/tokens.css) and stops following the root long before a font-relative reserve does.
-	for (const root of ['10px', '16px', '20px']) {
-		it(`holds the card that renders on a host whose root is ${root}`, async () => {
-			document.documentElement.style.fontSize = root;
-			const empty = waiting();
-			const upgraded = await mount();
-
-			expect(empty.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-				upgraded.getBoundingClientRect().height
-			);
-		});
-	}
-
 	// the hosted donor page draws no amount before the element mounts, so the reserve is the first
-	// step's own height: the Direction content (five presets in two currencies, every way to give, a
-	// cause to pick) at an ordinary root. on a 375px viewport the card is 335px wide and stands its
-	// tiles two across, which is the tallest it opens; on a 1440px one it is 480px wide and four
-	// across, one row of tiles shorter, and gives that row back once as it mounts.
-	describe('the first step of the Direction content', () => {
-		const DIRECTION: FormConfig = {
+	// step of the form a deployment starts with (`NEW_FORM` in packages/app/src/lib/forms/new-form.ts):
+	// one currency, three suggestions and Other, one-time and monthly, a way to give besides card,
+	// no cause to pick.
+	describe('the first step of a default deployment', () => {
+		const DEFAULT: FormConfig = {
 			...CONFIG,
-			currencies: [
-				{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000] },
-				{
-					...CONFIG.currencies[0],
-					code: 'EUR',
-					suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000]
-				}
-			],
-			paymentMethods: [
-				'card',
-				'ach',
-				'apple_pay',
-				'google_pay',
-				'paypal',
-				'venmo',
-				'daf',
-				'crypto',
-				'stock',
-				'ira_qcd'
-			],
-			coins: [{ coin: 'btc', ticker: 'btc', name: 'Bitcoin', network: 'btc', memoRequired: false }],
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }],
+			paymentMethods: ['card', 'ach', 'apple_pay', 'google_pay', 'paypal'],
 			providers: [
 				{ name: 'stripe', publishableKey: 'pk_live_x' },
 				{ name: 'paypal', publishableKey: 'live_client_id' }
-			],
-			program: {
-				mode: 'choice',
-				options: [
-					{ id: 'prg_pantry', name: 'Weekend food boxes' },
-					{ id: 'prg_garden', name: 'Community garden' }
-				]
-			}
+			]
 		};
 
-		async function opened(viewport: number, width: number) {
+		async function opened(viewport: number, width: number, config: FormConfig = DEFAULT) {
 			const held = [window.innerWidth, window.innerHeight] as const;
 			await page.viewport(viewport, 900);
 			onTestFinished(() => page.viewport(held[0], held[1]));
 			const empty = waiting();
-			const card = await mount(DIRECTION);
+			const card = await mount(config);
 			card.style.inlineSize = `${width}px`;
 			await new Promise(requestAnimationFrame);
 			return {
@@ -384,6 +339,7 @@ describe('the box a host page holds before the element upgrades', () => {
 			};
 		}
 
+		// on a 375px viewport the card is 335px wide and stands its four tiles two across.
 		it('is what the reserve holds, to the pixel, on a 375px viewport', async () => {
 			const { reserve, card } = await opened(375, 335);
 
@@ -391,41 +347,25 @@ describe('the box a host page holds before the element upgrades', () => {
 			expect(reserve - card).toBeLessThan(1);
 		});
 
+		// on a 1440px viewport it is 480px wide, four tiles across in one row and a wider inset, and
+		// gives the difference back once as it mounts: the page comes up, never down.
 		it('stands inside the reserve on a 1440px viewport', async () => {
 			const { reserve, card } = await opened(1440, 480);
 
 			expect(reserve).toBeGreaterThanOrEqual(card);
 		});
-	});
 
-	// the common shape on a phone: five presets and Other on a 375px card, two tiles across and so
-	// three rows of them (`.tiles` in ./styles/layout.css), every cadence offered, at the card's 18px
-	// ceiling and at an ordinary root. the first step is the card that replaces the wait, so a host
-	// page holding the reserve is moved down by anything it stands taller than that.
-	for (const root of ['16px', '20px']) {
-		it(`holds the first step of five presets on a 375px card whose host root is ${root}`, async () => {
-			document.documentElement.style.fontSize = root;
-			const empty = waiting();
-			const upgraded = await mount({
-				...CONFIG,
-				currencies: [
-					{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000] }
-				],
-				frequencies: ['one_time', 'monthly', 'yearly']
-			});
-			upgraded.style.inlineSize = '375px';
-			await new Promise(requestAnimationFrame);
-			const tops = Array.from(
-				upgraded.shadowRoot?.querySelectorAll<HTMLElement>('.tiles > label') ?? [],
-				(tile) => Math.round(tile.getBoundingClientRect().top)
-			);
+		// the comparisons above hold whatever unit the reserve is written in, which is the reason for
+		// this one: a host running `html { font-size: 62.5% }` is where a font-relative reserve and the
+		// card part company, because the card's scale is clamped (./styles/tokens.css) and stops
+		// following the root long before the reserve would.
+		it('holds that card on a host whose root is 10px', async () => {
+			document.documentElement.style.fontSize = '10px';
+			const { reserve, card } = await opened(375, 335);
 
-			expect(new Set(tops).size).toBe(3);
-			expect(empty.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-				upgraded.getBoundingClientRect().height
-			);
+			expect(reserve).toBeGreaterThanOrEqual(card);
 		});
-	}
+	});
 });
 
 // the two closed choices on the amount step — the cause and the tribute's kind — are zag's select

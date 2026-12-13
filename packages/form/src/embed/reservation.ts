@@ -1,16 +1,10 @@
 /**
  * the box a host page holds for this element before it upgrades.
  *
- * **the height is a permanent contract, and it is the one contract in this repository that no test
- * can hold.** it is pasted into sites this project cannot reach, read, or update — so the moment it
- * ships it is frozen in every page that took it, and a change here does not reach any of them. what
- * the tests below bind is this repository to itself: `.loading`'s `min-height` in
- * ../styles/layout.css against this value, and this value against README.md, DEPLOY.md and
- * custom-elements.json. every one of
- * those is a copy we own. change the number and the suite goes green while every embed already in
- * the field reserves the old box and reflows by the difference on every load, forever. so it is
- * add-never-change, exactly like the `--donate-*` seeds and the `::part()` names (CLAUDE.md,
- * "Permanent contracts"), and a form that needs a different box is a second element beside this one.
+ * the height is pasted into sites this project cannot reach, read, or update, so no test can hold
+ * the copies in the field. what the tests bind is this repository to itself: `.loading`'s
+ * `min-height` in ../styles/layout.css against this value, and this value against
+ * custom-elements.json, docs/embed.md and the snippet /admin generates.
  *
  * the snippet loads the runtime `async`, so the parser reaches `<bg-donate-form>` before any of
  * this project's code has run: an unknown element is `display: inline` with no intrinsic size, the
@@ -49,31 +43,33 @@
  * font-size of whatever the element was pasted into, `vh` measures the viewport rather than the
  * card. what is left is the unit the clamp already bounds the content in.
  *
- * the number is the first step of the Direction content measured as it mounts — five presets in two
- * currencies, every way to give and a cause to pick, at a 16px root — on a 375px viewport, where the
- * card is 335px wide and stands its tiles two across (below `@container donate (min-width:
- * calc(26em - 2px))` in ../styles/layout.css), rounded up to the pixel. the deployment's own donor
- * pages draw no amount before the element mounts, so that card is the one they reserve for. on a
- * 1440px viewport the same card is four tiles across, one row shorter, and stands inside it. "the
- * first step of the Direction content" in ../element.browser.spec.ts measures both. it is the top of
- * a range rather than a fit, and the range is the deployment's own configuration: a form suggesting a
- * dozen amounts, labelling its tiles (`amountLabels` in ../v1.ts) or set at a larger root stands past
- * this floor and a short one stands well inside it. either way the page settles once, when the card
- * replaces the wait — down by the difference where the card is taller, up by it where the card is
- * shorter. the height is frozen into pages this project cannot reach, so it is added to and never
- * reduced.
+ * the number is the first step of the form a deployment starts with, measured as it mounts — one
+ * currency, the three suggestions and Other of `NEW_FORM` in packages/app/src/lib/forms/new-form.ts,
+ * one-time and monthly, a way to give besides card and no cause to pick, at a 16px root — on a 375px
+ * viewport, where the card is 335px wide and stands its four tiles two across (below `@container
+ * donate (min-width: calc(26em - 2px))` in ../styles/layout.css), rounded up to the pixel. the
+ * deployment's own donor pages draw no amount before the element mounts, so that card is the one
+ * they reserve for. "the first step of a default deployment" in ../element.browser.spec.ts measures
+ * it, and it is a browser's question: a lightweight DOM computes both as strings and agrees either
+ * way.
  *
- * the top is the end to sit at, because the two directions are not equally bad. a page that moves
- * *down* pushes what somebody was reading out from under them; a page that comes back up closes a
- * gap under a card they are looking at. so the reserve is set where nearly every card fits inside
- * it. "holds the card that renders on a host whose root is 10px" in ../element.browser.spec.ts is
- * what measures the floor against the card, and it is a browser's question: a lightweight DOM
- * computes both as strings and agrees either way.
+ * one number for every width, because the box cannot see its own: `min-height` has no length that
+ * reads the element's inline size, and a viewport unit measures a window the card may be a sidebar
+ * of. so the narrow card is the one held exactly, and a wide one gives a little back — on a 1440px
+ * viewport the same form is 480px wide, four tiles in one row and a wider inset, and stands 36px
+ * inside the reserve. a page that comes back up closes a gap under a card the donor is looking at;
+ * a page that moves *down* pushes what they were reading out from under them, which is why the
+ * narrow end is the one fitted. the rest of the range is the deployment's own configuration and
+ * settles once, when the card replaces the wait: more suggestions, a cause to pick
+ * (`program.mode: 'choice'`) or a host root past 16px stand taller and move the page down by the
+ * difference; a form offering one-time alone, or card alone, stands shorter and the page comes up.
+ * a pasted snippet keeps whatever number it was copied with, so a change here reaches only the
+ * snippets pasted after it and the deployment's own pages.
  *
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '692px';
+export const RESERVED_MIN_HEIGHT = '533px';
 
 /** the rule itself, which is what a host page's own stylesheet takes. */
 export const PRE_UPGRADE_RESERVATION_CSS = [

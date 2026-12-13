@@ -172,16 +172,18 @@ export const domPropTypes: PropTypes<{
 /**
  * the shape the skeleton is drawn at before the org's own is known.
  *
- * the common form rather than an empty box or the created one, so the reflow when the configuration
+ * the form a deployment starts with rather than an empty box, so the reflow when the configuration
  * lands is a change of content and not a change of height. three cadences is the full set a
- * deployment can offer, and six tiles is what a form suggesting the usual five amounts comes out at
- * once the Other tile is counted — two rows on the card and three at 375px, which the real tray's
- * own grid decides from these six as it would from the org's own (`.tiles` in ./styles/layout.css).
+ * deployment can offer, and four tiles is what `NEW_FORM`'s three suggestions
+ * (packages/app/src/lib/forms/new-form.ts) come out at once the Other tile is counted — one row on
+ * the card and two at 375px, which the real tray's own grid decides from these four as it would from
+ * the org's own (`.tiles` in ./styles/layout.css). the box it stands in is `.loading`'s floor, which
+ * is that form's whole first step (../embed/reservation.ts).
  *
- * a form suggesting none draws one box where these six stand and comes out shorter by a row, and
- * that is the trade: the shape is the one most cards land on rather than the one every card can.
+ * a form suggesting more draws more rows than these and comes out taller, and that is the trade:
+ * the shape is the one a deployment starts on rather than the one every card can.
  */
-export const DEFAULT_SHAPE = { frequencies: 3, amounts: 6 } as const;
+export const DEFAULT_SHAPE = { frequencies: 3, amounts: 4 } as const;
 
 type Attributes = Record<string, string | number | boolean | undefined>;
 
@@ -4983,12 +4985,11 @@ export function createCard(
  * what `build` above draws on the first step of the common form, top to bottom: the head, the
  * cadences, the amount tiles, the two optional asks and the button. the note and the tribute are on
  * every form whatever its configuration (`amountStep` above), so each takes a row here; the tiles
- * are `DEFAULT_SHAPE`'s six, which is five presets and Other, and the free entry is not drawn
- * because it stays hidden until Other is chosen. so on a form of that shape the layout the donor is
- * looking at while the request is in flight is the layout they end up with, row for row: on a wide
- * card six plain tiles come out four and two where the real tray's Other spans the rest of its row
- * (`.tiles` in ./styles/layout.css), so the second row changes shape when the configuration lands
- * and the height does not.
+ * are `DEFAULT_SHAPE`'s four, which is three presets and Other, and the free entry is not drawn
+ * because it stays hidden until Other is chosen. so on a form of that shape the tiles the donor is
+ * looking at while the request is in flight are the rows they end up with. the way to other methods
+ * under the button has no shape here: it is drawn only where the deployment offers one, and
+ * `.loading`'s floor holds its row.
  *
  * returned already inside `.card-body`, which is the box that pads (`--_inset` in
  * ./styles/layout.css) and the one every other state on this card goes through — `createUnavailable`
@@ -5030,7 +5031,7 @@ export function createSkeleton(doc: Document): HTMLElement {
 	}
 	const amounts = make(doc, 'div', { class: 'group' }, [
 		make(doc, 'div', { class: 'skeleton-block skeleton-label' }),
-		// the tiles, on the real tray's grid: six cells take the rows five presets and Other take, at
+		// the tiles, on the real tray's grid: four cells take the rows three presets and Other take, at
 		// either column count. no box under them — the entry is hidden until the Other tile is chosen
 		// (`update` above), so a shape drawing it would reserve a row most cards never open.
 		tiles
