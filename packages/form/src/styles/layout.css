@@ -167,7 +167,10 @@ form {
  * stops at the supplied height and its paint is cut there. `contain` rather than `overflow`: a host's
  * `::part(card)` may set `overflow: visible`, as the deployment's own card layout does, and the cut
  * skeleton would then paint over the page under the card. with nothing supplied there is no
- * ceiling, and a host's taller `slot="loading"` content grows the card as before.
+ * ceiling, and a host's taller `slot="loading"` content grows the card as before. the paint
+ * containment is on either way: what the wait's content paints outside its box (a shadow, a
+ * tooltip) is cut at the box, and the box is the containing block of anything `position: fixed`
+ * inside it.
  *
  * `min-height` rather than the logical property every other length in this file is written in, and
  * it is the one place that spelling is load-bearing: the pasted rule is `min-height` and the tie
