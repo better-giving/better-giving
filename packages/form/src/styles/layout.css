@@ -7,7 +7,7 @@
  *
  * two mechanisms answer instead, and which one a rule takes is a decision rather than a habit. a
  * container query against the card is for a change the card makes as a whole — the interior's inset,
- * the pair of name fields, the amount tray's columns. the tray is itself a query container for one
+ * the pair of name fields. the amount tray is itself a query container for one
  * reason: the grid lines drawn across it are measured in `cqi`, its own content width. the
  * frequency track (`.segment`) is a query container too, and ./parts.css queries it for its lines.
  *
@@ -150,7 +150,7 @@ form {
  * "reserves exactly the height the element's own sheet holds after it" in ../parts.spec.ts is what
  * keeps them one value.
  *
- * it ends where the wait does. the reserve is the first step of a default deployment on a narrow
+ * it ends where the wait does. the reserve is the first step of a default deployment on a wide
  * card (../embed/reservation.ts argues the number), so a card left standing in it is any other
  * shape stretched or squeezed to a height nothing on it asked for. the host's page has already been
  * laid out around the reserve by then and settles by the difference once; every screen after that
@@ -162,7 +162,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: 533px;
+	min-height: 549px;
 }
 
 /*
@@ -512,22 +512,16 @@ form {
 }
 
 /*
- * the amount grid: its cells are the org's presets and the other tile after them, two across on a
- * narrow card and as many as there are cells up to four on a wide one, and every row is full —
- * other takes whatever its row has left, so no cell on the board stands empty. a preset on the
- * second row is the width of one on the first, because a wider one is two figures at two sizes
- * that mean the same thing; other is the one box that spans.
- *
- * the count of cells is read off the other tile's own place among the tray's children: it follows
- * the presets (`build` in ../views.ts), so `:nth-child` on it is the number of cells, and the span
- * it takes is what four, or two, leaves over. a tray with no other tile is bare or a skeleton and
- * takes the columns and no span. the breakpoint is the card's wide one (`@container donate
- * (min-width: calc(26em - 2px))` below), off the card's clamped root rather than the host
- * document's.
+ * the amount grid: its cells are the org's presets and the other tile after them, three across on a
+ * card of any width, as the design draws the tray at 1440 and at 375 (Direction frames cOa8MnnXcH
+ * and xntuIdD-Q3 on canvas juUQQmFO_M). other is one cell like the presets and stands in the cell
+ * after the last of them, so a count that does not fill its last row leaves the rest of that row
+ * empty: every box is the width of every other, because a wider one is two figures at two sizes
+ * that mean the same thing.
  *
  * the free entry is one of these boxes rather than a control under them, and it takes a row of its
  * own: a tile's cell holds a figure and nothing else, and the entry carries a mark at each end of
- * the figure, which at the 375px card leaves the word in it cut.
+ * the figure, which in a third of the 375px card leaves the word in it cut.
  *
  * the tray the boxes stand on is painted in ./parts.css (`.segment, .tiles`); this is the flow
  * inside it. the gap is twice the tray's own inset, on both trays alike, because a grid line
@@ -537,7 +531,7 @@ form {
  */
 .tiles {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: var(--_sp2);
 	container-type: inline-size;
 }
@@ -548,11 +542,6 @@ form {
 
 .tiles > .entry {
 	grid-column: 1 / -1;
-}
-
-/* two across: an odd cell count leaves other alone on its row. */
-.tiles > .other:nth-child(odd) {
-	grid-column: span 2;
 }
 
 .names {
@@ -1229,37 +1218,8 @@ form {
 		padding: var(--_inset-wide);
 	}
 
-	.tiles {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-	}
-
 	.employer-actions {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
-	/* two presets and other are three cells, and three across is one full row. */
-	.tiles:has(> .other:nth-child(3)) {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-
-	/* four across, from the fifth cell on: other spans what its row has left. */
-	.tiles > .other:nth-child(odd) {
-		grid-column: auto;
-	}
-
-	/* raw-length-ok: `4n` is a step through the children, not a length. */
-	.tiles > .other:nth-child(4n + 5) {
-		grid-column: span 4;
-	}
-
-	/* raw-length-ok: as above. */
-	.tiles > .other:nth-child(4n + 6) {
-		grid-column: span 3;
-	}
-
-	/* raw-length-ok: as above. */
-	.tiles > .other:nth-child(4n + 7) {
-		grid-column: span 2;
 	}
 }
 

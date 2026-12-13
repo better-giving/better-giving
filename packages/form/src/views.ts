@@ -175,9 +175,9 @@ export const domPropTypes: PropTypes<{
  * the form a deployment starts with rather than an empty box, so the reflow when the configuration
  * lands is a change of content and not a change of height. three cadences is the full set a
  * deployment can offer, and four tiles is what `NEW_FORM`'s three suggestions
- * (packages/app/src/lib/forms/new-form.ts) come out at once the Other tile is counted — one row on
- * the card and two at 375px, which the real tray's own grid decides from these four as it would from
- * the org's own (`.tiles` in ./styles/layout.css). the box it stands in is `.loading`'s floor, which
+ * (packages/app/src/lib/forms/new-form.ts) come out at once the Other tile is counted — two rows at
+ * every width, which the real tray's own grid decides from these four as it would from the org's
+ * own (`.tiles` in ./styles/layout.css). the box it stands in is `.loading`'s floor, which
  * is that form's whole first step (../embed/reservation.ts).
  *
  * a form suggesting more draws more rows than these and comes out taller, and that is the trade:
@@ -5019,8 +5019,8 @@ export function createSkeleton(doc: Document): HTMLElement {
 	}
 	const amounts = make(doc, 'div', { class: 'group' }, [
 		make(doc, 'div', { class: 'skeleton-block skeleton-label' }),
-		// the tiles, on the real tray's grid: four cells take the rows three presets and Other take, at
-		// either column count. no box under them — the entry is hidden until the Other tile is chosen
+		// the tiles, on the real tray's grid: four cells take the rows three presets and Other take. no
+		// box under them — the entry is hidden until the Other tile is chosen
 		// (`update` above), so a shape drawing it would reserve a row most cards never open.
 		tiles
 	]);

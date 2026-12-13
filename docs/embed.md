@@ -7,13 +7,13 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 <style>
 	bg-donate-form:not(:defined) {
 		display: block;
-		min-height: 533px;
+		min-height: 549px;
 	}
 </style>
 <bg-donate-form form="frm_…"></bg-donate-form>
 ```
 
-The script is `async`: the page lays out before the element exists, and an unknown element is an inline box of no size. Without the style block the page jumps by the height of the card. The rule stops applying once the element is defined. The height is a new form's first step on a phone; a form with more suggested amounts or a program to pick stands taller and moves the page down by the difference once, and a wider card stands a little shorter.
+The script is `async`: the page lays out before the element exists, and an unknown element is an inline box of no size. Without the style block the page jumps by the height of the card. The rule stops applying once the element is defined. The height is a new form's first step on a desktop card 480px wide; a form with more suggested amounts or a program to pick stands taller and moves the page down by the difference once, and a narrower card, on a phone, stands a little shorter.
 
 Pasting into a CMS content block: put the rule in the theme stylesheet and paste only the script tag and the element. `<style>` is not valid inside `<body>`, and a CMS sanitizer strips it, leaving the jump with nothing on screen to say why.
 

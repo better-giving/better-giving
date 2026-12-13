@@ -638,10 +638,10 @@ describe('the sizes the card draws its type at', () => {
 	});
 });
 
-// the amount tray as a board: its cells are the org's amounts and the other tile, four across on a
-// wide card and two on a narrow one, with other taking whatever its row has left — so every row is
-// full and every line the lattice draws runs between two tiles that exist (`.tiles` in
-// ./layout.css, the grid-line rules in ./parts.css).
+// the amount tray as a board: its cells are the org's amounts and the other tile, three across on a
+// card of any width as the design draws it (frames cOa8MnnXcH and xntuIdD-Q3), with other in the
+// cell after the last amount — and every line the lattice draws runs between two tiles that exist
+// (`.tiles` in ./layout.css, the grid-line rules in ./parts.css).
 describe('the amount tray’s cells', () => {
 	afterEach(() => {
 		document.body.style.inlineSize = '';
@@ -680,12 +680,14 @@ describe('the amount tray’s cells', () => {
 	}
 
 	const CASES = [
-		{ count: 3, width: '1440px', rows: [4] },
-		{ count: 4, width: '1440px', rows: [4, 1] },
-		{ count: 6, width: '1440px', rows: [4, 3] },
-		{ count: 3, width: '375px', rows: [2, 2] },
-		{ count: 4, width: '375px', rows: [2, 2, 1] },
-		{ count: 6, width: '375px', rows: [2, 2, 2, 1] }
+		{ count: 3, width: '1440px', rows: [3, 1] },
+		{ count: 4, width: '1440px', rows: [3, 2] },
+		{ count: 5, width: '1440px', rows: [3, 3] },
+		{ count: 6, width: '1440px', rows: [3, 3, 1] },
+		{ count: 3, width: '375px', rows: [3, 1] },
+		{ count: 4, width: '375px', rows: [3, 2] },
+		{ count: 5, width: '375px', rows: [3, 3] },
+		{ count: 6, width: '375px', rows: [3, 3, 1] }
 	];
 
 	it.each(CASES)('flows $count amounts and other into rows of $rows at $width', async (shape) => {
@@ -694,16 +696,19 @@ describe('the amount tray’s cells', () => {
 		expect(rowsOf(tiles).map((row) => row.length)).toEqual(shape.rows);
 	});
 
-	it.each(CASES)('leaves no cell empty for $count amounts at $width', async (shape) => {
+	// no span: other is one cell like the amounts, standing in the cell after the last of them, and
+	// a short last row leaves what it does not fill empty.
+	it.each(CASES)('sets other in the cell after the amounts for $count at $width', async (shape) => {
 		const tiles = await tray(shape.count, shape.width);
 		const edge = content(tiles);
+		const cells = rowsOf(tiles).flat();
+		const width = cells[0]?.getBoundingClientRect().width ?? 0;
 
 		for (const row of rowsOf(tiles)) {
-			const first = row[0]?.getBoundingClientRect();
-			const last = row[row.length - 1]?.getBoundingClientRect();
-			expect(first?.left).toBeCloseTo(edge.left, 0);
-			expect(last?.right).toBeCloseTo(edge.right, 0);
+			expect(row[0]?.getBoundingClientRect().left).toBeCloseTo(edge.left, 0);
 		}
+		for (const cell of cells) expect(cell.getBoundingClientRect().width).toBeCloseTo(width, 0);
+		expect(cells[cells.length - 1]?.classList.contains('other')).toBe(true);
 		expect(tiles.lastElementChild?.previousElementSibling?.classList.contains('other')).toBe(true);
 	});
 
@@ -870,10 +875,10 @@ describe('the lines between a tray’s options', () => {
 	const INSIDE = { left: 0, top: 0, right: 0, bottom: 0 };
 
 	// one card on each side of the wide breakpoint at a 16px root, with the lines each draws held
-	// inside the pad; where the breakpoint's edge falls is the next case's.
+	// inside the pad; the next case reads the board at the breakpoint's edge.
 	it.each([
-		{ card: '416px', columns: 4, rows: 1 },
-		{ card: '300px', columns: 2, rows: 2 }
+		{ card: '416px', columns: 3, rows: 2 },
+		{ card: '300px', columns: 3, rows: 2 }
 	])(
 		'sets 3 amounts and other $columns across on a $card card, every line inside the pad',
 		async ({ card, columns, rows }) => {
@@ -900,20 +905,17 @@ describe('the lines between a tray’s options', () => {
 		}
 	);
 
-	// the breakpoint is 26em of the card's own clamped root, so its edge is a card 390px across at the
-	// 15px floor, 416px at 16px and 468px at the 18px ceiling: one px under each is two across, the
-	// edge itself is four across. the root is set on the page, which the card clamps into [15, 18].
-	//
-	// that edge is written three times — once for the columns in ./layout.css and twice for the
-	// lines in ./parts.css — so each side reads both the columns and which of the four tiles rule a
-	// vertical (`::before`) and a horizontal (`::after`): a copy that drifted draws one board's
-	// lines on the other board's columns.
+	// the card's wide breakpoint is 26em of its own clamped root, so its edge is a card 390px across
+	// at the 15px floor, 416px at 16px and 468px at the 18px ceiling. the board is three across on
+	// both sides of it, so each side reads the columns and which of the four tiles rule a vertical
+	// (`::before`) and a horizontal (`::after`): a line rule left keyed to the breakpoint draws
+	// another board's lines on these columns.
 	it.each([
 		{ root: '12px', clamped: 15, card: 390 },
 		{ root: '16px', clamped: 16, card: 416 },
 		{ root: '24px', clamped: 18, card: 468 }
 	])(
-		'turns the amounts four across at a $card px card at a $clamped px root, and not a px under it',
+		'keeps the amounts three across either side of a $card px card at a $clamped px root',
 		async ({ root, clamped, card }) => {
 			const board = async (width: number) => {
 				document.documentElement.style.fontSize = root;
@@ -937,37 +939,23 @@ describe('the lines between a tray’s options', () => {
 				};
 			};
 
-			const under = await board(card - 1);
-			expect(under.root, `the card's root clamps ${root} to ${clamped}px`).toBe(clamped);
-			expect(under.columns).toBe(2);
-			expect(under.verticals, 'two across: a vertical before the 2nd and 4th').toEqual([
-				false,
-				true,
-				false,
-				true
-			]);
-			expect(under.horizontals, 'two across: a horizontal above the 3rd').toEqual([
-				false,
-				false,
-				true,
-				false
-			]);
-
-			const edge = await board(card);
-			expect(edge.root, `the card's root clamps ${root} to ${clamped}px`).toBe(clamped);
-			expect(edge.columns).toBe(4);
-			expect(edge.verticals, 'four across: a vertical before all but the 1st').toEqual([
-				false,
-				true,
-				true,
-				true
-			]);
-			expect(edge.horizontals, 'four across: one row, no horizontal').toEqual([
-				false,
-				false,
-				false,
-				false
-			]);
+			for (const width of [card - 1, card]) {
+				const drawn = await board(width);
+				expect(drawn.root, `the card's root clamps ${root} to ${clamped}px`).toBe(clamped);
+				expect(drawn.columns, `${width}px`).toBe(3);
+				expect(drawn.verticals, 'three across: a vertical before the 2nd and 3rd').toEqual([
+					false,
+					true,
+					true,
+					false
+				]);
+				expect(drawn.horizontals, 'three across: a horizontal above the 4th').toEqual([
+					false,
+					false,
+					false,
+					true
+				]);
+			}
 		}
 	);
 

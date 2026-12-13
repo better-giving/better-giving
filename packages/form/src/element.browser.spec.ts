@@ -343,18 +343,19 @@ describe('the box a host page holds before the element upgrades', () => {
 			};
 		}
 
-		// on a 375px viewport the card is 335px wide and stands its four tiles two across.
-		it('is what the reserve holds, to the pixel, on a 375px viewport', async () => {
-			const { reserve, card } = await opened(375, 335);
+		// on a 1440px viewport the card is 480px wide, its four tiles in two rows of three, at the
+		// wider inset.
+		it('is what the reserve holds, to the pixel, on a 1440px viewport', async () => {
+			const { reserve, card } = await opened(1440, 480);
 
 			expect(reserve - card).toBeGreaterThanOrEqual(0);
 			expect(reserve - card).toBeLessThan(1);
 		});
 
-		// on a 1440px viewport it is 480px wide, four tiles across in one row and a wider inset, and
-		// gives the difference back once as it mounts: the page comes up, never down.
-		it('stands inside the reserve on a 1440px viewport', async () => {
-			const { reserve, card } = await opened(1440, 480);
+		// on a 375px viewport it is 335px wide at the narrower inset, and gives the difference back
+		// once as it mounts: the page comes up, never down.
+		it('stands inside the reserve on a 375px viewport', async () => {
+			const { reserve, card } = await opened(375, 335);
 
 			expect(reserve).toBeGreaterThanOrEqual(card);
 		});

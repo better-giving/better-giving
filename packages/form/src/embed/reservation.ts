@@ -45,9 +45,9 @@
  *
  * the number is the first step of the form a deployment starts with, measured as it mounts — one
  * currency, the three suggestions and Other of `NEW_FORM` in packages/app/src/lib/forms/new-form.ts,
- * one-time and monthly, a way to give besides card and no cause to pick, at a 16px root — on a 375px
- * viewport, where the card is 335px wide and stands its four tiles two across (below `@container
- * donate (min-width: calc(26em - 2px))` in ../styles/layout.css), rounded up to the pixel. the
+ * one-time and monthly, a way to give besides card and no cause to pick, at a 16px root — on a
+ * 1440px viewport, where the card is 480px wide and takes the wider inset (`@container donate
+ * (min-width: calc(26em - 2px))` in ../styles/layout.css), rounded up to the pixel. the
  * deployment's own donor pages draw no amount before the element mounts, so that card is the one
  * they reserve for. "the first step of a default deployment" in ../element.browser.spec.ts measures
  * it, and it is a browser's question: a lightweight DOM computes both as strings and agrees either
@@ -55,12 +55,12 @@
  *
  * one number for every width, because the box cannot see its own: `min-height` has no length that
  * reads the element's inline size, and a viewport unit measures a window the card may be a sidebar
- * of. so the narrow card is the one held exactly, and a wide one gives a little back — on a 1440px
- * viewport the same form is 480px wide, four tiles in one row and a wider inset, and stands 36px
- * inside the reserve. a page that comes back up closes a gap under a card the donor is looking at;
- * a page that moves *down* pushes what they were reading out from under them, which is why the
- * narrow end is the one fitted. the rest of the range is the deployment's own configuration and
- * settles once, when the card replaces the wait: more suggestions, a program to pick
+ * of. so the taller card is the one held exactly, and the other gives a little back — on a 375px
+ * viewport the same form is 335px wide with the narrower inset, its tiles in the same two rows of
+ * three, and stands inside the reserve by the difference in inset. a page that comes back up closes
+ * a gap under a card the donor is looking at; a page that moves *down* pushes what they were
+ * reading out from under them, which is why the taller end is the one fitted. the rest of the range
+ * is the deployment's own configuration and settles once, when the card replaces the wait: more suggestions, a program to pick
  * (`program.mode: 'choice'`) or a host root past 16px stand taller and move the page down by the
  * difference; a form offering one-time alone, or card alone, stands shorter and the page comes up.
  * a pasted snippet keeps whatever number it was copied with, so a change here reaches only the
@@ -69,7 +69,7 @@
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '533px';
+export const RESERVED_MIN_HEIGHT = '549px';
 
 /** the rule itself, which is what a host page's own stylesheet takes. */
 export const PRE_UPGRADE_RESERVATION_CSS = [
