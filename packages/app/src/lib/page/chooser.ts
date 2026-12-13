@@ -8,7 +8,7 @@ import type { ProgramMode } from '../forms/program-modes';
 import type { PageType } from './keys';
 
 /** donors choose among two programs or more, which is where a chooser earns its place. */
-export function offersProgramChoice(mode: ProgramMode, programs: number): boolean {
+function offersProgramChoice(mode: ProgramMode, programs: number): boolean {
 	return mode === 'choice' && programs >= 2;
 }
 

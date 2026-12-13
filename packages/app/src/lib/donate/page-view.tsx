@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useId } from 'react';
 import type { ProgramMode } from '../forms/program-modes';
 import type { Page } from '../page/catalog';
-import { offersProgramChoice } from '../page/chooser';
+import { pageDrawsChooser } from '../page/chooser';
 import { imageSrc } from '../page/image-src';
 import type { PageType } from '../page/keys';
 import { type ProfileShape, profileShape } from '../page/profile-shape';
@@ -358,9 +358,9 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 	}
 }
 
-/** whether the page draws the program chooser: donors choose among two programs or more. */
+/** whether the page draws the program chooser: the rule the loader sizes the form's reserve by. */
 const offersChoice = (props: PageViewProps): boolean =>
-	offersProgramChoice(props.programMode, props.programs.length);
+	pageDrawsChooser(props.type, props.programMode, props.programs.length);
 
 /**
  * the program chooser, which stands only where `offersChoice`. a `heading` stands over it, so a
