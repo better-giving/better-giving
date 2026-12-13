@@ -81,8 +81,12 @@
    sans a Linux without Liberation falls back to (the `DejaVu` families). a reader with neither
    gets the platform's own sans, unmatched. the regular local face stands in at 400 and 500 and the
    bold from 600, each at the weight of the red hat file it is matched to, so none is synthesised.
-   ./fonts.spec.ts holds every text and display file to a stand-in on each, and each stand-in to
-   red hat's vertical metrics. mono has none: no line above a donor page's gift form is set in it.
+   a display face sets titles, a few words on a line, which a running-text average misses by up to
+   two hundredths either way; a title that fits one line in its stand-in and wraps in red hat drops
+   the page when the face lands. so each display stand-in is drawn two and a half hundredths wider
+   than its match, and wraps wherever red hat does: its swap can only pull a line back up.
+   ./fonts.spec.ts holds every text and display file to a stand-in on each, each stand-in to its
+   width match and that margin, and each to red hat's vertical metrics. mono has none: no line above a donor page's gift form is set in it.
 
    all three families are licensed under the sil open font license 1.1, which requires the copyright
    notice and the licence to travel with the binaries wherever they go, and a fork of this
@@ -238,9 +242,9 @@
 		src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
 		font-weight: 500;
 		font-style: normal;
-		size-adjust: 101.84%;
-		ascent-override: 99.96%;
-		descent-override: 29.95%;
+		size-adjust: 104.39%;
+		ascent-override: 97.52%;
+		descent-override: 29.22%;
 		line-gap-override: 0%;
 	}
 
@@ -251,9 +255,9 @@
 			local('LiberationSans-Bold');
 		font-weight: 600;
 		font-style: normal;
-		size-adjust: 96.35%;
-		ascent-override: 105.65%;
-		descent-override: 31.65%;
+		size-adjust: 98.76%;
+		ascent-override: 103.08%;
+		descent-override: 30.88%;
 		line-gap-override: 0%;
 	}
 
@@ -264,9 +268,9 @@
 			local('LiberationSans-Bold');
 		font-weight: 700;
 		font-style: normal;
-		size-adjust: 98.34%;
-		ascent-override: 103.52%;
-		descent-override: 31.02%;
+		size-adjust: 100.8%;
+		ascent-override: 100.99%;
+		descent-override: 30.26%;
 		line-gap-override: 0%;
 	}
 
@@ -319,9 +323,9 @@
 		src: local('DejaVu Sans'), local('DejaVuSans');
 		font-weight: 500;
 		font-style: normal;
-		size-adjust: 89.07%;
-		ascent-override: 114.29%;
-		descent-override: 34.24%;
+		size-adjust: 91.3%;
+		ascent-override: 111.5%;
+		descent-override: 33.41%;
 		line-gap-override: 0%;
 	}
 
@@ -330,9 +334,9 @@
 		src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
 		font-weight: 600;
 		font-style: normal;
-		size-adjust: 80.56%;
-		ascent-override: 126.37%;
-		descent-override: 37.86%;
+		size-adjust: 82.57%;
+		ascent-override: 123.29%;
+		descent-override: 36.94%;
 		line-gap-override: 0%;
 	}
 
@@ -341,9 +345,9 @@
 		src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
 		font-weight: 700;
 		font-style: normal;
-		size-adjust: 82.22%;
-		ascent-override: 123.82%;
-		descent-override: 37.1%;
+		size-adjust: 84.28%;
+		ascent-override: 120.79%;
+		descent-override: 36.19%;
 		line-gap-override: 0%;
 	}
 }

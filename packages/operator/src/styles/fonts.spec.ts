@@ -192,4 +192,38 @@ describe('the faces that stand in until the files arrive', () => {
 			expect(fallback.gap).toBe(0);
 		}
 	);
+
+	// each stand-in's width match by the method ./fonts.css's header states: red hat's average
+	// advance over the local face's, weighted by english letter frequency. a title is one line of a
+	// few words, which an average over running text misses by up to two hundredths either way, and a
+	// title that fits one line in its stand-in and two in red hat pushes the page down when the face
+	// lands. so a display face's stand-in is drawn `DISPLAY_MARGIN` wider than its match: wide enough
+	// to wrap wherever red hat does, so the swap can only pull a line back up.
+	const MATCHED: Record<string, number> = {
+		'Red Hat Text Liberation 400': 100.06,
+		'Red Hat Text Liberation 500': 104.86,
+		'Red Hat Text Liberation 600': 99.82,
+		'Red Hat Text Liberation 700': 102.5,
+		'Red Hat Display Liberation 500': 101.84,
+		'Red Hat Display Liberation 600': 96.35,
+		'Red Hat Display Liberation 700': 98.34,
+		'Red Hat Text DejaVu 400': 87.52,
+		'Red Hat Text DejaVu 500': 91.72,
+		'Red Hat Text DejaVu 600': 83.45,
+		'Red Hat Text DejaVu 700': 85.69,
+		'Red Hat Display DejaVu 500': 89.07,
+		'Red Hat Display DejaVu 600': 80.56,
+		'Red Hat Display DejaVu 700': 82.22
+	};
+	const DISPLAY_MARGIN = 1.025;
+
+	it.each(fallbacks.map((fallback) => [`${fallback.family} ${fallback.weight}`, fallback]))(
+		'draws %s at its width match, a display face wider by the title margin',
+		(name, fallback) => {
+			const matched = MATCHED[name];
+			if (matched === undefined) throw new Error(`no width match for ${name}`);
+			const margin = fallback.family.startsWith('Red Hat Display') ? DISPLAY_MARGIN : 1;
+			expect(fallback.size).toBeCloseTo(matched * margin, 1);
+		}
+	);
 });
