@@ -213,13 +213,16 @@ describe('a live fundraiser, part way', () => {
 		expect(root.querySelector('main')?.id).toBe('main');
 	});
 
-	it('ends on the site footer: the legal line once, then the ways to reach the organisation', () => {
+	it('ends on the site footer: the legal block once, then the ways to reach the organisation', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const feet = root.querySelectorAll('footer');
 		expect(feet).toHaveLength(1);
-		expect(feet[0]?.querySelector('p')?.textContent).toBe(
-			'Harbor Light · EIN 84-1234567 · 2200 Lake Avenue, Cleveland, Ohio'
-		);
+		expect([...(feet[0]?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+			'Harbor Light',
+			'EIN 84-1234567',
+			'2200 Lake Avenue, Cleveland, Ohio'
+		]);
+		expect(feet[0]?.textContent).not.toContain('·');
 		expect(feet[0]?.querySelector('a[href="mailto:hello@harborlight.example"]')).not.toBeNull();
 		expect(feet[0]?.querySelector('a[href="/fundraise"]')).toBeNull();
 	});
@@ -435,9 +438,12 @@ describe('an ended fundraiser', () => {
 
 	it('closes on the site footer stating the organisation’s legal details, as the live page does', () => {
 		const footer = ended().querySelector('footer.ds-site-footer-compact');
-		expect(footer?.textContent).toContain(
-			'Harbor Light · EIN 84-1234567 · 2 Pier Road, Halifax, NS'
-		);
+		expect([...(footer?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+			'Harbor Light',
+			'EIN 84-1234567',
+			'2 Pier Road, Halifax, NS'
+		]);
+		expect(footer?.textContent).not.toContain('·');
 	});
 });
 

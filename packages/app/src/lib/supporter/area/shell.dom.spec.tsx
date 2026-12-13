@@ -23,14 +23,18 @@ describe('the supporter area’s site footer', () => {
 		).toBeTruthy();
 	});
 
-	it('states the legal name, the EIN and the address on one line', () => {
+	it('states the legal name, the EIN and the address, each on its own line', () => {
 		const { root } = frame({
 			ein: '84-2917453',
 			addressLines: ['410 Alder Street', 'Portland, OR 97214']
 		});
-		expect(one(root, 'footer p').textContent).toBe(
-			'Harbor Light · EIN 84-2917453 · 410 Alder Street, Portland, OR 97214'
-		);
+		const footer = one(root, 'footer');
+		expect([...footer.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+			'Harbor Light',
+			'EIN 84-2917453',
+			'410 Alder Street, Portland, OR 97214'
+		]);
+		expect(footer.textContent).not.toContain('·');
 	});
 
 	it('draws no links where the organisation has set none, and a donor is shown no staff link', () => {

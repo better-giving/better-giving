@@ -8,8 +8,9 @@ import type { PageGoal, PageMoney } from './types';
 // the bar already say the figures. the percent is worked out as the item's usage note says
 // (packages/operator/src/registry/styles/progress-css.usage.md), whole and rounded down, and drives
 // the fill, `aria-valuenow` and the state alike; past the goal the bar stays full and
-// `aria-valuetext` says the real figure. `goalMinor` is positive: `parsePage` in
-// ../../page/catalog.ts refuses any other goal.
+// `aria-valuetext` says the real figure. under the bar, "Goal reached" and "Ends <date>" each have
+// their own place on one row: the first at the start, the second right-aligned at the end.
+// `goalMinor` is positive: `parsePage` in ../../page/catalog.ts refuses any other goal.
 
 export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly money: PageMoney }) {
 	const raised = formatOffer(goal.raisedMinor, money.locale, money.currency);
@@ -17,10 +18,6 @@ export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly mon
 	const percent = Math.floor((goal.raisedMinor * 100) / goal.goalMinor);
 	const capped = Math.min(percent, 100);
 	const reached = percent >= 100;
-	const meta = [
-		reached ? 'Goal reached' : null,
-		goal.endsAt === null ? null : `Ends ${goal.endsAt}`
-	].filter((part) => part !== null);
 	const track = (
 		<div className="ds-progress">
 			<div
@@ -44,7 +41,12 @@ export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly mon
 				<span className="page-goal-of">raised of {total} goal</span>
 			</p>
 			{track}
-			{meta.length === 0 ? null : <p className="page-goal-meta">{meta.join(' · ')}</p>}
+			{reached || goal.endsAt !== null ? (
+				<div className="page-goal-meta">
+					{reached ? <p>Goal reached</p> : null}
+					{goal.endsAt === null ? null : <p className="page-goal-ends">Ends {goal.endsAt}</p>}
+				</div>
+			) : null}
 		</div>
 	);
 }

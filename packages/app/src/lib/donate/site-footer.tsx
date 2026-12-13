@@ -4,11 +4,12 @@ import type { OrgInfo } from './sections/types';
 import { StaffMarkerContext } from './staff-marker-context';
 
 // the foot of every donor page: the registry's compact site footer
-// (packages/operator/src/registry/styles/site-footer-css.usage.md). its line is who the gift is
+// (packages/operator/src/registry/styles/site-footer-css.usage.md). its lines say who the gift is
 // made to, as the organisation's legal details state it — the legal name, the EIN and the postal
-// address, joined by a middle dot so a screen reader and a copied selection meet each apart — and
-// its links are the ways to reach the organisation: the email, then the social links in the
-// console's order. each detail is drawn only where the organisation has set it.
+// address, each on its own line in one block at the row's start, with no joiner between them (an
+// address's own lines stay joined by commas) — and its links are the ways to reach the
+// organisation: the email, then the social links in the console's order. each detail is drawn only
+// where the organisation has set it.
 //
 // the list ends with a quiet "Console" link to the dashboard only on a browser that has signed in
 // as staff before (`StaffMarkerContext`, read off a cookie by ../../root.tsx): a donor is shown no
@@ -20,7 +21,7 @@ import { StaffMarkerContext } from './staff-marker-context';
 const CONSOLE_PATH = '/admin';
 
 export type SiteFooterInfo = Omit<OrgInfo, 'legalName'> & {
-	/** null where none is set, which leaves the name out of the line. */
+	/** null where none is set, which leaves the name out of the lines. */
 	readonly legalName: string | null;
 };
 
@@ -38,19 +39,23 @@ export const NAMELESS_FOOTER: SiteFooterInfo = {
 
 export function SiteFooter({ info }: { readonly info: SiteFooterInfo }) {
 	const returningStaff = useContext(StaffMarkerContext);
-	const line = [
+	const lines = [
 		info.legalName,
 		info.ein === null ? null : `EIN ${info.ein}`,
 		info.addressLines.length === 0 ? null : info.addressLines.join(', ')
-	]
-		.filter((part) => part !== null)
-		.join(' · ');
+	].filter((part) => part !== null);
 	const linked = info.email !== null || info.socialLinks.length > 0 || returningStaff;
-	if (line === '' && !linked) return null;
+	if (lines.length === 0 && !linked) return null;
 	return (
 		<footer className="ds-site-footer-compact">
 			<div className="ds-site-footer-compact-row">
-				{line === '' ? null : <p>{line}</p>}
+				{lines.length === 0 ? null : (
+					<div>
+						{lines.map((line) => (
+							<p key={line}>{line}</p>
+						))}
+					</div>
+				)}
 				{linked ? (
 					<nav aria-label="Footer">
 						<ul>

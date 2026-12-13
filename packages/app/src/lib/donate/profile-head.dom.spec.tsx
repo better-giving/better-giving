@@ -457,9 +457,12 @@ describe('the footer', () => {
 		const root = draw(FULL);
 		const footers = root.querySelectorAll('footer');
 		expect(footers).toHaveLength(1);
-		expect(footers[0]?.querySelector('p')?.textContent).toBe(
-			'Harbor Light · EIN 13-2468101 · 2200 Lake Avenue, Cleveland, Ohio, United States'
-		);
+		expect([...(footers[0]?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+			'Harbor Light',
+			'EIN 13-2468101',
+			'2200 Lake Avenue, Cleveland, Ohio, United States'
+		]);
+		expect(footers[0]?.textContent).not.toContain('·');
 		expect(
 			footers[0]?.querySelector('a[aria-label="Instagram, opens in a new tab"]')
 		).not.toBeNull();

@@ -189,12 +189,19 @@ describe('the site chrome', () => {
 
 	it('states the legal block once, in the site footer, after the share row', () => {
 		const root = mount(<PageView {...props('campaign', CARD)} />);
-		const legal =
-			'Northside Neighbors · EIN 84-2913377 · 40 Elm Street, Easton, PA 18042, United States';
-		const lines = [...root.querySelectorAll('p')].filter((p) => p.textContent === legal);
-		expect(lines).toHaveLength(1);
-		const footer = lines[0]?.closest('footer');
+		const legal = [
+			'Northside Neighbors',
+			'EIN 84-2913377',
+			'40 Elm Street, Easton, PA 18042, United States'
+		];
+		for (const fact of legal) {
+			expect([...root.querySelectorAll('p')].filter((p) => p.textContent === fact)).toHaveLength(1);
+		}
+		const footer = [...root.querySelectorAll('p')]
+			.find((p) => p.textContent === legal[0])
+			?.closest('footer');
 		expect(footer?.className).toBe('ds-site-footer-compact');
+		expect(footer?.textContent).not.toContain('·');
 		const share = root.querySelector('[data-area="share"]');
 		expect(
 			share !== null && footer !== null && footer !== undefined
