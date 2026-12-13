@@ -1593,3 +1593,51 @@ describe('a page holding several forms', () => {
 		expect(loadStripe).toHaveBeenCalledTimes(2);
 	});
 });
+
+// a page of the deployment's own can define the element itself, through the package's published
+// entry, on a runtime whose read answers a configuration the page already holds: a draft's preview,
+// which the public read refuses as not published.
+describe('the element entry a page defines the element through', () => {
+	const HELD = {
+		formId: 'frm_draft',
+		providers: [{ name: 'stripe', publishableKey: 'pk_test_x' }],
+		currencies: [
+			{
+				code: 'USD',
+				suggestedAmountsMinor: [2500, 10_000],
+				feeRules: { card: { percent: 0.029, fixedMinor: 30 } }
+			}
+		],
+		minAmountMinor: 500,
+		maxAmountMinor: 5_000_000,
+		frequencies: ['one_time'],
+		paymentMethods: ['card'],
+		feeCoverage: 'optional',
+		locale: 'en-US',
+		orgLegalName: 'Acme Relief Fund',
+		ein: '12-3456789',
+		deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
+	};
+
+	it('boots the element on the configuration the page hands it, and reads nothing over the network', async () => {
+		const fetched = stubFetch(json({ error: 'form_not_published' }, 409));
+		const entry = await import('@better-giving/form/element');
+		const reads: string[] = [];
+		const tag = `${entry.DONATE_FORM_TAG}-held-${started++}`;
+		entry.defineDonateForm(
+			entry.createFormRuntime(DEPLOYMENT, document, async (formId) => {
+				reads.push(formId);
+				return HELD;
+			}),
+			tag
+		);
+		const host = document.createElement(tag);
+		host.setAttribute('form', 'frm_draft');
+		document.body.append(host);
+		await settle();
+
+		expect(reads).toEqual(['frm_draft']);
+		expect(fetched).not.toHaveBeenCalled();
+		expect(host.shadowRoot?.querySelectorAll('[part~="amount-option"]')).toHaveLength(3);
+	});
+});

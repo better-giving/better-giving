@@ -195,8 +195,17 @@ function pledgeUuid(): string {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** everything the element cannot build for itself, for one deployment. */
-export function createFormRuntime(origin: string | null, doc: Document): FormRuntime {
+/**
+ * everything the element cannot build for itself, for one deployment.
+ *
+ * `loadConfig` stands in for the deployment's read, for a page that already holds the configuration
+ * (./define.ts); absent, the configuration is read from `origin`.
+ */
+export function createFormRuntime(
+	origin: string | null,
+	doc: Document,
+	loadConfig?: FormRuntime['loadConfig']
+): FormRuntime {
 	// built per configuration rather than once, which is what `FormRuntime.checkout` in
 	// ../element.ts describes: the ports a form runs on are a function of the config it booted
 	// with. `quote` needs only the deployment's origin, and the payment surface needs the config
@@ -256,7 +265,7 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 	};
 
 	return {
-		loadConfig: shareReads(createLoadConfig(origin)),
+		loadConfig: loadConfig ?? shareReads(createLoadConfig(origin)),
 		checkout: (config, mount, onRail, onUnavailable, boot, fund, ira) => {
 			// the return this gift is resuming, where this form is the one that sent the donor away.
 			// read here rather than where `post` is built, because the answer is per form and per
