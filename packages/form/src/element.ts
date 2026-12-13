@@ -641,8 +641,10 @@ function refusedAs(error: unknown, code: string): boolean {
 
 /**
  * how long a program page's refused quote waits on the form's own read before the refusal goes on
- * as it came. inside `PORT_TIMEOUT_MS` (./checkout.machine.ts) with the request it follows, so the
- * failure screen is still first drawn knowing which it is.
+ * as it came. the wait starts once the quote is refused and counts against the quoting step's
+ * `PORT_TIMEOUT_MS` (./checkout.machine.ts) with the request it follows: a refusal that lands more
+ * than this long before that timeout is told apart before the failure screen is first drawn, and a
+ * later one can be overtaken by the timeout, which draws the step's own failure instead.
  */
 export const REREAD_DEADLINE_MS = 5000;
 
@@ -1268,8 +1270,10 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 
 		/**
 		 * whether the form still reads, asked by a program page whose quote was refused as an unknown
-		 * form: a read that answers a configuration is a form still taking gifts, so the refusal was the
-		 * page's program. a refusal, a failure, the deadline and the boot ending are all `false`.
+		 * form: a read that answers a configuration is taken as a form still taking gifts, so the refusal
+		 * was the page's program. a refusal, a failure, the deadline and the boot ending are all `false`.
+		 * a host's config cache keeps answering the read for up to 60 seconds past its last put
+		 * (AGENTS.md → Storage), so a form deleted inside that window is told as its program stopping.
 		 */
 		async #formStillReads(formId: string): Promise<boolean> {
 			const boot = this.#rereads;
@@ -1512,8 +1516,8 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 								pageProgramId: asked.pageProgramId,
 								// the endpoint refuses a program no longer active and a form that is gone with
 								// the same `form_not_found` (`QuoteRequest.pageProgramId` in ./v1.ts), so the
-								// form's own read tells the two apart, before the refusal reaches the flow and
-								// so before the failure screen is first drawn.
+								// form's own read tells the two apart before the refusal reaches the flow
+								// (`REREAD_DEADLINE_MS` above says when that holds).
 								ports: {
 									...ports,
 									quote: async (request: QuoteRequest) => {
