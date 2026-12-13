@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { RESERVE_PROPERTY } from '@better-giving/form/embed/reservation';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
@@ -228,13 +229,50 @@ describe('the names ./page.css reads and writes', () => {
 		).toEqual([]);
 	});
 
-	it('writes no `--donate-*` name the form does not register, here or on the root', () => {
-		const registered = new Set(Object.keys(seedDefaults));
+	it('writes no `--donate-*` name the form does not register or publish, here or on the root', () => {
+		const registered = new Set([...Object.keys(seedDefaults), RESERVE_PROPERTY]);
 		const written = [...declares(pageText, '--donate-'), ...Object.keys(root().inline)].filter(
 			(name) => name.startsWith('--donate-')
 		);
 		expect(written.length).toBeGreaterThan(0);
 		expect(written.filter((name) => !registered.has(name))).toEqual([]);
+	});
+});
+
+// the box ./donate-form.tsx draws until it hydrates, the element it swaps in until that is defined,
+// and the element's own wait (`.loading` in packages/form/src/styles/layout.css) are one height
+// only if one value holds all three: the height this sheet picks is handed to the element as the
+// form's published `--donate-reserve`, and both of the page's boxes read it back.
+describe('the gift form’s reserve', () => {
+	const SHAPES = ':is([data-gift-form-reserve], bg-donate-form)';
+	const holding = (decls: Scope) => decls['min-block-size'];
+
+	it('hands the element the phone’s height, and the wide height from the page’s 30rem', () => {
+		expect(declared(page, `.page ${SHAPES}`)[RESERVE_PROPERTY]).toBe(
+			`var(${RESERVE_PROPERTIES.phone})`
+		);
+		expect(
+			declared(page, '@container page (min-width: 30rem)', `.page ${SHAPES}`)[RESERVE_PROPERTY]
+		).toBe(`var(${RESERVE_PROPERTIES.wide})`);
+	});
+
+	it('hands it the wide card’s height less its edge and inset on the card layout’s panel', () => {
+		expect(
+			declared(
+				page,
+				'@container page (min-width: 60rem)',
+				`.page[data-layout='card'] .page-layout ${SHAPES}`
+			)[RESERVE_PROPERTY]
+		).toBe(`calc( var(${RESERVE_PROPERTIES.wide}) - 2 * var(--_border) - 2 * var(--_inset-wide) )`);
+	});
+
+	it('holds the box and the undefined element at what it hands the element, and nowhere else', () => {
+		const reserving = page.filter(({ at }) =>
+			/data-gift-form-reserve|bg-donate-form:not\(:defined\)/.test(at.at(-1) ?? '')
+		);
+		expect(reserving.map(({ decls }) => holding(decls)).filter(Boolean)).toEqual([
+			`var(${RESERVE_PROPERTY})`
+		]);
 	});
 });
 

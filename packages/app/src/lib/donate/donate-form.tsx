@@ -37,11 +37,11 @@ import * as copy from './copy';
 // the box stands at the first step this config draws, which the loader reckons on the server
 // (`giftFormReserve` in $lib/server/pages/reserve.ts) for the card at both of the box's shapes and
 // this writes onto it as `RESERVE_PROPERTIES`; ./page.css picks between them at the page's `30rem`
-// and holds the undefined element to the same height, in place of the pasted snippet's fixed
-// `RESERVED_MIN_HEIGHT`. the render after hydration swaps the element in, in one commit, carrying
-// the same two properties until it is defined. from then until its config read lands the element
-// holds its own wait (`.loading` in packages/form/src/styles/layout.css), which is
-// `RESERVED_MIN_HEIGHT` and which no page rule reaches.
+// and hands the one it picks to the element as the form's `--donate-reserve`, in place of the pasted
+// snippet's fixed `RESERVED_MIN_HEIGHT`. the render after hydration swaps the element in, in one
+// commit, carrying the same two properties: ./page.css holds it at that height until it is defined,
+// and from then until its config read lands the element's own wait (`.loading` in
+// packages/form/src/styles/layout.css) stands at the same `--donate-reserve`.
 //
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
 // that is on: react 19 sets a custom element's attribute from a string. events come in through a

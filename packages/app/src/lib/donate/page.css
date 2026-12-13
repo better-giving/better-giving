@@ -687,19 +687,26 @@ body {
    the phone's card below 30rem and the wide card from it. the card takes its wide inset from a
    page about 455px wide, so between that and 30rem the box is short by the difference. an undefined
    element is inline, and `display: block` is what lets it hold a block size at all. this is the
-   page's own version of the pasted snippet's fixed rule (`PRE_UPGRADE_RESERVATION_CSS` in
-   packages/form/src/embed/reservation.ts), which no donor page carries. */
-.page [data-gift-form-reserve],
-.page bg-donate-form:not(:defined) {
-	display: block;
-	min-block-size: var(--page-form-reserve);
+   page's own version of the pasted snippet's rule (`PRE_UPGRADE_RESERVATION_CSS` in
+   packages/form/src/embed/reservation.ts), which no donor page carries.
+   the height picked here is the form's published `--donate-reserve` (packages/form/custom-elements.json),
+   written on the box and on the element alike, and the two boxes read it back: the element inherits
+   it into its shadow root, where its wait (`.loading` in packages/form/src/styles/layout.css) stands
+   at it too, so the box, the undefined element and the wait are one height. */
+.page :is([data-gift-form-reserve], bg-donate-form) {
+	--donate-reserve: var(--page-form-reserve);
 }
 
 @container page (min-width: 30rem) {
-	.page [data-gift-form-reserve],
-	.page bg-donate-form:not(:defined) {
-		min-block-size: var(--page-form-reserve-wide);
+	.page :is([data-gift-form-reserve], bg-donate-form) {
+		--donate-reserve: var(--page-form-reserve-wide);
 	}
+}
+
+.page [data-gift-form-reserve],
+.page bg-donate-form:not(:defined) {
+	display: block;
+	min-block-size: var(--donate-reserve);
 }
 
 /* the donation box on the page's own ground, the plain page's included, is a plane like the rest:
@@ -855,10 +862,8 @@ body {
 	/* the reserve takes the same edge and inset off the wide card's height: the step is reckoned
 	   for a card drawn with both, at the wide inset its body takes (`.card-body` in
 	   packages/form/src/styles/layout.css). */
-	.page[data-layout='card']
-		.page-layout
-		:is([data-gift-form-reserve], bg-donate-form:not(:defined)) {
-		min-block-size: calc(
+	.page[data-layout='card'] .page-layout :is([data-gift-form-reserve], bg-donate-form) {
+		--donate-reserve: calc(
 			var(--page-form-reserve-wide) -
 			2 *
 			var(--_border) -

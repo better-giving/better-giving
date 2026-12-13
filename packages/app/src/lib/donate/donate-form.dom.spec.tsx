@@ -129,7 +129,7 @@ describe('hydrating the server’s html', () => {
 		expect(host.textContent).not.toContain(copy.GIFT_FORM_LOADING);
 	});
 
-	it('carries the box’s two heights onto the element, which ./page.css holds until it is defined', async () => {
+	it('carries the box’s two heights onto the element, which ./page.css hands it as its reserve', async () => {
 		const { host, served: html } = await hydrateUpgraded(<DonateForm {...BOX} />);
 		expect(heights(host.querySelector('bg-donate-form'))).toEqual(
 			heights(html.querySelector(RESERVE))
