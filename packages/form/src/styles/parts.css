@@ -3191,6 +3191,24 @@ button.step-dot:focus-visible .step-mark {
 }
 
 /*
+ * forced colours repaint the chosen tile's face as the canvas and drop its lift, which is every way
+ * it is drawn chosen, so under the caret it would ring exactly as an unchosen tile does. it takes
+ * `Highlight`, the mode's own word for a thing the user picked, as its fill and `HighlightText` as
+ * its ink, the way the ticked box near the end of this sheet does, resting and focused alike; the
+ * ring stays the user's own colour outside that fill.
+ */
+@media (forced-colors: active) {
+	.tiles > [part~='amount-option'][part~='selected'] {
+		background: Highlight;
+		color: HighlightText;
+	}
+
+	.tiles > [part~='amount-option'][part~='selected'] .amount-label {
+		color: HighlightText;
+	}
+}
+
+/*
  * a picked contribution chip, whose `box-shadow` is spent on its thickened edge: the edge kept, the
  * band of `--_n1` outside it and the ring outside that, the construction of a control the primary
  * marks. an unpicked chip takes the single ring of the first rule in this block.

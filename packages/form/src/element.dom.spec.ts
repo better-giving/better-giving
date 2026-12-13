@@ -12264,6 +12264,43 @@ describe('the contribution row', () => {
 	});
 });
 
+// forced colours replace the chosen tile's face with the canvas and drop its lift, which is every way
+// it is drawn chosen, so a chosen tile under the caret would ring exactly as an unchosen one does.
+// read from source, as the picked contribution chip's forced-colors rule is above. focus touches
+// neither the fill nor the ink, so the one rule serves the chosen tile resting and under the caret.
+describe('the chosen amount tile in forced colours', () => {
+	const sheet = partStyles.replace(/\/\*[\s\S]*?\*\//g, '');
+	const forced = [...sheet.matchAll(/@media \(forced-colors: active\)\s*\{([\s\S]*?\}\s*)\}/g)].map(
+		(block) => block[1] ?? ''
+	);
+	/** the declarations of the forced-colors rule whose selector list is exactly `selectors`. */
+	function forcedRule(selectors: readonly string[]): Record<string, string> | undefined {
+		for (const block of forced) {
+			for (const [, head = '', body = ''] of block.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+				const list = head.split(',').map((selector) => selector.replace(/\s+/g, ' ').trim());
+				if (list.join('|') !== selectors.join('|')) continue;
+				return Object.fromEntries(
+					body
+						.split(';')
+						.map((line) => line.split(':').map((part) => part.trim()))
+						.filter((pair): pair is [string, string] => pair[0] !== '' && pair[1] !== undefined)
+				);
+			}
+		}
+		return undefined;
+	}
+
+	it('fills the chosen tile in the mode’s own picked colours, resting and under the caret', () => {
+		expect(forcedRule([".tiles > [part~='amount-option'][part~='selected']"])).toEqual({
+			background: 'Highlight',
+			color: 'HighlightText'
+		});
+		expect(
+			forcedRule([".tiles > [part~='amount-option'][part~='selected'] .amount-label"])
+		).toEqual({ color: 'HighlightText' });
+	});
+});
+
 describe('the review step, per way to pay', () => {
 	const SPONSORED: FormConfig = {
 		...EVERY_RAIL,
