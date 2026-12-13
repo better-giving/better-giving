@@ -33,32 +33,48 @@ vi.mock('./page.css?url', () => ({ default: 'page' }));
 vi.mock('@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2?url', () => ({
 	default: 'operator/display-600'
 }));
+vi.mock('@better-giving/operator/styles/fonts/RedHatDisplay-Bold.woff2?url', () => ({
+	default: 'operator/display-700'
+}));
 
 /** the stylesheets among a page's links, by href. */
 const sheets = (links: ReturnType<typeof donorPageLinks>) =>
 	links.filter((link) => link.rel === 'stylesheet').map((link) => link.href);
 
-// the page's title is red hat display at `--_w-bold`, 600 (`.page-title` in ./page.css), the face
-// whose wrap moves the gift form under it most; asked for from the head, its file is fetched
-// alongside the sheets rather than after the sheet that names it is read.
-it('asks for the heading’s face first, as a font the sheet will use', () => {
-	const [first, ...rest] = donorPageLinks();
-	expect(first).toEqual({
-		rel: 'preload',
-		href: 'operator/display-600',
-		as: 'font',
-		type: 'font/woff2',
-		crossOrigin: 'anonymous'
-	});
-	expect(rest.every((link) => link.rel === 'stylesheet')).toBe(true);
+// a page's title is red hat display at the weight its rule sets, and its wrap moves everything under
+// it; asked for from the head, that file is fetched alongside the sheets rather than after the sheet
+// naming it is read. which weight each route's title is drawn at is ../../routes/donor-page-links.spec.ts.
+it.each([
+	[600, 'operator/display-600'],
+	[700, 'operator/display-700']
+] as const)(
+	'asks first for the title’s face at %i, as a font the sheet will use',
+	(weight, href) => {
+		const [first, ...rest] = donorPageLinks([], [], weight);
+		expect(first).toEqual({
+			rel: 'preload',
+			href,
+			as: 'font',
+			type: 'font/woff2',
+			crossOrigin: 'anonymous'
+		});
+		expect(rest.every((link) => link.rel === 'stylesheet')).toBe(true);
+	}
+);
+
+it('asks for no face where the page names no title weight', () => {
+	expect(donorPageLinks().every((link) => link.rel === 'stylesheet')).toBe(true);
 });
 
-it('reaches the heading’s face through the operator package’s exports', () => {
-	const require = createRequire(import.meta.url);
-	expect(
-		require.resolve('@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2')
-	).toMatch(/\/packages\/operator\/src\/styles\/fonts\/RedHatDisplay-SemiBold\.woff2$/);
-});
+it.each(['SemiBold', 'Bold'])(
+	'reaches the title’s %s face through the operator package’s exports',
+	(name) => {
+		const require = createRequire(import.meta.url);
+		expect(
+			require.resolve(`@better-giving/operator/styles/fonts/RedHatDisplay-${name}.woff2`)
+		).toMatch(new RegExp(`/packages/operator/src/styles/fonts/RedHatDisplay-${name}\\.woff2$`));
+	}
+);
 
 it('links the form’s sheets the page reads, with no control sheet the page draws none of', () => {
 	expect(sheets(donorPageLinks())).toEqual([

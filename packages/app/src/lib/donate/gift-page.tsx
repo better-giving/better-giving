@@ -56,7 +56,8 @@ export type GiftPageProps = {
  * registry's notice card, badge and text button before the page's own.
  */
 export function giftPageLinks() {
-	return donorPageLinks([registryNoticeCard, registryBadge, registryTextButton], FIELD_SHEETS);
+	// the page's heading, `.gift-title`
+	return donorPageLinks([registryNoticeCard, registryBadge, registryTextButton], FIELD_SHEETS, 700);
 }
 
 // a gift's day as the copied details spell it (`formatDate` in packages/emails/src/format.ts): en-US

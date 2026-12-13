@@ -10,7 +10,8 @@ import registrySiteFooter from '@better-giving/operator/registry/styles/site-foo
 import registrySiteNav from '@better-giving/operator/registry/styles/site-nav-css.css?url';
 import registrySpinner from '@better-giving/operator/registry/styles/spinner-css.css?url';
 import hostedFaces from '@better-giving/operator/styles/fonts.css?url';
-import headingFace from '@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2?url';
+import titleBold from '@better-giving/operator/styles/fonts/RedHatDisplay-Bold.woff2?url';
+import titleSemiBold from '@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2?url';
 import { part } from '@better-giving/form/parts';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { ReactNode } from 'react';
@@ -26,6 +27,15 @@ import { MAIN_ID, SiteNav } from './site-nav';
 // what every donor page route shares beyond the renderer: its stylesheets, and the plain page drawn
 // where the stored page cannot be — the donation box alone, the notice where there is no box, and
 // an ended campaign's screen.
+
+/**
+ * the weight of red hat display a donor page's title is set at: a campaign's `.page-title` at the
+ * form's `--_w-bold`, every other title at ./page.css's `--page-w-display`.
+ * ../../routes/donor-page-links.spec.ts holds each route's to its title's rule.
+ */
+export type TitleWeight = 600 | 700;
+
+const TITLE_FACES: Readonly<Record<TitleWeight, string>> = { 600: titleSemiBold, 700: titleBold };
 
 /**
  * the form's sheets the page's chrome reads, the self-hosted faces, the registry's eyebrow and the
@@ -55,23 +65,34 @@ import { MAIN_ID, SiteNav } from './site-nav';
  * own further registry sheets, linked after the eyebrow and before ./page.css for the same reason.
  * the embed links none of these.
  *
- * ahead of them all, the face the page's title is set in, red hat display at 600, asked for as the
- * font it is (`crossorigin`, which a font fetch always is, so the sheet's own request reuses it):
- * left to the sheet, its file is requested only once the sheet is read and the title laid out, and
- * a title drawn meanwhile in its stand-in (packages/operator/src/styles/fonts.css) can wrap where
- * red hat does not and move the gift form below it when the face lands. the build hashes the file
- * once, so this and the sheet's `url()` name one asset.
+ * ahead of them all, where the page names its `title` weight, the red hat display file its title is
+ * set in, asked for as the font it is (`crossorigin`, which a font fetch always is, so the sheet's
+ * own request reuses it): left to the sheet, the file is requested only once the sheet is read and
+ * the title laid out, and a title drawn meanwhile in its stand-in
+ * (packages/operator/src/styles/fonts.css) can wrap where red hat does not and move everything below
+ * it, the gift form included, when the face lands. only the one weight the title uses is asked for;
+ * a preload of another fetches a file nothing draws. the build hashes each file once, so this and
+ * the sheet's `url()` name one asset.
  */
-export function donorPageLinks(registry: readonly string[] = [], controls: readonly string[] = []) {
-	const heading = {
-		rel: 'preload' as const,
-		href: headingFace,
-		as: 'font' as const,
-		type: 'font/woff2',
-		crossOrigin: 'anonymous' as const
-	};
+export function donorPageLinks(
+	registry: readonly string[] = [],
+	controls: readonly string[] = [],
+	title?: TitleWeight
+) {
+	const face =
+		title === undefined
+			? []
+			: [
+					{
+						rel: 'preload' as const,
+						href: TITLE_FACES[title],
+						as: 'font' as const,
+						type: 'font/woff2',
+						crossOrigin: 'anonymous' as const
+					}
+				];
 	return [
-		heading,
+		...face,
 		...[
 			formTokens,
 			registryButton,

@@ -56,7 +56,8 @@ import type {
  */
 export function fundraiserPageLinks() {
 	return [
-		...donorPageLinks(SITE_CHROME_SHEETS),
+		// the fundraiser's title, `.fundraiser-title`
+		...donorPageLinks(SITE_CHROME_SHEETS, [], 700),
 		...[registryAvatar, registryBadge, registryProgress, fundraiserSheet].map((href) => ({
 			rel: 'stylesheet' as const,
 			href

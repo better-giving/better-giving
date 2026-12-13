@@ -38,7 +38,8 @@ import { MAIN_ID, SiteNav } from './site-nav';
  * organisation's tile, and its page state, for the closed screen. both pages link the same ones.
  */
 export function programPageLinks() {
-	return donorPageLinks([...SITE_CHROME_SHEETS, registryAvatar, registryPageState]);
+	// the program's name, `.page-program-name`
+	return donorPageLinks([...SITE_CHROME_SHEETS, registryAvatar, registryPageState], [], 700);
 }
 
 export type ProgramPageProgram = {

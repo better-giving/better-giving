@@ -139,7 +139,8 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(STORED_PAGE_SHEETS);
+	// a campaign's title, `.page-title`
+	return donorPageLinks(STORED_PAGE_SHEETS, [], 600);
 }
 
 export default function CampaignPage({ loaderData }: Route.ComponentProps) {

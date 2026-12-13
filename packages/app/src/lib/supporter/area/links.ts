@@ -20,7 +20,8 @@ import area from './area.css?url';
 // is source order and ./area.css, last, places what they draw.
 export function supporterAreaLinks() {
 	return [
-		...donorPageLinks(SITE_CHROME_SHEETS, FIELD_SHEETS),
+		// a screen's heading, `.sa-h1` or `.sa-h1-sm`
+		...donorPageLinks(SITE_CHROME_SHEETS, FIELD_SHEETS, 700),
 		...[
 			registryBadge,
 			registryProgress,

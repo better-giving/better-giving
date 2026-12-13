@@ -139,7 +139,8 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(STORED_PAGE_SHEETS);
+	// the profile head's name, `.page-profile-name`
+	return donorPageLinks(STORED_PAGE_SHEETS, [], 700);
 }
 
 export default function DonationPage({ loaderData }: Route.ComponentProps) {
