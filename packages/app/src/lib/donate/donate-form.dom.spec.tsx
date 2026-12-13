@@ -7,6 +7,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import * as copy from './copy';
 import { DonateForm, type DonateFormProps } from './donate-form';
 import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
 
@@ -61,8 +62,18 @@ describe('the server’s first html', () => {
 		served.innerHTML = html;
 		const reserved = served.querySelectorAll<HTMLElement>(RESERVE);
 		expect(reserved).toHaveLength(1);
-		expect(reserved[0]?.children).toHaveLength(0);
 		expect(reserved[0]?.style.minHeight).toBe(RESERVED_MIN_HEIGHT);
+	});
+
+	it('says the box is loading the gift form, to a screen reader alone', () => {
+		const served = document.createElement('div');
+		served.innerHTML = renderToString(<DonateForm formId={FORM_ID} />);
+		const reserved = served.querySelector(RESERVE);
+		expect(reserved?.getAttribute('role')).toBe('status');
+		expect(reserved?.getAttribute('aria-busy')).toBe('true');
+		expect(
+			[...(reserved?.children ?? [])].map((child) => [child.className, child.textContent])
+		).toEqual([['vh', copy.GIFT_FORM_LOADING]]);
 	});
 
 	it('writes no amount of its own', () => {
@@ -87,6 +98,8 @@ describe('hydrating the server’s html', () => {
 			['open-tribute', '']
 		]);
 		expect(host.querySelector(RESERVE)).toBeNull();
+		expect(host.querySelector('[role="status"], [aria-busy]')).toBeNull();
+		expect(host.textContent).not.toContain(copy.GIFT_FORM_LOADING);
 	});
 
 	it('hands on the program the element reports once it mounts', async () => {

@@ -16,6 +16,9 @@
  */
 export const NO_FORM = 'This page is not taking gifts right now.';
 
+/** what a screen reader reads in the gift form's box until the form arrives (./donate-form.tsx). */
+export const GIFT_FORM_LOADING = 'Loading the gift form';
+
 /** an ended campaign's heading, at its address and in the tab. */
 export function campaignEnded(name: string): string {
 	return `Ended: ${name}`;

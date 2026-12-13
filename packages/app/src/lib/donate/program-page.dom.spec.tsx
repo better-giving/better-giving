@@ -218,7 +218,7 @@ describe('an active program’s page', () => {
 	it('hydrates over the server’s html with no mismatch, then mounts the form for the program', async () => {
 		const { served, host, recovered, complained } = await hydrateUpgraded(programPageTree());
 		expect(served.querySelector('bg-donate-form')).toBeNull();
-		expect(served.querySelector(RESERVE)?.children).toHaveLength(0);
+		expect(served.querySelector(RESERVE)?.getAttribute('aria-busy')).toBe('true');
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
 		expect(host.querySelector(RESERVE)).toBeNull();

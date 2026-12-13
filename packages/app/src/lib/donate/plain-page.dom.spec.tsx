@@ -147,7 +147,7 @@ describe('the plain donation page', () => {
 			<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
-		expect(served.querySelector(`main.stage > ${RESERVE}`)?.children).toHaveLength(0);
+		expect(served.querySelector(`main.stage > ${RESERVE}`)?.getAttribute('aria-busy')).toBe('true');
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
 		expect(host.querySelector(RESERVE)).toBeNull();

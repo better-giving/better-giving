@@ -1282,6 +1282,7 @@ describe('the sections ./page.css draws', () => {
 	const here = relative(process.cwd(), import.meta.dirname);
 	const components = [
 		join(here, 'page-view.tsx'),
+		join(here, 'donate-form.tsx'),
 		join(here, 'gift-page.tsx'),
 		join(here, 'program-page.tsx'),
 		join(here, 'site-nav.tsx'),

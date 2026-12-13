@@ -11,6 +11,7 @@ import {
 	useRef,
 	useSyncExternalStore
 } from 'react';
+import * as copy from './copy';
 
 // the gift form on a donor page: the `<bg-donate-form>` element packages/form ships, the one an
 // integrator pastes, mounted by react. every donor page mounts it here and nowhere else.
@@ -30,10 +31,12 @@ import {
 // hydrates, and an upgraded element appends a light-dom child (`#openPaymentBox` in
 // packages/form/src/element.ts) that hydration reads as a mismatch and answers by redrawing the
 // tree, which `suppressHydrationWarning` does not cover. so the server and the hydrating render
-// draw an empty box at the reservation's own height in its place, and the render after hydration
-// swaps the element in, in one commit, held by the reservation rule until defined and by its own
-// wait after (`.loading` in packages/form/src/styles/layout.css): the box and both of those are
-// `RESERVED_MIN_HEIGHT`, so nothing moves.
+// draw a busy status box at the reservation's own height in its place. its words wear `.vh`
+// (packages/form/src/styles/layout.css, which every donor page links): a screen reader hears that
+// the form is loading, on a slow link or where the script never runs, and nothing shows. the
+// render after hydration swaps the element in, in one commit, held by the reservation rule until
+// defined and by its own wait after (`.loading` in packages/form/src/styles/layout.css): the box
+// and both of those are `RESERVED_MIN_HEIGHT`, so nothing moves.
 //
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
 // that is on: react 19 sets a custom element's attribute from a string. events come in through a
@@ -134,7 +137,9 @@ export function DonateForm({
 					open-tribute={openTribute ? '' : undefined}
 				/>
 			) : (
-				<div data-gift-form-reserve="" style={RESERVE_STYLE} />
+				<div data-gift-form-reserve="" role="status" aria-busy="true" style={RESERVE_STYLE}>
+					<span className="vh">{copy.GIFT_FORM_LOADING}</span>
+				</div>
 			)}
 		</>
 	);
