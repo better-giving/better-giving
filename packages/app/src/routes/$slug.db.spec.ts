@@ -191,13 +191,34 @@ describe('a published campaign at its address', () => {
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		const { config, reserve } = answered.data.view;
+		const closed = { programOnPage: false, openTribute: false };
 		expect(reserve).toEqual({
-			phone: firstStepHeight(config, { programOnPage: false }, PHONE_CARD_PX),
-			wide: firstStepHeight(config, { programOnPage: false }, WIDE_CARD_PX)
+			phone: firstStepHeight(config, closed, PHONE_CARD_PX),
+			wide: firstStepHeight(config, closed, WIDE_CARD_PX)
 		});
 		const box = area(markup(answered.data), 'box');
 		expect(box).toContain(`--page-form-reserve:${reserve.phone}px`);
 		expect(box).toContain(`--page-form-reserve-wide:${reserve.wide}px`);
+	});
+
+	it('reserves the opened dedication where the page’s switch opens it', async () => {
+		await campaign({
+			published: { ...defaultCampaign(), switches: { openOnMonthly: false, dedicationOn: true } }
+		});
+
+		const answered = await visit();
+		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+		const { config, reserve, opening } = answered.data.view;
+		expect(opening).toEqual({ dedication: true });
+		const at = (openTribute: boolean) => ({
+			phone: firstStepHeight(config, { programOnPage: false, openTribute }, PHONE_CARD_PX),
+			wide: firstStepHeight(config, { programOnPage: false, openTribute }, WIDE_CARD_PX)
+		});
+		expect(reserve).toEqual(at(true));
+		expect(reserve.wide).toBeGreaterThan(at(false).wide);
+		expect(area(markup(answered.data), 'box')).toContain(
+			`--page-form-reserve-wide:${reserve.wide}px`
+		);
 	});
 
 	it('is handed no profile head: that is the Donation page’s', async () => {
@@ -401,7 +422,11 @@ describe('a published campaign the read rule refuses', () => {
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
 		expect(answered.data.reserve.wide).toBe(
-			firstStepHeight(answered.data.config, { programOnPage: false }, WIDE_CARD_PX)
+			firstStepHeight(
+				answered.data.config,
+				{ programOnPage: false, openTribute: false },
+				WIDE_CARD_PX
+			)
 		);
 		const html = markup(answered.data);
 		expect(html).toContain('<div data-gift-form-reserve=""');

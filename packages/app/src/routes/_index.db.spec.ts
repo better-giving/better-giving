@@ -218,8 +218,8 @@ describe('GET / on a fresh deployment', () => {
 		const { config, reserve } = answered.data.view;
 		expect(config.program?.mode).toBe('choice');
 		const at = (programOnPage: boolean) => ({
-			phone: firstStepHeight(config, { programOnPage }, PHONE_CARD_PX),
-			wide: firstStepHeight(config, { programOnPage }, WIDE_CARD_PX)
+			phone: firstStepHeight(config, { programOnPage, openTribute: false }, PHONE_CARD_PX),
+			wide: firstStepHeight(config, { programOnPage, openTribute: false }, WIDE_CARD_PX)
 		});
 		expect(reserve).toEqual(at(true));
 		expect(reserve.wide).toBeLessThan(at(false).wide);

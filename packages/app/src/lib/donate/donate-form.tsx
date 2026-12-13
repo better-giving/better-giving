@@ -102,7 +102,7 @@ export type DonateFormProps = {
 	/**
 	 * the height of the first step `config` draws on this page, at the card's two widths: the
 	 * loader's `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned for the program select this
-	 * page leaves to the form or takes off it.
+	 * page leaves to the form or takes off it, and for the dedication `openTribute` opens.
 	 */
 	readonly reserve: GiftFormReserve;
 	/**

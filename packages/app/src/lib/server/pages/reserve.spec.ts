@@ -19,6 +19,9 @@ const PROGRAMS: FormConfig['program'] = {
 	]
 };
 
+/** a page that leaves the program to the form and the dedication closed. */
+const PLAIN = { programOnPage: false, openTribute: false } as const;
+
 /** configs whose first steps stand at different heights, each by what it holds. */
 const SHAPES: readonly (readonly [string, FormConfig])[] = [
 	['card alone, one cadence, three suggestions', CONFIG],
@@ -43,29 +46,40 @@ const SHAPES: readonly (readonly [string, FormConfig])[] = [
 
 describe('the gift form’s reserve', () => {
 	it.each(SHAPES)('is the first step %s draws, on a phone and wide', (_, config) => {
-		const reserve = giftFormReserve(config, false);
+		const reserve = giftFormReserve(config, PLAIN);
 		expect(reserve).toEqual({
-			phone: firstStepHeight(config, { programOnPage: false }, PHONE_CARD_PX),
-			wide: firstStepHeight(config, { programOnPage: false }, WIDE_CARD_PX)
+			phone: firstStepHeight(config, PLAIN, PHONE_CARD_PX),
+			wide: firstStepHeight(config, PLAIN, WIDE_CARD_PX)
 		});
 		// the card takes its wide inset only at the wider of the two
 		expect(reserve.wide).toBeGreaterThan(reserve.phone);
 	});
 
 	it('differs for every config whose first step differs', () => {
-		const wide = SHAPES.map(([, config]) => giftFormReserve(config, false).wide);
+		const wide = SHAPES.map(([, config]) => giftFormReserve(config, PLAIN).wide);
 		expect(new Set(wide).size).toBe(SHAPES.length);
 	});
 
 	it('leaves the program select out where the page holds the program', () => {
 		const config = { ...CONFIG, program: PROGRAMS };
-		const held = giftFormReserve(config, true);
+		const choices = { ...PLAIN, programOnPage: true };
+		const held = giftFormReserve(config, choices);
 		expect(held).toEqual({
-			phone: firstStepHeight(config, { programOnPage: true }, PHONE_CARD_PX),
-			wide: firstStepHeight(config, { programOnPage: true }, WIDE_CARD_PX)
+			phone: firstStepHeight(config, choices, PHONE_CARD_PX),
+			wide: firstStepHeight(config, choices, WIDE_CARD_PX)
 		});
-		expect(held).toEqual(giftFormReserve(CONFIG, false));
-		expect(giftFormReserve(config, false).wide).toBeGreaterThan(held.wide);
+		expect(held).toEqual(giftFormReserve(CONFIG, PLAIN));
+		expect(giftFormReserve(config, PLAIN).wide).toBeGreaterThan(held.wide);
+	});
+
+	it('holds the dedication’s opened body where the page opens it', () => {
+		const choices = { ...PLAIN, openTribute: true };
+		const opened = giftFormReserve(CONFIG, choices);
+		expect(opened).toEqual({
+			phone: firstStepHeight(CONFIG, choices, PHONE_CARD_PX),
+			wide: firstStepHeight(CONFIG, choices, WIDE_CARD_PX)
+		});
+		expect(opened.wide).toBeGreaterThan(giftFormReserve(CONFIG, PLAIN).wide);
 	});
 });
 

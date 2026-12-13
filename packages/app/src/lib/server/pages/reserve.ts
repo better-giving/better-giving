@@ -1,4 +1,4 @@
-import { firstStepHeight } from '@better-giving/form/embed/reservation';
+import { firstStepHeight, type PageChoices } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 
 // the height a donor page holds for its gift form before the element mounts, reckoned here on the
@@ -32,11 +32,13 @@ export const PHONE_CARD_PX = 340.25;
 /**
  * the first step `config` draws on a donor page, at both widths. `programOnPage` is set where the
  * page holds the program rather than the form: its own chooser (`pageDrawsChooser` in
- * $lib/page/chooser.ts) or a program page's own program.
+ * $lib/page/chooser.ts) or a program page's own program. `openTribute` is set where the page mounts
+ * the element with `open-tribute`, which only a page whose dedication switch is on does
+ * (`opening` in ./view.ts).
  */
-export function giftFormReserve(config: FormConfig, programOnPage: boolean): GiftFormReserve {
+export function giftFormReserve(config: FormConfig, choices: PageChoices): GiftFormReserve {
 	return {
-		phone: firstStepHeight(config, { programOnPage }, PHONE_CARD_PX),
-		wide: firstStepHeight(config, { programOnPage }, WIDE_CARD_PX)
+		phone: firstStepHeight(config, choices, PHONE_CARD_PX),
+		wide: firstStepHeight(config, choices, WIDE_CARD_PX)
 	};
 }

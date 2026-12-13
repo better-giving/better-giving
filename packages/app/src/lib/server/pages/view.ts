@@ -185,7 +185,8 @@ export async function loadPageView(
 		return {
 			kind: 'plain',
 			config,
-			reserve: giftFormReserve(config, false),
+			// the plain page opens nothing (../../donate/plain-page.tsx)
+			reserve: giftFormReserve(config, { programOnPage: false, openTribute: false }),
 			look: { brandColour }
 		};
 	}
@@ -195,6 +196,9 @@ export async function loadPageView(
 	const orgName = config.orgLegalName;
 	const money = { locale: config.locale, currency: giftCurrency(config).code };
 	const isDonationPage = source.type === 'donation_page';
+	// handed to the page, which mounts `open-tribute` off it (../../donate/page-with-card.tsx), and
+	// read for the reserve below, so the box holds the dedication open exactly where it opens.
+	const opens = openingOf(page.switches);
 	const [goal, messages] = await Promise.all([
 		pageGoal(db, source.formId, page, config.locale),
 		!isDonationPage
@@ -241,16 +245,16 @@ export async function loadPageView(
 			goal,
 			money,
 			config,
-			reserve: giftFormReserve(
-				config,
-				pageDrawsChooser(
+			reserve: giftFormReserve(config, {
+				programOnPage: pageDrawsChooser(
 					source.type,
 					config.program?.mode ?? 'none',
 					config.program?.mode === 'choice' ? config.program.options.length : 0
-				)
-			),
+				),
+				openTribute: opens.opening?.dedication === true
+			}),
 			preview: preview !== undefined,
-			...openingOf(page.switches)
+			...opens
 		},
 		profile:
 			messages === null
@@ -366,7 +370,8 @@ export async function loadFundraiserFrame(
 	const { config } = result;
 	return {
 		config,
-		reserve: giftFormReserve(config, false),
+		// a fundraiser has no switches, and its page opens nothing
+		reserve: giftFormReserve(config, { programOnPage: false, openTribute: false }),
 		org: { name: config.orgLegalName, taxId: config.ein, logo },
 		look: { brandColour: profile?.brandColour ?? null },
 		money: { locale: config.locale, currency: giftCurrency(config).code },
@@ -409,8 +414,8 @@ export async function loadProgramFrame(
 	const { program: _ownProgram, ...config } = result.config;
 	return {
 		config,
-		// the page credits its own program, so the form draws no select
-		reserve: giftFormReserve(config, true),
+		// the page credits its own program, so the form draws no select, and opens nothing
+		reserve: giftFormReserve(config, { programOnPage: true, openTribute: false }),
 		org: { name: config.orgLegalName, info: orgInfo(config, profile) },
 		logo,
 		look: { brandColour: profile?.brandColour ?? null }

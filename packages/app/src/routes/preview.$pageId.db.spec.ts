@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
@@ -14,6 +15,7 @@ import { createImage } from '$lib/server/images/image.testing';
 import { saveCampaignMedia } from '$lib/server/pages/section-saves';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { readPage } from '$lib/server/pages/queries';
+import { WIDE_CARD_PX } from '$lib/server/pages/reserve';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
@@ -150,7 +152,12 @@ describe('the preview of a page whose draft is not what is published', () => {
 		};
 		await run(stmt('update page set draft = ? where id = ?', JSON.stringify(draft), page.id));
 
-		expect((await open(page.id)).opening).toEqual({ monthly: true, dedication: true });
+		const view = await open(page.id);
+		expect(view.opening).toEqual({ monthly: true, dedication: true });
+		// the draft's dedication stands open, so the box holds its opened body too
+		expect(view.reserve.wide).toBe(
+			firstStepHeight(view.config, { programOnPage: false, openTribute: true }, WIDE_CARD_PX)
+		);
 	});
 });
 
