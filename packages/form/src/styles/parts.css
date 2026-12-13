@@ -124,6 +124,18 @@
 	--ds-text-xs: max(12px, calc(var(--ds-rem) * 0.75));
 }
 
+/*
+ * the drawer's rows span the hairline between them and no more, as the design draws them: the
+ * registry's option row reaches its fill two spacing steps past the list on each side and pads its
+ * mark and cost back in by the same (`.ds-option-row` in ../registry/styles/option-row-css.css), so a
+ * hovered row's fill stands past the divider at both ends. both are taken back here, by order at the
+ * registry's own weight, and the mark and the cost stay on the list's edges.
+ */
+.ds-option-row {
+	margin-inline: 0;
+	padding-inline: 0;
+}
+
 [part~='card'] {
 	background: var(--_n1);
 	color: var(--_n12);

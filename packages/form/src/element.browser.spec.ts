@@ -1943,6 +1943,36 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(panel.top).toBeGreaterThanOrEqual(card.top);
 	});
 
+	// a row's hover fill stays inside the hairline that divides it from the next row, as the drawer's
+	// frames draw the row: the fill and the divider span one width, the mark at the start of both.
+	for (const width of [480, 335]) {
+		it(`keeps the Bank account row’s hover fill inside its divider at ${width}px`, async () => {
+			const host = await mount(WITH_STOCK, { ports: PLEDGES });
+			host.style.inlineSize = `${width}px`;
+			const root = shadow(host);
+			await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
+			await frames();
+			const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+			await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
+			const bank = () => root.querySelector('.ds-option-row[data-method="ach"]') as HTMLElement;
+			await userEvent.hover(bank());
+			// read after the hover: the rows are rebuilt when a wallet reports in, which may land here.
+			const row = bank();
+			const divider = (row.parentElement as HTMLElement).getBoundingClientRect();
+			const fill = row.getBoundingClientRect();
+			const mark = (
+				row.querySelector('.ds-option-row-logo') as HTMLElement
+			).getBoundingClientRect();
+
+			expect(getComputedStyle(row).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+			expect(getComputedStyle(row.parentElement as HTMLElement).borderTopWidth).toBe('1px');
+			expect(fill.left).toBeCloseTo(divider.left, 1);
+			expect(fill.right).toBeCloseTo(divider.right, 1);
+			expect(mark.left).toBeCloseTo(divider.left, 1);
+			await userEvent.unhover(row);
+		});
+	}
+
 	// a coin gift's review step is the receipt, its fee switch and one Continue (`coinReview` in
 	// ./connect.ts): the switch row and the press stand inside the card at both frame widths, and no
 	// payment method is drawn between them.
