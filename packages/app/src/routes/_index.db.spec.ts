@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import {
 	createRoutesStub,
@@ -24,6 +25,7 @@ import { gift, noteGift, refund } from '$lib/server/pages/settled-gifts.testing'
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { saveProfile } from '$lib/server/org/profile.testing';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
+import { PHONE_CARD_PX, WIDE_CARD_PX } from '$lib/server/pages/reserve';
 import { ORIGIN, PASSWORD, signIn } from '../program-routes.testing';
 import { requestContext } from '../request-context';
 import { mountRoutes, queryDocument } from '../route-request.testing';
@@ -206,6 +208,24 @@ describe('GET / on a fresh deployment', () => {
 		const chooser = area(markup((await visit()).data), 'chooser');
 		expect(chooser).toContain('Food bank');
 		expect(chooser).toContain('Winter shelter');
+	});
+
+	it('reserves the box for a first step with no program select, since the chooser holds it', async () => {
+		await activePrograms('Food bank', 'Winter shelter');
+
+		const answered = await visit();
+		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+		const { config, reserve } = answered.data.view;
+		expect(config.program?.mode).toBe('choice');
+		const at = (programOnPage: boolean) => ({
+			phone: firstStepHeight(config, { programOnPage }, PHONE_CARD_PX),
+			wide: firstStepHeight(config, { programOnPage }, WIDE_CARD_PX)
+		});
+		expect(reserve).toEqual(at(true));
+		expect(reserve.wide).toBeLessThan(at(false).wide);
+		expect(area(markup(answered.data), 'box')).toContain(
+			`--page-form-reserve-wide:${reserve.wide}px`
+		);
 	});
 });
 

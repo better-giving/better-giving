@@ -12,6 +12,7 @@ import {
 import {
 	hydrateUpgraded,
 	RESERVE,
+	RESERVE_HEIGHTS,
 	STEP_MARKUP,
 	servedConfig
 } from '../../donate/hydrate-form.testing';
@@ -470,7 +471,9 @@ describe('a hidden, pending or unknown fundraiser, as a visitor meets it', () =>
 describe('a live fundraiser with its gift form', () => {
 	it('mounts the one form for the fundraiser’s own row in its box, and none of the form’s steps', () => {
 		const { donationBox: _box, ...page } = props(PART_WAY);
-		const root = mount(<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} />);
+		const root = mount(
+			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} reserve={RESERVE_HEIGHTS} />
+		);
 		const forms = root.querySelectorAll('[data-area="box"] bg-donate-form');
 		expect(forms).toHaveLength(1);
 		expect(forms[0]?.getAttribute('form')).toBe(FORM_ID);
@@ -482,7 +485,7 @@ describe('a live fundraiser with its gift form', () => {
 	it('hydrates over the server’s html with no mismatch, then mounts the form in its box', async () => {
 		const { donationBox: _box, ...page } = props(PART_WAY);
 		const { served, host, recovered, complained } = await hydrateUpgraded(
-			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} />
+			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} reserve={RESERVE_HEIGHTS} />
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
 		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('role')).toBe(

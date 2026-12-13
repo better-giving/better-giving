@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import {
 	createStaticHandler,
@@ -22,6 +23,7 @@ import { ownedFormInsert } from '$lib/server/forms/queries';
 import { createCampaign } from '$lib/server/pages/campaign';
 import { expectRecordedAsAForm } from '$lib/server/pages/owned-settings-gift.testing';
 import { endAsItStands } from '$lib/server/pages/page-row.testing';
+import { PHONE_CARD_PX, WIDE_CARD_PX } from '$lib/server/pages/reserve';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { saveProfile } from '$lib/server/org/profile.testing';
@@ -181,6 +183,21 @@ describe('a published campaign at its address', () => {
 		expect(area(html, 'title')).toContain('Winter coat drive');
 		expect(html.match(/data-area="box"/g)).toHaveLength(1);
 		expect(answered.data.view.sharing.url).toBe(`${OWN}/${SLUG}`);
+	});
+
+	it('reserves the box for the first step its served config draws, on a phone and wide', async () => {
+		await campaign();
+
+		const answered = await visit();
+		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+		const { config, reserve } = answered.data.view;
+		expect(reserve).toEqual({
+			phone: firstStepHeight(config, { programOnPage: false }, PHONE_CARD_PX),
+			wide: firstStepHeight(config, { programOnPage: false }, WIDE_CARD_PX)
+		});
+		const box = area(markup(answered.data), 'box');
+		expect(box).toContain(`--page-form-reserve:${reserve.phone}px`);
+		expect(box).toContain(`--page-form-reserve-wide:${reserve.wide}px`);
 	});
 
 	it('is handed no profile head: that is the Donation page’s', async () => {
@@ -383,6 +400,9 @@ describe('a published campaign the read rule refuses', () => {
 		expect(answered.status).toBe(200);
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
+		expect(answered.data.reserve.wide).toBe(
+			firstStepHeight(answered.data.config, { programOnPage: false }, WIDE_CARD_PX)
+		);
 		const html = markup(answered.data);
 		expect(html).toContain('<div data-gift-form-reserve=""');
 		expect(html).not.toContain('data-area="title"');

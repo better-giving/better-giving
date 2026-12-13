@@ -1,4 +1,3 @@
-import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 import {
 	type CSSProperties,
@@ -8,6 +7,7 @@ import {
 	useRef,
 	useSyncExternalStore
 } from 'react';
+import type { GiftFormReserve } from '../server/pages/reserve';
 import * as copy from './copy';
 
 // the gift form on a donor page: the `<bg-donate-form>` element packages/form ships, the one an
@@ -34,9 +34,9 @@ import * as copy from './copy';
 // nothing shows. the words are not announced, since a status already in the server's html is not a
 // change, and the box carries no `aria-busy`, since it is replaced whole and nothing would clear it.
 //
-// the box stands at the first step this config draws (`firstStepHeight` in
-// packages/form/src/embed/reservation.ts), reckoned for the card at both of the box's shapes and
-// written onto it as `RESERVE_PROPERTIES`; ./page.css picks between them at the page's `30rem`
+// the box stands at the first step this config draws, which the loader reckons on the server
+// (`giftFormReserve` in $lib/server/pages/reserve.ts) for the card at both of the box's shapes and
+// this writes onto it as `RESERVE_PROPERTIES`; ./page.css picks between them at the page's `30rem`
 // and holds the undefined element to the same height, in place of the pasted snippet's fixed
 // `RESERVED_MIN_HEIGHT`. the render after hydration swaps the element in, in one commit, carrying
 // the same two properties until it is defined. from then until its config read lands the element
@@ -80,25 +80,11 @@ export const RESERVE_PROPERTIES = {
 	wide: '--page-form-reserve-wide'
 } as const;
 
-/**
- * the card's width from the page's `30rem` on: `--page-box` in ./page.css at a 16px root, which is
- * wide enough for the card's wide inset (./page-box.spec.ts). the Donation page's profile column is
- * wider still, and a step there stands no taller than at this width.
- */
-export const WIDE_CARD_PX = 416;
-
-/**
- * the card on a 375px phone: the viewport less a `--page-gutter` on each side (./page.css), which is
- * 340.25px there, taken down to the pixel.
- */
-export const PHONE_CARD_PX = 340;
-
-/** the box's two heights for `config`, as the properties ./page.css reads. */
-function reserveStyle(config: FormConfig, programOnPage: boolean): CSSProperties {
-	const height = (card: number) => `${firstStepHeight(config, { programOnPage }, card)}px`;
+/** the loader's two heights, as the properties ./page.css reads. */
+function reserveStyle(reserve: GiftFormReserve): CSSProperties {
 	return {
-		[RESERVE_PROPERTIES.phone]: height(PHONE_CARD_PX),
-		[RESERVE_PROPERTIES.wide]: height(WIDE_CARD_PX)
+		[RESERVE_PROPERTIES.phone]: `${reserve.phone}px`,
+		[RESERVE_PROPERTIES.wide]: `${reserve.wide}px`
 	} as CSSProperties;
 }
 
@@ -110,9 +96,15 @@ const onServer = () => false;
 export type DonateFormProps = {
 	/**
 	 * the served config of the settings row the form takes gifts against, whose `formId` the element
-	 * names and whose first step the box is reserved for; in the preview, the draft's.
+	 * names; in the preview, the draft's.
 	 */
 	readonly config: FormConfig;
+	/**
+	 * the height of the first step `config` draws on this page, at the card's two widths: the
+	 * loader's `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned for the program select this
+	 * page leaves to the form or takes off it.
+	 */
+	readonly reserve: GiftFormReserve;
 	/**
 	 * the page's own program chooser's pick: a program's id, or `''` for where it's needed most.
 	 * set, the element draws no Program select of its own; absent, it draws one where its config
@@ -133,6 +125,7 @@ export type DonateFormProps = {
 
 export function DonateForm({
 	config,
+	reserve,
 	program,
 	programId,
 	openMonthly = false,
@@ -142,7 +135,7 @@ export function DonateForm({
 }: DonateFormProps) {
 	const node = useRef<HTMLElement>(null);
 	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
-	const reserve = reserveStyle(config, program !== undefined || programId !== undefined);
+	const held = reserveStyle(reserve);
 
 	useEffect(() => {
 		const element = node.current;
@@ -165,7 +158,7 @@ export function DonateForm({
 			{hydrated ? (
 				<bg-donate-form
 					ref={node}
-					style={reserve}
+					style={held}
 					form={config.formId}
 					program={program}
 					program-id={programId}
@@ -173,7 +166,7 @@ export function DonateForm({
 					open-tribute={openTribute ? '' : undefined}
 				/>
 			) : (
-				<div data-gift-form-reserve="" role="status" style={reserve}>
+				<div data-gift-form-reserve="" role="status" style={held}>
 					<span className="vh">{copy.GIFT_FORM_LOADING}</span>
 				</div>
 			)}

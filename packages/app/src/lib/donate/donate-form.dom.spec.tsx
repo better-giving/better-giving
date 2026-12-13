@@ -1,26 +1,22 @@
-import { firstStepHeight } from '@better-giving/form/embed/reservation';
-import type { FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as copy from './copy';
+import { DonateForm, type DonateFormProps, RESERVE_PROPERTIES } from './donate-form';
 import {
-	DonateForm,
-	type DonateFormProps,
-	PHONE_CARD_PX,
-	RESERVE_PROPERTIES,
-	WIDE_CARD_PX
-} from './donate-form';
-import { elementAttributes, hydrateUpgraded, RESERVE, servedConfig } from './hydrate-form.testing';
+	elementAttributes,
+	hydrateUpgraded,
+	RESERVE,
+	RESERVE_HEIGHTS,
+	servedConfig
+} from './hydrate-form.testing';
 
 // the one place a donor page mounts the gift form (./donate-form.tsx): the reserved box the server
-// writes in the element's place, at the first step its config draws, the element and its
+// writes in the element's place, at the two heights the loader hands it, the element and its
 // attributes as react mounts and keeps them once hydrated, the loader script, the program the
 // element reports, and the preview's own definition of the element over the draft's config.
-//
-// the box's heights are `firstStepHeight` read off the form's sheets as `?raw`, which this pool
-// reads because vitest.config.ts includes the form's sheets in `css`.
+// what those heights are is the loader's, held by $lib/server/pages/reserve.spec.ts.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -35,36 +31,7 @@ vi.mock('@better-giving/form/element', () => element);
 beforeEach(() => vi.clearAllMocks());
 
 const CONFIG = servedConfig('ff000000-0000-4000-8000-000000000001');
-
-const PROGRAMS: FormConfig['program'] = {
-	mode: 'choice',
-	options: [
-		{ id: 'prog-food', name: 'Food pantry' },
-		{ id: 'prog-coats', name: 'Warm coats' }
-	]
-};
-
-/** configs whose first steps stand at different heights, each by what it holds. */
-const SHAPES: readonly (readonly [string, FormConfig])[] = [
-	['card alone, one cadence, three suggestions', CONFIG],
-	[
-		'both cadences and a way to give besides card',
-		{ ...CONFIG, frequencies: ['one_time', 'monthly'], paymentMethods: ['card', 'ach', 'paypal'] }
-	],
-	[
-		'six suggestions',
-		{
-			...CONFIG,
-			currencies: [
-				{
-					...CONFIG.currencies[0],
-					suggestedAmountsMinor: [1000, 2500, 5000, 10_000, 25_000, 50_000]
-				}
-			]
-		}
-	],
-	['a cause to pick', { ...CONFIG, program: PROGRAMS }]
-];
+const BOX = { config: CONFIG, reserve: RESERVE_HEIGHTS } as const;
 
 /** the two heights a node carries, as ./page.css reads them. */
 function heights(node: Element | null | undefined) {
@@ -72,13 +39,6 @@ function heights(node: Element | null | undefined) {
 	return {
 		phone: style?.getPropertyValue(RESERVE_PROPERTIES.phone),
 		wide: style?.getPropertyValue(RESERVE_PROPERTIES.wide)
-	};
-}
-
-function reckoned(config: FormConfig, programOnPage: boolean) {
-	return {
-		phone: `${firstStepHeight(config, { programOnPage }, PHONE_CARD_PX)}px`,
-		wide: `${firstStepHeight(config, { programOnPage }, WIDE_CARD_PX)}px`
 	};
 }
 
@@ -113,7 +73,7 @@ function mount(props: DonateFormProps) {
 describe('the server’s first html', () => {
 	it('writes the reserved box and no element, with the loader and no reservation rule of its own', () => {
 		const html = renderToString(
-			<DonateForm config={CONFIG} program="" programId="prog-food" openMonthly openTribute />
+			<DonateForm {...BOX} program="" programId="prog-food" openMonthly openTribute />
 		);
 		expect(html).not.toContain('<bg-donate-form');
 		expect(html).toContain('<script src="/embed.js" async="">');
@@ -123,38 +83,19 @@ describe('the server’s first html', () => {
 		expect(holder.querySelectorAll(RESERVE)).toHaveLength(1);
 	});
 
-	it.each(SHAPES)(
-		'draws the box at the first step %s stands at, on a phone and wide',
-		(_, config) => {
-			const drawn = heights(served({ config }).querySelector(RESERVE));
-			expect(drawn).toEqual(reckoned(config, false));
-			expect(drawn.wide).not.toBe(drawn.phone);
-		}
-	);
-
-	it('draws different heights for configs whose first steps differ', () => {
-		const drawn = SHAPES.map(
-			([, config]) => heights(served({ config }).querySelector(RESERVE)).wide
-		);
-		expect(new Set(drawn).size).toBe(SHAPES.length);
-	});
-
-	it('leaves the program select out where the page holds the program, by its chooser or its own', () => {
-		const config = { ...CONFIG, program: PROGRAMS };
-		const formDraws = heights(served({ config }).querySelector(RESERVE));
-		const chooser = heights(served({ config, program: '' }).querySelector(RESERVE));
-		const programPage = heights(served({ config, programId: 'prog-food' }).querySelector(RESERVE));
-
-		expect(chooser).toEqual(reckoned(config, true));
-		expect(programPage).toEqual(reckoned(config, true));
-		expect(chooser).toEqual(heights(served({ config: CONFIG }).querySelector(RESERVE)));
-		expect(Number.parseFloat(formDraws.wide ?? '')).toBeGreaterThan(
-			Number.parseFloat(chooser.wide ?? '')
-		);
+	it.each([
+		{ phone: 447.5, wide: 463.5 },
+		{ phone: 539.34, wide: 555.34 },
+		{ phone: 499.5, wide: 515.5 }
+	])('draws the box at the loader’s heights, $phone on a phone and $wide wide', (reserve) => {
+		expect(heights(served({ config: CONFIG, reserve }).querySelector(RESERVE))).toEqual({
+			phone: `${reserve.phone}px`,
+			wide: `${reserve.wide}px`
+		});
 	});
 
 	it('holds words a screen reader reads at the box, that the gift form is loading, hidden from sight', () => {
-		const reserved = served({ config: CONFIG }).querySelector(RESERVE);
+		const reserved = served(BOX).querySelector(RESERVE);
 		expect(reserved?.getAttribute('role')).toBe('status');
 		expect(reserved?.hasAttribute('aria-busy')).toBe(false);
 		expect(
@@ -163,14 +104,14 @@ describe('the server’s first html', () => {
 	});
 
 	it('writes no amount of its own', () => {
-		expect(renderToString(<DonateForm config={CONFIG} />)).not.toMatch(/\$\d/);
+		expect(renderToString(<DonateForm {...BOX} />)).not.toMatch(/\$\d/);
 	});
 });
 
 describe('hydrating the server’s html', () => {
 	it('meets no mismatch where the element upgraded first, and mounts the element after', async () => {
 		const { host, recovered, complained } = await hydrateUpgraded(
-			<DonateForm config={CONFIG} program="" programId="prog-food" openMonthly openTribute />
+			<DonateForm {...BOX} program="" programId="prog-food" openMonthly openTribute />
 		);
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
@@ -189,17 +130,19 @@ describe('hydrating the server’s html', () => {
 	});
 
 	it('carries the box’s two heights onto the element, which ./page.css holds until it is defined', async () => {
-		const config = { ...CONFIG, program: PROGRAMS };
-		const { host, served: html } = await hydrateUpgraded(<DonateForm config={config} />);
+		const { host, served: html } = await hydrateUpgraded(<DonateForm {...BOX} />);
 		expect(heights(host.querySelector('bg-donate-form'))).toEqual(
 			heights(html.querySelector(RESERVE))
 		);
-		expect(heights(host.querySelector('bg-donate-form'))).toEqual(reckoned(config, false));
+		expect(heights(host.querySelector('bg-donate-form'))).toEqual({
+			phone: `${RESERVE_HEIGHTS.phone}px`,
+			wide: `${RESERVE_HEIGHTS.wide}px`
+		});
 	});
 
 	it('hands on the program the element reports once it mounts', async () => {
 		const onProgram = vi.fn();
-		const { host } = await hydrateUpgraded(<DonateForm config={CONFIG} onProgram={onProgram} />);
+		const { host } = await hydrateUpgraded(<DonateForm {...BOX} onProgram={onProgram} />);
 		act(() => {
 			host
 				.querySelector('bg-donate-form')
@@ -213,13 +156,13 @@ describe('hydrating the server’s html', () => {
 
 describe('the mounted element', () => {
 	it('carries the attributes it is handed and drops the ones taken away', () => {
-		const { node, rerender } = mount({ config: CONFIG, program: '', openMonthly: true });
+		const { node, rerender } = mount({ ...BOX, program: '', openMonthly: true });
 		expect(node.getAttribute('form')).toBe(CONFIG.formId);
 		expect(node.getAttribute('program')).toBe('');
 		expect(node.getAttribute('open-monthly')).toBe('');
 		expect(node.hasAttribute('open-tribute')).toBe(false);
 		expect(node.hasAttribute('program-id')).toBe(false);
-		rerender({ config: CONFIG, program: 'prog-coats', openTribute: true });
+		rerender({ ...BOX, program: 'prog-coats', openTribute: true });
 		expect(node.getAttribute('program')).toBe('prog-coats');
 		expect(node.hasAttribute('open-monthly')).toBe(false);
 		expect(node.getAttribute('open-tribute')).toBe('');
@@ -227,7 +170,7 @@ describe('the mounted element', () => {
 
 	it('hands on the program the element reports', () => {
 		const onProgram = vi.fn();
-		const { node } = mount({ config: CONFIG, onProgram });
+		const { node } = mount({ ...BOX, onProgram });
 		act(() => {
 			node.dispatchEvent(
 				new CustomEvent('bg-donate:program', { detail: { programId: 'prog-food', locked: true } })
@@ -245,7 +188,7 @@ describe('the mounted element', () => {
 		const root = createRoot(host);
 		onTestFinished(() => act(() => root.unmount()));
 		expect(own.head.querySelector('script')).toBeNull();
-		act(() => root.render(<DonateForm config={CONFIG} />));
+		act(() => root.render(<DonateForm {...BOX} />));
 		expect(own.head.querySelector('script[src="/embed.js"]')).not.toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
 	});
@@ -253,8 +196,8 @@ describe('the mounted element', () => {
 
 describe('the preview of a draft', () => {
 	it('defines the element over the draft’s config on this origin, and loads no loader', async () => {
-		expect(renderToString(<DonateForm config={CONFIG} preview />)).not.toContain('<script');
-		mount({ config: CONFIG, preview: true });
+		expect(renderToString(<DonateForm {...BOX} preview />)).not.toContain('<script');
+		mount({ ...BOX, preview: true });
 		await act(async () => {
 			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
 		});

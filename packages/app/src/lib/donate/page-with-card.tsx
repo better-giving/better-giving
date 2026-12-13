@@ -1,5 +1,6 @@
 import type { FormConfig } from '@better-giving/form/v1';
 import { useState } from 'react';
+import type { GiftFormReserve } from '../server/pages/reserve';
 import type { PageOpening } from '../server/pages/view';
 import { DonateForm, type ProgramHeld } from './donate-form';
 import { PageView, type PageViewProps } from './page-view';
@@ -33,12 +34,15 @@ export type PageWithCardProps = Omit<
 > & {
 	/** the served configuration the form takes the gift against; in the preview, the draft's. */
 	readonly config: FormConfig;
+	/** the height the page holds for the form until it mounts, reckoned by the loader. */
+	readonly reserve: GiftFormReserve;
 	/** where the form opens: only the flags the page's switches turn on. */
 	readonly opening?: PageOpening | undefined;
 };
 
 export function PageWithCard({
 	config,
+	reserve,
 	opening,
 	...page
 }: PageWithCardProps & Pick<PageViewProps, 'donorMessages'>) {
@@ -57,6 +61,7 @@ export function PageWithCard({
 			donationBox={({ hideProgramSelect }) => (
 				<DonateForm
 					config={config}
+					reserve={reserve}
 					program={hideProgramSelect ? (picked ?? '') : undefined}
 					openMonthly={opening?.monthly === true}
 					openTribute={opening?.dedication === true}

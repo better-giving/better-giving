@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { WIDE_CARD_PX } from './donate-form';
+import { WIDE_CARD_PX } from '../server/pages/reserve';
 
 // the donation box's column on the donor page, ./page.css's `--page-box`, against the card
 // breakpoint in packages/form/src/styles/layout.css: below it the card draws its narrow shape, so a

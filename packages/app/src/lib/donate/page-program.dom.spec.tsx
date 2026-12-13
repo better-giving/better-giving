@@ -1,11 +1,15 @@
-import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import type { FeeRules, FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defaultDonationPage } from '../page/defaults';
-import { RESERVE_PROPERTIES, WIDE_CARD_PX } from './donate-form';
-import { elementAttributes, hydrateUpgraded, RESERVE, STEP_MARKUP } from './hydrate-form.testing';
+import {
+	elementAttributes,
+	hydrateUpgraded,
+	RESERVE,
+	RESERVE_HEIGHTS,
+	STEP_MARKUP
+} from './hydrate-form.testing';
 import { PageWithCard, type PageWithCardProps } from './page-with-card';
 
 // the Donation page's gift form and its program chooser, through `PageWithCard` in
@@ -74,6 +78,7 @@ function donationPageTree(config: FormConfig, over: Partial<PageWithCardProps> =
 	return (
 		<PageWithCard
 			config={config}
+			reserve={RESERVE_HEIGHTS}
 			type="donation_page"
 			page={defaultDonationPage()}
 			pageName={null}
@@ -209,11 +214,8 @@ describe('the Donation page where donors choose the program', () => {
 			donationPageTree(CONFIG, { opening: { monthly: true } })
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
-		const reserve = served.querySelector<HTMLElement>(`[data-area="box"] ${RESERVE}`);
-		expect(reserve?.getAttribute('role')).toBe('status');
-		// the chooser holds the program, so the box is reckoned for a step with no select
-		expect(reserve?.style.getPropertyValue(RESERVE_PROPERTIES.wide)).toBe(
-			`${firstStepHeight(CONFIG, { programOnPage: true }, WIDE_CARD_PX)}px`
+		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('role')).toBe(
+			'status'
 		);
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();

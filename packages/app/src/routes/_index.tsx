@@ -150,6 +150,7 @@ export default function DonationPage({ loaderData }: Route.ComponentProps) {
 			return (
 				<PlainDonationPage
 					config={loaderData.config}
+					reserve={loaderData.reserve}
 					look={loaderData.look}
 					footer={<SiteFooter info={NAMELESS_FOOTER} />}
 				/>

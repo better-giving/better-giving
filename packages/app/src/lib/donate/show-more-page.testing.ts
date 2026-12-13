@@ -1,5 +1,6 @@
 import type { FormConfig } from '@better-giving/form/v1';
 import { defaultDonationPage } from '$lib/page/defaults';
+import { RESERVE_HEIGHTS } from './hydrate-form.testing';
 
 // the loader data of the donation page at / holding twelve donor messages, six of them handed, for
 // the specs that press Show more through the real page: ../../routes/_index.show-more.dom.spec.tsx
@@ -54,6 +55,7 @@ export const PAGE_LOADED = {
 	kind: 'page',
 	view: {
 		config: CONFIG,
+		reserve: RESERVE_HEIGHTS,
 		type: 'donation_page',
 		page: defaultDonationPage(),
 		pageName: null,

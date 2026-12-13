@@ -13,6 +13,7 @@ import hostedFaces from '@better-giving/operator/styles/fonts.css?url';
 import { part } from '@better-giving/form/parts';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { ReactNode } from 'react';
+import type { GiftFormReserve } from '../server/pages/reserve';
 import * as copy from './copy';
 import { DonateForm } from './donate-form';
 import pageChrome from './page.css?url';
@@ -120,11 +121,14 @@ export function PlainPage({
  */
 export function PlainDonationPage({
 	config,
+	reserve,
 	look,
 	footer,
 	preview = false
 }: {
 	readonly config: FormConfig;
+	/** the height the page holds for the form until it mounts, reckoned by the loader. */
+	readonly reserve: GiftFormReserve;
 	readonly look: PageLook;
 	/** the site footer under the box, as `PlainPage` draws it; none leaves the page bare. */
 	readonly footer?: ReactNode;
@@ -133,7 +137,7 @@ export function PlainDonationPage({
 }) {
 	return (
 		<PlainPage look={look} footer={footer}>
-			<DonateForm config={config} preview={preview} />
+			<DonateForm config={config} reserve={reserve} preview={preview} />
 		</PlainPage>
 	);
 }

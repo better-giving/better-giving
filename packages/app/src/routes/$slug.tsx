@@ -147,7 +147,13 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
 		case 'page':
 			return <PageWithCard {...loaderData.view} />;
 		case 'plain':
-			return <PlainDonationPage config={loaderData.config} look={loaderData.look} />;
+			return (
+				<PlainDonationPage
+					config={loaderData.config}
+					reserve={loaderData.reserve}
+					look={loaderData.look}
+				/>
+			);
 		case 'ended':
 			return (
 				<EndedCampaignPage

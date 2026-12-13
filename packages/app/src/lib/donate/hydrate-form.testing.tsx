@@ -3,6 +3,7 @@ import { act, type ReactElement } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { onTestFinished, vi } from 'vitest';
+import type { GiftFormReserve } from '../server/pages/reserve';
 
 // a donor page as the browser meets it: the server's html in the document, every
 // `<bg-donate-form>` in it upgraded by /embed.js before react hydrates, then the hydration.
@@ -11,6 +12,9 @@ import { onTestFinished, vi } from 'vitest';
 
 /** the box ./donate-form.tsx draws in the element's place until hydrated. */
 export const RESERVE = '[data-gift-form-reserve]';
+
+/** two heights a loader could hand the box (`giftFormReserve` in $lib/server/pages/reserve.ts). */
+export const RESERVE_HEIGHTS: GiftFormReserve = { phone: 447.5, wide: 463.5 };
 
 const RULE = { percent: 0.029, fixedMinor: 30 };
 

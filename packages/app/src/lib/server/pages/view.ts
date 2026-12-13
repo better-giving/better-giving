@@ -14,6 +14,7 @@ import { type DonateProfile, donateProfile } from '../../donate/profile';
 import { type PageLogo, type PageLook, titleHeading } from '../../donate/page-view';
 import type { ProgramPageOrg } from '../../donate/program-page';
 import type { Page } from '../../page/catalog';
+import { pageDrawsChooser } from '../../page/chooser';
 import type { PageType } from '../../page/keys';
 import { writtenText } from '../../page/profile-shape';
 import type { FundraiserOrg } from '../../supporter/public/types';
@@ -31,6 +32,7 @@ import { readActiveProgramPhotos } from '../programs/queries';
 import { readDocument } from './document';
 import { pageGoal } from './goal';
 import { type MessageCursor, readShownMessages } from './messages';
+import { type GiftFormReserve, giftFormReserve } from './reserve';
 
 // everything a donor page draws beyond its own stored document, read for one page: the donation
 // page at `/`, a campaign at its address, and either one in the editor's preview. a supporter's
@@ -105,6 +107,8 @@ export type PageViewData = {
 	 * chooser offers, and in the preview it is the config the form is handed in place of its own read.
 	 */
 	readonly config: FormConfig;
+	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
+	readonly reserve: GiftFormReserve;
 	/** absent where neither switch is on. */
 	readonly opening?: PageOpening;
 	readonly preview: boolean;
@@ -120,7 +124,12 @@ export type LoadedPage =
 			readonly profile: DonateProfile | null;
 	  }
 	/** the stored document is missing or fails the rule: the card alone, in the page's look. */
-	| { readonly kind: 'plain'; readonly config: FormConfig; readonly look: PageLook }
+	| {
+			readonly kind: 'plain';
+			readonly config: FormConfig;
+			readonly reserve: GiftFormReserve;
+			readonly look: PageLook;
+	  }
 	/** the served config refuses the owned row: no card can be drawn. */
 	| { readonly kind: 'refused' };
 
@@ -172,7 +181,14 @@ export async function loadPageView(
 		: result.config;
 
 	const brandColour = profile?.brandColour ?? null;
-	if (!parsed.ok) return { kind: 'plain', config, look: { brandColour } };
+	if (!parsed.ok) {
+		return {
+			kind: 'plain',
+			config,
+			reserve: giftFormReserve(config, false),
+			look: { brandColour }
+		};
+	}
 	const { page } = parsed;
 	// the name the document was drafted with, so a rename reaches donors at Publish.
 	const pageName = page.name ?? source.name;
@@ -225,6 +241,14 @@ export async function loadPageView(
 			goal,
 			money,
 			config,
+			reserve: giftFormReserve(
+				config,
+				pageDrawsChooser(
+					source.type,
+					config.program?.mode ?? 'none',
+					config.program?.mode === 'choice' ? config.program.options.length : 0
+				)
+			),
 			preview: preview !== undefined,
 			...openingOf(page.switches)
 		},
@@ -311,6 +335,8 @@ export async function pageTakesGifts(
 /** what a supporter's live fundraiser draws beyond its own row: the card's config and who it is for. */
 export type FundraiserFrame = {
 	readonly config: FormConfig;
+	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
+	readonly reserve: GiftFormReserve;
 	readonly org: FundraiserOrg;
 	readonly look: PageLook;
 	readonly money: PageMoney;
@@ -340,6 +366,7 @@ export async function loadFundraiserFrame(
 	const { config } = result;
 	return {
 		config,
+		reserve: giftFormReserve(config, false),
 		org: { name: config.orgLegalName, taxId: config.ein, logo },
 		look: { brandColour: profile?.brandColour ?? null },
 		money: { locale: config.locale, currency: giftCurrency(config).code },
@@ -351,6 +378,8 @@ export async function loadFundraiserFrame(
 export type ProgramFrame = {
 	/** the Donation page's served config with no `program`, so the card draws no Program row. */
 	readonly config: FormConfig;
+	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
+	readonly reserve: GiftFormReserve;
 	readonly org: ProgramPageOrg;
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
@@ -380,6 +409,8 @@ export async function loadProgramFrame(
 	const { program: _ownProgram, ...config } = result.config;
 	return {
 		config,
+		// the page credits its own program, so the form draws no select
+		reserve: giftFormReserve(config, true),
 		org: { name: config.orgLegalName, info: orgInfo(config, profile) },
 		logo,
 		look: { brandColour: profile?.brandColour ?? null }

@@ -8,7 +8,12 @@ import {
 	type ProgramPageProgram,
 	type ProgramPageProps
 } from './program-page';
-import { elementAttributes, hydrateUpgraded, RESERVE } from './hydrate-form.testing';
+import {
+	elementAttributes,
+	hydrateUpgraded,
+	RESERVE,
+	RESERVE_HEIGHTS
+} from './hydrate-form.testing';
 import { StaffMarkerContext } from './staff-marker-context';
 
 // a program's public page and the screen an archived or unknown program gets, through
@@ -108,6 +113,7 @@ function programPageTree(overrides: Partial<ProgramPageProps> = {}) {
 			look={{ brandColour: null }}
 			sharing={{ message: 'Winter coats', url: 'https://cedarfork.example/programs/prog-coats' }}
 			config={CONFIG}
+			reserve={RESERVE_HEIGHTS}
 			{...overrides}
 		/>
 	);
@@ -265,6 +271,7 @@ describe('the console link in the footer, for an operator who carries the marker
 						url: 'https://cedarfork.example/programs/prog-coats'
 					}}
 					config={CONFIG}
+					reserve={RESERVE_HEIGHTS}
 					preview={preview}
 				/>
 			</StaffMarkerContext>

@@ -2,7 +2,13 @@ import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { elementAttributes, hydrateUpgraded, RESERVE, STEP_MARKUP } from './hydrate-form.testing';
+import {
+	elementAttributes,
+	hydrateUpgraded,
+	RESERVE,
+	RESERVE_HEIGHTS,
+	STEP_MARKUP
+} from './hydrate-form.testing';
 import { EndedCampaignPage, PlainDonationPage } from './plain-page';
 import { NAMELESS_FOOTER, SiteFooter, type SiteFooterInfo } from './site-footer';
 import { StaffMarkerContext } from './staff-marker-context';
@@ -111,6 +117,7 @@ describe('the plain donation page', () => {
 		const page = (
 			<PlainDonationPage
 				config={CONFIG}
+				reserve={RESERVE_HEIGHTS}
 				look={{ brandColour: null }}
 				footer={<SiteFooter info={NAMELESS_FOOTER} />}
 			/>
@@ -129,12 +136,16 @@ describe('the plain donation page', () => {
 	});
 
 	it('draws no footer where it is given none', () => {
-		const root = mount(<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />);
+		const root = mount(
+			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
+		);
 		expect(root.querySelector('footer')).toBeNull();
 	});
 
 	it('mounts the one gift form for its row in its main, and draws none of the form’s steps', () => {
-		const root = mount(<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />);
+		const root = mount(
+			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
+		);
 		const forms = root.querySelectorAll('main.stage > bg-donate-form');
 		expect(forms).toHaveLength(1);
 		expect(elementAttributes(forms[0])).toEqual([['form', CONFIG.formId]]);
@@ -145,7 +156,7 @@ describe('the plain donation page', () => {
 
 	it('hydrates over the server’s html with no mismatch, then mounts the form in its main', async () => {
 		const { served, host, recovered, complained } = await hydrateUpgraded(
-			<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />
+			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
 		expect(served.querySelector(`main.stage > ${RESERVE}`)?.getAttribute('role')).toBe('status');
@@ -158,7 +169,14 @@ describe('the plain donation page', () => {
 	});
 
 	it('defines the form over the draft’s config in the preview', async () => {
-		mount(<PlainDonationPage config={CONFIG} look={{ brandColour: null }} preview />);
+		mount(
+			<PlainDonationPage
+				config={CONFIG}
+				reserve={RESERVE_HEIGHTS}
+				look={{ brandColour: null }}
+				preview
+			/>
+		);
 		await act(async () => {
 			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
 		});

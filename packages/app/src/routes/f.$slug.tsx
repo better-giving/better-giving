@@ -17,6 +17,7 @@ import {
 	readOrgProfileLogo,
 	supporterFundraisersEnabled
 } from '$lib/server/org/queries';
+import type { GiftFormReserve } from '$lib/server/pages/reserve';
 import { donorContact, loadFundraiserFrame, refusedPage } from '$lib/server/pages/view';
 import { supporterShareUrl } from '$lib/server/supporters/area';
 import { type FundraiserShare, fundraiserShare } from '$lib/server/supporters/share';
@@ -165,6 +166,7 @@ function LivePage({
 	...page
 }: FundraiserPageProps & {
 	readonly config: FormConfig;
+	readonly reserve: GiftFormReserve;
 	readonly slug: string;
 }) {
 	const donorMessages = useShowMoreMessages(page.now, href('/f/:slug/messages', { slug }));

@@ -29,7 +29,7 @@ export async function loadProgramPage({
 	const donationPage = await ensureDonationPage(db);
 	const frame = await loadProgramFrame(db, env, donationPage.formId, request, { now: Date.now() });
 	if (frame === null) return refusedPage();
-	const { org, logo, look, config } = frame;
+	const { org, logo, look, config, reserve } = frame;
 	const found = await readProgram(db, programId);
 	if (found === null || found.archivedAt !== null) {
 		return data({ kind: 'closed', org, logo, look } as const, {
@@ -55,7 +55,8 @@ export async function loadProgramPage({
 				message: giveToProgram(program.name),
 				url: programPageUrl(url.origin, program.id)
 			},
-			config
+			config,
+			reserve
 		} as const,
 		{ headers: { 'cache-control': 'no-store' } }
 	);

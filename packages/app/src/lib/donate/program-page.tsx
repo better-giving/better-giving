@@ -1,6 +1,7 @@
 import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryPageState from '@better-giving/operator/registry/styles/page-state-css.css?url';
 import type { FormConfig } from '@better-giving/form/v1';
+import type { GiftFormReserve } from '../server/pages/reserve';
 import { type ReactNode, useId } from 'react';
 import { imageSrc } from '../page/image-src';
 import * as copy from './copy';
@@ -63,6 +64,8 @@ export type ProgramPageProps = {
 	readonly sharing: PageSharing;
 	/** the served configuration the form takes the gift against, built for this page with no `program`. */
 	readonly config: FormConfig;
+	/** the height the page holds for the form until it mounts, reckoned by the loader. */
+	readonly reserve: GiftFormReserve;
 	/** drawn as the editor's preview: the form inert, no other stop in the tab order, a donor's footer. */
 	readonly preview?: boolean;
 	/** the caller's placement of the page root. */
@@ -76,6 +79,7 @@ export function ProgramPage({
 	look,
 	sharing,
 	config,
+	reserve,
 	preview = false,
 	className
 }: ProgramPageProps) {
@@ -116,7 +120,12 @@ export function ProgramPage({
 								{copy.giveToProgram(program.name)}
 							</h2>
 							<div inert={preview}>
-								<DonateForm config={config} programId={program.id} preview={preview} />
+								<DonateForm
+									config={config}
+									reserve={reserve}
+									programId={program.id}
+									preview={preview}
+								/>
 							</div>
 						</section>
 					</div>

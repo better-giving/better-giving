@@ -21,6 +21,7 @@ import { Share } from '../../donate/sections/share';
 import { SiteFooter } from '../../donate/site-footer';
 import { MAIN_ID, SiteNav } from '../../donate/site-nav';
 import { imageSrc } from '../../page/image-src';
+import type { GiftFormReserve } from '../../server/pages/reserve';
 import areaSheet from '../area/area.css?url';
 import { NoticeCard } from '../area/cards';
 import * as copy from './copy';
@@ -310,13 +311,18 @@ function Recipient({
 /** the live page with the gift form in its box, as the Donation page mounts it. */
 export function FundraiserPageWithCard({
 	config,
+	reserve,
 	...page
 }: FundraiserPageProps & {
 	/** the served configuration of the fundraiser's own form. */
 	readonly config: FormConfig;
+	/** the height the page holds for the form until it mounts, reckoned by the loader. */
+	readonly reserve: GiftFormReserve;
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 }) {
-	return <FundraiserPage {...page} donationBox={<DonateForm config={config} />} />;
+	return (
+		<FundraiserPage {...page} donationBox={<DonateForm config={config} reserve={reserve} />} />
+	);
 }
 
 /** an ended fundraiser: an ended campaign's screen, its total under the thanks, and no box. */
