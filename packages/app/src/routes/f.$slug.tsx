@@ -1,4 +1,3 @@
-import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import { data, href, type ShouldRevalidateFunctionArgs } from 'react-router';
 import * as copy from '$lib/donate/copy';
 import { useShowMoreMessages } from '$lib/donate/show-more';
@@ -71,8 +70,14 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 				supporterFundraisersEnabled(db)
 			]);
 			if (frame === null) return refusedPage();
-			const url = new URL(request.url);
-			const { kind, id: _id, formId, currency: _currency, startedAt, ...shown } = fundraiser;
+			const {
+				kind,
+				id: _id,
+				formId: _formId,
+				currency: _currency,
+				startedAt,
+				...shown
+			} = fundraiser;
 			return data(
 				{
 					kind,
@@ -94,8 +99,6 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 						frame.org.logo ?? null
 					),
 					fundraiserEntry,
-					// a donor's return from authorizing their gift, read as ./_index.tsx reads it.
-					resuming: url.searchParams.get(RESUME_FORM_PARAM) === formId,
 					now: new Date(now).toISOString()
 				},
 				{ headers: NO_STORE }

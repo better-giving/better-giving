@@ -1,4 +1,3 @@
-import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import { data, href } from 'react-router';
 import { giveToProgram } from '$lib/donate/copy';
 import { donorPageRateLimitRefusal } from '$lib/server/api/rate-limit';
@@ -56,9 +55,7 @@ export async function loadProgramPage({
 				message: giveToProgram(program.name),
 				url: programPageUrl(url.origin, program.id)
 			},
-			config,
-			// a donor's return from authorizing their gift, read as src/routes/_index.tsx reads it.
-			resuming: url.searchParams.get(RESUME_FORM_PARAM) === config.formId
+			config
 		} as const,
 		{ headers: { 'cache-control': 'no-store' } }
 	);

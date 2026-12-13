@@ -34,7 +34,6 @@ const LOADED = {
 	kind: 'page',
 	view: {},
 	profile: { messages: { messages: [], total: 12, next: 'cursor/after+6' } },
-	resuming: false,
 	now: NOW
 } as unknown as Loaded;
 

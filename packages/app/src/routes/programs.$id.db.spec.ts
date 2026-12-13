@@ -219,17 +219,16 @@ describe('an active program at its address', () => {
 		]);
 	});
 
-	it('reads the resume stamp naming the Donation page’s settings row, and no other', async () => {
+	// the stamp is the gift form element's to claim, as on `/` (./_index.db.spec.ts).
+	it('draws the form the resume stamp names on a donor’s return', async () => {
 		const id = await activeProgram();
 		const first = await visit(id);
 		if (first.data.kind !== 'program') throw new Error(`drew ${first.data.kind}`);
-		expect(first.data.resuming).toBe(false);
+		const { formId } = first.data.config;
 
-		const back = await visit(`${id}?${RESUME_FORM_PARAM}=${first.data.config.formId}`);
-		const elsewhere = await visit(`${id}?${RESUME_FORM_PARAM}=frm_another`);
+		const back = await visit(`${id}?${RESUME_FORM_PARAM}=${formId}&token=abc`);
 
-		expect(back.data).toMatchObject({ kind: 'program', resuming: true });
-		expect(elsewhere.data).toMatchObject({ kind: 'program', resuming: false });
+		expect(back.data).toMatchObject({ kind: 'program', config: { formId } });
 	});
 });
 

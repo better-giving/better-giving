@@ -878,27 +878,19 @@ describe('what a live campaign lets be kept', () => {
 	});
 });
 
+// the stamp is the gift form element's to claim, as on `/` (./_index.db.spec.ts).
 describe('a donor back at a campaign from authorizing their gift', () => {
-	it('reads the stamp as a return of this campaign’s settings row', async () => {
+	it('draws the campaign holding the form the stamp names', async () => {
 		const formId = await campaign();
-		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}`);
-		expect(answered.data).toMatchObject({ resuming: true });
+		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}&token=abc`);
+		expect(answered.data).toMatchObject({ kind: 'page', view: { config: { formId } } });
 	});
 
-	it('reads the stamp on the donation box drawn alone', async () => {
+	it('draws that form on the donation box drawn alone', async () => {
 		const formId = await campaign({ published: {} });
 		vi.spyOn(console, 'error').mockImplementation(() => {});
-		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}`);
-		expect(answered.data).toMatchObject({ kind: 'plain', resuming: true });
-	});
-
-	// a return is claimed by the settings row it names and by nothing else: another campaign's row,
-	// or a form embedded on the organisation's own site, is no return of this one's.
-	it('reads no return from a stamp naming another campaign’s settings row', async () => {
-		await campaign();
-		const other = await campaign({ name: 'Spring fun run', slug: 'spring-fun-run' });
-		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${other}`);
-		expect(answered.data).toMatchObject({ resuming: false });
+		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}&token=abc`);
+		expect(answered.data).toMatchObject({ kind: 'plain', config: { formId } });
 	});
 });
 
@@ -939,8 +931,7 @@ describe('what re-reads a campaign under a gift in progress', () => {
 		expect(campaignPage.shouldRevalidate(posted)).toBe(false);
 	});
 
-	// a navigation on the campaign after the card claimed a return leaves a stamped address behind,
-	// and a re-read there would answer `resuming: false` under the takeover the flow is showing.
+	// the element scrubs the stamp out of react router's sight, as on `/` (./_index.db.spec.ts).
 	it('keeps the config when the resume stamp leaves the address', () => {
 		const stamped = asked(SLUG, `/${SLUG}`, {
 			currentUrl: new URL(`/${SLUG}?${RESUME_FORM_PARAM}=frm_campaign00000001`, OWN)

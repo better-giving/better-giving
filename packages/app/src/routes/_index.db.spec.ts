@@ -1137,16 +1137,18 @@ describe('what / lets be kept', () => {
 	});
 });
 
+// the stamp and its token are the gift form element's to claim (packages/form/src/embed/resume.ts);
+// what the page owes a return is to draw that form on the address the donor lands on.
 describe('a donor back on / from authorizing their gift', () => {
-	it('reads the stamp as a return of the Donation page’s settings row', async () => {
+	it('draws the page holding the form the stamp names', async () => {
 		const formId = await donationFormId();
-		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=${formId}`);
-		expect(answered.data).toMatchObject({ resuming: true });
+		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=${formId}&token=abc`);
+		expect(answered.data).toMatchObject({ kind: 'page', view: { config: { formId } } });
 	});
 
 	// a return address saved before the page moved to `/` still completes: /donate forwards with its
-	// query string, and the page reads the stamp off the address it lands on.
-	it('reads the stamp on a return through the old /donate address', async () => {
+	// query string, and the page draws the form on the address it lands on.
+	it('draws that form on a return through the old /donate address', async () => {
 		const formId = await donationFormId();
 		const forwarded = oldAddress.loader({
 			request: new Request(`${OWN}/donate?${RESUME_FORM_PARAM}=${formId}&token=abc`)
@@ -1157,22 +1159,14 @@ describe('a donor back on / from authorizing their gift', () => {
 
 		const answered = await visit(STRIPE, {}, landed.search);
 
-		expect(answered.data).toMatchObject({ resuming: true });
+		expect(answered.data).toMatchObject({ kind: 'page', view: { config: { formId } } });
 	});
 
-	it('reads the stamp on the donation box drawn alone', async () => {
+	it('draws that form on the donation box drawn alone', async () => {
 		const formId = await donationFormId();
 		await publishUnreadable();
-		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=${formId}`);
-		expect(answered.data).toMatchObject({ kind: 'plain', resuming: true });
-	});
-
-	// a return is claimed by the settings row it names and by nothing else: the stamp may have been
-	// left on a link by a form embedded on the organisation's own site.
-	it('reads no return from a stamp naming another form', async () => {
-		await donationFormId();
-		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=frm_donorpage000002`);
-		expect(answered.data).toMatchObject({ resuming: false });
+		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=${formId}&token=abc`);
+		expect(answered.data).toMatchObject({ kind: 'plain', config: { formId } });
 	});
 });
 
@@ -1208,8 +1202,8 @@ describe('what re-reads / under a gift in progress', () => {
 		expect(donatePage.shouldRevalidate(posted)).toBe(false);
 	});
 
-	// a navigation after the card claimed a return leaves a stamped address behind, and a re-read
-	// there would answer `resuming: false` under the takeover the flow is showing.
+	// the element scrubs the stamp with `history.replaceState`, out of react router's sight, so the
+	// next navigation is asked from the stamped address the router still holds.
 	it('keeps the config when the resume stamp leaves the address', () => {
 		const stamped = asked('/', {
 			currentUrl: new URL(`/?${RESUME_FORM_PARAM}=frm_donorpage000001`, OWN)

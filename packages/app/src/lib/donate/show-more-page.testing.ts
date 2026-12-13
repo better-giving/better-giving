@@ -85,7 +85,6 @@ export const PAGE_LOADED = {
 		messages: { messages: FIRST_SIX, total: 12, next: CURSOR },
 		videos: []
 	},
-	resuming: false,
 	now: NOW
 };
 

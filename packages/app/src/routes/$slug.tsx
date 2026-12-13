@@ -1,4 +1,3 @@
-import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import { data, type ShouldRevalidateFunctionArgs } from 'react-router';
 import * as copy from '$lib/donate/copy';
 import { DonateNotice } from '$lib/donate/notice';
@@ -101,18 +100,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	);
 	if (loaded.kind === 'refused') return refusedPage();
 	const drawn = await withFundraiserEntry(db, loaded);
-	// a donor's return from authorizing their gift, read as ./_index.tsx reads it: the stamp naming
-	// this campaign's own settings row, and nothing else.
-	const { formId } = drawn.kind === 'page' ? drawn.view.config : drawn.config;
-	const resuming = new URL(request.url).searchParams.get(RESUME_FORM_PARAM) === formId;
-	return data({ ...drawn, resuming }, { headers: { 'cache-control': 'no-store' } });
+	return data(drawn, { headers: { 'cache-control': 'no-store' } });
 }
 
 /**
  * the loader runs again only for an address naming another campaign, which owns another settings
  * row and so serves another config. on the same address a re-read could only swap the config under
- * a gift in progress and end it, and would answer `resuming: false` under a claimed return — the
- * argument is `shouldRevalidate` in ./_index.tsx.
+ * a gift in progress and end it — the argument is `shouldRevalidate` in ./_index.tsx.
  */
 export function shouldRevalidate({ currentParams, nextParams }: ShouldRevalidateFunctionArgs) {
 	return currentParams.slug !== nextParams.slug;
