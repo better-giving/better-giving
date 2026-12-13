@@ -332,6 +332,10 @@ describe('the box a host page holds before the element upgrades', () => {
 			const empty = waiting();
 			const card = await mount(config);
 			card.style.inlineSize = `${width}px`;
+			// measured once faces have loaded and a frame has laid out after the width change, so a
+			// late font's metrics are in the card's height rather than a frame behind it.
+			await document.fonts.ready;
+			await new Promise(requestAnimationFrame);
 			await new Promise(requestAnimationFrame);
 			return {
 				reserve: empty.getBoundingClientRect().height,
