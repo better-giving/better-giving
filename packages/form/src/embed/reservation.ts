@@ -1,6 +1,7 @@
 // the app's scripts typecheck this module under a tsconfig that names no vite types, and it is the
 // one module they reach that imports a sheet.
 /// <reference types="vite/client" />
+import { giftCurrency } from '../currency';
 import { type MethodTrigger, methodRows, methodTrigger } from '../methods';
 import avatarTriggerSheet from '../registry/styles/avatar-trigger-css.css?raw';
 import buttonSheet from '../registry/styles/button-css.css?raw';
@@ -398,7 +399,7 @@ function tributeBodyHeight(sheet: SheetLengths, box: number): number {
  */
 function amountHeight(sheet: SheetLengths, config: FormConfig, content: number): number {
 	const head = config.currencies.length > 1 ? sheet.pillLine : sheet.labelLine;
-	const presets = config.currencies[0].suggestedAmountsMinor;
+	const presets = giftCurrency(config).suggestedAmountsMinor;
 	if (presets.length < 2) return head + sheet.groupGap + sheet.entry;
 	// the presets in order, then other, which carries no caption. the card opens on the smallest
 	// preset (`settledDraft` in ../checkout.machine.ts), and a chosen tile's words are heavier.
@@ -484,7 +485,7 @@ function triggerOf(config: FormConfig): MethodTrigger | null {
 		methodRows(config, {
 			offered: listed,
 			picked: resting,
-			currency: config.currencies[0].code,
+			currency: giftCurrency(config).code,
 			amountMinor: undefined,
 			coversFee: false
 		})
