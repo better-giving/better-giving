@@ -32,7 +32,7 @@ A child carrying `slot="loading"` (`<p slot="loading">Loading…</p>`, or a bloc
 The element dispatches four events. Each bubbles, so a listener on the element, on any ancestor, or on `document` hears it:
 
 - `bg-donate:ready` when the form has rendered. `detail` is `{ formId }`.
-- `bg-donate:program`, on a form that lets the donor choose a program, after `ready` and whenever the program the gift holds changes. `detail` is `{ programId, locked }`: one of the form's program ids, or `null` for where it's needed most, and whether the gift takes a pick right now (`locked` is `true` from the press on Donate until the donor is back on a step they edit).
+- `bg-donate:program`, on a form that lets the donor choose a program, after `ready` and whenever the program the gift holds changes: the donor picking in the form's own Program select, your page moving the `program` attribute, or the donor pressing Donate and coming back to a step they edit. `detail` is `{ programId, locked }`: one of the form's program ids, or `null` for where it's needed most, and whether the gift takes a pick right now (`locked` is `true` from the press on Donate until the donor is back on a step they edit). Use it to keep your own program chooser showing what the gift holds.
 - `bg-donate:unavailable` when the element shows the card saying the form cannot be rendered. `detail` is `{ message, fix }`, the two sentences on that card. `fix` is `null` where the card shows none.
 - `bg-donate:success` when a gift went through. `detail` is `{ formId, amountMinor, currency, frequency }`: what the donor was charged in minor units of an uppercase ISO 4217 currency, any fee they chose to cover included, so `2606` with `USD` is $26.06. On a monthly or yearly gift it is one charge, not the gift's value over time.
 
@@ -131,4 +131,15 @@ Two custom properties, set on the element or anything above it:
 
 The card is drawn in the Better Giving design registry's look: its greys, its buttons, text boxes and tick boxes. The card's words are set in your page's font, and addresses and coin codes use the system monospace. `--donate-primary` is the brand colour, and it re-themes the registry's accent around it: every solid block a donor acts on, the focus ring, the quiet action's words and the edge of the open payment rail. Unset, the card is the registry's own blue. `--donate-corner` picks its corners: `square`, `soft` (the default, the registry's corners), or `round`. Anything else in either falls back to what the element inherits, and to the default where nothing above sets one. A browser without container style queries on custom properties draws the soft card whatever the corner is set to. `--donate-shade` is still accepted for pages that set it, and has no effect: every value draws the registry's grey. The card is light only: a dark host page gets a light card.
 
-`form` is read as an attribute. Setting the element's `form` property does nothing. `variant` renders only `inline`. Any other value renders that way too. [`custom-elements.json`](../packages/form/custom-elements.json) is the list of attributes, part names, and tokens.
+## Attributes
+
+Every attribute is read as an attribute. Setting a property of the same name does nothing: use `setAttribute` or write it in the markup.
+
+- `form`, required: the form's id. Without it the element shows a card naming the attribute.
+- `variant` renders only `inline`. Any other value renders that way too.
+- `program`, for a form that lets the donor choose a program and a page with its own program chooser: one of the form's program ids, or `""` for where it's needed most. While it names one, the form hides its own Program select and the gift carries that program. Change it and the form follows without starting over; a change made after Donate is pressed is taken when the donor is back on a step they edit. An id the form does not offer is ignored, and the form draws its own select. Pair it with `bg-donate:program`.
+- `program-id`, set by the deployment's own program pages: the program every gift is credited to, whatever the form's program setting says. The form draws no Program select and no Program row on the review step. Where a gift is refused because that program stopped taking gifts, the failure screen says so and links to `/` in place of Try again. A change starts the form over.
+- `open-monthly`: present, the form opens on a monthly gift where it offers monthly. A change starts the form over.
+- `open-tribute`: present, the form opens with the dedication (in honor or in memory of someone) open and empty. A change starts the form over.
+
+`open-monthly` and `open-tribute` are where the form starts; the donor can change either. [`custom-elements.json`](../packages/form/custom-elements.json) is the list of attributes, part names, and tokens.
