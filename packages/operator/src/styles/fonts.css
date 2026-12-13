@@ -93,11 +93,13 @@
 @layer tokens {
 	:root {
 		--font-body:
-			'Red Hat Text', 'Red Hat Text Liberation', 'Red Hat Text DejaVu', ui-sans-serif, system-ui,
-			'Segoe UI', sans-serif !important; /* raw-colour-ok: a face name */
+			'Red Hat Text', /* raw-colour-ok: a face name */ 'Red Hat Text Liberation',
+			/* raw-colour-ok: a face name */ 'Red Hat Text DejaVu',
+			/* raw-colour-ok: a face name */ ui-sans-serif, system-ui, 'Segoe UI', sans-serif !important;
 		--font-display:
-			'Red Hat Display', 'Red Hat Display Liberation', 'Red Hat Display DejaVu', ui-sans-serif,
-			system-ui, 'Segoe UI', sans-serif !important; /* raw-colour-ok: a face name */
+			'Red Hat Display', /* raw-colour-ok: a face name */ 'Red Hat Display Liberation',
+			/* raw-colour-ok: a face name */ 'Red Hat Display DejaVu',
+			/* raw-colour-ok: a face name */ ui-sans-serif, system-ui, 'Segoe UI', sans-serif !important;
 		--font-mono:
 			'Red Hat Mono', /* raw-colour-ok: a face name */ ui-monospace, 'SFMono-Regular', 'SF Mono',
 			Menlo, Consolas, 'Liberation Mono', monospace !important;
