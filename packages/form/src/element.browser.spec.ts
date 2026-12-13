@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
+import { FACE_SIZE, kernedPairs, MEASURED, TRIGGER_LABEL_WIDTH, textWidth } from './embed/face';
 import {
 	firstStepHeight,
 	PRE_UPGRADE_RESERVATION_CSS,
@@ -7,6 +8,7 @@ import {
 	RESERVED_MIN_HEIGHT
 } from './embed/reservation';
 import { defineDonateForm, DONATE_FORM_TAG } from './element';
+import { TRIGGER_LABEL } from './methods';
 import type { CheckoutPorts } from './ports';
 import { BRAND_TOKENS, UNSEEDED } from './styles/brand';
 import { generateBrandScale } from './styles/radix-scale';
@@ -392,10 +394,93 @@ describe('the box a host page holds before the element upgrades', () => {
 	});
 });
 
+/**
+ * red hat text, the face the deployment's donor pages set the card in, put in this document and set
+ * on its body for the cases under `describe`: the words the reckoning measures (./embed/face.ts)
+ * are measured in it, and a card in the runner's own default face would hold them to another face.
+ * the files are packages/operator's, which serves them to those pages.
+ */
+function inThePagesFace(): void {
+	const faces: FontFace[] = [];
+	beforeAll(async () => {
+		// a literal file path, which is what the dev server rewrites to a URL it serves; the other
+		// weights are that file's neighbours.
+		const folder = new URL(
+			'../../operator/src/styles/fonts/RedHatText-Regular.woff2',
+			import.meta.url
+		);
+		for (const [file, weight] of [
+			['Regular', '400'],
+			['Medium', '500'],
+			['SemiBold', '600'],
+			['Bold', '700']
+		] as const) {
+			const source = `url(${new URL(`RedHatText-${file}.woff2`, folder).href})`;
+			faces.push(await new FontFace(FACE, source, { weight }).load());
+		}
+		for (const face of faces) document.fonts.add(face);
+		document.body.style.fontFamily = `'${FACE}'`;
+	});
+	afterAll(() => {
+		for (const face of faces) document.fonts.delete(face);
+		document.body.style.fontFamily = '';
+	});
+}
+
+const FACE = 'Red Hat Text';
+
+// the face's own advances, which the reckoning adds up a caption's and the trigger's words from.
+describe('the face the reckoning measures words in', () => {
+	inThePagesFace();
+
+	it.each([400, 500] as const)(
+		'advances every character the tables hold as drawn, at %i',
+		(weight) => {
+			const context = document.createElement('canvas').getContext('2d');
+			if (context === null) throw new Error('no 2d context');
+			context.font = `${weight} ${FACE_SIZE}px '${FACE}'`;
+
+			const drawn = [...MEASURED].map((char) => `${char} ${context.measureText(char).width}`);
+			expect(drawn).toEqual([...MEASURED].map((char) => `${char} ${textWidth(char, weight)}`));
+		}
+	);
+
+	it.each([400, 500] as const)('kerns every pair the face kerns as drawn, at %i', (weight) => {
+		const context = document.createElement('canvas').getContext('2d');
+		if (context === null) throw new Error('no 2d context');
+		context.font = `${weight} ${FACE_SIZE}px '${FACE}'`;
+		const width = (text: string) => context.measureText(text).width;
+
+		const drawn = new Map<string, number>();
+		for (const first of MEASURED.trimStart()) {
+			for (const second of MEASURED.trimStart()) {
+				const by = width(first + second) - width(first) - width(second);
+				if (by !== 0) drawn.set(first + second, by);
+			}
+		}
+		expect(drawn).toEqual(kernedPairs(weight));
+		expect(textWidth('Keeps the pantry', weight)).toBe(width('Keeps the pantry'));
+	});
+
+	it('draws the trigger’s words as wide as the reckoning takes them', async () => {
+		const host = await mount({ ...CONFIG, paymentMethods: ['card', 'paypal', 'venmo'] });
+		host.style.inlineSize = '480px';
+		await document.fonts.ready;
+		await new Promise(requestAnimationFrame);
+		const words = shadow(host).querySelector('.ds-avatar-trigger-text') as HTMLElement;
+
+		expect(words.textContent).toBe(TRIGGER_LABEL);
+		expect(getComputedStyle(words).fontSize).toBe(`${FACE_SIZE}px`);
+		expect(words.getBoundingClientRect().width).toBeCloseTo(TRIGGER_LABEL_WIDTH, 0);
+	});
+});
+
 // `firstStepHeight` (./embed/reservation.ts) reckons the first step from the served config and the
 // page's choices, before anything mounts; this mounts the element for the shapes the deployment's
-// donor pages take and holds the reckoning to the card it drew, at both widths those pages give it.
+// donor pages take and holds the reckoning to the card it drew, at the card widths those pages give
+// it, in the face they set it in.
 describe('the first step’s height, reckoned before it mounts', () => {
+	inThePagesFace();
 	const PRICED = CONFIG.currencies[0];
 	const presets = (count: number) =>
 		[
@@ -491,27 +576,54 @@ describe('the first step’s height, reckoned before it mounts', () => {
 				frequencies: ['one_time', 'monthly', 'yearly'],
 				paymentMethods: ['card', 'paypal', 'venmo']
 			}
+		},
+		{
+			// three cadences wrap to two lines of the track on a narrow card.
+			name: 'five presets, three cadences, every rail',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				frequencies: ['one_time', 'monthly', 'yearly'],
+				paymentMethods: ['card', 'ach', 'paypal', 'venmo', 'daf']
+			}
+		},
+		{
+			name: 'five presets, one-time, every rail',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				frequencies: ['one_time'],
+				paymentMethods: ['card', 'ach', 'paypal', 'venmo', 'daf']
+			}
+		},
+		{
+			// the page's words under three of the figures, long enough to wrap at every width here.
+			name: 'five presets, captions that wrap',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				paymentMethods: ['card', 'paypal'],
+				amountLabels: {
+					'2500': 'Feeds a family of four for a week',
+					'10000': 'A winter coat and boots for a child',
+					'50000': 'Keeps the pantry open a whole day'
+				}
+			}
 		}
 	];
-	// 416 is the narrowest card on the wider inset, its content box exactly `calc(26em - 2px)` in
-	// ./styles/layout.css, and 413 is the widest whole pixel under it.
-	const WIDTHS = [
-		{ viewport: 375, card: 335 },
-		{ viewport: 1440, card: 413 },
-		{ viewport: 1440, card: 416 },
-		{ viewport: 1440, card: 480 }
-	];
-	const CASES = SHAPES.flatMap((shape) => WIDTHS.map((width) => ({ ...shape, ...width })));
+	// the cards the donor pages draw, from a 320px phone to a 1440px window. under 317 three marks
+	// take a line of their own under the trigger's words; under 332 three cadences wrap; from 386 the
+	// dedication's kind and name share a line; 416 is the narrowest card on the wider inset, its
+	// content box exactly `calc(26em - 2px)` in ./styles/layout.css, and 413 the widest whole pixel
+	// under it. a caption's lines step wherever its words do.
+	const CARDS = [270, 295, 320, 335, 340, 360, 380, 413, 416, 440, 480, 560];
+	const CASES = SHAPES.flatMap((shape) => CARDS.map((card) => ({ ...shape, card })));
 
 	/** the shape mounted on a card `card` px wide, settled, and its height beside the reckoning's. */
 	async function measured(
 		{ config, programOnPage, opens = [] }: (typeof SHAPES)[number],
-		viewport: number,
 		card: number
 	): Promise<{ readonly drawn: number; readonly reckoned: number }> {
-		const held = [window.innerWidth, window.innerHeight] as const;
-		await page.viewport(viewport, 900);
-		onTestFinished(() => page.viewport(held[0], held[1]));
 		const host = await mount(config);
 		host.style.inlineSize = `${card}px`;
 		if (programOnPage) host.setAttribute('program', 'prg_pantry');
@@ -521,12 +633,17 @@ describe('the first step’s height, reckoned before it mounts', () => {
 		await document.fonts.ready;
 		await new Promise(requestAnimationFrame);
 		await new Promise(requestAnimationFrame);
-		// an opened dedication grows in from `0fr` (`.disclosure-body` in ./styles/motion.css).
-		await Promise.all(
-			shadow(host)
-				.getAnimations()
-				.map((running) => running.finished)
-		);
+		// an opened dedication grows in from `0fr` (`.disclosure-body` in ./styles/motion.css). the
+		// form starting over cancels a growth it had begun, whose `finished` rejects, and the new one
+		// is what the second round waits for.
+		for (const _round of [1, 2]) {
+			await Promise.allSettled(
+				shadow(host)
+					.getAnimations()
+					.map((running) => running.finished)
+			);
+			await new Promise(requestAnimationFrame);
+		}
 		return {
 			drawn: host.getBoundingClientRect().height,
 			reckoned: firstStepHeight(
@@ -538,40 +655,24 @@ describe('the first step’s height, reckoned before it mounts', () => {
 	}
 
 	it.each(CASES)('agrees with the $name card at $card px to the pixel', async (shape) => {
-		const { drawn, reckoned } = await measured(shape, shape.viewport, shape.card);
+		const { drawn, reckoned } = await measured(shape, shape.card);
 
-		// read off the same sheets the card is drawn with, so held to the pixel: a sheet change the
-		// reckoning does not follow shows here first.
+		// read off the same sheets the card is drawn with and the face it is set in, so held to the
+		// pixel: a sheet change the reckoning does not follow shows here first.
 		expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
 	});
 
-	// a caption's words are the page's and no sheet states how wide they are drawn, so where one
-	// wraps the reckoning takes the taller side: the page comes up under the card rather than down.
-	it.each(WIDTHS)(
-		'reserves no less than captions that wrap stand at $card px, and under a line more a row',
-		async ({ viewport, card }) => {
-			const { drawn, reckoned } = await measured(
-				{
-					name: 'captions that wrap',
-					config: {
-						...CONFIG,
-						currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
-						amountLabels: {
-							'2500': 'Feeds a family of four for a week',
-							'10000': 'A winter coat and boots for a child',
-							'50000': 'Keeps the pantry open a whole day'
-						}
-					}
-				},
-				viewport,
-				card
-			);
+	// under 259 the trigger's words no longer fit the card on one line and wrap to two, its marks on a
+	// third: narrower than any card the donor pages draw, and the reckoning still follows it.
+	it.each(
+		SHAPES.filter(({ name }) => name.endsWith('every rail')).flatMap((shape) =>
+			[240, 258].map((card) => ({ ...shape, card }))
+		)
+	)('agrees with the $name card at $card px, its trigger’s words on two lines', async (shape) => {
+		const { drawn, reckoned } = await measured(shape, shape.card);
 
-			expect(reckoned, `reckoned ${reckoned}, drawn ${drawn}`).toBeGreaterThanOrEqual(drawn - 1);
-			// two captioned rows, and a caption's line is 21px: `--_t-sm` of a 16px tile at 1.5.
-			expect(reckoned - drawn, `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(2 * 21);
-		}
-	);
+		expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
+	});
 });
 
 // `body` is a public part (custom-elements.json), and its one column shrinking under its content

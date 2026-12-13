@@ -103,13 +103,29 @@ export function conditionsOf(sheet: string, opening: string): readonly string[] 
 
 /** a shorthand's first value: `var(--_border)` out of `var(--_border) solid var(--_n6)`. */
 export function firstOf(shorthand: string): string {
+	return valuesOf(shorthand)[0] ?? shorthand;
+}
+
+/** a shorthand's last value: a `gap`'s column gap, which is its row gap where it states one. */
+export function lastOf(shorthand: string): string {
+	return valuesOf(shorthand).at(-1) ?? shorthand;
+}
+
+/** the values a shorthand lists, split on the spaces no parenthesis holds. */
+function valuesOf(shorthand: string): string[] {
+	const found: string[] = [];
 	let depth = 0;
-	for (let at = 0; at < shorthand.length; at += 1) {
-		if (shorthand[at] === '(') depth += 1;
-		else if (shorthand[at] === ')') depth -= 1;
-		else if (depth === 0 && /\s/.test(shorthand[at] ?? '')) return shorthand.slice(0, at);
+	let start = 0;
+	for (let at = 0; at <= shorthand.length; at += 1) {
+		const char = shorthand[at] ?? ' ';
+		if (char === '(') depth += 1;
+		else if (char === ')') depth -= 1;
+		else if (depth === 0 && /\s/.test(char)) {
+			if (at > start) found.push(shorthand.slice(start, at));
+			start = at + 1;
+		}
 	}
-	return shorthand;
+	return found;
 }
 
 /** the sizes `em` and `rem` resolve against where the value is used. */

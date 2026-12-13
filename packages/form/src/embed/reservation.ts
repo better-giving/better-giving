@@ -1,15 +1,18 @@
 // the app's scripts typecheck this module under a tsconfig that names no vite types, and it is the
 // one module they reach that imports a sheet.
 /// <reference types="vite/client" />
+import { type MethodTrigger, methodRows, methodTrigger } from '../methods';
 import avatarTriggerSheet from '../registry/styles/avatar-trigger-css.css?raw';
 import buttonSheet from '../registry/styles/button-css.css?raw';
 import fieldSheet from '../registry/styles/field-css.css?raw';
+import textButtonSheet from '../registry/styles/text-button-css.css?raw';
 import layoutSheet from '../styles/layout.css?raw';
-import { conditionsOf, declarations, declared, firstOf, px } from '../styles/lengths';
+import { conditionsOf, declarations, declared, firstOf, lastOf, px } from '../styles/lengths';
 import partSheet from '../styles/parts.css?raw';
 import tokenSheet from '../styles/tokens.css?raw';
-import type { FormConfig, PaymentMethod } from '../v1';
+import { type FormConfig, PAYMENT_METHODS, type PaymentMethod } from '../v1';
 import { ONE_TIME_RAILS } from '../value';
+import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidth } from './face';
 
 /**
  * the box a host page holds for this element before it upgrades.
@@ -135,13 +138,15 @@ export type PageChoices = {
  * `cardInlineSize` px wide under a 16px root — which a page that knows its form's config reserves
  * before the element upgrades, in place of `RESERVED_MIN_HEIGHT`.
  *
- * every length but a caption's advance (`CAPTION_ADVANCE` below) is read out of the sheets the card
- * is drawn with (../styles/lengths.ts), so a step moved there moves this; the step's own order is
- * `amountStep` in ../views.ts: the head, the cadences where there is more than one, the amount with
- * its tiles' captions, the program where the form draws one, the note and the dedication (its body
- * too where the page opens it), and the button with the other-methods trigger under it. two things
- * it takes as given: the trigger's words and marks on one line, which they are from a 335px card
- * up, and no wallet, whose rows only a device that supports one draws.
+ * every length but the width of a word is read out of the sheets the card is drawn with
+ * (../styles/lengths.ts), so a step moved there moves this; the words, the page's captions and the
+ * trigger's, are measured in red hat text, the face the deployment's donor pages set the card in
+ * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the cadences where
+ * there is more than one, the amount with its tiles' captions, the program where the form draws one,
+ * the note and the dedication (its body too where the page opens it), and the button with the
+ * other-methods trigger under it, its marks on a line of their own where the card is too narrow
+ * for them beside the words. one thing it takes as given: no wallet, whose rows only a device that
+ * supports one draws.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
  * the mounted card.
  *
@@ -155,6 +160,7 @@ export function firstStepHeight(
 ): number {
 	const sheet = sheetLengths();
 	const card = cardShape(sheet, cardInlineSize);
+	const trigger = triggerOf(config);
 	const rows = [
 		sheet.head,
 		...(config.frequencies.length > 1
@@ -164,7 +170,8 @@ export function firstStepHeight(
 		...(choosesProgram(config, choices) ? [sheet.program] : []),
 		sheet.check,
 		sheet.check + (choices.openTribute ? tributeBodyHeight(sheet, card.box) : 0),
-		sheet.action + (drawsTrigger(config) ? sheet.nextGap + sheet.trigger : 0)
+		sheet.action +
+			(trigger === null ? 0 : sheet.nextGap + triggerHeight(sheet, trigger, card.content))
 	];
 	const step =
 		rows.reduce((sum, row) => sum + row, 0) +
@@ -242,6 +249,23 @@ function readSheets() {
 	const tileLength = (value: string): number =>
 		px(firstOf(value), host, { em: tileSize, rem: ROOT });
 	const captionSize = tileLength(declared(partSheet, '.amount-label', 'font-size'));
+	/** a weight a caption inherits from its tile, as a table in ./face.ts is taken at. */
+	const weightOf = (selector: string): FaceWeight => {
+		const weight = px(declared(partSheet, selector, 'font-weight'), host, { em: 0, rem: 0 });
+		if (!isFaceWeight(weight)) throw new Error(`no advances at weight ${weight}`);
+		return weight;
+	};
+	/** the trigger's own custom properties and its marks', over the card's. */
+	const triggerScope = registryScope(
+		avatarTriggerSheet,
+		'.ds-text-btn.ds-avatar-trigger',
+		'.ds-avatar-trigger .ds-avatar'
+	);
+	const triggerLength = (value: string): number =>
+		px(value, triggerScope, { em: cardSize, rem: ROOT });
+	const triggerGap = declared(avatarTriggerSheet, '.ds-text-btn.ds-avatar-trigger', 'gap');
+	const triggerType = registryScope(textButtonSheet, '.ds-text-btn-sm');
+	const triggerSize = px('var(--ds-text-sm)', triggerType, { em: cardSize, rem: ROOT });
 	/** the press over the notify pair: its floor, less the slack it pays back over its words. */
 	const quiet = "[part~='action-quiet']:where(:not(.ds-btn))";
 	const quietLine =
@@ -278,6 +302,8 @@ function readSheets() {
 		captionGap: tileLength(declared(partSheet, `${tile}:has(.amount-label)`, 'gap')),
 		captionSize,
 		captionLine: captionSize * leading,
+		tileWeight: weightOf(tile),
+		chosenWeight: weightOf(`${tile}[part~='selected']`),
 		tileGap: length(declared(layoutSheet, '.tiles', 'gap')),
 		tileColumns: repeatCount(declared(layoutSheet, '.tiles', 'grid-template-columns')),
 		entry: length(declared(partSheet, "[part~='amount-input']", 'min-block-size')),
@@ -295,9 +321,25 @@ function readSheets() {
 			registryScope(buttonSheet, '.ds-btn', '.ds-btn-lg')
 		),
 		nextGap: length(declared(layoutSheet, '.next', 'gap')),
-		trigger: length(
-			declared(avatarTriggerSheet, '.ds-text-btn.ds-avatar-trigger', 'min-block-size'),
-			registryScope(avatarTriggerSheet, '.ds-text-btn.ds-avatar-trigger')
+		trigger: triggerLength(
+			declared(avatarTriggerSheet, '.ds-text-btn.ds-avatar-trigger', 'min-block-size')
+		),
+		triggerSize,
+		triggerLine:
+			triggerSize *
+			px(declared(textButtonSheet, '.ds-text-btn-sm', 'line-height'), triggerType, {
+				em: 0,
+				rem: 0
+			}),
+		triggerRowGap: triggerLength(firstOf(triggerGap)),
+		triggerColumnGap: triggerLength(lastOf(triggerGap)),
+		mark: triggerLength('var(--ds-avatar)'),
+		markOverlap: triggerLength(
+			declared(
+				avatarTriggerSheet,
+				'.ds-avatar-trigger .ds-avatar-group > .ds-avatar:not(:first-child)',
+				'margin-inline-start'
+			)
 		)
 	};
 }
@@ -358,8 +400,16 @@ function amountHeight(sheet: SheetLengths, config: FormConfig, content: number):
 	const head = config.currencies.length > 1 ? sheet.pillLine : sheet.labelLine;
 	const presets = config.currencies[0].suggestedAmountsMinor;
 	if (presets.length < 2) return head + sheet.groupGap + sheet.entry;
-	// the presets in order, then other, which carries no caption.
-	const captions = [...presets.map((minor) => config.amountLabels?.[String(minor)]), undefined];
+	// the presets in order, then other, which carries no caption. the card opens on the smallest
+	// preset (`settledDraft` in ../checkout.machine.ts), and a chosen tile's words are heavier.
+	const opening = Math.min(...presets);
+	const captions = [
+		...presets.map((minor) => ({
+			words: config.amountLabels?.[String(minor)],
+			weight: minor === opening ? sheet.chosenWeight : sheet.tileWeight
+		})),
+		{ words: undefined, weight: sheet.tileWeight }
+	];
 	const cell =
 		(content - sheet.trayChrome - (sheet.tileColumns - 1) * sheet.tileGap) / sheet.tileColumns;
 	const room = cell - 2 * sheet.tilePad;
@@ -367,15 +417,15 @@ function amountHeight(sheet: SheetLengths, config: FormConfig, content: number):
 	for (let at = 0; at < captions.length; at += sheet.tileColumns) {
 		const tiles = captions
 			.slice(at, at + sheet.tileColumns)
-			.map((caption) =>
-				caption === undefined
+			.map(({ words, weight }) =>
+				words === undefined
 					? sheet.tile
 					: Math.max(
 							sheet.tile,
 							2 * sheet.tilePad +
 								sheet.figureLine +
 								sheet.captionGap +
-								captionLines(caption, room, sheet.captionSize) * sheet.captionLine
+								captionLines(words, room, sheet.captionSize, weight) * sheet.captionLine
 						)
 			);
 		rows.push(Math.max(...tiles));
@@ -390,29 +440,20 @@ function amountHeight(sheet: SheetLengths, config: FormConfig, content: number):
 }
 
 /**
- * the advance of a caption's character, in its own `em`. no sheet states how wide the face draws
- * its words, so this is the one length here that is not read from one: a mean over running text,
- * set on the wide side so that a caption is counted a line too many rather than one too few — a
- * page held a line taller comes back up under the card, one held shorter moves down. a caption of
- * wide letters (capitals, `W`) can still wrap a line more than this counts. "reserves no less than
- * captions that wrap stand" in ../element.browser.spec.ts holds it against the drawn card.
+ * the lines `words` wraps to in `room` px at `size` px and `weight`, broken at spaces as the tile
+ * breaks them; a word wider than the room stands on a line of its own rather than breaking.
  */
-const CAPTION_ADVANCE = 0.55;
-
-/**
- * the lines `words` wraps to in `room` px at `size` px, broken at spaces as the tile breaks them; a
- * word wider than the room stands on a line of its own rather than breaking.
- */
-function captionLines(words: string, room: number, size: number): number {
-	const across = Math.max(1, Math.floor(room / (CAPTION_ADVANCE * size)));
+function captionLines(words: string, room: number, size: number, weight: FaceWeight): number {
+	const width = (text: string) => (textWidth(text, weight) * size) / FACE_SIZE;
+	const space = width(' ');
 	let lines = 1;
 	let used = 0;
 	for (const word of words.split(/\s+/).filter((part) => part !== '')) {
-		if (used === 0) used = word.length;
-		else if (used + 1 + word.length <= across) used += 1 + word.length;
+		if (used === 0) used = width(word);
+		else if (used + space + width(word) <= room) used += space + width(word);
 		else {
 			lines += 1;
-			used = word.length;
+			used = width(word);
 		}
 	}
 	return lines;
@@ -424,10 +465,11 @@ function choosesProgram(config: FormConfig, choices: PageChoices): boolean {
 }
 
 /**
- * whether the trigger to the other ways to pay is drawn: the drawer lists more than card, as
- * `drawerRails` in ../connect.ts offers its rails, wallets aside.
+ * the trigger to the other ways to pay as the card opens, or `null` where it draws none: the rows
+ * the drawer lists, as `drawerRails` in ../connect.ts offers its rails, wallets aside, with the rail
+ * the step rests on picked (`pickedMethod` in ../checkout.machine.ts).
  */
-function drawsTrigger(config: FormConfig): boolean {
+function triggerOf(config: FormConfig): MethodTrigger | null {
 	const oneTime = config.frequencies.includes('one_time');
 	const listed = config.paymentMethods.filter((method: PaymentMethod) => {
 		if (method === 'apple_pay' || method === 'google_pay') return false;
@@ -435,5 +477,37 @@ function drawsTrigger(config: FormConfig): boolean {
 		if (ONE_TIME_RAILS.includes(method)) return oneTime;
 		return true;
 	});
-	return listed.length > 1;
+	const resting = config.paymentMethods.includes('card')
+		? 'card'
+		: PAYMENT_METHODS.find((method) => config.paymentMethods.includes(method));
+	return methodTrigger(
+		methodRows(config, {
+			offered: listed,
+			picked: resting,
+			currency: config.currencies[0].code,
+			amountMinor: undefined,
+			coversFee: false
+		})
+	);
+}
+
+/**
+ * the trigger's box in a card whose content is `content` px across: the words, then the marks the
+ * column gap after them on the same line where both fit, and on a line of their own under the
+ * words, the row gap apart, where they do not; at least the trigger's floor either way. the words
+ * wrap only on a card narrower than they are, and are counted on two lines at most, which holds
+ * while `payment methods` fits the card on a line of its own.
+ */
+function triggerHeight(sheet: SheetLengths, trigger: MethodTrigger, content: number): number {
+	const marks = trigger.marks.length + (trigger.more > 0 ? 1 : 0);
+	const stack = marks === 0 ? 0 : sheet.mark + (marks - 1) * (sheet.mark + sheet.markOverlap);
+	const words = (TRIGGER_LABEL_WIDTH * sheet.triggerSize) / FACE_SIZE;
+	const wordLines = words <= content ? 1 : 2;
+	const drawn =
+		marks === 0
+			? wordLines * sheet.triggerLine
+			: wordLines === 1 && words + sheet.triggerColumnGap + stack <= content
+				? Math.max(sheet.triggerLine, sheet.mark)
+				: wordLines * sheet.triggerLine + sheet.triggerRowGap + sheet.mark;
+	return Math.max(sheet.trigger, drawn);
 }

@@ -900,13 +900,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	align-items: center;
 	justify-content: center;
 	text-align: center;
-	/*
-	 * a cadence holds one weight in both states (`--_w-medium` in ./tokens.css): a word that went
-	 * heavier on the press would be wider than the word beside it. an amount is a figure in its own
-	 * cell, centred, so the design's step from regular to medium on the chosen one
-	 * (`[part~='amount-option'][part~='selected']` below) moves nothing beside it.
-	 */
-	font-weight: var(--_w-medium);
 	cursor: pointer;
 }
 
@@ -1074,11 +1067,17 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * the word is the card's own ink, resting and chosen alike: the chip under it is what says chosen,
  * and the brand is spent on no word on this track.
+ *
+ * and one weight in both states (`--_w-medium` in ./tokens.css): a word that went heavier on the
+ * press would be wider than the word beside it. an amount is a figure in its own cell, centred, so
+ * the design's step from regular to medium on the chosen one
+ * (`[part~='amount-option'][part~='selected']` below) moves nothing beside it.
  */
 [part~='frequency-option'] {
 	min-block-size: var(--_row-min);
 	padding: var(--_sp2) var(--_sp3);
 	font-size: var(--_t-sm);
+	font-weight: var(--_w-medium);
 	color: var(--_n12);
 	border: 0;
 	border-radius: var(--_r-in);

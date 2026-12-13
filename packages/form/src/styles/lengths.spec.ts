@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conditionsOf, declarations, declared, firstOf, px } from './lengths';
+import { conditionsOf, declarations, declared, firstOf, lastOf, px } from './lengths';
 
 const SHEET = `
 /* a comment holding a rule { gap: 99px; } */
@@ -67,6 +67,13 @@ describe('firstOf', () => {
 		expect(firstOf('var(--_border) solid var(--_n6)')).toBe('var(--_border)');
 		expect(firstOf('calc(var(--a) * 2) 0')).toBe('calc(var(--a) * 2)');
 		expect(firstOf('1px')).toBe('1px');
+	});
+});
+
+describe('lastOf', () => {
+	it('reads a shorthand’s last value, which is a single value’s own', () => {
+		expect(lastOf('calc(var(--a) * 0.5) calc(var(--a) * 2.5)')).toBe('calc(var(--a) * 2.5)');
+		expect(lastOf('var(--_sp1)')).toBe('var(--_sp1)');
 	});
 });
 
