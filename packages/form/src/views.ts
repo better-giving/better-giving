@@ -1681,11 +1681,10 @@ export function createCard(
 	// second copy of this one: those are reached by tab from anywhere on the step and have to name
 	// where they go. the mark for the step the donor is already on carries no ordinal at all.
 	//
-	// nothing here carries a `::part()` name, and the argument is harder now than when these were
-	// ornament. a host able to paint out a donor's only sense of how many screens are left is a host
-	// able to make the form feel unbounded — and these are now also the only way back through the form, so a host rule that
-	// hid them would leave a donor on the screen that spends the money with no way to change what
-	// it spends. there is nothing here they need to restyle instead.
+	// nothing here carries a `::part()` name. the marks are a donor's only sense of how many screens
+	// are left and the only way back through the form, so a host rule that hid them would make the
+	// form feel unbounded and leave a donor on the screen that spends the money with no way to
+	// change what it spends. there is nothing here a host needs to restyle instead.
 
 	/**
 	 * every mark that is a control, kept so the patch can tell it whether the flow would take it.

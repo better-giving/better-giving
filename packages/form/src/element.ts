@@ -554,7 +554,7 @@ const DONATE_FORM_EVENTS = {
 type DonateFormEventDetails = {
 	readonly 'bg-donate:ready': { readonly formId: string };
 	/**
-	 * the cause the gift holds (`null` for where it is needed most), and whether it takes a pick at
+	 * the program the gift holds (`null` for where it is needed most), and whether it takes a pick at
 	 * all: `locked` from the press on Donate until the donor is back on a step they edit.
 	 */
 	readonly 'bg-donate:program': { readonly programId: string | null; readonly locked: boolean };
@@ -621,8 +621,8 @@ function walletPressed(
 }
 
 /**
- * the cause the page's own chooser names (`program`), in the select's own encoding (`''` for where it
- * is needed most), or `undefined` where the page names none or one this form does not offer — the
+ * the program the page's own chooser names (`program`), in the select's own encoding (`''` for where
+ * it is needed most), or `undefined` where the page names none or one this form does not offer — the
  * card then draws its own picker and the donor picks there.
  */
 function pageProgramPick(
@@ -1573,7 +1573,7 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			// every reading rather than on a change: this element holds no memory of what it last
 			// said, and the surface is where a reading that changes nothing stops.
 			/**
-			 * the cause the gift holds as the last reading found it, and as it was last told to the host
+			 * the program the gift holds as the last reading found it, and as it was last told to the host
 			 * (`bg-donate:program`). told only on a form offering a choice, and never before ready, for
 			 * the reason the ready event is last below.
 			 */

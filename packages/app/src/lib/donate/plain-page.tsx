@@ -26,8 +26,8 @@ import { MAIN_ID, SiteNav } from './site-nav';
 // an ended campaign's screen.
 
 /**
- * the form's sheets the page's own chrome reads, the self-hosted faces, the registry's eyebrow, and
- * the page's own chrome, in that order, for a donor page's `links`.
+ * the form's sheets the page's chrome reads, the self-hosted faces, the registry's eyebrow and the
+ * page's own sheet, in that order, for a donor page's `links`.
  *
  * the gift form is the `<bg-donate-form>` element (./donate-form.tsx), which adopts every sheet it
  * draws with into its own shadow root, so none is linked here for it. what is linked is what the

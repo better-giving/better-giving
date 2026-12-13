@@ -10,9 +10,9 @@ import registryTextButton from '@better-giving/operator/registry/styles/text-but
 import { donorPageLinks, FIELD_SHEETS, SITE_CHROME_SHEETS } from '$lib/donate/plain-page';
 import area from './area.css?url';
 
-// the stylesheets a supporter screen's route links: the donor page's own chain (`donorPageLinks`
-// in $lib/donate/plain-page.tsx — the form's tokens and its button, the registry's field among its
-// controls (`FIELD_SHEETS`), the faces, the registry's site nav, the page's chrome), then the registry's sheets for the parts a donor page draws none of, then ./area.css.
+// the stylesheets a supporter screen's route links: the donor page's own chain (`donorPageLinks` in
+// $lib/donate/plain-page.tsx, with the registry's field passed as its controls (`FIELD_SHEETS`)),
+// then the registry's sheets for the parts a donor page draws none of, then ./area.css.
 // the photo's dropzone and the spam check's slot also wear the chain's button and field classes, and
 // the end and crop cards are the registry's dialog-css, which otherwise only /admin's src/app.css brings.
 // the registry sheets read only the roles the form's token file already declares on this root, and
