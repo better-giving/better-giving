@@ -25,7 +25,11 @@
 // `body` is the second, and it is the padded interior inside `card`: the deployment's own card
 // layout stands the form in a panel that already carries an inset, and the form's own inside it put
 // the controls two insets deep with no name that reached the second. naming it hands a host the
-// inset and nothing else — the interior's layout is its children's, and none of them is named.
+// inset and the surface, and none of its children is named. it is also a layout container, the
+// grid whose one shrinking column holds every step to the card's width (`.card-body` in
+// ./styles/layout.css), and the paragraph below applies to it: a host's rule outranks that column
+// like any other, so custom-elements.json says a host may pad it and must not regrid it, and "the
+// interior a host may pad" in ./element.browser.spec.ts holds the floor under a host's inset.
 //
 // what is absent is load-bearing. across the shadow boundary a host's normal declaration beats an
 // inner one, so naming a surface is handing over control of it. layout containers are unnamed

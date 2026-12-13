@@ -119,7 +119,7 @@
 						},
 						{
 							"name": "body",
-							"description": "The padded interior inside `card`, on every state the card draws: the wait, the form's screens and the card that says a form could not be loaded. Its padding is the form's own inset, wider on a card 26em across or more, and a `::part(body)` rule replaces it, so a host standing the form in a panel that already carries an inset sets it to zero here. Its layout is its children's and none of them is named, so a rule here reaches the inset and the surface behind the screens, not where the controls stand."
+							"description": "The padded interior inside `card`, on every state the card draws: the wait, the form's screens and the card that says a form could not be loaded. Its padding is the form's own inset, wider on a card 26em across or more, and a `::part(body)` rule replaces it, so a host standing the form in a panel that already carries an inset sets it to zero here. It is a grid of one column that shrinks under its content, and that column is what holds every screen to the card's width when a line on it cannot wrap, so its padding and the surface behind the screens are what a rule here may set: a rule that regrids it, such as a column sized to its content, lets that line push the total and the button past the card's edge on a phone, where the card clips them. None of its children is named, so a rule here does not reach where the controls stand."
 						},
 						{
 							"name": "heading",
