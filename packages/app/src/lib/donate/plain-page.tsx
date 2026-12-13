@@ -16,8 +16,8 @@ import hostedFaces from '@better-giving/operator/styles/fonts.css?url';
 import { part } from '@better-giving/form/parts';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { ReactNode } from 'react';
-import { DonateCard } from './card';
 import * as copy from './copy';
+import { DonateForm } from './donate-form';
 import pageChrome from './page.css?url';
 import { PageRoot } from './page-root';
 import type { PageLogo, PageLook } from './page-view';
@@ -107,7 +107,7 @@ export function PlainPage({
 }
 
 /**
- * a page whose stored document is missing or fails the read rule: its donation box with none of the
+ * a page whose stored document is missing or fails the read rule: its gift form with none of the
  * page's content, in the organisation's brand colour, so a gift can still be made while the page is
  * repaired, and the site footer under it where given.
  */
@@ -115,18 +115,18 @@ export function PlainDonationPage({
 	config,
 	look,
 	footer,
-	resuming = false
+	preview = false
 }: {
 	readonly config: FormConfig;
 	readonly look: PageLook;
 	/** the site footer under the box, as `PlainPage` draws it; none leaves the page bare. */
 	readonly footer?: ReactNode;
-	/** whether the address carries this box's resume stamp, the card's own `resuming`. */
-	readonly resuming?: boolean;
+	/** the editor's preview of a draft: the form is handed `config` in place of its own read. */
+	readonly preview?: boolean;
 }) {
 	return (
 		<PlainPage look={look} footer={footer}>
-			<DonateCard config={config} resuming={resuming} />
+			<DonateForm formId={config.formId} draftConfig={preview ? config : undefined} />
 		</PlainPage>
 	);
 }

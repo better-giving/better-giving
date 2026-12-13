@@ -156,13 +156,12 @@ export default function FundraiserRoute({ loaderData, params }: Route.ComponentP
 	}
 }
 
-/** the live page and its card, Show more asking this fundraiser's own list. */
+/** the live page and its gift form, Show more asking this fundraiser's own list. */
 function LivePage({
 	slug,
 	...page
 }: FundraiserPageProps & {
 	readonly config: FormConfig;
-	readonly resuming: boolean;
 	readonly slug: string;
 }) {
 	const donorMessages = useShowMoreMessages(page.now, href('/f/:slug/messages', { slug }));

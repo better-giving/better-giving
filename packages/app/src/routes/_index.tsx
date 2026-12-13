@@ -152,20 +152,12 @@ export function links(): Route.LinkDescriptors {
 export default function DonationPage({ loaderData }: Route.ComponentProps) {
 	switch (loaderData.kind) {
 		case 'page':
-			return (
-				<CardPage
-					{...loaderData.view}
-					profile={loaderData.profile}
-					resuming={loaderData.resuming}
-					now={loaderData.now}
-				/>
-			);
+			return <CardPage {...loaderData.view} profile={loaderData.profile} now={loaderData.now} />;
 		case 'plain':
 			return (
 				<PlainDonationPage
 					config={loaderData.config}
 					look={loaderData.look}
-					resuming={loaderData.resuming}
 					footer={<SiteFooter info={NAMELESS_FOOTER} />}
 				/>
 			);

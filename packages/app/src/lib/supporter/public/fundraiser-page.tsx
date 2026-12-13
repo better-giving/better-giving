@@ -5,7 +5,7 @@ import registryProgress from '@better-giving/operator/registry/styles/progress-c
 import { formatOffer } from '@better-giving/form/money';
 import type { FormConfig } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
-import { DonateCard } from '../../donate/card';
+import { DonateForm } from '../../donate/donate-form';
 import { DonateNotice } from '../../donate/notice';
 import { PageRoot } from '../../donate/page-root';
 import { initials } from '../../donate/page-view';
@@ -307,24 +307,16 @@ function Recipient({
 	);
 }
 
-/** the live page with the donation card in its box, as the Donation page mounts the card. */
+/** the live page with the gift form in its box, as the Donation page mounts it. */
 export function FundraiserPageWithCard({
 	config,
-	resuming,
 	...page
 }: FundraiserPageProps & {
-	/** the served configuration of the fundraiser's own form, as the card takes it. */
+	/** the served configuration of the fundraiser's own form. */
 	readonly config: FormConfig;
-	/** whether the address carries this box's resume stamp, the card's own `resuming`. */
-	readonly resuming?: boolean;
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 }) {
-	return (
-		<FundraiserPage
-			{...page}
-			donationBox={<DonateCard config={config} {...(resuming === undefined ? {} : { resuming })} />}
-		/>
-	);
+	return <FundraiserPage {...page} donationBox={<DonateForm formId={config.formId} />} />;
 }
 
 /** an ended fundraiser: an ended campaign's screen, its total under the thanks, and no box. */

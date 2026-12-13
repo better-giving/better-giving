@@ -3,9 +3,8 @@ import registryPageState from '@better-giving/operator/registry/styles/page-stat
 import type { FormConfig } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
 import { imageSrc } from '../page/image-src';
-import { DonateCard } from './card';
 import * as copy from './copy';
-import type { CheckoutMounts } from './machine';
+import { DonateForm } from './donate-form';
 import { PageRoot } from './page-root';
 import { initials, type PageLogo, type PageLook, usePreviewStill } from './page-view';
 import { donorPageLinks, SITE_CHROME_SHEETS } from './plain-page';
@@ -20,13 +19,14 @@ import { MAIN_ID, SiteNav } from './site-nav';
 //
 // the page, in source and tab order: the site nav, then in `main` the program — its photo where it
 // has one, the eyebrow, the name, the description where it has one, and the organisation that runs
-// it — then the donation card under "Give to {name}", then the share row and the site footer. on a
-// phone that is one column; from 60rem (./page.css) the card stands in a column of its own beside
+// it — then the gift form under "Give to {name}", then the share row and the site footer. on a
+// phone that is one column; from 60rem (./page.css) the form stands in a column of its own beside
 // the program, and the share row runs under both.
 //
-// the card is handed the route's config for this page, which carries no `program`, so it draws no
-// Program select; the program goes to the flow as `pageProgramId` instead, which the server credits
-// whatever the Donation page's own program setting says.
+// the form is the Donation page's own row, and the program goes to it as its `program-id`
+// attribute, so it draws no Program select and the server credits the program whatever the
+// Donation page's own program setting says. the preview hands it the route's config, which carries
+// no `program`, in place of its own read.
 //
 // the closed screen names no program, so an archived id and an id nobody holds read the same and a
 // visitor learns nothing about which ids exist. it is the registry's page state (page-state-css)
@@ -61,13 +61,9 @@ export type ProgramPageProps = {
 	readonly look: PageLook;
 	/** the page's public address and the message the share row sends with it. */
 	readonly sharing: PageSharing;
-	/** the served configuration the card takes the gift against, built for this page with no `program`. */
+	/** the served configuration the form takes the gift against, built for this page with no `program`. */
 	readonly config: FormConfig;
-	/** whether the address carries this page's resume stamp, the card's own `resuming`. */
-	readonly resuming?: boolean;
-	/** the card's provider seams, which only a spec passes. */
-	readonly seams?: CheckoutMounts['seams'];
-	/** drawn as the editor's preview: the card inert, no other stop in the tab order, a donor's footer. */
+	/** drawn as the editor's preview: the form inert, no other stop in the tab order, a donor's footer. */
 	readonly preview?: boolean;
 	/** the caller's placement of the page root. */
 	readonly className?: string;
@@ -80,8 +76,6 @@ export function ProgramPage({
 	look,
 	sharing,
 	config,
-	resuming,
-	seams,
 	preview = false,
 	className
 }: ProgramPageProps) {
@@ -122,11 +116,10 @@ export function ProgramPage({
 								{copy.giveToProgram(program.name)}
 							</h2>
 							<div inert={preview}>
-								<DonateCard
-									config={config}
-									pageProgramId={program.id}
-									{...(seams === undefined ? {} : { seams })}
-									{...(resuming === undefined ? {} : { resuming })}
+								<DonateForm
+									formId={config.formId}
+									programId={program.id}
+									draftConfig={preview ? config : undefined}
 								/>
 							</div>
 						</section>

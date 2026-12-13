@@ -151,15 +151,9 @@ export function links(): Route.LinkDescriptors {
 export default function CampaignPage({ loaderData }: Route.ComponentProps) {
 	switch (loaderData.kind) {
 		case 'page':
-			return <PageWithCard {...loaderData.view} resuming={loaderData.resuming} />;
+			return <PageWithCard {...loaderData.view} />;
 		case 'plain':
-			return (
-				<PlainDonationPage
-					config={loaderData.config}
-					look={loaderData.look}
-					resuming={loaderData.resuming}
-				/>
-			);
+			return <PlainDonationPage config={loaderData.config} look={loaderData.look} />;
 		case 'ended':
 			return (
 				<EndedCampaignPage

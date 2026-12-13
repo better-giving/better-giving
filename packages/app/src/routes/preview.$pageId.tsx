@@ -100,7 +100,7 @@ function PreviewBody({ loaderData }: Route.ComponentProps) {
 		case 'plain':
 			return (
 				<div inert>
-					<PlainDonationPage config={loaderData.config} look={loaderData.look} />
+					<PlainDonationPage config={loaderData.config} look={loaderData.look} preview />
 				</div>
 			);
 		case 'refused':
