@@ -3,6 +3,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import {
 	firstStepHeight,
 	PRE_UPGRADE_RESERVATION_CSS,
+	RESERVE_PROPERTY,
 	RESERVED_MIN_HEIGHT
 } from './embed/reservation';
 import { defineDonateForm, DONATE_FORM_TAG } from './element';
@@ -302,6 +303,20 @@ describe('the box a host page holds before the element upgrades', () => {
 
 		expect(filled.getBoundingClientRect().height).toBe(RESERVE);
 		expect(upgraded.getBoundingClientRect().height).toBe(RESERVE);
+	});
+
+	// a page that knows its form's first step (the deployment's own donor page) hands that height to
+	// the element, and both ends of the floor stand at it rather than at the fixed reserve, so the
+	// page's box, the undefined element and the wait are one height.
+	it('holds the height a host page supplies through `--donate-reserve` instead', async () => {
+		const SUPPLIED = '447.5px';
+		const empty = waiting();
+		empty.style.setProperty(RESERVE_PROPERTY, SUPPLIED);
+		const upgraded = await loading();
+		upgraded.style.setProperty(RESERVE_PROPERTY, SUPPLIED);
+
+		expect(empty.getBoundingClientRect().height).toBe(parseFloat(SUPPLIED));
+		expect(upgraded.getBoundingClientRect().height).toBe(parseFloat(SUPPLIED));
 	});
 
 	// and the release, which is the other half of the same rule. the reserve is one form's first step

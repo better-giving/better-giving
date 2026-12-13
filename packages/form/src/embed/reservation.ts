@@ -85,11 +85,26 @@ import { ONE_TIME_RAILS } from '../value';
  */
 export const RESERVED_MIN_HEIGHT = '565px';
 
+/**
+ * the public custom property a page that knows its form's first step sets on the element, or on
+ * anything above it, to the height it reserved: `firstStepHeight` below, at the width the page
+ * draws the card. it inherits into the shadow root, so the wait stands at the page's own box rather
+ * than at `RESERVED_MIN_HEIGHT`, and the box, the undefined element and the wait are one height.
+ * custom-elements.json publishes it beside the seeds; it is no seed, and nothing registers it.
+ */
+export const RESERVE_PROPERTY = '--donate-reserve';
+
+/**
+ * the floor both ends hold, written out: the supplied height, or the fixed reserve where a page
+ * supplies none. `.loading` in ../styles/layout.css carries this same text.
+ */
+export const RESERVED_FLOOR = `var(${RESERVE_PROPERTY}, ${RESERVED_MIN_HEIGHT})`;
+
 /** the rule itself, which is what a host page's own stylesheet takes. */
 export const PRE_UPGRADE_RESERVATION_CSS = [
 	'bg-donate-form:not(:defined) {',
 	'\tdisplay: block;',
-	`\tmin-height: ${RESERVED_MIN_HEIGHT};`,
+	`\tmin-height: ${RESERVED_FLOOR};`,
 	'}'
 ].join('\n');
 

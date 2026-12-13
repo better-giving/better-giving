@@ -1,6 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PRE_UPGRADE_RESERVATION, RESERVED_MIN_HEIGHT } from './embed/reservation';
+import {
+	PRE_UPGRADE_RESERVATION,
+	RESERVE_PROPERTY,
+	RESERVED_FLOOR,
+	RESERVED_MIN_HEIGHT
+} from './embed/reservation';
 import { part, partWhen, PART_NAMES, ROLE_TOKENS, SLOT_NAMES, STATE_TOKENS } from './parts';
 
 // node pool: this is a comparison between two lists and needs no DOM at all. the assertion that
@@ -37,6 +42,9 @@ const RETIRED_SEEDS = ['--donate-shade'];
 const publishedSeeds = Object.fromEntries(
 	(element?.cssProperties ?? [])
 		.filter((property) => !RETIRED_SEEDS.includes(property.name))
+		// a length the wait reads through `var()` with its own fallback, and no seed: nothing
+		// registers it, so the registration comparisons below are not about it.
+		.filter((property) => property.name !== RESERVE_PROPERTY)
 		.map((property) => [property.name, property])
 );
 
@@ -248,11 +256,24 @@ describe('the published manifest', () => {
 		expect(label?.description).toContain('`bg-donate-form::part(label)` does not reach it');
 	});
 
-	it('publishes the two seeds and the retired shade, and no more', () => {
+	it('publishes the two seeds, the retired shade and the reserve, and no more', () => {
 		const published = (element?.cssProperties ?? []).map((property) => property.name);
 
-		expect(published).toEqual(['--donate-primary', '--donate-corner', ...RETIRED_SEEDS]);
+		expect(published).toEqual([
+			'--donate-primary',
+			'--donate-corner',
+			...RETIRED_SEEDS,
+			RESERVE_PROPERTY
+		]);
 		expect(Object.keys(publishedSeeds)).toEqual(['--donate-primary', '--donate-corner']);
+	});
+
+	it('publishes the reserve’s fallback as its default, and registers nothing for it', () => {
+		const reserve = element?.cssProperties?.find((property) => property.name === RESERVE_PROPERTY);
+
+		expect(reserve?.default).toBe(RESERVED_MIN_HEIGHT);
+		expect(reserve?.syntax).toBe('<length>');
+		expect(RESERVE_PROPERTY in registeredSeeds).toBe(false);
 	});
 
 	// the Continue draws no stack of payment discs (the trigger under it carries the marks), so the
@@ -358,8 +379,14 @@ describe('the reservation a host page holds before the element upgrades', () => 
 		// one number written in two files that no cascade ever brings together — the sheet is adopted
 		// into a shadow root the host page cannot see, and the rule is in a document the sheet cannot
 		// reach. changed on either side alone, the page reflows by the difference on every load.
-		expect(loadingBlock).toContain(`min-height: ${RESERVED_MIN_HEIGHT}`);
-		expect(PRE_UPGRADE_RESERVATION).toContain(`min-height: ${RESERVED_MIN_HEIGHT}`);
+		expect(loadingBlock).toContain(`min-height: ${RESERVED_FLOOR}`);
+		expect(PRE_UPGRADE_RESERVATION).toContain(`min-height: ${RESERVED_FLOOR}`);
+	});
+
+	// a page that knows its form's first step supplies it, and both ends follow it; one that does
+	// not gets the fixed reserve.
+	it('follows the height a host page supplies, and falls back to the fixed reserve', () => {
+		expect(RESERVED_FLOOR).toBe(`var(${RESERVE_PROPERTY}, ${RESERVED_MIN_HEIGHT})`);
 	});
 
 	// and the element's own floor ends with the wait rather than outliving it. held on `:host` it
@@ -395,6 +422,7 @@ describe('the reservation a host page holds before the element upgrades', () => 
 		const guide = readFileSync(new URL('../../../docs/embed.md', import.meta.url), 'utf8');
 
 		expect(guide).toContain(PRE_UPGRADE_RESERVATION);
+		expect(guide).toContain(RESERVE_PROPERTY);
 	});
 
 	// a host page's style-src is written against that list, so a writer it leaves out is one an

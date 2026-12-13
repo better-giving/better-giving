@@ -156,13 +156,28 @@ form {
  * laid out around the reserve by then and settles by the difference once; every screen after that
  * is the card's own height.
  *
+ * a page that knows its form's first step supplies that height as `--donate-reserve`
+ * (`RESERVE_PROPERTY` in ../embed/reservation.ts), set on the element or above it and inherited
+ * into this root, and the wait stands at it; the fixed number is the fallback for a page that
+ * supplies none, which is every pasted snippet that does not set it.
+ *
+ * a supplied height is a ceiling as well as a floor. the skeleton is a default form's shape (see
+ * `createSkeleton` in ../views.ts) and stands taller than a form offering one cadence, so left to
+ * its content the wait would outgrow the page's box and give it back as the step lands. so the card
+ * stops at the supplied height and its paint is cut there. `contain` rather than `overflow`: a host's
+ * `::part(card)` may set `overflow: visible`, as the deployment's own card layout does, and the cut
+ * skeleton would then paint over the page under the card. with nothing supplied there is no
+ * ceiling, and a host's taller `slot="loading"` content grows the card as before.
+ *
  * `min-height` rather than the logical property every other length in this file is written in, and
  * it is the one place that spelling is load-bearing: the pasted rule is `min-height` and the tie
  * between the two is textual.
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: 565px;
+	min-height: var(--donate-reserve, 565px);
+	max-height: var(--donate-reserve, none);
+	contain: paint;
 }
 
 /*
