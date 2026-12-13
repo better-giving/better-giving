@@ -8,6 +8,8 @@
  * whole pixels at `FACE_SIZE`, which is how chromium advances the face at that size: each
  * character's own advance and what the face's kerning does to each pair of them. "the face the
  * reckoning measures words in" in ../element.browser.spec.ts holds every number here to the face.
+ * the tables were measured in chromium on linux, and a platform that lays text out differently can
+ * wrap a caption or the trigger's words a row past what they count.
  */
 
 /** the size the advances below are taken at: the captions' and the trigger's, under a 16px root. */
