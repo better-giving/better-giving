@@ -1982,57 +1982,52 @@ describe('the step marks as laid out', () => {
 		expect(shape?.height).toBeLessThan(target?.height ?? 0);
 	});
 
-	// unavailable is said in the stroke's pattern and in nothing else, because at this scale colour
-	// cannot say it: every ramp step quiet enough to read as quieter is inside 0.06 lightness of the
-	// available one on a 1px stroke (`--_edge-unavailable` in ../styles/tokens.css). so the edge
-	// goes dashed and neither the shape nor the box a finger lands on changes size — three shapes
-	// at one size read as one row of steps, and a state that moved the target would be a state
-	// that moved the marks apart, and they abut.
-	//
-	// a fresh card is the case worth measuring: the donor is on the first step and both marks ahead
-	// of them are unavailable at once, which is the reading a shrunk mark would turn into "this
-	// form is one screen long".
-	it('dashes the edge of a step the donor cannot reach yet and draws it at the size of the others', async () => {
+	// the design's numbered circles (frames cOa8MnnXcH and xntuIdD-Q3 on canvas juUQQmFO_M): 24px
+	// across, the inside step apart, the last one on the head's end edge, at the default root.
+	it('draws 24px circles 6px apart, the last on the end of the head', async () => {
 		const { shadow } = await mount();
-		// the card opens one press from the second step (`settledDraft` in ../checkout.machine.ts),
-		// so the seeded amount is taken back first: the other tile clears it.
-		(shadow.querySelector('.other input') as HTMLInputElement).click();
-		await settle();
-		const shapes = marks(shadow).map((mark) => mark.querySelector('.step-mark') as HTMLElement);
-		const boxes = marks(shadow).map((mark) => mark.getBoundingClientRect());
-		const size = (shape: HTMLElement) => shape.getBoundingClientRect();
+		const shapes = marks(shadow).map((mark) =>
+			(mark.querySelector('.step-mark') as HTMLElement).getBoundingClientRect()
+		);
+		const head = shadow.querySelector('.step:not([hidden]) .step-head') as HTMLElement;
 
-		const current = shapes[0] as HTMLElement;
-		expect(getComputedStyle(current).borderStyle).toBe('solid');
-		for (const ahead of shapes.slice(1)) {
-			expect(getComputedStyle(ahead).borderStyle).toBe('dashed');
-			expect(size(ahead).width).toBeCloseTo(size(current).width, 2);
-			expect(size(ahead).height).toBeCloseTo(size(current).height, 2);
+		for (const shape of shapes) {
+			expect(shape.width).toBeCloseTo(24, 1);
+			expect(shape.height).toBeCloseTo(24, 1);
 		}
-		for (const box of boxes.slice(1)) {
-			expect(box.width).toBeCloseTo(boxes[0]?.width ?? 0, 2);
-			expect(box.height).toBeCloseTo(boxes[0]?.height ?? 0, 2);
-		}
+		expect((shapes[1]?.left ?? 0) - (shapes[0]?.right ?? 0)).toBeCloseTo(6, 1);
+		expect((shapes[2]?.left ?? 0) - (shapes[1]?.right ?? 0)).toBeCloseTo(6, 1);
+		expect(shapes[2]?.right).toBeCloseTo(head.getBoundingClientRect().right, 1);
 	});
 
-	// the third reading, which a fresh card never shows: a step the donor has passed keeps a solid
-	// edge and no fill, at that same size, so the row reads as one shape in three states rather
-	// than as three shapes.
-	it('leaves a step the donor has passed a solid ring at the size of the one they stand on', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const shapes = marks(shadow).map((mark) => mark.querySelector('.step-mark') as HTMLElement);
-		const current = shapes[2] as HTMLElement;
-
-		for (const passed of shapes.slice(0, 2)) {
-			expect(getComputedStyle(passed).borderStyle).toBe('solid');
-			expect(getComputedStyle(passed).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-			expect(passed.getBoundingClientRect().width).toBeCloseTo(
-				current.getBoundingClientRect().width,
-				2
+	// every mark the donor is not standing on is one grey disc with its number in the quiet text
+	// step, whether the step is behind them or not reachable yet, as the design draws it; the one
+	// they stand on is the brand's fill.
+	it('fills the marks the donor is not on in the control rung and the current one in the brand', async () => {
+		const shapes = (shadow: ShadowRoot) =>
+			marks(shadow).map((mark) =>
+				getComputedStyle(mark.querySelector('.step-mark') as HTMLElement)
 			);
+		const fresh = (await mount()).shadow;
+		// the card opens one press from the second step (`settledDraft` in ../checkout.machine.ts),
+		// so the seeded amount is taken back first: the other tile clears it, and both marks ahead
+		// are then unreachable.
+		(fresh.querySelector('.other input') as HTMLInputElement).click();
+		await settle();
+		const grey = used(fresh, '--_n3');
+		const brand = used(fresh, '--_p');
+
+		const [first, ...ahead] = shapes(fresh);
+		expect(first?.backgroundColor).toBe(brand);
+		expect(first?.color).toBe(used(fresh, '--_on-p'));
+		for (const mark of ahead) {
+			expect(mark.backgroundColor).toBe(grey);
+			expect(mark.color).toBe(used(fresh, '--_n11'));
 		}
-		expect(getComputedStyle(current).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+
+		const reviewing = (await mount()).shadow;
+		await atReview(reviewing);
+		expect(shapes(reviewing).map((mark) => mark.backgroundColor)).toEqual([grey, grey, brand]);
 	});
 
 	// a pale seed's fill is near the card's own face, so the fill alone no longer separates solid from

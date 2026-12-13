@@ -771,18 +771,18 @@ textarea[part~='field'] {
  * the only thing on the card that says the form is three screens and not an unbounded number of
  * them — and now also the only way off the screen that spends the money without spending it.
  *
- * the target is `--_row-min` in block and `--_target-min` in inline, and the two are not the same
- * floor by accident: ./tokens.css states why three of these cannot each be a row wide. no padding
- * and no gap between them — they abut, so each is a target in its own right at `--_target-min`
- * rather than a small one leaning on 2.5.8's spacing exception, and no strip of the line belongs to
- * no mark.
+ * the target is `--_row-min` in block, and in inline the drawn circle and the inside step the
+ * design stands the circles apart by, never under `--_target-min`. the two are not the same floor
+ * by accident: ./tokens.css states why three of these cannot each be a row wide. no padding
+ * and no gap between them — they abut, so each is a target in its own right rather than a small one
+ * leaning on 2.5.8's spacing exception, and no strip of the line belongs to no mark.
  */
 .step-dot {
 	display: flex;
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	min-inline-size: var(--_target-min);
+	min-inline-size: max(var(--_target-min), calc(var(--_mark) + var(--_gap-inside)));
 	min-block-size: var(--_row-min);
 	padding: 0;
 	background: none;
@@ -806,87 +806,71 @@ button.step-dot[aria-disabled='true'] {
 }
 
 /*
- * the shape itself, at three readings, and they are carried on two axes: fill says where the donor
- * is standing, the edge's pattern says whether a step is theirs to stand on.
+ * the shape itself: the design's numbered circle (Direction frames cOa8MnnXcH and xntuIdD-Q3 on
+ * canvas juUQQmFO_M). the registry has no step-mark part, so it is drawn here from the card's own
+ * steps: every mark the donor is not standing on is the control rung, `--_n3`, with its number in
+ * the quiet text step, `--_n11`; the one they are standing on is the brand's fill with its number in
+ * the ink that fill takes. the number is the small type step at the card's bold weight.
  *
- * the fill is the primary, and it is a box a donor does not choose a shape for — which is the half
- * of the split the seed fills rather than marks (./tokens.css). the head is a place a donor acts:
- * every reachable mark is a button back to a screen they have already passed.
+ * the design draws a step the donor has passed and one they cannot reach yet alike, so nothing on
+ * the shape tells those two apart: `aria-disabled` on the button says it, and a press on it is
+ * refused by the flow.
  *
- * solid against hollow rather than one ink against another: the two have to separate on a seed with
- * almost no chroma in it, and for a donor who reads no hue at all.
+ * the edge is transparent and carried anyway, so forced-colors, which replaces every fill, has a
+ * boundary to paint in the user's own colour (the block below). a ring outside the current one is
+ * drawn in `--_on-p`, the ink the fill takes: on a seed dark enough to carry white it is a
+ * near-white on the card's near-white and reads as nothing, and on a pale seed it is the generator's
+ * dark tint of the seed, the rim that keeps a pale disc apart from the grey ones beside it.
  *
- * colour carries none of the third. every boundary here is `--_edge-control`, the unavailable one
- * included — `--_edge-unavailable` in ./tokens.css points at that same token and states why: the
- * available edge is already as light as a boundary on this card goes, so there is no quieter step to
- * move a state to, and nothing in this directory is ever rendered `disabled`, so a donor can tab
- * onto the shape and ring it. the state is said in the stroke's pattern instead: a step the donor
- * cannot reach yet has a dashed edge, at the same size as the other two. a pattern costs no
- * contrast, is not a hue a donor may not perceive, and survives
- * forced-colors, where every step of the ramp collapses into the user's own two colours and a dash
- * is still a dash. size says nothing here: three shapes at one size read as one row of steps, and
- * on the first screen both marks ahead are unavailable at once — a head that drew them smaller
- * would say the form is one screen long to exactly the donor the count exists to serve.
- *
- * the current mark has no edge apart from its fill. the border stays and is painted in the fill's
- * own colour, so the box is the size of the other two and the disc is the whole of the shape. a ring
- * outside it is drawn in `--_on-p`, the ink the fill takes: on a seed dark enough to carry white it
- * is a near-white on the card's near-white and reads as nothing, and on a pale seed it is the
- * generator's dark tint of the seed, the rim that keeps a pale disc solid against the hollow marks
- * beside it.
- * forced-colors drops the ring and fills the disc in `CanvasText` below.
- *
- * the outline is `--_border`: the mark a donor is standing on is the state here, and the weight
- * that carries state is not spent on the ones they are not.
- *
- * a circle by construction, like the spinner, and not a corner of the card's: the marks are dots
+ * a circle by construction, like the spinner, and not a corner of the card's: the marks are circles
  * under every `--donate-corner`, because a row of three squares reads as three boxes to tick rather
  * than as where the donor is standing.
  */
 .step-mark {
+	display: grid;
 	flex: none;
+	place-items: center;
 	inline-size: var(--_mark);
 	block-size: var(--_mark);
-	border: var(--_border) solid var(--_edge-control);
+	background: var(--_n3);
+	color: var(--_n11);
+	border: var(--_border) solid transparent;
 	border-radius: 50%;
+	font-size: var(--_t-xs);
+	font-weight: var(--_w-bold);
+	line-height: 1;
 }
 
 .step-dot.current .step-mark {
 	background: var(--_p);
-	border-color: var(--_p);
+	color: var(--_on-p);
 	box-shadow: 0 0 0 var(--_border) var(--_on-p);
 }
 
-.step-dot[aria-disabled='true'] .step-mark {
-	border-color: var(--_edge-unavailable);
-	border-style: dashed;
-}
-
-/* step 8, the step every other bordered control on this card answers a pointer with. */
+/* a rung up under the pointer, as a tile on the amount tray steps. */
 button.step-dot:not([aria-disabled='true']):hover .step-mark {
-	border-color: var(--_n8);
+	background: var(--_n4);
 }
 
 /*
- * forced-colors mode replaces every background with the user's own canvas and every border with
- * their own text colour, so the fill above stops separating anything: filled and hollow come out
- * identical, and the words that say which step this is are read and never drawn. the dashed edge is
- * untouched by the mode and still says which steps are not the donor's yet, so what has to be
- * restated here is the fill.
- *
- * `CanvasText` fills the current one against the `Canvas` the others are left showing. `GrayText`
- * is the mode's own word for a control that is not available, and it is kept even though the
- * pattern already carries that: it is the one distinction the mode has a name for, and a donor who
- * reads these by colour is exactly who forced-colors is for.
+ * forced-colors mode replaces every background with the user's own canvas, so the fill stops
+ * separating the current mark from the others. `CanvasText` fills the current one with its number
+ * in `Canvas`, every other mark keeps its edge in `CanvasText`, and `GrayText` is the mode's own word
+ * for a control that is not available.
  */
 @media (forced-colors: active) {
+	.step-mark {
+		border-color: CanvasText;
+	}
+
 	.step-dot.current .step-mark {
 		background: CanvasText;
-		border-color: CanvasText;
+		color: Canvas;
 	}
 
 	.step-dot[aria-disabled='true'] .step-mark {
 		border-color: GrayText;
+		color: GrayText;
 	}
 }
 
@@ -3061,8 +3045,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * on an amount box the ring goes round the whole box on a layer of its own rather than on the input
  * or the surface: the surface is the part a host restyles, and a host's `::part()` rule outranks any
  * ring drawn on it (the amount box's block below). the step marks are a control ringed somewhere
- * the caret is not: the caret lands on a target `--_target-min` by `--_row-min` around a mark a
- * fraction of that, so the ring is drawn on the mark instead, in the block below.
+ * the caret is not: the caret lands on a target `--_row-min` tall around a circle about half
+ * that, so the ring is drawn on the mark instead, in the block below.
  *
  * a ring is `--_focus-ring` — the brand's step 8, the step the registry's `--ring` is — on every
  * control this sheet draws. the one control the brand fills, the action, is the registry's button
@@ -3249,8 +3233,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * an outline rather than a shadow: forced-colors drops every shadow and paints an outline in the
  * user's own colour, and with the button's outline gone this is the whole of the indicator that mode
- * has. the ring is the brand's step 8 on a step-7 edge, the ring every control this sheet draws
- * takes, and the current mark, the one the brand fills, is never a button and never takes this ring.
+ * has. the ring is the brand's step 8, the ring every control this sheet draws takes, and the
+ * current mark, the one the brand fills, is never a button and never takes this ring.
  */
 button.step-dot:focus-visible {
 	outline: none;

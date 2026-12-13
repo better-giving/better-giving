@@ -3644,7 +3644,13 @@ describe('the step marks', () => {
 	 * presentational, so its name can only come from the attribute.
 	 */
 	function names(card: Mounted): string[] {
-		return dots(card).map((node) => node.getAttribute('aria-label') ?? node.textContent ?? '');
+		return dots(card).map(
+			(node) =>
+				node.getAttribute('aria-label') ??
+				Array.from(node.querySelectorAll('.vh'))
+					.map((words) => words.textContent)
+					.join('')
+		);
 	}
 
 	/**
@@ -3764,9 +3770,19 @@ describe('the step marks', () => {
 
 		expect(dot(card, 2).getAttribute('role')).toBe('img');
 		expect(dot(card, 2).getAttribute('aria-label')).toBe('Your details');
-		// `img` takes its name from the author and makes its children presentational, so words left
-		// inside it would be a name nothing reads.
-		expect(dot(card, 2).textContent).toBe('');
+		// `img` takes its name from the author and makes its children presentational, so the only
+		// words inside it are the drawn number.
+		expect(dot(card, 2).textContent).toBe('2');
+	});
+
+	// the design's numbered circles: the number is drawn for the eye and kept out of every name, which
+	// already says the ordinal where a donor needs it.
+	it('draws each step’s number in its mark and keeps it out of the mark’s name', async () => {
+		const card = await atDetailsStep();
+		const numbers = dots(card).map((node) => node.querySelector('.step-mark'));
+
+		expect(numbers.map((node) => node?.textContent)).toEqual(['1', '2', '3']);
+		expect(numbers.every((node) => node?.getAttribute('aria-hidden') === 'true')).toBe(true);
 	});
 
 	// the heading is where focus lands on every step change, and the words under it are the whole

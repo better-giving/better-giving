@@ -1719,8 +1719,8 @@ export function createCard(
 	 * and makes its children presentational, which is why the name is an attribute here and words
 	 * inside it on the other two.
 	 *
-	 * the drawn shape carries no words at all, so nothing here has a visible label a donor might
-	 * speak and 2.5.3 asks nothing of it
+	 * the drawn shape carries the step's number and no words, and every name here holds that number
+	 * as a word, so a donor speaking what they see still reaches the mark
 	 * (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
 	 *
 	 * the press is read off the flow at press time rather than bound once: one landing after the flow
@@ -1735,7 +1735,10 @@ export function createCard(
 			'div',
 			{ class: 'step-dots' },
 			STEP_HEADINGS.map((heading, at) => {
-				const mark = make(doc, 'span', { class: 'step-mark' });
+				// the number is drawn for the eye; every name on the head already says the ordinal.
+				const mark = make(doc, 'span', { class: 'step-mark', 'aria-hidden': 'true' }, [
+					String(at + 1)
+				]);
 				if (at + 1 === index) {
 					return make(
 						doc,

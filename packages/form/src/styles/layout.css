@@ -297,7 +297,9 @@ form {
  * these items — the marks end the line whatever else is ever put on it.
  *
  * no gap between them. they abut, and ./parts.css is where that is load-bearing: each is a target
- * in its own right, and a gap would be a strip of the line belonging to neither.
+ * in its own right, and a gap would be a strip of the line belonging to neither. each target is its
+ * circle and the inside step wide, so the line ends half that step past the last circle, and the
+ * negative end margin puts that circle on the head's end edge, where the design draws it.
  *
  * the box is one line of the heading, and the marks are centred on it — which is what puts them on
  * the heading's first line rather than in the middle of however many lines it takes. it is stated
@@ -311,6 +313,7 @@ form {
 	align-items: center;
 	block-size: calc(var(--_t-lg) * var(--_lh-tight));
 	margin-inline-start: auto;
+	margin-inline-end: calc(var(--_gap-inside) / -2);
 }
 
 /*
