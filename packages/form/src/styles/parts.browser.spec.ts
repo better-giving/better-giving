@@ -3693,34 +3693,34 @@ describe('the option a donor chose', () => {
 		expect(chosen.getBoundingClientRect().height).toBe(neighbour.getBoundingClientRect().height);
 	});
 
-	// one weight resting and chosen, which is what keeps the press from moving anything. the box is
-	// a grid column either way, so what has to be measured is the word inside it: at two weights the
-	// glyphs widen under the finger that chose them and every figure on the row shifts against a
-	// line that was where the donor was reading.
-	it.each([
-		['the frequency track', "[part~='frequency-option']"],
-		['the amount grid', "[part~='amount-option']"]
-	])('draws a chosen word at the width it rested at on %s', async (_name, selector) => {
-		const { host, shadow } = await mount();
-		await reseed(host, '--donate-primary: oklch(0.45 0.18 25);');
-		const drawn = Array.from(
-			shadow.querySelectorAll(`.step:not([hidden]) ${selector}`)
-		) as HTMLElement[];
-		// the second, because the first is chosen from the first paint and has no resting width to
-		// have been measured at.
-		const option = drawn[1] as HTMLElement;
-		const word = option.querySelector('span') as HTMLElement;
-		const resting = word.getBoundingClientRect().width;
-		const weight = getComputedStyle(option).fontWeight;
+	// one weight resting and chosen on the cadence track, which is what keeps the press from moving
+	// anything there: the box is a grid column either way, so what has to be measured is the word
+	// inside it. the amount grid takes the design's medium on its chosen figure instead ("draws the
+	// amounts at the regular weight and the chosen one at the medium" above).
+	it.each([['the frequency track', "[part~='frequency-option']"]])(
+		'draws a chosen word at the width it rested at on %s',
+		async (_name, selector) => {
+			const { host, shadow } = await mount();
+			await reseed(host, '--donate-primary: oklch(0.45 0.18 25);');
+			const drawn = Array.from(
+				shadow.querySelectorAll(`.step:not([hidden]) ${selector}`)
+			) as HTMLElement[];
+			// the second, because the first is chosen from the first paint and has no resting width to
+			// have been measured at.
+			const option = drawn[1] as HTMLElement;
+			const word = option.querySelector('span') as HTMLElement;
+			const resting = word.getBoundingClientRect().width;
+			const weight = getComputedStyle(option).fontWeight;
 
-		(option.querySelector('input') as HTMLInputElement).click();
-		await settle();
-		await landed(option);
+			(option.querySelector('input') as HTMLInputElement).click();
+			await settle();
+			await landed(option);
 
-		expect(option.getAttribute('part')).toContain('selected');
-		expect(word.getBoundingClientRect().width).toBe(resting);
-		expect(getComputedStyle(option).fontWeight).toBe(weight);
-	});
+			expect(option.getAttribute('part')).toContain('selected');
+			expect(word.getBoundingClientRect().width).toBe(resting);
+			expect(getComputedStyle(option).fontWeight).toBe(weight);
+		}
+	);
 });
 
 // the three controls that answered a pointer with nothing until the rule at `--_p-hover` in
@@ -4600,11 +4600,11 @@ describe('the amount tray’s plane', () => {
 
 	// each end of every line is the content box's edge: the border's width and the tray's pad in from
 	// the tray's own box. a line short of it leaves a hole in the board; one past it touches the edge.
-	// the exception is the verticals' bottom, which stops in the gap above the free entry's row.
+	// the fixture's four amounts and other are two rows of three at either width, other on the second.
 	describe.each([
-		['one row', 560, 1],
-		['two by two', 300, 2]
-	])('the lines in the %s layout', (_name, width, rows) => {
+		['wide', 560],
+		['narrow', 300]
+	])('the lines on a %s card', (_name, width) => {
 		it('end on the tray’s padding edge, both ways', async () => {
 			const { host, shadow } = await mount();
 			host.style.display = 'block';
@@ -4621,11 +4621,10 @@ describe('the amount tray’s plane', () => {
 				bottom: edge.bottom - inset
 			};
 
-			// the case reached the layout it names: the suggested amounts stand in this many rows,
-			// the free entry's own row after them.
-			const cells = Array.from(tray.querySelectorAll("[part~='amount-option']:not(.other)"));
+			// the case reached the layout it names: the amounts and other stand in two rows.
+			const cells = Array.from(tray.querySelectorAll("[part~='amount-option']"));
 			expect(new Set(cells.map((cell) => Math.round(cell.getBoundingClientRect().top))).size).toBe(
-				rows
+				2
 			);
 
 			const verticals: { top: number; bottom: number }[] = [];
@@ -4647,21 +4646,13 @@ describe('the amount tray’s plane', () => {
 
 			expect(verticals.length).toBeGreaterThan(0);
 			expect(Math.min(...verticals.map((v) => v.top))).toBeCloseTo(content.top, 0);
-			// the verticals stop on the far edge of the horizontal above the free entry, which is a
-			// hairline centred mid-gap between the last row of tiles and the entry.
-			const lastTileBottom = Math.max(...cells.map((cell) => cell.getBoundingClientRect().bottom));
-			const entryTop = (tray.querySelector('.other') as HTMLElement).getBoundingClientRect().top;
-			const hairline = Number.parseFloat(drawn.borderTopWidth);
-			expect(Math.max(...verticals.map((v) => v.bottom))).toBeCloseTo(
-				(lastTileBottom + entryTop + hairline) / 2,
-				1
-			);
+			expect(Math.max(...verticals.map((v) => v.bottom))).toBeCloseTo(content.bottom, 0);
 			for (const h of horizontals) {
 				expect(h.left).toBeCloseTo(content.left, 0);
 				expect(h.right).toBeCloseTo(content.right, 0);
 			}
-			// one above each row after the first, and the one above the free entry.
-			expect(horizontals).toHaveLength(rows);
+			// one above the second row.
+			expect(horizontals).toHaveLength(1);
 		});
 	});
 });
