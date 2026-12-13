@@ -1,8 +1,13 @@
 import { giftCurrency } from '@better-giving/form/currency';
 import type { FormConfig } from '@better-giving/form/v1';
 import { data } from 'react-router';
-import type { OrgInfo, PageMoney } from '../../donate/sections/types';
-import type { PageWithCardProps } from '../../donate/page-with-card';
+import type {
+	OrgInfo,
+	PageGoal,
+	PageMoney,
+	PageOrg,
+	PageSharing
+} from '../../donate/sections/types';
 import type { DonorMessages } from '../../donate/messages';
 import type { SiteFooterInfo } from '../../donate/site-footer';
 import { type DonateProfile, donateProfile } from '../../donate/profile';
@@ -31,11 +36,11 @@ import { type MessageCursor, readShownMessages } from './messages';
 // page at `/`, a campaign at its address, and either one in the editor's preview. a supporter's
 // fundraiser has no document, and `loadFundraiserFrame` reads what its page draws beside its row.
 //
-// the card's configuration is the owned settings row's served config, read exactly as
+// the gift form's configuration is the owned settings row's served config, read exactly as
 // ../../../routes/api.v1.forms.$id.config.ts reads it, so the page and the embed refuse on the same
 // ladder: an account approved for no rail refuses here for the same reason the endpoint does. the
-// preview reads that row as publishing the draft would leave it (`asPublished` below). the
-// gift itself goes through `/api/v1/forms/:id/donations` like any form's, same-origin, and this
+// preview reads that row as publishing the draft would leave it (`asPublished` below), with the
+// draft's amount labels. the gift itself goes through `/api/v1/forms/:id/donations` like any form's, same-origin, and this
 // deployment's own origin is accepted off that request (`corsHeaders` in ../api/cors.ts,
 // `acceptableHostnames` in ../donations/quote.ts) — a donor page is on no `site` row and on no
 // form's `allowed_origins`, so unticking a site never takes one down.
@@ -76,8 +81,36 @@ export type PageSource = {
 	readonly address: string;
 };
 
-/** what a donor page's component is handed: `PageWithCard`'s props, every one serializable. */
-export type PageViewData = Omit<PageWithCardProps, 'seams'>;
+/** where a page opens its gift: only the flags its switches turn on. */
+export type PageOpening = { readonly monthly?: true; readonly dedication?: true };
+
+/** what a donor page's chrome and the gift form it mounts are handed, every field serializable. */
+export type PageViewData = {
+	readonly type: PageType;
+	/** the drawn document: the published one for a donor, the draft in the preview. */
+	readonly page: Page;
+	/** a campaign's name, which an empty heading draws; null on the Donation page. */
+	readonly pageName: string | null;
+	readonly org: PageOrg;
+	readonly logo: PageLogo | null;
+	readonly look: PageLook;
+	readonly sharing: PageSharing;
+	/** a campaign's goal; null where it has none, and on the Donation page. */
+	readonly goal: PageGoal | null;
+	readonly money: PageMoney;
+	/** a chooser program's photo, as its stored image id, by the program's id. */
+	readonly programPhotos: Readonly<Record<string, string>>;
+	/**
+	 * the owned row's served config: its `formId` is the form the page mounts, its `program` what the
+	 * chooser offers, and in the preview it is the config the form is handed in place of its own read.
+	 */
+	readonly config: FormConfig;
+	/** absent where neither switch is on. */
+	readonly opening?: PageOpening;
+	readonly preview: boolean;
+	/** set by `withFundraiserEntry`: whether the entry card that starts a fundraiser is drawn. */
+	readonly fundraiserEntry?: boolean;
+};
 
 export type LoadedPage =
 	| {
@@ -375,7 +408,7 @@ function readServedConfig(
 
 /** where the page's switches open the box: only the flags that are on, and nothing when neither is. */
 function openingOf({ openOnMonthly, dedicationOn }: Page['switches']): {
-	opening?: NonNullable<PageViewData['opening']>;
+	opening?: PageOpening;
 } {
 	if (!openOnMonthly && !dedicationOn) return {};
 	return {
