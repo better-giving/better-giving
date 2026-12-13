@@ -1719,9 +1719,10 @@ export function createCard(
 	 * and makes its children presentational, which is why the name is an attribute here and words
 	 * inside it on the other two.
 	 *
-	 * the drawn shape carries the step's number and no words, and every name here holds that number
-	 * as a word, so a donor speaking what they see still reaches the mark
-	 * (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
+	 * the drawn shape carries the step's number and no words, and the name of each mark a donor may
+	 * press holds that number as a word, so a donor speaking what they see still reaches it
+	 * (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html). the one they stand on is no
+	 * control, and its number is the head's count.
 	 *
 	 * the press is read off the flow at press time rather than bound once: one landing after the flow
 	 * has moved on is an event the machine does not handle. a mark drawn unavailable is left able to
@@ -1735,7 +1736,7 @@ export function createCard(
 			'div',
 			{ class: 'step-dots' },
 			STEP_HEADINGS.map((heading, at) => {
-				// the number is drawn for the eye; every name on the head already says the ordinal.
+				// the number is drawn for the eye; a pressable mark's name and the head's count say it.
 				const mark = make(doc, 'span', { class: 'step-mark', 'aria-hidden': 'true' }, [
 					String(at + 1)
 				]);

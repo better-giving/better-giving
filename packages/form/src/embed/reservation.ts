@@ -63,7 +63,7 @@ import { ONE_TIME_RAILS } from '../value';
  * (min-width: calc(26em - 2px))` in ../styles/layout.css), rounded up to the pixel. the
  * deployment's own donor pages draw no amount before the element mounts, so that card is the one
  * they reserve for. "the first step of a default deployment" in ../element.browser.spec.ts measures
- * it, and ./reservation.spec.ts holds it to `firstStepHeight` below for the same form. a page that
+ * it, and ./reservation.dom.spec.ts holds it to `firstStepHeight` below for the same form. a page that
  * knows its form's config reserves `firstStepHeight` instead; this number is for the pasted
  * snippet, which knows nothing of the form it names.
  *
