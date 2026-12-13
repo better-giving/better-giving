@@ -40,20 +40,24 @@ const footer = (over: Partial<SiteFooterInfo> = {}) =>
 describe('the legal line', () => {
 	it('states the legal name, the EIN and the address once, in that order', () => {
 		const root = footer();
-		const lines = root?.querySelectorAll('p') ?? [];
-		expect(lines).toHaveLength(1);
-		expect(lines[0]?.textContent).toBe(
-			'Greenfield Food Bank · EIN 84-2917453 · 410 Alder Street, Suite 2, Portland, OR 97214'
-		);
+		const lines = [...(root?.querySelectorAll('p') ?? [])];
+		expect(lines.map((p) => p.textContent)).toEqual([
+			'Greenfield Food Bank',
+			'EIN 84-2917453',
+			'410 Alder Street, Suite 2, Portland, OR 97214'
+		]);
+		expect(lines[0]?.parentElement?.parentElement?.className).toBe('ds-site-footer-compact-row');
+		expect(root?.textContent).not.toContain('·');
 	});
 
 	it('leaves out what the organisation has not set', () => {
-		expect(footer({ ein: null, addressLines: [] })?.querySelector('p')?.textContent).toBe(
-			'Greenfield Food Bank'
-		);
-		expect(footer({ legalName: null })?.querySelector('p')?.textContent).toBe(
-			'EIN 84-2917453 · 410 Alder Street, Suite 2, Portland, OR 97214'
-		);
+		const text = (over: Partial<SiteFooterInfo>) =>
+			[...(footer(over)?.querySelectorAll('p') ?? [])].map((p) => p.textContent);
+		expect(text({ ein: null, addressLines: [] })).toEqual(['Greenfield Food Bank']);
+		expect(text({ legalName: null })).toEqual([
+			'EIN 84-2917453',
+			'410 Alder Street, Suite 2, Portland, OR 97214'
+		]);
 	});
 });
 

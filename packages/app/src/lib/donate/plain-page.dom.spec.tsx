@@ -46,7 +46,9 @@ describe('an ended campaign’s screen', () => {
 	it('draws the compact site footer after its main, stating the organisation’s details', () => {
 		const root = ended(FOOTER);
 		const footer = root.querySelector('footer.ds-site-footer-compact');
-		expect(footer?.textContent).toContain('Northside Neighbors Inc. · EIN 84-2917453');
+		const lines = [...(footer?.querySelectorAll('p') ?? [])].map((p) => p.textContent);
+		expect(lines.slice(0, 2)).toEqual(['Northside Neighbors Inc.', 'EIN 84-2917453']);
+		expect(footer?.textContent).not.toContain('·');
 		expect(footer?.querySelector('a')?.getAttribute('href')).toBe(
 			'mailto:hello@northsideneighbors.org'
 		);

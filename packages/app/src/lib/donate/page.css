@@ -2422,8 +2422,16 @@ body {
 }
 
 .page-goal-meta {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--_sp2);
 	font-size: var(--_t-sm);
 	color: var(--page-quiet);
+}
+
+.page-goal-ends {
+	margin-inline-start: auto;
+	text-align: end;
 }
 
 /* share: a label and the channels' presses in one row, the label over them where the row is too
