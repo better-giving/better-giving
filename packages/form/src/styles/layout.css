@@ -531,7 +531,8 @@ form {
 /*
  * the amount grid: its cells are the org's presets and the Other tile after them, three across on a
  * card of any width, the design's three-across tray at 1440 and at 375 alike. Other is one cell like
- * the presets and stands in the cell after the last of them, so a count that does not fill its last row leaves the rest of that row
+ * the presets and stands in the cell after the last of them, so a count that does not fill its last
+ * row leaves the rest of that row
  * empty: every box is the width of every other, because a wider one is two figures at two sizes
  * that mean the same thing.
  *
@@ -845,9 +846,8 @@ form {
  *
  * with the gap taken back the two rows abut, and their words stand one `--_row-min` apart, which is
  * the design's 44px from one ask's words to the next. each row keeps its whole target and none
- * overlaps the other. the pair
- * still sits a step from the amount block above it and from the button below it, because the gaps
- * the step spends there are untouched.
+ * overlaps the other. the pair still sits a step from the amount block above it and from the button
+ * below it, because the gaps the step spends there are untouched.
  *
  * a rule about adjacency rather than about the note and the tribute by name: the two are a pair by
  * standing next to each other on the step, and a third ask put beside them joins the pair on the
@@ -882,9 +882,8 @@ form {
 /*
  * a body that ends on the note's consent ticks ends on a row rather than on a field, and that row's
  * `--_row-min` slack already stands under its words. so only the step the card spends inside one
- * thing is put back there,
- * and the next ask stands no further under the last consent row's words than under an opened field,
- * and still further than the two closed ticks stand apart ("the two ticks a step ends on" in
+ * thing is put back there, and the next ask stands no further under the last consent row's words
+ * than under an opened field, and still further than the two closed ticks stand apart ("the two ticks a step ends on" in
  * ./layout.browser.spec.ts).
  */
 .disclosure:has(+ .disclosure) .disclosure-inner:has(> .consent > .check-row) {
