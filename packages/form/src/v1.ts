@@ -479,6 +479,15 @@ export type FormConfig = {
 	 */
 	readonly altchaChallengeUrl?: string;
 	readonly monthlyAsk?: MonthlyAsk;
+	/**
+	 * the words the page that owns this form draws under a suggested amount, keyed by that amount in
+	 * minor units written as a whole number (`'2500'`), absent where the page labels none.
+	 *
+	 * a caption on the tile whose amount matches, in whichever currency the pill holds, and nothing
+	 * else: a tile with no entry draws its figure alone. ./config.ts drops an entry whose key is not a
+	 * whole positive number or whose words are blank, and an empty map as none.
+	 */
+	readonly amountLabels?: Readonly<Record<string, string>>;
 	/** the cause this form's gifts are credited to, absent where it has none. */
 	readonly program?: Program;
 	/**

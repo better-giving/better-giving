@@ -375,6 +375,21 @@ const DONOR_DECIDES_FEE: FeeCoverage = 'optional';
 const FALLBACK_LOCALE = 'en-US';
 
 /**
+ * the tile captions as the field a config carries, `{}` where none is readable. an entry is dropped
+ * rather than the config, because a caption is decoration on a tile the donor can press without it.
+ */
+function amountLabels(value: unknown): Pick<FormConfig, 'amountLabels'> {
+	const source = record(value);
+	if (source === null) return {};
+	const labels: Record<string, string> = {};
+	for (const [key, words] of Object.entries(source)) {
+		const label = text(words);
+		if (/^[1-9]\d*$/.test(key) && label !== null) labels[key] = label.trim();
+	}
+	return Object.keys(labels).length === 0 ? {} : { amountLabels: labels };
+}
+
+/**
  * the response as a config the flow may be started on, or `null` when it is not one.
  *
  * `null` is a rendered message rather than a silent nothing: the element states which field the
@@ -438,6 +453,7 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		// boolean true only. false, a missing field, and any other value promise no receipt, and
 		// the config still parses (./views.ts reads this on the thank-you).
 		...(source.receipts === true ? { receipts: true } : {}),
+		...amountLabels(source.amountLabels),
 		...cause,
 		...(turnstileSiteKey === null ? {} : { turnstileSiteKey }),
 		...(altchaChallengeUrl === null ? {} : { altchaChallengeUrl }),

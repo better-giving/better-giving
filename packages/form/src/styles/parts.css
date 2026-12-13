@@ -1249,6 +1249,21 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	background: var(--_n4);
 }
 
+/*
+ * a suggested amount with the page's words under its figure (`amountLabels` in ../v1.ts): the tile
+ * stacks the two, and the words take the quiet ink at the small step, a size and an ink below the
+ * figure they describe.
+ */
+[part~='amount-option']:has(.amount-label) {
+	flex-direction: column;
+	gap: var(--_sp1);
+}
+
+.amount-label {
+	color: var(--_n11);
+	font-size: var(--_t-sm);
+}
+
 [part~='amount-option']:active {
 	background: var(--_n5);
 }

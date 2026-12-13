@@ -164,6 +164,35 @@ describe('reading a usable response', () => {
 			expect(readFormConfig(withField('receipts', value))).toEqual(RESPONSE);
 		}
 	});
+
+	it('carries the words a page draws under a suggested amount, keyed by the amount', () => {
+		expect(
+			readFormConfig({
+				...RESPONSE,
+				amountLabels: { '2500': 'Feeds a family', '10000': ' A well ' }
+			})
+		).toEqual({ ...RESPONSE, amountLabels: { '2500': 'Feeds a family', '10000': 'A well' } });
+	});
+
+	it('drops a label it cannot read and reads none left as no labels at all', () => {
+		// a caption is decoration on a tile, so an unreadable one costs the tile its caption and never
+		// costs the donor the form.
+		expect(
+			readFormConfig({
+				...RESPONSE,
+				amountLabels: {
+					'2500': 'Feeds a family',
+					'25.5': 'half',
+					'-100': 'less',
+					'500': ' ',
+					'900': 3
+				}
+			})
+		).toEqual({ ...RESPONSE, amountLabels: { '2500': 'Feeds a family' } });
+		for (const value of [undefined, null, 'labels', [], { '0': 'nothing' }]) {
+			expect(readFormConfig(withField('amountLabels', value))).toEqual(RESPONSE);
+		}
+	});
 });
 
 describe('a response the form cannot solicit a gift on', () => {

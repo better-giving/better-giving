@@ -1425,6 +1425,23 @@ describe('the amount step', () => {
 		expect(card.find('[part~="amount-input"]').hidden).toBe(true);
 	});
 
+	it('draws the page’s words under the figure of the tile they name, and none on the rest', async () => {
+		const card = await mount({
+			config: { ...CONFIG, amountLabels: { '2500': 'Feeds a family', '25000': 'Digs a well' } }
+		});
+		const tiles = card.all('[part~="amount-option"]');
+
+		expect(tiles.map((tile) => tile.querySelector('.amount-label')?.textContent ?? null)).toEqual([
+			'Feeds a family',
+			null,
+			'Digs a well',
+			null,
+			null
+		]);
+		// the figure keeps its own node, so the caption is read after it inside the one label.
+		expect(tiles[0]?.textContent).toBe('$25Feeds a family');
+	});
+
 	// the other tile is a radio in the presets' own group, so it is one press or one arrow away
 	// from them, and what it chooses is the box under it: the box opens and the preset that was lit
 	// goes out — the figure it wrote is cleared with it, because a figure left standing in a box the

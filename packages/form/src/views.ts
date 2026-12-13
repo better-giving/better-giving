@@ -3626,13 +3626,18 @@ export function createCard(
 				amountTiles,
 				amountOptions,
 				api.amountGroup,
-				(option, input) =>
-					make(doc, 'label', { part: part('amount-option') }, [
+				(option, input) => {
+					const caption = config.amountLabels?.[String(option.value)];
+					return make(doc, 'label', { part: part('amount-option') }, [
 						input,
 						// the offer's own formatting, which is the one figure on this card that drops a zero
 						// fraction: `$25` is what the org is suggesting and `$25.00` is what a row states.
-						make(doc, 'span', {}, [offer(Number(option.value))])
-					]),
+						make(doc, 'span', {}, [offer(Number(option.value))]),
+						...(caption === undefined
+							? []
+							: [make(doc, 'span', { class: 'amount-label' }, [caption])])
+					]);
+				},
 				(next) => next.amountGroup,
 				// the amount is one decision, so the press writes its own figure into the box below. the
 				// tiles and the box are two views of one number — `AmountDraft` (./value.ts) carries one
