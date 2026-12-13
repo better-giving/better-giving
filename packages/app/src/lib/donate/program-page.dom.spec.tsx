@@ -20,9 +20,17 @@ import { StaffMarkerContext } from './staff-marker-context';
 
 // a program's public page and the screen an archived or unknown program gets, through
 // `ProgramPage` and `ProgramClosedPage` in ./program-page.tsx: what each draws, the landmarks a
-// reader moves by, and the program the card sends with the gift, which is the page's whole point.
+// reader moves by, and the program the gift form is handed, which is the page's whole point.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const element = vi.hoisted(() => ({
+	createFormRuntime: vi.fn(
+		(_origin: string, _doc: Document, loadConfig: () => Promise<unknown>) => ({ loadConfig })
+	),
+	defineDonateForm: vi.fn()
+}));
+vi.mock('@better-giving/form/element', () => element);
 
 // happy-dom has no popover methods, and the card's closed choices (./choice.tsx) are shown as one.
 if (!('showPopover' in HTMLElement.prototype)) {
@@ -172,10 +180,16 @@ function programPage(overrides: Partial<ProgramPageProps> = {}) {
 			look={{ brandColour: null }}
 			sharing={{ message: 'Winter coats', url: 'https://cedarfork.example/programs/prog-coats' }}
 			config={CONFIG}
-			seams={payment.seams}
 			{...overrides}
 		/>
 	);
+}
+
+/** the page's one gift form. */
+function giftForm(root: HTMLElement): HTMLElement {
+	const all = root.querySelectorAll<HTMLElement>('bg-donate-form');
+	expect(all).toHaveLength(1);
+	return all[0] as HTMLElement;
 }
 
 function one(root: HTMLElement, selector: string): HTMLElement {
@@ -238,7 +252,7 @@ function labelOf(root: HTMLElement, labelled: Element): string | null {
 }
 
 describe('an active program’s page', () => {
-	it('draws the photo, the name, the description, who runs it and the card', async () => {
+	it('draws the photo, the name, the description, who runs it and the gift form', async () => {
 		const root = await programPage();
 		const main = one(root, 'main');
 		const photo = one(main, '[data-area="photo"] img');
@@ -256,7 +270,7 @@ describe('an active program’s page', () => {
 		expect(identity.textContent).toContain('A program of');
 		expect(identity.textContent).toContain('Cedar Fork Community Pantry Inc.');
 		expect(identity.textContent).toContain('EIN 47-3829105');
-		expect(main.querySelector('[part~="card"]')).not.toBeNull();
+		expect(main.contains(giftForm(root))).toBe(true);
 	});
 
 	it('draws no image element for a program with no photo', async () => {
@@ -294,36 +308,48 @@ describe('an active program’s page', () => {
 		expect(one(root, '[data-area="identity"]').textContent).not.toContain('EIN');
 	});
 
-	it('has one h1, the card in a section its h2 labels, and Share in a section its heading labels', async () => {
+	it('has one h1, the gift form in a section its h2 labels, and Share in a section its heading labels', async () => {
 		const root = await programPage();
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		const box = one(root, '[data-area="box"]');
 		expect(box.tagName).toBe('SECTION');
 		expect(labelOf(root, box)).toBe('Give to Winter coats');
 		expect(one(box, 'h2').textContent).toBe('Give to Winter coats');
-		expect(box.querySelector('[part~="card"]')).not.toBeNull();
+		expect(box.contains(giftForm(root))).toBe(true);
 		const share = one(root, '[data-area="share"]');
 		expect(share.tagName).toBe('SECTION');
 		expect(labelOf(root, share)).toBe('Share this program');
 	});
 
-	it('draws no Program select or chooser on the card', async () => {
+	it('draws no chooser and hands the form the Donation page’s row and the program’s id', async () => {
 		const root = await programPage();
-		expect(root.querySelector('#program')).toBeNull();
 		expect(root.querySelector('[data-area="chooser"]')).toBeNull();
+		const form = giftForm(root);
+		expect(form.getAttribute('form')).toBe(CONFIG.formId);
+		expect(form.getAttribute('program-id')).toBe('prog-coats');
+		expect(form.hasAttribute('program')).toBe(false);
 	});
 
-	it('sends the program’s id with the gift as `pageProgramId`', async () => {
-		const bodies = sent();
+	it('draws none of the gift form’s steps itself', async () => {
 		const root = await programPage();
-		await donate(root);
-		expect(bodies).toHaveLength(1);
-		expect(bodies[0]).toMatchObject({ pageProgramId: 'prog-coats' });
+		expect(root.querySelector('[part]')).toBeNull();
+		expect(root.querySelector('section.step')).toBeNull();
 	});
 
-	it('draws the card inert in the preview', async () => {
+	it('loads the element through the same-origin loader on the page itself', async () => {
+		await programPage();
+		expect(document.head.querySelector('script[src="/embed.js"]')).not.toBeNull();
+		expect(element.defineDonateForm).not.toHaveBeenCalled();
+	});
+
+	it('draws the form inert in the preview, defined over the route’s config', async () => {
 		const root = await programPage({ preview: true });
-		expect(one(root, '[part~="card"]').closest('[inert]')).not.toBeNull();
+		expect(giftForm(root).closest('[inert]')).not.toBeNull();
+		await act(async () => {
+			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
+		});
+		const loadConfig = element.createFormRuntime.mock.calls[0]?.[2];
+		await expect(loadConfig?.()).resolves.toBe(CONFIG);
 	});
 });
 
@@ -341,7 +367,6 @@ describe('the console link in the footer, for an operator who carries the marker
 						url: 'https://cedarfork.example/programs/prog-coats'
 					}}
 					config={CONFIG}
-					seams={payment.seams}
 					preview={preview}
 				/>
 			</StaffMarkerContext>

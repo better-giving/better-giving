@@ -1,3 +1,4 @@
+import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -5,6 +6,7 @@ import {
 	FundraiserEndedPage,
 	FundraiserNotFoundPage,
 	FundraiserPage,
+	FundraiserPageWithCard,
 	type FundraiserPageViewProps,
 	firstName
 } from './fundraiser-page';
@@ -17,6 +19,7 @@ import type { EndedFundraiserView, LiveFundraiserView } from './types';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = '2026-11-11T15:00:00.000Z';
+const FORM_ID = 'ff000000-0000-4000-8000-000000000007';
 
 const PART_WAY: LiveFundraiserView = {
 	title: 'Keep the pantry trucks running this winter',
@@ -456,5 +459,19 @@ describe('a hidden, pending or unknown fundraiser, as a visitor meets it', () =>
 			expect(markup).not.toContain(leak);
 		}
 		expect(root.querySelector('a, h1, [role="progressbar"]')).toBeNull();
+	});
+});
+
+describe('a live fundraiser with its gift form', () => {
+	it('mounts the one form for the fundraiser’s own row in its box, and none of the form’s steps', () => {
+		const { donationBox: _box, ...page } = props(PART_WAY);
+		const root = mount(
+			<FundraiserPageWithCard {...page} config={{ formId: FORM_ID } as FormConfig} />
+		);
+		const forms = root.querySelectorAll('[data-area="box"] bg-donate-form');
+		expect(forms).toHaveLength(1);
+		expect(forms[0]?.getAttribute('form')).toBe(FORM_ID);
+		expect(root.querySelectorAll('bg-donate-form')).toHaveLength(1);
+		expect(root.querySelector('[part]')).toBeNull();
 	});
 });

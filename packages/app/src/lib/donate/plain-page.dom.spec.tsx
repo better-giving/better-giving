@@ -1,16 +1,24 @@
 import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EndedCampaignPage, PlainDonationPage } from './plain-page';
 import { NAMELESS_FOOTER, SiteFooter, type SiteFooterInfo } from './site-footer';
 import { StaffMarkerContext } from './staff-marker-context';
 
 // an ended campaign's screen, mounted: the site nav over it and the compact site footer under it,
 // as every other donor page draws them. and the plain donation page, which draws the footer it is
-// given under its box.
+// given under its gift form.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const element = vi.hoisted(() => ({
+	createFormRuntime: vi.fn(
+		(_origin: string, _doc: Document, loadConfig: () => Promise<unknown>) => ({ loadConfig })
+	),
+	defineDonateForm: vi.fn()
+}));
+vi.mock('@better-giving/form/element', () => element);
 
 function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
@@ -120,5 +128,24 @@ describe('the plain donation page', () => {
 	it('draws no footer where it is given none', () => {
 		const root = mount(<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />);
 		expect(root.querySelector('footer')).toBeNull();
+	});
+
+	it('mounts the one gift form for its row in its main, and draws none of the form’s steps', () => {
+		const root = mount(<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />);
+		const forms = root.querySelectorAll('main.stage > bg-donate-form');
+		expect(forms).toHaveLength(1);
+		expect([...(forms[0]?.attributes ?? [])].map((a) => [a.name, a.value])).toEqual([
+			['form', CONFIG.formId]
+		]);
+		expect(root.querySelector('[part]')).toBeNull();
+		expect(element.defineDonateForm).not.toHaveBeenCalled();
+	});
+
+	it('defines the form over the draft’s config in the preview', async () => {
+		mount(<PlainDonationPage config={CONFIG} look={{ brandColour: null }} preview />);
+		await act(async () => {
+			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
+		});
+		await expect(element.createFormRuntime.mock.calls[0]?.[2]?.()).resolves.toBe(CONFIG);
 	});
 });

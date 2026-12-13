@@ -94,7 +94,7 @@ export function firstName(name: string): string {
 }
 
 export type FundraiserPageViewProps = FundraiserPageProps & {
-	/** the donation box, built by the caller: `FundraiserPageWithCard` builds the donation card. */
+	/** the donation box, built by the caller: `FundraiserPageWithCard` builds the gift form. */
 	readonly donationBox: ReactNode;
 	/**
 	 * what "Messages from donors" asks for six more with; absent, the section is not drawn whatever
