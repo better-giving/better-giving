@@ -43,6 +43,10 @@ export default defineConfig({
 		restoreMocks: true,
 		// a stubbed global (fetch, and its kind) is restored before the next test runs too
 		unstubGlobals: true,
+		// vitest hands any other sheet over as an empty string. the gift form's box reckons its
+		// height from the form's own sheets, read as `?raw` (`firstStepHeight` in
+		// packages/form/src/embed/reservation.ts), and every pool draws donor pages.
+		css: { include: [/packages\/form\/src\/.+\.css/] },
 		projects: [
 			{
 				extends: true,
