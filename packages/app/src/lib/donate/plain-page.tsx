@@ -10,6 +10,7 @@ import registrySiteFooter from '@better-giving/operator/registry/styles/site-foo
 import registrySiteNav from '@better-giving/operator/registry/styles/site-nav-css.css?url';
 import registrySpinner from '@better-giving/operator/registry/styles/spinner-css.css?url';
 import hostedFaces from '@better-giving/operator/styles/fonts.css?url';
+import headingFace from '@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2?url';
 import { part } from '@better-giving/form/parts';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { ReactNode } from 'react';
@@ -53,24 +54,41 @@ import { MAIN_ID, SiteNav } from './site-nav';
  * ./page.css, which its usage note asks of a class worn beside `ds-eyebrow`. `registry` is a page's
  * own further registry sheets, linked after the eyebrow and before ./page.css for the same reason.
  * the embed links none of these.
+ *
+ * ahead of them all, the face the page's title is set in, red hat display at 600, asked for as the
+ * font it is (`crossorigin`, which a font fetch always is, so the sheet's own request reuses it):
+ * left to the sheet, its file is requested only once the sheet is read and the title laid out, and
+ * a title drawn meanwhile in its stand-in (packages/operator/src/styles/fonts.css) can wrap where
+ * red hat does not and move the gift form below it when the face lands. the build hashes the file
+ * once, so this and the sheet's `url()` name one asset.
  */
 export function donorPageLinks(registry: readonly string[] = [], controls: readonly string[] = []) {
+	const heading = {
+		rel: 'preload' as const,
+		href: headingFace,
+		as: 'font' as const,
+		type: 'font/woff2',
+		crossOrigin: 'anonymous' as const
+	};
 	return [
-		formTokens,
-		registryButton,
-		...controls,
-		registrySpinner,
-		formParts,
-		formLayout,
-		formMotion,
-		hostedFaces,
-		registryLead,
-		...registry,
-		pageChrome
-	].map((href) => ({
-		rel: 'stylesheet' as const,
-		href
-	}));
+		heading,
+		...[
+			formTokens,
+			registryButton,
+			...controls,
+			registrySpinner,
+			formParts,
+			formLayout,
+			formMotion,
+			hostedFaces,
+			registryLead,
+			...registry,
+			pageChrome
+		].map((href) => ({
+			rel: 'stylesheet' as const,
+			href
+		}))
+	];
 }
 
 /**

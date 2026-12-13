@@ -30,11 +30,38 @@ vi.mock('@better-giving/operator/registry/styles/lead-css.css?url', () => ({
 	default: 'registry/lead'
 }));
 vi.mock('./page.css?url', () => ({ default: 'page' }));
+vi.mock('@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2?url', () => ({
+	default: 'operator/display-600'
+}));
+
+/** the stylesheets among a page's links, by href. */
+const sheets = (links: ReturnType<typeof donorPageLinks>) =>
+	links.filter((link) => link.rel === 'stylesheet').map((link) => link.href);
+
+// the page's title is red hat display at `--_w-bold`, 600 (`.page-title` in ./page.css), the face
+// whose wrap moves the gift form under it most; asked for from the head, its file is fetched
+// alongside the sheets rather than after the sheet that names it is read.
+it('asks for the heading’s face first, as a font the sheet will use', () => {
+	const [first, ...rest] = donorPageLinks();
+	expect(first).toEqual({
+		rel: 'preload',
+		href: 'operator/display-600',
+		as: 'font',
+		type: 'font/woff2',
+		crossOrigin: 'anonymous'
+	});
+	expect(rest.every((link) => link.rel === 'stylesheet')).toBe(true);
+});
+
+it('reaches the heading’s face through the operator package’s exports', () => {
+	const require = createRequire(import.meta.url);
+	expect(
+		require.resolve('@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2')
+	).toMatch(/\/packages\/operator\/src\/styles\/fonts\/RedHatDisplay-SemiBold\.woff2$/);
+});
 
 it('links the form’s sheets the page reads, with no control sheet the page draws none of', () => {
-	const links = donorPageLinks();
-	expect(links.every((link) => link.rel === 'stylesheet')).toBe(true);
-	expect(links.map((link) => link.href)).toEqual([
+	expect(sheets(donorPageLinks())).toEqual([
 		'form/tokens',
 		'registry/button',
 		'registry/spinner',
@@ -48,7 +75,7 @@ it('links the form’s sheets the page reads, with no control sheet the page dra
 });
 
 it('links a page’s further controls among the registry’s, ahead of the form’s parts', () => {
-	expect(donorPageLinks(['registry/extra'], FIELD_SHEETS).map((link) => link.href)).toEqual([
+	expect(sheets(donorPageLinks(['registry/extra'], FIELD_SHEETS))).toEqual([
 		'form/tokens',
 		'registry/button',
 		'registry/field',

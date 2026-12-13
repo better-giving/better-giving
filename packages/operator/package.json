@@ -117,6 +117,7 @@
 		"./registry/styles/lead-css.css": "./src/registry/styles/lead-css.css",
 		"./registry/styles/spinner-css.css": "./src/registry/styles/spinner-css.css",
 		"./styles/fonts.css": "./src/styles/fonts.css",
+		"./styles/fonts/RedHatDisplay-SemiBold.woff2": "./src/styles/fonts/RedHatDisplay-SemiBold.woff2",
 		"./styles/raw-values": "./src/styles/raw-values.ts",
 		"./brand/zapier.png": "./src/styles/brand/zapier.png"
 	},
