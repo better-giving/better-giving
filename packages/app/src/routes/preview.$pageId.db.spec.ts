@@ -235,6 +235,52 @@ describe('the donation box in a preview', () => {
 		expect(config.minAmountMinor).toBe(500);
 		expect(config.maxAmountMinor).toBe(50_000);
 	});
+
+	// the preview's config is what the form element is handed in place of its own read, so the
+	// captions it draws are the draft's, as Publish would serve them.
+	it('carries the draft’s amount labels, never the published page’s', async () => {
+		const campaign = await neverPublishedCampaign(defaultCampaign());
+		const published = {
+			...defaultCampaign(),
+			amountLabels: [{ amountMinor: 2500, label: 'Published caption' }]
+		};
+		const draft = {
+			...defaultCampaign(),
+			amountLabels: [{ amountMinor: 5000, label: 'A coat for a child' }]
+		};
+		await db.batch([
+			db
+				.update(pageTable)
+				.set({
+					state: 'live',
+					published: JSON.stringify(published),
+					draft: JSON.stringify(draft)
+				})
+				.where(eq(pageTable.id, campaign.id)),
+			db.update(form).set({ status: 'live' }).where(eq(form.id, campaign.formId))
+		]);
+
+		const { config } = await open(campaign.id);
+		expect(config.amountLabels).toEqual({ '5000': 'A coat for a child' });
+	});
+
+	it('carries no amount labels where the draft labels none, whatever is published', async () => {
+		const campaign = await neverPublishedCampaign(defaultCampaign());
+		const published = {
+			...defaultCampaign(),
+			amountLabels: [{ amountMinor: 2500, label: 'Published caption' }]
+		};
+		await db.batch([
+			db
+				.update(pageTable)
+				.set({ state: 'live', published: JSON.stringify(published) })
+				.where(eq(pageTable.id, campaign.id)),
+			db.update(form).set({ status: 'live' }).where(eq(form.id, campaign.formId))
+		]);
+
+		const { config } = await open(campaign.id);
+		expect('amountLabels' in config).toBe(false);
+	});
 });
 
 describe('a photo the draft places', () => {

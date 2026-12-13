@@ -11,6 +11,7 @@ import {
 import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
+import type { Page } from '../../page/catalog';
 import { withSponsorRails } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
@@ -750,7 +751,25 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 			coinsRead: sponsored || sources.coins !== null,
 			sponsorUnread: sponsored && providers.length === 0
 		},
-		config
+		config: withAmountLabels(config, owner?.type === 'campaign' ? owner.amountLabels : undefined)
+	};
+}
+
+/**
+ * `config` carrying a page document's captions under its suggested amounts, keyed by the amount in
+ * minor units as `FormConfig.amountLabels` in packages/form/src/v1.ts reads them, and with no key
+ * where the document labels none. any captions `config` already carried are replaced, so the
+ * preview ($lib/server/pages/view.ts) serves the draft's and never the published page's.
+ */
+export function withAmountLabels(
+	config: FormConfig,
+	labels: Page['amountLabels'] | undefined
+): FormConfig {
+	const { amountLabels: _served, ...rest } = config;
+	if (labels === undefined || labels.length === 0) return rest;
+	return {
+		...rest,
+		amountLabels: Object.fromEntries(labels.map(({ amountMinor, label }) => [amountMinor, label]))
 	};
 }
 

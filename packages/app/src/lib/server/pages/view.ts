@@ -17,7 +17,7 @@ import type { OrgProfile, Page as PageRow } from '../db/schema';
 import { cachedCadences } from '../forms/cadence-cache';
 import { cachedCoins } from '../forms/coin-cache';
 import type { FormRecord } from '../forms/form-input';
-import { readPublishedConfig, renderableConfig } from '../forms/published-config';
+import { readPublishedConfig, renderableConfig, withAmountLabels } from '../forms/published-config';
 import { cachedRails } from '../forms/rail-cache';
 import { readOrgProfile, readOrgProfileLogo, supporterFundraisersEnabled } from '../org/queries';
 import { present } from '../org/receipt-fields';
@@ -133,7 +133,10 @@ export async function loadPageView(
 	// the served config alone reaches the page: `result.form` carries `allowed_origins`, the sites
 	// this organisation's forms may be used on, which a document served to anyone is no place for.
 	if (!result.ok) return { kind: 'refused' };
-	const { config } = result;
+	// the served config carries the published page's captions; the preview's are the draft's.
+	const config = preview
+		? withAmountLabels(result.config, parsed.ok ? parsed.page.amountLabels : undefined)
+		: result.config;
 
 	const brandColour = profile?.brandColour ?? null;
 	if (!parsed.ok) return { kind: 'plain', config, look: { brandColour } };
