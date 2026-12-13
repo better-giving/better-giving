@@ -162,7 +162,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: 549px;
+	min-height: 565px;
 }
 
 /*
@@ -824,21 +824,14 @@ form {
  * rather than between them.
  *
  * a flex `gap` is spent between every pair of items on the step, so what puts these two together is
- * taking that one back, and a step of the rows' own slack with it. it is the step's own token
- * negated rather than a length of its own, so a step drawn at a different rhythm keeps the pair
- * closed.
+ * taking that one back. it is the step's own token negated rather than a length of its own, so a
+ * step drawn at a different rhythm keeps the pair closed.
  *
- * with the gap alone taken back, what stands between the two ticks is the slack `--_row-min`
- * leaves over and under each row's words (`.check-row` above) twice over — a target's height doing
- * the spacing, and doing more of it than the step spends between a tick and the field it reveals,
- * so the two asks read as further apart than an ask and its answer. the `--_sp4` on top of the gap
- * is what closes that: the two rows overlap by that much of their slack, and the words come to sit
- * a `--_sp2` apart — the step this card spends inside one thing, rather than a length of the pair's
- * own. each row still holds the floor in layout; where the two overlap the later one takes the
- * press, and what the earlier one keeps is its floor less this step — 28px of 44px — which is still
- * past the 24px `--_target-min` in ./tokens.css argues from. the pair still sits a step from the
- * amount block above it and from the button below it, because the gaps the step spends there are
- * untouched.
+ * with the gap taken back the two rows abut, and their words stand one `--_row-min` apart, which is
+ * the 44px from one line to the next the design draws (Direction frames cOa8MnnXcH and xntuIdD-Q3
+ * on canvas juUQQmFO_M). each row keeps its whole target and none overlaps the other. the pair
+ * still sits a step from the amount block above it and from the button below it, because the gaps
+ * the step spends there are untouched.
  *
  * a rule about adjacency rather than about the note and the tribute by name: the two are a pair by
  * standing next to each other on the step, and a third ask put beside them joins the pair on the
@@ -847,16 +840,15 @@ form {
  */
 .disclosure + .disclosure,
 .skeleton-row + .skeleton-row {
-	margin-block-start: calc(-1 * var(--_sp5) - var(--_sp4));
+	margin-block-start: calc(-1 * var(--_sp5));
 }
 
 /*
- * and what the rule above costs, paid back where it is owed: with the step's gap and a step of
- * slack gone from between the two, a disclosure the donor opened would leave the next tick less
- * than one row's slack under the field it revealed — which reads as that tick belonging to the
- * block that was just opened rather than as the next ask. a step's rhythm there is what tells them
- * apart again, and it is the step's own token because it is the step's own rhythm, with the
- * `--_sp4` the rule above took returned beside it so the two lengths cancel to exactly the step.
+ * and what the rule above costs, paid back where it is owed: with the step's gap gone from between
+ * the two, a disclosure the donor opened would leave the next tick one row's slack under the field
+ * it revealed — which reads as that tick belonging to the block that was just opened rather than as
+ * the next ask. a step's rhythm there is what tells them apart again, and it is the step's own
+ * token because it is the step's own rhythm, so the two lengths cancel to exactly the step.
  *
  * inside the row the disclosure opens rather than under the box it opens, and that is the whole
  * reason it is stated on the inner: the body is a grid row that grows from `0fr` (`.disclosure-body`
@@ -868,18 +860,19 @@ form {
  * closed one.
  */
 .disclosure:has(+ .disclosure) .disclosure-inner {
-	padding-block-end: calc(var(--_sp5) + var(--_sp4));
+	padding-block-end: var(--_sp5);
 }
 
 /*
  * a body that ends on the note's consent ticks ends on a row rather than on a field, and that row's
- * `--_row-min` slack already stands under its words. so the `--_sp4` above stays taken, as it is
- * between the two disclosures' own ticks, and the next ask stands no further under the last consent
- * row's words than under an opened field, and still further than the two closed ticks stand apart
- * ("the two ticks a step ends on" in ./layout.browser.spec.ts).
+ * `--_row-min` slack already stands under its words. so only the step the card spends inside one
+ * thing is put back there,
+ * and the next ask stands no further under the last consent row's words than under an opened field,
+ * and still further than the two closed ticks stand apart ("the two ticks a step ends on" in
+ * ./layout.browser.spec.ts).
  */
 .disclosure:has(+ .disclosure) .disclosure-inner:has(> .consent > .check-row) {
-	padding-block-end: var(--_sp5);
+	padding-block-end: var(--_sp2);
 }
 
 .skeleton {

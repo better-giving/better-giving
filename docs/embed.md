@@ -7,7 +7,7 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 <style>
 	bg-donate-form:not(:defined) {
 		display: block;
-		min-height: 549px;
+		min-height: 565px;
 	}
 </style>
 <bg-donate-form form="frm_…"></bg-donate-form>

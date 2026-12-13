@@ -69,7 +69,7 @@
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '549px';
+export const RESERVED_MIN_HEIGHT = '565px';
 
 /** the rule itself, which is what a host page's own stylesheet takes. */
 export const PRE_UPGRADE_RESERVATION_CSS = [

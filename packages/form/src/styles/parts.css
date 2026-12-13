@@ -712,9 +712,10 @@ textarea[part~='field'] {
 	border-color: var(--_p-hover);
 }
 
+/* the design's check rows set their words at the small step in the card's own ink. */
 .check-row {
 	font-size: var(--_t-sm);
-	color: var(--_n11);
+	color: var(--_n12);
 }
 
 /*

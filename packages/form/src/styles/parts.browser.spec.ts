@@ -2090,6 +2090,29 @@ describe('the step marks as laid out', () => {
 	});
 });
 
+// the two asks under the amount, as the design draws them (frames cOa8MnnXcH and xntuIdD-Q3): the
+// small type step in the card's own ink, one row apart.
+describe('the note and the dedication rows', () => {
+	it('sets their words at the small step in the card’s ink, a row apart', async () => {
+		const { shadow } = await mount();
+		const words = Array.from(
+			shadow.querySelectorAll<HTMLElement>('.step:not([hidden]) .disclosure > .check-row')
+		);
+		const card = getComputedStyle(shadow.querySelector('[part~="card"]') as HTMLElement);
+
+		expect(words).toHaveLength(2);
+		for (const row of words) {
+			expect(getComputedStyle(row).color).toBe(used(shadow, '--_n12'));
+			expect(parseFloat(getComputedStyle(row).fontSize)).toBeCloseTo(
+				parseFloat(card.fontSize) * 0.875,
+				1
+			);
+		}
+		const [note, tribute] = words.map((row) => row.getBoundingClientRect());
+		expect((tribute?.top ?? 0) - (note?.top ?? 0)).toBeCloseTo(44, 0);
+	});
+});
+
 // the skeleton, measured against the step it stands in for. what it has to be is the height a form
 // suggesting amounts comes out at, so the reflow when the configuration lands is a change of content
 // and not of height — and that is a laid-out fact about two trees under one set of tokens, which a

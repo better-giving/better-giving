@@ -879,7 +879,6 @@ describe('the two ticks a step ends on', () => {
 		after: HTMLElement;
 		note: Tick;
 		tribute: Tick;
-		inner: number;
 	} {
 		const wrapper = document.createElement('div');
 		wrapper.style.cssText =
@@ -900,11 +899,6 @@ describe('the two ticks a step ends on', () => {
 		node.appendChild(tribute.node);
 		node.appendChild(after);
 		wrapper.appendChild(node);
-		// the card's own inside-one-thing step, measured rather than written down: the pair is held
-		// to it below, and a step moved in ../styles/tokens.css is a step this follows.
-		const step = document.createElement('div');
-		step.style.cssText = 'block-size: var(--_sp2)';
-		wrapper.appendChild(step);
 
 		const paint = new CSSStyleSheet();
 		paint.replaceSync(partStyles);
@@ -912,7 +906,7 @@ describe('the two ticks a step ends on', () => {
 		sheet.replaceSync(layoutStyles);
 		document.adoptedStyleSheets = [paint, sheet];
 		document.body.appendChild(wrapper);
-		return { before, after, note, tribute, inner: step.getBoundingClientRect().height };
+		return { before, after, note, tribute };
 	}
 
 	// the two ticks are a pair, and a step that spends the same gap everywhere does not read as
@@ -927,14 +921,15 @@ describe('the two ticks a step ends on', () => {
 		expect(inside).toBeLessThan(between(tribute.words, after));
 	});
 
-	// and how close: the pair is one thing on the step, so what stands between the two asks is the
-	// step the card spends inside a thing rather than a length of the pair's own. left at the slack
-	// two `--_row-min` rows leave between their words, the pair is held together only by being
-	// nearer than the step — which is a pair a donor has to measure rather than one they see.
-	it('closes the pair to the step the card spends inside one thing', () => {
-		const { note, tribute, inner } = tail('none');
+	// and how close: the design stands the two asks a row apart (44px from one line of words to
+	// the next in frames cOa8MnnXcH and xntuIdD-Q3), so each row keeps its whole target and none
+	// overlaps the other.
+	it('stands the pair one row apart, word to word', () => {
+		const { note, tribute } = tail('none');
+		const pitch =
+			tribute.words.getBoundingClientRect().top - note.words.getBoundingClientRect().top;
 
-		expect(between(note.words, tribute.words)).toBeLessThanOrEqual(inner);
+		expect(pitch).toBeCloseTo(44, 0);
 	});
 
 	// and the case the pair costs: with the step's gap gone from between them, a disclosure the
