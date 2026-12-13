@@ -103,16 +103,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 /**
  * the loader never runs again under a drawn page.
  *
- * the card builds its checkout from the config this loader returns and stops it when a new one
- * arrives (the checkout effect in $lib/donate/card.tsx), and this route draws one page whose
- * settings row never changes under it, so a re-read — a same-address navigation, a submission, a
- * `revalidate()` — could only swap the published config under a gift in progress and end it. a
- * page republished meanwhile reaches the donor on their next load.
+ * this route draws one page whose settings row never changes under it, so a re-read — a
+ * same-address navigation, a submission, a `revalidate()` — could only redraw the page around a gift
+ * in progress. a page republished meanwhile reaches the donor on their next load.
  *
- * the resume stamp is a search parameter and so re-reads nothing either. the card scrubs it with
- * `history.replaceState`, out of react router's sight, so a navigation off the stamped address the
- * router still holds would re-read without the stamp and answer `resuming: false` under the
- * takeover the flow is showing.
+ * the resume stamp is a search parameter and so re-reads nothing either. the gift form scrubs it
+ * with `history.replaceState` (packages/form/src/embed/resume.ts), out of react router's sight, so a
+ * navigation off the stamped address the router still holds would re-read without the stamp.
  */
 export function shouldRevalidate(_asked: ShouldRevalidateFunctionArgs): boolean {
 	return false;

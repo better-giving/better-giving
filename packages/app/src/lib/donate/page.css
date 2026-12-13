@@ -2579,7 +2579,7 @@ body {
 	padding-block-start: calc((var(--_row-min) - 1lh) / 2);
 }
 
-/* locked, from the press on Donate until the donor is back on a step they edit (./card.tsx). the
+/* locked while the gift form says the program is (`bg-donate:program`, ./page-with-card.tsx). the
    pick standing keeps its mark, and every other option is drawn the way the form draws a control a
    donor cannot reach yet: its boundary in `--_edge-unavailable`, dashed, as `.step-mark` in
    packages/form/src/styles/parts.css is, and its name in the quiet text step, slate 11, on the
