@@ -872,7 +872,7 @@ describe('what the donor gives, projected', () => {
 		expect(get().gift.pill).toMatchObject({ state: 'picked', code: 'BTC', name: 'Crypto: BTC' });
 	});
 
-	it('states a coin’s estimate once it prices', async () => {
+	it('states a coin’s estimate once it prices, and none for an unpriced share count', async () => {
 		const { actor, get } = api(undefined, { config: UNITS, ports: PRICED });
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'coin', coin: 'btc' } });
 		(get().quantityField as { onChange: (text: string) => void }).onChange('0.005');
@@ -887,6 +887,13 @@ describe('what the donor gives, projected', () => {
 		});
 
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
+		expect(get().gift.entry).toEqual({
+			label: 'How many shares',
+			name: 'How many shares',
+			figure: null,
+			description: null,
+			unpriced: null
+		});
 		expect(get().quantityField).toMatchObject({ value: '', inputMode: 'decimal' });
 	});
 
