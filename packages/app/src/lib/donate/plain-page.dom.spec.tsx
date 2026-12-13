@@ -2,6 +2,7 @@ import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
 import { EndedCampaignPage, PlainDonationPage } from './plain-page';
 import { NAMELESS_FOOTER, SiteFooter, type SiteFooterInfo } from './site-footer';
 import { StaffMarkerContext } from './staff-marker-context';
@@ -139,6 +140,20 @@ describe('the plain donation page', () => {
 		]);
 		expect(root.querySelector('[part]')).toBeNull();
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
+	});
+
+	it('hydrates over the server’s html with no mismatch, then mounts the form in its main', async () => {
+		const { served, host, recovered, complained } = await hydrateUpgraded(
+			<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />
+		);
+		expect(served.querySelector('bg-donate-form')).toBeNull();
+		expect(served.querySelector(`main.stage > ${RESERVE}`)?.children).toHaveLength(0);
+		expect(recovered).toEqual([]);
+		expect(complained).not.toHaveBeenCalled();
+		expect(host.querySelector(RESERVE)).toBeNull();
+		expect(host.querySelector('main.stage > bg-donate-form')?.getAttribute('form')).toBe(
+			CONFIG.formId
+		);
 	});
 
 	it('defines the form over the draft’s config in the preview', async () => {

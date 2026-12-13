@@ -1,6 +1,16 @@
-import { PRE_UPGRADE_RESERVATION_CSS } from '@better-giving/form/embed/reservation';
+import {
+	PRE_UPGRADE_RESERVATION_CSS,
+	RESERVED_MIN_HEIGHT
+} from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
-import { type DetailedHTMLProps, type HTMLAttributes, useEffect, useRef } from 'react';
+import {
+	type CSSProperties,
+	type DetailedHTMLProps,
+	type HTMLAttributes,
+	useEffect,
+	useRef,
+	useSyncExternalStore
+} from 'react';
 
 // the gift form on a donor page: the `<bg-donate-form>` element packages/form ships, the one an
 // integrator pastes, mounted by react. every donor page mounts it here and nowhere else.
@@ -16,10 +26,18 @@ import { type DetailedHTMLProps, type HTMLAttributes, useEffect, useRef } from '
 // packages/form/src/embed/runtime.ts), and load no script. the definition is the document's, so the
 // first draft config a preview defines it with is the one it draws.
 //
+// the element is never in the server's html. the loader is async and can define it before react
+// hydrates, and an upgraded element appends a light-dom child (`#openPaymentBox` in
+// packages/form/src/element.ts) that hydration reads as a mismatch and answers by redrawing the
+// tree, which `suppressHydrationWarning` does not cover. so the server and the hydrating render
+// draw an empty box at the reservation's own height in its place, and the render after hydration
+// swaps the element in, in one commit, held by the reservation rule until defined and by its own
+// wait after (`.loading` in packages/form/src/styles/layout.css): the box and both of those are
+// `RESERVED_MIN_HEIGHT`, so nothing moves.
+//
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
-// that is on: react 19 sets a custom element's attribute from a string on the server and the client
-// alike. events come in through a listener on the node, since react has no prop for a namespaced
-// event name.
+// that is on: react 19 sets a custom element's attribute from a string. events come in through a
+// listener on the node, since react has no prop for a namespaced event name.
 
 /** the program the gift holds and whether the donor can still change it (`bg-donate:program`). */
 export type ProgramHeld = { readonly programId: string | null; readonly locked: boolean };
@@ -44,6 +62,13 @@ declare module 'react' {
 const LOADER_PATH = '/embed.js';
 
 const PROGRAM_EVENT = 'bg-donate:program';
+
+const RESERVE_STYLE: CSSProperties = { minHeight: RESERVED_MIN_HEIGHT };
+
+// false on the server and through hydration, true from the render after it and on a client mount.
+const noChange = () => () => {};
+const inBrowser = () => true;
+const onServer = () => false;
 
 export type DonateFormProps = {
 	/** the settings row the form takes gifts against: its served config's `formId`. */
@@ -76,14 +101,15 @@ export function DonateForm({
 	draftConfig
 }: DonateFormProps) {
 	const node = useRef<HTMLElement>(null);
+	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
 
 	useEffect(() => {
 		const element = node.current;
-		if (onProgram === undefined || element === null) return;
+		if (!hydrated || onProgram === undefined || element === null) return;
 		const told = (event: Event) => onProgram((event as CustomEvent<ProgramHeld>).detail);
 		element.addEventListener(PROGRAM_EVENT, told);
 		return () => element.removeEventListener(PROGRAM_EVENT, told);
-	}, [onProgram]);
+	}, [hydrated, onProgram]);
 
 	useEffect(() => {
 		if (draftConfig === undefined) return;
@@ -98,14 +124,18 @@ export function DonateForm({
 		<>
 			<style>{PRE_UPGRADE_RESERVATION_CSS}</style>
 			{draftConfig === undefined ? <script src={LOADER_PATH} async /> : null}
-			<bg-donate-form
-				ref={node}
-				form={formId}
-				program={program}
-				program-id={programId}
-				open-monthly={openMonthly ? '' : undefined}
-				open-tribute={openTribute ? '' : undefined}
-			/>
+			{hydrated ? (
+				<bg-donate-form
+					ref={node}
+					form={formId}
+					program={program}
+					program-id={programId}
+					open-monthly={openMonthly ? '' : undefined}
+					open-tribute={openTribute ? '' : undefined}
+				/>
+			) : (
+				<div data-gift-form-reserve="" style={RESERVE_STYLE} />
+			)}
 		</>
 	);
 }

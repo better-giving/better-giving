@@ -465,6 +465,6 @@ describe('a draft the read rule refuses', () => {
 			createElement(preview.default, { loaderData: data } as unknown as Route.ComponentProps)
 		);
 		expect(html).toMatch(/^<div inert="">/);
-		expect(html).toContain(`<bg-donate-form form="${data.config.formId}"`);
+		expect(html).toContain('<div data-gift-form-reserve=""');
 	});
 });

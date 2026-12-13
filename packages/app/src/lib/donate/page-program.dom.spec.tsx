@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defaultDonationPage } from '../page/defaults';
+import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
 import { PageWithCard, type PageWithCardProps } from './page-with-card';
 
 // the Donation page's gift form and its program chooser, through `PageWithCard` in
@@ -65,36 +66,40 @@ const NO_PROGRAM: FormConfig = {
 const CONFIG: FormConfig = { ...NO_PROGRAM, program: { mode: 'choice', options: PROGRAMS } };
 
 /** the Donation page with its gift form, on the served config `config`. */
+function donationPageTree(config: FormConfig, over: Partial<PageWithCardProps> = {}) {
+	return (
+		<PageWithCard
+			config={config}
+			type="donation_page"
+			page={defaultDonationPage()}
+			pageName={null}
+			org={{
+				name: 'Northside Neighbors',
+				mission: null,
+				vision: null,
+				info: {
+					legalName: 'Northside Neighbors',
+					ein: '84-2913377',
+					addressLines: ['40 Elm Street', 'Easton, PA 18042'],
+					email: null,
+					socialLinks: []
+				}
+			}}
+			look={{ brandColour: null }}
+			sharing={{ message: '', url: 'https://give.example.org/donate' }}
+			goal={null}
+			money={{ locale: config.locale, currency: config.currencies[0].code }}
+			{...over}
+		/>
+	);
+}
+
 function donationPage(config: FormConfig, over: Partial<PageWithCardProps> = {}) {
 	const host = document.createElement('div');
 	document.body.appendChild(host);
 	const mounted = createRoot(host);
 	act(() => {
-		mounted.render(
-			<PageWithCard
-				config={config}
-				type="donation_page"
-				page={defaultDonationPage()}
-				pageName={null}
-				org={{
-					name: 'Northside Neighbors',
-					mission: null,
-					vision: null,
-					info: {
-						legalName: 'Northside Neighbors',
-						ein: '84-2913377',
-						addressLines: ['40 Elm Street', 'Easton, PA 18042'],
-						email: null,
-						socialLinks: []
-					}
-				}}
-				look={{ brandColour: null }}
-				sharing={{ message: '', url: 'https://give.example.org/donate' }}
-				goal={null}
-				money={{ locale: config.locale, currency: config.currencies[0].code }}
-				{...over}
-			/>
-		);
+		mounted.render(donationPageTree(config, over));
 	});
 	onTestFinished(() => {
 		act(() => {
@@ -195,6 +200,24 @@ describe('the Donation page where donors choose the program', () => {
 		tell(root, { programId: 'prog-food', locked: false });
 		expect(chooserCard(root, 'Food pantry').checked).toBe(true);
 		expect(chooserCard(root, 'Winter coats').checked).toBe(false);
+	});
+
+	it('hydrates over the server’s html with no mismatch, then hears the form it mounts', async () => {
+		const { served, host, recovered, complained } = await hydrateUpgraded(
+			donationPageTree(CONFIG, { opening: { monthly: true } })
+		);
+		expect(served.querySelector('bg-donate-form')).toBeNull();
+		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.children).toHaveLength(0);
+		expect(recovered).toEqual([]);
+		expect(complained).not.toHaveBeenCalled();
+		expect(host.querySelector(RESERVE)).toBeNull();
+		expect([...form(host).attributes].map((a) => [a.name, a.value])).toEqual([
+			['form', CONFIG.formId],
+			['program', ''],
+			['open-monthly', '']
+		]);
+		tell(host, { programId: 'prog-coats', locked: false });
+		expect(chooserCard(host, 'Winter coats').checked).toBe(true);
 	});
 
 	it('locks the chooser on the gift’s own program once the form says so', () => {

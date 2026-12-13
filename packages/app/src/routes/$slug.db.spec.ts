@@ -384,7 +384,7 @@ describe('a published campaign the read rule refuses', () => {
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
 		const html = markup(answered.data);
-		expect(html).toContain(`<bg-donate-form form="${formId}"`);
+		expect(html).toContain('<div data-gift-form-reserve=""');
 		expect(html).not.toContain('data-area="title"');
 		expect(log).toHaveBeenCalledWith(
 			expect.stringContaining('fails the read rule'),

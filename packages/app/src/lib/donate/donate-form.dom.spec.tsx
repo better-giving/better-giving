@@ -1,15 +1,19 @@
-import { PRE_UPGRADE_RESERVATION_CSS } from '@better-giving/form/embed/reservation';
+import {
+	PRE_UPGRADE_RESERVATION_CSS,
+	RESERVED_MIN_HEIGHT
+} from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DonateForm, type DonateFormProps } from './donate-form';
+import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
 
-// the one place a donor page mounts the gift form (./donate-form.tsx): the element and its
-// attributes as the server writes them and as react keeps them, the loader script and the
-// reservation the page carries for it, the program the element reports, and the preview's own
-// definition of the element over the draft's config.
+// the one place a donor page mounts the gift form (./donate-form.tsx): the reserved box the server
+// writes in the element's place, the element and its attributes as react mounts and keeps them
+// once hydrated, the loader script and the reservation the page carries for it, the program the
+// element reports, and the preview's own definition of the element over the draft's config.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,21 +50,56 @@ function mount(props: DonateFormProps) {
 }
 
 describe('the server’s first html', () => {
-	it('writes the element with its attributes, the reservation and the loader', () => {
+	it('writes the reserved box and no element, with the reservation and the loader', () => {
 		const html = renderToString(
 			<DonateForm formId={FORM_ID} program="" programId="prog-food" openMonthly openTribute />
 		);
-		expect(html).toContain(
-			`<bg-donate-form form="${FORM_ID}" program="" program-id="prog-food" open-monthly="" open-tribute=""></bg-donate-form>`
-		);
+		expect(html).not.toContain('<bg-donate-form');
 		expect(html).toContain('<script src="/embed.js" async="">');
 		expect(html).toContain(`<style>${PRE_UPGRADE_RESERVATION_CSS}</style>`);
+		const served = document.createElement('div');
+		served.innerHTML = html;
+		const reserved = served.querySelectorAll<HTMLElement>(RESERVE);
+		expect(reserved).toHaveLength(1);
+		expect(reserved[0]?.children).toHaveLength(0);
+		expect(reserved[0]?.style.minHeight).toBe(RESERVED_MIN_HEIGHT);
 	});
 
-	it('writes only the form where nothing else is set, and no amount of its own', () => {
-		const html = renderToString(<DonateForm formId={FORM_ID} />);
-		expect(html).toContain(`<bg-donate-form form="${FORM_ID}"></bg-donate-form>`);
-		expect(html).not.toMatch(/\$\d/);
+	it('writes no amount of its own', () => {
+		expect(renderToString(<DonateForm formId={FORM_ID} />)).not.toMatch(/\$\d/);
+	});
+});
+
+describe('hydrating the server’s html', () => {
+	it('meets no mismatch where the element upgraded first, and mounts the element after', async () => {
+		const { host, recovered, complained } = await hydrateUpgraded(
+			<DonateForm formId={FORM_ID} program="" programId="prog-food" openMonthly openTribute />
+		);
+		expect(recovered).toEqual([]);
+		expect(complained).not.toHaveBeenCalled();
+		const forms = host.querySelectorAll('bg-donate-form');
+		expect(forms).toHaveLength(1);
+		expect([...(forms[0]?.attributes ?? [])].map((a) => [a.name, a.value])).toEqual([
+			['form', FORM_ID],
+			['program', ''],
+			['program-id', 'prog-food'],
+			['open-monthly', ''],
+			['open-tribute', '']
+		]);
+		expect(host.querySelector(RESERVE)).toBeNull();
+	});
+
+	it('hands on the program the element reports once it mounts', async () => {
+		const onProgram = vi.fn();
+		const { host } = await hydrateUpgraded(<DonateForm formId={FORM_ID} onProgram={onProgram} />);
+		act(() => {
+			host
+				.querySelector('bg-donate-form')
+				?.dispatchEvent(
+					new CustomEvent('bg-donate:program', { detail: { programId: null, locked: false } })
+				);
+		});
+		expect(onProgram).toHaveBeenCalledExactlyOnceWith({ programId: null, locked: false });
 	});
 });
 

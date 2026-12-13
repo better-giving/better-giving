@@ -8,6 +8,7 @@ import {
 	type ProgramPageProgram,
 	type ProgramPageProps
 } from './program-page';
+import { hydrateUpgraded, RESERVE } from './hydrate-form.testing';
 import { StaffMarkerContext } from './staff-marker-context';
 
 // a program's public page and the screen an archived or unknown program gets, through
@@ -98,8 +99,8 @@ async function mount(node: ReactNode): Promise<HTMLElement> {
 	return host;
 }
 
-function programPage(overrides: Partial<ProgramPageProps> = {}) {
-	return mount(
+function programPageTree(overrides: Partial<ProgramPageProps> = {}) {
+	return (
 		<ProgramPage
 			program={COATS}
 			org={ORG}
@@ -110,6 +111,10 @@ function programPage(overrides: Partial<ProgramPageProps> = {}) {
 			{...overrides}
 		/>
 	);
+}
+
+function programPage(overrides: Partial<ProgramPageProps> = {}) {
+	return mount(programPageTree(overrides));
 }
 
 /** the page's one gift form. */
@@ -208,6 +213,19 @@ describe('an active program’s page', () => {
 		expect(form.getAttribute('form')).toBe(CONFIG.formId);
 		expect(form.getAttribute('program-id')).toBe('prog-coats');
 		expect(form.hasAttribute('program')).toBe(false);
+	});
+
+	it('hydrates over the server’s html with no mismatch, then mounts the form for the program', async () => {
+		const { served, host, recovered, complained } = await hydrateUpgraded(programPageTree());
+		expect(served.querySelector('bg-donate-form')).toBeNull();
+		expect(served.querySelector(RESERVE)?.children).toHaveLength(0);
+		expect(recovered).toEqual([]);
+		expect(complained).not.toHaveBeenCalled();
+		expect(host.querySelector(RESERVE)).toBeNull();
+		expect([...giftForm(host).attributes].map((a) => [a.name, a.value])).toEqual([
+			['form', CONFIG.formId],
+			['program-id', 'prog-coats']
+		]);
 	});
 
 	it('draws none of the gift form’s steps itself', async () => {

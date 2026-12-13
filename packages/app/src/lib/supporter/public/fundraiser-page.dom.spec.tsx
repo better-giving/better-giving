@@ -10,6 +10,7 @@ import {
 	type FundraiserPageViewProps,
 	firstName
 } from './fundraiser-page';
+import { hydrateUpgraded, RESERVE } from '../../donate/hydrate-form.testing';
 import type { EndedFundraiserView, LiveFundraiserView } from './types';
 
 // a supporter's fundraiser at /f/<slug>, mounted in each answer the public read gives and each
@@ -473,5 +474,20 @@ describe('a live fundraiser with its gift form', () => {
 		expect(forms[0]?.getAttribute('form')).toBe(FORM_ID);
 		expect(root.querySelectorAll('bg-donate-form')).toHaveLength(1);
 		expect(root.querySelector('[part]')).toBeNull();
+	});
+
+	it('hydrates over the server’s html with no mismatch, then mounts the form in its box', async () => {
+		const { donationBox: _box, ...page } = props(PART_WAY);
+		const { served, host, recovered, complained } = await hydrateUpgraded(
+			<FundraiserPageWithCard {...page} config={{ formId: FORM_ID } as FormConfig} />
+		);
+		expect(served.querySelector('bg-donate-form')).toBeNull();
+		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.children).toHaveLength(0);
+		expect(recovered).toEqual([]);
+		expect(complained).not.toHaveBeenCalled();
+		expect(host.querySelector(RESERVE)).toBeNull();
+		expect(host.querySelector('[data-area="box"] bg-donate-form')?.getAttribute('form')).toBe(
+			FORM_ID
+		);
 	});
 });
