@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { PRE_UPGRADE_RESERVATION_CSS, RESERVED_MIN_HEIGHT } from './embed/reservation';
+import {
+	firstStepHeight,
+	PRE_UPGRADE_RESERVATION_CSS,
+	RESERVED_MIN_HEIGHT
+} from './embed/reservation';
 import { defineDonateForm, DONATE_FORM_TAG } from './element';
 import type { CheckoutPorts } from './ports';
 import { BRAND_TOKENS, UNSEEDED } from './styles/brand';
@@ -371,6 +375,109 @@ describe('the box a host page holds before the element upgrades', () => {
 			expect(reserve).toBeGreaterThanOrEqual(card);
 		});
 	});
+});
+
+// `firstStepHeight` (./embed/reservation.ts) reckons the first step from the served config and the
+// page's choices, before anything mounts; this mounts the element for the shapes the deployment's
+// donor pages take and holds the reckoning to the card it drew, at both widths those pages give it.
+describe('the first step’s height, reckoned before it mounts', () => {
+	const PRICED = CONFIG.currencies[0];
+	const presets = (count: number) =>
+		[
+			2500, 5000, 10_000, 25_000, 50_000, 75_000, 100_000, 150_000, 200_000, 250_000, 300_000,
+			400_000
+		].slice(0, count);
+	const PROGRAM: FormConfig['program'] = {
+		mode: 'choice',
+		options: [
+			{ id: 'prg_coats', name: 'Coats' },
+			{ id: 'prg_pantry', name: 'Pantry' }
+		]
+	};
+	const SHAPES: readonly {
+		readonly name: string;
+		readonly config: FormConfig;
+		readonly programOnPage?: true;
+	}[] = [
+		{
+			// the seeded campaign pages: four suggestions, both cadences, a second way to pay.
+			name: 'four presets, monthly, card and PayPal',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				paymentMethods: ['card', 'paypal']
+			}
+		},
+		{
+			name: 'three presets, one-time, card alone',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(3) }],
+				frequencies: ['one_time']
+			}
+		},
+		{
+			name: 'one preset, card alone',
+			config: { ...CONFIG, currencies: [{ ...PRICED, suggestedAmountsMinor: presets(1) }] }
+		},
+		{
+			name: 'five presets, a program to pick, every rail',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				paymentMethods: ['card', 'ach', 'paypal', 'venmo', 'daf'],
+				program: PROGRAM
+			}
+		},
+		{
+			name: 'five presets, the program picked on the page',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				paymentMethods: ['card', 'ach', 'paypal'],
+				program: PROGRAM
+			},
+			programOnPage: true
+		},
+		{
+			name: 'twelve presets, dollars and euros, yearly too',
+			config: {
+				...CONFIG,
+				currencies: [
+					{ ...PRICED, suggestedAmountsMinor: presets(12) },
+					{ ...PRICED, code: 'EUR', suggestedAmountsMinor: presets(6) }
+				],
+				frequencies: ['one_time', 'monthly', 'yearly'],
+				paymentMethods: ['card', 'paypal', 'venmo']
+			}
+		}
+	];
+	const WIDTHS = [
+		{ viewport: 375, card: 335 },
+		{ viewport: 1440, card: 480 }
+	];
+	const CASES = SHAPES.flatMap((shape) => WIDTHS.map((width) => ({ ...shape, ...width })));
+
+	it.each(CASES)(
+		'agrees with the $name card at $card px to the pixel',
+		async ({ config, programOnPage, viewport, card }) => {
+			const held = [window.innerWidth, window.innerHeight] as const;
+			await page.viewport(viewport, 900);
+			onTestFinished(() => page.viewport(held[0], held[1]));
+			const host = await mount(config);
+			host.style.inlineSize = `${card}px`;
+			if (programOnPage) host.setAttribute('program', 'prg_pantry');
+			await document.fonts.ready;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+			const drawn = host.getBoundingClientRect().height;
+			const reckoned = firstStepHeight(config, { programOnPage: programOnPage === true }, card);
+
+			// read off the same sheets the card is drawn with, so held to the pixel: a sheet change the
+			// reckoning does not follow shows here first.
+			expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
+		}
+	);
 });
 
 // the two closed choices on the amount step — the cause and the tribute's kind — are zag's select

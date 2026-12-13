@@ -1,3 +1,13 @@
+import avatarTriggerSheet from '../registry/styles/avatar-trigger-css.css?raw';
+import buttonSheet from '../registry/styles/button-css.css?raw';
+import fieldSheet from '../registry/styles/field-css.css?raw';
+import layoutSheet from '../styles/layout.css?raw';
+import { conditionsOf, declarations, declared, firstOf, px } from '../styles/lengths';
+import partSheet from '../styles/parts.css?raw';
+import tokenSheet from '../styles/tokens.css?raw';
+import type { FormConfig, PaymentMethod } from '../v1';
+import { ONE_TIME_RAILS } from '../value';
+
 /**
  * the box a host page holds for this element before it upgrades.
  *
@@ -50,8 +60,9 @@
  * (min-width: calc(26em - 2px))` in ../styles/layout.css), rounded up to the pixel. the
  * deployment's own donor pages draw no amount before the element mounts, so that card is the one
  * they reserve for. "the first step of a default deployment" in ../element.browser.spec.ts measures
- * it, and it is a browser's question: a lightweight DOM computes both as strings and agrees either
- * way.
+ * it, and ./reservation.spec.ts holds it to `firstStepHeight` below for the same form. a page that
+ * knows its form's config reserves `firstStepHeight` instead; this number is for the pasted
+ * snippet, which knows nothing of the form it names.
  *
  * one number for every width, because the box cannot see its own: `min-height` has no length that
  * reads the element's inline size, and a viewport unit measures a window the card may be a sidebar
@@ -84,3 +95,216 @@ export const PRE_UPGRADE_RESERVATION = `<style>\n${PRE_UPGRADE_RESERVATION_CSS.r
 	/^/gm,
 	'\t'
 )}\n</style>`;
+
+/** what the page the element stands on decides about its first step. */
+export type PageChoices = {
+	/**
+	 * the page holds the program rather than the form: a chooser of its own beside the card (the
+	 * `program` attribute) or a program page's own (`program-id`), so the form draws no select.
+	 */
+	readonly programOnPage: boolean;
+};
+
+/**
+ * the first step's mounted height in px, the card's hairlines included, for `config` on a card
+ * `cardInlineSize` px wide under a 16px root — which a page that knows its form's config reserves
+ * before the element upgrades, in place of `RESERVED_MIN_HEIGHT`.
+ *
+ * every length is read out of the sheets the card is drawn with (../styles/lengths.ts), so a step
+ * moved there moves this; the step's own order is `amountStep` in ../views.ts: the head, the
+ * cadences where there is more than one, the amount, the program where the form draws one, the note
+ * and the dedication, and the button with the other-methods trigger under it. two things it takes
+ * as given: the trigger's words and marks on one line, which they are from a 335px card up, and no
+ * wallet, whose rows only a device that supports one draws.
+ * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
+ * the mounted card.
+ *
+ * the sheets arrive as `?raw` imports, which vitest empties outside a project that sets
+ * `css: true`, so a spec that calls this runs in such a project (./reservation.dom.spec.ts).
+ */
+export function firstStepHeight(
+	config: FormConfig,
+	choices: PageChoices,
+	cardInlineSize: number
+): number {
+	const sheet = sheetLengths();
+	const card = cardShape(sheet, cardInlineSize);
+	const rows = [
+		sheet.head,
+		...(config.frequencies.length > 1
+			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
+			: []),
+		amountHeight(sheet, config),
+		...(choosesProgram(config, choices) ? [sheet.program] : []),
+		sheet.check,
+		sheet.check,
+		sheet.action + (drawsTrigger(config) ? sheet.nextGap + sheet.trigger : 0)
+	];
+	const step =
+		rows.reduce((sum, row) => sum + row, 0) +
+		(rows.length - 1) * sheet.stepGap +
+		// the note and the dedication abut (`.disclosure + .disclosure` in ../styles/layout.css).
+		sheet.pairMargin;
+	return 2 * sheet.cardBorder + 2 * card.inset + step;
+}
+
+/** the root the reckoning is made at, which is what the card's clamp resolves a 16px root to. */
+const ROOT = 16;
+
+type Scope = Readonly<Record<string, string>>;
+type SheetLengths = ReturnType<typeof readSheets>;
+
+/** read on the first reckoning rather than at import, so importing the reserve reads no sheet. */
+let read: SheetLengths | null = null;
+function sheetLengths(): SheetLengths {
+	read ??= readSheets();
+	return read;
+}
+
+/** the lengths the first step is drawn at, each off the rule that draws it. */
+function readSheets() {
+	/** the card's own custom properties, as its `:host` block declares them. */
+	const host = declarations(tokenSheet, ':host');
+	/** the card's font size, which is what every `em` on the step resolves against. */
+	const cardSize = px('var(--_root-size)', host, { em: ROOT, rem: ROOT });
+	const length = (value: string, scope: Scope = host): number =>
+		px(firstOf(value), scope, { em: cardSize, rem: ROOT });
+	/** a registry sheet's own custom properties layered over the card's (`--ds-rem` is the card's). */
+	const registryScope = (sheet: string, ...selectors: string[]): Scope =>
+		Object.assign({}, host, ...selectors.map((selector) => declarations(sheet, selector)));
+
+	const labelLine = length('calc(var(--_t-sm) * var(--_lh-body))');
+	const trayEdge = length(declared(partSheet, '.tiles:not(.bare)', 'border'));
+	const trayPad = length(declared(partSheet, '.tiles:not(.bare)', 'padding'));
+	const fieldScope = registryScope(fieldSheet, '.ds-field-input');
+	const fieldBox = Math.max(
+		length(declared(fieldSheet, '.ds-field-input', 'min-block-size'), fieldScope),
+		2 * length(declared(fieldSheet, '.ds-field-input', 'padding'), fieldScope) +
+			length(declared(partSheet, '.ds-field-input', 'font-size')) *
+				length(declared(fieldSheet, '.ds-field-input', 'line-height'), fieldScope) +
+			2 * length(declared(fieldSheet, '.ds-field-input', 'border'), fieldScope)
+	);
+	// the card's wide breakpoint is the condition whose block widens the interior's inset.
+	const wideAt = conditionsOf(layoutSheet, '@container donate (min-width: ').find((width) => {
+		try {
+			declared(layoutSheet, '.card-body', 'padding', `@container donate (min-width: ${width})`);
+			return true;
+		} catch {
+			return false;
+		}
+	});
+	if (wideAt === undefined) throw new Error('no container condition widens .card-body');
+	const cadenceTrack = declared(layoutSheet, '.segment', 'grid-template-columns');
+	const cadenceLeast = /minmax\(([^,]+),/.exec(cadenceTrack)?.[1];
+	if (cadenceLeast === undefined) throw new Error(`no track minimum in ${cadenceTrack}`);
+	/** a gap its rule states through a custom property it declares itself (`--_column-gap`). */
+	const ownGap = (selector: string): number =>
+		length(declared(layoutSheet, selector, 'gap'), {
+			...host,
+			...declarations(layoutSheet, selector)
+		});
+	return {
+		cardBorder: length(declared(partSheet, "[part~='card']", 'border')),
+		inset: length(declared(layoutSheet, '.card-body', 'padding')),
+		insetWide: length(
+			declared(layoutSheet, '.card-body', 'padding', `@container donate (min-width: ${wideAt})`)
+		),
+		wideFrom: length(wideAt),
+		stepGap: ownGap('.step'),
+		head: length(declared(layoutSheet, '.step-dots', 'block-size')),
+		labelLine,
+		groupGap: ownGap('.group'),
+		trayChrome: 2 * trayEdge + 2 * trayPad,
+		cadence: length(declared(partSheet, "[part~='frequency-option']", 'min-block-size')),
+		cadenceLeast: length(cadenceLeast),
+		cadenceGap: length(declared(layoutSheet, '.segment', 'gap')),
+		pillLine: length(
+			declared(layoutSheet, '.amount-head:has(> .unit-pill:not([hidden]))', 'min-block-size')
+		),
+		tile: length(declared(partSheet, "[part~='amount-option']", 'min-block-size')),
+		tileGap: length(declared(layoutSheet, '.tiles', 'gap')),
+		tileColumns: repeatCount(declared(layoutSheet, '.tiles', 'grid-template-columns')),
+		entry: length(declared(partSheet, "[part~='amount-input']", 'min-block-size')),
+		program: labelLine + ownGap('.field-row') + fieldBox,
+		check: length(declared(layoutSheet, '.check-row', 'min-block-size')),
+		pairMargin: length(declared(layoutSheet, '.disclosure + .disclosure', 'margin-block-start')),
+		action: length(
+			declared(buttonSheet, '.ds-btn-lg', 'min-block-size'),
+			registryScope(buttonSheet, '.ds-btn', '.ds-btn-lg')
+		),
+		nextGap: length(declared(layoutSheet, '.next', 'gap')),
+		trigger: length(
+			declared(avatarTriggerSheet, '.ds-text-btn.ds-avatar-trigger', 'min-block-size'),
+			registryScope(avatarTriggerSheet, '.ds-text-btn.ds-avatar-trigger')
+		)
+	};
+}
+
+/** `count` from a `repeat(count, …)` track list. */
+function repeatCount(tracks: string): number {
+	const count = /^repeat\((\d+),/.exec(tracks)?.[1];
+	if (count === undefined) throw new Error(`no column count in ${tracks}`);
+	return Number(count);
+}
+
+/** the card's inset at `width`, and the width its content has inside the inset and the hairlines. */
+function cardShape(
+	sheet: SheetLengths,
+	width: number
+): { readonly inset: number; readonly content: number } {
+	// the container condition reads the card's content box, which is the card inside its hairlines.
+	const inset = width - 2 * sheet.cardBorder >= sheet.wideFrom ? sheet.insetWide : sheet.inset;
+	return { inset, content: width - 2 * sheet.cardBorder - 2 * inset };
+}
+
+/** the How often group: its legend's line, then the track, which wraps where the card is too narrow. */
+function cadenceHeight(sheet: SheetLengths, cadences: number, content: number): number {
+	const inner = content - sheet.trayChrome;
+	const across = Math.max(
+		1,
+		Math.floor((inner + sheet.cadenceGap) / (sheet.cadenceLeast + sheet.cadenceGap))
+	);
+	const lines = Math.ceil(cadences / Math.min(across, cadences));
+	return (
+		sheet.labelLine +
+		sheet.groupGap +
+		sheet.trayChrome +
+		lines * sheet.cadence +
+		(lines - 1) * sheet.cadenceGap
+	);
+}
+
+/**
+ * the How much group: its line — the pill's where the form offers more than one currency, the
+ * label's otherwise — then the tray: the presets and other, so many across, or the free entry alone
+ * where the form suggests one amount or none (`tiled` in ../views.ts).
+ */
+function amountHeight(sheet: SheetLengths, config: FormConfig): number {
+	const head = config.currencies.length > 1 ? sheet.pillLine : sheet.labelLine;
+	const presets = config.currencies[0].suggestedAmountsMinor.length;
+	if (presets < 2) return head + sheet.groupGap + sheet.entry;
+	const lines = Math.ceil((presets + 1) / sheet.tileColumns);
+	return (
+		head + sheet.groupGap + sheet.trayChrome + lines * sheet.tile + (lines - 1) * sheet.tileGap
+	);
+}
+
+/** whether the form draws the program select: a cause to pick, and a page that holds none. */
+function choosesProgram(config: FormConfig, choices: PageChoices): boolean {
+	return config.program?.mode === 'choice' && !choices.programOnPage;
+}
+
+/**
+ * whether the trigger to the other ways to pay is drawn: the drawer lists more than card, as
+ * `drawerRails` in ../connect.ts offers its rails, wallets aside.
+ */
+function drawsTrigger(config: FormConfig): boolean {
+	const oneTime = config.frequencies.includes('one_time');
+	const listed = config.paymentMethods.filter((method: PaymentMethod) => {
+		if (method === 'apple_pay' || method === 'google_pay') return false;
+		if (method === 'crypto') return oneTime && (config.coins?.length ?? 0) > 0;
+		if (ONE_TIME_RAILS.includes(method)) return oneTime;
+		return true;
+	});
+	return listed.length > 1;
+}

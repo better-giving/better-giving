@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import type { FormConfig } from '../v1';
+import { firstStepHeight, RESERVED_MIN_HEIGHT } from './reservation';
+
+const RULE = { percent: 0.029, fixedMinor: 30 };
+
+/** the first step of a new form: three suggestions, both cadences, a way to give besides card. */
+const NEW_FORM: FormConfig = {
+	formId: 'frm_a8x2k9',
+	providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 5000, 10_000],
+			feeRules: {
+				card: RULE,
+				ach: RULE,
+				apple_pay: RULE,
+				google_pay: RULE,
+				paypal: RULE,
+				venmo: RULE,
+				daf: RULE,
+				crypto: RULE,
+				stock: RULE,
+				ira_qcd: RULE
+			}
+		}
+	],
+	minAmountMinor: 500,
+	maxAmountMinor: 5_000_000,
+	frequencies: ['one_time', 'monthly'],
+	paymentMethods: ['card', 'ach', 'apple_pay', 'google_pay', 'paypal'],
+	feeCoverage: 'optional',
+	locale: 'en-US',
+	orgLegalName: 'Acme Relief Fund',
+	ein: '12-3456789',
+	deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
+};
+
+const ALONE = { programOnPage: false };
+
+describe('the first step’s height, reckoned from the sheets', () => {
+	// the pasted snippet's fallback is this same reckoning for a new form on the 480px card, so the
+	// two cannot part: a sheet change that moves the card moves this spec until the number follows.
+	it('is the reserve the pasted snippet holds, for a new form on a 480px card', () => {
+		expect(`${Math.ceil(firstStepHeight(NEW_FORM, ALONE, 480))}px`).toBe(RESERVED_MIN_HEIGHT);
+	});
+
+	it('stands a wide card taller by the wider inset on both sides', () => {
+		const wide = firstStepHeight(NEW_FORM, ALONE, 480);
+		const narrow = firstStepHeight(NEW_FORM, ALONE, 335);
+
+		expect(wide - narrow).toBe(16);
+	});
+
+	it('adds a row of tiles for every three cells past the first row', () => {
+		const presets = (count: number): FormConfig => ({
+			...NEW_FORM,
+			currencies: [
+				{
+					...NEW_FORM.currencies[0],
+					suggestedAmountsMinor: Array.from({ length: count }, (_, at) => (at + 1) * 1000)
+				}
+			]
+		});
+
+		expect(firstStepHeight(presets(5), ALONE, 480)).toBe(firstStepHeight(presets(4), ALONE, 480));
+		expect(firstStepHeight(presets(6), ALONE, 480) - firstStepHeight(presets(5), ALONE, 480)).toBe(
+			52
+		);
+	});
+
+	it('draws the program row inside the form only where the page does not hold it', () => {
+		const choosing: FormConfig = {
+			...NEW_FORM,
+			program: { mode: 'choice', options: [{ id: 'prg_a', name: 'Coats' }] }
+		};
+		const inside = firstStepHeight(choosing, ALONE, 480);
+
+		expect(inside).toBeGreaterThan(firstStepHeight(NEW_FORM, ALONE, 480));
+		expect(firstStepHeight(choosing, { programOnPage: true }, 480)).toBe(
+			firstStepHeight(NEW_FORM, ALONE, 480)
+		);
+	});
+
+	it('leaves out the cadences, the pill line and the trigger where the form draws none', () => {
+		const plain = firstStepHeight(
+			{ ...NEW_FORM, frequencies: ['one_time'], paymentMethods: ['card'] },
+			ALONE,
+			480
+		);
+		const both = firstStepHeight(
+			{
+				...NEW_FORM,
+				currencies: [NEW_FORM.currencies[0], { ...NEW_FORM.currencies[0], code: 'EUR' }]
+			},
+			ALONE,
+			480
+		);
+		const base = firstStepHeight(NEW_FORM, ALONE, 480);
+
+		expect(plain).toBeLessThan(base);
+		expect(both - base).toBe(15);
+	});
+});
