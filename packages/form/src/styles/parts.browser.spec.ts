@@ -777,9 +777,9 @@ describe('the amount tray’s cells', () => {
 		await userEvent.unhover(resting);
 	});
 
-	// the ring the registry's button draws: two pixels of the focus ring, two pixels off the tile, on
-	// a resting tile and on the chosen one alike, and the chosen one keeps its lift under it.
-	it('rings a tile the keys reach two pixels out, chosen or not', async () => {
+	// the ring the registry's button draws: two pixels of the focus ring, laid against the tile, on a
+	// resting tile and on the chosen one alike, and the chosen one keeps its lift under it.
+	it('rings a tile the keys reach with two pixels against its edge, chosen or not', async () => {
 		const tiles = await tray(5, '1440px');
 		const inputs = Array.from(tiles.querySelectorAll<HTMLInputElement>(':scope > label input'));
 		const chosen = inputs.find((input) => input.checked) as HTMLInputElement;
@@ -794,9 +794,34 @@ describe('the amount tray’s cells', () => {
 		expect((tiles.getRootNode() as ShadowRoot).activeElement).toBe(now);
 		expect(drawn.outlineStyle).toBe('solid');
 		expect(drawn.outlineWidth).toBe('2px');
-		expect(drawn.outlineOffset).toBe('2px');
+		expect(drawn.outlineOffset).toBe('0px');
 		expect(drawn.boxShadow).not.toBe('none');
 	});
+
+	// the tiles stand a pad apart, so a focused tile's ring reaches no further than that pad and never
+	// over the tile beside it or the one under it.
+	it.each(['1440px', '375px'])(
+		'keeps a focused tile’s ring off its neighbours at %s',
+		async (width) => {
+			const tiles = await tray(5, width);
+			const [first = [], second = []] = rowsOf(tiles);
+			const tile = first[1] as HTMLElement;
+			(tile.querySelector('input') as HTMLInputElement).focus();
+			await userEvent.keyboard('{ArrowLeft}{ArrowRight}');
+			const drawn = getComputedStyle(tile);
+			const reach = Number.parseFloat(drawn.outlineOffset) + Number.parseFloat(drawn.outlineWidth);
+			const box = tile.getBoundingClientRect();
+			const after = (first[2] as HTMLElement).getBoundingClientRect();
+			const before = (first[0] as HTMLElement).getBoundingClientRect();
+			const under = (second[1] as HTMLElement).getBoundingClientRect();
+
+			expect(tile.matches(':has(:focus-visible)')).toBe(true);
+			expect(drawn.outlineStyle).toBe('solid');
+			expect(box.right + reach).toBeLessThan(after.left);
+			expect(box.left - reach).toBeGreaterThan(before.right);
+			expect(box.bottom + reach).toBeLessThan(under.top);
+		}
+	);
 
 	// the design sets the figures at the regular weight and the chosen one a step heavier: the face
 	// and the lift are not the only things that say chosen.
@@ -3819,9 +3844,9 @@ describe('the ring and the brand never touch', () => {
 	});
 
 	// the chosen tile is where a Tab into the amounts lands, and its lift is the mark: under the caret
-	// it keeps the lift and takes the ring as an outline stood off its face, so the tray's fill shows
-	// between the two. no brand edge is drawn, focused or not.
-	it('rings the chosen tile past a band of the tray and keeps it raised, with no edge', async () => {
+	// it keeps the lift and takes the ring as an outline laid against its face, which keeps the ring
+	// inside the pad between it and the next tile. no brand edge is drawn, focused or not.
+	it('rings the chosen tile against its face and keeps it raised, with no edge', async () => {
 		const { host, shadow } = await mount();
 		await reseed(host, SEEDS);
 		const tile = shadow.querySelector(
@@ -3832,7 +3857,7 @@ describe('the ring and the brand never touch', () => {
 
 		expect(drawn.outlineStyle).toBe('solid');
 		expect(drawn.outlineColor).toBe(used(shadow, '--_focus-ring'));
-		expect(parseFloat(drawn.outlineOffset)).toBeGreaterThan(0);
+		expect(drawn.outlineOffset).toBe('0px');
 		expect(drawn.boxShadow).toBe(lift(shadow));
 		expect(drawn.borderTopWidth).toBe('0px');
 	});
