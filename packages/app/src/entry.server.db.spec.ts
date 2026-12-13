@@ -591,9 +591,9 @@ const STRIPE_KEYS = {
  * program pages are below.
  */
 describe('a campaign’s address and a supporter’s fundraiser', () => {
-	const paths: Record<'a campaign' | 'a fundraiser', string> = {
-		'a campaign': '',
-		'a fundraiser': ''
+	const paths: Record<'a campaign' | 'a fundraiser', string | null> = {
+		'a campaign': null,
+		'a fundraiser': null
 	};
 
 	// a deployment able to draw both pages, its served cadences and rails kept for the editor's
@@ -642,7 +642,9 @@ describe('a campaign’s address and a supporter’s fundraiser', () => {
 	it.each(['a campaign', 'a fundraiser'] as const)(
 		'draws %s’s gift form under the donor page’s policy, loading its loader from this origin',
 		async (drawn) => {
-			const response = await send(paths[drawn], undefined, STRIPE_KEYS);
+			const path = paths[drawn];
+			if (path === null) throw new Error(`the fixtures set no address for ${drawn}`);
+			const response = await send(path, undefined, STRIPE_KEYS);
 			expect(response.status).toBe(200);
 			expect(response.headers.get('content-type')).toMatch(/^text\/html/);
 			const policy = directives(response.headers.get('content-security-policy'));
