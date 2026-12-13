@@ -3,18 +3,14 @@
  *
  * the page is dressed from the donation form's own token file,
  * packages/form/src/styles/tokens.css, and adds a layer of its own on top. every `--_` name read
- * here is declared there. this sheet re-points `--_font-mono` on `.page div`.
- * the card root is its own `[data-donate-root]` div (./card.tsx), and `:host, [data-donate-root]`
- * in packages/form/src/styles/tokens.css sets that token on that element, so an ancestor value
- * does not reach it. `.page div` works because it outranks `[data-donate-root]`. the card names no
- * text face and inherits `.page-ground`'s. `--_w-sent` is
- * declared on the same div, which `.value.sent` reads and falls back from to `--_w-bold`
- * (packages/form/src/styles/parts.css). every other `--_` name is the card's and is not declared
- * here. the brand clamp, the neutral ladder, the type steps, the space steps and the corners are
- * the card's, and the sections around the card read the same ones, so the card and the page cannot
- * come apart. what the card has no use for — display type, a page's widths, the space between
- * sections, the cover's heights, the about band's ground, the three faces, and the registry box's
- * height that the card's tiles take — is a `--page-*` name declared in this file and nowhere else.
+ * here is declared there, and none is declared here. the brand clamp, the neutral ladder, the type
+ * steps, the space steps and the corners are the card's, and the sections around the gift form read
+ * the same ones, so the form and the page cannot come apart. the form is the `<bg-donate-form>`
+ * element (./donate-form.tsx), which declares its own from the same file inside its shadow root and
+ * names no text face, so it inherits `.page-ground`'s; no rule here reaches inside it but its
+ * `::part(card)`. what the card has no use for — display type, a page's widths, the space between
+ * sections, the cover's heights, the about band's ground and the three faces — is a `--page-*` name
+ * declared in this file and nowhere else.
  * the operator's tokens, base and element sheets are
  * never linked beside it: they are layered and these are not, so a document holding both would let
  * every rule here outrank them. the faces are the exception: packages/operator/src/styles/fonts.css
@@ -28,9 +24,9 @@
  * `data-profile` ($lib/page/profile-shape.ts), `donation` for the Donation page without one, `plain`
  * for the box alone. the root sets `--donate-primary` inline from the brand colour, the page's one
  * accent, and renders the brand scale radix's custom-palette generator makes from it as a `<style>`
- * beside, scoped to the root and the card's own root inside it, so the card and every section take
- * the same brand. no other `--donate-*` name is written here. the shade and the corners are the
- * form's own defaults.
+ * beside, scoped to the root. the element reads the inherited seed and runs the same generator on
+ * it, so the form and every section take the same brand. no other `--donate-*` name is written
+ * here. the shade and the corners are the form's own defaults.
  * the inner node, `.page-ground`, is where every token below is declared and the ground is painted:
  * the form declares its ladder one node under `[data-donate-root]`, and a token that reads a rung
  * has to be declared at or under that node, or it reads a ladder that is not there.
@@ -49,17 +45,16 @@
  * card's `--_t-md` at `--_lh-body`, and prose held to `--page-measure` is `--page-lh-prose`.
  * a heading-sized statement that runs to more than a line is the card's `--_lh-tight`.
  *
- * faces. `--page-font-text` is the page and the card, `--page-font-display` the title, a section
- * heading and the goal figure, `--page-font-mono` a string the card sets for a donor to check
- * character by character. the three read the registry's `--font-body`, `--font-display` and
- * `--font-mono` roles, which packages/operator/src/styles/fonts.css re-points at plain red hat for
- * the operator screens and this page alike, and the files behind them are the self-hosted faces
- * that sheet registers — no font host. that sheet declares red hat mono at 400 and 500 only, so a
- * mono figure this page emphasises is `--_w-medium` rather than `--_w-bold`. the one italic file
- * is red hat text at 400. a run marked both bold and italic has no file, and the browser's
- * synthesis of that pairing is accepted. the embed links neither this
- * sheet nor those faces: it is set in its host page's face, and its `--_font-mono` stays the
- * platform stack.
+ * faces. `--page-font-text` is the page and the gift form, `--page-font-display` the title, a
+ * section heading and the goal figure, `--page-font-mono` a string the page sets for a reader to
+ * check character by character: an EIN, a gift's details. the three read the registry's
+ * `--font-body`, `--font-display` and `--font-mono` roles, which packages/operator/src/styles/fonts.css
+ * re-points at plain red hat for the operator screens and this page alike, and the files behind
+ * them are the self-hosted faces that sheet registers — no font host. that sheet declares red hat
+ * mono at 400 and 500 only, so a mono figure this page emphasises is `--_w-medium` rather than
+ * `--_w-bold`. the one italic file is red hat text at 400. a run marked both bold and italic has no
+ * file, and the browser's synthesis of that pairing is accepted. the gift form inherits the text
+ * face, as it does from any host page, and keeps its own `--_font-mono`, the platform stack.
  *
  * widths. `--page-width` bounds the page's content and `--page-narrow` the card's and the Donation
  * page's, `--page-box` is the donation box's column — the card's widest shape starts at 26em in
@@ -121,7 +116,7 @@
  * `--page-plane`, slate 1, inside a `--_border` edge of `--page-plane-edge`, slate 6, at the corner
  * `--page-plane-radius`, and flat: its face and its edge are what set it apart from the wash. no
  * plane stands in another: the one that could, the box on the card's panel from 60rem, draws no fill,
- * edge, corner or inset of its own there and reads as part of the panel, which already groups it; on
+ * edge or corner of its own there and reads as part of the panel, which already groups it; on
  * a phone, under the panel rather than in it, it is a plane again. the site nav and the site footer
  * stand off the ground and paint the registry's own `--background` and `--hairline`.
  *
@@ -193,54 +188,11 @@ body {
 	min-block-size: 100dvh;
 }
 
-/* the card root is its own `[data-donate-root]` div (./card.tsx), and
-   packages/form/src/styles/tokens.css sets `--_font-mono` on that element, so an
-   ancestor value does not reach it. `.page div` outranks `[data-donate-root]`. `--_w-sent`
-   is set on the same node: the sent figure reads it and falls back to `--_w-bold`
-   (packages/form/src/styles/parts.css), and packages/operator/src/styles/fonts.css declares no
-   600 for red hat mono, so the weight is `--_w-medium`.
-   the code face redraws a dash beside a dash. an address is checked character by character, so
-   the alternates are off on the same node, as packages/operator/src/styles/base.css does for
-   these faces. `no-contextual` leaves the text face's common ligatures. the card's own
-   `font-variant: normal` would put them back, and this longhand outranks it. */
+/* the code face redraws a dash beside a dash. a mono string — an EIN, a gift's details — is checked
+   character by character, so the alternates are off, as packages/operator/src/styles/base.css does
+   for these faces. `no-contextual` leaves the text face's common ligatures. */
 .page div {
-	--_font-mono: var(--page-font-mono);
-	--_w-sent: var(--_w-medium);
 	font-variant-ligatures: no-contextual;
-}
-
-/* packages/operator/src/styles/fonts.css declares red hat mono at 400 and 500 and no 600. the
-   crypto total asks for `--_w-bold`, and a browser would synthesise 600 from the 500 file. the
-   hosted page sets the medium instead, which is a file. the embed keeps the form's own weight:
-   it sets no webfont, and 600 is a real step on the platform stack. */
-.page .entry.total .value.amount {
-	font-weight: var(--_w-medium);
-}
-
-/* every box on the card a donor types or picks in is one height. the text boxes and the closed
-   choices' boxes are the registry's and draw it themselves; the amount tray's tiles and its free
-   entry are the form's own (packages/form/src/styles/parts.css), drawn at the form's 44px row
-   floor, and take the registry's height here as a floor over that one. the exceptions are the
-   frequency options, which stay at that floor, and the unit panel's search, whose box is in its own
-   shadow root (packages/form/src/unit-panel.ts) and which no rule in this sheet reaches. the embed
-   links no page sheet and keeps the form's. */
-.page :is([part~='amount-option'], [part~='amount-input']) {
-	min-block-size: var(--page-field-block);
-}
-
-/* the amount tray's flow here, and the estimate under a coin amount's box where the typed amount
-   and it cannot share it. the tray is no shadow root, and every donor page links the form's sheets
-   (donorPageLinks in ./plain-page.tsx), so `.tiles` in packages/form/src/styles/layout.css makes it
-   a grid already; this restates the flow, and puts the figure below the box across the whole tray
-   at its trailing edge, as `placeFigure` in ./steps/amount.tsx places it. */
-.tiles.bare {
-	display: grid;
-	gap: var(--_sp2);
-}
-
-.tiles > .unit-figure {
-	grid-column: 1 / -1;
-	text-align: end;
 }
 
 .page > .page-ground {
@@ -283,25 +235,6 @@ body {
 
 	/* a share press's mark, glyph or network file alike. */
 	--page-share-icon: 1.25rem;
-	/* the height the registry's text box draws on the card (`.ds-field-input` in
-	   packages/form/src/registry/styles/field-css.css, its spacing step re-rooted on `--_root-size`
-	   in packages/form/src/styles/parts.css): its 12.5-step floor, or its two 3.5-step pads, its
-	   line at `1.25 / 0.875` of the 16px-floored type and its two edges, whichever is taller —
-	   52.86px at the card's 16px root. field-css declares its floor on the class alone, so no other
-	   box can read it, and the floor is not the drawn height, so the arithmetic is copied here.
-	   parts.css sets the box's type to `max(16px, 1em)`, where `1em` is the field row's size; a
-	   tile's own `1em` is the tile's, so the copy reads `--_root-size` instead, and holds only while
-	   nothing between `[data-donate-root]` and the field row sets a font size. no dom spec can
-	   measure the two heights side by side. */
-	--page-field-block: max(
-		calc(var(--_root-size) * 3.125),
-		calc(
-			(var(--_root-size) * 1.75) +
-			/* raw-length-ok: the iOS zoom floor parts.css puts under the registry box's type. */
-			(max(16px, var(--_root-size)) * 1.25 / 0.875) +
-			(2 * var(--_border))
-		)
-	);
 
 	--page-ground: var(--_n2);
 	--page-wash:
@@ -597,20 +530,6 @@ body {
 	color: var(--_ok-ink);
 }
 
-/* the `/` card's thank-you employer ask (`.employer-actions` in ./takeover.tsx): its two presses
-   are the registry's md press, a row tall while they stack below 30rem, and their own height side by
-   side from it (below). */
-.page .employer-actions > .ds-btn {
-	min-block-size: var(--_row-min);
-}
-
-/* Send over a blank box is drawn in the registry's disabled look, whose `transform: none` takes
-   the registry's own press nudge off; the form's motion.css presses `[part~='action']` with
-   `scale`, a property of its own, so the press comes off here too. */
-.page .employer-actions > .ds-btn[aria-disabled='true']:active {
-	scale: none;
-}
-
 /* the employer box's presses, Save and Cancel where a name is being changed: stacked at the card's
    width below 30rem like the card's one press, and side by side at their own width from it (below). */
 .gift-presses {
@@ -629,10 +548,6 @@ body {
 	.gift-details {
 		grid-template-columns: minmax(var(--page-detail-label), max-content) minmax(0, 1fr);
 		column-gap: var(--_sp4);
-	}
-
-	.page .employer-actions > .ds-btn {
-		min-block-size: 0;
 	}
 
 	.gift-card > .ds-btn {
@@ -666,9 +581,7 @@ body {
  * button sheet, which this sheet's link ring would otherwise outrank.
  */
 
-/* the benefits panel's fine print keeps the form's space above it (`.benefits-fine` in its
-   parts.css), a rule this one ties on specificity and would override by loading later. */
-.page-ground :where(h1, h2, h3, p:not(.benefits-fine), ul, ol, figure) {
+.page-ground :where(h1, h2, h3, p, ul, ol, figure) {
 	margin: 0;
 }
 
@@ -677,8 +590,8 @@ body {
 	text-underline-offset: 0.15em; /* raw-length-ok: a text metric, so it follows the words' own size. */
 }
 
-/* a link drawn as the registry's secondary press anywhere under the ground (the entry card's, a
-   pledge's emailed instructions in ./takeover.tsx, the supporter area's) takes back
+/* a link drawn as the registry's secondary press anywhere under the ground (the entry card's, the
+   supporter area's) takes back
    `ds-btn-secondary`'s ink, gray 12, which the form names `--_n12`.
    level with the rule above and after it, so the registry's disabled and busy gray still outrank it. */
 .page-ground a:where(.ds-btn-secondary) {
@@ -764,18 +677,16 @@ body {
 	margin-block-start: calc(var(--page-gap-section) - var(--page-gap-group));
 }
 
-.page-box > div > * {
+.page-box bg-donate-form {
 	max-inline-size: var(--page-box);
 }
 
 /* the donation box on the page's own ground, the plain page's included, is a plane like the rest:
    the plane's step-6 edge and the plane's corner; the form draws its slate-1 face. in a plane it is
    none of these (the card layout's panel, below).
-   `card` is one of the form's public `::part()` names (packages/form/custom-elements.json), so
-   this is the dress an integrator could give it, and the light-DOM card is reached by the
-   attribute where a page holding the element would use `::part(card)`. the card clips to its own
-   corner, so its insides follow. */
-.page [part~='card'] {
+   `card` is one of the form's public `::part()` names (packages/form/custom-elements.json), the
+   dress any integrator can give it. the card clips to its own corner, so its insides follow. */
+.page bg-donate-form::part(card) {
 	border-color: var(--page-plane-edge);
 	border-radius: var(--page-plane-radius);
 }
@@ -904,20 +815,15 @@ body {
 		margin-block-start: var(--page-card-inset);
 	}
 
-	/* the box on the panel is part of the plane it stands in: no fill, edge or corner of its own,
-	   and no inset, so its heading starts on the title's line and its content runs to the
-	   panel's inset. the inset is `.card-body`'s, which no part name reaches
+	/* the box on the panel is part of the plane it stands in: no fill, edge or corner of its own.
+	   its content keeps the form's own inset, which is `.card-body`'s and no part name reaches
 	   (packages/form/src/styles/layout.css). with no corner drawn there is nothing to clip to, and a
 	   focus ring at the box's edge paints into the panel's inset rather than being cut off. */
-	.page[data-layout='card'] .page-layout [part~='card'] {
+	.page[data-layout='card'] .page-layout bg-donate-form::part(card) {
 		background: transparent;
 		border: 0;
 		border-radius: 0;
 		overflow: visible;
-	}
-
-	.page[data-layout='card'] .page-layout [part~='card'] > .card-body {
-		padding: 0;
 	}
 }
 
@@ -1229,12 +1135,12 @@ body {
 	margin: 0;
 }
 
-.page[data-profile][data-layout='card'] .page-box > div > * {
+.page[data-profile][data-layout='card'] .page-box bg-donate-form {
 	max-inline-size: none;
 }
 
 @container page (min-width: 60rem) {
-	.page[data-profile] .page-box > div > * {
+	.page[data-profile] .page-box bg-donate-form {
 		max-inline-size: none;
 	}
 }
@@ -2691,18 +2597,6 @@ body {
 .page-choose-option:has([aria-disabled='true']:not(:checked)) {
 	border-color: var(--_edge-unavailable);
 	border-style: dashed;
-}
-
-/* a campaign's suggested amount with a label under its figure (`amountLabels` in ./card.tsx): the
-   tile stacks the two, and the label is the description's quiet ink at the small step. */
-.page-ground [part~='amount-option']:has(.amount-label) {
-	flex-direction: column;
-	gap: var(--_sp1);
-}
-
-.page-ground .amount-label {
-	color: var(--_n11);
-	font-size: var(--_t-sm);
 }
 
 /* the form's `[hidden]` rule (packages/form/src/styles/layout.css) reaches this page's nodes, but

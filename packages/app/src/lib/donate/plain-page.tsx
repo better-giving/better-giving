@@ -1,13 +1,10 @@
-import registryAvatar from '@better-giving/form/registry/styles/avatar-css.css?url';
 import registryButton from '@better-giving/form/registry/styles/button-css.css?url';
-import registryCheckbox from '@better-giving/form/registry/styles/checkbox-css.css?url';
 import registryField from '@better-giving/form/registry/styles/field-css.css?url';
 import formLayout from '@better-giving/form/styles/layout.css?url';
 import formMotion from '@better-giving/form/styles/motion.css?url';
 import formParts from '@better-giving/form/styles/parts.css?url';
 import formTokens from '@better-giving/form/styles/tokens.css?url';
 import registryLead from '@better-giving/operator/registry/styles/lead-css.css?url';
-import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import registrySiteFooter from '@better-giving/operator/registry/styles/site-footer-css.css?url';
 import registrySiteNav from '@better-giving/operator/registry/styles/site-nav-css.css?url';
@@ -29,36 +26,39 @@ import { MAIN_ID, SiteNav } from './site-nav';
 // an ended campaign's screen.
 
 /**
- * the form's sheets, the self-hosted faces, the registry's eyebrow, and the page's own chrome, in
- * that order, for a donor page's `links`.
+ * the form's sheets the page's own chrome reads, the self-hosted faces, the registry's eyebrow, and
+ * the page's own chrome, in that order, for a donor page's `links`.
  *
- * the form's are in the order `sheetsFor` in packages/form/src/element.ts adopts them, which is
- * cascade order for the equal-specificity rules they are almost entirely made of: its tokens, the
- * registry's button, text box and tick box the card's controls carry the classes of
- * (`REGISTRY_CLASS` in packages/form/src/parts.ts), its busy ring and the notice card a pledge's
- * screens carry, the avatar stack the unit pill draws its marks in, then its parts, layout and
- * motion. the busy ring and the notice card are the
- * operator package's copies of spinner-css and notice-card-css, the same files as the form's,
- * because the form's `exports` map names neither sheet. the faces sit
- * after them and before the page, and their place orders nothing: the sheet
- * (packages/operator/src/styles/fonts.css) registers the files and re-points the registry's three
- * `--font-*` roles, which the form's token sheet declares unlayered, from inside a layer with
- * `!important`, which outranks them wherever it is linked. ./page.css reads those roles. none of
- * them is hoisted with a `precedence`: a donor page's whole document is these, so there is nothing
- * for a precedence to order them against. the registry's lead-css comes just before ./page.css,
- * which its usage note asks of a class worn beside `ds-eyebrow`. `registry` is a page's own further
- * registry sheets, linked after the eyebrow and before ./page.css for the same reason. the embed
- * links none of these.
+ * the gift form is the `<bg-donate-form>` element (./donate-form.tsx), which adopts every sheet it
+ * draws with into its own shadow root, so none is linked here for it. what is linked is what the
+ * page around it reads: the form's tokens, which ./page.css is dressed from; the registry's button,
+ * which the site nav, the sections' presses and the closed program's way on wear; its busy ring,
+ * which the videos and the messages from donors wear; and the form's parts, layout and motion,
+ * whose element rules the page takes too — layout.css's `box-sizing` and control resets, `.vh`,
+ * `[hidden]`, `.status` and `.alert`, parts.css's `.ds-btn` alignment, and both sheets'
+ * `[part~='action']`, which an ended campaign's way on wears (`EndedCampaignPage` below).
+ * `controls` is a page's further registry controls, linked in the controls' place ahead of the
+ * form's parts, which restyle them (`FIELD_SHEETS`).
+ *
+ * they stand in the order `sheetsFor` in packages/form/src/element.ts adopts them, which is cascade
+ * order for the equal-specificity rules they are almost entirely made of. the busy ring is the
+ * operator package's copy of spinner-css, the same file as the form's, because the form's `exports`
+ * map does not name it. the faces sit after them and before the page, and their place orders
+ * nothing: the sheet (packages/operator/src/styles/fonts.css) registers the files and re-points the
+ * registry's three `--font-*` roles, which the form's token sheet declares unlayered, from inside a
+ * layer with `!important`, which outranks them wherever it is linked. ./page.css reads those roles.
+ * none of them is hoisted with a `precedence`: a donor page's whole document is these, so there is
+ * nothing for a precedence to order them against. the registry's lead-css comes just before
+ * ./page.css, which its usage note asks of a class worn beside `ds-eyebrow`. `registry` is a page's
+ * own further registry sheets, linked after the eyebrow and before ./page.css for the same reason.
+ * the embed links none of these.
  */
-export function donorPageLinks(registry: readonly string[] = []) {
+export function donorPageLinks(registry: readonly string[] = [], controls: readonly string[] = []) {
 	return [
 		formTokens,
 		registryButton,
-		registryField,
-		registryCheckbox,
+		...controls,
 		registrySpinner,
-		registryNoticeCard,
-		registryAvatar,
 		formParts,
 		formLayout,
 		formMotion,
@@ -71,6 +71,13 @@ export function donorPageLinks(registry: readonly string[] = []) {
 		href
 	}));
 }
+
+/**
+ * the registry's text box, for `donorPageLinks`' `controls` on a page that draws one: the gift
+ * page's employer box and the supporter screens' fields. the form's parts.css restyles
+ * `.ds-field-input`, so it is linked ahead of that sheet.
+ */
+export const FIELD_SHEETS: readonly string[] = [registryField];
 
 /**
  * the registry's site nav and compact site footer, for `donorPageLinks` on a page that draws them

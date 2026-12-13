@@ -14,7 +14,7 @@ import * as copy from './copy';
 import { PageRoot } from './page-root';
 import { initials, type PageLogo, type PageLook } from './page-view';
 import { isWordmark } from './site-nav';
-import { donorPageLinks } from './plain-page';
+import { donorPageLinks, FIELD_SHEETS } from './plain-page';
 import { ProfileMark } from './sections/profile';
 import { SETTLE_MS } from './sections/share';
 
@@ -51,9 +51,12 @@ export type GiftPageProps = {
 	readonly result?: GiftPageResult | undefined;
 };
 
-/** the donor sheets, with the registry's notice card, badge and text button before the page's own. */
+/**
+ * the donor sheets with the registry's text box among their controls, for the employer box, and the
+ * registry's notice card, badge and text button before the page's own.
+ */
 export function giftPageLinks() {
-	return donorPageLinks([registryNoticeCard, registryBadge, registryTextButton]);
+	return donorPageLinks([registryNoticeCard, registryBadge, registryTextButton], FIELD_SHEETS);
 }
 
 // a gift's day as the copied details spell it (`formatDate` in packages/emails/src/format.ts): en-US

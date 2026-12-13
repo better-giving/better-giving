@@ -79,7 +79,6 @@ describe('the registry classes the screens wear', () => {
 			expect.arrayContaining([
 				'button-css.css',
 				'field-css.css',
-				'checkbox-css.css',
 				'badge-css.css',
 				'progress-css.css',
 				'notice-card-css.css',

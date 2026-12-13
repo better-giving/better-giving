@@ -57,8 +57,8 @@
 	gap: var(--page-profile-gap);
 }
 
-/* the donation card takes the box's whole column, as it does under the Donation page's profile head. */
-.fundraiser-page .page-box > div > * {
+/* the gift form takes the box's whole column, as it does under the Donation page's profile head. */
+.fundraiser-page .page-box bg-donate-form {
 	max-inline-size: none;
 }
 
