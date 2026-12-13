@@ -122,6 +122,25 @@ describe('the trigger', () => {
 		);
 	});
 
+	// one other way to pay is named by the words alone: a stack of one mark beside them says nothing
+	// the name does not.
+	it('stacks no mark where one other rail is offered', () => {
+		for (const other of ['paypal', 'crypto', 'stock'] as const) {
+			const trigger = methodTrigger(methodRows(CONFIG, at({ offered: ['card', other] })));
+
+			expect(trigger, other).toMatchObject({ marks: [], more: 0 });
+			expect(trigger?.name, other).toMatch(/^Choose other payment methods: \w/);
+		}
+	});
+
+	// rails that carry no brand mark of their own, two of them: nothing to stack, and no count with
+	// no marks before it.
+	it('stacks nothing where the other rails carry no brand mark', () => {
+		const trigger = methodTrigger(methodRows(CONFIG, at({ offered: ['card', 'ach', 'stock'] })));
+
+		expect(trigger).toMatchObject({ marks: [], more: 0 });
+	});
+
 	// card picked in euros with only US-dollar rails beside it: the drawer still lists them, refused,
 	// and the trigger that opens it lists none.
 	it('names no rail and stacks no mark where every other rail is refused', () => {

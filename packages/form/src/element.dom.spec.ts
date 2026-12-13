@@ -7958,6 +7958,17 @@ describe('the first step’s ways to pay', () => {
 		expect(action(card).textContent).toBe('Continue with card');
 	});
 
+	// a stack with nothing in it is no stack: the trigger is its words alone, with no empty group
+	// standing after them.
+	it('draws the trigger with no stack beside one other way to pay', async () => {
+		for (const other of ['paypal', 'ach'] as const) {
+			const card = await mount({ config: { ...DIRECTION, paymentMethods: ['card', other] } });
+
+			expect(trigger(card).hidden, other).toBe(false);
+			expect(trigger(card).querySelector('.ds-avatar-group'), other).toBeNull();
+		}
+	});
+
 	it('names every other way to pay on the trigger and keeps its stack decorative', async () => {
 		const card = await direction();
 		const button = trigger(card);

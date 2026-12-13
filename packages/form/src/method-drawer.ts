@@ -2,8 +2,9 @@
 //
 // the trigger is the registry's avatar trigger (./registry/styles/avatar-trigger-css.usage.md) on its
 // primary small text button: the words, then an `aria-hidden` stack of up to four marks, or three and
-// a count of the rest. the stack repeats what the drawer lists, so the button's name carries the
-// method names.
+// a count of the rest, and no stack at all where there is nothing to stack (`methodTrigger` in
+// ./methods.ts). the stack repeats what the drawer lists, so the button's name carries the method
+// names.
 //
 // the drawer is the registry's bottom sheet (./registry/styles/bottom-sheet-css.usage.md): the card
 // is its host, and the sheet's script makes the card's body inert while it is open, keeps the caret
@@ -203,6 +204,9 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 						];
 			stack.replaceChildren(...discs, ...more);
 		}
+		// nothing to stack is no stack: an empty group would still stand its gap after the words.
+		if (stack.childElementCount === 0) stack.remove();
+		else if (!stack.isConnected) trigger.append(stack);
 	}
 
 	return { trigger, sheet, update, close: () => bound?.close() };

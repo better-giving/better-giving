@@ -128,7 +128,11 @@ const MARKS_SHOWN = 4;
 export function methodTrigger(rows: readonly MethodRow[]): MethodTrigger | null {
 	const others = rows.filter((row) => !row.picked && row.refusal === null);
 	if (rows.length < 2) return null;
-	const branded = others.filter((row) => BRANDED.includes(row.method)).map((row) => row.method);
+	// one other rail is named by the words alone: a stack of one says nothing the name does not.
+	const branded =
+		others.length < 2
+			? []
+			: others.filter((row) => BRANDED.includes(row.method)).map((row) => row.method);
 	// four marks fit beside the words; past that three are drawn and the count stands for the rest.
 	const marks = branded.length <= MARKS_SHOWN ? branded : branded.slice(0, MARKS_SHOWN - 1);
 	return {
