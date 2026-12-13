@@ -13,7 +13,12 @@ import { RESERVE_PROPERTY } from '@better-giving/form/embed/reservation';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
-import { GIFT_FORM_COLUMN, GIFT_FORM_CONTAINER, RESERVE_PANEL_PROPERTY } from './donate-form';
+import {
+	BOX_RESERVE_PROPERTY,
+	GIFT_FORM_COLUMN,
+	GIFT_FORM_CONTAINER,
+	RESERVE_PANEL_PROPERTY
+} from './donate-form';
 import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
 
@@ -273,6 +278,10 @@ describe('the gift form’s reserve', () => {
 				`.page[data-layout='card'] .page-layout ${GIFT_FORM_COLUMN} > ${SHAPES}`
 			)[RESERVE_PROPERTY]
 		).toBe(`calc( var(${RESERVE_PANEL_PROPERTY}) - 2 * var(--_border) - 2 * var(--_inset-wide) )`);
+	});
+
+	it('hands the column’s steps to the form’s published reserve', () => {
+		expect(BOX_RESERVE_PROPERTY).toBe(RESERVE_PROPERTY);
 	});
 
 	it('picks no height but the panel’s, the column’s steps picking the rest', () => {
