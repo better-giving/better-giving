@@ -429,7 +429,7 @@ function inThePagesFace(): void {
 
 const FACE = 'Red Hat Text';
 
-// the face's own advances, which the reckoning adds up a caption's and the trigger's words from.
+// the face's own advances, which the reckoning adds up to get a caption's and the trigger's words.
 describe('the face the reckoning measures words in', () => {
 	inThePagesFace();
 

@@ -34,8 +34,8 @@ export type GiftFormReserve = {
 };
 
 /**
- * the narrowest card the steps start at, and the narrowest the reckoning is held to the mounted
- * card at ("the first step’s height, reckoned before it mounts" in
+ * the narrowest card the steps start at. the browser spec holds the reckoning to the mounted card
+ * from this width up ("the first step’s height, reckoned before it mounts" in
  * packages/form/src/element.browser.spec.ts). a narrower card takes the first step's height.
  */
 export const NARROWEST_CARD_PX = 240;
