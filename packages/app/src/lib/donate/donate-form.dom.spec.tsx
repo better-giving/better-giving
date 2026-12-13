@@ -67,12 +67,12 @@ describe('the server’s first html', () => {
 		expect(reserved[0]?.style.minHeight).toBe(RESERVED_MIN_HEIGHT);
 	});
 
-	it('says the box is loading the gift form, to a screen reader alone', () => {
+	it('holds words a screen reader reads at the box, that the gift form is loading, hidden from sight', () => {
 		const served = document.createElement('div');
 		served.innerHTML = renderToString(<DonateForm formId={FORM_ID} />);
 		const reserved = served.querySelector(RESERVE);
 		expect(reserved?.getAttribute('role')).toBe('status');
-		expect(reserved?.getAttribute('aria-busy')).toBe('true');
+		expect(reserved?.hasAttribute('aria-busy')).toBe(false);
 		expect(
 			[...(reserved?.children ?? [])].map((child) => [child.className, child.textContent])
 		).toEqual([['vh', copy.GIFT_FORM_LOADING]]);
@@ -100,7 +100,7 @@ describe('hydrating the server’s html', () => {
 			['open-tribute', '']
 		]);
 		expect(host.querySelector(RESERVE)).toBeNull();
-		expect(host.querySelector('[role="status"], [aria-busy]')).toBeNull();
+		expect(host.querySelector('[role="status"]')).toBeNull();
 		expect(host.textContent).not.toContain(copy.GIFT_FORM_LOADING);
 	});
 

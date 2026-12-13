@@ -209,8 +209,8 @@ describe('the Donation page where donors choose the program', () => {
 			donationPageTree(CONFIG, { opening: { monthly: true } })
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
-		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('aria-busy')).toBe(
-			'true'
+		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('role')).toBe(
+			'status'
 		);
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();

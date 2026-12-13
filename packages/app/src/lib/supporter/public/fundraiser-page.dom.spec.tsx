@@ -483,8 +483,8 @@ describe('a live fundraiser with its gift form', () => {
 			<FundraiserPageWithCard {...page} config={{ formId: FORM_ID } as FormConfig} />
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
-		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('aria-busy')).toBe(
-			'true'
+		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('role')).toBe(
+			'status'
 		);
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
