@@ -34,11 +34,11 @@ import * as copy from './copy';
 // draw a status box at the reservation's own height in its place. its words wear `.vh`
 // (packages/form/src/styles/layout.css, which every donor page links): a screen reader reaching
 // the box reads that the form is loading, on a slow link or where the script never runs, and
-// nothing shows. a status already in the server's html is not announced, and the box is replaced
-// whole rather than changed, so it carries no `aria-busy` to flip. the
-// render after hydration swaps the element in, in one commit, held by the reservation rule until
-// defined and by its own wait after (`.loading` in packages/form/src/styles/layout.css): the box
-// and both of those are `RESERVED_MIN_HEIGHT`, so nothing moves.
+// nothing shows. the words are not announced, since a status already in the server's html is not a
+// change, and the box carries no `aria-busy`, since it is replaced whole and nothing would clear it.
+// the render after hydration swaps the element in, in one commit, held by the reservation rule
+// until defined and by its own wait after (`.loading` in packages/form/src/styles/layout.css): the
+// box and both of those are `RESERVED_MIN_HEIGHT`, so nothing moves.
 //
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
 // that is on: react 19 sets a custom element's attribute from a string. events come in through a
