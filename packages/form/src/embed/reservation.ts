@@ -134,13 +134,13 @@ export type PageChoices = {
  * `cardInlineSize` px wide under a 16px root — which a page that knows its form's config reserves
  * before the element upgrades, in place of `RESERVED_MIN_HEIGHT`.
  *
- * every length is read out of the sheets the card is drawn with (../styles/lengths.ts), so a step
- * moved there moves this; the step's own order is `amountStep` in ../views.ts: the head, the
- * cadences where there is more than one, the amount, the program where the form draws one, the note
- * and the dedication (its body too where the page opens it), and the button with the other-methods
- * trigger under it. two things it takes
- * as given: the trigger's words and marks on one line, which they are from a 335px card up, and no
- * wallet, whose rows only a device that supports one draws.
+ * every length but a caption's advance (`CAPTION_ADVANCE` below) is read out of the sheets the card
+ * is drawn with (../styles/lengths.ts), so a step moved there moves this; the step's own order is
+ * `amountStep` in ../views.ts: the head, the cadences where there is more than one, the amount with
+ * its tiles' captions, the program where the form draws one, the note and the dedication (its body
+ * too where the page opens it), and the button with the other-methods trigger under it. two things
+ * it takes as given: the trigger's words and marks on one line, which they are from a 335px card
+ * up, and no wallet, whose rows only a device that supports one draws.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
  * the mounted card.
  *
@@ -159,7 +159,7 @@ export function firstStepHeight(
 		...(config.frequencies.length > 1
 			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
 			: []),
-		amountHeight(sheet, config),
+		amountHeight(sheet, config, card.content),
 		...(choosesProgram(config, choices) ? [sheet.program] : []),
 		sheet.check,
 		sheet.check + (choices.openTribute ? tributeBodyHeight(sheet, card.box) : 0),
@@ -233,11 +233,18 @@ function readSheets() {
 			...host,
 			...declarations(layoutSheet, selector)
 		});
+	/** the card's leading, a bare multiple every line on the step inherits. */
+	const leading = px(declared(partSheet, "[part~='card']", 'line-height'), host, { em: 0, rem: 0 });
+	/** a tile's own lengths, which resolve against the tile's size rather than the card's. */
+	const tile = "[part~='amount-option']";
+	const tileSize = length(declared(partSheet, tile, 'font-size'));
+	const tileLength = (value: string): number =>
+		px(firstOf(value), host, { em: tileSize, rem: ROOT });
+	const captionSize = tileLength(declared(partSheet, '.amount-label', 'font-size'));
 	/** the press over the notify pair: its floor, less the slack it pays back over its words. */
 	const quiet = "[part~='action-quiet']:where(:not(.ds-btn))";
-	const quietSize = length(declared(partSheet, ".tribute [part~='action-quiet']", 'font-size'));
 	const quietLine =
-		quietSize * px(declared(partSheet, "[part~='card']", 'line-height'), host, { em: 0, rem: 0 });
+		length(declared(partSheet, ".tribute [part~='action-quiet']", 'font-size')) * leading;
 	const notify =
 		length(declared(partSheet, quiet, 'min-block-size')) +
 		length(
@@ -264,7 +271,12 @@ function readSheets() {
 		pillLine: length(
 			declared(layoutSheet, '.amount-head:has(> .unit-pill:not([hidden]))', 'min-block-size')
 		),
-		tile: length(declared(partSheet, "[part~='amount-option']", 'min-block-size')),
+		tile: length(declared(partSheet, tile, 'min-block-size')),
+		tilePad: tileLength(declared(partSheet, tile, 'padding')),
+		figureLine: tileSize * leading,
+		captionGap: tileLength(declared(partSheet, `${tile}:has(.amount-label)`, 'gap')),
+		captionSize,
+		captionLine: captionSize * leading,
 		tileGap: length(declared(layoutSheet, '.tiles', 'gap')),
 		tileColumns: repeatCount(declared(layoutSheet, '.tiles', 'grid-template-columns')),
 		entry: length(declared(partSheet, "[part~='amount-input']", 'min-block-size')),
@@ -341,14 +353,68 @@ function tributeBodyHeight(sheet: SheetLengths, box: number): number {
  * label's otherwise — then the tray: the presets and other, so many across, or the free entry alone
  * where the form suggests one amount or none (`tiled` in ../views.ts).
  */
-function amountHeight(sheet: SheetLengths, config: FormConfig): number {
+function amountHeight(sheet: SheetLengths, config: FormConfig, content: number): number {
 	const head = config.currencies.length > 1 ? sheet.pillLine : sheet.labelLine;
-	const presets = config.currencies[0].suggestedAmountsMinor.length;
-	if (presets < 2) return head + sheet.groupGap + sheet.entry;
-	const lines = Math.ceil((presets + 1) / sheet.tileColumns);
+	const presets = config.currencies[0].suggestedAmountsMinor;
+	if (presets.length < 2) return head + sheet.groupGap + sheet.entry;
+	// the presets in order, then other, which carries no caption.
+	const captions = [...presets.map((minor) => config.amountLabels?.[String(minor)]), undefined];
+	const cell =
+		(content - sheet.trayChrome - (sheet.tileColumns - 1) * sheet.tileGap) / sheet.tileColumns;
+	const room = cell - 2 * sheet.tilePad;
+	const rows: number[] = [];
+	for (let at = 0; at < captions.length; at += sheet.tileColumns) {
+		const tiles = captions
+			.slice(at, at + sheet.tileColumns)
+			.map((caption) =>
+				caption === undefined
+					? sheet.tile
+					: Math.max(
+							sheet.tile,
+							2 * sheet.tilePad +
+								sheet.figureLine +
+								sheet.captionGap +
+								captionLines(caption, room, sheet.captionSize) * sheet.captionLine
+						)
+			);
+		rows.push(Math.max(...tiles));
+	}
 	return (
-		head + sheet.groupGap + sheet.trayChrome + lines * sheet.tile + (lines - 1) * sheet.tileGap
+		head +
+		sheet.groupGap +
+		sheet.trayChrome +
+		rows.reduce((sum, row) => sum + row, 0) +
+		(rows.length - 1) * sheet.tileGap
 	);
+}
+
+/**
+ * the advance of a caption's character, in its own `em`. no sheet states how wide the face draws
+ * its words, so this is the one length here that is not read from one: a mean over running text,
+ * set on the wide side so that a caption is counted a line too many rather than one too few — a
+ * page held a line taller comes back up under the card, one held shorter moves down. a caption of
+ * wide letters (capitals, `W`) can still wrap a line more than this counts. "reserves no less than
+ * captions that wrap stand" in ../element.browser.spec.ts holds it against the drawn card.
+ */
+const CAPTION_ADVANCE = 0.55;
+
+/**
+ * the lines `words` wraps to in `room` px at `size` px, broken at spaces as the tile breaks them; a
+ * word wider than the room stands on a line of its own rather than breaking.
+ */
+function captionLines(words: string, room: number, size: number): number {
+	const across = Math.max(1, Math.floor(room / (CAPTION_ADVANCE * size)));
+	let lines = 1;
+	let used = 0;
+	for (const word of words.split(/\s+/).filter((part) => part !== '')) {
+		if (used === 0) used = word.length;
+		else if (used + 1 + word.length <= across) used += 1 + word.length;
+		else {
+			lines += 1;
+			used = word.length;
+		}
+	}
+	return lines;
 }
 
 /** whether the form draws the program select: a cause to pick, and a page that holds none. */

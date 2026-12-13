@@ -93,6 +93,21 @@ describe('the first step’s height, reckoned from the sheets', () => {
 		expect(grown(480)).toBeGreaterThan(80);
 	});
 
+	it('stands a row with a captioned tile taller, and taller again where the caption wraps', () => {
+		const captioned = (words: string): FormConfig => ({
+			...NEW_FORM,
+			amountLabels: { '5000': words }
+		});
+		const base = firstStepHeight(NEW_FORM, ALONE, 480);
+
+		// a figure, a `--_sp1` step and a 21px caption line inside the tile's 8px pads: 65px over 44.
+		expect(firstStepHeight(captioned('A meal'), ALONE, 480) - base).toBe(21);
+		expect(
+			firstStepHeight(captioned('Feeds a family of four for a week'), ALONE, 335) -
+				firstStepHeight(NEW_FORM, ALONE, 335)
+		).toBeGreaterThan(21);
+	});
+
 	it('leaves out the cadences, the pill line and the trigger where the form draws none', () => {
 		const plain = firstStepHeight(
 			{ ...NEW_FORM, frequencies: ['one_time'], paymentMethods: ['card'] },

@@ -472,6 +472,15 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			opens: ['open-monthly', 'open-tribute']
 		},
 		{
+			// the page's words under two of the figures, short enough to stand on one line.
+			name: 'four presets, two of them captioned',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				amountLabels: { '5000': 'A meal', '25000': 'A coat' }
+			}
+		},
+		{
 			name: 'twelve presets, dollars and euros, yearly too',
 			config: {
 				...CONFIG,
@@ -490,37 +499,73 @@ describe('the first step’s height, reckoned before it mounts', () => {
 	];
 	const CASES = SHAPES.flatMap((shape) => WIDTHS.map((width) => ({ ...shape, ...width })));
 
-	it.each(CASES)(
-		'agrees with the $name card at $card px to the pixel',
-		async ({ config, programOnPage, opens = [], viewport, card }) => {
-			const held = [window.innerWidth, window.innerHeight] as const;
-			await page.viewport(viewport, 900);
-			onTestFinished(() => page.viewport(held[0], held[1]));
-			const host = await mount(config);
-			host.style.inlineSize = `${card}px`;
-			if (programOnPage) host.setAttribute('program', 'prg_pantry');
-			// each one starts the form over, as the page's own markup would have started it.
-			for (const name of opens) host.setAttribute(name, '');
-			await settle();
-			await document.fonts.ready;
-			await new Promise(requestAnimationFrame);
-			await new Promise(requestAnimationFrame);
-			// an opened dedication grows in from `0fr` (`.disclosure-body` in ./styles/motion.css).
-			await Promise.all(
-				shadow(host)
-					.getAnimations()
-					.map((running) => running.finished)
-			);
-			const drawn = host.getBoundingClientRect().height;
-			const reckoned = firstStepHeight(
+	/** the shape mounted on a card `card` px wide, settled, and its height beside the reckoning's. */
+	async function measured(
+		{ config, programOnPage, opens = [] }: (typeof SHAPES)[number],
+		viewport: number,
+		card: number
+	): Promise<{ readonly drawn: number; readonly reckoned: number }> {
+		const held = [window.innerWidth, window.innerHeight] as const;
+		await page.viewport(viewport, 900);
+		onTestFinished(() => page.viewport(held[0], held[1]));
+		const host = await mount(config);
+		host.style.inlineSize = `${card}px`;
+		if (programOnPage) host.setAttribute('program', 'prg_pantry');
+		// each one starts the form over, as the page's own markup would have started it.
+		for (const name of opens) host.setAttribute(name, '');
+		await settle();
+		await document.fonts.ready;
+		await new Promise(requestAnimationFrame);
+		await new Promise(requestAnimationFrame);
+		// an opened dedication grows in from `0fr` (`.disclosure-body` in ./styles/motion.css).
+		await Promise.all(
+			shadow(host)
+				.getAnimations()
+				.map((running) => running.finished)
+		);
+		return {
+			drawn: host.getBoundingClientRect().height,
+			reckoned: firstStepHeight(
 				config,
 				{ programOnPage: programOnPage === true, openTribute: opens.includes('open-tribute') },
 				card
+			)
+		};
+	}
+
+	it.each(CASES)('agrees with the $name card at $card px to the pixel', async (shape) => {
+		const { drawn, reckoned } = await measured(shape, shape.viewport, shape.card);
+
+		// read off the same sheets the card is drawn with, so held to the pixel: a sheet change the
+		// reckoning does not follow shows here first.
+		expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
+	});
+
+	// a caption's words are the page's and no sheet states how wide they are drawn, so where one
+	// wraps the reckoning takes the taller side: the page comes up under the card rather than down.
+	it.each(WIDTHS)(
+		'reserves no less than captions that wrap stand at $card px, and under a line more a row',
+		async ({ viewport, card }) => {
+			const { drawn, reckoned } = await measured(
+				{
+					name: 'captions that wrap',
+					config: {
+						...CONFIG,
+						currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+						amountLabels: {
+							'2500': 'Feeds a family of four for a week',
+							'10000': 'A winter coat and boots for a child',
+							'50000': 'Keeps the pantry open a whole day'
+						}
+					}
+				},
+				viewport,
+				card
 			);
 
-			// read off the same sheets the card is drawn with, so held to the pixel: a sheet change the
-			// reckoning does not follow shows here first.
-			expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
+			expect(reckoned, `reckoned ${reckoned}, drawn ${drawn}`).toBeGreaterThanOrEqual(drawn - 1);
+			// two captioned rows, and a caption's line is 21px: `--_t-sm` of a 16px tile at 1.5.
+			expect(reckoned - drawn, `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(2 * 21);
 		}
 	);
 });
