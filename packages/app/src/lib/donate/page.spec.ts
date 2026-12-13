@@ -13,7 +13,7 @@ import { RESERVE_PROPERTY } from '@better-giving/form/embed/reservation';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../page/shape';
-import { RESERVE_PROPERTIES } from './donate-form';
+import { GIFT_FORM_COLUMN, GIFT_FORM_CONTAINER, RESERVE_PANEL_PROPERTY } from './donate-form';
 import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
 
@@ -222,7 +222,7 @@ describe('the names ./page.css reads and writes', () => {
 	});
 
 	it('reads every `--page-*` name from itself, the page root, or the gift form’s reserve', () => {
-		const inline = [...Object.keys(root().inline), ...Object.values(RESERVE_PROPERTIES)];
+		const inline = [...Object.keys(root().inline), RESERVE_PANEL_PROPERTY];
 		const own = declares(pageText, '--page-');
 		expect(
 			[...reads(pageText, '--page-')].filter((n) => !own.has(n) && !inline.includes(n))
@@ -241,29 +241,45 @@ describe('the names ./page.css reads and writes', () => {
 
 // the box ./donate-form.tsx draws until it hydrates, the element it swaps in until that is defined,
 // and the element's own wait (`.loading` in packages/form/src/styles/layout.css) are one height
-// only if one value holds all three: the height this sheet picks is handed to the element as the
-// form's published `--donate-reserve`, and both of the page's boxes read it back.
+// only if one value holds all three: the height the form's column picks is handed to the element as
+// the form's published `--donate-reserve`, and both of the page's boxes read it back. the column's
+// steps are the sheet ./donate-form.tsx writes, held by ./donate-form.dom.spec.tsx; what this sheet
+// owes them is a column as wide as the card to query.
 describe('the gift form’s reserve', () => {
 	const SHAPES = ':is([data-gift-form-reserve], bg-donate-form)';
 	const holding = (decls: Scope) => decls['min-block-size'];
 
-	it('hands the element the phone’s height, and the wide height from the page’s 30rem', () => {
-		expect(declared(page, `.page ${SHAPES}`)[RESERVE_PROPERTY]).toBe(
-			`var(${RESERVE_PROPERTIES.phone})`
+	it('makes the form’s column the container its steps query', () => {
+		expect(declared(page, `.page ${GIFT_FORM_COLUMN}`).container).toBe(
+			`${GIFT_FORM_CONTAINER} / inline-size`
 		);
-		expect(
-			declared(page, '@container page (min-width: 30rem)', `.page ${SHAPES}`)[RESERVE_PROPERTY]
-		).toBe(`var(${RESERVE_PROPERTIES.wide})`);
 	});
 
-	it('hands it the wide card’s height less its edge and inset on the card layout’s panel', () => {
+	it('holds the card to its column, the column and not the element taking the page’s width', () => {
+		expect(declared(page, `.page-box ${GIFT_FORM_COLUMN}`)['max-inline-size']).toBe(
+			'var(--page-box)'
+		);
+		const sizing = page.filter(
+			({ at, decls }) => /bg-donate-form/.test(at.at(-1) ?? '') && 'max-inline-size' in decls
+		);
+		expect(sizing.map(({ at }) => at.join(' » '))).toEqual([]);
+	});
+
+	it('hands it the panel’s height less its edge and inset on the card layout’s panel', () => {
 		expect(
 			declared(
 				page,
 				'@container page (min-width: 60rem)',
-				`.page[data-layout='card'] .page-layout ${SHAPES}`
+				`.page[data-layout='card'] .page-layout ${GIFT_FORM_COLUMN} > ${SHAPES}`
 			)[RESERVE_PROPERTY]
-		).toBe(`calc( var(${RESERVE_PROPERTIES.wide}) - 2 * var(--_border) - 2 * var(--_inset-wide) )`);
+		).toBe(`calc( var(${RESERVE_PANEL_PROPERTY}) - 2 * var(--_border) - 2 * var(--_inset-wide) )`);
+	});
+
+	it('picks no height but the panel’s, the column’s steps picking the rest', () => {
+		const picking = page.filter(({ decls }) => RESERVE_PROPERTY in decls);
+		expect(picking.map(({ at }) => at.join(' » '))).toEqual([
+			`@container page (min-width: 60rem) » .page[data-layout='card'] .page-layout ${GIFT_FORM_COLUMN} > ${SHAPES}`
+		]);
 	});
 
 	it('holds the box and the undefined element at what it hands the element, and nowhere else', () => {
@@ -1109,14 +1125,16 @@ describe('the profile head’s box and logo', () => {
 
 	it('holds the letter’s and the feature’s box to `--page-box` below 60rem, as a campaign’s, and lets the card’s fill its column', () => {
 		const held = page
-			.filter(({ at }) => at.length === 1 && /\.page-box bg-donate-form$/.test(at[0] ?? ''))
+			.filter(
+				({ at }) => at.length === 1 && (at[0] ?? '').endsWith(`.page-box ${GIFT_FORM_COLUMN}`)
+			)
 			.map(({ at, decls }) => [at[0], decls['max-inline-size']]);
 		expect(held).toEqual([
-			['.page-box bg-donate-form', 'var(--page-box)'],
-			[".page[data-profile][data-layout='card'] .page-box bg-donate-form", 'none']
+			[`.page-box ${GIFT_FORM_COLUMN}`, 'var(--page-box)'],
+			[`.page[data-profile][data-layout='card'] .page-box ${GIFT_FORM_COLUMN}`, 'none']
 		]);
 		expect(
-			declared(page, WIDE, '.page[data-profile] .page-box bg-donate-form')['max-inline-size']
+			declared(page, WIDE, `.page[data-profile] .page-box ${GIFT_FORM_COLUMN}`)['max-inline-size']
 		).toBe('none');
 	});
 

@@ -1,9 +1,9 @@
 import type { FormConfig } from '@better-giving/form/v1';
 import {
-	type CSSProperties,
 	type DetailedHTMLProps,
 	type HTMLAttributes,
 	useEffect,
+	useId,
 	useRef,
 	useSyncExternalStore
 } from 'react';
@@ -35,13 +35,17 @@ import * as copy from './copy';
 // change, and the box carries no `aria-busy`, since it is replaced whole and nothing would clear it.
 //
 // the box stands at the first step this config draws, which the loader reckons on the server
-// (`giftFormReserve` in $lib/server/pages/reserve.ts) for the card at both of the box's shapes and
-// this writes onto it as `RESERVE_PROPERTIES`; ./page.css picks between them at the page's `30rem`
-// and hands the one it picks to the element as the form's `--donate-reserve`, in place of the pasted
-// snippet's fixed `RESERVED_MIN_HEIGHT`. the render after hydration swaps the element in, in one
-// commit, carrying the same two properties: ./page.css holds it at that height until it is defined,
-// and from then until its config read lands the element's own wait (`.loading` in
-// packages/form/src/styles/layout.css) stands at the same `--donate-reserve`.
+// (`giftFormReserve` in $lib/server/pages/reserve.ts) as steps across the card's widths. the box
+// stands in a column of its own, as wide as the card, which ./page.css makes the `gift-form`
+// container and holds to the page's box; this writes the steps into a sheet beside the box, a
+// container query on that column for each, and the one that holds hands the box the form's
+// `--donate-reserve`, in place of the pasted snippet's fixed `RESERVED_MIN_HEIGHT`. a query on the
+// page's own width would have to know how wide each page draws its card; the column is that width.
+// the render after hydration swaps the element into the same column, in one commit, so the same
+// step holds it: ./page.css keeps it at that height until it is defined, and from then until its
+// config read lands the element's own wait (`.loading` in packages/form/src/styles/layout.css)
+// stands at the same `--donate-reserve`. the sheet is a plain `<style>`, as ./page-root.tsx's brand
+// scale is: the donor policy's style-src allows inline sheets (../../document-policy.ts).
 //
 // the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
 // that is on: react 19 sets a custom element's attribute from a string. events come in through a
@@ -71,21 +75,34 @@ const LOADER_PATH = '/embed.js';
 
 const PROGRAM_EVENT = 'bg-donate:program';
 
-/**
- * the two heights the box is drawn at, which ./page.css reads: the card on a phone, and the card
- * from the page's `30rem` on.
- */
-export const RESERVE_PROPERTIES = {
-	phone: '--page-form-reserve',
-	wide: '--page-form-reserve-wide'
-} as const;
+/** the box's column, whose `data-gift-form` is the name its sheet selects it by. */
+export const GIFT_FORM_COLUMN = '[data-gift-form]';
 
-/** the loader's two heights, as the properties ./page.css reads. */
-function reserveStyle(reserve: GiftFormReserve): CSSProperties {
-	return {
-		[RESERVE_PROPERTIES.phone]: `${reserve.phone}px`,
-		[RESERVE_PROPERTIES.wide]: `${reserve.wide}px`
-	} as CSSProperties;
+/** the container ./page.css makes the column, which the steps query. */
+export const GIFT_FORM_CONTAINER = 'gift-form';
+
+/** the panel's height, which ./page.css takes the card's edge and inset off on the card layout. */
+export const RESERVE_PANEL_PROPERTY = '--page-form-reserve-panel';
+
+/**
+ * the form's published reserve, `RESERVE_PROPERTY` in packages/form/src/embed/reservation.ts, whose
+ * module reads the form's sheets and so is no import of a donor page's script.
+ */
+export const BOX_RESERVE_PROPERTY = '--donate-reserve';
+
+/** the loader's steps as a sheet: each `--donate-reserve` from its card width on, in `name`'s column. */
+function reserveSheet(name: string, reserve: GiftFormReserve): string {
+	const column = `[data-gift-form="${name}"]`;
+	const box = `${column} > :is([data-gift-form-reserve], bg-donate-form)`;
+	return [
+		`${column} { ${RESERVE_PANEL_PROPERTY}: ${reserve.panel}px; }`,
+		...reserve.steps.map(({ from, height }, at) => {
+			const rule = `${box} { ${BOX_RESERVE_PROPERTY}: ${height}px; }`;
+			return at === 0
+				? rule
+				: `@container ${GIFT_FORM_CONTAINER} (min-width: ${from}px) { ${rule} }`;
+		})
+	].join('\n');
 }
 
 // false on the server and through hydration, true from the render after it and on a client mount.
@@ -100,9 +117,9 @@ export type DonateFormProps = {
 	 */
 	readonly config: FormConfig;
 	/**
-	 * the height of the first step `config` draws on this page, at the card's two widths: the
-	 * loader's `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned for the program select this
-	 * page leaves to the form or takes off it, and for the dedication `openTribute` opens.
+	 * the height of the first step `config` draws on this page, at every card width: the loader's
+	 * `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned for the program select this page
+	 * leaves to the form or takes off it, and for the dedication `openTribute` opens.
 	 */
 	readonly reserve: GiftFormReserve;
 	/**
@@ -135,7 +152,7 @@ export function DonateForm({
 }: DonateFormProps) {
 	const node = useRef<HTMLElement>(null);
 	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
-	const held = reserveStyle(reserve);
+	const name = useId();
 
 	useEffect(() => {
 		const element = node.current;
@@ -153,12 +170,13 @@ export function DonateForm({
 	}, [preview, config]);
 
 	return (
-		<>
+		<div data-gift-form={name}>
 			{preview ? null : <script src={LOADER_PATH} async />}
+			{/* plain children: react's server renderer leaves quotes in a `<style>` as they are. */}
+			<style>{reserveSheet(name, reserve)}</style>
 			{hydrated ? (
 				<bg-donate-form
 					ref={node}
-					style={held}
 					form={config.formId}
 					program={program}
 					program-id={programId}
@@ -166,10 +184,10 @@ export function DonateForm({
 					open-tribute={openTribute ? '' : undefined}
 				/>
 			) : (
-				<div data-gift-form-reserve="" role="status" style={held}>
+				<div data-gift-form-reserve="" role="status">
 					<span className="vh">{copy.GIFT_FORM_LOADING}</span>
 				</div>
 			)}
-		</>
+		</div>
 	);
 }

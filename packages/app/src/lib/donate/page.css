@@ -677,30 +677,27 @@ body {
 	margin-block-start: calc(var(--page-gap-section) - var(--page-gap-group));
 }
 
-.page-box bg-donate-form {
+/* the gift form's column (`GIFT_FORM_COLUMN` in ./donate-form.tsx), which the card fills: held to
+   the page's box here, and to a page's own column where a rule below lets it take that. */
+.page-box [data-gift-form] {
 	max-inline-size: var(--page-box);
 }
 
 /* the gift form's reserve: the box ./donate-form.tsx draws until it hydrates, and the element it
-   swaps in until that is defined, stand at the first step the form's config draws. the two heights
-   are written on the node itself (`RESERVE_PROPERTIES` there), since only the config knows them:
-   the phone's card below 30rem and the wide card from it. the card takes its wide inset from a
-   page about 455px wide, so between that and 30rem the box is short by the difference. an undefined
-   element is inline, and `display: block` is what lets it hold a block size at all. this is the
-   page's own version of the pasted snippet's rule (`PRE_UPGRADE_RESERVATION_CSS` in
-   packages/form/src/embed/reservation.ts), which no donor page carries.
-   the height picked here is the form's published `--donate-reserve` (packages/form/custom-elements.json),
-   written on the box and on the element alike, and the two boxes read it back: the element inherits
-   it into its shadow root, where its wait (`.loading` in packages/form/src/styles/layout.css) stands
-   at it too, so the box, the undefined element and the wait are one height. */
-.page :is([data-gift-form-reserve], bg-donate-form) {
-	--donate-reserve: var(--page-form-reserve);
-}
-
-@container page (min-width: 30rem) {
-	.page :is([data-gift-form-reserve], bg-donate-form) {
-		--donate-reserve: var(--page-form-reserve-wide);
-	}
+   swaps in until that is defined, stand at the first step the form's config draws at the card's
+   width. the column is the container the steps query, since it is as wide as the card on every
+   page; the steps themselves are the sheet ./donate-form.tsx writes beside the box, since only the
+   config knows them. an undefined element is inline, and `display: block` is what lets it hold a
+   block size at all. this is the page's own version of the pasted snippet's rule
+   (`PRE_UPGRADE_RESERVATION_CSS` in packages/form/src/embed/reservation.ts), which no donor page
+   carries.
+   the height the steps pick is the form's published `--donate-reserve`
+   (packages/form/custom-elements.json), set on the box and on the element alike, and the two boxes
+   read it back: the element inherits it into its shadow root, where its wait (`.loading` in
+   packages/form/src/styles/layout.css) stands at it too, so the box, the undefined element and the
+   wait are one height. */
+.page [data-gift-form] {
+	container: gift-form / inline-size;
 }
 
 .page [data-gift-form-reserve],
@@ -859,12 +856,16 @@ body {
 		padding: 0;
 	}
 
-	/* the reserve takes the same edge and inset off the wide card's height: the step is reckoned
-	   for a card drawn with both, at the wide inset its body takes (`.card-body` in
-	   packages/form/src/styles/layout.css). */
-	.page[data-layout='card'] .page-layout :is([data-gift-form-reserve], bg-donate-form) {
+	/* the reserve takes the same edge and inset off the panel's height: that step is reckoned for a
+	   card drawn with both whose content is the column, at the wide inset its body takes
+	   (`.card-body` in packages/form/src/styles/layout.css), and this rule outranks the column's
+	   steps. */
+	.page[data-layout='card']
+		.page-layout
+		[data-gift-form]
+		> :is([data-gift-form-reserve], bg-donate-form) {
 		--donate-reserve: calc(
-			var(--page-form-reserve-wide) -
+			var(--page-form-reserve-panel) -
 			2 *
 			var(--_border) -
 			2 *
@@ -1181,12 +1182,12 @@ body {
 	margin: 0;
 }
 
-.page[data-profile][data-layout='card'] .page-box bg-donate-form {
+.page[data-profile][data-layout='card'] .page-box [data-gift-form] {
 	max-inline-size: none;
 }
 
 @container page (min-width: 60rem) {
-	.page[data-profile] .page-box bg-donate-form {
+	.page[data-profile] .page-box [data-gift-form] {
 		max-inline-size: none;
 	}
 }

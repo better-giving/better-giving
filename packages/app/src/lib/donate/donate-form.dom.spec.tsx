@@ -2,8 +2,15 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { GiftFormReserve } from '../server/pages/reserve';
 import * as copy from './copy';
-import { DonateForm, type DonateFormProps, RESERVE_PROPERTIES } from './donate-form';
+import {
+	DonateForm,
+	type DonateFormProps,
+	GIFT_FORM_COLUMN,
+	GIFT_FORM_CONTAINER,
+	RESERVE_PANEL_PROPERTY
+} from './donate-form';
 import {
 	elementAttributes,
 	hydrateUpgraded,
@@ -11,12 +18,13 @@ import {
 	RESERVE_HEIGHTS,
 	servedConfig
 } from './hydrate-form.testing';
+import { blocks, declared } from './page-colour.testing';
 
 // the one place a donor page mounts the gift form (./donate-form.tsx): the reserved box the server
-// writes in the element's place, at the two heights the loader hands it, the element and its
-// attributes as react mounts and keeps them once hydrated, the loader script, the program the
-// element reports, and the preview's own definition of the element over the draft's config.
-// what those heights are is the loader's, held by $lib/server/pages/reserve.spec.ts.
+// writes in the element's place, at the steps the loader hands it, the element and its attributes
+// as react mounts and keeps them once hydrated, the loader script, the program the element reports,
+// and the preview's own definition of the element over the draft's config. what those steps are is
+// the loader's, held by $lib/server/pages/reserve.spec.ts.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,12 +41,39 @@ beforeEach(() => vi.clearAllMocks());
 const CONFIG = servedConfig('ff000000-0000-4000-8000-000000000001');
 const BOX = { config: CONFIG, reserve: RESERVE_HEIGHTS } as const;
 
-/** the two heights a node carries, as ./page.css reads them. */
-function heights(node: Element | null | undefined) {
-	const style = (node as HTMLElement | null | undefined)?.style;
+const BOXES = ':is([data-gift-form-reserve], bg-donate-form)';
+
+/**
+ * what the column's sheet hands its box: the panel's height on the column, and `--donate-reserve`
+ * at each card width the sheet names, the first under no condition.
+ */
+function heldBy(holder: ParentNode): {
+	panel: string | undefined;
+	steps: [string, string | undefined][];
+} {
+	const column = holder.querySelector(GIFT_FORM_COLUMN);
+	const sheet = column?.querySelector(':scope > style');
+	if (!column || !sheet) throw new Error('no column holding a sheet');
+	const at = `[data-gift-form="${column.getAttribute('data-gift-form')}"]`;
+	const box = `${at} > ${BOXES}`;
+	const read = blocks(sheet.textContent ?? '');
 	return {
-		phone: style?.getPropertyValue(RESERVE_PROPERTIES.phone),
-		wide: style?.getPropertyValue(RESERVE_PROPERTIES.wide)
+		panel: declared(read, at)[RESERVE_PANEL_PROPERTY],
+		steps: read.flatMap(({ at: [outer, inner], decls }) => {
+			if (outer === box && inner === undefined) return [['', decls['--donate-reserve']]];
+			const from = new RegExp(`^@container ${GIFT_FORM_CONTAINER} \\(min-width: (.+)\\)$`).exec(
+				outer ?? ''
+			)?.[1];
+			return from !== undefined && inner === box ? [[from, decls['--donate-reserve']]] : [];
+		})
+	};
+}
+
+/** what `heldBy` reads where the column holds `reserve`. */
+function holding(reserve: GiftFormReserve): ReturnType<typeof heldBy> {
+	return {
+		panel: `${reserve.panel}px`,
+		steps: reserve.steps.map((step, at) => [at === 0 ? '' : `${step.from}px`, `${step.height}px`])
 	};
 }
 
@@ -71,27 +106,49 @@ function mount(props: DonateFormProps) {
 }
 
 describe('the server’s first html', () => {
-	it('writes the reserved box and no element, with the loader and no reservation rule of its own', () => {
+	it('writes the reserved box and no element in the form’s column, with the loader', () => {
 		const html = renderToString(
 			<DonateForm {...BOX} program="" programId="prog-food" openMonthly openTribute />
 		);
 		expect(html).not.toContain('<bg-donate-form');
 		expect(html).toContain('<script src="/embed.js" async="">');
-		expect(html).not.toContain('<style');
 		const holder = document.createElement('div');
 		holder.innerHTML = html;
 		expect(holder.querySelectorAll(RESERVE)).toHaveLength(1);
+		expect(holder.querySelectorAll(`${GIFT_FORM_COLUMN} > ${RESERVE}`)).toHaveLength(1);
+		// the snippet's own rule (`PRE_UPGRADE_RESERVATION_CSS`) is the pasted page's, not this one's
+		expect(html).not.toContain(':not(:defined)');
 	});
 
-	it.each([
-		{ phone: 447.5, wide: 463.5 },
-		{ phone: 539.34, wide: 555.34 },
-		{ phone: 499.5, wide: 515.5 }
-	])('draws the box at the loader’s heights, $phone on a phone and $wide wide', (reserve) => {
-		expect(heights(served({ config: CONFIG, reserve }).querySelector(RESERVE))).toEqual({
-			phone: `${reserve.phone}px`,
-			wide: `${reserve.wide}px`
-		});
+	it.each<GiftFormReserve>([
+		RESERVE_HEIGHTS,
+		{
+			steps: [
+				{ from: 240, height: 557.84375 },
+				{ from: 258.984375, height: 535.34375 },
+				{ from: 416, height: 551.34375 }
+			],
+			panel: 551.34375
+		},
+		{ steps: [{ from: 240, height: 499.5 }], panel: 441.5 }
+	])('draws the box at the loader’s steps, by the card’s width', (reserve) => {
+		expect(heldBy(served({ config: CONFIG, reserve }))).toEqual(holding(reserve));
+	});
+
+	it('names its own column in its sheet, so two forms on a page hold two reserves', () => {
+		const holder = document.createElement('div');
+		holder.innerHTML = renderToString(
+			<>
+				<DonateForm {...BOX} />
+				<DonateForm config={CONFIG} reserve={{ ...RESERVE_HEIGHTS, panel: 1 }} />
+			</>
+		);
+		const columns = [...holder.querySelectorAll(GIFT_FORM_COLUMN)];
+		expect(new Set(columns.map((column) => column.getAttribute('data-gift-form'))).size).toBe(2);
+		for (const column of columns)
+			expect(column.querySelector('style')?.textContent).toContain(
+				`[data-gift-form="${column.getAttribute('data-gift-form')}"]`
+			);
 	});
 
 	it('holds words a screen reader reads at the box, that the gift form is loading, hidden from sight', () => {
@@ -129,15 +186,11 @@ describe('hydrating the server’s html', () => {
 		expect(host.textContent).not.toContain(copy.GIFT_FORM_LOADING);
 	});
 
-	it('carries the box’s two heights onto the element, which ./page.css hands it as its reserve', async () => {
+	it('swaps the element into the box’s column, under the same steps', async () => {
 		const { host, served: html } = await hydrateUpgraded(<DonateForm {...BOX} />);
-		expect(heights(host.querySelector('bg-donate-form'))).toEqual(
-			heights(html.querySelector(RESERVE))
-		);
-		expect(heights(host.querySelector('bg-donate-form'))).toEqual({
-			phone: `${RESERVE_HEIGHTS.phone}px`,
-			wide: `${RESERVE_HEIGHTS.wide}px`
-		});
+		expect(host.querySelectorAll(`${GIFT_FORM_COLUMN} > bg-donate-form`)).toHaveLength(1);
+		expect(heldBy(host)).toEqual(heldBy(html));
+		expect(heldBy(host)).toEqual(holding(RESERVE_HEIGHTS));
 	});
 
 	it('hands on the program the element reports once it mounts', async () => {

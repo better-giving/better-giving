@@ -2,43 +2,98 @@ import { firstStepHeight, type PageChoices } from '@better-giving/form/embed/res
 import type { FormConfig } from '@better-giving/form/v1';
 
 // the height a donor page holds for its gift form before the element mounts, reckoned here on the
-// server and handed to the page as two numbers in its loader data. `firstStepHeight` reads the
-// form's own sheets as text (packages/form/src/styles/lengths.ts), and only a module under
-// `$lib/server/**` imports it, so those sheets ride in the server build and never in the donor
-// page's script. ../../donate/donate-form.tsx draws the box from the numbers and ../../donate/page.css
-// picks between them at the page's `30rem`.
+// server and handed to the page in its loader data. `firstStepHeight` reads the form's own sheets
+// as text (packages/form/src/styles/lengths.ts), and only a module under `$lib/server/**` imports
+// it, so those sheets ride in the server build and never in the donor page's script.
+//
+// the step's height moves with the card's width: its cadences wrap, its captions wrap, its trigger's
+// marks drop under the words, and from the form's breakpoint the card takes its wider inset. so the
+// height is reckoned across the widths the card is drawn at and handed over as steps, each the
+// card width from which a height holds. ../../donate/donate-form.tsx writes them as container
+// queries on the card's own column (`gift-form` in ../../donate/page.css), which is as wide as the
+// card on every donor page, so no page's layout is modelled here.
 
-/** the gift form's first step on a donor page, in px, at the card's two widths there. */
+/** a height the box holds from a card width on, in px, until the next step's. */
+export type ReserveStep = {
+	/** the card's inline size this height holds from; the first step's holds below it too. */
+	readonly from: number;
+	readonly height: number;
+};
+
+/** the gift form's first step on a donor page, in px, at every width the card is drawn. */
 export type GiftFormReserve = {
-	/** the card on a phone, below the page's `30rem`. */
-	readonly phone: number;
-	/** the card from the page's `30rem` on. */
-	readonly wide: number;
+	/** narrowest first, each `from` wider than the one before and each height unlike its neighbours'. */
+	readonly steps: readonly ReserveStep[];
+	/**
+	 * the card layout's panel from the page's `60rem`, where the card draws no edge and no inset of
+	 * its own: the step reckoned for `PANEL_CARD_PX`, which ../../donate/page.css takes the edge and
+	 * the wide inset off.
+	 */
+	readonly panel: number;
 };
 
 /**
- * the card's width from the page's `30rem` on: `--page-box` in ../../donate/page.css at a 16px root,
- * which is wide enough for the card's wide inset (../../donate/page-box.spec.ts). the Donation
- * page's profile column is wider still, and a step there stands no taller than at this width.
+ * the narrowest card the steps start at, and the narrowest the reckoning is held to the mounted
+ * card at ("the first step’s height, reckoned before it mounts" in
+ * packages/form/src/element.browser.spec.ts). a narrower card takes the first step's height.
  */
+export const NARROWEST_CARD_PX = 240;
+
+/**
+ * the widest card the steps reach: the page's `60rem`, a column no donor page's card is wider
+ * than. a wider card takes the last step's height.
+ */
+export const WIDEST_CARD_PX = 960;
+
+/** `--page-box` in ../../donate/page.css at a 16px root: the panel's column. */
 export const WIDE_CARD_PX = 416;
 
 /**
- * the card on a 375px phone: the viewport less a `--page-gutter` on each side
- * (../../donate/page.css), `0.5rem + 2.5cqi` at that width.
+ * the card whose content box is the panel's column: `WIDE_CARD_PX` with the card's hairline
+ * (`--_border`) and wide inset (`--_inset-wide`, packages/form/src/styles/tokens.css) on each side,
+ * at a 16px root. ../../donate/page-box.spec.ts reads all three.
  */
-export const PHONE_CARD_PX = 340.25;
+export const PANEL_CARD_PX = 474;
 
 /**
- * the first step `config` draws on a donor page, at both widths. `programOnPage` is set where the
- * page holds the program rather than the form: its own chooser (`pageDrawsChooser` in
+ * the gap between the widths the scan reads before narrowing in on a change. a height the card
+ * holds over less than this, between two widths at one same other height, can be missed.
+ */
+const SCAN_PX = 4;
+
+/** how close a step's `from` is found to the width its height starts at. */
+const EDGE_PX = 1 / 64;
+
+/**
+ * the first step `config` draws on a donor page, at every card width. `programOnPage` is set where
+ * the page holds the program rather than the form: its own chooser (`pageDrawsChooser` in
  * $lib/page/chooser.ts) or a program page's own program. `openTribute` is set where the page mounts
- * the element with `open-tribute`, which only a page whose dedication switch is on does
- * (`opening` in ./view.ts).
+ * the element with `open-tribute`, which only a page whose dedication switch is on does (`opening`
+ * in ./view.ts).
  */
 export function giftFormReserve(config: FormConfig, choices: PageChoices): GiftFormReserve {
-	return {
-		phone: firstStepHeight(config, choices, PHONE_CARD_PX),
-		wide: firstStepHeight(config, choices, WIDE_CARD_PX)
+	const at = (card: number) => firstStepHeight(config, choices, card);
+	const narrowest = at(NARROWEST_CARD_PX);
+	const steps: ReserveStep[] = [{ from: NARROWEST_CARD_PX, height: narrowest }];
+	// every change between `narrow`, drawn at `before`, and `wide`, drawn at `after`, halving the gap
+	// until each change's width is found to `EDGE_PX`.
+	const changes = (narrow: number, before: number, wide: number, after: number): void => {
+		if (wide - narrow <= EDGE_PX) {
+			steps.push({ from: wide, height: after });
+			return;
+		}
+		const mid = (narrow + wide) / 2;
+		const height = at(mid);
+		if (height !== before) changes(narrow, before, mid, height);
+		if (height !== after) changes(mid, height, wide, after);
 	};
+	let narrow = NARROWEST_CARD_PX;
+	let before = narrowest;
+	for (let wide = narrow + SCAN_PX; wide <= WIDEST_CARD_PX; wide += SCAN_PX) {
+		const after = at(wide);
+		if (after !== before) changes(narrow, before, wide, after);
+		narrow = wide;
+		before = after;
+	}
+	return { steps, panel: at(PANEL_CARD_PX) };
 }

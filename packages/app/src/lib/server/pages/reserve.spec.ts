@@ -3,11 +3,17 @@ import type { FormConfig } from '@better-giving/form/v1';
 import { describe, expect, it } from 'vitest';
 import { servedConfig } from '../../donate/hydrate-form.testing';
 import { pageDrawsChooser } from '../../page/chooser';
-import { giftFormReserve, PHONE_CARD_PX, WIDE_CARD_PX } from './reserve';
+import {
+	type GiftFormReserve,
+	giftFormReserve,
+	NARROWEST_CARD_PX,
+	PANEL_CARD_PX,
+	WIDEST_CARD_PX
+} from './reserve';
 
 // the height a donor page's loader reckons for its gift form (./reserve.ts): `firstStepHeight` off
-// the form's own sheets, at the card's width on a phone and from the page's `30rem`. the sheets
-// arrive as `?raw`, which vitest.config.ts includes in `css` for this pool.
+// the form's own sheets, as steps across the card widths a donor page draws. the sheets arrive as
+// `?raw`, which vitest.config.ts includes in `css` for this pool.
 
 const CONFIG = servedConfig('ff000000-0000-4000-8000-000000000001');
 
@@ -22,15 +28,24 @@ const PROGRAMS: FormConfig['program'] = {
 /** a page that leaves the program to the form and the dedication closed. */
 const PLAIN = { programOnPage: false, openTribute: false } as const;
 
+/** four suggestions in dollars and ways to give besides card, as a seeded campaign draws. */
+const FOUR: FormConfig = {
+	...CONFIG,
+	currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000, 25_000] }],
+	paymentMethods: ['card', 'ach', 'paypal']
+};
+
 /** configs whose first steps stand at different heights, each by what it holds. */
 const SHAPES: readonly (readonly [string, FormConfig])[] = [
 	['card alone, one cadence, three suggestions', CONFIG],
+	['four suggestions', FOUR],
 	[
 		'both cadences and a way to give besides card',
-		{ ...CONFIG, frequencies: ['one_time', 'monthly'], paymentMethods: ['card', 'ach', 'paypal'] }
+		{ ...FOUR, frequencies: ['one_time', 'monthly'], paymentMethods: ['card', 'ach', 'paypal'] }
 	],
+	['three cadences', { ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] }],
 	[
-		'six suggestions',
+		'six suggestions with captions',
 		{
 			...CONFIG,
 			currencies: [
@@ -38,48 +53,92 @@ const SHAPES: readonly (readonly [string, FormConfig])[] = [
 					...CONFIG.currencies[0],
 					suggestedAmountsMinor: [1000, 2500, 5000, 10_000, 25_000, 50_000]
 				}
-			]
+			],
+			amountLabels: {
+				'1000': 'A bag of groceries',
+				'5000': 'A week of meals for a family of four',
+				'50000': 'Stocks the shelves'
+			}
 		}
 	],
-	['a cause to pick', { ...CONFIG, program: PROGRAMS }]
+	['a cause to pick', { ...FOUR, program: PROGRAMS }]
 ];
 
+/** the height the steps give a card `card` px wide. */
+function heldAt(reserve: GiftFormReserve, card: number): number | undefined {
+	return reserve.steps.findLast((step) => step.from <= card)?.height ?? reserve.steps[0]?.height;
+}
+
+/** card widths from the narrowest the steps reach to the widest, a quarter pixel apart. */
+const WIDTHS = Array.from(
+	{ length: (WIDEST_CARD_PX - NARROWEST_CARD_PX) * 4 + 1 },
+	(_, at) => NARROWEST_CARD_PX + at / 4
+);
+
 describe('the gift form’s reserve', () => {
-	it.each(SHAPES)('is the first step %s draws, on a phone and wide', (_, config) => {
+	it.each(SHAPES)('holds the first step %s draws, at every card width', (_, config) => {
 		const reserve = giftFormReserve(config, PLAIN);
-		expect(reserve).toEqual({
-			phone: firstStepHeight(config, PLAIN, PHONE_CARD_PX),
-			wide: firstStepHeight(config, PLAIN, WIDE_CARD_PX)
-		});
-		// the card takes its wide inset only at the wider of the two
-		expect(reserve.wide).toBeGreaterThan(reserve.phone);
+		const missed = WIDTHS.filter(
+			(card) => heldAt(reserve, card) !== firstStepHeight(config, PLAIN, card)
+		);
+		expect(missed).toEqual([]);
 	});
 
-	it('differs for every config whose first step differs', () => {
-		const wide = SHAPES.map(([, config]) => giftFormReserve(config, PLAIN).wide);
-		expect(new Set(wide).size).toBe(SHAPES.length);
+	it.each(SHAPES)('starts each step of %s where its height starts', (_, config) => {
+		const { steps } = giftFormReserve(config, PLAIN);
+		expect(steps[0]?.from).toBe(NARROWEST_CARD_PX);
+		for (const [at, step] of steps.entries()) {
+			expect(firstStepHeight(config, PLAIN, step.from)).toBe(step.height);
+			if (at === 0) continue;
+			expect(step.from).toBeGreaterThan(steps[at - 1]?.from ?? 0);
+			expect(step.height).not.toBe(steps[at - 1]?.height);
+			expect(firstStepHeight(config, PLAIN, step.from - 1 / 32)).not.toBe(step.height);
+		}
+	});
+
+	it('steps four one-time suggestions where the trigger’s words join and where the inset widens', () => {
+		const { steps } = giftFormReserve(FOUR, PLAIN);
+		expect(steps.map((step) => step.height)).toEqual([461.5, 443.5, 459.5]);
+		expect(steps[1]?.from).toBeGreaterThan(258);
+		expect(steps[1]?.from).toBeLessThanOrEqual(259);
+		expect(steps[2]?.from).toBe(416);
+	});
+
+	it('steps three cadences where their track stops wrapping as well', () => {
+		const { steps } = giftFormReserve(
+			{ ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] },
+			PLAIN
+		);
+		expect(steps.map((step) => step.height)).toEqual([614.5, 596.5, 544.5, 560.5]);
+		expect(steps[2]?.from).toBeGreaterThan(331);
+		expect(steps[2]?.from).toBeLessThanOrEqual(332);
+	});
+
+	it('reckons the card layout’s panel at the card its column is the content of', () => {
+		for (const [, config] of SHAPES)
+			expect(giftFormReserve(config, PLAIN).panel).toBe(
+				firstStepHeight(config, PLAIN, PANEL_CARD_PX)
+			);
 	});
 
 	it('leaves the program select out where the page holds the program', () => {
-		const config = { ...CONFIG, program: PROGRAMS };
+		const config = { ...FOUR, program: PROGRAMS };
 		const choices = { ...PLAIN, programOnPage: true };
 		const held = giftFormReserve(config, choices);
-		expect(held).toEqual({
-			phone: firstStepHeight(config, choices, PHONE_CARD_PX),
-			wide: firstStepHeight(config, choices, WIDE_CARD_PX)
-		});
-		expect(held).toEqual(giftFormReserve(CONFIG, PLAIN));
-		expect(giftFormReserve(config, PLAIN).wide).toBeGreaterThan(held.wide);
+		expect(held).toEqual(giftFormReserve(FOUR, PLAIN));
+		const chosen = giftFormReserve(config, PLAIN);
+		expect(chosen.steps.map((step) => step.from)).toEqual(held.steps.map((step) => step.from));
+		for (const [at, step] of chosen.steps.entries())
+			expect(step.height).toBeGreaterThan(held.steps[at]?.height ?? Number.POSITIVE_INFINITY);
 	});
 
 	it('holds the dedication’s opened body where the page opens it', () => {
 		const choices = { ...PLAIN, openTribute: true };
-		const opened = giftFormReserve(CONFIG, choices);
-		expect(opened).toEqual({
-			phone: firstStepHeight(CONFIG, choices, PHONE_CARD_PX),
-			wide: firstStepHeight(CONFIG, choices, WIDE_CARD_PX)
-		});
-		expect(opened.wide).toBeGreaterThan(giftFormReserve(CONFIG, PLAIN).wide);
+		const opened = giftFormReserve(FOUR, choices);
+		expect(
+			WIDTHS.filter((card) => heldAt(opened, card) !== firstStepHeight(FOUR, choices, card))
+		).toEqual([]);
+		expect(opened.panel).toBeGreaterThan(giftFormReserve(FOUR, PLAIN).panel);
 	});
 });
 

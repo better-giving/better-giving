@@ -15,7 +15,7 @@ import { createImage } from '$lib/server/images/image.testing';
 import { saveCampaignMedia } from '$lib/server/pages/section-saves';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { readPage } from '$lib/server/pages/queries';
-import { WIDE_CARD_PX } from '$lib/server/pages/reserve';
+import { PANEL_CARD_PX } from '$lib/server/pages/reserve';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
@@ -155,8 +155,8 @@ describe('the preview of a page whose draft is not what is published', () => {
 		const view = await open(page.id);
 		expect(view.opening).toEqual({ monthly: true, dedication: true });
 		// the draft's dedication stands open, so the box holds its opened body too
-		expect(view.reserve.wide).toBe(
-			firstStepHeight(view.config, { programOnPage: false, openTribute: true }, WIDE_CARD_PX)
+		expect(view.reserve.panel).toBe(
+			firstStepHeight(view.config, { programOnPage: false, openTribute: true }, PANEL_CARD_PX)
 		);
 	});
 });

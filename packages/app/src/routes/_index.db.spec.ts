@@ -2,7 +2,6 @@ import { eq } from 'drizzle-orm';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import {
 	createRoutesStub,
@@ -25,7 +24,7 @@ import { gift, noteGift, refund } from '$lib/server/pages/settled-gifts.testing'
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { saveProfile } from '$lib/server/org/profile.testing';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
-import { PHONE_CARD_PX, WIDE_CARD_PX } from '$lib/server/pages/reserve';
+import { giftFormReserve } from '$lib/server/pages/reserve';
 import { ORIGIN, PASSWORD, signIn } from '../program-routes.testing';
 import { requestContext } from '../request-context';
 import { mountRoutes, queryDocument } from '../route-request.testing';
@@ -217,15 +216,12 @@ describe('GET / on a fresh deployment', () => {
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		const { config, reserve } = answered.data.view;
 		expect(config.program?.mode).toBe('choice');
-		const at = (programOnPage: boolean) => ({
-			phone: firstStepHeight(config, { programOnPage, openTribute: false }, PHONE_CARD_PX),
-			wide: firstStepHeight(config, { programOnPage, openTribute: false }, WIDE_CARD_PX)
-		});
+		const at = (programOnPage: boolean) =>
+			giftFormReserve(config, { programOnPage, openTribute: false });
 		expect(reserve).toEqual(at(true));
-		expect(reserve.wide).toBeLessThan(at(false).wide);
-		expect(area(markup(answered.data), 'box')).toContain(
-			`--page-form-reserve-wide:${reserve.wide}px`
-		);
+		expect(reserve.panel).toBeLessThan(at(false).panel);
+		const box = area(markup(answered.data), 'box');
+		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
 	});
 });
 

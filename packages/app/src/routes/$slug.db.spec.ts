@@ -2,7 +2,6 @@ import { eq } from 'drizzle-orm';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import {
 	createStaticHandler,
@@ -23,7 +22,7 @@ import { ownedFormInsert } from '$lib/server/forms/queries';
 import { createCampaign } from '$lib/server/pages/campaign';
 import { expectRecordedAsAForm } from '$lib/server/pages/owned-settings-gift.testing';
 import { endAsItStands } from '$lib/server/pages/page-row.testing';
-import { PHONE_CARD_PX, WIDE_CARD_PX } from '$lib/server/pages/reserve';
+import { giftFormReserve } from '$lib/server/pages/reserve';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { saveProfile } from '$lib/server/org/profile.testing';
@@ -185,20 +184,20 @@ describe('a published campaign at its address', () => {
 		expect(answered.data.view.sharing.url).toBe(`${OWN}/${SLUG}`);
 	});
 
-	it('reserves the box for the first step its served config draws, on a phone and wide', async () => {
+	it('reserves the box for the first step its served config draws, at every card width', async () => {
 		await campaign();
 
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		const { config, reserve } = answered.data.view;
 		const closed = { programOnPage: false, openTribute: false };
-		expect(reserve).toEqual({
-			phone: firstStepHeight(config, closed, PHONE_CARD_PX),
-			wide: firstStepHeight(config, closed, WIDE_CARD_PX)
-		});
+		expect(reserve).toEqual(giftFormReserve(config, closed));
+		expect(reserve.steps.length).toBeGreaterThan(1);
 		const box = area(markup(answered.data), 'box');
-		expect(box).toContain(`--page-form-reserve:${reserve.phone}px`);
-		expect(box).toContain(`--page-form-reserve-wide:${reserve.wide}px`);
+		for (const { from } of reserve.steps.slice(1))
+			expect(box).toContain(`@container gift-form (min-width: ${from}px) { [data-gift-form="`);
+		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
+		expect(box).toContain(`--page-form-reserve-panel: ${reserve.panel}px;`);
 	});
 
 	it('reserves the opened dedication where the page’s switch opens it', async () => {
@@ -210,14 +209,12 @@ describe('a published campaign at its address', () => {
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		const { config, reserve, opening } = answered.data.view;
 		expect(opening).toEqual({ dedication: true });
-		const at = (openTribute: boolean) => ({
-			phone: firstStepHeight(config, { programOnPage: false, openTribute }, PHONE_CARD_PX),
-			wide: firstStepHeight(config, { programOnPage: false, openTribute }, WIDE_CARD_PX)
-		});
+		const at = (openTribute: boolean) =>
+			giftFormReserve(config, { programOnPage: false, openTribute });
 		expect(reserve).toEqual(at(true));
-		expect(reserve.wide).toBeGreaterThan(at(false).wide);
+		expect(reserve.panel).toBeGreaterThan(at(false).panel);
 		expect(area(markup(answered.data), 'box')).toContain(
-			`--page-form-reserve-wide:${reserve.wide}px`
+			`--page-form-reserve-panel: ${reserve.panel}px;`
 		);
 	});
 
@@ -421,12 +418,8 @@ describe('a published campaign the read rule refuses', () => {
 		expect(answered.status).toBe(200);
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
-		expect(answered.data.reserve.wide).toBe(
-			firstStepHeight(
-				answered.data.config,
-				{ programOnPage: false, openTribute: false },
-				WIDE_CARD_PX
-			)
+		expect(answered.data.reserve).toEqual(
+			giftFormReserve(answered.data.config, { programOnPage: false, openTribute: false })
 		);
 		const html = markup(answered.data);
 		expect(html).toContain('<div data-gift-form-reserve=""');

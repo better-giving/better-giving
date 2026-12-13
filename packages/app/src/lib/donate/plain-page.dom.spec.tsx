@@ -146,7 +146,7 @@ describe('the plain donation page', () => {
 		const root = mount(
 			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
 		);
-		const forms = root.querySelectorAll('main.stage > bg-donate-form');
+		const forms = root.querySelectorAll('main.stage > [data-gift-form] > bg-donate-form');
 		expect(forms).toHaveLength(1);
 		expect(elementAttributes(forms[0])).toEqual([['form', CONFIG.formId]]);
 		expect(forms[0]?.childNodes).toHaveLength(0);
@@ -159,13 +159,15 @@ describe('the plain donation page', () => {
 			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
 		);
 		expect(served.querySelector('bg-donate-form')).toBeNull();
-		expect(served.querySelector(`main.stage > ${RESERVE}`)?.getAttribute('role')).toBe('status');
+		expect(
+			served.querySelector(`main.stage > [data-gift-form] > ${RESERVE}`)?.getAttribute('role')
+		).toBe('status');
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
 		expect(host.querySelector(RESERVE)).toBeNull();
-		expect(host.querySelector('main.stage > bg-donate-form')?.getAttribute('form')).toBe(
-			CONFIG.formId
-		);
+		expect(
+			host.querySelector('main.stage > [data-gift-form] > bg-donate-form')?.getAttribute('form')
+		).toBe(CONFIG.formId);
 	});
 
 	it('defines the form over the draft’s config in the preview', async () => {

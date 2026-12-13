@@ -13,8 +13,15 @@ import type { GiftFormReserve } from '../server/pages/reserve';
 /** the box ./donate-form.tsx draws in the element's place until hydrated. */
 export const RESERVE = '[data-gift-form-reserve]';
 
-/** two heights a loader could hand the box (`giftFormReserve` in $lib/server/pages/reserve.ts). */
-export const RESERVE_HEIGHTS: GiftFormReserve = { phone: 447.5, wide: 463.5 };
+/** steps a loader could hand the box (`giftFormReserve` in $lib/server/pages/reserve.ts). */
+export const RESERVE_HEIGHTS: GiftFormReserve = {
+	steps: [
+		{ from: 240, height: 465.5 },
+		{ from: 258.984375, height: 447.5 },
+		{ from: 416, height: 463.5 }
+	],
+	panel: 463.5
+};
 
 const RULE = { percent: 0.029, fixedMinor: 30 };
 
@@ -56,14 +63,9 @@ export function servedConfig(formId: string): FormConfig {
 	};
 }
 
-/**
- * the element's attributes as name and value, less the `style` that carries the box's two heights
- * (`RESERVE_PROPERTIES` in ./donate-form.tsx), which ./donate-form.dom.spec.tsx holds.
- */
+/** the element's attributes as name and value. */
 export function elementAttributes(node: Element | null | undefined): [string, string][] {
-	return [...(node?.attributes ?? [])]
-		.filter((attribute) => attribute.name !== 'style')
-		.map((attribute) => [attribute.name, attribute.value]);
+	return [...(node?.attributes ?? [])].map((attribute) => [attribute.name, attribute.value]);
 }
 
 /**
