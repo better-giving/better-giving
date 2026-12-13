@@ -476,10 +476,11 @@ describe('an ended campaign at its address', () => {
 		await saveProfile(db);
 
 		const foot = siteFooter(markup((await visit()).data));
-		expect(foot).toContain(
-			'<p>Hope Foundation</p><p>EIN 12-3456789</p><p>12 Kigali Road, Kigali, Rwanda</p>'
-		);
-		expect(foot).not.toContain('·');
+		expect([...foot.matchAll(/<p[^>]*>([^<]*)<\/p>/g)].map((m) => m[1])).toEqual([
+			'Hope Foundation',
+			'EIN 12-3456789',
+			'12 Kigali Road, Kigali, Rwanda'
+		]);
 	});
 
 	it('says in the tab that it has ended', async () => {

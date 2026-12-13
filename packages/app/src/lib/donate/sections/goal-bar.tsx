@@ -9,8 +9,8 @@ import type { PageGoal, PageMoney } from './types';
 // (packages/operator/src/registry/styles/progress-css.usage.md), whole and rounded down, and drives
 // the fill, `aria-valuenow` and the state alike; past the goal the bar stays full and
 // `aria-valuetext` says the real figure. under the bar, "Goal reached" and "Ends <date>" each have
-// their own place on one row: the first at the start, the second right-aligned at the end. `goalMinor` is positive: `parsePage` in
-// ../../page/catalog.ts refuses any other goal.
+// their own place on one row: the first at the start, the second right-aligned at the end.
+// `goalMinor` is positive: `parsePage` in ../../page/catalog.ts refuses any other goal.
 
 export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly money: PageMoney }) {
 	const raised = formatOffer(goal.raisedMinor, money.locale, money.currency);
@@ -43,7 +43,7 @@ export function GoalBar({ goal, money }: { readonly goal: PageGoal; readonly mon
 			{track}
 			{reached || goal.endsAt !== null ? (
 				<div className="page-goal-meta">
-					{reached ? <p className="page-goal-reached">Goal reached</p> : null}
+					{reached ? <p>Goal reached</p> : null}
 					{goal.endsAt === null ? null : <p className="page-goal-ends">Ends {goal.endsAt}</p>}
 				</div>
 			) : null}

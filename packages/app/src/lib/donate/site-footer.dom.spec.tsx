@@ -61,6 +61,12 @@ describe('the legal line', () => {
 	});
 });
 
+it('draws no legal block where the organisation states no legal details', () => {
+	const none = footer({ legalName: null, ein: null, addressLines: [] });
+	expect(none?.querySelector('.ds-site-footer-compact-row > div')).toBeNull();
+	expect(none?.querySelector('nav')).not.toBeNull();
+});
+
 describe('the ways to reach the organisation', () => {
 	it('links the email, then each social link by its platform’s name, in a new tab', () => {
 		const links = [...(footer()?.querySelectorAll('nav[aria-label="Footer"] a') ?? [])];

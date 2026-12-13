@@ -25,6 +25,7 @@ function bar(raisedMinor: number, endsAt: string | null = null) {
 		meta: host.querySelector('.page-goal-meta')
 			? [...host.querySelectorAll('.page-goal-meta > p')].map((p) => p.textContent)
 			: null,
+		endsClass: host.querySelector('.page-goal-meta > .page-goal-ends')?.textContent ?? null,
 		everything: host.textContent ?? '',
 		hasLabel: host.querySelector('.ds-progress-label') !== null
 	};
@@ -93,5 +94,6 @@ it('names the bar and gives the goal reached and the end date a place each', () 
 it('draws an end date alone as its own line', () => {
 	const drawn = bar(25_000, 'December 31');
 	expect(drawn.meta).toEqual(['Ends December 31']);
+	expect(drawn.endsClass).toBe('Ends December 31');
 	expect(drawn.everything).not.toContain('·');
 });
