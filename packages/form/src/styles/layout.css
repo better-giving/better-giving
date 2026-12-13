@@ -7,9 +7,8 @@
  *
  * two mechanisms answer instead, and which one a rule takes is a decision rather than a habit. a
  * container query against the card is for a change the card makes as a whole — the interior's inset,
- * the pair of name fields. the amount tray is itself a query container for one
- * reason: the grid lines drawn across it are measured in `cqi`, its own content width. the
- * frequency track (`.segment`) is a query container too, and ./parts.css queries it for its lines.
+ * the pair of name fields. the frequency track (`.segment`) is a query container too, and
+ * ./parts.css queries it for the lines between its options.
  *
  * nothing in this file transitions. a reflow here is caused by a host resizing their own layout
  * or collapsing a sidebar, and animating a reflow they caused produces a scramble that reads as a
@@ -178,7 +177,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: var(--donate-reserve, 565px);
+	min-height: var(--donate-reserve, 561px);
 	max-height: var(--donate-reserve, none);
 	contain: paint;
 }
@@ -540,16 +539,13 @@ form {
  * the figure, which in a third of the 375px card leaves the word in it cut.
  *
  * the tray the boxes stand on is painted in ./parts.css (`.segment, .tiles`); this is the flow
- * inside it. the gap is twice the tray's own inset, on both trays alike, because a grid line
- * stands at the middle of it (./parts.css, the grid-line rules): a chosen box then stands off the
- * line beside it by exactly what it stands off the tray's edge. the tray is a query container so
- * those lines can be drawn the tray's content width across in `cqi`; nothing queries it.
+ * inside it. the gap is the tray's own inset, so the tiles stand as far from each other as from
+ * the tray's edge, with no line between them: the tray's fill is all that separates two figures.
  */
 .tiles {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--_sp2);
-	container-type: inline-size;
+	gap: var(--_sp1);
 }
 
 .tiles > * {

@@ -84,7 +84,7 @@ import { ONE_TIME_RAILS } from '../value';
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '565px';
+export const RESERVED_MIN_HEIGHT = '561px';
 
 /**
  * the public custom property a page that knows its form's first step sets on the element, or on

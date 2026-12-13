@@ -6217,7 +6217,7 @@ describe('the stylesheets', () => {
 		const LIFT = 'var(--_lift)';
 		const LIFTED = [
 			"[part~='amount-option'][part~='selected']",
-			"[part~='amount-option'][part~='selected']:has(:focus-visible)",
+			".tiles > [part~='amount-option'][part~='selected']:has(:focus-visible)",
 			'.segment[data-thumb]::before'
 		];
 		const squash = (value: string) => value.trim().replace(/\s+/g, ' ');

@@ -713,7 +713,7 @@ describe('the amount step’s problem edge', () => {
 
 	// the keyboard donor tabbing onto a tile of a refused tray gets the ordinary ring on that tile
 	// while the tray keeps the one red edge: the tile draws no red of its own
-	// (`[part~='amount-option']:has(:focus-visible)` in ../styles/parts.css).
+	// (`.tiles > [part~='amount-option']:has(:focus-visible)` in ../styles/parts.css).
 	it('keeps the ordinary ring on a tile the keyboard reaches, with the tray’s edge still red', async () => {
 		const card = await mount();
 		await userEvent.click(card.find('.other input'));
@@ -731,12 +731,11 @@ describe('the amount step’s problem edge', () => {
 		await painted(tray, tile);
 		const danger = dangerOf(card);
 
-		const drawn = getComputedStyle(tile)
-			.boxShadow.split(/,(?![^(]*\))/)
-			.map((layer) => shadowColour(layer.trim()));
-		// the ring is a layer of the tile's shadow, and none of the layers is the refusal's red.
-		expect(drawn).toContain(tokenOf(card, '--_focus-ring'));
-		expect(drawn).not.toContain(danger);
+		const drawn = getComputedStyle(tile);
+		// the ring is the tile's outline, and nothing on the tile is the refusal's red.
+		expect(drawn.outlineStyle).toBe('solid');
+		expect(resolved(drawn.outlineColor)).toBe(tokenOf(card, '--_focus-ring'));
+		expect(drawn.boxShadow).toBe('none');
 		expect(dangerWidth(tile, danger)).toBe(0);
 		expect(edgeOf(tray)).toBe(danger);
 		expect(dangerWidth(tray, danger)).toBe(2);
