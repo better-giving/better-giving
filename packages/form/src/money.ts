@@ -27,10 +27,10 @@
 // imports nothing. this file is in the same directory as ./v1.ts and under the same rule: no
 // framework, no DOM, no network.
 //
-// `../package.json` exports this module as `./money`. the deployment's own donation page states
-// these same figures on this same card, and the deliberate second precision above is why it may not
-// format them itself: an offer and a statement round differently, and that distinction only holds
-// while there is one module deciding it.
+// `../package.json` exports this module as `./money`. a deployment's screens that state these same
+// figures take them from here rather than formatting them themselves, because of the deliberate
+// second precision above: an offer and a statement round differently, and that distinction only
+// holds while there is one module deciding it.
 
 /** the resolved formatters, keyed by the pair that produced them. */
 const FORMATTERS = new Map<string, Intl.NumberFormat | null>();

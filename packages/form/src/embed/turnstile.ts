@@ -21,11 +21,6 @@
 // and into a light-DOM node that is hidden. All three reached the interactive challenge, accepted
 // a click and handed back a token. So the box stays in the shadow tree, where nothing on the
 // host's page can reach it.
-//
-// `../../package.json` exports this module as `./embed/turnstile`. the deployment's own donation
-// page mounts this same widget. the endpoint requires a token on every quote it mints, so a page
-// that drew its own challenge would be a second answer to which widget this deployment draws and to
-// what a donor is told when one never comes up.
 
 import type { Failure } from '../checkout.machine';
 import type { FormChallenge } from '../element';

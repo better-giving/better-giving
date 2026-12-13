@@ -29,12 +29,6 @@
 // of admission is depending on the `v1` HTTP contract and nothing else, and every one of those
 // imports is that price going unpaid.
 //
-// `../package.json` exports this module as `./machine`, and that entry is the price above being
-// spent rather than an exception to it. the deployment draws a donation page of its own
-// (`src/lib/donate/` in packages/app) which renders this machine in react, so the flow a donor
-// walks there and the flow a donor walks inside the element are one statechart, with one set of
-// guards. a second copy of it is what the entry exists to refuse.
-//
 // ─── the shape ────────────────────────────────────────────────────────────────────────────
 //
 //   boot ─┬─► amount ─► details ─► give ─► quoting ─► quoted ─► confirming
@@ -173,8 +167,7 @@ export type CheckoutInput = {
 	/**
 	 * whether the rail is the first step's drawer pick (`PICK_METHOD`), which the review step stands on
 	 * (`standOnGift`) and which no report from the payment box moves — the embedded element, whose box
-	 * is narrowed to the pick. absent, the payment box's own picker reports the rail (`SET_METHOD`),
-	 * which is the deployment's own donation page.
+	 * is narrowed to the pick. absent, the payment box's own picker reports the rail (`SET_METHOD`).
 	 */
 	readonly railFromPick?: boolean;
 };

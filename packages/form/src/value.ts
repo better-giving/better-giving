@@ -30,9 +30,9 @@
 // imports the contract and the rail partition in ./embed/rails.ts, and nothing else — no framework,
 // no DOM, no Stripe.
 //
-// `../package.json` exports this module as `./value`, types only. the predicates stay ./connect.ts's
-// to call: a renderer reaching for `completeAmount` here would be re-answering a question the
-// projection has already answered for it, which is the second copy the pair above exists to prevent.
+// the predicates stay ./connect.ts's to call: a renderer reaching for `completeAmount` here would be
+// re-answering a question the projection has already answered for it, which is the second copy the
+// pair above exists to prevent.
 
 import {
 	WALLET_METHODS,

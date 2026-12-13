@@ -26,9 +26,7 @@
 // form that works, and a donor told otherwise would be reading a refusal over a box they can pay
 // with.
 //
-// `../../package.json` exports this module as `./embed/surface`. it is what a consumer composes
-// rather than either adapter, and the deployment's own donation page moves onto it the same way
-// ./runtime.ts does here.
+// it is what ./runtime.ts composes rather than either adapter.
 
 import type { Failure } from '../checkout.machine';
 import type { CheckoutPorts, ConfirmOutcome, FundReports, PaymentReading } from '../ports';
@@ -48,8 +46,7 @@ import {
 
 /**
  * the seams the adapters take, one entry each, and only a spec passes them. the embedded element
- * reaches each seam through `holdUntilTouch` alone, which adds `touched` to every entry below; the
- * deployment's own donation page reaches none.
+ * reaches each seam through `holdUntilTouch` alone, which adds `touched` to every entry below.
  *
  * carried through rather than answered here: what a spec stands in for is each processor's own SDK,
  * and this module is between them rather than in front of them.
@@ -140,8 +137,7 @@ export type ComposedPaymentSurface = PaymentSurface & {
 /**
  * the quote port, wrapped so the payment surface hears of the quote at both ends of its flight.
  *
- * the deployment's own donation page and ./runtime.ts both build their quote port through this,
- * so the order below is one rule rather than two copies of it. nothing is decided here: the total
+ * ./runtime.ts builds its quote port through this. nothing is decided here: the total
  * is the server's and the payer is the one the request was made for, and both are handed on
  * exactly as they came back. the surface is told before the quote is returned to the flow, so the
  * figures on the card and the provider's fields beside them are never a frame apart.

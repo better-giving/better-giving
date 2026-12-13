@@ -33,11 +33,11 @@
 // `custom-elements.json` at this package's root is the published copy of this list, and
 // ./parts.spec.ts fails when the two disagree.
 //
-// `../package.json` exports this module as `./parts`. the deployment's own donation page draws this
-// card in react and emits these same names, which is what lets the four sheets dress it unchanged;
+// `../package.json` exports this module as `./parts`. the deployment's donor pages emit a few of
+// these same names on their own nodes, which is what lets the form's sheets dress them unchanged;
 // taking the names from here rather than typing them is what makes a misspelling a compile error
 // instead of a surface nothing paints. the list is a host's contract either way — a name added for
-// that page is a name added for every site carrying the snippet.
+// those pages is a name added for every site carrying the snippet.
 
 /**
  * every name a host may target, and the whole of it.
@@ -152,9 +152,6 @@ export const CARD_THEME = 'default';
  * action, a text box whose label stands over it — the closed choice's box among them — and the box
  * a donor ticks. the controls the registry has nothing for — the tiles, the cadence tray, the
  * floating-label pair, the fee switch — carry none and are drawn by ./styles/parts.css.
- *
- * beside the part names, which the deployment's own donation page takes from this module for the
- * same controls drawn in react.
  */
 export const REGISTRY_CLASS = {
 	action: 'ds-btn ds-btn-primary ds-btn-lg',

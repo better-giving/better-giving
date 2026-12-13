@@ -26,10 +26,6 @@
 // script tag when this module is imported, and this runtime is on pages that may hold no form at
 // all. the loader is also what makes a second copy impossible — it adopts a `js.stripe.com`
 // script the host page already has rather than adding one.
-//
-// `../../package.json` exports this module as `./embed/stripe`. the deployment's own donation page
-// mounts this same surface, which is how the containment above reaches that page too: it declares
-// no payment SDK of its own, and the vendor import stays in one file for both surfaces.
 
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import { loadStripe } from '@stripe/stripe-js/pure';
@@ -328,8 +324,8 @@ type LiveGroup = {
 
 /**
  * the seam a spec reaches through. the embedded element passes only `touched`, from
- * `createPaymentSurface` in ./surface.ts, and the deployment's own donation page passes nothing; every
- * other member stands in for the SDK or the clock and is a spec's alone.
+ * `createPaymentSurface` in ./surface.ts; every other member stands in for the SDK or the clock and
+ * is a spec's alone.
  *
  * the same shape `StripeSeam` in `src/lib/server/payments/stripe.ts` holds, and for the same
  * reason: the mistakes worth catching are in what this module asks the SDK for, and the only
@@ -428,7 +424,7 @@ export type PaymentSurface = {
  * where the wallet button mounts and what it reports, given to an adapter whose rail is the first
  * step's pick: that adapter draws Apple Pay and Google Pay as the processor's own button
  * (./wallet-button.ts) in `node` and none inside its fields. absent, the wallets are options inside
- * the fields, which is the deployment's own donation page.
+ * the fields.
  */
 export type WalletHooks = Pick<WalletButtonOptions, 'onWallets' | 'onPress'> & {
 	readonly node: HTMLElement;

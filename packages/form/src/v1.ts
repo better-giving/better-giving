@@ -231,11 +231,9 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
  * what this names: `RAILS` in ./embed/rails.ts maps it onto the card wire type. on the embedded
  * element the first step picks it and the review step draws the processor's own button for it
  * (./embed/wallet-button.ts), whose press mints the quote and whose sheet is refused a total the
- * server moved. on the deployment's own donation page the `wallets` hash in ./embed/stripe.ts draws
- * it as an option inside the provider's own box, and the sheet opens at confirmation, after the
- * form's own press has minted the quote. Link is drawn by that same hash and is deliberately not
- * a member here: it has no name in `PAYMENT_METHODS` above, and `chosenRail` in ./embed/stripe.ts
- * quotes a donor who picks it on the card rail.
+ * server moved. Link is drawn by the `wallets` hash in ./embed/stripe.ts inside the provider's own
+ * box and is deliberately not a member here: it has no name in `PAYMENT_METHODS` above, and
+ * `chosenRail` in ./embed/stripe.ts quotes a donor who picks it on the card rail.
  *
  * `satisfies` rather than an annotation, so this stays a two-member literal union and is
  * checked to be a subset of `PAYMENT_METHODS`. A wallet added to one list and not the other is

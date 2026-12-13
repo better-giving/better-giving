@@ -1,25 +1,13 @@
 // the deployment's own write, and the sentences a refused one puts on a card.
 //
-// `POST /api/v1/forms/:id/donations` is the one call a press spends, and the two surfaces that
-// render this flow both spend it: the embedded element through ./runtime.ts, and the deployment's
-// own donation page, which renders the same machine in react. this module is what those two share
-// rather than each holding a copy — the words below are what a donor reads when their gift did not
-// start, and two copies of them are two wordings of one money-path refusal, drifting apart with
-// nothing failing.
+// `POST /api/v1/forms/:id/donations` is the one call a press spends, and the element spends it
+// through ./runtime.ts. the words below are what a donor reads when their gift did not start.
 //
-// the config read is not here. `GET /api/v1/forms/:id/config` is ./runtime.ts's, because only the
-// embed makes it: the deployment's own page has the config server-side before it renders anything.
-// the read of a gift paid to an address is here, because both surfaces make it from the donor's
-// browser while the address screen stands.
+// the config read is not here: `GET /api/v1/forms/:id/config` is ./runtime.ts's. the read of a gift
+// paid to an address is here, made from the donor's browser while the address screen stands.
 //
-// nor is this reachable through ./runtime.ts, which is why the split is a module and not an
-// export. that file imports `defineDonateForm` and reads its own script tag, so importing it from a
-// page that renders no custom element would register the tag and install the embed's boot. this
-// module imports no element, no payment SDK and no DOM global — `fetch`, `Response` and the
+// this module imports no element, no payment SDK and no DOM global — `fetch`, `Response` and the
 // helpers below are the whole of it.
-//
-// `../../package.json` exports it as `./embed/api` for that second surface, and for nothing else:
-// a host page pasting the snippet reaches this through ./runtime.ts and never by name.
 
 import type { CheckoutPorts, PledgePorts } from '../ports';
 import type {

@@ -1,18 +1,15 @@
 // what the donor gives, on the first step: every sentence that step says about it, the currency
 // table, the marks the unit pill draws, and the readings of the config they are drawn from.
 //
-// pure, with no DOM, so the element (./views.ts) and the deployment's own donation page
-// (`src/lib/donate/` in packages/app) draw the pill, its list, the entry and the Continue from one
-// set of words. what the flow decides — what is offered, what is picked, what is priced — is
-// `connect`'s (./connect.ts), which hands it to these.
-//
-// `../package.json` exports this module as `./unit` for that second surface.
+// pure, with no DOM: the element (./views.ts) draws the pill, its list and the entry from these
+// words. what the flow decides — what is offered, what is picked, what is priced — is `connect`'s
+// (./connect.ts), which hands it to these.
 
 import { formatMinor, formatOffer } from './money';
 import type { CoinRefusal, coinEstimate } from './checkout.machine';
 import { railGifts } from './methods';
 import { givesOnce, isInKind, type AmountDraft, type GiftUnit } from './value';
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
+import type { FormConfig } from './v1';
 
 /** what a figure is written with: the config's locale and the `FormCurrency.code` it is in. */
 type Priced = { readonly locale: string; readonly currency: string };
@@ -36,18 +33,6 @@ export function noStockMatch(query: string): string {
 
 /** the Stocks group's sentence where the search could not be made. */
 export const STOCK_SEARCH_FAILED = 'Couldn’t search stocks. Try again in a moment.';
-
-/** the note under the cadence track while a coin or stock is picked. */
-export const ONE_TIME_ONLY = {
-	coin: 'Crypto gifts are one-time only.',
-	stock: 'Stock gifts are one-time only.'
-} as const;
-
-/** the unit at the end of a share count's box. */
-export const SHARES = 'shares';
-
-/** the name of a share count's box; a coin amount's is `Amount`, as the currency's is. */
-export const SHARE_COUNT = 'Number of shares';
 
 /** a figure the estimate priced, as the review step states it: `About $482.10`. */
 export function aboutEstimate(minor: number, config: Priced) {
@@ -76,10 +61,8 @@ export function estimateWords(
 export const COIN_PRICE_FAILED =
 	'Couldn’t check the price. Retype the amount or pick the coin again.';
 
-/** the first step's Continue, and what it says of the payment step after it. */
+/** the first step's Continue. */
 export const CONTINUE = 'Continue';
-export const NEXT_PAYMENT = 'Next: payment';
-export const CONTINUE_TO_PAYMENT = 'Continue to payment';
 
 /** a coin gift's review step: its head, the receipt's three labels, and its one press, `CONTINUE`. */
 export const REVIEW = 'Review';
@@ -329,51 +312,6 @@ export function unitPill(
 	return { state: 'picked', code: currency.code, name: `Currency: ${currency.code}`, marks: flag };
 }
 
-/**
- * the entry for a gift in kind: the unit at the end of its one box and, once a coin amount is priced,
- * its estimate before the unit (`estimateWords`), as the deployment's donor page draws them
- * (packages/app/src/lib/donate/steps/amount.tsx); the form's own card draws `giftEntry` below. a share
- * count has none. `null` on a gift in the currency, which the amount tiles take.
- *
- * `unpriced` is `COIN_PRICE_FAILED` while the price check of the coin amount in the box has failed,
- * and `null` otherwise: while a read is out, once it prices, on an empty box and under a share count.
- */
-export type UnitEntry = {
-	/** the box's accessible name. the unit at its end is hidden, so the name says what it counts. */
-	readonly name: string;
-	readonly unitLabel: string;
-	/** the figure drawn in the box, hidden from a screen reader as the unit is. */
-	readonly estimate: string | null;
-	/** the same figure in words, which the box is described by while it is drawn. */
-	readonly estimateDescription: string | null;
-	readonly unpriced: string | null;
-};
-
-export function unitEntry(
-	config: PillConfig,
-	picked: GiftUnit | undefined,
-	estimate: ReturnType<typeof coinEstimate>
-): UnitEntry | null {
-	if (picked?.kind === 'stock') {
-		return {
-			name: SHARE_COUNT,
-			unitLabel: SHARES,
-			estimate: null,
-			estimateDescription: null,
-			unpriced: null
-		};
-	}
-	if (picked?.kind !== 'coin') return null;
-	const words = estimate?.status === 'priced' ? estimateWords(estimate.minor, config) : null;
-	return {
-		name: 'Amount',
-		unitLabel: unitPill(config, { coin: true, stock: false }, picked).code,
-		estimate: words?.figure ?? null,
-		estimateDescription: words?.description ?? null,
-		unpriced: estimate?.status === 'unpriced' ? COIN_PRICE_FAILED : null
-	};
-}
-
 /** the pill's code while a stock is picked and no ticker named. */
 export const NO_TICKER = 'Ticker';
 
@@ -469,55 +407,9 @@ function trailing(
 	return estimateWords(minor, config);
 }
 
-/** the note under the cadence track, or `null` on a gift in the currency. */
-export function cadenceNote(picked: GiftUnit | undefined): string | null {
-	if (picked?.kind === 'coin') return ONE_TIME_ONLY.coin;
-	if (picked?.kind === 'stock') return ONE_TIME_ONLY.stock;
-	return null;
-}
-
 /** the coin the initial stack shows: BTC where it is served, else the first coin by ticker. */
 function exampleCoinMark(config: PillConfig): UnitMark[] {
 	const coins = [...(config.coins ?? [])].sort((a, b) => a.ticker.localeCompare(b.ticker));
 	const coin = coins.find((offer) => offer.ticker === 'btc') ?? coins[0];
 	return coin?.logo === undefined ? [] : [{ mark: 'logo', src: coin.logo }];
-}
-
-/**
- * the first step's Continue. `methods` and `one-method` head toward the payment step, whose methods
- * are named in the eyebrow's hidden description, in the order the design lists them: the
- * deployment's own, less the coin and stock the first step picks (`NOT_ON_THE_PAYMENT_STEP`).
- * `in-kind` is a coin or stock gift, which chooses no payment method: a coin's Review step lists
- * none, and a stock has no Review step.
- */
-export type ContinueCase =
-	| {
-			readonly case: 'methods' | 'one-method';
-			readonly label: typeof CONTINUE;
-			readonly eyebrow: typeof NEXT_PAYMENT;
-			readonly name: typeof CONTINUE_TO_PAYMENT;
-			readonly description: string;
-			readonly methods: readonly { readonly method: PaymentMethod; readonly label: string }[];
-	  }
-	| { readonly case: 'in-kind'; readonly label: typeof CONTINUE };
-
-/** chosen on the first step, never on the payment step. */
-const NOT_ON_THE_PAYMENT_STEP: readonly PaymentMethod[] = ['crypto', 'stock'];
-
-export function continueCase(
-	config: Pick<FormConfig, 'paymentMethods'>,
-	inKind: boolean
-): ContinueCase {
-	if (inKind) return { case: 'in-kind', label: CONTINUE };
-	const methods = PAYMENT_METHODS.filter(
-		(method) => config.paymentMethods.includes(method) && !NOT_ON_THE_PAYMENT_STEP.includes(method)
-	).map((method) => ({ method, label: PAYMENT_METHOD_LABELS[method] }));
-	return {
-		case: methods.length > 1 ? 'methods' : 'one-method',
-		label: CONTINUE,
-		eyebrow: NEXT_PAYMENT,
-		name: CONTINUE_TO_PAYMENT,
-		description: `Payment methods on the next step: ${methods.map((entry) => entry.label).join(', ')}`,
-		methods
-	};
 }

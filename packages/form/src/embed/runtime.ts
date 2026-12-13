@@ -10,11 +10,9 @@
 // this file owns the two halves of the world the form talks to, and only these two. the network
 // half is the read — `GET /api/v1/forms/:id/config`, here, off the deployment this script was
 // served from — and ./api.ts's write, which this composes: the quote port is wrapped so the
-// provider's own fields learn the total the server just named. the write is in that other module
-// because the deployment's own donation page spends it holding none of this one, and its header
-// states the rule. the payment half is ./surface.ts, which this composes too: the three ports a
-// provider owns are taken from the one surface it builds over however many processors the served
-// config names.
+// provider's own fields learn the total the server just named. the payment half is ./surface.ts,
+// which this composes too: the three ports a provider owns are taken from the one surface it builds
+// over however many processors the served config names.
 //
 // a donor coming back from a payment provider is ./resume.ts's, both ends of it, and this file
 // composes that too: what is decided here is which boot gets the one return a page can carry.

@@ -1,11 +1,9 @@
 // the unit panel's ticker search: what the Stocks group draws for the text the donor types.
 //
-// pure, with the request and the timers handed in, so the element's panel and the deployment's own
-// donation page search the same way and a spec can fire a debounce by hand. a query is asked once it
-// has stood for `TICKER_DEBOUNCE_MS`; a newer query aborts the request before it, and an answer for
-// any query but the newest is never shown — though its rows stay drawn until the newest answers.
-//
-// `../package.json` exports this module as `./ticker-search` for the deployment's own donation page.
+// pure, with the request and the timers handed in, so a spec can fire a debounce by hand. a query is
+// asked once it has stood for `TICKER_DEBOUNCE_MS`; a newer query aborts the request before it, and
+// an answer for any query but the newest is never shown — though its rows stay drawn until the
+// newest answers.
 
 import { noStockMatch, STOCK_SEARCH_FAILED } from './unit';
 import type { TickerMatch } from './v1';

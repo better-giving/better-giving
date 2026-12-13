@@ -20,9 +20,9 @@
  * has no `:root`: the card's root node carries `data-theme="default"`, and everything here that reads
  * a registry variable is declared on that node or below it — the colour layer on `:host > *`, never on
  * `:host`, which would read whatever the host page calls `--gray-1`. a host's own `--primary` or
- * `--gray-3` stops at the card's root, which declares its own. the deployment's own donor page draws
- * the card in the document tree, and its outer `[data-donate-root]` node carries the same
- * `data-theme` (packages/app/src/lib/donate/card.tsx), so the registry's `[data-theme]` block
+ * `--gray-3` stops at the card's root, which declares its own. the deployment's own donor pages read
+ * this file in the document tree, and their outer `[data-donate-root]` node carries the same
+ * `data-theme` (packages/app/src/lib/donate/page-root.tsx), so the registry's `[data-theme]` block
  * declares the scales and roles there and the colour layer sits on the node under it.
  *
  * the step number is the job, as the registry states it (../registry/styles/variables.usage.md →

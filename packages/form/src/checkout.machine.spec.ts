@@ -145,8 +145,8 @@ type HarnessOptions = {
 	/** the rail the first step's drawer picks on the way to the details step; card where unsaid. */
 	readonly method?: PaymentMethod;
 	/**
-	 * `CheckoutInput.railFromPick`: the embedded element's flow where unsaid, `false` for the
-	 * deployment's own donation page, whose payment box reports the rail.
+	 * `CheckoutInput.railFromPick`: the embedded element's flow where unsaid, `false` for a flow whose
+	 * payment box reports the rail.
 	 */
 	readonly railFromPick?: boolean;
 	readonly resume?: { readonly paymentToken: string };

@@ -31,11 +31,6 @@
 //   - a DOM import. the getters are plain records until `normalize` is applied, which is what
 //     keeps this module in the node pool. reaching for `document` here means the seam is in
 //     the wrong place.
-//
-// `../package.json` exports this module as `./connect`, which is point 2 above made concrete: the
-// deployment's own donation page (`src/lib/donate/` in packages/app) is a react adapter of exactly
-// this projection. both bans hold for that consumer as they do for the element — it takes the
-// getters through `normalize` and adds no predicate of its own.
 
 import type { SnapshotFrom } from 'xstate';
 import type { AdjustedReconciliation } from './fee';
@@ -73,7 +68,6 @@ import {
 	OPENED_TRIBUTE,
 	payerCoversFee,
 	givesOnce,
-	isInKind,
 	ONE_TIME_RAILS,
 	sharesOf,
 	type AmountDecision,
@@ -112,24 +106,18 @@ import {
 	type ReviewMethod
 } from './methods';
 import {
-	cadenceNote,
 	giftEntry,
 	giftPill,
 	HOW_MUCH,
 	unavailableCadenceName,
 	type GiftEntry,
 	coinReview,
-	continueCase,
 	currencyOf,
-	unitEntry,
 	unitKey,
 	unitOfKey,
-	unitPill,
 	SEARCH_WITH_STOCK,
 	SEARCH_WITHOUT_STOCK,
 	type CoinReview,
-	type ContinueCase,
-	type UnitEntry,
 	type UnitPill
 } from './unit';
 
@@ -472,18 +460,11 @@ export type EmployerAsk = {
 };
 
 /**
- * what the donor gives, as the first step draws it: the unit pill, the entry for a coin or shares, the
- * note under the cadence track, and the Continue's case. read off the draft rather than a committed
- * value, so the step reads what the donor is choosing; every word comes from ./unit.ts.
- *
- * `returned` is the donor back from the address screen's "Change what you give", which a renderer
- * answers by focusing the pill once, and which stands until the donor picks or leaves the step.
+ * what the donor gives, as the first step draws it beyond `GiftView`. `returned` is the donor back
+ * from the address screen's "Change what you give", which a renderer answers by focusing the pill
+ * once, and which stands until the donor picks or leaves the step.
  */
 export type UnitView = {
-	readonly pill: UnitPill;
-	readonly entry: UnitEntry | null;
-	readonly cadenceNote: string | null;
-	readonly next: ContinueCase;
 	readonly returned: boolean;
 };
 
@@ -1281,19 +1262,11 @@ export function connect<
 		normalize.button({ 'aria-busy': busy, ...props });
 
 	const offered = unitsOffered(context);
-	const inKind = isInKind(draft.unit);
-	const estimate = coinEstimate(context);
 
 	return {
 		state,
 
-		unit: {
-			pill: unitPill(asPriced(config), offered, draft.unit),
-			entry: unitEntry(asPriced(config), draft.unit, estimate),
-			cadenceNote: cadenceNote(draft.unit),
-			next: continueCase(config, inKind),
-			returned: context.unitReturned
-		},
+		unit: { returned: context.unitReturned },
 
 		gift: giftView(context),
 		giftSelect: normalize.select(giftSelectProps(context, send)),

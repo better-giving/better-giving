@@ -864,46 +864,29 @@ describe('what the donor gives, projected', () => {
 	/** waits out the estimate's debounce and lets its answer land. */
 	const priced = () => new Promise((resolve) => setTimeout(resolve, ESTIMATE_DEBOUNCE_MS + 20));
 
-	it('draws the initial pill, then the picked one, off the flow', () => {
+	it('draws the currency, then the picked coin, on the pill off the flow', () => {
 		const { actor, get } = api(undefined, { config: UNITS, ports: PRICED });
-		expect(get().unit.pill).toMatchObject({
-			state: 'initial',
-			name: 'Currency: USD. Also crypto and stocks'
-		});
+		expect(get().gift.pill).toMatchObject({ code: 'USD' });
 
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'coin', coin: 'btc' } });
-		expect(get().unit.pill).toMatchObject({ state: 'picked', code: 'BTC', name: 'Crypto: BTC' });
+		expect(get().gift.pill).toMatchObject({ state: 'picked', code: 'BTC', name: 'Crypto: BTC' });
 	});
 
-	it('states a coin’s estimate once it prices, and none for a share count', async () => {
+	it('states a coin’s estimate once it prices', async () => {
 		const { actor, get } = api(undefined, { config: UNITS, ports: PRICED });
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'coin', coin: 'btc' } });
 		(get().quantityField as { onChange: (text: string) => void }).onChange('0.005');
-		expect(get().unit.entry).toEqual({
-			name: 'Amount',
-			unitLabel: 'BTC',
-			estimate: null,
-			estimateDescription: null,
-			unpriced: null
-		});
+		expect(get().gift.entry).toMatchObject({ name: 'Amount', figure: null, unpriced: null });
 
 		await priced();
-		expect(get().unit.entry).toEqual({
+		expect(get().gift.entry).toMatchObject({
 			name: 'Amount',
-			unitLabel: 'BTC',
-			estimate: '~$482.10',
-			estimateDescription: 'About $482.10 in US dollars',
+			figure: '~$482.10',
+			description: 'About $482.10 in US dollars',
 			unpriced: null
 		});
 
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
-		expect(get().unit.entry).toEqual({
-			name: 'Number of shares',
-			unitLabel: 'shares',
-			estimate: null,
-			estimateDescription: null,
-			unpriced: null
-		});
 		expect(get().quantityField).toMatchObject({ value: '', inputMode: 'decimal' });
 	});
 
@@ -918,42 +901,40 @@ describe('what the donor gives, projected', () => {
 			(get().quantityField as { onChange: (text: string) => void }).onChange(text);
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'coin', coin: 'btc' } });
 		typeIn('0.005');
-		expect(get().unit.entry?.unpriced).toBeNull();
+		expect(get().gift.entry?.unpriced).toBeNull();
 
 		await priced();
-		expect(get().unit.entry?.unpriced).toBe(COIN_PRICE_FAILED);
+		expect(get().gift.entry?.unpriced).toBe(COIN_PRICE_FAILED);
 
 		answer = async () => null;
 		typeIn('0.006');
-		expect(get().unit.entry?.unpriced).toBeNull();
+		expect(get().gift.entry?.unpriced).toBeNull();
 		await priced();
-		expect(get().unit.entry?.unpriced).toBe(COIN_PRICE_FAILED);
+		expect(get().gift.entry?.unpriced).toBe(COIN_PRICE_FAILED);
 
 		answer = async () => 48_210;
 		typeIn('0.005');
 		await priced();
-		expect(get().unit.entry).toMatchObject({ estimate: '~$482.10', unpriced: null });
+		expect(get().gift.entry).toMatchObject({ figure: '~$482.10', unpriced: null });
 
 		answer = async () => null;
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
 		typeIn('50');
 		await priced();
-		expect(get().unit.entry?.unpriced).toBeNull();
+		expect(get().gift.entry?.unpriced).toBeNull();
 	});
 
-	it('flags Monthly unavailable with the one-time note while a coin or stock is picked', () => {
+	it('flags Monthly unavailable while a coin or stock is picked', () => {
 		const { actor, get } = api(undefined, { config: UNITS, ports: PRICED });
 		const options = () =>
 			(get().frequencyGroup as { options: { value: string; unavailable: boolean }[] }).options;
 		expect(options().every((option) => !option.unavailable)).toBe(true);
-		expect(get().unit.cadenceNote).toBeNull();
 
 		actor.send({ type: 'SET_UNIT', unit: { kind: 'stock', ticker: 'AAPL' } });
 		expect(options()).toMatchObject([
 			{ value: 'one_time', unavailable: false },
 			{ value: 'monthly', unavailable: true }
 		]);
-		expect(get().unit.cadenceNote).toBe('Stock gifts are one-time only.');
 	});
 
 	it('flags Monthly unavailable, named for the rail, while a rail that takes no repeating gift is picked', () => {
@@ -988,17 +969,6 @@ describe('what the donor gives, projected', () => {
 		});
 
 		expect(get().gift.rows.map((row) => row.method)).toEqual(['card', 'ach']);
-	});
-
-	it('names the payment step on Continue for money, and says nothing of it for a coin', () => {
-		const { actor, get } = api(undefined, { config: UNITS, ports: PRICED });
-		expect(get().unit.next).toMatchObject({
-			case: 'methods',
-			description: 'Payment methods on the next step: Card, Bank account'
-		});
-
-		actor.send({ type: 'SET_UNIT', unit: { kind: 'coin', coin: 'btc' } });
-		expect(get().unit.next).toEqual({ case: 'in-kind', label: 'Continue' });
 	});
 
 	it('lists the currency and the coins under one choice, and sends a pick off its key', () => {

@@ -844,8 +844,7 @@ describe('the two ticks a step ends on', () => {
 
 	/**
 	 * one disclosure, as ../views.ts builds it: the tick, and the body it reveals — with the note's
-	 * consent rows under its field when `consent` names them, as
-	 * packages/app/src/lib/donate/steps/amount.tsx draws them.
+	 * consent rows under its field when `consent` names them.
 	 */
 	function disclosure(
 		kind: string,

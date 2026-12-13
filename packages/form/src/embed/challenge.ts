@@ -3,8 +3,8 @@
 // (`FormConfig.altchaChallengeUrl` in ../v1.ts), and the endpoint verifies whichever it served.
 //
 // `../../package.json` exports this module as `./embed/challenge`, for the deployment's own
-// donation page to switch the way the embedded runtime (./runtime.ts) does rather than answer the
-// question a second time.
+// fundraiser sign-up (src/routes/fundraise._index.tsx in packages/app) to switch the way the
+// embedded runtime (./runtime.ts) does rather than answer the question a second time.
 
 import type { Failure } from '../checkout.machine';
 import type { FormChallenge } from '../element';

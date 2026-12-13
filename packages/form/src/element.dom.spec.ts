@@ -11301,8 +11301,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 });
 
 // the served config's deductibility statement, drawn once on the review step in the registry's block
-// note and by no wording of the element's own (the hosted page's twin is in
-// packages/app/src/lib/donate/card.dom.spec.tsx).
+// note and by no wording of the element's own.
 describe('the deductibility statement', () => {
 	it('draws the sentence the config carries, above the receipt line and the press', async () => {
 		const card = await atReview();

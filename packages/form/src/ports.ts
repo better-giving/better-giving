@@ -21,11 +21,6 @@
 // asserted in a millisecond and, more usefully, be asserted for a deadline that has already
 // passed — which is the case that actually happens, because nobody sits on a donation form for
 // ten days.
-//
-// `../package.json` exports this module as `./ports`, types only. the deployment's own donation page
-// builds this same object for itself — a same-origin quote, the clock, and the two the payment
-// surface owns — so what a port is stays one declaration rather than one per surface, and the ban
-// above is the same ban on both.
 
 import type { DonationStatus, PaymentMethod, Quote, QuoteRequest, StockPledgeRequest } from './v1';
 
