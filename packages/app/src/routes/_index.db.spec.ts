@@ -11,8 +11,7 @@ import {
 	type ShouldRevalidateFunctionArgs
 } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NO_FORM, RESUMING_HEADING, STEP_HEADINGS } from '$lib/donate/copy';
-import { shownStep } from '$lib/donate/shown-step.testing';
+import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { defaultDonationPage } from '$lib/page/defaults';
 import { createDb } from '$lib/server/db/client';
@@ -727,7 +726,7 @@ describe('a published Donation page the read rule refuses', () => {
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
 		const html = markup(answered.data);
-		expect(html).toContain('$25');
+		expect(html).toContain(`<bg-donate-form form="${formId}"`);
 		expect(html).not.toContain('data-area="title"');
 		expect(log).toHaveBeenCalledWith(
 			expect.stringContaining('fails the read rule'),
@@ -1139,21 +1138,15 @@ describe('what / lets be kept', () => {
 });
 
 describe('a donor back on / from authorizing their gift', () => {
-	// the stamp is all the server can see of a return — the token is the card's to claim once the
-	// flow starts — and it is what keeps the first paint from showing an empty donation form to a
-	// donor who may already have paid.
-	it('draws the resume takeover rather than the amount step', async () => {
+	it('reads the stamp as a return of the Donation page’s settings row', async () => {
 		const formId = await donationFormId();
 		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=${formId}`);
 		expect(answered.data).toMatchObject({ resuming: true });
-		const shown = shownStep(markup(answered.data));
-		expect(shown).toContain(RESUMING_HEADING);
-		expect(shown).not.toContain(STEP_HEADINGS[0]);
 	});
 
 	// a return address saved before the page moved to `/` still completes: /donate forwards with its
 	// query string, and the page reads the stamp off the address it lands on.
-	it('draws the takeover for a return through the old /donate address', async () => {
+	it('reads the stamp on a return through the old /donate address', async () => {
 		const formId = await donationFormId();
 		const forwarded = oldAddress.loader({
 			request: new Request(`${OWN}/donate?${RESUME_FORM_PARAM}=${formId}&token=abc`)
@@ -1165,32 +1158,21 @@ describe('a donor back on / from authorizing their gift', () => {
 		const answered = await visit(STRIPE, {}, landed.search);
 
 		expect(answered.data).toMatchObject({ resuming: true });
-		expect(shownStep(markup(answered.data))).toContain(RESUMING_HEADING);
 	});
 
-	it('draws the takeover on the donation box drawn alone', async () => {
+	it('reads the stamp on the donation box drawn alone', async () => {
 		const formId = await donationFormId();
 		await publishUnreadable();
 		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=${formId}`);
 		expect(answered.data).toMatchObject({ kind: 'plain', resuming: true });
-		expect(shownStep(markup(answered.data))).toContain(RESUMING_HEADING);
 	});
 
 	// a return is claimed by the settings row it names and by nothing else: the stamp may have been
 	// left on a link by a form embedded on the organisation's own site.
-	it('draws the amount step for a stamp naming another form', async () => {
+	it('reads no return from a stamp naming another form', async () => {
 		await donationFormId();
 		const answered = await visit(STRIPE, {}, `?${RESUME_FORM_PARAM}=frm_donorpage000002`);
 		expect(answered.data).toMatchObject({ resuming: false });
-		const shown = shownStep(markup(answered.data));
-		expect(shown).toContain(STEP_HEADINGS[0]);
-		expect(shown).not.toContain(RESUMING_HEADING);
-	});
-
-	it('draws the amount step where there is no stamp', async () => {
-		const shown = shownStep(markup((await visit()).data));
-		expect(shown).toContain(STEP_HEADINGS[0]);
-		expect(shown).not.toContain(RESUMING_HEADING);
 	});
 });
 

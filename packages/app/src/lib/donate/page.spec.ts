@@ -706,8 +706,8 @@ describe('an ended page’s way on to /donate', () => {
 	});
 });
 
-// the entry card's press and a pledge's emailed instructions (./takeover.tsx) are links drawn as the
-// registry's secondary press, and the page's link ink, `.page-ground a`, outranks the variant's own
+// the entry card's press is a link drawn as the registry's secondary press, and the page's link
+// ink, `.page-ground a`, outranks the variant's own
 // `.ds-btn-secondary`.
 describe('a link drawn as the registry’s secondary press', () => {
 	const buttonText = readFileSync(

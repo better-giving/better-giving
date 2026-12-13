@@ -1,15 +1,7 @@
-import type { ChallengeSeams } from '@better-giving/form/embed/challenge';
-import type {
-	PaymentChangeLike,
-	PaymentElementLike,
-	StripeLike
-} from '@better-giving/form/embed/stripe';
-import type { TurnstileLike } from '@better-giving/form/embed/turnstile';
 import type { FeeRules, FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DonateCard } from './card';
 import {
 	ProgramClosedPage,
 	ProgramPage,
@@ -32,11 +24,6 @@ const element = vi.hoisted(() => ({
 }));
 vi.mock('@better-giving/form/element', () => element);
 
-// happy-dom has no popover methods, and the card's closed choices (./choice.tsx) are shown as one.
-if (!('showPopover' in HTMLElement.prototype)) {
-	Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
-}
-
 const FEE_RULES: FeeRules = {
 	card: { percent: 0.029, fixedMinor: 30 },
 	apple_pay: { percent: 0.029, fixedMinor: 30 },
@@ -50,7 +37,7 @@ const FEE_RULES: FeeRules = {
 	ira_qcd: { percent: 0, fixedMinor: 0 }
 };
 
-/** the config the route builds for a program page: no `program`, so the card offers none. */
+/** the config the route builds for a program page: no `program`, so the form offers none. */
 const CONFIG: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000002',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
@@ -92,64 +79,6 @@ const ORG: ProgramPageProps['org'] = {
 	}
 };
 
-/** the challenge widget, minting a token as soon as it is drawn and again on every reset. */
-const CHALLENGE: ChallengeSeams = {
-	turnstile: {
-		load: async () => {
-			let answer: (token: string) => void = () => {};
-			let minted = 0;
-			const mint = (): void => {
-				minted += 1;
-				answer(`tok_minted_${minted}`);
-			};
-			const api: TurnstileLike = {
-				render: (_node, options) => {
-					answer = options.callback ?? (() => {});
-					mint();
-					return 'widget-1';
-				},
-				reset: mint,
-				remove: () => {}
-			};
-			return api;
-		},
-		delay: () => () => {}
-	}
-};
-
-/** the card processor, as a plain object, with the one report the flow needs off it: the rail. */
-function paymentProvider() {
-	const change: ((payload: PaymentChangeLike) => void)[] = [];
-	const element = {
-		mount: () => {},
-		focus: () => {},
-		collapse: () => {},
-		on: (event: string, handler: (payload: PaymentChangeLike) => void) => {
-			if (event === 'change') change.push(handler);
-		},
-		off: () => {},
-		destroy: () => {}
-	} as unknown as PaymentElementLike;
-	const stripe = {
-		elements: () => ({ create: () => element, update: async () => {}, submit: async () => ({}) }),
-		confirmPayment: () => new Promise(() => {}),
-		retrievePaymentIntent: async () => ({})
-	} as unknown as StripeLike;
-	return {
-		seams: {
-			payment: { stripe: { load: async () => stripe, delay: () => () => {} } },
-			challenge: CHALLENGE
-		},
-		pick: (type: string) => {
-			act(() => {
-				for (const handler of [...change]) {
-					handler({ collapsed: false, empty: false, value: { type } });
-				}
-			});
-		}
-	};
-}
-
 async function mount(node: ReactNode): Promise<HTMLElement> {
 	const host = document.createElement('div');
 	document.body.appendChild(host);
@@ -168,8 +97,6 @@ async function mount(node: ReactNode): Promise<HTMLElement> {
 	});
 	return host;
 }
-
-const payment = paymentProvider();
 
 function programPage(overrides: Partial<ProgramPageProps> = {}) {
 	return mount(
@@ -196,53 +123,6 @@ function one(root: HTMLElement, selector: string): HTMLElement {
 	const node = root.querySelector(selector);
 	if (!(node instanceof HTMLElement)) throw new Error(`nothing matched ${selector}`);
 	return node;
-}
-
-function press(node: HTMLElement): void {
-	act(() => {
-		node.click();
-	});
-}
-
-function type(root: HTMLElement, selector: string, value: string): void {
-	const box = one(root, selector);
-	if (!(box instanceof HTMLInputElement)) throw new Error(`${selector} is not an input`);
-	act(() => {
-		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, value);
-		box.dispatchEvent(new Event('input', { bubbles: true }));
-	});
-}
-
-/** the quote requests the card posts, read back as the bodies it sent; none is answered. */
-function sent(): Record<string, unknown>[] {
-	const bodies: Record<string, unknown>[] = [];
-	vi.stubGlobal(
-		'fetch',
-		vi.fn((_url: string, init?: RequestInit) => {
-			bodies.push(JSON.parse(String(init?.body)));
-			return new Promise<Response>(() => {});
-		})
-	);
-	return bodies;
-}
-
-// the first step's Continue stands in `.next` under its eyebrow, the other steps' on the step.
-const CONTINUE =
-	'section.step:not([hidden]) > button[part~="action"], section.step:not([hidden]) > .next > button[part~="action"]';
-
-async function donate(root: HTMLElement): Promise<void> {
-	press(one(root, '.tiles > label:nth-of-type(2)'));
-	press(one(root, CONTINUE));
-	// the challenge is drawn on arrival at the details step, through a promise chain of its own.
-	await act(async () => {
-		for (let at = 0; at < 4; at += 1) await Promise.resolve();
-	});
-	type(root, '#email', 'donor@example.org');
-	type(root, '#first-name', 'Ada');
-	type(root, '#last-name', 'Lovelace');
-	press(one(root, CONTINUE));
-	payment.pick('card');
-	press(one(root, 'button[part~="submit"]'));
 }
 
 /** the text of the element `labelled`'s `aria-labelledby` names. */
@@ -381,199 +261,6 @@ describe('the console link in the footer, for an operator who carries the marker
 	// the preview is what a donor sees, and a donor carries no marker.
 	it('is not drawn in the editor’s preview', async () => {
 		expect((await asStaff(true)).querySelector('a[href="/admin"]')).toBeNull();
-	});
-});
-
-describe('the donation card handed `pageProgramId`', () => {
-	it('starts the flow on it, so every quote carries it', async () => {
-		const bodies = sent();
-		const root = await mount(
-			<DonateCard config={CONFIG} seams={payment.seams} pageProgramId="prog-pantry" />
-		);
-		await donate(root);
-		expect(bodies[0]).toMatchObject({ pageProgramId: 'prog-pantry' });
-	});
-
-	it('sends no such key when handed none', async () => {
-		const bodies = sent();
-		const root = await mount(<DonateCard config={CONFIG} seams={payment.seams} />);
-		await donate(root);
-		expect(bodies).toHaveLength(1);
-		expect(bodies[0]).not.toHaveProperty('pageProgramId');
-	});
-});
-
-describe('the donation card when the gift endpoint answers the quote as an unknown form', () => {
-	const UNKNOWN = {
-		error: 'form_not_found',
-		message: 'No form with id `ff00…0002` exists on this deployment.',
-		fix: 'Check the `form` attribute on the donation element against the snippet shown under Forms in /admin.'
-	};
-	const STOPPED = 'This program stopped taking gifts. You can still give on the donate page.';
-	const CONFIG_READ = `/api/v1/forms/${encodeURIComponent(CONFIG.formId)}/config`;
-
-	/**
-	 * the quote refused as the endpoint refuses both a program archived since the page was drawn and a
-	 * form that is gone, with the form's config read answering `config`: OK where only the program
-	 * closed, the same refusal where the form is gone, not reached, or never answered until its signal
-	 * aborts, as `fetch` rejects. a read that answers does so once `until` settles.
-	 */
-	function answeredUnknown(
-		config: 'reads' | 'gone' | 'unreachable' | 'never' = 'reads',
-		until: Promise<void> = Promise.resolve()
-	) {
-		const unknown = () =>
-			new Response(JSON.stringify(UNKNOWN), {
-				status: 404,
-				headers: { 'content-type': 'application/json' }
-			});
-		const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-			if (url !== CONFIG_READ) return unknown();
-			if (config === 'never') {
-				return new Promise<Response>((_answer, refuse) => {
-					init?.signal?.addEventListener('abort', () =>
-						refuse(new DOMException('The operation was aborted.', 'AbortError'))
-					);
-				});
-			}
-			await until;
-			if (config === 'unreachable') throw new TypeError('Failed to fetch');
-			return config === 'gone'
-				? unknown()
-				: new Response(JSON.stringify({ formId: CONFIG.formId }), {
-						status: 200,
-						headers: { 'content-type': 'application/json' }
-					});
-		});
-		vi.stubGlobal('fetch', fetch);
-		return fetch;
-	}
-
-	function configReads(fetch: ReturnType<typeof answeredUnknown>): number {
-		return fetch.mock.calls.filter(([url]) => url === CONFIG_READ).length;
-	}
-
-	async function settled(): Promise<void> {
-		await act(async () => {
-			for (let at = 0; at < 4; at += 1) await new Promise((done) => setTimeout(done, 0));
-		});
-	}
-
-	async function refused(root: HTMLElement): Promise<void> {
-		await donate(root);
-		await settled();
-	}
-
-	/** what the card shows and what its live region holds, which is what a donor sees and hears. */
-	function heardAndSeen(root: HTMLElement): string {
-		const region = one(root, '[role="status"]');
-		return `${one(root, 'section.takeover').textContent} ${region.textContent}`;
-	}
-
-	it('says the program stopped taking gifts and links the donate page, on a program page whose form still reads', async () => {
-		let answer: () => void = () => {};
-		const fetch = answeredUnknown(
-			'reads',
-			new Promise((done) => {
-				answer = done;
-			})
-		);
-		const root = await mount(
-			<DonateCard config={CONFIG} seams={payment.seams} pageProgramId="prog-coats" />
-		);
-		await refused(root);
-		// the quote is refused and the config read is out: neither the screen nor the region has the
-		// API's sentence while the card waits on it.
-		expect(configReads(fetch)).toBe(1);
-		expect(heardAndSeen(root)).not.toContain(UNKNOWN.message);
-		expect(heardAndSeen(root)).not.toContain(UNKNOWN.fix);
-		await act(async () => answer());
-		await settled();
-		expect(heardAndSeen(root)).not.toContain(UNKNOWN.message);
-		expect(heardAndSeen(root)).toContain(STOPPED);
-		const takeover = one(root, 'section.takeover');
-		expect(takeover.hidden).toBe(false);
-		expect(takeover.textContent).toContain(STOPPED);
-		const link = [...takeover.querySelectorAll('a')].find((a) => a.textContent === 'donate page');
-		expect(link?.getAttribute('href')).toBe('/');
-		expect(root.textContent).not.toContain(UNKNOWN.message);
-		expect(root.textContent).not.toContain(UNKNOWN.fix);
-	});
-
-	it('offers no Try again once the program has stopped taking gifts', async () => {
-		answeredUnknown();
-		const root = await mount(
-			<DonateCard config={CONFIG} seams={payment.seams} pageProgramId="prog-coats" />
-		);
-		await refused(root);
-		const takeover = one(root, 'section.takeover');
-		const visible = [...takeover.querySelectorAll('button')].filter(
-			(button) => !button.hidden && button.closest('[hidden]') === null
-		);
-		expect(visible).toEqual([]);
-	});
-
-	it('keeps the API’s own sentence on a program page whose form’s config is gone too', async () => {
-		const fetch = answeredUnknown('gone');
-		const root = await mount(
-			<DonateCard config={CONFIG} seams={payment.seams} pageProgramId="prog-coats" />
-		);
-		await refused(root);
-		expect(configReads(fetch)).toBe(1);
-		const takeover = one(root, 'section.takeover');
-		expect(takeover.hidden).toBe(false);
-		expect(takeover.textContent).not.toContain(STOPPED);
-		expect(takeover.textContent).toContain(UNKNOWN.message);
-	});
-
-	it('keeps the API’s own sentence on a program page whose config re-read never arrives', async () => {
-		const fetch = answeredUnknown('unreachable');
-		const root = await mount(
-			<DonateCard config={CONFIG} seams={payment.seams} pageProgramId="prog-coats" />
-		);
-		await refused(root);
-		expect(configReads(fetch)).toBe(1);
-		const takeover = one(root, 'section.takeover');
-		expect(takeover.textContent).not.toContain(STOPPED);
-		expect(takeover.textContent).toContain(UNKNOWN.message);
-	});
-
-	it('shows the API’s own sentence five seconds after the refusal on a program page whose config read never answers, and not before', async () => {
-		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
-		const fetch = answeredUnknown('never');
-		const root = await mount(
-			<DonateCard config={CONFIG} seams={payment.seams} pageProgramId="prog-coats" />
-		);
-		await donate(root);
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(0);
-		});
-		expect(configReads(fetch)).toBe(1);
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(4_999);
-		});
-		expect(heardAndSeen(root)).not.toContain(UNKNOWN.message);
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(1);
-		});
-		const takeover = one(root, 'section.takeover');
-		expect(takeover.hidden).toBe(false);
-		expect(takeover.textContent).not.toContain(STOPPED);
-		expect(takeover.textContent).toContain(UNKNOWN.message);
-	});
-
-	it('keeps the API’s own sentence, and reads no config, on a card with no program page', async () => {
-		const fetch = answeredUnknown('reads');
-		const root = await mount(<DonateCard config={CONFIG} seams={payment.seams} />);
-		await refused(root);
-		expect(configReads(fetch)).toBe(0);
-		const takeover = one(root, 'section.takeover');
-		expect(takeover.hidden).toBe(false);
-		expect(takeover.textContent).not.toContain(STOPPED);
-		expect(takeover.textContent).toContain(UNKNOWN.message);
 	});
 });
 

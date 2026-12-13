@@ -6,14 +6,15 @@ import { type Block, blocks, type Scope, substitute } from './page-colour.testin
 // red hat mono is declared at the weights ../../../../operator/src/styles/fonts.css gives it files
 // for. a rule that sets the mono family at another weight is matched to a neighbour or synthesised
 // without a word, so no sheet may ask for one. this reads the declared set off that sheet, then
-// every rule that draws something in the mono face: /admin's operator styles, the hosted donor
-// page (./page.css) and the form rules that page inherits for a mono element (the `.value` figures).
+// every rule that draws something in the mono face: /admin's operator styles and the hosted donor
+// page (./page.css). the gift form's mono figures are inside the element's shadow root, set in its
+// own `--_font-mono`, the platform's monospace faces (packages/form/src/styles/tokens.css), and
+// never in red hat mono.
 //
-// a weight is rarely written on the rule that names the family: `.value` sets the family and
-// `.entry.total .value.amount` sets the weight. so a rule is on a mono element when its last
-// compound carries a class some single-class rule gives the mono family, or is an element some
-// element-only rule gives it (`pre` in `.adm-slab pre`), unless another rule gives that very
-// compound a different family (`.value.name`).
+// a weight is rarely written on the rule that names the family. so a rule is on a mono element when
+// its last compound carries a class some single-class rule gives the mono family, or is an element
+// some element-only rule gives it (`pre` in `.adm-slab pre`), unless another rule gives that very
+// compound a different family.
 //
 // a weight is asked inside a mono element too. ../../../../operator/src/styles/base.css sets `b`
 // and `strong` to `bolder`, which computes from the parent's weight by css's table
@@ -169,11 +170,9 @@ function monoAsks(sheets: readonly Block[][], scope: Scope, pageSheet: readonly 
 const tokens = blocks(operator('tokens.css'));
 const formTokens = blocks(form('tokens.css'));
 const pageSheet = blocks(read('./page.css'));
-const formSheets = [blocks(form('parts.css'))];
 const operatorSheets = [blocks(operator('base.css')), blocks(operator('adm.css'))];
 
-// custom properties only, in source order: the operator's weight ladder, the form's, and the weight
-// the hosted page sets for a figure it sends (`--_w-sent`, on `.page div`).
+// custom properties only, in source order: the operator's weight ladder, the form's, and the page's.
 const scope: Scope = Object.assign(
 	{},
 	...[...tokens, ...formTokens, ...pageSheet].map((b) =>
@@ -195,10 +194,6 @@ describe('the weights asked of the mono face', () => {
 	it('are found on the rules that draw a mono element', () => {
 		const asks = monoAsks([...operatorSheets, pageSheet], scope, pageSheet);
 		expect(asks.map((a) => a.selector)).toContain('.adm-code');
-		// the live read: the donor page's total is restated at the medium weight, so it is found
-		// when the page restatement is withheld and the form's own 600 stands.
-		const unrestated = monoAsks([...formSheets], scope, []);
-		expect(unrestated).toContainEqual({ selector: '.entry.total .value.amount', weight: 600 });
 	});
 
 	it('reads an element-only rule and a selector inside `:is()` into the mono set', () => {
@@ -223,13 +218,13 @@ describe('the weights asked of the mono face', () => {
 	});
 
 	it('land on a file for every bold inside a mono element in /admin', () => {
-		// the hosted donor page draws its mono figures as text the card sets, never markup a `b`
-		// could stand in, so the operator sheets are the whole of where one can.
+		// the hosted donor page draws its mono figures as plain text, never markup a `b` could
+		// stand in, so the operator sheets are the whole of where one can.
 		expect(syntheticBolds(operatorSheets, scope, shipped)).toEqual([]);
 	});
 
 	it('are all declared, in /admin and on the hosted donor page', () => {
-		const asks = monoAsks([...operatorSheets, pageSheet, ...formSheets], scope, pageSheet);
+		const asks = monoAsks([...operatorSheets, pageSheet], scope, pageSheet);
 		const undeclared = asks.filter((ask) => !shipped.includes(ask.weight));
 		expect(undeclared).toEqual([]);
 	});

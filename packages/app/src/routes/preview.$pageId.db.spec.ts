@@ -460,11 +460,11 @@ describe('a draft the read rule refuses', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const campaign = await neverPublishedCampaign({});
 		const data = await load(campaign.id);
-		expect(data.kind).toBe('plain');
+		if (data.kind !== 'plain') throw new Error(`drew ${data.kind}`);
 		const html = renderToStaticMarkup(
 			createElement(preview.default, { loaderData: data } as unknown as Route.ComponentProps)
 		);
 		expect(html).toMatch(/^<div inert="">/);
-		expect(html).toContain('$25');
+		expect(html).toContain(`<bg-donate-form form="${data.config.formId}"`);
 	});
 });

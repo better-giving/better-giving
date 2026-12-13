@@ -10,8 +10,7 @@ import {
 	type ShouldRevalidateFunctionArgs
 } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NO_FORM, RESUMING_HEADING, STEP_HEADINGS } from '$lib/donate/copy';
-import { shownStep } from '$lib/donate/shown-step.testing';
+import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { NEW_FORM } from '$lib/forms/new-form';
 import { defaultCampaign } from '$lib/page/defaults';
@@ -369,23 +368,6 @@ describe('a published campaign with a goal', () => {
 	});
 });
 
-describe('a published campaign’s amount labels', () => {
-	it('draw beside the suggested amount each names', async () => {
-		await campaign({
-			published: {
-				...defaultCampaign(),
-				amountLabels: [{ amountMinor: 5000, label: 'Two warm coats' }]
-			}
-		});
-
-		const answered = await visit();
-		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-		const html = markup(answered.data);
-		expect(html.match(/class="amount-label"/g)).toHaveLength(1);
-		expect(element(html, 'span', 'class="amount-label"')).toContain('Two warm coats');
-	});
-});
-
 describe('a published campaign the read rule refuses', () => {
 	it.each([
 		{ why: 'missing its shape', published: {} },
@@ -402,7 +384,7 @@ describe('a published campaign the read rule refuses', () => {
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
 		const html = markup(answered.data);
-		expect(html).toContain('$25');
+		expect(html).toContain(`<bg-donate-form form="${formId}"`);
 		expect(html).not.toContain('data-area="title"');
 		expect(log).toHaveBeenCalledWith(
 			expect.stringContaining('fails the read rule'),
@@ -897,43 +879,26 @@ describe('what a live campaign lets be kept', () => {
 });
 
 describe('a donor back at a campaign from authorizing their gift', () => {
-	// the stamp is all the server can see of a return — the token is the card's to claim once the
-	// flow starts — and it is what keeps the first paint from showing an empty donation form to a
-	// donor who may already have paid.
-	it('draws the resume takeover rather than the amount step', async () => {
+	it('reads the stamp as a return of this campaign’s settings row', async () => {
 		const formId = await campaign();
 		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}`);
 		expect(answered.data).toMatchObject({ resuming: true });
-		const shown = shownStep(markup(answered.data));
-		expect(shown).toContain(RESUMING_HEADING);
-		expect(shown).not.toContain(STEP_HEADINGS[0]);
 	});
 
-	it('draws the takeover on the donation box drawn alone', async () => {
+	it('reads the stamp on the donation box drawn alone', async () => {
 		const formId = await campaign({ published: {} });
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}`);
 		expect(answered.data).toMatchObject({ kind: 'plain', resuming: true });
-		expect(shownStep(markup(answered.data))).toContain(RESUMING_HEADING);
 	});
 
 	// a return is claimed by the settings row it names and by nothing else: another campaign's row,
 	// or a form embedded on the organisation's own site, is no return of this one's.
-	it('draws the amount step for a stamp naming another campaign’s settings row', async () => {
+	it('reads no return from a stamp naming another campaign’s settings row', async () => {
 		await campaign();
 		const other = await campaign({ name: 'Spring fun run', slug: 'spring-fun-run' });
 		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${other}`);
 		expect(answered.data).toMatchObject({ resuming: false });
-		const shown = shownStep(markup(answered.data));
-		expect(shown).toContain(STEP_HEADINGS[0]);
-		expect(shown).not.toContain(RESUMING_HEADING);
-	});
-
-	it('draws the amount step where there is no stamp', async () => {
-		await campaign();
-		const shown = shownStep(markup((await visit()).data));
-		expect(shown).toContain(STEP_HEADINGS[0]);
-		expect(shown).not.toContain(RESUMING_HEADING);
 	});
 });
 
