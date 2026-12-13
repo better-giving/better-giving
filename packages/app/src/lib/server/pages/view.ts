@@ -40,10 +40,10 @@ import { type MessageCursor, readShownMessages } from './messages';
 // ../../../routes/api.v1.forms.$id.config.ts reads it, so the page and the embed refuse on the same
 // ladder: an account approved for no rail refuses here for the same reason the endpoint does. the
 // preview reads that row as publishing the draft would leave it (`asPublished` below), with the
-// draft's amount labels. the gift itself goes through `/api/v1/forms/:id/donations` like any form's, same-origin, and this
-// deployment's own origin is accepted off that request (`corsHeaders` in ../api/cors.ts,
-// `acceptableHostnames` in ../donations/quote.ts) — a donor page is on no `site` row and on no
-// form's `allowed_origins`, so unticking a site never takes one down.
+// draft's amount labels. the gift itself goes through `/api/v1/forms/:id/donations` like any
+// form's, same-origin, and this deployment's own origin is accepted off that request
+// (`corsHeaders` in ../api/cors.ts, `acceptableHostnames` in ../donations/quote.ts) — a donor page
+// is on no `site` row and on no form's `allowed_origins`, so unticking a site never takes one down.
 //
 // the box opens where the drawn document's switches say — the published one for a donor, the draft
 // in the preview — so a switch saved in the editor reaches donors at Publish, with the rest of the
