@@ -2106,7 +2106,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 .tiles > .unit-figure {
-	grid-column: 1 / -1;
 	text-align: end;
 }
 

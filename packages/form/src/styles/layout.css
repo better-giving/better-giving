@@ -552,7 +552,8 @@ form {
 	min-inline-size: 0;
 }
 
-.tiles > .entry {
+/* the free entry and a coin amount's estimate under it (`.unit-figure` in ./parts.css). */
+.tiles > :is(.entry, .unit-figure) {
 	grid-column: 1 / -1;
 }
 
