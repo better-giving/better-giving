@@ -1186,13 +1186,13 @@ describe('what re-reads / under a gift in progress', () => {
 		};
 	}
 
-	// the card builds its checkout from the config the loader returns and stops it when a new one
-	// arrives, and this route draws one page whose settings row never changes under it.
-	it('keeps the config for a navigation that stays on the page', () => {
+	// the page is one load's: a re-read could only redraw it around the gift form element holding a
+	// gift, or draw a refusal in its place and take the element off the document.
+	it('keeps the page for a navigation that stays on it', () => {
 		expect(donatePage.shouldRevalidate(asked('/?utm_source=mail'))).toBe(false);
 	});
 
-	it('keeps the config for a submission on the page', () => {
+	it('keeps the page for a submission on it', () => {
 		const posted = asked('/', {
 			formMethod: 'POST',
 			formAction: '/',
@@ -1204,14 +1204,14 @@ describe('what re-reads / under a gift in progress', () => {
 
 	// the element scrubs the stamp with `history.replaceState`, out of react router's sight, so the
 	// next navigation is asked from the stamped address the router still holds.
-	it('keeps the config when the resume stamp leaves the address', () => {
+	it('keeps the page when the resume stamp leaves the address', () => {
 		const stamped = asked('/', {
 			currentUrl: new URL(`/?${RESUME_FORM_PARAM}=frm_donorpage000001`, OWN)
 		});
 		expect(donatePage.shouldRevalidate(stamped)).toBe(false);
 	});
 
-	it('keeps the config for a revalidate on the same address', () => {
+	it('keeps the page for a revalidate on the same address', () => {
 		expect(donatePage.shouldRevalidate(asked('/'))).toBe(false);
 	});
 });

@@ -105,8 +105,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 
 /**
  * the loader runs again only for an address naming another campaign, which owns another settings
- * row and so serves another config. on the same address a re-read could only swap the config under
- * a gift in progress and end it — the argument is `shouldRevalidate` in ./_index.tsx.
+ * row and so serves another config. on the same address a re-read could only redraw the page around
+ * a gift in progress, or end it — the argument is `shouldRevalidate` in ./_index.tsx.
  */
 export function shouldRevalidate({ currentParams, nextParams }: ShouldRevalidateFunctionArgs) {
 	return currentParams.slug !== nextParams.slug;

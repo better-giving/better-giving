@@ -43,8 +43,8 @@ export function loader({ context, params, request }: Route.LoaderArgs) {
 
 /**
  * the loader runs again only for an address naming another program: on the same address a re-read
- * could only swap the config under a gift in progress, the argument `shouldRevalidate` in
- * ./_index.tsx makes.
+ * could only redraw the page around a gift in progress, or end it, the argument `shouldRevalidate`
+ * in ./_index.tsx makes.
  */
 export function shouldRevalidate({ currentParams, nextParams }: ShouldRevalidateFunctionArgs) {
 	return currentParams.id !== nextParams.id;
