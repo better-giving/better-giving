@@ -493,8 +493,12 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			}
 		}
 	];
+	// 416 is the narrowest card on the wider inset, its content box exactly `calc(26em - 2px)` in
+	// ./styles/layout.css, and 413 is the widest whole pixel under it.
 	const WIDTHS = [
 		{ viewport: 375, card: 335 },
+		{ viewport: 1440, card: 413 },
+		{ viewport: 1440, card: 416 },
 		{ viewport: 1440, card: 480 }
 	];
 	const CASES = SHAPES.flatMap((shape) => WIDTHS.map((width) => ({ ...shape, ...width })));
