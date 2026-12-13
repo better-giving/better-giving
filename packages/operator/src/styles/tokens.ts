@@ -49,11 +49,13 @@ export const ADMIN_TOKENS = {
 	'--admin-tone-note-tint': '#ecf1f7',
 
 	// ---- type ----
-	// both stacks are copied whole, first face included. that face is self-hosted by ./fonts.css and
-	// a mail client fetches nothing, so it is never found and the stack falls through to the system
+	// both stacks are copied whole, first face included. that face is self-hosted by ./fonts.css, its
+	// stand-ins are declared there too, and a mail client fetches nothing and reads no `@font-face`,
+	// so none of them is ever found and the stack falls through to the system
 	// faces behind it — which is how a mail keeps the operator surfaces' own stack without loading a
 	// web font, the thing packages/emails/src/components/layout.tsx says its shell may not grow.
-	'--admin-font-sans': "'Red Hat Text', ui-sans-serif, system-ui, 'Segoe UI', sans-serif",
+	'--admin-font-sans':
+		"'Red Hat Text', 'Red Hat Text Liberation', 'Red Hat Text DejaVu', ui-sans-serif, system-ui, 'Segoe UI', sans-serif",
 	'--admin-font-mono':
 		"'Red Hat Mono', ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
 	// the steps of the type scale rather than the roles above them, and that is the one place a mail

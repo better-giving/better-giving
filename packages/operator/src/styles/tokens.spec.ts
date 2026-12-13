@@ -171,11 +171,13 @@ describe('the mail token mirror still says what tokens.css says', () => {
 		expect([...repointedDeclarations(CSS).keys()]).toEqual([]);
 		expect(Object.fromEntries(repointed)).toEqual({
 			'--font-body': {
-				value: "'Red Hat Text', ui-sans-serif, system-ui, 'Segoe UI', sans-serif",
+				value:
+					"'Red Hat Text', 'Red Hat Text Liberation', 'Red Hat Text DejaVu', ui-sans-serif, system-ui, 'Segoe UI', sans-serif",
 				important: true
 			},
 			'--font-display': {
-				value: "'Red Hat Display', ui-sans-serif, system-ui, 'Segoe UI', sans-serif",
+				value:
+					"'Red Hat Display', 'Red Hat Display Liberation', 'Red Hat Display DejaVu', ui-sans-serif, system-ui, 'Segoe UI', sans-serif",
 				important: true
 			},
 			'--font-mono': {

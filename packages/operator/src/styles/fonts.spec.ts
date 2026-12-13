@@ -10,18 +10,53 @@ const DIR = new URL('./fonts/', import.meta.url);
 
 type Face = { family: string; file: string; weight: number; style: string };
 
-/** every `@font-face` in the sheet, as the family, file, weight and style it declares. */
+/** every `@font-face` block's body, comments out. */
+const bodiesOf = (css: string) =>
+	[...stripComments(css).matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body = '']) => body);
+
+/** a descriptor's value in a block's body, or `''`. */
+const descriptor = (body: string, name: string) =>
+	new RegExp(`(?<![\\w-])${name}\\s*:\\s*([^;]+);`).exec(body)?.[1]?.trim() ?? '';
+
+/** every `@font-face` in the sheet with a file, as the family, file, weight and style it declares. */
 function facesOf(css: string): Face[] {
-	return [...stripComments(css).matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body = '']) => {
-		const read = (property: string) =>
-			new RegExp(`${property}\\s*:\\s*([^;]+);`).exec(body)?.[1]?.trim() ?? '';
-		return {
-			family: read('font-family').replace(/^['"]|['"]$/g, ''),
-			file: /url\(\s*['"]?\.\/fonts\/([^'")]+)['"]?\s*\)/.exec(read('src'))?.[1] ?? '',
-			weight: Number(read('font-weight')),
-			style: read('font-style')
-		};
-	});
+	return bodiesOf(css)
+		.filter((body) => /url\(/.test(descriptor(body, 'src')))
+		.map((body) => ({
+			family: descriptor(body, 'font-family').replace(/^['"]|['"]$/g, ''),
+			file: /url\(\s*['"]?\.\/fonts\/([^'")]+)['"]?\s*\)/.exec(descriptor(body, 'src'))?.[1] ?? '',
+			weight: Number(descriptor(body, 'font-weight')),
+			style: descriptor(body, 'font-style')
+		}));
+}
+
+type Fallback = Omit<Face, 'file'> & {
+	locals: string[];
+	size: number;
+	ascent: number;
+	descent: number;
+	gap: number;
+};
+
+/** every `@font-face` in the sheet that names a face the reader already has rather than a file. */
+function fallbacksOf(css: string): Fallback[] {
+	return bodiesOf(css)
+		.filter((body) => !/url\(/.test(descriptor(body, 'src')))
+		.map((body) => {
+			const percent = (name: string) => Number(/^([\d.]+)%$/.exec(descriptor(body, name))?.[1]);
+			return {
+				family: descriptor(body, 'font-family').replace(/^['"]|['"]$/g, ''),
+				weight: Number(descriptor(body, 'font-weight')),
+				style: descriptor(body, 'font-style'),
+				locals: [...descriptor(body, 'src').matchAll(/local\(\s*['"]([^'"]+)['"]\s*\)/g)].map(
+					([, name = '']) => name
+				),
+				size: percent('size-adjust'),
+				ascent: percent('ascent-override'),
+				descent: percent('descent-override'),
+				gap: percent('line-gap-override')
+			};
+		});
 }
 
 const NAMED_WEIGHT: Record<string, number> = {
@@ -101,4 +136,60 @@ describe('the face sheet and the files beside it', () => {
 	it('carries the licence beside the binaries', () => {
 		expect(existsSync(new URL('OFL.txt', DIR))).toBe(true);
 	});
+});
+
+// a page draws its words in a face the reader already has until the files arrive, then swaps:
+// each fallback face is that local face resized to red hat's width and given red hat's vertical
+// metrics, so the swap moves no line and nothing below it.
+describe('the faces that stand in until the files arrive', () => {
+	const fallbacks = fallbacksOf(readFileSync(SHEET, 'utf8'));
+	/** the local faces each stand-in family is drawn from, regular below 600 and bold from it. */
+	const LOCALS: Record<string, { regular: string[]; bold: string[] }> = {
+		Liberation: {
+			regular: ['Arial', 'ArialMT', 'Liberation Sans', 'LiberationSans'],
+			bold: ['Arial Bold', 'Arial-BoldMT', 'Liberation Sans Bold', 'LiberationSans-Bold']
+		},
+		DejaVu: {
+			regular: ['DejaVu Sans', 'DejaVuSans'],
+			bold: ['DejaVu Sans Bold', 'DejaVuSans-Bold']
+		}
+	};
+
+	it.each(
+		faces
+			.filter((face) => face.family !== 'Red Hat Mono' && face.style === 'normal')
+			.flatMap((face) => Object.keys(LOCALS).map((local) => [face.file, local, face] as const))
+	)('stands a local face in for %s on %s', (_, local, face) => {
+		const found = fallbacks.filter(
+			(fallback) =>
+				fallback.family === `${face.family} ${local}` &&
+				fallback.weight === face.weight &&
+				fallback.style === 'normal'
+		);
+		expect(found).toHaveLength(1);
+		const shape = LOCALS[local];
+		expect(found[0]?.locals).toEqual(face.weight >= 600 ? shape?.bold : shape?.regular);
+	});
+
+	it('declares no stand-in for a file the sheet does not serve', () => {
+		const served = new Set(faces.map((face) => `${face.family} ${face.weight} ${face.style}`));
+		expect(
+			fallbacks
+				.map((f) => `${f.family.replace(/ (Liberation|DejaVu)$/, '')} ${f.weight} ${f.style}`)
+				.filter((face) => !served.has(face))
+		).toEqual([]);
+	});
+
+	// red hat text and display, every weight: 1000 units to the em, 1018 above the baseline, 305
+	// below and no line gap, in hhea and in OS/2 alike, with USE_TYPO_METRICS set. an override is a
+	// share of the resized face's size, so each times `size-adjust` is the face's own.
+	it.each(fallbacks.map((fallback) => [`${fallback.family} ${fallback.weight}`, fallback]))(
+		'gives %s red hat’s ascent, descent and line gap',
+		(_, fallback) => {
+			expect(fallback.size).toBeGreaterThan(50);
+			expect((fallback.ascent * fallback.size) / 100).toBeCloseTo(101.8, 1);
+			expect((fallback.descent * fallback.size) / 100).toBeCloseTo(30.5, 1);
+			expect(fallback.gap).toBe(0);
+		}
+	);
 });

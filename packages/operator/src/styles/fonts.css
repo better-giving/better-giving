@@ -63,8 +63,26 @@
    declaration, so the layer costs it nothing.
 
    a face whose file is missing falls back to the rest of its role's stack below without a word,
-   so the set of files is the set of blocks below. ./tokens.spec.ts checks that each role's lead
-   family has a block here, and ./fonts.spec.ts checks that each block's file is there.
+   so the set of files is the set of `url()` blocks below. ./tokens.spec.ts checks that each role's
+   lead family has a block here, and ./fonts.spec.ts checks that each block's file is there.
+
+   the faces swap in (`font-display: swap`), so until a file arrives the words are drawn in the next
+   family in the stack, and a fallback wider than red hat wraps a heading or a paragraph onto more
+   lines than red hat will, which moves everything under it when the swap lands. so behind each
+   text and display face stands a face the reader already has (`local()`), resized and re-metricked
+   to red hat's: `size-adjust` is red hat's average advance over the local face's, each weighted by
+   how often its letter comes up in english running text, red hat's from its own hmtx at that
+   weight; the overrides are red hat's own ascent, descent and line gap (1018, 305 and 0 of 1000
+   units, in its OS/2 and hhea alike) over that `size-adjust`. two local faces are matched, each a
+   family of its own since a family has one set of overrides: Arial, whose advances are Helvetica's
+   in Adobe's core-14 AFMs and which Liberation Sans shares glyph for glyph, so Windows, macOS, iOS
+   and most Linux desktops have one (the `Liberation` families, named for the shared metrics and not
+   for Arial, which a mail client's Outlook block keys on); and DejaVu Sans, from its own hmtx, the
+   sans a Linux without Liberation falls back to (the `DejaVu` families). a reader with neither
+   gets the platform's own sans, unmatched. the regular local face stands in at 400 and 500 and the
+   bold from 600, each at the weight of the red hat file it is matched to, so none is synthesised.
+   ./fonts.spec.ts holds every text and display file to a stand-in on each, and each stand-in to
+   red hat's vertical metrics. mono has none: no line above a donor page's gift form is set in it.
 
    all three families are licensed under the sil open font license 1.1, which requires the copyright
    notice and the licence to travel with the binaries wherever they go, and a fork of this
@@ -75,9 +93,11 @@
 @layer tokens {
 	:root {
 		--font-body:
-			'Red Hat Text', ui-sans-serif, system-ui, 'Segoe UI', sans-serif !important; /* raw-colour-ok: a face name */
+			'Red Hat Text', 'Red Hat Text Liberation', 'Red Hat Text DejaVu', ui-sans-serif, system-ui,
+			'Segoe UI', sans-serif !important; /* raw-colour-ok: a face name */
 		--font-display:
-			'Red Hat Display', ui-sans-serif, system-ui, 'Segoe UI', sans-serif !important; /* raw-colour-ok: a face name */
+			'Red Hat Display', 'Red Hat Display Liberation', 'Red Hat Display DejaVu', ui-sans-serif,
+			system-ui, 'Segoe UI', sans-serif !important; /* raw-colour-ok: a face name */
 		--font-mono:
 			'Red Hat Mono', /* raw-colour-ok: a face name */ ui-monospace, 'SFMono-Regular', 'SF Mono',
 			Menlo, Consolas, 'Liberation Mono', monospace !important;
@@ -161,5 +181,167 @@
 		font-weight: 500;
 		font-style: normal;
 		font-display: swap;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Text Liberation';
+		src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
+		font-weight: 400;
+		font-style: normal;
+		size-adjust: 100.06%;
+		ascent-override: 101.74%;
+		descent-override: 30.48%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Text Liberation';
+		src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
+		font-weight: 500;
+		font-style: normal;
+		size-adjust: 104.86%;
+		ascent-override: 97.08%;
+		descent-override: 29.09%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Text Liberation';
+		src:
+			local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+			local('LiberationSans-Bold');
+		font-weight: 600;
+		font-style: normal;
+		size-adjust: 99.82%;
+		ascent-override: 101.99%;
+		descent-override: 30.56%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Text Liberation';
+		src:
+			local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+			local('LiberationSans-Bold');
+		font-weight: 700;
+		font-style: normal;
+		size-adjust: 102.5%;
+		ascent-override: 99.32%;
+		descent-override: 29.76%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Display Liberation';
+		src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
+		font-weight: 500;
+		font-style: normal;
+		size-adjust: 101.84%;
+		ascent-override: 99.96%;
+		descent-override: 29.95%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Display Liberation';
+		src:
+			local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+			local('LiberationSans-Bold');
+		font-weight: 600;
+		font-style: normal;
+		size-adjust: 96.35%;
+		ascent-override: 105.65%;
+		descent-override: 31.65%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Display Liberation';
+		src:
+			local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+			local('LiberationSans-Bold');
+		font-weight: 700;
+		font-style: normal;
+		size-adjust: 98.34%;
+		ascent-override: 103.52%;
+		descent-override: 31.02%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Text DejaVu';
+		src: local('DejaVu Sans'), local('DejaVuSans');
+		font-weight: 400;
+		font-style: normal;
+		size-adjust: 87.52%;
+		ascent-override: 116.32%;
+		descent-override: 34.85%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Text DejaVu';
+		src: local('DejaVu Sans'), local('DejaVuSans');
+		font-weight: 500;
+		font-style: normal;
+		size-adjust: 91.72%;
+		ascent-override: 110.99%;
+		descent-override: 33.25%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Text DejaVu';
+		src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
+		font-weight: 600;
+		font-style: normal;
+		size-adjust: 83.45%;
+		ascent-override: 121.99%;
+		descent-override: 36.55%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Text DejaVu';
+		src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
+		font-weight: 700;
+		font-style: normal;
+		size-adjust: 85.69%;
+		ascent-override: 118.79%;
+		descent-override: 35.59%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Display DejaVu';
+		src: local('DejaVu Sans'), local('DejaVuSans');
+		font-weight: 500;
+		font-style: normal;
+		size-adjust: 89.07%;
+		ascent-override: 114.29%;
+		descent-override: 34.24%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Display DejaVu';
+		src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
+		font-weight: 600;
+		font-style: normal;
+		size-adjust: 80.56%;
+		ascent-override: 126.37%;
+		descent-override: 37.86%;
+		line-gap-override: 0%;
+	}
+
+	@font-face {
+		font-family: 'Red Hat Display DejaVu';
+		src: local('DejaVu Sans Bold'), local('DejaVuSans-Bold');
+		font-weight: 700;
+		font-style: normal;
+		size-adjust: 82.22%;
+		ascent-override: 123.82%;
+		descent-override: 37.1%;
+		line-gap-override: 0%;
 	}
 }
