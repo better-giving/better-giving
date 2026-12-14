@@ -210,7 +210,7 @@ export interface PublishedConfigSources {
 	/**
 	 * which payment methods and cadences a hosted site's operator lets donors pick, already read
 	 * (`readGivingChoice` in ../payments/giving-choice.ts). absent or null narrows nothing, and it is
-	 * read on a sponsored site alone.
+	 * read on a sponsored site alone (`readPublishedConfig` below).
 	 */
 	readonly givingChoice?: GivingChoice | null;
 }
@@ -327,8 +327,9 @@ export async function readPublishedConfig(
 		// cache (../api/config-cache.ts) is what may hold the answer built on it.
 		readSponsorStanding(db),
 		readFormAsksContribution(db, stored.id),
-		// read each time for the reason the standing is, saved under /admin/payments.
-		readGivingChoice(db)
+		// read each time for the reason the standing is, saved under /admin/payments, and only where
+		// `publishedConfig` reads it: a self-hosted site's config is not narrowed by it.
+		servedProcessors(env).configured.includes('sponsor') ? readGivingChoice(db) : null
 	]);
 	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
 	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
