@@ -805,9 +805,11 @@ form {
  * a closed choice whose label is drawn inside its box, over the value (the program box,
  * `programField` in ../views.ts). the label is out of flow and laid into the box's own grid area,
  * the construction `.field-row.floating` above states, so it is placed against the box and not the
- * row. the box keeps the room the label takes at its top (./parts.css, `.inset-label`).
+ * row. the box keeps the room the label takes at its top (./parts.css, `.inset-label`). the row is
+ * hidden where the page holds the program (`programField` in ../views.ts), and `:not([hidden])`
+ * keeps this rule's `display` off it, since the two classes outrank `[hidden]` at this file's end.
  */
-.field-row.inset-label {
+.field-row.inset-label:not([hidden]) {
 	position: relative;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
