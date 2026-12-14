@@ -532,8 +532,15 @@ form {
 	text-wrap: balance;
 }
 
+/*
+ * the stack stands on the top of its line rather than on avatar-css's `middle`: a 20px box centred
+ * half an x-height over the baseline reaches past the words' 20px line and grows it, where at the
+ * line's top it fills the line exactly, level with the words, and the line stays the taller of the
+ * two (`triggerHeight` in ../embed/reservation.ts counts it that way).
+ */
 .next > .ds-avatar-trigger > .ds-avatar-group {
 	margin-inline-start: calc(var(--ds-spacing) * 2.5);
+	vertical-align: top;
 }
 
 /*
