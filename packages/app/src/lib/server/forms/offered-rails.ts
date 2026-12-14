@@ -1,12 +1,20 @@
-import type { PaymentMethod, Provider } from '@better-giving/form/v1';
+import {
+	FREQUENCIES,
+	type Frequency,
+	type PaymentMethod,
+	type Provider
+} from '@better-giving/form/v1';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import {
+	HOSTED_FREQUENCIES,
 	HOSTED_PAYMENT_METHODS,
+	type HostedFrequency,
 	type HostedPaymentMethod
 } from '../../payments/hosted-payments-form';
-import { processorOf } from '../payments/provider';
+import { processorOf, takesRepeatingGifts } from '../payments/provider';
 import type { RailChargeabilities } from '../payments/rail-chargeability';
 import type { SponsorStanding } from '../sponsor/readiness';
+import { ONE_TIME_ONLY } from './offered-cadences';
 
 // which of the rails this deployment lists a donor is actually shown, which is a fact about the
 // processor's account and about no form.
@@ -136,4 +144,65 @@ export function hostedMethodsDrawn(
 	const offered = new Set(sponsorOffers(standing).map(hostedMethodOf));
 	const drawn = HOSTED_PAYMENT_METHODS.filter((method) => offered.has(method));
 	return drawn.length > 0 ? drawn : HOSTED_PAYMENT_METHODS;
+}
+
+/**
+ * whether a donor may give on `rail` at a cadence that repeats, as the donation form draws it: it
+ * lists venmo, DAF and the IRA (QCD) row only on a one-time gift (`venmoIsOffered`, `fundIsOffered`
+ * and `pledgeIsOffered` in packages/form/src/checkout.machine.ts), and a coin or a stock picked on
+ * the first step makes the gift one-time (`unitsOffered` in the same file). total over
+ * `PaymentMethod`, so a rail added to it is a compile error here.
+ */
+const REPEATS_A_GIFT: Readonly<Record<PaymentMethod, boolean>> = {
+	card: true,
+	ach: true,
+	apple_pay: true,
+	google_pay: true,
+	paypal: true,
+	venmo: false,
+	daf: false,
+	crypto: false,
+	stock: false,
+	ira_qcd: false
+};
+
+export function repeatsAGift(rail: PaymentMethod): boolean {
+	return REPEATS_A_GIFT[rail];
+}
+
+/**
+ * the cadences a sponsored site's form offers: one-time, and each repeating cadence the sponsor's
+ * stored `intervals` give every rail offered that can repeat a gift. `FormConfig.frequencies` is one
+ * flat list and a donor picks the cadence before the rail, so a cadence one of those rails lacks is
+ * not offered: the narrow reading, as `offeredCadences` in ./offered-cadences.ts takes it, since a
+ * cadence offered and refused at the last step is the worse failure. one-time alone where the
+ * sponsor states no table, or no rail offered repeats.
+ */
+export function sponsoredCadences(
+	paymentMethods: readonly PaymentMethod[],
+	intervals: SponsorStanding['intervals']
+): readonly Frequency[] {
+	const repeating = paymentMethods.filter(repeatsAGift);
+	if (intervals === null || repeating.length === 0) return ONE_TIME_ONLY;
+	return FREQUENCIES.filter(
+		(cadence) =>
+			cadence === 'one_time' ||
+			repeating.every((rail) => (intervals[rail] ?? []).some((offered) => offered === cadence))
+	);
+}
+
+/** the parts of the sponsor's stored readiness that decide which cadences it offers. */
+export type SponsorCadenceOffering = SponsorOffering & Pick<SponsorStanding, 'intervals'>;
+
+/**
+ * the How often switches /admin/payments draws on a sponsored site: `sponsoredCadences` over every
+ * rail the sponsor offers, and one-time alone where the sponsor collects no repeating gift. every
+ * one where no readiness is stored, as `hostedMethodsDrawn` draws every method there.
+ */
+export function hostedFrequenciesDrawn(
+	standing: SponsorCadenceOffering | null
+): readonly HostedFrequency[] {
+	if (standing === null) return HOSTED_FREQUENCIES;
+	if (!takesRepeatingGifts('sponsor')) return ONE_TIME_ONLY;
+	return sponsoredCadences(sponsorOffers(standing), standing.intervals);
 }

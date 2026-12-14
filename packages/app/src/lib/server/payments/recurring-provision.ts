@@ -236,7 +236,7 @@ export async function readRecurringProvisions(
 	processors: Processors
 ): Promise<RecurringProvisions> {
 	// a sponsored site's cadences are its stored readiness's `intervals` (`sponsoredCadences` in
-	// ../forms/published-config.ts): a page view never asks the sponsor, and no account of this
+	// ../forms/offered-rails.ts): a page view never asks the sponsor, and no account of this
 	// deployment's own collects a gift there.
 	if (processors.configured.includes('sponsor')) return {};
 	const readings = await Promise.all(

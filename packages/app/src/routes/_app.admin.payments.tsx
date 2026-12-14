@@ -52,7 +52,7 @@ import { notFound } from '$lib/server/db/load-failure';
 import { refreshTickersIfStale } from '$lib/server/donations/ticker-refresh';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
-import { hostedMethodsDrawn } from '$lib/server/forms/offered-rails';
+import { hostedFrequenciesDrawn, hostedMethodsDrawn } from '$lib/server/forms/offered-rails';
 import { createPaymentProviders } from '$lib/server/payments/factory';
 import { readGivingChoice, saveGivingChoice } from '$lib/server/payments/giving-choice';
 import {
@@ -153,7 +153,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 						method,
 						on: choice?.paymentMethods.includes(method) ?? true
 					})),
-					frequencies: HOSTED_FREQUENCIES.map((frequency) => ({
+					frequencies: hostedFrequenciesDrawn(standing).map((frequency) => ({
 						frequency,
 						on: choice?.frequencies.includes(frequency) ?? true
 					})),
@@ -338,9 +338,9 @@ export async function action(args: Route.ActionArgs) {
 
 	/**
 	 * Save on a hosted site: the payment methods and cadences donors may pick. a switch the screen
-	 * did not draw keeps what was saved for it, on where nothing was, so a method the sponsor offers
-	 * later arrives on rather than silently off. answered not-found where the sponsor does not take
-	 * this site's gifts, which is the one deployment the screen draws the switches on.
+	 * did not draw keeps what was saved for it, on where nothing was, so a method or cadence the
+	 * sponsor offers later arrives on rather than silently off. answered not-found where the sponsor
+	 * does not take this site's gifts, which is the one deployment the screen draws the switches on.
 	 */
 	async function saveHosted({ context, request }: Route.ActionArgs, body: FormData) {
 		if (!sponsored(context)) notFound(NOT_HERE);
@@ -357,17 +357,20 @@ export async function action(args: Route.ActionArgs) {
 				submission.reject({ fieldErrors: { payment_methods: [NO_PAYMENT_METHOD] } })
 			);
 		}
-		// a cadence that repeats is saved only where the sponsor collects repeating gifts at all.
-		const frequencies = submission.value.frequencies.filter(
-			(cadence) => cadence === 'one_time' || takesRepeatingGifts('sponsor')
-		);
-		if (frequencies.length === 0) {
+		const drawnCadences = hostedFrequenciesDrawn(standing);
+		const askedCadences = submission.value.frequencies;
+		if (!drawnCadences.some((cadence) => askedCadences.includes(cadence))) {
 			return invalid(400, submission.reject({ fieldErrors: { frequencies: [NO_FREQUENCY] } }));
 		}
 		const paymentMethods = HOSTED_PAYMENT_METHODS.filter((method) =>
 			drawn.includes(method)
 				? asked.includes(method)
 				: (saved?.paymentMethods.includes(method) ?? true)
+		);
+		const frequencies = HOSTED_FREQUENCIES.filter((cadence) =>
+			drawnCadences.includes(cadence)
+				? askedCadences.includes(cadence)
+				: (saved?.frequencies.includes(cadence) ?? true)
 		);
 
 		try {

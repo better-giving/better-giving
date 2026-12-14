@@ -1,18 +1,17 @@
-import {
-	FREQUENCIES,
-	type ApiError,
-	type ApiErrorCode,
-	type FormConfig,
-	type Frequency,
-	type PayableCoin,
-	type PaymentMethod,
-	type Program
+import type {
+	ApiError,
+	ApiErrorCode,
+	FormConfig,
+	Frequency,
+	PayableCoin,
+	PaymentMethod,
+	Program
 } from '@better-giving/form/v1';
 import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import type { Page } from '../../page/catalog';
-import { hostedMethodOf, sponsorOffers } from './offered-rails';
+import { hostedMethodOf, repeatsAGift, sponsoredCadences, sponsorOffers } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
 import { mailDelivers } from '../email/delivers';
@@ -726,9 +725,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// nothing to pay with.
 		//
 		// on a sponsored site they are the cadences the sponsor's stored `intervals` give every rail
-		// that repeats (`sponsoredCadences`), and one-time alone where it has stated none: the sponsor
-		// collects the gift, so no processor account of this deployment is asked. those are then cut to
-		// the cadences its operator chose.
+		// that repeats (`sponsoredCadences` in ./offered-rails.ts), and one-time alone where it has
+		// stated none: the sponsor collects the gift, so no processor account of this deployment is
+		// asked. those are then cut to the cadences its operator chose.
 		frequencies: sponsored
 			? narrowed(
 					sponsoredCadences(paymentMethods, sponsorship?.standing.intervals ?? null),
@@ -957,51 +956,6 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
  */
 function isDrawnRail(rail: PaymentMethod): boolean {
 	return rail !== 'stock';
-}
-
-/**
- * whether a donor may give on `rail` at a cadence that repeats, as the donation form draws it: it
- * lists venmo, DAF and the IRA (QCD) row only on a one-time gift (`venmoIsOffered`, `fundIsOffered`
- * and `pledgeIsOffered` in packages/form/src/checkout.machine.ts), and a coin or a stock picked on
- * the first step makes the gift one-time (`unitsOffered` in the same file). total over
- * `PaymentMethod`, so a rail added to it is a compile error here.
- */
-const REPEATS_A_GIFT: Readonly<Record<PaymentMethod, boolean>> = {
-	card: true,
-	ach: true,
-	apple_pay: true,
-	google_pay: true,
-	paypal: true,
-	venmo: false,
-	daf: false,
-	crypto: false,
-	stock: false,
-	ira_qcd: false
-};
-
-function repeatsAGift(rail: PaymentMethod): boolean {
-	return REPEATS_A_GIFT[rail];
-}
-
-/**
- * the cadences a sponsored site's form offers: one-time, and each repeating cadence the sponsor's
- * stored `intervals` give every rail offered that can repeat a gift. `FormConfig.frequencies` is one
- * flat list and a donor picks the cadence before the rail, so a cadence one of those rails lacks is
- * not offered: the narrow reading, as `offeredCadences` in ./offered-cadences.ts takes it, since a
- * cadence offered and refused at the last step is the worse failure. one-time alone where the
- * sponsor states no table, or no rail offered repeats.
- */
-function sponsoredCadences(
-	paymentMethods: readonly PaymentMethod[],
-	intervals: SponsorStanding['intervals']
-): readonly Frequency[] {
-	const repeating = paymentMethods.filter(repeatsAGift);
-	if (intervals === null || repeating.length === 0) return ONE_TIME_ONLY;
-	return FREQUENCIES.filter(
-		(cadence) =>
-			cadence === 'one_time' ||
-			repeating.every((rail) => (intervals[rail] ?? []).some((offered) => offered === cadence))
-	);
 }
 
 /**

@@ -262,6 +262,12 @@ describe('which payment methods and cadences a hosted site offers', () => {
 		coins: null
 	};
 
+	/** the same sponsor, the card stated at both repeating cadences and PayPal at monthly alone. */
+	const MONTHLY_CARD_AND_PAYPAL: Omit<ReadinessBody, 'revision'> = {
+		...CARD_AND_PAYPAL,
+		intervals: { card: ['monthly', 'yearly'], paypal: ['monthly'] }
+	};
+
 	let revision = 0;
 	async function sponsorOffers(body: Omit<ReadinessBody, 'revision'>) {
 		revision += 1;
@@ -322,8 +328,8 @@ describe('which payment methods and cadences a hosted site offers', () => {
 		});
 	});
 
-	it('draws a switch for each method the sponsor offers, on as saved, and every cadence', async () => {
-		await sponsorOffers(CARD_AND_PAYPAL);
+	it('draws a switch for each method and cadence the sponsor offers, on as saved', async () => {
+		await sponsorOffers(MONTHLY_CARD_AND_PAYPAL);
 		await saveGivingChoice(db, {
 			paymentMethods: ['card', 'venmo'],
 			frequencies: ['one_time', 'yearly']
@@ -336,24 +342,29 @@ describe('which payment methods and cadences a hosted site offers', () => {
 			],
 			frequencies: [
 				{ frequency: 'one_time', on: true },
-				{ frequency: 'monthly', on: false },
-				{ frequency: 'yearly', on: true }
+				{ frequency: 'monthly', on: false }
 			],
 			landed: false
 		});
 	});
 
-	it('saves what was switched, redirects back, and names the save on the page it lands on', async () => {
+	it('draws one-time alone where the sponsor states no cadence a gift repeats at', async () => {
 		await sponsorOffers(CARD_AND_PAYPAL);
 
-		const saved = await save(['paypal'], ['one_time', 'monthly']);
+		expect((await hostedDrawn()).frequencies).toEqual([{ frequency: 'one_time', on: true }]);
+	});
+
+	it('saves what was switched, redirects back, and names the save on the page it lands on', async () => {
+		await sponsorOffers(MONTHLY_CARD_AND_PAYPAL);
+
+		const saved = await save(['paypal'], ['one_time']);
 
 		expect(saved.status).toBe(303);
 		expect(saved.headers.get('location')).toBe(SCREEN);
 		// the switches not drawn keep what they were, which with nothing saved is on.
 		expect(await readGivingChoice(db)).toEqual({
 			paymentMethods: ['ach', 'paypal', 'venmo', 'daf', 'crypto'],
-			frequencies: ['one_time', 'monthly']
+			frequencies: ['one_time', 'yearly']
 		});
 		const cookie = `${deployer}; ${saved.headers.get('set-cookie')?.split(';', 1)[0]}`;
 		expect((await hostedDrawn(deployed(SPONSOR_VALUES), cookie)).landed).toBe(true);
@@ -382,6 +393,27 @@ describe('which payment methods and cadences a hosted site offers', () => {
 
 		expect(refused.status).toBe(400);
 		expect((await errorsOf(refused)).payment_methods).toEqual([NO_PAYMENT_METHOD]);
+		expect(await readGivingChoice(db)).toBeNull();
+	});
+
+	it('keeps a cadence it did not draw as it was saved, and on where nothing was', async () => {
+		await sponsorOffers(MONTHLY_CARD_AND_PAYPAL);
+
+		expect((await save(['card'], ['monthly'])).status).toBe(303);
+		expect((await readGivingChoice(db))?.frequencies).toEqual(['monthly', 'yearly']);
+
+		await saveGivingChoice(db, { paymentMethods: ['card'], frequencies: ['one_time'] });
+		expect((await save(['card'], ['one_time', 'monthly'])).status).toBe(303);
+		expect((await readGivingChoice(db))?.frequencies).toEqual(['one_time', 'monthly']);
+	});
+
+	it('refuses every drawn cadence off though a cadence it does not draw was named', async () => {
+		await sponsorOffers(MONTHLY_CARD_AND_PAYPAL);
+
+		const refused = await save(['card'], ['yearly']);
+
+		expect(refused.status).toBe(400);
+		expect((await errorsOf(refused)).frequencies).toEqual([NO_FREQUENCY]);
 		expect(await readGivingChoice(db)).toBeNull();
 	});
 

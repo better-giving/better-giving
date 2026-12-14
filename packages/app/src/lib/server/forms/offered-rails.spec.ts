@@ -6,7 +6,14 @@ import type {
 	RailChargeability,
 	RailStanding
 } from '../payments/rail-chargeability';
-import { hostedMethodsDrawn, offeredRails, sponsorOffers, withSponsorRails } from './offered-rails';
+import {
+	hostedFrequenciesDrawn,
+	hostedMethodsDrawn,
+	offeredRails,
+	type SponsorCadenceOffering,
+	sponsorOffers,
+	withSponsorRails
+} from './offered-rails';
 
 // which rails a donation form offers, away from anything that serves it.
 //
@@ -118,6 +125,53 @@ describe('hostedMethodsDrawn', () => {
 
 	it('draws every switch where the sponsor offers nothing', () => {
 		expect(hostedMethodsDrawn(null)).toEqual(['card', 'ach', 'paypal', 'venmo', 'daf', 'crypto']);
+	});
+});
+
+describe('hostedFrequenciesDrawn', () => {
+	const CLIENTS = [
+		{ name: 'stripe', publishableKey: 'pk' },
+		{ name: 'paypal', publishableKey: 'pp' }
+	] as const;
+	/** a sponsor offering the card and PayPal, at the cadences each is stated to repeat at. */
+	const offering = (intervals: SponsorCadenceOffering['intervals']): SponsorCadenceOffering => ({
+		rails: ['card', 'paypal'] as const,
+		clients: CLIENTS,
+		coins: null,
+		intervals
+	});
+
+	it('draws one-time and each cadence every repeating rail offered is stated to repeat at', () => {
+		expect(
+			hostedFrequenciesDrawn(offering({ card: ['monthly', 'yearly'], paypal: ['monthly'] }))
+		).toEqual(['one_time', 'monthly']);
+	});
+
+	it('draws every cadence where each repeating rail is stated at both', () => {
+		expect(
+			hostedFrequenciesDrawn(
+				offering({ card: ['monthly', 'yearly'], paypal: ['monthly', 'yearly'] })
+			)
+		).toEqual(['one_time', 'monthly', 'yearly']);
+	});
+
+	it('draws one-time alone where the sponsor states no cadence table', () => {
+		expect(hostedFrequenciesDrawn(offering(null))).toEqual(['one_time']);
+	});
+
+	it('draws one-time alone where no rail the sponsor offers repeats a gift', () => {
+		expect(
+			hostedFrequenciesDrawn({
+				rails: ['venmo'],
+				clients: CLIENTS,
+				coins: null,
+				intervals: { card: ['monthly', 'yearly'] }
+			})
+		).toEqual(['one_time']);
+	});
+
+	it('draws every cadence where no readiness is stored', () => {
+		expect(hostedFrequenciesDrawn(null)).toEqual(['one_time', 'monthly', 'yearly']);
 	});
 });
 
