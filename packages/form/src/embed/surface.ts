@@ -390,13 +390,15 @@ export function createPaymentSurface(
 	 * not yet hold it. nothing paints between the two.
 	 */
 	let standing = false;
+	/** set by `stop`, after which no row stands and nothing is reported. */
+	let stopped = false;
 	const relayout = (): void => {
 		space();
 		if (standing) return;
 		standing = true;
 		queueMicrotask(() => {
 			standing = false;
-			stand();
+			if (!stopped) stand();
 		});
 	};
 
@@ -619,6 +621,7 @@ export function createPaymentSurface(
 		stop() {
 			// each adapter's own `stop` is safe in whatever order it is reached in and safe twice, so
 			// nothing here is arranged on their behalf and a second call costs nothing.
+			stopped = true;
 			for (const part of parts) part.surface.stop();
 		}
 	};

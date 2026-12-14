@@ -190,3 +190,11 @@
 .band.alone > .panel {
 	padding: 0;
 }
+
+/*
+ * the panel holds the caret only when a head hidden under it handed it over (`stand` in
+ * ../embed/rows.ts), and it rings as every control on the card rings, in the brand's step 8.
+ */
+.band.alone > .panel:focus-visible {
+	outline: var(--_focus-width) solid var(--_focus-ring);
+}

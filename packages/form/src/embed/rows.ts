@@ -182,16 +182,18 @@ export function createRows(mount: HTMLElement): RowDrawer {
 				stand(next) {
 					if (next === alone) return;
 					alone = next;
-					// a head about to be hidden under the caret hands it to the panel that stays, so a
-					// keyboard donor keeps their place rather than landing on the host page's body.
+					// opened without telling the watcher: no donor pressed anything, and there is no
+					// neighbour on screen for an opening to close.
+					if (next) show(true);
+					// a head about to be hidden under the caret hands it to the panel that stays — opened
+					// above, since a hidden panel takes no focus — so a keyboard donor keeps their place
+					// rather than landing on the host page's body. focusable only for as long as it stands.
 					if (next && root.activeElement === head) {
 						panel.tabIndex = -1;
 						panel.focus();
 					}
+					if (!next) panel.removeAttribute('tabindex');
 					band.classList.toggle('alone', next);
-					// opened without telling the watcher: no donor pressed anything, and there is no
-					// neighbour on screen for an opening to close.
-					if (next) show(true);
 				}
 			};
 			head.addEventListener('click', () => (row.expanded ? row.collapse() : row.expand()));
