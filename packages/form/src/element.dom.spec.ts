@@ -8145,7 +8145,15 @@ describe('the first step’s ways to pay', () => {
 	});
 
 	it('lists the offered ways in the design’s order, the check on card, a wallet only where the device has one', async () => {
-		const card = await direction();
+		// a $100 gift, so the bank's saving beside card clears the one-dollar floor a row states a
+		// difference from (`costBesideCard` in ./methods.ts); at $25 it is cents and the row says nothing.
+		const [usd, ...others] = DIRECTION.currencies;
+		const card = await direction({
+			config: {
+				...DIRECTION,
+				currencies: [{ ...usd, suggestedAmountsMinor: [10_000] }, ...others]
+			}
+		});
 
 		expect(
 			rows(card).map((node) => node.querySelector('.ds-option-row-name')?.textContent)
