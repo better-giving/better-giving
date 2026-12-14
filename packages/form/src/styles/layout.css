@@ -514,8 +514,8 @@ form {
 }
 
 /*
- * the other-methods trigger keeps its marks on the words' line, as the design draws it at 375 and at
- * 1440. the registry's trigger is a wrapping flex row (../registry/styles/avatar-trigger-css.css),
+ * the other-methods trigger keeps its marks on the words' line at every card width. the registry's
+ * trigger is a wrapping flex row (../registry/styles/avatar-trigger-css.css),
  * which drops the whole stack to a line of its own once the words and the stack outgrow the card, and
  * the card's type is the host page's, so a wide face on a phone does that. laid out as one run of
  * text instead, the stack (the registry's `inline-flex` group, avatar-css.css) follows the last word
@@ -802,7 +802,7 @@ form {
 }
 
 /*
- * a closed choice whose label is drawn inside its box, over the value (the Program box,
+ * a closed choice whose label is drawn inside its box, over the value (the program box,
  * `programField` in ../views.ts). the label is out of flow and laid into the box's own grid area,
  * the construction `.field-row.floating` above states, so it is placed against the box and not the
  * row. the box keeps the room the label takes at its top (./parts.css, `.inset-label`).

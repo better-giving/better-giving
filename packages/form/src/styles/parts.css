@@ -628,8 +628,8 @@ textarea[part~='field'] {
 }
 
 /*
- * a closed choice whose label stands inside its box, small, over the value: the Program box
- * (`programField` in ../views.ts), which the design draws that way. the registry's field and select
+ * a closed choice whose label stands inside its box, small, over the value: the program box
+ * (`programField` in ../views.ts). the registry's field and select
  * (../registry/styles/field-css.usage.md, select-css.usage.md) draw a label over the box and nothing
  * else this element copies draws one inside it, so the construction is the form's own and the label
  * is still the `<label>` the box is named by.

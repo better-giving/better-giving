@@ -227,9 +227,7 @@ function readSheets() {
 	const insetPadding = declared(partSheet, ".inset-label > [part~='field']", 'padding-block');
 	const insetBox = Math.max(
 		fieldFloor,
-		length(firstOf(insetPadding), insetScope) +
-			length(lastOf(insetPadding), insetScope) +
-			fieldLineAndEdges
+		length(insetPadding, insetScope) + length(lastOf(insetPadding), insetScope) + fieldLineAndEdges
 	);
 	/** the width of the container condition whose block restates `property` on `selector`. */
 	const turnOf = (selector: string, property: string): string => {
