@@ -10,5 +10,7 @@
 	// program over the whole package, so a spec is checked against the same settings as the code
 	// it renders. ./tsconfig.json checks the same `.ts` files again and that is the cost of keeping
 	// `jsx` out of the file esbuild reads — see its header.
-	"include": ["src/**/*.ts", "src/**/*.tsx"]
+	"include": ["src/**/*.ts", "src/**/*.tsx"],
+	// see ./tsconfig.json.
+	"exclude": ["src/registry/helpers/**"]
 }

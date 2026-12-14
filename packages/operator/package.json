@@ -116,6 +116,10 @@
 		"./registry/styles/spam-check-css.css": "./src/registry/styles/spam-check-css.css",
 		"./registry/styles/lead-css.css": "./src/registry/styles/lead-css.css",
 		"./registry/styles/spinner-css.css": "./src/registry/styles/spinner-css.css",
+		"./registry/helpers/filter-params": {
+			"types": "./src/registry-types/filter-params.d.ts",
+			"default": "./src/registry/helpers/filter-params.ts"
+		},
 		"./styles/fonts.css": "./src/styles/fonts.css",
 		"./styles/fonts/RedHatDisplay-SemiBold.woff2": "./src/styles/fonts/RedHatDisplay-SemiBold.woff2",
 		"./styles/fonts/RedHatDisplay-Bold.woff2": "./src/styles/fonts/RedHatDisplay-Bold.woff2",
@@ -123,7 +127,7 @@
 		"./brand/zapier.png": "./src/styles/brand/zapier.png"
 	},
 	"scripts": {
-		"check": "tsc --noEmit && tsc -p tsconfig.specs.json --noEmit",
+		"check": "tsc --noEmit && tsc -p tsconfig.specs.json --noEmit && tsc -p tsconfig.registry.json --noEmit",
 		"test": "vitest --run"
 	},
 	"dependencies": {

@@ -1,0 +1,34 @@
+/* the registry's column filter as plain css, no tailwind: a filter's trigger
+   in one of two placements, and the header cell's row it sits in. the funnel
+   is a bare-icon-button-css button (.ds-icon-bare-sm), the toolbar trigger a
+   button-css one (.ds-btn-secondary with a .ds-btn-chevron), and the list a
+   menu-css panel of .ds-menu-check rows. column-filter-css.test.tsx renders
+   the React `ColumnFilter` beside it and asserts the same computed look in
+   light and dark, for the default and example themes.
+
+   the behaviour is the page's. the spacing step lives only in tailwind's
+   theme; it is declared here under a ds- name with the same value, and the
+   test holds it equal. 48rem is tailwind's md, written out because a media
+   query reads no variable. */
+
+/* a header cell's label and its funnel, 4px apart */
+.ds-col-filter-head {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: inline-flex;
+  align-items: safe center;
+  gap: var(--ds-spacing);
+}
+
+/* one placement shows at a time, so only one trigger is in the tab order:
+   the funnel from 48rem, the toolbar button under it. the pairs of classes
+   outrank the button's own display whichever sheet loads last */
+@media (width < 48rem) {
+  .ds-col-filter.ds-icon-bare {
+    display: none;
+  }
+}
+@media (width >= 48rem) {
+  .ds-col-filter.ds-btn {
+    display: none;
+  }
+}
