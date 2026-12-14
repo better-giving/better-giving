@@ -2076,13 +2076,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-weight: var(--_w-bold);
 }
 
-/* the currency's code where it is the one unit offered: words, not a control. */
-.unit-text {
-	color: var(--_n11);
-	font-size: var(--_t-sm);
-	font-weight: var(--_w-bold);
-}
-
 /*
  * the note under the cadence track, and a coin amount's estimate under its box where the typed
  * amount leaves it no room inside (`[data-figure='inside']` above): one line at the quiet ink, the

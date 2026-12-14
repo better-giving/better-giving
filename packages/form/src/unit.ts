@@ -261,12 +261,13 @@ export function unitOfKey(key: string): GiftUnit | null {
 }
 
 /**
- * the unit pill: `text` where the deployment offers its currency alone (plain text, not a control),
- * `initial` until the donor picks, `picked` once they have, the currency again included. `name` is its
- * accessible name, and the code alone on plain text.
+ * the unit pill: `none` where the deployment offers its currency alone, so there is nothing to pick
+ * and nothing is drawn, `initial` until the donor picks, `picked` once they have, the currency again
+ * included. `name` is its accessible name, and the code alone where none is drawn: the amount's group
+ * is named by it there (`unitName` in ./views.ts), as the tiles carry only the symbol.
  */
 export type UnitPill = {
-	readonly state: 'text' | 'initial' | 'picked';
+	readonly state: 'none' | 'initial' | 'picked';
 	readonly code: string;
 	readonly name: string;
 	readonly marks: readonly UnitMark[];
@@ -285,7 +286,7 @@ export function unitPill(
 	const currency = currencyOf(config.currency, config.locale);
 	const flag: UnitMark[] = currency.country === undefined ? [] : [flagMark(currency.country)];
 	if (!offered.coin && !offered.stock)
-		return { state: 'text', code: currency.code, name: currency.code, marks: [] };
+		return { state: 'none', code: currency.code, name: currency.code, marks: [] };
 	if (picked === undefined) {
 		const also = [offered.coin ? 'crypto' : null, offered.stock ? 'stocks' : null].filter(
 			(kind) => kind !== null
@@ -317,8 +318,8 @@ export const NO_TICKER = 'Ticker';
 
 /**
  * the first step's pill for what the gift is given in: the coin or the ticker while one is picked,
- * and otherwise the currency, plain text where the form offers one (`config.currency` is the one
- * picked).
+ * and otherwise the currency, drawn as nothing where the form offers one (`config.currency` is the
+ * one picked).
  */
 export function giftPill(
 	config: PillConfig & Pick<FormConfig, 'currencies'>,
@@ -331,7 +332,7 @@ export function giftPill(
 	const code = currencyOf(config.currency, config.locale).code;
 	return config.currencies.length > 1
 		? { state: 'picked', code, name: `Currency: ${code}`, marks: [] }
-		: { state: 'text', code, name: code, marks: [] };
+		: { state: 'none', code, name: code, marks: [] };
 }
 
 /** the amount's label: shares are counted, everything else is how much. */

@@ -47,9 +47,9 @@ const US_FLAG = { mark: 'flag', country: 'us', src: FLAG_SRC.us };
 const APPLE = { mark: 'apple', src: APPLE_SRC };
 
 describe('the unit pill', () => {
-	it('is plain text where the deployment offers its currency alone', () => {
+	it('is drawn as nothing where the deployment offers its currency alone', () => {
 		expect(unitPill(CONFIG, { coin: false, stock: false }, undefined)).toEqual({
-			state: 'text',
+			state: 'none',
 			code: 'USD',
 			name: 'USD',
 			marks: []

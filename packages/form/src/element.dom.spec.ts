@@ -7149,13 +7149,31 @@ describe('what the donor gives, on the first step', () => {
 
 	opensTheUnitPanel();
 
-	it('draws the unit as plain text where the deployment offers its currency alone', async () => {
+	/** the amount group's accessible name, its `aria-labelledby` ids' words joined as the name is. */
+	const groupName = (card: Mounted) => {
+		const group = card.find('.amount-head').closest('fieldset') as HTMLElement;
+		return (group.getAttribute('aria-labelledby') ?? '')
+			.split(' ')
+			.map((id) => card.find(`#${id}`).textContent?.trim() ?? '')
+			.filter((words) => words !== '')
+			.join(' ');
+	};
+
+	// a tile is named by its symbol alone, so the code reaches a screen reader through the group's
+	// name where nothing on the line says it.
+	it('draws nothing after How much where the deployment offers its currency alone', async () => {
 		const card = await mount();
 		const head = amountHead(card);
 
 		expect((head.querySelector('button') as HTMLElement).hidden).toBe(true);
-		expect(head.querySelector('.unit-text')?.textContent).toBe('USD');
 		expect(head.querySelector('[role="button"]')).toBeNull();
+		// what the line shows: every child not hidden and not the visually hidden name, by its words.
+		const shown = [...head.children]
+			.filter((child) => !(child as HTMLElement).hidden && !child.classList.contains('vh'))
+			.map((child) => child.textContent?.trim() ?? '')
+			.filter((words) => words !== '');
+		expect(shown).toEqual(['How much']);
+		expect(groupName(card)).toBe('How much USD');
 	});
 
 	/** the image each disc in the pill draws, in the order they stack. */
@@ -7169,13 +7187,14 @@ describe('what the donor gives, on the first step', () => {
 		await settle();
 	};
 
-	it('turns the plain currency into a pill holding the coin once crypto is picked', async () => {
+	it('draws a pill holding the coin once crypto is picked', async () => {
 		const card = await mount({ config: WITH_CRYPTO, ports: UNIT_PORTS });
 		await pickRail(card, 'crypto');
 		const button = pill(card);
 
 		expect(button.hidden).toBe(false);
-		expect(amountHead(card).querySelector('.unit-text')?.hasAttribute('hidden')).toBe(true);
+		// the pill's own name says the unit now, so the group's does not say it again.
+		expect(groupName(card)).toBe('How much');
 		expect(button.getAttribute('aria-haspopup')).toBe('dialog');
 		expect(button.getAttribute('aria-expanded')).toBe('false');
 		expect(button.getAttribute('aria-label')).toBe('Crypto: BTC');
@@ -8330,11 +8349,12 @@ describe('the first step’s ways to pay', () => {
 		expect(card.text('.row.sponsor .figure')).toBe('€5.00');
 	});
 
-	it('draws the currency as plain text where the form offers one', async () => {
+	it('draws no currency where the form offers one', async () => {
 		const card = await mount({ config: { ...DIRECTION, currencies: [DIRECTION.currencies[0]] } });
 
-		expect(card.find('.amount-head .unit-text').textContent).toBe('USD');
 		expect(card.find('.amount-head > button').hidden).toBe(true);
+		expect(card.find('#amount-unit').classList.contains('vh')).toBe(true);
+		expect(card.find('#amount-unit').textContent).toBe('USD');
 	});
 
 	it('holds a coin in the pill and its dollar estimate in the box, Monthly named unavailable', async () => {
