@@ -65,7 +65,8 @@ const screens = globSync('src/**/*.tsx').filter((file) => !file.startsWith(DONAT
 // than a directory inside this one. the registry's copied files beside them
 // (packages/operator/src/registry, recorded in bg-design.json) are not swept: `pnpm design:check`
 // holds them to the registry, and a rule written there is the registry's to judge.
-const sheets = globSync('../operator/src/styles/*.css');
+// a screen's own sheet under src/lib/admin is read into `layout` by src/app.css and swept with them.
+const sheets = [...globSync('../operator/src/styles/*.css'), ...globSync('src/lib/admin/**/*.css')];
 // src/app.css is named rather than swept: it is where the layer order every one of those
 // sheets is read inside gets declared.
 const stylesheets = [...sheets, APP_FILE];

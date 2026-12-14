@@ -12,7 +12,7 @@ import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import type { Page } from '../../page/catalog';
-import { withSponsorRails } from './offered-rails';
+import { hostedMethodOf, sponsorOffers } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
 import { mailDelivers } from '../email/delivers';
@@ -23,6 +23,7 @@ import { readOrgProfile } from '../org/queries';
 import { present } from '../org/receipt-fields';
 import { paypalFeeRules, servedFeeRules, sponsoredFeeRules } from '../payments/fees';
 import { tickersReplacedAt } from '../donations/tickers';
+import { type GivingChoice, readGivingChoice } from '../payments/giving-choice';
 import { readPledgeRails } from '../payments/pledge-rails';
 import { servedProcessors } from '../payments/factory';
 import { PROCESSOR_LABELS, processorOf, type ProcessorName } from '../payments/provider';
@@ -206,6 +207,12 @@ export interface PublishedConfigSources {
 		readonly standing: SponsorStanding;
 		readonly asksContribution: boolean;
 	} | null;
+	/**
+	 * which payment methods and cadences a hosted site's operator lets donors pick, already read
+	 * (`readGivingChoice` in ../payments/giving-choice.ts). absent or null narrows nothing, and it is
+	 * read on a sponsored site alone.
+	 */
+	readonly givingChoice?: GivingChoice | null;
 }
 
 /**
@@ -303,7 +310,8 @@ export async function readPublishedConfig(
 		pledgeRails,
 		tickersHeldAt,
 		standing,
-		asksContribution
+		asksContribution,
+		givingChoice
 	] = await Promise.all([
 		readOwningPage(db, stored.id, now),
 		fundraiserTakingGifts(db, stored.id),
@@ -318,7 +326,9 @@ export async function readPublishedConfig(
 		// not memoized in-process: the sponsor changes it through its events, and the host's config
 		// cache (../api/config-cache.ts) is what may hold the answer built on it.
 		readSponsorStanding(db),
-		readFormAsksContribution(db, stored.id)
+		readFormAsksContribution(db, stored.id),
+		// read each time for the reason the standing is, saved under /admin/payments.
+		readGivingChoice(db)
 	]);
 	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
 	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
@@ -340,7 +350,8 @@ export async function readPublishedConfig(
 			rail === 'stock' ? offersStock : pledgeRails[rail].enabled
 		),
 		sponsorship:
-			standing === null ? null : { standing, asksContribution: asksContribution === true }
+			standing === null ? null : { standing, asksContribution: asksContribution === true },
+		givingChoice
 	});
 }
 
@@ -641,9 +652,18 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const coins = (sponsored ? sponsorship?.standing.coins : sources.coins) ?? [];
 	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
 	// a sponsored site's rails are the sponsor's stored reading, beside the clients that draw them
-	// (`withSponsorRails` in ./offered-rails.ts).
+	// (`sponsorOffers` in ./offered-rails.ts), cut to the methods its operator chose: the card
+	// switch brings both wallets (`hostedMethodOf`).
+	const choice = sponsored ? (sources.givingChoice ?? null) : null;
 	const rails = sponsored
-		? withSponsorRails(sponsorship?.standing.rails ?? [], providers)
+		? narrowed(
+				sponsorOffers(sponsorship?.standing ?? null),
+				choice &&
+					((rail) => {
+						const method = hostedMethodOf(rail);
+						return method !== null && choice.paymentMethods.includes(method);
+					})
+			)
 		: sources.rails;
 	const paymentMethods = [
 		...(coins.length > 0 ? rails : rails.filter((rail) => rail !== 'crypto')),
@@ -704,9 +724,13 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		//
 		// on a sponsored site they are the cadences the sponsor's stored `intervals` give every rail
 		// that repeats (`sponsoredCadences`), and one-time alone where it has stated none: the sponsor
-		// collects the gift, so no processor account of this deployment is asked.
+		// collects the gift, so no processor account of this deployment is asked. those are then cut to
+		// the cadences its operator chose.
 		frequencies: sponsored
-			? sponsoredCadences(paymentMethods, sponsorship?.standing.intervals ?? null)
+			? narrowed(
+					sponsoredCadences(paymentMethods, sponsorship?.standing.intervals ?? null),
+					choice && ((cadence) => choice.frequencies.includes(cadence))
+				)
 			: paymentMethods.some(repeatsAGift)
 				? sources.cadences
 				: ONE_TIME_ONLY,
@@ -975,6 +999,18 @@ function sponsoredCadences(
 			cadence === 'one_time' ||
 			repeating.every((rail) => (intervals[rail] ?? []).some((offered) => offered === cadence))
 	);
+}
+
+/**
+ * `offered` cut to what `keeps` keeps, or whole where that keeps nothing or there is no `keeps`. a
+ * hosted operator's choice narrows a list and never empties it: a choice the sponsor has since
+ * stopped offering every member of serves what the sponsor offers, rather than a form
+ * `readFormConfig` in packages/form/src/config.ts would drop.
+ */
+function narrowed<T>(offered: readonly T[], keeps: ((item: T) => boolean) | null): readonly T[] {
+	if (keeps === null) return offered;
+	const kept = offered.filter(keeps);
+	return kept.length > 0 ? kept : offered;
 }
 
 /**

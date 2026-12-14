@@ -109,8 +109,9 @@ export type PaymentsScreen = {
 	readonly cards: readonly ProcessorCard[];
 	readonly others: readonly UnsetProcessor[];
 	/**
-	 * whether the sponsor takes this deployment's gifts. it is drawn as one plain card: provisioning
-	 * set its values and the sponsor holds the account, so there is nothing here to read or set up.
+	 * whether the sponsor takes this deployment's gifts. it draws no processor card: provisioning set
+	 * its values and the sponsor holds the account, so the screen offers only which payment methods
+	 * and cadences donors may pick (`HostedPayments` in $lib/admin/payments/hosted-payments.tsx).
 	 */
 	readonly sponsored: boolean;
 };

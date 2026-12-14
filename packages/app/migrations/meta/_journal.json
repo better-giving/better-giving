@@ -386,6 +386,13 @@
       "when": 1796861428127,
       "tag": "0054_sponsor_readiness_intervals_fees_coins",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1797231758771,
+      "tag": "0055_giving_choice",
+      "breakpoints": true
     }
   ]
 }

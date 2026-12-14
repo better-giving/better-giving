@@ -1,7 +1,12 @@
 import type { PaymentMethod, Provider } from '@better-giving/form/v1';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
+import {
+	HOSTED_PAYMENT_METHODS,
+	type HostedPaymentMethod
+} from '../../payments/hosted-payments-form';
 import { processorOf } from '../payments/provider';
 import type { RailChargeabilities } from '../payments/rail-chargeability';
+import type { SponsorStanding } from '../sponsor/readiness';
 
 // which of the rails this deployment lists a donor is actually shown, which is a fact about the
 // processor's account and about no form.
@@ -90,4 +95,45 @@ export function withSponsorRails(
 	return OFFERED_PAYMENT_METHODS.filter(
 		(rail) => sponsorRails.includes(rail) && (rail === 'crypto' || drawn.has(processorOf(rail)))
 	);
+}
+
+/** the parts of the sponsor's stored readiness that decide which rails it offers. */
+export type SponsorOffering = Pick<SponsorStanding, 'rails' | 'clients' | 'coins'>;
+
+/**
+ * the rails a sponsored site can put in front of a donor before its operator narrows them:
+ * `withSponsorRails` over the stored readiness, crypto only beside a stored coin to pick. none
+ * where no readiness is stored.
+ *
+ * the one reading both `publishedConfig` in ./published-config.ts and the switches on
+ * /admin/payments (`hostedMethodsDrawn` below) take, so the screen never draws a switch for a rail
+ * the served config would not offer, nor misses one it would.
+ */
+export function sponsorOffers(standing: SponsorOffering | null): readonly PaymentMethod[] {
+	if (standing === null) return [];
+	const rails = withSponsorRails(standing.rails ?? [], standing.clients ?? []);
+	return (standing.coins ?? []).length > 0 ? rails : rails.filter((rail) => rail !== 'crypto');
+}
+
+/**
+ * the switch on /admin/payments a rail is turned on and off by: the card and both wallets by the
+ * card's, every other processor rail by its own, and the pledge rails by none, since no hosted site
+ * sets one up (`HOSTED_PAYMENT_METHODS` in $lib/payments/hosted-payments-form.ts).
+ */
+export function hostedMethodOf(rail: PaymentMethod): HostedPaymentMethod | null {
+	if (rail === 'apple_pay' || rail === 'google_pay') return 'card';
+	return HOSTED_PAYMENT_METHODS.find((method) => method === rail) ?? null;
+}
+
+/**
+ * the payment method switches /admin/payments draws on a sponsored site, in the switches' order:
+ * one for each the sponsor offers, and every one where it offers none, so a site whose readiness
+ * has not arrived yet still shows its operator what can be chosen.
+ */
+export function hostedMethodsDrawn(
+	standing: SponsorOffering | null
+): readonly HostedPaymentMethod[] {
+	const offered = new Set(sponsorOffers(standing).map(hostedMethodOf));
+	const drawn = HOSTED_PAYMENT_METHODS.filter((method) => offered.has(method));
+	return drawn.length > 0 ? drawn : HOSTED_PAYMENT_METHODS;
 }

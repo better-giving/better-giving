@@ -986,12 +986,13 @@ export const form = sqliteTable(
 		// JSON columns, both arrays.
 		//
 		// neither how a donor may pay nor how often a gift may repeat is one of them, and neither
-		// may become one. how a donor may pay is a fact about this deployment
-		// (`OFFERED_PAYMENT_METHODS` in ../../forms/offered-rails.ts) rather than about one form,
-		// and how often a gift may repeat is what this deployment's processor account can collect
-		// (`offeredCadences` in ../forms/offered-cadences.ts) — so a column for either is a stored
-		// copy of a constant. withdrawing one costs a table rebuild: sqlite will not `DROP COLUMN`
-		// a column named in a table CHECK, and every JSON column here is named in one.
+		// may become one: both are facts about this deployment rather than about one form. how a
+		// donor may pay is `OFFERED_PAYMENT_METHODS` in ../../forms/offered-rails.ts, how often a
+		// gift may repeat is what this deployment's processor account can collect (`offeredCadences`
+		// in ../forms/offered-cadences.ts), and a hosted site's operator narrows both once for every
+		// form, in the one `giving_choice` row (`givingChoice` below). a column for either here is a
+		// second copy of one of those. withdrawing one costs a table rebuild: sqlite will not
+		// `DROP COLUMN` a column named in a table CHECK, and every JSON column here is named in one.
 		suggestedAmounts: text('suggested_amounts').notNull().default('[]'),
 		minMinor: integer('min_minor'),
 		maxMinor: integer('max_minor'),
@@ -4439,6 +4440,43 @@ export const sponsorReadiness = sqliteTable(
 
 export type SponsorReadiness = typeof sponsorReadiness.$inferSelect;
 export type NewSponsorReadiness = typeof sponsorReadiness.$inferInsert;
+
+/**
+ * which payment methods and which cadences a hosted site's operator lets donors pick, for every
+ * form on the deployment at once — the Save on /admin/payments.
+ *
+ * exactly one row, ever, by the id check below, as `sponsor_readiness`. no row narrows nothing:
+ * donors get every way to give and every cadence the sponsor offers. each list holds strings from
+ * `HOSTED_PAYMENT_METHODS` and `HOSTED_FREQUENCIES` in ../../payments/hosted-payments-form.ts, and
+ * the database checks only that each is a non-empty JSON array: the vocabulary is judged when read,
+ * so a member the code stops knowing reads as absent rather than failing the row.
+ * ../payments/giving-choice.ts is every read and write.
+ */
+export const givingChoice = sqliteTable(
+	'giving_choice',
+	{
+		// not a uuidv7 and deliberately not `$defaultFn`: the row is a singleton, and the check
+		// below is what keeps it one.
+		id: text('id').primaryKey(),
+		/** the payment methods donors may pick, a JSON array of strings. */
+		paymentMethods: text('payment_methods').notNull(),
+		/** the cadences donors may pick, a JSON array of strings. */
+		frequencies: text('frequencies').notNull(),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('giving_choice_id_check', sql`${t.id} = 'giving_choice'`),
+		check(
+			'giving_choice_payment_methods_array_check',
+			sql`${jsonArray(t.paymentMethods)} and json_array_length(${t.paymentMethods}) >= 1`
+		),
+		check(
+			'giving_choice_frequencies_array_check',
+			sql`${jsonArray(t.frequencies)} and json_array_length(${t.frequencies}) >= 1`
+		)
+	]
+);
 
 export type Supporter = typeof supporter.$inferSelect;
 export type NewSupporter = typeof supporter.$inferInsert;

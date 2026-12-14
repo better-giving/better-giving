@@ -18,14 +18,25 @@ import {
 	SUBSCRIBED_EVENT_TYPES
 } from '@better-giving/operator/stripe/webhook-endpoint';
 import { type ReactNode, useEffect, useId, useRef } from 'react';
-import { useFetcher } from 'react-router';
+import { data, useFetcher } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { HostedPayments } from '$lib/admin/payments/hosted-payments';
 import { PledgeRails } from '$lib/admin/payments/pledge-rails';
+import { savedSection } from '$lib/admin/saved-section';
 import { screenTitle } from '$lib/admin/screen-title';
+import { WRITE_FAILED } from '$lib/admin/settings/settings-card';
 import { formPress } from '$lib/admin/unreached';
 import { resultFor, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm, type FormRejection } from '$lib/forms/definition';
+import {
+	HOSTED_FREQUENCIES,
+	HOSTED_PAYMENT_METHODS,
+	HOSTED_PAYMENTS_FORM_ID,
+	HOSTED_PAYMENTS_INPUT,
+	NO_FREQUENCY,
+	NO_PAYMENT_METHOD
+} from '$lib/payments/hosted-payments-form';
 import {
 	DISABLE_RAIL_INPUT,
 	IRA_QCD_RAIL_INPUT,
@@ -34,12 +45,16 @@ import {
 } from '$lib/payments/pledge-rail-forms';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
+import { chargingProcessors } from '$lib/server/config/readiness';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import type { PledgeMethod } from '$lib/server/db/schema';
 import { notFound } from '$lib/server/db/load-failure';
 import { refreshTickersIfStale } from '$lib/server/donations/ticker-refresh';
 import { createEmailProvider } from '$lib/server/email/factory';
+import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import { hostedMethodsDrawn } from '$lib/server/forms/offered-rails';
 import { createPaymentProviders } from '$lib/server/payments/factory';
+import { readGivingChoice, saveGivingChoice } from '$lib/server/payments/giving-choice';
 import {
 	disablePledgeRail,
 	enablePledgeRail,
@@ -54,6 +69,7 @@ import {
 import { setUpRecurringGifts } from '$lib/server/payments/recurring-provision';
 import { levelWalletDomains } from '$lib/server/payments/wallet-domains';
 import { walletHosts } from '$lib/server/payments/wallet-hosts';
+import { readSponsorStanding } from '$lib/server/sponsor/readiness';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.payments';
 
@@ -74,8 +90,15 @@ const SCREEN_FORMS = [
 	PLEDGE_RAIL_FORMS.stock,
 	PLEDGE_RAIL_FORMS.stockOff,
 	PLEDGE_RAIL_FORMS.iraQcd,
-	PLEDGE_RAIL_FORMS.iraQcdOff
+	PLEDGE_RAIL_FORMS.iraQcdOff,
+	HOSTED_PAYMENTS_FORM_ID
 ] as const;
+
+/** the section a hosted site's Save names on the redirect it lands from ($lib/admin/saved-section.ts). */
+const HOSTED_SECTION = 'hosted';
+
+/** Save on a hosted site, stated as $lib/admin/payments/hosted-payments.tsx states it. */
+const HOSTED_FORM = defineForm({ id: HOSTED_PAYMENTS_FORM_ID, schema: HOSTED_PAYMENTS_INPUT });
 
 const STOCK_FORM = defineForm({ id: PLEDGE_RAIL_FORMS.stock, schema: STOCK_RAIL_INPUT });
 const IRA_QCD_FORM = defineForm({ id: PLEDGE_RAIL_FORMS.iraQcd, schema: IRA_QCD_RAIL_INPUT });
@@ -111,11 +134,41 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		readPaymentsScreen(context.get(platform).env, db, request.url),
 		readPledgeRails(db)
 	]);
+	// a hosted site sets up no pledge rail, so it reads past `rails`.
+	if (screen.sponsored) {
+		const [standing, choice, landed] = await Promise.all([
+			readSponsorStanding(db),
+			readGivingChoice(db),
+			// the save that just redirected here, taken: read and cleared on this one response.
+			takeFlash(request, SAVED_FLASH)
+		]);
+		// a switch is on where the saved choice names it, and every one is where none is saved.
+		return data(
+			{
+				...screen,
+				sponsored: true as const,
+				hosted: {
+					paymentMethods: hostedMethodsDrawn(standing).map((method) => ({
+						method,
+						on: choice?.paymentMethods.includes(method) ?? true
+					})),
+					frequencies: HOSTED_FREQUENCIES.map((frequency) => ({
+						frequency,
+						on: choice?.frequencies.includes(frequency) ?? true
+					})),
+					landed: savedSection(landed?.marker ?? null, [HOSTED_SECTION]) !== null
+				}
+			},
+			// a `Set-Cookie` from a loader is sent without this route exporting `headers`.
+			landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
+		);
+	}
 	// keyed by the boxes the Save form names, so each seeds its box as it stands; a detail never
 	// saved crosses as a blank box.
 	const { stock, ira_qcd } = rails;
 	return {
 		...screen,
+		sponsored: false as const,
 		pledgeRails: {
 			stock: {
 				enabled: stock.enabled,
@@ -158,6 +211,8 @@ export async function action(args: Route.ActionArgs) {
 			return disable(args, parseForm(body, STOCK_OFF_FORM), 'stock');
 		case PLEDGE_RAIL_FORMS.iraQcdOff:
 			return disable(args, parseForm(body, IRA_QCD_OFF_FORM), 'ira_qcd');
+		case HOSTED_PAYMENTS_FORM_ID:
+			return saveHosted(args, body);
 	}
 
 	// the arms are declared inside the action because react router strips the `action` export from
@@ -270,6 +325,50 @@ export async function action(args: Route.ActionArgs) {
 		await disablePledgeRail(context.get(database), rail);
 		return { pledgeRail: { rail, outcome: 'disabled' as const } };
 	}
+
+	/**
+	 * Save on a hosted site: the payment methods and cadences donors may pick. a switch the screen
+	 * did not draw keeps what was saved for it, on where nothing was, so a method the sponsor offers
+	 * later arrives on rather than silently off. answered not-found where the sponsor does not take
+	 * this site's gifts, which is the one deployment the screen draws the switches on.
+	 */
+	async function saveHosted({ context, request }: Route.ActionArgs, body: FormData) {
+		const env = context.get(platform).env;
+		if (!chargingProcessors(readConfigEnv(env)).includes('sponsor')) notFound(NOT_HERE);
+		const submission = parseForm(body, HOSTED_FORM);
+		if (!submission.ok) return invalid(400, submission.reject());
+
+		const db = context.get(database);
+		const [standing, saved] = await Promise.all([readSponsorStanding(db), readGivingChoice(db)]);
+		const drawn = hostedMethodsDrawn(standing);
+		const asked = submission.value.payment_methods;
+		if (!drawn.some((method) => asked.includes(method))) {
+			return invalid(
+				400,
+				submission.reject({ fieldErrors: { payment_methods: [NO_PAYMENT_METHOD] } })
+			);
+		}
+		// a cadence that repeats is saved only where the sponsor collects repeating gifts at all.
+		const frequencies = submission.value.frequencies.filter(
+			(cadence) => cadence === 'one_time' || takesRepeatingGifts('sponsor')
+		);
+		if (frequencies.length === 0) {
+			return invalid(400, submission.reject({ fieldErrors: { frequencies: [NO_FREQUENCY] } }));
+		}
+		const paymentMethods = HOSTED_PAYMENT_METHODS.filter((method) =>
+			drawn.includes(method)
+				? asked.includes(method)
+				: (saved?.paymentMethods.includes(method) ?? true)
+		);
+
+		try {
+			await saveGivingChoice(db, { paymentMethods, frequencies });
+		} catch (e) {
+			console.error('saving the hosted payment choices failed:', e);
+			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+		}
+		return redirectWithFlash(request, SAVED_FLASH, SCREEN, HOSTED_SECTION);
+	}
 }
 
 /**
@@ -280,12 +379,20 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 	return formPress(request, serverAction);
 }
 
-export default function Payments({ loaderData }: Route.ComponentProps) {
-	const { cards, others, sponsored } = loaderData;
+export default function Payments({ loaderData, actionData }: Route.ComponentProps) {
+	if (loaderData.sponsored) {
+		return (
+			<>
+				<ScreenHeading title={SCREEN_TITLE} />
+				<HostedPayments {...loaderData.hosted} actionData={actionData} />
+			</>
+		);
+	}
+	const { cards, others } = loaderData;
 	return (
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
-			{sponsored ? <SponsorCard /> : cards.length === 0 ? <NoProcessor /> : null}
+			{cards.length === 0 ? <NoProcessor /> : null}
 			{cards.map((card) => (
 				<ProcessorCard key={card.processor} card={card} />
 			))}
@@ -308,15 +415,9 @@ const TAKES: Record<Processor, string> = {
 	paypal: 'PayPal and Venmo',
 	chariot: 'Gifts from a donor-advised fund',
 	nowpayments: 'Crypto',
-	// no card of its own reads this: the sponsor draws `SponsorCard` below (`readPaymentsScreen`).
+	// nothing draws this: a sponsored site draws `HostedPayments` and no processor card.
 	sponsor: 'Better Giving takes your gifts and pays them out.'
 };
-
-/** where a sponsored organisation sees its payouts and bank details. */
-const SPONSOR_ACCOUNT = 'https://better.giving';
-
-/** how a sponsored deployment names its sponsor where it draws the one card it has. */
-const SPONSOR_TITLE = 'Better Giving';
 
 /** where DEPLOY.md says how a processor's keys go into `.env`. */
 const HOW_TO_ADD = 'https://github.com/better-giving/better-giving/blob/main/DEPLOY.md#payments';
@@ -386,7 +487,7 @@ function noticesSteps(card: Card): ServerStepsProps {
 				says: `Generate an IPN secret under Payment Settings in your NOWPayments dashboard and put it in \`.env\` as \`${envLine('NOWPAYMENTS_IPN_SECRET')}\`. NOWPayments shows it once, and generating a new one replaces the old. Then recreate the app:`,
 				commands: [RECREATE_APP]
 			};
-		// no sponsor card is drawn (`SponsorCard` stands in for it); provisioning sets the secret.
+		// no sponsor card is drawn (`HostedPayments` stands in for the screen); provisioning sets the secret.
 		case 'sponsor':
 			return {
 				says: `Ask Better Giving for this site’s events secret and put it in \`.env\` as \`${envLine('SPONSOR_EVENTS_SECRET')}\`, then recreate the app:`,
@@ -437,25 +538,6 @@ function NoProcessor() {
 			No donation form can go live until one is. Ask whoever set up this site to add one. The steps
 			below are for them.
 		</Banner>
-	);
-}
-
-/**
- * the one card a sponsored deployment gets: the sponsor holds the account, so there is nothing here
- * to read, register or set up, and payouts and bank details are on the sponsor's own site.
- */
-function SponsorCard() {
-	return (
-		<Section card>
-			<div className="adm-record__head">
-				<h2>{SPONSOR_TITLE}</h2>
-				<StatusWord tone="done">Set up</StatusWord>
-			</div>
-			<p className="adm-hint">{TAKES.sponsor}</p>
-			<p>
-				<a href={SPONSOR_ACCOUNT}>Payouts and bank details</a>
-			</p>
-		</Section>
 	);
 }
 

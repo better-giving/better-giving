@@ -6,7 +6,7 @@ import type {
 	RailChargeability,
 	RailStanding
 } from '../payments/rail-chargeability';
-import { offeredRails, withSponsorRails } from './offered-rails';
+import { hostedMethodsDrawn, offeredRails, sponsorOffers, withSponsorRails } from './offered-rails';
 
 // which rails a donation form offers, away from anything that serves it.
 //
@@ -71,6 +71,53 @@ describe('withSponsorRails', () => {
 		expect(withSponsorRails(['card', 'crypto'], CLIENTS)).toEqual(['card', 'crypto']);
 		expect(withSponsorRails(['crypto'], [])).toEqual(['crypto']);
 		expect(withSponsorRails(['card'], CLIENTS)).toEqual(['card']);
+	});
+});
+
+describe('sponsorOffers', () => {
+	const COIN = {
+		coin: 'usdttrc20',
+		name: 'Tether USD (Tron)',
+		network: 'trx',
+		ticker: 'usdt',
+		memoRequired: false
+	};
+	const standing = (coins: readonly (typeof COIN)[] | null) => ({
+		rails: ['card', 'apple_pay', 'venmo', 'crypto'] as const,
+		clients: [
+			{ name: 'stripe', publishableKey: 'pk' },
+			{ name: 'paypal', publishableKey: 'pp' }
+		],
+		coins
+	});
+
+	it('offers what `withSponsorRails` does, crypto only beside a stored coin', () => {
+		expect(sponsorOffers(standing([COIN]))).toEqual(['card', 'apple_pay', 'venmo', 'crypto']);
+		expect(sponsorOffers(standing([]))).toEqual(['card', 'apple_pay', 'venmo']);
+		expect(sponsorOffers(standing(null))).toEqual(['card', 'apple_pay', 'venmo']);
+	});
+
+	it('offers nothing where no readiness is stored', () => {
+		expect(sponsorOffers(null)).toEqual([]);
+	});
+});
+
+describe('hostedMethodsDrawn', () => {
+	it('folds the card and both wallets into one card switch, in the switches’ order', () => {
+		expect(
+			hostedMethodsDrawn({
+				rails: ['venmo', 'google_pay', 'apple_pay', 'paypal'],
+				clients: [
+					{ name: 'stripe', publishableKey: 'pk' },
+					{ name: 'paypal', publishableKey: 'pp' }
+				],
+				coins: null
+			})
+		).toEqual(['card', 'paypal', 'venmo']);
+	});
+
+	it('draws every switch where the sponsor offers nothing', () => {
+		expect(hostedMethodsDrawn(null)).toEqual(['card', 'ach', 'paypal', 'venmo', 'daf', 'crypto']);
 	});
 });
 
