@@ -2068,6 +2068,19 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(panel.top).toBeGreaterThanOrEqual(card.top);
 	});
 
+	// the sheet's edge against the dimmed card is its shadow and its own face, and no hairline is drawn
+	// across its top (./styles/seams.css): no side of the sheet carries a border.
+	it('draws the drawer’s sheet with no border on any side', async () => {
+		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
+		await frames();
+		const drawn = getComputedStyle(root.querySelector('.ds-bottom-sheet') as HTMLElement);
+
+		for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+			expect(drawn[`border${side}Style`], side).toBe('none');
+		}
+	});
+
 	// a row's hover fill stays inside the hairline that divides it from the next row, as the drawer's
 	// frames draw the row: the fill and the divider span one width, the mark at the start of both.
 	for (const width of [480, 335]) {

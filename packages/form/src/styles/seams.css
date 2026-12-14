@@ -78,6 +78,22 @@
 }
 
 /*
+ * the payment drawer's top edge (../method-drawer.ts), a seam on `bottom-sheet-css`. that item draws
+ * a one-sided hairline across the top of the sheet (`border-block-start: 1px solid var(--hairline)`
+ * on `.ds-bottom-sheet`), and a coloured border on one side of a rounded box is a line this card
+ * never draws. it is redundant besides: the same rule lifts the sheet on `--shadow-floating`, and
+ * `.ds-bottom-sheet-scrim` dims everything behind it, so the sheet's edge is already the lightest
+ * thing against a darkened card. the border is removed rather than recoloured, so the sheet is a
+ * pixel shorter and everything in it a pixel higher, and nothing pays that pixel back.
+ *
+ * this sheet is the shadow root's own, so the rule reaches this element's drawer and no other.
+ * the registry would drop the declaration from `.ds-bottom-sheet` outright.
+ */
+.ds-bottom-sheet {
+	border-block-start: none;
+}
+
+/*
  * the list row with a trailing action (../views.ts, the review step's method row): the rail picked,
  * its mark in its own column, its name, and the quiet Change at its end, on the row's centre line. it
  * stands alone under the receipt, so no rule over it. the registry's option row is a button picked
