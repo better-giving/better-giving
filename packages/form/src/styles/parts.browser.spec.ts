@@ -2087,7 +2087,9 @@ describe('the note and the dedication rows', () => {
 			);
 		}
 		const [note, tribute] = words.map((row) => row.getBoundingClientRect());
-		expect((tribute?.top ?? 0) - (note?.top ?? 0)).toBeCloseTo(44, 0);
+		// a row apart less the `--_sp4` the two overlap by (`.disclosure + .disclosure` in
+		// ./layout.css): 28px, the pair's spacing. 44 was #114's gap, the defect this spacing fixes.
+		expect((tribute?.top ?? 0) - (note?.top ?? 0)).toBeCloseTo(28, 0);
 	});
 });
 
