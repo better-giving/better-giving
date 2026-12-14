@@ -612,8 +612,8 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			}
 		}
 	];
-	// the cards the donor pages draw, from a 320px phone to a 1440px window. under 317 three marks
-	// take a line of their own under the trigger's words; under 332 three cadences wrap; from 386 the
+	// the cards the donor pages draw, from a 320px phone to a 1440px window. under 317 the trigger's
+	// words and three marks wrap onto a second line; under 332 three cadences wrap; from 386 the
 	// dedication's kind and name share a line; 416 is the narrowest card on the wider inset, its
 	// content box exactly `calc(26em - 2px)` in ./styles/layout.css, and 413 the widest whole pixel
 	// under it. a caption's lines step wherever its words do.
@@ -663,8 +663,9 @@ describe('the first step’s height, reckoned before it mounts', () => {
 		expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
 	});
 
-	// under 259 the trigger's words no longer fit the card on one line and wrap to two, its marks on a
-	// third: narrower than any card the donor pages draw, and the reckoning still follows it.
+	// under 259 the trigger's words alone no longer fit the card on one line and wrap to two, its marks
+	// after the last word: narrower than any card the donor pages draw, and the reckoning still
+	// follows it.
 	it.each(
 		SHAPES.filter(({ name }) => name.endsWith('every rail')).flatMap((shape) =>
 			[240, 258].map((card) => ({ ...shape, card }))

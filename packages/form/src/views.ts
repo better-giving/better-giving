@@ -2307,6 +2307,9 @@ export function createCard(
 	// a visible label, unlike the tribute's select below it. that control says `In honor of` on its
 	// face and this one rests on `Where it’s needed most`, which says where the gift goes and not
 	// what the box is for — so the words are on the card rather than only in the accessible name.
+	// they are drawn inside the box, small, over the value (`.inset-label` in ./styles/layout.css
+	// and ./styles/parts.css), and are still the `<label>` that names the box and puts the caret on
+	// it when pressed.
 	//
 	// the box carries `part('field')` and the keyboard, the list and its dismissal are zag's
 	// (./select.ts), the same as the tribute's.
@@ -2315,7 +2318,7 @@ export function createCard(
 	const choosesProgram = config.program?.mode === 'choice';
 
 	const programSelect = createSelect(doc, 'program', 'Program');
-	const programField = make(doc, 'div', { class: 'field-row program' }, [
+	const programField = make(doc, 'div', { class: 'field-row program inset-label' }, [
 		programSelect.label,
 		programSelect.trigger,
 		programSelect.list
