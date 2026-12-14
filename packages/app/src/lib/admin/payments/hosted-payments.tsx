@@ -34,7 +34,10 @@ export type HostedPaymentsProps = {
 };
 
 const METHOD_ROWS: Record<HostedPaymentMethod, { title: string; hint: string }> = {
-	card: { title: 'Card', hint: 'Includes Apple Pay and Google Pay.' },
+	// hedged on purpose: a wallet is drawn only on a hostname registered for it on the account that
+	// takes the gift ($lib/server/payments/wallet-domains.ts), and on a hosted site that account is
+	// the sponsor's, so this screen can promise neither wallet nor name a setting that adds one.
+	card: { title: 'Card', hint: 'Apple Pay and Google Pay show up for some donors too.' },
 	ach: { title: 'Bank transfer', hint: 'From a US bank account.' },
 	paypal: { title: 'PayPal', hint: 'Donors sign in to PayPal to pay.' },
 	venmo: { title: 'Venmo', hint: 'One-time gifts only.' },
