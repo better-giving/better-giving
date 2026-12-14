@@ -84,6 +84,15 @@ export function minorUnitDigits(locale: string, currency: string): number {
 }
 
 /**
+ * one major unit of the currency in minor units: 100 for `USD`, 1 for `JPY`, 1000 for `KWD`. the
+ * smallest sum a donor weighs, and so the floor under which a difference in what they pay is not
+ * worth stating (`costBesideCard` in ./methods.ts).
+ */
+export function oneMajorUnit(locale: string, currency: string): number {
+	return 10 ** minorUnitDigits(locale, currency);
+}
+
+/**
  * a minor-unit amount as the donor's own currency string.
  *
  * a non-finite or fractional input yields an empty string rather than `NaN` on a screen asking

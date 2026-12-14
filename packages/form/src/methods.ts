@@ -7,7 +7,7 @@
 
 import { methodInCurrency, type MethodCurrencyRefusal } from './currency';
 import { estimateFee, feeRuleIn } from './fee';
-import { formatMinor } from './money';
+import { formatMinor, oneMajorUnit } from './money';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type FormConfig, type PaymentMethod } from './v1';
 import type { FormValue } from './value';
 
@@ -78,6 +78,11 @@ export function methodRows(
  * rules: "No fee" where its rule takes nothing and card's takes something, and otherwise the
  * difference in the fee the donor covers. a donor who does not cover the fee pays the gift on every
  * rail, so no difference is stated then. `null` where there is nothing to state.
+ *
+ * a difference is stated only from one major unit of the currency up (`oneMajorUnit` in
+ * ./money.ts): under it the rail changes what the donor pays by nothing they would weigh, and a row
+ * saying so in pennies is a sum stated because it could be. "No fee" is not a sum and is not held
+ * to the floor: it is a fact about the rail at every gift size.
  */
 function costBesideCard(
 	config: Pick<FormConfig, 'currencies' | 'locale'>,
@@ -93,7 +98,9 @@ function costBesideCard(
 	if (own === null || card === null || own === card) return null;
 	if (own === 0) return { kind: 'none', words: 'No fee' };
 	if (!standing.coversFee) return null;
-	const money = formatMinor(Math.abs(own - card), config.locale, currency);
+	const difference = Math.abs(own - card);
+	if (difference < oneMajorUnit(config.locale, currency)) return null;
+	const money = formatMinor(difference, config.locale, currency);
 	return own < card
 		? { kind: 'saves', words: `Saves ${money}` }
 		: { kind: 'more', words: `${money} more` };
