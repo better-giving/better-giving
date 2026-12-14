@@ -1964,34 +1964,61 @@ describe('the step marks as laid out', () => {
 		expect(shapes[2]?.right).toBeCloseTo(head.getBoundingClientRect().right, 1);
 	});
 
-	// every mark the donor is not standing on is one grey disc with its number in the quiet text
-	// step, whether the step is behind them or not reachable yet, as the design draws it; the one
-	// they stand on is the brand's fill.
-	it('fills the marks the donor is not on in the control rung and the current one in the brand', async () => {
+	// three states, three looks, off the words the accessibility tree reads: the step the donor
+	// stands on is the brand's fill; a step behind them is unfilled with its number in the brand's
+	// text step inside a step-7 edge; a step they cannot reach yet is unfilled with its number in the
+	// quiet text step inside a dashed grey edge, all the way round.
+	it('draws the current, a passed and an unreachable mark apart', async () => {
 		const shapes = (shadow: ShadowRoot) =>
 			marks(shadow).map((mark) =>
 				getComputedStyle(mark.querySelector('.step-mark') as HTMLElement)
 			);
+		const none = 'rgba(0, 0, 0, 0)';
 		const fresh = (await mount()).shadow;
 		// the card opens one press from the second step (`settledDraft` in ../checkout.machine.ts),
 		// so the seeded amount is taken back first: the other tile clears it, and both marks ahead
 		// are then unreachable.
 		(fresh.querySelector('.other input') as HTMLInputElement).click();
 		await settle();
-		const grey = used(fresh, '--_n3');
-		const brand = used(fresh, '--_p');
 
 		const [first, ...ahead] = shapes(fresh);
-		expect(first?.backgroundColor).toBe(brand);
+		expect(first?.backgroundColor).toBe(used(fresh, '--_p'));
 		expect(first?.color).toBe(used(fresh, '--_on-p'));
 		for (const mark of ahead) {
-			expect(mark.backgroundColor).toBe(grey);
+			expect(mark.backgroundColor).toBe(none);
 			expect(mark.color).toBe(used(fresh, '--_n11'));
+			for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+				expect(mark[`border${side}Style`]).toBe('dashed');
+				expect(mark[`border${side}Color`]).toBe(used(fresh, '--_n7'));
+			}
 		}
 
 		const reviewing = (await mount()).shadow;
 		await atReview(reviewing);
-		expect(shapes(reviewing).map((mark) => mark.backgroundColor)).toEqual([grey, grey, brand]);
+		const [passed, also, current] = shapes(reviewing);
+		for (const mark of [passed, also]) {
+			expect(mark?.backgroundColor).toBe(none);
+			expect(mark?.color).toBe(used(reviewing, '--_a11'));
+			expect(mark?.borderTopStyle).toBe('solid');
+			expect(mark?.borderTopColor).toBe(used(reviewing, '--_a7'));
+		}
+		expect(current?.backgroundColor).toBe(used(reviewing, '--_p'));
+	});
+
+	// a passed mark under the pointer steps its edge and its number and takes no fill, which is what
+	// says current.
+	it('steps a passed mark’s edge and number under the pointer, and fills nothing', async () => {
+		const { shadow } = await mount();
+		await atReview(shadow);
+		const button = marks(shadow)[0] as HTMLElement;
+		const shape = button.querySelector('.step-mark') as HTMLElement;
+
+		await userEvent.hover(button);
+		const drawn = getComputedStyle(shape);
+		expect(drawn.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+		expect(drawn.borderTopColor).toBe(used(shadow, '--_a8'));
+		expect(drawn.color).toBe(used(shadow, '--_a12'));
+		await userEvent.unhover(button);
 	});
 
 	// a pale seed's fill is near the card's own face, so the fill alone no longer separates solid from
