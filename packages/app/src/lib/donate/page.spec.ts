@@ -677,7 +677,9 @@ describe('the share row', () => {
 	it('draws a grounded press as its mark alone, at the whole touch-floor box', () => {
 		const GROUNDED = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
 		expect(declared(page, GROUNDED)).toEqual({ border: '0', background: 'none' });
-		expect(declared(page, `${GROUNDED} .page-share-brand`)).toEqual({ 'block-size': '100%' });
+		expect(declared(page, ".page-share-button[data-mark='ring'] .page-share-brand")).toEqual({
+			'block-size': '100%'
+		});
 		expect(declared(page, ".page-share-button[data-mark='disc'] .page-share-brand")).toEqual({
 			'block-size': 'var(--page-share-disc)'
 		});

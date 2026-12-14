@@ -2477,14 +2477,16 @@ body {
    edge, no plane and no inset, the file drawn at the touch floor's whole height, a disc trimmed to
    `--page-share-disc` of it, and at the width its file's shape gives it. with no plane to step,
    pointer and press dim the file by the plane's own step, and the ring around it is left as drawn.
-   the ring follows the press's circle and stands off it by a slate-1 line, as a chosen program's
-   does; a tail that runs past the circle, as whatsapp's does into its corner, crosses it. */
+   the focus ring follows the press's circle and stands off its edge by a slate-1 line, as a chosen
+   program's does, so it never lies on a ring's own colour; a trimmed disc has the ground's sliver
+   inside that line too, and a tail that runs past the circle, as whatsapp's does into its corner,
+   crosses it. */
 .page-share-button:is([data-mark='disc'], [data-mark='ring']) {
 	border: 0;
 	background: none;
 }
 
-.page-share-button:is([data-mark='disc'], [data-mark='ring']) .page-share-brand {
+.page-share-button[data-mark='ring'] .page-share-brand {
 	block-size: 100%;
 }
 
