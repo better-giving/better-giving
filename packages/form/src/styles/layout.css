@@ -521,9 +521,11 @@ form {
  * text instead, the stack (the registry's `inline-flex` group, avatar-css.css) follows the last word
  * and the words wrap, balanced, before it does. the registry's centring of each line on a narrow card
  * and its block centring in the 44px box carry over: `text-align` and `align-content` both apply to a
- * block. the gap is the registry's 10px between the words and the stack.
+ * block. the gap is the registry's 10px between the words and the stack. `:not([hidden])` keeps
+ * this rule off a hidden trigger whatever order the two rules stand in (`[hidden]` at this file's
+ * end).
  */
-.next > .ds-text-btn.ds-avatar-trigger {
+.next > .ds-text-btn.ds-avatar-trigger:not([hidden]) {
 	display: block;
 	text-wrap: balance;
 }

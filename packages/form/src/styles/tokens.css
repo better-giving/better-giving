@@ -308,7 +308,7 @@
 	/*
 	 * every size is `em` off the clamped root above, and `--_t-xs` is the one step this scale does
 	 * not protect. nothing at this level floors it: a consumer that needs one states its own
-	 * `max(12px, …)` at its own site, as the eight ./parts.css's header lists do, each arguing what
+	 * `max(12px, …)` at its own site, as the nine ./parts.css's header lists do, each arguing what
 	 * it is protecting. every other consumer, `.receipt-note` among them, carries none and draws at
 	 * 11.25px at the bottom of the clamp band, and a consumer added under a parent already at
 	 * `--_t-sm` compounds to 10.5px before the band is counted at all.
