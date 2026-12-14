@@ -1,9 +1,97 @@
 /*
- * the registry seam: the one part the review step draws that the design registry does not have,
- * laid out here and nowhere else so its release replaces this sheet whole. the block names the part
- * the registry owes. nothing here is decoration of the form's own: positions, sizes from ./tokens.css,
- * and the colours the design gives each piece, through the same aliases every sheet reads.
+ * the registry seams: each rule here is one the design registry's copied items (../registry/styles)
+ * do not have or draw otherwise, laid out here and nowhere else so a registry release that covers
+ * one deletes its block. each block names the registry item it leans on and what that item would
+ * have to change for the block to go. nothing here is decoration of the form's own: positions, sizes
+ * from ./tokens.css, and the colours the design gives each piece, through the same aliases every
+ * sheet reads. this sheet comes after the registry's in the cascade (`sheetsFor` in ../element.ts),
+ * so a rule restating a registry selector wins by order.
  */
+
+/*
+ * the other-methods trigger's height (../method-drawer.ts), a seam on `avatar-trigger-css`. that item
+ * holds the trigger's box at 44px (`min-block-size: calc(var(--ds-spacing) * 11)`) and lays its hit
+ * area over the box (`::after { inset-block: 0 }`), which on a 14px line stands twelve empty pixels
+ * over and under the words — and the trigger is the last thing on the step, so those pixels land on
+ * the card's bottom edge and the card reads heavier at its foot than at its head.
+ *
+ * so the box takes its content's height, the words' line or the 20px marks, and the hit area goes
+ * back to the way `text-button-css` draws every other text button: an `::after` that overflows the
+ * box to `--ds-hit-target` without changing it. the area reaches up into the gap over the trigger and
+ * no further — the press above it (`.next` in ./layout.css) holds that gap, and an area reaching past
+ * it would take the bottom of that press — and down for the rest of the target, into the card's own
+ * inset, which is wider than what is left. `--_gap-inside` resolves at the trigger's smaller type
+ * here, so the area stops a fraction short of the press rather than on it.
+ *
+ * the registry would drop the trigger's `min-block-size` and its `::after` override and keep
+ * `text-button-css`'s overflowing area, with the area's reach toward a neighbour above it bounded as
+ * this one is; ../embed/reservation.ts reads the floor below, so it goes with it.
+ */
+.ds-text-btn.ds-avatar-trigger {
+	min-block-size: 0;
+}
+
+.ds-text-btn.ds-avatar-trigger::after {
+	--_hit-start: max(
+		calc(-1 * var(--_gap-inside)),
+		min(0%, calc((100% - var(--ds-hit-target)) / 2))
+	);
+	inset-block-start: var(--_hit-start);
+	inset-block-end: min(0%, calc(100% - var(--ds-hit-target) - var(--_hit-start)));
+}
+
+/*
+ * a payment mark that brings its own ground, in the trigger's stack (../method-drawer.ts), a seam on
+ * `avatar-trigger-css` and `payment-logos`. the registry draws every mark one way: 11px tall in the
+ * middle of a 20px disc of `--gray-1` on a `--gray-3` ring (avatar-trigger-css.css, and "a 20px
+ * avatar draws them 11px tall inside it" in payment-logos.usage.md). that suits a bare figure —
+ * Apple's logo, the card, bank, stocks and IRA glyphs — which needs the disc's ground and its ring
+ * to read at all. a tile (`tile` in ../method-marks.ts: Chariot's mark on its rounded square, the
+ * Bitcoin coin) arrives with its own ground and its own pad, and at 11px it floats in a moat of
+ * empty disc.
+ *
+ * so a tile is drawn whole at the disc's size, and the disc draws no fill under it: the file's own
+ * shape is the silhouette, a rounded square for Chariot's and a circle for the coin's, and nothing
+ * clips it, since payment-logos.usage.md forbids cropping a mark. the disc takes the tile's shape
+ * rather than the circle, so the ring follows the tile — and the ring is the card's own face,
+ * `--_n1`, rather than the trigger's `--gray-3`: a cut between it and the disc it overlaps, as the
+ * registry's group ring is by default (avatar-css.css), and no border drawn round a mark that
+ * already has an edge. the square's corner is the file's own, a 20 radius on its 200 box
+ * (../registry/styles/payment-logos/chariot.svg).
+ *
+ * the registry would give `payment-logos` a per-file kind (a tile and its shape, or a bare figure)
+ * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, in its own
+ * shape and ringed in the surface.
+ */
+.ds-avatar-trigger .ds-avatar:has(> [data-tile]) {
+	--ds-avatar-ring-on: var(--_n1);
+	background-color: transparent;
+}
+
+.ds-avatar-trigger .ds-avatar:has(> [data-tile='square']) {
+	border-radius: 10%;
+}
+
+.ds-avatar-trigger .ds-avatar > [data-tile] {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/*
+ * the payment drawer's top edge (../method-drawer.ts), a seam on `bottom-sheet-css`. that item draws
+ * a one-sided hairline across the top of the sheet (`border-block-start: 1px solid var(--hairline)`
+ * on `.ds-bottom-sheet`), and a coloured border on one side of a rounded box is a line this card
+ * never draws. it is redundant besides: the same rule lifts the sheet on `--shadow-floating`, and
+ * `.ds-bottom-sheet-scrim` dims everything behind it, so the sheet's edge is already the lightest
+ * thing against a darkened card. the border is removed rather than recoloured, so the sheet is a
+ * pixel shorter and everything in it a pixel higher, and nothing pays that pixel back.
+ *
+ * this sheet is the shadow root's own, so the rule reaches this element's drawer and no other.
+ * the registry would drop the declaration from `.ds-bottom-sheet` outright.
+ */
+.ds-bottom-sheet {
+	border-block-start: none;
+}
 
 /*
  * the list row with a trailing action (../views.ts, the review step's method row): the rail picked,

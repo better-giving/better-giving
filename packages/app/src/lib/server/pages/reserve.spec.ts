@@ -97,12 +97,15 @@ describe('the gift form’s reserve', () => {
 		}
 	});
 
-	it('steps four one-time suggestions where the trigger’s words join and where the inset widens', () => {
+	// the trigger is drawn at its content's height rather than a 44px floor (seams.css in
+	// packages/form), so its marks joining its words' line is a step of its own as well.
+	it('steps four one-time suggestions where the trigger’s words join, where its marks join them, and where the inset widens', () => {
 		const { steps } = giftFormReserve(FOUR, PLAIN);
-		expect(steps.map((step) => step.height)).toEqual([461.5, 443.5, 459.5]);
+		expect(steps.map((step) => step.height)).toEqual([445.5, 425.5, 403.5, 419.5]);
 		expect(steps[1]?.from).toBeGreaterThan(258);
 		expect(steps[1]?.from).toBeLessThanOrEqual(259);
-		expect(steps[2]?.from).toBe(416);
+		expect(steps[2]?.from).toBe(289);
+		expect(steps[3]?.from).toBe(416);
 	});
 
 	it('steps three cadences where their track stops wrapping as well', () => {
@@ -110,9 +113,9 @@ describe('the gift form’s reserve', () => {
 			{ ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] },
 			PLAIN
 		);
-		expect(steps.map((step) => step.height)).toEqual([614.5, 596.5, 544.5, 560.5]);
-		expect(steps[2]?.from).toBeGreaterThan(331);
-		expect(steps[2]?.from).toBeLessThanOrEqual(332);
+		expect(steps.map((step) => step.height)).toEqual([598.5, 578.5, 556.5, 504.5, 520.5]);
+		expect(steps[3]?.from).toBeGreaterThan(331);
+		expect(steps[3]?.from).toBeLessThanOrEqual(332);
 	});
 
 	it('reckons the card layout’s panel at the card its column is the content of', () => {

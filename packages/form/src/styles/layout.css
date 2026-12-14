@@ -177,7 +177,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: var(--donate-reserve, 561px);
+	min-height: var(--donate-reserve, 521px);
 	max-height: var(--donate-reserve, none);
 	contain: paint;
 }
@@ -797,7 +797,7 @@ form {
 
 /*
  * the consent rows under the note. no gap: each row's `--_row-min` slack is what stands between
- * them, as it is between the two disclosures' ticks (`.disclosure + .disclosure` below).
+ * them, and the rows abut, each keeping its whole target.
  */
 .consent {
 	display: grid;
@@ -837,13 +837,20 @@ form {
  * rather than between them.
  *
  * a flex `gap` is spent between every pair of items on the step, so what puts these two together is
- * taking that one back. it is the step's own token negated rather than a length of its own, so a
- * step drawn at a different rhythm keeps the pair closed.
+ * taking that one back, and a step of the rows' own slack with it. it is the step's own token
+ * negated rather than a length of its own, so a step drawn at a different rhythm keeps the pair
+ * closed.
  *
- * with the gap taken back the two rows abut, and their words stand one `--_row-min` apart, which is
- * the design's 44px from one ask's words to the next. each row keeps its whole target and none
- * overlaps the other. the pair still sits a step from the amount block above it and from the button
+ * with the gap alone taken back, what stands between the two ticks is the slack `--_row-min` leaves
+ * over and under each row's words (`.check-row` above) twice over, and the two asks read as two
+ * things rather than as a pair. the `--_sp4` on top of the gap closes that: the two rows overlap by
+ * that much of their slack, and the words come to sit a `--_sp2` apart, the step this card spends
+ * inside one thing. the pair still sits a step from the amount block above it and from the button
  * below it, because the gaps the step spends there are untouched.
+ *
+ * where the two rows overlap the later one takes the press, so the later row keeps its whole
+ * target. the earlier one is given back what it lost above itself instead (the rule after the next),
+ * so both are a full row tall to a pointer and neither reaches into the other.
  *
  * a rule about adjacency rather than about the note and the tribute by name: the two are a pair by
  * standing next to each other on the step, and a third ask put beside them joins the pair on the
@@ -852,15 +859,16 @@ form {
  */
 .disclosure + .disclosure,
 .skeleton-row + .skeleton-row {
-	margin-block-start: calc(-1 * var(--_sp5));
+	margin-block-start: calc(-1 * var(--_sp5) - var(--_sp4));
 }
 
 /*
- * and what the rule above costs, paid back where it is owed: with the step's gap gone from between
- * the two, a disclosure the donor opened would leave the next tick one row's slack under the field
- * it revealed — which reads as that tick belonging to the block that was just opened rather than as
- * the next ask. a step's rhythm there is what tells them apart again, and it is the step's own
- * token because it is the step's own rhythm, so the two lengths cancel to exactly the step.
+ * and what the rule above costs, paid back where it is owed: with the step's gap and a step of
+ * slack gone from between the two, a disclosure the donor opened would leave the next tick less
+ * than one row's slack under the field it revealed — which reads as that tick belonging to the
+ * block that was just opened rather than as the next ask. a step's rhythm there is what tells them
+ * apart again, and it is the step's own token because it is the step's own rhythm, with the
+ * `--_sp4` the rule above took returned beside it so the two lengths cancel to exactly the step.
  *
  * inside the row the disclosure opens rather than under the box it opens, and that is the whole
  * reason it is stated on the inner: the body is a grid row that grows from `0fr` (`.disclosure-body`
@@ -872,18 +880,48 @@ form {
  * closed one.
  */
 .disclosure:has(+ .disclosure) .disclosure-inner {
-	padding-block-end: var(--_sp5);
+	padding-block-end: calc(var(--_sp5) + var(--_sp4));
 }
 
 /*
  * a body that ends on the note's consent ticks ends on a row rather than on a field, and that row's
- * `--_row-min` slack already stands under its words. so only the step the card spends inside one
- * thing is put back there, and the next ask stands no further under the last consent row's words
- * than under an opened field, and still further than the two closed ticks stand apart ("the two
- * ticks a step ends on" in ./layout.browser.spec.ts).
+ * `--_row-min` slack already stands under its words. so the `--_sp4` the pair rule took is returned
+ * there and only the step the card spends inside one thing is put back with it: the last consent
+ * row and the next tick abut no closer than a step apart, neither takes any of the other's target,
+ * and the next ask stands no further under the last consent row's words than under an opened field
+ * and still further than the two closed ticks stand apart ("the two ticks a step ends on" in
+ * ./layout.browser.spec.ts).
  */
 .disclosure:has(+ .disclosure) .disclosure-inner:has(> .consent > .check-row) {
-	padding-block-end: var(--_sp2);
+	padding-block-end: calc(var(--_sp4) + var(--_sp2));
+}
+
+/*
+ * the earlier tick's target, given back above it. the later row overlaps the bottom `--_sp4` of this
+ * one (`.disclosure + .disclosure` above) and takes the press there, so this row reaches the same
+ * `--_sp4` up into the step's gap over the pair instead, the way a registry text button's hit area
+ * overflows its box (`.ds-text-btn::after` in ../registry/styles/text-button-css.css): the drawn
+ * rows close up while each stays `--_row-min` tall to a pointer. the step's gap is `--_sp5`, so the
+ * strip stops short of whatever stands above the pair.
+ *
+ * the strip is `--_sp4` spelled off the card's own size, because an `em` here resolves against the
+ * row's smaller words (`.check-row` in ./parts.css) rather than against the size the pair rule took
+ * the step at; it is carried by hand, the way `--_inset` carries `--_sp5`'s in ./tokens.css.
+ *
+ * both ticks are positioned, not only the one carrying the strip: a positioned row paints over an
+ * unpositioned one wherever they overlap, which would hand the earlier row the strip the later one
+ * is owed. positioned alike, the later row is the one on top.
+ */
+.disclosure > .check-row {
+	position: relative;
+}
+
+.disclosure:has(+ .disclosure) > .check-row::after {
+	content: '';
+	position: absolute;
+	inset-inline: 0;
+	inset-block-start: calc(-1 * var(--_root-size));
+	block-size: var(--_root-size);
 }
 
 .skeleton {

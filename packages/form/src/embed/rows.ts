@@ -1,5 +1,5 @@
 // the rows the payment box lists outside the provider's frame: one per PayPal rail, the fund's and
-// the IRA (QCD) option's.
+// the IRA (QCD) option's, each drawn with its rail's mark.
 //
 // the provider paints its own rails as rows inside its frame (`layout` in ./stripe.ts), and a donor
 // reads the box as one list, so the options the other adapters draw are rows of the same shape: the
@@ -19,12 +19,16 @@
 //
 // which row is open across the whole box is ./surface.ts's to decide, because the provider's rows
 // are in it too: a row here says it was opened and closes when told, and never closes its
-// neighbours itself.
+// neighbours itself. so is whether a row is the only thing in the box, in which case it stands:
+// drawn as what it holds, with no head, no frame and no closed state, since there is no choice for
+// a head to offer (`stand` below).
+//
+// a row's mark is its rail's, from the one table every other surface on the card draws a rail's
+// mark from (`methodMark` in ../method-marks.ts), so a rail carries one mark wherever it is drawn.
 
+import { methodMark } from '../method-marks';
 import rowStyles from '../styles/rows.css?inline';
-
-/** which mark a row carries. */
-export type RowMark = 'paypal' | 'venmo' | 'fund' | 'ira';
+import type { PaymentMethod } from '../v1';
 
 /** one row, as the adapter that drew it and the composer that coordinates it hold it. */
 export type Row = {
@@ -34,6 +38,13 @@ export type Row = {
 	expand(): void;
 	/** closes the row and says nothing, which is what a neighbour opening asks of it. */
 	collapse(): void;
+	/**
+	 * whether the row is the box's only one. a standing row draws no head and no frame and is open
+	 * for as long as it stands — so a row whose opening is the choice reports its rail the whole time
+	 * — and refuses `collapse`; a row stood down keeps whatever open state it had. erasing a row
+	 * stands it down first, so it still closes on the way out.
+	 */
+	stand(alone: boolean): void;
 };
 
 /** who hears a row list change: a row drawn or taken away, and a row a donor opened. */
@@ -60,7 +71,7 @@ export type RowDrawer = RowList & {
 	 */
 	draw(
 		name: string,
-		mark: RowMark,
+		mark: PaymentMethod,
 		content: HTMLElement,
 		toggled?: (open: boolean) => void,
 		before?: Row
@@ -77,127 +88,11 @@ const PINNED =
 	'display:block;box-sizing:border-box;margin:0;padding:0;border:0;background:none;' +
 	'inline-size:100%;position:static;float:none;overflow:visible';
 
-/** one path of a drawn glyph, as its source file states it. */
-type GlyphPath = { readonly d: string; readonly fill: string };
-
-/**
- * a glyph as its source file draws it: the file's own viewBox and paths, in order, each with its fill.
- * `stroked` is a line icon's, drawn in `currentColor` at its source's own stroke (../glyph.ts).
- */
-type Glyph = {
-	readonly viewBox: string;
-	readonly paths: readonly GlyphPath[];
-	readonly stroked?: true;
-};
-
-/**
- * each row's mark as the company behind the rail publishes it, but the IRA (QCD) row's, which no
- * company stands behind (its entry below),
- * https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-mark-color.svg,
- * https://www.paypalobjects.com/paypal-ui/logos/svg/venmo-mark-color.svg and Chariot's icon glyph
- * from https://www.givechariot.com, paths and fills verbatim — including Chariot's third path, which
- * its file draws as a degenerate hairline: a glyph pruned is a trademark redrawn.
- *
- * PayPal's file wraps its paths in a clip-path whose rectangle trims under a thousandth of a unit off
- * the lighter blue's curve and nothing else, so it is left out: an id in a row's shadow root would be
- * one more name a second row, or a host page's own `#a`, could answer.
- *
- * the fund's is the single-colour icon rather than the blue logo, so every path is `currentColor`: it
- * takes the head's own ink and changes with the row's open state exactly as the name beside it does
- * (`.head` in ../styles/rows.css). the processors' are their brands' colours and change with
- * nothing.
- *
- * raw-colour-ok: PayPal's and Venmo's fills are a third party's trademark rather than a
- * colour of this card. the provider's own rows carry their brands' marks in their brands' colours inside its frame,
- * and these stand in that list.
- */
-const BRAND_MARKS: Readonly<Record<RowMark, Glyph>> = {
-	paypal: {
-		viewBox: '0 0 48 48',
-		paths: [
-			{
-				fill: '#002991',
-				d: 'M38.914 13.35c0 5.574-5.144 12.15-12.927 12.15H18.49l-.368 2.322L16.373 39H7.056l5.605-36h15.095c5.083 0 9.082 2.833 10.555 6.77a9.687 9.687 0 0 1 .603 3.58z'
-			},
-			{
-				fill: '#60CDFF',
-				d: 'M44.284 23.7A12.894 12.894 0 0 1 31.53 34.5h-5.206L24.157 48H14.89l1.483-9 1.75-11.178.367-2.322h7.497c7.773 0 12.927-6.576 12.927-12.15 3.825 1.974 6.055 5.963 5.37 10.35z'
-			},
-			{
-				fill: '#008CFF',
-				d: 'M38.914 13.35C37.31 12.511 35.365 12 33.248 12h-12.64L18.49 25.5h7.497c7.773 0 12.927-6.576 12.927-12.15z'
-			}
-		]
-	},
-	venmo: {
-		viewBox: '0 0 48 48',
-		paths: [
-			{
-				fill: '#008CFF',
-				d: 'M42.3 2L28.5 4.8c.8 1.9 1.4 4.1 1.4 7.4 0 6-4.2 14.8-7.7 20.4L18.5 3 3.3 4.5l7 41.5h17.4c7.7-10 17-24.3 17-35.2 0-3.4-.8-6.1-2.4-8.8z'
-			}
-		]
-	},
-	// lucide's `piggy-bank` (https://lucide.dev, ISC), the mark the design draws on this row: no
-	// processor stands behind an IRA (QCD) gift, so the mark is the form's own rather than a brand's,
-	// in the head's ink as the fund's is.
-	ira: {
-		viewBox: '0 0 24 24',
-		stroked: true,
-		paths: [
-			{
-				fill: 'none',
-				d: 'M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z'
-			},
-			{ fill: 'none', d: 'M16 10h.01' },
-			{ fill: 'none', d: 'M2 8v1a2 2 0 0 0 2 2h1' }
-		]
-	},
-	fund: {
-		viewBox: '0 0 33 33',
-		paths: [
-			{
-				fill: 'currentColor',
-				d: 'M21.3593 19.2541C24.1229 19.2541 26.6921 20.1373 28.8365 21.6544C29.0278 21.7892 29.1009 22.0521 29.0091 22.2766C26.9207 27.4102 22.1357 31 16.5648 31C13.8011 31 11.2319 30.1167 9.0876 28.5996C8.89619 28.4649 8.823 28.202 8.91481 27.9774C11.0031 22.8438 15.7883 19.2541 21.3593 19.2541Z'
-			},
-			{
-				fill: 'currentColor',
-				d: 'M6.41421 6.88072C6.60095 6.65622 6.92927 6.65618 7.11599 6.88072C9.24011 9.44086 10.5301 12.8079 10.5301 16.4992C10.5301 20.1905 9.24011 23.5575 7.11599 26.1177C6.92927 26.3422 6.60096 26.3422 6.41421 26.1177V26.1193C4.2901 23.5591 3 20.1921 3 16.5008C3.00001 12.8095 4.29011 9.44251 6.41421 6.88072Z'
-			},
-			{
-				fill: 'currentColor',
-				d: 'M22.8516 16.995H22.8501L22.8505 16.9948C22.8509 16.9948 22.8512 16.995 22.8516 16.995Z'
-			},
-			{
-				fill: 'currentColor',
-				d: 'M16.5648 2C23.4117 2 29.073 7.42316 29.9958 14.4715C30.0207 14.6677 29.9335 14.8624 29.7748 14.9639C27.7473 16.253 25.3806 16.9947 22.8505 16.9948C16.0025 16.9943 10.3418 11.5715 9.41903 4.52353C9.39416 4.32726 9.48129 4.13261 9.63999 4.03114C11.6676 2.74193 14.0345 2.00001 16.5648 2Z'
-			}
-		]
-	}
-};
-
-const SVG = 'http://www.w3.org/2000/svg';
-
-/** `glyph` as the row's decorative mark; the name beside it is what a reader hears. */
-function drawGlyph(doc: Document, glyph: Glyph): SVGElement {
-	const svg = doc.createElementNS(SVG, 'svg');
-	svg.setAttribute('class', 'mark');
-	svg.setAttribute('viewBox', glyph.viewBox);
-	svg.setAttribute('aria-hidden', 'true');
-	svg.setAttribute('focusable', 'false');
-	if (glyph.stroked === true) {
-		svg.setAttribute('stroke', 'currentColor');
-		svg.setAttribute('stroke-width', '2');
-		svg.setAttribute('stroke-linecap', 'round');
-		svg.setAttribute('stroke-linejoin', 'round');
-	}
-	for (const { d, fill } of glyph.paths) {
-		const path = doc.createElementNS(SVG, 'path');
-		path.setAttribute('d', d);
-		path.setAttribute('fill', fill);
-		svg.appendChild(path);
-	}
-	return svg;
+/** `method`'s mark as the row's decorative mark; the name beside it is what a reader hears. */
+function drawMark(doc: Document, method: PaymentMethod): Element {
+	const mark = methodMark(doc, method);
+	mark.classList.add('mark');
+	return mark;
 }
 
 /**
@@ -242,7 +137,7 @@ export function createRows(mount: HTMLElement): RowDrawer {
 			const label = doc.createElement('span');
 			label.className = 'name';
 			label.textContent = name;
-			head.appendChild(drawGlyph(doc, BRAND_MARKS[mark]));
+			head.appendChild(drawMark(doc, mark));
 			head.appendChild(label);
 
 			const panel = doc.createElement('div');
@@ -270,6 +165,7 @@ export function createRows(mount: HTMLElement): RowDrawer {
 				if (was !== open) toggled?.(open);
 			};
 
+			let alone = false;
 			const row: Row = {
 				name,
 				get expanded() {
@@ -280,7 +176,29 @@ export function createRows(mount: HTMLElement): RowDrawer {
 					show(true);
 					watcher?.opened(row);
 				},
-				collapse: () => show(false)
+				collapse() {
+					if (!alone) show(false);
+				},
+				stand(next) {
+					if (next === alone) return;
+					alone = next;
+					// opened without telling the watcher: no donor pressed anything, and there is no
+					// neighbour on screen for an opening to close.
+					if (next) show(true);
+					// a head about to be hidden under the caret hands it to the panel that stays — opened
+					// above, since a hidden panel takes no focus — so a keyboard donor keeps their place
+					// rather than landing on the host page's body. focusable only for as long as it stands.
+					if (next && root.activeElement === head) {
+						panel.tabIndex = -1;
+						panel.focus();
+					}
+					band.classList.toggle('alone', next);
+					if (next) return;
+					// and back: a panel stood down under the caret hands it to the head that is drawn
+					// again, before the panel stops being focusable.
+					if (root.activeElement === panel) head.focus();
+					panel.removeAttribute('tabindex');
+				}
 			};
 			head.addEventListener('click', () => (row.expanded ? row.collapse() : row.expand()));
 
@@ -299,7 +217,9 @@ export function createRows(mount: HTMLElement): RowDrawer {
 			const at = drawn.findIndex((entry) => entry.row === row);
 			if (at === -1) return;
 			const [entry] = drawn.splice(at, 1);
-			// closed on the way out, so a row whose opening was a choice takes the choice with it.
+			// closed on the way out, so a row whose opening was a choice takes the choice with it — a
+			// standing row included, which is stood down first so the close is not refused.
+			entry?.row.stand(false);
 			entry?.row.collapse();
 			entry?.host.remove();
 			watcher?.changed();

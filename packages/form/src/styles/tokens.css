@@ -813,8 +813,9 @@
 
 	/*
 	 * the brand: the registry's accent scale, which ./brand.ts re-themes on this node for a seeded
-	 * card. the steps aliased are the ones the card spends, 8, 11 and 12 (the head of this file says
-	 * what each does); `--_p` is step 9 and `--_p-hover` step 10, the solid pair, and `--_on-p` is the
+	 * card. the steps aliased are the ones the card spends, 7, 8, 11 and 12 (the head of this file says
+	 * what 8, 11 and 12 do; 7 is radix's border for a control, the edge of a step mark the donor has
+	 * passed, `.step-mark` in ./parts.css); `--_p` is step 9 and `--_p-hover` step 10, the solid pair, and `--_on-p` is the
 	 * scale's own ink on it. they name steps rather than the registry's roles (`--primary`) because
 	 * the card spends the accent by step, as the head of this file sets out. a brand moves both: the
 	 * node it re-themes carries `data-theme` in either tree, so the roles declared there resolve
@@ -824,6 +825,7 @@
 	 * touch never hovers, so on a phone the press is the step-10 change itself and under a pointer it
 	 * holds the hover — what the press adds there is the `scale` in ./motion.css.
 	 */
+	--_a7: var(--accent-7);
 	--_a8: var(--accent-8);
 	--_a11: var(--accent-11);
 	--_a12: var(--accent-12);

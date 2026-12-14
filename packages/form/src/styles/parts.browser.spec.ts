@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page as browser, cdp, userEvent } from 'vitest/browser';
 import { createDepositBlock, type DepositView } from '../deposit';
 import { defineDonateForm, DONATE_FORM_TAG } from '../element';
-import { createRows, type Row, type RowMark } from '../embed/rows';
+import { createRows, type Row } from '../embed/rows';
 import { PROVIDER_NAME_OFFSET_PX } from '../embed/rows.measured';
+import { methodMark } from '../method-marks';
 import { generateBrandScale } from './radix-scale';
 import { createPledgeBlock } from '../pledge-screen';
 import type { CheckoutPorts } from '../ports';
@@ -1964,34 +1965,61 @@ describe('the step marks as laid out', () => {
 		expect(shapes[2]?.right).toBeCloseTo(head.getBoundingClientRect().right, 1);
 	});
 
-	// every mark the donor is not standing on is one grey disc with its number in the quiet text
-	// step, whether the step is behind them or not reachable yet, as the design draws it; the one
-	// they stand on is the brand's fill.
-	it('fills the marks the donor is not on in the control rung and the current one in the brand', async () => {
+	// three states, three looks, off the words the accessibility tree reads: the step the donor
+	// stands on is the brand's fill; a step behind them is unfilled with its number in the brand's
+	// text step inside a step-7 edge; a step they cannot reach yet is unfilled with its number in the
+	// quiet text step inside a dashed grey edge, all the way round.
+	it('draws the current, a passed and an unreachable mark apart', async () => {
 		const shapes = (shadow: ShadowRoot) =>
 			marks(shadow).map((mark) =>
 				getComputedStyle(mark.querySelector('.step-mark') as HTMLElement)
 			);
+		const none = 'rgba(0, 0, 0, 0)';
 		const fresh = (await mount()).shadow;
 		// the card opens one press from the second step (`settledDraft` in ../checkout.machine.ts),
 		// so the seeded amount is taken back first: the other tile clears it, and both marks ahead
 		// are then unreachable.
 		(fresh.querySelector('.other input') as HTMLInputElement).click();
 		await settle();
-		const grey = used(fresh, '--_n3');
-		const brand = used(fresh, '--_p');
 
 		const [first, ...ahead] = shapes(fresh);
-		expect(first?.backgroundColor).toBe(brand);
+		expect(first?.backgroundColor).toBe(used(fresh, '--_p'));
 		expect(first?.color).toBe(used(fresh, '--_on-p'));
 		for (const mark of ahead) {
-			expect(mark.backgroundColor).toBe(grey);
+			expect(mark.backgroundColor).toBe(none);
 			expect(mark.color).toBe(used(fresh, '--_n11'));
+			for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+				expect(mark[`border${side}Style`]).toBe('dashed');
+				expect(mark[`border${side}Color`]).toBe(used(fresh, '--_n7'));
+			}
 		}
 
 		const reviewing = (await mount()).shadow;
 		await atReview(reviewing);
-		expect(shapes(reviewing).map((mark) => mark.backgroundColor)).toEqual([grey, grey, brand]);
+		const [passed, also, current] = shapes(reviewing);
+		for (const mark of [passed, also]) {
+			expect(mark?.backgroundColor).toBe(none);
+			expect(mark?.color).toBe(used(reviewing, '--_a11'));
+			expect(mark?.borderTopStyle).toBe('solid');
+			expect(mark?.borderTopColor).toBe(used(reviewing, '--_a7'));
+		}
+		expect(current?.backgroundColor).toBe(used(reviewing, '--_p'));
+	});
+
+	// a passed mark under the pointer steps its edge and its number and takes no fill, which is what
+	// says current.
+	it('steps a passed mark’s edge and number under the pointer, and fills nothing', async () => {
+		const { shadow } = await mount();
+		await atReview(shadow);
+		const button = marks(shadow)[0] as HTMLElement;
+		const shape = button.querySelector('.step-mark') as HTMLElement;
+
+		await userEvent.hover(button);
+		const drawn = getComputedStyle(shape);
+		expect(drawn.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+		expect(drawn.borderTopColor).toBe(used(shadow, '--_a8'));
+		expect(drawn.color).toBe(used(shadow, '--_a12'));
+		await userEvent.unhover(button);
 	});
 
 	// a pale seed's fill is near the card's own face, so the fill alone no longer separates solid from
@@ -2059,7 +2087,9 @@ describe('the note and the dedication rows', () => {
 			);
 		}
 		const [note, tribute] = words.map((row) => row.getBoundingClientRect());
-		expect((tribute?.top ?? 0) - (note?.top ?? 0)).toBeCloseTo(44, 0);
+		// a row apart less the `--_sp4` the two overlap by (`.disclosure + .disclosure` in
+		// ./layout.css): 28px, the pair's spacing. 44 was #114's gap, the defect this spacing fixes.
+		expect((tribute?.top ?? 0) - (note?.top ?? 0)).toBeCloseTo(28, 0);
 	});
 });
 
@@ -2678,12 +2708,14 @@ describe('the address screen', () => {
 // nobody opened. `hidden` is an attribute and whether it hides is a cascade, so only a real engine
 // can say.
 describe('a payment row drawn beside the provider’s frame', () => {
+	/** the rails that draw a row of their own (../embed/rows.ts). */
+	type RowRail = 'paypal' | 'venmo' | 'daf' | 'ira_qcd';
 	const mounts: HTMLElement[] = [];
 	afterEach(() => {
 		for (const node of mounts.splice(0)) node.remove();
 	});
 
-	function drawn(mark: RowMark = 'paypal'): {
+	function drawn(mark: RowRail = 'paypal'): {
 		mount: HTMLElement;
 		panel: HTMLElement;
 		content: HTMLElement;
@@ -2721,13 +2753,13 @@ describe('a payment row drawn beside the provider’s frame', () => {
 	// the name starts where the provider's own rows start theirs, `PROVIDER_NAME_OFFSET_PX` in from the
 	// mark's start (../embed/rows.measured.ts) — measured against its frame, which no test can reach
 	// into. the offset is the glyph and the head's gap after it (`.head` and `.mark` in ./rows.css).
-	// every row is measured, the fund's included: one mark box for all three is what keeps the name at
-	// one x, and the name is the last thing in every head.
-	it.each(['paypal', 'venmo', 'fund'] as const)(
+	// every row is measured, the fund's and the IRA's included: one mark box for all four is what keeps
+	// the name at one x, and the name is the last thing in every head.
+	it.each(['paypal', 'venmo', 'daf', 'ira_qcd'] as const)(
 		'draws the %s mark at the padding edge and the name a gap after it',
 		(mark) => {
 			const { head } = measured(mark);
-			const glyph = head.querySelector('.mark') as SVGElement;
+			const glyph = head.querySelector('.mark') as Element;
 			const name = head.querySelector('.name') as HTMLElement;
 			const headStyle = getComputedStyle(head);
 			const paddingEdge =
@@ -2752,7 +2784,7 @@ describe('a payment row drawn beside the provider’s frame', () => {
 	// (./tokens.css). read on the drawn word as well as on the declaration, because a weight the
 	// stack's tail resolves to the same glyphs would pass one and not the other.
 	it('opens a row in ink and edge alone, at the weight the closed row draws its name at', () => {
-		const { head, row } = measured('fund');
+		const { head, row } = measured('daf');
 		const name = head.querySelector('.name') as HTMLElement;
 		const band = head.parentElement as HTMLElement;
 		const closed = getComputedStyle(head);
@@ -2827,46 +2859,22 @@ describe('a payment row drawn beside the provider’s frame', () => {
 		expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(20);
 	});
 
-	// the fund's mark is Chariot's single-colour icon, every path `currentColor` (../embed/rows.ts), so
-	// the head's own `color` is what paints it — and the head's colour is one thing closed and another
-	// open (`.head` in ./rows.css). read in both states, because a glyph that took the ink once and
-	// then sat still would pass an assertion written against either one of them.
-	it('draws the fund mark in the row’s own ink, and moves it with the row’s state', () => {
-		const { head, row } = measured('fund');
-		const glyph = head.querySelector('.mark') as SVGElement;
-		const fills = () =>
-			new Set([...glyph.querySelectorAll('path')].map((path) => getComputedStyle(path).fill));
+	// one mark per rail: a row draws its rail's mark from the table the drawer, the trigger and the
+	// review step's method row draw from (../method-marks.ts), so the IRA (QCD) row and the summary
+	// line above it carry the same mark.
+	it.each(['paypal', 'venmo', 'daf', 'ira_qcd'] as const)(
+		'draws the %s row’s mark from the card’s one table',
+		(mark) => {
+			const { head } = measured(mark);
+			const drawn = head.querySelector('.mark') as Element;
+			const table = methodMark(document, mark);
+			table.classList.add('mark');
 
-		const closed = getComputedStyle(head).color;
-		expect(fills()).toEqual(new Set([closed]));
+			expect(drawn.outerHTML).toBe(table.outerHTML);
+		}
+	);
 
-		row.expand();
-		const open = getComputedStyle(head).color;
-
-		expect(open).not.toBe(closed);
-		expect(fills()).toEqual(new Set([open]));
-	});
-
-	// and the processors' rows take nothing from that ink: a brand's mark is drawn in the brand's
-	// colours, which the head's own `color` would take back from a glyph filled `currentColor`.
-	//
-	// raw-colour-ok: the trademarks' own fills, as ../embed/rows.ts states them — `#008CFF`, the one
-	// colour PayPal's and Venmo's files both state.
-	it.each([
-		['paypal', 'rgb(0, 140, 255)'],
-		['venmo', 'rgb(0, 140, 255)']
-	] as const)('fills the %s mark with the brand’s colours', (mark, brand) => {
-		const { head } = measured(mark);
-		const fills = [...head.querySelectorAll('.mark path')].map(
-			(path) => getComputedStyle(path).fill
-		);
-
-		expect(fills.length).toBeGreaterThan(0);
-		expect(fills).toContain(brand);
-		expect(fills).not.toContain(getComputedStyle(head).color);
-	});
-
-	function measured(mark: RowMark): { head: HTMLElement; row: Row } {
+	function measured(mark: RowRail): { head: HTMLElement; row: Row } {
 		document.documentElement.style.fontSize = '16px';
 		// the card's tokens reach a row through its slot; `[data-donate-root]` is the light-dom scope
 		// the same sheet declares them on.
@@ -3269,20 +3277,20 @@ describe('the surfaces a donor operates', () => {
 		);
 	}
 
-	it('gives both trays a plane’s rung, a tile a control’s, and a field and the free entry the card’s', async () => {
+	it('gives both trays one control’s rung, and a field and the free entry the card’s', async () => {
 		const { shadow } = await mount();
 		// a tile nobody has chosen: the first is chosen from the first paint and stands raised.
 		const tile = shadow.querySelector(
 			'[part~="amount-option"]:not([part~="selected"])'
 		) as HTMLElement;
 
-		// the amount tray carries rung 3 edge to edge and a resting tile draws no ground of its own;
-		// the cadence track keeps a plane's rung 2.
+		// both trays carry rung 3 edge to edge, one over the other, and a resting tile draws no ground
+		// of its own.
 		expect(getComputedStyle(tile).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		const tiles = shadow.querySelector('.tiles') as HTMLElement;
 		expect(getComputedStyle(tiles).backgroundColor).toBe(token(shadow, '--_n3'));
 		const segment = shadow.querySelector('.segment') as HTMLElement;
-		expect(getComputedStyle(segment).backgroundColor).toBe(token(shadow, '--_n2'));
+		expect(getComputedStyle(segment).backgroundColor).toBe(getComputedStyle(tiles).backgroundColor);
 		const chosen = shadow.querySelector('[part~="amount-option"][part~="selected"]') as HTMLElement;
 		expect(getComputedStyle(chosen).backgroundColor).toBe(token(shadow, '--_n1'));
 		// a text box takes the card's own white face inside the outline that finds it.
@@ -3352,7 +3360,7 @@ describe('the surfaces a donor operates', () => {
 		}
 	});
 
-	// the gap between two cadences is ruled in a border step off the track's `--_n2`, rung 6. the
+	// the gap between two cadences is ruled in a border step off the track's `--_n3`, rung 6. the
 	// amount tray rules none of its gaps, before a refusal and after it, when the tray's edge has
 	// turned the danger colour.
 	it('rules the cadence gaps in a border step that shows on their ground and no amount gap, refused or not', async () => {
@@ -3748,10 +3756,9 @@ describe('what a pointer is answered with', () => {
 		expect(used(shadow, '--_n8')).not.toBe(used(shadow, '--_edge-control'));
 	});
 
-	// the two ranks a tray holds answer a pointer from where each rests. a tile rests on rung 3, a
-	// control's own ground, and steps to rung 4; a cadence draws no ground of its own on its tray's
-	// rung 2, so the first fill it shows is rung 3 — a step off the tray either way.
-	it('steps an unchosen tile to rung 4 and an unchosen cadence to rung 3', async () => {
+	// both trays are rung 3, a control's own ground, so an unchosen tile and an unchosen cadence
+	// both step to rung 4 under the pointer — a step off the tray either way.
+	it('steps an unchosen tile and an unchosen cadence to rung 4', async () => {
 		const { shadow } = await mount();
 		const tile = shadow.querySelector(
 			".step:not([hidden]) [part~='amount-option']:not([part~='selected'])"
@@ -3761,7 +3768,7 @@ describe('what a pointer is answered with', () => {
 		) as HTMLElement;
 
 		expect((await hovered(tile)).backgroundColor).toBe(used(shadow, '--_n4'));
-		expect((await hovered(cadence)).backgroundColor).toBe(used(shadow, '--_n3'));
+		expect((await hovered(cadence)).backgroundColor).toBe(used(shadow, '--_n4'));
 		await userEvent.unhover(cadence);
 	});
 });

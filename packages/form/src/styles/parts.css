@@ -71,8 +71,8 @@
  * the rules inside it are what it is read against.
  *
  * the rung a ground takes is the job radix gives that number, as on the operator surfaces: the card
- * is rung 1, a plane inside it — the two trays — is rung 2, a control rests on rung 3 and answers a
- * pointer on 4 and a press on 5, a row's or a section's rule, the card's own edge and an overlay's
+ * is rung 1, a plane inside it is rung 2, a control rests on rung 3 — the two trays are filled with
+ * it, and what stands on them rests on it — and answers a pointer on 4 and a press on 5, a row's or a section's rule, the card's own edge and an overlay's
  * edge are rung 6, and the edge of anything a donor operates — a tray of controls among them — is
  * rung 7, stepping to 8 under the pointer.
  *
@@ -829,20 +829,26 @@ button.step-dot[aria-disabled='true'] {
 
 /*
  * the shape itself: the design's numbered circle, one per step on the step's head. the registry
- * has no step-mark part, so it is drawn here from the card's own
- * steps: every mark the donor is not standing on is the control rung, `--_n3`, with its number in
- * the quiet text step, `--_n11`; the one they are standing on is the brand's fill with its number in
- * the ink that fill takes. the number is the small type step at the card's bold weight.
+ * has no step-mark part, so it is drawn here from the card's own steps, and it draws the three
+ * states the markup already carries, each apart from the others:
  *
- * the design draws a step the donor has passed and one they cannot reach yet alike, so nothing on
- * the shape tells those two apart: `aria-disabled` on the button says it, and a press on it is
- * refused by the flow.
+ *   - the step the donor is standing on (`.current`, `aria-current="step"`): the brand's fill with
+ *     its number in the ink that fill takes.
+ *   - a step they have passed and can go back to (a button that is not `aria-disabled`): no fill, its
+ *     number in the brand's text step, `--_a11`, inside an edge at radix's border step for a control,
+ *     the brand's `--_a7`.
+ *   - a step they cannot reach yet (`aria-disabled="true"`): no fill, its number in the quiet text
+ *     step, `--_n11`, inside a dashed edge at the neutral's `--_n7`, drawn all the way round.
  *
- * the edge is transparent and carried anyway, so forced-colors, which replaces every fill, has a
- * boundary to paint in the user's own colour (the block below). a ring outside the current one is
+ * the number is the small type step at the card's bold weight. the shape says the state and the
+ * accessibility tree says it in the same words: `aria-current` and `aria-disabled` are what the
+ * rules below select on, and a press on an unreachable mark is refused by the flow.
+ *
+ * the current mark's edge is transparent and carried anyway, so forced-colors, which replaces every
+ * fill, has a boundary to paint in the user's own colour (the block below). a ring outside it is
  * drawn in `--_on-p`, the ink the fill takes: on a seed dark enough to carry white it is a
  * near-white on the card's near-white and reads as nothing, and on a pale seed it is the generator's
- * dark tint of the seed, the rim that keeps a pale disc apart from the grey ones beside it.
+ * dark tint of the seed, the rim that keeps a pale disc apart from the card it stands on.
  *
  * a circle by construction, like the spinner, and not a corner of the card's: the marks are circles
  * under every `--donate-corner`, because a row of three squares reads as three boxes to tick rather
@@ -854,9 +860,9 @@ button.step-dot[aria-disabled='true'] {
 	place-items: center;
 	inline-size: var(--_mark);
 	block-size: var(--_mark);
-	background: var(--_n3);
-	color: var(--_n11);
-	border: var(--_border) solid transparent;
+	background: transparent;
+	color: var(--_a11);
+	border: var(--_border) solid var(--_a7);
 	border-radius: 50%;
 	font-size: var(--_t-xs);
 	font-weight: var(--_w-bold);
@@ -866,23 +872,36 @@ button.step-dot[aria-disabled='true'] {
 .step-dot.current .step-mark {
 	background: var(--_p);
 	color: var(--_on-p);
+	border-color: transparent;
 	box-shadow: 0 0 0 var(--_border) var(--_on-p);
 }
 
-/* a rung up under the pointer, as a tile on the amount tray steps. */
+button.step-dot[aria-disabled='true'] .step-mark {
+	color: var(--_n11);
+	border-style: dashed;
+	border-color: var(--_n7);
+}
+
+/*
+ * a passed step under the pointer steps its edge and its number a rung each, to radix's hovered
+ * border and the brand's darkest text, and takes no fill: a fill is what says current.
+ */
 button.step-dot:not([aria-disabled='true']):hover .step-mark {
-	background: var(--_n4);
+	color: var(--_a12);
+	border-color: var(--_a8);
 }
 
 /*
  * forced-colors mode replaces every background with the user's own canvas, so the fill stops
  * separating the current mark from the others. `CanvasText` fills the current one with its number
- * in `Canvas`, every other mark keeps its edge in `CanvasText`, and `GrayText` is the mode's own word
- * for a control that is not available.
+ * in `Canvas`, a passed mark keeps its edge and its number in `CanvasText`, and `GrayText` — the
+ * mode's own word for a control that is not available — draws an unreachable one, its edge still
+ * dashed.
  */
 @media (forced-colors: active) {
 	.step-mark {
 		border-color: CanvasText;
+		color: CanvasText;
 	}
 
 	.step-dot.current .step-mark {
@@ -890,7 +909,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 		color: Canvas;
 	}
 
-	.step-dot[aria-disabled='true'] .step-mark {
+	button.step-dot[aria-disabled='true'] .step-mark {
 		border-color: GrayText;
 		color: GrayText;
 	}
@@ -928,13 +947,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * a fill and no edge. this is a container rather than a control, and ./tokens.css states at
  * `--_edge-control` that a container's edge identifies nothing — the receipt is that argument taken
- * to its end and draws none either, because a fill already says where a block starts and stops. the
- * cadence track is a plane inside the card, so it carries a plane's rung, `--_n2`, one rung off the
- * card's `--_n1`, and a cadence draws no ground of its own until a pointer reaches it. the amount
- * tray is filled with a control's own `--_n3` edge to edge (`.tiles:not(.bare)` below), and a
- * denomination draws no ground of its own, so the tray's fill is what it rests on and the hover and
- * press step that fill under the pointer. the hairline is around the group rather than around any
- * one of them.
+ * to its end and draws none either, because a fill already says where a block starts and stops. both
+ * trays are filled with a control's own `--_n3` edge to edge, and neither a cadence nor a
+ * denomination draws a ground of its own, so the tray's fill is what each rests on and the hover and
+ * press step that fill under the pointer. one rung for both, because the two stand one over the
+ * other on the card and two rungs read as two materials. the hairline is around the group rather
+ * than around any one of them.
  *
  * the pad is what the chosen option stands inside — without it a chip would be flush to the track's
  * corner on three sides, and its lift would run into the track's own hairline. it is the smallest
@@ -949,8 +967,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * width in the arithmetic — the hairline stands outside both.
  *
  * the amount tray is the same surface: the tiles and the free entry stand on it as the cadences
- * stand on the track, so the two share the rule that draws the edge, the corner and the pad, and
- * each takes its own fill after it. how the boxes on each are laid out is ./layout.css's.
+ * stand on the track, so the two share the one rule that draws the fill, the edge, the corner and
+ * the pad. how the boxes on each are laid out is ./layout.css's.
  *
  * a tray with nothing to choose between is not drawn: a form suggesting one amount or none draws
  * the free entry alone (`tiled` in ../views.ts), and a box standing in a bare tray is a field like
@@ -959,17 +977,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 .segment,
 .tiles:not(.bare) {
 	position: relative;
+	background: var(--_n3);
 	border: var(--_border) solid var(--_n7);
 	border-radius: var(--_r-tray);
 	padding: var(--_sp1);
-}
-
-.segment {
-	background: var(--_n2);
-}
-
-.tiles:not(.bare) {
-	background: var(--_n3);
 }
 
 .bare > [part~='amount-input'] {
@@ -1120,10 +1131,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a step at a time from where each rests, which is the operator surfaces' two ranks. a tile rests on
- * the tray's rung 3 and steps to 4 under the pointer and 5 under the press, as their neutral button
- * does; a cadence draws no ground of its own on the tray's rung 2, so it takes the quiet rank's pair
- * instead, 3 and 4 — the first fill it shows a rung off the tray, as the tile's is a rung off its own.
+ * a step at a time from where each rests. a tile and a cadence both rest on their tray's rung 3 and
+ * step to 4 under the pointer and 5 under the press, as the operator surfaces' neutral button does.
  *
  * a chosen cadence is exempt because it has no fill of its own to move: the chip behind it is the
  * track's, and a fill painted here would cover it. its press is answered by the chip itself
@@ -1131,11 +1140,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * nothing left to offer a pointer.
  */
 [part~='frequency-option']:not([part~='selected']):hover {
-	background: var(--_n3);
+	background: var(--_n4);
 }
 
 [part~='frequency-option']:not([part~='selected']):active {
-	background: var(--_n4);
+	background: var(--_n5);
 }
 
 [part~='amount-option']:hover {
@@ -2086,13 +2095,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-weight: var(--_w-bold);
 }
 
-/* the currency's code where it is the one unit offered: words, not a control. */
-.unit-text {
-	color: var(--_n11);
-	font-size: var(--_t-sm);
-	font-weight: var(--_w-bold);
-}
-
 /*
  * the note under the cadence track, and a coin amount's estimate under its box where the typed
  * amount leaves it no room inside (`[data-figure='inside']` above): one line at the quiet ink, the
@@ -2199,8 +2201,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * a cadence's place on the track. it is inside a real `.segment` (../views.ts builds the skeleton out
- * of the same track), so it stands on the tray's rung 2, and the step every block takes is a rung off
- * that as it is off the card — the shapes on both trays are the control's own rung 3 on a plane.
+ * of the same track), so it stands on the tray's rung 3 in that same rung, as a tile's shape does on
+ * the amount tray: the shaped tray reads as the filled tray it stands in for.
  *
  * the height is the option's floor and the track's pad and frame are the segment's own, so the
  * skeleton and the card that replaces it are the same height without either restating the other's
@@ -3160,7 +3162,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * an outline rather than a shadow: forced-colors drops every shadow and paints an outline in the
  * user's own colour, and with the button's outline gone this is the whole of the indicator that mode
  * has. the ring is the brand's step 8, the ring every control this sheet draws takes, and the
- * current mark, the one the brand fills, is never a button and never takes this ring.
+ * current mark, the one the brand fills, is never a button and never takes this ring. the marks it
+ * does ring are unfilled, so it is laid against a passed mark's step-7 edge and an unreachable
+ * mark's dashed grey one, a rung darker than the first and solid against the second.
  */
 button.step-dot:focus-visible {
 	outline: none;

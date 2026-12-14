@@ -258,3 +258,68 @@ describe('a payment row as a reader meets it', () => {
 		);
 	});
 });
+
+// a row that is the box's only one stands: drawn as what it holds, open for as long as it stands,
+// and closed again only by being erased (`stand` in ./rows.ts).
+describe('a payment row standing alone', () => {
+	function standing() {
+		const mount = document.createElement('div');
+		document.body.appendChild(mount);
+		const toggles: boolean[] = [];
+		const rows = createRows(mount);
+		const row = rows.draw('IRA (QCD)', 'ira_qcd', document.createElement('div'), (open) =>
+			toggles.push(open)
+		);
+		const root = mount.firstElementChild?.shadowRoot as ShadowRoot;
+		const parts = {
+			band: root.querySelector('.band') as HTMLElement,
+			head: root.getElementById('head') as HTMLElement,
+			panel: root.getElementById('panel') as HTMLElement
+		};
+		return { mount, rows, row, root, toggles, ...parts };
+	}
+
+	it('opens as it stands, says so once, and refuses to close while it stands', () => {
+		const { row, band, panel, toggles, mount } = standing();
+
+		row.stand(true);
+		expect(band.classList.contains('alone')).toBe(true);
+		expect(panel.hidden).toBe(false);
+		expect(toggles).toEqual([true]);
+
+		row.collapse();
+		expect(panel.hidden).toBe(false);
+		expect(toggles).toEqual([true]);
+		mount.remove();
+	});
+
+	it('keeps its open state when stood down, and closes on the way out when erased standing', () => {
+		const first = standing();
+		first.row.stand(true);
+		first.row.stand(false);
+		expect(first.band.classList.contains('alone')).toBe(false);
+		expect(first.panel.hidden).toBe(false);
+		expect(first.toggles).toEqual([true]);
+		first.mount.remove();
+
+		const second = standing();
+		second.row.stand(true);
+		second.rows.erase(second.row);
+		expect(second.toggles).toEqual([true, false]);
+		second.mount.remove();
+	});
+
+	it('hands the caret from a head it hides to its panel, and back when it stands down', () => {
+		const { row, root, head, panel, mount } = standing();
+		head.focus();
+		expect(root.activeElement).toBe(head);
+
+		row.stand(true);
+		expect(root.activeElement).toBe(panel);
+
+		row.stand(false);
+		expect(root.activeElement).toBe(head);
+		expect(panel.hasAttribute('tabindex')).toBe(false);
+		mount.remove();
+	});
+});

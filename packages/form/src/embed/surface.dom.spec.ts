@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Failure } from '../checkout.machine';
+import { methodMark } from '../method-marks';
 import type { FundReports } from '../ports';
 import type { FormConfig, PaymentMethod, Quote, QuoteRequest } from '../v1';
 import { CHARIOT_TAG, MOUNT_DEADLINE_MS as CHARIOT_DEADLINE_MS } from './chariot';
@@ -1229,9 +1230,9 @@ describe('one payment surface over however many processors a config names', () =
 					[...(head(row)?.children ?? [])].map((c) => `${c.localName}.${c.getAttribute('class')}`)
 				)
 			).toEqual([
-				['svg.mark', 'span.name'],
-				['svg.mark', 'span.name'],
-				['svg.mark', 'span.name']
+				['img.method-mark mark', 'span.name'],
+				['img.method-mark mark', 'span.name'],
+				['img.method-mark mark', 'span.name']
 			]);
 			expect(rowsIn(k).map((row) => head(row)?.textContent)).toEqual([
 				'PayPal',
@@ -1241,33 +1242,20 @@ describe('one payment surface over however many processors a config names', () =
 			surface.stop();
 		});
 
-		// an id inside a drawn glyph is a name another row's copy of the same glyph answers too.
-		it('draws every glyph with no id and no reference to one', async () => {
+		// one mark per rail: each row draws its rail's mark from the table every other surface on the
+		// card draws from (../method-marks.ts), decorative, since the name beside it is what is read.
+		it('draws each row’s mark from the card’s one table, decorative', async () => {
 			const k = kit();
 			const surface = await composed(k, FUNDED);
 			surface.offerFund(true);
 
-			const glyphs = rowsIn(k).flatMap((row) => [...(head(row)?.querySelectorAll('svg') ?? [])]);
-			expect(glyphs).toHaveLength(3);
-			for (const glyph of glyphs) {
-				expect(glyph.querySelector('[id], [clip-path], clipPath')).toBeNull();
-				expect(glyph.getAttribute('aria-hidden')).toBe('true');
-			}
-			surface.stop();
-		});
-
-		// the box `.mark` draws a glyph in is one size for all three rows (../styles/rows.css), so what
-		// scales the drawing inside it is the file's own viewBox and nothing else — a mark whose paths
-		// were swapped and whose viewBox was left behind draws a corner of itself and goes on passing
-		// every assertion about the column it stands in.
-		it('draws the fund’s mark at the viewBox its own source file states', async () => {
-			const k = kit();
-			const surface = await composed(k, FUNDED);
-			surface.offerFund(true);
-
-			const glyph = head(rowsIn(k)[2])?.querySelector('svg');
-
-			expect(glyph?.getAttribute('viewBox')).toBe('0 0 33 33');
+			const marks = rowsIn(k).map((row) => head(row)?.querySelector('.mark') as HTMLImageElement);
+			expect(marks.map((mark) => mark.getAttribute('src'))).toEqual(
+				(['paypal', 'venmo', 'daf'] as const).map((method) =>
+					methodMark(document, method).getAttribute('src')
+				)
+			);
+			for (const mark of marks) expect(mark.alt).toBe('');
 			surface.stop();
 		});
 
@@ -1432,6 +1420,86 @@ describe('a surface whose rail is the first step’s pick', () => {
 		await turns();
 		return surface;
 	}
+
+	// on the IRA (QCD) rail the box holds one row, and a chooser of one option is a choice that does
+	// not exist: the row stands as what it holds, with no head to open and no frame, and its rail is
+	// reported for as long as it stands, so the custodian box is never on screen under no rail.
+	describe('with one row left in the box', () => {
+		const PLEDGES: FormConfig = { ...CONFIG, paymentMethods: ['card', 'paypal', 'ira_qcd'] };
+		let panel: HTMLElement;
+		beforeEach(() => {
+			panel = document.createElement('div');
+		});
+		async function pledging(k: Kit) {
+			const surface = createPaymentSurface(
+				PLEDGES,
+				k.mount,
+				(rail) => k.rails.push(rail),
+				(failure) => k.unavailable.push(failure),
+				NO_FUND,
+				k.seams,
+				panel,
+				false,
+				true
+			);
+			built.push(surface);
+			await turns();
+			surface.offerIra(true);
+			// which row stands is decided a microtask after a row is drawn (`relayout` in ./surface.ts).
+			await turns();
+			return surface;
+		}
+		/** the IRA (QCD) row's own band and panel, inside the row the panel was handed to. */
+		const row = () => {
+			const root = (panel.parentElement as HTMLElement).shadowRoot as ShadowRoot;
+			return {
+				band: root.querySelector('.band') as HTMLElement,
+				inner: root.querySelector('#panel') as HTMLElement
+			};
+		};
+
+		it('draws the row as what it holds and reports its rail', async () => {
+			const k = kit();
+			const surface = await pledging(k);
+			// the box is the review step's, and nothing stands in it, or is reported from it, until the
+			// review step reads a rail into it.
+			expect(row().band.classList.contains('alone')).toBe(false);
+			expect(k.rails).toEqual([]);
+
+			surface.show(reading('ira_qcd'));
+
+			expect(row().band.classList.contains('alone')).toBe(true);
+			expect(row().inner.hidden).toBe(false);
+			expect(k.rails).toEqual(['ira_qcd']);
+		});
+
+		it('keeps the rail while the row stands and takes it back when the row is erased', async () => {
+			const k = kit();
+			const surface = await pledging(k);
+			surface.show(reading('ira_qcd'));
+
+			// the review step reads again on every patch, and a reading of the same rail moves nothing.
+			surface.show(reading('ira_qcd'));
+			expect(row().inner.hidden).toBe(false);
+			expect(k.rails).toEqual(['ira_qcd']);
+
+			surface.offerIra(false);
+			expect(k.rails).toEqual(['ira_qcd', null]);
+		});
+
+		it('frames the row again once the box lists more than it', async () => {
+			const k = kit();
+			const surface = await pledging(k);
+			surface.show(reading('ira_qcd'));
+			const standing = row().band;
+
+			surface.show(reading('card'));
+
+			expect(standing.classList.contains('alone')).toBe(false);
+			// stood down rather than closed, so the rail it reported is not taken back behind the flow.
+			expect(k.rails).toEqual(['ira_qcd']);
+		});
+	});
 
 	it('stands the processor of the rail picked alone in the box', async () => {
 		const k = kit();

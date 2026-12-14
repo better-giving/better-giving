@@ -8,8 +8,8 @@ const RULES: FeeRules = {
 	ach: { percent: 0, fixedMinor: 90 },
 	apple_pay: { percent: 0, fixedMinor: 330 },
 	google_pay: { percent: 0, fixedMinor: 330 },
-	paypal: { percent: 0, fixedMinor: 408 },
-	venmo: { percent: 0, fixedMinor: 408 },
+	paypal: { percent: 0, fixedMinor: 478 },
+	venmo: { percent: 0, fixedMinor: 478 },
 	daf: { percent: 0, fixedMinor: 330 },
 	crypto: { percent: 0, fixedMinor: 330 },
 	stock: { percent: 0, fixedMinor: 0 },
@@ -67,7 +67,7 @@ describe('the drawer rows', () => {
 			card: null,
 			ach: 'Saves $2.40',
 			apple_pay: null,
-			paypal: '$0.78 more',
+			paypal: '$1.48 more',
 			stock: 'No fee',
 			ira_qcd: 'No fee'
 		});
@@ -90,7 +90,55 @@ describe('the drawer rows', () => {
 			tag: 'USD only',
 			cost: null
 		});
-		expect(rows.find((row) => row.method === 'paypal')?.cost?.words).toBe('€0.78 more');
+		expect(rows.find((row) => row.method === 'paypal')?.cost?.words).toBe('€1.48 more');
+	});
+
+	/**
+	 * the cost `rail`'s row states where card's flat fee is `card` and the rail's is `own`, in
+	 * `currency`. the bank by default; PayPal where the currency is not US dollars, which the bank
+	 * refuses.
+	 */
+	const bankBeside = (
+		currency: string,
+		card: number,
+		own: number,
+		amountMinor = 10_000,
+		rail: 'ach' | 'paypal' = currency === 'USD' ? 'ach' : 'paypal'
+	) => {
+		const rules: FeeRules = {
+			...RULES,
+			card: { percent: 0, fixedMinor: card },
+			[rail]: { percent: 0, fixedMinor: own }
+		};
+		const config: Pick<FormConfig, 'currencies' | 'locale'> = {
+			locale: 'en-US',
+			currencies: [{ code: currency, suggestedAmountsMinor: [amountMinor], feeRules: rules }]
+		};
+		return methodRows(config, at({ currency, amountMinor, offered: ['card', rail] })).find(
+			(row) => row.method === rail
+		)?.cost;
+	};
+
+	// a difference is a sum a donor weighs only from one major unit of the currency up: under it the
+	// row says nothing rather than a saving of pennies.
+	it('states a difference from one major unit up and nothing under it', () => {
+		expect(bankBeside('USD', 330, 230)?.words).toBe('Saves $1.00');
+		expect(bankBeside('USD', 330, 231)).toBeNull();
+		expect(bankBeside('USD', 330, 324)).toBeNull();
+		expect(bankBeside('USD', 230, 330)?.words).toBe('$1.00 more');
+		expect(bankBeside('USD', 231, 330)).toBeNull();
+	});
+
+	// the floor is the currency's own major unit, read off its exponent: in yen the smallest unit is
+	// the major one, so a one-yen difference is already stated.
+	it('takes the floor from the currency’s exponent, so a yen is stated', () => {
+		expect(bankBeside('JPY', 330, 329, 2500)?.words).toBe('Saves ¥1');
+		expect(bankBeside('JPY', 330, 330, 2500)).toBeNull();
+	});
+
+	// "No fee" is a fact about the rail, not a sum, and stands at every gift size.
+	it('says No fee at a gift whose card fee is pennies', () => {
+		expect(bankBeside('USD', 6, 0, 200)?.words).toBe('No fee');
 	});
 });
 

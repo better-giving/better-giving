@@ -10,7 +10,10 @@
 //
 // opening the row is choosing the rail, where the rows beside it choose by their own button: the box
 // inside is the rest of the choice. so the rail is reported when the row opens and taken back when it
-// closes, whoever closes it. `stock`, the other pledge rail, has no row: its ticker is picked in the
+// closes, whoever closes it. where the row is the only one in the box — the review step on this rail,
+// which shows the picked rail's processor alone (`show` in ./surface.ts) — it stands as what it holds,
+// open with no head to close it (`stand` in ./rows.ts), so the rail is reported for as long as it
+// stands and taken back when the row is erased. `stock`, the other pledge rail, has no row: its ticker is picked in the
 // first step's What you give panel and its pledge saved by the review step's Continue
 // (`givesStockFromReview` in ../checkout.machine.ts), or the details step's where the payment box is
 // the picker (`givesStockFromHere`).
@@ -41,7 +44,7 @@ export function createPaymentSurface(
 	const settle = (offered: boolean): void => {
 		const wanted = offered && !stopped;
 		if (wanted && row === null) {
-			row = rowList.draw(PAYMENT_METHOD_LABELS.ira_qcd, 'ira', panel, (open) =>
+			row = rowList.draw(PAYMENT_METHOD_LABELS.ira_qcd, 'ira_qcd', panel, (open) =>
 				onRail(open ? 'ira_qcd' : null)
 			);
 		} else if (!wanted && row !== null) {

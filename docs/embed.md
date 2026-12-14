@@ -7,7 +7,7 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 <style>
 	bg-donate-form:not(:defined) {
 		display: block;
-		min-height: var(--donate-reserve, 561px);
+		min-height: var(--donate-reserve, 521px);
 	}
 </style>
 <bg-donate-form form="frm_…"></bg-donate-form>
@@ -15,7 +15,7 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 
 The script is `async`: the page lays out before the element exists, and an unknown element is an inline box of no size. Without the style block the page jumps by the height of the card. The rule stops applying once the element is defined. The height is the first step of a default form on a desktop card 480px wide; a form with more suggested amounts or a program to pick stands taller and moves the page down by the difference once, and a narrower card, on a phone, stands a little shorter.
 
-If you know how tall your form's first step stands on your page, set it as `--donate-reserve` on the element or anything above it, in `px` (`bg-donate-form { --donate-reserve: 612px; }`). The box before the script lands and the card the form shows while it reads its configuration both hold that height instead of 561px, so nothing moves as the form mounts. Loading content of your own taller than that height is cut at it. Whether you set it or not, the loading card cuts what your loading content paints outside the card, such as a shadow or a tooltip, and anything `position: fixed` in it is placed against the card rather than the window. It covers the wait only: every step after it stands at its own height.
+If you know how tall your form's first step stands on your page, set it as `--donate-reserve` on the element or anything above it, in `px` (`bg-donate-form { --donate-reserve: 612px; }`). The box before the script lands and the card the form shows while it reads its configuration both hold that height instead of 521px, so nothing moves as the form mounts. Loading content of your own taller than that height is cut at it. Whether you set it or not, the loading card cuts what your loading content paints outside the card, such as a shadow or a tooltip, and anything `position: fixed` in it is placed against the card rather than the window. It covers the wait only: every step after it stands at its own height.
 
 Pasting into a CMS content block: put the rule in the theme stylesheet and paste only the script tag and the element. `<style>` is not valid inside `<body>`, and a CMS sanitizer strips it, leaving the jump with nothing on screen to say why.
 
@@ -99,7 +99,7 @@ style-src    'unsafe-inline'
 
 `frame-src https://www.paypal.com` is PayPal's equivalent. PayPal opens its approval window as a browser popup, which no policy of yours governs, but when a donor's browser blocks that popup, PayPal falls back to an overlay inside your page, and that overlay is a frame. Leave this out and the form works until a donor has popups blocked. `https://history.paypal.com` and `https://account.venmo.com` are the same line for Venmo, and only a deployment offering Venmo needs them.
 
-`'self' data:` is on `img-src` because naming `img-src` at all stops images falling back to `default-src`, which would take the form's own art down. The PayPal and Venmo marks, and the PayPal button, are drawn as inline SVG (`packages/form/src/embed/rows.ts`, `packages/form/src/element.ts`). The element does not request `www.paypalobjects.com`.
+`'self' data:` is on `img-src` because naming `img-src` at all stops images falling back to `default-src`, which would take the form's own art down. The PayPal and Venmo marks ship inside the bundle and are drawn as `data:` images (`packages/form/src/method-marks.ts`), so dropping `data:` from `img-src` takes them down too; the PayPal button is drawn as inline SVG (`packages/form/src/element.ts`). The element does not request `www.paypalobjects.com`.
 
 `https://link.com` and `https://*.link.com` on `frame-src` and `connect-src`, and `https://*.link.com` on `img-src`, are Link. Leave them out and a card form that offers Link fails for that donor while a plain card can still work.
 

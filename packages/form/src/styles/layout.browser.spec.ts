@@ -883,7 +883,7 @@ describe('the two ticks a step ends on', () => {
 		const wrapper = document.createElement('div');
 		wrapper.style.cssText =
 			'inline-size: 400px; --_sp2: 0.5rem; --_sp3: 0.75rem; --_sp4: 1rem; --_sp5: 1.25rem;' +
-			' --_row-min: 44px; --_t-xs: 0.75rem; --_t-sm: 0.875rem; --_box: 1.15em;' +
+			' --_root-size: 1rem; --_row-min: 44px; --_t-xs: 0.75rem; --_t-sm: 0.875rem; --_box: 1.15em;' +
 			' --_lh-body: 1.5; line-height: var(--_lh-body);';
 
 		const node = document.createElement('div');
@@ -921,14 +921,44 @@ describe('the two ticks a step ends on', () => {
 		expect(inside).toBeLessThan(between(tribute.words, after));
 	});
 
-	// and how close: the design stands the two asks a row apart, 44px from one line of words to
-	// the next, so each row keeps its whole target and none overlaps the other.
-	it('stands the pair one row apart, word to word', () => {
+	// and how close, which is what #114 drifted: the rows overlap by a `--_sp4` of their slack, so
+	// one line of words stands 28px from the next rather than a whole 44px row, and the pair reads as
+	// one group rather than as two rows a target apart.
+	it('stands the pair’s words a row less a `--_sp4` apart', () => {
 		const { note, tribute } = tail('none');
 		const pitch =
 			tribute.words.getBoundingClientRect().top - note.words.getBoundingClientRect().top;
 
-		expect(pitch).toBeCloseTo(44, 0);
+		expect(pitch).toBeCloseTo(44 - 16, 0);
+	});
+
+	// and the targets survive it: the later row takes the strip the two overlap in, and the earlier
+	// one reaches the same strip up into the step's gap, so each is a full `--_row-min` to a pointer
+	// and neither takes a pixel of the other's.
+	it('keeps both ticks a full row tall to a pointer, neither reaching the other', () => {
+		const { before, note, tribute } = tail('none');
+		const noteRow = note.words.closest('label') as HTMLElement;
+		const tributeRow = tribute.words.closest('label') as HTMLElement;
+		const x = noteRow.getBoundingClientRect().left + 120;
+		/** the rows a press at each pixel row from `top` to `bottom` lands on, counted by row. */
+		const hits = (top: number, bottom: number) => {
+			const count = new Map<HTMLElement | null, number>();
+			for (let y = Math.ceil(top); y < bottom; y += 1) {
+				const hit =
+					(document.elementFromPoint(x, y) as HTMLElement | null)?.closest('label') ?? null;
+				count.set(hit, (count.get(hit) ?? 0) + 1);
+			}
+			return count;
+		};
+		const span = hits(
+			before.getBoundingClientRect().bottom,
+			tributeRow.getBoundingClientRect().bottom
+		);
+
+		// a pixel either way for layout landing between device pixels.
+		expect(span.get(noteRow)).toBeGreaterThanOrEqual(43);
+		expect(span.get(tributeRow)).toBeGreaterThanOrEqual(43);
+		expect(document.elementFromPoint(x, before.getBoundingClientRect().bottom - 1)).toBe(before);
 	});
 
 	// and the case the pair costs: with the step's gap gone from between them, a disclosure the

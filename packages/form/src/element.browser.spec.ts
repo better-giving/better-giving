@@ -1993,7 +1993,30 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(box.height).toBe(52);
 		expect(Math.round(box.width)).toBe(Math.round(step.width));
 		expect(trigger.top).toBeGreaterThan(box.bottom);
-		expect(trigger.height).toBeGreaterThanOrEqual(44);
+		// the box is its words' line or its 20px marks, and no taller (./styles/seams.css).
+		expect(trigger.height).toBeLessThan(28);
+	});
+
+	// the 44px a coarse pointer is given (`--ds-hit-target` in ./registry/styles/variables.css) is an
+	// area overflowing the trigger's box rather than the box (./styles/seams.css), and it reaches up
+	// into the gap over the trigger and no further, so a press at Continue's foot is Continue's.
+	it('grows the trigger’s hit area to 44px without reaching Continue', async () => {
+		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+		const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
+		const trigger = root.querySelector('.ds-avatar-trigger') as HTMLElement;
+		trigger.style.setProperty('--ds-hit-target', '44px');
+		const box = button.getBoundingClientRect();
+		const drawn = trigger.getBoundingClientRect();
+		const area = getComputedStyle(trigger, '::after');
+		const top = drawn.top + Number.parseFloat(area.top);
+		const bottom = drawn.bottom - Number.parseFloat(area.bottom);
+		const x = drawn.left + 8;
+
+		expect(bottom - top).toBeCloseTo(44, 0);
+		expect(top).toBeGreaterThanOrEqual(box.bottom);
+		expect(root.elementFromPoint(x, box.bottom - 1)?.closest('[part~="action"]')).toBe(button);
+		expect(root.elementFromPoint(x, top + 1)?.closest('.ds-avatar-trigger')).toBe(trigger);
+		expect(root.elementFromPoint(x, bottom - 1)?.closest('.ds-avatar-trigger')).toBe(trigger);
 	});
 
 	// the trigger follows the card's own width, the card being its nearest query container
@@ -2043,6 +2066,19 @@ describe('the first step’s pill, Continue and drawer', () => {
 		);
 		expect(Math.round(panel.bottom)).toBe(Math.round(card.bottom - 1));
 		expect(panel.top).toBeGreaterThanOrEqual(card.top);
+	});
+
+	// the sheet's edge against the dimmed card is its shadow and its own face, and no hairline is drawn
+	// across its top (./styles/seams.css): no side of the sheet carries a border.
+	it('draws the drawer’s sheet with no border on any side', async () => {
+		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
+		await frames();
+		const drawn = getComputedStyle(root.querySelector('.ds-bottom-sheet') as HTMLElement);
+
+		for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+			expect(drawn[`border${side}Style`], side).toBe('none');
+		}
 	});
 
 	// a row's hover fill stays inside the hairline that divides it from the next row, as the drawer's

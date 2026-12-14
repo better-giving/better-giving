@@ -2028,14 +2028,18 @@ export function createCard(
 	const amountMessage = make(doc, 'p', { class: 'message', id: 'amount-problem', hidden: true }, [
 		amountProblem()
 	]);
-	// the How much line: the words at its start and what the donor gives at its end — the unit pill, or
-	// the currency's code as plain text where it is the one unit offered (`build` below). a
-	// line of its own rather than the fieldset's legend, which would take the pill's words into the
-	// group's name; the group is named by the words alone.
+	// the How much line: the words at its start and, where the donor has something to pick, the unit
+	// pill at its end (`build` below). where the form offers its one currency and nothing in kind there
+	// is nothing to pick, so nothing is drawn after the words. a line of its own rather than the
+	// fieldset's legend, which would take the pill's words into the group's name.
 	const amountLabel = make(doc, 'span', { part: part('label'), id: 'amount-label' }, ['How much']);
 	const howMuchLine = make(doc, 'div', { class: 'amount-head' }, [amountLabel]);
-	/** the currency as plain text, where the form offers one and money is given. */
-	const unitText = make(doc, 'span', { class: 'unit-text' });
+	/**
+	 * the currency's code in the group's name where no pill is drawn, and never on screen: a tile is
+	 * named by its symbol alone (`$25`), which names several currencies, and the pill's own name says
+	 * the code wherever the pill stands, so this is empty there.
+	 */
+	const unitName = make(doc, 'span', { class: 'vh', id: 'amount-unit' });
 	// the unit pill: the code, then the marks of what it stands for in the registry's 14px avatar
 	// stack (avatar-css.usage.md, `ds-avatar-xs` in a `ds-avatar-group`), which is decorative inside
 	// a control named by its own `aria-label` (`unitPill` in ./unit.ts). the panel it opens is
@@ -2123,10 +2127,9 @@ export function createCard(
 	}
 
 	function updateUnitPill(pill: UnitPill): void {
-		setText(unitText, pill.code);
-		setHidden(unitText, pill.state !== 'text');
-		setHidden(unitPillButton, pill.state === 'text');
-		if (pill.state === 'text') shutUnitPanel();
+		setText(unitName, pill.state === 'none' ? pill.code : '');
+		setHidden(unitPillButton, pill.state === 'none');
+		if (pill.state === 'none') shutUnitPanel();
 		setText(unitCode, pill.code);
 		toggleAttribute(unitPillButton, 'aria-label', pill.name);
 		const marks = pill.marks.map((mark) => mark.src).join('\n');
@@ -2141,15 +2144,20 @@ export function createCard(
 	// box beside its radios, which is not what that role describes. the invalid state is carried by
 	// the box itself, where the role does support it, and the sentence reaches the group through
 	// `aria-describedby` — which is global and works on the role a fieldset already has.
-	const amountGroup = make(doc, 'fieldset', { class: 'group', 'aria-labelledby': 'amount-label' }, [
-		howMuchLine,
-		amountTiles,
-		entryLabel,
-		quantityTray,
-		quantityLabel,
-		quantityEstimate,
-		amountMessage
-	]);
+	const amountGroup = make(
+		doc,
+		'fieldset',
+		{ class: 'group', 'aria-labelledby': 'amount-label amount-unit' },
+		[
+			howMuchLine,
+			amountTiles,
+			entryLabel,
+			quantityTray,
+			quantityLabel,
+			quantityEstimate,
+			amountMessage
+		]
+	);
 
 	// an emptied box and a box holding what nothing can read are two different events, and the two
 	// nulls below are why they are told apart here rather than by whoever reads them.
@@ -3734,10 +3742,10 @@ export function createCard(
 
 		buildTiles(api);
 
-		// the line holds the plain code and the pill both, and the patch shows the one the gift is
-		// given in now: a crypto or stock pick on a form of one currency turns the code into a pill.
-		// the panel's host is inside the card, which its tokens reach it from (./unit-panel.ts).
-		put(doc, howMuchLine, [unitText, unitPillButton, unitPanel.host]);
+		// the line holds the pill, which the patch hides where there is nothing to pick: a crypto or
+		// stock pick on a form of one currency is what brings it back. the panel's host is inside the
+		// card, which its tokens reach it from (./unit-panel.ts).
+		put(doc, howMuchLine, [unitName, unitPillButton, unitPanel.host]);
 	}
 
 	// ── the patch ──────────────────────────────────────────────────────────────────────────────

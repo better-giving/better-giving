@@ -10,6 +10,7 @@ import textButtonSheet from '../registry/styles/text-button-css.css?raw';
 import layoutSheet from '../styles/layout.css?raw';
 import { conditionsOf, declarations, declared, firstOf, lastOf, px } from '../styles/lengths';
 import partSheet from '../styles/parts.css?raw';
+import seamSheet from '../styles/seams.css?raw';
 import tokenSheet from '../styles/tokens.css?raw';
 import { type FormConfig, PAYMENT_METHODS, type PaymentMethod } from '../v1';
 import { ONE_TIME_RAILS } from '../value';
@@ -88,7 +89,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '561px';
+export const RESERVED_MIN_HEIGHT = '521px';
 
 /**
  * the public custom property a page that knows its form's first step sets on the element, or on
@@ -322,9 +323,9 @@ function readSheets() {
 			registryScope(buttonSheet, '.ds-btn', '.ds-btn-lg')
 		),
 		nextGap: length(declared(layoutSheet, '.next', 'gap')),
-		trigger: triggerLength(
-			declared(avatarTriggerSheet, '.ds-text-btn.ds-avatar-trigger', 'min-block-size')
-		),
+		// the trigger's floor is the seam's, which lets the box take its content's height over the
+		// registry's 44px (../styles/seams.css), so the drawn height below is what holds it.
+		trigger: triggerLength(declared(seamSheet, '.ds-text-btn.ds-avatar-trigger', 'min-block-size')),
 		triggerSize,
 		triggerLine:
 			triggerSize *
