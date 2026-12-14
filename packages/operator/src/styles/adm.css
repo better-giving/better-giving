@@ -3911,38 +3911,45 @@
 		}
 	}
 
-	/* a column head a press sorts by, and it is a link for the reason the add row above is one: the
-	   screens drawing these tables are drawn from their loaders, so a sort is another address
-	   rather than something that happens here. packages/operator/src/components/data/DataTable.jsx
-	   argues the rest of it.
-
-	   the head has already set the ink and the weight, so what is left is the row the
-	   direction mark sits on and the two things a link states for itself in ./base.css: an
-	   underline, which under a column label reads as a rule drawn across the header, and the link
-	   colour, which would put an accent in a header row that has none.
-
-	   no ring is written here and the omission is the rule rather than a gap: ./base.css gives a
-	   focused link the accent bled past its own box instead of a rectangle, and a run of words in a
-	   header is a link like the one at the foot of the same plane.
-
-	   the sorted head is the one at full ink, and it is drawn from the `aria-sort` the head already
-	   carries rather than from a class of its own — the direction is stated once and everything
-	   that depends on it reads that one statement. */
-	.adm-sort {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--admin-space-2);
-		color: var(--admin-ink-2);
+	/* a column head a press sorts by is sort-header-css's `.ds-sort` drawn on a link, for the reason
+	   the add row above is one (packages/operator/src/components/data/DataTable.jsx), and the item is
+	   drawn for a button. what ./base.css states for every link and a button never has is taken back
+	   here: the underline, and a focused link's tint bled past its box, a second ring beside the
+	   item's outline. the ink, ground and corner are the registry's, whose layer outranks ./base.css. */
+	.adm-sortlink {
 		text-decoration: none;
+		box-shadow: none;
 	}
 
-	.adm-sort:hover,
-	.adm-sort.is-hover {
-		color: var(--admin-ink);
+	/* the filter presses on a bare or text button: the funnel in a head, a chip's × and Clear
+	   filters (../components/data/ColumnFilter.jsx, ../components/data/FilterChips.jsx). each draws
+	   the registry's outline on focus, and ./base.css's shadow ring would stand a second ring around
+	   it; the toolbar trigger is a `ds-btn` and takes `.adm-btn` for the same reason. */
+	.adm-filterpress {
+		box-shadow: none;
 	}
 
-	[aria-sort] .adm-sort {
-		color: var(--admin-ink);
+	/* the toolbar triggers' line in `.adm-tablelead`, under the sentence and the press, 8px apart as
+	   filter-chips-css sets its chips. */
+	.adm-tablefilters {
+		display: flex;
+		flex-wrap: wrap;
+		flex-basis: 100%;
+		gap: var(--admin-space-4);
+	}
+
+	/* column-filter-css hides every toolbar trigger from 48rem, where the funnels in the heads take
+	   over; the line goes with them, so an empty line leaves no gap in the lead.
+	   raw-length-ok: 48rem is column-filter-css's switch, written out in its media queries. */
+	@media (min-width: 48rem) {
+		.adm-tablefilters {
+			display: none;
+		}
+	}
+
+	/* the chips' row, a full line of the lead under the triggers. */
+	.adm-tablechips {
+		flex-basis: 100%;
 	}
 
 	/* ---------- empty state: a plain sentence, and nothing else -------------------------

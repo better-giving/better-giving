@@ -1,5 +1,5 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
-import type { Column, Row } from '@better-giving/operator/components/data/DataTable';
+import type { Column, Filtering, Row } from '@better-giving/operator/components/data/DataTable';
 import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 
@@ -36,12 +36,19 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * two of the planes are the header row a press sorts by, and they are two because a table is
  * sorted by one column at a time: the sorted column runs one way on the first and the other way on
  * the second. every other state a head can be in stands in both — two columns a press would sort
- * by and the table is not sorted by, which carry no mark, and one that does not sort at all beside
- * them, because what a sortable head has to be is only legible next to one that is not.
+ * by and the table is not sorted by, which carry sort-header-css's `chevrons-up-down`, and one that
+ * does not sort at all beside them, because what a sortable head has to be is only legible next to
+ * one that is not. the figure columns draw the mark before the label.
  *
  * no pointer or keyboard state is drawn for them: the link inside a head comes from the component
  * and takes no class from a caller, so those two are the sheet's to draw and nothing on this page
  * can pin them.
+ *
+ * two planes are filtered from their heads, as the gifts screen is: Status with a funnel of its
+ * own, Method with its funnel beside a sort link, and the chips of the filter off its default under
+ * the caption. the funnels show from 48rem and the toolbar triggers above the plane under it. the
+ * second is the same plane with nothing matching, which keeps its header, triggers and chips and
+ * says so in the one span row, rather than swapping to a state card.
  *
  * three planes carry the screen's one press on the caption's own line, and they are three because
  * the line is drawn at each of its lengths. the sentence counts the rows and the press stands at
@@ -194,6 +201,96 @@ const donors: readonly Row[] = [
 	}
 ];
 
+/** the gifts screen's heads: received sorted newest first, status and method filtered. */
+const GIFT_COLUMNS: readonly Column[] = [
+	{
+		key: 'received',
+		label: 'Received',
+		kind: 'date',
+		sort: { href: '#received', dir: 'descending' }
+	},
+	{ key: 'status', label: 'Status' },
+	{ key: 'donor', label: 'Donor' },
+	{ key: 'method', label: 'Method', sort: { href: '#method', dir: null } },
+	{ key: 'amount', label: 'Amount', kind: 'money', sort: { href: '#amount', dir: null } }
+];
+
+const gifts: readonly Row[] = [
+	{
+		id: 'gf_4Kq2Rt',
+		cells: {
+			received: '4 Feb 2026',
+			status: <StatusWord tone="attention">Awaiting payment</StatusWord>,
+			donor: 'Marianne Whitfield',
+			method: 'Bank transfer',
+			amount: '£45.00'
+		}
+	},
+	{
+		id: 'gf_9Lm7Bd',
+		cells: {
+			received: '3 Feb 2026',
+			status: <StatusWord tone="blocker">Failed</StatusWord>,
+			donor: 'Priya Raghunathan',
+			method: 'Card',
+			amount: '£1,250.00'
+		}
+	}
+];
+
+/** status narrowed to two of its values, method on its default of every method. */
+const GIFT_FILTERS: Filtering = {
+	filters: [
+		{
+			param: 'status',
+			column: 'status',
+			label: 'Status',
+			allLabel: 'All statuses',
+			options: [
+				{ value: 'paid', label: 'Paid' },
+				{ value: 'pending', label: 'Awaiting payment' },
+				{ value: 'failed', label: 'Failed' }
+			],
+			selected: ['pending', 'failed'],
+			active: true,
+			name: 'Status filter: Awaiting payment, Failed',
+			all: 'mixed',
+			onToggle: () => {},
+			onAll: () => {},
+			onRemove: () => {}
+		},
+		{
+			param: 'method',
+			column: 'method',
+			label: 'Method',
+			allLabel: 'All methods',
+			options: [
+				{ value: 'card', label: 'Card' },
+				{ value: 'bank', label: 'Bank transfer' },
+				{ value: 'paypal', label: 'PayPal' }
+			],
+			selected: [],
+			active: false,
+			name: 'Method filter: All methods',
+			all: true,
+			onToggle: () => {},
+			onAll: () => {},
+			onRemove: () => {}
+		}
+	],
+	chips: [
+		{
+			group: 'status',
+			value: 'pending',
+			label: 'Awaiting payment',
+			prefix: 'Status:',
+			name: 'Awaiting payment'
+		},
+		{ group: 'status', value: 'failed', label: 'Failed', name: 'Failed' }
+	],
+	onClear: () => {}
+};
+
 export default function DataDataTablePreview() {
 	return (
 		<div className="adm-stack">
@@ -247,8 +344,8 @@ export default function DataDataTablePreview() {
 			/>
 
 			{/* the header row a press sorts by. `Given` is the column the rows are in the order of and
-			    the only head carrying a mark; `Name` and `Gifts` lead somewhere and say nothing about
-			    a direction, and `Added` does not sort at all. `Gifts` is the count reading, which is
+			    the only head carrying an arrow; `Name` and `Gifts` lead somewhere and carry the
+			    unsorted mark, and `Added` does not sort at all. `Gifts` is the count reading, which is
 			    money's drawing under the name of what is actually in the column. */}
 			<DataTable
 				caption="2 donors, most given first."
@@ -261,6 +358,20 @@ export default function DataDataTablePreview() {
 				caption="2 donors, least given first."
 				columns={sortable('ascending')}
 				rows={donors}
+			/>
+
+			<DataTable
+				caption="2 gifts, newest first."
+				columns={GIFT_COLUMNS}
+				rows={gifts}
+				filtering={GIFT_FILTERS}
+			/>
+
+			<DataTable
+				caption="Gifts"
+				columns={GIFT_COLUMNS}
+				empty="No gifts match these filters."
+				filtering={GIFT_FILTERS}
 			/>
 
 			{/* no caption at all: nothing counts the rows and neither the plane nor the table inside it
