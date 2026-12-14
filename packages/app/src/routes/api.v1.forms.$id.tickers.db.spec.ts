@@ -83,15 +83,15 @@ beforeEach(async () => {
 });
 
 describe('GET /api/v1/forms/:id/tickers', () => {
-	it('answers at most eight tickers for what the donor typed, a fund with no name', async () => {
+	it('answers at most eight tickers for what the donor typed, a fund with no name and no price', async () => {
 		const response = await surfaceRoutes(get('aapl'), { env });
 
 		expect(response.status).toBe(200);
 		const body = await response.json();
 		expect(body).toHaveLength(8);
 		expect(body.slice(0, 2)).toEqual([
-			{ symbol: 'AAPL', name: 'Apple Inc.' },
-			{ symbol: 'AAPL0', name: null }
+			{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null },
+			{ symbol: 'AAPL0', name: null, priceMinor: null }
 		]);
 		expect(response.headers.get('cache-control')).toBe('no-store');
 	});
@@ -134,7 +134,11 @@ describe('GET /api/v1/forms/:id/tickers', () => {
 	it('searches a query of exactly 40 characters', async () => {
 		const response = await surfaceRoutes(get(`AAPL${' '.repeat(36)}`), { env });
 
-		expect((await response.json())[0]).toEqual({ symbol: 'AAPL', name: 'Apple Inc.' });
+		expect((await response.json())[0]).toEqual({
+			symbol: 'AAPL',
+			name: 'Apple Inc.',
+			priceMinor: null
+		});
 	});
 
 	it('answers an empty list while the stock rail is off', async () => {

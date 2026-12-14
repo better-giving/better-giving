@@ -8,8 +8,8 @@ import DonationPage from './_index';
 // /'s Show more messages as the route wires it: the cursor a press asks
 // ./donate_.messages.ts for, and how that request's state and answer reach the section as `status`
 // and `arrived`, a failure among them, which stays on the section and never reaches the page's
-// error boundary. the page itself is a stand-in that draws the wiring it was handed, so the card and
-// its checkout stay out of it; what the section does with the wiring is
+// error boundary. the page itself is a stand-in that draws the wiring it was handed, so the page's
+// sections and its gift form stay out of it; what the section does with the wiring is
 // $lib/donate/sections/messages.dom.spec.tsx's, and what the read answers is ./donate.db.spec.ts's.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,7 +34,6 @@ const LOADED = {
 	kind: 'page',
 	view: {},
 	profile: { messages: { messages: [], total: 12, next: 'cursor/after+6' } },
-	resuming: false,
 	now: NOW
 } as unknown as Loaded;
 

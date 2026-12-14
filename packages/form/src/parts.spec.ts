@@ -1,6 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PRE_UPGRADE_RESERVATION, RESERVED_MIN_HEIGHT } from './embed/reservation';
+import {
+	PRE_UPGRADE_RESERVATION,
+	RESERVE_PROPERTY,
+	RESERVED_FLOOR,
+	RESERVED_MIN_HEIGHT
+} from './embed/reservation';
 import { part, partWhen, PART_NAMES, ROLE_TOKENS, SLOT_NAMES, STATE_TOKENS } from './parts';
 
 // node pool: this is a comparison between two lists and needs no DOM at all. the assertion that
@@ -34,14 +39,12 @@ const element = manifest.modules
 // read the live seeds alone.
 const RETIRED_SEEDS = ['--donate-shade'];
 
-// published for a host to set, and not a seed: nothing registers it, and it is read with a fallback
-// (`--ds-payment-disc-ring` in ./styles/parts.css).
-const PLAIN_PROPERTIES = ['--ds-payment-disc-ring'];
-
 const publishedSeeds = Object.fromEntries(
 	(element?.cssProperties ?? [])
 		.filter((property) => !RETIRED_SEEDS.includes(property.name))
-		.filter((property) => !PLAIN_PROPERTIES.includes(property.name))
+		// a length the wait reads through `var()` with its own fallback, and no seed: nothing
+		// registers it, so the registration comparisons below are not about it.
+		.filter((property) => property.name !== RESERVE_PROPERTY)
 		.map((property) => [property.name, property])
 );
 
@@ -124,12 +127,13 @@ const documentedTokens = (element?.cssParts ?? []).map((cssPart) => ({
 }));
 
 describe('the part vocabulary', () => {
-	it('is fifteen names, and a sixteenth is a decision rather than an edit', () => {
+	it('is sixteen names, and a seventeenth is a decision rather than an edit', () => {
 		// the number is asserted on purpose. every name is permanent the day it ships, so growing
 		// the list has to be something a reader of the diff cannot miss. the one withdrawal the list
-		// has had, and the one addition, are argued at the top of ./parts.ts.
-		expect(PART_NAMES).toHaveLength(15);
+		// has had, and the two additions, are argued at the top of ./parts.ts.
+		expect(PART_NAMES).toHaveLength(16);
 		expect(PART_NAMES).toContain('link');
+		expect(PART_NAMES.slice(0, 2)).toEqual(['card', 'body']);
 	});
 
 	it('holds no duplicate name', () => {
@@ -252,16 +256,33 @@ describe('the published manifest', () => {
 		expect(label?.description).toContain('`bg-donate-form::part(label)` does not reach it');
 	});
 
-	it('publishes the two seeds, the retired shade and the one plain property, and no more', () => {
+	it('publishes the two seeds, the retired shade and the reserve, and no more', () => {
 		const published = (element?.cssProperties ?? []).map((property) => property.name);
 
 		expect(published).toEqual([
 			'--donate-primary',
 			'--donate-corner',
 			...RETIRED_SEEDS,
-			...PLAIN_PROPERTIES
+			RESERVE_PROPERTY
 		]);
 		expect(Object.keys(publishedSeeds)).toEqual(['--donate-primary', '--donate-corner']);
+	});
+
+	it('publishes the reserve’s fallback as its default, and registers nothing for it', () => {
+		const reserve = element?.cssProperties?.find((property) => property.name === RESERVE_PROPERTY);
+
+		expect(reserve?.default).toBe(RESERVED_MIN_HEIGHT);
+		expect(reserve?.syntax).toBe('<length>');
+		expect(RESERVE_PROPERTY in registeredSeeds).toBe(false);
+	});
+
+	// the Continue draws no stack of payment discs (the trigger under it carries the marks), so the
+	// sheet styles none and reads no ring for one.
+	it('styles no payment disc stack on the Continue', () => {
+		const sheet = readFileSync(new URL('./styles/parts.css', import.meta.url), 'utf8');
+
+		expect(sheet).not.toMatch(/\.method-marks\b/);
+		expect(sheet).not.toContain('--ds-payment-disc-ring');
 	});
 
 	it('registers nothing for a retired seed', () => {
@@ -316,10 +337,13 @@ describe('the published manifest', () => {
 		expect(published).toEqual(registered);
 	});
 
-	it('publishes the two attributes and no third', () => {
+	// the same list `OBSERVED_ATTRIBUTES` in src/element.ts holds, which src/element.dom.spec.ts asserts.
+	it('publishes the attributes the element observes and no other', () => {
 		const published = (element?.attributes ?? []).map((attribute) => attribute.name);
 
-		expect(published.sort()).toEqual(['form', 'variant']);
+		expect(published.sort()).toEqual(
+			['form', 'variant', 'program', 'program-id', 'open-monthly', 'open-tribute'].sort()
+		);
 	});
 
 	// a slot name is as permanent as a part name and as unguessable: a host writing `slot="loading"`
@@ -355,13 +379,19 @@ describe('the reservation a host page holds before the element upgrades', () => 
 		// one number written in two files that no cascade ever brings together — the sheet is adopted
 		// into a shadow root the host page cannot see, and the rule is in a document the sheet cannot
 		// reach. changed on either side alone, the page reflows by the difference on every load.
-		expect(loadingBlock).toContain(`min-height: ${RESERVED_MIN_HEIGHT}`);
-		expect(PRE_UPGRADE_RESERVATION).toContain(`min-height: ${RESERVED_MIN_HEIGHT}`);
+		expect(loadingBlock).toContain(`min-height: ${RESERVED_FLOOR}`);
+		expect(PRE_UPGRADE_RESERVATION).toContain(`min-height: ${RESERVED_FLOOR}`);
+	});
+
+	// a page that knows its form's first step supplies it, and both ends follow it; one that does
+	// not gets the fixed reserve.
+	it('follows the height a host page supplies, and falls back to the fixed reserve', () => {
+		expect(RESERVED_FLOOR).toBe(`var(${RESERVE_PROPERTY}, ${RESERVED_MIN_HEIGHT})`);
 	});
 
 	// and the element's own floor ends with the wait rather than outliving it. held on `:host` it
-	// applies to every card the element ever draws, so a short step is stretched to a guess at the
-	// tallest one — see `.loading` in ./styles/layout.css, and "lets the card size to its own
+	// applies to every card the element ever draws, so every shorter step is stretched to one form's
+	// first step — see `.loading` in ./styles/layout.css, and "lets the card size to its own
 	// content once there is a card" in ./element.browser.spec.ts, which measures it.
 	it('puts that floor under the wait alone, not under every card that follows it', () => {
 		expect(hostBlock).not.toContain('min-height');
@@ -386,6 +416,13 @@ describe('the reservation a host page holds before the element upgrades', () => 
 		expect(element?.description).toContain(RESERVED_MIN_HEIGHT);
 		expect(element?.description).toContain('the same number `.loading` carries');
 		expect(element?.description).not.toContain('`:host` carries');
+	});
+
+	it('is the rule docs/embed.md tells an integrator to paste', () => {
+		const guide = readFileSync(new URL('../../../docs/embed.md', import.meta.url), 'utf8');
+
+		expect(guide).toContain(PRE_UPGRADE_RESERVATION);
+		expect(guide).toContain(RESERVE_PROPERTY);
 	});
 
 	// a host page's style-src is written against that list, so a writer it leaves out is one an
@@ -454,17 +491,24 @@ describe('the free amount entry with the keyboard in it', () => {
 			)
 			.map(([, , body]) => squash(body ?? ''));
 
-	it('rings the entry from the focus-ring token', () => {
-		const drawn = rulesFor("[part~='amount-input'] input:focus-visible");
+	it('rings the whole box from the focus-ring token, and the input not at all', () => {
+		const drawn = rulesFor("[part~='amount-input']:has(input:focus-visible)::before");
 
 		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_focus-ring\)/.test(body))).toBe(true);
+		expect(rulesFor("[part~='amount-input'] input:focus-visible")).toEqual([
+			'outline: none; box-shadow: none;'
+		]);
 	});
 
 	it('rings a refused entry in the danger colour only where it stands alone on a bare tray', () => {
-		const drawn = rulesFor(".bare > [part~='amount-input'][part~='invalid'] input:focus-visible");
+		const drawn = rulesFor(
+			".bare > [part~='amount-input'][part~='invalid']:has(input:focus-visible)::before"
+		);
 
 		expect(drawn.some((body) => /box-shadow:[^;]*var\(--_bad-edge\)/.test(body))).toBe(true);
-		expect(rulesFor("[part~='amount-input'][part~='invalid'] input:focus-visible")).toEqual([]);
+		expect(
+			rulesFor("[part~='amount-input'][part~='invalid']:has(input:focus-visible)::before")
+		).toEqual([]);
 	});
 });
 
@@ -484,6 +528,6 @@ describe('the events the element dispatches', () => {
 		const listed = (element?.events ?? []).map((event) => event.name);
 
 		expect([...spelled].sort()).toEqual([...listed].sort());
-		expect(listed).toHaveLength(3);
+		expect(listed).toHaveLength(4);
 	});
 });

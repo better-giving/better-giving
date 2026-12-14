@@ -193,63 +193,32 @@ afterEach(() => {
 	document.body.replaceChildren();
 });
 
+// three across on a card of any width, the design's three-across tray at 1440 and at 375 alike: no
+// column count here turns on a breakpoint, so neither the card's root nor the host document's
+// moves it.
 describe('how many tiles a row takes', () => {
-	// the columns turn on the card's own breakpoint, and what has to be true of it is what is true of
-	// every breakpoint here: it is read against the card's own clamped text and never against the
-	// host document's root — the `em` in ../styles/layout.css's
-	// `@container donate (min-width: calc(26em - 2px))`.
-	it('resolves the breakpoint against the card, not against the host document root', () => {
-		// a host running `html { font-size: 62.5% }` would make a `rem` breakpoint 260px, and this
-		// 400px card would go four-up. read against the card's own 16px the breakpoint is 414px (26em
-		// less the real card's two hairlines, which this harness does not draw), and the row stays
-		// at two.
-		const { tiles } = card('400px', '62.5%');
+	it.each([
+		{ width: '320px', root: '16px' },
+		{ width: '400px', root: '62.5%' },
+		{ width: '420px', root: '24px' },
+		{ width: '900px', root: '16px' }
+	])('lays the tiles three across on a $width card under a $root root', ({ width, root }) => {
+		const { tiles } = card(width, root);
 		fill(tiles, 6);
 
-		expect(perRow(tiles)).toBe(2);
+		expect(perRow(tiles)).toBe(3);
 	});
 
-	it('goes four-up once the card itself is past the breakpoint', () => {
-		const { tiles } = card('420px', '62.5%');
-		fill(tiles, 6);
-
-		expect(perRow(tiles)).toBe(4);
-	});
-
-	it('is unmoved by a host root that grew instead of shrank', () => {
-		// at a 24px root a `rem` breakpoint would be 624px and hold this card at two.
-		const { tiles } = card('420px', '24px');
-		fill(tiles, 6);
-
-		expect(perRow(tiles)).toBe(4);
-	});
-
-	it('follows the card’s own font-size, which is what the clamp then bounds', () => {
-		// the same card twice, at the two ends of the clamp band in ../styles/tokens.css: the card
-		// whose text is an eighth larger has a breakpoint an eighth wider, and this card is under it.
-		const wide = card('440px', '16px');
-		fill(wide.tiles, 6);
-
-		expect(perRow(wide.tiles)).toBe(4);
-
-		document.body.replaceChildren();
-		const large = card('440px', '16px', '18px');
-		fill(large.tiles, 6);
-
-		expect(perRow(large.tiles)).toBe(2);
-	});
-
-	// never five, however wide the card gets: the tiles are shortcuts read at a glance, and the width
+	// never four, however wide the card gets: the tiles are shortcuts read at a glance, and the width
 	// a wide card has spare goes into the tiles rather than into more of them.
-	it('never puts a fifth tile on a row, at any width', () => {
+	it('never puts a fourth tile on a row, at any width', () => {
 		const { tiles } = card('900px', '16px');
 		fill(tiles, 12);
 
-		expect(rows(tiles).map((line) => line.count)).toEqual([4, 4, 4, 1, 1]);
+		expect(rows(tiles).map((line) => line.count)).toEqual([3, 3, 3, 3, 1, 1]);
 	});
 
-	// fewer cells than four are one row of exactly that many.
-	it('lays two presets and other out three across on a wide card', () => {
+	it('lays two presets and other out as one row of three', () => {
 		const { tiles } = card('900px', '16px');
 		fill(tiles, 2);
 
@@ -257,10 +226,10 @@ describe('how many tiles a row takes', () => {
 	});
 });
 
-// every row full: the org's count is anything between two and the dozen `MAX_SUGGESTED_AMOUNTS`
-// allows (../../../app/src/lib/forms/amounts.ts), and at each of them, narrow and wide, the
-// presets keep one width and the other tile takes whatever its row has left, so no cell stands
-// empty. none or one is a bare tray with no tile on it (`tiled` in ../views.ts) and has no cells.
+// the org's count is anything between two and the dozen `MAX_SUGGESTED_AMOUNTS` allows
+// (../../../app/src/lib/forms/amounts.ts), and at each of them, narrow and wide, every cell keeps
+// one width and the other tile takes the cell after the last preset, as the design draws it. none
+// or one is a bare tray with no tile on it (`tiled` in ../views.ts) and has no cells.
 //
 // the free entry is inside the grid rather than under it, and it is the one box allowed the whole
 // row, so it is left out of the rows measured here and measured on its own below.
@@ -275,31 +244,28 @@ describe('the amount grid at every count an org can serve', () => {
 		);
 	}
 
-	it.each(COUNTS)('draws every preset at one width, at %i presets', (count) => {
+	it.each(COUNTS)('draws every cell, other included, at one width, at %i presets', (count) => {
 		for (const width of WIDTHS) {
 			const { tiles } = card(width, '16px');
 			fill(tiles, count);
-			const boxes = cells(tiles)
-				.filter((cell) => !cell.classList.contains('other'))
-				.map((cell) => cell.getBoundingClientRect());
+			const boxes = cells(tiles).map((cell) => cell.getBoundingClientRect());
 			const first = boxes[0]?.width;
 
 			for (const box of boxes) expect(box.width, width).toBeCloseTo(first ?? 0, 0);
 		}
 	});
 
-	it.each(COUNTS)('fills every row to the tray’s edge, at %i presets', (count) => {
+	it.each(COUNTS)('sets other in the cell after the last preset, at %i presets', (count) => {
 		for (const width of WIDTHS) {
 			const { tiles } = card(width, '16px');
 			fill(tiles, count);
-			const edge = contentRight(tiles);
-			const lines = new Map<number, number>();
-			for (const cell of cells(tiles)) {
-				const box = cell.getBoundingClientRect();
-				lines.set(Math.round(box.top), Math.max(lines.get(Math.round(box.top)) ?? 0, box.right));
-			}
+			const boxes = cells(tiles).map((cell) => cell.getBoundingClientRect());
+			const other = boxes[count];
+			const column = count % 3;
 
-			for (const right of lines.values()) expect(right, width).toBeCloseTo(edge, 0);
+			expect(other?.left, width).toBeCloseTo(boxes[column]?.left ?? 0, 0);
+			// a full last row ends at the tray's edge, and other is the last cell drawn.
+			if (column === 2) expect(other?.right, width).toBeCloseTo(contentRight(tiles), 0);
 		}
 	});
 
@@ -844,8 +810,7 @@ describe('the two ticks a step ends on', () => {
 
 	/**
 	 * one disclosure, as ../views.ts builds it: the tick, and the body it reveals — with the note's
-	 * consent rows under its field when `consent` names them, as
-	 * packages/app/src/lib/donate/steps/amount.tsx draws them.
+	 * consent rows under its field when `consent` names them.
 	 */
 	function disclosure(
 		kind: string,
@@ -914,7 +879,6 @@ describe('the two ticks a step ends on', () => {
 		after: HTMLElement;
 		note: Tick;
 		tribute: Tick;
-		inner: number;
 	} {
 		const wrapper = document.createElement('div');
 		wrapper.style.cssText =
@@ -935,11 +899,6 @@ describe('the two ticks a step ends on', () => {
 		node.appendChild(tribute.node);
 		node.appendChild(after);
 		wrapper.appendChild(node);
-		// the card's own inside-one-thing step, measured rather than written down: the pair is held
-		// to it below, and a step moved in ../styles/tokens.css is a step this follows.
-		const step = document.createElement('div');
-		step.style.cssText = 'block-size: var(--_sp2)';
-		wrapper.appendChild(step);
 
 		const paint = new CSSStyleSheet();
 		paint.replaceSync(partStyles);
@@ -947,7 +906,7 @@ describe('the two ticks a step ends on', () => {
 		sheet.replaceSync(layoutStyles);
 		document.adoptedStyleSheets = [paint, sheet];
 		document.body.appendChild(wrapper);
-		return { before, after, note, tribute, inner: step.getBoundingClientRect().height };
+		return { before, after, note, tribute };
 	}
 
 	// the two ticks are a pair, and a step that spends the same gap everywhere does not read as
@@ -962,14 +921,14 @@ describe('the two ticks a step ends on', () => {
 		expect(inside).toBeLessThan(between(tribute.words, after));
 	});
 
-	// and how close: the pair is one thing on the step, so what stands between the two asks is the
-	// step the card spends inside a thing rather than a length of the pair's own. left at the slack
-	// two `--_row-min` rows leave between their words, the pair is held together only by being
-	// nearer than the step — which is a pair a donor has to measure rather than one they see.
-	it('closes the pair to the step the card spends inside one thing', () => {
-		const { note, tribute, inner } = tail('none');
+	// and how close: the design stands the two asks a row apart, 44px from one line of words to
+	// the next, so each row keeps its whole target and none overlaps the other.
+	it('stands the pair one row apart, word to word', () => {
+		const { note, tribute } = tail('none');
+		const pitch =
+			tribute.words.getBoundingClientRect().top - note.words.getBoundingClientRect().top;
 
-		expect(between(note.words, tribute.words)).toBeLessThanOrEqual(inner);
+		expect(pitch).toBeCloseTo(44, 0);
 	});
 
 	// and the case the pair costs: with the step's gap gone from between them, a disclosure the

@@ -3,7 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { ConfigCache, ConfigCacheEntry } from '$lib/server/api/config-cache';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { edgeCache } from '$lib/server/edge-cache.testing';
-import { campaignOwning } from '$lib/server/pages/page-row.testing';
+import { defaultCampaign } from '$lib/page/defaults';
+import { campaignOwning, SETTINGS } from '$lib/server/pages/page-row.testing';
 import { mountRoutes } from '../route-request.testing';
 import * as config from './api.v1.forms.$id.config';
 import * as surface from './api.v1';
@@ -199,7 +200,7 @@ describe('GET /api/v1/forms/:id/config', () => {
 		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
 		expect(await response.json()).toMatchObject({
 			formId: FORM_ID,
-			currency: 'USD',
+			currencies: [{ code: 'USD' }],
 			minAmountMinor: 500,
 			orgLegalName: 'Hope Foundation',
 			// what the cache held, which the row seeded above does not agree with: this endpoint is
@@ -613,6 +614,90 @@ describe('this deployment’s own origin', () => {
 		expect(response.status).toBe(200);
 		expect(response.headers.get('access-control-allow-origin')).toBe(OWN);
 		expect(await response.json()).toMatchObject({ formId: FORM_ID });
+	});
+
+	/**
+	 * a hosted page mounts the form element against the settings row it owns, and the element reads
+	 * that row's config here like any embed. one case per frame a hosted page mounts it in: a program
+	 * page reads the Donation page's row, and a page whose document the rule refuses draws the plain
+	 * page over the same row.
+	 */
+	describe('from a hosted page, on the row it owns', () => {
+		const SUPPORTER_ID = '019fb600-0000-7000-8000-0000000000f1';
+
+		afterEach(async () => {
+			await run(stmt('delete from supporter_page'));
+			await run(stmt('delete from supporter'));
+		});
+
+		const ownedBy = (type: 'donation_page' | 'campaign', published: string) =>
+			run(
+				stmt(
+					`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
+				 values (?, ?, ?, ?, 'live', ?, '{}', ?, 0, 0)`,
+					crypto.randomUUID(),
+					type,
+					type === 'campaign' ? 'Winter coat drive' : null,
+					type === 'campaign' ? 'winter-coats' : null,
+					FORM_ID,
+					published
+				)
+			);
+
+		const campaign = JSON.stringify({
+			...defaultCampaign(),
+			settings: SETTINGS,
+			amountLabels: [{ amountMinor: 2500, label: 'A warm coat' }]
+		});
+
+		it('reads a campaign’s config with the amount labels its page publishes', async () => {
+			await ownedBy('campaign', campaign);
+			const response = await get(FORM_ID, OWN);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('access-control-allow-origin')).toBe(OWN);
+			expect(await response.json()).toMatchObject({
+				formId: FORM_ID,
+				amountLabels: { '2500': 'A warm coat' }
+			});
+		});
+
+		it.each([
+			{ frame: 'the Donation page, and a program page on its row', published: '{}' },
+			{ frame: 'the plain page of a document the page rule refuses', published: '{"x":1}' }
+		])('reads the config for $frame', async ({ published }) => {
+			await ownedBy('donation_page', published);
+			const response = await get(FORM_ID, OWN);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('access-control-allow-origin')).toBe(OWN);
+			const body = await response.json();
+			expect(body).toMatchObject({ formId: FORM_ID });
+			expect('amountLabels' in body).toBe(false);
+		});
+
+		it('reads the config of a supporter’s live fundraiser', async () => {
+			await run(
+				stmt(
+					`insert into supporter (id, email, name, created_at)
+				 values (?, 'ada@example.org', 'Ada Rivera', 0)`,
+					SUPPORTER_ID
+				)
+			);
+			await run(
+				stmt(
+					`insert into supporter_page (id, supporter_id, slug, title, story, goal_minor, currency,
+				                            form_id, status, published_at, created_at, updated_at)
+				 values (?, ?, 'run-for-the-pantry', 'Run for the pantry', 'I am running.', 50000,
+				         'USD', ?, 'live', 0, 0, 0)`,
+					crypto.randomUUID(),
+					SUPPORTER_ID,
+					FORM_ID
+				)
+			);
+			const response = await get(FORM_ID, OWN);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('access-control-allow-origin')).toBe(OWN);
+			expect(await response.json()).toMatchObject({ formId: FORM_ID });
+		});
 	});
 
 	it('is granted the preflight it sends before that read', async () => {

@@ -79,11 +79,16 @@ describe('the faces the gallery build emits', () => {
 		expect(built.assets.filter((name) => /Round/i.test(name))).toEqual([]);
 	});
 
-	it('declares plain Red Hat Text, Display and Mono, and no Red Hat Round', () => {
+	it('declares plain Red Hat Text, Display and Mono and their stand-ins, and no Red Hat Round', () => {
+		// the stand-ins are local faces resized to red hat's (packages/operator/src/styles/fonts.css)
 		expect([...new Set(facesDeclared(built.css))].sort()).toEqual([
 			'Red Hat Display',
+			'Red Hat Display DejaVu',
+			'Red Hat Display Liberation',
 			'Red Hat Mono',
-			'Red Hat Text'
+			'Red Hat Text',
+			'Red Hat Text DejaVu',
+			'Red Hat Text Liberation'
 		]);
 	});
 });

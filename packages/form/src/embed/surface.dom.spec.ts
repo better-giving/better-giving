@@ -30,25 +30,29 @@ const CONFIG: FormConfig = {
 		{ name: 'stripe', publishableKey: 'pk_live_x' },
 		{ name: 'paypal', publishableKey: 'live_client_id' }
 	],
-	currency: 'USD',
-	suggestedAmountsMinor: [2500],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time'],
 	paymentMethods: ['card', 'paypal'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -58,6 +62,7 @@ const CONFIG: FormConfig = {
 const REQUEST: QuoteRequest = {
 	formId: 'frm_a8x2k9',
 	amountMinor: 2500,
+	currency: 'USD',
 	frequency: 'one_time',
 	method: 'card',
 	coversFee: true,
@@ -118,7 +123,8 @@ function kit(answers: Answers = {}): Kit {
 		destroy: () => {}
 	} as unknown as PaymentElementLike;
 	const elements: ElementsLike = {
-		create: () => element,
+		// the payment element is the only one a surface whose fields are the picker creates.
+		create: (() => element) as unknown as ElementsLike['create'],
 		update: (options) => {
 			elementUpdates.push(options);
 			return Promise.resolve();
@@ -1393,5 +1399,63 @@ describe('the quote port the surface is told through', () => {
 		const quote = quoteThrough(surface, () => Promise.resolve(QUOTE));
 		await expect(quote(REQUEST)).resolves.toEqual(QUOTE);
 		expect(told).toEqual([QUOTE]);
+	});
+});
+
+describe('a surface whose rail is the first step’s pick', () => {
+	afterEach(() => {
+		stopBuilt();
+		document.body.replaceChildren();
+	});
+
+	const reading = (method: PaymentMethod) => ({
+		method,
+		currency: 'USD',
+		lines: [{ name: 'Donation', amountMinor: 2500 }],
+		totalMinor: 2500,
+		quote: null
+	});
+
+	async function picked(k: Kit) {
+		const surface = createPaymentSurface(
+			CONFIG,
+			k.mount,
+			(rail) => k.rails.push(rail),
+			(failure) => k.unavailable.push(failure),
+			NO_FUND,
+			k.seams,
+			undefined,
+			false,
+			true
+		);
+		built.push(surface);
+		await turns();
+		return surface;
+	}
+
+	it('stands the processor of the rail picked alone in the box', async () => {
+		const k = kit();
+		const surface = await picked(k);
+		const [stripe, paypal] = [...k.mount.children] as HTMLElement[];
+
+		surface.show(reading('paypal'));
+		expect([stripe?.style.display, paypal?.style.display]).toEqual(['none', 'block']);
+
+		surface.show(reading('card'));
+		expect([stripe?.style.display, paypal?.style.display]).toEqual(['block', 'none']);
+
+		// past the review step a reading names nothing, and the box stays as the last one left it.
+		surface.show(null);
+		expect([stripe?.style.display, paypal?.style.display]).toEqual(['block', 'none']);
+	});
+
+	it('leaves every processor standing on a surface whose box is the picker', async () => {
+		const k = kit();
+		const surface = await composed(k);
+		const [stripe, paypal] = [...k.mount.children] as HTMLElement[];
+
+		surface.show(reading('paypal'));
+
+		expect([stripe?.style.display, paypal?.style.display]).toEqual(['block', 'block']);
 	});
 });

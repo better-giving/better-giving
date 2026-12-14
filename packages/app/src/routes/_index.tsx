@@ -1,4 +1,3 @@
-import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import { data, redirect, type ShouldRevalidateFunctionArgs } from 'react-router';
 import { DonateNotice } from '$lib/donate/notice';
 import { PageWithCard, type PageWithCardProps } from '$lib/donate/page-with-card';
@@ -86,33 +85,27 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		return refusedPage();
 	}
 	const drawn = await withFundraiserEntry(db, loaded);
-	// a donor back from authorizing their gift arrives here with the stamp naming the page's
-	// settings row, and the card's first paint is then the wait for that gift rather than an empty
-	// donation box. the stamp is the whole of what is read: the token beside it is the card's to
-	// claim once its flow starts. a stamp naming another form is no return of this page's.
-	const { formId } = drawn.kind === 'page' ? drawn.view.config : drawn.config;
-	const resuming = new URL(request.url).searchParams.get(RESUME_FORM_PARAM) === formId;
 	// the instant the page was read, which every donor message's age is counted from on the server
 	// and in the browser alike, so the two renders say the same.
 	return data(
-		{ ...drawn, resuming, now: new Date(now).toISOString() },
+		{ ...drawn, now: new Date(now).toISOString() },
 		{ headers: { 'cache-control': 'no-store' } }
 	);
 }
 
 /**
- * the loader never runs again under a drawn page.
+ * the loader never runs again under a drawn page: the page, its goal bar and its messages are one
+ * load's, and a page republished meanwhile reaches the donor on their next load.
  *
- * the card builds its checkout from the config this loader returns and stops it when a new one
- * arrives (the checkout effect in $lib/donate/card.tsx), and this route draws one page whose
- * settings row never changes under it, so a re-read — a same-address navigation, a submission, a
- * `revalidate()` — could only swap the published config under a gift in progress and end it. a
- * page republished meanwhile reaches the donor on their next load.
+ * the route has no action and one settings row, so a re-read — a same-address navigation, a search
+ * parameter, a submission, a `revalidate()` — reads nothing a donor asked for. what it can do is
+ * charge the address another view (`meterDonorPage`) and redraw the page around the
+ * `<bg-donate-form>` holding a gift in progress: a republished page's open-monthly or open-tribute
+ * re-boots the element, and the rate limit's notice or a refusal drawn in the page's place takes it
+ * off the document, which stops its flow (`disconnectedCallback` in packages/form/src/element.ts).
  *
- * the resume stamp is a search parameter and so re-reads nothing either. the card scrubs it with
- * `history.replaceState`, out of react router's sight, so a navigation off the stamped address the
- * router still holds would re-read without the stamp and answer `resuming: false` under the
- * takeover the flow is showing.
+ * the resume stamp is a search parameter and re-reads nothing either: the element scrubs it with
+ * `history.replaceState` (packages/form/src/embed/resume.ts), out of react router's sight.
  */
 export function shouldRevalidate(_asked: ShouldRevalidateFunctionArgs): boolean {
 	return false;
@@ -146,26 +139,20 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(STORED_PAGE_SHEETS);
+	// the profile head's name, `.page-profile-name`
+	return donorPageLinks(STORED_PAGE_SHEETS, [], 700);
 }
 
 export default function DonationPage({ loaderData }: Route.ComponentProps) {
 	switch (loaderData.kind) {
 		case 'page':
-			return (
-				<CardPage
-					{...loaderData.view}
-					profile={loaderData.profile}
-					resuming={loaderData.resuming}
-					now={loaderData.now}
-				/>
-			);
+			return <CardPage {...loaderData.view} profile={loaderData.profile} now={loaderData.now} />;
 		case 'plain':
 			return (
 				<PlainDonationPage
 					config={loaderData.config}
+					reserve={loaderData.reserve}
 					look={loaderData.look}
-					resuming={loaderData.resuming}
 					footer={<SiteFooter info={NAMELESS_FOOTER} />}
 				/>
 			);

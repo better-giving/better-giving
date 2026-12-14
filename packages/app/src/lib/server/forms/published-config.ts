@@ -11,6 +11,7 @@ import {
 import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
+import type { Page } from '../../page/catalog';
 import { withSponsorRails } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
@@ -660,8 +661,28 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// the sponsor settles the gift, so the browser halves are the ones its readiness names
 		// (`SponsorStanding.clients` in ../sponsor/readiness.ts), and none where it has stored none.
 		providers: sponsored ? providers : processors.providers,
-		currency: form.currency,
-		suggestedAmountsMinor: form.suggestedAmounts,
+		// the row's one currency, its presets, and the prices below. no column holds a second, and
+		// every row is denominated in `FORM_CURRENCY` ($lib/forms/amounts.ts), so a sponsored site
+		// serves USD alone as `FormConfig.currencies` in packages/form/src/v1.ts says it does.
+		//
+		// every rail the vocabulary holds is priced, composed from each processor's own table
+		// (`servedFeeRules` in ../payments/fees.ts). which of the two PayPal tables is the one thing
+		// about that processor's pricing this deployment cannot read off the account, so it comes off
+		// a deploy-time answer (`paypalFeeRules` beside it). a sponsored site is priced by the
+		// sponsor's stored rules for each way to give, and by that table for a method it has stated
+		// none for (`sponsoredFeeRules` in ../payments/fees.ts).
+		currencies: [
+			{
+				code: form.currency,
+				suggestedAmountsMinor: form.suggestedAmounts,
+				feeRules: sponsored
+					? sponsoredFeeRules(
+							servedFeeRules(paypalFeeRules(sources.env)),
+							sponsorship?.standing.feeRules ?? null
+						)
+					: servedFeeRules(paypalFeeRules(sources.env))
+			}
+		],
 		minAmountMinor: minMinor,
 		maxAmountMinor: maxMinor,
 		// the deployment's own answer and never this row's. `frequencies` is on the wire (`FormConfig`
@@ -697,19 +718,6 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// `PublishedConfigSources.coins`.
 		paymentMethods,
 		feeCoverage: SERVED_FEE_COVERAGE,
-		// every rail the vocabulary holds, composed from each processor's own table
-		// (`servedFeeRules` in ../payments/fees.ts). which of the two PayPal tables is the one thing
-		// about that processor's pricing this deployment cannot read off the account, so it comes off
-		// a deploy-time answer (`paypalFeeRules` beside it).
-		//
-		// a sponsored site is priced by the sponsor's stored rules for each way to give, and by the
-		// table above for a method it has stated none for (`sponsoredFeeRules` in ../payments/fees.ts).
-		feeRules: sponsored
-			? sponsoredFeeRules(
-					servedFeeRules(paypalFeeRules(sources.env)),
-					sponsorship?.standing.feeRules ?? null
-				)
-			: servedFeeRules(paypalFeeRules(sources.env)),
 		locale: SERVED_LOCALE,
 		orgLegalName: legalName,
 		ein: taxId,
@@ -743,7 +751,25 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 			coinsRead: sponsored || sources.coins !== null,
 			sponsorUnread: sponsored && providers.length === 0
 		},
-		config
+		config: withAmountLabels(config, owner?.type === 'campaign' ? owner.amountLabels : undefined)
+	};
+}
+
+/**
+ * `config` carrying a page document's captions under its suggested amounts, keyed by the amount in
+ * minor units as `FormConfig.amountLabels` in packages/form/src/v1.ts reads them, and with no key
+ * where the document labels none. any captions `config` already carried are replaced, so the
+ * preview ($lib/server/pages/view.ts) serves the draft's and never the published page's.
+ */
+export function withAmountLabels(
+	config: FormConfig,
+	labels: Page['amountLabels'] | undefined
+): FormConfig {
+	const { amountLabels: _served, ...rest } = config;
+	if (labels === undefined || labels.length === 0) return rest;
+	return {
+		...rest,
+		amountLabels: Object.fromEntries(labels.map(({ amountMinor, label }) => [amountMinor, label]))
 	};
 }
 

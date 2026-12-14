@@ -5,7 +5,7 @@ import registryProgress from '@better-giving/operator/registry/styles/progress-c
 import { formatOffer } from '@better-giving/form/money';
 import type { FormConfig } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
-import { DonateCard } from '../../donate/card';
+import { DonateForm } from '../../donate/donate-form';
 import { DonateNotice } from '../../donate/notice';
 import { PageRoot } from '../../donate/page-root';
 import { initials } from '../../donate/page-view';
@@ -21,6 +21,7 @@ import { Share } from '../../donate/sections/share';
 import { SiteFooter } from '../../donate/site-footer';
 import { MAIN_ID, SiteNav } from '../../donate/site-nav';
 import { imageSrc } from '../../page/image-src';
+import type { GiftFormReserve } from '../../server/pages/reserve';
 import areaSheet from '../area/area.css?url';
 import { NoticeCard } from '../area/cards';
 import * as copy from './copy';
@@ -55,7 +56,8 @@ import type {
  */
 export function fundraiserPageLinks() {
 	return [
-		...donorPageLinks(SITE_CHROME_SHEETS),
+		// the fundraiser's title, `.fundraiser-title`
+		...donorPageLinks(SITE_CHROME_SHEETS, [], 700),
 		...[registryAvatar, registryBadge, registryProgress, fundraiserSheet].map((href) => ({
 			rel: 'stylesheet' as const,
 			href
@@ -94,7 +96,7 @@ export function firstName(name: string): string {
 }
 
 export type FundraiserPageViewProps = FundraiserPageProps & {
-	/** the donation box, built by the caller: `FundraiserPageWithCard` builds the donation card. */
+	/** the donation box, built by the caller: `FundraiserPageWithCard` builds the gift form. */
 	readonly donationBox: ReactNode;
 	/**
 	 * what "Messages from donors" asks for six more with; absent, the section is not drawn whatever
@@ -307,23 +309,20 @@ function Recipient({
 	);
 }
 
-/** the live page with the donation card in its box, as the Donation page mounts the card. */
+/** the live page with the gift form in its box, as the Donation page mounts it. */
 export function FundraiserPageWithCard({
 	config,
-	resuming,
+	reserve,
 	...page
 }: FundraiserPageProps & {
-	/** the served configuration of the fundraiser's own form, as the card takes it. */
+	/** the served configuration of the fundraiser's own form. */
 	readonly config: FormConfig;
-	/** whether the address carries this box's resume stamp, the card's own `resuming`. */
-	readonly resuming?: boolean;
+	/** the height the page holds for the form until it mounts, reckoned by the loader. */
+	readonly reserve: GiftFormReserve;
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 }) {
 	return (
-		<FundraiserPage
-			{...page}
-			donationBox={<DonateCard config={config} {...(resuming === undefined ? {} : { resuming })} />}
-		/>
+		<FundraiserPage {...page} donationBox={<DonateForm config={config} reserve={reserve} />} />
 	);
 }
 

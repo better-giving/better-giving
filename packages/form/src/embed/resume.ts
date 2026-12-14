@@ -12,8 +12,8 @@
 // whether they are travelling out on a return url or being left behind by a scrub. reading a value
 // off a url is safe and is what both functions below do.
 //
-// `../../package.json` exports this module as `./embed/resume`. the deployment's own donation page
-// claims a return the same way ./runtime.ts does, and it takes `RESUME_FORM_PARAM` from here rather
+// `../../package.json` exports this module as `./embed/resume`. the deployment's own donor pages
+// read the stamp off the address they are drawn at, and take `RESUME_FORM_PARAM` from here rather
 // than spelling it: the stamp is permanent, and a second spelling of it is a return no form claims.
 
 /**

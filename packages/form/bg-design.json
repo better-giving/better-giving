@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "7.0.0",
+  "registryVersion": "7.2.0",
   "items": {
     "avatar-css": {
       "version": "1.2.1",
@@ -10,11 +10,33 @@
         "styles/avatar-css.usage.md": "7531730871107c894908fc0dfea880551f2c247e511f47a3f6f1ae7063604672"
       }
     },
+    "avatar-trigger-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/avatar-trigger-css.css": "4562b7223b93f8045d4783bdec2fed9e284b0b4f6fba81359367205b60e9c238",
+        "styles/avatar-trigger-css.usage.md": "1cfebf43b145cc984bcd2e1d01248738cc9068ce2946213545efef8e925d0221"
+      }
+    },
     "badge-css": {
       "version": "1.2.1",
       "files": {
         "styles/badge-css.css": "340ce27334250454e7a413f4a35d8a7f8238cb4bbfebe33236effdbd478b35e4",
         "styles/badge-css.usage.md": "b2481ee71ee6084bf276d89843d7bc64bc5027fae8d492507419768687382060"
+      }
+    },
+    "bare-icon-button-css": {
+      "version": "1.1.3",
+      "files": {
+        "styles/bare-icon-button-css.css": "963195e101a03c10bf211eb158c4f22ef29f065275d47563992c1035b47fbeee",
+        "styles/bare-icon-button-css.usage.md": "320c0d3ebfa810efabea94df16c96e8b2ec4c3a7a0205c28f8b9f89e9e975667"
+      }
+    },
+    "bottom-sheet-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/bottom-sheet-css.css": "b5a075069c55bca3315bd9e426cc2e3f72a2a1e1e1d250c2546eb329c98d1ce5",
+        "styles/bottom-sheet-css.js": "3c4141414fc53869007c6fe9cb54ba332b9819c1a3f43d4e4669bce33d44b406",
+        "styles/bottom-sheet-css.usage.md": "a30c851eaba15c0c22f95aef5dce20dcf356787cf162510ef318dd2095f6f161"
       }
     },
     "button-css": {
@@ -52,6 +74,25 @@
         "styles/notice-card-css.usage.md": "c688d2c9b29ff134bfe0b973df0e678f25c2d9d639395f732027fa32aa92f4cf"
       }
     },
+    "option-row-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/option-row-css.css": "e6bb5f30900c8cb1ac9557e9f6bd037424efc1e9e6c3f6de526c33cd656b3b4b",
+        "styles/option-row-css.usage.md": "c993c40e76c7d0ca1fe003a617b007bfdbac2d41189bdf37d931655180eaa841"
+      }
+    },
+    "payment-logos": {
+      "version": "1.0.0",
+      "files": {
+        "styles/payment-logos.usage.md": "bee1eb4683edb0749e72f92b745e07f4a5d8a3f8677d5c41b75eee62a8cf1b55",
+        "styles/payment-logos/apple.svg": "45097e4ab0400046bd3defe35a64483bd900b3c8099c4cd5e21811243cf83b9d",
+        "styles/payment-logos/bitcoin.svg": "5f4e6918d1bac8f96f8afded5ee3db16e88f76f13f2bda64306898b5374886c2",
+        "styles/payment-logos/chariot.svg": "5ade52f4a73a058996c9d46a975953bc6b28d5651dce8cf7f89a64eb2d32b674",
+        "styles/payment-logos/google.svg": "0f5195cd03de435d94fa54b57ce5627a9f378aeb85559c1898304a1d0cb0ea9d",
+        "styles/payment-logos/paypal.svg": "9ef42e9249b7824d5d8b317a6ab5da5364a4a8d4e14540253f22fac6bb813c45",
+        "styles/payment-logos/venmo.svg": "0af744a6d3bb1ba3a3aaa23f5d7a3f79d48e713bbb2c48898d5f7ab7616682e6"
+      }
+    },
     "radio-css": {
       "version": "1.2.1",
       "files": {
@@ -71,6 +112,13 @@
       "files": {
         "styles/spinner-css.css": "8f3629f4ba32f527f8617f64b0f337b24dd954105c51571e9e7221a823ae8a85",
         "styles/spinner-css.usage.md": "7930ca9748309847dfce826640fecd4383b5fd7b7d3503d5cd45d384172405af"
+      }
+    },
+    "text-button-css": {
+      "version": "1.0.2",
+      "files": {
+        "styles/text-button-css.css": "f5f8db18f4eeac123a3c81d927538df158acc1160c177bf74c4efb8a11c7c8f6",
+        "styles/text-button-css.usage.md": "88a98dc3263d4b28b7f792a8ebc39b041934f3f696f2f0de32f08daa2c7de3ee"
       }
     },
     "variables": {

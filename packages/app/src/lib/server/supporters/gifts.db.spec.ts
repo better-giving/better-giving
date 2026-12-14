@@ -87,6 +87,7 @@ function submit(formId: string) {
 			body: {
 				formId,
 				amountMinor: 10_000,
+				currency: 'USD',
 				frequency: 'one_time',
 				method: 'card',
 				coversFee: false,

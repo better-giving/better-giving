@@ -7,9 +7,7 @@ import { REGISTRY_CLASS } from '../parts';
 // value the donor types, up to `MAX_CUSTODIAN` characters in ../v1.ts. grid sizing grows an
 // `auto` track to its max-content before an `fr` track gets any space, so the value's track is the
 // `fr` one floored at 0 and the label's is `auto`: the label keeps its own words' width and the value
-// wraps in what is left, `overflow-wrap: anywhere` breaking a name with no space in it. the same
-// classes draw the deployment's own donation page's summary
-// (packages/app/src/lib/donate/pledge-block.tsx).
+// wraps in what is left, `overflow-wrap: anywhere` breaking a name with no space in it.
 
 type Rule = { readonly selectors: readonly string[]; readonly stated: ReadonlyMap<string, string> };
 
@@ -168,7 +166,7 @@ describe('a pledge’s pending screen', () => {
 });
 
 // a pledge screen's primary (`REGISTRY_CLASS.action`) and its emailed instructions, an `<a>` with
-// `SECONDARY_BUTTON` in ../views.ts and packages/app/src/lib/donate/takeover.tsx, are both `.ds-btn`.
+// `SECONDARY_BUTTON` in ../views.ts, are both `.ds-btn`.
 // the registry centres a button's content with flex alone, and a label that wraps fills the box, so
 // its lines align by `text-align`: centred on a `<button>` by the browser's own sheet, and the card's
 // `start` (./tokens.css) on the `<a>`.

@@ -11,8 +11,9 @@
 // opening the row is choosing the rail, where the rows beside it choose by their own button: the box
 // inside is the rest of the choice. so the rail is reported when the row opens and taken back when it
 // closes, whoever closes it. `stock`, the other pledge rail, has no row: its ticker is picked in the
-// first step's What you give panel and its pledge saved by the details step's Continue
-// (`givesStockFromHere` in ../checkout.machine.ts), with no review step.
+// first step's What you give panel and its pledge saved by the review step's Continue
+// (`givesStockFromReview` in ../checkout.machine.ts), or the details step's where the payment box is
+// the picker (`givesStockFromHere`).
 
 import type { CheckoutPorts } from '../ports';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../v1';

@@ -33,8 +33,6 @@
 //
 // no sandbox, no stage: the Connect id in the served config is the only thing that decides which
 // organisation a grant goes to, for the reason CLAUDE.md gives under *Product surface*.
-//
-// `../../package.json` exports this module as `./embed/chariot`.
 
 import type { Failure } from '../checkout.machine';
 import type { CheckoutPorts, FundReports } from '../ports';
@@ -92,8 +90,8 @@ export const MOUNT_DEADLINE_MS = 30_000;
 
 /**
  * the seam a spec reaches through. the embedded element passes only `touched`, from
- * `createPaymentSurface` in ./surface.ts, and the deployment's own donation page passes nothing; every
- * other member stands in for the script or the clock and is a spec's alone.
+ * `createPaymentSurface` in ./surface.ts; every other member stands in for the script or the clock
+ * and is a spec's alone.
  */
 export type ChariotSeam = {
 	/** Chariot's element, registered on this document — `true` once it is, `false` where it never will be. */

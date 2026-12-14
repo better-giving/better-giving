@@ -1,4 +1,3 @@
-import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
 import { data, href } from 'react-router';
 import { giveToProgram } from '$lib/donate/copy';
 import { donorPageRateLimitRefusal } from '$lib/server/api/rate-limit';
@@ -30,7 +29,7 @@ export async function loadProgramPage({
 	const donationPage = await ensureDonationPage(db);
 	const frame = await loadProgramFrame(db, env, donationPage.formId, request, { now: Date.now() });
 	if (frame === null) return refusedPage();
-	const { org, logo, look, config } = frame;
+	const { org, logo, look, config, reserve } = frame;
 	const found = await readProgram(db, programId);
 	if (found === null || found.archivedAt !== null) {
 		return data({ kind: 'closed', org, logo, look } as const, {
@@ -57,8 +56,7 @@ export async function loadProgramPage({
 				url: programPageUrl(url.origin, program.id)
 			},
 			config,
-			// a donor's return from authorizing their gift, read as src/routes/_index.tsx reads it.
-			resuming: url.searchParams.get(RESUME_FORM_PARAM) === config.formId
+			reserve
 		} as const,
 		{ headers: { 'cache-control': 'no-store' } }
 	);

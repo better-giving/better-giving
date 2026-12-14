@@ -21,11 +21,6 @@
 // asserted in a millisecond and, more usefully, be asserted for a deadline that has already
 // passed — which is the case that actually happens, because nobody sits on a donation form for
 // ten days.
-//
-// `../package.json` exports this module as `./ports`, types only. the deployment's own donation page
-// builds this same object for itself — a same-origin quote, the clock, and the two the payment
-// surface owns — so what a port is stays one declaration rather than one per surface, and the ban
-// above is the same ban on both.
 
 import type { DonationStatus, PaymentMethod, Quote, QuoteRequest, StockPledgeRequest } from './v1';
 
@@ -294,4 +289,22 @@ export type FundReports = {
 	opened(): FundRequest | null;
 	approved(authorization: FundAuthorization): void;
 	closed(): void;
+};
+
+/** one line of what the review step states, in the currency's minor units. */
+export type ReadingLine = { readonly name: string; readonly amountMinor: number };
+
+/**
+ * the rail the first step picked and what the review step states for it, told to a payment surface
+ * on every reading where the rail is that pick (`paymentReading` in ./connect.ts): the surface
+ * narrows its box to `method` and prices in `currency` (a `FormCurrency.code`), and a wallet's sheet
+ * states `lines`, which add up to `totalMinor`. `quote` is the correction screen's, which a wallet's
+ * press confirms rather than mints (./embed/wallet-button.ts).
+ */
+export type PaymentReading = {
+	readonly method: PaymentMethod;
+	readonly currency: string;
+	readonly lines: readonly ReadingLine[];
+	readonly totalMinor: number;
+	readonly quote: Quote | null;
 };

@@ -4,7 +4,9 @@ import { FORM_CURRENCY } from '../../forms/amounts';
 import { postableId } from '../db/accounts';
 import type { Db } from '../db/client';
 import { form, type Form, mintFormId, page, program, supporterPage } from '../db/schema';
+import type { Page as PageDocument } from '../../page/catalog';
 import { stateAt } from '../../page/ended';
+import { readDocument } from '../pages/document';
 import type { PageState, PageType } from '../../page/keys';
 import type {
 	FormRecord,
@@ -343,7 +345,13 @@ export async function readForm(db: Db, id: string): Promise<StoredForm | null> {
  */
 export type OwningPage =
 	| { readonly type: 'donation_page' }
-	| { readonly type: 'campaign'; readonly name: string; readonly state: PageState }
+	| {
+			readonly type: 'campaign';
+			readonly name: string;
+			readonly state: PageState;
+			/** the captions its published document draws under its suggested amounts; absent where none. */
+			readonly amountLabels?: PageDocument['amountLabels'];
+	  }
 	/** a supporter's fundraiser (`supporter_page`), named by its title. */
 	| { readonly type: 'fundraiser'; readonly title: string };
 
@@ -367,6 +375,8 @@ function owningPage(row: {
 /**
  * the page that owns the `form` row `id`, or `null` when no page names it or no row has that id. a
  * campaign's `state` is as of `now`: `ended` too for a live one past its published end (`isEnded`).
+ * its amount labels are its published document's, read under ../pages/document.ts's policy, so a
+ * document the page rule refuses labels nothing.
  */
 export async function readOwningPage(db: Db, id: string, now: number): Promise<OwningPage | null> {
 	const [fundraiser] = await db
@@ -377,6 +387,7 @@ export async function readOwningPage(db: Db, id: string, now: number): Promise<O
 	if (fundraiser) return { type: 'fundraiser', title: fundraiser.title };
 	const [row] = await db
 		.select({
+			pageId: page.id,
 			pageType: page.type,
 			pageName: page.name,
 			pageState: page.state,
@@ -388,7 +399,16 @@ export async function readOwningPage(db: Db, id: string, now: number): Promise<O
 	if (!row) return null;
 	const owner = owningPage({ ...row, fundraiserTitle: null });
 	if (owner?.type !== 'campaign') return owner;
-	return { ...owner, state: stateAt({ state: owner.state, published: row.pagePublished }, now) };
+	const state = stateAt({ state: owner.state, published: row.pagePublished }, now);
+	// a campaign never published has no document to read, and its row serves nothing to label.
+	if (row.pagePublished === null) return { ...owner, state };
+	const published = readDocument(
+		{ id: row.pageId, type: 'campaign' },
+		'published',
+		row.pagePublished
+	);
+	const labels = published.ok ? published.page.amountLabels : undefined;
+	return { ...owner, state, ...(labels === undefined ? {} : { amountLabels: labels }) };
 }
 
 /**

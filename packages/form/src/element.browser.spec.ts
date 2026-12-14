@@ -1,7 +1,14 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { PRE_UPGRADE_RESERVATION_CSS, RESERVED_MIN_HEIGHT } from './embed/reservation';
+import { FACE_SIZE, kernedPairs, MEASURED, TRIGGER_LABEL_WIDTH, textWidth } from './embed/face';
+import {
+	firstStepHeight,
+	PRE_UPGRADE_RESERVATION_CSS,
+	RESERVE_PROPERTY,
+	RESERVED_MIN_HEIGHT
+} from './embed/reservation';
 import { defineDonateForm, DONATE_FORM_TAG } from './element';
+import { TRIGGER_LABEL } from './methods';
 import type { CheckoutPorts } from './ports';
 import { BRAND_TOKENS, UNSEEDED } from './styles/brand';
 import { generateBrandScale } from './styles/radix-scale';
@@ -26,25 +33,29 @@ import type { FormConfig, PaymentMethod } from './v1';
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500, 10_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 10_000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly'],
 	paymentMethods: ['card'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -145,7 +156,7 @@ function shadow(host: HTMLElement): ShadowRoot {
 }
 
 /** the donor walked from the amount step to the review, typing what the details step asks. */
-function review(root: ShadowRoot): void {
+function review(root: ShadowRoot, email = 'donor@example.org'): void {
 	const forward = () =>
 		root
 			.querySelector<HTMLElement>('.step:not([hidden]) [part~="action"]:not([part~="submit"])')
@@ -159,7 +170,7 @@ function review(root: ShadowRoot): void {
 	root.querySelector<HTMLElement>('[part~="frequency-option"] input')?.click();
 	root.querySelector<HTMLElement>('[part~="amount-option"] input')?.click();
 	forward();
-	type('#email', 'donor@example.org');
+	type('#email', email);
 	type('#first-name', 'Ada');
 	type('#last-name', 'Lovelace');
 	forward();
@@ -172,7 +183,7 @@ afterEach(() => {
 });
 
 describe('the element in a second document', () => {
-	// the premise behind rebuilding all six sheets rather than re-assigning the ones the shadow root
+	// the premise behind rebuilding all seven sheets rather than re-assigning the ones the shadow root
 	// is already holding: they belong to the document they were constructed in and no other will take
 	// them (https://developer.mozilla.org/en-US/docs/Web/API/Document/adoptedStyleSheets).
 	it('cannot hand a document a sheet constructed in another one', () => {
@@ -196,7 +207,7 @@ describe('the element in a second document', () => {
 		await settle();
 
 		expect(host.ownerDocument).toBe(other);
-		expect(host.shadowRoot?.adoptedStyleSheets).toHaveLength(6);
+		expect(host.shadowRoot?.adoptedStyleSheets).toHaveLength(7);
 		expect(background(host)).toBe(painted);
 	});
 });
@@ -296,10 +307,23 @@ describe('the box a host page holds before the element upgrades', () => {
 		expect(upgraded.getBoundingClientRect().height).toBe(RESERVE);
 	});
 
-	// and the release, which is the other half of the same rule. the reserve is a guess at the
-	// tallest common card and it is the host page's to keep until the element has something real to
-	// draw; held past that it is a floor under every short step, and the amount step is the first
-	// thing a donor sees.
+	// a page that knows its form's first step (the deployment's own donor page) hands that height to
+	// the element, and both ends of the floor stand at it rather than at the fixed reserve, so the
+	// page's box, the undefined element and the wait are one height.
+	it('holds the height a host page supplies through `--donate-reserve` instead', async () => {
+		const SUPPLIED = '447.5px';
+		const empty = waiting();
+		empty.style.setProperty(RESERVE_PROPERTY, SUPPLIED);
+		const upgraded = await loading();
+		upgraded.style.setProperty(RESERVE_PROPERTY, SUPPLIED);
+
+		expect(empty.getBoundingClientRect().height).toBe(parseFloat(SUPPLIED));
+		expect(upgraded.getBoundingClientRect().height).toBe(parseFloat(SUPPLIED));
+	});
+
+	// and the release, which is the other half of the same rule. the reserve is one form's first step
+	// and it is the host page's to keep until the element has something real to draw; held past that
+	// it is a floor under every shorter step.
 	it('lets the card size to its own content once there is a card', async () => {
 		const upgraded = await mount();
 
@@ -307,49 +331,385 @@ describe('the box a host page holds before the element upgrades', () => {
 		expect(upgraded.getBoundingClientRect().height).toBeLessThan(RESERVE);
 	});
 
-	// the two cases above compare the reservation against the element's own declared floor, and they
-	// hold whatever unit both are written in — which is the whole reason this one exists: what a host
-	// page is owed is the reservation against the card that actually renders in it. a host running
-	// `html { font-size: 62.5% }` is where the two part company, because the card's scale is clamped
-	// (./styles/tokens.css) and stops following the root long before a font-relative reserve does.
-	for (const root of ['10px', '16px', '20px']) {
-		it(`holds the card that renders on a host whose root is ${root}`, async () => {
-			document.documentElement.style.fontSize = root;
-			const empty = waiting();
-			const upgraded = await mount();
+	// the hosted donor page draws no amount before the element mounts, so the reserve is the first
+	// step of the form a deployment starts with (`NEW_FORM` in packages/app/src/lib/forms/new-form.ts):
+	// one currency, three suggestions and Other, one-time and monthly, a way to give besides card,
+	// no cause to pick.
+	describe('the first step of a default deployment', () => {
+		const DEFAULT: FormConfig = {
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }],
+			paymentMethods: ['card', 'ach', 'apple_pay', 'google_pay', 'paypal'],
+			providers: [
+				{ name: 'stripe', publishableKey: 'pk_live_x' },
+				{ name: 'paypal', publishableKey: 'live_client_id' }
+			]
+		};
 
-			expect(empty.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-				upgraded.getBoundingClientRect().height
-			);
-		});
-	}
-
-	// the common shape on a phone: five presets and Other on a 375px card, two tiles across and so
-	// three rows of them (`.tiles` in ./styles/layout.css), every cadence offered, at the card's 18px
-	// ceiling and at an ordinary root. the first step is the card that replaces the wait, so a host
-	// page holding the reserve is moved down by anything it stands taller than that.
-	for (const root of ['16px', '20px']) {
-		it(`holds the first step of five presets on a 375px card whose host root is ${root}`, async () => {
-			document.documentElement.style.fontSize = root;
+		async function opened(viewport: number, width: number, config: FormConfig = DEFAULT) {
+			const held = [window.innerWidth, window.innerHeight] as const;
+			await page.viewport(viewport, 900);
+			onTestFinished(() => page.viewport(held[0], held[1]));
 			const empty = waiting();
-			const upgraded = await mount({
-				...CONFIG,
-				suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000],
-				frequencies: ['one_time', 'monthly', 'yearly']
-			});
-			upgraded.style.inlineSize = '375px';
+			const card = await mount(config);
+			card.style.inlineSize = `${width}px`;
+			// measured once faces have loaded and a frame has laid out after the width change, so a
+			// late font's metrics are in the card's height rather than a frame behind it.
+			await document.fonts.ready;
 			await new Promise(requestAnimationFrame);
-			const tops = Array.from(
-				upgraded.shadowRoot?.querySelectorAll<HTMLElement>('.tiles > label') ?? [],
-				(tile) => Math.round(tile.getBoundingClientRect().top)
-			);
+			await new Promise(requestAnimationFrame);
+			return {
+				reserve: empty.getBoundingClientRect().height,
+				card: card.getBoundingClientRect().height
+			};
+		}
 
-			expect(new Set(tops).size).toBe(3);
-			expect(empty.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-				upgraded.getBoundingClientRect().height
-			);
+		// on a 1440px viewport the card is 480px wide, its four tiles in two rows of three, at the
+		// wider inset.
+		it('is what the reserve holds, to the pixel, on a 1440px viewport', async () => {
+			const { reserve, card } = await opened(1440, 480);
+
+			expect(reserve - card).toBeGreaterThanOrEqual(0);
+			expect(reserve - card).toBeLessThan(1);
 		});
+
+		// on a 375px viewport it is 335px wide at the narrower inset, and gives the difference back
+		// once as it mounts: the page comes up, never down.
+		it('stands inside the reserve on a 375px viewport', async () => {
+			const { reserve, card } = await opened(375, 335);
+
+			expect(reserve).toBeGreaterThanOrEqual(card);
+		});
+
+		// the comparisons above hold whatever unit the reserve is written in, which is the reason for
+		// this one: a host running `html { font-size: 62.5% }` is where a font-relative reserve and the
+		// card part company, because the card's scale is clamped (./styles/tokens.css) and stops
+		// following the root long before the reserve would.
+		it('holds that card on a host whose root is 10px', async () => {
+			document.documentElement.style.fontSize = '10px';
+			const { reserve, card } = await opened(375, 335);
+
+			expect(reserve).toBeGreaterThanOrEqual(card);
+		});
+	});
+});
+
+/**
+ * red hat text, the face the deployment's donor pages set the card in, put in this document and set
+ * on its body for the cases under `describe`: the words the reckoning measures (./embed/face.ts)
+ * are measured in it, and a card in the runner's own default face would hold them to another face.
+ * the files are packages/operator's, which serves them to those pages.
+ */
+function inThePagesFace(): void {
+	const faces: FontFace[] = [];
+	beforeAll(async () => {
+		// a literal file path, which is what the dev server rewrites to a URL it serves; the other
+		// weights are that file's neighbours.
+		const folder = new URL(
+			'../../operator/src/styles/fonts/RedHatText-Regular.woff2',
+			import.meta.url
+		);
+		for (const [file, weight] of [
+			['Regular', '400'],
+			['Medium', '500'],
+			['SemiBold', '600'],
+			['Bold', '700']
+		] as const) {
+			const source = `url(${new URL(`RedHatText-${file}.woff2`, folder).href})`;
+			faces.push(await new FontFace(FACE, source, { weight }).load());
+		}
+		for (const face of faces) document.fonts.add(face);
+		document.body.style.fontFamily = `'${FACE}'`;
+	});
+	afterAll(() => {
+		for (const face of faces) document.fonts.delete(face);
+		document.body.style.fontFamily = '';
+	});
+}
+
+const FACE = 'Red Hat Text';
+
+// the face's own advances, which the reckoning adds up into the widths of a caption's and the
+// trigger's words.
+describe('the face the reckoning measures words in', () => {
+	inThePagesFace();
+
+	it.each([400, 500] as const)(
+		'advances every character the tables hold as drawn, at %i',
+		(weight) => {
+			const context = document.createElement('canvas').getContext('2d');
+			if (context === null) throw new Error('no 2d context');
+			context.font = `${weight} ${FACE_SIZE}px '${FACE}'`;
+
+			const drawn = [...MEASURED].map((char) => `${char} ${context.measureText(char).width}`);
+			expect(drawn).toEqual([...MEASURED].map((char) => `${char} ${textWidth(char, weight)}`));
+		}
+	);
+
+	it.each([400, 500] as const)('kerns every pair the face kerns as drawn, at %i', (weight) => {
+		const context = document.createElement('canvas').getContext('2d');
+		if (context === null) throw new Error('no 2d context');
+		context.font = `${weight} ${FACE_SIZE}px '${FACE}'`;
+		const width = (text: string) => context.measureText(text).width;
+
+		const drawn = new Map<string, number>();
+		for (const first of MEASURED.trimStart()) {
+			for (const second of MEASURED.trimStart()) {
+				const by = width(first + second) - width(first) - width(second);
+				if (by !== 0) drawn.set(first + second, by);
+			}
+		}
+		expect(drawn).toEqual(kernedPairs(weight));
+		expect(textWidth('Keeps the pantry', weight)).toBe(width('Keeps the pantry'));
+	});
+
+	it('draws the trigger’s words as wide as the reckoning takes them', async () => {
+		const host = await mount({ ...CONFIG, paymentMethods: ['card', 'paypal', 'venmo'] });
+		host.style.inlineSize = '480px';
+		await document.fonts.ready;
+		await new Promise(requestAnimationFrame);
+		const words = shadow(host).querySelector('.ds-avatar-trigger-text') as HTMLElement;
+
+		expect(words.textContent).toBe(TRIGGER_LABEL);
+		expect(getComputedStyle(words).fontSize).toBe(`${FACE_SIZE}px`);
+		expect(words.getBoundingClientRect().width).toBeCloseTo(TRIGGER_LABEL_WIDTH, 0);
+	});
+});
+
+// `firstStepHeight` (./embed/reservation.ts) reckons the first step from the served config and the
+// page's choices, before anything mounts; this mounts the element for the shapes the deployment's
+// donor pages take. it holds the reckoning to the card it drew, at the card widths those pages give
+// it, in the face they set it in.
+describe('the first step’s height, reckoned before it mounts', () => {
+	inThePagesFace();
+	const PRICED = CONFIG.currencies[0];
+	const presets = (count: number) =>
+		[
+			2500, 5000, 10_000, 25_000, 50_000, 75_000, 100_000, 150_000, 200_000, 250_000, 300_000,
+			400_000
+		].slice(0, count);
+	const PROGRAM: FormConfig['program'] = {
+		mode: 'choice',
+		options: [
+			{ id: 'prg_coats', name: 'Coats' },
+			{ id: 'prg_pantry', name: 'Pantry' }
+		]
+	};
+	const SHAPES: readonly {
+		readonly name: string;
+		readonly config: FormConfig;
+		readonly programOnPage?: true;
+		/** the page's own attributes on the element: `open-tribute`, `open-monthly`. */
+		readonly opens?: readonly ('open-tribute' | 'open-monthly')[];
+	}[] = [
+		{
+			// the seeded campaign pages: four suggestions, both cadences, a second way to pay.
+			name: 'four presets, monthly, card and PayPal',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				paymentMethods: ['card', 'paypal']
+			}
+		},
+		{
+			name: 'three presets, one-time, card alone',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(3) }],
+				frequencies: ['one_time']
+			}
+		},
+		{
+			name: 'one preset, card alone',
+			config: { ...CONFIG, currencies: [{ ...PRICED, suggestedAmountsMinor: presets(1) }] }
+		},
+		{
+			name: 'five presets, a program to pick, every rail',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				paymentMethods: ['card', 'ach', 'paypal', 'venmo', 'daf'],
+				program: PROGRAM
+			}
+		},
+		{
+			name: 'five presets, the program picked on the page',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				paymentMethods: ['card', 'ach', 'paypal'],
+				program: PROGRAM
+			},
+			programOnPage: true
+		},
+		{
+			// a campaign page whose dedication switch is on.
+			name: 'four presets, the dedication opened by the page',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				paymentMethods: ['card', 'paypal']
+			},
+			opens: ['open-tribute']
+		},
+		{
+			name: 'three presets, opened on monthly and dedicated',
+			config: { ...CONFIG, currencies: [{ ...PRICED, suggestedAmountsMinor: presets(3) }] },
+			opens: ['open-monthly', 'open-tribute']
+		},
+		{
+			// the page's words under two of the figures, short enough to stand on one line.
+			name: 'four presets, two of them captioned',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(4) }],
+				amountLabels: { '5000': 'A meal', '25000': 'A coat' }
+			}
+		},
+		{
+			name: 'twelve presets, dollars and euros, yearly too',
+			config: {
+				...CONFIG,
+				currencies: [
+					{ ...PRICED, suggestedAmountsMinor: presets(12) },
+					{ ...PRICED, code: 'EUR', suggestedAmountsMinor: presets(6) }
+				],
+				frequencies: ['one_time', 'monthly', 'yearly'],
+				paymentMethods: ['card', 'paypal', 'venmo']
+			}
+		},
+		{
+			// three cadences wrap to two lines of the track on a narrow card.
+			name: 'five presets, three cadences, every rail',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				frequencies: ['one_time', 'monthly', 'yearly'],
+				paymentMethods: ['card', 'ach', 'paypal', 'venmo', 'daf']
+			}
+		},
+		{
+			name: 'five presets, one-time, every rail',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				frequencies: ['one_time'],
+				paymentMethods: ['card', 'ach', 'paypal', 'venmo', 'daf']
+			}
+		},
+		{
+			// the page's words under three of the figures, long enough to wrap at every width here.
+			name: 'five presets, captions that wrap',
+			config: {
+				...CONFIG,
+				currencies: [{ ...PRICED, suggestedAmountsMinor: presets(5) }],
+				paymentMethods: ['card', 'paypal'],
+				amountLabels: {
+					'2500': 'Feeds a family of four for a week',
+					'10000': 'A winter coat and boots for a child',
+					'50000': 'Keeps the pantry open a whole day'
+				}
+			}
+		}
+	];
+	// the cards the donor pages draw, from a 320px phone to a 1440px window. under 317 three marks
+	// take a line of their own under the trigger's words; under 332 three cadences wrap; from 386 the
+	// dedication's kind and name share a line; 416 is the narrowest card on the wider inset, its
+	// content box exactly `calc(26em - 2px)` in ./styles/layout.css, and 413 the widest whole pixel
+	// under it. a caption's lines step wherever its words do.
+	const CARDS = [270, 295, 320, 335, 340, 360, 380, 413, 416, 440, 480, 560];
+	const CASES = SHAPES.flatMap((shape) => CARDS.map((card) => ({ ...shape, card })));
+
+	/** the shape mounted on a card `card` px wide, settled, and its height beside the reckoning's. */
+	async function measured(
+		{ config, programOnPage, opens = [] }: (typeof SHAPES)[number],
+		card: number
+	): Promise<{ readonly drawn: number; readonly reckoned: number }> {
+		const host = await mount(config);
+		host.style.inlineSize = `${card}px`;
+		if (programOnPage) host.setAttribute('program', 'prg_pantry');
+		// each one starts the form over, as the page's own markup would have started it.
+		for (const name of opens) host.setAttribute(name, '');
+		await settle();
+		await document.fonts.ready;
+		await new Promise(requestAnimationFrame);
+		await new Promise(requestAnimationFrame);
+		// an opened dedication grows in from `0fr` (`.disclosure-body` in ./styles/motion.css). the
+		// form starting over cancels a growth it had begun, whose `finished` rejects, and the new one
+		// is what the second round waits for.
+		for (const _round of [1, 2]) {
+			await Promise.allSettled(
+				shadow(host)
+					.getAnimations()
+					.map((running) => running.finished)
+			);
+			await new Promise(requestAnimationFrame);
+		}
+		return {
+			drawn: host.getBoundingClientRect().height,
+			reckoned: firstStepHeight(
+				config,
+				{ programOnPage: programOnPage === true, openTribute: opens.includes('open-tribute') },
+				card
+			)
+		};
 	}
+
+	it.each(CASES)('agrees with the $name card at $card px to the pixel', async (shape) => {
+		const { drawn, reckoned } = await measured(shape, shape.card);
+
+		// read off the same sheets the card is drawn with and the face it is set in, so held to the
+		// pixel: a sheet change the reckoning does not follow shows here first.
+		expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
+	});
+
+	// under 259 the trigger's words no longer fit the card on one line and wrap to two, its marks on a
+	// third: narrower than any card the donor pages draw, and the reckoning still follows it.
+	it.each(
+		SHAPES.filter(({ name }) => name.endsWith('every rail')).flatMap((shape) =>
+			[240, 258].map((card) => ({ ...shape, card }))
+		)
+	)('agrees with the $name card at $card px, its trigger’s words on two lines', async (shape) => {
+		const { drawn, reckoned } = await measured(shape, shape.card);
+
+		expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
+	});
+});
+
+// `body` is a public part (custom-elements.json), and its one column shrinking under its content
+// (`.card-body` in ./styles/layout.css) is the floor that holds the step to the card's width when a
+// line on it cannot wrap. a host may pad it, which is what the part is named for; this holds the
+// floor under that rule.
+describe('the interior a host may pad', () => {
+	it('holds the review step to a 375px card under a host’s inset, the address unwrapped', async () => {
+		// a deployment that sends receipts names the address on the line over the press.
+		const host = await mount({ ...CONFIG, receipts: true });
+		host.style.inlineSize = '375px';
+		const style = document.createElement('style');
+		style.textContent = `${host.localName}::part(body) { padding: 4px; }`;
+		document.head.appendChild(style);
+		onTestFinished(() => style.remove());
+		const root = shadow(host);
+		review(root, 'christopher.wainwright@northumberlandcountycouncil.org.uk');
+		await settle();
+		// the review step slides in from the side (`screen-enter` in ./styles/motion.css).
+		await Promise.all(root.getAnimations().map((running) => running.finished));
+		const body = root.querySelector<HTMLElement>('[part~="body"]');
+		const step = root.querySelector<HTMLElement>('.step:not([hidden])');
+		const submit = step?.querySelector<HTMLElement>('[part~="submit"]');
+		const receipt = step?.querySelector<HTMLElement>(".aside:has(+ [part~='submit'])");
+		if (body === null || step === null || !submit || !receipt) throw new Error('no review step');
+		// the sheet wraps the address anywhere (`.aside` in ./styles/parts.css); taken back here, the
+		// line is one token as wide as the address, which is what the column has to hold against.
+		receipt.style.whiteSpace = 'nowrap';
+		const inside =
+			body.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(body).paddingRight);
+
+		expect(getComputedStyle(body).paddingInlineStart).toBe('4px');
+		expect(step.getBoundingClientRect().right).toBeLessThanOrEqual(inside);
+		expect(submit.getBoundingClientRect().right).toBeLessThanOrEqual(inside);
+		expect(receipt.scrollWidth).toBeGreaterThan(receipt.clientWidth);
+	});
 });
 
 // the two closed choices on the amount step — the cause and the tribute's kind — are zag's select
@@ -383,6 +743,20 @@ describe('the closed choices on the amount step', () => {
 			return found;
 		});
 	}
+
+	// the row is hidden by its `hidden` attribute alone, which the sheet's own `display` on the row
+	// must not outrank.
+	it('takes the cause’s row out of the layout while the page’s chooser holds the cause', async () => {
+		const host = await mount(CHOICE);
+		const row = shadow(host).querySelector<HTMLElement>('.field-row.program');
+		expect(row?.checkVisibility()).toBe(true);
+
+		host.setAttribute('program', 'prg_school');
+		await settle();
+
+		expect(row?.checkVisibility()).toBe(false);
+		expect(row?.getBoundingClientRect().height).toBe(0);
+	});
 
 	it('credits the gift to the cause a donor picks from the open list', async () => {
 		const host = await mount(CHOICE);
@@ -1159,7 +1533,7 @@ describe('the brand scale the element generates', () => {
 		const scale = generateBrandScale(UNSEEDED);
 		if (scale === null) throw new Error('the registered default is a seed the generator reads');
 
-		const brand = shadow(host).adoptedStyleSheets[5];
+		const brand = shadow(host).adoptedStyleSheets.at(-1);
 		expect([...(brand?.cssRules ?? [])].map((rule) => rule.constructor.name)).toEqual([
 			'CSSKeyframesRule'
 		]);
@@ -1331,8 +1705,8 @@ describe('the brand scale the element generates', () => {
 		await settle();
 
 		const sheets = shadow(host).adoptedStyleSheets;
-		expect(sheets).toHaveLength(6);
-		expect(sheets[5]).toBeInstanceOf(
+		expect(sheets).toHaveLength(7);
+		expect(sheets[6]).toBeInstanceOf(
 			(other.defaultView as Window & typeof globalThis).CSSStyleSheet
 		);
 		const scale = expected('#8e4ec6');
@@ -1455,7 +1829,7 @@ describe('the brand scale the element generates', () => {
 	});
 });
 
-describe('the first step’s unit pill and Continue', () => {
+describe('the first step’s pill, Continue and drawer', () => {
 	/** a deployment taking its currency and stock, on a surface that saves a pledge. */
 	const WITH_STOCK: FormConfig = { ...CONFIG, paymentMethods: ['card', 'ach', 'stock'] };
 	const PLEDGES: Partial<CheckoutPorts> = {
@@ -1489,26 +1863,19 @@ describe('the first step’s unit pill and Continue', () => {
 	const frames = () =>
 		new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
+	/** a press on the drawer's row for `method`, which puts its coins or tickers in the pill's list. */
+	const pickRail = async (root: ShadowRoot, method: string) => {
+		const row = root.querySelector<HTMLElement>(`.ds-option-row[data-method="${method}"]`);
+		if (row === null) throw new Error(`no ${method} row`);
+		row.click();
+		await frames();
+	};
+
 	// the panel's machine puts the caret back in its own box a frame after a pick; the panel is no
 	// longer shown by then, so the caret stays where the card put it.
 	it('leaves the caret on the pill after a pick', async () => {
-		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
-		await userEvent.click(pillOf(root));
-		await frames();
-		const usd = panelOf(root).querySelector<HTMLElement>('[role="option"][data-value="currency"]');
-		if (usd === null) throw new Error('no currency row');
-
-		await userEvent.click(usd);
-		await frames();
-
-		expect(root.activeElement).toBe(pillOf(root));
-		expect(pillOf(root).getAttribute('aria-expanded')).toBe('false');
-	});
-
-	// the case ./element.dom.spec.ts leaves here: a pick of another unit redraws the pill, and the
-	// caret the card puts on it is still there once the panel's machine has had its frame.
-	it('leaves the caret on the pill after a pick of another unit', async () => {
 		const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
+		await pickRail(root, 'crypto');
 		await userEvent.click(pillOf(root));
 		await frames();
 		const btc = panelOf(root).querySelector<HTMLElement>('[role="option"][data-value="coin:btc"]');
@@ -1530,6 +1897,7 @@ describe('the first step’s unit pill and Continue', () => {
 		planted.push(outer);
 		const closedRoot = outer.attachShadow({ mode: 'closed' });
 		const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED, parent: closedRoot }));
+		await pickRail(root, 'crypto');
 		// a locator cannot reach into a closed root, so the press is a real one at the node's centre,
 		// aimed through the page's root element, and the engine's hit test finds the node.
 		const press = async (node: HTMLElement) => {
@@ -1567,22 +1935,16 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(dialog().matches(':popover-open')).toBe(false);
 	});
 
-	it('draws the pill 28px tall, centred in the 36px line, its discs 14px a quarter over each other', async () => {
-		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+	it('draws the pill 28px tall, centred in the 36px line', async () => {
+		const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
+		await pickRail(root, 'crypto');
 		const pill = pillOf(root).getBoundingClientRect();
 		const line = (root.querySelector('.amount-head') as HTMLElement).getBoundingClientRect();
-		const discs = [...root.querySelectorAll<HTMLElement>('.unit-pill .ds-avatar')].map((disc) =>
-			disc.getBoundingClientRect()
-		);
 
 		expect(pill.height).toBe(28);
 		expect(line.height).toBe(36);
 		expect(pill.top - line.top).toBe(line.bottom - pill.bottom);
 		expect(Math.round(line.right)).toBe(Math.round(pill.right));
-		expect(discs).toHaveLength(2);
-		for (const disc of discs) expect([disc.width, disc.height]).toEqual([14, 14]);
-		const [flag, apple] = discs as [DOMRect, DOMRect];
-		expect(flag.right - apple.left).toBe(3.5);
 	});
 
 	// the panel's host is the line's last child, after the pill (`howMuchLine` in ./views.ts), and
@@ -1597,6 +1959,7 @@ describe('the first step’s unit pill and Continue', () => {
 			// vitest's own default viewport, which every other case in this file runs at.
 			onTestFinished(() => page.viewport(414, 896));
 			const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
+			await pickRail(root, 'crypto');
 			const line = root.querySelector('.amount-head') as HTMLElement;
 			const dialog = panelOf(root).querySelector('[role="dialog"]') as HTMLElement;
 			const ends = () =>
@@ -1617,198 +1980,156 @@ describe('the first step’s unit pill and Continue', () => {
 		});
 	}
 
-	it('stands the eyebrow 6px over a full-width 52px Continue whose label leads', async () => {
+	it('draws a full-width 52px Continue naming the rail, the trigger under it', async () => {
 		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
-		const eyebrow = (root.querySelector('.next > .eyebrow') as HTMLElement).getBoundingClientRect();
 		const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
 		const box = button.getBoundingClientRect();
-		const label = (button.querySelector('.action-label') as HTMLElement).getBoundingClientRect();
+		const trigger = (
+			root.querySelector('.ds-avatar-trigger') as HTMLElement
+		).getBoundingClientRect();
 		const step = (root.querySelector('.step') as HTMLElement).getBoundingClientRect();
 
-		expect(box.top - eyebrow.bottom).toBe(6);
+		expect(button.textContent).toBe('Continue with card');
 		expect(box.height).toBe(52);
 		expect(Math.round(box.width)).toBe(Math.round(step.width));
-		expect(label.left - box.left).toBeLessThan(box.right - label.right);
+		expect(trigger.top).toBeGreaterThan(box.bottom);
+		expect(trigger.height).toBeGreaterThanOrEqual(44);
 	});
 
-	// the discs are 30px on the button's 28px line, so the button stays 52px with one method (no
-	// discs), two, or eight (four discs and a "+4").
-	for (const [width, height] of [
-		[1440, 900],
-		[375, 812]
+	// the trigger follows the card's own width, the card being its nearest query container
+	// (./registry/styles/avatar-trigger-css.css): the 1440 frames' 480px card keeps it at the start,
+	// and a card under 400px inside spans and centres it.
+	for (const [width, centred] of [
+		[1440, false],
+		[375, true]
 	] as const) {
-		it(`holds Continue at 52px with the method discs and without them at ${width}px`, async () => {
-			await page.viewport(width, height);
+		it(`${centred ? 'centres' : 'starts'} the trigger under Continue at ${width}px`, async () => {
+			await page.viewport(width, 812);
 			onTestFinished(() => page.viewport(414, 896));
-			const heightWith = async (paymentMethods: FormConfig['paymentMethods']) => {
-				const root = shadow(await mount({ ...WITH_STOCK, paymentMethods }, { ports: PLEDGES }));
-				const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
-				const marks = button.querySelector('.method-marks') as HTMLElement;
-				return { drawn: !marks.hidden, height: button.getBoundingClientRect().height };
-			};
+			const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+			const step = (root.querySelector('.step') as HTMLElement).getBoundingClientRect();
+			const trigger = root.querySelector('.ds-avatar-trigger') as HTMLElement;
+			const words = (
+				trigger.querySelector('.ds-avatar-trigger-text') as HTMLElement
+			).getBoundingClientRect();
 
-			expect(await heightWith(['card'])).toEqual({ drawn: false, height: 52 });
-			expect(await heightWith(['card', 'ach'])).toEqual({ drawn: true, height: 52 });
-			expect(
-				await heightWith([
-					'card',
-					'ach',
-					'apple_pay',
-					'google_pay',
-					'paypal',
-					'venmo',
-					'daf',
-					'ira_qcd'
-				])
-			).toEqual({ drawn: true, height: 52 });
+			expect(Math.round(trigger.getBoundingClientRect().left)).toBe(Math.round(step.left));
+			if (centred) {
+				expect(Math.round(trigger.getBoundingClientRect().width)).toBe(Math.round(step.width));
+				expect(words.left - step.left).toBeGreaterThan(0);
+			} else {
+				expect(Math.round(words.left)).toBe(Math.round(step.left));
+			}
 		});
 	}
 
-	// the stack folds from its end as its own room narrows (`@container` in ./styles/parts.css) and
-	// never scales: the room is the row after the label inside the button's 32px inline padding, so
-	// it follows the host's card width and not the viewport.
-	describe('the method discs in a narrow host', () => {
-		const EIGHT = [
-			'card',
-			'ach',
-			'apple_pay',
-			'google_pay',
-			'paypal',
-			'venmo',
-			'daf',
-			'ira_qcd'
-		] as const;
-		const shown = (node: Element) => getComputedStyle(node).display !== 'none';
-		/** what the donor sees in the stack, and where it stands against the button. */
-		const seen = async (paymentMethods: FormConfig['paymentMethods'], room?: number) => {
-			const root = shadow(await mount({ ...WITH_STOCK, paymentMethods }, { ports: PLEDGES }));
-			const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
-			const marks = button.querySelector('.method-marks') as HTMLElement;
-			// pins the stack's own room, which is the whole of the row a host's width decides.
-			if (room !== undefined) {
-				marks.style.flex = 'none';
-				marks.style.inlineSize = `${room}px`;
-			}
-			const drawn = [...marks.children].filter(shown);
-			const chip = drawn.find((node) => node.hasAttribute('data-after'));
-			const box = button.getBoundingClientRect();
-			const inset = Number.parseFloat(getComputedStyle(button).paddingInlineEnd);
-			const last = drawn.at(-1)?.getBoundingClientRect();
-			const first = drawn.at(0)?.getBoundingClientRect();
-			const label = (button.querySelector('.action-label') as HTMLElement).getBoundingClientRect();
-			return {
-				// the stack starts where the label ends or after, so it never draws over the words.
-				clear: first === undefined ? true : first.left >= label.right,
-				discs: drawn.filter((node) => node.hasAttribute('data-method')).length,
-				chip: chip?.textContent ?? null,
-				chips: drawn.filter((node) => node.hasAttribute('data-after')).length,
-				height: box.height,
-				inside: last === undefined ? true : last.right <= box.right - inset,
-				// every item is exactly 30px tall, unrounded: a disc holds its mark and a fractional
-				// height or margin on an item would round apart and grow the button.
-				heights: drawn.map((node) => node.getBoundingClientRect().height),
-				described: root.getElementById('continue-methods')?.textContent
-			};
-		};
-		const ALL = `Payment methods on the next step: Card, Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, IRA (QCD)`;
+	// the sheet is the card's and never the page's: its scrim is the card's box, clipped to its corners
+	// by the card, and the sheet comes to rest on the card's bottom edge once its rise from below that
+	// edge (the registry's popup motion, ./registry/styles/bottom-sheet-css.css) has run.
+	it('opens the drawer over the card alone, its sheet on the card’s bottom edge', async () => {
+		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
+		await frames();
+		const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+		await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
+		const card = (root.querySelector('[part~="card"]') as HTMLElement).getBoundingClientRect();
+		const scrim = (
+			root.querySelector('.ds-bottom-sheet-scrim') as HTMLElement
+		).getBoundingClientRect();
+		const panel = (root.querySelector('.ds-bottom-sheet') as HTMLElement).getBoundingClientRect();
 
-		// how many discs fit at 320px depends on the host page the spec mounts in, so this holds what
-		// is true of any room: the chip is the whole remainder, no disc is scaled, and nothing spills.
-		it('folds eight rails at 320px with the chip the whole remainder, inside a 52px button', async () => {
-			await page.viewport(320, 812);
-			onTestFinished(() => page.viewport(414, 896));
-			const stack = await seen([...EIGHT]);
-
-			expect(stack.chip).toBe(`+${8 - stack.discs}`);
-			expect(stack.heights.every((height) => height === 30)).toBe(true);
-			expect(stack).toMatchObject({ height: 52, inside: true, clear: true });
-			expect(stack.described).toBe(ALL);
-		});
-
-		// the folds are the discs' own px geometry, so a host's root font size moves none of them.
-		for (const root of ['14px', '22px']) {
-			it(`folds what fits beside the label at 320px under a ${root} root font size`, async () => {
-				await page.viewport(320, 812);
-				document.documentElement.style.fontSize = root;
-				onTestFinished(() => {
-					document.documentElement.style.fontSize = '';
-					return page.viewport(414, 896);
-				});
-				// the button's own height follows the root's type scale, so what is held is that the stack
-				// does not grow it: the same height with one rail, which draws none, and with eight.
-				const bare = await seen(['card']);
-				const stack = await seen([...EIGHT]);
-
-				expect(stack.chip).toBe(`+${8 - stack.discs}`);
-				expect(stack.heights.every((height) => height === 30)).toBe(true);
-				expect(stack).toMatchObject({ inside: true, clear: true });
-				expect(stack.height).toBe(bare.height);
-			});
-		}
-
-		for (const width of [375, 1440]) {
-			// four discs and the chip need 138px, which both a 375px and a 1440px page have. the button is
-			// exactly 52px at the 16px root with the official marks' discs in the stack, and every item
-			// exactly 30px tall.
-			it(`draws four discs and "+4" for eight rails in a 52px button at ${width}px`, async () => {
-				await page.viewport(width, 812);
-				onTestFinished(() => page.viewport(414, 896));
-				const stack = await seen([...EIGHT]);
-
-				expect(stack.height).toBe(52);
-				expect(stack.heights.every((height) => height === 30)).toBe(true);
-				expect(stack).toMatchObject({ discs: 4, chip: '+4', inside: true, clear: true });
-			});
-
-			it(`draws exactly four rails as four discs and no chip at ${width}px`, async () => {
-				await page.viewport(width, 812);
-				onTestFinished(() => page.viewport(414, 896));
-
-				expect(await seen(['card', 'ach', 'paypal', 'venmo'])).toMatchObject({
-					discs: 4,
-					chip: null
-				});
-			});
-		}
-
-		it('draws three rails as three discs and no chip in a room that holds three discs', async () => {
-			expect(await seen(['card', 'ach', 'paypal'], 120)).toMatchObject({ discs: 3, chip: null });
-		});
-
-		it('counts the whole remainder at each step of the fold', async () => {
-			// every item is a 30px disc, so the rooms are 57, 84, 111 and 138px: k discs and the chip are
-			// k + 1 discs less k overlaps, and the chip alone is 30px.
-			for (const [room, discs, chip] of [
-				[150, 4, '+4'],
-				[120, 3, '+5'],
-				[90, 2, '+6'],
-				[60, 1, '+7'],
-				[40, 0, '+8']
-			] as const) {
-				expect(await seen([...EIGHT], room)).toMatchObject({ discs, chip });
-			}
-			expect(await seen([...EIGHT], 20)).toMatchObject({ discs: 0, chip: null });
-
-			// the rooms either side of each threshold: exactly one chip shows, it is the whole remainder,
-			// and the discs are the count that room holds.
-			for (const [room, discs] of [
-				[56, 0],
-				[57, 1],
-				[83, 1],
-				[84, 2],
-				[110, 2],
-				[111, 3],
-				[137, 3],
-				[138, 4],
-				[139, 4]
-			] as const) {
-				const stack = await seen([...EIGHT], room);
-
-				expect([room, stack.chips, stack.discs]).toEqual([room, 1, discs]);
-				expect(stack.discs + Number(stack.chip?.slice(1))).toBe(8);
-			}
-		});
+		expect([scrim.left, scrim.top, scrim.right, scrim.bottom].map(Math.round)).toEqual(
+			[card.left + 1, card.top + 1, card.right - 1, card.bottom - 1].map(Math.round)
+		);
+		expect(Math.round(panel.bottom)).toBe(Math.round(card.bottom - 1));
+		expect(panel.top).toBeGreaterThanOrEqual(card.top);
 	});
+
+	// a row's hover fill stays inside the hairline that divides it from the next row, as the drawer's
+	// frames draw the row: the fill and the divider span one width, the mark at the start of both.
+	for (const width of [480, 335]) {
+		it(`keeps the Bank account row’s hover fill inside its divider at ${width}px`, async () => {
+			const host = await mount(WITH_STOCK, { ports: PLEDGES });
+			host.style.inlineSize = `${width}px`;
+			const root = shadow(host);
+			await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
+			await frames();
+			const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+			await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
+			const bank = () => root.querySelector('.ds-option-row[data-method="ach"]') as HTMLElement;
+			await userEvent.hover(bank());
+			// read after the hover: the rows are rebuilt when a wallet reports in, which may land here.
+			const row = bank();
+			const divider = (row.parentElement as HTMLElement).getBoundingClientRect();
+			const fill = row.getBoundingClientRect();
+			const mark = (
+				row.querySelector('.ds-option-row-logo') as HTMLElement
+			).getBoundingClientRect();
+
+			expect(getComputedStyle(row).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+			expect(getComputedStyle(row.parentElement as HTMLElement).borderTopWidth).toBe('1px');
+			expect(fill.left).toBeCloseTo(divider.left, 1);
+			expect(fill.right).toBeCloseTo(divider.right, 1);
+			expect(mark.left).toBeCloseTo(divider.left, 1);
+			await userEvent.unhover(row);
+		});
+
+		// the ring a row takes from the keys stands clear of what the row draws: its mark at the start
+		// and its tick or cost at the end, with both still on the divider's edges.
+		it(`rings a row the keys reach clear of its mark and its tick or cost at ${width}px`, async () => {
+			const host = await mount(WITH_STOCK, { ports: PLEDGES });
+			host.style.inlineSize = `${width}px`;
+			const root = shadow(host);
+			(root.querySelector('.ds-avatar-trigger') as HTMLElement).focus();
+			await userEvent.keyboard('{Enter}');
+			await frames();
+			const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+			await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
+			const rows = root.querySelectorAll('.ds-option-row:not([aria-disabled="true"])').length;
+			const reached: string[] = [];
+
+			for (let step = 0; step < rows + 2 && reached.length < rows; step += 1) {
+				await userEvent.keyboard('{Tab}');
+				const row = root.activeElement;
+				if (!(row instanceof HTMLElement) || !row.matches('.ds-option-row')) continue;
+				reached.push(row.dataset.method ?? '');
+				const drawn = getComputedStyle(row);
+				const box = row.getBoundingClientRect();
+				// the ring's inner edge: the row's border box moved out by the outline's offset.
+				const offset = Number.parseFloat(drawn.outlineOffset);
+				const inner = {
+					left: box.left - offset,
+					right: box.right + offset,
+					top: box.top - offset,
+					bottom: box.bottom + offset
+				};
+				const trailing = [
+					...row.querySelectorAll<Element>('.ds-option-row-meta, .ds-option-row-check')
+				].filter((node) => !node.hasAttribute('hidden'));
+				const divider = (row.parentElement as HTMLElement).getBoundingClientRect();
+				const mark = (
+					row.querySelector('.ds-option-row-logo') as HTMLElement
+				).getBoundingClientRect();
+				const name = `${row.dataset.method} at ${width}px`;
+
+				expect(drawn.outlineStyle, name).toBe('solid');
+				expect(Number.parseFloat(drawn.outlineWidth), name).toBeGreaterThan(0);
+				expect(mark.left, name).toBeGreaterThanOrEqual(inner.left - 0.01);
+				expect(mark.top, name).toBeGreaterThanOrEqual(inner.top - 0.01);
+				expect(mark.bottom, name).toBeLessThanOrEqual(inner.bottom + 0.01);
+				expect(mark.left, name).toBeCloseTo(divider.left, 1);
+				for (const node of trailing) {
+					const end = node.getBoundingClientRect();
+					expect(end.right, name).toBeLessThanOrEqual(inner.right + 0.01);
+					expect(end.right, name).toBeCloseTo(divider.right, 1);
+				}
+				// one ring: the card's own ring shadow is not drawn a second time around the row's.
+				expect(drawn.boxShadow, name).toBe('none');
+			}
+
+			expect(reached).toHaveLength(rows);
+		});
+	}
 
 	// a coin gift's review step is the receipt, its fee switch and one Continue (`coinReview` in
 	// ./connect.ts): the switch row and the press stand inside the card at both frame widths, and no
@@ -1821,6 +2142,7 @@ describe('the first step’s unit pill and Continue', () => {
 			await page.viewport(width, height);
 			onTestFinished(() => page.viewport(414, 896));
 			const root = shadow(await mount(WITH_CRYPTO, { ports: PRICED }));
+			await pickRail(root, 'crypto');
 			await userEvent.click(pillOf(root));
 			await frames();
 			await userEvent.click(
@@ -1871,6 +2193,7 @@ describe('the first step’s unit pill and Continue', () => {
 		const root = shadow(
 			await mount(WITH_CRYPTO, { ports: { ...PLEDGES, estimate: async () => minor } })
 		);
+		await pickRail(root, 'crypto');
 		await userEvent.click(pillOf(root));
 		await frames();
 		await userEvent.click(
@@ -1881,7 +2204,7 @@ describe('the first step’s unit pill and Continue', () => {
 		await frames();
 		await userEvent.fill(root.querySelector('#quantity-entry') as HTMLInputElement, amount);
 		await vi.waitFor(() => {
-			if (root.querySelector<HTMLElement>('.adorn-figure')?.hidden !== false)
+			if (root.querySelector<HTMLElement>('.ds-field-suffix')?.hidden !== false)
 				throw new Error('the coin amount is not priced yet');
 		});
 		return root;
@@ -1889,16 +2212,36 @@ describe('the first step’s unit pill and Continue', () => {
 
 	// the estimate's seat is measured off the laid-out box (`placeFigure` in ./views.ts), so only a
 	// real layout shows the typed amount whole beside it, or the estimate under the box instead.
-	it('draws a short coin amount and its estimate in one box, the estimate before the unit', async () => {
+	it('draws a short coin amount and its estimate in one box, the estimate at its end', async () => {
 		const root = await pricedAt(375, '0.005', 30_500);
 		const box = root.querySelector('#quantity-entry') as HTMLInputElement;
-		const figure = (root.querySelector('.adorn-figure') as HTMLElement).getBoundingClientRect();
-		const unit = (root.querySelector('.adorn-unit') as HTMLElement).getBoundingClientRect();
+		const figure = (root.querySelector('.ds-field-suffix') as HTMLElement).getBoundingClientRect();
+		const tile = (box.closest('[part~="amount-input"]') as HTMLElement).getBoundingClientRect();
 
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('inside');
 		expect(figure.width).toBeGreaterThan(0);
 		expect(box.getBoundingClientRect().right).toBeLessThanOrEqual(figure.left);
-		expect(figure.right).toBeLessThanOrEqual(unit.left);
+		expect(figure.right).toBeLessThanOrEqual(tile.right);
+		// the suffix at the regular weight it inherits, the figure the donor typed being the bold one,
+		// and the words a reader hears for it drawn nowhere.
+		expect(getComputedStyle(root.querySelector('.ds-field-suffix') as HTMLElement).fontWeight).toBe(
+			'400'
+		);
+		expect(
+			(root.querySelector('#quantity-estimate') as HTMLElement).getBoundingClientRect().width
+		).toBeLessThanOrEqual(1);
+		// the caret in the box rings the whole box, the estimate inside it, and not the input alone.
+		box.blur();
+		box.focus();
+		const surface = box.closest('[part~="amount-input"]') as HTMLElement;
+		const ring = getComputedStyle(surface, '::before');
+		expect(ring.boxShadow).not.toBe('none');
+		expect([parseFloat(ring.width), parseFloat(ring.height)]).toEqual([
+			surface.clientWidth,
+			surface.clientHeight
+		]);
+		expect(getComputedStyle(box).boxShadow).toBe('none');
+		expect(figure.left).toBeGreaterThanOrEqual(tile.left);
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect(root.querySelector<HTMLElement>('.unit-figure')?.checkVisibility()).toBe(false);
 	});
@@ -1917,7 +2260,6 @@ describe('the first step’s unit pill and Continue', () => {
 		const words = document.createRange();
 		words.selectNodeContents(under);
 		const line = words.getBoundingClientRect();
-		const unit = (root.querySelector('.adorn-unit') as HTMLElement).getBoundingClientRect();
 
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('below');
 		// the amount outgrew the room it had beside the estimate, which is why the estimate moved out,
@@ -1926,20 +2268,18 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(drawnIn(box, over)).toBeLessThanOrEqual(roomOf(box));
 		// the amount typed is drawn whole: the box's value takes no more than the box's own width.
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
-		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(false);
+		expect((root.querySelector('.ds-field-suffix') as HTMLElement).checkVisibility()).toBe(false);
 		expect(under.checkVisibility()).toBe(true);
-		expect(under.textContent).toBe('≈ $1,234,567.89');
+		expect(under.textContent).toBe('~$1,234,567.89');
 		expect(line.top).toBeGreaterThanOrEqual(tile.bottom);
 		expect(Math.round(line.right)).toBe(Math.round(tile.right));
-		expect(unit.right).toBeLessThanOrEqual(tile.right);
-		expect(unit.width).toBeGreaterThan(0);
 	});
 
 	// the edge itself: the room the box leaves its value, and an amount on each side of it. the
 	// face is whatever this browser sets the page in, so the amounts are found against it here
 	// rather than written down, a digit at a time.
 
-	/** a fourteen-character estimate, `≈ $1,234,567.89`, far wider than the box's own spacing. */
+	/** a fourteen-character estimate, `~$1,234,567.89`, far wider than the box's own spacing. */
 	const WIDE_ESTIMATE = 123_456_789;
 
 	/**
@@ -2008,7 +2348,7 @@ describe('the first step’s unit pill and Continue', () => {
 	/**
 	 * the room a card at 375px leaves a coin amount beside the wide estimate, and the longest `1`
 	 * followed by `digit`s that is drawn within it, with the amount one `digit` longer, which is not.
-	 * `spareIfDoubled` is what `fits` leaves of the tile less the unit and the estimate taken twice,
+	 * `spareIfDoubled` is what `fits` leaves of the tile less the estimate taken twice,
 	 * which is under zero where a placement counting the estimate twice drops it. the card it
 	 * measured on is taken off the page, so the next one lays out alone.
 	 */
@@ -2027,8 +2367,7 @@ describe('the first step’s unit pill and Continue', () => {
 		const tile = box.closest('[part~="amount-input"]') as HTMLElement;
 		const widthOf = (selector: string) =>
 			(root.querySelector(selector) as HTMLElement).getBoundingClientRect().width;
-		const spareIfDoubled =
-			tile.clientWidth - widthOf('.adorn-unit') - 2 * widthOf('.adorn-figure') - drawnIn(box, fits);
+		const spareIfDoubled = tile.clientWidth - 2 * widthOf('.ds-field-suffix') - drawnIn(box, fits);
 		root.host.remove();
 		return { fits, over: fits + digit, room, spareIfDoubled };
 	}
@@ -2043,7 +2382,7 @@ describe('the first step’s unit pill and Continue', () => {
 		expect(root.querySelector('.tiles.bare')?.getAttribute('data-figure')).toBe('inside');
 		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 		expect(drawnIn(box, fits)).toBeLessThanOrEqual(roomOf(box));
-		expect((root.querySelector('.adorn-figure') as HTMLElement).checkVisibility()).toBe(true);
+		expect((root.querySelector('.ds-field-suffix') as HTMLElement).checkVisibility()).toBe(true);
 	});
 
 	it('moves the estimate under the box for an amount a digit too wide beside it, and keeps it whole', async () => {

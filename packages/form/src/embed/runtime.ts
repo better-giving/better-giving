@@ -10,11 +10,9 @@
 // this file owns the two halves of the world the form talks to, and only these two. the network
 // half is the read — `GET /api/v1/forms/:id/config`, here, off the deployment this script was
 // served from — and ./api.ts's write, which this composes: the quote port is wrapped so the
-// provider's own fields learn the total the server just named. the write is in that other module
-// because the deployment's own donation page spends it holding none of this one, and its header
-// states the rule. the payment half is ./surface.ts, which this composes too: the three ports a
-// provider owns are taken from the one surface it builds over however many processors the served
-// config names.
+// provider's own fields learn the total the server just named. the payment half is ./surface.ts,
+// which this composes too: the three ports a provider owns are taken from the one surface it builds
+// over however many processors the served config names.
 //
 // a donor coming back from a payment provider is ./resume.ts's, both ends of it, and this file
 // composes that too: what is decided here is which boot gets the one return a page can carry.
@@ -195,8 +193,17 @@ function pledgeUuid(): string {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** everything the element cannot build for itself, for one deployment. */
-export function createFormRuntime(origin: string | null, doc: Document): FormRuntime {
+/**
+ * everything the element cannot build for itself, for one deployment.
+ *
+ * `loadConfig` stands in for the deployment's read, for a page that already holds the configuration
+ * (./define.ts); absent, the configuration is read from `origin`.
+ */
+export function createFormRuntime(
+	origin: string | null,
+	doc: Document,
+	loadConfig?: FormRuntime['loadConfig']
+): FormRuntime {
 	// built per configuration rather than once, which is what `FormRuntime.checkout` in
 	// ../element.ts describes: the ports a form runs on are a function of the config it booted
 	// with. `quote` needs only the deployment's origin, and the payment surface needs the config
@@ -256,7 +263,7 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 	};
 
 	return {
-		loadConfig: shareReads(createLoadConfig(origin)),
+		loadConfig: loadConfig ?? shareReads(createLoadConfig(origin)),
 		checkout: (config, mount, onRail, onUnavailable, boot, fund, ira) => {
 			// the return this gift is resuming, where this form is the one that sent the donor away.
 			// read here rather than where `post` is built, because the answer is per form and per
@@ -275,7 +282,9 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				fund,
 				undefined,
 				ira,
-				HOLD_UNTIL_TOUCH
+				HOLD_UNTIL_TOUCH,
+				// the element's first step draws the drawer the rail is picked in.
+				true
 			);
 			// the quote port, wrapped so the payment surface hears of the quote on the press and
 			// again once it lands — `quoteThrough` in ./surface.ts says why both.
@@ -306,10 +315,13 @@ export function createFormRuntime(origin: string | null, doc: Document): FormRun
 				// the Venmo and IRA (QCD) options' readings, passed straight through for the fund's reason.
 				offerVenmo: surface.offerVenmo,
 				offerIra: surface.offerIra,
-				// the count the card heads the payment box from, passed straight through.
-				rows: surface.rows,
-				// what the processors still up can take, passed straight through as the count is.
+				// what the processors still up can take, passed straight through.
 				repeatingUnavailable: surface.repeatingUnavailable,
+				// the review step's reading and the wallet button's two reports, passed straight through
+				// for the cadence's reason.
+				show: surface.show,
+				wallets: surface.wallets,
+				walletPressed: surface.walletPressed,
 				claimSuccess: () => claimSuccess(resumeToken),
 				searchTickers: createTickerRead(origin, config.formId),
 				// the card letting go of the surface built for this configuration, and it is this

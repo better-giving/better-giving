@@ -55,25 +55,29 @@ import tokens from './tokens.css?inline';
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
 	providers: [{ name: 'stripe', publishableKey: 'pk_live_x' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [2500, 10_000, 25_000, 100_000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 5_000_000,
 	frequencies: ['one_time', 'monthly', 'yearly'],
 	paymentMethods: ['card', 'ach', 'apple_pay'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Acme Relief Fund',
 	ein: '12-3456789',
@@ -398,8 +402,9 @@ describe('the sheets the element adopts', () => {
 	it('puts none of its own rules in a layer', async () => {
 		const { shadow } = await mount();
 
-		// the shared five and the element's own brand scale (../styles/brand.ts)
-		expect(shadow.adoptedStyleSheets.length).toBe(6);
+		// the shared six (the tokens, the registry's controls, ./parts.css, the registry seam in
+		// ./seams.css, ./layout.css and ./motion.css) and the element's own brand scale (./brand.ts)
+		expect(shadow.adoptedStyleSheets.length).toBe(7);
 		expect(shadow.adoptedStyleSheets.filter(declaresALayer).length).toBe(0);
 	});
 });
@@ -633,10 +638,10 @@ describe('the sizes the card draws its type at', () => {
 	});
 });
 
-// the amount tray as a board: its cells are the org's amounts and the other tile, four across on a
-// wide card and two on a narrow one, with other taking whatever its row has left — so every row is
-// full and every line the lattice draws runs between two tiles that exist (`.tiles` in
-// ./layout.css, the grid-line rules in ./parts.css).
+// the amount tray as a board: its cells are the org's amounts and the Other tile, three across on a
+// card of any width as the design's three-across tray is, with Other in the cell after the last
+// amount — and every line the lattice draws runs between two tiles that exist
+// (`.tiles` in ./layout.css, the grid-line rules in ./parts.css).
 describe('the amount tray’s cells', () => {
 	afterEach(() => {
 		document.body.style.inlineSize = '';
@@ -646,7 +651,10 @@ describe('the amount tray’s cells', () => {
 	async function tray(count: number, width: string): Promise<HTMLElement> {
 		document.body.style.inlineSize = width;
 		const amounts = Array.from({ length: count }, (_, at) => (at + 1) * 2500);
-		const { shadow } = await mount({ ...CONFIG, suggestedAmountsMinor: amounts });
+		const { shadow } = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: amounts }]
+		});
 		await new Promise(requestAnimationFrame);
 		return shadow.querySelector('.tiles') as HTMLElement;
 	}
@@ -672,12 +680,14 @@ describe('the amount tray’s cells', () => {
 	}
 
 	const CASES = [
-		{ count: 3, width: '1440px', rows: [4] },
-		{ count: 4, width: '1440px', rows: [4, 1] },
-		{ count: 6, width: '1440px', rows: [4, 3] },
-		{ count: 3, width: '375px', rows: [2, 2] },
-		{ count: 4, width: '375px', rows: [2, 2, 1] },
-		{ count: 6, width: '375px', rows: [2, 2, 2, 1] }
+		{ count: 3, width: '1440px', rows: [3, 1] },
+		{ count: 4, width: '1440px', rows: [3, 2] },
+		{ count: 5, width: '1440px', rows: [3, 3] },
+		{ count: 6, width: '1440px', rows: [3, 3, 1] },
+		{ count: 3, width: '375px', rows: [3, 1] },
+		{ count: 4, width: '375px', rows: [3, 2] },
+		{ count: 5, width: '375px', rows: [3, 3] },
+		{ count: 6, width: '375px', rows: [3, 3, 1] }
 	];
 
 	it.each(CASES)('flows $count amounts and other into rows of $rows at $width', async (shape) => {
@@ -686,82 +696,157 @@ describe('the amount tray’s cells', () => {
 		expect(rowsOf(tiles).map((row) => row.length)).toEqual(shape.rows);
 	});
 
-	it.each(CASES)('leaves no cell empty for $count amounts at $width', async (shape) => {
+	// no span: other is one cell like the amounts, standing in the cell after the last of them, and
+	// a short last row leaves what it does not fill empty.
+	it.each(CASES)('sets other in the cell after the amounts for $count at $width', async (shape) => {
 		const tiles = await tray(shape.count, shape.width);
 		const edge = content(tiles);
+		const cells = rowsOf(tiles).flat();
+		const width = cells[0]?.getBoundingClientRect().width ?? 0;
 
 		for (const row of rowsOf(tiles)) {
-			const first = row[0]?.getBoundingClientRect();
-			const last = row[row.length - 1]?.getBoundingClientRect();
-			expect(first?.left).toBeCloseTo(edge.left, 0);
-			expect(last?.right).toBeCloseTo(edge.right, 0);
+			expect(row[0]?.getBoundingClientRect().left).toBeCloseTo(edge.left, 0);
 		}
+		for (const cell of cells) expect(cell.getBoundingClientRect().width).toBeCloseTo(width, 0);
+		expect(cells[cells.length - 1]?.classList.contains('other')).toBe(true);
 		expect(tiles.lastElementChild?.previousElementSibling?.classList.contains('other')).toBe(true);
 	});
 
-	// a vertical stands only between two tiles on one row, and every such pair has one; nothing on
-	// the tray's own ground rules a column through a cell or through the other tile's span.
-	it.each(CASES)(
-		'draws a line only between two tiles, for $count amounts at $width',
+	// the design draws the tiles on the tray's fill with nothing between them: no rule in a gap, on
+	// either axis, with the free entry closed or open under them.
+	it.each(CASES.flatMap((shape) => [false, true].map((open) => ({ ...shape, open }))))(
+		'draws no line between the tiles, for $count amounts at $width, entry open $open',
 		async (shape) => {
 			const tiles = await tray(shape.count, shape.width);
+			if (shape.open) {
+				(tiles.querySelector('.other input') as HTMLInputElement).click();
+				await settle();
+			}
 
-			expect(getComputedStyle(tiles).backgroundImage).not.toContain('gradient');
-			for (const row of rowsOf(tiles)) {
-				row.forEach((tile, at) => {
-					const line = getComputedStyle(tile, '::before').content;
-					if (at === 0) expect(line, tile.textContent ?? '').toBe('none');
-					else expect(line, tile.textContent ?? '').not.toBe('none');
-				});
+			expect(getComputedStyle(tiles).backgroundImage).toBe('none');
+			// the entry's `::before` is its focus ring's layer, not a line.
+			for (const box of Array.from(tiles.querySelectorAll<HTMLElement>(':scope > *'))) {
+				for (const pseudo of box.matches('.entry') ? ['::after'] : ['::before', '::after']) {
+					const name = `${box.textContent?.trim() || box.className}${pseudo}`;
+					expect(getComputedStyle(box, pseudo).content, name).toBe('none');
+				}
 			}
 		}
 	);
 
-	// a host's own layout moving the card across the wide breakpoint — a sidebar collapsing, a
-	// drawer opening — fires no window `resize`, and the lattice is the card's layout either way: a
-	// vertical before every tile but a row's first, and a horizontal above every row but the first.
-	it.each([
-		{ from: '375px', to: '1440px' },
-		{ from: '1440px', to: '375px' }
-	])('rules the rows the tray has after the host goes from $from to $to', async ({ from, to }) => {
-		const tiles = await tray(5, from);
-		document.body.style.inlineSize = to;
-		await new Promise(requestAnimationFrame);
+	// the tiles stand as far from each other, on both axes, as the first row and column stand from
+	// the tray's hairline: the gap is the tray's own pad.
+	it.each(['1440px', '375px'])('stands the tiles a pad apart at %s', async (width) => {
+		const tiles = await tray(5, width);
+		const pad = parseFloat(getComputedStyle(tiles).paddingTop);
+		const [first = [], second = []] = rowsOf(tiles);
+		const box = (tile: HTMLElement | undefined) => (tile as HTMLElement).getBoundingClientRect();
 
-		const rows = rowsOf(tiles);
-		expect(rows.length).toBeGreaterThan(1);
-		rows.forEach((row, at) => {
-			row.forEach((tile, column) => {
-				const name = `${to}, row ${at}: ${tile.textContent ?? ''}`;
-				const vertical = getComputedStyle(tile, '::before').content;
-				const horizontal = getComputedStyle(tile, '::after').content;
-				if (column === 0) expect(vertical, name).toBe('none');
-				else expect(vertical, name).not.toBe('none');
-				if (column === 0 && at > 0) expect(horizontal, name).not.toBe('none');
-				else expect(horizontal, name).toBe('none');
-			});
-		});
+		expect(pad).toBe(4);
+		expect(box(first[1]).left - box(first[0]).right).toBeCloseTo(pad, 1);
+		expect(box(first[2]).left - box(first[1]).right).toBeCloseTo(pad, 1);
+		expect(box(second[0]).top - box(first[0]).bottom).toBeCloseTo(pad, 1);
+		expect(content(tiles).left - box(first[0]).left).toBeCloseTo(0, 1);
 	});
 
-	// a line drawn in a gap reaches the far edge of the line across it, so the board meets at its
-	// crossings and stops at the tray's inset: the first row's verticals start at its tiles' top and
-	// the last row's end at their foot. the tray's hairline is the lines' own width.
-	it('runs each vertical from the line above its row to the line below it', async () => {
-		const tiles = await tray(6, '375px');
-		const drawn = getComputedStyle(tiles);
-		const reachInto = (parseFloat(drawn.rowGap) + parseFloat(drawn.borderTopWidth)) / 2;
-		const rows = rowsOf(tiles);
-		const last = rows.length - 1;
+	// the chosen tile is a pill: the card's own face on the tray, rounded at the inner corner and
+	// raised by the lift, with no edge drawn around it; the rest rest bare on the fill and step it
+	// one rung under the pointer.
+	it('raises the chosen tile as a rounded face and steps a resting one under the pointer', async () => {
+		const tiles = await tray(5, '1440px');
+		const labels = Array.from(tiles.querySelectorAll<HTMLElement>(':scope > label'));
+		const chosen = labels.find((tile) =>
+			(tile.getAttribute('part') ?? '').split(' ').includes('selected')
+		) as HTMLElement;
+		const resting = labels.find((tile) => tile !== chosen) as HTMLElement;
+		const card = getComputedStyle(tiles.closest('[part~="card"]') as HTMLElement);
+		const drawn = getComputedStyle(chosen);
 
-		rows.forEach((row, at) => {
-			const tile = row[1];
-			if (tile === undefined) return;
-			const drawn = getComputedStyle(tile, '::before');
-			const height = tile.getBoundingClientRect().height;
-			const reach = (at > 0 ? reachInto : 0) + (at < last ? reachInto : 0);
-			// precision 1 (±0.05px) is what sees the half pixel the hairline adds to each reach.
-			expect(parseFloat(drawn.height), `row ${at}`).toBeCloseTo(height + reach, 1);
-		});
+		expect(drawn.backgroundColor).toBe(card.backgroundColor);
+		expect(drawn.borderTopLeftRadius).toBe(getComputedStyle(resting).borderTopLeftRadius);
+		expect(parseFloat(drawn.borderTopLeftRadius)).toBeGreaterThan(0);
+		expect(drawn.boxShadow).not.toBe('none');
+		expect(drawn.borderTopWidth).toBe('0px');
+		expect(getComputedStyle(resting).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+
+		await userEvent.hover(resting);
+		expect(getComputedStyle(resting).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+		expect(getComputedStyle(resting).backgroundColor).not.toBe(
+			getComputedStyle(tiles).backgroundColor
+		);
+		await userEvent.unhover(resting);
+	});
+
+	// the ring the registry's button draws: two pixels of the focus ring, laid against the tile, on a
+	// resting tile and on the chosen one alike, and the chosen one keeps its lift under it.
+	it('rings a tile the keys reach with two pixels against its edge, chosen or not', async () => {
+		const tiles = await tray(5, '1440px');
+		const inputs = Array.from(tiles.querySelectorAll<HTMLInputElement>(':scope > label input'));
+		const chosen = inputs.find((input) => input.checked) as HTMLInputElement;
+		chosen.focus();
+		await userEvent.keyboard('{ArrowRight}');
+		const now = inputs.find((input) => input.checked) as HTMLInputElement;
+		const tile = now.closest('label') as HTMLElement;
+		const drawn = getComputedStyle(tile);
+
+		expect(now).not.toBe(chosen);
+		expect(tiles.getRootNode() instanceof ShadowRoot).toBe(true);
+		expect((tiles.getRootNode() as ShadowRoot).activeElement).toBe(now);
+		expect(drawn.outlineStyle).toBe('solid');
+		expect(drawn.outlineWidth).toBe('2px');
+		expect(drawn.outlineOffset).toBe('0px');
+		expect(drawn.boxShadow).not.toBe('none');
+	});
+
+	// the tiles stand a pad apart, so a focused tile's ring reaches no further than that pad and never
+	// over the tile beside it or the one under it.
+	it.each(['1440px', '375px'])(
+		'keeps a focused tile’s ring off its neighbours at %s',
+		async (width) => {
+			const tiles = await tray(5, width);
+			const [first = [], second = []] = rowsOf(tiles);
+			const tile = first[1] as HTMLElement;
+			(tile.querySelector('input') as HTMLInputElement).focus();
+			await userEvent.keyboard('{ArrowLeft}{ArrowRight}');
+			const drawn = getComputedStyle(tile);
+			const reach = Number.parseFloat(drawn.outlineOffset) + Number.parseFloat(drawn.outlineWidth);
+			const box = tile.getBoundingClientRect();
+			const after = (first[2] as HTMLElement).getBoundingClientRect();
+			const before = (first[0] as HTMLElement).getBoundingClientRect();
+			const under = (second[1] as HTMLElement).getBoundingClientRect();
+
+			expect(tile.matches(':has(:focus-visible)')).toBe(true);
+			expect(drawn.outlineStyle).toBe('solid');
+			expect(box.right + reach).toBeLessThan(after.left);
+			expect(box.left - reach).toBeGreaterThan(before.right);
+			expect(box.bottom + reach).toBeLessThan(under.top);
+		}
+	);
+
+	// the design sets the figures at the regular weight and the chosen one a step heavier: the face
+	// and the lift are not the only things that say chosen.
+	it('draws the amounts at the regular weight and the chosen one at the medium', async () => {
+		const tiles = await tray(5, '1440px');
+		const weights = () =>
+			Array.from(tiles.querySelectorAll<HTMLElement>(':scope > label'), (tile) => ({
+				chosen: (tile.getAttribute('part') ?? '').split(' ').includes('selected'),
+				weight: getComputedStyle(tile).fontWeight
+			}));
+
+		expect(weights().filter((tile) => tile.chosen)).toHaveLength(1);
+		for (const tile of weights()) expect(tile.weight).toBe(tile.chosen ? '500' : '400');
+		(
+			tiles.querySelectorAll<HTMLInputElement>(':scope > label input')[1] as HTMLInputElement
+		).click();
+		await settle();
+		expect(weights().map((tile) => tile.weight)).toEqual([
+			'400',
+			'500',
+			'400',
+			'400',
+			'400',
+			'400'
+		]);
 	});
 
 	// other chosen: the entry opens under the tray's tiles on a row of its own.
@@ -861,17 +946,17 @@ describe('the lines between a tray’s options', () => {
 
 	const INSIDE = { left: 0, top: 0, right: 0, bottom: 0 };
 
-	// one card on each side of the wide breakpoint at a 16px root, with the lines each draws held
-	// inside the pad; where the breakpoint's edge falls is the next case's.
+	// one card on each side of the wide breakpoint at a 16px root, and no line on the amount tray at
+	// either; the next case reads the columns at the breakpoint's edge.
 	it.each([
-		{ card: '416px', columns: 4, rows: 1 },
-		{ card: '300px', columns: 2, rows: 2 }
+		{ card: '416px', columns: 3, rows: 2 },
+		{ card: '300px', columns: 3, rows: 2 }
 	])(
-		'sets 3 amounts and other $columns across on a $card card, every line inside the pad',
+		'sets 3 amounts and other $columns across on a $card card, with no line on the tray',
 		async ({ card, columns, rows }) => {
 			const { host, shadow } = await mount({
 				...CONFIG,
-				suggestedAmountsMinor: [2500, 5000, 10_000]
+				currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }]
 			});
 			host.style.display = 'block';
 			host.style.inlineSize = card;
@@ -886,32 +971,25 @@ describe('the lines between a tray’s options', () => {
 
 			expect(getComputedStyle(tiles).gridTemplateColumns.split(' ')).toHaveLength(columns);
 			expect(tops.size).toBe(rows);
-			const reach = overreach(tiles);
-			expect(Object.keys(reach).length).toBeGreaterThan(0);
-			for (const [name, by] of Object.entries(reach)) expect(by, name).toEqual(INSIDE);
+			expect(overreach(tiles)).toEqual({});
 		}
 	);
 
-	// the breakpoint is 26em of the card's own clamped root, so its edge is a card 390px across at the
-	// 15px floor, 416px at 16px and 468px at the 18px ceiling: one px under each is two across, the
-	// edge itself is four across. the root is set on the page, which the card clamps into [15, 18].
-	//
-	// that edge is written three times — once for the columns in ./layout.css and twice for the
-	// lines in ./parts.css — so each side reads both the columns and which of the four tiles rule a
-	// vertical (`::before`) and a horizontal (`::after`): a copy that drifted draws one board's
-	// lines on the other board's columns.
+	// the card's wide breakpoint is 26em of its own clamped root, so its edge is a card 390px across
+	// at the 15px floor, 416px at 16px and 468px at the 18px ceiling. the tray is three across on
+	// both sides of it, and no tile draws a line on either side.
 	it.each([
 		{ root: '12px', clamped: 15, card: 390 },
 		{ root: '16px', clamped: 16, card: 416 },
 		{ root: '24px', clamped: 18, card: 468 }
 	])(
-		'turns the amounts four across at a $card px card at a $clamped px root, and not a px under it',
+		'keeps the amounts three across either side of a $card px card at a $clamped px root',
 		async ({ root, clamped, card }) => {
 			const board = async (width: number) => {
 				document.documentElement.style.fontSize = root;
 				const mounted = await mount({
 					...CONFIG,
-					suggestedAmountsMinor: [2500, 5000, 10_000]
+					currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }]
 				});
 				mounted.host.style.display = 'block';
 				mounted.host.style.inlineSize = `${width}px`;
@@ -929,37 +1007,12 @@ describe('the lines between a tray’s options', () => {
 				};
 			};
 
-			const under = await board(card - 1);
-			expect(under.root, `the card's root clamps ${root} to ${clamped}px`).toBe(clamped);
-			expect(under.columns).toBe(2);
-			expect(under.verticals, 'two across: a vertical before the 2nd and 4th').toEqual([
-				false,
-				true,
-				false,
-				true
-			]);
-			expect(under.horizontals, 'two across: a horizontal above the 3rd').toEqual([
-				false,
-				false,
-				true,
-				false
-			]);
-
-			const edge = await board(card);
-			expect(edge.root, `the card's root clamps ${root} to ${clamped}px`).toBe(clamped);
-			expect(edge.columns).toBe(4);
-			expect(edge.verticals, 'four across: a vertical before all but the 1st').toEqual([
-				false,
-				true,
-				true,
-				true
-			]);
-			expect(edge.horizontals, 'four across: one row, no horizontal').toEqual([
-				false,
-				false,
-				false,
-				false
-			]);
+			for (const width of [card - 1, card]) {
+				const drawn = await board(width);
+				expect(drawn.root, `the card's root clamps ${root} to ${clamped}px`).toBe(clamped);
+				expect(drawn.columns, `${width}px`).toBe(3);
+				expect([...drawn.verticals, ...drawn.horizontals], `${width}px`).not.toContain(true);
+			}
 		}
 	);
 
@@ -972,32 +1025,6 @@ describe('the lines between a tray’s options', () => {
 		await new Promise(requestAnimationFrame);
 		return shadow;
 	}
-
-	const AMOUNTS = [3, 4].flatMap((count) =>
-		['1440px', '375px'].flatMap((width) =>
-			['light', 'dark'].flatMap((scheme) =>
-				[false, true].map((open) => ({ count, width, scheme, open }))
-			)
-		)
-	);
-
-	it.each(AMOUNTS)(
-		'keeps the amount tray’s lines inside its pad for $count amounts and other at $width, $scheme, entry open $open',
-		async ({ count, width, scheme, open }) => {
-			const amounts = Array.from({ length: count }, (_, at) => (at + 1) * 2500);
-			const shadow = await mountAt({ ...CONFIG, suggestedAmountsMinor: amounts }, width, scheme);
-			const tiles = shadow.querySelector('.tiles') as HTMLElement;
-			if (open) {
-				(tiles.querySelector('.other input') as HTMLInputElement).click();
-				await settle();
-				await new Promise(requestAnimationFrame);
-			}
-			const reach = overreach(tiles);
-
-			expect(Object.keys(reach).length).toBeGreaterThan(0);
-			for (const [name, by] of Object.entries(reach)) expect(by, name).toEqual(INSIDE);
-		}
-	);
 
 	const CADENCES = [
 		{ frequencies: ['one_time', 'monthly'] as const },
@@ -1089,52 +1116,6 @@ describe('the lines between a tray’s options', () => {
 			}
 		}
 	);
-
-	// a vertical reaching into a gap covers the whole hairline ruled across it, from either side, so a
-	// crossing is solid rather than a line meeting the middle of another.
-	it.each([
-		{ count: 4, width: '375px' },
-		{ count: 4, width: '1440px' }
-	])(
-		'crosses each horizontal on the amount tray whole, $count amounts at $width',
-		async ({ count, width }) => {
-			const amounts = Array.from({ length: count }, (_, at) => (at + 1) * 2500);
-			const shadow = await mountAt({ ...CONFIG, suggestedAmountsMinor: amounts }, width, 'light');
-			const tiles = shadow.querySelector('.tiles') as HTMLElement;
-			const drawn = lines(tiles);
-			const across = drawn.filter(({ box }) => box.right - box.left > box.bottom - box.top);
-			const upright = drawn.filter(({ box }) => box.right - box.left < box.bottom - box.top);
-
-			const trayStyle = getComputedStyle(tiles);
-			const gapReach = parseFloat(trayStyle.rowGap) + parseFloat(trayStyle.borderTopWidth);
-			let crossings = 0;
-			for (const { box: rule } of across) {
-				for (const { name, box: line } of upright) {
-					// a vertical within the gap and hairline of this rule must reach it; one a whole row
-					// away belongs to another rule.
-					const shortAbove = rule.top - line.bottom;
-					const shortBelow = line.top - rule.bottom;
-					expect(
-						shortAbove > SUBPIXEL && shortAbove <= gapReach,
-						`${name} stops ${shortAbove}px above the rule at ${rule.top}`
-					).toBe(false);
-					expect(
-						shortBelow > SUBPIXEL && shortBelow <= gapReach,
-						`${name} starts ${shortBelow}px below the rule at ${rule.bottom}`
-					).toBe(false);
-					if (line.bottom < rule.top || line.top > rule.bottom) continue;
-					crossings += 1;
-					const reachesAcross =
-						line.top <= rule.top + SUBPIXEL && line.bottom >= rule.bottom - SUBPIXEL;
-					expect(
-						reachesAcross,
-						`${name} at ${line.top}–${line.bottom}, rule ${rule.top}–${rule.bottom}`
-					).toBe(true);
-				}
-			}
-			expect(crossings).toBeGreaterThan(0);
-		}
-	);
 });
 
 describe('the free entry as laid out', () => {
@@ -1145,7 +1126,11 @@ describe('the free entry as laid out', () => {
 	// `Amount` short while the tile still spans the row. both axes, because a press on the surface
 	// above or below a figure held to its own line lands on no input at all.
 	it('gives the figure the whole of the free entry, with presets and without', async () => {
-		for (const config of [CONFIG, { ...CONFIG, suggestedAmountsMinor: [] }]) {
+		const presetless: FormConfig = {
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		};
+		for (const config of [CONFIG, presetless]) {
 			const { host, shadow } = await mount(config);
 			try {
 				host.style.inlineSize = '375px';
@@ -1156,7 +1141,7 @@ describe('the free entry as laid out', () => {
 				const figure = (
 					shadow.querySelector("[part~='amount-input'] input") as HTMLElement
 				).getBoundingClientRect();
-				const presets = `${config.suggestedAmountsMinor.length} presets`;
+				const presets = `${config.currencies[0].suggestedAmountsMinor.length} presets`;
 
 				expect(box.clientWidth, presets).toBeGreaterThan(0);
 				expect(Math.abs(figure.width - box.clientWidth), `${presets}: width`).toBeLessThanOrEqual(
@@ -1962,57 +1947,51 @@ describe('the step marks as laid out', () => {
 		expect(shape?.height).toBeLessThan(target?.height ?? 0);
 	});
 
-	// unavailable is said in the stroke's pattern and in nothing else, because at this scale colour
-	// cannot say it: every ramp step quiet enough to read as quieter is inside 0.06 lightness of the
-	// available one on a 1px stroke (`--_edge-unavailable` in ../styles/tokens.css). so the edge
-	// goes dashed and neither the shape nor the box a finger lands on changes size — three shapes
-	// at one size read as one row of steps, and a state that moved the target would be a state
-	// that moved the marks apart, and they abut.
-	//
-	// a fresh card is the case worth measuring: the donor is on the first step and both marks ahead
-	// of them are unavailable at once, which is the reading a shrunk mark would turn into "this
-	// form is one screen long".
-	it('dashes the edge of a step the donor cannot reach yet and draws it at the size of the others', async () => {
+	// the design's numbered circles: 24px across, the inside step apart, the last one on the head's end edge, at the default root.
+	it('draws 24px circles 6px apart, the last on the end of the head', async () => {
 		const { shadow } = await mount();
-		// the card opens one press from the second step (`settledDraft` in ../checkout.machine.ts),
-		// so the seeded amount is taken back first: the other tile clears it.
-		(shadow.querySelector('.other input') as HTMLInputElement).click();
-		await settle();
-		const shapes = marks(shadow).map((mark) => mark.querySelector('.step-mark') as HTMLElement);
-		const boxes = marks(shadow).map((mark) => mark.getBoundingClientRect());
-		const size = (shape: HTMLElement) => shape.getBoundingClientRect();
+		const shapes = marks(shadow).map((mark) =>
+			(mark.querySelector('.step-mark') as HTMLElement).getBoundingClientRect()
+		);
+		const head = shadow.querySelector('.step:not([hidden]) .step-head') as HTMLElement;
 
-		const current = shapes[0] as HTMLElement;
-		expect(getComputedStyle(current).borderStyle).toBe('solid');
-		for (const ahead of shapes.slice(1)) {
-			expect(getComputedStyle(ahead).borderStyle).toBe('dashed');
-			expect(size(ahead).width).toBeCloseTo(size(current).width, 2);
-			expect(size(ahead).height).toBeCloseTo(size(current).height, 2);
+		for (const shape of shapes) {
+			expect(shape.width).toBeCloseTo(24, 1);
+			expect(shape.height).toBeCloseTo(24, 1);
 		}
-		for (const box of boxes.slice(1)) {
-			expect(box.width).toBeCloseTo(boxes[0]?.width ?? 0, 2);
-			expect(box.height).toBeCloseTo(boxes[0]?.height ?? 0, 2);
-		}
+		expect((shapes[1]?.left ?? 0) - (shapes[0]?.right ?? 0)).toBeCloseTo(6, 1);
+		expect((shapes[2]?.left ?? 0) - (shapes[1]?.right ?? 0)).toBeCloseTo(6, 1);
+		expect(shapes[2]?.right).toBeCloseTo(head.getBoundingClientRect().right, 1);
 	});
 
-	// the third reading, which a fresh card never shows: a step the donor has passed keeps a solid
-	// edge and no fill, at that same size, so the row reads as one shape in three states rather
-	// than as three shapes.
-	it('leaves a step the donor has passed a solid ring at the size of the one they stand on', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const shapes = marks(shadow).map((mark) => mark.querySelector('.step-mark') as HTMLElement);
-		const current = shapes[2] as HTMLElement;
-
-		for (const passed of shapes.slice(0, 2)) {
-			expect(getComputedStyle(passed).borderStyle).toBe('solid');
-			expect(getComputedStyle(passed).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-			expect(passed.getBoundingClientRect().width).toBeCloseTo(
-				current.getBoundingClientRect().width,
-				2
+	// every mark the donor is not standing on is one grey disc with its number in the quiet text
+	// step, whether the step is behind them or not reachable yet, as the design draws it; the one
+	// they stand on is the brand's fill.
+	it('fills the marks the donor is not on in the control rung and the current one in the brand', async () => {
+		const shapes = (shadow: ShadowRoot) =>
+			marks(shadow).map((mark) =>
+				getComputedStyle(mark.querySelector('.step-mark') as HTMLElement)
 			);
+		const fresh = (await mount()).shadow;
+		// the card opens one press from the second step (`settledDraft` in ../checkout.machine.ts),
+		// so the seeded amount is taken back first: the other tile clears it, and both marks ahead
+		// are then unreachable.
+		(fresh.querySelector('.other input') as HTMLInputElement).click();
+		await settle();
+		const grey = used(fresh, '--_n3');
+		const brand = used(fresh, '--_p');
+
+		const [first, ...ahead] = shapes(fresh);
+		expect(first?.backgroundColor).toBe(brand);
+		expect(first?.color).toBe(used(fresh, '--_on-p'));
+		for (const mark of ahead) {
+			expect(mark.backgroundColor).toBe(grey);
+			expect(mark.color).toBe(used(fresh, '--_n11'));
 		}
-		expect(getComputedStyle(current).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+
+		const reviewing = (await mount()).shadow;
+		await atReview(reviewing);
+		expect(shapes(reviewing).map((mark) => mark.backgroundColor)).toEqual([grey, grey, brand]);
 	});
 
 	// a pale seed's fill is near the card's own face, so the fill alone no longer separates solid from
@@ -2061,15 +2040,38 @@ describe('the step marks as laid out', () => {
 	});
 });
 
+// the two asks under the amount, as the design draws them: the small type step in the card's own
+// ink, one row apart.
+describe('the note and the dedication rows', () => {
+	it('sets their words at the small step in the card’s ink, a row apart', async () => {
+		const { shadow } = await mount();
+		const words = Array.from(
+			shadow.querySelectorAll<HTMLElement>('.step:not([hidden]) .disclosure > .check-row')
+		);
+		const card = getComputedStyle(shadow.querySelector('[part~="card"]') as HTMLElement);
+
+		expect(words).toHaveLength(2);
+		for (const row of words) {
+			expect(getComputedStyle(row).color).toBe(used(shadow, '--_n12'));
+			expect(parseFloat(getComputedStyle(row).fontSize)).toBeCloseTo(
+				parseFloat(card.fontSize) * 0.875,
+				1
+			);
+		}
+		const [note, tribute] = words.map((row) => row.getBoundingClientRect());
+		expect((tribute?.top ?? 0) - (note?.top ?? 0)).toBeCloseTo(44, 0);
+	});
+});
+
 // the skeleton, measured against the step it stands in for. what it has to be is the height a form
 // suggesting amounts comes out at, so the reflow when the configuration lands is a change of content
 // and not of height — and that is a laid-out fact about two trees under one set of tokens, which a
 // lightweight DOM cannot see.
 describe('the shape drawn before the org’s own is known', () => {
-	/** the common form: the usual five suggestions, which the shape is drawn for. */
+	/** the form a deployment starts with: three suggestions, which the shape is drawn for. */
 	const DEFAULT: FormConfig = {
 		...CONFIG,
-		suggestedAmountsMinor: [2500, 5000, 10_000, 25_000, 50_000]
+		currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10_000] }]
 	};
 
 	/** the skeleton, drawn inside the same card and under the same sheets as the step it mirrors. */
@@ -2099,10 +2101,10 @@ describe('the shape drawn before the org’s own is known', () => {
 			['skeleton-block skeleton-label', 'segment'],
 			['skeleton-block skeleton-label', 'tiles']
 		]);
-		// six shortcuts on the real grid, which is what wraps them into the rows a loaded tray has.
+		// four shortcuts on the real grid, which is what wraps them into the rows a loaded tray has.
 		const tiles = shape.querySelector('.tiles') as HTMLElement;
 		expect(Array.from(tiles.children).map((child) => child.className)).toEqual(
-			Array.from({ length: 6 }, () => 'skeleton-block skeleton-tile')
+			Array.from({ length: 4 }, () => 'skeleton-block skeleton-tile')
 		);
 	});
 
@@ -2179,16 +2181,6 @@ describe('the box a payment provider paints in', () => {
 		return node as HTMLElement;
 	}
 
-	/** the sentence the element is saying out loud, off the region that outlives every card. */
-	function said(shadow: ShadowRoot): string {
-		return (shadow.querySelector('[role="status"]') as HTMLElement).textContent ?? '';
-	}
-
-	/** the press that spends the money, on whichever step is on screen. */
-	function donate(shadow: ShadowRoot): void {
-		(shadow.querySelector(".step:not([hidden]) [part~='submit']") as HTMLElement).click();
-	}
-
 	// the reserve, measured: the provider's frame arrives whole tasks after the step is drawn, and a
 	// box that grows from nothing under a donor's eyes moves the button they are reaching for.
 	it('holds its reserved height on the step it is drawn on', async () => {
@@ -2201,52 +2193,6 @@ describe('the box a payment provider paints in', () => {
 		// and the node the provider is handed is inside it, which is what makes that box the one a
 		// frame would be measured against.
 		expect(mountNode(host).getBoundingClientRect().width).toBeGreaterThan(0);
-	});
-
-	// both channels, in a browser with a real caret in it: the box takes the caret and carries the
-	// sentence by `aria-describedby`, and the region says it as well.
-	it('takes the caret a refused press puts on it, and says the refusal too', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		donate(shadow);
-		await settle();
-
-		expect(shadow.activeElement).toBe(paymentBox(shadow));
-		expect(said(shadow)).toBe('Choose a payment method');
-	});
-
-	// and again on the press after it. the words do not change, so a region handed them a second
-	// time is not a change and is announced by nobody — the region is emptied and written again a
-	// task later, which is the whole of what a donor pressing Donate twice has to hear. Safari on
-	// macOS focuses no button on a click, so there the caret does not move on that second press
-	// either and this is the only channel left.
-	it('says the refusal again on the press after it', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		donate(shadow);
-		await settle();
-		donate(shadow);
-
-		expect(said(shadow)).toBe('');
-
-		await settle();
-
-		expect(said(shadow)).toBe('Choose a payment method');
-	});
-
-	// and the state the caret's own channel does not survive, which a host page can reach on its
-	// own: a `::part(payment)` rule wins over this element's own (every case above), so a page that
-	// hides the box takes the caret's landing place away with it. `focus()` on a box with no layout
-	// box is a no-op the platform reports to nobody.
-	it('announces the refusal where the box cannot take the caret', async () => {
-		const { tag, shadow } = await mount();
-		await atReview(shadow);
-		page(`${tag}::part(payment) { display: none }`);
-		donate(shadow);
-		await settle();
-
-		expect(shadow.activeElement).not.toBe(paymentBox(shadow));
-		expect(said(shadow)).toBe('Choose a payment method');
 	});
 });
 
@@ -3406,44 +3352,33 @@ describe('the surfaces a donor operates', () => {
 		}
 	});
 
-	// the lattice between the boxes is ruled in a border step off its ground: the cadence track's
-	// `--_n2` takes rung 6, and the amount tray's `--_n3` takes rung 7, the tray's own edge, where
-	// rung 6 reads too faint. a refused amount turns the tray's edge the danger colour and leaves the
-	// lines where they are.
-	it('rules the gaps on each tray in a border step that shows on its ground, refused or not', async () => {
+	// the gap between two cadences is ruled in a border step off the track's `--_n2`, rung 6. the
+	// amount tray rules none of its gaps, before a refusal and after it, when the tray's edge has
+	// turned the danger colour.
+	it('rules the cadence gaps in a border step that shows on their ground and no amount gap, refused or not', async () => {
 		const { shadow } = await mount();
 		const second = shadow.querySelector('.segment > label + label') as HTMLElement;
-		const divider = token(shadow, '--_n7');
 
 		expect(getComputedStyle(second, '::before').backgroundColor).toBe(token(shadow, '--_n6'));
 
-		// every line the tray draws: both ends of every tile, and the open entry's top line.
 		(shadow.querySelector('.other input') as HTMLInputElement).click();
 		await settle();
 		const tray = shadow.querySelector('.tiles') as HTMLElement;
-		const lines = (
-			[
-				...Array.from(tray.querySelectorAll(':scope > label')).flatMap((tile) => [
-					[tile, '::before'] as const,
-					[tile, '::after'] as const
-				]),
-				[tray.querySelector(':scope > .entry') as Element, '::after'] as const
-			] as const
-		).filter(([owner, end]) => getComputedStyle(owner, end).content !== 'none');
-		const colours = () =>
-			lines.map(([owner, end]) => [
-				`${owner.className || owner.localName}${end}`,
-				getComputedStyle(owner, end).backgroundColor
-			]);
-		expect(lines.length).toBeGreaterThan(4);
-		expect(colours()).toEqual(colours().map(([line]) => [line, divider]));
+		// the entry's `::before` is its focus ring's layer, not a line.
+		const drawn = () =>
+			Array.from(tray.querySelectorAll(':scope > label, :scope > .entry')).flatMap((box) =>
+				(box.matches('label') ? ['::before', '::after'] : ['::after']).filter(
+					(end) => getComputedStyle(box, end).content !== 'none'
+				)
+			);
+		expect(drawn()).toEqual([]);
 
 		// the free entry stands open and empty, so the press is refused for the amount.
 		onward(shadow);
 		await settle();
 
 		expect(getComputedStyle(tray).borderTopColor).toBe(token(shadow, '--_bad-edge'));
-		expect(colours()).toEqual(colours().map(([line]) => [line, divider]));
+		expect(drawn()).toEqual([]);
 	});
 
 	it('leaves the receipt bare: no fill, no frame, no pad', async () => {
@@ -3720,34 +3655,34 @@ describe('the option a donor chose', () => {
 		expect(chosen.getBoundingClientRect().height).toBe(neighbour.getBoundingClientRect().height);
 	});
 
-	// one weight resting and chosen, which is what keeps the press from moving anything. the box is
-	// a grid column either way, so what has to be measured is the word inside it: at two weights the
-	// glyphs widen under the finger that chose them and every figure on the row shifts against a
-	// line that was where the donor was reading.
-	it.each([
-		['the frequency track', "[part~='frequency-option']"],
-		['the amount grid', "[part~='amount-option']"]
-	])('draws a chosen word at the width it rested at on %s', async (_name, selector) => {
-		const { host, shadow } = await mount();
-		await reseed(host, '--donate-primary: oklch(0.45 0.18 25);');
-		const drawn = Array.from(
-			shadow.querySelectorAll(`.step:not([hidden]) ${selector}`)
-		) as HTMLElement[];
-		// the second, because the first is chosen from the first paint and has no resting width to
-		// have been measured at.
-		const option = drawn[1] as HTMLElement;
-		const word = option.querySelector('span') as HTMLElement;
-		const resting = word.getBoundingClientRect().width;
-		const weight = getComputedStyle(option).fontWeight;
+	// one weight resting and chosen on the cadence track, which is what keeps the press from moving
+	// anything there: the box is a grid column either way, so what has to be measured is the word
+	// inside it. the amount grid takes the design's medium on its chosen figure instead ("draws the
+	// amounts at the regular weight and the chosen one at the medium" above).
+	it.each([['the frequency track', "[part~='frequency-option']"]])(
+		'draws a chosen word at the width it rested at on %s',
+		async (_name, selector) => {
+			const { host, shadow } = await mount();
+			await reseed(host, '--donate-primary: oklch(0.45 0.18 25);');
+			const drawn = Array.from(
+				shadow.querySelectorAll(`.step:not([hidden]) ${selector}`)
+			) as HTMLElement[];
+			// the second, because the first is chosen from the first paint and has no resting width to
+			// have been measured at.
+			const option = drawn[1] as HTMLElement;
+			const word = option.querySelector('span') as HTMLElement;
+			const resting = word.getBoundingClientRect().width;
+			const weight = getComputedStyle(option).fontWeight;
 
-		(option.querySelector('input') as HTMLInputElement).click();
-		await settle();
-		await landed(option);
+			(option.querySelector('input') as HTMLInputElement).click();
+			await settle();
+			await landed(option);
 
-		expect(option.getAttribute('part')).toContain('selected');
-		expect(word.getBoundingClientRect().width).toBe(resting);
-		expect(getComputedStyle(option).fontWeight).toBe(weight);
-	});
+			expect(option.getAttribute('part')).toContain('selected');
+			expect(word.getBoundingClientRect().width).toBe(resting);
+			expect(getComputedStyle(option).fontWeight).toBe(weight);
+		}
+	);
 });
 
 // the three controls that answered a pointer with nothing until the rule at `--_p-hover` in
@@ -3801,7 +3736,10 @@ describe('what a pointer is answered with', () => {
 	// rule. so the bare card is the card this has to be measured on, and it steps the outline a
 	// field steps.
 	it('steps the free entry on a bare tray to that same edge', async () => {
-		const { shadow } = await mount({ ...CONFIG, suggestedAmountsMinor: [] });
+		const { shadow } = await mount({
+			...CONFIG,
+			currencies: [{ ...CONFIG.currencies[0], suggestedAmountsMinor: [] }]
+		});
 		const entry = shadow.querySelector(
 			".step:not([hidden]) .bare > [part~='amount-input']"
 		) as HTMLElement;
@@ -3906,9 +3844,9 @@ describe('the ring and the brand never touch', () => {
 	});
 
 	// the chosen tile is where a Tab into the amounts lands, and its lift is the mark: under the caret
-	// it reads band, ring, lift — the face's band at its edge, the ring past that, and the tile still
-	// raised under both. no brand edge is drawn, focused or not.
-	it('rings the chosen tile past the face’s band and keeps it raised, with no edge', async () => {
+	// it keeps the lift and takes the ring as an outline laid against its face, which keeps the ring
+	// inside the pad between it and the next tile. no brand edge is drawn, focused or not.
+	it('rings the chosen tile against its face and keeps it raised, with no edge', async () => {
 		const { host, shadow } = await mount();
 		await reseed(host, SEEDS);
 		const tile = shadow.querySelector(
@@ -3916,14 +3854,12 @@ describe('the ring and the brand never touch', () => {
 		) as HTMLElement;
 		await caretOn(tile.querySelector('input') as HTMLInputElement);
 		const drawn = getComputedStyle(tile);
-		const ring = used(shadow, '--_focus-ring');
-		const band = used(shadow, '--_n1');
 
-		expect(drawn.outlineColor).toBe('rgba(0, 0, 0, 0)');
-		expect(drawn.boxShadow).toContain(band);
-		expect(drawn.boxShadow).toContain(ring);
-		expect(drawn.boxShadow.indexOf(band)).toBeLessThan(drawn.boxShadow.indexOf(ring));
-		expect(drawn.boxShadow.endsWith(lift(shadow))).toBe(true);
+		expect(drawn.outlineStyle).toBe('solid');
+		expect(drawn.outlineColor).toBe(used(shadow, '--_focus-ring'));
+		expect(drawn.outlineOffset).toBe('0px');
+		expect(drawn.boxShadow).toBe(lift(shadow));
+		expect(drawn.borderTopWidth).toBe('0px');
 	});
 
 	// the one control the primary fills is the registry's button, and it rings itself the
@@ -4385,6 +4321,10 @@ describe('a refusal under its box', () => {
 			expect(box.checkVisibility(), box.className).toBe(true);
 		}
 		expect(columns()).toBe(before);
+		// read with the caret off the tray: the box the caret is in draws its focus ring on its own
+		// `::before` (`[part~='amount-input']:has(input:focus-visible)::before` in ./parts.css), which
+		// is no line of the tray's.
+		(shadow.activeElement as HTMLElement | null)?.blur();
 		expect(lines()).toEqual(ruled);
 	});
 
@@ -4595,7 +4535,7 @@ describe('the amount tray’s plane', () => {
 		}
 	});
 
-	it('stands the chosen amount clear of the lines and the tray’s edge on every side', async () => {
+	it('stands the chosen amount clear of its neighbour and the tray’s edge on every side', async () => {
 		const { shadow } = await mount();
 		const tray = shadow.querySelector('.tiles') as HTMLElement;
 		const chosen = shadow.querySelector("[part~='amount-option'][part~='selected']") as HTMLElement;
@@ -4611,21 +4551,19 @@ describe('the amount tray’s plane', () => {
 		]) {
 			expect(gap).toBeGreaterThan(1);
 		}
-		// the line after it stands in the gap, so the piece clears it by the pad as well.
+		// the tile after it stands a gap away, so the piece clears it as well.
 		const next = chosen.nextElementSibling as HTMLElement;
-		const line = getComputedStyle(next, '::before');
-		const lineLeft = next.getBoundingClientRect().left + Number.parseFloat(line.left);
-		expect(lineLeft - piece.right).toBeGreaterThan(1);
+		expect(next.getBoundingClientRect().left - piece.right).toBeGreaterThan(1);
 	});
 
-	// each end of every line is the content box's edge: the border's width and the tray's pad in from
-	// the tray's own box. a line short of it leaves a hole in the board; one past it touches the edge.
-	// the exception is the verticals' bottom, which stops in the gap above the free entry's row.
+	// the tiles fill the tray's content box: the border's width and the tray's pad in from the tray's
+	// own box on every side, and nothing drawn between them. the fixture's four amounts and other are
+	// two rows of three at either width, other on the second.
 	describe.each([
-		['one row', 560, 1],
-		['two by two', 300, 2]
-	])('the lines in the %s layout', (_name, width, rows) => {
-		it('end on the tray’s padding edge, both ways', async () => {
+		['wide', 560],
+		['narrow', 300]
+	])('the tiles on a %s card', (_name, width) => {
+		it('reach the tray’s padding edge, both ways, with no line between them', async () => {
 			const { host, shadow } = await mount();
 			host.style.display = 'block';
 			host.style.inlineSize = `${width}px`;
@@ -4641,47 +4579,22 @@ describe('the amount tray’s plane', () => {
 				bottom: edge.bottom - inset
 			};
 
-			// the case reached the layout it names: the suggested amounts stand in this many rows,
-			// the free entry's own row after them.
-			const cells = Array.from(tray.querySelectorAll("[part~='amount-option']:not(.other)"));
+			// the case reached the layout it names: the amounts and other stand in two rows.
+			const cells = Array.from(tray.querySelectorAll("[part~='amount-option']"));
 			expect(new Set(cells.map((cell) => Math.round(cell.getBoundingClientRect().top))).size).toBe(
-				rows
+				2
 			);
 
-			const verticals: { top: number; bottom: number }[] = [];
-			const horizontals: { left: number; right: number }[] = [];
-			for (const cell of Array.from(tray.children) as HTMLElement[]) {
-				if (cell.getBoundingClientRect().width === 0) continue;
+			const boxes = cells.map((cell) => cell.getBoundingClientRect());
+			expect(Math.min(...boxes.map((box) => box.top))).toBeCloseTo(content.top, 0);
+			expect(Math.max(...boxes.map((box) => box.bottom))).toBeCloseTo(content.bottom, 0);
+			expect(Math.min(...boxes.map((box) => box.left))).toBeCloseTo(content.left, 0);
+			expect(Math.max(...boxes.map((box) => box.right))).toBeCloseTo(content.right, 0);
+			for (const cell of cells) {
 				for (const end of ['::before', '::after']) {
-					const line = getComputedStyle(cell, end);
-					if (line.content === 'none') continue;
-					const at = cell.getBoundingClientRect();
-					const left = at.left + Number.parseFloat(line.left);
-					const top = at.top + Number.parseFloat(line.top);
-					const w = Number.parseFloat(line.width);
-					const h = Number.parseFloat(line.height);
-					if (h > w) verticals.push({ top, bottom: top + h });
-					else horizontals.push({ left, right: left + w });
+					expect(getComputedStyle(cell, end).content, `${cell.textContent}${end}`).toBe('none');
 				}
 			}
-
-			expect(verticals.length).toBeGreaterThan(0);
-			expect(Math.min(...verticals.map((v) => v.top))).toBeCloseTo(content.top, 0);
-			// the verticals stop on the far edge of the horizontal above the free entry, which is a
-			// hairline centred mid-gap between the last row of tiles and the entry.
-			const lastTileBottom = Math.max(...cells.map((cell) => cell.getBoundingClientRect().bottom));
-			const entryTop = (tray.querySelector('.other') as HTMLElement).getBoundingClientRect().top;
-			const hairline = Number.parseFloat(drawn.borderTopWidth);
-			expect(Math.max(...verticals.map((v) => v.bottom))).toBeCloseTo(
-				(lastTileBottom + entryTop + hairline) / 2,
-				1
-			);
-			for (const h of horizontals) {
-				expect(h.left).toBeCloseTo(content.left, 0);
-				expect(h.right).toBeCloseTo(content.right, 0);
-			}
-			// one above each row after the first, and the one above the free entry.
-			expect(horizontals).toHaveLength(rows);
 		});
 	});
 });

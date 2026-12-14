@@ -81,7 +81,7 @@ describe('fixture modules', () => {
 		it('leaves out each spec and fixture name a vitest config includes', () => {
 			for (const name of [
 				'src/staff-session.db.spec.ts',
-				'src/lib/donate/card.dom.spec.tsx',
+				'src/lib/donate/page-view.dom.spec.tsx',
 				'src/save-state.react.dom.spec.ts',
 				'src/a.test.ts',
 				'src/b.spec.js',

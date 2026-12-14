@@ -1,0 +1,39 @@
+/*
+ * the registry seam: the one part the review step draws that the design registry does not have,
+ * laid out here and nowhere else so its release replaces this sheet whole. the block names the part
+ * the registry owes. nothing here is decoration of the form's own: positions, sizes from ./tokens.css,
+ * and the colours the design gives each piece, through the same aliases every sheet reads.
+ */
+
+/*
+ * the list row with a trailing action (../views.ts, the review step's method row): the rail picked,
+ * its mark in its own column, its name, and the quiet Change at its end, on the row's centre line. it
+ * stands alone under the receipt, so no rule over it. the registry's option row is a button picked
+ * from a list (../registry/styles/option-row-css.usage.md) and covers no row holding an action of its
+ * own, so this one stays a seam.
+ */
+.ds-list-row {
+	display: flex;
+	align-items: center;
+	gap: var(--_sp3);
+	inline-size: 100%;
+	min-block-size: calc(var(--_row-min) + var(--_sp1));
+	color: var(--_n12);
+}
+
+.ds-list-row-mark {
+	display: flex;
+	flex: none;
+	align-items: center;
+	inline-size: calc(var(--_sp4) * 2);
+	color: var(--_n11);
+}
+
+.ds-list-row-mark > .method-mark {
+	inline-size: var(--_sp5);
+	block-size: var(--_sp5);
+}
+
+.ds-list-row-label {
+	flex: 1;
+}

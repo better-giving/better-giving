@@ -1,23 +1,16 @@
 import { CARD_THEME } from '@better-giving/form/parts';
 import { brandScaleCss, generateBrandScale } from '@better-giving/form/styles/radix-scale';
-import {
-	createContext,
-	useContext,
-	useId,
-	useMemo,
-	type CSSProperties,
-	type ReactNode
-} from 'react';
+import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { Layout } from '../page/shape';
 
 // the outer node of every donor page, and the one place its colour is set.
 //
 // it carries `data-donate-root`, which is the selector packages/form/src/styles/tokens.css declares
 // the form's private layer on outside a shadow root. so the brand clamp, the ladder and the corners
-// are declared here once for the whole page, and the donation card and every section under it read
-// the same ones. `data-layout` is the whole layout the page is drawn in, for ./page.css to arrange
-// the sections by, and `data-profile` marks the Donation page under its profile head, which is drawn
-// in the campaign's three layouts from parts of its own.
+// are declared here once for the whole page, and every section under it reads the same ones.
+// `data-layout` is the whole layout the page is drawn in, for ./page.css to arrange the sections
+// by, and `data-profile` marks the Donation page under its profile head, which is drawn in the
+// campaign's three layouts from parts of its own.
 //
 // the brand colour is the page's only accent, set inline as the `--donate-primary` seed. a page with
 // no brand colour sets none and writes no scale, and draws the registry's default theme, whose
@@ -27,13 +20,12 @@ import type { Layout } from '../page/shape';
 // runs on its own seed (packages/form/src/styles/radix-scale.ts), so a donor page and an embedded
 // form draw one scale from one colour. it is rendered here, on the server, as a `<style>` setting
 // the registry's `--accent-1`…`--accent-12` and `--accent-contrast` (`brandScaleCss`) on this root,
-// and on the donation card's own `[data-donate-root]` inside it. both carry `data-brand-scope`, one
-// id per page root, so two roots on one document never read each other's scale. ./card.tsx reads
-// the id with `useBrandScope`. the form's `--_a*` and `--_p` aliases are declared one node under
-// each root (packages/form/src/styles/tokens.css) and read these steps from there.
+// which carries `data-brand-scope`, one id per page root, so two roots on one document never read
+// each other's scale. the form's `--_a*` and `--_p` aliases are declared one node under the root
+// (packages/form/src/styles/tokens.css) and read these steps from there.
 //
-// it carries `data-theme` as the card's root does, for the registry's presses the page draws
-// outside the card (Play in ./sections/videos.tsx, Show more in ./sections/messages.tsx): their
+// it carries `data-theme` as the form's own root does, for the registry's presses the page draws
+// outside the form (Play in ./sections/videos.tsx, Show more in ./sections/messages.tsx): their
 // `--primary` and `--ring` are roles the registry declares on `:root` and on every `[data-theme]`
 // (packages/form/src/registry/styles/colors.css) and a custom property is substituted where it is
 // declared, so read from `:root` they hold the default theme's blue. declared here they read the
@@ -68,14 +60,7 @@ export type PageRootProps = {
 	readonly children: ReactNode;
 };
 
-const BrandScope = createContext<string | undefined>(undefined);
-
-/** the `data-brand-scope` of the page root drawn around this node, or nothing outside one. */
-export function useBrandScope(): string | undefined {
-	return useContext(BrandScope);
-}
-
-/** what the scale's rules match: every `[data-donate-root]` one page root's id is on. */
+/** what the scale's rules match: the `[data-donate-root]` one page root's id is on. */
 export function brandScopeSelector(scope: string): string {
 	return `[data-donate-root][data-brand-scope="${scope}"]`;
 }
@@ -114,11 +99,9 @@ export function PageRoot({
 			{/* plain children: react's server renderer leaves quotes in a `<style>` as they are and
 			    breaks only a `</style` that would close it early. */}
 			{css === null ? null : <style>{css}</style>}
-			<BrandScope value={scope}>
-				{header}
-				<div className="page-ground">{children}</div>
-				{footer}
-			</BrandScope>
+			{header}
+			<div className="page-ground">{children}</div>
+			{footer}
 		</div>
 	);
 }

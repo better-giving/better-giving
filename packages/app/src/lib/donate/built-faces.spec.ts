@@ -62,11 +62,16 @@ describe('the faces the app build emits', () => {
 		]);
 	}, 60_000);
 
-	it('declares plain Red Hat Text, Display and Mono for /admin and the donor pages', () => {
+	it('declares plain Red Hat Text, Display and Mono for /admin and the donor pages, and their stand-ins', () => {
+		// the stand-ins are local faces resized to red hat's (packages/operator/src/styles/fonts.css)
 		expect([...new Set(facesDeclared(admin.css))].sort()).toEqual([
 			'Red Hat Display',
+			'Red Hat Display DejaVu',
+			'Red Hat Display Liberation',
 			'Red Hat Mono',
-			'Red Hat Text'
+			'Red Hat Text',
+			'Red Hat Text DejaVu',
+			'Red Hat Text Liberation'
 		]);
 	});
 

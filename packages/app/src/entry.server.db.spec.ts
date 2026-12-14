@@ -16,16 +16,27 @@ import type { ConfigEnv } from '$lib/server/config/env';
 import { createDb } from '$lib/server/db/client';
 import { edgeCache } from '$lib/server/edge-cache.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
+import { defaultCampaign } from '$lib/page/defaults';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
-import { supporterPage } from '$lib/server/db/schema';
-import { emptySupporterTables, pendingPage } from '$lib/server/supporters/fundraiser.testing';
+import { NEW_FORM } from '$lib/forms/new-form';
+import { parseFormInput } from '$lib/server/forms/form-input';
+import { ownedFormInsert } from '$lib/server/forms/queries';
+import { page, supporterPage } from '$lib/server/db/schema';
+import {
+	emptySupporterTables,
+	pendingPage,
+	STARTED_AT
+} from '$lib/server/supporters/fundraiser.testing';
+import { signInWithLink } from '$lib/server/supporters/links';
 import { startSupporterSession } from '$lib/server/supporters/session';
 import * as entryServer from './entry.server';
 import { requestContext } from './request-context';
 import * as root from './root';
 import * as layout from './routes/_app';
 import * as dashboard from './routes/_app.admin._index';
+import * as campaignPage from './routes/$slug';
 import * as donorPage from './routes/_index';
+import * as fundraiserPage from './routes/f.$slug';
 import * as stripeWebhook from './routes/api.stripe.webhook';
 import * as sponsorEvents from './routes/api.sponsor.events';
 import * as publicApi from './routes/api.v1';
@@ -203,6 +214,8 @@ const handle = createRequestHandler(
 			path: 'programs/:id/preview',
 			module: programPreview
 		},
+		{ id: 'routes/$slug', parentId: 'root', path: ':slug', module: campaignPage },
+		{ id: 'routes/f.$slug', parentId: 'root', path: 'f/:slug', module: fundraiserPage },
 		{ id: 'routes/api.v1', parentId: 'root', path: 'api/v1', module: publicApi },
 		{
 			id: 'routes/api.v1.forms.$id.config',
@@ -564,6 +577,91 @@ describe('the donor page', () => {
 	});
 });
 
+/** a deployment's Stripe keys, so a served config takes a gift and a page draws its form. */
+const STRIPE_KEYS = {
+	STRIPE_SECRET_KEY: 'sk_test_abc',
+	STRIPE_PUBLISHABLE_KEY: 'pk_test_abc',
+	STRIPE_WEBHOOK_SECRET: 'whsec_abc'
+};
+
+/**
+ * every hosted page mounts the form element, whose `/embed.js` and the runtime it injects are
+ * this deployment's own files, so `'self'` in `script-src` is what loads them; the processors the
+ * runtime injects are allowed by origin. the Donation page is the case above; the previews and the
+ * program pages are below.
+ */
+describe('a campaign’s address and a supporter’s fundraiser', () => {
+	const paths: Record<'a campaign' | 'a fundraiser', string | null> = {
+		'a campaign': null,
+		'a fundraiser': null
+	};
+
+	// a deployment able to draw both pages, its served cadences and rails kept for the editor's
+	// preview's reasons below: a live campaign, and a fundraiser its supporter has opened the link for.
+	beforeAll(async () => {
+		await emptySupporterTables();
+		await writeOrgRow(client, { tax_id: '12-3456789' });
+		for (const [path, kept] of [
+			['/__recurring-cadences', ['one_time']],
+			['/__offered-rails', ['card']]
+		] as const) {
+			await edgeCache().put(
+				new Request(`${ORIGIN}${path}`),
+				new Response(JSON.stringify(kept), {
+					headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+				})
+			);
+		}
+		const db = createDb(client);
+		// a live campaign and the live settings row it owns, as publish leaves them
+		const settings = parseFormInput({ ...NEW_FORM, name: 'Winter coat drive', status: 'live' });
+		if (!settings.ok) throw new Error('the fixture settings did not parse');
+		const owned = ownedFormInsert(db, settings.value);
+		await db.batch([
+			owned.statement,
+			db.insert(page).values({
+				type: 'campaign',
+				name: 'Winter coat drive',
+				slug: 'winter-coat-drive',
+				state: 'live',
+				formId: owned.id,
+				draft: JSON.stringify(defaultCampaign()),
+				published: JSON.stringify(defaultCampaign())
+			})
+		]);
+		paths['a campaign'] = '/winter-coat-drive';
+		const { slug, token } = await pendingPage(db);
+		// opened at the start's own instant, so the link is still one that opens
+		if (!(await signInWithLink(db, new Request(ORIGIN), token, STARTED_AT)).ok) {
+			throw new Error('the fixture fundraiser’s link did not open');
+		}
+		paths['a fundraiser'] = `/f/${slug}`;
+	});
+	afterAll(emptySupporterTables);
+
+	it.each(['a campaign', 'a fundraiser'] as const)(
+		'draws %s’s gift form under the donor page’s policy, loading its loader from this origin',
+		async (drawn) => {
+			const path = paths[drawn];
+			if (path === null) throw new Error(`the fixtures set no address for ${drawn}`);
+			const response = await send(path, undefined, STRIPE_KEYS);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('content-type')).toMatch(/^text\/html/);
+			const policy = directives(response.headers.get('content-security-policy'));
+			const nonce = policyNonce(policy);
+			expect(policy.get('script-src')?.slice(0, 3)).toEqual([
+				"'self'",
+				`'nonce-${nonce}'`,
+				'https://js.stripe.com'
+			]);
+			expect(policy.get('connect-src')?.[0]).toBe("'self'");
+			const html = await response.text();
+			expect(html).toContain('<div data-gift-form-reserve=""');
+			expect(scriptTags(html).filter((tag) => tag.includes('src="/embed.js"'))).toHaveLength(1);
+		}
+	);
+});
+
 describe('the editor’s preview of a page', () => {
 	let pageId: string;
 
@@ -651,12 +749,6 @@ describe('a program’s page and the program editor’s preview of it', () => {
 		await run(stmt("update program set status = 'archived', archived_at = 0"));
 		await run(stmt('delete from org_profile'));
 	});
-
-	const STRIPE_KEYS = {
-		STRIPE_SECRET_KEY: 'sk_test_abc',
-		STRIPE_PUBLISHABLE_KEY: 'pk_test_abc',
-		STRIPE_WEBHOOK_SECRET: 'whsec_abc'
-	};
 
 	it('may be framed by no one at the page’s own address', async () => {
 		const response = await send(`/programs/${PROGRAM_ID}`, undefined, STRIPE_KEYS);

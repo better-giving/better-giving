@@ -5,19 +5,18 @@ import {
 	coinRefusalSentence,
 	coinReview,
 	FLAG_SRC,
-	continueCase,
 	currencyOf,
+	giftEntry,
 	noStockMatch,
-	unitEntry,
 	unitKey,
 	unitOfKey,
 	unitPill,
 	STOCK_SEARCH_FAILED
 } from './unit';
-import type { FormConfig, PaymentMethod } from './v1';
+import type { FormConfig } from './v1';
 
-// node pool: the first step's words and the readings drawn from them, with no DOM. the element and
-// the deployment's own donation page draw from these and from `connect` alone.
+// node pool: the first step's words and the readings drawn from them, with no DOM. the element
+// draws from these and from `connect` alone.
 
 const BTC = {
 	coin: 'btc',
@@ -40,7 +39,7 @@ const CONFIG = {
 	locale: 'en-US',
 	paymentMethods: ['card', 'ach', 'crypto', 'stock'],
 	coins: [ETH, BTC]
-} as unknown as FormConfig;
+} as unknown as FormConfig & { readonly currency: string };
 
 const BOTH = { coin: true, stock: true };
 
@@ -80,7 +79,7 @@ describe('the unit pill', () => {
 	});
 
 	it('stacks no flag for a currency the table has none for', () => {
-		const yen = { ...CONFIG, currency: 'jpy' } as FormConfig;
+		const yen = { ...CONFIG, currency: 'jpy' };
 		expect(unitPill(yen, { coin: false, stock: true }, undefined).marks).toEqual([APPLE]);
 	});
 
@@ -177,39 +176,39 @@ describe('the entry for a gift in kind', () => {
 		expect(COIN_PRICE_FAILED).toBe(
 			'Couldn’t check the price. Retype the amount or pick the coin again.'
 		);
-		expect(unitEntry(CONFIG, BTC_UNIT, { status: 'unpriced' })).toEqual({
+		expect(giftEntry(CONFIG, BTC_UNIT, { status: 'unpriced' }, null)).toEqual({
+			label: null,
 			name: 'Amount',
-			unitLabel: 'BTC',
-			estimate: null,
-			estimateDescription: null,
+			figure: null,
+			description: null,
 			unpriced: COIN_PRICE_FAILED
 		});
-		expect(unitEntry(CONFIG, BTC_UNIT, { status: 'pricing' })?.unpriced).toBeNull();
-		expect(unitEntry(CONFIG, BTC_UNIT, null)?.unpriced).toBeNull();
+		expect(giftEntry(CONFIG, BTC_UNIT, { status: 'pricing' }, null)?.unpriced).toBeNull();
+		expect(giftEntry(CONFIG, BTC_UNIT, null, null)?.unpriced).toBeNull();
 		expect(
-			unitEntry(CONFIG, { kind: 'stock', ticker: 'AAPL' }, { status: 'unpriced' })?.unpriced
+			giftEntry(CONFIG, { kind: 'stock', ticker: 'AAPL' }, { status: 'unpriced' }, null)?.unpriced
 		).toBeNull();
 	});
 
 	it('draws a priced coin amount’s figure in the box and describes the box in words', () => {
-		expect(unitEntry(CONFIG, BTC_UNIT, { status: 'priced', minor: 48_210 })).toEqual({
+		expect(giftEntry(CONFIG, BTC_UNIT, { status: 'priced', minor: 48_210 }, null)).toEqual({
+			label: null,
 			name: 'Amount',
-			unitLabel: 'BTC',
-			estimate: '≈ $482.10',
-			estimateDescription: 'About $482.10 in US dollars',
+			figure: '~$482.10',
+			description: 'About $482.10 in US dollars',
 			unpriced: null
 		});
 		expect(
-			unitEntry({ ...CONFIG, currency: 'eur' }, BTC_UNIT, { status: 'priced', minor: 48_210 })
-		).toMatchObject({ estimate: '≈ €482.10', estimateDescription: 'About €482.10' });
+			giftEntry({ ...CONFIG, currency: 'eur' }, BTC_UNIT, { status: 'priced', minor: 48_210 }, null)
+		).toMatchObject({ figure: '~€482.10', description: 'About €482.10' });
 	});
 
-	it('states no valuation sentence and no figure under a share count', () => {
-		expect(unitEntry(CONFIG, { kind: 'stock', ticker: 'AAPL' }, null)).toEqual({
-			name: 'Number of shares',
-			unitLabel: 'shares',
-			estimate: null,
-			estimateDescription: null,
+	it('states no figure under a share count whose ticker has no price', () => {
+		expect(giftEntry(CONFIG, { kind: 'stock', ticker: 'AAPL' }, null, '10')).toEqual({
+			label: 'How many shares',
+			name: 'How many shares',
+			figure: null,
+			description: null,
 			unpriced: null
 		});
 	});
@@ -234,43 +233,8 @@ describe('a coin refusal beside the entry', () => {
 	});
 });
 
-describe('the Continue on the first step', () => {
-	const withRails = (paymentMethods: readonly PaymentMethod[]) =>
-		({ ...CONFIG, paymentMethods }) as FormConfig;
-
-	it('names the payment step and lists its methods in order, crypto and stock never among them', () => {
-		const config = withRails(['venmo', 'stock', 'ira_qcd', 'card', 'crypto', 'ach']);
-		expect(continueCase(config, false)).toEqual({
-			case: 'methods',
-			label: 'Continue',
-			eyebrow: 'Next: payment',
-			name: 'Continue to payment',
-			description: 'Payment methods on the next step: Card, Bank account, Venmo, IRA (QCD)',
-			methods: [
-				{ method: 'card', label: 'Card' },
-				{ method: 'ach', label: 'Bank account' },
-				{ method: 'venmo', label: 'Venmo' },
-				{ method: 'ira_qcd', label: 'IRA (QCD)' }
-			]
-		});
-	});
-
-	it('keeps the eyebrow where one method is configured', () => {
-		expect(continueCase(withRails(['card']), false)).toMatchObject({
-			case: 'one-method',
-			eyebrow: 'Next: payment',
-			description: 'Payment methods on the next step: Card',
-			methods: [{ method: 'card', label: 'Card' }]
-		});
-	});
-
-	it('is a plain Continue for a coin or stock gift, which chooses no payment method', () => {
-		expect(continueCase(CONFIG, true)).toEqual({ case: 'in-kind', label: 'Continue' });
-	});
-});
-
 describe('a coin gift’s review step', () => {
-	const ORG = { ...CONFIG, orgLegalName: 'Cedar Fork Community Pantry Inc.' } as FormConfig;
+	const ORG = { ...CONFIG, orgLegalName: 'Cedar Fork Community Pantry Inc.' };
 
 	it('states the gift, the fee it adds and the total, each as about, with the switch on', () => {
 		expect(
@@ -282,7 +246,7 @@ describe('a coin gift’s review step', () => {
 			feeSwitch: 'Cover the processing fee',
 			fee: '+ about $22.73',
 			feeLine: 'You add about $22.73 toward the processing fee.',
-			totalLabel: 'Total today',
+			totalLabel: 'Total',
 			total: 'About $2,272.73',
 			action: 'Continue'
 		});

@@ -7,9 +7,8 @@
  *
  * two mechanisms answer instead, and which one a rule takes is a decision rather than a habit. a
  * container query against the card is for a change the card makes as a whole — the interior's inset,
- * the pair of name fields, the amount tray's columns. the tray is itself a query container for one
- * reason: the grid lines drawn across it are measured in `cqi`, its own content width. the
- * frequency track (`.segment`) is a query container too, and ./parts.css queries it for its lines.
+ * the pair of name fields. the frequency track (`.segment`) is a query container too, and
+ * ./parts.css queries it for the lines between its options.
  *
  * nothing in this file transitions. a reflow here is caused by a host resizing their own layout
  * or collapsing a sidebar, and animating a reflow they caused produces a scramble that reads as a
@@ -125,9 +124,11 @@ form {
 	/*
 	 * the query container every breakpoint below resolves against, and the reason the form is
 	 * correct in a sidebar it was never measured in. named rather than anonymous so a condition
-	 * cannot silently start resolving against something nested inside it later.
+	 * cannot silently start resolving against something nested inside it later. `ds-bottom-sheet` is
+	 * the name the registry's bottom sheet queries its host by, which this declaration would otherwise
+	 * drop (../registry/styles/bottom-sheet-css.css).
 	 */
-	container: donate / inline-size;
+	container: donate ds-bottom-sheet / inline-size;
 	display: grid;
 	/*
 	 * the rows are their own height and the card keeps whatever is left over. it matters on the
@@ -148,28 +149,44 @@ form {
  * "reserves exactly the height the element's own sheet holds after it" in ../parts.spec.ts is what
  * keeps them one value.
  *
- * it ends where the wait does. the reserve is a guess at the tallest common card, taken at the top
- * of a range rather than fitted (../embed/reservation.ts argues the number at length), so a card
- * left standing in it is a short step stretched to a height nothing on it asked for — the amount
- * step, which is the first thing a donor sees, is the shortest of the three. the host's page has
- * already been laid out around the reserve by then and gives the difference back once; every
- * screen after that is the card's own height.
+ * it ends where the wait does. the reserve is the first step of a default deployment on a wide
+ * card (../embed/reservation.ts argues the number), so a card left standing in it is any other
+ * shape stretched or squeezed to a height nothing on it asked for. the host's page has already been
+ * laid out around the reserve by then and settles by the difference once; every screen after that
+ * is the card's own height.
+ *
+ * a page that knows its form's first step supplies that height as `--donate-reserve`
+ * (`RESERVE_PROPERTY` in ../embed/reservation.ts), set on the element or above it and inherited
+ * into this root, and the wait stands at it; the fixed number is the fallback for a page that
+ * supplies none, which is every pasted snippet that does not set it.
+ *
+ * a supplied height is a ceiling as well as a floor. the skeleton is a default form's shape (see
+ * `createSkeleton` in ../views.ts) and stands taller than a form offering one cadence, so left to
+ * its content the wait would outgrow the page's box and give it back as the step lands. so the card
+ * stops at the supplied height and its paint is cut there. `contain` rather than `overflow`: a host's
+ * `::part(card)` may set `overflow: visible`, as the deployment's own card layout does, and the cut
+ * skeleton would then paint over the page under the card. with nothing supplied there is no
+ * ceiling, and a host's taller `slot="loading"` content grows the card as before. the paint
+ * containment is on either way: what the wait's content paints outside its box (a shadow, a
+ * tooltip) is cut at the box, and the box is the containing block of anything `position: fixed`
+ * inside it.
  *
  * `min-height` rather than the logical property every other length in this file is written in, and
  * it is the one place that spelling is load-bearing: the pasted rule is `min-height` and the tie
  * between the two is textual.
  */
 .loading {
-	/* raw-length-ok: the reserve, at the top of a range rather than fitted, as argued above. */
-	min-height: 620px;
+	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
+	min-height: var(--donate-reserve, 561px);
+	max-height: var(--donate-reserve, none);
+	contain: paint;
 }
 
 /*
- * the padded interior, and the reason it is a box of its own rather than padding on the card:
- * `[part~='card']` is named, so a host's `::part(card)` padding beats anything this sheet declares
- * there and the interior would be at their measure rather than at `--_inset`. one box inside it
- * that no part name reaches is what keeps the inset the element's own, which is what
- * ../../custom-elements.json tells an integrator on that part.
+ * the padded interior, and the reason it is a box of its own rather than padding on the card: a
+ * host's `::part(card)` padding is added to this inset rather than replacing it, and the inset has a
+ * public name of its own, `body` (../parts.ts), so a host standing the form in a panel that already
+ * carries an inset sets this one to zero there — ../../custom-elements.json says so on both parts.
  *
  * every state the card draws goes through here, and the padding is the whole of why: a node
  * appended to the card itself stands outside the inset with one pixel of border beside it.
@@ -296,7 +313,9 @@ form {
  * these items — the marks end the line whatever else is ever put on it.
  *
  * no gap between them. they abut, and ./parts.css is where that is load-bearing: each is a target
- * in its own right, and a gap would be a strip of the line belonging to neither.
+ * in its own right, and a gap would be a strip of the line belonging to neither. each target is its
+ * circle and the inside step wide, so the line ends half that step past the last circle, and the
+ * negative end margin puts that circle on the head's end edge, where the design draws it.
  *
  * the box is one line of the heading, and the marks are centred on it — which is what puts them on
  * the heading's first line rather than in the middle of however many lines it takes. it is stated
@@ -310,6 +329,7 @@ form {
 	align-items: center;
 	block-size: calc(var(--_t-lg) * var(--_lh-tight));
 	margin-inline-start: auto;
+	margin-inline-end: calc(var(--_gap-inside) / -2);
 }
 
 /*
@@ -481,7 +501,7 @@ form {
 	gap: var(--_sp3);
 }
 
-.amount-head:has(> .unit-pill) {
+.amount-head:has(> .unit-pill:not([hidden])) {
 	/* raw-length-ok: the design's 36px How much line the 28px pill centres in. */
 	min-block-size: 36px;
 }
@@ -508,47 +528,33 @@ form {
 }
 
 /*
- * the amount grid: its cells are the org's presets and the other tile after them, two across on a
- * narrow card and as many as there are cells up to four on a wide one, and every row is full —
- * other takes whatever its row has left, so no cell on the board stands empty. a preset on the
- * second row is the width of one on the first, because a wider one is two figures at two sizes
- * that mean the same thing; other is the one box that spans.
- *
- * the count of cells is read off the other tile's own place among the tray's children: it follows
- * the presets (`build` in ../views.ts), so `:nth-child` on it is the number of cells, and the span
- * it takes is what four, or two, leaves over. a tray with no other tile is bare or a skeleton and
- * takes the columns and no span. the breakpoint is the card's wide one (`@container donate
- * (min-width: calc(26em - 2px))` below), off the card's clamped root rather than the host
- * document's.
+ * the amount grid: its cells are the org's presets and the Other tile after them, three across on a
+ * card of any width, the design's three-across tray at 1440 and at 375 alike. Other is one cell like
+ * the presets and stands in the cell after the last of them, so a count that does not fill its last
+ * row leaves the rest of that row empty: every box is the width of every other, because a wider one
+ * is two figures at two sizes that mean the same thing.
  *
  * the free entry is one of these boxes rather than a control under them, and it takes a row of its
  * own: a tile's cell holds a figure and nothing else, and the entry carries a mark at each end of
- * the figure, which at the 375px card leaves the word in it cut.
+ * the figure, which in a third of the 375px card leaves the word in it cut.
  *
  * the tray the boxes stand on is painted in ./parts.css (`.segment, .tiles`); this is the flow
- * inside it. the gap is twice the tray's own inset, on both trays alike, because a grid line
- * stands at the middle of it (./parts.css, the grid-line rules): a chosen box then stands off the
- * line beside it by exactly what it stands off the tray's edge. the tray is a query container so
- * those lines can be drawn the tray's content width across in `cqi`; nothing queries it.
+ * inside it. the gap is the tray's own inset, so the tiles stand as far from each other as from
+ * the tray's edge, with no line between them: the tray's fill is all that separates two figures.
  */
 .tiles {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--_sp2);
-	container-type: inline-size;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--_sp1);
 }
 
 .tiles > * {
 	min-inline-size: 0;
 }
 
-.tiles > .entry {
+/* the free entry and a coin amount's estimate under it (`.unit-figure` in ./parts.css). */
+.tiles > :is(.entry, .unit-figure) {
 	grid-column: 1 / -1;
-}
-
-/* two across: an odd cell count leaves other alone on its row. */
-.tiles > .other:nth-child(odd) {
-	grid-column: span 2;
 }
 
 .names {
@@ -831,21 +837,13 @@ form {
  * rather than between them.
  *
  * a flex `gap` is spent between every pair of items on the step, so what puts these two together is
- * taking that one back, and a step of the rows' own slack with it. it is the step's own token
- * negated rather than a length of its own, so a step drawn at a different rhythm keeps the pair
- * closed.
+ * taking that one back. it is the step's own token negated rather than a length of its own, so a
+ * step drawn at a different rhythm keeps the pair closed.
  *
- * with the gap alone taken back, what stands between the two ticks is the slack `--_row-min`
- * leaves over and under each row's words (`.check-row` above) twice over — a target's height doing
- * the spacing, and doing more of it than the step spends between a tick and the field it reveals,
- * so the two asks read as further apart than an ask and its answer. the `--_sp4` on top of the gap
- * is what closes that: the two rows overlap by that much of their slack, and the words come to sit
- * a `--_sp2` apart — the step this card spends inside one thing, rather than a length of the pair's
- * own. each row still holds the floor in layout; where the two overlap the later one takes the
- * press, and what the earlier one keeps is its floor less this step — 28px of 44px — which is still
- * past the 24px `--_target-min` in ./tokens.css argues from. the pair still sits a step from the
- * amount block above it and from the button below it, because the gaps the step spends there are
- * untouched.
+ * with the gap taken back the two rows abut, and their words stand one `--_row-min` apart, which is
+ * the design's 44px from one ask's words to the next. each row keeps its whole target and none
+ * overlaps the other. the pair still sits a step from the amount block above it and from the button
+ * below it, because the gaps the step spends there are untouched.
  *
  * a rule about adjacency rather than about the note and the tribute by name: the two are a pair by
  * standing next to each other on the step, and a third ask put beside them joins the pair on the
@@ -854,16 +852,15 @@ form {
  */
 .disclosure + .disclosure,
 .skeleton-row + .skeleton-row {
-	margin-block-start: calc(-1 * var(--_sp5) - var(--_sp4));
+	margin-block-start: calc(-1 * var(--_sp5));
 }
 
 /*
- * and what the rule above costs, paid back where it is owed: with the step's gap and a step of
- * slack gone from between the two, a disclosure the donor opened would leave the next tick less
- * than one row's slack under the field it revealed — which reads as that tick belonging to the
- * block that was just opened rather than as the next ask. a step's rhythm there is what tells them
- * apart again, and it is the step's own token because it is the step's own rhythm, with the
- * `--_sp4` the rule above took returned beside it so the two lengths cancel to exactly the step.
+ * and what the rule above costs, paid back where it is owed: with the step's gap gone from between
+ * the two, a disclosure the donor opened would leave the next tick one row's slack under the field
+ * it revealed — which reads as that tick belonging to the block that was just opened rather than as
+ * the next ask. a step's rhythm there is what tells them apart again, and it is the step's own
+ * token because it is the step's own rhythm, so the two lengths cancel to exactly the step.
  *
  * inside the row the disclosure opens rather than under the box it opens, and that is the whole
  * reason it is stated on the inner: the body is a grid row that grows from `0fr` (`.disclosure-body`
@@ -875,18 +872,18 @@ form {
  * closed one.
  */
 .disclosure:has(+ .disclosure) .disclosure-inner {
-	padding-block-end: calc(var(--_sp5) + var(--_sp4));
+	padding-block-end: var(--_sp5);
 }
 
 /*
  * a body that ends on the note's consent ticks ends on a row rather than on a field, and that row's
- * `--_row-min` slack already stands under its words. so the `--_sp4` above stays taken, as it is
- * between the two disclosures' own ticks, and the next ask stands no further under the last consent
- * row's words than under an opened field, and still further than the two closed ticks stand apart
- * ("the two ticks a step ends on" in ./layout.browser.spec.ts).
+ * `--_row-min` slack already stands under its words. so only the step the card spends inside one
+ * thing is put back there, and the next ask stands no further under the last consent row's words
+ * than under an opened field, and still further than the two closed ticks stand apart ("the two
+ * ticks a step ends on" in ./layout.browser.spec.ts).
  */
 .disclosure:has(+ .disclosure) .disclosure-inner:has(> .consent > .check-row) {
-	padding-block-end: var(--_sp5);
+	padding-block-end: var(--_sp2);
 }
 
 .skeleton {
@@ -1139,8 +1136,7 @@ form {
 /*
  * a value with its Copy: the Copy stands in the `<dd>` (../pledge-screen.ts), so the `<dd>` takes the
  * whole row on the row's own tracks and the Copy spans the label and the value as a row child would.
- * keyed on the Copy, so a row without one keeps the rule above. the deployment's own donation
- * page's rows (packages/app/src/lib/donate/pledge-block.tsx) carry theirs in the `<dd>` too.
+ * keyed on the Copy, so a row without one keeps the rule above.
  */
 .pledge-details .pledge-value:has(> .copy) {
 	grid-column: 1 / -1;
@@ -1226,37 +1222,8 @@ form {
 		padding: var(--_inset-wide);
 	}
 
-	.tiles {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-	}
-
 	.employer-actions {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
-	/* two presets and other are three cells, and three across is one full row. */
-	.tiles:has(> .other:nth-child(3)) {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-
-	/* four across, from the fifth cell on: other spans what its row has left. */
-	.tiles > .other:nth-child(odd) {
-		grid-column: auto;
-	}
-
-	/* raw-length-ok: `4n` is a step through the children, not a length. */
-	.tiles > .other:nth-child(4n + 5) {
-		grid-column: span 4;
-	}
-
-	/* raw-length-ok: as above. */
-	.tiles > .other:nth-child(4n + 6) {
-		grid-column: span 3;
-	}
-
-	/* raw-length-ok: as above. */
-	.tiles > .other:nth-child(4n + 7) {
-		grid-column: span 2;
 	}
 }
 
@@ -1265,12 +1232,21 @@ form {
  * own layout rules are written around does nothing without this line: `.step[hidden]` still
  * computes `display: flex` from `.step`, and both steps render stacked on top of each other.
  *
- * it is last in the file on purpose. every selector it has to beat is `[hidden]`'s own specificity
- * or lower, so source order is what decides, and a rule added after this one that sets `display`
- * on something the element hides silently undoes it. "hides what it marks hidden" in
- * ./layout.browser.spec.ts is what catches that; a lightweight DOM reads the `hidden` property and
- * agrees either way.
+ * it is last in the file but one on purpose. every selector it has to beat, bar the one under it,
+ * is `[hidden]`'s own specificity or lower, so source order is what decides, and a rule added
+ * after this one that sets `display` on something the element hides silently undoes it. "hides
+ * what it marks hidden" in ./layout.browser.spec.ts is what catches that; a lightweight DOM reads
+ * the `hidden` property and agrees either way.
  */
 [hidden] {
+	display: none;
+}
+
+/*
+ * the one hidden box above `[hidden]`'s specificity: the registry lays the trigger out on
+ * `.ds-text-btn.ds-avatar-trigger` (../registry/styles/avatar-trigger-css.css), which source order
+ * cannot beat, and a card with no other way to pay hides it.
+ */
+.ds-text-btn.ds-avatar-trigger[hidden] {
 	display: none;
 }

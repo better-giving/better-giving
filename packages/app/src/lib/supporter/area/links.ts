@@ -7,12 +7,12 @@ import registrySpamCheck from '@better-giving/operator/registry/styles/spam-chec
 import registryStateCard from '@better-giving/operator/registry/styles/state-card-css.css?url';
 import registryTable from '@better-giving/operator/registry/styles/table-css.css?url';
 import registryTextButton from '@better-giving/operator/registry/styles/text-button-css.css?url';
-import { donorPageLinks, SITE_CHROME_SHEETS } from '$lib/donate/plain-page';
+import { donorPageLinks, FIELD_SHEETS, SITE_CHROME_SHEETS } from '$lib/donate/plain-page';
 import area from './area.css?url';
 
-// the stylesheets a supporter screen's route links: the donor page's own chain (`donorPageLinks`
-// in $lib/donate/plain-page.tsx — the form's tokens and its button and field, the faces, the
-// registry's site nav, the page's chrome), then the registry's sheets for the parts a donor page draws none of, then ./area.css.
+// the stylesheets a supporter screen's route links: the donor page's own chain (`donorPageLinks` in
+// $lib/donate/plain-page.tsx, with the registry's field passed as its controls (`FIELD_SHEETS`)),
+// then the registry's sheets for the parts a donor page draws none of, then ./area.css.
 // the photo's dropzone and the spam check's slot also wear the chain's button and field classes, and
 // the end and crop cards are the registry's dialog-css, which otherwise only /admin's src/app.css brings.
 // the registry sheets read only the roles the form's token file already declares on this root, and
@@ -20,7 +20,8 @@ import area from './area.css?url';
 // is source order and ./area.css, last, places what they draw.
 export function supporterAreaLinks() {
 	return [
-		...donorPageLinks(SITE_CHROME_SHEETS),
+		// a screen's heading, `.sa-h1` or `.sa-h1-sm`
+		...donorPageLinks(SITE_CHROME_SHEETS, FIELD_SHEETS, 700),
 		...[
 			registryBadge,
 			registryProgress,

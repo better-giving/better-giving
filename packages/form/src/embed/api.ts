@@ -1,25 +1,13 @@
 // the deployment's own write, and the sentences a refused one puts on a card.
 //
-// `POST /api/v1/forms/:id/donations` is the one call a press spends, and the two surfaces that
-// render this flow both spend it: the embedded element through ./runtime.ts, and the deployment's
-// own donation page, which renders the same machine in react. this module is what those two share
-// rather than each holding a copy — the words below are what a donor reads when their gift did not
-// start, and two copies of them are two wordings of one money-path refusal, drifting apart with
-// nothing failing.
+// `POST /api/v1/forms/:id/donations` is the one call a press spends, and the element spends it
+// through ./runtime.ts. the words below are what a donor reads when their gift did not start.
 //
-// the config read is not here. `GET /api/v1/forms/:id/config` is ./runtime.ts's, because only the
-// embed makes it: the deployment's own page has the config server-side before it renders anything.
-// the read of a gift paid to an address is here, because both surfaces make it from the donor's
-// browser while the address screen stands.
+// the config read is not here: `GET /api/v1/forms/:id/config` is ./runtime.ts's. the read of a gift
+// paid to an address is here, made from the donor's browser while the address screen stands.
 //
-// nor is this reachable through ./runtime.ts, which is why the split is a module and not an
-// export. that file imports `defineDonateForm` and reads its own script tag, so importing it from a
-// page that renders no custom element would register the tag and install the embed's boot. this
-// module imports no element, no payment SDK and no DOM global — `fetch`, `Response` and the
+// this module imports no element, no payment SDK and no DOM global — `fetch`, `Response` and the
 // helpers below are the whole of it.
-//
-// `../../package.json` exports it as `./embed/api` for that second surface, and for nothing else:
-// a host page pasting the snippet reaches this through ./runtime.ts and never by name.
 
 import type { CheckoutPorts, PledgePorts } from '../ports';
 import type {
@@ -344,8 +332,9 @@ export function tickersUrl(origin: string, formId: string, query: string): strin
  * the search the unit panel's Stocks group makes: `GET /api/v1/forms/:id/tickers?q=`, for
  * `TickerSearchPorts.search` in ../ticker-search.ts.
  *
- * the rows that are `{ symbol, name }`, in the deployment's order; an answer that is no list, a
- * refusal and an unreachable deployment all reject, which the group states as the search failing.
+ * the rows that are `{ symbol, name, priceMinor }`, in the deployment's order (`tickerMatchOf`); an
+ * answer that is no list, a refusal and an unreachable deployment all reject, which the group states
+ * as the search failing.
  * `credentials: 'omit'` for `createQuote`'s reason.
  */
 export function createTickerRead(
@@ -367,14 +356,28 @@ export function createTickerRead(
 		if (!parsed.ok || !Array.isArray(parsed.value)) {
 			throw new Error(`GET ${url} answered a body that is not a list`);
 		}
-		return parsed.value.filter(isTickerMatch);
+		return parsed.value.flatMap((row) => {
+			const match = tickerMatchOf(row);
+			return match === null ? [] : [match];
+		});
 	};
 }
 
-function isTickerMatch(row: unknown): row is TickerMatch {
-	if (typeof row !== 'object' || row === null) return false;
-	const { symbol, name } = row as { symbol?: unknown; name?: unknown };
-	return typeof symbol === 'string' && symbol !== '' && (typeof name === 'string' || name === null);
+/** a row as a ticker, its price `null` where it is no whole count of cents above zero. */
+function tickerMatchOf(row: unknown): TickerMatch | null {
+	if (typeof row !== 'object' || row === null) return null;
+	const { symbol, name, priceMinor } = row as {
+		symbol?: unknown;
+		name?: unknown;
+		priceMinor?: unknown;
+	};
+	if (typeof symbol !== 'string' || symbol === '') return null;
+	if (typeof name !== 'string' && name !== null) return null;
+	const price =
+		typeof priceMinor === 'number' && Number.isSafeInteger(priceMinor) && priceMinor > 0
+			? priceMinor
+			: null;
+	return { symbol, name, priceMinor: price };
 }
 
 /** where the thank-you names a gift's employer. `v1` is permanent, so this path is too. */

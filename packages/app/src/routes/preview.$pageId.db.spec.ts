@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
@@ -14,6 +15,7 @@ import { createImage } from '$lib/server/images/image.testing';
 import { saveCampaignMedia } from '$lib/server/pages/section-saves';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { readPage } from '$lib/server/pages/queries';
+import { PANEL_CARD_PX } from '$lib/server/pages/reserve';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
@@ -150,7 +152,12 @@ describe('the preview of a page whose draft is not what is published', () => {
 		};
 		await run(stmt('update page set draft = ? where id = ?', JSON.stringify(draft), page.id));
 
-		expect((await open(page.id)).opening).toEqual({ monthly: true, dedication: true });
+		const view = await open(page.id);
+		expect(view.opening).toEqual({ monthly: true, dedication: true });
+		// the draft's dedication stands open, so the box holds its opened body too
+		expect(view.reserve.panel).toBe(
+			firstStepHeight(view.config, { programOnPage: false, openTribute: true }, PANEL_CARD_PX)
+		);
 	});
 });
 
@@ -188,7 +195,7 @@ describe('the donation box in a preview', () => {
 
 		const { config } = await open(campaign.id);
 		expect(config.formId).toBe(campaign.formId);
-		expect(config.suggestedAmountsMinor).toEqual([2500, 5000, 10000]);
+		expect(config.currencies[0].suggestedAmountsMinor).toEqual([2500, 5000, 10000]);
 	});
 
 	it('is drawn for a live campaign past its published end date, as for one End ended', async () => {
@@ -231,9 +238,55 @@ describe('the donation box in a preview', () => {
 		);
 
 		const { config } = await open(campaign.id);
-		expect(config.suggestedAmountsMinor).toEqual([1500, 4000]);
+		expect(config.currencies[0].suggestedAmountsMinor).toEqual([1500, 4000]);
 		expect(config.minAmountMinor).toBe(500);
 		expect(config.maxAmountMinor).toBe(50_000);
+	});
+
+	// the preview's config is what the form element is handed in place of its own read, so the
+	// captions it draws are the draft's, as Publish would serve them.
+	it('carries the draft’s amount labels, never the published page’s', async () => {
+		const campaign = await neverPublishedCampaign(defaultCampaign());
+		const published = {
+			...defaultCampaign(),
+			amountLabels: [{ amountMinor: 2500, label: 'Published caption' }]
+		};
+		const draft = {
+			...defaultCampaign(),
+			amountLabels: [{ amountMinor: 5000, label: 'A coat for a child' }]
+		};
+		await db.batch([
+			db
+				.update(pageTable)
+				.set({
+					state: 'live',
+					published: JSON.stringify(published),
+					draft: JSON.stringify(draft)
+				})
+				.where(eq(pageTable.id, campaign.id)),
+			db.update(form).set({ status: 'live' }).where(eq(form.id, campaign.formId))
+		]);
+
+		const { config } = await open(campaign.id);
+		expect(config.amountLabels).toEqual({ '5000': 'A coat for a child' });
+	});
+
+	it('carries no amount labels where the draft labels none, whatever is published', async () => {
+		const campaign = await neverPublishedCampaign(defaultCampaign());
+		const published = {
+			...defaultCampaign(),
+			amountLabels: [{ amountMinor: 2500, label: 'Published caption' }]
+		};
+		await db.batch([
+			db
+				.update(pageTable)
+				.set({ state: 'live', published: JSON.stringify(published) })
+				.where(eq(pageTable.id, campaign.id)),
+			db.update(form).set({ status: 'live' }).where(eq(form.id, campaign.formId))
+		]);
+
+		const { config } = await open(campaign.id);
+		expect('amountLabels' in config).toBe(false);
 	});
 });
 
@@ -414,11 +467,11 @@ describe('a draft the read rule refuses', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const campaign = await neverPublishedCampaign({});
 		const data = await load(campaign.id);
-		expect(data.kind).toBe('plain');
+		if (data.kind !== 'plain') throw new Error(`drew ${data.kind}`);
 		const html = renderToStaticMarkup(
 			createElement(preview.default, { loaderData: data } as unknown as Route.ComponentProps)
 		);
 		expect(html).toMatch(/^<div inert="">/);
-		expect(html).toContain('$25');
+		expect(html).toContain('<div data-gift-form-reserve=""');
 	});
 });

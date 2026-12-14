@@ -19,7 +19,9 @@ import {
 
 describe('the face a mail client sets', () => {
 	it('names red hat text first and falls to the system faces before the generic one', () => {
-		expect(FONT_SANS).toBe("'Red Hat Text', ui-sans-serif, system-ui, 'Segoe UI', sans-serif");
+		expect(FONT_SANS).toBe(
+			"'Red Hat Text', 'Red Hat Text Liberation', 'Red Hat Text DejaVu', ui-sans-serif, system-ui, 'Segoe UI', sans-serif"
+		);
 	});
 
 	it.each([

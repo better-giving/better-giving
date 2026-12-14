@@ -1,16 +1,33 @@
 import type { FormConfig } from '@better-giving/form/v1';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import {
+	elementAttributes,
+	hydrateUpgraded,
+	RESERVE,
+	RESERVE_HEIGHTS,
+	STEP_MARKUP
+} from './hydrate-form.testing';
 import { EndedCampaignPage, PlainDonationPage } from './plain-page';
 import { NAMELESS_FOOTER, SiteFooter, type SiteFooterInfo } from './site-footer';
 import { StaffMarkerContext } from './staff-marker-context';
 
 // an ended campaign's screen, mounted: the site nav over it and the compact site footer under it,
 // as every other donor page draws them. and the plain donation page, which draws the footer it is
-// given under its box.
+// given under its gift form.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const element = vi.hoisted(() => ({
+	createFormRuntime: vi.fn(
+		(_origin: string, _doc: Document, loadConfig: () => Promise<unknown>) => ({ loadConfig })
+	),
+	defineDonateForm: vi.fn()
+}));
+vi.mock('@better-giving/form/element', () => element);
+// `restoreMocks` in vitest.config.ts restores spies and leaves these `vi.fn` counts standing
+beforeEach(() => vi.clearAllMocks());
 
 function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
@@ -65,25 +82,29 @@ describe('an ended campaign’s screen', () => {
 const CONFIG: FormConfig = {
 	formId: 'ff000000-0000-4000-8000-000000000001',
 	providers: [{ name: 'stripe', publishableKey: 'pk_test_spec' }],
-	currency: 'usd',
-	suggestedAmountsMinor: [1000, 2500, 5000],
+	currencies: [
+		{
+			code: 'USD',
+			suggestedAmountsMinor: [1000, 2500, 5000],
+			feeRules: {
+				card: { percent: 0.029, fixedMinor: 30 },
+				apple_pay: { percent: 0.029, fixedMinor: 30 },
+				google_pay: { percent: 0.029, fixedMinor: 30 },
+				ach: { percent: 0.008, fixedMinor: 0, capMinor: 500 },
+				paypal: { percent: 0.0349, fixedMinor: 49 },
+				venmo: { percent: 0.0349, fixedMinor: 49 },
+				daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
+				crypto: { percent: 0.01, fixedMinor: 0 },
+				stock: { percent: 0, fixedMinor: 0 },
+				ira_qcd: { percent: 0, fixedMinor: 0 }
+			}
+		}
+	],
 	minAmountMinor: 500,
 	maxAmountMinor: 500000,
 	frequencies: ['one_time'],
 	paymentMethods: ['card'],
 	feeCoverage: 'optional',
-	feeRules: {
-		card: { percent: 0.029, fixedMinor: 30 },
-		apple_pay: { percent: 0.029, fixedMinor: 30 },
-		google_pay: { percent: 0.029, fixedMinor: 30 },
-		ach: { percent: 0.008, fixedMinor: 0, capMinor: 500 },
-		paypal: { percent: 0.0349, fixedMinor: 49 },
-		venmo: { percent: 0.0349, fixedMinor: 49 },
-		daf: { percent: 0.029, fixedMinor: 0, roundUpMinor: 100 },
-		crypto: { percent: 0.01, fixedMinor: 0 },
-		stock: { percent: 0, fixedMinor: 0 },
-		ira_qcd: { percent: 0, fixedMinor: 0 }
-	},
 	locale: 'en-US',
 	orgLegalName: 'Northside Neighbors',
 	ein: '84-2913377',
@@ -96,6 +117,7 @@ describe('the plain donation page', () => {
 		const page = (
 			<PlainDonationPage
 				config={CONFIG}
+				reserve={RESERVE_HEIGHTS}
 				look={{ brandColour: null }}
 				footer={<SiteFooter info={NAMELESS_FOOTER} />}
 			/>
@@ -114,7 +136,52 @@ describe('the plain donation page', () => {
 	});
 
 	it('draws no footer where it is given none', () => {
-		const root = mount(<PlainDonationPage config={CONFIG} look={{ brandColour: null }} />);
+		const root = mount(
+			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
+		);
 		expect(root.querySelector('footer')).toBeNull();
+	});
+
+	it('mounts the one gift form for its row in its main, and draws none of the form’s steps', () => {
+		const root = mount(
+			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
+		);
+		const forms = root.querySelectorAll('main.stage > [data-gift-form] > bg-donate-form');
+		expect(forms).toHaveLength(1);
+		expect(elementAttributes(forms[0])).toEqual([['form', CONFIG.formId]]);
+		expect(forms[0]?.childNodes).toHaveLength(0);
+		expect(root.querySelector(STEP_MARKUP)).toBeNull();
+		expect(element.defineDonateForm).not.toHaveBeenCalled();
+	});
+
+	it('hydrates over the server’s html with no mismatch, then mounts the form in its main', async () => {
+		const { served, host, recovered, complained } = await hydrateUpgraded(
+			<PlainDonationPage config={CONFIG} reserve={RESERVE_HEIGHTS} look={{ brandColour: null }} />
+		);
+		expect(served.querySelector('bg-donate-form')).toBeNull();
+		expect(
+			served.querySelector(`main.stage > [data-gift-form] > ${RESERVE}`)?.getAttribute('role')
+		).toBe('status');
+		expect(recovered).toEqual([]);
+		expect(complained).not.toHaveBeenCalled();
+		expect(host.querySelector(RESERVE)).toBeNull();
+		expect(
+			host.querySelector('main.stage > [data-gift-form] > bg-donate-form')?.getAttribute('form')
+		).toBe(CONFIG.formId);
+	});
+
+	it('defines the form over the draft’s config in the preview', async () => {
+		mount(
+			<PlainDonationPage
+				config={CONFIG}
+				reserve={RESERVE_HEIGHTS}
+				look={{ brandColour: null }}
+				preview
+			/>
+		);
+		await act(async () => {
+			await vi.waitFor(() => expect(element.defineDonateForm).toHaveBeenCalledOnce());
+		});
+		await expect(element.createFormRuntime.mock.calls[0]?.[2]?.()).resolves.toBe(CONFIG);
 	});
 });

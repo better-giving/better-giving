@@ -1,13 +1,20 @@
+import { giftCurrency } from '@better-giving/form/currency';
 import type { FormConfig } from '@better-giving/form/v1';
 import { data } from 'react-router';
-import type { OrgInfo, PageMoney } from '../../donate/sections/types';
-import type { PageWithCardProps } from '../../donate/page-with-card';
+import type {
+	OrgInfo,
+	PageGoal,
+	PageMoney,
+	PageOrg,
+	PageSharing
+} from '../../donate/sections/types';
 import type { DonorMessages } from '../../donate/messages';
 import type { SiteFooterInfo } from '../../donate/site-footer';
 import { type DonateProfile, donateProfile } from '../../donate/profile';
 import { type PageLogo, type PageLook, titleHeading } from '../../donate/page-view';
 import type { ProgramPageOrg } from '../../donate/program-page';
 import type { Page } from '../../page/catalog';
+import { pageDrawsChooser } from '../../page/chooser';
 import type { PageType } from '../../page/keys';
 import { writtenText } from '../../page/profile-shape';
 import type { FundraiserOrg } from '../../supporter/public/types';
@@ -16,7 +23,7 @@ import type { OrgProfile, Page as PageRow } from '../db/schema';
 import { cachedCadences } from '../forms/cadence-cache';
 import { cachedCoins } from '../forms/coin-cache';
 import type { FormRecord } from '../forms/form-input';
-import { readPublishedConfig, renderableConfig } from '../forms/published-config';
+import { readPublishedConfig, renderableConfig, withAmountLabels } from '../forms/published-config';
 import { cachedRails } from '../forms/rail-cache';
 import { readOrgProfile, readOrgProfileLogo, supporterFundraisersEnabled } from '../org/queries';
 import { present } from '../org/receipt-fields';
@@ -25,19 +32,20 @@ import { readActiveProgramPhotos } from '../programs/queries';
 import { readDocument } from './document';
 import { pageGoal } from './goal';
 import { type MessageCursor, readShownMessages } from './messages';
+import { type GiftFormReserve, giftFormReserve } from './reserve';
 
 // everything a donor page draws beyond its own stored document, read for one page: the donation
 // page at `/`, a campaign at its address, and either one in the editor's preview. a supporter's
 // fundraiser has no document, and `loadFundraiserFrame` reads what its page draws beside its row.
 //
-// the card's configuration is the owned settings row's served config, read exactly as
+// the gift form's configuration is the owned settings row's served config, read exactly as
 // ../../../routes/api.v1.forms.$id.config.ts reads it, so the page and the embed refuse on the same
 // ladder: an account approved for no rail refuses here for the same reason the endpoint does. the
-// preview reads that row as publishing the draft would leave it (`asPublished` below). the
-// gift itself goes through `/api/v1/forms/:id/donations` like any form's, same-origin, and this
-// deployment's own origin is accepted off that request (`corsHeaders` in ../api/cors.ts,
-// `acceptableHostnames` in ../donations/quote.ts) — a donor page is on no `site` row and on no
-// form's `allowed_origins`, so unticking a site never takes one down.
+// preview reads that row as publishing the draft would leave it (`asPublished` below), with the
+// draft's amount labels. the gift itself goes through `/api/v1/forms/:id/donations` like any
+// form's, same-origin, and this deployment's own origin is accepted off that request
+// (`corsHeaders` in ../api/cors.ts, `acceptableHostnames` in ../donations/quote.ts) — a donor page
+// is on no `site` row and on no form's `allowed_origins`, so unticking a site never takes one down.
 //
 // the box opens where the drawn document's switches say — the published one for a donor, the draft
 // in the preview — so a switch saved in the editor reaches donors at Publish, with the rest of the
@@ -75,8 +83,38 @@ export type PageSource = {
 	readonly address: string;
 };
 
-/** what a donor page's component is handed: `PageWithCard`'s props, every one serializable. */
-export type PageViewData = Omit<PageWithCardProps, 'seams'>;
+/** where a page opens its gift: only the flags its switches turn on. */
+export type PageOpening = { readonly monthly?: true; readonly dedication?: true };
+
+/** what a donor page's chrome and the gift form it mounts are handed, every field serializable. */
+export type PageViewData = {
+	readonly type: PageType;
+	/** the drawn document: the published one for a donor, the draft in the preview. */
+	readonly page: Page;
+	/** a campaign's name, which an empty heading draws; null on the Donation page. */
+	readonly pageName: string | null;
+	readonly org: PageOrg;
+	readonly logo: PageLogo | null;
+	readonly look: PageLook;
+	readonly sharing: PageSharing;
+	/** a campaign's goal; null where it has none, and on the Donation page. */
+	readonly goal: PageGoal | null;
+	readonly money: PageMoney;
+	/** a chooser program's photo, as its stored image id, by the program's id. */
+	readonly programPhotos: Readonly<Record<string, string>>;
+	/**
+	 * the owned row's served config: its `formId` is the form the page mounts, its `program` what the
+	 * chooser offers, and in the preview it is the config the form is handed in place of its own read.
+	 */
+	readonly config: FormConfig;
+	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
+	readonly reserve: GiftFormReserve;
+	/** absent where neither switch is on. */
+	readonly opening?: PageOpening;
+	readonly preview: boolean;
+	/** set by `withFundraiserEntry`: whether the entry card that starts a fundraiser is drawn. */
+	readonly fundraiserEntry?: boolean;
+};
 
 export type LoadedPage =
 	| {
@@ -86,7 +124,12 @@ export type LoadedPage =
 			readonly profile: DonateProfile | null;
 	  }
 	/** the stored document is missing or fails the rule: the card alone, in the page's look. */
-	| { readonly kind: 'plain'; readonly config: FormConfig; readonly look: PageLook }
+	| {
+			readonly kind: 'plain';
+			readonly config: FormConfig;
+			readonly reserve: GiftFormReserve;
+			readonly look: PageLook;
+	  }
 	/** the served config refuses the owned row: no card can be drawn. */
 	| { readonly kind: 'refused' };
 
@@ -132,16 +175,30 @@ export async function loadPageView(
 	// the served config alone reaches the page: `result.form` carries `allowed_origins`, the sites
 	// this organisation's forms may be used on, which a document served to anyone is no place for.
 	if (!result.ok) return { kind: 'refused' };
-	const { config } = result;
+	// the served config carries the published page's captions; the preview's are the draft's.
+	const config = preview
+		? withAmountLabels(result.config, parsed.ok ? parsed.page.amountLabels : undefined)
+		: result.config;
 
 	const brandColour = profile?.brandColour ?? null;
-	if (!parsed.ok) return { kind: 'plain', config, look: { brandColour } };
+	if (!parsed.ok) {
+		return {
+			kind: 'plain',
+			config,
+			// the plain page opens nothing (../../donate/plain-page.tsx)
+			reserve: giftFormReserve(config, { programOnPage: false, openTribute: false }),
+			look: { brandColour }
+		};
+	}
 	const { page } = parsed;
 	// the name the document was drafted with, so a rename reaches donors at Publish.
 	const pageName = page.name ?? source.name;
 	const orgName = config.orgLegalName;
-	const money = { locale: config.locale, currency: config.currency };
+	const money = { locale: config.locale, currency: giftCurrency(config).code };
 	const isDonationPage = source.type === 'donation_page';
+	// handed to the page, which mounts `open-tribute` off it (../../donate/page-with-card.tsx), and
+	// read for the reserve below, so the box holds the dedication open exactly where it opens.
+	const opens = openingOf(page.switches);
 	const [goal, messages] = await Promise.all([
 		pageGoal(db, source.formId, page, config.locale),
 		!isDonationPage
@@ -188,8 +245,16 @@ export async function loadPageView(
 			goal,
 			money,
 			config,
+			reserve: giftFormReserve(config, {
+				programOnPage: pageDrawsChooser(
+					source.type,
+					config.program?.mode ?? 'none',
+					config.program?.mode === 'choice' ? config.program.options.length : 0
+				),
+				openTribute: opens.opening?.dedication === true
+			}),
 			preview: preview !== undefined,
-			...openingOf(page.switches)
+			...opens
 		},
 		profile:
 			messages === null
@@ -274,6 +339,8 @@ export async function pageTakesGifts(
 /** what a supporter's live fundraiser draws beyond its own row: the card's config and who it is for. */
 export type FundraiserFrame = {
 	readonly config: FormConfig;
+	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
+	readonly reserve: GiftFormReserve;
 	readonly org: FundraiserOrg;
 	readonly look: PageLook;
 	readonly money: PageMoney;
@@ -303,9 +370,11 @@ export async function loadFundraiserFrame(
 	const { config } = result;
 	return {
 		config,
+		// a fundraiser has no switches, and its page opens nothing
+		reserve: giftFormReserve(config, { programOnPage: false, openTribute: false }),
 		org: { name: config.orgLegalName, taxId: config.ein, logo },
 		look: { brandColour: profile?.brandColour ?? null },
-		money: { locale: config.locale, currency: config.currency },
+		money: { locale: config.locale, currency: giftCurrency(config).code },
 		contact: donorContact(profile)
 	};
 }
@@ -314,6 +383,8 @@ export async function loadFundraiserFrame(
 export type ProgramFrame = {
 	/** the Donation page's served config with no `program`, so the card draws no Program row. */
 	readonly config: FormConfig;
+	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
+	readonly reserve: GiftFormReserve;
 	readonly org: ProgramPageOrg;
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
@@ -343,6 +414,8 @@ export async function loadProgramFrame(
 	const { program: _ownProgram, ...config } = result.config;
 	return {
 		config,
+		// the page credits its own program, so the form draws no select, and opens nothing
+		reserve: giftFormReserve(config, { programOnPage: true, openTribute: false }),
 		org: { name: config.orgLegalName, info: orgInfo(config, profile) },
 		logo,
 		look: { brandColour: profile?.brandColour ?? null }
@@ -371,7 +444,7 @@ function readServedConfig(
 
 /** where the page's switches open the box: only the flags that are on, and nothing when neither is. */
 function openingOf({ openOnMonthly, dedicationOn }: Page['switches']): {
-	opening?: NonNullable<PageViewData['opening']>;
+	opening?: PageOpening;
 } {
 	if (!openOnMonthly && !dedicationOn) return {};
 	return {

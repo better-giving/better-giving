@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,6 +14,9 @@ import { type Started, startServer } from './start.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const EMBED = 'window.__embed = 1;\n';
+/** a runtime named by its content hash, as packages/form/vite.embed.config.ts names it. */
+const RUNTIME_NAME = 'Bq3xZ0aF.js';
+const RUNTIME = 'window.__runtime = 1;\n';
 
 let started: Started;
 let staticDir: string;
@@ -22,6 +25,8 @@ beforeAll(async () => {
 	staticDir = mkdtempSync(join(tmpdir(), 'better-giving-static-'));
 	copyFileSync(join(ROOT, 'static/_headers'), join(staticDir, '_headers'));
 	writeFileSync(join(staticDir, 'embed.js'), EMBED);
+	mkdirSync(join(staticDir, 'embed'));
+	writeFileSync(join(staticDir, 'embed', RUNTIME_NAME), RUNTIME);
 
 	started = await startServer({
 		root: ROOT,
@@ -61,6 +66,15 @@ describe('the server', () => {
 		expect(response.headers.get('cache-control')).toBe('public, max-age=300, must-revalidate');
 		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(response.headers.get('etag')).not.toBeNull();
+	});
+
+	it('serves the runtime /embed.js injects, from /embed under its own name, cached for good', async () => {
+		const response = await get(`/embed/${RUNTIME_NAME}`);
+
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe(RUNTIME);
+		expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 	});
 
 	it('answers a repeat read of /embed.js that names its ETag with a 304', async () => {

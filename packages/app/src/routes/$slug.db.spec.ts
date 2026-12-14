@@ -10,8 +10,7 @@ import {
 	type ShouldRevalidateFunctionArgs
 } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NO_FORM, RESUMING_HEADING, STEP_HEADINGS } from '$lib/donate/copy';
-import { shownStep } from '$lib/donate/shown-step.testing';
+import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { NEW_FORM } from '$lib/forms/new-form';
 import { defaultCampaign } from '$lib/page/defaults';
@@ -23,6 +22,7 @@ import { ownedFormInsert } from '$lib/server/forms/queries';
 import { createCampaign } from '$lib/server/pages/campaign';
 import { expectRecordedAsAForm } from '$lib/server/pages/owned-settings-gift.testing';
 import { endAsItStands } from '$lib/server/pages/page-row.testing';
+import { giftFormReserve } from '$lib/server/pages/reserve';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { saveProfile } from '$lib/server/org/profile.testing';
@@ -182,6 +182,40 @@ describe('a published campaign at its address', () => {
 		expect(area(html, 'title')).toContain('Winter coat drive');
 		expect(html.match(/data-area="box"/g)).toHaveLength(1);
 		expect(answered.data.view.sharing.url).toBe(`${OWN}/${SLUG}`);
+	});
+
+	it('reserves the box for the first step its served config draws, at every card width', async () => {
+		await campaign();
+
+		const answered = await visit();
+		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+		const { config, reserve } = answered.data.view;
+		const closed = { programOnPage: false, openTribute: false };
+		expect(reserve).toEqual(giftFormReserve(config, closed));
+		expect(reserve.steps.length).toBeGreaterThan(1);
+		const box = area(markup(answered.data), 'box');
+		for (const { from } of reserve.steps.slice(1))
+			expect(box).toContain(`@container gift-form (min-width: ${from}px) { [data-gift-form="`);
+		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
+		expect(box).toContain(`--page-form-reserve-panel: ${reserve.panel}px;`);
+	});
+
+	it('reserves the opened dedication where the page’s switch opens it', async () => {
+		await campaign({
+			published: { ...defaultCampaign(), switches: { openOnMonthly: false, dedicationOn: true } }
+		});
+
+		const answered = await visit();
+		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+		const { config, reserve, opening } = answered.data.view;
+		expect(opening).toEqual({ dedication: true });
+		const at = (openTribute: boolean) =>
+			giftFormReserve(config, { programOnPage: false, openTribute });
+		expect(reserve).toEqual(at(true));
+		expect(reserve.panel).toBeGreaterThan(at(false).panel);
+		expect(area(markup(answered.data), 'box')).toContain(
+			`--page-form-reserve-panel: ${reserve.panel}px;`
+		);
 	});
 
 	it('is handed no profile head: that is the Donation page’s', async () => {
@@ -369,23 +403,6 @@ describe('a published campaign with a goal', () => {
 	});
 });
 
-describe('a published campaign’s amount labels', () => {
-	it('draw beside the suggested amount each names', async () => {
-		await campaign({
-			published: {
-				...defaultCampaign(),
-				amountLabels: [{ amountMinor: 5000, label: 'Two warm coats' }]
-			}
-		});
-
-		const answered = await visit();
-		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-		const html = markup(answered.data);
-		expect(html.match(/class="amount-label"/g)).toHaveLength(1);
-		expect(element(html, 'span', 'class="amount-label"')).toContain('Two warm coats');
-	});
-});
-
 describe('a published campaign the read rule refuses', () => {
 	it.each([
 		{ why: 'missing its shape', published: {} },
@@ -401,8 +418,11 @@ describe('a published campaign the read rule refuses', () => {
 		expect(answered.status).toBe(200);
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
+		expect(answered.data.reserve).toEqual(
+			giftFormReserve(answered.data.config, { programOnPage: false, openTribute: false })
+		);
 		const html = markup(answered.data);
-		expect(html).toContain('$25');
+		expect(html).toContain('<div data-gift-form-reserve=""');
 		expect(html).not.toContain('data-area="title"');
 		expect(log).toHaveBeenCalledWith(
 			expect.stringContaining('fails the read rule'),
@@ -638,6 +658,7 @@ async function giftAnswers(formId: string) {
 			body: JSON.stringify({
 				formId,
 				amountMinor: 5_000,
+				currency: 'USD',
 				frequency: 'one_time',
 				method: 'card',
 				coversFee: false,
@@ -895,44 +916,19 @@ describe('what a live campaign lets be kept', () => {
 	});
 });
 
+// the stamp is the gift form element's to claim, as on `/` (./_index.db.spec.ts).
 describe('a donor back at a campaign from authorizing their gift', () => {
-	// the stamp is all the server can see of a return — the token is the card's to claim once the
-	// flow starts — and it is what keeps the first paint from showing an empty donation form to a
-	// donor who may already have paid.
-	it('draws the resume takeover rather than the amount step', async () => {
+	it('draws the campaign holding the form the stamp names', async () => {
 		const formId = await campaign();
-		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}`);
-		expect(answered.data).toMatchObject({ resuming: true });
-		const shown = shownStep(markup(answered.data));
-		expect(shown).toContain(RESUMING_HEADING);
-		expect(shown).not.toContain(STEP_HEADINGS[0]);
+		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}&token=abc`);
+		expect(answered.data).toMatchObject({ kind: 'page', view: { config: { formId } } });
 	});
 
-	it('draws the takeover on the donation box drawn alone', async () => {
+	it('draws that form on the donation box drawn alone', async () => {
 		const formId = await campaign({ published: {} });
 		vi.spyOn(console, 'error').mockImplementation(() => {});
-		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}`);
-		expect(answered.data).toMatchObject({ kind: 'plain', resuming: true });
-		expect(shownStep(markup(answered.data))).toContain(RESUMING_HEADING);
-	});
-
-	// a return is claimed by the settings row it names and by nothing else: another campaign's row,
-	// or a form embedded on the organisation's own site, is no return of this one's.
-	it('draws the amount step for a stamp naming another campaign’s settings row', async () => {
-		await campaign();
-		const other = await campaign({ name: 'Spring fun run', slug: 'spring-fun-run' });
-		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${other}`);
-		expect(answered.data).toMatchObject({ resuming: false });
-		const shown = shownStep(markup(answered.data));
-		expect(shown).toContain(STEP_HEADINGS[0]);
-		expect(shown).not.toContain(RESUMING_HEADING);
-	});
-
-	it('draws the amount step where there is no stamp', async () => {
-		await campaign();
-		const shown = shownStep(markup((await visit()).data));
-		expect(shown).toContain(STEP_HEADINGS[0]);
-		expect(shown).not.toContain(RESUMING_HEADING);
+		const answered = await visit(`/${SLUG}?${RESUME_FORM_PARAM}=${formId}&token=abc`);
+		expect(answered.data).toMatchObject({ kind: 'plain', config: { formId } });
 	});
 });
 
@@ -973,8 +969,7 @@ describe('what re-reads a campaign under a gift in progress', () => {
 		expect(campaignPage.shouldRevalidate(posted)).toBe(false);
 	});
 
-	// a navigation on the campaign after the card claimed a return leaves a stamped address behind,
-	// and a re-read there would answer `resuming: false` under the takeover the flow is showing.
+	// the element scrubs the stamp out of react router's sight, as on `/` (./_index.db.spec.ts).
 	it('keeps the config when the resume stamp leaves the address', () => {
 		const stamped = asked(SLUG, `/${SLUG}`, {
 			currentUrl: new URL(`/${SLUG}?${RESUME_FORM_PARAM}=frm_campaign00000001`, OWN)

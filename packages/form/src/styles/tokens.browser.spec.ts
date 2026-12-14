@@ -58,7 +58,6 @@ const SEMANTIC = [
 /** the edges, and the registry role each one is. */
 const EDGES = [
 	['--_edge-control', '--input'],
-	['--_edge-unavailable', '--input'],
 	['--_focus-ring', '--ring']
 ];
 
