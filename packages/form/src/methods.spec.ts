@@ -110,7 +110,7 @@ describe('the drawer rows', () => {
 			card: { percent: 0, fixedMinor: card },
 			[rail]: { percent: 0, fixedMinor: own }
 		};
-		const config = {
+		const config: Pick<FormConfig, 'currencies' | 'locale'> = {
 			locale: 'en-US',
 			currencies: [{ code: currency, suggestedAmountsMinor: [amountMinor], feeRules: rules }]
 		};

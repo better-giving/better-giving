@@ -358,9 +358,28 @@ export function createPaymentSurface(
 		}
 	};
 
+	/** which parts are on screen: every part, until `show` narrows the box to the rail it reads. */
+	let showing: (part: Part) => boolean = () => true;
+
+	/**
+	 * the one row the box holds, where it holds exactly one, stood alone (`stand` in ./rows.ts): drawn
+	 * as what it holds, with no head to open and no frame around it, since a chooser of one option is
+	 * a choice that does not exist. counted on screen — the parts `show` leaves standing, less any
+	 * whose processor is down — and the provider's frame counts as listing whenever it is on screen,
+	 * for the reason `space` above gives. every other row stands down.
+	 */
+	const stand = (): void => {
+		const listed = parts.filter((part, at) => up(at) && showing(part));
+		const rows = listed.flatMap((part) => [...(part.rows?.current() ?? [])]);
+		const framed = inlinePart !== null && listed.includes(inlinePart);
+		const alone = !framed && rows.length === 1 ? rows[0] : undefined;
+		for (const row of drawnRows()) row.stand(row === alone);
+	};
+
 	/** the count told, after any row was drawn or taken away. */
 	const recount = (): void => {
 		space();
+		stand();
 		const count = inlineRows + drawnRows().length;
 		if (count === counted) return;
 		counted = count;
@@ -549,10 +568,12 @@ export function createPaymentSurface(
 		},
 		show(reading) {
 			if (!picksOnFirstStep || reading === null) return;
+			showing = (part) => part.owns(reading.method);
 			for (const part of parts) {
-				part.node.style.setProperty('display', part.owns(reading.method) ? 'block' : 'none');
+				part.node.style.setProperty('display', showing(part) ? 'block' : 'none');
 				part.surface.show?.(reading);
 			}
+			stand();
 		},
 		wallets(next) {
 			walletsListener = next;

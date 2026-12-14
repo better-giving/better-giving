@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page as browser, cdp, userEvent } from 'vitest/browser';
 import { createDepositBlock, type DepositView } from '../deposit';
 import { defineDonateForm, DONATE_FORM_TAG } from '../element';
-import { createRows, type Row, type RowMark } from '../embed/rows';
+import { createRows, type Row } from '../embed/rows';
 import { PROVIDER_NAME_OFFSET_PX } from '../embed/rows.measured';
+import { methodMark } from '../method-marks';
 import { generateBrandScale } from './radix-scale';
 import { createPledgeBlock } from '../pledge-screen';
 import type { CheckoutPorts } from '../ports';
@@ -2705,12 +2706,14 @@ describe('the address screen', () => {
 // nobody opened. `hidden` is an attribute and whether it hides is a cascade, so only a real engine
 // can say.
 describe('a payment row drawn beside the provider’s frame', () => {
+	/** the rails that draw a row of their own (../embed/rows.ts). */
+	type RowRail = 'paypal' | 'venmo' | 'daf' | 'ira_qcd';
 	const mounts: HTMLElement[] = [];
 	afterEach(() => {
 		for (const node of mounts.splice(0)) node.remove();
 	});
 
-	function drawn(mark: RowMark = 'paypal'): {
+	function drawn(mark: RowRail = 'paypal'): {
 		mount: HTMLElement;
 		panel: HTMLElement;
 		content: HTMLElement;
@@ -2748,13 +2751,13 @@ describe('a payment row drawn beside the provider’s frame', () => {
 	// the name starts where the provider's own rows start theirs, `PROVIDER_NAME_OFFSET_PX` in from the
 	// mark's start (../embed/rows.measured.ts) — measured against its frame, which no test can reach
 	// into. the offset is the glyph and the head's gap after it (`.head` and `.mark` in ./rows.css).
-	// every row is measured, the fund's included: one mark box for all three is what keeps the name at
-	// one x, and the name is the last thing in every head.
-	it.each(['paypal', 'venmo', 'fund'] as const)(
+	// every row is measured, the fund's and the IRA's included: one mark box for all four is what keeps
+	// the name at one x, and the name is the last thing in every head.
+	it.each(['paypal', 'venmo', 'daf', 'ira_qcd'] as const)(
 		'draws the %s mark at the padding edge and the name a gap after it',
 		(mark) => {
 			const { head } = measured(mark);
-			const glyph = head.querySelector('.mark') as SVGElement;
+			const glyph = head.querySelector('.mark') as Element;
 			const name = head.querySelector('.name') as HTMLElement;
 			const headStyle = getComputedStyle(head);
 			const paddingEdge =
@@ -2779,7 +2782,7 @@ describe('a payment row drawn beside the provider’s frame', () => {
 	// (./tokens.css). read on the drawn word as well as on the declaration, because a weight the
 	// stack's tail resolves to the same glyphs would pass one and not the other.
 	it('opens a row in ink and edge alone, at the weight the closed row draws its name at', () => {
-		const { head, row } = measured('fund');
+		const { head, row } = measured('daf');
 		const name = head.querySelector('.name') as HTMLElement;
 		const band = head.parentElement as HTMLElement;
 		const closed = getComputedStyle(head);
@@ -2854,46 +2857,22 @@ describe('a payment row drawn beside the provider’s frame', () => {
 		expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(20);
 	});
 
-	// the fund's mark is Chariot's single-colour icon, every path `currentColor` (../embed/rows.ts), so
-	// the head's own `color` is what paints it — and the head's colour is one thing closed and another
-	// open (`.head` in ./rows.css). read in both states, because a glyph that took the ink once and
-	// then sat still would pass an assertion written against either one of them.
-	it('draws the fund mark in the row’s own ink, and moves it with the row’s state', () => {
-		const { head, row } = measured('fund');
-		const glyph = head.querySelector('.mark') as SVGElement;
-		const fills = () =>
-			new Set([...glyph.querySelectorAll('path')].map((path) => getComputedStyle(path).fill));
+	// one mark per rail: a row draws its rail's mark from the table the drawer, the trigger and the
+	// review step's method row draw from (../method-marks.ts), so the IRA (QCD) row and the summary
+	// line above it carry the same mark.
+	it.each(['paypal', 'venmo', 'daf', 'ira_qcd'] as const)(
+		'draws the %s row’s mark from the card’s one table',
+		(mark) => {
+			const { head } = measured(mark);
+			const drawn = head.querySelector('.mark') as Element;
+			const table = methodMark(document, mark);
+			table.classList.add('mark');
 
-		const closed = getComputedStyle(head).color;
-		expect(fills()).toEqual(new Set([closed]));
+			expect(drawn.outerHTML).toBe(table.outerHTML);
+		}
+	);
 
-		row.expand();
-		const open = getComputedStyle(head).color;
-
-		expect(open).not.toBe(closed);
-		expect(fills()).toEqual(new Set([open]));
-	});
-
-	// and the processors' rows take nothing from that ink: a brand's mark is drawn in the brand's
-	// colours, which the head's own `color` would take back from a glyph filled `currentColor`.
-	//
-	// raw-colour-ok: the trademarks' own fills, as ../embed/rows.ts states them — `#008CFF`, the one
-	// colour PayPal's and Venmo's files both state.
-	it.each([
-		['paypal', 'rgb(0, 140, 255)'],
-		['venmo', 'rgb(0, 140, 255)']
-	] as const)('fills the %s mark with the brand’s colours', (mark, brand) => {
-		const { head } = measured(mark);
-		const fills = [...head.querySelectorAll('.mark path')].map(
-			(path) => getComputedStyle(path).fill
-		);
-
-		expect(fills.length).toBeGreaterThan(0);
-		expect(fills).toContain(brand);
-		expect(fills).not.toContain(getComputedStyle(head).color);
-	});
-
-	function measured(mark: RowMark): { head: HTMLElement; row: Row } {
+	function measured(mark: RowRail): { head: HTMLElement; row: Row } {
 		document.documentElement.style.fontSize = '16px';
 		// the card's tokens reach a row through its slot; `[data-donate-root]` is the light-dom scope
 		// the same sheet declares them on.

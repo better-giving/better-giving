@@ -1,7 +1,8 @@
 /*
  * one payment row drawn outside the provider's frame (../embed/rows.ts): the PayPal, Venmo, fund
  * and IRA (QCD) options, drawn to stand in the same list as the rows the provider paints inside its
- * own frame.
+ * own frame — or, where a row is the only thing in the box, drawn as what it holds (`.band.alone`
+ * at the end of this sheet).
  *
  * adopted into each row's own shadow root rather than into the card's, because a row lives in the
  * light DOM beside the provider's mount (`#openPaymentBox` in ../element.ts argues why that node is
@@ -164,4 +165,24 @@
 
 .panel[hidden] {
 	display: none;
+}
+
+/*
+ * a row that is the only thing in the payment box (`stand` in ../embed/rows.ts) is drawn as what it
+ * holds: no head, since a head offers a choice and there is none, and no frame or face, since a
+ * border round a single option is a chooser framed around a choice that does not exist. what it
+ * holds stands on the card's own ground, at the box's own edges.
+ */
+.band.alone {
+	border: 0;
+	background: none;
+	box-shadow: none;
+}
+
+.band.alone > .head {
+	display: none;
+}
+
+.band.alone > .panel {
+	padding: 0;
 }

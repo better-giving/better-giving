@@ -281,7 +281,7 @@ export function createPaymentSurface(
 		);
 		connect.addEventListener(EXIT, () => fund.closed(), { signal: letGo.signal });
 		page.held = true;
-		held = { connect, row: rowList.draw(ROW_NAME, 'fund', connect), letGo };
+		held = { connect, row: rowList.draw(ROW_NAME, 'daf', connect), letGo };
 	}
 
 	/** the element brought into line with what is wanted, and the page's one handed on when let go. */
