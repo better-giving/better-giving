@@ -486,6 +486,8 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible | box-shadow':
 					'brand-8',
 				'.page-ground .page-share-button:focus-visible | box-shadow': 'brand-8',
+				".page-ground .page-share-button:is([data-mark='disc'], [data-mark='ring']):focus-visible | box-shadow":
+					'slate-1 brand-8',
 				'.page-choose-option:has(:focus-visible) | box-shadow': 'slate-1 brand-8',
 				'.page-messages-row:focus-visible | outline': 'brand-8',
 				'.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge) | box-shadow':
@@ -668,6 +670,26 @@ describe('the share row', () => {
 			color: 'var(--_n12)'
 		});
 		expect(press['box-shadow']).toBeUndefined();
+	});
+
+	// a mark that carries its own ground (./sections/share.tsx's `NETWORK_MARK`) is the press's face:
+	// no circle around it, no inset, and its pointer, press and focus drawn on the mark itself.
+	it('draws a grounded press as its mark alone, at the whole touch-floor box', () => {
+		const GROUNDED = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
+		expect(declared(page, GROUNDED)).toEqual({ border: '0', background: 'none' });
+		expect(declared(page, `${GROUNDED} .page-share-brand`)).toEqual({
+			'inline-size': '100%',
+			'block-size': '100%'
+		});
+		expect(declared(page, ".page-share-button[data-mark='disc'] .page-share-brand")).toEqual({
+			'inline-size': 'var(--page-share-disc)',
+			'block-size': 'var(--page-share-disc)'
+		});
+		expect(declared(page, `${GROUNDED}:hover`)).toEqual({ filter: 'var(--page-share-hover)' });
+		expect(declared(page, `${GROUNDED}:active`)).toEqual({ filter: 'var(--page-share-active)' });
+		expect(declared(page, `.page-ground ${GROUNDED}:focus-visible`)['box-shadow']).toContain(
+			'var(--_n1)'
+		);
 	});
 
 	it('labels the row in the quiet ink, a step under a heading', () => {

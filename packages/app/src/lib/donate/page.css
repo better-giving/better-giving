@@ -233,8 +233,16 @@ body {
 	--page-band-inset: clamp(2.25rem, 1.5rem + 3cqi, 4rem);
 	--page-col-gap: clamp(2rem, 1rem + 4cqi, 4rem);
 
-	/* a share press's mark, glyph or network file alike. */
+	/* a share press's mark, glyph or network file alike, where it stands in the press's circle. */
 	--page-share-icon: 1.25rem;
+	/* a grounded share mark under a pointer and a press: dimmed by about the oklch lightness a circled
+	   press's plane loses stepping from slate 1 to slate 3 and to slate 4 (0.035 and 0.059 in the
+	   registry's theme), taken on facebook's blue, the darker of the two files. */
+	--page-share-hover: brightness(0.92);
+	--page-share-active: brightness(0.86);
+	/* a filled disc reads larger than a ring at one size, so a disc mark is drawn at this share of the
+	   press. */
+	--page-share-disc: 92%;
 
 	--page-ground: var(--_n2);
 	--page-wash:
@@ -2411,8 +2419,8 @@ body {
 	gap: var(--_sp3);
 }
 
-/* a press is a mark alone in a slate-1 circle at the touch floor, a plane inside the plane's step-6
-   edge. under a pointer and a press it steps to slate 3 and 4, as the operator surfaces' quiet
+/* a press is a mark alone at the touch floor. a bare mark stands in a slate-1 circle, a plane inside
+   the plane's step-6 edge; a grounded one is the whole press, below. under a pointer and a press it steps to slate 3 and 4, as the operator surfaces' quiet
    button does; the ink stays the page's, so the glyphs read on every step. */
 .page-share-button {
 	display: inline-grid;
@@ -2462,6 +2470,40 @@ body {
    gives it. */
 .page-share-brand {
 	block-size: var(--page-share-icon);
+}
+
+/* a grounded mark, a disc or a ring (`data-mark` in ./sections/share.tsx), is the press's face: no
+   edge, no plane and no inset, the file drawn at the whole touch-floor box, a disc trimmed to
+   `--page-share-disc` of it. with no plane to step, pointer and press dim the file by the plane's
+   own step. its ring stands off it by a slate-1 line, as a chosen program's does, so the ring never
+   lies on the mark's own colour. */
+.page-share-button:is([data-mark='disc'], [data-mark='ring']) {
+	border: 0;
+	background: none;
+}
+
+.page-share-button:is([data-mark='disc'], [data-mark='ring']) .page-share-brand {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.page-share-button[data-mark='disc'] .page-share-brand {
+	inline-size: var(--page-share-disc);
+	block-size: var(--page-share-disc);
+}
+
+.page-share-button:is([data-mark='disc'], [data-mark='ring']):hover {
+	filter: var(--page-share-hover);
+}
+
+.page-share-button:is([data-mark='disc'], [data-mark='ring']):active {
+	filter: var(--page-share-active);
+}
+
+.page-ground .page-share-button:is([data-mark='disc'], [data-mark='ring']):focus-visible {
+	box-shadow:
+		0 0 0 var(--_border) var(--_n1),
+		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--page-ring);
 }
 
 /* program chooser: a set the donor picks from, marked the way the box marks a chosen tile. the

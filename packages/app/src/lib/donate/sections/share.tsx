@@ -1,6 +1,11 @@
 import { BrandMark } from '@better-giving/operator/components/status/BrandMark';
 import { useEffect, useRef, useState } from 'react';
-import { SHARE_CHANNEL_LABELS, SHARE_CHANNELS, shareHref } from '../../page/share';
+import {
+	SHARE_CHANNEL_LABELS,
+	SHARE_CHANNELS,
+	type ShareChannel,
+	shareHref
+} from '../../page/share';
 import type { GlyphName } from '@better-giving/form/glyph';
 import { Glyph } from './glyph';
 import type { PageSharing } from './types';
@@ -22,6 +27,20 @@ import type { PageSharing } from './types';
 //
 // a network's mark is that network's own file (packages/operator's BrandMark.jsx), sized by its
 // height and drawn in that network's colour; Email and Copy link draw the form's own glyphs.
+//
+// a press says in `data-mark` what its mark is. a `disc` or a `ring` carries its own ground and is
+// the press's whole face; a `bare` mark is a glyph with no ground of its own and stands in the
+// press's circle (../page.css). a network's entry in `NETWORK_MARK` is read off its file in
+// packages/operator's brand-marks folder, so a network added to the row has to say which its file is.
+
+type Network = Exclude<ShareChannel, 'copy-link' | 'email'>;
+export type ShareMark = 'disc' | 'ring' | 'bare';
+
+/** facebook's file is a filled disc and whatsapp's a ring with its tail. */
+export const NETWORK_MARK: Record<Network, ShareMark> = {
+	facebook: 'disc',
+	whatsapp: 'ring'
+};
 
 type Copy = 'idle' | 'copied' | 'failed';
 
@@ -81,6 +100,7 @@ export function Share({
 							key={channel}
 							type="button"
 							className="page-share-button"
+							data-mark="bare"
 							data-copy={copy}
 							aria-label={COPY_NAME[copy]}
 							title={COPY_NAME[copy]}
@@ -92,6 +112,7 @@ export function Share({
 						<a
 							key={channel}
 							className="page-share-button"
+							data-mark="bare"
 							href={shareHref(channel, sharing)}
 							aria-label={SHARE_CHANNEL_LABELS[channel]}
 							title={SHARE_CHANNEL_LABELS[channel]}
@@ -102,6 +123,7 @@ export function Share({
 						<a
 							key={channel}
 							className="page-share-button"
+							data-mark={NETWORK_MARK[channel]}
 							href={shareHref(channel, sharing)}
 							target="_blank"
 							rel="noopener noreferrer"
