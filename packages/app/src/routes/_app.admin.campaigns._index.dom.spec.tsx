@@ -1,7 +1,8 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, Outlet, redirect, useActionData, useLoaderData } from 'react-router';
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { isFiltered } from '$lib/admin/table-filters';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import Campaigns from './_app.admin.campaigns._index';
 
@@ -94,6 +95,8 @@ let answers: Answer[];
 let holdLoads: boolean;
 /** the flash the next load takes, one-shot as the real one is. */
 let flash: Loaded['landed'];
+/** what the Supporter pages tab reads, filtered as its address says. */
+let supporters: NonNullable<Loaded['supporters']>;
 
 beforeEach(() => {
 	rows = [LIVE, UNPUBLISHED, ENDED];
@@ -101,6 +104,7 @@ beforeEach(() => {
 	answers = [];
 	holdLoads = false;
 	flash = null;
+	supporters = SUPPORTERS;
 });
 
 const never = () => new Promise<never>(() => {});
@@ -116,7 +120,10 @@ async function load({ request }: { request: Request }): Promise<Loaded> {
 	const tab = url.searchParams.get('tab') === 'supporters' ? 'supporters' : 'campaigns';
 	return {
 		tab,
-		supporters: tab === 'supporters' ? SUPPORTERS : null,
+		supporters:
+			tab === 'supporters'
+				? { ...supporters, filtered: isFiltered(url.searchParams, supporters.filters) }
+				: null,
 		campaigns: rows.filter((row) => row.state !== 'ended'),
 		ended: rows.filter((row) => row.state === 'ended'),
 		asking: url.searchParams.has('new'),
@@ -284,6 +291,57 @@ describe('the tabs', () => {
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
 		expect(root.querySelector('article.adm-record')).toBeNull();
+	});
+
+	it('keeps the Supporter pages table and its chip where the address’s filter matched nothing', async () => {
+		const root = await screen(`${SCREEN}?tab=supporters&status=ended`);
+
+		expect(root.querySelector('.ds-state-card')).toBeNull();
+		expect([...root.querySelectorAll('.ds-filter-chip')].map((c) => c.textContent)).toEqual([
+			'Status: Ended'
+		]);
+		expect(root.querySelector('.adm-table__note')?.textContent).toBe(
+			'No supporter pages match these filters.'
+		);
+	});
+
+	it('asks Show more pages under the filter the first batch was read under', async () => {
+		const fetch = vi.fn(async () => Response.json({ kind: 'refused' }, { status: 400 }));
+		vi.stubGlobal('fetch', fetch);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		supporters = {
+			...SUPPORTERS,
+			pages: [
+				{
+					id: 'page-maya',
+					supporterName: 'Maya Reyes',
+					supporterEmail: 'maya@example.org',
+					title: 'Keep the pantry trucks running',
+					address: '/f/keep-the-pantry-trucks-7k2p',
+					openHref: '/f/keep-the-pantry-trucks-7k2p',
+					goalMinor: 500_000,
+					raisedMinor: 324_000,
+					currency: 'USD',
+					status: 'live',
+					hidden: false
+				}
+			],
+			total: 2,
+			next: 'after-maya'
+		};
+		const root = await screen(`${SCREEN}?tab=supporters&status=LIVE,bogus`);
+		const more = [...root.querySelectorAll('button')].find(
+			(b) => b.textContent === 'Show more pages'
+		);
+
+		await act(async () => more?.click());
+
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(
+			`/admin/campaigns/supporter-pages/more?${new URLSearchParams({ status: 'live', after: 'after-maya' })}`,
+			{ headers: { accept: 'application/json' } }
+		);
 	});
 
 	it('moves focus between the tabs with the arrow keys and chooses with Enter, each tab drawing its own content', async () => {

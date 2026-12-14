@@ -174,8 +174,6 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		filters: GIFT_FILTERS,
 		// whether any of them narrowed the rows, so an empty list says which emptiness this is.
 		filtered: isFiltered(url.searchParams, GIFT_FILTERS),
-		// the one Match word the rows were read under, for `MatchFilterSelect`, which holds one.
-		match: filter.matches.length === 1 ? (filter.matches[0] ?? null) : null,
 		// the "Waiting to arrive" card, drawn only while `total` is above zero. a pledge is never a row
 		// above: it becomes one at Mark received. what was pledged crosses as its words, since a stock
 		// pledge's share count is millionths and an IRA (QCD) pledge's figure minor units.

@@ -18,6 +18,7 @@ import {
 } from 'react';
 import { href } from 'react-router';
 import { buttonState } from '$lib/admin/save-button-state';
+import type { Filtering } from '$lib/admin/table-filters';
 import { whichForm } from '$lib/admin/use-admin-form';
 import { formatMinor } from '$lib/donations/money';
 import { PAGE_ID_FIELD, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
@@ -53,8 +54,8 @@ import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/pag
 // `disabled`, so it keeps the keyboard. when the last batch takes the press away, focus goes to the
 // press in the first row it brought rather than to the page.
 //
-// the empty list is the registry's state card (state-card-css.usage.md), titled by what the setting
-// is, since with fundraisers off no list can start.
+// the empty list, with no filter on, is the registry's state card (state-card-css.usage.md), titled
+// by what the setting is, since with fundraisers off no list can start.
 
 /** where a supporter's page stands on its own lifecycle, as the server lists it. */
 export type SupporterPageLifecycle = 'pending' | 'live' | 'ended';
@@ -126,6 +127,15 @@ export type SupporterPagesProps = {
 	readonly onHide: (pageId: string, body: FormData) => void;
 	/** Show again: its form's id and `page_id`. */
 	readonly onShow: (pageId: string, body: FormData) => void;
+	/** the table's column filters and their chips, as `useTableFilters` gives them. */
+	readonly filtering: Filtering;
+	/** whether a filter narrowed the pages: with none, the table stays and says nothing matched. */
+	readonly filtered: boolean;
+	/**
+	 * the filter keys `pages` was read under, as a search string. a change starts the rows Show more
+	 * pages brought over, since they were read under the keys before it.
+	 */
+	readonly listedUnder: string;
 };
 
 const SWITCH_LABEL = 'Let supporters start fundraisers';
@@ -181,12 +191,26 @@ export function SupporterPages({
 	onSaveSetting,
 	onHide,
 	onShow,
-	onShowMore
+	onShowMore,
+	filtering,
+	filtered,
+	listedUnder
 }: SupporterPagesProps) {
 	// every row Show more pages brought, after the first batch as it stood when the first was asked
 	// for, so a row a re-read's first batch no longer reaches stays listed.
 	const [paged, setPaged] = useState<SupporterPageBatch | null>(null);
 	const [asking, setAsking] = useState<'idle' | 'loading' | 'failed'>('idle');
+	const [pagedUnder, setPagedUnder] = useState(listedUnder);
+	if (pagedUnder !== listedUnder) {
+		setPagedUnder(listedUnder);
+		setPaged(null);
+		setAsking('idle');
+	}
+	// the keys drawn under now: a batch asked for under others is dropped when it arrives.
+	const drawnUnder = useRef(listedUnder);
+	useEffect(() => {
+		drawnUnder.current = listedUnder;
+	}, [listedUnder]);
 	// how each row last landed, wherever it stood when it did: a row a later re-read pushes past its
 	// first batch is drawn from `paged`, which the re-read cannot redraw.
 	const [heldLandings, setHeldLandings] = useState<Readonly<Record<string, Landed>>>({});
@@ -211,6 +235,7 @@ export function SupporterPages({
 		if (asking === 'loading' || cursor === null) return;
 		setAsking('loading');
 		const batch = await onShowMore(cursor);
+		if (drawnUnder.current !== listedUnder) return;
 		if (batch === null) {
 			setAsking('failed');
 			return;
@@ -300,12 +325,15 @@ export function SupporterPages({
 		<>
 			<p className="adm-hint">{standfirst}</p>
 			<SettingCard setting={setting} onSave={onSaveSetting} />
-			{pages.length === 0 ? (
+			{/* a filter that matched nothing keeps the table, whose filters are the way back out of it. */}
+			{pages.length === 0 && !filtered ? (
 				<EmptyCard enabled={setting.enabled} mayChange={setting.mayChange} />
 			) : (
 				<DataTable
 					caption={`${counted} supporter ${counted === 1 ? 'page' : 'pages'}, newest first.`}
 					columns={COLUMNS}
+					filtering={filtering}
+					empty="No supporter pages match these filters."
 					rows={pages.map((p) => ({
 						id: p.id,
 						cells: {

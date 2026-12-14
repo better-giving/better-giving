@@ -6,7 +6,7 @@ import { RECURRING_STATUS_TONES } from '$lib/admin/status-tones';
 import { href, Link } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
-import { isFiltered } from '$lib/admin/table-filters';
+import { isFiltered, useTableFilters } from '$lib/admin/table-filters';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { formatMinor } from '$lib/donations/money';
 import { RECURRING_STATUS_LABELS } from '$lib/recurring/statuses';
@@ -121,8 +121,9 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 // there is no action here and no create either. a recurring gift is made by a donor on a donation
 // form, and stopping one happens on the screen that shows the gift being stopped.
 export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
-	const { plans, limit, hasMore } = loaderData;
+	const { plans, limit, hasMore, filters, filtered } = loaderData;
 	const count = plans.length;
+	const filtering = useTableFilters(filters);
 
 	return (
 		// one column and the column is what spaces it: every block below carries no margin of its
@@ -154,6 +155,7 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 				}
 				capNote={hasMore ? `Only the first ${limit} are shown.` : undefined}
 				columns={COLUMNS}
+				filtering={filtering}
 				rows={plans.map((plan) => ({
 					// the commitment's own id, which is what keys the row. it is never rendered —
 					// no column is keyed `id` — and it is here because keying by position instead
@@ -188,7 +190,8 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 						) : null
 					}
 				}))}
-				empty="No recurring gifts yet."
+				// a filter that matched nothing is not a deployment with no recurring gifts.
+				empty={filtered ? 'No recurring gifts match these filters.' : 'No recurring gifts yet.'}
 			/>
 		</Column>
 	);

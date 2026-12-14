@@ -300,7 +300,6 @@ async function runLoad(configEnv?: Env, search = '') {
 		}[];
 		limit: number;
 		hasMore: boolean;
-		match: string | null;
 		filters: { param: string; options: { value: string; label: string }[] }[];
 		filtered: boolean;
 	};
@@ -826,7 +825,7 @@ describe('/admin/donations — the Match filter', () => {
 		const loaded = await runLoad();
 		const byId = new Map(loaded.donations.map((d) => [d.id, d.match]));
 
-		expect(loaded.match).toBeNull();
+		expect(loaded.filtered).toBe(false);
 		expect(byId.size).toBe(8);
 		expect(byId.get(ids.reminded ?? '')).toEqual({ status: 'reminded', employer: 'Northwind' });
 		expect(byId.get(ids.untouched ?? '')).toEqual({ status: null, employer: null });
@@ -839,7 +838,7 @@ describe('/admin/donations — the Match filter', () => {
 			const ids = await seedEveryState();
 			const loaded = await runLoad(undefined, `?match=${word}`);
 
-			expect(loaded.match).toBe(word);
+			expect(loaded.filtered).toBe(true);
 			expect(loaded.donations.map((d) => d.id)).toEqual([ids[word]]);
 		}
 	);
@@ -856,7 +855,6 @@ describe('/admin/donations — the Match filter', () => {
 		await seedEveryState();
 		for (const search of ['?match=', '?match=bogus', '?match=all', '?match=all,voided']) {
 			const loaded = await runLoad(undefined, search);
-			expect(loaded.match).toBeNull();
 			expect(loaded.filtered).toBe(false);
 			expect(loaded.donations).toHaveLength(8);
 		}
@@ -867,7 +865,6 @@ describe('/admin/donations — the Match filter', () => {
 		const loaded = await runLoad(undefined, '?match=%20VOIDED,bogus,matched,voided');
 
 		expect(loaded.filtered).toBe(true);
-		expect(loaded.match).toBeNull();
 		expect(loaded.donations.map((d) => d.id).sort()).toEqual([ids.voided, ids.matched].sort());
 	});
 

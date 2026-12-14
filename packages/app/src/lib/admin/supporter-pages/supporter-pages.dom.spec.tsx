@@ -2,6 +2,7 @@ import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { type FilterDef, tableFiltering } from '$lib/admin/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import {
 	type SupporterPageBatch,
@@ -58,6 +59,24 @@ const SAM = page({
 	status: 'pending'
 });
 
+/** the list's one filter, as the Campaigns loader hands it over. */
+const STATUS: FilterDef = {
+	param: 'status',
+	column: 'status',
+	label: 'Status',
+	allLabel: 'All statuses',
+	options: [
+		{ value: 'pending', label: 'Pending' },
+		{ value: 'live', label: 'Live' },
+		{ value: 'ended', label: 'Ended' }
+	],
+	defaultSel: []
+};
+
+/** the filter over `search`, each change handed to `go` as the next search. */
+const filteredBy = (search = '', go: (next: URLSearchParams) => void = () => {}) =>
+	tableFiltering([STATUS], new URLSearchParams(search), go);
+
 function mount(over: Partial<SupporterPagesProps> = {}) {
 	const host = document.createElement('div');
 	document.body.appendChild(host);
@@ -72,6 +91,9 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 		onHide: () => {},
 		onShow: () => {},
 		onShowMore: async () => null,
+		filtering: filteredBy(),
+		filtered: false,
+		listedUnder: '',
 		...over
 	};
 	act(() => root.render(<SupporterPages {...props} />));
@@ -511,6 +533,99 @@ describe('nothing listed', () => {
 			'Supporter fundraisers are off'
 		);
 		expect(card?.querySelector('.ds-state-card-body')).toBeNull();
+	});
+});
+
+describe('the Status filter', () => {
+	const chips = (host: HTMLElement) =>
+		[...host.querySelectorAll('.ds-filter-chip')].map((chip) => chip.textContent);
+	const names = (host: HTMLElement) =>
+		[...host.querySelectorAll('tbody tr')].map(
+			(tr) => tr.firstElementChild?.firstChild?.textContent
+		);
+	const showMore = async (host: HTMLElement) => {
+		const found = [...host.querySelectorAll('button')].find(
+			(b) => b.textContent === 'Show more pages'
+		);
+		if (found === undefined) throw new Error('no Show more pages');
+		await act(async () => found.click());
+	};
+
+	it('puts its funnel in the Status head, and in no other', () => {
+		const funnels = [...mount().host.querySelectorAll('thead button[data-filter-trigger]')];
+
+		expect(funnels.map((f) => f.closest('th')?.textContent)).toEqual(['Status']);
+	});
+
+	it('draws a chip for each status the address names, the group named on its first', () => {
+		const { host } = mount({ filtering: filteredBy('status=live,ended'), filtered: true });
+
+		expect(chips(host)).toEqual(['Status: Live', 'Ended']);
+	});
+
+	it('hands Clear filters an address with no filter on it', () => {
+		const went: string[] = [];
+		const { host } = mount({
+			filtering: filteredBy('tab=supporters&status=ended', (next) => went.push(next.toString())),
+			filtered: true
+		});
+
+		act(() => host.querySelector<HTMLButtonElement>('[data-clear]')?.click());
+
+		expect(went).toEqual(['tab=supporters']);
+	});
+
+	it('keeps the table, its head and its chip where the filter matched nothing', () => {
+		const { host } = mount({
+			pages: [],
+			total: 0,
+			filtering: filteredBy('status=pending'),
+			filtered: true
+		});
+
+		expect(host.querySelector('.ds-state-card')).toBeNull();
+		expect(host.querySelectorAll('thead th')).toHaveLength(6);
+		expect(chips(host)).toEqual(['Status: Pending']);
+		expect(host.querySelector('.adm-table__note')?.textContent).toBe(
+			'No supporter pages match these filters.'
+		);
+	});
+
+	it('starts the rows Show more pages brought over when the filter changes', async () => {
+		const onShowMore = vi.fn(async () => ({ pages: [DANA], total: 3, next: 'after-dana' }));
+		const { host, rerender } = mount({ pages: [MAYA, JO], total: 3, next: 'after-jo', onShowMore });
+		await showMore(host);
+		expect(names(host)).toEqual(['Maya Reyes', 'Jo Okafor', 'Dana Whitfield']);
+
+		rerender({
+			pages: [SAM],
+			total: 2,
+			next: 'after-sam',
+			filtering: filteredBy('status=pending'),
+			filtered: true,
+			listedUnder: 'status=pending'
+		});
+		expect(names(host)).toEqual(['Sam Lee']);
+
+		await showMore(host);
+		expect(onShowMore).toHaveBeenLastCalledWith('after-sam');
+	});
+
+	it('drops a batch asked for under the filter before, when it arrives after the change', async () => {
+		let arrive: (batch: SupporterPageBatch) => void = () => {};
+		const onShowMore = vi.fn(
+			() =>
+				new Promise<SupporterPageBatch>((resolve) => {
+					arrive = resolve;
+				})
+		);
+		const { host, rerender } = mount({ pages: [MAYA, JO], total: 3, next: 'after-jo', onShowMore });
+		await showMore(host);
+
+		rerender({ pages: [SAM], total: 1, next: null, listedUnder: 'status=pending' });
+		await act(async () => arrive({ pages: [DANA], total: 3, next: null }));
+
+		expect(names(host)).toEqual(['Sam Lee']);
 	});
 });
 

@@ -17,7 +17,12 @@ import { setNoteHidden } from '$lib/server/pages/messages';
 import { MESSAGE_FILTERS, readMessageStandings } from '$lib/server/pages/message-filters';
 import { readModeratedFirstPage } from '$lib/server/pages/moderated-pages';
 import { screenTitle } from '$lib/admin/screen-title';
-import { type FilterDef, filterSearch, isFiltered } from '$lib/admin/table-filters';
+import {
+	type FilterDef,
+	filterSearch,
+	isFiltered,
+	useTableFilters
+} from '$lib/admin/table-filters';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.donations.messages';
 import type { loader as olderLoader } from './_app.admin.donations.messages.older';
@@ -151,6 +156,7 @@ export default function PublicMessagesScreen({ loaderData }: Route.ComponentProp
 		);
 	};
 	const older = useOlderMessages(loaderData.messages, loaderData.next, loaderData.filters);
+	const filtering = useTableFilters(loaderData.filters);
 	return (
 		<>
 			{pressed.map((donationId) => (
@@ -164,6 +170,8 @@ export default function PublicMessagesScreen({ loaderData }: Route.ComponentProp
 				onShow={press(SHOW_FORM_ID)}
 				older={older.wiring}
 				crumbs={useCrumbs()}
+				filtering={filtering}
+				filtered={loaderData.filtered}
 			/>
 		</>
 	);

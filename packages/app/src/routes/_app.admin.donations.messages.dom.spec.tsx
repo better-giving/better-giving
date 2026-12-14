@@ -2,6 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { isFiltered } from '$lib/admin/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { invalid } from '$lib/server/conform';
 import PublicMessagesScreen from './_app.admin.donations.messages';
@@ -147,12 +148,12 @@ async function screen(at = SCREEN): Promise<HTMLElement> {
 	const Stub = createRoutesStub([
 		{
 			path: SCREEN,
-			loader: () => ({
+			loader: ({ request }: { request: Request }) => ({
 				messages: rows,
 				total: rows.length + olderRows.length,
 				next,
 				filters: [STANDING],
-				filtered: false
+				filtered: isFiltered(new URL(request.url).searchParams, [STANDING])
 			}),
 			action: answer,
 			HydrateFallback: () => null,
@@ -302,6 +303,19 @@ describe('Public messages, as the route wires it', () => {
 		expect(olderAsked).toEqual([
 			`${SCREEN}/older?${new URLSearchParams({ standing: 'hidden', after: 'cursor/after+50', pages: '1' })}`
 		]);
+	});
+
+	it('draws the address’s filter as a chip, and drops it from the address with Clear filters', async () => {
+		const host = await screen(`${SCREEN}?standing=hidden`);
+		const chips = () =>
+			[...host.querySelectorAll('.ds-filter-chip')].map((chip) => chip.textContent);
+		expect(chips()).toEqual(['On the page: Hidden']);
+
+		await click(host.querySelector<HTMLButtonElement>('[data-clear]') as HTMLButtonElement);
+		await settle();
+
+		expect(chips()).toEqual([]);
+		expect(host.querySelector('thead [data-filter-trigger="standing"]')).not.toBeNull();
 	});
 
 	it('reads the older pages it holds again after a press, drawing an older row as it landed', async () => {

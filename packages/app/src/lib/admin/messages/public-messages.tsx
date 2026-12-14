@@ -9,8 +9,10 @@ import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import type { Crumb } from '$lib/admin/crumbs';
 import { RouterLink } from '$lib/admin/router-link';
+import type { Filtering } from '$lib/admin/table-filters';
 import { formatInstant } from '$lib/admin/viewer-time';
 import { LocalTime } from '$lib/admin/viewer-time.react';
+import { LISTED_STANDING_LABELS } from '$lib/donate/messages';
 
 // Public messages at /admin/donations/messages: the notes donors asked to show on the donate page,
 // newest first, each with the press that hides it or shows it again. staff and members alike.
@@ -108,6 +110,10 @@ export type PublicMessagesProps = {
 	 * `PageHeading` draws the description only under a trail.
 	 */
 	readonly crumbs: readonly Crumb[];
+	/** the table's column filters and their chips, as `useTableFilters` gives them. */
+	readonly filtering: Filtering;
+	/** whether a filter narrowed the rows: with none, the table stays and says nothing matched. */
+	readonly filtered: boolean;
 };
 
 const SCREEN_TITLE = 'Public messages';
@@ -146,7 +152,9 @@ export function PublicMessages({
 	onHide,
 	onShow,
 	older,
-	crumbs
+	crumbs,
+	filtering,
+	filtered
 }: PublicMessagesProps) {
 	const pressOf = (id: string): PressState =>
 		presses !== undefined
@@ -236,7 +244,8 @@ export function PublicMessages({
 		document.getElementById(cellId(olderArrived.firstId, 'press'))?.focus();
 	}, [olderArrived]);
 
-	if (messages.length === 0) {
+	// a filter that matched nothing keeps the table, whose filters are the way back out of it.
+	if (messages.length === 0 && !filtered) {
 		return (
 			<Column wide>
 				<PageHeading title={SCREEN_TITLE} crumbs={crumbs} link={RouterLink} />
@@ -263,6 +272,8 @@ export function PublicMessages({
 				caption={`${total} ${total === 1 ? 'message' : 'messages'}, newest first.`}
 				capNote={withheld ? `Only the most recent ${messages.length} are shown.` : undefined}
 				columns={COLUMNS}
+				filtering={filtering}
+				empty="No messages match these filters."
 				rows={messages.map((m) => ({
 					id: m.id,
 					cells: {
@@ -278,9 +289,9 @@ export function PublicMessages({
 						),
 						note: m.hidden ? <span className="adm-cell__quiet">{m.note}</span> : m.note,
 						standing: m.hidden ? (
-							<StatusWord tone="note">Hidden</StatusWord>
+							<StatusWord tone="note">{LISTED_STANDING_LABELS.hidden}</StatusWord>
 						) : (
-							<StatusWord>On the page</StatusWord>
+							<StatusWord>{LISTED_STANDING_LABELS.shown}</StatusWord>
 						),
 						press: (
 							<RowPress
