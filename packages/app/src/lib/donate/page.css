@@ -233,8 +233,16 @@ body {
 	--page-band-inset: clamp(2.25rem, 1.5rem + 3cqi, 4rem);
 	--page-col-gap: clamp(2rem, 1rem + 4cqi, 4rem);
 
-	/* a share press's mark, glyph or network file alike. */
+	/* a share press's mark, glyph or network file alike, where it stands in the press's circle. */
 	--page-share-icon: 1.25rem;
+	/* a grounded share mark under a pointer and a press: dimmed by about the oklch lightness a circled
+	   press's plane loses stepping from slate 1 to slate 3 and to slate 4 (0.035 and 0.059 in the
+	   registry's theme), taken on facebook's blue, the darker of the two files. */
+	--page-share-hover: brightness(0.92);
+	--page-share-active: brightness(0.86);
+	/* a filled disc reads larger than a ring at one size, so a disc mark is drawn at this share of the
+	   press. */
+	--page-share-disc: 92%;
 
 	--page-ground: var(--_n2);
 	--page-wash:
@@ -2411,9 +2419,10 @@ body {
 	gap: var(--_sp3);
 }
 
-/* a press is a mark alone in a slate-1 circle at the touch floor, a plane inside the plane's step-6
-   edge. under a pointer and a press it steps to slate 3 and 4, as the operator surfaces' quiet
-   button does; the ink stays the page's, so the glyphs read on every step. */
+/* a press is a mark alone at the touch floor. a bare mark stands in a slate-1 circle, a plane inside
+   the plane's step-6 edge, which under a pointer and a press steps to slate 3 and 4, as the operator
+   surfaces' quiet button does; the ink stays the page's, so the glyphs read on every step. a
+   grounded mark is the whole press, below. */
 .page-share-button {
 	display: inline-grid;
 	place-items: center;
@@ -2462,6 +2471,41 @@ body {
    gives it. */
 .page-share-brand {
 	block-size: var(--page-share-icon);
+}
+
+/* a grounded mark, a disc or a ring (`data-mark` in ./sections/share.tsx), is the press's face: no
+   edge, no plane and no inset, the file drawn at the touch floor's whole height, a disc trimmed to
+   `--page-share-disc` of it, and at the width its file's shape gives it. with no plane to step,
+   pointer and press dim the file by the plane's own step, and the ring around it is left as drawn.
+   the focus ring follows the press's circle and stands off its edge by a slate-1 line, as a chosen
+   program's does, so it never lies on a ring's own colour; a trimmed disc has the ground's sliver
+   inside that line too, and a tail that runs past the circle, as whatsapp's does into its corner,
+   crosses it. */
+.page-share-button:is([data-mark='disc'], [data-mark='ring']) {
+	border: 0;
+	background: none;
+}
+
+.page-share-button[data-mark='ring'] .page-share-brand {
+	block-size: 100%;
+}
+
+.page-share-button[data-mark='disc'] .page-share-brand {
+	block-size: var(--page-share-disc);
+}
+
+.page-share-button:is([data-mark='disc'], [data-mark='ring']):hover .page-share-brand {
+	filter: var(--page-share-hover);
+}
+
+.page-share-button:is([data-mark='disc'], [data-mark='ring']):active .page-share-brand {
+	filter: var(--page-share-active);
+}
+
+.page-ground .page-share-button:is([data-mark='disc'], [data-mark='ring']):focus-visible {
+	box-shadow:
+		0 0 0 var(--_border) var(--_n1),
+		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--page-ring);
 }
 
 /* program chooser: a set the donor picks from, marked the way the box marks a chosen tile. the

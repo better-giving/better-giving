@@ -4,7 +4,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SHARE_CHANNEL_LABELS, SHARE_CHANNELS } from '../../page/share';
-import { SETTLE_MS, Share } from './share';
+import { NETWORK_MARK, SETTLE_MS, Share } from './share';
 
 // the share buttons, mounted: each is a mark alone, named for its channel and for the new tab a
 // network opens in, and each network is drawn as its own official file and never as a letter or a
@@ -56,6 +56,23 @@ describe('share', () => {
 		expect(mark?.getAttribute('alt')).toBe('');
 		expect(mark?.getAttribute('aria-hidden')).toBe('true');
 		expect(mark?.getAttribute('class')).toBe('page-share-brand');
+	});
+
+	// a network whose file carries its own ground, a disc or a ring, is the press's whole face, and a
+	// glyph keeps the press's circle (../page.css); the row draws Email and Copy link as glyphs.
+	it('says of each press whether its mark carries its own ground or is a bare glyph', () => {
+		expect(presses().map((press) => press.dataset.mark)).toEqual(
+			SHARE_CHANNELS.map((channel) =>
+				channel === 'copy-link' || channel === 'email' ? 'bare' : NETWORK_MARK[channel]
+			)
+		);
+		for (const press of presses()) {
+			expect(press.querySelector('.page-share-mark') !== null).toBe(press.dataset.mark === 'bare');
+		}
+		// facebook's file is a filled disc and whatsapp's a ring with its tail: neither is circled.
+		expect(
+			NETWORKS.map((network) => presses()[SHARE_CHANNELS.indexOf(network)]?.dataset.mark)
+		).toEqual(['disc', 'ring']);
 	});
 
 	it('stands no lettered mark in for a channel', () => {
