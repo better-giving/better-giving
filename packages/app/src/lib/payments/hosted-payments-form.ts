@@ -14,8 +14,9 @@ export const HOSTED_PAYMENTS_FORM_ID = 'payments-hosted';
 /**
  * the payment methods a hosted site's operator switches, in the order `PAYMENT_METHODS` in
  * packages/form/src/v1.ts lists them. `card` stands for the card and both wallets, which ride the
- * card rail on the donor's page and are switched with it; `stock` and `ira_qcd` are pledge rails
- * no hosted site sets up.
+ * card rail on the donor's page and are switched with it. `stock` and `ira_qcd` are pledge rails,
+ * which a hosted site does not offer: its served config carries neither and its pledge presses
+ * answer not-found (`publishedConfig` in $lib/server/forms/published-config.ts).
  */
 export const HOSTED_PAYMENT_METHODS = ['card', 'ach', 'paypal', 'venmo', 'daf', 'crypto'] as const;
 export type HostedPaymentMethod = (typeof HOSTED_PAYMENT_METHODS)[number];

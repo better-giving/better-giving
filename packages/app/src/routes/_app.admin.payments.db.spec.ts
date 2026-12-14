@@ -1327,6 +1327,21 @@ describe('the stock and IRA (QCD) rails', () => {
 		expect(rails.ira_qcd.enabled).toBe(true);
 	});
 
+	it('answers each press not-found on a site the sponsor takes the gifts of, and changes nothing', async () => {
+		const hosted = deployed(SPONSOR_VALUES);
+		const saves = [bodyOf('payments-stock', STOCK), bodyOf('payments-ira-qcd', IRA)];
+		for (const body of saves) expect((await post(deployer, body, hosted)).status).toBe(404);
+		expect(await first(stmt('select count(*) as n from pledge_rail'))).toEqual({ n: 0 });
+
+		await post(deployer, bodyOf('payments-stock', STOCK), deployed(NO_STRIPE));
+		await post(deployer, bodyOf('payments-ira-qcd', IRA), deployed(NO_STRIPE));
+		const offs = [bodyOf('payments-stock-off'), bodyOf('payments-ira-qcd-off')];
+		for (const body of offs) expect((await post(deployer, body, hosted)).status).toBe(404);
+		const rails = await railsDrawn();
+		expect(rails.stock.enabled).toBe(true);
+		expect(rails.ira_qcd.enabled).toBe(true);
+	});
+
 	describe('a Stocks Save and the ticker list it may refresh', () => {
 		beforeEach(async () => {
 			await run(stmt('delete from ticker'));

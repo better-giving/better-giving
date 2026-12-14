@@ -134,7 +134,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		readPaymentsScreen(context.get(platform).env, db, request.url),
 		readPledgeRails(db)
 	]);
-	// a hosted site sets up no pledge rail, so it reads past `rails`.
+	// a hosted site sets up no pledge rail: its config serves none and the pledge presses answer it
+	// not-found ($lib/server/forms/published-config.ts), so it reads past `rails`.
 	if (screen.sponsored) {
 		const [standing, choice, landed] = await Promise.all([
 			readSponsorStanding(db),
@@ -219,6 +220,11 @@ export async function action(args: Route.ActionArgs) {
 	// the browser bundle and nothing else: a module-scope helper reaching `$lib/server/**` would ship
 	// it (../routes.spec.ts holds that over the module graph).
 
+	/** whether the sponsor takes this site's gifts, which decides which presses the screen draws. */
+	function sponsored(context: Route.ActionArgs['context']): boolean {
+		return chargingProcessors(readConfigEnv(context.get(platform).env)).includes('sponsor');
+	}
+
 	/**
 	 * the item repeating gifts are collected against, put on the named account. a refusal from the
 	 * processor is a 500 carrying its sentence: no value the press could send fixes it.
@@ -272,9 +278,11 @@ export async function action(args: Route.ActionArgs) {
 	 * Save on the Stocks card: every box filled turns the rail on with those details, replacing what
 	 * was saved; any box blank or missing saves nothing and flags each such box at once. a deployment
 	 * with no ticker list, or one gone a day without a change, fetches it after the answer, and a
-	 * failure there is the operator's alert, never this press's.
+	 * failure there is the operator's alert, never this press's. answered not-found on a hosted site,
+	 * which sets up no pledge rail, as are the other three pledge presses.
 	 */
 	async function saveStock({ context }: Route.ActionArgs, body: FormData) {
+		if (sponsored(context)) notFound(NOT_HERE);
 		const submission = parseForm(body, STOCK_FORM);
 		if (!submission.ok) return invalid(400, submission.reject());
 		const { brokerage_name, dtc_number, account_number, account_name } = submission.value;
@@ -305,6 +313,7 @@ export async function action(args: Route.ActionArgs) {
 
 	/** Save on the IRA (QCD) card, on `saveStock`'s terms. */
 	async function saveIraQcd({ context }: Route.ActionArgs, body: FormData) {
+		if (sponsored(context)) notFound(NOT_HERE);
 		const submission = parseForm(body, IRA_QCD_FORM);
 		if (!submission.ok) return invalid(400, submission.reject());
 		const { payee_name, mailing_address } = submission.value;
@@ -321,6 +330,7 @@ export async function action(args: Route.ActionArgs) {
 		submission: ReturnType<typeof parseForm<typeof DISABLE_RAIL_INPUT>>,
 		rail: PledgeMethod
 	) {
+		if (sponsored(context)) notFound(NOT_HERE);
 		if (!submission.ok) return invalid(400, submission.reject());
 		await disablePledgeRail(context.get(database), rail);
 		return { pledgeRail: { rail, outcome: 'disabled' as const } };
@@ -333,8 +343,7 @@ export async function action(args: Route.ActionArgs) {
 	 * this site's gifts, which is the one deployment the screen draws the switches on.
 	 */
 	async function saveHosted({ context, request }: Route.ActionArgs, body: FormData) {
-		const env = context.get(platform).env;
-		if (!chargingProcessors(readConfigEnv(env)).includes('sponsor')) notFound(NOT_HERE);
+		if (!sponsored(context)) notFound(NOT_HERE);
 		const submission = parseForm(body, HOSTED_FORM);
 		if (!submission.ok) return invalid(400, submission.reject());
 

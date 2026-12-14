@@ -196,6 +196,7 @@ export interface PublishedConfigSources {
 	 *
 	 * beside `rails` rather than inside it: no processor settles either, so the account's rail read
 	 * never names one, and a rail turned on under Payments is offered with no processor asked.
+	 * served on a self-hosted site alone: a sponsored site sets up no pledge rail.
 	 */
 	readonly pledgeRails?: readonly PledgeRail[];
 	/**
@@ -650,10 +651,12 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// a sponsored site's coins are the sponsor's stored list, and none where it has stated none:
 	// crypto settles through the sponsor there, never through this deployment's own NOWPayments keys.
 	const coins = (sponsored ? sponsorship?.standing.coins : sources.coins) ?? [];
-	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
-	// a sponsored site's rails are the sponsor's stored reading, beside the clients that draw them
-	// (`sponsorOffers` in ./offered-rails.ts), cut to the methods its operator chose: the card
-	// switch brings both wallets (`hostedMethodOf`).
+	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them,
+	// and none on a sponsored site, which sets none up: its pledge presses on /admin/payments answer
+	// not-found, so a row left on is one no screen there could turn off. a sponsored site's rails
+	// are the sponsor's stored reading, beside the clients that draw them (`sponsorOffers` in
+	// ./offered-rails.ts), cut to the methods its operator chose: the card switch brings both
+	// wallets (`hostedMethodOf`).
 	const choice = sponsored ? (sources.givingChoice ?? null) : null;
 	const rails = sponsored
 		? narrowed(
@@ -667,7 +670,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		: sources.rails;
 	const paymentMethods = [
 		...(coins.length > 0 ? rails : rails.filter((rail) => rail !== 'crypto')),
-		...(sources.pledgeRails ?? [])
+		...(sponsored ? [] : (sources.pledgeRails ?? []))
 	];
 
 	const config = {
@@ -736,8 +739,8 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 				: ONE_TIME_ONLY,
 		// the deployment's own answer and never this row's, the same as `frequencies` above and
 		// under the same rule: which of the rails this repository has a form for the processor
-		// account is approved for, read by `offeredRails` in ./offered-rails.ts, then the pledge rails
-		// whose `pledge_rail` row is on, stock only beside a ticker list
+		// account is approved for, read by `offeredRails` in ./offered-rails.ts, then, on a self-hosted
+		// site, the pledge rails whose `pledge_rail` row is on, stock only beside a ticker list
 		// (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
 		// `PublishedConfigSources.coins`.
 		paymentMethods,

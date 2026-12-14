@@ -1302,14 +1302,21 @@ describe('publishedConfig — a hosted operator’s choice', () => {
 		expect(config).toEqual(hosted());
 	});
 
-	it('serves the chosen methods alone, the card switch bringing both wallets, pledge rails after', () => {
+	it('serves the chosen methods alone, the card switch bringing both wallets', () => {
 		const config = hosted({
-			givingChoice: { paymentMethods: ['card', 'venmo'], frequencies: FREQUENCIES_ALL },
-			pledgeRails: ['ira_qcd']
+			givingChoice: { paymentMethods: ['card', 'venmo'], frequencies: FREQUENCIES_ALL }
 		});
 
-		expect(config.paymentMethods).toEqual(['card', 'apple_pay', 'google_pay', 'venmo', 'ira_qcd']);
+		expect(config.paymentMethods).toEqual(['card', 'apple_pay', 'google_pay', 'venmo']);
 		expect(config).not.toHaveProperty('coins');
+	});
+
+	it('serves no pledge rail, though Payments has a row on for each', () => {
+		const config = hosted({ pledgeRails: ['stock', 'ira_qcd'] });
+
+		expect(config.paymentMethods).not.toContain('stock');
+		expect(config.paymentMethods).not.toContain('ira_qcd');
+		expect(config).toEqual(hosted());
 	});
 
 	it('serves the chosen cadences alone', () => {
