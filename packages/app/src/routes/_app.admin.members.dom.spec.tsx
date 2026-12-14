@@ -682,9 +682,10 @@ async function pressAsAPerson(target: HTMLElement): Promise<void> {
 	});
 }
 
-const ONLY_ADMIN = "You're the only admin. Promote someone else to admin before you turn this off.";
+const ONLY_ADMIN =
+	"You're the only admin. Promote someone who has joined to admin before you turn this off.";
 const ONLY_ADMIN_REMOVE =
-	"You're the only admin. Promote someone else to admin before you remove yourself.";
+	"You're the only admin. Promote someone who has joined to admin before you remove yourself.";
 const alertOf = (root: HTMLElement, who: { email: string }) =>
 	rowOf(root, who)?.querySelector('[role="alert"]');
 

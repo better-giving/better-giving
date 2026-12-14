@@ -257,14 +257,15 @@ const INVITE_REFUSAL_STATUS = {
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
 /** what the only admin is told when they press their switch to stop being one. */
-const ONLY_ADMIN = "You're the only admin. Promote someone else to admin before you turn this off.";
+const ONLY_ADMIN =
+	"You're the only admin. Promote someone who has joined to admin before you turn this off.";
 
 /**
  * the same rule said about Remove, where nothing is being switched off: in the row's alert when the
  * last admin presses Remove, and on the removal card when a refused removal's 409 comes back to it.
  */
 const ONLY_ADMIN_REMOVE =
-	"You're the only admin. Promote someone else to admin before you remove yourself.";
+	"You're the only admin. Promote someone who has joined to admin before you remove yourself.";
 
 /** the sentence each of the last admin's two controls answers with, while the row speaks. */
 const LAST_ADMIN_SAID = { role: ONLY_ADMIN, remove: ONLY_ADMIN_REMOVE } as const;
