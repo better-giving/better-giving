@@ -5,7 +5,7 @@ import { createRoutesStub } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { ViewerZoneProvider } from '$lib/admin/viewer-time.react';
 import { browserIn } from '$lib/admin/viewer-time.testing';
-import { isFiltered } from '$lib/admin/table-filters';
+import { isFiltered } from '$lib/table-filters';
 import { GIFT_FILTERS } from '$lib/server/donations/list-filters';
 import Donations from './_app.admin.donations._index';
 

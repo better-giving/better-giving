@@ -1,4 +1,4 @@
-import { type FilterDef, filterOptions, readFilter } from '../../admin/table-filters';
+import { type FilterDef, filterOptions, readFilter } from '../../table-filters';
 import { DONATION_STATUS_LABELS, DONATION_STATUSES } from '../../donations/statuses';
 import { MATCH_FILTER_LABELS, MATCH_FILTERS } from '../../matching/status';
 import { PAYMENT_METHODS } from '../db/schema';

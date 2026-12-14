@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { href, useFetcher, useSearchParams, useSubmit } from 'react-router';
-import { type FilterDef, filterSearch, useTableFilters } from '$lib/admin/table-filters';
+import { useTableFilters } from '$lib/admin/table-filters';
+import { type FilterDef, filterSearch } from '$lib/table-filters';
 import { type AdminActionData, resultFor } from '$lib/admin/use-admin-form';
 import { readNextBatch } from '$lib/next-batch';
 import {

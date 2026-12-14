@@ -2,7 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLocation } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { type FilterDef, isFiltered } from '$lib/admin/table-filters';
+import { type FilterDef, isFiltered } from '$lib/table-filters';
 import type { MatchStatus } from '$lib/matching/status';
 import { type GiftRow, GiftsTable, type GiftsTableProps } from './gifts-table';
 

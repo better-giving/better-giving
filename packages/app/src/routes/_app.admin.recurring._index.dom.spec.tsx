@@ -2,7 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLocation } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { type FilterDef, isFiltered } from '$lib/admin/table-filters';
+import { type FilterDef, isFiltered } from '$lib/table-filters';
 import { browserIn } from '$lib/admin/viewer-time.testing';
 import RecurringGifts from './_app.admin.recurring._index';
 

@@ -6,7 +6,7 @@ import { ScreenHeading } from '$lib/admin/crumbs';
 import { GiftsTable } from '$lib/admin/donations/gifts-table';
 import { MarkedReceived, WaitingCard } from '$lib/admin/donations/waiting-pledges';
 import { screenTitle } from '$lib/admin/screen-title';
-import { isFiltered } from '$lib/admin/table-filters';
+import { isFiltered } from '$lib/table-filters';
 import { formPress } from '$lib/admin/unreached';
 import { formatMinor } from '$lib/donations/money';
 import {

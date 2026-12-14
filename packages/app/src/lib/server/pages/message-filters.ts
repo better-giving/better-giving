@@ -1,4 +1,4 @@
-import { type FilterDef, filterOptions, readFilter } from '../../admin/table-filters';
+import { type FilterDef, filterOptions, readFilter } from '../../table-filters';
 import { LISTED_STANDING_LABELS, LISTED_STANDINGS } from '../../donate/messages';
 import type { MessageStanding } from './messages';
 

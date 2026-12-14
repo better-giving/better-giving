@@ -2,7 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
-import { isFiltered } from '$lib/admin/table-filters';
+import { isFiltered } from '$lib/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { invalid } from '$lib/server/conform';
 import { MESSAGE_FILTERS } from '$lib/server/pages/message-filters';

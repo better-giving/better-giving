@@ -1,4 +1,4 @@
-import { type FilterDef, filterOptions, readFilter } from '../../admin/table-filters';
+import { type FilterDef, filterOptions, readFilter } from '../../table-filters';
 import { SUPPORTER_PAGE_STATUS_WORDS } from '../../supporters/page-status';
 import { SUPPORTER_PAGE_STATUSES, type SupporterPageStatus } from '../db/schema';
 

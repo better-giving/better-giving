@@ -2,7 +2,8 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLocation } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
-import { type FilterDef, useTableFilters } from './table-filters';
+import type { FilterDef } from '$lib/table-filters';
+import { useTableFilters } from './table-filters';
 
 // `useTableFilters` mounted under a router whose loader the case holds open: a second tick made
 // while the first is still loading builds on the first. ./table-filters.spec.ts covers the pure

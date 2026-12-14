@@ -18,7 +18,7 @@ import {
 	SUPPORTER_PAGE_FILTERS
 } from '$lib/server/supporters/page-filters';
 import type { Db } from '$lib/server/db/client';
-import { isFiltered } from '$lib/admin/table-filters';
+import { isFiltered } from '$lib/table-filters';
 import { defineForm } from '$lib/forms/definition';
 import {
 	HIDE_SCHEMA,

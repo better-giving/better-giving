@@ -2,7 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, Outlet, redirect, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { isFiltered } from '$lib/admin/table-filters';
+import { isFiltered } from '$lib/table-filters';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import Campaigns from './_app.admin.campaigns._index';
 

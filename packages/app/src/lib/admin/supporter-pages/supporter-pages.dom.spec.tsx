@@ -2,7 +2,8 @@ import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { type FilterDef, tableFiltering } from '$lib/admin/table-filters';
+import { tableFiltering } from '$lib/admin/table-filters';
+import type { FilterDef } from '$lib/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import {
 	type SupporterPageBatch,

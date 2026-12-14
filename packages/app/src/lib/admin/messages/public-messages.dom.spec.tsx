@@ -3,7 +3,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { type FilterDef, tableFiltering } from '$lib/admin/table-filters';
+import { tableFiltering } from '$lib/admin/table-filters';
+import type { FilterDef } from '$lib/table-filters';
 import { type ModeratedMessage, PublicMessages, type PublicMessagesProps } from './public-messages';
 
 // Public messages, mounted over the route's read and its answers: the empty sentence, shown and

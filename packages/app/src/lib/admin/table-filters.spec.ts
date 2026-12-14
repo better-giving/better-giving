@@ -4,9 +4,9 @@ import {
 	filterOptions,
 	filterSearch,
 	isFiltered,
-	readFilter,
-	tableFiltering
-} from './table-filters';
+	readFilter
+} from '$lib/table-filters';
+import { tableFiltering } from './table-filters';
 
 const STATUS: FilterDef<'pending' | 'paid' | 'failed'> = {
 	param: 'status',

@@ -1,5 +1,5 @@
 import { FREQUENCY_LABELS } from '@better-giving/form/v1';
-import { type FilterDef, filterOptions, readFilter } from '../../admin/table-filters';
+import { type FilterDef, filterOptions, readFilter } from '../../table-filters';
 import { RECURRING_PLAN_STATUSES, RECURRING_STATUS_LABELS } from '../../recurring/statuses';
 import { RECURRING_INTERVALS } from '../db/schema';
 import type { RecurringListFilter } from './queries';
