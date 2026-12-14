@@ -11,6 +11,7 @@ import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { recordReadiness } from '$lib/server/sponsor/readiness';
 import { SUBSCRIBED_EVENT_TYPES as PAYPAL_EVENTS } from '@better-giving/operator/paypal/webhook-listener';
 import { REQUIRED } from '@better-giving/operator/console/org-rules';
+import { WRITE_FAILED } from '$lib/admin/settings/settings-card';
 import { secretFingerprint } from '@better-giving/operator/stripe/secret-fingerprint';
 import { SUBSCRIBED_EVENT_TYPES as STRIPE_EVENTS } from '@better-giving/operator/stripe/webhook-endpoint';
 import {
@@ -422,6 +423,24 @@ describe('which payment methods and cadences a hosted site offers', () => {
 
 		expect(refused.status).toBe(400);
 		expect((await errorsOf(refused)).frequencies).toEqual([NO_FREQUENCY]);
+		expect(await readGivingChoice(db)).toBeNull();
+	});
+
+	it('answers a write that fails with a 500 naming it on the form, and no redirect', async () => {
+		// the read before the write still answers; only the write is refused.
+		await run(
+			stmt(`create trigger giving_choice_refused before insert on giving_choice
+			      begin select raise(abort, 'refused'); end`)
+		);
+		try {
+			const refused = await save(['card'], ['one_time']);
+
+			expect(refused.status).toBe(500);
+			expect(refused.headers.get('location')).toBeNull();
+			expect((await errorsOf(refused))['']).toEqual([WRITE_FAILED]);
+		} finally {
+			await run(stmt('drop trigger giving_choice_refused'));
+		}
 		expect(await readGivingChoice(db)).toBeNull();
 	});
 
