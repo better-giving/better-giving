@@ -192,8 +192,12 @@ export function createRows(mount: HTMLElement): RowDrawer {
 						panel.tabIndex = -1;
 						panel.focus();
 					}
-					if (!next) panel.removeAttribute('tabindex');
 					band.classList.toggle('alone', next);
+					if (next) return;
+					// and back: a panel stood down under the caret hands it to the head that is drawn
+					// again, before the panel stops being focusable.
+					if (root.activeElement === panel) head.focus();
+					panel.removeAttribute('tabindex');
 				}
 			};
 			head.addEventListener('click', () => (row.expanded ? row.collapse() : row.expand()));

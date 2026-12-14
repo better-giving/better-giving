@@ -99,7 +99,7 @@ style-src    'unsafe-inline'
 
 `frame-src https://www.paypal.com` is PayPal's equivalent. PayPal opens its approval window as a browser popup, which no policy of yours governs, but when a donor's browser blocks that popup, PayPal falls back to an overlay inside your page, and that overlay is a frame. Leave this out and the form works until a donor has popups blocked. `https://history.paypal.com` and `https://account.venmo.com` are the same line for Venmo, and only a deployment offering Venmo needs them.
 
-`'self' data:` is on `img-src` because naming `img-src` at all stops images falling back to `default-src`, which would take the form's own art down. The PayPal and Venmo marks, and the PayPal button, are drawn as inline SVG (`packages/form/src/embed/rows.ts`, `packages/form/src/element.ts`). The element does not request `www.paypalobjects.com`.
+`'self' data:` is on `img-src` because naming `img-src` at all stops images falling back to `default-src`, which would take the form's own art down. The PayPal and Venmo marks ship inside the bundle and are drawn as `data:` images (`packages/form/src/method-marks.ts`), so dropping `data:` from `img-src` takes them down too; the PayPal button is drawn as inline SVG (`packages/form/src/element.ts`). The element does not request `www.paypalobjects.com`.
 
 `https://link.com` and `https://*.link.com` on `frame-src` and `connect-src`, and `https://*.link.com` on `img-src`, are Link. Leave them out and a card form that offers Link fails for that donor while a plain card can still work.
 

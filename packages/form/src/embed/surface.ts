@@ -365,6 +365,8 @@ export function createPaymentSurface(
 	 * the picker and every part is on it.
 	 */
 	let showing: ((part: Part) => boolean) | null = picksOnFirstStep ? null : () => true;
+	/** set by `stop`, after which no row stands and nothing is reported. */
+	let stopped = false;
 
 	/**
 	 * the one row the box holds, where it holds exactly one, stood alone (`stand` in ./rows.ts): drawn
@@ -374,6 +376,8 @@ export function createPaymentSurface(
 	 * for the reason `space` above gives. every other row stands down.
 	 */
 	const stand = (): void => {
+		// a surface let go of stands nothing up and reports nothing, whichever path reached here.
+		if (stopped) return;
 		const on = showing;
 		const listed = on === null ? [] : parts.filter((part, at) => up(at) && on(part));
 		const rows = listed.flatMap((part) => [...(part.rows?.current() ?? [])]);
@@ -390,8 +394,6 @@ export function createPaymentSurface(
 	 * not yet hold it. nothing paints between the two.
 	 */
 	let standing = false;
-	/** set by `stop`, after which no row stands and nothing is reported. */
-	let stopped = false;
 	const relayout = (): void => {
 		space();
 		if (standing) return;
