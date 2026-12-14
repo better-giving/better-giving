@@ -2420,8 +2420,9 @@ body {
 }
 
 /* a press is a mark alone at the touch floor. a bare mark stands in a slate-1 circle, a plane inside
-   the plane's step-6 edge; a grounded one is the whole press, below. under a pointer and a press it steps to slate 3 and 4, as the operator surfaces' quiet
-   button does; the ink stays the page's, so the glyphs read on every step. */
+   the plane's step-6 edge, which under a pointer and a press steps to slate 3 and 4, as the operator
+   surfaces' quiet button does; the ink stays the page's, so the glyphs read on every step. a
+   grounded mark is the whole press, below. */
 .page-share-button {
 	display: inline-grid;
 	place-items: center;
@@ -2473,30 +2474,29 @@ body {
 }
 
 /* a grounded mark, a disc or a ring (`data-mark` in ./sections/share.tsx), is the press's face: no
-   edge, no plane and no inset, the file drawn at the whole touch-floor box, a disc trimmed to
-   `--page-share-disc` of it. with no plane to step, pointer and press dim the file by the plane's
-   own step. its ring stands off it by a slate-1 line, as a chosen program's does, so the ring never
-   lies on the mark's own colour. */
+   edge, no plane and no inset, the file drawn at the touch floor's whole height, a disc trimmed to
+   `--page-share-disc` of it, and at the width its file's shape gives it. with no plane to step,
+   pointer and press dim the file by the plane's own step, and the ring around it is left as drawn.
+   the ring follows the press's circle and stands off it by a slate-1 line, as a chosen program's
+   does; a tail that runs past the circle, as whatsapp's does into its corner, crosses it. */
 .page-share-button:is([data-mark='disc'], [data-mark='ring']) {
 	border: 0;
 	background: none;
 }
 
 .page-share-button:is([data-mark='disc'], [data-mark='ring']) .page-share-brand {
-	inline-size: 100%;
 	block-size: 100%;
 }
 
 .page-share-button[data-mark='disc'] .page-share-brand {
-	inline-size: var(--page-share-disc);
 	block-size: var(--page-share-disc);
 }
 
-.page-share-button:is([data-mark='disc'], [data-mark='ring']):hover {
+.page-share-button:is([data-mark='disc'], [data-mark='ring']):hover .page-share-brand {
 	filter: var(--page-share-hover);
 }
 
-.page-share-button:is([data-mark='disc'], [data-mark='ring']):active {
+.page-share-button:is([data-mark='disc'], [data-mark='ring']):active .page-share-brand {
 	filter: var(--page-share-active);
 }
 

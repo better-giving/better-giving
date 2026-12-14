@@ -69,13 +69,10 @@ describe('share', () => {
 		for (const press of presses()) {
 			expect(press.querySelector('.page-share-mark') !== null).toBe(press.dataset.mark === 'bare');
 		}
-	});
-
-	it.each([
-		['facebook', 'disc'],
-		['whatsapp', 'ring']
-	] as const)('draws %s as the %s its file is', (network, mark) => {
-		expect(NETWORK_MARK[network]).toBe(mark);
+		// facebook's file is a filled disc and whatsapp's a ring with its tail: neither is circled.
+		expect(
+			NETWORKS.map((network) => presses()[SHARE_CHANNELS.indexOf(network)]?.dataset.mark)
+		).toEqual(['disc', 'ring']);
 	});
 
 	it('stands no lettered mark in for a channel', () => {

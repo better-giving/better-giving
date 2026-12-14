@@ -677,19 +677,21 @@ describe('the share row', () => {
 	it('draws a grounded press as its mark alone, at the whole touch-floor box', () => {
 		const GROUNDED = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
 		expect(declared(page, GROUNDED)).toEqual({ border: '0', background: 'none' });
-		expect(declared(page, `${GROUNDED} .page-share-brand`)).toEqual({
-			'inline-size': '100%',
-			'block-size': '100%'
-		});
+		expect(declared(page, `${GROUNDED} .page-share-brand`)).toEqual({ 'block-size': '100%' });
 		expect(declared(page, ".page-share-button[data-mark='disc'] .page-share-brand")).toEqual({
-			'inline-size': 'var(--page-share-disc)',
 			'block-size': 'var(--page-share-disc)'
 		});
-		expect(declared(page, `${GROUNDED}:hover`)).toEqual({ filter: 'var(--page-share-hover)' });
-		expect(declared(page, `${GROUNDED}:active`)).toEqual({ filter: 'var(--page-share-active)' });
-		expect(declared(page, `.page-ground ${GROUNDED}:focus-visible`)['box-shadow']).toContain(
-			'var(--_n1)'
-		);
+		// the dim falls on the mark, so a press both focused and hovered keeps its ring as drawn.
+		expect(declared(page, `${GROUNDED}:hover .page-share-brand`)).toEqual({
+			filter: 'var(--page-share-hover)'
+		});
+		expect(declared(page, `${GROUNDED}:active .page-share-brand`)).toEqual({
+			filter: 'var(--page-share-active)'
+		});
+		expect(declared(page, `.page-ground ${GROUNDED}:focus-visible`)).toEqual({
+			'box-shadow':
+				'0 0 0 var(--_border) var(--_n1), 0 0 0 calc(var(--_border) + var(--_focus-width)) var(--page-ring)'
+		});
 	});
 
 	it('labels the row in the quiet ink, a step under a heading', () => {
