@@ -13,6 +13,7 @@
 @import '@better-giving/operator/registry/styles/lead-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/spinner-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/avatar-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/checkbox-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/menu-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/bare-icon-button-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/nav-list-css.css' layer(registry);
@@ -32,6 +33,9 @@
 @import '@better-giving/operator/registry/styles/delta-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/skeleton-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/list-row-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/sort-header-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/column-filter-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/filter-chips-css.css' layer(registry);
 @import '@better-giving/operator/styles/tokens.css';
 @import '@better-giving/operator/styles/base.css';
 @import '@better-giving/operator/styles/adm.css';

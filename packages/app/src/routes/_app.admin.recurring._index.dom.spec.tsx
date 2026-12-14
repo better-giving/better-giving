@@ -1,7 +1,8 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
+import { createRoutesStub, useLocation } from 'react-router';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { type FilterDef, isFiltered } from '$lib/table-filters';
 import { browserIn } from '$lib/admin/viewer-time.testing';
 import RecurringGifts from './_app.admin.recurring._index';
 
@@ -53,20 +54,59 @@ function plan(over: Partial<Plan> = {}): Plan {
 	};
 }
 
-/** the screen, drawn over the commitments given, inside a router for the row links. */
-function screen(plans: Plan[]): HTMLElement {
+/** the screen's filters, as its loader hands them over. */
+const FILTERS: FilterDef[] = [
+	{
+		param: 'frequency',
+		column: 'often',
+		label: 'How often',
+		allLabel: 'All frequencies',
+		options: [
+			{ value: 'monthly', label: 'Monthly' },
+			{ value: 'yearly', label: 'Yearly' }
+		],
+		defaultSel: []
+	},
+	{
+		param: 'status',
+		column: 'status',
+		label: 'Status',
+		allLabel: 'All statuses',
+		options: [
+			{ value: 'active', label: 'Active' },
+			{ value: 'cancelled', label: 'Cancelled' }
+		],
+		defaultSel: []
+	}
+];
+
+/** the address's search, drawn beside the screen so a case can read where a press sent it. */
+function Address() {
+	return <output data-address>{useLocation().search}</output>;
+}
+
+/**
+ * the screen at `at`, drawn over the commitments given, inside a router for the row links. it is
+ * filtered as the loader would say for that address.
+ */
+function screen(plans: Plan[], at = '/admin/recurring'): HTMLElement {
+	const filtered = isFiltered(new URL(at, 'http://admin.test').searchParams, FILTERS);
 	const Stub = createRoutesStub([
 		{
 			path: '/admin/recurring',
-			Component: () =>
-				createElement(RecurringGifts as never, {
-					loaderData: { plans, limit: 50, hasMore: false },
-					params: {},
-					matches: []
-				})
+			Component: () => (
+				<>
+					{createElement(RecurringGifts as never, {
+						loaderData: { plans, limit: 50, hasMore: false, filters: FILTERS, filtered },
+						params: {},
+						matches: []
+					})}
+					<Address />
+				</>
+			)
 		}
 	]);
-	return mount(createElement(Stub, { initialEntries: ['/admin/recurring'] }));
+	return mount(createElement(Stub, { initialEntries: [at] }));
 }
 
 /** the status word in the one row's Status cell. */
@@ -108,4 +148,59 @@ it.each([
 
 	expect(next?.textContent).toBe(drawn);
 	expect(next?.getAttribute('class')).toBe(drawn === '—' ? 'adm-cell--empty' : null);
+});
+
+describe('the column filters', () => {
+	/** the head each funnel stands in, by the head's own words. */
+	const funnelled = (root: HTMLElement) =>
+		[...root.querySelectorAll('thead button[data-filter-trigger]')].map(
+			(funnel) => funnel.closest('th')?.querySelector('.ds-col-filter-head > span')?.textContent
+		);
+	const chips = (root: HTMLElement) =>
+		[...root.querySelectorAll('.ds-filter-chip')].map((chip) => chip.textContent);
+
+	it('puts a funnel in the How often and Status heads, and nowhere else', () => {
+		expect(funnelled(screen([plan()]))).toEqual(['How often', 'Status']);
+	});
+
+	it('draws a chip for each value the address names, and none where it names none', () => {
+		expect(chips(screen([plan()]))).toEqual([]);
+		expect(chips(screen([plan()], '/admin/recurring?status=active&frequency=yearly'))).toEqual([
+			'How often: Yearly',
+			'Status: Active'
+		]);
+	});
+
+	it('clears every filter from the address with Clear filters', async () => {
+		const root = screen([plan()], '/admin/recurring?status=active&frequency=yearly&page=2');
+		const clear = root.querySelector<HTMLButtonElement>('[data-clear]');
+
+		await act(async () => clear?.click());
+
+		expect(root.querySelector('[data-address]')?.textContent).toBe('');
+	});
+
+	it('says the count under a filter is of the gifts that match it', () => {
+		expect(
+			screen([plan()], '/admin/recurring?status=active').querySelector('.adm-tablecaption')
+				?.textContent
+		).toBe('1 recurring gift matches these filters, still collecting first.');
+		expect(screen([plan()]).querySelector('.adm-tablecaption')?.textContent).toBe(
+			'1 recurring gift, still collecting first.'
+		);
+	});
+
+	it('keeps the head and the chips over a filter that matched nothing, and says so', () => {
+		const root = screen([], '/admin/recurring?status=cancelled');
+
+		expect(root.querySelectorAll('thead th')).toHaveLength(6);
+		expect(chips(root)).toEqual(['Status: Cancelled']);
+		expect(root.querySelector('tbody')?.textContent).toBe(
+			'No recurring gifts match these filters.'
+		);
+	});
+
+	it('says there are none yet where no filter is on', () => {
+		expect(screen([]).querySelector('tbody')?.textContent).toBe('No recurring gifts yet.');
+	});
 });

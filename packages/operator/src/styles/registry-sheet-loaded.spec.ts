@@ -62,6 +62,7 @@ const COMPONENT_SHEETS = [
 	'lead-css',
 	'spinner-css',
 	'avatar-css',
+	'checkbox-css',
 	'menu-css',
 	'bare-icon-button-css',
 	'nav-list-css',
@@ -80,7 +81,10 @@ const COMPONENT_SHEETS = [
 	'month-bars-css',
 	'delta-css',
 	'skeleton-css',
-	'list-row-css'
+	'list-row-css',
+	'sort-header-css',
+	'column-filter-css',
+	'filter-chips-css'
 ];
 
 /** the specifiers a sheet `@import`s into the `registry` layer. */

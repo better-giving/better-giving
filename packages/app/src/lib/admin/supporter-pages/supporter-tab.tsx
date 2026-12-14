@@ -1,5 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { href, useFetcher, useSubmit } from 'react-router';
+import { href, useFetcher, useSearchParams, useSubmit } from 'react-router';
+import { useTableFilters } from '$lib/admin/table-filters';
+import { type FilterDef, filterSearch } from '$lib/table-filters';
 import { type AdminActionData, resultFor } from '$lib/admin/use-admin-form';
 import { readNextBatch } from '$lib/next-batch';
 import {
@@ -32,6 +34,10 @@ export type SupporterTabData = {
 	readonly pages: readonly SupporterPageRow[];
 	readonly total: number;
 	readonly next: string | null;
+	/** the list's column filters, whose selections are read off the address. */
+	readonly filters: readonly FilterDef[];
+	/** whether a filter narrowed the pages. */
+	readonly filtered: boolean;
 };
 
 /** the action's answer to a row's press, as the row takes it; null for one naming no page. */
@@ -70,6 +76,11 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 		submit(body, { method: 'post', navigate: false, fetcherKey: pressKey(pageId) });
 	};
 	const settingRefused = resultFor(SETTING, setting.data)?.error?.['']?.at(-1) ?? null;
+	const filtering = useTableFilters(tab.filters);
+	// the filter keys the first batch was read under: Show more pages asks under them, and the
+	// batches it brought start over when they change.
+	const [search] = useSearchParams();
+	const under = filterSearch(search, tab.filters).toString();
 	return (
 		<>
 			{pressed.map((pageId) => (
@@ -86,8 +97,16 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 				pages={tab.pages}
 				total={tab.total}
 				next={tab.next}
+				filtering={filtering}
+				filtered={tab.filtered}
+				listedUnder={under}
 				onShowMore={(after) =>
-					readNextBatch<SupporterPageBatch & { readonly kind: 'pages' }>(MORE, after, 'pages')
+					readNextBatch<SupporterPageBatch & { readonly kind: 'pages' }>(
+						MORE,
+						after,
+						'pages',
+						new URLSearchParams(under)
+					)
 				}
 				presses={presses}
 				onSaveSetting={(body) => setting.submit(body, { method: 'post' })}

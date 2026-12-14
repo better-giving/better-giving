@@ -1,11 +1,13 @@
 import { data } from 'react-router';
 import { parseKeysetCursor } from '$lib/server/db/keyset-cursor';
 import { listAllFundraisers, listedRow } from '$lib/server/supporters/admin';
+import { readSupporterPageStatuses } from '$lib/server/supporters/page-filters';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.campaigns.supporter-pages.more';
 
 // Show more on the Supporter pages tab of /admin/campaigns: the batch of fundraisers after
-// `?after=`, the `next` the screen's loader or the batch before handed out, each row mapped as the
+// `?after=`, the `next` the screen's loader or the batch before handed out, under the first batch's
+// own filter keys ($lib/server/supporters/page-filters.ts), each row mapped as the
 // screen's own loader maps it (`listedRow` in $lib/server/supporters/admin.ts). a `loader` and no
 // component, asked by the screen with a plain `fetch` ($lib/next-batch.ts, wired in
 // $lib/admin/supporter-pages/supporter-tab.tsx).
@@ -14,11 +16,15 @@ import type { Route } from './+types/_app.admin.campaigns.supporter-pages.more';
 // do the screen. every failure answers rather than throws, for
 // ./_app.admin.donations.messages.older.ts's reason.
 
-export async function loader({ context, request }: Route.LoaderArgs) {
-	const after = parseKeysetCursor(new URL(request.url).searchParams.get('after') ?? '');
+export async function loader({ context, url }: Route.LoaderArgs) {
+	const after = parseKeysetCursor(url.searchParams.get('after') ?? '');
 	if (after === null) return data({ kind: 'refused' } as const, { status: 400 });
 	try {
-		const batch = await listAllFundraisers(context.get(database), after);
+		const batch = await listAllFundraisers(
+			context.get(database),
+			after,
+			readSupporterPageStatuses(url.searchParams)
+		);
 		return {
 			kind: 'pages',
 			pages: batch.pages.map(listedRow),

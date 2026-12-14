@@ -65,6 +65,22 @@ describe('readNextBatch', () => {
 		expect(reload).not.toHaveBeenCalled();
 	});
 
+	it('asks under the keys the first batch was read under, with its own cursor', async () => {
+		const fetch = answering(Response.json({ kind: 'gifts', gifts: [], total: 0, next: null }));
+
+		await readNextBatch<Batch>(
+			'/admin/campaigns/supporter-pages/more',
+			'c',
+			'gifts',
+			new URLSearchParams({ status: 'live,ended', after: 'stale' })
+		);
+
+		expect(fetch).toHaveBeenCalledWith(
+			`/admin/campaigns/supporter-pages/more?${new URLSearchParams({ status: 'live,ended', after: 'c' })}`,
+			{ headers: { accept: 'application/json' } }
+		);
+	});
+
 	it.each([
 		['a refusal', Response.json({ kind: 'refused' }, { status: 404 })],
 		[

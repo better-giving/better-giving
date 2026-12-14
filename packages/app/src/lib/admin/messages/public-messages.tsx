@@ -9,8 +9,10 @@ import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import type { Crumb } from '$lib/admin/crumbs';
 import { RouterLink } from '$lib/admin/router-link';
+import type { Filtering } from '$lib/admin/table-filters';
 import { formatInstant } from '$lib/admin/viewer-time';
 import { LocalTime } from '$lib/admin/viewer-time.react';
+import { LISTED_STANDING_LABELS } from '$lib/donate/messages';
 
 // Public messages at /admin/donations/messages: the notes donors asked to show on the donate page,
 // newest first, each with the press that hides it or shows it again. staff and members alike.
@@ -108,6 +110,10 @@ export type PublicMessagesProps = {
 	 * `PageHeading` draws the description only under a trail.
 	 */
 	readonly crumbs: readonly Crumb[];
+	/** the table's column filters and their chips, as `useTableFilters` gives them. */
+	readonly filtering: Filtering;
+	/** whether a filter narrowed the rows: with none, the table stays and says nothing matched. */
+	readonly filtered: boolean;
 };
 
 const SCREEN_TITLE = 'Public messages';
@@ -146,7 +152,9 @@ export function PublicMessages({
 	onHide,
 	onShow,
 	older,
-	crumbs
+	crumbs,
+	filtering,
+	filtered
 }: PublicMessagesProps) {
 	const pressOf = (id: string): PressState =>
 		presses !== undefined
@@ -176,18 +184,33 @@ export function PublicMessages({
 		readonly pressed: boolean;
 	} | null>(null);
 
-	// each row's landing as last drawn, so the one that changed is told apart by its value: the
-	// record the route hands down may be a fresh object on every render.
+	// each pressed row's landing as last drawn, so the one that changed is told apart by its value:
+	// the record the route hands down may be a fresh object on every render. it is read over every
+	// row pressed and not only the rows listed, because under an On the page filter a landed press
+	// takes its row out of the re-read list, and that landing is still said and still closes the
+	// confirm.
+	const pressedIds = [
+		...new Set([
+			...messages.map((m) => m.id),
+			...(presses !== undefined
+				? Object.keys(presses)
+				: outcome === null
+					? []
+					: [outcome.donationId])
+		])
+	];
 	const landings = Object.fromEntries(
-		messages.flatMap((m) => {
-			const landed = landedOf(m.id);
-			return landed === null ? [] : [[m.id, landed] as const];
+		pressedIds.flatMap((id) => {
+			const landed = landedOf(id);
+			return landed === null ? [] : [[id, landed] as const];
 		})
 	);
 	const [seenLandings, setSeenLandings] = useState(landings);
 	const [announced, setAnnounced] = useState<{ readonly landed: Landed } | null>(null);
-	const fresh = messages.filter(
-		(m) => landings[m.id] !== undefined && landings[m.id] !== seenLandings[m.id]
+	// set when a landed press took its row out of the list, which took the focused press with it.
+	const [leftList, setLeftList] = useState<{ readonly id: string } | null>(null);
+	const fresh = pressedIds.filter(
+		(id) => landings[id] !== undefined && landings[id] !== seenLandings[id]
 	);
 	if (
 		fresh.length > 0 ||
@@ -195,8 +218,11 @@ export function PublicMessages({
 	) {
 		setSeenLandings(landings);
 		const last = fresh.at(-1);
-		if (last !== undefined) setAnnounced({ landed: landings[last.id] as Landed });
-		if (confirming !== null && fresh.some((m) => m.id === confirming.id)) setConfirming(null);
+		if (last !== undefined) {
+			setAnnounced({ landed: landings[last] as Landed });
+			if (!messages.some((m) => m.id === last)) setLeftList({ id: last });
+		}
+		if (confirming !== null && fresh.includes(confirming.id)) setConfirming(null);
 	}
 	// keyed on the landing that started it, so a second landing's line runs its own length.
 	useEffect(() => {
@@ -226,6 +252,8 @@ export function PublicMessages({
 	const cellId = (m: ModeratedMessage | string, cell: 'name' | 'day' | 'press') =>
 		`${ids}-${typeof m === 'string' ? m : m.id}-${cell}`;
 	const cancel = useRef<HTMLButtonElement>(null);
+	/** the table's scrolling frame, where focus lands when a press takes its row out of the list. */
+	const frameId = `${ids}-frame`;
 
 	// keyed on the arrival that unmounted Show older messages: focus was on it and would otherwise
 	// fall to the document. a reader who moved on meanwhile is left be.
@@ -236,7 +264,18 @@ export function PublicMessages({
 		document.getElementById(cellId(olderArrived.firstId, 'press'))?.focus();
 	}, [olderArrived]);
 
-	if (messages.length === 0) {
+	// keyed on the landing that took its row out of the list: focus was on that row's press, or in
+	// the confirm over it, and would otherwise fall to the document. it lands on the table's frame,
+	// the place the row stood. a reader who moved on meanwhile is left be.
+	useEffect(() => {
+		if (leftList === null) return;
+		const active = document.activeElement;
+		if (active !== null && active !== document.body) return;
+		document.getElementById(frameId)?.focus();
+	}, [leftList]);
+
+	// a filter that matched nothing keeps the table, whose filters are the way back out of it.
+	if (messages.length === 0 && !filtered) {
 		return (
 			<Column wide>
 				<PageHeading title={SCREEN_TITLE} crumbs={crumbs} link={RouterLink} />
@@ -260,9 +299,17 @@ export function PublicMessages({
 				link={RouterLink}
 			/>
 			<DataTable
-				caption={`${total} ${total === 1 ? 'message' : 'messages'}, newest first.`}
+				// under a filter the count is of the messages that match it, and the sentence says so.
+				caption={
+					filtered
+						? `${total} ${total === 1 ? 'message matches' : 'messages match'} these filters, newest first.`
+						: `${total} ${total === 1 ? 'message' : 'messages'}, newest first.`
+				}
 				capNote={withheld ? `Only the most recent ${messages.length} are shown.` : undefined}
+				frameId={frameId}
 				columns={COLUMNS}
+				filtering={filtering}
+				empty="No messages match these filters."
 				rows={messages.map((m) => ({
 					id: m.id,
 					cells: {
@@ -278,9 +325,9 @@ export function PublicMessages({
 						),
 						note: m.hidden ? <span className="adm-cell__quiet">{m.note}</span> : m.note,
 						standing: m.hidden ? (
-							<StatusWord tone="note">Hidden</StatusWord>
+							<StatusWord tone="note">{LISTED_STANDING_LABELS.hidden}</StatusWord>
 						) : (
-							<StatusWord>On the page</StatusWord>
+							<StatusWord>{LISTED_STANDING_LABELS.shown}</StatusWord>
 						),
 						press: (
 							<RowPress

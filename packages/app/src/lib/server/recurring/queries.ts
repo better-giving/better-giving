@@ -1,10 +1,10 @@
-import { count, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { RECURRING_PLAN_STATUSES, type RecurringPlanStatus } from '$lib/recurring/statuses';
 import { readContactSummaries } from '../contacts/queries';
 import { applyPlanChange } from './changes';
 import type { Db } from '../db/client';
-import { recurringPlan, type RecurringPlan } from '../db/schema';
+import { type RecurringInterval, recurringPlan, type RecurringPlan } from '../db/schema';
 
 // what /admin/recurring reads, and the one write it performs.
 //
@@ -114,6 +114,12 @@ export type RecurringListRow = Omit<RecurringPlanRow, 'contactId'> & {
 	donorEmail: string | null;
 };
 
+/** what the list is narrowed to. an empty or absent list is no filter: every value. */
+export type RecurringListFilter = {
+	readonly statuses?: readonly RecurringPlanStatus[];
+	readonly intervals?: readonly RecurringInterval[];
+};
+
 /**
  * one page of commitments: at most `RECURRING_LIST_LIMIT` of them, and whether more exist.
  *
@@ -144,10 +150,20 @@ export type RecurringPage = {
  * the probe is dropped before the donors are read, so the ids bound into that read number
  * `RECURRING_LIST_LIMIT` at most.
  */
-export async function listRecurringPlans(db: Db): Promise<RecurringPage> {
+export async function listRecurringPlans(
+	db: Db,
+	filter: RecurringListFilter = {}
+): Promise<RecurringPage> {
+	const { statuses = [], intervals = [] } = filter;
 	const rows = await db
 		.select(LIST_COLUMNS)
 		.from(recurringPlan)
+		.where(
+			and(
+				statuses.length === 0 ? undefined : inArray(recurringPlan.status, [...statuses]),
+				intervals.length === 0 ? undefined : inArray(recurringPlan.interval, [...intervals])
+			)
+		)
 		.orderBy(STATUS_ORDER, desc(recurringPlan.startedAt), desc(recurringPlan.id))
 		.limit(RECURRING_LIST_LIMIT + 1);
 

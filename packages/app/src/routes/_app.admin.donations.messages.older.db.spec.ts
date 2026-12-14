@@ -99,6 +99,24 @@ describe('GET /admin/donations/messages/older', () => {
 		});
 	});
 
+	it('reads older pages under the standing the address names, continuing that first page', async () => {
+		const made = await shownGifts(53);
+		await setNoteHidden(db, made[0] ?? '', true, new Date());
+		const first = (await (await screenAt.get(`${SCREEN}?standing=shown`, staff)).json()) as {
+			next: string | null;
+			messages: { id: string }[];
+		};
+		expect(first.messages.map((m) => m.id)).toEqual(made.slice(1, 51));
+
+		const response = await olderAt.get(
+			`${OLDER}?${new URLSearchParams({ after: first.next ?? '', pages: '1', standing: 'shown' })}`,
+			staff
+		);
+		const read = (await response.json()) as Older;
+		expect(read.messages.map((m) => m.id)).toEqual([made[51], made[52]]);
+		expect(read.next).toBeNull();
+	});
+
 	it('reads every page it is asked for again, an older row as a press left it', async () => {
 		const made = await shownGifts(102);
 		const after = await firstNext(staff);

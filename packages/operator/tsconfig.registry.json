@@ -1,0 +1,14 @@
+{
+	// the copied registry helpers, checked on their own. the copy's `group_chips` writes
+	// `prefix: undefined` into a `prefix?: string`, which the repo's `exactOptionalPropertyTypes`
+	// refuses and a registry copy is never edited (`pnpm design:check`). so ./tsconfig.json and
+	// ./tsconfig.specs.json exclude src/registry/helpers/**, importers read
+	// ./src/registry-types/*.d.ts, and this program checks the copy with the flag off plus
+	// ./conformance/*.ts, which holds the declaration to the copy.
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"exactOptionalPropertyTypes": false
+	},
+	"include": ["src/registry/helpers/*.ts", "src/registry-types/*.d.ts", "conformance/*.ts"],
+	"exclude": []
+}

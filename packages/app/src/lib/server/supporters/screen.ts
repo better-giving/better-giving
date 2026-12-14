@@ -13,7 +13,12 @@ import {
 	listedRow,
 	showFundraiser
 } from '$lib/server/supporters/admin';
+import {
+	readSupporterPageStatuses,
+	SUPPORTER_PAGE_FILTERS
+} from '$lib/server/supporters/page-filters';
 import type { Db } from '$lib/server/db/client';
+import { isFiltered } from '$lib/table-filters';
 import { defineForm } from '$lib/forms/definition';
 import {
 	HIDE_SCHEMA,
@@ -46,13 +51,16 @@ const PRESS_FAILED = {
 	show: 'Couldn’t show this page again. Try again.'
 } as const;
 
-/** the tab's read: the setting, and the first batch of every supporter's page. */
-export async function readSupporterTab(db: Db, staffId: string) {
+/**
+ * the tab's read: the setting, and the first batch of every supporter's page, narrowed by the
+ * column filters `search` names.
+ */
+export async function readSupporterTab(db: Db, staffId: string, search: URLSearchParams) {
 	try {
 		const [profile, enabled, pages] = await Promise.all([
 			readOrgProfile(db),
 			supporterFundraisersEnabled(db),
-			listAllFundraisers(db, null)
+			listAllFundraisers(db, null, readSupporterPageStatuses(search))
 		]);
 		return {
 			orgName: profile?.legalName ?? APP_NAME,
@@ -60,8 +68,12 @@ export async function readSupporterTab(db: Db, staffId: string) {
 			pages: pages.pages.map(listedRow),
 			total: pages.total,
 			// Show more asks ../../../routes/_app.admin.campaigns.supporter-pages.more.ts for the batch
-			// after this.
-			next: pages.next
+			// after this, under the same filter keys.
+			next: pages.next,
+			// the column filters, which the screen reads its selections against in the address.
+			filters: SUPPORTER_PAGE_FILTERS,
+			// whether any of them narrowed the rows, so an empty list says which emptiness this is.
+			filtered: isFiltered(search, SUPPORTER_PAGE_FILTERS)
 		};
 	} catch (e) {
 		console.error('listing supporter pages failed:', e);

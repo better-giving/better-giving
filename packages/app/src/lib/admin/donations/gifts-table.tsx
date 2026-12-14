@@ -1,32 +1,21 @@
 import { TRIBUTE_KIND_LABELS, type TributeKind } from '@better-giving/form/v1';
 import { DataTable } from '@better-giving/operator/components/data/DataTable';
-import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import {
-	type ChangeEvent,
-	type KeyboardEvent,
-	type ReactNode,
-	useEffect,
-	useId,
-	useRef,
-	useState
-} from 'react';
-import { Form, Link, useNavigation, useSubmit } from 'react-router';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { GiftNote } from '$lib/admin/messages/gift-note';
 import { byDayShown, type Received } from '$lib/admin/received-order';
 import { DONATION_STATUS_TONES, MATCH_STATUS_TONES } from '$lib/admin/status-tones';
+import { useTableFilters } from '$lib/admin/table-filters';
+import type { FilterDef } from '$lib/table-filters';
 import { LocalTime, useViewerZone } from '$lib/admin/viewer-time.react';
 import type { NoteStanding } from '$lib/donate/messages';
 import { DONATION_STATUS_LABELS, type DonationStatus } from '$lib/donations/statuses';
-import {
-	MATCH_FILTER_LABELS,
-	MATCH_STATUS_LABELS,
-	type MatchFilter,
-	type MatchStatus
-} from '$lib/matching/status';
+import { MATCH_STATUS_LABELS, type MatchStatus } from '$lib/matching/status';
 
-// the gifts list at /admin/donations: the table, the press row over it and the Match filter in that
-// row. ../../../routes/_app.admin.donations._index.tsx reads the gifts and mounts this; every value
+// the gifts list at /admin/donations: the table and its column filters, which are `GIFT_FILTERS`
+// ($lib/server/donations/list-filters.ts). ../../../routes/_app.admin.donations._index.tsx reads
+// the gifts and mounts this; every value
 // arrives already projected there — the amount formatted, the rail as its word — and what is
 // composed here is the arrangement and the few phrases a component may look up.
 
@@ -111,25 +100,34 @@ export type GiftsTableProps = {
 	readonly limit: number;
 	/** whether more gifts stand past the cap than the list shows. */
 	readonly hasMore: boolean;
-	/** the Match filter the list was read under, from the `match` query parameter; `null` is Any. */
-	readonly match: MatchFilter | null;
+	/** the column filters, whose selections are read off the address. */
+	readonly filters: readonly FilterDef[];
+	/** whether any filter narrowed the rows. */
+	readonly filtered: boolean;
 };
 
-export function GiftsTable({ donations, limit, hasMore, match }: GiftsTableProps) {
+export function GiftsTable({ donations, limit, hasMore, filters, filtered }: GiftsTableProps) {
 	const count = donations.length;
 	// the zone each row's day is shown in, which is the zone the rows are ordered by.
 	const zone = useViewerZone();
+	const filtering = useTableFilters(filters);
 
 	return (
 		<DataTable
 			captionId={CAPTION_ID}
 			frameId={GIFTS_FRAME_ID}
-			// the filter, at the trailing edge of the caption's line, because it acts on the rows under
-			// it. the page's own presses are its heading's (../../../routes/_app.admin.donations._index.tsx).
-			press={<MatchFilterSelect value={match} />}
+			filtering={filtering}
 			// with rows, the sentence that says what the table holds and is what names it. with none
 			// the word is the screen's own noun, which `DataTable` gives the plane as its name.
-			caption={count > 0 ? `${count} ${count === 1 ? 'gift' : 'gifts'}, newest first.` : 'Gifts'}
+			// under a filter the count is of the gifts that match it, and the sentence says so, so it
+			// is not read as every gift the organisation holds.
+			caption={
+				count === 0
+					? 'Gifts'
+					: filtered
+						? `${count} ${count === 1 ? 'gift matches' : 'gifts match'} these filters, newest first.`
+						: `${count} ${count === 1 ? 'gift' : 'gifts'}, newest first.`
+			}
 			capNote={hasMore ? `Only the most recent ${limit} are shown.` : undefined}
 			columns={COLUMNS}
 			// newest first by the day each row shows, which the stored order alone is not west of UTC
@@ -193,7 +191,7 @@ export function GiftsTable({ donations, limit, hasMore, match }: GiftsTableProps
 				}
 			}))}
 			// a filter that matched nothing is not a deployment with no gifts, and says which it is.
-			empty={match === null ? 'No gifts yet.' : 'No gifts match this filter.'}
+			empty={filtered ? 'No gifts match these filters.' : 'No gifts yet.'}
 		/>
 	);
 }
@@ -219,113 +217,5 @@ export function matchCell(match: GiftMatchCell): ReactNode {
 				{employer}
 			</span>
 		</>
-	);
-}
-
-/** the filter's options in the order the select lists them, after Any. */
-const FILTER_ORDER = [
-	'no_employer',
-	'pack_sent',
-	'reminded',
-	'filed',
-	'matched',
-	'voided',
-	'send_failed'
-] as const satisfies readonly MatchFilter[];
-
-/**
- * the Match filter: a native select on the registry's inline size, in a GET form whose only box is
- * `match`. Any is the empty value, and choosing it drops the parameter rather than posting it
- * blank. a choice navigates straight away rather than waiting on a press, and keeps the page where
- * it was, since what changes is the rows under it.
- *
- * a choice is a pick, not a step. a pick — a click or tap on an option, Enter in the open list, a
- * phone's picker — fires `change` with no key down on the box, and navigates. a step — an arrow,
- * Home, End or a typed letter on the closed box — fires its `change` inside the keydown's own task,
- * as Chromium does, and only moves what the box shows. Enter on the closed box, opening its list
- * with a pointer, or leaving it, then applies what it shows, so the box never names a filter the
- * rows were not read under, and Escape puts back the filter last applied. each navigates once: a
- * value already applied is not applied again.
- *
- * the box is controlled and never remounted, so the focus stays on it across the navigation a
- * choice makes. it shows the last choice made here until the list is read under another filter
- * (Back, a pasted address), which it then shows instead.
- */
-export function MatchFilterSelect({ value }: { readonly value: MatchFilter | null }) {
-	const id = useId();
-	const submit = useSubmit();
-	const [shown, setShown] = useState(value ?? '');
-	const [readUnder, setReadUnder] = useState(value);
-	if (readUnder !== value) {
-		setReadUnder(value);
-		setShown(value ?? '');
-	}
-	// the filter last navigated to, so Enter and leaving after a pick do not navigate again. it is
-	// put back to the filter the rows were read under whenever the router comes to rest, so a
-	// navigation that never landed (Back, or a click elsewhere while it was going) leaves the box's
-	// choice still to apply.
-	const applied = useRef(value ?? '');
-	const { state: navigating } = useNavigation();
-	useEffect(() => {
-		if (navigating === 'idle') applied.current = value ?? '';
-	}, [navigating, value]);
-	// set by a key on the box and cleared a task later: a `change` while it is set is that key's step.
-	const stepping = useRef(false);
-	const apply = (chosen: string) => {
-		if (chosen === applied.current) return;
-		applied.current = chosen;
-		void submit(chosen === '' ? {} : { match: chosen }, {
-			method: 'get',
-			preventScrollReset: true
-		});
-	};
-	const choose = (event: ChangeEvent<HTMLSelectElement>) => {
-		const chosen = event.currentTarget.value;
-		setShown(chosen);
-		if (!stepping.current) apply(chosen);
-	};
-	const key = (event: KeyboardEvent<HTMLSelectElement>) => {
-		if (event.key === 'Enter') {
-			apply(event.currentTarget.value);
-			return;
-		}
-		if (event.key === 'Escape') {
-			setShown(applied.current);
-			return;
-		}
-		stepping.current = true;
-		setTimeout(() => {
-			stepping.current = false;
-		});
-	};
-	return (
-		<Form method="get" className="adm-actions" preventScrollReset>
-			<label htmlFor={id}>Match</label>
-			<div className="ds-select ds-select-inline">
-				<select
-					id={id}
-					name="match"
-					className="ds-field-input"
-					value={shown}
-					onChange={choose}
-					onKeyDown={key}
-					// opening the list with a pointer commits a step: picking the option the step left
-					// showing fires no `change`.
-					onPointerDown={(event) => apply(event.currentTarget.value)}
-					onBlur={(event) => apply(event.currentTarget.value)}
-				>
-					<option value="">Any</option>
-					{FILTER_ORDER.map((filter) => (
-						<option key={filter} value={filter}>
-							{MATCH_FILTER_LABELS[filter]}
-						</option>
-					))}
-				</select>
-				{/* the registry's chevron box, around the one mark component the surface draws. */}
-				<span className="ds-select-chevron">
-					<Mark name="chevron-down" />
-				</span>
-			</div>
-		</Form>
 	);
 }

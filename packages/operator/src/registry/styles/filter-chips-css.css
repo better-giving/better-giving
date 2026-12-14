@@ -1,0 +1,49 @@
+/* the registry's filter chips as plain css, no tailwind: the active filters
+   of a table as removable chips in a wrapping row, then Clear filters. reads
+   only the variables the `variables` item declares; the × is a
+   bare-icon-button-css button (.ds-icon-bare-xs) and Clear filters a
+   text-button-css one (primary, sm). filter-chips-css.test.tsx renders the
+   React `FilterChips` beside it and asserts the same computed look in light
+   and dark, for the default and example themes.
+
+   the spacing step, the type size and the weights live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. the sizes are rem on --ds-rem, as in every ds- sheet. */
+.ds-filter-chips {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: safe center;
+  gap: calc(2 * var(--ds-spacing));
+}
+
+/* the tag look: a rounded rectangle on gray-3 inside the hairline, never a
+   pill, so a chip does not read as a status badge in the table under it */
+.ds-filter-chip {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-medium: 500;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: safe center;
+  gap: calc(2 * var(--ds-spacing));
+  min-block-size: calc(7 * var(--ds-spacing));
+  padding-block: 0;
+  padding-inline: calc(3 * var(--ds-spacing)) calc(2 * var(--ds-spacing));
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background-color: var(--gray-3);
+  color: var(--gray-12);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-medium);
+  white-space: nowrap;
+}
+
+/* "Status:", on the first chip of each group */
+.ds-filter-chip-pre {
+  --ds-font-weight-normal: 400;
+  color: var(--gray-11);
+  font-weight: var(--ds-font-weight-normal);
+}

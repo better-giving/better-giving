@@ -194,6 +194,33 @@ describe('listRecurringPlans', () => {
 	});
 });
 
+describe('listRecurringPlans, filtered', () => {
+	const ids = async (filter: Parameters<typeof listRecurringPlans>[1]) =>
+		(await listRecurringPlans(db, filter)).plans.map((p) => p.id);
+
+	it('keeps only the statuses asked for, and every status where none is', async () => {
+		const active = await plan({ status: 'active' });
+		const lapsed = await plan({ status: 'lapsed' });
+		await plan({ status: 'cancelled' });
+		expect(await ids({ statuses: ['active', 'lapsed'] })).toEqual([active, lapsed]);
+		expect(await ids({ statuses: [] })).toHaveLength(3);
+		expect(await ids({})).toHaveLength(3);
+	});
+
+	it('keeps only the intervals asked for', async () => {
+		await plan({ interval: 'monthly' });
+		const yearly = await plan({ interval: 'yearly' });
+		expect(await ids({ intervals: ['yearly'] })).toEqual([yearly]);
+	});
+
+	it('ands the two filters', async () => {
+		await plan({ status: 'active', interval: 'monthly' });
+		await plan({ status: 'cancelled', interval: 'yearly' });
+		const both = await plan({ status: 'active', interval: 'yearly' });
+		expect(await ids({ statuses: ['active'], intervals: ['yearly'] })).toEqual([both]);
+	});
+});
+
 describe('readRecurringPlan', () => {
 	it('reads the one commitment, with what the detail screen and the stop both need', async () => {
 		// the subscription id is on this row because the stop names it, the processor because the

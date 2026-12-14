@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
+import type { DonationStatus } from '../../donations/statuses';
 import { DONATION_LIST_LIMIT, listDonations, readGiftsByMonth } from './queries';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
@@ -32,6 +33,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	// children first — every FK in this schema is `NO ACTION`.
+	await run(stmt('delete from dispute'));
 	await run(stmt('delete from payment'));
 	await run(stmt('delete from gift_match'));
 	await run(stmt('delete from donation'));
@@ -143,24 +145,41 @@ async function gift(contactId: string, over: GiftOptions = {}): Promise<string> 
 	return id;
 }
 
-/** one settlement attempt against a gift. */
+/** one settlement attempt against a gift, and its id. */
 async function attempt(
 	donationId: string,
 	direction: 'inbound' | 'refund',
 	status: 'pending' | 'succeeded' | 'failed' | 'cancelled',
 	occurredAt: number,
-	amountMinor = 10_000
-): Promise<void> {
+	amountMinor = 10_000,
+	method = 'card'
+): Promise<string> {
+	const id = nextId();
 	await run(
 		stmt(
 			`insert into payment (id, donation_id, amount_minor, currency, direction, method, status, occurred_at, created_at)
-		 values (?, ?, ?, 'USD', ?, 'card', ?, ?, 0)`,
-			nextId(),
+		 values (?, ?, ?, 'USD', ?, ?, ?, ?, 0)`,
+			id,
 			donationId,
 			amountMinor,
 			direction,
+			method,
 			status,
 			occurredAt
+		)
+	);
+	return id;
+}
+
+/** a dispute on one attempt, open where `outcome` is null. */
+async function disputeOn(paymentId: string, outcome: 'won' | 'lost' | null): Promise<void> {
+	await run(
+		stmt(
+			`insert into dispute (payment_id, outcome, closed_at, created_at, updated_at)
+		 values (?, ?, ?, 0, 0)`,
+			paymentId,
+			outcome,
+			outcome === null ? null : 1
 		)
 	);
 }
@@ -328,6 +347,132 @@ describe('the gifts list', () => {
 	});
 });
 
+describe('listDonations() — the status filter', () => {
+	/** one gift per shape of attempts the projection answers, with the state it reads as. */
+	async function seedEveryShape() {
+		const ada = await donor('Ada Okafor');
+		const shapes: [DonationStatus, string][] = [];
+		const add = async (status: DonationStatus, attempts: (id: string) => Promise<unknown>) => {
+			const id = await gift(ada);
+			await attempts(id);
+			shapes.push([status, id]);
+		};
+		await add('pending', async () => {});
+		await add('pending', (id) => attempt(id, 'inbound', 'pending', 100));
+		await add('pending', async (id) => {
+			await attempt(id, 'inbound', 'failed', 100);
+			await attempt(id, 'inbound', 'pending', 200);
+		});
+		await add('completed', (id) => attempt(id, 'inbound', 'succeeded', 100));
+		await add('completed', async (id) => {
+			await attempt(id, 'inbound', 'succeeded', 100);
+			await attempt(id, 'inbound', 'failed', 200);
+			await attempt(id, 'refund', 'pending', 300);
+		});
+		await add('failed', (id) => attempt(id, 'inbound', 'failed', 100));
+		await add('cancelled', async (id) => {
+			await attempt(id, 'inbound', 'failed', 100);
+			await attempt(id, 'inbound', 'cancelled', 200);
+		});
+		// a tie on the business time falls to the greater id, as `latestOf` breaks it.
+		await add('cancelled', async (id) => {
+			await attempt(id, 'inbound', 'failed', 100);
+			await attempt(id, 'inbound', 'cancelled', 100);
+		});
+		await add('refunded', async (id) => {
+			await attempt(id, 'inbound', 'succeeded', 100);
+			await attempt(id, 'refund', 'succeeded', 200);
+		});
+		await add('partially_refunded', async (id) => {
+			await attempt(id, 'inbound', 'succeeded', 100);
+			await attempt(id, 'refund', 'succeeded', 200, 4_000);
+		});
+		await add('disputed', async (id) => {
+			await disputeOn(await attempt(id, 'inbound', 'succeeded', 100), null);
+			await attempt(id, 'refund', 'succeeded', 200);
+		});
+		await add('completed', async (id) => {
+			await disputeOn(await attempt(id, 'inbound', 'succeeded', 100), 'won');
+			await attempt(id, 'refund', 'cancelled', 200);
+		});
+		// an open dispute names no state on a gift nothing was collected for.
+		await add('failed', async (id) => {
+			await disputeOn(await attempt(id, 'inbound', 'failed', 100), null);
+		});
+		return shapes;
+	}
+
+	it.each([
+		'pending',
+		'completed',
+		'failed',
+		'cancelled',
+		'refunded',
+		'partially_refunded',
+		'disputed'
+	] as const)('keeps exactly the gifts the projection reads as %s', async (status) => {
+		const shapes = await seedEveryShape();
+		const { donations } = await listDonations(db, { statuses: [status] });
+
+		expect(donations.map((d) => d.id).sort()).toEqual(
+			shapes
+				.filter(([s]) => s === status)
+				.map(([, id]) => id)
+				.sort()
+		);
+		expect(donations.every((d) => d.status === status)).toBe(true);
+	});
+
+	it('ors the statuses asked for, and keeps every gift where none is', async () => {
+		const shapes = await seedEveryShape();
+		const kept = await listDonations(db, { statuses: ['failed', 'cancelled'] });
+		expect(kept.donations.map((d) => d.status).sort()).toEqual([
+			'cancelled',
+			'cancelled',
+			'failed',
+			'failed'
+		]);
+		expect((await listDonations(db, { statuses: [] })).donations).toHaveLength(shapes.length);
+	});
+});
+
+describe('listDonations() — the Paid with filter', () => {
+	it('keeps the gifts whose rail is one asked for, read off the attempt `projectRail` reads', async () => {
+		const ada = await donor('Ada Okafor');
+		const card = await gift(ada);
+		await attempt(card, 'inbound', 'succeeded', 100, 10_000, 'card');
+		// collected by card: a later Venmo try the processor refused names no rail.
+		const cardThenVenmo = await gift(ada);
+		await attempt(cardThenVenmo, 'inbound', 'succeeded', 100, 10_000, 'card');
+		await attempt(cardThenVenmo, 'inbound', 'failed', 200, 10_000, 'venmo');
+		// nothing collected: the latest try is the rail.
+		const triedVenmo = await gift(ada);
+		await attempt(triedVenmo, 'inbound', 'failed', 100, 10_000, 'card');
+		await attempt(triedVenmo, 'inbound', 'pending', 200, 10_000, 'venmo');
+		const cash = await gift(ada);
+		await attempt(cash, 'inbound', 'succeeded', 100, 10_000, 'cash');
+
+		const ids = async (methods: Parameters<typeof listDonations>[1]) =>
+			(await listDonations(db, methods)).donations.map((d) => d.id).sort();
+		expect(await ids({ methods: ['card'] })).toEqual([card, cardThenVenmo].sort());
+		expect(await ids({ methods: ['venmo', 'cash'] })).toEqual([triedVenmo, cash].sort());
+	});
+
+	it('keeps a gift nothing was attempted on only where no rail is asked for', async () => {
+		const ada = await donor('Ada Okafor');
+		const untried = await gift(ada);
+		const card = await gift(ada);
+		await attempt(card, 'inbound', 'succeeded', 100);
+
+		expect((await listDonations(db, { methods: ['card'] })).donations.map((d) => d.id)).toEqual([
+			card
+		]);
+		expect((await listDonations(db, { methods: [] })).donations.map((d) => d.id).sort()).toEqual(
+			[untried, card].sort()
+		);
+	});
+});
+
 describe('readGiftsByMonth()', () => {
 	it('counts a gift in the month its money first moved, and only the once', async () => {
 		// the month is the first *settled* inbound attempt's business time, which is the rule
@@ -423,7 +568,7 @@ describe('listDonations() — the employer match', () => {
 		'filters to the gifts whose word is %s, as the row reads it',
 		async (word) => {
 			const ids = await seedEveryState();
-			const { donations } = await listDonations(db, { match: word });
+			const { donations } = await listDonations(db, { matches: [word] });
 
 			expect(donations.map((d) => d.id)).toEqual([ids[word]]);
 			expect(donations[0]?.match?.status).toBe(word);
@@ -432,10 +577,17 @@ describe('listDonations() — the employer match', () => {
 
 	it('filters to the gifts that name no employer, those recorded before matching among them', async () => {
 		const ids = await seedEveryState();
-		const { donations } = await listDonations(db, { match: 'no_employer' });
+		const { donations } = await listDonations(db, { matches: ['no_employer'] });
 
 		expect(donations.map((d) => d.id).sort()).toEqual(
 			[ids.filed, ids.untouched, ids.before].sort()
 		);
+	});
+
+	it('ors the words asked for, and keeps every gift where none is', async () => {
+		const ids = await seedEveryState();
+		const either = await listDonations(db, { matches: ['matched', 'send_failed'] });
+		expect(either.donations.map((d) => d.id).sort()).toEqual([ids.matched, ids.send_failed].sort());
+		expect((await listDonations(db, { matches: [] })).donations).toHaveLength(8);
 	});
 });

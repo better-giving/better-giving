@@ -21,5 +21,8 @@
 	// the `.tsx` specs beside the parts are ./tsconfig.specs.json's, not this file's — a `.tsx` spec
 	// passes a part real react nodes as props and needs the whole program in scope to do it, so it
 	// is checked once here as `.jsx` and again there as `.tsx` against the same settings.
-	"include": ["src/**/*.ts", "src/**/*.jsx"]
+	"include": ["src/**/*.ts", "src/**/*.jsx"],
+	// the registry's helper copies fail `exactOptionalPropertyTypes` and are never edited; they are
+	// checked by ./tsconfig.registry.json and importers read ./src/registry-types instead.
+	"exclude": ["src/registry/helpers/**"]
 }

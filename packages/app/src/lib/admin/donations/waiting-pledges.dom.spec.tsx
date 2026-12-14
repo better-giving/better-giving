@@ -118,7 +118,13 @@ async function screen(stored: Waiting, answer: Answer) {
 				rows: [{ id: 'other-row', cells: { name: 'Elsewhere' } }]
 			}),
 			// the real table, whose own `frameId` is the landing's address.
-			createElement(GiftsTable, { donations: [GIFT], limit: 500, hasMore: false, match: null }),
+			createElement(GiftsTable, {
+				donations: [GIFT],
+				limit: 500,
+				hasMore: false,
+				filters: [],
+				filtered: false
+			}),
 			// stand-ins for the gifts table's filter and pager, which navigate the route's search.
 			createElement(Link, { to: '/admin/donations?status=refunded' }, 'Refunded'),
 			createElement(Link, { to: '/admin/donations' }, 'All gifts')

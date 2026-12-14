@@ -1,4 +1,16 @@
-import { and, desc, eq, exists, inArray, isNull, lte, notExists, type SQL, sql } from 'drizzle-orm';
+import {
+	and,
+	desc,
+	eq,
+	exists,
+	inArray,
+	isNotNull,
+	isNull,
+	lte,
+	notExists,
+	type SQL,
+	sql
+} from 'drizzle-orm';
 import { type DonorMessages, MESSAGES_PER_PAGE, type NoteStanding } from '../../donate/messages';
 import type { Db } from '../db/client';
 import { dispute, donation, payment } from '../db/schema';
@@ -235,19 +247,36 @@ function atOrNewerThan(key: ModeratedCursor): SQL {
 
 const newestFirst = [desc(donation.receivedAt), desc(donation.id)] as const;
 
+/** where a listed message stands on the page, as /admin/donations/messages filters it. */
+export type MessageStanding = Exclude<NoteStanding, 'private'>;
+
+/** the listed messages standing as `standings` names, or every listed one where it is empty. */
+function moderatedListed(db: Db, standings: readonly MessageStanding[]): SQL {
+	const one = standings.length === 1 ? standings[0] : undefined;
+	const standing =
+		one === 'shown'
+			? isNull(donation.noteHiddenAt)
+			: one === 'hidden'
+				? isNotNull(donation.noteHiddenAt)
+				: undefined;
+	return and(listed(db), standing) as SQL;
+}
+
 /**
  * the `MODERATED_MESSAGE_LIMIT` listed messages after `after`, or the newest, hidden ones in their
- * place; how many there are; and the cursor to the next page, null on the last.
+ * place; how many there are; and the cursor to the next page, null on the last. `standings` narrows
+ * the list and the count alike.
  */
 export async function readModeratedMessages(
 	db: Db,
-	after: ModeratedCursor | null = null
+	after: ModeratedCursor | null = null,
+	standings: readonly MessageStanding[] = []
 ): Promise<{ messages: ModeratedMessage[]; total: number; next: string | null }> {
 	const [rows, [counted]] = await Promise.all([
-		moderatedRows(db, after === null ? undefined : olderThan(after)).limit(
+		moderatedRows(db, standings, after === null ? undefined : olderThan(after)).limit(
 			MODERATED_MESSAGE_LIMIT + 1
 		),
-		db.select({ total: sql<number>`count(*)` }).from(donation).where(listed(db))
+		db.select({ total: sql<number>`count(*)` }).from(donation).where(moderatedListed(db, standings))
 	]);
 	const page = rows.slice(0, MODERATED_MESSAGE_LIMIT);
 	const last = page.at(-1);
@@ -268,12 +297,13 @@ export async function readModeratedMessages(
 export async function moderatedKeyAt(
 	db: Db,
 	after: ModeratedCursor | null,
-	index: number
+	index: number,
+	standings: readonly MessageStanding[] = []
 ): Promise<{ key: ModeratedCursor; more: boolean } | null> {
 	const rows = await db
 		.select({ receivedAt: donation.receivedAt, id: donation.id })
 		.from(donation)
-		.where(and(listed(db), after === null ? undefined : olderThan(after)))
+		.where(and(moderatedListed(db, standings), after === null ? undefined : olderThan(after)))
 		.orderBy(...newestFirst)
 		.limit(2)
 		.offset(index);
@@ -288,16 +318,18 @@ export async function moderatedKeyAt(
 export async function readModeratedBetween(
 	db: Db,
 	below: ModeratedCursor,
-	through: ModeratedCursor | null
+	through: ModeratedCursor | null,
+	standings: readonly MessageStanding[] = []
 ): Promise<ModeratedMessage[]> {
 	const rows = await moderatedRows(
 		db,
+		standings,
 		and(olderThan(below), through === null ? undefined : atOrNewerThan(through))
 	);
 	return rows.map(moderated);
 }
 
-function moderatedRows(db: Db, where: SQL | undefined) {
+function moderatedRows(db: Db, standings: readonly MessageStanding[], where: SQL | undefined) {
 	return db
 		.select({
 			id: donation.id,
@@ -308,7 +340,7 @@ function moderatedRows(db: Db, where: SQL | undefined) {
 			hiddenAt: donation.noteHiddenAt
 		})
 		.from(donation)
-		.where(and(listed(db), where))
+		.where(and(moderatedListed(db, standings), where))
 		.orderBy(...newestFirst);
 }
 

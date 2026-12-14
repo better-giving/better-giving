@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "7.1.0",
+  "registryVersion": "7.2.0",
   "items": {
     "app-shell-css": {
       "version": "3.1.0",
@@ -52,6 +52,13 @@
         "styles/checkbox-css.usage.md": "034d2e293fb6efe1944d1e48b08eb70812594eb85d77297fa6b8b790064270f5"
       }
     },
+    "column-filter-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/column-filter-css.css": "709cf9bd2222a4dc418a7ad5df2a6faf484952e94df50988a5de8dedd84baa44",
+        "styles/column-filter-css.usage.md": "d5c379d977a6b832675e29ea6a7566420096fb03c00fa7a65c750ff14ead3cbe"
+      }
+    },
     "delta-css": {
       "version": "1.0.0",
       "files": {
@@ -78,6 +85,20 @@
       "files": {
         "styles/file-dropzone-css.css": "7d634fc8476de8dfff3e0437c009cfee6a5ff753904bb206466169e1472fb555",
         "styles/file-dropzone-css.usage.md": "c77dc792d628cc3c695da34c5eb4138fddadcb76a4adc6f4919117dd85abc528"
+      }
+    },
+    "filter-chips-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/filter-chips-css.css": "b2a045c0eeabc915b2b0b4b7f08fa0ba8c709860dfeeda4af53572041256905f",
+        "styles/filter-chips-css.usage.md": "74c50d3a9ea883419930b778700cdb16250a40f35772dcff40bcd68ffc342754"
+      }
+    },
+    "filter-params": {
+      "version": "1.0.0",
+      "files": {
+        "helpers/filter-params.ts": "43910878034f7bb2a25219eaed0a2ff2767d3249156223ec1141d5689d679fce",
+        "helpers/filter-params.usage.md": "ccbbcf125be8c745558dccb74e5d5ea9933fe006c24d79ca55ceaa3688d60fe1"
       }
     },
     "lead-css": {
@@ -176,6 +197,13 @@
       "files": {
         "styles/skeleton-css.css": "48ae50da9aaceb085701f812c5bb2c97f01b3a0ec9fd9342781fff776c4364b8",
         "styles/skeleton-css.usage.md": "7d51c8020258f6ad0a83c4f7ec57535359602eb48d032383f69c0d34ad940d53"
+      }
+    },
+    "sort-header-css": {
+      "version": "1.0.1",
+      "files": {
+        "styles/sort-header-css.css": "7bb7a7a9637639d2d5b45ab6f3643ed157cf16eb4aa821cac43fa3c99ac5f15c",
+        "styles/sort-header-css.usage.md": "539958419a58abb158ddc2021ad77b7f7200706ee8ec423f18e51879a649b801"
       }
     },
     "spam-check-css": {

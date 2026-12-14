@@ -16,15 +16,19 @@
  * take, a page no longer the reader's, a read that failed), answered as something other than a
  * `kind` batch, whose rows sit in the array under the field named `kind`, or never reached the
  * server. a read redirected to sign-in reloads the screen and never settles, so the screen stays
- * pending until the document goes.
+ * pending until the document goes. `under` is sent beside `after`: the keys the first batch was
+ * read under, so the next one is narrowed the same way.
  */
 export async function readNextBatch<B extends { readonly kind: string; readonly total: number }>(
 	from: string,
 	after: string,
-	kind: B['kind'] & keyof B
+	kind: B['kind'] & keyof B,
+	under: URLSearchParams = new URLSearchParams()
 ): Promise<B | null> {
+	const asking = new URLSearchParams(under);
+	asking.set('after', after);
 	try {
-		const response = await fetch(`${from}?${new URLSearchParams({ after })}`, {
+		const response = await fetch(`${from}?${asking}`, {
 			headers: { accept: 'application/json' }
 		});
 		if (response.redirected) {

@@ -1,4 +1,4 @@
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { href } from 'react-router';
 import type { Db } from '../db/client';
 import { type KeysetCursor, keysetCursorText } from '../db/keyset-cursor';
@@ -43,12 +43,15 @@ export type FundraiserBatch = {
 
 /**
  * the batch of fundraisers after `after`, or from the newest, newest first by when each was started
- * and then by id; `supporter_page_created_idx` is the order.
+ * and then by id; `supporter_page_created_idx` is the order. `statuses` narrows the batch and the
+ * count alike, and an empty list is every page.
  */
 export async function listAllFundraisers(
 	db: Db,
-	after: KeysetCursor | null
+	after: KeysetCursor | null,
+	statuses: readonly SupporterPageStatus[] = []
 ): Promise<FundraiserBatch> {
+	const kept = statuses.length === 0 ? undefined : inArray(supporterPage.status, [...statuses]);
 	const [rows, [counted]] = await Promise.all([
 		db
 			.select({
@@ -68,13 +71,16 @@ export async function listAllFundraisers(
 			.from(supporterPage)
 			.innerJoin(supporter, eq(supporter.id, supporterPage.supporterId))
 			.where(
-				after === null
-					? undefined
-					: sql`(${supporterPage.createdAt}, ${supporterPage.id}) < (${after.at}, ${after.id})`
+				and(
+					kept,
+					after === null
+						? undefined
+						: sql`(${supporterPage.createdAt}, ${supporterPage.id}) < (${after.at}, ${after.id})`
+				)
 			)
 			.orderBy(desc(supporterPage.createdAt), desc(supporterPage.id))
 			.limit(SUPPORTER_PAGE_LIST_LIMIT + 1),
-		db.select({ total: sql<number>`count(*)` }).from(supporterPage)
+		db.select({ total: sql<number>`count(*)` }).from(supporterPage).where(kept)
 	]);
 	const batch = rows.slice(0, SUPPORTER_PAGE_LIST_LIMIT);
 	const raised = await raisedByPage(

@@ -6,10 +6,13 @@ import { RECURRING_STATUS_TONES } from '$lib/admin/status-tones';
 import { href, Link } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
+import { useTableFilters } from '$lib/admin/table-filters';
+import { isFiltered } from '$lib/table-filters';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { formatMinor } from '$lib/donations/money';
 import { RECURRING_STATUS_LABELS } from '$lib/recurring/statuses';
 import { loadFailed } from '$lib/server/db/load-failure';
+import { RECURRING_FILTERS, readRecurringFilter } from '$lib/server/recurring/list-filters';
 import { listRecurringPlans, RECURRING_LIST_LIMIT } from '$lib/server/recurring/queries';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.recurring._index';
@@ -54,11 +57,14 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, url }: Route.LoaderArgs) {
 	let plans: Awaited<ReturnType<typeof listRecurringPlans>>['plans'];
 	let hasMore: boolean;
 	try {
-		({ plans, hasMore } = await listRecurringPlans(context.get(database)));
+		({ plans, hasMore } = await listRecurringPlans(
+			context.get(database),
+			readRecurringFilter(url.searchParams)
+		));
 	} catch (e) {
 		// the diagnostic lives on the loader for the reason /admin/donations's does: this is where
 		// an unapplied migration actually surfaces, because the page cannot be drawn at all without
@@ -101,7 +107,11 @@ export async function loader({ context }: Route.LoaderArgs) {
 		// exact, and not computed here: `listRecurringPlans` fetches one row past the cap and
 		// reports whether it came back, then returns at most the cap. this route never sees that
 		// row, which is why the count above and this flag cannot disagree.
-		hasMore
+		hasMore,
+		// the column filters, which the screen reads its selections against in the address.
+		filters: RECURRING_FILTERS,
+		// whether any of them narrowed the rows, so an empty list says which emptiness this is.
+		filtered: isFiltered(url.searchParams, RECURRING_FILTERS)
 	};
 }
 
@@ -112,8 +122,9 @@ export async function loader({ context }: Route.LoaderArgs) {
 // there is no action here and no create either. a recurring gift is made by a donor on a donation
 // form, and stopping one happens on the screen that shows the gift being stopped.
 export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
-	const { plans, limit, hasMore } = loaderData;
+	const { plans, limit, hasMore, filters, filtered } = loaderData;
 	const count = plans.length;
+	const filtering = useTableFilters(filters);
 
 	return (
 		// one column and the column is what spaces it: every block below carries no margin of its
@@ -138,13 +149,17 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 				// is the screen's own noun, which `DataTable` gives the plane as its name so a
 				// region with nothing in it is still announced as one. the row inside the table is
 				// what says what the screen is waiting for.
+				// under a filter the count is of the gifts that match it, and the sentence says so.
 				caption={
-					count > 0
-						? `${count} recurring ${count === 1 ? 'gift' : 'gifts'}, still collecting first.`
-						: 'Recurring gifts'
+					count === 0
+						? 'Recurring gifts'
+						: filtered
+							? `${count} recurring ${count === 1 ? 'gift matches' : 'gifts match'} these filters, still collecting first.`
+							: `${count} recurring ${count === 1 ? 'gift' : 'gifts'}, still collecting first.`
 				}
 				capNote={hasMore ? `Only the first ${limit} are shown.` : undefined}
 				columns={COLUMNS}
+				filtering={filtering}
 				rows={plans.map((plan) => ({
 					// the commitment's own id, which is what keys the row. it is never rendered —
 					// no column is keyed `id` — and it is here because keying by position instead
@@ -179,7 +194,8 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 						) : null
 					}
 				}))}
-				empty="No recurring gifts yet."
+				// a filter that matched nothing is not a deployment with no recurring gifts.
+				empty={filtered ? 'No recurring gifts match these filters.' : 'No recurring gifts yet.'}
 			/>
 		</Column>
 	);

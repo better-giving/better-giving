@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { sheet } from '../../styles/sheet-rule.testing';
 import { mount, render } from '../render.testing';
 import { Mark, type MarkName } from '../status/Mark.jsx';
-import { type Column, DataTable, type Row } from './DataTable.jsx';
+import type { TableFilter } from './ColumnFilter.jsx';
+import { type Column, DataTable, type Filtering, type Row } from './DataTable.jsx';
 
 // what a table is besides the values in it: a shape that does not move between one page of results
 // and the next, a name a reader arriving inside it is given, and a reading per cell that comes from
@@ -668,28 +669,85 @@ describe('a column head a press sorts by', () => {
 		const link = head?.querySelector('a');
 
 		expect(link?.getAttribute('href')).toBe('?sort=name');
-		expect(link?.getAttribute('class')).toBe('adm-sort');
+		// sort-header-css's button look on the link, and the hook taking ./base.css's link look back.
+		expect(link?.getAttribute('class')).toBe('ds-sort adm-sortlink');
 		expect(link?.textContent).toBe('Name');
 	});
 
-	it('says nothing about a direction while the table is not sorted by it', () => {
-		// a mark is reserved for the state a column is in, and "could be sorted" is not one: drawn
-		// on every sortable head, the mark on the one that is sorted stops being the answer to
-		// which column the rows are in the order of.
+	it('names the head by the label alone, so the status region and the mark are not read into it', () => {
+		// a header cell is named from its whole content without `aria-labelledby`, and the item
+		// names it from the label's span (sort-header-css.usage.md → Accessibility).
 		const root = render(DataTable, {
 			caption: '2 donors, newest first.',
 			columns: SORTABLE,
 			rows: DONORS
 		});
-		const head = heads(root)[1];
 
-		expect(head?.getAttribute('aria-sort')).toBeNull();
-		expect(head?.querySelector('a svg')).toBeNull();
+		const named = heads(root)
+			.slice(0, 3)
+			.map((head) => {
+				const id = head.getAttribute('aria-labelledby') ?? '';
+				const label = document.getElementById(id);
+				return label !== null && head.querySelector('a.ds-sort')?.contains(label)
+					? label.textContent
+					: null;
+			});
+
+		expect(named).toEqual(['Name', 'Gifts', 'Given']);
+		// a head that does not sort keeps its plain text and is named from it.
+		expect(heads(root)[3]?.getAttribute('aria-labelledby')).toBeNull();
 	});
 
-	it('states the direction on the head and draws it once inside the link', () => {
-		// the head carries the direction and the mark carries no name of its own, so a reader
-		// meeting the column is told which way it runs once rather than twice.
+	it('takes an id for the label no other table on the page takes', () => {
+		const first = render(DataTable, { caption: '2 donors.', columns: SORTABLE, rows: DONORS });
+		const second = render(DataTable, { caption: '2 donors.', columns: SORTABLE, rows: DONORS });
+
+		const ids = [first, second].map((root) => heads(root)[0]?.getAttribute('aria-labelledby'));
+
+		expect(ids[0]).toBeTruthy();
+		expect(ids[0]).not.toBe(ids[1]);
+	});
+
+	it('draws the unsorted mark after the label while the table is not sorted by it', () => {
+		// the item marks every sortable head: `chevrons-up-down` says the head can be pressed, and
+		// the arrow on the sorted one says which way the rows run.
+		const root = render(DataTable, {
+			caption: '2 donors, newest first.',
+			columns: SORTABLE,
+			rows: DONORS
+		});
+		const link = heads(root)[0]?.querySelector('a');
+
+		expect(heads(root)[0]?.getAttribute('aria-sort')).toBeNull();
+		expect(link?.hasAttribute('data-direction')).toBe(false);
+		expect(link?.hasAttribute('data-align')).toBe(false);
+		expect([...(link?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
+			'span',
+			'svg'
+		]);
+		expect(link?.querySelector('svg')?.innerHTML).toBe(glyph('chevrons-up-down'));
+		expect(link?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+	});
+
+	it('draws a figure column’s mark before its label, so the label ends over the figures', () => {
+		const root = render(DataTable, {
+			caption: '2 donors, newest first.',
+			columns: SORTABLE,
+			rows: DONORS
+		});
+		const link = heads(root)[1]?.querySelector('a');
+
+		expect(link?.getAttribute('data-align')).toBe('end');
+		expect([...(link?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
+			'svg',
+			'span'
+		]);
+		expect(link?.querySelector('svg')?.innerHTML).toBe(glyph('chevrons-up-down'));
+	});
+
+	it('states the direction on the head and on the link, and draws it once', () => {
+		// the head carries the direction for a reader and the ink; `data-direction` is the item's
+		// attribute on the button, and the mark carries no name of its own.
 		const root = render(DataTable, {
 			caption: '2 donors, newest first.',
 			columns: SORTABLE,
@@ -698,8 +756,9 @@ describe('a column head a press sorts by', () => {
 		const head = heads(root)[2];
 
 		expect(head?.getAttribute('aria-sort')).toBe('descending');
+		expect(head?.querySelector('a')?.getAttribute('data-direction')).toBe('desc');
 		expect(head?.querySelectorAll('a svg').length).toBe(1);
-		expect(head?.querySelector('a svg')?.innerHTML).toBe(glyph('chevron-down'));
+		expect(head?.querySelector('a svg')?.innerHTML).toBe(glyph('arrow-down'));
 	});
 
 	it('turns the mark over with the direction', () => {
@@ -713,7 +772,30 @@ describe('a column head a press sorts by', () => {
 		const head = heads(root)[2];
 
 		expect(head?.getAttribute('aria-sort')).toBe('ascending');
-		expect(head?.querySelector('a svg')?.innerHTML).toBe(glyph('chevron-up'));
+		expect(head?.querySelector('a')?.getAttribute('data-direction')).toBe('asc');
+		expect(head?.querySelector('a svg')?.innerHTML).toBe(glyph('arrow-up'));
+	});
+
+	it('stands an empty status region right after each link, outside it', () => {
+		const root = render(DataTable, {
+			caption: '2 donors, newest first.',
+			columns: SORTABLE,
+			rows: DONORS
+		});
+
+		const regions = heads(root).map((head) => {
+			const region = head.querySelector('a.ds-sort')?.nextElementSibling;
+			return region
+				? [region.getAttribute('class'), region.getAttribute('role'), region.textContent]
+				: null;
+		});
+
+		expect(regions).toEqual([
+			['ds-sr-only', 'status', ''],
+			['ds-sr-only', 'status', ''],
+			['ds-sr-only', 'status', ''],
+			null
+		]);
 	});
 
 	it('reads a column of counts as counts and never as money', () => {
@@ -1129,5 +1211,208 @@ describe('a table re-rendered with fresh arrays of the same rows', () => {
 		again({ caption: 'Gifts', columns: [...BY_DONOR], rows: rowsNamed(NARROW) });
 
 		expect(built).toHaveBeenCalledTimes(1);
+	});
+});
+
+/** the gifts table with a status column, filtered from its head, and the donor column sortable. */
+const FILTERED_COLUMNS: readonly Column[] = [
+	{ key: 'donor', label: 'Donor', sort: { href: '?sort=donor', dir: null } },
+	{ key: 'status', label: 'Status' },
+	{ key: 'method', label: 'Method', sort: { href: '?sort=method', dir: null } },
+	{ key: 'amount', label: 'Amount', kind: 'money' }
+];
+
+const FILTERED_ROWS: readonly Row[] = [
+	{
+		id: 'gift-ada',
+		cells: { donor: 'Ada Lovelace', status: 'Awaiting payment', method: 'Card', amount: '£20.00' }
+	}
+];
+
+/** a filter as a screen computes it, off its default unless told otherwise. */
+function filterOf(
+	over: Partial<TableFilter> & Pick<TableFilter, 'param' | 'column' | 'label'>
+): TableFilter {
+	return {
+		allLabel: `All ${over.label.toLowerCase()}`,
+		options: [
+			{ value: 'a', label: 'A' },
+			{ value: 'b', label: 'B' }
+		],
+		selected: ['a'],
+		active: true,
+		name: `${over.label} filter: A`,
+		all: 'mixed',
+		onToggle: () => {},
+		onAll: () => {},
+		onRemove: () => {},
+		...over
+	};
+}
+
+/** status filtered from a plain head and method from a sortable one, with status off its default. */
+function filtering(over: Partial<Filtering> = {}): Filtering {
+	return {
+		filters: [
+			filterOf({ param: 'status', column: 'status', label: 'Status' }),
+			filterOf({ param: 'method', column: 'method', label: 'Method', active: false })
+		],
+		chips: [{ group: 'status', value: 'a', label: 'A', prefix: 'Status:', name: 'A' }],
+		onClear: () => {},
+		...over
+	};
+}
+
+describe('a table filtered from its column heads', () => {
+	it('mounts both triggers of each filter: the funnel in its head and the button above the table', () => {
+		const root = render(DataTable, {
+			caption: '1 gift.',
+			columns: FILTERED_COLUMNS,
+			rows: FILTERED_ROWS,
+			filtering: filtering()
+		});
+
+		const placed = [...root.querySelectorAll('[data-filter-trigger]')].map((trigger) => [
+			trigger.getAttribute('data-filter-trigger'),
+			trigger.closest('th') ? 'head' : trigger.closest('.adm-tablefilters') ? 'toolbar' : 'nowhere'
+		]);
+
+		expect(placed).toEqual([
+			['status', 'toolbar'],
+			['method', 'toolbar'],
+			['status', 'head'],
+			['method', 'head']
+		]);
+	});
+
+	it('sets a filtered head that does not sort as the label and its funnel, named by the label', () => {
+		const root = render(DataTable, {
+			caption: '1 gift.',
+			columns: FILTERED_COLUMNS,
+			rows: FILTERED_ROWS,
+			filtering: filtering()
+		});
+		const head = heads(root)[1];
+		const row = head?.firstElementChild;
+
+		expect(row?.getAttribute('class')).toBe('ds-col-filter-head');
+		expect([...(row?.children ?? [])].map((child) => child.tagName.toLowerCase())).toEqual([
+			'span',
+			'button'
+		]);
+		expect(document.getElementById(head?.getAttribute('aria-labelledby') ?? '')).toBe(
+			row?.firstElementChild
+		);
+		expect(row?.firstElementChild?.textContent).toBe('Status');
+		expect(row?.lastElementChild?.getAttribute('data-active')).toBe('true');
+	});
+
+	it('sets a filtered head that sorts as the link, its status region, then the funnel', () => {
+		const root = render(DataTable, {
+			caption: '1 gift.',
+			columns: FILTERED_COLUMNS,
+			rows: FILTERED_ROWS,
+			filtering: filtering()
+		});
+		const row = heads(root)[2]?.firstElementChild;
+
+		expect(row?.getAttribute('class')).toBe('ds-sort-head');
+		expect([...(row?.children ?? [])].map((child) => child.getAttribute('class'))).toEqual([
+			'ds-sort adm-sortlink',
+			'ds-sr-only',
+			'ds-col-filter ds-icon-bare ds-icon-bare-sm adm-filterpress'
+		]);
+		// method is on its default, so its funnel is hollow.
+		expect(row?.lastElementChild?.hasAttribute('data-active')).toBe(false);
+	});
+
+	it('stands the triggers and then the chips under the sentence and the press', () => {
+		const root = render(DataTable, {
+			caption: '1 gift.',
+			columns: FILTERED_COLUMNS,
+			rows: FILTERED_ROWS,
+			press: addGift(),
+			filtering: filtering()
+		});
+		const lead = root.querySelector('.adm-tablelead');
+
+		expect([...(lead?.children ?? [])].map((child) => child.getAttribute('class'))).toEqual([
+			'adm-tablecaption',
+			null,
+			'adm-tablefilters',
+			'ds-filter-chips adm-tablechips'
+		]);
+	});
+
+	it('hands a chip’s × to the filter it belongs to, and Clear filters to the screen', () => {
+		const onRemove = vi.fn();
+		const onClear = vi.fn();
+		const root = render(DataTable, {
+			caption: '1 gift.',
+			columns: FILTERED_COLUMNS,
+			rows: FILTERED_ROWS,
+			filtering: filtering({
+				filters: [filterOf({ param: 'status', column: 'status', label: 'Status', onRemove })],
+				onClear
+			})
+		});
+
+		act(() => (root.querySelector('[data-chip-remove]') as HTMLElement).click());
+		act(() => (root.querySelector('[data-clear]') as HTMLElement).click());
+
+		expect(onRemove.mock.calls).toEqual([['a']]);
+		expect(onClear).toHaveBeenCalledTimes(1);
+	});
+
+	it('draws no chips row while every filter is on its default, and keeps the triggers', () => {
+		const root = render(DataTable, {
+			caption: '1 gift.',
+			columns: FILTERED_COLUMNS,
+			rows: FILTERED_ROWS,
+			filtering: filtering({ chips: [] })
+		});
+
+		expect(root.querySelector('.ds-filter-chips')).toBeNull();
+		expect(root.querySelectorAll('.adm-tablefilters > button').length).toBe(2);
+	});
+
+	it('keeps its header, triggers and chips when nothing matches, with the one span row', () => {
+		// table-css's rule 7: a filtered table never swaps to a state card, so the filters that
+		// emptied it stay in reach.
+		const root = render(DataTable, {
+			caption: 'Gifts',
+			columns: FILTERED_COLUMNS,
+			rows: [],
+			empty: 'No gifts match these filters.',
+			filtering: filtering()
+		});
+
+		expect(heads(root).map((head) => head.textContent)).toEqual([
+			'Donor',
+			'Status',
+			'Method',
+			'Amount'
+		]);
+		expect(root.querySelectorAll('.adm-tablefilters > button').length).toBe(2);
+		expect(root.querySelector('.ds-filter-chips')?.textContent).toContain('Status: A');
+		// nothing is counted, so no sentence is drawn.
+		expect(root.querySelector('.adm-tablecaption')).toBeNull();
+		const body = bodyRows(root);
+		expect(body.length).toBe(1);
+		const cell = body[0]?.firstElementChild;
+		expect(cell?.getAttribute('colspan')).toBe('4');
+		expect(cell?.textContent).toBe('No gifts match these filters.');
+	});
+
+	it('leaves a table without filters as it was: nothing above an empty plane with no press', () => {
+		const root = render(DataTable, {
+			caption: 'Gifts',
+			columns: FILTERED_COLUMNS,
+			rows: [],
+			empty: 'No gifts yet.'
+		});
+
+		expect(root.querySelector('.adm-tablelead')).toBeNull();
+		expect(root.querySelector('[data-filter-trigger]')).toBeNull();
 	});
 });

@@ -104,6 +104,15 @@ function press(root: HTMLElement): HTMLButtonElement {
 	return found as HTMLButtonElement;
 }
 
+// a hosted charity's member list is short and fixed, and a short fixed table has no filters
+// (packages/operator/src/registry/styles/table-css.usage.md → "The standard data table" rule 1).
+it('draws no column filter, toolbar trigger or chip row', () => {
+	const root = screen({ sentTo: null });
+	expect(root.querySelector('.ds-table')).not.toBeNull();
+	expect(root.querySelector('.ds-col-filter')).toBeNull();
+	expect(root.querySelector('.ds-filter-chips')).toBeNull();
+});
+
 it('pins the Remove column at the frame’s end for a deployer, and has none to pin for a member', () => {
 	const frame = (root: HTMLElement) => root.querySelector('.ds-table-scroll');
 

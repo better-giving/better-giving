@@ -99,8 +99,27 @@ describe('GET /admin/donations/messages', () => {
 				}
 			],
 			total: 2,
-			next: null
+			next: null,
+			filters: [expect.objectContaining({ param: 'standing' })],
+			filtered: false
 		});
+	});
+
+	it('lists and counts the standing a hand-typed address names, and both under `all`', async () => {
+		const hidden = await shownGift({ receivedAt: new Date('2026-09-01T10:00:00.000Z') });
+		const shown = await shownGift({ receivedAt: new Date('2026-09-02T10:00:00.000Z') });
+		await press(staff, 'message-hide', hidden.donationId);
+
+		const read = async (search: string) =>
+			(await (await screenAt.get(`${SCREEN}${search}`, member)).json()) as Listed & {
+				filtered: boolean;
+			};
+		const hiddenOnly = await read('?standing=%20HIDDEN,bogus,hidden');
+		expect(hiddenOnly.messages.map((m) => m.id)).toEqual([hidden.donationId]);
+		expect(hiddenOnly).toMatchObject({ total: 1, filtered: true });
+		const both = await read('?standing=all');
+		expect(both.messages.map((m) => m.id)).toEqual([shown.donationId, hidden.donationId]);
+		expect(both).toMatchObject({ total: 2, filtered: false });
 	});
 
 	it('sends a signed-out caller to sign in', async () => {

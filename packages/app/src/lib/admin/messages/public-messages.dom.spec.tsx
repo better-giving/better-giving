@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { tableFiltering } from '$lib/admin/table-filters';
+import type { FilterDef } from '$lib/table-filters';
 import { type ModeratedMessage, PublicMessages, type PublicMessagesProps } from './public-messages';
 
 // Public messages, mounted over the route's read and its answers: the empty sentence, shown and
@@ -32,6 +34,23 @@ const TRAIL = [
 	{ href: '/admin/donations/messages', label: 'Public messages' }
 ];
 
+/** the screen's one filter, as its loader hands it over. */
+const STANDING: FilterDef = {
+	param: 'standing',
+	column: 'standing',
+	label: 'On the page',
+	allLabel: 'All messages',
+	options: [
+		{ value: 'shown', label: 'Shown' },
+		{ value: 'hidden', label: 'Hidden' }
+	],
+	defaultSel: []
+};
+
+/** the filters over `search`, each change handed to `go` as the next search. */
+const filteredBy = (search = '', go: (next: URLSearchParams) => void = () => {}) =>
+	tableFiltering([STANDING], new URLSearchParams(search), go);
+
 function mount(over: Partial<PublicMessagesProps> = {}) {
 	const host = document.createElement('div');
 	document.body.appendChild(host);
@@ -44,6 +63,8 @@ function mount(over: Partial<PublicMessagesProps> = {}) {
 		onHide: () => {},
 		onShow: () => {},
 		crumbs: TRAIL,
+		filtering: filteredBy(),
+		filtered: false,
 		...over
 	};
 	// a router, because the trail's section crumb is the dashboard's router link.
@@ -185,6 +206,68 @@ describe('public messages, listed', () => {
 
 // a pledge marked received, or money entered in hand, is dated by its day and stored at that day's
 // UTC midnight, which a viewer west of UTC would read as the day before.
+describe('the On the page filter', () => {
+	const chips = (host: HTMLElement) =>
+		[...host.querySelectorAll('.ds-filter-chip')].map((chip) => chip.textContent);
+
+	it('puts its funnel in the On the page head, and in no other', () => {
+		const funnels = [...mount().host.querySelectorAll('thead button[data-filter-trigger]')];
+
+		expect(funnels.map((f) => f.closest('th')?.textContent)).toEqual(['On the page']);
+	});
+
+	it('draws a chip for the standing the address names', () => {
+		const { host } = mount({ filtering: filteredBy('standing=hidden'), filtered: true });
+
+		expect(chips(host)).toEqual(['On the page: Hidden']);
+	});
+
+	it('says the count under a filter is of the messages that match it', () => {
+		const { host } = mount({ filtering: filteredBy('standing=hidden'), filtered: true });
+
+		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
+			'2 messages match these filters, newest first.'
+		);
+	});
+
+	it('names a shown-only chip and funnel without reading the column’s name twice', () => {
+		const { host } = mount({ filtering: filteredBy('standing=shown'), filtered: true });
+
+		expect(chips(host)).toEqual(['On the page: Shown']);
+		expect(
+			host.querySelector('thead button[data-filter-trigger]')?.getAttribute('aria-label')
+		).toBe('On the page filter: Shown');
+	});
+
+	it('hands Clear filters an address with no filter on it', () => {
+		const went: string[] = [];
+		const { host } = mount({
+			filtering: filteredBy('standing=hidden&tab=x', (next) => went.push(next.toString())),
+			filtered: true
+		});
+
+		act(() => host.querySelector<HTMLButtonElement>('[data-clear]')?.click());
+
+		expect(went).toEqual(['tab=x']);
+	});
+
+	it('keeps the table, its head and its chip where the filter matched nothing', () => {
+		const { host } = mount({
+			messages: [],
+			total: 0,
+			filtering: filteredBy('standing=hidden'),
+			filtered: true
+		});
+
+		expect(host.querySelector('.adm-empty')).toBeNull();
+		expect(host.querySelectorAll('thead th')).toHaveLength(5);
+		expect(chips(host)).toEqual(['On the page: Hidden']);
+		expect(host.querySelector('.adm-table__note')?.textContent).toBe(
+			'No messages match these filters.'
+		);
+	});
+});
+
 describe('a gift recorded by its day', () => {
 	const PLEDGE: ModeratedMessage = {
 		...MAYA,
@@ -405,6 +488,30 @@ describe('the words a landed press says, through the per-row presses the route h
 		expect(hide?.textContent).toBe('Show again');
 		expect(statusLine(host)).toBe('');
 		expect(hide?.classList.contains('adm-saidpress')).toBe(false);
+	});
+
+	it('says a Hide that took its row off a filtered list, closes the confirm, and keeps focus in the table', () => {
+		const shownOnly = { filtering: filteredBy('standing=shown'), filtered: true };
+		const { host, rerender } = mount({ messages: [MAYA], total: 1, presses: {}, ...shownOnly });
+		act(() => press(host, 'Maya R.')?.click());
+		act(() => dialogButton('Hide message')?.click());
+		rerender({ presses: { [MAYA.id]: { pending: true, outcome: null } } });
+		// the re-read under On the page leaves the hidden message out.
+		rerender({
+			messages: [],
+			total: 0,
+			presses: {
+				[MAYA.id]: { pending: false, outcome: { donationId: MAYA.id, landed: 'hidden' } }
+			}
+		});
+
+		expect(statusLine(host)).toBe('Hidden from your page');
+		expect(dialog()).toBeNull();
+		expect(document.activeElement).toBe(host.querySelector('.ds-table-scroll'));
+
+		// the message back in the list, under no filter: the confirm stays closed.
+		rerender({ messages: [{ ...MAYA, hidden: true }], total: 1, filtering: filteredBy() });
+		expect(dialog()).toBeNull();
 	});
 
 	it('says “Showing again” after Show again, in the status line and on the press, for the confirmation time', () => {

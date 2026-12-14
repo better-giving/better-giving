@@ -1,6 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
+import { supporterPage } from '$lib/server/db/schema';
 import { SUPPORTER_PAGE_LIST_LIMIT } from '$lib/server/supporters/admin';
 import {
 	emptySupporterTables,
@@ -87,6 +89,32 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 		expect(Object.keys(oldest ?? {}).toSorted()).toEqual(
 			Object.keys(first.pages[0] ?? {}).toSorted()
 		);
+	});
+
+	it('reads the batch after under the status its address names, continuing that first one', async () => {
+		await pagesStarted(SUPPORTER_PAGE_LIST_LIMIT + 3);
+		// the oldest page ended, so a later batch read without the filter would list it.
+		await db
+			.update(supporterPage)
+			.set({ status: 'ended', endedAt: new Date() })
+			.where(eq(supporterPage.slug, 'run-number-0'));
+
+		const loaded = (await (
+			await screenAt.get(`${TAB}&status=PENDING,bogus,pending`, staff)
+		).json()) as {
+			supporters: Listed & { filters: { param: string }[]; filtered: boolean };
+		};
+		const first = loaded.supporters;
+		expect(first).toMatchObject({ total: SUPPORTER_PAGE_LIST_LIMIT + 2, filtered: true });
+		expect(first.filters.map((f) => f.param)).toEqual(['status']);
+
+		const answer = await moreAt.get(
+			`${MORE}?${new URLSearchParams({ after: first.next ?? '', status: 'pending' })}`,
+			staff
+		);
+		const batch = (await answer.json()) as Listed;
+		expect(batch.pages.map((row) => row.title)).toEqual(['Run number 2', 'Run number 1']);
+		expect(batch).toMatchObject({ total: SUPPORTER_PAGE_LIST_LIMIT + 2, next: null });
 	});
 
 	it('answers a member as it answers staff, as the screen does', async () => {

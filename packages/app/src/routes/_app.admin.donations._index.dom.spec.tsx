@@ -5,7 +5,8 @@ import { createRoutesStub } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { ViewerZoneProvider } from '$lib/admin/viewer-time.react';
 import { browserIn } from '$lib/admin/viewer-time.testing';
-import type { MatchFilter } from '$lib/matching/status';
+import { isFiltered } from '$lib/table-filters';
+import { GIFT_FILTERS } from '$lib/server/donations/list-filters';
 import Donations from './_app.admin.donations._index';
 
 // the dedication cell, drawn.
@@ -81,33 +82,30 @@ function gift(over: Partial<Gift> = {}): Gift {
  * for, and the cast is ./_app.admin.forms.new.dom.spec.tsx's — the props under test are `loaderData`
  * alone.
  */
-function screen(
-	donations: Gift[],
-	match: MatchFilter | null = null,
-	waiting: Waiting = NOTHING_WAITING
-): HTMLElement {
-	return mount(stubbed(donations, match, waiting));
+function screen(donations: Gift[], at = SCREEN, waiting: Waiting = NOTHING_WAITING): HTMLElement {
+	return mount(stubbed(donations, at, waiting));
 }
+
+const SCREEN = '/admin/donations';
 
 type Waiting = Parameters<typeof Donations>[0]['loaderData']['waiting'];
 
 const NOTHING_WAITING: Waiting = { total: 0, receipts: true, pledges: [] };
 
-function stubbed(
-	donations: Gift[],
-	match: MatchFilter | null = null,
-	waiting: Waiting = NOTHING_WAITING
-): ReactNode {
+/** the screen at `at`, filtered as the loader would say for that address. */
+function stubbed(donations: Gift[], at = SCREEN, waiting: Waiting = NOTHING_WAITING): ReactNode {
+	const filtered = isFiltered(new URL(at, 'http://admin.test').searchParams, GIFT_FILTERS);
 	const Stub = createRoutesStub([
 		{
-			path: '/admin/donations',
+			path: SCREEN,
 			Component: () =>
 				createElement(Donations as never, {
 					loaderData: {
 						donations,
 						limit: 50,
 						hasMore: false,
-						match,
+						filters: GIFT_FILTERS,
+						filtered,
 						waiting
 					},
 					params: {},
@@ -115,7 +113,7 @@ function stubbed(
 				})
 		}
 	]);
-	return createElement(Stub, { initialEntries: ['/admin/donations'] });
+	return createElement(Stub, { initialEntries: [at] });
 }
 
 /**
@@ -164,10 +162,19 @@ it('draws the match’s word with the employer the donor named under it', () => 
 	expect(cell(root, 'Match')).toBe('RemindedNorthwind');
 });
 
-it('shows the filter the list was read under, and says a filter matched nothing', () => {
-	const root = screen([], 'filed');
-	expect(root.querySelector<HTMLSelectElement>('select[name="match"]')?.value).toBe('filed');
-	expect(root.textContent).toContain('No gifts match this filter.');
+it('keeps the table, its funnels and its chips where a filter matched nothing', () => {
+	const root = screen([], `${SCREEN}?match=filed`);
+
+	expect(root.querySelector('.ds-page-state')).toBe(null);
+	expect(
+		[...root.querySelectorAll('thead [data-filter-trigger]')].map((f) =>
+			f.getAttribute('data-filter-trigger')
+		)
+	).toEqual(['match', 'status', 'method']);
+	expect([...root.querySelectorAll('.ds-filter-chip')].map((c) => c.textContent)).toEqual([
+		'Match: Filed'
+	]);
+	expect(root.querySelector('.adm-table__note')?.textContent).toBe('No gifts match these filters.');
 });
 
 it('names the page Gifts in its heading', () => {
@@ -199,11 +206,15 @@ it('opens the accountant’s export and Public messages from the heading, before
 	]);
 });
 
-it('draws no press over the table but the filter', () => {
+it('draws no press over the table but the filters', () => {
 	const root = screen([gift()]);
 
 	expect(root.querySelector('.adm-tablelead a')).toBe(null);
-	expect(root.querySelector('.adm-tablelead select[name="match"]')).not.toBe(null);
+	expect([...root.querySelectorAll('.adm-tablelead button')].map((b) => b.textContent)).toEqual([
+		'Match',
+		'Status',
+		'Paid with'
+	]);
 });
 
 it('says there are no gifts yet in the empty state, with no second Add donation', () => {
@@ -222,7 +233,7 @@ it('says there are no gifts yet in the empty state, with no second Add donation'
 });
 
 it('says no gifts are received yet while a pledge waits to arrive above it', () => {
-	const root = screen([], null, {
+	const root = screen([], SCREEN, {
 		total: 1,
 		receipts: true,
 		pledges: [

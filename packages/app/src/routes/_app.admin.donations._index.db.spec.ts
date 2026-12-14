@@ -300,7 +300,8 @@ async function runLoad(configEnv?: Env, search = '') {
 		}[];
 		limit: number;
 		hasMore: boolean;
-		match: string | null;
+		filters: { param: string; options: { value: string; label: string }[] }[];
+		filtered: boolean;
 	};
 }
 
@@ -762,6 +763,35 @@ describe('/admin/donations load', () => {
 	});
 });
 
+describe('/admin/donations — the Status and Paid with filters', () => {
+	it('hands the screen its three filters in column order, each value with its word', async () => {
+		const { filters } = await runLoad();
+		expect(filters.map((f) => f.param)).toEqual(['match', 'status', 'method']);
+		const method = filters.find((f) => f.param === 'method');
+		expect(method?.options).toContainEqual({ value: 'ach', label: 'Bank transfer' });
+	});
+
+	it('keeps the gifts both filters name, and every gift on neither', async () => {
+		const card = await gift({ id: '019fb300-0000-7000-8000-000000000101' });
+		await attempt(card, { id: '019fb300-0000-7000-8000-000000000201' });
+		const venmo = await gift({ id: '019fb300-0000-7000-8000-000000000102' });
+		await attempt(venmo, { id: '019fb300-0000-7000-8000-000000000202', method: 'venmo' });
+		const failed = await gift({ id: '019fb300-0000-7000-8000-000000000103' });
+		await attempt(failed, { id: '019fb300-0000-7000-8000-000000000203', status: 'failed' });
+
+		const both = await runLoad(undefined, '?status=completed&method=CARD,card');
+		expect(both.filtered).toBe(true);
+		expect(both.donations.map((d) => d.id)).toEqual([card]);
+
+		const statusOnly = await runLoad(undefined, '?status=failed,bogus');
+		expect(statusOnly.donations.map((d) => d.id)).toEqual([failed]);
+
+		const neither = await runLoad(undefined, '?status=all&method=');
+		expect(neither.filtered).toBe(false);
+		expect(neither.donations).toHaveLength(3);
+	});
+});
+
 describe('/admin/donations — the Match filter', () => {
 	/** one gift per word, one with a row naming nobody, and one recorded before matching. */
 	async function seedEveryState() {
@@ -795,7 +825,7 @@ describe('/admin/donations — the Match filter', () => {
 		const loaded = await runLoad();
 		const byId = new Map(loaded.donations.map((d) => [d.id, d.match]));
 
-		expect(loaded.match).toBeNull();
+		expect(loaded.filtered).toBe(false);
 		expect(byId.size).toBe(8);
 		expect(byId.get(ids.reminded ?? '')).toEqual({ status: 'reminded', employer: 'Northwind' });
 		expect(byId.get(ids.untouched ?? '')).toEqual({ status: null, employer: null });
@@ -808,7 +838,7 @@ describe('/admin/donations — the Match filter', () => {
 			const ids = await seedEveryState();
 			const loaded = await runLoad(undefined, `?match=${word}`);
 
-			expect(loaded.match).toBe(word);
+			expect(loaded.filtered).toBe(true);
 			expect(loaded.donations.map((d) => d.id)).toEqual([ids[word]]);
 		}
 	);
@@ -821,13 +851,21 @@ describe('/admin/donations — the Match filter', () => {
 		expect(kept).not.toContain(ids.reminded);
 	});
 
-	it('reads an empty or unknown filter as Any rather than refusing it', async () => {
+	it('reads an empty, unknown or `all` filter as every gift rather than refusing it', async () => {
 		await seedEveryState();
-		for (const search of ['?match=', '?match=bogus', '?match=NO_EMPLOYER']) {
+		for (const search of ['?match=', '?match=bogus', '?match=all', '?match=all,voided']) {
 			const loaded = await runLoad(undefined, search);
-			expect(loaded.match).toBeNull();
+			expect(loaded.filtered).toBe(false);
 			expect(loaded.donations).toHaveLength(8);
 		}
+	});
+
+	it('reads a hand-typed list: case folded, unknown dropped, a repeat once, words or’d', async () => {
+		const ids = await seedEveryState();
+		const loaded = await runLoad(undefined, '?match=%20VOIDED,bogus,matched,voided');
+
+		expect(loaded.filtered).toBe(true);
+		expect(loaded.donations.map((d) => d.id).sort()).toEqual([ids.voided, ids.matched].sort());
 	});
 
 	it('names the employer for staff and never sends the void reason', async () => {

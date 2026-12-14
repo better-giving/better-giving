@@ -1,0 +1,107 @@
+/* the registry's sort header as plain css, no tailwind: a sortable column's
+   header, one native button holding the label and a 12px mark, and the row it
+   shares with a column filter's funnel. reads only the variables the
+   `variables` item declares; the status region beside the button is
+   field-css's ds-sr-only. sort-header-css.test.tsx renders the React
+   `SortHeader` beside it and asserts the same computed look in light and
+   dark, for the default and example themes.
+
+   the behaviour is the page's. the spacing step, the type size, the medium
+   weight and the easing live only in tailwind's theme; they are declared here
+   under ds- names with the same values, and the test holds them equal. */
+.ds-sort {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-medium: 500;
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--ds-spacing);
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: var(--gray-11);
+  font: inherit;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-medium);
+  text-align: start;
+  /* with the mark first (data-align end) the box's baseline is the mark's
+     bottom edge, which would lift it off the other headers' line */
+  vertical-align: top;
+  cursor: pointer;
+  appearance: none;
+  transition-property:
+    color, background-color, border-color, outline-color, text-decoration-color,
+    fill, stroke;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-sort[data-align="end"] {
+  text-align: end;
+}
+
+/* the mark: one line tall, so a wrapped label keeps it on its first line, the
+   glyph drawn 12px wide and centred in that box */
+.ds-sort > svg {
+  flex: none;
+  inline-size: calc(var(--ds-spacing) * 3);
+  block-size: 1lh;
+}
+
+/* the hit area: 12px above and below, over the table's cell padding; 4px at
+   the sides, which meets a funnel's own hit area in the 8px between them */
+.ds-sort::after {
+  content: "";
+  position: absolute;
+  inset-block: calc(var(--ds-spacing) * -3);
+  inset-inline: calc(var(--ds-spacing) * -1);
+}
+
+/* sorted: keyed off the cell's aria-sort, so a sorted look always has the
+   sorted semantics under it */
+th:is([aria-sort="ascending"], [aria-sort="descending"]) .ds-sort {
+  color: var(--accent-11);
+}
+
+/* hover and press: gray-12, or accent-12 sorted; the press 1px down. off
+   (aria-disabled) takes neither */
+@media (hover: hover) and (pointer: fine) {
+  .ds-sort:hover:not([aria-disabled="true"]) {
+    color: var(--gray-12);
+  }
+  th:is([aria-sort="ascending"], [aria-sort="descending"])
+    .ds-sort:hover:not([aria-disabled="true"]) {
+    color: var(--accent-12);
+  }
+}
+.ds-sort:active:not([aria-disabled="true"]) {
+  color: var(--gray-12);
+  translate: 0 1px;
+}
+th:is([aria-sort="ascending"], [aria-sort="descending"])
+  .ds-sort:active:not([aria-disabled="true"]) {
+  color: var(--accent-12);
+}
+
+.ds-sort:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* a load is in flight: focus stays, the page ignores the press */
+.ds-sort[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* a header cell's sort button and its column filter funnel, 8px apart */
+.ds-sort-head {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: inline-flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 2);
+}

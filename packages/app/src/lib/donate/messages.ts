@@ -39,3 +39,12 @@ export type DonorMessages = {
  * not yet settled, or given back, is `private` here: it is on no page.
  */
 export type NoteStanding = 'private' | 'shown' | 'hidden';
+
+/** the standings a listed note can have, in the order /admin/donations/messages filters them. */
+export const LISTED_STANDINGS = ['shown', 'hidden'] as const satisfies readonly NoteStanding[];
+
+/** the word each listed standing draws, as the type above states them. */
+export const LISTED_STANDING_LABELS: Record<(typeof LISTED_STANDINGS)[number], string> = {
+	shown: 'On the page',
+	hidden: 'Hidden'
+};

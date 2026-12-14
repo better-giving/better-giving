@@ -1,8 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Mark } from '../status/Mark.jsx';
+import { ColumnFilter } from './ColumnFilter.jsx';
+import { FilterChips } from './FilterChips.jsx';
 
 /**
  * @import { ReactNode } from 'react'
+ * @import { TableFilter } from './ColumnFilter.jsx'
+ * @import { FilterChip } from './FilterChips.jsx'
  */
 
 /**
@@ -124,6 +128,16 @@ const WORN = {
  *   the same words; `caption` is then only ever the sentence that counts the rows.
  * @property {string | undefined} [frameId] the id the scrolling frame is drawn with, stated only
  *   where a screen sends focus to it from outside the table.
+ * @property {Filtering | undefined} [filtering] the table's column filters and the chips of the ones
+ *   off their default. a table stating it keeps its header, its triggers and its chips with no rows
+ *   (table-css's rule 7), so `empty` is then the sentence for nothing matching.
+ */
+
+/**
+ * @typedef {object} Filtering
+ * @property {readonly TableFilter[]} filters in the order their triggers stand above the table.
+ * @property {readonly FilterChip[]} chips
+ * @property {() => void} onClear Clear filters: every filter back to its default.
  */
 
 /**
@@ -160,6 +174,11 @@ function read(held, column) {
    own edge. the wrapper is drawn where there is either thing to hold, so a plane with a caption
    and no press keeps the sentence it already had, and a plane with neither draws nothing at all.
 
+   a filtered plane draws the wrapper at every length, because its filters are not a count: under
+   the sentence and the press, a line of the toolbar triggers column-filter-css shows under 48rem,
+   then the chips, each a full line of the wrapper. the funnels in the heads are the same filters
+   from 48rem, so the plane is never left with no way to change one, rows or none.
+
    the frame is a region and the table inside it is named too, from the same sentence. they are two
    elements a reader arrives at separately — the frame by tabbing to it, the table by entering it —
    and a table with no name of its own is one a reader meets knowing only how many columns it has.
@@ -194,7 +213,8 @@ export function DataTable({
 	addHref = '#',
 	captionId,
 	namedBy,
-	frameId
+	frameId,
+	filtering
 }) {
 	// the caption's own id, stated from `useId` where the screen did not write one down —
 	// ./RecordCard.jsx does the same for the same reason. two counted tables on one page
@@ -248,7 +268,7 @@ export function DataTable({
 			: {};
 	return (
 		<>
-			{counted || pressed ? (
+			{counted || pressed || filtering ? (
 				<div className="adm-tablelead">
 					{counted ? (
 						<p className="adm-tablecaption" id={captionedBy}>
@@ -257,6 +277,23 @@ export function DataTable({
 						</p>
 					) : null}
 					{press}
+					{filtering ? (
+						<>
+							<div className="adm-tablefilters">
+								{filtering.filters.map((f) => (
+									<ColumnFilter key={f.param} filter={f} placement="toolbar" />
+								))}
+							</div>
+							<FilterChips
+								className="adm-tablechips"
+								chips={filtering.chips}
+								onRemove={(chip) =>
+									filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
+								}
+								onClear={filtering.onClear}
+							/>
+						</>
+					) : null}
 				</div>
 			) : null}
 			<div
@@ -271,39 +308,47 @@ export function DataTable({
 				<table className="ds-table" aria-labelledby={namedFrom} aria-label={named}>
 					<thead>
 						<tr>
-							{/* a head a press sorts by is a link and not a button: the screen is drawn from its
-							    loader, so a sort is another address rather than something that happens here — the
-							    same element the plane already draws under its rows to add a record. the head
-							    keeps its column's reading either way and the link sits inside it, so a money
-							    column's head is still end-aligned once it can be pressed.
-
-							    the direction is stated once, by `aria-sort` on the head, and the mark inside the
-							    link carries no name of its own — it is that same fact drawn for a reader looking
-							    at the column rather than being told about it.
-
-							    a sortable head the table is not sorted by wears no mark at all. a mark is
-							    reserved for the state a column is in, and "could be sorted" is not one: drawn on
-							    every sortable head, the mark on the sorted one stops being the answer to which
-							    column the rows are in the order of. */}
-							{columns.map((c) => (
-								<th
-									key={c.key}
-									scope="col"
-									aria-sort={c.sort?.dir ?? undefined}
-									className={WORN[c.kind ?? 'prose'].join(' ') || undefined}
-								>
-									{c.sort ? (
-										<a className="adm-sort" href={c.sort.href}>
+							{columns.map((c) => {
+								const filter = filtering?.filters.find((f) => f.column === c.key);
+								// the label's id, which names the head: a head is otherwise named from all
+								// it holds, the status region's words and the funnel's name included.
+								const labelId = `${own}-head-${c.key}`;
+								const sort = c.sort ? (
+									<>
+										<SortLink sort={c.sort} kind={c.kind} labelId={labelId}>
 											{c.label}
-											{c.sort.dir ? (
-												<Mark name={c.sort.dir === 'ascending' ? 'chevron-up' : 'chevron-down'} />
-											) : null}
-										</a>
-									) : (
-										c.label
-									)}
-								</th>
-							))}
+										</SortLink>
+										{/* sort-header-css's status region, empty in the markup. a sort here is a
+										    new address and a new document, which a reader is told of as a page;
+										    `aria-sort` on the head says the direction once they reach it. */}
+										<span className="ds-sr-only" role="status" />
+									</>
+								) : null;
+								const funnel = filter ? <ColumnFilter filter={filter} placement="head" /> : null;
+								return (
+									<th
+										key={c.key}
+										scope="col"
+										aria-sort={c.sort?.dir ?? undefined}
+										aria-labelledby={sort || funnel ? labelId : undefined}
+										className={WORN[c.kind ?? 'prose'].join(' ') || undefined}
+									>
+										{sort && funnel ? (
+											<span className="ds-sort-head">
+												{sort}
+												{funnel}
+											</span>
+										) : funnel ? (
+											<span className="ds-col-filter-head">
+												<span id={labelId}>{c.label}</span>
+												{funnel}
+											</span>
+										) : (
+											(sort ?? c.label)
+										)}
+									</th>
+								);
+							})}
 						</tr>
 					</thead>
 					<tbody>
@@ -379,6 +424,55 @@ export function DataTable({
 				) : null}
 			</div>
 		</>
+	);
+}
+
+/**
+ * @typedef {object} SortLinkProps
+ * @property {ColumnSort} sort
+ * @property {CellKind | undefined} kind
+ * @property {string} labelId
+ * @property {ReactNode} children the column's label.
+ */
+
+/* a head a press sorts by, drawn with sort-header-css
+   (packages/operator/src/registry/styles/sort-header-css.usage.md) on a link where the item draws a
+   button: the screen is drawn from its loader, so a sort is another address rather than something
+   that happens here — the same element the plane draws under its rows to add a record.
+   `adm-sortlink` takes back the underline and the focused tint ./base.css gives every link, which a
+   button never has.
+
+   the mark is the item's: `chevrons-up-down` while the column is not the sorted one, the arrow
+   while it is, and before the label on a figure column so the label's end lines up with the
+   figures. the direction is stated once, by `aria-sort` on the head, and the mark is out of the
+   tree. */
+/** @param {SortLinkProps} props */
+function SortLink({ sort, kind, labelId, children }) {
+	const figure = kind === 'count' || kind === 'money';
+	const mark = (
+		<Mark
+			name={
+				sort.dir === 'ascending'
+					? 'arrow-up'
+					: sort.dir === 'descending'
+						? 'arrow-down'
+						: 'chevrons-up-down'
+			}
+		/>
+	);
+	return (
+		<a
+			className="ds-sort adm-sortlink"
+			href={sort.href}
+			data-direction={
+				sort.dir === 'ascending' ? 'asc' : sort.dir === 'descending' ? 'desc' : undefined
+			}
+			data-align={figure ? 'end' : undefined}
+		>
+			{figure ? mark : null}
+			<span id={labelId}>{children}</span>
+			{figure ? null : mark}
+		</a>
 	);
 }
 
