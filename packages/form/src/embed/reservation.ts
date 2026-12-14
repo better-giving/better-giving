@@ -147,8 +147,8 @@ export type PageChoices = {
  * there is more than one, the amount with its tiles' captions, the program where the form draws one,
  * the note and the dedication (its body too where the page opens it), and the button with the
  * other-methods trigger under it, wrapped onto a second line, its marks after the last word, where
- * the card is too narrow for the words and the marks on one. one thing it takes as given: no wallet, whose rows only a device that
- * supports one draws.
+ * the card is too narrow for the words and the marks on one. one thing it takes as given: no wallet,
+ * whose rows only a device that supports one draws.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
  * the mounted card.
  *
@@ -507,8 +507,10 @@ function triggerOf(config: FormConfig): MethodTrigger | null {
  * the trigger's box in a card whose content is `content` px across: one run of text, the words and
  * then the marks the gap after the last word (`.next > .ds-text-btn.ds-avatar-trigger` in
  * ../styles/layout.css), on one line where the run fits and wrapped onto a second where it does not,
- * the marks on the last; at least the trigger's floor either way. the run is counted on two lines at
- * most, which holds while `payment methods` and the marks fit the card on a line together.
+ * the marks on the last. the box is that run's height, a line or two, since the seam that lifts the
+ * registry's 44px floor (../styles/seams.css) leaves `sheet.trigger` at none, so a card too narrow
+ * for the run on one line stands a line taller. the run is counted on two lines at most, which holds
+ * while `payment methods` and the marks fit the card on a line together.
  */
 function triggerHeight(sheet: SheetLengths, trigger: MethodTrigger, content: number): number {
 	const marks = trigger.marks.length + (trigger.more > 0 ? 1 : 0);

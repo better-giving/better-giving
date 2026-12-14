@@ -520,11 +520,12 @@ form {
  * wide face on a phone does that. laid out as one run of text instead, the stack (the registry's
  * `inline-flex` group, avatar-css.css) follows the last word and the words wrap, balanced, before it
  * does. the balance is what keeps the stack off a line of its own: a break before an inline box is
- * still allowed, and an engine without `text-wrap: balance` breaks greedily and can take it. the registry's centring of each line on a narrow card
- * and its block centring in the 44px box carry over: `text-align` and `align-content` both apply to a
- * block. the gap is the registry's 10px between the words and the stack. `:not([hidden])` keeps
- * this rule off a hidden trigger whatever order the two rules stand in (`[hidden]` at this file's
- * end).
+ * still allowed, and an engine without `text-wrap: balance` breaks greedily and can take it. the
+ * registry's centring of each line on a narrow card carries over, since `text-align` applies to a
+ * block, and the box is the run's own height, one line or two (the trigger's floor is lifted in
+ * ./seams.css). the gap is the registry's 10px between the words and the stack. `:not([hidden])`
+ * keeps this rule off a hidden trigger whatever order the two rules stand in (`[hidden]` at this
+ * file's end).
  */
 .next > .ds-text-btn.ds-avatar-trigger:not([hidden]) {
 	display: block;
