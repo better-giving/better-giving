@@ -8,7 +8,7 @@ import type { FormConfig } from '@better-giving/form/v1';
 // it, so those sheets ride in the server build and never in the donor page's script.
 //
 // the step's height moves with the card's width: its cadences wrap, its captions wrap, its trigger's
-// marks drop under the words, and from the form's breakpoint the card takes its wider inset. so the
+// words wrap, and from the form's breakpoint the card takes its wider inset. so the
 // height is reckoned across the widths the card is drawn at and handed over as steps, each the
 // card width from which a height holds. ../../donate/donate-form.tsx writes them as container
 // queries on the card's own column (`gift-form` in ../../donate/page.css), which is as wide as the

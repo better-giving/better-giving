@@ -98,14 +98,16 @@ describe('the gift form’s reserve', () => {
 	});
 
 	// the trigger is drawn at its content's height rather than a 44px floor (seams.css in
-	// packages/form), so its marks joining its words' line is a step of its own as well.
-	it('steps four one-time suggestions where the trigger’s words join, where its marks join them, and where the inset widens', () => {
+	// packages/form), and its words and marks are one run of text (`.next > .ds-text-btn.ds-avatar-trigger`
+	// in layout.css there): on a card too narrow for the run it wraps to a second line, the marks after
+	// the last word, and the run fitting one line is a step of its own. the marks never stand on a line
+	// of their own, so no step stands where the words alone fit (`triggerHeight` in
+	// packages/form/src/embed/reservation.ts).
+	it('steps four one-time suggestions where the trigger’s run fits one line and where the inset widens', () => {
 		const { steps } = giftFormReserve(FOUR, PLAIN);
-		expect(steps.map((step) => step.height)).toEqual([445.5, 425.5, 403.5, 419.5]);
-		expect(steps[1]?.from).toBeGreaterThan(258);
-		expect(steps[1]?.from).toBeLessThanOrEqual(259);
-		expect(steps[2]?.from).toBe(289);
-		expect(steps[3]?.from).toBe(416);
+		expect(steps.map((step) => step.height)).toEqual([423.5, 403.5, 419.5]);
+		expect(steps[1]?.from).toBe(289);
+		expect(steps[2]?.from).toBe(416);
 	});
 
 	it('steps three cadences where their track stops wrapping as well', () => {
@@ -113,9 +115,9 @@ describe('the gift form’s reserve', () => {
 			{ ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] },
 			PLAIN
 		);
-		expect(steps.map((step) => step.height)).toEqual([598.5, 578.5, 556.5, 504.5, 520.5]);
-		expect(steps[3]?.from).toBeGreaterThan(331);
-		expect(steps[3]?.from).toBeLessThanOrEqual(332);
+		expect(steps.map((step) => step.height)).toEqual([576.5, 556.5, 504.5, 520.5]);
+		expect(steps[2]?.from).toBeGreaterThan(331);
+		expect(steps[2]?.from).toBeLessThanOrEqual(332);
 	});
 
 	it('reckons the card layout’s panel at the card its column is the content of', () => {
