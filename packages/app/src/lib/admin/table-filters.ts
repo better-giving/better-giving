@@ -10,7 +10,7 @@ import {
 	toggle_value,
 	without_value
 } from '@better-giving/operator/registry/helpers/filter-params';
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigation, useSearchParams } from 'react-router';
 
 // an /admin table's column filters in the address, by the registry's rules
 // (packages/operator/src/registry/helpers/filter-params.usage.md): one key per filter holding a
@@ -133,10 +133,23 @@ export function tableFiltering(
 /**
  * `tableFiltering` over the current address. a change replaces the history entry and keeps the
  * scroll, so the table stays mounted under the chips whose focus rules need it.
+ *
+ * while a navigation to this same screen is loading (a tick whose loader has not answered), the
+ * filters read that navigation's address instead: the list stays open as ticks apply, so a second
+ * tick builds on the first rather than on the address before it, and the box shows the tick at
+ * once. a submission is not a filter change and is read past.
  */
 export function useTableFilters(defs: readonly FilterDef[]): Filtering {
 	const [search, setSearch] = useSearchParams();
-	return tableFiltering(defs, search, (next) =>
+	const { pathname } = useLocation();
+	const navigation = useNavigation();
+	const pending =
+		navigation.state === 'loading' &&
+		navigation.formMethod === undefined &&
+		navigation.location.pathname === pathname
+			? new URLSearchParams(navigation.location.search)
+			: null;
+	return tableFiltering(defs, pending ?? search, (next) =>
 		setSearch(next, { replace: true, preventScrollReset: true })
 	);
 }

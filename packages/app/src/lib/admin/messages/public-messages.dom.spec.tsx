@@ -40,7 +40,7 @@ const STANDING: FilterDef = {
 	label: 'On the page',
 	allLabel: 'All messages',
 	options: [
-		{ value: 'shown', label: 'On the page' },
+		{ value: 'shown', label: 'Shown' },
 		{ value: 'hidden', label: 'Hidden' }
 	],
 	defaultSel: []
@@ -219,6 +219,23 @@ describe('the On the page filter', () => {
 		const { host } = mount({ filtering: filteredBy('standing=hidden'), filtered: true });
 
 		expect(chips(host)).toEqual(['On the page: Hidden']);
+	});
+
+	it('says the count under a filter is of the messages that match it', () => {
+		const { host } = mount({ filtering: filteredBy('standing=hidden'), filtered: true });
+
+		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
+			'2 messages match these filters, newest first.'
+		);
+	});
+
+	it('names a shown-only chip and funnel without reading the column’s name twice', () => {
+		const { host } = mount({ filtering: filteredBy('standing=shown'), filtered: true });
+
+		expect(chips(host)).toEqual(['On the page: Shown']);
+		expect(
+			host.querySelector('thead button[data-filter-trigger]')?.getAttribute('aria-label')
+		).toBe('On the page filter: Shown');
 	});
 
 	it('hands Clear filters an address with no filter on it', () => {
@@ -470,6 +487,30 @@ describe('the words a landed press says, through the per-row presses the route h
 		expect(hide?.textContent).toBe('Show again');
 		expect(statusLine(host)).toBe('');
 		expect(hide?.classList.contains('adm-saidpress')).toBe(false);
+	});
+
+	it('says a Hide that took its row off a filtered list, closes the confirm, and keeps focus in the table', () => {
+		const shownOnly = { filtering: filteredBy('standing=shown'), filtered: true };
+		const { host, rerender } = mount({ messages: [MAYA], total: 1, presses: {}, ...shownOnly });
+		act(() => press(host, 'Maya R.')?.click());
+		act(() => dialogButton('Hide message')?.click());
+		rerender({ presses: { [MAYA.id]: { pending: true, outcome: null } } });
+		// the re-read under On the page leaves the hidden message out.
+		rerender({
+			messages: [],
+			total: 0,
+			presses: {
+				[MAYA.id]: { pending: false, outcome: { donationId: MAYA.id, landed: 'hidden' } }
+			}
+		});
+
+		expect(statusLine(host)).toBe('Hidden from your page');
+		expect(dialog()).toBeNull();
+		expect(document.activeElement).toBe(host.querySelector('.ds-table-scroll'));
+
+		// the message back in the list, under no filter: the confirm stays closed.
+		rerender({ messages: [{ ...MAYA, hidden: true }], total: 1, filtering: filteredBy() });
+		expect(dialog()).toBeNull();
 	});
 
 	it('says “Showing again” after Show again, in the status line and on the press, for the confirmation time', () => {

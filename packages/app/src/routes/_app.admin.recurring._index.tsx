@@ -148,10 +148,13 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 				// is the screen's own noun, which `DataTable` gives the plane as its name so a
 				// region with nothing in it is still announced as one. the row inside the table is
 				// what says what the screen is waiting for.
+				// under a filter the count is of the gifts that match it, and the sentence says so.
 				caption={
-					count > 0
-						? `${count} recurring ${count === 1 ? 'gift' : 'gifts'}, still collecting first.`
-						: 'Recurring gifts'
+					count === 0
+						? 'Recurring gifts'
+						: filtered
+							? `${count} recurring ${count === 1 ? 'gift matches' : 'gifts match'} these filters, still collecting first.`
+							: `${count} recurring ${count === 1 ? 'gift' : 'gifts'}, still collecting first.`
 				}
 				capNote={hasMore ? `Only the first ${limit} are shown.` : undefined}
 				columns={COLUMNS}

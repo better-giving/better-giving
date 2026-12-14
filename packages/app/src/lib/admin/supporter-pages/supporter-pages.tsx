@@ -330,7 +330,12 @@ export function SupporterPages({
 				<EmptyCard enabled={setting.enabled} mayChange={setting.mayChange} />
 			) : (
 				<DataTable
-					caption={`${counted} supporter ${counted === 1 ? 'page' : 'pages'}, newest first.`}
+					// under a filter the count is of the pages that match it, and the sentence says so.
+					caption={
+						filtered
+							? `${counted} supporter ${counted === 1 ? 'page matches' : 'pages match'} these filters, newest first.`
+							: `${counted} supporter ${counted === 1 ? 'page' : 'pages'}, newest first.`
+					}
 					columns={COLUMNS}
 					filtering={filtering}
 					empty="No supporter pages match these filters."
@@ -373,6 +378,7 @@ export function SupporterPages({
 				<MorePages
 					showing={pages.length}
 					total={counted}
+					filtered={filtered}
 					more={cursor !== null}
 					asking={asking}
 					onPress={showMore}
@@ -402,16 +408,21 @@ export function SupporterPages({
 	);
 }
 
-/** Show more pages beside how many are shown; once every page is, the count alone. */
+/**
+ * Show more pages beside how many are shown; once every page is, the count alone. under a filter
+ * the total is of the pages that match it, and the count says so.
+ */
 function MorePages({
 	showing,
 	total,
+	filtered,
 	more,
 	asking,
 	onPress
 }: {
 	readonly showing: number;
 	readonly total: number;
+	readonly filtered: boolean;
 	readonly more: boolean;
 	readonly asking: 'idle' | 'loading' | 'failed';
 	readonly onPress: () => void;
@@ -434,7 +445,7 @@ function MorePages({
 				</Button>
 			) : null}
 			<p className="adm-caption" role="status">
-				{`Showing ${showing} of ${total} ${total === 1 ? 'page' : 'pages'}`}
+				{`Showing ${showing} of ${total} ${filtered ? 'matching ' : ''}${total === 1 ? 'page' : 'pages'}`}
 			</p>
 			{/* there before it speaks, so a failure is announced as it arrives. */}
 			<span id={failureId} role="alert">

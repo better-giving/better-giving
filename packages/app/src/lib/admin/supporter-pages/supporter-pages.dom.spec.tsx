@@ -674,6 +674,15 @@ describe('show more pages', () => {
 		);
 	});
 
+	it('says the caption and the count under a filter are of the pages that match it', () => {
+		const { host } = paged({ filtering: filteredBy('status=live'), filtered: true });
+
+		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
+			'5 supporter pages match these filters, newest first.'
+		);
+		expect(count(host)).toBe('Showing 2 of 5 matching pages');
+	});
+
 	it('loads the next batch after the cursor and appends it, counting against the total it answered', async () => {
 		const onShowMore = vi.fn(async () => ({ pages: [DANA, SAM], total: 6, next: 'after-sam' }));
 		const { host } = paged({ onShowMore });

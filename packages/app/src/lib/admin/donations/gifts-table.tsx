@@ -118,7 +118,15 @@ export function GiftsTable({ donations, limit, hasMore, filters, filtered }: Gif
 			filtering={filtering}
 			// with rows, the sentence that says what the table holds and is what names it. with none
 			// the word is the screen's own noun, which `DataTable` gives the plane as its name.
-			caption={count > 0 ? `${count} ${count === 1 ? 'gift' : 'gifts'}, newest first.` : 'Gifts'}
+			// under a filter the count is of the gifts that match it, and the sentence says so, so it
+			// is not read as every gift the organisation holds.
+			caption={
+				count === 0
+					? 'Gifts'
+					: filtered
+						? `${count} ${count === 1 ? 'gift matches' : 'gifts match'} these filters, newest first.`
+						: `${count} ${count === 1 ? 'gift' : 'gifts'}, newest first.`
+			}
 			capNote={hasMore ? `Only the most recent ${limit} are shown.` : undefined}
 			columns={COLUMNS}
 			// newest first by the day each row shows, which the stored order alone is not west of UTC

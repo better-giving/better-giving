@@ -180,6 +180,16 @@ describe('the column filters', () => {
 		expect(root.querySelector('[data-address]')?.textContent).toBe('');
 	});
 
+	it('says the count under a filter is of the gifts that match it', () => {
+		expect(
+			screen([plan()], '/admin/recurring?status=active').querySelector('.adm-tablecaption')
+				?.textContent
+		).toBe('1 recurring gift matches these filters, still collecting first.');
+		expect(screen([plan()]).querySelector('.adm-tablecaption')?.textContent).toBe(
+			'1 recurring gift, still collecting first.'
+		);
+	});
+
 	it('keeps the head and the chips over a filter that matched nothing, and says so', () => {
 		const root = screen([], '/admin/recurring?status=cancelled');
 

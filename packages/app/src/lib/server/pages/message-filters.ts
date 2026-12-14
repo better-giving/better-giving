@@ -6,12 +6,22 @@ import type { MessageStanding } from './messages';
 // by Show older messages' (routes/_app.admin.donations.messages.older.ts), so an older page
 // continues the first, and handed to the screen whole.
 
+/**
+ * the filter's own words for each standing. not the cells' `LISTED_STANDING_LABELS`: the filter
+ * is named after its column, On the page, and a chip reads "{name}: {value}", so the cell's
+ * "On the page" there would read the column's name twice.
+ */
+const STANDING_FILTER_LABELS: Record<(typeof LISTED_STANDINGS)[number], string> = {
+	shown: 'Shown',
+	hidden: LISTED_STANDING_LABELS.hidden
+};
+
 const STANDING = {
 	param: 'standing',
 	column: 'standing',
 	label: 'On the page',
 	allLabel: 'All messages',
-	options: filterOptions(LISTED_STANDINGS, LISTED_STANDING_LABELS),
+	options: filterOptions(LISTED_STANDINGS, STANDING_FILTER_LABELS),
 	defaultSel: []
 } as const satisfies FilterDef;
 

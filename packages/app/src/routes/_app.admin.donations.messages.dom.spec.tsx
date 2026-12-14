@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { isFiltered } from '$lib/admin/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { invalid } from '$lib/server/conform';
+import { MESSAGE_FILTERS } from '$lib/server/pages/message-filters';
 import PublicMessagesScreen from './_app.admin.donations.messages';
 
 // Public messages as the route mounts it: what Hide and Show again post through each row's own
@@ -131,18 +132,8 @@ function mount(tree: ReactNode) {
 	return host;
 }
 
-/** the screen's one filter, as its loader hands it over. */
-const STANDING = {
-	param: 'standing',
-	column: 'standing',
-	label: 'On the page',
-	allLabel: 'All messages',
-	options: [
-		{ value: 'shown', label: 'On the page' },
-		{ value: 'hidden', label: 'Hidden' }
-	],
-	defaultSel: []
-};
+/** the screen's one filter, the definition its loader hands over. */
+const [STANDING] = MESSAGE_FILTERS;
 
 async function screen(at = SCREEN): Promise<HTMLElement> {
 	const Stub = createRoutesStub([
@@ -316,6 +307,27 @@ describe('Public messages, as the route wires it', () => {
 
 		expect(chips()).toEqual([]);
 		expect(host.querySelector('thead [data-filter-trigger="standing"]')).not.toBeNull();
+	});
+
+	it('names a shown-only chip in the loader’s words, not the column’s name twice', async () => {
+		const host = await screen(`${SCREEN}?standing=shown`);
+
+		expect([...host.querySelectorAll('.ds-filter-chip')].map((chip) => chip.textContent)).toEqual([
+			'On the page: Shown'
+		]);
+	});
+
+	it('says a Hide whose re-read leaves the row out under a shown-only filter, and closes the confirm', async () => {
+		const host = await screen(`${SCREEN}?standing=shown`);
+		answers.push({ landed: 'hidden', rows: [DEV] });
+
+		await click(press(host, 'Maya R.'));
+		await click(dialogButton('Hide message'));
+		await settle();
+
+		expect(dialog()).toBeNull();
+		expect(row(host, 'Maya R.')).toBeNull();
+		expect(host.querySelector('p[role="status"]')?.textContent).toBe('Hidden from your page');
 	});
 
 	it('reads the older pages it holds again after a press, drawing an older row as it landed', async () => {

@@ -261,7 +261,9 @@ describe('the column filters', () => {
 			'/admin/donations?match=filed'
 		);
 
-		expect(two.querySelector('.adm-tablecaption')?.textContent).toBe('2 gifts, newest first.');
+		expect(two.querySelector('.adm-tablecaption')?.textContent).toBe(
+			'2 gifts match these filters, newest first.'
+		);
 	});
 
 	it('says there are no gifts yet where no filter is on', () => {
