@@ -3269,20 +3269,20 @@ describe('the surfaces a donor operates', () => {
 		);
 	}
 
-	it('gives both trays a plane’s rung, a tile a control’s, and a field and the free entry the card’s', async () => {
+	it('gives both trays one control’s rung, and a field and the free entry the card’s', async () => {
 		const { shadow } = await mount();
 		// a tile nobody has chosen: the first is chosen from the first paint and stands raised.
 		const tile = shadow.querySelector(
 			'[part~="amount-option"]:not([part~="selected"])'
 		) as HTMLElement;
 
-		// the amount tray carries rung 3 edge to edge and a resting tile draws no ground of its own;
-		// the cadence track keeps a plane's rung 2.
+		// both trays carry rung 3 edge to edge, one over the other, and a resting tile draws no ground
+		// of its own.
 		expect(getComputedStyle(tile).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		const tiles = shadow.querySelector('.tiles') as HTMLElement;
 		expect(getComputedStyle(tiles).backgroundColor).toBe(token(shadow, '--_n3'));
 		const segment = shadow.querySelector('.segment') as HTMLElement;
-		expect(getComputedStyle(segment).backgroundColor).toBe(token(shadow, '--_n2'));
+		expect(getComputedStyle(segment).backgroundColor).toBe(getComputedStyle(tiles).backgroundColor);
 		const chosen = shadow.querySelector('[part~="amount-option"][part~="selected"]') as HTMLElement;
 		expect(getComputedStyle(chosen).backgroundColor).toBe(token(shadow, '--_n1'));
 		// a text box takes the card's own white face inside the outline that finds it.
@@ -3352,7 +3352,7 @@ describe('the surfaces a donor operates', () => {
 		}
 	});
 
-	// the gap between two cadences is ruled in a border step off the track's `--_n2`, rung 6. the
+	// the gap between two cadences is ruled in a border step off the track's `--_n3`, rung 6. the
 	// amount tray rules none of its gaps, before a refusal and after it, when the tray's edge has
 	// turned the danger colour.
 	it('rules the cadence gaps in a border step that shows on their ground and no amount gap, refused or not', async () => {
@@ -3748,10 +3748,9 @@ describe('what a pointer is answered with', () => {
 		expect(used(shadow, '--_n8')).not.toBe(used(shadow, '--_edge-control'));
 	});
 
-	// the two ranks a tray holds answer a pointer from where each rests. a tile rests on rung 3, a
-	// control's own ground, and steps to rung 4; a cadence draws no ground of its own on its tray's
-	// rung 2, so the first fill it shows is rung 3 — a step off the tray either way.
-	it('steps an unchosen tile to rung 4 and an unchosen cadence to rung 3', async () => {
+	// both trays are rung 3, a control's own ground, so an unchosen tile and an unchosen cadence
+	// both step to rung 4 under the pointer — a step off the tray either way.
+	it('steps an unchosen tile and an unchosen cadence to rung 4', async () => {
 		const { shadow } = await mount();
 		const tile = shadow.querySelector(
 			".step:not([hidden]) [part~='amount-option']:not([part~='selected'])"
@@ -3761,7 +3760,7 @@ describe('what a pointer is answered with', () => {
 		) as HTMLElement;
 
 		expect((await hovered(tile)).backgroundColor).toBe(used(shadow, '--_n4'));
-		expect((await hovered(cadence)).backgroundColor).toBe(used(shadow, '--_n3'));
+		expect((await hovered(cadence)).backgroundColor).toBe(used(shadow, '--_n4'));
 		await userEvent.unhover(cadence);
 	});
 });
