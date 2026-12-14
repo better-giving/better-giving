@@ -41,6 +41,43 @@
 }
 
 /*
+ * a payment mark that brings its own ground, in the trigger's stack (../method-drawer.ts), a seam on
+ * `avatar-trigger-css` and `payment-logos`. the registry draws every mark one way: 11px tall in the
+ * middle of a 20px disc of `--gray-1` on a `--gray-3` ring (avatar-trigger-css.css, and "a 20px
+ * avatar draws them 11px tall inside it" in payment-logos.usage.md). that suits a bare figure —
+ * Apple's logo, the card, bank, stocks and IRA glyphs — which needs the disc's ground and its ring
+ * to read at all. a tile (`tile` in ../method-marks.ts: Chariot's mark on its rounded square, the
+ * Bitcoin coin) arrives with its own ground and its own pad, and at 11px it floats in a moat of
+ * empty disc.
+ *
+ * so a tile is drawn whole at the disc's size, and the disc draws no fill under it: the file's own
+ * shape is the silhouette, a rounded square for Chariot's and a circle for the coin's, and nothing
+ * clips it, since payment-logos.usage.md forbids cropping a mark. the disc takes the tile's shape
+ * rather than the circle, so the ring follows the tile — and the ring is the card's own face,
+ * `--_n1`, rather than the trigger's `--gray-3`: a cut between it and the disc it overlaps, as the
+ * registry's group ring is by default (avatar-css.css), and no border drawn round a mark that
+ * already has an edge. the square's corner is the file's own, a 20 radius on its 200 box
+ * (../registry/styles/payment-logos/chariot.svg).
+ *
+ * the registry would give `payment-logos` a per-file kind (a tile and its shape, or a bare figure)
+ * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, in its own
+ * shape and ringed in the surface.
+ */
+.ds-avatar-trigger .ds-avatar:has(> [data-tile]) {
+	--ds-avatar-ring-on: var(--_n1);
+	background-color: transparent;
+}
+
+.ds-avatar-trigger .ds-avatar:has(> [data-tile='square']) {
+	border-radius: 10%;
+}
+
+.ds-avatar-trigger .ds-avatar > [data-tile] {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/*
  * the list row with a trailing action (../views.ts, the review step's method row): the rail picked,
  * its mark in its own column, its name, and the quiet Change at its end, on the row's centre line. it
  * stands alone under the receipt, so no rule over it. the registry's option row is a button picked

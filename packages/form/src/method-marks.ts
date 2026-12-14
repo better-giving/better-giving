@@ -21,9 +21,17 @@ const SVG = 'http://www.w3.org/2000/svg';
 /** the class every mark is drawn with, which ./styles/seams.css sizes in the review step's row. */
 const MARK = 'method-mark';
 
-/** a multi-colour file drawn as it ships, Apple's inlined, or a stroke glyph. */
+/**
+ * a multi-colour file drawn as it ships, Apple's inlined, or a stroke glyph.
+ *
+ * `tile` is a file that brings its own ground, and the shape of that ground: Chariot's mark on its
+ * filled rounded square, the Bitcoin coin filling its own round view box. it is drawn whole at the
+ * size of the disc it stands in, as its own ground, and every other mark is a bare figure the disc
+ * grounds and insets (`[data-tile]` in ./styles/seams.css). whole and never clipped to the disc, so a
+ * square tile keeps its square: payment-logos.usage.md forbids cropping a brand's mark.
+ */
 type Mark =
-	| { readonly file: string }
+	| { readonly file: string; readonly tile?: 'square' | 'round' }
 	| { readonly inline: 'apple' }
 	| { readonly glyph: GlyphName };
 
@@ -34,8 +42,8 @@ const MARKS: Readonly<Record<PaymentMethod, Mark>> = {
 	google_pay: { file: google },
 	paypal: { file: paypal },
 	venmo: { file: venmo },
-	daf: { file: chariot },
-	crypto: { file: bitcoin },
+	daf: { file: chariot, tile: 'square' },
+	crypto: { file: bitcoin, tile: 'round' },
 	stock: { glyph: 'trending-up' },
 	ira_qcd: { glyph: 'qcd' }
 };
@@ -71,5 +79,6 @@ export function methodMark(doc: Document, method: PaymentMethod): Element {
 	image.className = MARK;
 	image.alt = '';
 	image.src = `data:image/svg+xml,${encodeURIComponent(mark.file)}`;
+	if (mark.tile !== undefined) image.dataset.tile = mark.tile;
 	return image;
 }
