@@ -1,9 +1,44 @@
 /*
- * the registry seam: the one part the review step draws that the design registry does not have,
- * laid out here and nowhere else so its release replaces this sheet whole. the block names the part
- * the registry owes. nothing here is decoration of the form's own: positions, sizes from ./tokens.css,
- * and the colours the design gives each piece, through the same aliases every sheet reads.
+ * the registry seams: each rule here is one the design registry's copied items (../registry/styles)
+ * do not have or draw otherwise, laid out here and nowhere else so a registry release that covers
+ * one deletes its block. each block names the registry item it leans on and what that item would
+ * have to change for the block to go. nothing here is decoration of the form's own: positions, sizes
+ * from ./tokens.css, and the colours the design gives each piece, through the same aliases every
+ * sheet reads. this sheet comes after the registry's in the cascade (`sheetsFor` in ../element.ts),
+ * so a rule restating a registry selector wins by order.
  */
+
+/*
+ * the other-methods trigger's height (../method-drawer.ts), a seam on `avatar-trigger-css`. that item
+ * holds the trigger's box at 44px (`min-block-size: calc(var(--ds-spacing) * 11)`) and lays its hit
+ * area over the box (`::after { inset-block: 0 }`), which on a 14px line stands twelve empty pixels
+ * over and under the words — and the trigger is the last thing on the step, so those pixels land on
+ * the card's bottom edge and the card reads heavier at its foot than at its head.
+ *
+ * so the box takes its content's height, the words' line or the 20px marks, and the hit area goes
+ * back to the way `text-button-css` draws every other text button: an `::after` that overflows the
+ * box to `--ds-hit-target` without changing it. the area reaches up into the gap over the trigger and
+ * no further — the press above it (`.next` in ./layout.css) holds that gap, and an area reaching past
+ * it would take the bottom of that press — and down for the rest of the target, into the card's own
+ * inset, which is wider than what is left. `--_gap-inside` resolves at the trigger's smaller type
+ * here, so the area stops a fraction short of the press rather than on it.
+ *
+ * the registry would drop the trigger's `min-block-size` and its `::after` override and keep
+ * `text-button-css`'s overflowing area, with the area's reach toward a neighbour above it bounded as
+ * this one is; ../embed/reservation.ts reads the floor below, so it goes with it.
+ */
+.ds-text-btn.ds-avatar-trigger {
+	min-block-size: 0;
+}
+
+.ds-text-btn.ds-avatar-trigger::after {
+	--_hit-start: max(
+		calc(-1 * var(--_gap-inside)),
+		min(0%, calc((100% - var(--ds-hit-target)) / 2))
+	);
+	inset-block-start: var(--_hit-start);
+	inset-block-end: min(0%, calc(100% - var(--ds-hit-target) - var(--_hit-start)));
+}
 
 /*
  * the list row with a trailing action (../views.ts, the review step's method row): the rail picked,
