@@ -22,6 +22,7 @@ import { whichForm } from '$lib/admin/use-admin-form';
 import { formatMinor } from '$lib/donations/money';
 import { PAGE_ID_FIELD, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
 import { SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
+import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/page-status';
 
 // the Supporter pages tab of the Campaigns screen (/admin/campaigns?tab=supporters): the
 // organisation setting that lets supporters start fundraisers, then every supporter's page, newest
@@ -138,8 +139,6 @@ const LANDED_WORDS = { hidden: 'Hidden from visitors', shown: 'Showing again' } 
 type Landed = keyof typeof LANDED_WORDS;
 
 const AT_REST: RowPress = { pending: false, outcome: null };
-
-const STATUS_WORDS = { pending: 'Pending', live: 'Live', ended: 'Ended' } as const;
 
 /**
  * a row past the route's re-read as its last landed press left it: hidden, Open goes to the staff

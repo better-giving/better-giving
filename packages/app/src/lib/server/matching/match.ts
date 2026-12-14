@@ -317,11 +317,19 @@ export async function readGiftPageUrl(
 }
 
 /**
- * the gifts a list filter keeps, over a left join of `gift_match` onto `donation`: each word by the
- * priority `matchStatus` in ../../matching/status.ts reads it, so a row the filter keeps shows that
- * word. `no_employer` keeps every gift naming none, a gift recorded before matching among them.
+ * the gifts a list filter keeps, over a left join of `gift_match` onto `donation`: a gift any of
+ * `filters` keeps, or every gift where `filters` is empty.
  */
-export function matchFilterWhere(filter: MatchFilter): SQL {
+export function matchFilterWhere(filters: readonly MatchFilter[]): SQL | undefined {
+	return filters.length === 0 ? undefined : or(...filters.map(oneMatchFilter));
+}
+
+/**
+ * the gifts one filter keeps: each word by the priority `matchStatus` in ../../matching/status.ts
+ * reads it, so a row the filter keeps shows that word. `no_employer` keeps every gift naming none, a
+ * gift recorded before matching among them.
+ */
+function oneMatchFilter(filter: MatchFilter): SQL {
 	const g = giftMatch;
 	const above: Record<MatchStatus, SQL[]> = {
 		voided: [],

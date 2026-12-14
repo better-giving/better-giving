@@ -4,6 +4,7 @@ import {
 	type ModeratedCursor,
 	type ModeratedMessage,
 	moderatedCursorText,
+	type MessageStanding,
 	moderatedKeyAt,
 	readModeratedBetween,
 	readModeratedMessages
@@ -11,9 +12,12 @@ import {
 
 const forScreen = (m: ModeratedMessage) => ({ ...m, receivedAt: m.receivedAt.toISOString() });
 
-/** the first page of /admin/donations/messages, as the screen lists it, and how many there are. */
-export async function readModeratedFirstPage(db: Db) {
-	const read = await readModeratedMessages(db);
+/**
+ * the first page of /admin/donations/messages, as the screen lists it, and how many there are; both
+ * narrowed to `standings`, every listed message where it is empty.
+ */
+export async function readModeratedFirstPage(db: Db, standings: readonly MessageStanding[]) {
+	const read = await readModeratedMessages(db, null, standings);
 	return { messages: read.messages.map(forScreen), total: read.total, next: read.next };
 }
 
@@ -26,15 +30,20 @@ export async function readModeratedFirstPage(db: Db) {
  * which the screen re-reads beside this. a message arriving pushes the first page's last row off
  * it, and the read takes that row up rather than resuming past it; a message leaving pulls the
  * next row onto the first page, and the read leaves it there. so the two together list every
- * message once.
+ * message once. every read here is narrowed to `standings`, the first page's own filter.
  */
-export async function readOlderModeratedPages(db: Db, after: ModeratedCursor, pages: number) {
+export async function readOlderModeratedPages(
+	db: Db,
+	after: ModeratedCursor,
+	pages: number,
+	standings: readonly MessageStanding[]
+) {
 	const [firstEnd, bottom] = await Promise.all([
-		moderatedKeyAt(db, null, MODERATED_MESSAGE_LIMIT - 1),
-		moderatedKeyAt(db, after, pages * MODERATED_MESSAGE_LIMIT - 1)
+		moderatedKeyAt(db, null, MODERATED_MESSAGE_LIMIT - 1, standings),
+		moderatedKeyAt(db, after, pages * MODERATED_MESSAGE_LIMIT - 1, standings)
 	]);
 	if (firstEnd === null || !firstEnd.more) return { messages: [], next: null };
-	const messages = await readModeratedBetween(db, firstEnd.key, bottom?.key ?? null);
+	const messages = await readModeratedBetween(db, firstEnd.key, bottom?.key ?? null, standings);
 	return {
 		messages: messages.map(forScreen),
 		next: bottom?.more === true ? moderatedCursorText(bottom.key) : null

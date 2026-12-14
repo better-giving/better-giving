@@ -219,7 +219,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const tab = chosenTab(url);
 	const supporters =
 		tab === SUPPORTERS_TAB
-			? await readSupporterTab(context.get(database), context.get(staff).id)
+			? await readSupporterTab(context.get(database), context.get(staff).id, url.searchParams)
 			: null;
 	const pressed = flash === null ? null : landedPress(flash.marker);
 	const landed =

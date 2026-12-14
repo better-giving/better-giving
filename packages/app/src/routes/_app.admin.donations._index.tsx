@@ -6,6 +6,7 @@ import { ScreenHeading } from '$lib/admin/crumbs';
 import { GiftsTable } from '$lib/admin/donations/gifts-table';
 import { MarkedReceived, WaitingCard } from '$lib/admin/donations/waiting-pledges';
 import { screenTitle } from '$lib/admin/screen-title';
+import { isFiltered } from '$lib/admin/table-filters';
 import { formPress } from '$lib/admin/unreached';
 import { formatMinor } from '$lib/donations/money';
 import {
@@ -17,9 +18,9 @@ import { pledgedPhrase } from '$lib/donations/pledged';
 import { FORM_CURRENCY, readAmount } from '$lib/forms/amounts';
 import { defineForm, type RejectionStatus } from '$lib/forms/definition';
 import { readAccountingDate } from '$lib/ledger/input-schema';
-import { MATCH_FILTERS, type MatchFilter } from '$lib/matching/status';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
+import { GIFT_FILTERS, readGiftFilter } from '$lib/server/donations/list-filters';
 import { type WaitingPledges, listWaitingPledges } from '$lib/server/donations/pledges';
 import { DONATION_LIST_LIMIT, listDonations } from '$lib/server/donations/queries';
 import { isDatedByDay, RAIL_LABELS } from '$lib/server/donations/rails';
@@ -58,26 +59,17 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-/**
- * the Match filter the address names, or `null` for Any. an empty, unknown or misspelt value is Any
- * and never a refusal: the parameter is a view of the list, and a stale link still lands on it.
- */
-function matchFilterOf(value: string | null): MatchFilter | null {
-	return (MATCH_FILTERS as readonly (string | null)[]).includes(value)
-		? (value as MatchFilter)
-		: null;
-}
-
-export async function loader({ context, request }: Route.LoaderArgs) {
+export async function loader({ context, url }: Route.LoaderArgs) {
 	const db = context.get(database);
-	const match = matchFilterOf(new URL(request.url).searchParams.get('match'));
+	// a view of the list and never a refusal: an unknown value is dropped, so a stale link still lands.
+	const filter = readGiftFilter(url.searchParams);
 	let donations: Awaited<ReturnType<typeof listDonations>>['donations'];
 	let hasMore: boolean;
 	let noteStanding: Awaited<ReturnType<typeof readNoteStandings>>;
 	let waiting: WaitingPledges;
 	try {
 		[{ donations, hasMore }, waiting] = await Promise.all([
-			listDonations(db, match === null ? {} : { match }),
+			listDonations(db, filter),
 			listWaitingPledges(db)
 		]);
 		noteStanding = await readNoteStandings(
@@ -178,9 +170,12 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		// whether it came back, then returns at most the cap. this route never sees that row, which
 		// is why the count above and this flag cannot disagree.
 		hasMore,
-		// the filter the rows were read under, so the select shows it and the empty row says which
-		// emptiness this is.
-		match,
+		// the column filters, which the screen reads its selections against in the address.
+		filters: GIFT_FILTERS,
+		// whether any of them narrowed the rows, so an empty list says which emptiness this is.
+		filtered: isFiltered(url.searchParams, GIFT_FILTERS),
+		// the one Match word the rows were read under, for `MatchFilterSelect`, which holds one.
+		match: filter.matches.length === 1 ? (filter.matches[0] ?? null) : null,
 		// the "Waiting to arrive" card, drawn only while `total` is above zero. a pledge is never a row
 		// above: it becomes one at Mark received. what was pledged crosses as its words, since a stock
 		// pledge's share count is millionths and an IRA (QCD) pledge's figure minor units.
@@ -287,7 +282,7 @@ const MARK_RECEIVED_REFUSALS = {
 export default function Donations({ loaderData }: Route.ComponentProps) {
 	// a deployment with no gifts at all, which is not a filter that matched nothing: that one keeps
 	// the table, whose filter is the way back out of it.
-	const none = loaderData.donations.length === 0 && loaderData.match === null;
+	const none = loaderData.donations.length === 0 && !loaderData.filtered;
 	// "No gifts yet" under a card of pledges reads as a contradiction: a pledge is a gift to come,
 	// and it becomes a row here at Mark received.
 	const waiting = loaderData.waiting.total > 0;

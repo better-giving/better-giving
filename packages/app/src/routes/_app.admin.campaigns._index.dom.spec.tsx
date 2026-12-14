@@ -58,7 +58,22 @@ const SUPPORTERS: NonNullable<Loaded['supporters']> = {
 	setting: { enabled: true, mayChange: true },
 	pages: [],
 	total: 0,
-	next: null
+	next: null,
+	filters: [
+		{
+			param: 'status',
+			column: 'status',
+			label: 'Status',
+			allLabel: 'All statuses',
+			options: [
+				{ value: 'pending', label: 'Pending' },
+				{ value: 'live', label: 'Live' },
+				{ value: 'ended', label: 'Ended' }
+			],
+			defaultSel: []
+		}
+	],
+	filtered: false
 };
 
 /** what the action does with the next post: refuse it, redirect, or never settle. */

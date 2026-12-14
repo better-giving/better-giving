@@ -151,8 +151,10 @@ async function plan(
  * same serialization a browser receives, which is what makes the key sweep below a claim about
  * what crosses rather than about what was constructed.
  */
-async function runLoad() {
-	const response = await request(new Request(`${ORIGIN}/admin/recurring`, { headers: { cookie } }));
+async function runLoad(search = '') {
+	const response = await request(
+		new Request(`${ORIGIN}/admin/recurring${search}`, { headers: { cookie } })
+	);
 	expect(response.status).toBe(200);
 	return (await response.json()) as {
 		plans: {
@@ -166,6 +168,8 @@ async function runLoad() {
 		}[];
 		limit: number;
 		hasMore: boolean;
+		filters: { param: string; options: { value: string; label: string }[] }[];
+		filtered: boolean;
 	};
 }
 
@@ -245,5 +249,35 @@ describe('/admin/recurring load', () => {
 		const [row] = (await runLoad()).plans;
 		expect(row?.donorName).toBe('Kofi Mensah');
 		expect(row?.donorEmail).toBeNull();
+	});
+});
+
+describe('/admin/recurring — the column filters', () => {
+	it('hands the screen How often then Status, in column order, each value with its word', async () => {
+		const { filters } = await runLoad();
+		expect(filters.map((f) => f.param)).toEqual(['frequency', 'status']);
+		expect(filters[0]?.options).toEqual([
+			{ value: 'monthly', label: 'Monthly' },
+			{ value: 'yearly', label: 'Yearly' }
+		]);
+		expect(filters[1]?.options).toContainEqual({ value: 'cancelled', label: 'Stopped' });
+	});
+
+	it('reads a hand-typed address: case folded, unknown dropped, a repeat once', async () => {
+		await plan({ status: 'active', interval: 'monthly' });
+		const lapsedYearly = await plan({ status: 'lapsed', interval: 'yearly' });
+		await plan({ status: 'cancelled', interval: 'yearly' });
+
+		const loaded = await runLoad('?status=LAPSED,lapsed,bogus&frequency=yearly');
+		expect(loaded.filtered).toBe(true);
+		expect(loaded.plans.map((p) => p.id)).toEqual([lapsedYearly]);
+	});
+
+	it('reads `all`, an empty value and an unknown one as every commitment', async () => {
+		await plan({ status: 'active' });
+		await plan({ status: 'lapsed' });
+		const loaded = await runLoad('?status=all&frequency=weekly');
+		expect(loaded.filtered).toBe(false);
+		expect(loaded.plans).toHaveLength(2);
 	});
 });

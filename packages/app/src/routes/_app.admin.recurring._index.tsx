@@ -6,10 +6,12 @@ import { RECURRING_STATUS_TONES } from '$lib/admin/status-tones';
 import { href, Link } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
+import { isFiltered } from '$lib/admin/table-filters';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { formatMinor } from '$lib/donations/money';
 import { RECURRING_STATUS_LABELS } from '$lib/recurring/statuses';
 import { loadFailed } from '$lib/server/db/load-failure';
+import { RECURRING_FILTERS, readRecurringFilter } from '$lib/server/recurring/list-filters';
 import { listRecurringPlans, RECURRING_LIST_LIMIT } from '$lib/server/recurring/queries';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.recurring._index';
@@ -54,11 +56,14 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, url }: Route.LoaderArgs) {
 	let plans: Awaited<ReturnType<typeof listRecurringPlans>>['plans'];
 	let hasMore: boolean;
 	try {
-		({ plans, hasMore } = await listRecurringPlans(context.get(database)));
+		({ plans, hasMore } = await listRecurringPlans(
+			context.get(database),
+			readRecurringFilter(url.searchParams)
+		));
 	} catch (e) {
 		// the diagnostic lives on the loader for the reason /admin/donations's does: this is where
 		// an unapplied migration actually surfaces, because the page cannot be drawn at all without
@@ -101,7 +106,11 @@ export async function loader({ context }: Route.LoaderArgs) {
 		// exact, and not computed here: `listRecurringPlans` fetches one row past the cap and
 		// reports whether it came back, then returns at most the cap. this route never sees that
 		// row, which is why the count above and this flag cannot disagree.
-		hasMore
+		hasMore,
+		// the column filters, which the screen reads its selections against in the address.
+		filters: RECURRING_FILTERS,
+		// whether any of them narrowed the rows, so an empty list says which emptiness this is.
+		filtered: isFiltered(url.searchParams, RECURRING_FILTERS)
 	};
 }
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { type FilterDef, readFilter, tableFiltering } from './table-filters';
+import {
+	type FilterDef,
+	filterOptions,
+	filterSearch,
+	isFiltered,
+	readFilter,
+	tableFiltering
+} from './table-filters';
 
 const STATUS: FilterDef<'pending' | 'paid' | 'failed'> = {
 	param: 'status',
@@ -45,6 +52,31 @@ describe('readFilter', () => {
 		expect(readFilter(new URLSearchParams('status=all'), STATUS)).toEqual([]);
 		expect(readFilter(new URLSearchParams('status=paid,pending,failed'), STATUS)).toEqual([]);
 		expect(readFilter(new URLSearchParams(''), STATUS)).toEqual([]);
+	});
+});
+
+describe('isFiltered', () => {
+	it('is true while any filter is off its default, whatever else the search holds', () => {
+		expect(isFiltered(new URLSearchParams('status=failed'), [STATUS, METHOD])).toBe(true);
+		expect(isFiltered(new URLSearchParams('status=all&method=bogus&tab=x'), [STATUS, METHOD])).toBe(
+			false
+		);
+	});
+});
+
+describe('filterSearch', () => {
+	it('keeps only the filter keys, each as its value reads, a default left out', () => {
+		const search = new URLSearchParams('status=FAILED,bogus,failed&method=all&cursor=c&tab=x');
+		expect(filterSearch(search, [STATUS, METHOD]).toString()).toBe('status=failed');
+	});
+});
+
+describe('filterOptions', () => {
+	it('pairs each value with its word, in the values’ order', () => {
+		expect(filterOptions(['b', 'a'] as const, { a: 'A', b: 'B' })).toEqual([
+			{ value: 'b', label: 'B' },
+			{ value: 'a', label: 'A' }
+		]);
 	});
 });
 

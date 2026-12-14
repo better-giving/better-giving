@@ -130,18 +130,37 @@ function mount(tree: ReactNode) {
 	return host;
 }
 
-async function screen(): Promise<HTMLElement> {
+/** the screen's one filter, as its loader hands it over. */
+const STANDING = {
+	param: 'standing',
+	column: 'standing',
+	label: 'On the page',
+	allLabel: 'All messages',
+	options: [
+		{ value: 'shown', label: 'On the page' },
+		{ value: 'hidden', label: 'Hidden' }
+	],
+	defaultSel: []
+};
+
+async function screen(at = SCREEN): Promise<HTMLElement> {
 	const Stub = createRoutesStub([
 		{
 			path: SCREEN,
-			loader: () => ({ messages: rows, total: rows.length + olderRows.length, next }),
+			loader: () => ({
+				messages: rows,
+				total: rows.length + olderRows.length,
+				next,
+				filters: [STANDING],
+				filtered: false
+			}),
 			action: answer,
 			HydrateFallback: () => null,
 			Component: Screen
 		},
 		{ path: `${SCREEN}/older`, loader: olderRead }
 	]);
-	const host = mount(createElement(Stub, { initialEntries: [SCREEN] }));
+	const host = mount(createElement(Stub, { initialEntries: [at] }));
 	await settle();
 	return host;
 }
@@ -269,6 +288,19 @@ describe('Public messages, as the route wires it', () => {
 			expect.stringContaining('Maya R.'),
 			expect.stringContaining('Dev P.'),
 			expect.stringContaining('Ana L.')
+		]);
+	});
+
+	it('asks for older pages under the filter the first page was read under', async () => {
+		next = 'cursor/after+50';
+		olderRows = [ANA];
+		const host = await screen(`${SCREEN}?standing=HIDDEN,bogus&tab=x`);
+
+		await click(showOlder(host));
+		await settle();
+
+		expect(olderAsked).toEqual([
+			`${SCREEN}/older?${new URLSearchParams({ standing: 'hidden', after: 'cursor/after+50', pages: '1' })}`
 		]);
 	});
 

@@ -100,6 +100,25 @@ describe('every fundraiser, for staff', () => {
 	});
 });
 
+describe('every fundraiser, narrowed by status', () => {
+	it('lists and counts the statuses asked for, and every page where none is', async () => {
+		const pending = await pendingPage(db, { email: 'ana@example.org', title: 'Swim' });
+		const live = await livePage('maya@example.org', 'Run');
+		const ended = await livePage('dev@example.org', 'Cycle');
+		await db
+			.update(supporterPage)
+			.set({ status: 'ended', endedAt: LATER })
+			.where(eq(supporterPage.id, ended.pageId));
+
+		const kept = await listAllFundraisers(db, null, ['live', 'ended']);
+		expect(kept.pages.map((p) => p.id).sort()).toEqual([live.pageId, ended.pageId].sort());
+		expect(kept.total).toBe(2);
+		const pendingOnly = await listAllFundraisers(db, null, ['pending']);
+		expect(pendingOnly.pages.map((p) => p.id)).toEqual([pending.pageId]);
+		expect((await listAllFundraisers(db, null, [])).total).toBe(3);
+	});
+});
+
 describe('every fundraiser, a batch at a time', () => {
 	/**
 	 * `count` pages started a minute apart, every third at its neighbour's minute, oldest first, each

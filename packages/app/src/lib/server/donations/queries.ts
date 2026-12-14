@@ -53,16 +53,17 @@ import { projectTribute } from '../../donations/tributes';
 // `readRaisedThroughForm` in ../ledger/queries.ts names both as well, as the path from a form to its
 // entries in the books, and counts money only as the ledger holds it.
 //
-// **those reads, and `completedGift` below, say in SQL what `projectStatus` below says in
-// TypeScript, and every one of them has to keep agreeing with it** — a succeeded inbound attempt
-// collects, a succeeded refund takes back, every other attempt counts for nothing. the summary
-// spends only the first of those, because a count of donors is not money and a refund takes
-// nothing off one. `disputed` is the one state the sums need not mirror: it names no money, and
-// what a dispute withdrew is already a succeeded refund row that they take off. `completedGift`
-// mirrors it all the same, since a gift with an open dispute is not `completed`. `refundStands`
-// below is the one read that parts from them on purpose, during an open dispute: it counts that
-// withdrawal as nothing sent back yet, since a win returns it. a change to the rule here is a
-// change to the `case when` there and to `completedGift`, and a screen calling a gift `pending`
+// **those reads, and `completedGift` and `giftStatus` below, say in SQL what `projectStatus` below
+// says in TypeScript, and every one of them has to keep agreeing with it** — a succeeded inbound
+// attempt collects, a succeeded refund takes back, every other attempt counts for nothing. the
+// summary spends only the first of those, because a count of donors is not money and a refund
+// takes nothing off one. `disputed` is the one state the sums need not mirror: it names no money,
+// and what a dispute withdrew is already a succeeded refund row that they take off. `completedGift`
+// and `giftStatus` mirror it all the same, since a gift with an open dispute is not `completed`.
+// `refundStands` below is the one read that parts from them on purpose, during an open dispute: it
+// counts that withdrawal as nothing sent back yet, since a win returns it. a change to the rule
+// here is a change to the `case when` there, to `completedGift` and to `giftStatus`, and a screen
+// calling a gift `pending`
 // while the donor file counts it is the failure that costs.
 //
 // no writes. a gift is written by ./record.ts, which composes four tables in one `batch()` and is
@@ -533,10 +534,14 @@ export type DonationListRow = Omit<
 	match: { status: MatchStatus | null; employer: string | null } | null;
 };
 
-/** what the gifts list is narrowed to. */
+/** what the gifts list is narrowed to. an empty or absent list is no filter: every gift. */
 export type DonationListFilter = {
-	/** the match filter, as `MATCH_FILTERS` names it. absent, every gift. */
-	readonly match?: MatchFilter;
+	/** the match words kept, as `MATCH_FILTERS` names them. */
+	readonly matches?: readonly MatchFilter[];
+	/** the states kept, as `projectStatus` reads them. */
+	readonly statuses?: readonly DonationStatus[];
+	/** the rails kept, as `projectRail` reads them; a gift nothing was attempted on has none. */
+	readonly methods?: readonly Payment['method'][];
 };
 
 /**
@@ -564,6 +569,10 @@ export type DonationPage = {
  * is a separate read rather than a join for a reason about module boundaries rather than cost — see
  * `readContactNames` in ../contacts/queries.ts.
  *
+ * a status or Paid with filter is the exception: it has to be decided before the cap, so it asks the
+ * state or the rail in SQL, as a correlated subquery per row walked (`giftStatus`, `giftRail`), and
+ * the kept rows are still projected in TypeScript.
+ *
  * ordered by `received_at` then `id`, and the tiebreak is not decoration: the column is Unix ms, so
  * two gifts entered in one request tie on it, and an unordered list is one that reshuffles between
  * loads. `donation_received_at_idx` backs the first key, so SQLite walks that index in reverse and
@@ -584,9 +593,14 @@ export async function listDonations(
 	db: Db,
 	filter: DonationListFilter = {}
 ): Promise<DonationPage> {
+	const { matches = [], statuses = [], methods = [] } = filter;
 	const rows = await selectDonations(
 		db,
-		filter.match === undefined ? undefined : matchFilterWhere(filter.match),
+		and(
+			matchFilterWhere(matches),
+			statuses.length === 0 ? undefined : inArray(giftStatus(db), [...statuses]),
+			methods.length === 0 ? undefined : inArray(giftRail(db), [...methods])
+		),
 		DONATION_LIST_LIMIT + 1
 	);
 
@@ -705,6 +719,59 @@ function completedGift(db: Db): SQL {
 	return sql`(${exists(succeededAttempts('inbound'))}
 		and ${notExists(succeededAttempts('refund'))}
 		and ${notExists(openDispute)})`;
+}
+
+/**
+ * the outer `donation` row's state as `projectStatus` above decides it, said in SQL: one pass over
+ * the gift's attempts for what was collected, refunded and disputed, and the latest inbound attempt
+ * by `occurred_at` then `id`, as `latestOf` breaks the tie, where nothing was collected. it keeps
+ * agreeing with that function by hand, and `listDonations() — the status filter` in
+ * ./queries.db.spec.ts holds the two together over every state.
+ */
+function giftStatus(db: Db): SQL<DonationStatus> {
+	const succeeded = (direction: Payment['direction']) =>
+		and(eq(payment.direction, direction), eq(payment.status, 'succeeded'));
+	const collected = sql`coalesce(sum(case when ${succeeded('inbound')} then ${payment.amountMinor} end), 0)`;
+	const refunded = sql`coalesce(sum(case when ${succeeded('refund')} then ${payment.amountMinor} end), 0)`;
+	const disputeOpen = sql`max(${dispute.paymentId} is not null and ${dispute.outcome} is null)`;
+	const latest = alias(payment, 'latest_inbound');
+	const latestStatus = db
+		.select({ status: latest.status })
+		.from(latest)
+		.where(and(eq(latest.donationId, donation.id), eq(latest.direction, 'inbound')))
+		.orderBy(desc(latest.occurredAt), desc(latest.id))
+		.limit(1);
+	const state = sql`case
+		when ${collected} > 0 then case
+			when ${disputeOpen} then 'disputed'
+			when ${refunded} >= ${collected} then 'refunded'
+			when ${refunded} > 0 then 'partially_refunded'
+			else 'completed' end
+		else case (${latestStatus})
+			when 'failed' then 'failed'
+			when 'cancelled' then 'cancelled'
+			else 'pending' end
+	end`;
+	return sql<DonationStatus>`(${db
+		.select({ state })
+		.from(payment)
+		.leftJoin(dispute, eq(dispute.paymentId, payment.id))
+		.where(eq(payment.donationId, donation.id))})`;
+}
+
+/**
+ * the outer `donation` row's rail as `projectRail` above reads it, said in SQL: the method of the
+ * latest succeeded inbound attempt, or of the latest inbound one where none succeeded, and null
+ * where nothing was attempted. `listDonations() — the Paid with filter` in ./queries.db.spec.ts
+ * holds the two together.
+ */
+function giftRail(db: Db): SQL<Payment['method'] | null> {
+	return sql`(${db
+		.select({ method: payment.method })
+		.from(payment)
+		.where(and(eq(payment.donationId, donation.id), eq(payment.direction, 'inbound')))
+		.orderBy(desc(eq(payment.status, 'succeeded')), desc(payment.occurredAt), desc(payment.id))
+		.limit(1)})`;
 }
 
 /**

@@ -1,12 +1,14 @@
 import { data } from 'react-router';
 import { parseModeratedCursor } from '$lib/server/pages/messages';
+import { readMessageStandings } from '$lib/server/pages/message-filters';
 import { readOlderModeratedPages } from '$lib/server/pages/moderated-pages';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.donations.messages.older';
 
 // Show older messages on /admin/donations/messages: the list past its first page, down through
 // `?pages=` pages after `?after=`, the `next` the screen's first page ended on
-// (`readOlderModeratedPages` in $lib/server/pages/moderated-pages.ts). a `loader` and no
+// (`readOlderModeratedPages` in $lib/server/pages/moderated-pages.ts), under the first page's own
+// filter keys ($lib/server/pages/message-filters.ts). a `loader` and no
 // component, asked by the screen's fetcher, which asks for every older page it holds at once so
 // the re-read after a press redraws them all (./_app.admin.donations.messages.tsx).
 //
@@ -25,7 +27,12 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		return data({ kind: 'refused' } as const, { status: 400 });
 	}
 	try {
-		const read = await readOlderModeratedPages(context.get(database), after, Number(pages));
+		const read = await readOlderModeratedPages(
+			context.get(database),
+			after,
+			Number(pages),
+			readMessageStandings(search)
+		);
 		return { kind: 'messages', messages: read.messages, next: read.next } as const;
 	} catch (e) {
 		console.error('reading older public messages failed:', e);

@@ -108,6 +108,8 @@ function stubbed(
 						limit: 50,
 						hasMore: false,
 						match,
+						filters: [],
+						filtered: match !== null,
 						waiting
 					},
 					params: {},

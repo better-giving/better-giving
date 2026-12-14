@@ -392,6 +392,35 @@ describe('readModeratedMessages()', () => {
 		expect(new Set(read)).toEqual(new Set(tied.map((gift) => gift.donationId)));
 		expect(two.next).toBeNull();
 	});
+
+	it('lists and counts only the standings asked for, and both where none is', async () => {
+		const { donationId: hidden } = await shownGift({ note: 'hidden' });
+		await setNoteHidden(db, hidden, true, new Date());
+		const { donationId: shown } = await shownGift({ note: 'shown' });
+
+		const hiddenOnly = await readModeratedMessages(db, null, ['hidden']);
+		expect(hiddenOnly.messages.map((m) => m.id)).toEqual([hidden]);
+		expect(hiddenOnly.total).toBe(1);
+		const shownOnly = await readModeratedMessages(db, null, ['shown']);
+		expect(shownOnly.messages.map((m) => m.id)).toEqual([shown]);
+		expect((await readModeratedMessages(db, null, [])).total).toBe(2);
+	});
+
+	it('pages a narrowed list past its own fifty, every kept message once', async () => {
+		const at = new Date('2026-09-10T11:00:00.000Z');
+		for (let i = 1; i <= 51; i += 1) {
+			const { donationId } = await shownGift({ note: `hidden ${i}`, receivedAt: at });
+			await setNoteHidden(db, donationId, true, new Date());
+			await shownGift({ note: `shown ${i}`, receivedAt: at });
+		}
+
+		const one = await readModeratedMessages(db, null, ['hidden']);
+		const two = await readModeratedMessages(db, parseModeratedCursor(one.next ?? ''), ['hidden']);
+		const notes = [...one.messages, ...two.messages].map((m) => m.note);
+		expect(new Set(notes).size).toBe(51);
+		expect(notes.every((note) => note.startsWith('hidden'))).toBe(true);
+		expect(two.next).toBeNull();
+	});
 });
 
 describe('parseModeratedCursor()', () => {

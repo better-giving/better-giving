@@ -1,16 +1,10 @@
-import { FREQUENCY_LABELS } from '@better-giving/form/v1';
 import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { RECURRING_PLAN_STATUSES, type RecurringPlanStatus } from '$lib/recurring/statuses';
 import { readContactSummaries } from '../contacts/queries';
 import { applyPlanChange } from './changes';
 import type { Db } from '../db/client';
-import {
-	RECURRING_INTERVALS,
-	type RecurringInterval,
-	recurringPlan,
-	type RecurringPlan
-} from '../db/schema';
+import { type RecurringInterval, recurringPlan, type RecurringPlan } from '../db/schema';
 
 // what /admin/recurring reads, and the one write it performs.
 //
@@ -125,16 +119,6 @@ export type RecurringListFilter = {
 	readonly statuses?: readonly RecurringPlanStatus[];
 	readonly intervals?: readonly RecurringInterval[];
 };
-
-/**
- * the How often filter's options: every interval a commitment can hold, by the word the donor
- * picked it under. built here because `RECURRING_INTERVALS` is the schema's, which a component may
- * not import, so the loader hands these to the screen.
- */
-export const RECURRING_INTERVAL_OPTIONS = RECURRING_INTERVALS.map((value) => ({
-	value,
-	label: FREQUENCY_LABELS[value]
-}));
 
 /**
  * one page of commitments: at most `RECURRING_LIST_LIMIT` of them, and whether more exist.
