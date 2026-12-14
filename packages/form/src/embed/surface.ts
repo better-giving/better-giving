@@ -284,7 +284,7 @@ export function createPaymentSurface(
 		return (failure) => {
 			if (unsaid === null) unsaid = failure;
 			down.add(at);
-			space();
+			relayout();
 			sayWhatIsLeft();
 		};
 	};
@@ -358,28 +358,51 @@ export function createPaymentSurface(
 		}
 	};
 
-	/** which parts are on screen: every part, until `show` narrows the box to the rail it reads. */
-	let showing: (part: Part) => boolean = () => true;
+	/**
+	 * which parts are on screen. on a surface whose rail is the first step's pick the box is the
+	 * review step's, and nothing in it is on screen until `show` narrows it to the rail it reads —
+	 * so no row stands, and no rail is reported, for a box nobody is looking at. elsewhere the box is
+	 * the picker and every part is on it.
+	 */
+	let showing: ((part: Part) => boolean) | null = picksOnFirstStep ? null : () => true;
 
 	/**
 	 * the one row the box holds, where it holds exactly one, stood alone (`stand` in ./rows.ts): drawn
 	 * as what it holds, with no head to open and no frame around it, since a chooser of one option is
-	 * a choice that does not exist. counted on screen — the parts `show` leaves standing, less any
+	 * a choice that does not exist. counted on screen — the parts `showing` leaves standing, less any
 	 * whose processor is down — and the provider's frame counts as listing whenever it is on screen,
 	 * for the reason `space` above gives. every other row stands down.
 	 */
 	const stand = (): void => {
-		const listed = parts.filter((part, at) => up(at) && showing(part));
+		const on = showing;
+		const listed = on === null ? [] : parts.filter((part, at) => up(at) && on(part));
 		const rows = listed.flatMap((part) => [...(part.rows?.current() ?? [])]);
 		const framed = inlinePart !== null && listed.includes(inlinePart);
 		const alone = !framed && rows.length === 1 ? rows[0] : undefined;
 		for (const row of drawnRows()) row.stand(row === alone);
 	};
 
+	/**
+	 * the box laid out again after a row was drawn or erased or a processor went down: the gaps at
+	 * once, and which row stands a microtask later. a row stood alone opens, and a row whose opening is
+	 * the choice reports its rail as it does — so it is never stood from inside the `draw` that is still
+	 * handing the adapter its row, where a flow answering the report could reach an adapter that does
+	 * not yet hold it. nothing paints between the two.
+	 */
+	let standing = false;
+	const relayout = (): void => {
+		space();
+		if (standing) return;
+		standing = true;
+		queueMicrotask(() => {
+			standing = false;
+			stand();
+		});
+	};
+
 	/** the count told, after any row was drawn or taken away. */
 	const recount = (): void => {
-		space();
-		stand();
+		relayout();
 		const count = inlineRows + drawnRows().length;
 		if (count === counted) return;
 		counted = count;
@@ -568,9 +591,10 @@ export function createPaymentSurface(
 		},
 		show(reading) {
 			if (!picksOnFirstStep || reading === null) return;
-			showing = (part) => part.owns(reading.method);
+			const on = (part: Part): boolean => part.owns(reading.method);
+			showing = on;
 			for (const part of parts) {
-				part.node.style.setProperty('display', showing(part) ? 'block' : 'none');
+				part.node.style.setProperty('display', on(part) ? 'block' : 'none');
 				part.surface.show?.(reading);
 			}
 			stand();

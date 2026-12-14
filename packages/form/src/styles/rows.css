@@ -81,9 +81,10 @@
  * at the one weight a chosen amount tile keeps too (`[part~='amount-option']` in ./parts.css), which
  * is what `--_w-medium` is for (./tokens.css).
  *
- * this ink is the fund's mark as well as its name: Chariot's glyph is drawn `currentColor`
- * (../embed/rows.ts), so it moves between the two states with the words beside it. PayPal's and
- * Venmo's are their brands' own colours and stand still.
+ * the ink is the name's alone. a brand's mark is its brand's file in the brand's own colours and
+ * stands still; the IRA (QCD) glyph is a stroke in `currentColor` (`methodMark` in
+ * ../method-marks.ts, the one table every surface draws a rail's mark from), so it moves with the
+ * words beside it.
  */
 .head {
 	display: flex;
@@ -171,12 +172,15 @@
  * a row that is the only thing in the payment box (`stand` in ../embed/rows.ts) is drawn as what it
  * holds: no head, since a head offers a choice and there is none, and no frame or face, since a
  * border round a single option is a chooser framed around a choice that does not exist. what it
- * holds stands on the card's own ground, at the box's own edges.
+ * holds stands on the card's own ground, at the box's own edges. a standing row is always open, and
+ * the outline forced colours lays round an open row (above) says a row was picked from several, so
+ * it is taken back here too, after that rule at its weight.
  */
 .band.alone {
 	border: 0;
 	background: none;
 	box-shadow: none;
+	outline: none;
 }
 
 .band.alone > .head {

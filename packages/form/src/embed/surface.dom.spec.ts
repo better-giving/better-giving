@@ -1445,6 +1445,8 @@ describe('a surface whose rail is the first step’s pick', () => {
 			built.push(surface);
 			await turns();
 			surface.offerIra(true);
+			// which row stands is decided a microtask after a row is drawn (`relayout` in ./surface.ts).
+			await turns();
 			return surface;
 		}
 		/** the IRA (QCD) row's own band and panel, inside the row the panel was handed to. */
@@ -1459,7 +1461,10 @@ describe('a surface whose rail is the first step’s pick', () => {
 		it('draws the row as what it holds and reports its rail', async () => {
 			const k = kit();
 			const surface = await pledging(k);
+			// the box is the review step's, and nothing stands in it, or is reported from it, until the
+			// review step reads a rail into it.
 			expect(row().band.classList.contains('alone')).toBe(false);
+			expect(k.rails).toEqual([]);
 
 			surface.show(reading('ira_qcd'));
 

@@ -182,6 +182,12 @@ export function createRows(mount: HTMLElement): RowDrawer {
 				stand(next) {
 					if (next === alone) return;
 					alone = next;
+					// a head about to be hidden under the caret hands it to the panel that stays, so a
+					// keyboard donor keeps their place rather than landing on the host page's body.
+					if (next && root.activeElement === head) {
+						panel.tabIndex = -1;
+						panel.focus();
+					}
 					band.classList.toggle('alone', next);
 					// opened without telling the watcher: no donor pressed anything, and there is no
 					// neighbour on screen for an opening to close.
