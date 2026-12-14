@@ -40,7 +40,7 @@ export const MATCH_STATUS_LABELS: Record<MatchStatus, string> = {
 	pack_sent: 'Details emailed'
 };
 
-/** what each filter is called on the gifts list's Match select. */
+/** what each value is called in the gifts list's Match filter ($lib/server/donations/list-filters.ts). */
 export const MATCH_FILTER_LABELS: Record<MatchFilter, string> = {
 	no_employer: 'No employer named',
 	...MATCH_STATUS_LABELS

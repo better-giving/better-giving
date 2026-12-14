@@ -21,7 +21,7 @@ const MATCH = {
 	param: 'match',
 	column: 'match',
 	label: 'Match',
-	allLabel: 'All match states',
+	allLabel: 'All match statuses',
 	options: filterOptions(MATCH_FILTERS, MATCH_FILTER_LABELS),
 	defaultSel: []
 } as const satisfies FilterDef;

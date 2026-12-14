@@ -59,7 +59,7 @@ const FILTERS: FilterDef[] = [
 		param: 'match',
 		column: 'match',
 		label: 'Match',
-		allLabel: 'All match states',
+		allLabel: 'All match statuses',
 		options: [
 			{ value: 'filed', label: 'Filed' },
 			{ value: 'matched', label: 'Matched' },
