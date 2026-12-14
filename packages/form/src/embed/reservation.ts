@@ -146,9 +146,9 @@ export type PageChoices = {
  * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the cadences where
  * there is more than one, the amount with its tiles' captions, the program where the form draws one,
  * the note and the dedication (its body too where the page opens it), and the button with the
- * other-methods trigger under it, its marks on a line of their own where the card is too narrow
- * for them beside the words. one thing it takes as given: no wallet, whose rows only a device that
- * supports one draws.
+ * other-methods trigger under it, wrapped onto a second line, its marks after the last word, where
+ * the card is too narrow for the words and the marks on one. one thing it takes as given: no wallet,
+ * whose rows only a device that supports one draws.
  * "the first step’s height, reckoned before it mounts" in ../element.browser.spec.ts holds it to
  * the mounted card.
  *
@@ -212,12 +212,22 @@ function readSheets() {
 	const trayEdge = length(declared(partSheet, '.tiles:not(.bare)', 'border'));
 	const trayPad = length(declared(partSheet, '.tiles:not(.bare)', 'padding'));
 	const fieldScope = registryScope(fieldSheet, '.ds-field-input');
+	const fieldFloor = length(declared(fieldSheet, '.ds-field-input', 'min-block-size'), fieldScope);
+	/** the field's value line and its two edges, which every box on the step draws. */
+	const fieldLineAndEdges =
+		length(declared(partSheet, '.ds-field-input', 'font-size')) *
+			length(declared(fieldSheet, '.ds-field-input', 'line-height'), fieldScope) +
+		2 * length(declared(fieldSheet, '.ds-field-input', 'border'), fieldScope);
 	const fieldBox = Math.max(
-		length(declared(fieldSheet, '.ds-field-input', 'min-block-size'), fieldScope),
-		2 * length(declared(fieldSheet, '.ds-field-input', 'padding'), fieldScope) +
-			length(declared(partSheet, '.ds-field-input', 'font-size')) *
-				length(declared(fieldSheet, '.ds-field-input', 'line-height'), fieldScope) +
-			2 * length(declared(fieldSheet, '.ds-field-input', 'border'), fieldScope)
+		fieldFloor,
+		2 * length(declared(fieldSheet, '.ds-field-input', 'padding'), fieldScope) + fieldLineAndEdges
+	);
+	/** the program box, its label inside it over the value (`.inset-label` in ../styles/parts.css). */
+	const insetScope = { ...host, ...declarations(partSheet, '.inset-label') };
+	const insetPadding = declared(partSheet, ".inset-label > [part~='field']", 'padding-block');
+	const insetBox = Math.max(
+		fieldFloor,
+		length(insetPadding, insetScope) + length(lastOf(insetPadding), insetScope) + fieldLineAndEdges
 	);
 	/** the width of the container condition whose block restates `property` on `selector`. */
 	const turnOf = (selector: string, property: string): string => {
@@ -265,7 +275,6 @@ function readSheets() {
 	);
 	const triggerLength = (value: string): number =>
 		px(value, triggerScope, { em: cardSize, rem: ROOT });
-	const triggerGap = declared(avatarTriggerSheet, '.ds-text-btn.ds-avatar-trigger', 'gap');
 	const triggerType = registryScope(textButtonSheet, '.ds-text-btn-sm');
 	const triggerSize = px('var(--ds-text-sm)', triggerType, { em: cardSize, rem: ROOT });
 	/** the press over the notify pair: its floor, less the slack it pays back over its words. */
@@ -309,7 +318,7 @@ function readSheets() {
 		tileGap: length(declared(layoutSheet, '.tiles', 'gap')),
 		tileColumns: repeatCount(declared(layoutSheet, '.tiles', 'grid-template-columns')),
 		entry: length(declared(partSheet, "[part~='amount-input']", 'min-block-size')),
-		program: labelLine + ownGap('.field-row') + fieldBox,
+		program: insetBox,
 		fieldBox,
 		// the breakpoint whose block stands the honoree's name beside the kind of dedication.
 		dedicationLineFrom: length(turnOf('.dedication > input', 'grid-column')),
@@ -333,8 +342,9 @@ function readSheets() {
 				em: 0,
 				rem: 0
 			}),
-		triggerRowGap: triggerLength(firstOf(triggerGap)),
-		triggerColumnGap: triggerLength(lastOf(triggerGap)),
+		marksGap: triggerLength(
+			declared(layoutSheet, '.next > .ds-avatar-trigger > .ds-avatar-group', 'margin-inline-start')
+		),
 		mark: triggerLength('var(--ds-avatar)'),
 		markOverlap: triggerLength(
 			declared(
@@ -494,22 +504,20 @@ function triggerOf(config: FormConfig): MethodTrigger | null {
 }
 
 /**
- * the trigger's box in a card whose content is `content` px across: the words, then the marks the
- * column gap after them on the same line where both fit, and on a line of their own under the
- * words, the row gap apart, where they do not; at least the trigger's floor either way. the words
- * wrap only on a card narrower than they are, and are counted on two lines at most, which holds
- * while `payment methods` fits the card on a line of its own.
+ * the trigger's box in a card whose content is `content` px across: one run of text, the words and
+ * then the marks the gap after the last word (`.next > .ds-text-btn.ds-avatar-trigger` in
+ * ../styles/layout.css), on one line where the run fits and wrapped onto a second where it does not,
+ * the marks on the last. the box is that run's height, a line or two, since the seam that lifts the
+ * registry's 44px floor (../styles/seams.css) leaves `sheet.trigger` at none, so a card too narrow
+ * for the run on one line stands a line taller. the run is counted on two lines at most, which holds
+ * while `payment methods` and the marks fit the card on a line together.
  */
 function triggerHeight(sheet: SheetLengths, trigger: MethodTrigger, content: number): number {
 	const marks = trigger.marks.length + (trigger.more > 0 ? 1 : 0);
-	const stack = marks === 0 ? 0 : sheet.mark + (marks - 1) * (sheet.mark + sheet.markOverlap);
+	const stack =
+		marks === 0 ? 0 : sheet.marksGap + sheet.mark + (marks - 1) * (sheet.mark + sheet.markOverlap);
 	const words = (TRIGGER_LABEL_WIDTH * sheet.triggerSize) / FACE_SIZE;
-	const wordLines = words <= content ? 1 : 2;
-	const drawn =
-		marks === 0
-			? wordLines * sheet.triggerLine
-			: wordLines === 1 && words + sheet.triggerColumnGap + stack <= content
-				? Math.max(sheet.triggerLine, sheet.mark)
-				: wordLines * sheet.triggerLine + sheet.triggerRowGap + sheet.mark;
-	return Math.max(sheet.trigger, drawn);
+	const lines = words + stack <= content ? 1 : 2;
+	const last = marks === 0 ? sheet.triggerLine : Math.max(sheet.triggerLine, sheet.mark);
+	return Math.max(sheet.trigger, (lines - 1) * sheet.triggerLine + last);
 }

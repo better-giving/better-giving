@@ -2828,7 +2828,7 @@ describe('the cause a gift is credited to', () => {
 			'step-head',
 			'group',
 			'group',
-			'field-row program',
+			'field-row program inset-label',
 			'disclosure note',
 			'disclosure tribute',
 			'next'
