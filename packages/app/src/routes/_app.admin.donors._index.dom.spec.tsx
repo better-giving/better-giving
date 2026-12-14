@@ -99,6 +99,16 @@ function cell(root: HTMLElement, label: string): string {
 	return held?.textContent ?? '';
 }
 
+// the donor list sorts from its heads and filters from none: its all and recurring views are the
+// two addresses `viewLinks` names, so no column filter, toolbar trigger or chip row is drawn
+// (packages/operator/src/registry/styles/table-css.usage.md → "The standard data table" rule 1).
+it('sorts from three registry sort heads and draws no column filter or chip', () => {
+	const root = screen([donor()]);
+	expect(root.querySelectorAll('thead a.ds-sort')).toHaveLength(3);
+	expect(root.querySelector('.ds-col-filter')).toBeNull();
+	expect(root.querySelector('.ds-filter-chips')).toBeNull();
+});
+
 it('draws a donor added late at night in UTC as the next day in Manila', () => {
 	browserIn('Asia/Manila');
 	expect(cell(screen([donor()]), 'Added')).toBe('2026-10-22');
