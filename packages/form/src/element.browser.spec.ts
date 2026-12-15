@@ -2082,6 +2082,35 @@ describe('the first step’s pill, Continue and drawer', () => {
 		}
 	});
 
+	// two shapes this card draws against the registry's one mark: the trigger's stack rounds a tile
+	// off to its disc (./styles/seams.css), and a drawer row's fill is square (./styles/parts.css).
+	// neither is a rule happy-dom applies, so both are read from the browser's computed style.
+	const WITH_DAF: FormConfig = { ...CONFIG, paymentMethods: ['card', 'daf', 'stock'] };
+
+	it('rounds the trigger stack’s tile to its disc, and keeps the rows’ marks square', async () => {
+		const root = shadow(await mount(WITH_DAF, { ports: PLEDGES }));
+		const disc = root.querySelector(
+			'.ds-avatar-trigger .ds-avatar:has(> [data-tile])'
+		) as HTMLElement | null;
+		if (disc === null) throw new Error('no tiled mark in the trigger’s stack');
+		const tile = disc.firstElementChild as HTMLElement;
+		const discRadius = getComputedStyle(disc).borderTopLeftRadius;
+
+		expect(getComputedStyle(tile).borderTopLeftRadius).toBe(discRadius);
+		expect(Number.parseFloat(discRadius)).toBeGreaterThan(disc.getBoundingClientRect().width / 2 - 1);
+
+		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
+		await frames();
+		const rows = root.querySelectorAll<HTMLElement>('.ds-option-row');
+		expect(rows.length).toBeGreaterThan(0);
+		for (const row of rows) {
+			expect(getComputedStyle(row).borderTopLeftRadius, row.dataset.method).toBe('0px');
+		}
+
+		const daf = root.querySelector('.ds-option-row[data-method="daf"] [data-tile]') as HTMLElement;
+		expect(getComputedStyle(daf).borderTopLeftRadius).not.toBe(discRadius);
+	});
+
 	// a row's hover fill stays inside the hairline that divides it from the next row, as the drawer's
 	// frames draw the row: the fill and the divider span one width, the mark at the start of both.
 	for (const width of [480, 335]) {
