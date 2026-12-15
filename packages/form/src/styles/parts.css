@@ -135,10 +135,16 @@
  * the padding taken back lands on the mark and the cost, so the same ring stands outside the box
  * instead, at no offset: over the hairlines, clear of everything the row draws. the row takes no
  * ring shadow of the card's (the focus block near the end of this sheet), so it is one ring.
+ *
+ * its corner goes with them: a row reaching both edges of the list draws no box, so its picked fill
+ * takes no radius either. a rounded fill on a row that runs off the sheet's edges draws the corner
+ * of a box that is not there (Justin, Dec 15, 2026, on the drawer: "the fill has rounded corners").
+ * the registry's radius stays for a row picked from a list that stands in from its container.
  */
 .ds-option-row {
 	margin-inline: 0;
 	padding-inline: 0;
+	border-radius: 0;
 }
 
 .ds-option-row:focus-visible {

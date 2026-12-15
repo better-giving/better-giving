@@ -1,4 +1,4 @@
-// the first step's "Choose other payment methods" trigger and the drawer it opens.
+// the first step's "Choose another payment method" trigger and the drawer it opens.
 //
 // the trigger is the registry's avatar trigger (./registry/styles/avatar-trigger-css.usage.md) on its
 // primary small text button: the words, then an `aria-hidden` stack of up to four marks, or three and

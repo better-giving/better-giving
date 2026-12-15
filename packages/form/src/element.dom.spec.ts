@@ -8009,10 +8009,10 @@ describe('the first step’s ways to pay', () => {
 		expect(button.getAttribute('aria-haspopup')).toBe('dialog');
 		expect(button.getAttribute('aria-expanded')).toBe('false');
 		expect(button.getAttribute('aria-label')).toBe(
-			'Choose other payment methods: Bank account, Apple Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)'
+			'Choose another payment method: Bank account, Apple Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)'
 		);
 		expect(button.querySelector('.ds-avatar-trigger-text')?.textContent).toBe(
-			'Choose other payment methods'
+			'Choose another payment method'
 		);
 		expect(button.querySelector('.ds-avatar-group')?.getAttribute('aria-hidden')).toBe('true');
 		expect(sheet(card).hidden).toBe(true);
@@ -8024,14 +8024,16 @@ describe('the first step’s ways to pay', () => {
 			'ds-avatar-trigger'
 		]);
 		const discs = [...button.querySelectorAll('.ds-avatar-group > .ds-avatar.ds-avatar-xs')];
+		// the bank's glyph, Apple's inlined file and Google's image, then the count of the rest: every
+		// other rail is stacked, a plain glyph beside a brand's own.
 		expect(discs.map((disc) => disc.firstElementChild?.tagName.toLowerCase() ?? 'text')).toEqual([
 			'svg',
-			'img',
+			'svg',
 			'img',
 			'text'
 		]);
 		expect(discs.at(-1)?.classList.contains('ds-avatar-more')).toBe(true);
-		expect(discs[1]?.querySelector('img')?.classList.contains('ds-avatar-img')).toBe(true);
+		expect(discs[2]?.querySelector('img')?.classList.contains('ds-avatar-img')).toBe(true);
 	});
 
 	it('opens the drawer as a modal sheet on the card, the rest of the card out of reach', async () => {
@@ -8043,7 +8045,7 @@ describe('the first step’s ways to pay', () => {
 		expect(sheet(card).hidden).toBe(false);
 		expect(dialog.getAttribute('aria-modal')).toBe('true');
 		expect(card.find(`#${dialog.getAttribute('aria-labelledby')}`).textContent).toBe(
-			'Choose payment methods'
+			'Choose payment method'
 		);
 		expect(trigger(card).getAttribute('aria-expanded')).toBe('true');
 		expect(trigger(card).getAttribute('aria-controls')).toBe(dialog.id);

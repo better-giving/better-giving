@@ -506,11 +506,17 @@ form {
 	min-block-size: 36px;
 }
 
-/* the eyebrow directly over Continue, the inside step apart. */
+/*
+ * the eyebrow directly over Continue, the inside step apart. the other-methods trigger is the second
+ * ask under the button rather than a part of it, so the pair is set apart by the step's own gap: at
+ * the 6px a control's interior takes, the trigger read as a line of the button it sits under (Justin,
+ * Dec 15, 2026: "add mt-* on text button to separate it from the continue button"). the reckoning
+ * reads this gap (`nextGap` in ../embed/reservation.ts), so the height it reserves moves with it.
+ */
 .next {
 	display: flex;
 	flex-direction: column;
-	gap: var(--_gap-inside);
+	gap: var(--_sp3);
 }
 
 /*

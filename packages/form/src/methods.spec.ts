@@ -151,22 +151,33 @@ describe('the trigger', () => {
 		const trigger = methodTrigger(methodRows(CONFIG, at()));
 
 		expect(trigger).toEqual({
-			label: 'Choose other payment methods',
-			name: 'Choose other payment methods: Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)',
-			marks: ['apple_pay', 'google_pay', 'paypal'],
+			label: 'Choose another payment method',
+			name: 'Choose another payment method: Bank account, Apple Pay, Google Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)',
+			marks: ['ach', 'apple_pay', 'google_pay'],
 			more: 6
 		});
 	});
 
-	it('stacks every mark with no count where four or fewer rails carry one', () => {
+	// every other rail's mark is stacked, a plain glyph beside a brand's own file: the bank's and the
+	// stocks' arrow are what a donor knows those rails by, so a stack of the branded ones alone leaves
+	// out the two a card payer is most likely to pick instead.
+	it('stacks a plain glyph beside a brand’s own file, where four or fewer are offered', () => {
+		const trigger = methodTrigger(
+			methodRows(CONFIG, at({ offered: ['card', 'ach', 'apple_pay', 'daf', 'stock'] }))
+		);
+
+		expect(trigger).toMatchObject({ marks: ['ach', 'apple_pay', 'daf', 'stock'], more: 0 });
+	});
+
+	it('stacks three marks and counts the rest where the currency leaves five rails', () => {
 		const trigger = methodTrigger(methodRows(CONFIG, at({ currency: 'EUR' })));
 
 		expect(trigger).toMatchObject({
-			marks: ['apple_pay', 'google_pay', 'paypal', 'crypto'],
-			more: 0
+			marks: ['apple_pay', 'google_pay', 'paypal'],
+			more: 2
 		});
 		expect(trigger?.name).toBe(
-			'Choose other payment methods: Apple Pay, Google Pay, PayPal, Crypto, Stocks'
+			'Choose another payment method: Apple Pay, Google Pay, PayPal, Crypto, Stocks'
 		);
 	});
 
@@ -177,16 +188,8 @@ describe('the trigger', () => {
 			const trigger = methodTrigger(methodRows(CONFIG, at({ offered: ['card', other] })));
 
 			expect(trigger, other).toMatchObject({ marks: [], more: 0 });
-			expect(trigger?.name, other).toMatch(/^Choose other payment methods: \w/);
+			expect(trigger?.name, other).toMatch(/^Choose another payment method: \w/);
 		}
-	});
-
-	// rails that carry no brand mark of their own, two of them: nothing to stack, and no count with
-	// no marks before it.
-	it('stacks nothing where the other rails carry no brand mark', () => {
-		const trigger = methodTrigger(methodRows(CONFIG, at({ offered: ['card', 'ach', 'stock'] })));
-
-		expect(trigger).toMatchObject({ marks: [], more: 0 });
 	});
 
 	// card picked in euros with only US-dollar rails beside it: the drawer still lists them, refused,
@@ -197,8 +200,8 @@ describe('the trigger', () => {
 		);
 
 		expect(trigger).toEqual({
-			label: 'Choose other payment methods',
-			name: 'Choose other payment methods',
+			label: 'Choose another payment method',
+			name: 'Choose another payment method',
 			marks: [],
 			more: 0
 		});

@@ -51,25 +51,26 @@
  * empty disc.
  *
  * so a tile is drawn whole at the disc's size, and the disc draws no fill under it: the file's own
- * shape is the silhouette, a rounded square for Chariot's and a circle for the coin's, and nothing
- * clips it, since payment-logos.usage.md forbids cropping a mark. the disc takes the tile's shape
- * rather than the circle, so the ring follows the tile — and the ring is the card's own face,
- * `--_n1`, rather than the trigger's `--gray-3`: a cut between it and the disc it overlaps, as the
- * registry's group ring is by default (avatar-css.css), and no border drawn round a mark that
- * already has an edge. the square's corner is the file's own, a 20 radius on its 200 box
- * (../registry/styles/payment-logos/chariot.svg).
+ * ground is the mark, edge to edge, where a bare figure sits inset on the disc's `--gray-1`.
+ *
+ * the disc stays a circle for a tile too, and the tile is cut to it. the file's own square corner is
+ * cut away with it, which payment-logos.usage.md forbids on its own — a mark is never cropped — and
+ * this is the one seam that breaks that rule, on the rail the donor picks a fund from: a square tile
+ * in a row of round marks reads as a different kind of thing, one button drawn two shapes (Justin,
+ * Dec 15, 2026, on the trigger's stack: "daf icon must be circle"). the ring is still the card's
+ * own face, `--_n1`, rather than the trigger's `--gray-3`: a cut between it and the disc it overlaps,
+ * as the registry's group ring is by default (avatar-css.css), and no border drawn round a mark that
+ * already has an edge.
  *
  * the registry would give `payment-logos` a per-file kind (a tile and its shape, or a bare figure)
- * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, in its own
- * shape and ringed in the surface.
+ * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, clipped to
+ * the disc's circle and ringed in the surface.
  */
 .ds-avatar-trigger .ds-avatar:has(> [data-tile]) {
 	--ds-avatar-ring-on: var(--_n1);
 	background-color: transparent;
-}
-
-.ds-avatar-trigger .ds-avatar:has(> [data-tile='square']) {
-	border-radius: 10%;
+	/* the disc's circle is the mark's shape, so the tile's own corner is cut to it. */
+	overflow: hidden;
 }
 
 .ds-avatar-trigger .ds-avatar > [data-tile] {
