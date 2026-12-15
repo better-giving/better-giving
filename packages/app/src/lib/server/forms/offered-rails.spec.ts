@@ -6,7 +6,14 @@ import type {
 	RailChargeability,
 	RailStanding
 } from '../payments/rail-chargeability';
-import { offeredRails, withSponsorRails } from './offered-rails';
+import {
+	hostedFrequenciesDrawn,
+	hostedMethodsDrawn,
+	offeredRails,
+	type SponsorCadenceOffering,
+	sponsorOffers,
+	withSponsorRails
+} from './offered-rails';
 
 // which rails a donation form offers, away from anything that serves it.
 //
@@ -71,6 +78,100 @@ describe('withSponsorRails', () => {
 		expect(withSponsorRails(['card', 'crypto'], CLIENTS)).toEqual(['card', 'crypto']);
 		expect(withSponsorRails(['crypto'], [])).toEqual(['crypto']);
 		expect(withSponsorRails(['card'], CLIENTS)).toEqual(['card']);
+	});
+});
+
+describe('sponsorOffers', () => {
+	const COIN = {
+		coin: 'usdttrc20',
+		name: 'Tether USD (Tron)',
+		network: 'trx',
+		ticker: 'usdt',
+		memoRequired: false
+	};
+	const standing = (coins: readonly (typeof COIN)[] | null) => ({
+		rails: ['card', 'apple_pay', 'venmo', 'crypto'] as const,
+		clients: [
+			{ name: 'stripe', publishableKey: 'pk' },
+			{ name: 'paypal', publishableKey: 'pp' }
+		],
+		coins
+	});
+
+	it('offers what `withSponsorRails` does, crypto only beside a stored coin', () => {
+		expect(sponsorOffers(standing([COIN]))).toEqual(['card', 'apple_pay', 'venmo', 'crypto']);
+		expect(sponsorOffers(standing([]))).toEqual(['card', 'apple_pay', 'venmo']);
+		expect(sponsorOffers(standing(null))).toEqual(['card', 'apple_pay', 'venmo']);
+	});
+
+	it('offers nothing where no readiness is stored', () => {
+		expect(sponsorOffers(null)).toEqual([]);
+	});
+});
+
+describe('hostedMethodsDrawn', () => {
+	it('folds the card and both wallets into one card switch, in the switches’ order', () => {
+		expect(
+			hostedMethodsDrawn({
+				rails: ['venmo', 'google_pay', 'apple_pay', 'paypal'],
+				clients: [
+					{ name: 'stripe', publishableKey: 'pk' },
+					{ name: 'paypal', publishableKey: 'pp' }
+				],
+				coins: null
+			})
+		).toEqual(['card', 'paypal', 'venmo']);
+	});
+
+	it('draws every switch where the sponsor offers nothing', () => {
+		expect(hostedMethodsDrawn(null)).toEqual(['card', 'ach', 'paypal', 'venmo', 'daf', 'crypto']);
+	});
+});
+
+describe('hostedFrequenciesDrawn', () => {
+	const CLIENTS = [
+		{ name: 'stripe', publishableKey: 'pk' },
+		{ name: 'paypal', publishableKey: 'pp' }
+	] as const;
+	/** a sponsor offering the card and PayPal, at the cadences each is stated to repeat at. */
+	const offering = (intervals: SponsorCadenceOffering['intervals']): SponsorCadenceOffering => ({
+		rails: ['card', 'paypal'] as const,
+		clients: CLIENTS,
+		coins: null,
+		intervals
+	});
+
+	it('draws one-time and each cadence every repeating rail offered is stated to repeat at', () => {
+		expect(
+			hostedFrequenciesDrawn(offering({ card: ['monthly', 'yearly'], paypal: ['monthly'] }))
+		).toEqual(['one_time', 'monthly']);
+	});
+
+	it('draws every cadence where each repeating rail is stated at both', () => {
+		expect(
+			hostedFrequenciesDrawn(
+				offering({ card: ['monthly', 'yearly'], paypal: ['monthly', 'yearly'] })
+			)
+		).toEqual(['one_time', 'monthly', 'yearly']);
+	});
+
+	it('draws one-time alone where the sponsor states no cadence table', () => {
+		expect(hostedFrequenciesDrawn(offering(null))).toEqual(['one_time']);
+	});
+
+	it('draws one-time alone where no rail the sponsor offers repeats a gift', () => {
+		expect(
+			hostedFrequenciesDrawn({
+				rails: ['venmo'],
+				clients: CLIENTS,
+				coins: null,
+				intervals: { card: ['monthly', 'yearly'] }
+			})
+		).toEqual(['one_time']);
+	});
+
+	it('draws every cadence where no readiness is stored', () => {
+		expect(hostedFrequenciesDrawn(null)).toEqual(['one_time', 'monthly', 'yearly']);
 	});
 });
 

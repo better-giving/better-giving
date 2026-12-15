@@ -124,6 +124,17 @@ describe('readPublishedConfig', () => {
 		});
 	});
 
+	it('reads no hosted giving choice on a self-hosted deployment', async () => {
+		// the table renamed away, so a read of it would throw `SQLITE_ERROR` here.
+		await run(stmt('alter table giving_choice rename to giving_choice_away'));
+		try {
+			const result = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, ONE_COIN);
+			expect(result.ok).toBe(true);
+		} finally {
+			await run(stmt('alter table giving_choice_away rename to giving_choice'));
+		}
+	});
+
 	/**
 	 * the rail read's answer reaches the served config, narrower than the repository's own list.
 	 *

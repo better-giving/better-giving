@@ -25,7 +25,8 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-type Drawn = Parameters<typeof Payments>[0]['loaderData'];
+type Drawn = Extract<Parameters<typeof Payments>[0]['loaderData'], { sponsored: false }>;
+type Hosted = Extract<Parameters<typeof Payments>[0]['loaderData'], { sponsored: true }>;
 type Card = Drawn['cards'][number];
 
 const OTHERS: Drawn['others'] = [
@@ -61,7 +62,7 @@ const RAILS_OFF: Drawn['pledgeRails'] = {
 };
 
 /** the screen drawn from `drawn`, with every press recorded as the body it posted. */
-function screen(drawn: Partial<Drawn>, answer: unknown = null) {
+function screen(drawn: Partial<Drawn> | Hosted, answer: unknown = null) {
 	const posted: FormData[] = [];
 	const Stub = createRoutesStub([
 		{
@@ -72,7 +73,13 @@ function screen(drawn: Partial<Drawn>, answer: unknown = null) {
 			},
 			Component: () =>
 				createElement(Payments as never, {
-					loaderData: { cards: [], others: [], pledgeRails: RAILS_OFF, ...drawn },
+					loaderData: {
+						cards: [],
+						others: [],
+						sponsored: false,
+						pledgeRails: RAILS_OFF,
+						...drawn
+					},
 					actionData: undefined,
 					params: {},
 					matches: []
@@ -90,6 +97,47 @@ function card(root: HTMLElement, heading: string): HTMLElement {
 	if (found === undefined) throw new Error(`the screen drew no card headed ${heading}`);
 	return found;
 }
+
+describe('a deployment whose gifts the sponsor takes', () => {
+	const HOSTED: Hosted = {
+		cards: [],
+		others: [],
+		sponsored: true,
+		hosted: {
+			paymentMethods: [
+				{ method: 'card', on: true },
+				{ method: 'paypal', on: false }
+			],
+			frequencies: [
+				{ frequency: 'one_time', on: true },
+				{ frequency: 'monthly', on: true },
+				{ frequency: 'yearly', on: false }
+			],
+			landed: false
+		}
+	};
+
+	it('draws the payment method and cadence switches under the screen’s one heading, and nothing else', () => {
+		const { root } = screen(HOSTED);
+
+		expect([...root.querySelectorAll('h1')].map((h1) => h1.textContent)).toEqual(['Payments']);
+		expect([...root.querySelectorAll('h2')].map((h2) => h2.textContent)).toEqual([
+			'Payment methods',
+			'How often'
+		]);
+		const switches = [...root.querySelectorAll<HTMLInputElement>('input[role="switch"]')];
+		expect(switches.map((one) => [one.value, one.checked])).toEqual([
+			['card', true],
+			['paypal', false],
+			['one_time', true],
+			['monthly', true],
+			['yearly', false]
+		]);
+		expect(root.textContent).not.toContain('Better Giving');
+		expect(root.textContent).not.toContain('Payouts and bank details');
+		expect(root.querySelector('.adm-banner')).toBeNull();
+	});
+});
 
 describe('a deployment with no processor set up', () => {
 	it('says no form can go live, with the server steps inside the banner', () => {

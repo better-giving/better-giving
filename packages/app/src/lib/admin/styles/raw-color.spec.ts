@@ -29,7 +29,11 @@ describe('no raw colour in an /admin stylesheet', () => {
 	// the operator sheets live in packages/operator, a sibling package this one imports from
 	// (src/app.css) rather than a directory of its own — so the glob reaches out of the
 	// package instead of down into it.
-	const sheets = globSync('../operator/src/styles/*.css');
+	const sheets = [
+		...globSync('../operator/src/styles/*.css'),
+		// a screen's own sheet, read into `layout` by src/app.css.
+		...globSync('src/lib/admin/**/*.css')
+	];
 	// src/app.css is named rather than swept: it is where the cascade layers are declared, so
 	// a colour written there would outrank the layer every other sheet is inside.
 	const stylesheets = [...sheets, 'src/app.css'];

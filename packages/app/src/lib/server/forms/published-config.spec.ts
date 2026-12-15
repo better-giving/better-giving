@@ -1255,3 +1255,103 @@ describe('publishedConfig — the config it serves', () => {
 		expect(served()).not.toHaveProperty('program');
 	});
 });
+
+describe('publishedConfig — a hosted operator’s choice', () => {
+	const SPONSORED = {
+		...STRIPE,
+		SPONSOR_API_KEY: 'spk_notarealkey',
+		SPONSOR_EVENTS_SECRET: 'whsec_bm90YXJlYWxzZWNyZXQ='
+	};
+	const BOTH: readonly ('monthly' | 'yearly')[] = ['monthly', 'yearly'];
+	const FREQUENCIES_ALL = ['one_time', 'monthly', 'yearly'] as const;
+	/** a sponsor offering the card, both wallets, PayPal, Venmo and crypto, every repeating rail at both cadences. */
+	const sponsorship: PublishedConfigSources['sponsorship'] = {
+		standing: {
+			sponsor: {
+				legalName: 'Sponsor Inc',
+				ein: '12-3456789',
+				deductibilityStatement: 'Sponsor Inc is a 501(c)(3); gifts are deductible.'
+			},
+			contribution: null,
+			clients: [
+				{ name: 'stripe', publishableKey: 'pk_test_sponsored' },
+				{ name: 'paypal', publishableKey: 'paypal_client' }
+			],
+			rails: ['card', 'apple_pay', 'google_pay', 'paypal', 'venmo', 'crypto'],
+			intervals: { card: BOTH, apple_pay: BOTH, google_pay: BOTH, paypal: BOTH },
+			feeRules: null,
+			coins: [USDT]
+		},
+		asksContribution: false
+	};
+	const hosted = (sources: Partial<PublishedConfigSources> = {}) =>
+		served({ env: SPONSORED, rails: [], sponsorship, ...sources });
+
+	it('serves everything the sponsor offers where no choice is saved', () => {
+		const config = hosted({ givingChoice: null });
+
+		expect(config.paymentMethods).toEqual([
+			'card',
+			'apple_pay',
+			'google_pay',
+			'paypal',
+			'venmo',
+			'crypto'
+		]);
+		expect(config.frequencies).toEqual(['one_time', 'monthly', 'yearly']);
+		expect(config).toEqual(hosted());
+	});
+
+	it('serves the chosen methods alone, the card switch bringing both wallets', () => {
+		const config = hosted({
+			givingChoice: { paymentMethods: ['card', 'venmo'], frequencies: FREQUENCIES_ALL }
+		});
+
+		expect(config.paymentMethods).toEqual(['card', 'apple_pay', 'google_pay', 'venmo']);
+		expect(config).not.toHaveProperty('coins');
+	});
+
+	it('serves no pledge rail, though Payments has a row on for each', () => {
+		const config = hosted({ pledgeRails: ['stock', 'ira_qcd'] });
+
+		expect(config.paymentMethods).not.toContain('stock');
+		expect(config.paymentMethods).not.toContain('ira_qcd');
+		expect(config).toEqual(hosted());
+	});
+
+	it('serves the chosen cadences alone', () => {
+		const config = hosted({
+			givingChoice: { paymentMethods: ['card'], frequencies: ['one_time', 'yearly'] }
+		});
+
+		expect(config.frequencies).toEqual(['one_time', 'yearly']);
+	});
+
+	it('serves one-time alone where no chosen method repeats a gift, whatever cadences are chosen', () => {
+		const config = hosted({
+			givingChoice: { paymentMethods: ['venmo'], frequencies: ['one_time', 'monthly'] }
+		});
+
+		expect(config.paymentMethods).toEqual(['venmo']);
+		expect(config.frequencies).toEqual(['one_time']);
+	});
+
+	it('falls back to what the sponsor offers where the choice leaves a list empty', () => {
+		// bank transfer is no rail this sponsor offers, and monthly no cadence Venmo takes.
+		const methods = hosted({
+			givingChoice: { paymentMethods: ['ach'], frequencies: FREQUENCIES_ALL }
+		});
+		const cadences = hosted({
+			givingChoice: { paymentMethods: ['venmo'], frequencies: ['monthly'] }
+		});
+
+		expect(methods.paymentMethods).toEqual(hosted().paymentMethods);
+		expect(cadences.frequencies).toEqual(['one_time']);
+	});
+
+	it('leaves a self-hosted site’s config as it is, whatever choice is stored', () => {
+		expect(
+			served({ givingChoice: { paymentMethods: ['venmo'], frequencies: ['one_time'] } })
+		).toEqual(served());
+	});
+});

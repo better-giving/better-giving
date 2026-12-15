@@ -3,6 +3,7 @@ import { readFormConfig } from '@better-giving/form/config';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { createPaymentProviders } from '$lib/server/payments/factory';
+import { saveGivingChoice } from '$lib/server/payments/giving-choice';
 import type { ReadinessBody } from '$lib/server/payments/provider';
 import { recordReadiness } from '$lib/server/sponsor/readiness';
 import { readPublishedConfig, renderableConfig } from './published-config';
@@ -123,7 +124,10 @@ beforeAll(async () => {
 	);
 });
 
-beforeEach(() => run(stmt('delete from sponsor_readiness')));
+beforeEach(async () => {
+	await run(stmt('delete from sponsor_readiness'));
+	await run(stmt('delete from giving_choice'));
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('a sponsored site’s served config', () => {
@@ -146,6 +150,18 @@ describe('a sponsored site’s served config', () => {
 		expect(read).not.toBeNull();
 		expect(read?.providers).toEqual(result.config.providers);
 		expect(read?.paymentMethods).toEqual(['card', 'apple_pay', 'google_pay', 'paypal', 'venmo']);
+	});
+
+	it('serves only the methods and cadences the operator saved under Payments', async () => {
+		await store(1, { intervals: { card: ['monthly'], paypal: ['monthly'] } });
+		await saveGivingChoice(db, { paymentMethods: ['paypal'], frequencies: ['one_time'] });
+
+		const result = await served(SPONSOR_ENV);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.config.paymentMethods).toEqual(['paypal']);
+		expect(result.config.frequencies).toEqual(['one_time']);
 	});
 
 	it('offers neither a rail the sponsor has not requested nor one still pending', async () => {
