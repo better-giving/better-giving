@@ -27,8 +27,8 @@ const MARK = 'method-mark';
  * `tile` is a file that brings its own ground, and the shape of that ground: Chariot's mark on its
  * filled rounded square, the Bitcoin coin filling its own round view box. it is drawn whole at the
  * size of the disc it stands in, as its own ground, and every other mark is a bare figure the disc
- * grounds and insets (`[data-tile]` in ./styles/seams.css). whole and never clipped to the disc, so a
- * square tile keeps its square: payment-logos.usage.md forbids cropping a brand's mark.
+ * grounds and insets (`[data-tile]` in ./styles/seams.css). a square tile keeps its square
+ * everywhere but the trigger's stack, which rounds it to the disc (that seam says why).
  */
 type Mark =
 	| { readonly file: string; readonly tile?: 'square' | 'round' }

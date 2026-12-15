@@ -138,8 +138,8 @@
  *
  * its corner goes with them: a row reaching both edges of the list draws no box, so its picked fill
  * takes no radius either. a rounded fill on a row that runs off the sheet's edges draws the corner
- * of a box that is not there (Justin, Dec 15, 2026, on the drawer: "the fill has rounded corners").
- * the registry's radius stays for a row picked from a list that stands in from its container.
+ * of a box that is not there. the registry would keep its radius for a row in a list that stands in
+ * from its container and drop it for one that runs to the container's edges.
  */
 .ds-option-row {
 	margin-inline: 0;

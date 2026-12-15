@@ -507,11 +507,11 @@ form {
 }
 
 /*
- * the eyebrow directly over Continue, the inside step apart. the other-methods trigger is the second
- * ask under the button rather than a part of it, so the pair is set apart by the step's own gap: at
- * the 6px a control's interior takes, the trigger read as a line of the button it sits under (Justin,
- * Dec 15, 2026: "add mt-* on text button to separate it from the continue button"). the reckoning
- * reads this gap (`nextGap` in ../embed/reservation.ts), so the height it reserves moves with it.
+ * Continue and the other-methods trigger under it. the trigger is a second ask rather than a part of
+ * the button, so the pair stands `--_sp3` apart rather than the inside step a control's interior
+ * takes, at which the trigger reads as a line of the button. the trigger's hit area reaches into
+ * this gap and no further (./seams.css), and the reckoning reads it (`nextGap` in
+ * ../embed/reservation.ts), so the height it reserves moves with it.
  */
 .next {
 	display: flex;

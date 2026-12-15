@@ -510,7 +510,7 @@ function triggerOf(config: FormConfig): MethodTrigger | null {
  * the marks on the last. the box is that run's height, a line or two, since the seam that lifts the
  * registry's 44px floor (../styles/seams.css) leaves `sheet.trigger` at none, so a card too narrow
  * for the run on one line stands a line taller. the run is counted on two lines at most, which holds
- * while `payment methods` and the marks fit the card on a line together.
+ * while `payment method` and the marks fit the card on a line together.
  */
 function triggerHeight(sheet: SheetLengths, trigger: MethodTrigger, content: number): number {
 	const marks = trigger.marks.length + (trigger.more > 0 ? 1 : 0);

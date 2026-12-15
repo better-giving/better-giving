@@ -8024,8 +8024,9 @@ describe('the first step’s ways to pay', () => {
 			'ds-avatar-trigger'
 		]);
 		const discs = [...button.querySelectorAll('.ds-avatar-group > .ds-avatar.ds-avatar-xs')];
-		// the bank's glyph, Apple's inlined file and Google's image, then the count of the rest: every
-		// other rail is stacked, a plain glyph beside a brand's own.
+		// the bank's glyph, Apple's inlined file and PayPal's image (no Google Pay: the aria-label above
+		// names no wallet here), then the count of the rest: every other rail is stacked, a plain glyph
+		// beside a brand's own.
 		expect(discs.map((disc) => disc.firstElementChild?.tagName.toLowerCase() ?? 'text')).toEqual([
 			'svg',
 			'svg',
@@ -8033,6 +8034,7 @@ describe('the first step’s ways to pay', () => {
 			'text'
 		]);
 		expect(discs.at(-1)?.classList.contains('ds-avatar-more')).toBe(true);
+		expect(discs.at(-1)?.textContent).toBe('+5');
 		expect(discs[2]?.querySelector('img')?.classList.contains('ds-avatar-img')).toBe(true);
 	});
 

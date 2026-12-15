@@ -20,8 +20,8 @@
  * box to `--ds-hit-target` without changing it. the area reaches up into the gap over the trigger and
  * no further — the press above it (`.next` in ./layout.css) holds that gap, and an area reaching past
  * it would take the bottom of that press — and down for the rest of the target, into the card's own
- * inset, which is wider than what is left. `--_gap-inside` resolves at the trigger's smaller type
- * here, so the area stops a fraction short of the press rather than on it.
+ * inset, which is wider than what is left. `--_sp3`, the gap `.next` stands, resolves at the
+ * trigger's smaller type here, so the area stops a fraction short of the press rather than on it.
  *
  * the registry would drop the trigger's `min-block-size` and its `::after` override and keep
  * `text-button-css`'s overflowing area, with the area's reach toward a neighbour above it bounded as
@@ -33,7 +33,7 @@
 
 .ds-text-btn.ds-avatar-trigger::after {
 	--_hit-start: max(
-		calc(-1 * var(--_gap-inside)),
+		calc(-1 * var(--_sp3)),
 		min(0%, calc((100% - var(--ds-hit-target)) / 2))
 	);
 	inset-block-start: var(--_hit-start);
@@ -56,13 +56,12 @@
  * the disc stays a circle for a tile too, and the tile is rounded off to it: the file takes the
  * disc's own radius, so its square corner goes with it. that breaks payment-logos.usage.md's "a mark
  * is never cropped" on this one seam, on the rail the donor picks a fund from: a square tile in a
- * row of round marks reads as a different kind of thing, one button drawn two shapes (Justin, Dec
- * 15, 2026, on the trigger's stack: "daf icon must be circle"). the radius sits on the file rather
- * than an `overflow` on the disc, because an inline box whose overflow is hidden loses its baseline
- * and the stack then stands 5.5px taller than the line it sits on. the ring is still the card's own
- * face, `--_n1`, rather than the trigger's `--gray-3`: a cut between it and the disc it overlaps, as
- * the registry's group ring is by default (avatar-css.css), and no border drawn round a mark that
- * already has an edge.
+ * row of round marks reads as a different kind of thing, one button drawn two shapes. the radius
+ * sits on the file rather than an `overflow` on the disc, because an inline box whose overflow is
+ * hidden loses its baseline and the stack then stands 5.5px taller than the line it sits on. the
+ * ring is still the card's own face, `--_n1`, rather than the trigger's `--gray-3`: a cut between it
+ * and the disc it overlaps, as the registry's group ring is by default (avatar-css.css), and no
+ * border drawn round a mark that already has an edge.
  *
  * the registry would give `payment-logos` a per-file kind (a tile and its shape, or a bare figure)
  * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, rounded to
