@@ -2310,6 +2310,16 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(under.textContent).toBe('~$1,234,567.89');
 		expect(line.top).toBeGreaterThanOrEqual(tile.bottom);
 		expect(Math.round(line.right)).toBe(Math.round(tile.right));
+		// the box and the estimate under it each span the tray's row, and the tray holds no tile, so
+		// the lattice between the amount tiles (./styles/parts.css) draws nothing on it. the box's
+		// `::before` is its focus ring's layer, not a line, so it is read with the caret out of it.
+		box.blur();
+		const tray = root.querySelector('.tiles.bare') as HTMLElement;
+		for (const child of Array.from(tray.children)) {
+			for (const end of ['::before', '::after']) {
+				expect(getComputedStyle(child, end).content, `${child.className}${end}`).toBe('none');
+			}
+		}
 	});
 
 	// the edge itself: the room the box leaves its value, and an amount on each side of it. the

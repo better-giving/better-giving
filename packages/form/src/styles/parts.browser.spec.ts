@@ -641,8 +641,8 @@ describe('the sizes the card draws its type at', () => {
 
 // the amount tray as a board: its cells are the org's amounts and the Other tile, three across on a
 // card of any width as the design's three-across tray is, with Other in the cell after the last
-// amount — and every line the lattice draws runs between two tiles that exist
-// (`.tiles` in ./layout.css, the grid-line rules in ./parts.css).
+// amount — and every line the lattice draws runs between two boxes that exist (`.tiles` in
+// ./layout.css, the grid lines between the amount tiles in ./parts.css).
 describe('the amount tray’s cells', () => {
 	afterEach(() => {
 		document.body.style.inlineSize = '';
@@ -713,24 +713,219 @@ describe('the amount tray’s cells', () => {
 		expect(tiles.lastElementChild?.previousElementSibling?.classList.contains('other')).toBe(true);
 	});
 
-	// the design draws the tiles on the tray's fill with nothing between them: no rule in a gap, on
-	// either axis, with the free entry closed or open under them.
-	it.each(CASES.flatMap((shape) => [false, true].map((open) => ({ ...shape, open }))))(
-		'draws no line between the tiles, for $count amounts at $width, entry open $open',
-		async (shape) => {
-			const tiles = await tray(shape.count, shape.width);
-			if (shape.open) {
-				(tiles.querySelector('.other input') as HTMLInputElement).click();
-				await settle();
+	type Box = { left: number; top: number; right: number; bottom: number };
+
+	/**
+	 * every line the tray's boxes draw, as a box on the page. a pseudo-element has no rect of its own,
+	 * so each is its resolved offsets and size laid on the padding box of the box drawing it. the
+	 * entry's `::before` is its focus ring's layer, not a line, so the entry is read for `::after`.
+	 */
+	function ruled(tiles: HTMLElement): { name: string; box: Box }[] {
+		const found: { name: string; box: Box }[] = [];
+		for (const owner of Array.from(tiles.querySelectorAll<HTMLElement>(':scope > *'))) {
+			if (owner.getClientRects().length === 0) continue;
+			const at = owner.getBoundingClientRect();
+			for (const pseudo of owner.matches('.entry') ? ['::after'] : ['::before', '::after']) {
+				const line = getComputedStyle(owner, pseudo);
+				if (line.content === 'none') continue;
+				const left = at.left + parseFloat(line.left);
+				const top = at.top + parseFloat(line.top);
+				found.push({
+					name: `${owner.textContent?.trim() || owner.className}${pseudo}`,
+					box: {
+						left,
+						top,
+						right: left + parseFloat(line.width),
+						bottom: top + parseFloat(line.height)
+					}
+				});
 			}
+		}
+		return found;
+	}
+
+	/** the horizontals' pieces at one height joined into the one rule they draw, in page order. */
+	function joined(pieces: Box[]): Box[] {
+		const rules: Box[] = [];
+		for (const piece of [...pieces].sort((a, b) => a.top - b.top || a.left - b.left)) {
+			const last = rules[rules.length - 1];
+			if (
+				last &&
+				Math.abs(last.top - piece.top) < SUBPIXEL &&
+				piece.left <= last.right + SUBPIXEL
+			) {
+				last.right = Math.max(last.right, piece.right);
+			} else rules.push({ ...piece });
+		}
+		return rules;
+	}
+
+	/**
+	 * the lattice the tray owes, worked out from where its boxes stand: a vertical in the middle of
+	 * each gap between two boxes on one row, and a horizontal in the middle of each gap between two
+	 * rows, across the columns where a box stands both above and below it, on to the far edge of the
+	 * vertical where the row above goes on past the row below. a vertical runs into the gap above its
+	 * row, and into the gap below where the horizontal there crosses it, to that rule's far edge.
+	 */
+	function owed(tiles: HTMLElement): { verticals: Box[]; horizontals: Box[] } {
+		const drawn = getComputedStyle(tiles);
+		const gap = parseFloat(drawn.rowGap);
+		const hair = parseFloat(drawn.borderTopWidth);
+		const rows: Box[][] = rowsOf(tiles).map((row) =>
+			row.map((tile) => tile.getBoundingClientRect())
+		);
+		const entry = tiles.querySelector<HTMLElement>(':scope > .entry');
+		if (entry && entry.getClientRects().length > 0) rows.push([entry.getBoundingClientRect()]);
+		const horizontals = rows.slice(1).map((below, at) => {
+			const above = rows[at] as Box[];
+			const end = Math.min(
+				(above[above.length - 1] as Box).right,
+				(below[below.length - 1] as Box).right
+			);
+			const goesOn = above.some((box) => box.left > end);
+			const top = (above[0] as Box).bottom + (gap - hair) / 2;
+			return {
+				left: (above[0] as Box).left,
+				top,
+				right: goesOn ? end + (gap + hair) / 2 : end,
+				bottom: top + hair
+			};
+		});
+		const verticals = rows.flatMap((row, at) =>
+			row.slice(1).map((box) => {
+				const left = box.left - (gap + hair) / 2;
+				const over = horizontals[at - 1];
+				const under = horizontals[at];
+				return {
+					left,
+					top: over ? over.top : box.top,
+					right: left + hair,
+					bottom: under && under.right >= left + hair - SUBPIXEL ? under.bottom : box.bottom
+				};
+			})
+		);
+		return { verticals, horizontals };
+	}
+
+	// computed lengths are floats summed from layout units of 1/64px; a line's end is judged to
+	// within 0.02px, far under the 0.5px the hairline's half is.
+	const SUBPIXEL = 0.02;
+
+	function near(drawn: Box[], expected: Box[], name: string): void {
+		expect(drawn, name).toHaveLength(expected.length);
+		drawn.forEach((box, at) => {
+			const want = expected[at] as Box;
+			for (const side of ['left', 'top', 'right', 'bottom'] as const) {
+				expect(Math.abs(box[side] - want[side]), `${name} ${at} ${side}`).toBeLessThan(0.05);
+			}
+		});
+	}
+
+	const OPEN = CASES.flatMap((shape) => [false, true].map((open) => ({ ...shape, open })));
+
+	async function opened(shape: (typeof OPEN)[number]): Promise<HTMLElement> {
+		const tiles = await tray(shape.count, shape.width);
+		if (shape.open) {
+			(tiles.querySelector('.other input') as HTMLInputElement).click();
+			await settle();
+			(tiles.querySelector('.entry input') as HTMLInputElement).blur();
+		}
+		return tiles;
+	}
+
+	// a line stands only between two boxes that exist and every such pair has one, so nothing is
+	// ruled through a short last row's empty cells or past the free entry, and the rows the tiles
+	// flowed into are the whole of where the lines go.
+	it.each(OPEN)(
+		'rules the gaps between the boxes and nowhere else, $count amounts at $width, entry open $open',
+		async (shape) => {
+			const tiles = await opened(shape);
+			const lines = ruled(tiles).map(({ box }) => box);
+			const expected = owed(tiles);
+			const byLeft = (a: Box, b: Box) => a.top - b.top || a.left - b.left;
 
 			expect(getComputedStyle(tiles).backgroundImage).toBe('none');
-			// the entry's `::before` is its focus ring's layer, not a line.
-			for (const box of Array.from(tiles.querySelectorAll<HTMLElement>(':scope > *'))) {
-				for (const pseudo of box.matches('.entry') ? ['::after'] : ['::before', '::after']) {
-					const name = `${box.textContent?.trim() || box.className}${pseudo}`;
-					expect(getComputedStyle(box, pseudo).content, name).toBe('none');
-				}
+			near(
+				lines.filter((box) => box.bottom - box.top > box.right - box.left).sort(byLeft),
+				expected.verticals.sort(byLeft),
+				'vertical'
+			);
+			near(
+				joined(lines.filter((box) => box.right - box.left > box.bottom - box.top)),
+				expected.horizontals,
+				'horizontal'
+			);
+		}
+	);
+
+	// nothing ruled between two boxes reaches into the tray's pad or the hairline around it.
+	it.each(OPEN)(
+		'keeps every line inside the tray’s pad, $count amounts at $width, entry open $open',
+		async (shape) => {
+			const tiles = await opened(shape);
+			const drawn = getComputedStyle(tiles);
+			const at = tiles.getBoundingClientRect();
+			const inset = parseFloat(drawn.borderTopWidth) + parseFloat(drawn.paddingTop);
+
+			expect(ruled(tiles).length).toBeGreaterThan(0);
+			for (const { name, box } of ruled(tiles)) {
+				expect(box.left, name).toBeGreaterThanOrEqual(at.left + inset - SUBPIXEL);
+				expect(box.top, name).toBeGreaterThanOrEqual(at.top + inset - SUBPIXEL);
+				expect(box.right, name).toBeLessThanOrEqual(at.right - inset + SUBPIXEL);
+				expect(box.bottom, name).toBeLessThanOrEqual(at.bottom - inset + SUBPIXEL);
+			}
+		}
+	);
+
+	// a vertical reaching into a gap crosses the whole hairline ruled across it, and each end of a
+	// vertical is the tray's inset or the far edge of a rule, so the board meets at its crossings.
+	it.each(OPEN)(
+		'meets each horizontal with the verticals that reach it, $count amounts at $width, entry open $open',
+		async (shape) => {
+			const tiles = await opened(shape);
+			const lines = ruled(tiles).map(({ box }) => box);
+			const rules = joined(lines.filter((box) => box.right - box.left > box.bottom - box.top));
+			const uprights = lines.filter((box) => box.bottom - box.top > box.right - box.left);
+			const drawn = getComputedStyle(tiles);
+			const inset = parseFloat(drawn.borderTopWidth) + parseFloat(drawn.paddingTop);
+			const edge = tiles.getBoundingClientRect();
+			const crosses = (line: Box, rule: Box) =>
+				rule.left <= line.left + SUBPIXEL && rule.right >= line.right - SUBPIXEL;
+
+			for (const line of uprights) {
+				const top = Math.abs(line.top - (edge.top + inset)) < 0.05;
+				const bottom = Math.abs(line.bottom - (edge.bottom - inset)) < 0.05;
+				const startsOn = rules.some(
+					(rule) => Math.abs(rule.top - line.top) < 0.05 && crosses(line, rule)
+				);
+				const endsOn = rules.some(
+					(rule) => Math.abs(rule.bottom - line.bottom) < 0.05 && crosses(line, rule)
+				);
+				expect(top || startsOn, `a vertical starting at ${line.top}`).toBe(true);
+				// a row's foot with nothing ruled under it is a vertical's own foot, on the last row
+				// or beside a shorter row below.
+				const foot = rowsOf(tiles)
+					.flat()
+					.some((tile) => Math.abs(tile.getBoundingClientRect().bottom - line.bottom) < 0.05);
+				expect(bottom || endsOn || foot, `a vertical ending at ${line.bottom}`).toBe(true);
+			}
+			// a rule under a row of two or three is crossed by that row's verticals.
+			const gap = parseFloat(drawn.rowGap);
+			for (const rule of rules) {
+				const above = rowsOf(tiles).find((row) => {
+					const foot = (row[0] as HTMLElement).getBoundingClientRect().bottom;
+					return foot < rule.top && rule.top - foot < gap;
+				});
+				if ((above?.length ?? 0) < 2) continue;
+				expect(
+					uprights.some(
+						(line) =>
+							line.top <= rule.top + SUBPIXEL &&
+							line.bottom >= rule.bottom - SUBPIXEL &&
+							crosses(line, rule)
+					),
+					`the rule at ${rule.top}`
+				).toBe(true);
 			}
 		}
 	);
@@ -947,13 +1142,13 @@ describe('the lines between a tray’s options', () => {
 
 	const INSIDE = { left: 0, top: 0, right: 0, bottom: 0 };
 
-	// one card on each side of the wide breakpoint at a 16px root, and no line on the amount tray at
-	// either; the next case reads the columns at the breakpoint's edge.
+	// one card on each side of the wide breakpoint at a 16px root, the amount tray's lines inside its
+	// pad at either; the next case reads the columns at the breakpoint's edge.
 	it.each([
 		{ card: '416px', columns: 3, rows: 2 },
 		{ card: '300px', columns: 3, rows: 2 }
 	])(
-		'sets 3 amounts and other $columns across on a $card card, with no line on the tray',
+		'sets 3 amounts and other $columns across on a $card card, its lines inside the pad',
 		async ({ card, columns, rows }) => {
 			const { host, shadow } = await mount({
 				...CONFIG,
@@ -972,13 +1167,17 @@ describe('the lines between a tray’s options', () => {
 
 			expect(getComputedStyle(tiles).gridTemplateColumns.split(' ')).toHaveLength(columns);
 			expect(tops.size).toBe(rows);
-			expect(overreach(tiles)).toEqual({});
+			// three verticals on the first row and the rule under the first tile, above other.
+			const reach = overreach(tiles);
+			expect(Object.keys(reach)).toHaveLength(3);
+			for (const [name, by] of Object.entries(reach)) expect(by, name).toEqual(INSIDE);
 		}
 	);
 
 	// the card's wide breakpoint is 26em of its own clamped root, so its edge is a card 390px across
 	// at the 15px floor, 416px at 16px and 468px at the 18px ceiling. the tray is three across on
-	// both sides of it, and no tile draws a line on either side.
+	// both sides of it, and its tiles draw the one lattice on either side: a vertical before the
+	// second and third, and a horizontal under the first, the one with other under it.
 	it.each([
 		{ root: '12px', clamped: 15, card: 390 },
 		{ root: '16px', clamped: 16, card: 416 },
@@ -1012,7 +1211,8 @@ describe('the lines between a tray’s options', () => {
 				const drawn = await board(width);
 				expect(drawn.root, `the card's root clamps ${root} to ${clamped}px`).toBe(clamped);
 				expect(drawn.columns, `${width}px`).toBe(3);
-				expect([...drawn.verticals, ...drawn.horizontals], `${width}px`).not.toContain(true);
+				expect(drawn.verticals, `${width}px`).toEqual([false, true, true, false]);
+				expect(drawn.horizontals, `${width}px`).toEqual([true, false, false, false]);
 			}
 		}
 	);
@@ -3361,9 +3561,9 @@ describe('the surfaces a donor operates', () => {
 	});
 
 	// the gap between two cadences is ruled in a border step off the track's `--_n3`, rung 6. the
-	// amount tray rules none of its gaps, before a refusal and after it, when the tray's edge has
-	// turned the danger colour.
-	it('rules the cadence gaps in a border step that shows on their ground and no amount gap, refused or not', async () => {
+	// amount tray rules its gaps in the next step, rung 7, the tray's own edge, before a refusal and
+	// after it, when the tray's edge has turned the danger colour and the lines have not.
+	it('rules the cadence gaps and the amount gaps each in a border step that shows on its ground, refused or not', async () => {
 		const { shadow } = await mount();
 		const second = shadow.querySelector('.segment > label + label') as HTMLElement;
 
@@ -3375,18 +3575,21 @@ describe('the surfaces a donor operates', () => {
 		// the entry's `::before` is its focus ring's layer, not a line.
 		const drawn = () =>
 			Array.from(tray.querySelectorAll(':scope > label, :scope > .entry')).flatMap((box) =>
-				(box.matches('label') ? ['::before', '::after'] : ['::after']).filter(
-					(end) => getComputedStyle(box, end).content !== 'none'
-				)
+				(box.matches('label') ? ['::before', '::after'] : ['::after'])
+					.map((end) => getComputedStyle(box, end))
+					.filter((line) => line.content !== 'none')
+					.map((line) => line.backgroundColor)
 			);
-		expect(drawn()).toEqual([]);
+		const lines = drawn();
+		expect(lines.length).toBeGreaterThan(0);
+		expect(new Set(lines)).toEqual(new Set([token(shadow, '--_n7')]));
 
 		// the free entry stands open and empty, so the press is refused for the amount.
 		onward(shadow);
 		await settle();
 
 		expect(getComputedStyle(tray).borderTopColor).toBe(token(shadow, '--_bad-edge'));
-		expect(drawn()).toEqual([]);
+		expect(drawn()).toEqual(lines);
 	});
 
 	it('leaves the receipt bare: no fill, no frame, no pad', async () => {
@@ -4315,9 +4518,12 @@ describe('a refusal under its box', () => {
 				(child) =>
 					`${getComputedStyle(child, '::before').content} ${getComputedStyle(child, '::after').content}`
 			);
+		// other chosen first, so the lines read before the refusal are the open entry's lattice.
+		(shadow.querySelector('.other input') as HTMLInputElement).click();
+		await settle();
+		(shadow.activeElement as HTMLElement | null)?.blur();
 		const ruled = lines();
 
-		(shadow.querySelector('.other input') as HTMLInputElement).click();
 		onward(shadow);
 		await settle();
 		await new Promise(requestAnimationFrame);
@@ -4558,19 +4764,26 @@ describe('the amount tray’s plane', () => {
 		]) {
 			expect(gap).toBeGreaterThan(1);
 		}
-		// the tile after it stands a gap away, so the piece clears it as well.
+		// the tile after it stands a gap away, so the piece clears it as well, and the line in that
+		// gap stands at its middle: a half gap less half a hairline off the piece.
 		const next = chosen.nextElementSibling as HTMLElement;
 		expect(next.getBoundingClientRect().left - piece.right).toBeGreaterThan(1);
+		const line = getComputedStyle(next, '::before');
+		const lineLeft = next.getBoundingClientRect().left + Number.parseFloat(line.left);
+		const gap = Number.parseFloat(getComputedStyle(tray).columnGap);
+		expect(line.content).not.toBe('none');
+		expect(lineLeft - piece.right).toBeCloseTo((gap - border) / 2, 1);
 	});
 
 	// the tiles fill the tray's content box: the border's width and the tray's pad in from the tray's
-	// own box on every side, and nothing drawn between them. the fixture's four amounts and other are
-	// two rows of three at either width, other on the second.
+	// own box on every side, and the lines between them end on that same edge where they reach it.
+	// the fixture's four amounts and other are two rows of three at either width, other on the
+	// second.
 	describe.each([
 		['wide', 560],
 		['narrow', 300]
 	])('the tiles on a %s card', (_name, width) => {
-		it('reach the tray’s padding edge, both ways, with no line between them', async () => {
+		it('reach the tray’s padding edge, both ways, and so do the lines between them', async () => {
 			const { host, shadow } = await mount();
 			host.style.display = 'block';
 			host.style.inlineSize = `${width}px`;
@@ -4597,11 +4810,28 @@ describe('the amount tray’s plane', () => {
 			expect(Math.max(...boxes.map((box) => box.bottom))).toBeCloseTo(content.bottom, 0);
 			expect(Math.min(...boxes.map((box) => box.left))).toBeCloseTo(content.left, 0);
 			expect(Math.max(...boxes.map((box) => box.right))).toBeCloseTo(content.right, 0);
+			const verticals: { top: number; bottom: number }[] = [];
+			const horizontals: { left: number; right: number }[] = [];
 			for (const cell of cells) {
+				const at = cell.getBoundingClientRect();
 				for (const end of ['::before', '::after']) {
-					expect(getComputedStyle(cell, end).content, `${cell.textContent}${end}`).toBe('none');
+					const line = getComputedStyle(cell, end);
+					if (line.content === 'none') continue;
+					const left = at.left + Number.parseFloat(line.left);
+					const top = at.top + Number.parseFloat(line.top);
+					const w = Number.parseFloat(line.width);
+					const h = Number.parseFloat(line.height);
+					if (h > w) verticals.push({ top, bottom: top + h });
+					else horizontals.push({ left, right: left + w });
 				}
 			}
+			// the first row's verticals start on the content edge and the second row's end on it, and
+			// the one rule, under the first row, starts on it.
+			expect(Math.min(...verticals.map((v) => v.top))).toBeCloseTo(content.top, 0);
+			expect(Math.max(...verticals.map((v) => v.bottom))).toBeCloseTo(content.bottom, 0);
+			expect(horizontals.length).toBeGreaterThan(0);
+			for (const h of horizontals) expect(h.left).toBeGreaterThanOrEqual(content.left - 0.02);
+			expect(Math.min(...horizontals.map((h) => h.left))).toBeCloseTo(content.left, 0);
 		});
 	});
 });
