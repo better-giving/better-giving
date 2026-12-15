@@ -105,7 +105,7 @@ describe('the gift form’s reserve', () => {
 	// packages/form/src/embed/reservation.ts).
 	it('steps four one-time suggestions where the trigger’s run fits one line and where the inset widens', () => {
 		const { steps } = giftFormReserve(FOUR, PLAIN);
-		expect(steps.map((step) => `${step.from}:${step.height}`)).toEqual([]);
+		expect(steps.map((step) => `${step.from}:${step.height}`).join(' ')).toBe('');
 	});
 
 	it('steps three cadences where their track stops wrapping as well', () => {
@@ -113,7 +113,7 @@ describe('the gift form’s reserve', () => {
 			{ ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] },
 			PLAIN
 		);
-		expect(steps.map((step) => `${step.from}:${step.height}`)).toEqual([]);
+		expect(steps.map((step) => `${step.from}:${step.height}`).join(' ')).toBe('');
 	});
 
 	it('reckons the card layout’s panel at the card its column is the content of', () => {
