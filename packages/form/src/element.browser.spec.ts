@@ -2083,7 +2083,9 @@ describe('the first step’s pill, Continue and drawer', () => {
 	});
 
 	// two shapes this card draws against the registry's one mark: the trigger's stack rounds a tile
-	// off to its disc (./styles/seams.css), and a drawer row's fill is square (./styles/parts.css).
+	// off to its disc (`border-radius: inherit` on the tile, from both `.ds-avatar-img` in
+	// ./registry/styles/avatar-css.css and `[data-tile]` in ./styles/seams.css), and a drawer row's
+	// fill takes no radius (./styles/parts.css), nor its tile, whose rounded square is the file's own.
 	// neither is a rule happy-dom applies, so both are read from the browser's computed style.
 	const WITH_DAF: FormConfig = { ...CONFIG, paymentMethods: ['card', 'daf', 'stock'] };
 
@@ -2097,7 +2099,9 @@ describe('the first step’s pill, Continue and drawer', () => {
 		const discRadius = getComputedStyle(disc).borderTopLeftRadius;
 
 		expect(getComputedStyle(tile).borderTopLeftRadius).toBe(discRadius);
-		expect(Number.parseFloat(discRadius)).toBeGreaterThan(disc.getBoundingClientRect().width / 2 - 1);
+		expect(Number.parseFloat(discRadius)).toBeGreaterThan(
+			disc.getBoundingClientRect().width / 2 - 1
+		);
 
 		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
 		await frames();
@@ -2108,7 +2112,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 		}
 
 		const daf = root.querySelector('.ds-option-row[data-method="daf"] [data-tile]') as HTMLElement;
-		expect(getComputedStyle(daf).borderTopLeftRadius).not.toBe(discRadius);
+		expect(getComputedStyle(daf).borderTopLeftRadius).toBe('0px');
 	});
 
 	// a row's hover fill stays inside the hairline that divides it from the next row, as the drawer's

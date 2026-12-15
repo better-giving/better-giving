@@ -32,10 +32,7 @@
 }
 
 .ds-text-btn.ds-avatar-trigger::after {
-	--_hit-start: max(
-		calc(-1 * var(--_sp3)),
-		min(0%, calc((100% - var(--ds-hit-target)) / 2))
-	);
+	--_hit-start: max(calc(-1 * var(--_sp3)), min(0%, calc((100% - var(--ds-hit-target)) / 2)));
 	inset-block-start: var(--_hit-start);
 	inset-block-end: min(0%, calc(100% - var(--ds-hit-target) - var(--_hit-start)));
 }
