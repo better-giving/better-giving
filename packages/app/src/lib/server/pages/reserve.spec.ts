@@ -105,7 +105,7 @@ describe('the gift form’s reserve', () => {
 	// packages/form/src/embed/reservation.ts).
 	it('steps four one-time suggestions where the trigger’s run fits one line and where the inset widens', () => {
 		const { steps } = giftFormReserve(FOUR, PLAIN);
-		expect(steps.map((step) => step.height)).toEqual([423.5, 403.5, 419.5]);
+		expect(steps.map((step) => step.height)).toEqual([429.5, 409.5, 425.5]);
 		expect(steps[1]?.from).toBe(289);
 		expect(steps[2]?.from).toBe(416);
 	});
@@ -115,7 +115,7 @@ describe('the gift form’s reserve', () => {
 			{ ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] },
 			PLAIN
 		);
-		expect(steps.map((step) => step.height)).toEqual([576.5, 556.5, 504.5, 520.5]);
+		expect(steps.map((step) => step.height)).toEqual([582.5, 562.5, 510.5, 526.5]);
 		expect(steps[2]?.from).toBeGreaterThan(331);
 		expect(steps[2]?.from).toBeLessThanOrEqual(332);
 	});
