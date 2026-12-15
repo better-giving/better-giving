@@ -53,29 +53,31 @@
  * so a tile is drawn whole at the disc's size, and the disc draws no fill under it: the file's own
  * ground is the mark, edge to edge, where a bare figure sits inset on the disc's `--gray-1`.
  *
- * the disc stays a circle for a tile too, and the tile is cut to it. the file's own square corner is
- * cut away with it, which payment-logos.usage.md forbids on its own — a mark is never cropped — and
- * this is the one seam that breaks that rule, on the rail the donor picks a fund from: a square tile
- * in a row of round marks reads as a different kind of thing, one button drawn two shapes (Justin,
- * Dec 15, 2026, on the trigger's stack: "daf icon must be circle"). the ring is still the card's
- * own face, `--_n1`, rather than the trigger's `--gray-3`: a cut between it and the disc it overlaps,
- * as the registry's group ring is by default (avatar-css.css), and no border drawn round a mark that
+ * the disc stays a circle for a tile too, and the tile is rounded off to it: the file takes the
+ * disc's own radius, so its square corner goes with it. that breaks payment-logos.usage.md's "a mark
+ * is never cropped" on this one seam, on the rail the donor picks a fund from: a square tile in a
+ * row of round marks reads as a different kind of thing, one button drawn two shapes (Justin, Dec
+ * 15, 2026, on the trigger's stack: "daf icon must be circle"). the radius sits on the file rather
+ * than an `overflow` on the disc, because an inline box whose overflow is hidden loses its baseline
+ * and the stack then stands 5.5px taller than the line it sits on. the ring is still the card's own
+ * face, `--_n1`, rather than the trigger's `--gray-3`: a cut between it and the disc it overlaps, as
+ * the registry's group ring is by default (avatar-css.css), and no border drawn round a mark that
  * already has an edge.
  *
  * the registry would give `payment-logos` a per-file kind (a tile and its shape, or a bare figure)
- * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, clipped to
+ * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, rounded to
  * the disc's circle and ringed in the surface.
  */
 .ds-avatar-trigger .ds-avatar:has(> [data-tile]) {
 	--ds-avatar-ring-on: var(--_n1);
 	background-color: transparent;
-	/* the disc's circle is the mark's shape, so the tile's own corner is cut to it. */
-	overflow: hidden;
 }
 
 .ds-avatar-trigger .ds-avatar > [data-tile] {
 	inline-size: 100%;
 	block-size: 100%;
+	/* the tile takes the disc's circle, so the mark's own square corner is rounded off with it. */
+	border-radius: inherit;
 }
 
 /*
