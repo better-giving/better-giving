@@ -124,7 +124,11 @@
 	--ds-text-xs: max(12px, calc(var(--ds-rem) * 0.75));
 }
 
-/* keep the registry's padded hit area and inset focus ring around each payment method. */
+/*
+ * the open list of payment methods draws no line between its rows. a row answers a pointer on rung 3
+ * and a press on rung 4, each one lighter than the registry's option row, so the rounded highlight
+ * stays soft. the row's padding and its inset focus ring are the registry's.
+ */
 .ds-option-rows > li {
 	border-block-start: none;
 }

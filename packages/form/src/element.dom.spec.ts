@@ -7630,6 +7630,9 @@ describe('what the donor gives, on the first step', () => {
 		]);
 		expect(card.find('.step-give [part~="summary"]').hidden).toBe(true);
 		expect(card.text('.step-give .ds-list-row-static .ds-list-row-label')).toBe('Stocks');
+		// the picker's Tesla icon is an example, and this gift is of another company's shares.
+		expect(card.all('.step-give .ds-list-row-static svg.method-mark')).toHaveLength(1);
+		expect(card.all('.step-give .ds-list-row-static img')).toEqual([]);
 		expect(card.find('.step-give .group:has(> [part~="payment"])').hidden).toBe(true);
 		expect(card.find('[part~="submit"]').textContent).toBe('Continue');
 

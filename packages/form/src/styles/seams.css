@@ -51,7 +51,11 @@
 	box-shadow: none;
 }
 
-/* avatar-trigger-css resets image corners. round the blue tile inside the padded disc too. */
+/*
+ * avatar-trigger-css resets image corners. round the fund mark's blue tile inside the padded disc,
+ * so no square stands in a circle. this is the one exception to the no-cropping rule in
+ * ../registry/styles/payment-logos.usage.md, and the open list draws the file uncropped.
+ */
 .ds-avatar-trigger .ds-avatar > .chariot-mark {
 	border-radius: inherit;
 }

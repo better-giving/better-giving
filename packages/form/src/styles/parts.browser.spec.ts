@@ -4007,6 +4007,19 @@ describe('what a pointer is answered with', () => {
 		expect((await hovered(cadence)).backgroundColor).toBe(used(shadow, '--_n4'));
 		await userEvent.unhover(cadence);
 	});
+
+	it('steps a payment row to rung 3 under the pointer and rung 4 under a press', async () => {
+		const { shadow } = await mount();
+		await userEvent.click(shadow.querySelector('.ds-avatar-trigger') as HTMLElement);
+		await settle();
+		const layer = shadow.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+		await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
+		const row = shadow.querySelector('.ds-option-row[data-method="ach"]') as HTMLElement;
+
+		expect((await hovered(row)).backgroundColor).toBe(used(shadow, '--_n3'));
+		expect(await pressed(row)).toBe(used(shadow, '--_n4'));
+		expect(used(shadow, '--_n4')).not.toBe(used(shadow, '--_n3'));
+	});
 });
 
 describe('the ring and the brand never touch', () => {

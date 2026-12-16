@@ -2104,6 +2104,9 @@ describe('the first step’s pill, Continue and drawer', () => {
 
 	it('centres the payment marks inside padded, bordered, overlapping circles', async () => {
 		const root = shadow(await mount(fourAlternatives, { ports: PLEDGES }));
+		for (const image of root.querySelectorAll<HTMLImageElement>('.ds-avatar-trigger img')) {
+			await image.decode();
+		}
 		const discs = root.querySelectorAll('.ds-avatar-trigger .ds-avatar');
 		expect(discs).toHaveLength(4);
 		let previous: { edge: number; ink: number } | undefined;
@@ -2128,6 +2131,27 @@ describe('the first step’s pill, Continue and drawer', () => {
 			}
 			previous = { edge: box.right, ink: mark.right };
 		}
+	});
+
+	it('ends a longer stack in a count circle clear of the third mark', async () => {
+		const methods: readonly PaymentMethod[] = [...fourAlternatives.paymentMethods, 'crypto'];
+		const root = shadow(
+			await mount({ ...WITH_CRYPTO, paymentMethods: methods }, { ports: PRICED })
+		);
+		for (const image of root.querySelectorAll<HTMLImageElement>('.ds-avatar-trigger img')) {
+			await image.decode();
+		}
+		const discs = root.querySelectorAll('.ds-avatar-trigger .ds-avatar');
+		expect(discs).toHaveLength(4);
+		const [third, count] = [discs[2], discs[3]] as [HTMLElement, HTMLElement];
+		const ink = (third.querySelector('.method-mark') as Element).getBoundingClientRect();
+		const box = count.getBoundingClientRect();
+		expect(count.textContent).toBe('+2');
+		expect(box.width).toBeCloseTo(20, 1);
+		expect(box.height).toBe(box.width);
+		expect(getComputedStyle(count).borderWidth).toBe('1px');
+		expect(box.left).toBeLessThan(third.getBoundingClientRect().right);
+		expect(box.left - ink.right).toBeGreaterThanOrEqual(1);
 	});
 
 	it('rounds the Chariot artwork itself only in the stack', async () => {
@@ -2231,7 +2255,6 @@ describe('the first step’s pill, Continue and drawer', () => {
 				const trailing = [
 					...row.querySelectorAll<Element>('.ds-option-row-meta, .ds-option-row-check')
 				].filter((node) => !node.hasAttribute('hidden'));
-
 				const mark = (
 					row.querySelector('.ds-option-row-logo') as HTMLElement
 				).getBoundingClientRect();
@@ -2239,6 +2262,8 @@ describe('the first step’s pill, Continue and drawer', () => {
 
 				expect(drawn.outlineStyle, name).toBe('solid');
 				expect(Number.parseFloat(drawn.outlineWidth), name).toBeGreaterThan(0);
+				// the whole ring stands inside the row.
+				expect(offset, name).toBeLessThanOrEqual(-Number.parseFloat(drawn.outlineWidth));
 				expect(mark.left, name).toBeGreaterThanOrEqual(inner.left - 0.01);
 				expect(mark.top, name).toBeGreaterThanOrEqual(inner.top - 0.01);
 				expect(mark.bottom, name).toBeLessThanOrEqual(inner.bottom + 0.01);
