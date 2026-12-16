@@ -1242,9 +1242,9 @@ describe('one payment surface over however many processors a config names', () =
 			surface.stop();
 		});
 
-		// one mark per rail: each row draws its rail's mark from the table every other surface on the
-		// card draws from (../method-marks.ts), decorative, since the name beside it is what is read.
-		it('draws each row’s mark from the card’s one table, decorative', async () => {
+		// each row draws its rail's own mark (../method-marks.ts), decorative, since the name beside it
+		// is what is read.
+		it('draws each row’s mark as its rail’s own, decorative', async () => {
 			const k = kit();
 			const surface = await composed(k, FUNDED);
 			surface.offerFund(true);

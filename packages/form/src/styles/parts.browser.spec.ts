@@ -3094,11 +3094,10 @@ describe('a payment row drawn beside the provider’s frame', () => {
 		expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(20);
 	});
 
-	// one mark per rail: a row draws its rail's mark from the table the drawer, the trigger and the
-	// review step's method row draw from (../method-marks.ts), so the IRA (QCD) row and the summary
-	// line above it carry the same mark.
+	// a row draws its rail's own mark from the table the review step's method row draws from
+	// (../method-marks.ts), so the IRA (QCD) row and the summary line above it carry the same mark.
 	it.each(['paypal', 'venmo', 'daf', 'ira_qcd'] as const)(
-		'draws the %s row’s mark from the card’s one table',
+		'draws the %s row’s mark as its rail’s own',
 		(mark) => {
 			const { head } = measured(mark);
 			const drawn = head.querySelector('.mark') as Element;
@@ -4019,6 +4018,7 @@ describe('what a pointer is answered with', () => {
 		expect((await hovered(row)).backgroundColor).toBe(used(shadow, '--_n3'));
 		expect(await pressed(row)).toBe(used(shadow, '--_n4'));
 		expect(used(shadow, '--_n4')).not.toBe(used(shadow, '--_n3'));
+		await userEvent.unhover(row);
 	});
 });
 
