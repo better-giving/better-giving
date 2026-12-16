@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PaymentProvider, PaymentResult, WalletDomain } from './provider';
+import type { PaymentProvider, PaymentResult, Wallet, WalletDomain } from './provider';
 import { createPaymentProviders } from './factory';
 import { levelWalletDomains, readWalletDomains } from './wallet-domains';
 
@@ -24,8 +24,7 @@ const OTHER_HOST = 'www.donate.example.org';
  */
 const DRAWING: WalletDomain['wallets'] = {
 	apple_pay: { state: 'active', detail: null },
-	google_pay: { state: 'active', detail: null },
-	link: { state: 'active', detail: null }
+	google_pay: { state: 'active', detail: null }
 };
 
 /** one registered hostname as the port reports it, drawing every wallet. */
@@ -133,46 +132,49 @@ describe('readWalletDomains', () => {
 		});
 	});
 
+	const NOT_WITH_APPLE: WalletDomain['wallets']['apple_pay'] = {
+		state: 'inactive',
+		detail: 'This domain is not registered with Apple.'
+	};
+	const NOT_WITH_GOOGLE: WalletDomain['wallets']['google_pay'] = {
+		state: 'inactive',
+		detail: 'This domain is not registered with Google.'
+	};
+
 	/**
-	 * a hostname drawing one of the three names the two it is missing, and says what Stripe said
-	 * about each.
+	 * a hostname not drawing both wallets names each one it is missing, and says what Stripe said
+	 * about it.
 	 *
 	 * the state that is invisible without it. the site is registered and switched on, most donors see
 	 * what they expect, and the ones on an iPhone see one button fewer — so the reading has to say
 	 * which wallet, and then what to do about it. the second half is the sentence: what an inactive
 	 * wallet is short of is a requirement on the operator's own domain, so Stripe's own words are the
-	 * only thing on this screen that can point anywhere. a wallet Stripe said nothing about carries
+	 * only thing on this screen that can point anywhere. a wallet Stripe is drawing carries
 	 * null and gets no line drawn under it.
 	 */
-	it('names the wallets that are not active and carries what Stripe said', async () => {
-		const reading = await readWalletDomains(
-			port(
-				holding(
-					domain({
-						wallets: {
-							apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-							google_pay: { state: 'active', detail: null },
-							link: { state: 'inactive', detail: null }
-						}
-					})
-				)
-			),
-			[HOST]
-		);
+	it.each<[string, WalletDomain['wallets'], Wallet[]]>([
+		['Apple Pay alone', { ...DRAWING, apple_pay: NOT_WITH_APPLE }, ['apple_pay']],
+		['Google Pay alone', { ...DRAWING, google_pay: NOT_WITH_GOOGLE }, ['google_pay']],
+		[
+			'both, in the order the wallets are listed',
+			{ apple_pay: NOT_WITH_APPLE, google_pay: NOT_WITH_GOOGLE },
+			['apple_pay', 'google_pay']
+		]
+	])(
+		'names the wallets that are not active and carries what Stripe said: %s',
+		async (_case, wallets, inactiveWallets) => {
+			const reading = await readWalletDomains(port(holding(domain({ wallets }))), [HOST]);
 
-		expect(reading.state === 'read' && reading.hosts[0]).toEqual({
-			host: HOST,
-			state: 'registered',
-			drawing: true,
-			wallets: {
-				apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-				google_pay: { state: 'active', detail: null },
-				link: { state: 'inactive', detail: null }
-			},
-			inactiveWallets: ['apple_pay', 'link'],
-			complete: false
-		});
-	});
+			expect(reading.state === 'read' && reading.hosts[0]).toEqual({
+				host: HOST,
+				state: 'registered',
+				drawing: true,
+				wallets,
+				inactiveWallets,
+				complete: false
+			});
+		}
+	);
 
 	/**
 	 * the hosts come back in the order they were asked about, whatever order the account lists them
@@ -315,8 +317,7 @@ describe('levelWalletDomains', () => {
 	it('reports a press that moved nothing as unchanged', async () => {
 		const inactive: WalletDomain['wallets'] = {
 			apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-			google_pay: { state: 'active', detail: null },
-			link: { state: 'active', detail: null }
+			google_pay: { state: 'active', detail: null }
 		};
 		const levelling = await levelWalletDomains(
 			port(holding(domain({ wallets: inactive })), async () => ({
@@ -354,8 +355,8 @@ describe('levelWalletDomains', () => {
 /**
  * the same module asked about a processor that draws no wallet on a page this deployment serves.
  *
- * the wallet block is one processor's question — the three wallets are drawn inside that
- * processor's own box — and another's funding sources are drawn on its own domain, where no
+ * the wallet block is one processor's question — both wallets are drawn as that
+ * processor's own button — and another's funding sources are drawn on its own domain, where no
  * hostname of this deployment's is registered or could be. so there is nothing to read rather than
  * a read that failed, and the two are told apart here because a console draws a section for one and
  * none at all for the other.

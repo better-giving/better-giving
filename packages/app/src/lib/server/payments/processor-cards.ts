@@ -70,8 +70,8 @@ export type RailRow = {
  */
 export type NoticesStanding = 'working' | 'unconfirmed' | 'unset' | 'failing';
 
-/** whether Link is drawn on every hostname this deployment wants wallet buttons on. */
-export type LinkStanding = 'everywhere' | 'not_everywhere';
+/** whether every hostname this deployment wants wallet buttons on draws them. */
+export type WalletsStanding = 'everywhere' | 'not_everywhere';
 
 /** the reads a card could not make, said once, and the port's sentence for the first of them. */
 export type Unreadable = { readonly says: readonly string[]; readonly detail: string };
@@ -88,7 +88,7 @@ export type ProcessorCard = {
 	 * (./rail-evidence.ts). `null` where there is no row to draw.
 	 */
 	readonly rails: readonly RailRow[] | null;
-	readonly link: LinkStanding | null;
+	readonly wallets: WalletsStanding | null;
 	readonly notices: NoticesStanding | null;
 	/**
 	 * whether the account lists an endpoint at this deployment's address, which is what decides
@@ -211,7 +211,7 @@ async function readCard(
 		unreadable:
 			first === undefined ? null : { says: lost.map((one) => one.says), detail: first.detail },
 		rails: rails.length === 0 ? null : rails,
-		link: linkStanding(domains),
+		wallets: walletsStanding(domains),
 		notices,
 		endpointListed:
 			confirmation !== 'endpoint' || registration.state === 'unreadable'
@@ -242,17 +242,15 @@ function railRows(
 }
 
 /**
- * Link's reach, off the hostnames the account was asked about: drawn on one only where it is
- * registered there, honoured and Link is active on it.
+ * the wallet buttons' reach, off the hostnames the account was asked about: drawn on one only where
+ * it is registered, honoured and every wallet is active on it (`complete` in ./wallet-domains.ts).
  *
  * no hostname at all is `not_everywhere` and never `everywhere` — `every` over an empty list is
  * true, and a tick over sites nobody asked about is the opposite of what is so.
  */
-function linkStanding(domains: WalletDomainsReading): LinkStanding | null {
+function walletsStanding(domains: WalletDomainsReading): WalletsStanding | null {
 	if (domains.state !== 'read') return null;
-	const drawn = domains.hosts.every(
-		(host) => host.state === 'registered' && host.drawing && host.wallets.link.state === 'active'
-	);
+	const drawn = domains.hosts.every((host) => host.state === 'registered' && host.complete);
 	return domains.hosts.length > 0 && drawn ? 'everywhere' : 'not_everywhere';
 }
 

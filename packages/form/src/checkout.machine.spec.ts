@@ -1392,7 +1392,7 @@ describe('the ACH mandate', () => {
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		actor.send({ type: 'DECLINE_MANDATE' });
-		// back on the review step, whose Change is the way to another rail.
+		// back on the review step; step 1 is the way to another rail.
 		expect(actor.getSnapshot().value).toBe('give');
 	});
 });
@@ -5405,7 +5405,7 @@ describe('the method picked on the first step', () => {
 		expect(calls.pledge).toEqual([]);
 		expect(toState(actor.getSnapshot())).toMatchObject({
 			step: 'give',
-			methodRow: { method: 'stock', name: 'Stocks' }
+			pickedMethod: 'stock'
 		});
 
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });

@@ -238,10 +238,17 @@ describe('a coin gift’s review step', () => {
 
 	it('states the gift, the fee it adds and the total, each as about, with the switch on', () => {
 		expect(
-			coinReview(ORG, { giftMinor: 225_000, covers: true, feeMinor: 2273, totalMinor: 227_273 })
+			coinReview(ORG, {
+				quantity: '0.025',
+				ticker: 'btc',
+				giftMinor: 225_000,
+				covers: true,
+				feeMinor: 2273,
+				totalMinor: 227_273
+			})
 		).toEqual({
 			heading: 'Review',
-			giftLabel: 'One-time gift',
+			giftLabel: '0.025 BTC gift',
 			gift: 'About $2,250.00',
 			feeSwitch: 'Cover the processing fee',
 			fee: '+ about $22.73',
@@ -254,7 +261,14 @@ describe('a coin gift’s review step', () => {
 
 	it('names who pays the fee and adds nothing, with the switch off', () => {
 		expect(
-			coinReview(ORG, { giftMinor: 225_000, covers: false, feeMinor: null, totalMinor: 225_000 })
+			coinReview(ORG, {
+				quantity: '0.025',
+				ticker: 'btc',
+				giftMinor: 225_000,
+				covers: false,
+				feeMinor: null,
+				totalMinor: 225_000
+			})
 		).toMatchObject({
 			fee: null,
 			feeLine: 'Cedar Fork Community Pantry Inc. pays the processing fee out of your gift.',
@@ -264,7 +278,14 @@ describe('a coin gift’s review step', () => {
 
 	it('states no fee and no fee line where the switch is on and the rail prices no fee', () => {
 		expect(
-			coinReview(ORG, { giftMinor: 225_000, covers: true, feeMinor: null, totalMinor: 225_000 })
+			coinReview(ORG, {
+				quantity: '0.025',
+				ticker: 'btc',
+				giftMinor: 225_000,
+				covers: true,
+				feeMinor: null,
+				totalMinor: 225_000
+			})
 		).toMatchObject({ fee: null, feeLine: null, total: 'About $2,250.00' });
 	});
 });

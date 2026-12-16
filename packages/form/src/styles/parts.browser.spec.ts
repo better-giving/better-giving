@@ -3094,8 +3094,7 @@ describe('a payment row drawn beside the provider’s frame', () => {
 		expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(20);
 	});
 
-	// a row draws its rail's own mark from the table the review step's method row draws from
-	// (../method-marks.ts), so the IRA (QCD) row and the summary line above it carry the same mark.
+	// a row draws its rail's own mark from the shared method-marks table (../method-marks.ts).
 	it.each(['paypal', 'venmo', 'daf', 'ira_qcd'] as const)(
 		'draws the %s row’s mark as its rail’s own',
 		(mark) => {

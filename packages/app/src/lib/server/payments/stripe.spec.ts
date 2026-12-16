@@ -3550,7 +3550,7 @@ const WALLET_HOST = 'donate.example.org';
 /**
  * one registered hostname as the account lists it, with every wallet drawn.
  *
- * the three blocks this app does not draw are on it deliberately. they are what Stripe actually
+ * the four blocks this app does not draw are on it deliberately. they are what Stripe actually
  * sends, and a mapper written as a spread would carry them into the value a screen renders — which
  * is the assertion below that would otherwise have nothing to catch.
  */
@@ -3581,8 +3581,7 @@ function domain(overrides: Record<string, unknown> = {}) {
  */
 const DRAWING = {
 	apple_pay: { state: 'active', detail: null },
-	google_pay: { state: 'active', detail: null },
-	link: { state: 'active', detail: null }
+	google_pay: { state: 'active', detail: null }
 };
 
 /** a page of registered hostnames, as `/v1/payment_method_domains` answers. */
@@ -3591,34 +3590,35 @@ function domainList(...data: unknown[]) {
 }
 
 describe('listWalletDomains', () => {
+	const INACTIVE = { state: 'inactive', detail: null };
+
 	/**
-	 * the three wallets this app draws come back per hostname, and nothing else does.
+	 * the wallets this app draws come back per hostname, and nothing else does.
 	 *
 	 * the omissions are the assertion. the processor's id is what a caller would need to act on a
-	 * hostname it did not name, and the other three wallet blocks are states this deployment draws
+	 * hostname it did not name, and the other wallet blocks are states this deployment draws
 	 * no button for and would have to invent a sentence about — so the whole value is compared
 	 * rather than the fields that were remembered.
 	 */
-	it('reports the drawn wallets on a registered hostname and carries nothing else', async () => {
-		const { httpClient, calls } = recording([
-			{ status: 200, json: domainList(domain({ apple_pay: { status: 'inactive' } })) }
-		]);
+	it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+		['Apple Pay', { apple_pay: { status: 'inactive' } }, { ...DRAWING, apple_pay: INACTIVE }],
+		['Google Pay', { google_pay: { status: 'inactive' } }, { ...DRAWING, google_pay: INACTIVE }]
+	])(
+		'reports the drawn wallets on a registered hostname with %s inactive, and carries nothing else',
+		async (_wallet, blocks, wallets) => {
+			// an inactive Link block is one this deployment draws no button for, so it moves nothing.
+			const { httpClient, calls } = recording([
+				{ status: 200, json: domainList(domain({ ...blocks, link: { status: 'inactive' } })) }
+			]);
 
-		const result = await createStripeProvider(CREDENTIALS, { httpClient }).listWalletDomains();
+			const result = await createStripeProvider(CREDENTIALS, { httpClient }).listWalletDomains();
 
-		expect(calls[0]?.method).toBe('GET');
-		expect(calls[0]?.path.startsWith('/v1/payment_method_domains')).toBe(true);
-		expect(result.ok && result.value).toEqual([
-			{
-				host: WALLET_HOST,
-				enabled: true,
-				wallets: {
-					...DRAWING,
-					apple_pay: { state: 'inactive', detail: null }
-				}
-			}
-		]);
-	});
+			expect(calls[0]?.method).toBe('GET');
+			expect(calls[0]?.path.startsWith('/v1/payment_method_domains')).toBe(true);
+			expect(result.ok && result.value).toEqual([{ host: WALLET_HOST, enabled: true, wallets }]);
+		}
+	);
+
 	/**
 	 * Stripe's own sentence about a wallet it is not drawing comes across with the status word.
 	 *
@@ -3646,8 +3646,7 @@ describe('listWalletDomains', () => {
 
 		expect(result.ok && result.value[0]?.wallets).toEqual({
 			apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-			google_pay: { state: 'active', detail: null },
-			link: { state: 'active', detail: null }
+			google_pay: { state: 'active', detail: null }
 		});
 	});
 });
@@ -3749,8 +3748,8 @@ describe('registerWalletDomain', () => {
 	/**
 	 * a wallet this deployment does not draw is not a reason to ask Stripe anything.
 	 *
-	 * PayPal, Amazon Pay and Klarna arrive on the same object and this app draws no button for any of
-	 * them, so their state is neither carried nor acted on — `WALLETS` in ./provider.ts. read
+	 * PayPal, Amazon Pay, Klarna and Link arrive on the same object and this app draws no button for
+	 * any of them, so their state is neither carried nor acted on — `WALLETS` in ./provider.ts. read
 	 * otherwise, every press on a perfectly good hostname would spend a second call on a wallet
 	 * nobody is waiting for.
 	 */

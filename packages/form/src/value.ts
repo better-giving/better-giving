@@ -171,7 +171,7 @@ export type GiftUnit =
 
 /**
  * a unit other than the currency, which makes the gift one-time with no payment method to choose: a
- * coin or stock is on its own rail, which the review step names in its method row.
+ * coin or stock is on its own rail.
  */
 export function isInKind(
 	unit: GiftUnit | undefined

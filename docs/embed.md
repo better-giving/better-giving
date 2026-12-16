@@ -21,7 +21,7 @@ Pasting into a CMS content block: put the rule in the theme stylesheet and paste
 
 `/admin` → Donation forms generates that snippet with the real form id, from the address you are reading it at. A form loads only on sites listed under Donation forms → Which sites your forms go on, and ticked on the form. List a site before pasting a snippet into it. Check which deployment a snippet came from before pasting it anywhere real: it points at the address you read it at ([a rehearsal deployment](../DEPLOY.md#a-rehearsal-deployment)).
 
-**Wallets** (Stripe only; PayPal and Venmo need no hostname registered): Stripe shows Apple Pay, Google Pay, and Link only on hostnames registered in Stripe's dashboard, under Settings → Payments → Payment method domains. Saving the sites list on Donation forms registers the deployment's own hostname and every listed site. Payments → Register all sites repairs a gap (a domain Stripe switched off, a save made while Stripe was unreachable). `www.example.org` is its own hostname: list it as its own site if donors reach the form there. Link is offered when a card can settle (`wallets.link` in `packages/form/src/embed/stripe.ts`).
+**Wallets** (Stripe only; PayPal and Venmo need no hostname registered): Stripe shows Apple Pay and Google Pay only on hostnames registered in Stripe's dashboard, under Settings → Payments → Payment method domains. Saving the sites list on Donation forms registers the deployment's own hostname and every listed site. Payments → Register all sites repairs a gap (a domain Stripe switched off, a save made while Stripe was unreachable). `www.example.org` is its own hostname: list it as its own site if donors reach the form there. Turning Link on in Stripe's dashboard does not add it to the form (`wallets.link` in `packages/form/src/embed/stripe.ts`).
 
 The form is refused until Settings has a registered name and an EIN ([Configuration](configuration.md#your-organisations-profile)).
 
@@ -101,7 +101,7 @@ style-src    'unsafe-inline'
 
 `'self' data:` is on `img-src` because naming `img-src` at all stops images falling back to `default-src`, which would take the form's own art down. The PayPal and Venmo marks ship inside the bundle and are drawn as `data:` images (`packages/form/src/method-marks.ts`), so dropping `data:` from `img-src` takes them down too; the PayPal button is drawn as inline SVG (`packages/form/src/element.ts`). The element does not request `www.paypalobjects.com`.
 
-`https://link.com` and `https://*.link.com` on `frame-src` and `connect-src`, and `https://*.link.com` on `img-src`, are Link. Leave them out and a card form that offers Link fails for that donor while a plain card can still work.
+`https://link.com` and `https://*.link.com` on `frame-src` and `connect-src`, and `https://*.link.com` on `img-src`, are for Stripe's Link, which the form leaves off. The card fields work without them.
 
 `img-src https://nowpayments.io` is the crypto option's. Each coin in the list draws its logo from the crypto processor's own site, loaded when a donor opens the list. Left out, every row draws the round lettered mark it already draws for a coin the processor lists no logo for. Only a deployment offering crypto loads them at all.
 

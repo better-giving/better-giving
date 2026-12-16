@@ -4,8 +4,7 @@ import { WALLETS } from './provider';
 // what a caller asks the payment port about the hostnames a deployment wants wallet buttons drawn
 // on, and the press that levels them up.
 //
-// Stripe draws Apple Pay, Google Pay and Link inside the payment element only on a hostname
-// registered on the account for them
+// Stripe draws Apple Pay and Google Pay only on a hostname registered on the account for them
 // (https://docs.stripe.com/payments/payment-methods/pmd-registration), so a site that is not
 // registered offers a donor whatever is left and says nothing about the difference. this is the
 // module that turns "which of our sites are registered" into something a screen can draw and a

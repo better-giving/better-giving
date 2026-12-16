@@ -7616,8 +7616,8 @@ describe('what the donor gives, on the first step', () => {
 
 		await throughDetails(card);
 
-		// the review step, as drawn: the gift and its program as a list, the method row, and Continue
-		// in place of a receipt and a payment box. nothing is saved until Continue is pressed.
+		// the review step, as drawn: the gift and its program as a list and Continue in place of a
+		// receipt and a payment box. nothing is saved until Continue is pressed.
 		expect(card.find('.step-give').hidden).toBe(false);
 		expect(saved).toEqual([]);
 		expect(
@@ -7629,10 +7629,7 @@ describe('what the donor gives, on the first step', () => {
 			['Program', 'Where it’s needed most']
 		]);
 		expect(card.find('.step-give [part~="summary"]').hidden).toBe(true);
-		expect(card.text('.step-give .ds-list-row-static .ds-list-row-label')).toBe('Stocks');
-		// the picker's Tesla icon is an example, and this gift is of another company's shares.
-		expect(card.all('.step-give .ds-list-row-static svg.method-mark')).toHaveLength(1);
-		expect(card.all('.step-give .ds-list-row-static img')).toEqual([]);
+		expect(card.all('.step-give .ds-list-row-static')).toEqual([]);
 		expect(card.find('.step-give .group:has(> [part~="payment"])').hidden).toBe(true);
 		expect(card.find('[part~="submit"]').textContent).toBe('Continue');
 
@@ -8502,7 +8499,7 @@ describe('a crypto gift', () => {
 
 	opensTheUnitPanel();
 
-	it('reaches step 3 with the receipt, the fee switch and the coin’s method row, and no payment box', async () => {
+	it('reaches step 3 with the coin named in the receipt, the fee switch, and no payment box or method row', async () => {
 		const card = await onCoin();
 		await throughDetails(card);
 		const step = card.find('.step-give');
@@ -8515,15 +8512,33 @@ describe('a crypto gift', () => {
 			)
 		).toBe(2);
 		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe(
-			'One-time giftAbout $25.00'
+			'25 USDT giftAbout $25.00'
 		);
 		expect(drawn(card.find('.fee-decision'))).toBe(true);
 		expect(card.find('.fee-decision').textContent).toBe('Cover the processing fee');
 		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
-		expect(drawn(card.find('.step-give .ds-list-row-static'))).toBe(true);
-		expect(card.text('.step-give .ds-list-row-static .ds-list-row-label')).toBe('Crypto, 25 USDT');
+		expect(card.all('.step-give .ds-list-row-static')).toEqual([]);
 		expect(drawn(card.find('.step-give .aside'))).toBe(false);
 		expect(action(card).textContent).toBe('Continue');
+	});
+
+	it('keeps the coin label, Continue and hidden receipt line steady while minting', async () => {
+		const card = await onCoin('USDT', {
+			config: { ...CRYPTO, receipts: true },
+			ports: { quote: () => new Promise<never>(() => {}) }
+		});
+		await throughDetails(card);
+
+		action(card).click();
+		await settle();
+
+		expect(action(card).getAttribute('aria-busy')).toBe('true');
+		expect(action(card).textContent).toBe('Continue');
+		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe(
+			'25 USDT giftAbout $25.00'
+		);
+		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
+		expect(drawn(card.find('.step-give .aside'))).toBe(false);
 	});
 
 	it('says nothing under the fee switch while the fee is not covered', async () => {
@@ -12347,8 +12362,7 @@ describe('the review step, per way to pay', () => {
 			told: async () => {}
 		}
 	};
-	const row = (card: Mounted) => card.find('.step-give .ds-list-row-static');
-	const change = (card: Mounted) => row(card).querySelector('button') as HTMLElement;
+	const methodRows = (card: Mounted) => card.all('.step-give .ds-list-row-static');
 	const submit = (card: Mounted) => card.find('[part~="submit"]');
 	const box = (card: Mounted) => card.find('.step-give .group:has(> [part~="payment"])');
 	const NO_FEES = 'charges no platform fees';
@@ -12356,7 +12370,7 @@ describe('the review step, per way to pay', () => {
 	it('draws card with its fields, the receipt line and Donate stating the total, and no method row', async () => {
 		const card = await atReview({ config: { ...CONFIG, receipts: true } });
 
-		expect(row(card).hidden).toBe(true);
+		expect(methodRows(card)).toEqual([]);
 		expect(box(card).hidden).toBe(false);
 		expect(card.text('.step-give .row.total .row-label')).toBe('Total');
 		expect(shows(card, '.step-give .aside')).toBe('Receipt to donor@example.org');
@@ -12365,8 +12379,8 @@ describe('the review step, per way to pay', () => {
 	});
 
 	// the receipt is carried onto the refusal screen and back (`receiptSlot` in ./views.ts), and it
-	// comes back to the same place: above the method row, as the step first drew it.
-	it('puts the receipt back above the method row after a refused gift is tried again', async () => {
+	// comes back to the same place: directly over the payment box, as the step first drew it.
+	it('puts the receipt back over the payment box on retry without a method row', async () => {
 		const card = await atReview({
 			config: EVERY_RAIL,
 			method: 'ach',
@@ -12386,31 +12400,25 @@ describe('the review step, per way to pay', () => {
 		await settle();
 
 		expect(card.find('.step-give').hidden).toBe(false);
-		expect(row(card).hidden).toBe(false);
-		expect(row(card).previousElementSibling).toBe(card.find('.step-give [part~="summary"]'));
+		expect(methodRows(card)).toEqual([]);
+		expect(box(card).previousElementSibling).toBe(card.find('.step-give [part~="summary"]'));
+		expect(box(card).hidden).toBe(false);
 	});
 
-	it('names a bank pick in a row under the receipt, with its mark and a quiet Change', async () => {
+	it('shows the bank fields without a payment method row', async () => {
 		const card = await atReview({ config: { ...EVERY_RAIL, receipts: true }, method: 'ach' });
 
-		expect(row(card).hidden).toBe(false);
-		expect(row(card).previousElementSibling).toBe(card.find('.step-give [part~="summary"]'));
-		expect(row(card).querySelector('.ds-list-row-label')?.textContent).toBe('Bank account');
-		expect(row(card).querySelector('.ds-list-row-mark svg')?.getAttribute('aria-hidden')).toBe(
-			'true'
-		);
-		expect(change(card).textContent).toBe('Change');
-		expect(change(card).getAttribute('aria-label')).toBe('Change payment method');
-		expect(change(card).getAttribute('part')).toBe('action-quiet');
+		expect(methodRows(card)).toEqual([]);
+		expect(box(card).hidden).toBe(false);
 		// the bank's flow starts from Donate, and the receipt line is card's alone.
 		expect(submit(card).textContent).toBe('Donate $25.21');
 		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
-	it('goes back to the first step on Change, the pick standing', async () => {
+	it('lets a donor switch payment method through step 1', async () => {
 		const card = await atReview({ config: EVERY_RAIL, method: 'ach' });
 
-		change(card).click();
+		dot(card, 1).click();
 		await settle();
 
 		expect(card.find('.step').hidden).toBe(false);
@@ -12418,9 +12426,35 @@ describe('the review step, per way to pay', () => {
 		expect(card.find('.step:not([hidden]) [part~="action"]').textContent).toBe(
 			'Continue with bank account'
 		);
+
+		await pickRail(card, 'card');
+		expect(card.find('.step:not([hidden]) [part~="action"]').textContent).toBe(
+			'Continue with card'
+		);
+		dot(card, 3).click();
+		await settle();
+		expect(card.find('.step-give').hidden).toBe(false);
+		expect(submit(card).textContent).toBe('Donate $26.06');
 	});
 
-	it('draws no Donate beside a wallet’s own button, and makes that button’s press its own', async () => {
+	it('draws no Donate and no method row beside a donor-advised fund’s own button', async () => {
+		const card = await atReview({ config: EVERY_RAIL, method: 'daf' });
+
+		expect(methodRows(card)).toEqual([]);
+		expect(submit(card).hidden).toBe(true);
+		expect(box(card).hidden).toBe(false);
+	});
+
+	it('draws no method row on IRA (QCD) and keeps the custodian panel and Continue', async () => {
+		const card = await atReview({ config: EVERY_RAIL, method: 'ira_qcd', ports: PLEDGE_PORTS });
+
+		expect(methodRows(card)).toEqual([]);
+		expect(box(card).hidden).toBe(false);
+		expect(submit(card).hidden).toBe(false);
+		expect(submit(card).textContent).toBe('Continue');
+	});
+
+	it('draws no Donate and no method row beside a wallet’s own button, and makes that button’s press its own', async () => {
 		const asked: QuoteRequest[] = [];
 		const card = await atReview({
 			config: EVERY_RAIL,
@@ -12434,7 +12468,7 @@ describe('the review step, per way to pay', () => {
 			}
 		});
 
-		expect(row(card).querySelector('.ds-list-row-label')?.textContent).toBe('Apple Pay');
+		expect(methodRows(card)).toEqual([]);
 		expect(submit(card).hidden).toBe(true);
 		expect(box(card).hidden).toBe(false);
 
@@ -12442,6 +12476,8 @@ describe('the review step, per way to pay', () => {
 		await settle();
 
 		expect(asked.map((request) => request.method)).toEqual(['apple_pay']);
+		expect(submit(card).hidden).toBe(true);
+		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	// the server moved the total the wallet's sheet stated, so the sheet was refused
@@ -12517,12 +12553,36 @@ describe('the review step, per way to pay', () => {
 		expect(card.pressWallet()).toBe(false);
 	});
 
-	it('draws nothing in the box for PayPal, whose window Donate opens', async () => {
-		const card = await atReview({ config: EVERY_RAIL, method: 'paypal' });
+	it('draws nothing in the box and no method row for PayPal or Venmo, naming each on Donate', async () => {
+		const paypal = await atReview({ config: EVERY_RAIL, method: 'paypal' });
 
-		expect(row(card).querySelector('.ds-list-row-label')?.textContent).toBe('PayPal');
+		expect(methodRows(paypal)).toEqual([]);
+		expect(box(paypal).hidden).toBe(true);
+		expect(submit(paypal).hidden).toBe(false);
+		expect(submit(paypal).textContent).toBe('Donate $26.42 with PayPal');
+
+		const venmo = await atReview({ config: EVERY_RAIL, method: 'venmo' });
+
+		expect(methodRows(venmo)).toEqual([]);
+		expect(box(venmo).hidden).toBe(true);
+		expect(submit(venmo).hidden).toBe(false);
+		expect(submit(venmo).textContent).toBe('Donate $26.42 with Venmo');
+	});
+
+	it('keeps PayPal’s label, hidden payment box and hidden receipt line steady while quoting', async () => {
+		const card = await atReview({
+			config: { ...EVERY_RAIL, receipts: true },
+			method: 'paypal',
+			ports: { quote: () => new Promise<never>(() => {}) }
+		});
+
+		submit(card).click();
+		await settle();
+
+		expect(submit(card).getAttribute('aria-busy')).toBe('true');
+		expect(submit(card).textContent).toBe('Donate $26.42 with PayPal');
 		expect(box(card).hidden).toBe(true);
-		expect(submit(card).hidden).toBe(false);
+		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	it('tells the payment surface the rail, the currency and the lines the receipt states', async () => {

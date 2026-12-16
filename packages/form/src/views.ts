@@ -56,7 +56,6 @@ import {
 	type UnitPill
 } from './unit';
 import { createMethodDrawer } from './method-drawer';
-import { methodMark } from './method-marks';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
 import { isWalletMethod, type AmountDecision, type PayerField } from './value';
 import { RECONCILIATION_LABELS } from './fee';
@@ -1293,20 +1292,21 @@ function oneTimeOffered(state: State): state is State & { readonly step: 'give' 
 }
 
 /**
- * the words of a coin gift's review step, present on that step alone (`coinReview` in ./connect.ts).
+ * the words of a coin gift's review step, present on that step and carried through `working` while
+ * the step stays on screen (`coinReview` in ./connect.ts).
  * the step is then the receipt, its fee switch and one press: the coin's rail is already chosen, so
  * no payment method is listed and no provider's fields are asked for.
  */
 function coinReviewOf(state: State): CoinReview | undefined {
-	return state.step === 'give' ? state.coinReview : undefined;
+	return state.step === 'give' || state.step === 'working' ? state.coinReview : undefined;
 }
 
 /**
- * the rail the review step's method row names (`methodRow` in ./connect.ts), which is every pick but
- * card's on a card whose rail is the first step's pick.
+ * the rail the first step picked, on a card whose rail is that pick (`pickedMethod` in
+ * ./connect.ts). absent where the payment box is the picker.
  */
-function rowRail(state: State): PaymentMethod | undefined {
-	return state.step === 'give' ? state.methodRow?.method : undefined;
+function pickedRail(state: State): PaymentMethod | undefined {
+	return state.step === 'give' || state.step === 'working' ? state.pickedMethod : undefined;
 }
 
 /**
@@ -3243,26 +3243,6 @@ export function createCard(
 	});
 	const paymentGroup = make(doc, 'div', { class: 'group' }, [payment]);
 
-	// the rail the first step picked, under the receipt, with the way back to that step for another
-	// (`methodRow` in ./connect.ts); card's fields stand on the step instead. a registry seam, the
-	// list row with a trailing action (./styles/seams.css). the Change is named for what it changes,
-	// its visible word first in that name.
-	const methodMarkSlot = make(doc, 'span', { class: 'ds-list-row-mark' });
-	const methodName = make(doc, 'span', { class: 'ds-list-row-label' });
-	const methodChange = make(
-		doc,
-		'button',
-		{ part: part('action-quiet'), type: 'button', 'aria-label': 'Change payment method' },
-		['Change']
-	);
-	methodChange.addEventListener('click', () => now().stepButtons[0]?.onClick());
-	const methodRow = make(doc, 'div', { class: 'ds-list-row ds-list-row-static', hidden: true }, [
-		methodMarkSlot,
-		methodName,
-		methodChange
-	]);
-	/** the row's rail and name as last drawn, so a patch that keeps them writes nothing. */
-	let methodDrawn = '';
 	// a stock gift's gift and program, listed the way the pledge screens list what was pledged
 	// (`stockSummary` in ./connect.ts), in place of the receipt.
 	const stockSummary = createPledgeList(doc, 'pledge-summary', 'review-summary');
@@ -3389,7 +3369,6 @@ export function createCard(
 		giveHead.head,
 		stockSummary.node,
 		summary,
-		methodRow,
 		paymentGroup,
 		oneTimeGroup,
 		paymentMessage,
@@ -4168,7 +4147,6 @@ export function createCard(
 		const missingFields = updateDetails(api);
 		updatePayment(api);
 		const offerArrived = updateOneTimeOffer(api);
-		updateMethodRow(api.state);
 		updateStockSummary(api.state);
 		placePayment(api.state);
 		// what a numbered step was refused for, said out loud, and one sentence however many steps
@@ -4472,21 +4450,9 @@ export function createCard(
 		return (pressed && state.custodianMissing) || state.custodianRefused ? CUSTODIAN_PROBLEM : '';
 	}
 
-	/** the review step's method row, drawn again only where its rail or name moved. */
-	function updateMethodRow(state: State): void {
-		const row = state.step === 'give' ? state.methodRow : undefined;
-		setHidden(methodRow, row === undefined);
-		if (row === undefined) return;
-		const drawn = `${row.method} ${row.name}`;
-		if (drawn === methodDrawn) return;
-		methodDrawn = drawn;
-		methodMarkSlot.replaceChildren(methodMark(doc, row.method));
-		setText(methodName, row.name);
-	}
-
 	/** a stock gift's list on the review step, standing in the receipt's place there and nowhere else. */
 	function updateStockSummary(state: State): void {
-		const rows = state.step === 'give' ? state.stockSummary : undefined;
+		const rows = state.step === 'give' || state.step === 'working' ? state.stockSummary : undefined;
 		stockSummary.set(rows ?? null);
 		setHidden(summary, rows !== undefined);
 	}
@@ -4520,7 +4486,7 @@ export function createCard(
 		const words = offered ? oneTimeOfferWords(oneTimeFrequency(state)) : '';
 		setText(oneTimeOffer, words);
 		setHidden(oneTimeGroup, !offered);
-		const rail = rowRail(state);
+		const rail = pickedRail(state);
 		setHidden(
 			paymentGroup,
 			offered ||
@@ -4558,9 +4524,8 @@ export function createCard(
 	 * (`paintTakeover` below) precisely so a failure cannot survive onto the thank-you, and a
 	 * sentence held on the review step under it would be the same defect one node along.
 	 *
-	 * the rail itself does not move on this step: it is the first step's pick, which the step names in
-	 * its method row (`methodRow` in ./connect.ts). what can move is `payable`, whether the provider's
-	 * own fields can charge as they stand, which is read from a frame on the provider's own origin, so
+	 * the first step's pick stays fixed here. what can move is `payable`, whether the provider's own
+	 * fields can charge as they stand. that is read from a frame on the provider's own origin, so
 	 * fields emptied or refilled to a state that flips it clear the sentence, and a donor whose fields
 	 * stay chargeable keeps it until they press.
 	 */
@@ -4620,8 +4585,8 @@ export function createCard(
 		setHidden(receiptSlot, !wanted);
 		const home = wanted ? receiptSlot : giveStep;
 		if (summary.parentElement !== home) {
-			// back where the step first drew it: over the method row, which stands over the payment box.
-			if (home === giveStep) giveStep.insertBefore(summary, methodRow);
+			// back where the step first drew it: directly over the payment box.
+			if (home === giveStep) giveStep.insertBefore(summary, paymentGroup);
 			else put(doc, home, [summary]);
 		}
 
@@ -4917,18 +4882,24 @@ export function createCard(
 		);
 		setHidden(receiptNote, receiptNote.textContent === '');
 		receiptWritten = true;
-		// the control that spends the money restates it.
-		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : `Donate ${money(totalMinor)}`));
+		// the control that spends the money restates it, and names PayPal or Venmo where Donate itself
+		// opens that processor's window with no fields or branded button drawn on the step.
+		const rail = pickedRail(state);
+		const donateLabel =
+			rail === 'paypal' || rail === 'venmo'
+				? `Donate ${money(totalMinor)} with ${PAYMENT_METHOD_LABELS[rail]}`
+				: `Donate ${money(totalMinor)}`;
+		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
 
 		// an empty address stays empty and hidden. `receipts === true` names the address the receipt
 		// is going to. otherwise the line says no email will be sent, so the step does not promise
 		// a receipt this deployment cannot send.
 		// a pledge's receipt is sent when staff mark it received, which its thank-you's notice says, so
 		// the line promising one now is not drawn over it. nor over a coin gift's press, which mints an
-		// address rather than making the gift, nor under a method row: the design draws the line on
+		// address rather than making the gift, nor on non-card picks: the design draws the line on
 		// card's review step alone, over the fields the donor types the card into.
 		const email =
-			pledging || coin !== undefined || rowRail(state) !== undefined
+			pledging || coin !== undefined || (rail !== undefined && rail !== 'card')
 				? ''
 				: api.emailField.value.trim();
 		const receiptLine =

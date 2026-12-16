@@ -1535,24 +1535,18 @@ export type RegisteredWebhookEndpoint = {
 };
 
 /**
- * the wallets this app draws inside the processor's payment element, as a closed set.
- *
- * a list of its own rather than a subset of `QuotedRail`, and `link` is why: it is not in
- * `PAYMENT_METHODS` in packages/form/src/v1.ts at all — `chosenRail` in
- * packages/form/src/embed/stripe.ts is where a donation form's silence about it is argued, and a
- * donor who picks it is quoted on the card rail — so a type derived from the form's vocabulary could
- * not hold it. what these three share is not how a donor pays but where they are allowed to appear:
- * the processor draws none of them on a hostname that is not registered for it
- * (https://docs.stripe.com/payments/payment-methods/pmd-registration).
+ * the wallets a donation form draws as the processor's own button, as a closed set. what they share
+ * is where they are allowed to appear: the processor draws neither on a hostname that is not
+ * registered for it (https://docs.stripe.com/payments/payment-methods/pmd-registration).
  *
  * the processor reports a block per wallet on a registered hostname and holds more of them than
- * this — PayPal, Amazon Pay, Klarna — and this deployment draws none of those, so none of them is
+ * this — Link, PayPal, Amazon Pay, Klarna — and no donor is offered those, so none of them is
  * carried across the port. a member with no reader is a state a screen has to find a sentence for.
  *
  * a `const` array plus a derived union, the way `PAYMENT_FAILURE_REASONS` above does it: the array
  * is what makes "did we cover all of them" checkable.
  */
-export const WALLETS = ['apple_pay', 'google_pay', 'link'] as const;
+export const WALLETS = ['apple_pay', 'google_pay'] as const;
 export type Wallet = (typeof WALLETS)[number];
 
 /**
@@ -2271,7 +2265,7 @@ export interface PaymentProvider {
 	 * it. reads nothing about a payment and changes nothing.
 	 *
 	 * the read behind "will a donor on that site see the wallet buttons at all". the processor draws
-	 * Apple Pay, Google Pay and Link only on a hostname registered for them, so a site that is not on
+	 * Apple Pay and Google Pay only on a hostname registered for them, so a site that is not on
 	 * this list offers a donor the ways of paying that are left.
 	 *
 	 * the account is the one this deployment's credentials name, so the answer is already scoped to
