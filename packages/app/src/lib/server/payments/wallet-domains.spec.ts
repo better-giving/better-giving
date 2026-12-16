@@ -355,8 +355,8 @@ describe('levelWalletDomains', () => {
 /**
  * the same module asked about a processor that draws no wallet on a page this deployment serves.
  *
- * the wallet block is one processor's question — the three wallets are drawn inside that
- * processor's own box — and another's funding sources are drawn on its own domain, where no
+ * the wallet block is one processor's question — both wallets are drawn as that
+ * processor's own button — and another's funding sources are drawn on its own domain, where no
  * hostname of this deployment's is registered or could be. so there is nothing to read rather than
  * a read that failed, and the two are told apart here because a console draws a section for one and
  * none at all for the other.

@@ -323,7 +323,8 @@ export function createPaymentSurface(
 	 * a row opened here closes the other rows and the provider's rails, and a rail chosen in those
 	 * rails is un-picked with them rather than left to whatever the provider says about its own
 	 * collapse: the fields that rail is confirmed through are no longer on screen. a rail pressed in
-	 * another row stays chosen — that press was a choice, and opening a row is only looking.
+	 * another row stays chosen — that press was a choice, and opening a row is only looking. where the
+	 * provider's fields are the picked rail's alone, they stay open (`collapse` on ./stripe.ts).
 	 */
 	const opened = (row: Row): void => {
 		for (const other of drawnRows()) if (other !== row) other.collapse();

@@ -3550,7 +3550,7 @@ const WALLET_HOST = 'donate.example.org';
 /**
  * one registered hostname as the account lists it, with every wallet drawn.
  *
- * the three blocks this app does not draw are on it deliberately. they are what Stripe actually
+ * the four blocks this app does not draw are on it deliberately. they are what Stripe actually
  * sends, and a mapper written as a spread would carry them into the value a screen renders — which
  * is the assertion below that would otherwise have nothing to catch.
  */
@@ -3748,8 +3748,8 @@ describe('registerWalletDomain', () => {
 	/**
 	 * a wallet this deployment does not draw is not a reason to ask Stripe anything.
 	 *
-	 * PayPal, Amazon Pay and Klarna arrive on the same object and this app draws no button for any of
-	 * them, so their state is neither carried nor acted on — `WALLETS` in ./provider.ts. read
+	 * PayPal, Amazon Pay, Klarna and Link arrive on the same object and this app draws no button for
+	 * any of them, so their state is neither carried nor acted on — `WALLETS` in ./provider.ts. read
 	 * otherwise, every press on a perfectly good hostname would spend a second call on a wallet
 	 * nobody is waiting for.
 	 */

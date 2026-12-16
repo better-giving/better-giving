@@ -433,7 +433,10 @@ export type WalletHooks = Pick<WalletButtonOptions, 'onWallets' | 'onPress'> & {
 
 /** the payment surface this adapter presents, plus the one thing ./surface.ts asks of its rails. */
 export type StripePaymentSurface = PaymentSurface & {
-	/** every rail in the provider's own fields closed, for a row opened outside them. */
+	/**
+	 * every rail in the provider's own fields closed, for a row opened outside them. fields that are
+	 * the picked rail's alone (`WalletHooks`) stay open.
+	 */
 	collapse(): void;
 	show(reading: PaymentReading | null): void;
 };
@@ -764,11 +767,13 @@ export function createPaymentSurface(
 			// `layout` follows the same question. where the rail is the first step's pick it is `tabs`,
 			// which draws no tab while the group takes one rail, so the fields stand on the card with
 			// no box around them and no name above them; the accordion boxes and names even a lone rail.
+			// the layout docs below do not say how a lone rail is drawn, so this rests on how the
+			// provider draws it and not on anything it promises.
 			//
 			// where the fields are the picker, it is what makes the rails read as a list of options
-			// rather than as one box with a seam across it: on the accordion, `spacedAccordionItems` draws each rail in a
-			// container of its own with space between them, and the `.AccordionItem` rule in
-			// ../styles/appearance.ts draws that container as a choice box, the same box
+			// rather than as one box with a seam across it: on the accordion, `spacedAccordionItems`
+			// draws each rail in a container of its own with space between them, and the
+			// `.AccordionItem` rule in ../styles/appearance.ts draws that container as a choice box, the same box
 			// ../styles/rows.css draws the rails outside the frame as. `radios: 'never'` leaves each
 			// rail's name a bare press — its icon and its label — and what says a rail is picked is
 			// that it is the one open with its fields under it and the primary's edge around it; a
