@@ -83,8 +83,7 @@
  *
  * the ink is the name's alone. a brand's mark is its brand's file in the brand's own colours and
  * stands still; the IRA (QCD) glyph is a stroke in `currentColor` (`methodMark` in
- * ../method-marks.ts, the one table every surface draws a rail's mark from), so it moves with the
- * words beside it.
+ * ../method-marks.ts), so it moves with the words beside it.
  */
 .head {
 	display: flex;

@@ -89,7 +89,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '521px';
+export const RESERVED_MIN_HEIGHT = '527px';
 
 /**
  * the public custom property a page that knows its form's first step sets on the element, or on
@@ -348,7 +348,7 @@ function readSheets() {
 		mark: triggerLength('var(--ds-avatar)'),
 		markOverlap: triggerLength(
 			declared(
-				avatarTriggerSheet,
+				seamSheet,
 				'.ds-avatar-trigger .ds-avatar-group > .ds-avatar:not(:first-child)',
 				'margin-inline-start'
 			)
@@ -510,7 +510,7 @@ function triggerOf(config: FormConfig): MethodTrigger | null {
  * the marks on the last. the box is that run's height, a line or two, since the seam that lifts the
  * registry's 44px floor (../styles/seams.css) leaves `sheet.trigger` at none, so a card too narrow
  * for the run on one line stands a line taller. the run is counted on two lines at most, which holds
- * while `payment methods` and the marks fit the card on a line together.
+ * while `payment method` and the marks fit the card on a line together.
  */
 function triggerHeight(sheet: SheetLengths, trigger: MethodTrigger, content: number): number {
 	const marks = trigger.marks.length + (trigger.more > 0 ? 1 : 0);

@@ -28,9 +28,12 @@ export type MethodRow = {
 	readonly cost: MethodCost | null;
 };
 
-/** the drawer's heading, and the trigger's words. */
-export const DRAWER_TITLE = 'Choose payment methods';
-export const TRIGGER_LABEL = 'Choose other payment methods';
+/**
+ * the drawer's heading, and the trigger's words. one rail is picked from the drawer, so both are
+ * singular, and the trigger says what it does beside the rail the button already continues with.
+ */
+export const DRAWER_TITLE = 'Choose payment method';
+export const TRIGGER_LABEL = 'Choose another payment method';
 
 /**
  * the words a refused row adds to its name, and the tag drawn at its end in sentence case, which
@@ -113,21 +116,11 @@ function costBesideCard(
 export type MethodTrigger = {
 	readonly label: typeof TRIGGER_LABEL;
 	readonly name: string;
-	/** the rails whose own brand mark the stack draws, in the rows' order. */
+	/** the rails whose mark the stack draws, in the rows' order. */
 	readonly marks: readonly PaymentMethod[];
 	/** the count drawn after them, 0 for none. */
 	readonly more: number;
 };
-
-/** the rails drawn by their brand's own mark, which is what the stack shows. */
-const BRANDED: readonly PaymentMethod[] = [
-	'apple_pay',
-	'google_pay',
-	'paypal',
-	'venmo',
-	'daf',
-	'crypto'
-];
 
 /** how many marks the stack draws before it counts the rest. */
 const MARKS_SHOWN = 4;
@@ -136,12 +129,10 @@ export function methodTrigger(rows: readonly MethodRow[]): MethodTrigger | null 
 	const others = rows.filter((row) => !row.picked && row.refusal === null);
 	if (rows.length < 2) return null;
 	// one other rail is named by the words alone: a stack of one says nothing the name does not.
-	const branded =
-		others.length < 2
-			? []
-			: others.filter((row) => BRANDED.includes(row.method)).map((row) => row.method);
+	// every available method keeps its drawer order, the ones drawn with a glyph included.
+	const every = others.length < 2 ? [] : others.map((row) => row.method);
 	// four marks fit beside the words; past that three are drawn and the count stands for the rest.
-	const marks = branded.length <= MARKS_SHOWN ? branded : branded.slice(0, MARKS_SHOWN - 1);
+	const marks = every.length <= MARKS_SHOWN ? every : every.slice(0, MARKS_SHOWN - 1);
 	return {
 		label: TRIGGER_LABEL,
 		// every other row refused leaves no rail to list, and the drawer still opens on the refusals.
@@ -150,7 +141,7 @@ export function methodTrigger(rows: readonly MethodRow[]): MethodTrigger | null 
 				? TRIGGER_LABEL
 				: `${TRIGGER_LABEL}: ${others.map((row) => row.label).join(', ')}`,
 		marks,
-		more: branded.length <= MARKS_SHOWN ? 0 : others.length - marks.length
+		more: every.length <= MARKS_SHOWN ? 0 : others.length - marks.length
 	};
 }
 

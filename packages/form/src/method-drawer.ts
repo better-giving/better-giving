@@ -1,4 +1,4 @@
-// the first step's "Choose other payment methods" trigger and the drawer it opens.
+// the first step's "Choose another payment method" trigger and the drawer it opens.
 //
 // the trigger is the registry's avatar trigger (./registry/styles/avatar-trigger-css.usage.md) on its
 // primary small text button: the words, then an `aria-hidden` stack of up to four marks, or three and
@@ -17,7 +17,18 @@ import { glyph } from './glyph';
 import { followsInk, methodMark } from './method-marks';
 import { DRAWER_TITLE, type MethodRow, type MethodTrigger } from './methods';
 import { type BottomSheet, bottom_sheet } from './registry/styles/bottom-sheet-css.js';
+import tesla from './tesla.ico?inline';
 import type { PaymentMethod } from './v1';
+
+// the Tesla icon stands for Stocks in the picker alone: the review step can refer to any ticker.
+function pickerMark(doc: Document, method: PaymentMethod): Element {
+	if (method !== 'stock') return methodMark(doc, method);
+	const image = doc.createElement('img');
+	image.className = 'method-mark';
+	image.alt = '';
+	image.src = tesla;
+	return image;
+}
 
 export type MethodDrawerView = {
 	readonly rows: readonly MethodRow[];
@@ -108,7 +119,7 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 		mark.className = followsInk(row.method)
 			? 'ds-option-row-logo ds-option-row-logo-brand'
 			: 'ds-option-row-logo';
-		mark.appendChild(methodMark(doc, row.method));
+		mark.appendChild(pickerMark(doc, row.method));
 		const label = doc.createElement('span');
 		label.className = 'ds-option-row-name';
 		label.textContent = row.label;
@@ -188,8 +199,9 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 			const discs = shown.marks.map((method) => {
 				const disc = doc.createElement('span');
 				disc.className = 'ds-avatar ds-avatar-xs';
-				const mark = methodMark(doc, method);
+				const mark = pickerMark(doc, method);
 				if (mark.localName === 'img') mark.classList.add('ds-avatar-img');
+				if (method === 'daf') mark.classList.add('chariot-mark');
 				disc.appendChild(mark);
 				return disc;
 			});

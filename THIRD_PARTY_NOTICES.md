@@ -251,6 +251,10 @@ SOFTWARE.
 - **Source:** Simple Icons, https://github.com/simple-icons/simple-icons.
 - **Licence:** CC0 1.0 Universal, a public domain dedication, at https://creativecommons.org/publicdomain/zero/1.0/. It asks for no notice; this entry records where the file came from. The mark itself is Apple Inc.'s trademark, which the dedication does not cover.
 
+## Tesla stock example
+
+The payment picker uses the [Tesla developer site icon](https://developer.tesla.com/favicon.ico) as an example of a stock. The file in `packages/form/src/tesla.ico` is unchanged. The mark belongs to Tesla, Inc. and is outside this repository's licence.
+
 ## Payment brand marks
 
 - **Files:** `packages/form/src/registry/styles/payment-logos/*.svg` (Apple, Google, PayPal, Venmo, Bitcoin and Chariot), copied from the Better Giving design registry's `payment-logos` item by its CLI and drawn by `packages/form/src/method-marks.ts` in the donation form's payment-method drawer, its trigger and its review step.

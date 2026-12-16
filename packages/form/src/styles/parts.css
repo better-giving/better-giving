@@ -125,24 +125,22 @@
 }
 
 /*
- * the drawer's rows span the hairline between them and no more, as the design draws them: the
- * registry's option row reaches its fill two spacing steps past the list on each side and pads its
- * mark and cost back in by the same (`.ds-option-row` in ../registry/styles/option-row-css.css), so a
- * hovered row's fill stands past the divider at both ends. both are taken back here, by order at the
- * registry's own weight, and the mark and the cost stay on the list's edges.
- *
- * the registry rings the row inside its own box (`.ds-option-row:focus-visible` there), which with
- * the padding taken back lands on the mark and the cost, so the same ring stands outside the box
- * instead, at no offset: over the hairlines, clear of everything the row draws. the row takes no
- * ring shadow of the card's (the focus block near the end of this sheet), so it is one ring.
+ * the open list of payment methods draws no line between its rows. a row answers a pointer on rung 3
+ * and a press on rung 4, each one lighter than the registry's option row, so the rounded highlight
+ * stays soft. the row's padding and its inset focus ring are the registry's.
  */
-.ds-option-row {
-	margin-inline: 0;
-	padding-inline: 0;
+.ds-option-rows > li {
+	border-block-start: none;
 }
 
-.ds-option-row:focus-visible {
-	outline-offset: 0;
+@media (hover: hover) and (pointer: fine) {
+	.ds-option-row:hover:not([aria-disabled='true']) {
+		background-color: var(--_n3);
+	}
+}
+
+.ds-option-row:active:not([aria-disabled='true']) {
+	background-color: var(--_n4);
 }
 
 [part~='card'] {
@@ -1038,129 +1036,129 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	border: var(--_border) solid var(--_edge-control);
 }
 
-/*
- * the lines between the cadences: a hairline standing in the middle of each gap on the track, the
- * separator rung, `--_n6`, a step fainter than the track's own edge. each is drawn by the option
- * after the gap and is cell-high, and none stands before an option that opens a row: three cadences
- * on a narrow card wrap (`.segment` in ./layout.css), and a line before the one that wrapped would
- * stand in the track's pad.
- */
-.segment > label {
-	position: relative;
+/* resolve the gap at the track's type size, not the smaller size of its labels. */
+.segment > label + label::before,
+.segment > label + label::after {
+	position: absolute;
+	pointer-events: none;
+	font-size: var(--_root-size);
+	background: var(--_n7);
 }
 
 .segment > label + label::before {
 	content: '';
-	position: absolute;
 	inset-inline-start: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
 	inset-block: 0;
 	inline-size: var(--_border);
-	background: var(--_n6);
+}
+
+/* a wrapped row starts with a line across the track's content box. */
+.segment > label + label::after {
+	inset-inline-start: 0;
+	inset-block-start: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
+	inline-size: 100cqi;
+	block-size: var(--_border);
+}
+
+/* raw-length-ok: three track minimums and two --_sp2 gaps in ./layout.css. */
+@container (width < 17.5em) {
+	/* the third option continues the second's divider beside the empty cell. */
+	.segment > label:nth-child(2):not(:last-child)::before {
+		inset-block-end: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
+	}
+
+	.segment > label:nth-child(3)::before {
+		inset-inline-start: calc(100% + (var(--_sp2) - var(--_border)) / 2);
+		inset-block-start: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
+	}
+
+	.segment > label:nth-child(3)::after {
+		content: '';
+	}
+}
+
+/* raw-length-ok: two track minimums and one --_sp2 gap. */
+@container (width < 11.5em) {
+	.segment > label + label::before {
+		content: none;
+	}
+
+	.segment > label + label::after {
+		content: '';
+	}
+}
+
+/* the text scales above the radio during a press. keep the whole hit area on the radio. */
+.segment > label > span,
+.tiles > label > span {
+	pointer-events: none;
 }
 
 /*
- * the grid lines between the amount tiles: a hairline standing in the middle of each gap, drawn as
- * one lattice, so the tiles on the tray read as cells of one board rather than figures floating on
- * a fill. every vertical meets the horizontal across each gap it reaches, and neither runs past a
- * box: a line stands only between two boxes that exist, the lines run to the tray's inset and no
- * further, and the cells of a short last row's empty end are left unruled. the lines run beside the
- * chosen tile as beside any other; a lattice broken either side of one cell is a hole in the board,
- * and the tile's own face and lift are what say chosen.
+ * each of the first two columns draws the line after it. when other stands
+ * alone it draws both. the empty cells need no labels or radio buttons.
  *
- * the lines are the tray's own edge, `--_n7`, a step past the cadence track's: on the tray's `--_n3`
- * ground a `--_n6` line reads too faint, while the track's stays on its `--_n2`. a refused amount
- * recolours the tray's edge and leaves the lines where they are.
+ * every row above another row of tiles is full. let each tile draw its own
+ * part of the horizontal so both ends follow the grid's actual edges, even
+ * when the browser rounds the three column widths differently. the entry
+ * uses ::after for its full-width line because ::before holds the focus ring.
  *
- * the gap is `--_sp1` (`.tiles` in ./layout.css), resolved here on the tile, whose figure is set at
- * `--_t-md`, the tray's own size, so the step is the tray's gap. a line's hairline is centred in it,
- * half of the gap and the hairline out from the box drawing it, which leaves a box a half gap less
- * half a hairline clear of the line on every side: closer than the 2px focus ring (the focus block
- * below), which overlaps the line by half a pixel where the ring meets it.
+ * the tiles and entry resolve --_sp1 at the tray's type size, so the lines
+ * stay centred in the gaps defined in ./layout.css. the focus ring overlaps
+ * the nearest line by half a pixel at the default size.
  *
- * the tray holds three tiles across at every width and fills its rows in order, so every row but
- * the last is full, and a tile's place among the tray's children says everything the lines need:
- * the tiles come first and the free entry after them (`build` in ../views.ts). nothing is measured,
- * so the lines follow the card at any width and are there on a card first drawn hidden.
- *
- *   - each tile but a row's first draws the vertical before it, cell-high, then into the gap above
- *     on every row after the first and into the gap below where the tile before it has a box under
- *     it, in each case as far as the horizontal's far edge, so it crosses that whole hairline.
- *   - each tile with a box under it — the tile three on, or the open free entry under the last row —
- *     draws the horizontal under itself, its own width across and on over the vertical either side
- *     of it to that vertical's far edge, so the pieces overlap by a hairline into one rule, and the
- *     rule ends on the far edge of the vertical a shorter row below leaves it at, or flush with the
- *     box at the tray's inset.
- *
- * the free entry draws no line, and its `::before` is its focus ring's layer (the focus block
- * below). a tray with no tiles on it (`.bare`) draws none at all, so a gift in kind's box and its
- * estimate under it stand on a plain tray.
+ * --_n6 is too faint on the tray's --_n3 fill. keep the dividers at --_n7
+ * even when a refused amount changes the colour of the outer edge.
  */
-.tiles:not(.bare) > label {
-	position: relative;
-}
-
-/* raw-length-ok: `3n` is a step through the children, not a length. */
-.tiles:not(.bare) > label:not(:nth-child(3n + 1))::before,
-.tiles:not(.bare) > label:has(~ label ~ label ~ label)::after,
-.tiles:not(.bare):has(> .entry:not([hidden])) > label:not(:has(~ label:nth-child(3n + 1)))::after {
+/* raw-length-ok: 3n counts the columns in a row. */
+.tiles:not(.bare) > label:not(:nth-child(3n))::before,
+.tiles:not(.bare) > .other:nth-child(3n + 1)::after,
+.tiles:not(.bare) > label:has(~ label:nth-child(3n + 1))::after,
+.tiles:not(.bare) > .entry::after {
 	content: '';
 	position: absolute;
+	pointer-events: none;
 	background: var(--_n7);
 }
 
-.tiles:not(.bare) > label::before {
-	inset-inline-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
-	inset-block: 0;
+.tiles > label::before,
+.tiles > .other::after {
 	inline-size: var(--_border);
+	inset-block: 0;
+	inset-inline-start: calc(100% + (var(--_sp1) - var(--_border)) / 2);
 }
 
-/* on a row with one above it. */
-.tiles:not(.bare) > label:nth-child(n + 4)::before {
+.tiles > .other::after {
+	inset-inline-start: calc(200% + (3 * var(--_sp1) - var(--_border)) / 2);
+}
+
+/* reach the far edge of the horizontal at each crossing. */
+.tiles > label:nth-child(n + 4)::before,
+.tiles > .other::after {
 	inset-block-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
 }
 
-/*
- * where the tile before it has a box under it: a tile three on, or the open entry under the last row.
- * raw-length-ok: as above.
- */
-.tiles:not(.bare) > label:has(~ label ~ label)::before,
-.tiles:not(.bare):has(> .entry:not([hidden])) > label:not(:has(~ label:nth-child(3n + 1)))::before {
+/* raw-length-ok: as above. */
+.tiles > label:has(~ label:nth-child(3n + 1), ~ .entry:not([hidden]))::before,
+.tiles:has(> .entry:not([hidden])) > .other::after {
 	inset-block-end: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
 }
 
-.tiles:not(.bare) > label::after {
+.tiles > label:not(.other)::after {
 	inset-inline: 0;
 	inset-block-end: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
 	block-size: var(--_border);
 }
 
 /* raw-length-ok: as above. */
-.tiles:not(.bare) > label:not(:nth-child(3n + 1))::after {
-	inset-inline-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+.tiles > label:nth-child(3n + 2):not(.other)::after {
+	inset-inline: calc(-1 * var(--_sp1));
 }
 
-/* raw-length-ok: as above. */
-.tiles:not(.bare) > label:not(:nth-child(3n)):has(+ label)::after {
-	inset-inline-end: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
-}
-
-/*
- * where the track holds two options across, the odd ones open a row; where it holds one, every
- * option does. each width is that many of `.segment`'s track minimum in ./layout.css and the gaps
- * between them.
- */
-/* raw-length-ok: three track minimums and two `--_sp2` gaps. */
-@container (width < 17.5em) {
-	.segment > label:nth-child(odd)::before {
-		content: none;
-	}
-}
-
-/* raw-length-ok: two track minimums and one `--_sp2` gap. */
-@container (width < 11.5em) {
-	.segment > label + label::before {
-		content: none;
-	}
+.tiles:not(.bare) > .entry::after {
+	inset-inline: 0;
+	inset-block-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+	block-size: var(--_border);
 }
 
 /*

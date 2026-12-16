@@ -30,33 +30,6 @@ describe('methodMark', () => {
 		}
 	});
 
-	// a file that brings its own ground says so, and its shape, so a disc can stand back for it
-	// (./styles/seams.css); a bare figure says nothing and keeps the disc's ground.
-	it('marks the two files that bring their own ground with that ground’s shape', () => {
-		const tiles = (
-			[
-				'card',
-				'ach',
-				'apple_pay',
-				'google_pay',
-				'paypal',
-				'venmo',
-				'daf',
-				'crypto',
-				'stock',
-				'ira_qcd'
-			] as const
-		).flatMap((method) => {
-			const tile = (methodMark(document, method) as HTMLElement).dataset.tile;
-			return tile === undefined ? [] : [[method, tile]];
-		});
-
-		expect(tiles).toEqual([
-			['daf', 'square'],
-			['crypto', 'round']
-		]);
-	});
-
 	it('keeps one stroke glyph for card, bank, stocks and IRA', () => {
 		for (const method of ['card', 'ach', 'stock', 'ira_qcd'] as const) {
 			const mark = methodMark(document, method);

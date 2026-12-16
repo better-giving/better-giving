@@ -20,8 +20,8 @@
  * box to `--ds-hit-target` without changing it. the area reaches up into the gap over the trigger and
  * no further — the press above it (`.next` in ./layout.css) holds that gap, and an area reaching past
  * it would take the bottom of that press — and down for the rest of the target, into the card's own
- * inset, which is wider than what is left. `--_gap-inside` resolves at the trigger's smaller type
- * here, so the area stops a fraction short of the press rather than on it.
+ * inset, which is wider than what is left. `--_sp3`, the gap `.next` stands, resolves at the
+ * trigger's smaller type here, so the area stops a fraction short of the press rather than on it.
  *
  * the registry would drop the trigger's `min-block-size` and its `::after` override and keep
  * `text-button-css`'s overflowing area, with the area's reach toward a neighbour above it bounded as
@@ -32,49 +32,32 @@
 }
 
 .ds-text-btn.ds-avatar-trigger::after {
-	--_hit-start: max(
-		calc(-1 * var(--_gap-inside)),
-		min(0%, calc((100% - var(--ds-hit-target)) / 2))
-	);
+	--_hit-start: max(calc(-1 * var(--_sp3)), min(0%, calc((100% - var(--ds-hit-target)) / 2)));
 	inset-block-start: var(--_hit-start);
 	inset-block-end: min(0%, calc(100% - var(--ds-hit-target) - var(--_hit-start)));
 }
 
 /*
- * a payment mark that brings its own ground, in the trigger's stack (../method-drawer.ts), a seam on
- * `avatar-trigger-css` and `payment-logos`. the registry draws every mark one way: 11px tall in the
- * middle of a 20px disc of `--gray-1` on a `--gray-3` ring (avatar-trigger-css.css, and "a 20px
- * avatar draws them 11px tall inside it" in payment-logos.usage.md). that suits a bare figure —
- * Apple's logo, the card, bank, stocks and IRA glyphs — which needs the disc's ground and its ring
- * to read at all. a tile (`tile` in ../method-marks.ts: Chariot's mark on its rounded square, the
- * Bitcoin coin) arrives with its own ground and its own pad, and at 11px it floats in a moat of
- * empty disc.
- *
- * so a tile is drawn whole at the disc's size, and the disc draws no fill under it: the file's own
- * shape is the silhouette, a rounded square for Chariot's and a circle for the coin's, and nothing
- * clips it, since payment-logos.usage.md forbids cropping a mark. the disc takes the tile's shape
- * rather than the circle, so the ring follows the tile — and the ring is the card's own face,
- * `--_n1`, rather than the trigger's `--gray-3`: a cut between it and the disc it overlaps, as the
- * registry's group ring is by default (avatar-css.css), and no border drawn round a mark that
- * already has an edge. the square's corner is the file's own, a 20 radius on its 200 box
- * (../registry/styles/payment-logos/chariot.svg).
- *
- * the registry would give `payment-logos` a per-file kind (a tile and its shape, or a bare figure)
- * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, in its own
- * shape and ringed in the surface.
+ * avatar-trigger-css overlaps the 20px discs by 6px, covering part of the 11px artwork.
+ * overlap only the padding and replace the outer ring with an inner border on each disc.
+ * ../embed/reservation.ts reads this gap until the registry offers the same stack.
  */
-.ds-avatar-trigger .ds-avatar:has(> [data-tile]) {
-	--ds-avatar-ring-on: var(--_n1);
-	background-color: transparent;
+.ds-avatar-trigger .ds-avatar-group > .ds-avatar:not(:first-child) {
+	margin-inline-start: calc(var(--ds-spacing) * -0.75);
 }
 
-.ds-avatar-trigger .ds-avatar:has(> [data-tile='square']) {
-	border-radius: 10%;
+.ds-avatar-trigger .ds-avatar {
+	border: var(--_border) solid var(--_n7);
+	box-shadow: none;
 }
 
-.ds-avatar-trigger .ds-avatar > [data-tile] {
-	inline-size: 100%;
-	block-size: 100%;
+/*
+ * avatar-trigger-css resets image corners. round the fund mark's blue tile inside the padded disc,
+ * so no square stands in a circle. this is the one exception to the no-cropping rule in
+ * ../registry/styles/payment-logos.usage.md, and the open list draws the file uncropped.
+ */
+.ds-avatar-trigger .ds-avatar > .chariot-mark {
+	border-radius: inherit;
 }
 
 /*

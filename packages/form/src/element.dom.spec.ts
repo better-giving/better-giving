@@ -7630,6 +7630,9 @@ describe('what the donor gives, on the first step', () => {
 		]);
 		expect(card.find('.step-give [part~="summary"]').hidden).toBe(true);
 		expect(card.text('.step-give .ds-list-row-static .ds-list-row-label')).toBe('Stocks');
+		// the picker's Tesla icon is an example, and this gift is of another company's shares.
+		expect(card.all('.step-give .ds-list-row-static svg.method-mark')).toHaveLength(1);
+		expect(card.all('.step-give .ds-list-row-static img')).toEqual([]);
 		expect(card.find('.step-give .group:has(> [part~="payment"])').hidden).toBe(true);
 		expect(card.find('[part~="submit"]').textContent).toBe('Continue');
 
@@ -8009,10 +8012,10 @@ describe('the first step’s ways to pay', () => {
 		expect(button.getAttribute('aria-haspopup')).toBe('dialog');
 		expect(button.getAttribute('aria-expanded')).toBe('false');
 		expect(button.getAttribute('aria-label')).toBe(
-			'Choose other payment methods: Bank account, Apple Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)'
+			'Choose another payment method: Bank account, Apple Pay, PayPal, Venmo, Donor-advised fund, Crypto, Stocks, IRA (QCD)'
 		);
 		expect(button.querySelector('.ds-avatar-trigger-text')?.textContent).toBe(
-			'Choose other payment methods'
+			'Choose another payment method'
 		);
 		expect(button.querySelector('.ds-avatar-group')?.getAttribute('aria-hidden')).toBe('true');
 		expect(sheet(card).hidden).toBe(true);
@@ -8024,14 +8027,16 @@ describe('the first step’s ways to pay', () => {
 			'ds-avatar-trigger'
 		]);
 		const discs = [...button.querySelectorAll('.ds-avatar-group > .ds-avatar.ds-avatar-xs')];
+		// this fixture offers Apple Pay but no Google Pay, so PayPal takes the third spot.
 		expect(discs.map((disc) => disc.firstElementChild?.tagName.toLowerCase() ?? 'text')).toEqual([
 			'svg',
-			'img',
+			'svg',
 			'img',
 			'text'
 		]);
 		expect(discs.at(-1)?.classList.contains('ds-avatar-more')).toBe(true);
-		expect(discs[1]?.querySelector('img')?.classList.contains('ds-avatar-img')).toBe(true);
+		expect(discs.at(-1)?.textContent).toBe('+5');
+		expect(discs[2]?.querySelector('img')?.classList.contains('ds-avatar-img')).toBe(true);
 	});
 
 	it('opens the drawer as a modal sheet on the card, the rest of the card out of reach', async () => {
@@ -8043,7 +8048,7 @@ describe('the first step’s ways to pay', () => {
 		expect(sheet(card).hidden).toBe(false);
 		expect(dialog.getAttribute('aria-modal')).toBe('true');
 		expect(card.find(`#${dialog.getAttribute('aria-labelledby')}`).textContent).toBe(
-			'Choose payment methods'
+			'Choose payment method'
 		);
 		expect(trigger(card).getAttribute('aria-expanded')).toBe('true');
 		expect(trigger(card).getAttribute('aria-controls')).toBe(dialog.id);

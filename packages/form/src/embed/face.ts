@@ -15,8 +15,8 @@
 /** the size the advances below are taken at: the captions' and the trigger's, under a 16px root. */
 export const FACE_SIZE = 14;
 
-/** `Choose other payment methods` (`TRIGGER_LABEL` in ../methods.ts), at 600. */
-export const TRIGGER_LABEL_WIDTH = 217;
+/** `Choose another payment method` (`TRIGGER_LABEL` in ../methods.ts), at 600. */
+export const TRIGGER_LABEL_WIDTH = 226;
 
 /** the first printable ASCII character, the one each table below starts at. */
 const FIRST = 32;

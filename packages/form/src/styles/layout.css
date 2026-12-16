@@ -177,7 +177,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: var(--donate-reserve, 521px);
+	min-height: var(--donate-reserve, 527px);
 	max-height: var(--donate-reserve, none);
 	contain: paint;
 }
@@ -506,11 +506,14 @@ form {
 	min-block-size: 36px;
 }
 
-/* the eyebrow directly over Continue, the inside step apart. */
+/*
+ * separate the payment picker from Continue. its hit area extends into this gap (./seams.css).
+ * `nextGap` in ../embed/reservation.ts reads the same value for the loading placeholder.
+ */
 .next {
 	display: flex;
 	flex-direction: column;
-	gap: var(--_gap-inside);
+	gap: var(--_sp3);
 }
 
 /*
@@ -570,7 +573,7 @@ form {
  *
  * the tray the boxes stand on is painted in ./parts.css (`.segment, .tiles`); this is the flow
  * inside it. the gap is the tray's own inset, so the tiles stand as far from each other as from
- * the tray's edge, and a hairline stands in the middle of each gap between two boxes that exist
+ * the tray's edge, and a hairline spans each gap, including the empty end of a row
  * (the grid lines between the amount tiles, in ./parts.css).
  */
 .tiles {

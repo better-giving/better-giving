@@ -1,6 +1,6 @@
-// each rail's mark as the drawer's rows, the trigger's stack and the review step's method row draw
-// it. a brand's is the registry's payment-logos file (./registry/styles/payment-logos.usage.md);
-// card, bank, stocks and IRA keep one stroke glyph each, as the design does.
+// each rail's mark as the picker and the review step draw it. stocks are the one difference: the
+// picker shows Tesla's icon as an example (./method-drawer.ts), the review step the glyph here. a
+// brand's is the registry's payment-logos file (./registry/styles/payment-logos.usage.md).
 //
 // the files reach the card inside the bundle, so a form embedded in a page this project does not own
 // asks no origin for a mark: a multi-colour file as an image's `data:` source, as the flags are
@@ -21,17 +21,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 /** the class every mark is drawn with, which ./styles/seams.css sizes in the review step's row. */
 const MARK = 'method-mark';
 
-/**
- * a multi-colour file drawn as it ships, Apple's inlined, or a stroke glyph.
- *
- * `tile` is a file that brings its own ground, and the shape of that ground: Chariot's mark on its
- * filled rounded square, the Bitcoin coin filling its own round view box. it is drawn whole at the
- * size of the disc it stands in, as its own ground, and every other mark is a bare figure the disc
- * grounds and insets (`[data-tile]` in ./styles/seams.css). whole and never clipped to the disc, so a
- * square tile keeps its square: payment-logos.usage.md forbids cropping a brand's mark.
- */
 type Mark =
-	| { readonly file: string; readonly tile?: 'square' | 'round' }
+	| { readonly file: string }
 	| { readonly inline: 'apple' }
 	| { readonly glyph: GlyphName };
 
@@ -42,8 +33,8 @@ const MARKS: Readonly<Record<PaymentMethod, Mark>> = {
 	google_pay: { file: google },
 	paypal: { file: paypal },
 	venmo: { file: venmo },
-	daf: { file: chariot, tile: 'square' },
-	crypto: { file: bitcoin, tile: 'round' },
+	daf: { file: chariot },
+	crypto: { file: bitcoin },
 	stock: { glyph: 'trending-up' },
 	ira_qcd: { glyph: 'qcd' }
 };
@@ -79,6 +70,5 @@ export function methodMark(doc: Document, method: PaymentMethod): Element {
 	image.className = MARK;
 	image.alt = '';
 	image.src = `data:image/svg+xml,${encodeURIComponent(mark.file)}`;
-	if (mark.tile !== undefined) image.dataset.tile = mark.tile;
 	return image;
 }
