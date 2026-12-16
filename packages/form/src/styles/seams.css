@@ -38,35 +38,21 @@
 }
 
 /*
- * a payment mark that brings its own ground, in the trigger's stack (../method-drawer.ts), a seam on
- * `avatar-trigger-css` and `payment-logos`. the registry draws every mark one way: 11px tall in the
- * middle of a 20px disc of `--gray-1` on a `--gray-3` ring (avatar-trigger-css.css, and "a 20px
- * avatar draws them 11px tall inside it" in payment-logos.usage.md). that suits a bare figure —
- * Apple's logo, the card, bank, stocks and IRA glyphs — which needs the disc's ground and its ring
- * to read at all. a tile (`tile` in ../method-marks.ts: Chariot's mark on its rounded square, the
- * Bitcoin coin) arrives with its own ground and its own pad, and at 11px it floats in a moat of
- * empty disc.
- *
- * so a tile is drawn whole at the disc's size, and the disc draws no fill under it: the file's own
- * ground is the mark, edge to edge, where a bare figure sits inset on the disc's `--gray-1`.
- *
- * only the trigger crops the fund tile so every mark in the stack stays round. this is an
- * exception to the no-cropping rule in payment-logos.usage.md. round the image itself because
- * hiding overflow on the disc shifts its baseline and adds 5.5px to the line. the card-coloured
- * ring (`--_n1`) separates overlapping tiles without outlining the artwork in `--gray-3`.
- *
- * the registry would give `payment-logos` a per-file kind (a tile and its shape, or a bare figure)
- * and `avatar-trigger-css` a rule for each, the tile at the disc's full size, on no fill, rounded to
- * the disc's circle and ringed in the surface.
+ * avatar-trigger-css overlaps the 20px discs by 6px, covering part of the 11px artwork.
+ * overlap only the padding and replace the outer ring with an inner border on each disc.
+ * ../embed/reservation.ts reads this gap until the registry offers the same stack.
  */
-.ds-avatar-trigger .ds-avatar:has(> [data-tile]) {
-	--ds-avatar-ring-on: var(--_n1);
-	background-color: transparent;
+.ds-avatar-trigger .ds-avatar-group > .ds-avatar:not(:first-child) {
+	margin-inline-start: calc(var(--ds-spacing) * -0.75);
 }
 
-.ds-avatar-trigger .ds-avatar > [data-tile] {
-	inline-size: 100%;
-	block-size: 100%;
+.ds-avatar-trigger .ds-avatar {
+	border: var(--_border) solid var(--_n7);
+	box-shadow: none;
+}
+
+/* avatar-trigger-css resets image corners. round the blue tile inside the padded disc too. */
+.ds-avatar-trigger .ds-avatar > .chariot-mark {
 	border-radius: inherit;
 }
 

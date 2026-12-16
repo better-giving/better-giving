@@ -129,7 +129,7 @@ export function methodTrigger(rows: readonly MethodRow[]): MethodTrigger | null 
 	const others = rows.filter((row) => !row.picked && row.refusal === null);
 	if (rows.length < 2) return null;
 	// one other rail is named by the words alone: a stack of one says nothing the name does not.
-	// bank and stock use glyphs. filtering for brand logos would hide both.
+	// every available method keeps its drawer order, the ones drawn with a glyph included.
 	const every = others.length < 2 ? [] : others.map((row) => row.method);
 	// four marks fit beside the words; past that three are drawn and the count stands for the rest.
 	const marks = every.length <= MARKS_SHOWN ? every : every.slice(0, MARKS_SHOWN - 1);

@@ -136,14 +136,15 @@
 :where(
 	[part~='action'],
 	[part~='action-quiet'],
-	[part~='frequency-option'],
 	[part~='amount-option']:not(.tiles > label)
 ):active:where(:not([aria-disabled='true'])),
+.segment > label:active:where(:not([aria-disabled='true'])) > span,
 .tiles > label:active:where(:not([aria-disabled='true'])) > span {
 	scale: 0.985;
 }
 
 /* the labels draw the grid lines. shrink only their text so the lines stay joined. */
+.segment > label > span,
 .tiles > label > span {
 	transition: scale var(--_move-press);
 }

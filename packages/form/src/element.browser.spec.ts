@@ -12,6 +12,7 @@ import { TRIGGER_LABEL } from './methods';
 import type { CheckoutPorts } from './ports';
 import { BRAND_TOKENS, UNSEEDED } from './styles/brand';
 import { generateBrandScale } from './styles/radix-scale';
+import tesla from './tesla.ico?inline';
 import type { FormConfig, PaymentMethod } from './v1';
 
 // what a lightweight DOM cannot see about the element, all of it engine behaviour:
@@ -2077,62 +2078,99 @@ describe('the first step’s pill, Continue and drawer', () => {
 		}
 	});
 
-	it('shows bank and stock in drawer order without a count when neither has a logo', async () => {
+	it('shows bank and the Tesla stock example in drawer order without a count', async () => {
 		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
 		const trigger = root.querySelector('.ds-avatar-trigger') as HTMLElement;
-		const glyphs = [...trigger.querySelectorAll('svg.method-mark')];
-
+		const marks = trigger.querySelectorAll('.method-mark');
 		expect(trigger.querySelector('.ds-avatar-more')).toBeNull();
-		expect(glyphs).toHaveLength(2);
-		for (const [index, method] of ['ach', 'stock'].entries()) {
-			const glyph = glyphs[index] as SVGElement;
-			const rowMark = root.querySelector(`.ds-option-row[data-method="${method}"] svg.method-mark`);
-			expect(glyph.isEqualNode(rowMark), method).toBe(true);
-			const box = glyph.getBoundingClientRect();
-			expect(box.width, method).toBeGreaterThan(0);
-			expect(box.height, method).toBeGreaterThan(0);
+		expect(marks).toHaveLength(2);
+		expect(marks[0]?.isEqualNode(root.querySelector('[data-method="ach"] svg.method-mark'))).toBe(
+			true
+		);
+		const stock = marks[1] as HTMLImageElement;
+		expect(stock.localName).toBe('img');
+		expect(stock.alt).toBe('');
+		expect(stock.src).toBe(tesla);
+		expect(stock.src).toMatch(/^data:image\//);
+		await stock.decode();
+		expect(stock.naturalWidth).toBeGreaterThan(0);
+		expect(root.querySelector<HTMLImageElement>('[data-method="stock"] img')?.src).toBe(stock.src);
+	});
+
+	const fourAlternatives: FormConfig = {
+		...CONFIG,
+		paymentMethods: ['card', 'ach', 'daf', 'stock', 'ira_qcd']
+	};
+
+	it('centres the payment marks inside padded, bordered, overlapping circles', async () => {
+		const root = shadow(await mount(fourAlternatives, { ports: PLEDGES }));
+		const discs = root.querySelectorAll('.ds-avatar-trigger .ds-avatar');
+		expect(discs).toHaveLength(4);
+		let previous: { edge: number; ink: number } | undefined;
+		for (const disc of discs) {
+			const style = getComputedStyle(disc);
+			const box = disc.getBoundingClientRect();
+			const mark = (disc.querySelector('.method-mark') as Element).getBoundingClientRect();
+			expect(box.width).toBeCloseTo(20, 1);
+			expect(box.height).toBe(box.width);
+			const radius = style.borderRadius;
+			expect(parseFloat(radius)).toBeGreaterThanOrEqual(radius.endsWith('%') ? 50 : box.width / 2);
+			expect(style.borderWidth).toBe('1px');
+			expect(mark.height).toBeGreaterThan(0);
+			expect(mark.width).toBeGreaterThan(0);
+			expect(mark.left - box.left).toBeGreaterThanOrEqual(3);
+			expect(mark.top - box.top).toBeGreaterThanOrEqual(3);
+			expect(mark.left - box.left).toBeCloseTo(box.right - mark.right, 1);
+			expect(mark.top - box.top).toBeCloseTo(box.bottom - mark.bottom, 1);
+			if (previous) {
+				expect(box.left).toBeLessThan(previous.edge);
+				expect(box.left - previous.ink).toBeGreaterThanOrEqual(1);
+			}
+			previous = { edge: box.right, ink: mark.right };
 		}
 	});
 
-	const WITH_DAF: FormConfig = { ...CONFIG, paymentMethods: ['card', 'daf', 'stock'] };
-
-	// only the stack clips the fund mark to a circle. in the drawer the file supplies its own corners.
-	it('rounds the trigger stack’s fund mark and keeps the drawer rows square', async () => {
-		const root = shadow(await mount(WITH_DAF, { ports: PLEDGES }));
-		const disc = root.querySelector(
-			'.ds-avatar-trigger .ds-avatar:has(> [data-tile])'
-		) as HTMLElement | null;
-		if (disc === null) throw new Error('no tiled mark in the trigger’s stack');
-		const tile = disc.firstElementChild as HTMLElement;
-		const { width, height } = disc.getBoundingClientRect();
-		const mark = tile.getBoundingClientRect();
+	it('rounds the Chariot artwork itself only in the stack', async () => {
+		const root = shadow(await mount(fourAlternatives, { ports: PLEDGES }));
+		const row = root.querySelector('[data-method="daf"] img') as HTMLImageElement;
+		const images = root.querySelectorAll<HTMLImageElement>('.ds-avatar-trigger img');
+		const fund = [...images].find((image) => image.src === row.src);
+		if (!fund) throw new Error('no Chariot artwork in the stack');
+		await fund.decode();
+		const { width, height } = fund.getBoundingClientRect();
 		expect(width).toBeGreaterThan(0);
 		expect(height).toBe(width);
-		expect(mark.width).toBe(width);
-		expect(mark.height).toBe(height);
-
-		// a percentage stays a percentage in computed style, even on a fixed-size disc.
-		const radius = getComputedStyle(disc).borderRadius;
-		expect(getComputedStyle(tile).borderRadius).toBe(radius);
-		expect(radius).toMatch(/^\S+(?:px|%)$/);
-		expect(Number.parseFloat(radius)).toBeGreaterThanOrEqual(radius.endsWith('%') ? 50 : width / 2);
-
-		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
-		await frames();
-		const rows = root.querySelectorAll<HTMLElement>('.ds-option-row');
-		expect(rows.length).toBeGreaterThan(0);
-		for (const row of rows) {
-			expect(getComputedStyle(row).borderRadius, row.dataset.method).toBe('0px');
+		const radius = getComputedStyle(fund).borderRadius;
+		expect(parseFloat(radius)).toBeGreaterThanOrEqual(radius.endsWith('%') ? 50 : width / 2);
+		expect(getComputedStyle(row).borderRadius).toBe('0px');
+		for (const image of images) {
+			if (image !== fund) expect(getComputedStyle(image).borderRadius).toBe('0px');
 		}
-
-		const daf = root.querySelector('.ds-option-row[data-method="daf"] [data-tile]') as HTMLElement;
-		expect(getComputedStyle(daf).borderRadius).toBe('0px');
 	});
 
-	// a row's hover fill stays inside the hairline that divides it from the next row, as the drawer's
-	// frames draw the row: the fill and the divider span one width, the mark at the start of both.
+	it('shows bare payment icons in the open drawer', async () => {
+		const root = shadow(await mount(fourAlternatives, { ports: PLEDGES }));
+		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
+		await frames();
+		const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+		await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
+		const logos = root.querySelectorAll('.ds-option-row-logo');
+		expect(logos).toHaveLength(5);
+		for (const logo of logos) {
+			const mark = logo.querySelector('.method-mark') as Element;
+			expect(mark.getBoundingClientRect().height).toBeCloseTo(20, 1);
+			for (const node of [logo, mark]) {
+				const style = getComputedStyle(node);
+				expect(style.borderWidth).toBe('0px');
+				expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+				expect(style.boxShadow).toBe('none');
+				expect(style.padding).toBe('0px');
+			}
+		}
+	});
+
 	for (const width of [480, 335]) {
-		it(`keeps the Bank account row’s hover fill inside its divider at ${width}px`, async () => {
+		it(`insets the Stocks icon and fee inside its rounded highlight at ${width}px`, async () => {
 			const host = await mount(WITH_STOCK, { ports: PLEDGES });
 			host.style.inlineSize = `${width}px`;
 			const root = shadow(host);
@@ -2140,26 +2178,29 @@ describe('the first step’s pill, Continue and drawer', () => {
 			await frames();
 			const layer = root.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
 			await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
-			const bank = () => root.querySelector('.ds-option-row[data-method="ach"]') as HTMLElement;
-			await userEvent.hover(bank());
-			// read after the hover: the rows are rebuilt when a wallet reports in, which may land here.
-			const row = bank();
-			const divider = (row.parentElement as HTMLElement).getBoundingClientRect();
+			const stock = () => root.querySelector('.ds-option-row[data-method="stock"]') as HTMLElement;
+			await userEvent.hover(stock());
+			// a wallet reporting in can rebuild the list during the hover.
+			const row = stock();
+			const sheet = (root.querySelector('.ds-bottom-sheet') as HTMLElement).getBoundingClientRect();
 			const fill = row.getBoundingClientRect();
 			const mark = (
 				row.querySelector('.ds-option-row-logo') as HTMLElement
 			).getBoundingClientRect();
-
+			const fee = row.querySelector('.ds-option-row-meta') as HTMLElement;
+			expect(fee.textContent).toBe('No fee');
 			expect(getComputedStyle(row).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-			expect(getComputedStyle(row.parentElement as HTMLElement).borderTopWidth).toBe('1px');
-			expect(fill.left).toBeCloseTo(divider.left, 1);
-			expect(fill.right).toBeCloseTo(divider.right, 1);
-			expect(mark.left).toBeCloseTo(divider.left, 1);
+			expect(parseFloat(getComputedStyle(row).borderRadius)).toBeGreaterThan(0);
+			for (const item of root.querySelectorAll('.ds-option-rows > li')) {
+				expect(getComputedStyle(item).borderTopWidth).toBe('0px');
+			}
+			expect(fill.left - sheet.left).toBeCloseTo(width === 480 ? 16 : 8, 1);
+			expect(sheet.right - fill.right).toBeCloseTo(fill.left - sheet.left, 1);
+			expect(mark.left - fill.left).toBeCloseTo(8, 1);
+			expect(fill.right - fee.getBoundingClientRect().right).toBeCloseTo(8, 1);
 			await userEvent.unhover(row);
 		});
 
-		// the ring a row takes from the keys stands clear of what the row draws: its mark at the start
-		// and its tick or cost at the end, with both still on the divider's edges.
 		it(`rings a row the keys reach clear of its mark and its tick or cost at ${width}px`, async () => {
 			const host = await mount(WITH_STOCK, { ports: PLEDGES });
 			host.style.inlineSize = `${width}px`;
@@ -2190,7 +2231,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 				const trailing = [
 					...row.querySelectorAll<Element>('.ds-option-row-meta, .ds-option-row-check')
 				].filter((node) => !node.hasAttribute('hidden'));
-				const divider = (row.parentElement as HTMLElement).getBoundingClientRect();
+
 				const mark = (
 					row.querySelector('.ds-option-row-logo') as HTMLElement
 				).getBoundingClientRect();
@@ -2201,11 +2242,11 @@ describe('the first step’s pill, Continue and drawer', () => {
 				expect(mark.left, name).toBeGreaterThanOrEqual(inner.left - 0.01);
 				expect(mark.top, name).toBeGreaterThanOrEqual(inner.top - 0.01);
 				expect(mark.bottom, name).toBeLessThanOrEqual(inner.bottom + 0.01);
-				expect(mark.left, name).toBeCloseTo(divider.left, 1);
+				expect(mark.left - box.left, name).toBeCloseTo(8, 1);
 				for (const node of trailing) {
 					const end = node.getBoundingClientRect();
 					expect(end.right, name).toBeLessThanOrEqual(inner.right + 0.01);
-					expect(end.right, name).toBeCloseTo(divider.right, 1);
+					expect(box.right - end.right, name).toBeCloseTo(8, 1);
 				}
 				// one ring: the card's own ring shadow is not drawn a second time around the row's.
 				expect(drawn.boxShadow, name).toBe('none');

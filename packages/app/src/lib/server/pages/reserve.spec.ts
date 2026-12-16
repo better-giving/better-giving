@@ -106,7 +106,7 @@ describe('the gift form’s reserve', () => {
 	it('steps four one-time suggestions where the trigger’s run fits one line and where the inset widens', () => {
 		const { steps } = giftFormReserve(FOUR, PLAIN);
 		expect(steps.map((step) => step.height)).toEqual([429.5, 409.5, 425.5]);
-		expect(steps[1]?.from).toBe(312);
+		expect(steps[1]?.from).toBe(315);
 		expect(steps[2]?.from).toBe(416);
 	});
 

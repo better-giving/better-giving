@@ -348,7 +348,7 @@ function readSheets() {
 		mark: triggerLength('var(--ds-avatar)'),
 		markOverlap: triggerLength(
 			declared(
-				avatarTriggerSheet,
+				seamSheet,
 				'.ds-avatar-trigger .ds-avatar-group > .ds-avatar:not(:first-child)',
 				'margin-inline-start'
 			)

@@ -1236,15 +1236,54 @@ describe('the lines between a tray’s options', () => {
 			const shadow = await mountAt({ ...CONFIG, frequencies: [...frequencies] }, width, scheme);
 			const track = shadow.querySelector('.segment') as HTMLElement;
 			const reach = overreach(track);
-			const tops = Array.from(track.querySelectorAll(':scope > label'), (option) =>
-				Math.round(option.getBoundingClientRect().top)
+			const cells = Array.from(track.querySelectorAll(':scope > label'), (option) =>
+				option.getBoundingClientRect()
 			);
-			const between = tops.filter((top, at) => at > 0 && top === tops[at - 1]).length;
-
-			expect(Object.keys(reach)).toHaveLength(between);
+			const rows = [...new Set(cells.map((cell) => cell.top))];
+			const columns = cells.filter((cell) => cell.top === rows[0]);
+			const bounds = inner(track);
+			const drawn = lines(track).map(({ box }) => box);
+			const across = drawn.filter((box) => box.bottom - box.top === 1);
+			const down = drawn.filter((box) => box.right - box.left === 1);
+			expect(cells).toHaveLength(frequencies.length);
+			expect(across).toHaveLength(rows.length - 1);
+			for (const [i, line] of across.entries()) {
+				const above = cells.find((cell) => cell.top === rows[i]) as DOMRect;
+				expect(line.top + 0.5).toBeCloseTo((above.bottom + (rows[i + 1] as number)) / 2, 1);
+				expect(line.left).toBeCloseTo(bounds.left, 1);
+				expect(line.right).toBeCloseTo(bounds.right, 1);
+			}
+			expect(down).toHaveLength((columns.length - 1) * rows.length);
+			for (const [i, line] of down.entries()) {
+				const row = Math.floor(i / (columns.length - 1));
+				const column = i % (columns.length - 1);
+				const gap =
+					((columns[column] as DOMRect).right + (columns[column + 1] as DOMRect).left) / 2;
+				expect(line.left + 0.5).toBeCloseTo(gap, 1);
+				expect(line.top).toBeCloseTo(across[row - 1]?.top ?? bounds.top, 1);
+				expect(line.bottom).toBeCloseTo(across[row]?.bottom ?? bounds.bottom, 1);
+			}
 			for (const [name, by] of Object.entries(reach)) expect(by, name).toEqual(INSIDE);
 		}
 	);
+
+	it('keeps the wrapped How often grid still while pressing Yearly', async () => {
+		const shadow = await mountAt(
+			{ ...CONFIG, frequencies: ['one_time', 'monthly', 'yearly'] },
+			'300px',
+			'light'
+		);
+		const track = shadow.querySelector('.segment') as HTMLElement;
+		const yearly = track.querySelector('label:last-child') as HTMLElement;
+		const before = lines(track);
+		expect(before).toHaveLength(3);
+		expect(
+			await pressed(yearly, () => {
+				expect(lines(track)).toEqual(before);
+				return yearly.matches(':active') ? 'pressed' : 'idle';
+			})
+		).toBe('pressed');
+	});
 
 	// the track's lines turn at `@container (width < 17.5em)` and `(width < 11.5em)` in ./parts.css,
 	// three and two of `.segment`'s track minimum in ./layout.css and the `--_sp2` gaps between them,
@@ -1259,7 +1298,7 @@ describe('the lines between a tray’s options', () => {
 		{
 			edge: 17.5,
 			frequencies: ['one_time', 'monthly', 'yearly'] as const,
-			wrapped: [false, true, false],
+			wrapped: [false, true, true],
 			across: [false, true, true]
 		},
 		{
@@ -1304,7 +1343,9 @@ describe('the lines between a tray’s options', () => {
 				expect(Math.abs(at.width - (target + by)), label).toBeLessThanOrEqual(SUBPIXEL);
 				expect(at.rows, label).toBe(rows);
 				expect(at.verticals, label).toEqual(verticals);
-				expect(Object.keys(at.reach), label).toHaveLength(verticals.filter(Boolean).length);
+				expect(Object.keys(at.reach), label).toHaveLength(
+					verticals.filter(Boolean).length + rows - 1
+				);
 				for (const [name, reach] of Object.entries(at.reach)) {
 					expect(reach, `${name}, ${label}`).toEqual(INSIDE);
 				}
@@ -3554,14 +3595,12 @@ describe('the surfaces a donor operates', () => {
 		}
 	});
 
-	// the gap between two cadences is ruled in a border step off the track's `--_n3`, rung 6. the
-	// amount tray rules its gaps in the next step, rung 7, the tray's own edge, before a refusal and
-	// after it, when the tray's edge has turned the danger colour and the lines have not.
+	// both trays keep the same dividers when a refused amount changes the outer edge.
 	it('rules the cadence gaps and the amount gaps each in a border step that shows on its ground, refused or not', async () => {
 		const { shadow } = await mount();
 		const second = shadow.querySelector('.segment > label + label') as HTMLElement;
 
-		expect(getComputedStyle(second, '::before').backgroundColor).toBe(token(shadow, '--_n6'));
+		expect(getComputedStyle(second, '::before').backgroundColor).toBe(token(shadow, '--_n7'));
 
 		(shadow.querySelector('.other input') as HTMLInputElement).click();
 		await settle();

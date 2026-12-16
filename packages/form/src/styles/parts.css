@@ -124,29 +124,19 @@
 	--ds-text-xs: max(12px, calc(var(--ds-rem) * 0.75));
 }
 
-/*
- * the drawer's rows span the hairline between them and no more, as the design draws them: the
- * registry's option row reaches its fill two spacing steps past the list on each side and pads its
- * mark and cost back in by the same (`.ds-option-row` in ../registry/styles/option-row-css.css), so a
- * hovered row's fill stands past the divider at both ends. both are taken back here, by order at the
- * registry's own weight, and the mark and the cost stay on the list's edges.
- *
- * the registry rings the row inside its own box (`.ds-option-row:focus-visible` there), which with
- * the padding taken back lands on the mark and the cost, so the same ring stands outside the box
- * instead, at no offset: over the hairlines, clear of everything the row draws. the row takes no
- * ring shadow of the card's (the focus block near the end of this sheet), so it is one ring.
- *
- * the hover and selection fills meet the ends of each divider. keep those corners square until
- * the registry has an edge-to-edge option row.
- */
-.ds-option-row {
-	margin-inline: 0;
-	padding-inline: 0;
-	border-radius: 0;
+/* keep the registry's padded hit area and inset focus ring around each payment method. */
+.ds-option-rows > li {
+	border-block-start: none;
 }
 
-.ds-option-row:focus-visible {
-	outline-offset: 0;
+@media (hover: hover) and (pointer: fine) {
+	.ds-option-row:hover:not([aria-disabled='true']) {
+		background-color: var(--_n3);
+	}
+}
+
+.ds-option-row:active:not([aria-disabled='true']) {
+	background-color: var(--_n4);
 }
 
 [part~='card'] {
@@ -1042,27 +1032,60 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	border: var(--_border) solid var(--_edge-control);
 }
 
-/*
- * the lines between the cadences: a hairline standing in the middle of each gap on the track, the
- * separator rung, `--_n6`, a step fainter than the track's own edge. each is drawn by the option
- * after the gap and is cell-high, and none stands before an option that opens a row: three cadences
- * on a narrow card wrap (`.segment` in ./layout.css), and a line before the one that wrapped would
- * stand in the track's pad.
- */
-.segment > label {
-	position: relative;
+/* resolve the gap at the track's type size, not the smaller size of its labels. */
+.segment > label + label::before,
+.segment > label + label::after {
+	position: absolute;
+	pointer-events: none;
+	font-size: var(--_root-size);
+	background: var(--_n7);
 }
 
 .segment > label + label::before {
 	content: '';
-	position: absolute;
 	inset-inline-start: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
 	inset-block: 0;
 	inline-size: var(--_border);
-	background: var(--_n6);
+}
+
+/* a wrapped row starts with a line across the track's content box. */
+.segment > label + label::after {
+	inset-inline-start: 0;
+	inset-block-start: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
+	inline-size: 100cqi;
+	block-size: var(--_border);
+}
+
+/* raw-length-ok: three track minimums and two --_sp2 gaps in ./layout.css. */
+@container (width < 17.5em) {
+	/* the third option continues the second's divider beside the empty cell. */
+	.segment > label:nth-child(2):not(:last-child)::before {
+		inset-block-end: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
+	}
+
+	.segment > label:nth-child(3)::before {
+		inset-inline-start: calc(100% + (var(--_sp2) - var(--_border)) / 2);
+		inset-block-start: calc(-1 * (var(--_sp2) + var(--_border)) / 2);
+	}
+
+	.segment > label:nth-child(3)::after {
+		content: '';
+	}
+}
+
+/* raw-length-ok: two track minimums and one --_sp2 gap. */
+@container (width < 11.5em) {
+	.segment > label + label::before {
+		content: none;
+	}
+
+	.segment > label + label::after {
+		content: '';
+	}
 }
 
 /* the text scales above the radio during a press. keep the whole hit area on the radio. */
+.segment > label > span,
 .tiles > label > span {
 	pointer-events: none;
 }
@@ -1132,25 +1155,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	inset-inline: 0;
 	inset-block-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
 	block-size: var(--_border);
-}
-
-/*
- * where the track holds two options across, the odd ones open a row; where it holds one, every
- * option does. each width is that many of `.segment`'s track minimum in ./layout.css and the gaps
- * between them.
- */
-/* raw-length-ok: three track minimums and two `--_sp2` gaps. */
-@container (width < 17.5em) {
-	.segment > label:nth-child(odd)::before {
-		content: none;
-	}
-}
-
-/* raw-length-ok: two track minimums and one `--_sp2` gap. */
-@container (width < 11.5em) {
-	.segment > label + label::before {
-		content: none;
-	}
 }
 
 /*
