@@ -9,6 +9,7 @@ import {
 } from '$lib/server/accounting/connect-link';
 import { AGENT_PROMPT_PATH, OPENAPI_PATH } from '$lib/server/integrations/openapi';
 import { CONNECTOR_BASE_PATH } from '$lib/server/connector/surface';
+import { PHOTO_LINK_PATH } from '$lib/server/connector/photos';
 import { INTEGRATIONS_BASE_PATH } from '$lib/server/integrations/surface';
 import { ZAPIER_BASE_PATH } from '$lib/server/zapier/surface';
 import { CHARIOT_WEBHOOK_PATH } from '@better-giving/operator/chariot/webhook-subscription';
@@ -354,6 +355,11 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// and only while the connection that asked for it stands ($lib/server/connector/photos.ts). its
 	// write lands in the page's draft alone, through the dashboard's own guarded writer.
 	'routes/photo.$token.tsx',
+	// the token-free upload endpoint beside it: the same single-use 256-bit token presented in
+	// `Authorization: Bearer <token>` so callers that log or trace outbound URLs do not record it.
+	// same capability, same expiry and single-use claim, checked before the body is read, writing
+	// only to the page's draft ($lib/server/connector/photos.ts).
+	'routes/photo._index.ts',
 	// a donor's own page for one gift, opened from their receipt, the pack or the thank-you with no
 	// session: the 160-bit token is the permission, as the photo link's is, and the page reads one
 	// gift by it. it charges nothing, as ./routes/reset.tsx charges nothing — a random token is not
@@ -792,9 +798,17 @@ describe('the route surface', () => {
 		{ address: '/programs/019fb600-0000-7000-8000-000000000001', file: PROGRAM_PAGE },
 		{ address: '/programs/019fb600-0000-7000-8000-000000000001/preview', file: PROGRAM_PREVIEW },
 		{ address: '/fundraise', file: 'routes/fundraise._index.tsx' },
+		{ address: PHOTO_LINK_PATH, file: 'routes/photo._index.ts' },
+		{ address: `${PHOTO_LINK_PATH}/some-token`, file: 'routes/photo.$token.tsx' },
 		{ address: API_BASE_PATH, file: API_LAYOUT }
 	])('keeps $address on $file', async ({ address, file }) => {
 		expect(await matchedFileAt(address)).toBe(file);
+	});
+
+	it('keeps the token-in-path photo route a sibling of the bearer route, not nested under it', () => {
+		const tokenRoute = routes.find((r) => r.file === 'routes/photo.$token.tsx');
+		expect(tokenRoute?.path).toBe(`${PHOTO_LINK_PATH}/:token`);
+		expect(tokenRoute?.ancestors).toEqual([]);
 	});
 
 	/**
