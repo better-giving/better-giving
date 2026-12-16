@@ -816,6 +816,7 @@ it('answers the control last pressed, and describes only that control, when the 
 	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
 	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
 	expect(remove.hasAttribute('aria-describedby')).toBe(false);
+	expect(removeAlertOf(remove)?.textContent).toBe('');
 });
 
 it('explains a last admin’s refused removal under the button without submitting', async () => {
