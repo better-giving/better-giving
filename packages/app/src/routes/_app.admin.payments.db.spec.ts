@@ -1088,26 +1088,33 @@ describe('where the wallet buttons are drawn', () => {
 		expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
 	});
 
-	it('is not everywhere where a registration is switched off, or a wallet is inactive on it', async () => {
+	it('is not everywhere where a registration is switched off', async () => {
 		stub.ports.stripe = await stripeAccount({
 			domains: { ok: true, value: [{ host: 'give.example', enabled: false, wallets: DRAWING }] }
 		});
-		expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
 
-		stub.ports.stripe = await stripeAccount({
-			domains: {
-				ok: true,
-				value: [
-					{
-						host: 'give.example',
-						enabled: true,
-						wallets: { ...DRAWING, apple_pay: { state: 'inactive', detail: 'Not yet.' } }
-					}
-				]
-			}
-		});
 		expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
 	});
+
+	it.each(['apple_pay', 'google_pay'] as const)(
+		'is not everywhere where %s alone is inactive on a registered site',
+		async (wallet) => {
+			stub.ports.stripe = await stripeAccount({
+				domains: {
+					ok: true,
+					value: [
+						{
+							host: 'give.example',
+							enabled: true,
+							wallets: { ...DRAWING, [wallet]: { state: 'inactive', detail: 'Not yet.' } }
+						}
+					]
+				}
+			});
+
+			expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
+		}
+	);
 });
 
 describe('Set up recurring gifts', () => {

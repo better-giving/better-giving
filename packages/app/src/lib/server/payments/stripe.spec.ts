@@ -3590,6 +3590,8 @@ function domainList(...data: unknown[]) {
 }
 
 describe('listWalletDomains', () => {
+	const INACTIVE = { state: 'inactive', detail: null };
+
 	/**
 	 * the wallets this app draws come back per hostname, and nothing else does.
 	 *
@@ -3598,26 +3600,25 @@ describe('listWalletDomains', () => {
 	 * no button for and would have to invent a sentence about — so the whole value is compared
 	 * rather than the fields that were remembered.
 	 */
-	it('reports the drawn wallets on a registered hostname and carries nothing else', async () => {
-		const { httpClient, calls } = recording([
-			{ status: 200, json: domainList(domain({ apple_pay: { status: 'inactive' } })) }
-		]);
+	it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+		['Apple Pay', { apple_pay: { status: 'inactive' } }, { ...DRAWING, apple_pay: INACTIVE }],
+		['Google Pay', { google_pay: { status: 'inactive' } }, { ...DRAWING, google_pay: INACTIVE }]
+	])(
+		'reports the drawn wallets on a registered hostname with %s inactive, and carries nothing else',
+		async (_wallet, blocks, wallets) => {
+			// an inactive Link block is one this deployment draws no button for, so it moves nothing.
+			const { httpClient, calls } = recording([
+				{ status: 200, json: domainList(domain({ ...blocks, link: { status: 'inactive' } })) }
+			]);
 
-		const result = await createStripeProvider(CREDENTIALS, { httpClient }).listWalletDomains();
+			const result = await createStripeProvider(CREDENTIALS, { httpClient }).listWalletDomains();
 
-		expect(calls[0]?.method).toBe('GET');
-		expect(calls[0]?.path.startsWith('/v1/payment_method_domains')).toBe(true);
-		expect(result.ok && result.value).toEqual([
-			{
-				host: WALLET_HOST,
-				enabled: true,
-				wallets: {
-					...DRAWING,
-					apple_pay: { state: 'inactive', detail: null }
-				}
-			}
-		]);
-	});
+			expect(calls[0]?.method).toBe('GET');
+			expect(calls[0]?.path.startsWith('/v1/payment_method_domains')).toBe(true);
+			expect(result.ok && result.value).toEqual([{ host: WALLET_HOST, enabled: true, wallets }]);
+		}
+	);
+
 	/**
 	 * Stripe's own sentence about a wallet it is not drawing comes across with the status word.
 	 *

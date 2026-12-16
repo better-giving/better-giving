@@ -213,6 +213,9 @@ describe('a Stripe card', () => {
 		]);
 		expect(block(stripe, 'Webhooks')?.querySelector('summary')?.textContent).toBe('16 events');
 		expect(stripe.querySelector('.adm-banner')).toBeNull();
+		expect([...stripe.querySelectorAll('button')].map((one) => one.textContent)).not.toContain(
+			'Register all sites'
+		);
 	});
 
 	it('offers Register all sites where the wallet buttons are not showing everywhere, and posts that form', async () => {

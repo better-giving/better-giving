@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PaymentProvider, PaymentResult, WalletDomain } from './provider';
+import type { PaymentProvider, PaymentResult, Wallet, WalletDomain } from './provider';
 import { createPaymentProviders } from './factory';
 import { levelWalletDomains, readWalletDomains } from './wallet-domains';
 
@@ -132,9 +132,18 @@ describe('readWalletDomains', () => {
 		});
 	});
 
+	const NOT_WITH_APPLE: WalletDomain['wallets']['apple_pay'] = {
+		state: 'inactive',
+		detail: 'This domain is not registered with Apple.'
+	};
+	const NOT_WITH_GOOGLE: WalletDomain['wallets']['google_pay'] = {
+		state: 'inactive',
+		detail: 'This domain is not registered with Google.'
+	};
+
 	/**
-	 * a hostname drawing one of the two names the one it is missing, and says what Stripe said about
-	 * it.
+	 * a hostname not drawing both wallets names each one it is missing, and says what Stripe said
+	 * about it.
 	 *
 	 * the state that is invisible without it. the site is registered and switched on, most donors see
 	 * what they expect, and the ones on an iPhone see one button fewer — so the reading has to say
@@ -143,33 +152,29 @@ describe('readWalletDomains', () => {
 	 * only thing on this screen that can point anywhere. a wallet Stripe is drawing carries
 	 * null and gets no line drawn under it.
 	 */
-	it('names the wallet that is not active and carries what Stripe said', async () => {
-		const reading = await readWalletDomains(
-			port(
-				holding(
-					domain({
-						wallets: {
-							apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-							google_pay: { state: 'active', detail: null }
-						}
-					})
-				)
-			),
-			[HOST]
-		);
+	it.each<[string, WalletDomain['wallets'], Wallet[]]>([
+		['Apple Pay alone', { ...DRAWING, apple_pay: NOT_WITH_APPLE }, ['apple_pay']],
+		['Google Pay alone', { ...DRAWING, google_pay: NOT_WITH_GOOGLE }, ['google_pay']],
+		[
+			'both, in the order the wallets are listed',
+			{ apple_pay: NOT_WITH_APPLE, google_pay: NOT_WITH_GOOGLE },
+			['apple_pay', 'google_pay']
+		]
+	])(
+		'names the wallets that are not active and carries what Stripe said: %s',
+		async (_case, wallets, inactiveWallets) => {
+			const reading = await readWalletDomains(port(holding(domain({ wallets }))), [HOST]);
 
-		expect(reading.state === 'read' && reading.hosts[0]).toEqual({
-			host: HOST,
-			state: 'registered',
-			drawing: true,
-			wallets: {
-				apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-				google_pay: { state: 'active', detail: null }
-			},
-			inactiveWallets: ['apple_pay'],
-			complete: false
-		});
-	});
+			expect(reading.state === 'read' && reading.hosts[0]).toEqual({
+				host: HOST,
+				state: 'registered',
+				drawing: true,
+				wallets,
+				inactiveWallets,
+				complete: false
+			});
+		}
+	);
 
 	/**
 	 * the hosts come back in the order they were asked about, whatever order the account lists them
