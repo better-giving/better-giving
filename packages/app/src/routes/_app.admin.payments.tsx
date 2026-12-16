@@ -600,7 +600,7 @@ function ProcessorCard({ card }: { readonly card: Card }) {
 				<h2>{card.label}</h2>
 				<StatusWord tone={header.tone}>{header.word}</StatusWord>
 			</div>
-			{card.rails === null && card.link === null ? (
+			{card.rails === null && card.wallets === null ? (
 				<p className="adm-hint">{TAKES[card.processor]}</p>
 			) : null}
 			{card.unreadable === null ? null : (
@@ -648,17 +648,17 @@ type WalletsAnswer = {
 };
 
 /**
- * the ledger of ways a donor may give on this account, Link last, and the press that registers
- * this site's addresses where Link is not drawn on all of them.
+ * the ledger of ways a donor may give on this account, the wallet buttons last, and the press that
+ * registers this site's addresses where they are not drawn on all of them.
  */
 function DonationMethods({ card }: { readonly card: Card }) {
-	const linkRow = `${useId()}-link`;
+	const walletsRow = `${useId()}-wallets`;
 	const fetcher = useFetcher<WalletsAnswer>();
 	const busy = fetcher.state !== 'idle';
-	const pressable = card.link === 'not_everywhere';
-	useFocusWhenGone(pressable, linkRow);
+	const pressable = card.wallets === 'not_everywhere';
+	useFocusWhenGone(pressable, walletsRow);
 
-	if (card.rails === null && card.link === null) return null;
+	if (card.rails === null && card.wallets === null) return null;
 	return (
 		<div className="adm-named">
 			<h3>Donation methods</h3>
@@ -674,15 +674,19 @@ function DonationMethods({ card }: { readonly card: Card }) {
 						note={row.note === null ? undefined : <MarkedText text={row.note} />}
 					/>
 				))}
-				{card.link === null ? null : (
+				{card.wallets === null ? null : (
 					<StatusLine
-						id={linkRow}
+						id={walletsRow}
 						labelAs="span"
-						label="Link"
+						label="Wallet buttons"
 						word={pressable ? 'Not showing everywhere' : 'Showing'}
 						wordOnMark={!pressable}
 						tone={pressable ? 'attention' : 'done'}
-						note={pressable ? 'Link shows only on sites registered with Stripe.' : undefined}
+						note={
+							pressable
+								? 'Apple Pay and Google Pay show only on sites registered with Stripe.'
+								: undefined
+						}
 					/>
 				)}
 			</StatusLedger>
@@ -703,7 +707,7 @@ function DonationMethods({ card }: { readonly card: Card }) {
 
 /**
  * what the last Register all sites press could not do. a press that registered everything says
- * nothing here: the Link row it redraws is the answer.
+ * nothing here: the Wallet buttons row it redraws is the answer.
  */
 function WalletsOutcome({ answer }: { readonly answer: WalletsAnswer | undefined }) {
 	const unreached = resultFor(WALLETS_FORM, answer)?.error?.['']?.[0];

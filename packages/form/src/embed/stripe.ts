@@ -754,7 +754,7 @@ export function createPaymentSurface(
 			// option of its own beside the card (https://docs.stripe.com/payments/link/instant-bank-payments),
 			// which is a second list of rails under the rail the donor already picked.
 			//
-			// **all three owe every site this form is embedded on a payment method domain
+			// **each of these owes every site this form is embedded on a payment method domain
 			// registration against the org's own account, which is per host and permanent**
 			// (https://docs.stripe.com/payments/payment-methods/pmd-registration). the console keeps
 			// that registration levelled (`packages/app/src/lib/server/payments/wallet-domains.ts`),

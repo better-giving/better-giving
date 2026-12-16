@@ -45,7 +45,7 @@ const STRIPE: Card = {
 		{ rail: 'card', label: 'Card', standing: 'approved', note: null },
 		{ rail: 'ach', label: 'Bank account', standing: 'never_requested', note: null }
 	],
-	link: 'everywhere',
+	wallets: 'everywhere',
 	notices: 'working',
 	endpointListed: true,
 	recurring: 'ready',
@@ -202,7 +202,7 @@ describe('a Stripe card', () => {
 		expect(lines(stripe, 'Donation methods')).toEqual([
 			['Card', ''],
 			['Bank account', 'Not asked for'],
-			['Link', '']
+			['Wallet buttons', '']
 		]);
 		expect(block(stripe, 'Payment notices')?.textContent).toContain(
 			'Stripe tells this site each time a gift is paid.'
@@ -215,17 +215,19 @@ describe('a Stripe card', () => {
 		expect(stripe.querySelector('.adm-banner')).toBeNull();
 	});
 
-	it('offers Register all sites where Link is not showing everywhere, and posts that form', async () => {
+	it('offers Register all sites where the wallet buttons are not showing everywhere, and posts that form', async () => {
 		const { root, posted } = screen(
-			{ cards: [{ ...STRIPE, link: 'not_everywhere' }] },
+			{ cards: [{ ...STRIPE, wallets: 'not_everywhere' }] },
 			{ wallets: { state: 'levelled', failed: [] } }
 		);
 		const methods = block(card(root, 'Stripe'), 'Donation methods');
 		expect(lines(card(root, 'Stripe'), 'Donation methods').at(-1)).toEqual([
-			'Link',
+			'Wallet buttons',
 			'Not showing everywhere'
 		]);
-		expect(methods?.textContent).toContain('Link shows only on sites registered with Stripe.');
+		expect(methods?.textContent).toContain(
+			'Apple Pay and Google Pay show only on sites registered with Stripe.'
+		);
 
 		await press(methods, 'Register all sites');
 
@@ -236,7 +238,7 @@ describe('a Stripe card', () => {
 
 	it('names each site the press could not register', async () => {
 		const { root } = screen(
-			{ cards: [{ ...STRIPE, link: 'not_everywhere' }] },
+			{ cards: [{ ...STRIPE, wallets: 'not_everywhere' }] },
 			{
 				wallets: {
 					state: 'levelled',
@@ -258,7 +260,7 @@ describe('a Stripe card', () => {
 					{
 						...STRIPE,
 						rails: null,
-						link: null,
+						wallets: null,
 						unreadable: {
 							says: ['which ways of paying it can take', 'which sites draw wallet buttons'],
 							detail: 'Stripe refused `STRIPE_SECRET_KEY`.'
@@ -375,7 +377,7 @@ describe('payment notices', () => {
 		processor: 'nowpayments',
 		label: 'NOWPayments',
 		rails: null,
-		link: null,
+		wallets: null,
 		recurring: null,
 		endpointListed: null
 	};
@@ -482,7 +484,7 @@ describe('a PayPal card', () => {
 		processor: 'paypal',
 		label: 'PayPal',
 		rails: null,
-		link: null,
+		wallets: null,
 		charityRate: true
 	};
 
@@ -527,7 +529,7 @@ describe('a Chariot card', () => {
 		processor: 'chariot',
 		label: 'Chariot',
 		rails: null,
-		link: null
+		wallets: null
 	};
 
 	it('says it is not taking gifts, and donation forms stay offline, where notices are unset', () => {

@@ -1288,7 +1288,7 @@ function walletStanding(
  *
  * the id is the omission that matters: it is what switching a hostname back on takes, and
  * `registerWalletDomain` does that from the hostname, so nothing outside this module ever holds
- * one. the three wallets are read by name and Stripe's other blocks are dropped rather than
+ * one. the wallets are read by name and Stripe's other blocks are dropped rather than
  * carried, which is `WALLETS` in ./provider.ts's rule — and the hash is written out rather than
  * built by a loop so that a wallet added to that list stops this compiling.
  */
@@ -1298,8 +1298,7 @@ function summariseDomain(registered: Stripe.PaymentMethodDomain): WalletDomain {
 		enabled: registered.enabled,
 		wallets: {
 			apple_pay: walletStanding(registered.apple_pay),
-			google_pay: walletStanding(registered.google_pay),
-			link: walletStanding(registered.link)
+			google_pay: walletStanding(registered.google_pay)
 		}
 	};
 }

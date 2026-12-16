@@ -358,7 +358,7 @@ export default function StatusStatusLinePreview() {
 				/>
 				<StatusLine
 					labelAs="span"
-					label="Link"
+					label="Wallet buttons"
 					word="Not showing everywhere"
 					tone="attention"
 					note="The one row here carrying a sentence, which takes the whole of the row under the head rather than the label's own column."

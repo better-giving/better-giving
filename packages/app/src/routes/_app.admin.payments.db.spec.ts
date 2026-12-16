@@ -463,8 +463,7 @@ const STRIPE_WEBHOOK_SECRET = 'whsec_SomethingSecretAndLong';
 /** every drawn wallet active, with nothing said about any of them. */
 const DRAWING: WalletDomain['wallets'] = {
 	apple_pay: { state: 'active', detail: null },
-	google_pay: { state: 'active', detail: null },
-	link: { state: 'active', detail: null }
+	google_pay: { state: 'active', detail: null }
 };
 
 /** what one case scripts a Stripe account to hold; every arm left out answers as a working one. */
@@ -592,7 +591,7 @@ describe('a deployment set up on Stripe', () => {
 			['apple_pay', 'approved'],
 			['google_pay', 'approved']
 		]);
-		expect(stripe?.link).toBe('everywhere');
+		expect(stripe?.wallets).toBe('everywhere');
 		expect(stripe?.notices).toBe('working');
 		expect(stripe?.recurring).toBe('ready');
 	});
@@ -702,7 +701,7 @@ describe('a Stripe account this deployment could not read', () => {
 			],
 			detail: 'The account’s own approvals could not be read. Stripe refused STRIPE_SECRET_KEY.'
 		});
-		expect([stripe?.rails, stripe?.link, stripe?.notices, stripe?.recurring]).toEqual([
+		expect([stripe?.rails, stripe?.wallets, stripe?.notices, stripe?.recurring]).toEqual([
 			null,
 			null,
 			null,
@@ -785,7 +784,7 @@ describe('a deployment set up on a processor that publishes no per-rail approval
 		const paypal = await cardOf('paypal', PAYPAL_ONLY);
 
 		expect(paypal.rails).toBeNull();
-		expect(paypal.link).toBeNull();
+		expect(paypal.wallets).toBeNull();
 	});
 
 	it('draws the rail that is short of approval, with the deployment’s sentence about it', async () => {
@@ -936,10 +935,10 @@ describe('a deployment set up on NOWPayments', () => {
 		expect((await cardOf('nowpayments', IPN_SET)).notices).toBe('working');
 	});
 
-	it('draws no ledger, no Link and no repeating gifts where the account has a coin', async () => {
+	it('draws no ledger, no wallet buttons and no repeating gifts where the account has a coin', async () => {
 		const card = await cardOf('nowpayments', NOWPAYMENTS_ONLY);
 
-		expect([card.rails, card.link, card.recurring, card.unreadable]).toEqual([
+		expect([card.rails, card.wallets, card.recurring, card.unreadable]).toEqual([
 			null,
 			null,
 			null,
@@ -1066,8 +1065,8 @@ function listSite(id: string, origin: string, position: number): Promise<unknown
 	);
 }
 
-describe('where Link is drawn', () => {
-	it('is everywhere where this address and every listed site are registered and drawing it', async () => {
+describe('where the wallet buttons are drawn', () => {
+	it('is everywhere where this address and every listed site are registered and drawing them', async () => {
 		await listSite('ste_1', 'https://www.hope.example', 0);
 		stub.ports.stripe = await stripeAccount({
 			domains: {
@@ -1079,21 +1078,21 @@ describe('where Link is drawn', () => {
 			}
 		});
 
-		expect((await cardOf('stripe')).link).toBe('everywhere');
+		expect((await cardOf('stripe')).wallets).toBe('everywhere');
 	});
 
 	it('is not everywhere where a listed site is not registered', async () => {
 		await listSite('ste_1', 'https://www.hope.example', 0);
 		stub.ports.stripe = await stripeAccount();
 
-		expect((await cardOf('stripe')).link).toBe('not_everywhere');
+		expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
 	});
 
-	it('is not everywhere where a registration is switched off, or Link is inactive on it', async () => {
+	it('is not everywhere where a registration is switched off, or a wallet is inactive on it', async () => {
 		stub.ports.stripe = await stripeAccount({
 			domains: { ok: true, value: [{ host: 'give.example', enabled: false, wallets: DRAWING }] }
 		});
-		expect((await cardOf('stripe')).link).toBe('not_everywhere');
+		expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
 
 		stub.ports.stripe = await stripeAccount({
 			domains: {
@@ -1102,12 +1101,12 @@ describe('where Link is drawn', () => {
 					{
 						host: 'give.example',
 						enabled: true,
-						wallets: { ...DRAWING, link: { state: 'inactive', detail: 'Not yet.' } }
+						wallets: { ...DRAWING, apple_pay: { state: 'inactive', detail: 'Not yet.' } }
 					}
 				]
 			}
 		});
-		expect((await cardOf('stripe')).link).toBe('not_everywhere');
+		expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
 	});
 });
 

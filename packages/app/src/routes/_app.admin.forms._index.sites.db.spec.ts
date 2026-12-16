@@ -79,7 +79,7 @@ function walletPort(): PaymentProvider {
 				value: {
 					host,
 					enabled: true,
-					wallets: { apple_pay: active, google_pay: active, link: active }
+					wallets: { apple_pay: active, google_pay: active }
 				}
 			};
 		}

@@ -24,8 +24,7 @@ const OTHER_HOST = 'www.donate.example.org';
  */
 const DRAWING: WalletDomain['wallets'] = {
 	apple_pay: { state: 'active', detail: null },
-	google_pay: { state: 'active', detail: null },
-	link: { state: 'active', detail: null }
+	google_pay: { state: 'active', detail: null }
 };
 
 /** one registered hostname as the port reports it, drawing every wallet. */
@@ -134,25 +133,24 @@ describe('readWalletDomains', () => {
 	});
 
 	/**
-	 * a hostname drawing one of the three names the two it is missing, and says what Stripe said
-	 * about each.
+	 * a hostname drawing one of the two names the one it is missing, and says what Stripe said about
+	 * it.
 	 *
 	 * the state that is invisible without it. the site is registered and switched on, most donors see
 	 * what they expect, and the ones on an iPhone see one button fewer — so the reading has to say
 	 * which wallet, and then what to do about it. the second half is the sentence: what an inactive
 	 * wallet is short of is a requirement on the operator's own domain, so Stripe's own words are the
-	 * only thing on this screen that can point anywhere. a wallet Stripe said nothing about carries
+	 * only thing on this screen that can point anywhere. a wallet Stripe is drawing carries
 	 * null and gets no line drawn under it.
 	 */
-	it('names the wallets that are not active and carries what Stripe said', async () => {
+	it('names the wallet that is not active and carries what Stripe said', async () => {
 		const reading = await readWalletDomains(
 			port(
 				holding(
 					domain({
 						wallets: {
 							apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-							google_pay: { state: 'active', detail: null },
-							link: { state: 'inactive', detail: null }
+							google_pay: { state: 'active', detail: null }
 						}
 					})
 				)
@@ -166,10 +164,9 @@ describe('readWalletDomains', () => {
 			drawing: true,
 			wallets: {
 				apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-				google_pay: { state: 'active', detail: null },
-				link: { state: 'inactive', detail: null }
+				google_pay: { state: 'active', detail: null }
 			},
-			inactiveWallets: ['apple_pay', 'link'],
+			inactiveWallets: ['apple_pay'],
 			complete: false
 		});
 	});
@@ -315,8 +312,7 @@ describe('levelWalletDomains', () => {
 	it('reports a press that moved nothing as unchanged', async () => {
 		const inactive: WalletDomain['wallets'] = {
 			apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-			google_pay: { state: 'active', detail: null },
-			link: { state: 'active', detail: null }
+			google_pay: { state: 'active', detail: null }
 		};
 		const levelling = await levelWalletDomains(
 			port(holding(domain({ wallets: inactive })), async () => ({

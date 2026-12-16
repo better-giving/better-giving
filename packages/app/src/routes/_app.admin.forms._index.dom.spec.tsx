@@ -399,14 +399,14 @@ it('says a save landed and the wallet buttons are still to come, when Stripe did
 
 	expect(card.querySelector('[role="status"]')?.textContent).toContain('Your sites were saved.');
 	expect(card.textContent).toContain(
-		'Stripe draws Apple Pay, Google Pay and Link only on sites registered on your account'
+		'Stripe draws Apple Pay and Google Pay only on sites registered on your account'
 	);
 });
 
 it('says nothing about the wallets after a save Stripe registered in full', () => {
 	const card = sitesCard(screen(null, undefined, { ...DEPLOYER_SITES, saved: 'saved' }));
 
-	expect(card.textContent).not.toContain('Apple Pay, Google Pay and Link only');
+	expect(card.textContent).not.toContain('Apple Pay and Google Pay only');
 });
 
 it('says at the press which forms stand in the way of a removal, and draws no tick over it', () => {

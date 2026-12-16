@@ -355,7 +355,7 @@ export async function action(args: Route.ActionArgs) {
 
 	/**
 	 * register every hostname this deployment serves on Stripe, so a donor on a site just added is
-	 * offered Apple Pay, Google Pay and Link.
+	 * offered Apple Pay and Google Pay.
 	 *
 	 * after the write and never in front of it: the list is saved whatever Stripe says, and what did
 	 * not land is reported on the card rather than undoing the save. the hostnames are the request's
@@ -690,9 +690,9 @@ const DEPLOYER_ONLY = 'Only the person who deployed this site can change the lis
  * thinking about a registration.
  */
 const WALLETS_PENDING =
-	'Stripe draws Apple Pay, Google Pay and Link only on sites registered on your account, so a ' +
-	'donor on a site you have just added is offered none of them until it is registered. To try ' +
-	'again, press Register all sites on Payments.';
+	'Stripe draws Apple Pay and Google Pay only on sites registered on your account, so a donor on a ' +
+	'site you have just added is offered neither until it is registered. To try again, press ' +
+	'Register all sites on Payments.';
 
 type Sites = Route.ComponentProps['loaderData']['sites'];
 

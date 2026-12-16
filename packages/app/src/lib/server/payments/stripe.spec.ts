@@ -3581,8 +3581,7 @@ function domain(overrides: Record<string, unknown> = {}) {
  */
 const DRAWING = {
 	apple_pay: { state: 'active', detail: null },
-	google_pay: { state: 'active', detail: null },
-	link: { state: 'active', detail: null }
+	google_pay: { state: 'active', detail: null }
 };
 
 /** a page of registered hostnames, as `/v1/payment_method_domains` answers. */
@@ -3592,10 +3591,10 @@ function domainList(...data: unknown[]) {
 
 describe('listWalletDomains', () => {
 	/**
-	 * the three wallets this app draws come back per hostname, and nothing else does.
+	 * the wallets this app draws come back per hostname, and nothing else does.
 	 *
 	 * the omissions are the assertion. the processor's id is what a caller would need to act on a
-	 * hostname it did not name, and the other three wallet blocks are states this deployment draws
+	 * hostname it did not name, and the other wallet blocks are states this deployment draws
 	 * no button for and would have to invent a sentence about — so the whole value is compared
 	 * rather than the fields that were remembered.
 	 */
@@ -3646,8 +3645,7 @@ describe('listWalletDomains', () => {
 
 		expect(result.ok && result.value[0]?.wallets).toEqual({
 			apple_pay: { state: 'inactive', detail: 'This domain is not registered with Apple.' },
-			google_pay: { state: 'active', detail: null },
-			link: { state: 'active', detail: null }
+			google_pay: { state: 'active', detail: null }
 		});
 	});
 });
