@@ -103,7 +103,8 @@ describe('GET /admin/donations/messages/older', () => {
 	});
 
 	it('reads under the standing the address names, continuing that first batch', async () => {
-		const made = await shownGifts(53);
+		const made = await shownGifts(54);
+		await messages.setNoteHidden(db, made[52] ?? '', true, new Date());
 		await messages.setNoteHidden(db, made[0] ?? '', true, new Date());
 		const first = await firstBatch(staff, '?standing=shown');
 		expect(first.ids).toEqual(made.slice(1, 51));
@@ -112,7 +113,7 @@ describe('GET /admin/donations/messages/older', () => {
 			await olderThan(staff, first.next, { standing: 'shown' })
 		).json()) as Older;
 
-		expect(read.rows.map((m) => m.id)).toEqual([made[51], made[52]]);
+		expect(read.rows.map((m) => m.id)).toEqual([made[51], made[53]]);
 		expect(read.next).toBeNull();
 	});
 
@@ -153,7 +154,7 @@ describe('GET /admin/donations/messages/older', () => {
 		const { next } = await firstBatch(staff);
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const failure = new Error('the read failed');
-		vi.spyOn(messages, 'readModeratedMessages').mockRejectedValueOnce(failure);
+		vi.spyOn(messages, 'readModeratedBatch').mockRejectedValueOnce(failure);
 
 		const response = await olderThan(staff, next);
 

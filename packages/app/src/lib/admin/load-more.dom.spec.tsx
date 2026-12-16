@@ -174,6 +174,37 @@ describe('useLoadMore', () => {
 		expect(now().more?.state).toBe('idle');
 	});
 
+	it('ignores a late third batch after a filter is applied and cleared', async () => {
+		const { read, arrive } = held();
+		const { ids, now, load, rerender } = list({ read });
+		await load();
+		await arrive({ rows: rows('c', 'd'), next: 'past-d' });
+		await load();
+
+		rerender({ rows: rows('x'), under: 'status=failed' });
+		rerender({ rows: rows('a', 'b'), under: '' });
+		await arrive({ rows: rows('e'), next: null });
+
+		expect(ids()).toEqual(['a', 'b']);
+		expect(now().more?.state).toBe('idle');
+		await load();
+		expect(read).toHaveBeenLastCalledWith('past-b');
+		await arrive({ rows: rows('c', 'd'), next: 'past-d' });
+		expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+	});
+
+	it('keeps a moderated row out when the first Load more finishes after the write', async () => {
+		const { read, arrive } = held();
+		const { ids, now, load, rerender } = list({ read, under: 'standing=shown' });
+		await load();
+		rerender({ rows: rows('a', 'c'), next: 'past-c' });
+		act(() => now().revise('b', () => null));
+		await arrive({ rows: rows('c', 'd'), next: null });
+
+		expect(ids()).toEqual(['a', 'c', 'd']);
+		expect(now().more).toBeNull();
+	});
+
 	it('counts by the newer of two totals, and never below the rows it holds', async () => {
 		const { now, load, rerender } = list({
 			total: 3,

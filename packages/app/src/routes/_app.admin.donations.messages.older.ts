@@ -1,7 +1,7 @@
 import { parseKeysetCursor } from '$lib/server/db/keyset-cursor';
 import { moreRows } from '$lib/server/more-rows';
 import { readMessageStandings } from '$lib/server/pages/message-filters';
-import { readModeratedMessages } from '$lib/server/pages/messages';
+import { readModeratedBatch } from '$lib/server/pages/messages';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.donations.messages.older';
 
@@ -14,7 +14,7 @@ import type { Route } from './+types/_app.admin.donations.messages.older';
 
 export function loader({ context, url }: Route.LoaderArgs) {
 	return moreRows(url.searchParams, 'public messages', parseKeysetCursor, async (after) => {
-		const { messages, next } = await readModeratedMessages(
+		const { messages, next } = await readModeratedBatch(
 			context.get(database),
 			after,
 			readMessageStandings(url.searchParams)

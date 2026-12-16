@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { readModeratedMessages, readShownMessages } from './messages';
+import { readModeratedBatch, readModeratedMessages, readShownMessages } from './messages';
 import { planStepsOf, statementsOf } from '../integrations/statements.testing';
 
 // both message lists page newest first over `donation`, a table that grows with every gift ever
@@ -18,7 +18,7 @@ it('pages the donate page’s messages through the public notes’ index, never 
 });
 
 it('pages the admin messages, hidden ones too, through the same index, never a sort', async () => {
-	const plan = await planStepsOf(await statementsOf((db) => readModeratedMessages(db, null)));
+	const plan = await planStepsOf(await statementsOf((db) => readModeratedMessages(db)));
 
 	expect(plan).toContainEqual(expect.stringMatching(PAGE_READ));
 	expect(plan).not.toContainEqual(expect.stringMatching(/^SCAN donation$/));
@@ -30,9 +30,10 @@ const PAGE_SEEK =
 	/^SEARCH donation USING INDEX donation_note_public_received_at_idx \(\(received_at,id\)<\(\?,\?\)\)/;
 
 it('resumes the admin messages by seeking the index past the cursor, never a sort', async () => {
-	const plan = await planStepsOf(await statementsOf((db) => readModeratedMessages(db, PLACE)));
+	const plan = await planStepsOf(await statementsOf((db) => readModeratedBatch(db, PLACE)));
 
 	expect(plan).toContainEqual(expect.stringMatching(PAGE_SEEK));
+	expect(plan).not.toContainEqual(expect.stringMatching(PAGE_READ));
 	expect(plan).not.toContainEqual(expect.stringMatching(/^SCAN donation$/));
 	expect(plan).not.toContainEqual(expect.stringMatching(/USE TEMP B-TREE FOR ORDER BY/));
 });

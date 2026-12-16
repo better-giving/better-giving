@@ -47,7 +47,6 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 	try {
 		const first = await readModeratedMessages(
 			context.get(database),
-			null,
 			readMessageStandings(url.searchParams)
 		);
 		return {

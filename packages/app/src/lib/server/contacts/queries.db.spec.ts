@@ -361,6 +361,7 @@ describe('listContacts', () => {
 		}[sort];
 		const over = dir === 'asc' ? 1 : -1;
 		const listed = [...first.contacts, ...second.contacts];
+		expect(listed).toHaveLength(seeded.length);
 		expect(listed.map((c) => c.id)).toEqual(
 			[...listed]
 				.sort((a, b) => {

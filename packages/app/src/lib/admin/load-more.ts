@@ -1,5 +1,5 @@
 import type { More } from '@better-giving/operator/components/data/DataTable';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { type Batch, readNextBatch } from '$lib/next-batch';
 
 // an admin list that comes a batch at a time: the screen's loader hands down the first batch and
@@ -35,21 +35,14 @@ export function useLoadMore<Row extends { readonly id: string }, T extends numbe
 	/** redraws a row past the first batch as `to` answers it, or drops it where that is null. */
 	readonly revise: (id: string, to: (row: Row) => Row | null) => void;
 } {
-	// the first batch as it stood when the next was asked for, then every row brought since, so a
-	// row a later first batch no longer reaches stays listed.
-	const [held, setHeld] = useState<Batch<Row> | null>(null);
-	const [state, setState] = useState<More['state']>('idle');
-	const [heldUnder, setHeldUnder] = useState(under);
-	if (heldUnder !== under) {
-		setHeldUnder(under);
-		setHeld(null);
-		setState('idle');
-	}
-	// the keys drawn under now: a batch asked for under others is dropped when it arrives.
-	const drawnUnder = useRef(under);
-	useEffect(() => {
-		drawnUnder.current = under;
-	}, [under]);
+	const [list, setList] = useState<{
+		under: string;
+		held: Batch<Row> | null;
+		status: 'idle' | 'failed' | Promise<Batch<Row> | null>;
+	}>({ under, held: null, status: 'idle' });
+	if (list.under !== under) setList({ under, held: null, status: 'idle' });
+	const { held, status } = list;
+	const state = typeof status === 'string' ? status : 'loading';
 
 	const firstIds = new Set(first.map((row) => row.id));
 	const rows =
@@ -58,30 +51,29 @@ export function useLoadMore<Row extends { readonly id: string }, T extends numbe
 
 	const onLoad = async () => {
 		if (state === 'loading' || cursor === null) return;
-		setState('loading');
-		const batch = await read(cursor);
-		if (drawnUnder.current !== under) return;
-		if (batch === null) {
-			setState('failed');
-			return;
-		}
-		setHeld((was) => {
-			const kept = was?.rows ?? first;
+		const request = read(cursor);
+		// keep the first batch from the press onward so a moderation that lands while the read
+		// is pending can remove a row from it.
+		setList((was) => ({ ...was, status: request, held: was.held ?? { rows: first, next } }));
+		const batch = await request;
+		setList((was) => {
+			// the same filters can be applied again before an old read returns.
+			if (was.status !== request || !was.held) return was;
+			if (batch === null) return { ...was, status: 'failed' };
 			// a row that moved down the list since it was read comes again in a later batch.
+			const kept = was.held.rows;
 			const keptIds = new Set(kept.map((row) => row.id));
-			return { ...batch, rows: [...kept, ...batch.rows.filter((row) => !keptIds.has(row.id))] };
+			const added = batch.rows.filter((row) => !keptIds.has(row.id));
+			return { under, status: 'idle', held: { ...batch, rows: [...kept, ...added] } };
 		});
-		setState('idle');
 	};
 
 	const revise = useCallback((id: string, to: (row: Row) => Row | null) => {
-		setHeld(
-			(was) =>
-				was && {
-					...was,
-					rows: was.rows.flatMap((row) => (row.id === id ? (to(row) ?? []) : [row]))
-				}
-		);
+		setList((was) => {
+			if (!was.held) return was;
+			const rows = was.held.rows.flatMap((row) => (row.id === id ? (to(row) ?? []) : [row]));
+			return { ...was, held: { ...was.held, rows } };
+		});
 	}, []);
 
 	return {

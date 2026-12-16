@@ -219,34 +219,37 @@ function moderatedListed(db: Db, standings: readonly MessageStanding[]): SQL {
 	return and(listed(db), standing) as SQL;
 }
 
-/**
- * the `MODERATED_MESSAGE_LIMIT` listed messages after `after`, or the newest, hidden ones in their
- * place; how many there are; and the cursor to the next batch, null on the last. `standings` narrows
- * the list and the count alike. the cursor names a gift, which the donor cursor above may not: it
- * reaches only a signed-in screen, which lists the same ids.
- */
-export async function readModeratedMessages(
-	db: Db,
-	after: KeysetCursor | null = null,
-	standings: readonly MessageStanding[] = []
-): Promise<{ messages: ModeratedMessage[]; total: number; next: string | null }> {
-	const onList = moderatedListed(db, standings);
-	const [rows, [counted]] = await Promise.all([
-		db
-			.select({
-				id: donation.id,
-				name: donation.noteShownName,
-				note: donation.note,
-				receivedAt: donation.receivedAt,
-				datedByDay: datedByDay(db),
-				hiddenAt: donation.noteHiddenAt
-			})
-			.from(donation)
-			.where(and(onList, past(donation.receivedAt, donation.id, after)))
-			.orderBy(desc(donation.receivedAt), desc(donation.id))
-			.limit(MODERATED_MESSAGE_LIMIT + 1),
-		db.select({ total: sql<number>`count(*)` }).from(donation).where(onList)
+/** the screen counts the whole list once. Load more needs only the rows past its cursor. */
+export async function readModeratedMessages(db: Db, standings: readonly MessageStanding[] = []) {
+	const [first, [counted]] = await Promise.all([
+		readModeratedBatch(db, null, standings),
+		db.select({ total: sql<number>`count(*)` }).from(donation).where(moderatedListed(db, standings))
 	]);
+	return { ...first, total: counted?.total ?? 0 };
+}
+
+/**
+ * the next listed messages under the screen's filter. the cursor names a gift, which the donor
+ * cursor above may not: it reaches only a signed-in screen, which lists the same ids.
+ */
+export async function readModeratedBatch(
+	db: Db,
+	after: KeysetCursor | null,
+	standings: readonly MessageStanding[] = []
+): Promise<{ messages: ModeratedMessage[]; next: string | null }> {
+	const rows = await db
+		.select({
+			id: donation.id,
+			name: donation.noteShownName,
+			note: donation.note,
+			receivedAt: donation.receivedAt,
+			datedByDay: datedByDay(db),
+			hiddenAt: donation.noteHiddenAt
+		})
+		.from(donation)
+		.where(and(moderatedListed(db, standings), past(donation.receivedAt, donation.id, after)))
+		.orderBy(desc(donation.receivedAt), desc(donation.id))
+		.limit(MODERATED_MESSAGE_LIMIT + 1);
 	const { batch, next } = cutBatch(rows, MODERATED_MESSAGE_LIMIT, (last) =>
 		keysetCursorText({ at: last.receivedAt.getTime(), id: last.id })
 	);
@@ -259,7 +262,6 @@ export async function readModeratedMessages(
 			...receivedOnOf(row),
 			hidden: row.hiddenAt !== null
 		})),
-		total: counted?.total ?? 0,
 		next
 	};
 }

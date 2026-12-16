@@ -470,7 +470,7 @@ describe('/admin/donors load — the order and the next batch', () => {
 		expect(Object.keys(batch.rows[0] ?? {})).toEqual(Object.keys(loaded.contacts[0] ?? {}));
 	});
 
-	it('refuses a cursor from another order', async () => {
+	it('refuses a name cursor when sorting by amount given', async () => {
 		await seedDonors(CONTACT_LIST_LIMIT + 1);
 		const byName = await runLoad('?sort=name&dir=asc');
 		const byGiven = await runLoad();

@@ -6,8 +6,8 @@ import { database } from '../context';
 import type { Route } from './+types/_app.admin.donors.more';
 
 // Load more on /admin/donors, in the first batch's own order and view
-// ($lib/server/contacts/list-order.ts). a cursor is one order's, so one from another is refused. what
-// it answers is $lib/server/more-rows.ts's; asked by ./_app.admin.donors._index.tsx.
+// ($lib/server/contacts/list-order.ts). name cursors carry text and both numeric sorts
+// carry a number. ./_app.admin.donors._index.tsx resets the cursor on every change of order.
 //
 // beneath ./_app.tsx, so the session gate is that layout's; staff and members read it alike, as they
 // do the screen.
