@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { deployedBindings, signInAsDeployer, signInAsMember } from '../staff-session.testing';
@@ -32,7 +32,18 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
-	for (const table of ['auth_member_invitation', 'auth_session', 'auth_user', 'org_profile']) {
+	const unexpected = vi.fn(() => {
+		throw new Error('unhandled request');
+	});
+	vi.stubGlobal('fetch', unexpected);
+	for (const table of [
+		'notification_address_outbox',
+		'notification_address_version',
+		'auth_member_invitation',
+		'auth_session',
+		'auth_user',
+		'org_profile'
+	]) {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
@@ -40,6 +51,9 @@ beforeEach(async () => {
 		 values ('default', 'Riverbank Trust', '12-3456789', '1 Main St', 'Springfield', 'US', 'alerts@example.org', 0, 0)`)
 	);
 	deployer = await signInAsDeployer(db, DEPLOYMENT);
+	return () => {
+		expect(unexpected).not.toHaveBeenCalled();
+	};
 });
 
 function get(cookie: string): Promise<Response> {
@@ -48,7 +62,11 @@ function get(cookie: string): Promise<Response> {
 	});
 }
 
-function post(cookie: string, boxes: Record<string, string>): Promise<Response> {
+function post(
+	cookie: string,
+	boxes: Record<string, string>,
+	env = DEPLOYMENT.env
+): Promise<Response> {
 	const body = new FormData();
 	body.set('__form_id__', 'settings-notifications');
 	for (const [name, value] of Object.entries(boxes)) body.set(name, value);
@@ -58,7 +76,7 @@ function post(cookie: string, boxes: Record<string, string>): Promise<Response> 
 			headers: { cookie, origin: ORIGIN },
 			body
 		}),
-		{ env: DEPLOYMENT.env }
+		{ env }
 	);
 }
 
@@ -81,6 +99,13 @@ async function storedAddress(): Promise<string | null | undefined> {
 		)
 	)?.notification_email;
 }
+
+const otherFields = () =>
+	first(
+		stmt(
+			'select legal_name, tax_id, mission, brand_colour, social_links, logo_image_id from org_profile'
+		)
+	);
 
 describe('a member’s session', () => {
 	it('gets not-found for the page, which the deployer is served', async () => {
@@ -106,8 +131,7 @@ describe('saving the notification address', () => {
 			stmt(`update org_profile set mission = 'Clean water.', brand_colour = '#1f6feb',
 			 social_links = '[{"platform":"x","href":"https://x.com/riverbank"}]'`)
 		);
-		const columns = 'legal_name, tax_id, mission, brand_colour, social_links, logo_image_id';
-		const before = await first(stmt(`select ${columns} from org_profile`));
+		const before = await otherFields();
 
 		const response = await post(deployer, {
 			notification_email: '  ops@riverbanktrust.org ',
@@ -117,7 +141,7 @@ describe('saving the notification address', () => {
 		expect(response.status).toBe(303);
 		expect(response.headers.get('location')).toBe(SCREEN);
 		expect(await storedAddress()).toBe('ops@riverbanktrust.org');
-		expect(await first(stmt(`select ${columns} from org_profile`))).toEqual(before);
+		expect(await otherFields()).toEqual(before);
 	});
 
 	it('clears the address when the box is emptied', async () => {
@@ -236,5 +260,79 @@ describe('what the screen is drawn from', () => {
 
 		expect(read.saved).toBe('notifications');
 		expect(read.notificationEmail).toBe('ops@riverbanktrust.org');
+	});
+});
+
+describe('notification address delivery', () => {
+	const hosted = {
+		...DEPLOYMENT.env,
+		SPONSOR_API_KEY: 'sponsor-partner-key',
+		SPONSOR_EVENTS_SECRET: `whsec_${'A'.repeat(43)}=`
+	};
+	const pending = () => first(stmt('select version, email from notification_address_outbox'));
+	const save = (email: string, version: string) =>
+		post(deployer, { notification_email: email, __version__: version }, hosted);
+
+	it('queues the parsed hosted value and replaces it with null on a clear', async () => {
+		const before = await otherFields();
+		const initial = await drawnVersion();
+		expect((await save('  ops@example.org ', initial)).status).toBe(303);
+		expect(await storedAddress()).toBe('ops@example.org');
+		expect(await otherFields()).toEqual(before);
+		expect(await pending()).toEqual({ version: 1, email: 'ops@example.org' });
+		expect((await save('old@example.org', initial)).status).toBe(409);
+		expect((await save('invalid', await drawnVersion())).status).toBe(400);
+		const member = await signInAsMember(db, DEPLOYMENT);
+		expect(
+			(
+				await post(
+					member,
+					{ notification_email: 'other@example.org', __version__: await drawnVersion() },
+					hosted
+				)
+			).status
+		).toBe(404);
+		expect(await storedAddress()).toBe('ops@example.org');
+		expect(await pending()).toEqual({ version: 1, email: 'ops@example.org' });
+		expect((await save('', await drawnVersion())).status).toBe(303);
+		expect(await pending()).toEqual({ version: 2, email: null });
+		expect(await storedAddress()).toBeNull();
+		expect(await otherFields()).toEqual(before);
+	});
+
+	it('queues nothing on a self-hosted save or a missing profile', async () => {
+		expect(
+			(
+				await post(deployer, {
+					notification_email: 'local@example.org',
+					__version__: await drawnVersion()
+				})
+			).status
+		).toBe(303);
+		expect(await storedAddress()).toBe('local@example.org');
+		expect(await pending()).toBeNull();
+		expect(await first(stmt('select * from notification_address_version'))).toBeNull();
+		await run(stmt('delete from org_profile'));
+		expect((await save('ops@example.org', '0')).status).toBe(409);
+		expect(await pending()).toBeNull();
+		expect(await first(stmt('select * from notification_address_version'))).toBeNull();
+	});
+
+	it('rolls back the version and queued change if the profile write fails', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await run(
+			stmt(
+				"create trigger reject_address before update on org_profile begin select raise(abort, 'refused'); end"
+			)
+		);
+		try {
+			expect((await save('ops@example.org', await drawnVersion())).status).toBe(500);
+			expect(logged.mock.calls).toEqual([['saving the notification address failed']]);
+			expect(await storedAddress()).toBe('alerts@example.org');
+			expect(await pending()).toBeNull();
+			expect(await first(stmt('select * from notification_address_version'))).toBeNull();
+		} finally {
+			await run(stmt('drop trigger reject_address'));
+		}
 	});
 });

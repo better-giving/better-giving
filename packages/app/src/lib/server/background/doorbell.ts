@@ -22,6 +22,7 @@ export const JOB_GROUPS = [
 	'crypto',
 	'refunds',
 	'members',
+	'notifications',
 	'sweep'
 ] as const;
 export type JobGroup = (typeof JOB_GROUPS)[number];
@@ -55,6 +56,7 @@ const GROUPS_OF_TABLE: Readonly<
 	webhook_destination: { groups: ['webhooks'], insertOnly: false },
 	gift_match: { groups: ['match'], insertOnly: false },
 	org_profile: { groups: ['match'], insertOnly: false },
+	notification_address_outbox: { groups: ['notifications'], insertOnly: false },
 	member_snapshot_outbox: { groups: ['members'], insertOnly: false },
 	payment: { groups: ['crypto', 'refunds'], insertOnly: true }
 };

@@ -3,7 +3,7 @@ import { renderEmail } from '@better-giving/emails/render';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
-import { DataTable } from '@better-giving/operator/components/data/DataTable';
+import { DataTable, useTableFrame } from '@better-giving/operator/components/data/DataTable';
 import { Field, FieldMessage } from '@better-giving/operator/components/forms/Field';
 import { Column, Section, Stack } from '@better-giving/operator/components/shell/Layout';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
@@ -12,6 +12,7 @@ import { getFormProps } from '@conform-to/react';
 import {
 	type FormEvent,
 	type MouseEvent,
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useId,
@@ -256,19 +257,13 @@ const INVITE_REFUSAL_STATUS = {
 	invalid_email: 400
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
-/** what the only admin is told when they press their switch to stop being one. */
+/** a role change refused after the list became stale. */
 const ONLY_ADMIN =
 	"You're the only admin. Promote someone who has joined to admin before you turn this off.";
 
-/**
- * the same rule said about Remove, where nothing is being switched off: in the row's alert when the
- * last admin presses Remove, and on the removal card when a refused removal's 409 comes back to it.
- */
+/** a removal refused after the list became stale. */
 const ONLY_ADMIN_REMOVE =
 	"You're the only admin. Promote someone who has joined to admin before you remove yourself.";
-
-/** the sentence each of the last admin's two controls answers with, while the row speaks. */
-const LAST_ADMIN_SAID = { role: ONLY_ADMIN, remove: ONLY_ADMIN_REMOVE } as const;
 
 /**
  * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). a
@@ -784,6 +779,18 @@ function InviteSection({
 	);
 }
 
+/** give the first column a place to wrap without adding spaces to a copied address. */
+function breakableEmail(email: string) {
+	const parts: ReactNode[] = [];
+	let start = 0;
+	for (const { index } of email.matchAll(/[@.]/g)) {
+		parts.push(email.slice(start, index + 1), <wbr key={index} />);
+		start = index + 1;
+	}
+	parts.push(email.slice(start));
+	return parts;
+}
+
 /**
  * the first column is the row's own header, and the plane pins it to the leading edge while it
  * leaves room for the other columns (`DataTable`): a member's address is what the other cells are
@@ -825,7 +832,7 @@ function MemberPlane({
 				// which is the only thing the action needs to be told.
 				id: member.id,
 				cells: {
-					email: member.email,
+					email: breakableEmail(member.email),
 					// nobody has typed one on an invitation, so the cell dashes — inventing one from
 					// the address would put a guess on the screen beside real ones.
 					name: member.name ?? undefined,
@@ -1006,10 +1013,7 @@ const removeName = (row: HostedRow) =>
  * control left off is one the action would refuse, and the last admin's two presses are drawn and
  * answered on the screen, sending nothing.
  *
- * one table at every width: from 40rem a fixed-column table, so no state of a cell
- * moves a column, and under it each row stacked, its role and its Remove on one line — the
- * reflow is `.adm-members` in packages/operator/src/styles/adm.css. the roles are written out
- * because a table drawn as blocks loses them in WebKit.
+ * keep the email in view when a member scrolls to the actions.
  */
 function HostedMembers({
 	data: { members, canChangeRoles, lastAdminId, ownPassword, sentTo, removing },
@@ -1021,7 +1025,19 @@ function HostedMembers({
 	const [adding, setAdding] = useState(false);
 	const closeInvite = useCallback(() => setAdding(false), []);
 	const noteId = useId();
+	const { frame, wide } = useTableFrame();
 	const [pressSeq, setPressSeq] = useState(0);
+	const [warning, setWarning] = useState<{ admin: string; opener: string } | null>(null);
+	// a promotion can finish while the warning is open, replacing Remove with a link.
+	if (warning && warning.admin !== lastAdminId) setWarning(null);
+	const gotIt = useRef<HTMLButtonElement>(null);
+	function showWarning(event: MouseEvent<HTMLElement>) {
+		// safari leaves a clicked button unfocused. the dialog restores the active control.
+		event.currentTarget.focus({ preventScroll: true });
+		if (lastAdminId) setWarning({ admin: lastAdminId, opener: event.currentTarget.id });
+	}
+	const dismissWarning = () => setWarning(null);
+
 	// the card has closed on the list the invitation changed, so the row is the confirmation and
 	// this is the same fact said to a reader whose focus went back to the press that opened it. the
 	// region empties while the card is up, so a second invitation's sentence is a change again.
@@ -1071,69 +1087,60 @@ function HostedMembers({
 						{ADMINS_ONLY_HINT}
 					</p>
 				)}
-				{/* biome-ignore lint/a11y/useKeyWithClickEvents: the click only counts presses on the real buttons, links and switches inside, and a key press on one of them is a click too. */}
-				<table
-					// biome-ignore lint/a11y/noRedundantRoles: under 40rem the table is drawn as blocks, and WebKit drops a table's roles with its display.
-					role="table"
-					className="ds-table adm-members"
+				<section
+					ref={frame}
+					className="adm-tableframe ds-table-scroll ds-table-scroll-pin-end"
 					id={MEMBERS_FRAME_ID}
-					// the landing a removal falls back to when it leaves no row (`RemoveCard`).
-					tabIndex={-1}
 					aria-label={listName(members.length)}
-					aria-describedby={canChangeRoles ? undefined : noteId}
-					// counts every press in the table, which is what takes a refusal off a row: it stands
-					// until the next press anywhere here (`useRolePress`, `HostedMemberRow`).
-					// bubble phase on purpose: a state update made in the capture phase is flushed before react
-					// reads a checkbox's change from the same click, and re-renders the box back to its old
-					// value, so the switch's press would be dropped.
-					onClick={(event) => {
-						// a control's press only: reading or selecting a sentence leaves it up.
-						if ((event.target as Element).closest('button, a, input') !== null) {
-							setPressSeq((seq) => seq + 1);
-						}
-					}}
+					tabIndex={wide ? 0 : -1}
 				>
-					<colgroup>
-						<col className="adm-members__col-email" />
-						<col className="adm-members__col-role" />
-						<col className="adm-members__col-name" />
-						<col className="adm-members__col-status" />
-						<col className="adm-members__col-remove" />
-					</colgroup>
-					{/* no roles written here: under 40rem the head is not drawn at all. */}
-					<thead>
-						<tr>
-							<th scope="col">Email</th>
-							<th scope="col">{ROLE_CAPTION}</th>
-							<th scope="col">Name</th>
-							<th scope="col">Status</th>
-							<th scope="col" className="adm-members__remove">
-								Remove
-							</th>
-						</tr>
-					</thead>
-					{/* biome-ignore lint/a11y/noRedundantRoles: as the table's. */}
-					<tbody role="rowgroup">
-						{members.map((row) => (
-							<HostedMemberRow
-								key={row.id}
-								row={row}
-								canChangeRoles={canChangeRoles}
-								lastAdmin={row.id === lastAdminId}
-								pressSeq={pressSeq}
-							/>
-						))}
-						{members.length === 0 ? (
-							// biome-ignore lint/a11y/noRedundantRoles: as the table's.
-							<tr role="row">
-								{/* biome-ignore lint/a11y/noRedundantRoles: as the table's. */}
-								<td role="cell" colSpan={5}>
-									No members yet
-								</td>
+					{/* biome-ignore lint/a11y/useKeyWithClickEvents: the click counts presses on the controls inside, including keyboard activation. */}
+					<table
+						className="ds-table adm-members"
+						aria-label={listName(members.length)}
+						aria-describedby={canChangeRoles ? undefined : noteId}
+						// counts every press in the table, which is what takes a refusal off a row: it stands
+						// until the next press anywhere here (`useRolePress`, `HostedMemberRow`).
+						// bubble phase on purpose: a state update made in the capture phase is flushed before react
+						// reads a checkbox's change from the same click, and re-renders the box back to its old
+						// value, so the switch's press would be dropped.
+						onClick={(event) => {
+							// a control's press only: reading or selecting a sentence leaves it up.
+							if ((event.target as Element).closest('button, a, input') !== null) {
+								setPressSeq((seq) => seq + 1);
+							}
+						}}
+					>
+						<thead>
+							<tr>
+								<th scope="col">Email</th>
+								<th scope="col">{ROLE_CAPTION}</th>
+								<th scope="col">Name</th>
+								<th scope="col">Status</th>
+								<th scope="col" className="adm-members__remove">
+									Remove
+								</th>
 							</tr>
-						) : null}
-					</tbody>
-				</table>
+						</thead>
+
+						<tbody>
+							{members.map((row) => (
+								<HostedMemberRow
+									key={row.id}
+									row={row}
+									canChangeRoles={canChangeRoles}
+									onOnlyAdmin={row.id === lastAdminId ? showWarning : undefined}
+									pressSeq={pressSeq}
+								/>
+							))}
+							{members.length === 0 ? (
+								<tr>
+									<td colSpan={5}>No members yet</td>
+								</tr>
+							) : null}
+						</tbody>
+					</table>
+				</section>
 			</Stack>
 			<div className="adm-actions">
 				<Button
@@ -1149,6 +1156,24 @@ function HostedMembers({
 					{sentSaid}
 				</p>
 			</div>
+			{warning ? (
+				<Modal
+					title="You’re the only admin"
+					exit="Got it"
+					exitProps={{ type: 'button', ref: gotIt, onClick: dismissWarning }}
+					initialFocus={gotIt}
+					fallbackFocus={{
+						get current() {
+							return document.getElementById(warning.opener);
+						}
+					}}
+					onDismiss={dismissWarning}
+				>
+					<p className="adm-prose">
+						Make another member an admin before removing yourself or turning off your admin access.
+					</p>
+				</Modal>
+			) : null}
 			{adding ? (
 				<InviteCard canChangeRoles={canChangeRoles} actionData={actionData} onClose={closeInvite} />
 			) : null}
@@ -1162,88 +1187,50 @@ function HostedMembers({
 /**
  * one person on the hosted list. a viewer who can change roles gets the switch on every joined row,
  * and a disabled one showing the sent role on an invited row; any other viewer gets the word, and no
- * Remove on an elevated row. the last admin's row looks like any other: pressing its switch to turn
- * off, or its Remove, says the sentence for that control in the row's alert with nothing sent,
- * until the next press anywhere in the table; the action refuses either for a body that did not
- * come from this screen.
+ * Remove on an elevated row.
  */
 function HostedMemberRow({
 	row,
 	canChangeRoles,
-	lastAdmin,
+	onOnlyAdmin,
 	pressSeq
 }: {
 	readonly row: HostedRow;
 	readonly canChangeRoles: boolean;
-	readonly lastAdmin: boolean;
+	readonly onOnlyAdmin: ((event: MouseEvent<HTMLElement>) => void) | undefined;
 	/** counts the presses in the table; a sentence stands until the count moves past the press that said it. */
 	readonly pressSeq: number;
 }) {
 	const word = switchedOn(row) ? ADMIN_WORD : MEMBER_WORD;
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
-	const rolePress = useRolePress(row, lastAdmin, pressSeq);
-	// the row's alert, which describes whichever of the switch and a last admin's Remove was
-	// pressed, while it speaks.
-	const alertId = useId();
-	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
-	// which control was pressed is kept beside that count: the switch and Remove each answer with
-	// their own sentence, and it stands until the count moves past the press that said it.
-	const [tried, setTried] = useState<{ at: number; by: 'role' | 'remove' } | null>(null);
-	const said = lastAdmin && tried !== null && pressSeq - tried.at <= 1 ? tried.by : null;
-	const press = {
-		...rolePress,
-		refusal: rolePress.refusal ?? (said === null ? null : LAST_ADMIN_SAID[said]),
-		// each press is a new text node in the alert, so a repeat is announced again.
-		saidKey: tried?.at ?? null,
-		// the alert speaks for one control at a time: the other is not described by a sentence about
-		// the first. a refusal the switch's own press brought back describes the switch alone.
-		roleDescribed: rolePress.refusal !== null || said === 'role',
-		removeDescribed: rolePress.refusal === null && said === 'remove'
-	};
+	const press = useRolePress(row, onOnlyAdmin !== undefined, pressSeq);
 
 	return (
-		// biome-ignore lint/a11y/noRedundantRoles: as the table's, in `HostedMembers`.
-		<tr role="row">
-			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
-			<th scope="row" role="rowheader">
-				{row.email}
-			</th>
-			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
-			<td role="cell" className="adm-members__role">
+		<tr>
+			<th scope="row">{breakableEmail(row.email)}</th>
+
+			<td>
 				{canChangeRoles ? (
-					<RoleSwitch
-						row={row}
-						press={press}
-						alertId={alertId}
-						// the last admin's press to stop being one is answered here, as Remove's is, and
-						// sends nothing: the action refuses it too, for a body that did not come from this screen.
-						onOnlyAdmin={lastAdmin ? () => setTried({ at: pressSeq, by: 'role' }) : undefined}
-					/>
+					<RoleSwitch row={row} press={press} onOnlyAdmin={onOnlyAdmin} />
 				) : (
 					<RoleWords word={word} refusal={press.refusal} />
 				)}
 			</td>
-			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
-			<td role="cell" className="adm-members__name">
-				{row.name}
-			</td>
-			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
-			<td role="cell" className="adm-members__status">
-				{row.invited ? <StatusWord secondary>Invited</StatusWord> : null}
-			</td>
-			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
-			<td role="cell" className="adm-members__remove">
-				{!canChangeRoles && row.elevated ? null : lastAdmin ? (
-					// looks and reads like any Remove, and sends nothing: the row's alert says why. the
-					// action refuses the removal whatever the markup sends.
+
+			<td>{row.name}</td>
+
+			<td>{row.invited ? <StatusWord secondary>Invited</StatusWord> : null}</td>
+
+			<td className="adm-members__remove">
+				{!canChangeRoles && row.elevated ? null : onOnlyAdmin ? (
 					<Button
 						type="button"
 						size="sm"
 						id={removeId(row.id)}
 						aria-label={removeName(row)}
-						aria-describedby={press.removeDescribed ? alertId : undefined}
-						onClick={() => setTried({ at: pressSeq, by: 'remove' })}
+						aria-haspopup="dialog"
+						onClick={onOnlyAdmin}
 					>
 						Remove
 					</Button>
@@ -1323,7 +1310,6 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
 
 	return (
 		<>
-			<span className="adm-members__caption">{ROLE_CAPTION}</span>
 			<span className="adm-members__switchline">{word}</span>
 			{refusal === null ? null : (
 				<p className="adm-members__refused" tabIndex={-1} ref={said}>
@@ -1345,53 +1331,39 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
  */
 function RoleSwitch({
 	row,
-	press: { fetcher, out, saving, refusal, saidKey, roleDescribed },
-	alertId,
+	press: { fetcher, out, saving, refusal },
 	onOnlyAdmin
 }: {
 	readonly row: HostedRow;
-	readonly press: ReturnType<typeof useRolePress> & {
-		readonly saidKey: number | null;
-		readonly roleDescribed: boolean;
-	};
-	readonly alertId: string;
-	/** set on the last admin's row: called by a press that would turn them off, which sends nothing. */
-	readonly onOnlyAdmin: (() => void) | undefined;
+	readonly press: ReturnType<typeof useRolePress>;
+	readonly onOnlyAdmin: ((event: MouseEvent<HTMLElement>) => void) | undefined;
 }) {
+	const alertId = useId();
 	const on = saving && fetcher.formData ? fetcher.formData.has('admin') : switchedOn(row);
 
 	// an invitation's role is the one it was sent with, and cannot change until the person joins:
 	// the switch shows it, disabled, and takes no press.
 	if (row.invited) {
 		return (
-			<>
-				<span className="adm-members__caption" aria-hidden="true">
-					{ROLE_CAPTION}
-				</span>
-				<span className="adm-members__switchline">
-					<input
-						type="checkbox"
-						// biome-ignore lint/a11y/useAriaPropsForRole: as the row's switch below.
-						role="switch"
-						className="ds-switch ds-switch-xs"
-						id={roleSwitchId(row.id)}
-						checked={on}
-						readOnly
-						disabled
-						aria-label={`${ADMIN_WORD} ${row.email}`}
-					/>
-					<span aria-hidden="true">{on ? ADMIN_WORD : MEMBER_WORD}</span>
-				</span>
-				<div />
-			</>
+			<span className="adm-members__switchline">
+				<input
+					type="checkbox"
+					// biome-ignore lint/a11y/useAriaPropsForRole: as the row's switch below.
+					role="switch"
+					className="ds-switch ds-switch-xs"
+					id={roleSwitchId(row.id)}
+					checked={on}
+					readOnly
+					disabled
+					aria-label={`${ADMIN_WORD} ${row.email}`}
+				/>
+				<span aria-hidden="true">{on ? ADMIN_WORD : MEMBER_WORD}</span>
+			</span>
 		);
 	}
 
 	return (
 		<>
-			<span className="adm-members__caption" aria-hidden="true">
-				{ROLE_CAPTION}
-			</span>
 			<span className="adm-members__switchline">
 				<input
 					type="checkbox"
@@ -1403,7 +1375,7 @@ function RoleSwitch({
 					// the column header says Role and the switch says whether the row is an admin, so the
 					// name is stated rather than taken from the two headers.
 					aria-label={`${ADMIN_WORD} ${row.email}`}
-					aria-describedby={roleDescribed ? alertId : undefined}
+					aria-describedby={refusal !== null ? alertId : undefined}
 					aria-busy={out || undefined}
 					// the press is read off the click, from the row's own position (`on`) rather than the
 					// box's checked value, and the box is held where it is: it moves only when the row does.
@@ -1411,7 +1383,7 @@ function RoleSwitch({
 						event.preventDefault();
 						if (out) return;
 						if (onOnlyAdmin !== undefined && on) {
-							onOnlyAdmin();
+							onOnlyAdmin(event);
 							return;
 						}
 						const body = new FormData();
@@ -1430,14 +1402,9 @@ function RoleSwitch({
 					{saving ? 'Saving…' : ''}
 				</span>
 			</span>
-			{/* one element under the switch line: the stacked row under 40rem gives this cell three
-			    rows (`.adm-members__role` in packages/operator/src/styles/adm.css). the refusal is
-			    under the line, so a sentence that wraps leaves the switch and Remove on one line. */}
-			<div>
-				<p role="alert" id={alertId} className="adm-members__refused">
-					<span key={saidKey}>{refusal ?? ''}</span>
-				</p>
-			</div>
+			<p role="alert" id={alertId} className="adm-members__refused">
+				{refusal}
+			</p>
 		</>
 	);
 }

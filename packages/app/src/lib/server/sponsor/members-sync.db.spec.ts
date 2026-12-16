@@ -461,6 +461,7 @@ describe('the job group', () => {
 			crypto: idle,
 			refunds: idle,
 			members,
+			notifications: idle,
 			sweep: async () => {}
 		};
 		return { rung, ring: () => ringOwedGroups(db, { jobs, transport }, () => NOW) };

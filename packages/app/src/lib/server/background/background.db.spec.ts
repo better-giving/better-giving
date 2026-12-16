@@ -83,6 +83,7 @@ function jobsOf(senders: Partial<Record<Exclude<JobGroup, 'sweep'>, Sender>>) {
 		crypto: senders.crypto ?? idle,
 		refunds: senders.refunds ?? idle,
 		members: senders.members ?? idle,
+		notifications: senders.notifications ?? idle,
 		sweep: async () => {
 			sweeps.runs++;
 		}

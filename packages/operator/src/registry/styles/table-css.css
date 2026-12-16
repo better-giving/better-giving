@@ -61,8 +61,18 @@
 .ds-table :is(tbody, tfoot) > tr > :is(th, td) {
   border-block-start-width: 1px;
 }
-.ds-table tbody > tr > * {
-  transition: background-color var(--duration-fast);
+/* a hovered row is one band: an inset shadow on the row, which covers the
+   row's whole box, where a row's background paints only inside its cells and
+   a row with fewer cells than columns would show a step. the spread outruns
+   any row's height; it rests transparent so only its colour fades. the cells
+   take the same tint for Safari, which draws no inset shadow on a row
+   (webkit.org/b/44654), but only once the band has landed, and drop it at
+   once on the way out: a translucent cell fading over a fading band paints
+   the step again for the whole fade. the pinned cells (below) are opaque and
+   fade on their own */
+.ds-table tbody > tr {
+  box-shadow: inset 0 0 0 100vmax transparent;
+  transition: box-shadow var(--duration-fast);
 }
 /* only where a pointer can hover: a tap leaves `:hover` on the row it hit */
 @media (hover: hover) and (pointer: fine) {
@@ -70,14 +80,35 @@
     tbody
     > tr:hover:where(
       :not(:has(> :only-child:where([colspan]:not([colspan="1"]))))
+    ) {
+    box-shadow: inset 0 0 0 100vmax var(--gray-4);
+  }
+  .ds-table
+    tbody
+    > tr:hover:where(
+      :not(:has(> :only-child:where([colspan]:not([colspan="1"]))))
     )
     > * {
     background-color: var(--gray-4);
+    transition: background-color var(--duration-fast) step-end;
   }
 }
 
-/* a filled row paints in its cells' boxes, which are square: the four corner
-   cells take the shell's corner so the fill stays inside it */
+/* a filled row paints in its own box and its cells', which are square: the
+   first and last rows and the four corner cells take the shell's corner so
+   the fill stays inside it */
+.ds-table
+  > :is(thead, tbody, tfoot):not(:is(thead, tbody, tfoot) ~ *)
+  > tr:first-child {
+  border-start-start-radius: var(--ds-table-corner);
+  border-start-end-radius: var(--ds-table-corner);
+}
+.ds-table
+  > :is(thead, tbody, tfoot):not(:has(~ :is(thead, tbody, tfoot)))
+  > tr:last-child {
+  border-end-start-radius: var(--ds-table-corner);
+  border-end-end-radius: var(--ds-table-corner);
+}
 .ds-table
   > :is(thead, tbody, tfoot):not(:is(thead, tbody, tfoot) ~ *)
   > tr:first-child
@@ -217,6 +248,7 @@
   inset-inline-start: 0;
   z-index: 1;
   background-color: var(--ds-table-pin-fill, var(--card));
+  transition: background-color var(--duration-fast);
 }
 .ds-table-scroll thead th:first-child {
   background-color: var(--panel);
@@ -229,6 +261,7 @@
     )
     > :first-child {
     background-color: var(--gray-4);
+    transition: background-color var(--duration-fast);
   }
 }
 /* in a ds-table directly inside the frame, the pinned first column stops
@@ -236,11 +269,12 @@
    visible width less 8rem (32 spacing steps; 100cqi: the frame is the
    inline-size container), never under 11rem, and a value wider than that
    wraps inside it, at its spaces and, in one unbroken run, anywhere (a table
-   in automatic layout ignores `break-word`). the table is `max-content` wide,
-   so every column gets its one-line width and the capped column its cap: an
-   auto-width table would squeeze the wrappable column to one letter first. a
-   min-width cannot say "the text's width, up to the cap" (`min()` takes no
-   `max-content`) */
+   in automatic layout ignores `break-word`), or at the <wbr>s the page writes
+   after an email's @ and dots: no property breaks there. the table is
+   `max-content` wide, so every column gets its one-line width and the capped
+   column its cap: an auto-width table would squeeze the wrappable column to
+   one letter first. a min-width cannot say "the text's width, up to the cap"
+   (`min()` takes no `max-content`) */
 .ds-table-scroll > .ds-table {
   inline-size: max-content;
 }
@@ -344,11 +378,24 @@
     inset-inline-end: 0;
     z-index: 1;
     background-color: var(--ds-table-pin-fill, var(--card));
+    transition: background-color var(--duration-fast);
     border-inline-start-width: 1px;
     border-inline-start-style: solid;
     border-inline-start-color: var(--hairline);
   }
   .ds-table-scroll-pin-end thead th:last-child {
     background-color: var(--panel);
+  }
+  /* the hovered row's pinned last cell fades, where its unpinned cells' tint
+     lands at once (step-end) */
+  @media (hover: hover) and (pointer: fine) {
+    .ds-table-scroll-pin-end
+      tbody
+      tr:hover:where(
+        :not(:has(> :only-child:where([colspan]:not([colspan="1"]))))
+      )
+      > :last-child {
+      transition: background-color var(--duration-fast);
+    }
   }
 }

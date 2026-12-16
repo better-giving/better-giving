@@ -1,6 +1,6 @@
 import { Menu as ArkMenu } from '@ark-ui/react/menu';
 import { Portal } from '@ark-ui/react/portal';
-import { useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Mark } from '../status/Mark.jsx';
 
 /**
@@ -30,6 +30,7 @@ import { Mark } from '../status/Mark.jsx';
  * @property {readonly FilterChoice[]} options
  * @property {readonly string[]} selected
  * @property {boolean} active whether the filter is off its default: the funnel is filled.
+ * @property {boolean} [disabled] while results load, an open list still accepts ticks.
  * @property {string} name the triggers' accessible name, "Status filter: Awaiting payment, Failed".
  * @property {boolean | 'mixed'} all the All row's tick.
  * @property {(value: string, next: boolean) => void} onToggle a row ticked (`next`) or unticked.
@@ -61,6 +62,9 @@ import { Mark } from '../status/Mark.jsx';
    as ../forms/DateField.jsx sends its calendar: a modal leaves everything outside it inert. */
 /** @param {ColumnFilterProps} props */
 export function ColumnFilter({ filter, placement, open }) {
+	const tip = useId();
+	const [expanded, setExpanded] = useState(false);
+	const visible = open ?? expanded;
 	const trigger = useRef(/** @type {HTMLButtonElement | null} */ (null));
 	const layer = useRef(/** @type {HTMLElement | null} */ (null));
 	// read in a layout effect because the portal reads it in a passive one, which runs after.
@@ -69,7 +73,10 @@ export function ColumnFilter({ filter, placement, open }) {
 	}, []);
 	return (
 		<ArkMenu.Root
-			open={open}
+			open={visible}
+			onOpenChange={({ open: next }) => {
+				if (!next || !filter.disabled) setExpanded(next);
+			}}
 			closeOnSelect={false}
 			positioning={{
 				// column-filter-css: 4px under the trigger, its start on the trigger's start.
@@ -78,11 +85,12 @@ export function ColumnFilter({ filter, placement, open }) {
 				strategy: 'fixed'
 			}}
 		>
-			<ArkMenu.Trigger asChild ref={trigger}>
+			<ArkMenu.Trigger asChild ref={trigger} aria-disabled={filter.disabled || undefined}>
 				{placement === 'head' ? (
 					<button
 						type="button"
-						className="ds-col-filter ds-icon-bare ds-icon-bare-sm adm-filterpress"
+						className="ds-col-filter ds-icon-bare ds-icon-bare-xs adm-filterpress"
+						data-ds-tip={tip}
 						data-filter-trigger={filter.param}
 						data-active={filter.active ? 'true' : undefined}
 						aria-label={filter.name}
@@ -102,6 +110,19 @@ export function ColumnFilter({ filter, placement, open }) {
 				)}
 			</ArkMenu.Trigger>
 			<Portal container={layer}>
+				{/* keep the registry's anchor, but unlink the tip while the menu is open. */}
+				{placement === 'head' ? (
+					<span
+						className="ds-tip"
+						id={visible ? undefined : tip}
+						hidden={visible}
+						popover="manual"
+						role="tooltip"
+						aria-hidden="true"
+					>
+						{filter.name}
+					</span>
+				) : null}
 				<ArkMenu.Positioner>
 					<ArkMenu.Content className="ds-menu">
 						<ArkMenu.CheckboxItem
