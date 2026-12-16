@@ -19,6 +19,9 @@ import { pngHeader } from '$lib/server/images/headers.testing';
 import { UPLOAD_MAX } from '$lib/server/images/intake';
 import { deleteNeverPublishedCampaign } from '$lib/server/pages/queries';
 import { mintApiKey } from '$lib/server/integrations/keys';
+import { client } from '$lib/server/db/database.testing';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
+import { requestContext } from '../request-context';
 import { connectorHarness, DEPLOYMENT, ORIGIN, under } from '../connector-routes.testing';
 import { mountRoutes } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
@@ -1185,26 +1188,47 @@ describe('the photo link', () => {
 		return { body, pulled: () => read };
 	}
 
-	it('returns token alongside url and places a photo via POST /photo with Bearer auth, once', async () => {
+	const NON_EMPTY = /\S/;
+
+	it('returns url, token and expires_at, and places a photo on the draft via POST /photo with Bearer auth, once', async () => {
 		const key = await connect();
-		const { id, url, token, expiresAt } = await linked(key);
-		expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
-		expect(url.pathname).toBe(`/photo/${token}`);
-		expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
+		const id = (
+			(await (
+				await call('campaigns', '/campaigns', { method: 'POST', key, body: { title: 'Coats' } })
+			).json()) as { id: string }
+		).id;
+		const minted = await call('uploadLink', '/photos/upload-link', {
+			method: 'POST',
+			key,
+			body: { target: { kind: 'campaign', id } }
+		});
+		expect(minted.status).toBe(201);
+		const payload = (await minted.json()) as { url: string; token: string; expires_at: string };
+		expect(payload).toEqual({
+			url: `${ORIGIN}/photo/${payload.token}`,
+			token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+			expires_at: expect.stringMatching(NON_EMPTY)
+		});
+		expect(Date.parse(payload.expires_at)).toBeGreaterThan(Date.now());
 
 		// server-to-server request (no Origin, no Sec-Fetch-Site)
-		const first = await uploadBearer(`Bearer ${token}`);
+		const first = await uploadBearer(`Bearer ${payload.token}`);
 		expect(first.status).toBe(200);
 		expect(first.headers.get('cache-control')).toBe('no-store');
 		expect(await first.json()).toEqual({ placed: true });
 
 		const read = await contentOf(key, id);
-		expect(read.hero?.imageId).toEqual(expect.any(String));
+		expect(read.hero?.imageId).toMatch(NON_EMPTY);
+		const [row] = await h.db.select().from(page).where(eq(page.id, id));
+		expect(row?.published).toBeNull();
 
-		const second = await uploadBearer(`Bearer ${token}`);
+		const second = await uploadBearer(`Bearer ${payload.token}`);
 		expect(second.status).toBe(410);
 		expect(second.headers.get('cache-control')).toBe('no-store');
-		expect(await second.json()).toEqual({ placed: false, error: expect.any(String) });
+		expect(await second.json()).toEqual({
+			placed: false,
+			error: expect.stringMatching(NON_EMPTY)
+		});
 	});
 
 	it('accepts a case-insensitive Bearer scheme with extra spacing around the token', async () => {
@@ -1215,7 +1239,21 @@ describe('the photo link', () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ placed: true });
-		expect((await contentOf(key, id)).hero?.imageId).toEqual(expect.any(String));
+		expect((await contentOf(key, id)).hero?.imageId).toMatch(NON_EMPTY);
+	});
+
+	it('reads the request body once the Bearer token resolves to a live link', async () => {
+		const key = await connect();
+		const { token } = await linked(key);
+		const stream = unreadBody();
+
+		const response = await uploadBearer(`Bearer ${token}`, {
+			body: stream.body,
+			headers: { 'content-type': 'multipart/form-data; boundary=test' }
+		});
+
+		expect(response.status).toBe(400);
+		expect(stream.pulled()).toBe(true);
 	});
 
 	it.each([
@@ -1240,63 +1278,93 @@ describe('the photo link', () => {
 			expect(response.status).toBe(401);
 			expect(response.headers.get('cache-control')).toBe('no-store');
 			expect(response.headers.get('www-authenticate')).toBe('Bearer');
-			expect(await response.json()).toEqual({ placed: false, error: expect.any(String) });
+			expect(await response.json()).toEqual({
+				placed: false,
+				error: expect.stringMatching(NON_EMPTY)
+			});
 			expect(stream.pulled()).toBe(false);
-
-			// the live link was untouched and still accepts a valid upload
 			expect((await uploadBearer(`Bearer ${token}`)).status).toBe(200);
 		}
 	);
 
-	it('refuses unknown, expired, used and revoked tokens on POST /photo as 410 without reading the body', async () => {
+	it('refuses an unknown token on POST /photo as 410 without reading the body', async () => {
+		const stream = unreadBody();
+
+		const response = await uploadBearer('Bearer not-a-known-token', {
+			body: stream.body,
+			headers: { 'content-type': 'multipart/form-data; boundary=test' }
+		});
+
+		expect(response.status).toBe(410);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(await response.json()).toEqual({
+			placed: false,
+			error: expect.stringMatching(NON_EMPTY)
+		});
+		expect(stream.pulled()).toBe(false);
+	});
+
+	it('refuses an expired token on POST /photo as 410 without reading the body', async () => {
 		const key = await connect();
+		const { id, token } = await linked(key);
+		await h.db
+			.update(photoLink)
+			.set({ expiresAt: new Date(Date.now() - 1) })
+			.where(eq(photoLink.pageId, id));
+		const stream = unreadBody();
 
-		// unknown token
-		const unknownStream = unreadBody();
-		const unknown = await uploadBearer('Bearer not-a-known-token', {
-			body: unknownStream.body,
+		const response = await uploadBearer(`Bearer ${token}`, {
+			body: stream.body,
 			headers: { 'content-type': 'multipart/form-data; boundary=test' }
 		});
-		expect(unknown.status).toBe(410);
-		expect(unknown.headers.get('cache-control')).toBe('no-store');
-		expect(await unknown.json()).toEqual({ placed: false, error: expect.any(String) });
-		expect(unknownStream.pulled()).toBe(false);
 
-		// expired token
-		const expiredLink = await linked(key);
-		await h.db.update(photoLink).set({ expiresAt: new Date(Date.now() - 1) });
-		const expiredStream = unreadBody();
-		const expired = await uploadBearer(`Bearer ${expiredLink.token}`, {
-			body: expiredStream.body,
+		expect(response.status).toBe(410);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(await response.json()).toEqual({
+			placed: false,
+			error: expect.stringMatching(NON_EMPTY)
+		});
+		expect(stream.pulled()).toBe(false);
+	});
+
+	it('refuses an already-used token on POST /photo as 410 without reading the body', async () => {
+		const key = await connect();
+		const { token } = await linked(key);
+		expect((await uploadBearer(`Bearer ${token}`)).status).toBe(200);
+		const stream = unreadBody();
+
+		const response = await uploadBearer(`Bearer ${token}`, {
+			body: stream.body,
 			headers: { 'content-type': 'multipart/form-data; boundary=test' }
 		});
-		expect(expired.status).toBe(410);
-		expect(expired.headers.get('cache-control')).toBe('no-store');
-		expect(expiredStream.pulled()).toBe(false);
 
-		// already used token
-		const usedLink = await linked(key);
-		expect((await uploadBearer(`Bearer ${usedLink.token}`)).status).toBe(200);
-		const usedStream = unreadBody();
-		const reused = await uploadBearer(`Bearer ${usedLink.token}`, {
-			body: usedStream.body,
-			headers: { 'content-type': 'multipart/form-data; boundary=test' }
+		expect(response.status).toBe(410);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(await response.json()).toEqual({
+			placed: false,
+			error: expect.stringMatching(NON_EMPTY)
 		});
-		expect(reused.status).toBe(410);
-		expect(reused.headers.get('cache-control')).toBe('no-store');
-		expect(usedStream.pulled()).toBe(false);
+		expect(stream.pulled()).toBe(false);
+	});
 
-		// disconnected connection
-		const revokedLink = await linked(key);
+	it('refuses a token from a disconnected connection on POST /photo as 410 without reading the body', async () => {
+		const key = await connect();
+		const { token } = await linked(key);
 		await call('disconnect', '/disconnect', { method: 'POST', key });
-		const revokedStream = unreadBody();
-		const revoked = await uploadBearer(`Bearer ${revokedLink.token}`, {
-			body: revokedStream.body,
+		const stream = unreadBody();
+
+		const response = await uploadBearer(`Bearer ${token}`, {
+			body: stream.body,
 			headers: { 'content-type': 'multipart/form-data; boundary=test' }
 		});
-		expect(revoked.status).toBe(410);
-		expect(revoked.headers.get('cache-control')).toBe('no-store');
-		expect(revokedStream.pulled()).toBe(false);
+
+		expect(response.status).toBe(410);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(await response.json()).toEqual({
+			placed: false,
+			error: expect.stringMatching(NON_EMPTY)
+		});
+		expect(stream.pulled()).toBe(false);
 	});
 
 	it('refuses a bad file type on POST /photo as 400 without consuming the link', async () => {
@@ -1309,13 +1377,15 @@ describe('the photo link', () => {
 
 		expect(refused.status).toBe(400);
 		expect(refused.headers.get('cache-control')).toBe('no-store');
-		expect(await refused.json()).toEqual({ placed: false, error: expect.any(String) });
+		expect(await refused.json()).toEqual({
+			placed: false,
+			error: expect.stringMatching(NON_EMPTY)
+		});
 		expect((await contentOf(key, id)).hero).toBeUndefined();
 
-		// link was not consumed and accepts a valid image next
 		const retried = await uploadBearer(`Bearer ${token}`);
 		expect(retried.status).toBe(200);
-		expect((await contentOf(key, id)).hero?.imageId).toEqual(expect.any(String));
+		expect((await contentOf(key, id)).hero?.imageId).toMatch(NON_EMPTY);
 	});
 
 	it('refuses an oversized upload on POST /photo as 413 without consuming the link or reading the body', async () => {
@@ -1333,15 +1403,16 @@ describe('the photo link', () => {
 
 		expect(refused.status).toBe(413);
 		expect(refused.headers.get('cache-control')).toBe('no-store');
-		expect(await refused.json()).toEqual({ placed: false, error: expect.any(String) });
+		expect(await refused.json()).toEqual({
+			placed: false,
+			error: expect.stringMatching(NON_EMPTY)
+		});
 		expect(stream.pulled()).toBe(false);
 		expect((await contentOf(key, id)).hero).toBeUndefined();
-
-		// link was not consumed and accepts a valid image next
 		expect((await uploadBearer(`Bearer ${token}`)).status).toBe(200);
 	});
 
-	it('refuses a cross-origin write to POST /photo without consuming the link or reading the body', async () => {
+	it('refuses a cross-origin write to POST /photo as 403 JSON without consuming the link or reading the body', async () => {
 		const key = await connect();
 		const { token } = await linked(key);
 		const stream = unreadBody();
@@ -1356,13 +1427,60 @@ describe('the photo link', () => {
 		});
 
 		expect(refused.status).toBe(403);
+		expect(refused.headers.get('cache-control')).toBe('no-store');
+		expect(await refused.json()).toEqual({
+			placed: false,
+			error: expect.stringMatching(NON_EMPTY)
+		});
 		expect(stream.pulled()).toBe(false);
-
-		// link was not consumed
 		expect((await uploadBearer(`Bearer ${token}`)).status).toBe(200);
 	});
 
-	it.each(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE'])(
+	it('refuses single-fetch .data requests to /photo with 404 without consuming the link or reading the body', async () => {
+		const key = await connect();
+		const { token } = await linked(key);
+		const stream = unreadBody();
+		const ctx = requestContext({
+			env: DEPLOYMENT.env,
+			deferred: createDeferredWork(),
+			client
+		});
+		const postReq = new Request(`${ORIGIN}/photo.data`, {
+			method: 'POST',
+			headers: {
+				authorization: `Bearer ${token}`,
+				'content-type': 'multipart/form-data; boundary=test'
+			},
+			body: stream.body,
+			duplex: 'half'
+		} as RequestInit);
+		const getReq = new Request(`${ORIGIN}/photo.data`);
+
+		// call the route handlers directly because queryRoute does not strip `.data` the way react router's single-fetch runtime does
+		const postRes = await photoBearer.action({
+			context: ctx,
+			params: {},
+			request: postReq,
+			url: new URL(postReq.url),
+			pattern: '/photo'
+		});
+		const getRes = photoBearer.loader({
+			context: ctx,
+			params: {},
+			request: getReq,
+			url: new URL(getReq.url),
+			pattern: '/photo'
+		});
+
+		expect(postRes.status).toBe(404);
+		expect(postRes.headers.get('cache-control')).toBe('no-store');
+		expect(getRes.status).toBe(404);
+		expect(getRes.headers.get('cache-control')).toBe('no-store');
+		expect(stream.pulled()).toBe(false);
+		expect((await uploadBearer(`Bearer ${token}`)).status).toBe(200);
+	});
+
+	it.each(['GET', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'])(
 		'refuses %s /photo with 405 and Allow: POST',
 		async (method) => {
 			const response = await uploadBearer(undefined, { method });
@@ -1371,7 +1489,10 @@ describe('the photo link', () => {
 			expect(response.headers.get('allow')).toBe('POST');
 			expect(response.headers.get('cache-control')).toBe('no-store');
 			if (method !== 'HEAD') {
-				expect(await response.json()).toEqual({ placed: false, error: expect.any(String) });
+				expect(await response.json()).toEqual({
+					placed: false,
+					error: expect.stringMatching(NON_EMPTY)
+				});
 			}
 		}
 	);

@@ -12,12 +12,24 @@ import type { Route } from './+types/photo._index';
 
 /** a GET, HEAD or OPTIONS, which react router sends to `loader`, answered with the method it takes. */
 export function loader({ request }: Route.LoaderArgs): Response {
+	if (isSingleFetchPath(request)) return notServed();
 	return methodNotAllowed(request.method);
 }
 
 export async function action({ context, request }: Route.ActionArgs): Promise<Response> {
+	if (isSingleFetchPath(request)) return notServed();
 	if (request.method !== 'POST') return methodNotAllowed(request.method);
-	refuseWriteFromAnotherOrigin(request);
+	try {
+		refuseWriteFromAnotherOrigin(request);
+	} catch (thrown) {
+		if (thrown instanceof Response && thrown.status === 403) {
+			return Response.json(
+				{ placed: false, error: 'Cross-origin browser writes are not allowed on this endpoint.' },
+				{ status: 403, headers: { 'cache-control': 'no-store' } }
+			);
+		}
+		throw thrown;
+	}
 	const authorization = request.headers.get('authorization');
 	const token = authorization === null ? null : parseBearer(authorization);
 	if (token === null) {
@@ -40,6 +52,15 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 		{ placed: false, error: placed.error },
 		{ status: placed.status, headers: { 'cache-control': 'no-store' } }
 	);
+}
+
+/** a `.data` address is react router's single-fetch, a second format this endpoint does not serve. */
+function isSingleFetchPath(request: Request): boolean {
+	return new URL(request.url).pathname.endsWith('.data');
+}
+
+function notServed(): Response {
+	return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
 }
 
 /**
