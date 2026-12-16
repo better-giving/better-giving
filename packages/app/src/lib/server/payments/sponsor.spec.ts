@@ -4,6 +4,8 @@ import type { IntentRequest, RecurringGiftRequest, SponsoredGift } from './provi
 import {
 	createSponsorProvider,
 	forgetSponsorBalances,
+	putNotificationAddress,
+	putSponsorMembers,
 	readSponsorBalance,
 	readSponsorBalanceCached,
 	readSponsorFeed,
@@ -1737,5 +1739,132 @@ describe('readSponsorBalanceCached', () => {
 		]);
 
 		expect(calls).toHaveLength(2);
+	});
+});
+
+describe('host-authenticated sponsor transport (no apiKey or eventsSecret)', () => {
+	it('sends Partner API calls with no Authorization header and omits SPONSOR_API_KEY on 401', async () => {
+		const { fetch, calls } = scripted([
+			{ status: 200, json: { events: [], has_more: false } },
+			{ status: 200, json: BALANCE },
+			{ status: 200, json: {} },
+			{ status: 200, json: {} },
+			{ status: 401, json: { code: 'key_invalid' } }
+		]);
+		const creds = { apiKey: null, fetch };
+
+		expect(await readSponsorFeed(creds, 0)).toMatchObject({ ok: true });
+		expect(await readSponsorBalance(creds)).toMatchObject({ ok: true });
+		expect(await putSponsorMembers(creds, { version: 1, members: [] })).toEqual({
+			ok: true,
+			value: null
+		});
+		expect(await putNotificationAddress(creds, { version: 1, email: null })).toEqual({
+			ok: true,
+			value: null
+		});
+		const refused = await createSponsorProvider({
+			...creds,
+			eventsSecret: null
+		}).readSettlement('pay_1');
+
+		expect(calls).toHaveLength(5);
+		for (const call of calls) {
+			expect(call.headers.has('authorization')).toBe(false);
+		}
+		expect(refused).toMatchObject({ ok: false, reason: 'not_configured' });
+		expect(refused.ok ? '' : refused.detail).not.toContain('SPONSOR_API_KEY');
+	});
+
+	it('caches balance reads per binding cacheKey and skips the cache when cacheKey is omitted or blank', async () => {
+		forgetSponsorBalances();
+		const { fetch, calls } = scripted([
+			{ status: 200, json: BALANCE },
+			{ status: 200, json: { ...BALANCE, available_minor: 2 } },
+			{ status: 200, json: { ...BALANCE, available_minor: 3 } },
+			{ status: 200, json: { ...BALANCE, available_minor: 4 } },
+			{ status: 200, json: { ...BALANCE, available_minor: 5 } }
+		]);
+		const at = new Date('2026-12-05T12:00:00Z');
+
+		const first = await readSponsorBalanceCached({ apiKey: null, cacheKey: 'tenant-a', fetch }, at);
+		const cached = await readSponsorBalanceCached(
+			{ apiKey: null, cacheKey: ' tenant-a ', fetch },
+			at
+		);
+		const other = await readSponsorBalanceCached({ apiKey: null, cacheKey: 'tenant-b', fetch }, at);
+		const uncachedOne = await readSponsorBalanceCached({ apiKey: null, fetch }, at);
+		const uncachedBlank = await readSponsorBalanceCached(
+			{ apiKey: null, cacheKey: '   ', fetch },
+			at
+		);
+		const uncachedEmpty = await readSponsorBalanceCached({ apiKey: null, cacheKey: '', fetch }, at);
+
+		expect(calls).toHaveLength(5);
+		expect(first).toEqual(cached);
+		expect(other).toMatchObject({ ok: true, value: { availableMinor: 2 } });
+		expect(uncachedOne).toMatchObject({ ok: true, value: { availableMinor: 3 } });
+		expect(uncachedBlank).toMatchObject({ ok: true, value: { availableMinor: 4 } });
+		expect(uncachedEmpty).toMatchObject({ ok: true, value: { availableMinor: 5 } });
+	});
+
+	it('verifies a host-authenticated event delivery with webhook-id and webhook-timestamp and no signature', async () => {
+		const { fetch } = scripted([]);
+		const provider = createSponsorProvider({
+			apiKey: null,
+			eventsSecret: null,
+			eventAuthenticated: true,
+			fetch
+		});
+		const nowSec = String(Math.floor(Date.now() / 1000));
+		const body = JSON.stringify({
+			id: 'evt_test_1',
+			seq: 0,
+			type: 'test',
+			created_at: '2026-12-17T00:00:00Z',
+			data: {}
+		});
+
+		const verified = await provider.verifyEvent({
+			body,
+			headers: { 'webhook-id': 'msg_1', 'webhook-timestamp': nowSec }
+		});
+		expect(verified).toMatchObject({ ok: true, value: { id: 'evt_test_1', kind: 'ignored' } });
+
+		const missingId = await provider.verifyEvent({
+			body,
+			headers: { 'webhook-timestamp': nowSec }
+		});
+		expect(missingId).toMatchObject({ ok: false, reason: 'bad_signature' });
+
+		const blankId = await provider.verifyEvent({
+			body,
+			headers: { 'webhook-id': '  ', 'webhook-timestamp': nowSec }
+		});
+		expect(blankId).toMatchObject({ ok: false, reason: 'bad_signature' });
+
+		const staleTs = await provider.verifyEvent({
+			body,
+			headers: { 'webhook-id': 'msg_1', 'webhook-timestamp': String(Number(nowSec) - 600) }
+		});
+		expect(staleTs).toMatchObject({ ok: false, reason: 'bad_signature' });
+	});
+
+	it('refuses event verification when eventsSecret is null and eventAuthenticated is not true', async () => {
+		const { fetch } = scripted([]);
+		const provider = createSponsorProvider({ apiKey: null, eventsSecret: null, fetch });
+		const nowSec = String(Math.floor(Date.now() / 1000));
+
+		const refused = await provider.verifyEvent({
+			body: JSON.stringify({
+				id: 'evt_1',
+				seq: 1,
+				type: 'test',
+				created_at: '2026-12-17T00:00:00Z',
+				data: {}
+			}),
+			headers: { 'webhook-id': 'msg_1', 'webhook-timestamp': nowSec }
+		});
+		expect(refused).toMatchObject({ ok: false, reason: 'bad_signature' });
 	});
 });

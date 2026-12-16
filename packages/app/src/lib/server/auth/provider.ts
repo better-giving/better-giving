@@ -1,6 +1,6 @@
 import type { RouterContextProvider } from 'react-router';
 import { database, platform } from '../../../context';
-import { sponsorApiKey } from '../payments/factory';
+import { isSponsored } from '../payments/factory';
 import { publishedOrigin, readAuthEnv, readPin } from './env';
 import { createAuth } from './index';
 import { readPlatformClient } from './platform-client';
@@ -18,7 +18,7 @@ export const PROVIDER_NEEDS_SECRET =
 
 /**
  * the auth instance a provider route answers with, or `null` where this site serves no provider:
- * not hosted (`sponsorApiKey`, the test payments turns the sponsor rail on by), or no client
+ * not hosted (`isSponsored`, the test payments turns the sponsor rail on by), or no client
  * provisioned. a hosted site with no `BETTER_AUTH_SECRET` is answered 503 with
  * `PROVIDER_NEEDS_SECRET`: the ID-token keys in `auth_jwks` are encrypted under the signing key,
  * and the `auth_signing_key` row it otherwise falls back to travels with every copy of the
@@ -26,7 +26,7 @@ export const PROVIDER_NEEDS_SECRET =
  */
 export async function providerForRequest(context: Readonly<RouterContextProvider>, url: URL) {
 	const { env } = context.get(platform);
-	if (sponsorApiKey(env) === null) return null;
+	if (!isSponsored(env)) return null;
 	const db = context.get(database);
 	const client = await readPlatformClient(db);
 	if (client === null) return null;

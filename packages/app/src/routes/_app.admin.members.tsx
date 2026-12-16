@@ -61,7 +61,7 @@ import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
-import { sponsorApiKey } from '$lib/server/payments/factory';
+import { isSponsored } from '$lib/server/payments/factory';
 import { usePressOnce } from '$lib/supporter/area/use-press-once';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.members';
@@ -77,7 +77,7 @@ import type { Route } from './+types/_app.admin.members';
 // the invitation.
 //
 // **a hosted site and a self-hosted one decide who may act differently**, told apart by
-// `sponsorApiKey`, the test payments turns the sponsor rail on by. on a hosted site every member
+// `isSponsored`, the test payments turns the sponsor rail on by. on a hosted site every member
 // may invite and remove, and each member's role decides the rest: only a member whose role grants
 // `roles` changes a role, invites to a role that grants anything, or removes a row whose role
 // grants anything, and the last joined admin stays one. those rules are
@@ -328,7 +328,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const viewer = context.get(staff).id;
 	// hosted by the rule payments turns the sponsor rail on by, as the dashboard reads it.
-	const hosted = sponsorApiKey(context.get(platform).env) !== null;
+	const hosted = isSponsored(context.get(platform).env);
 
 	const members = await listMembers(db, new Date());
 
@@ -422,7 +422,7 @@ export async function action(args: Route.ActionArgs) {
 	const submitted = submittedForm(body, SCREEN_FORMS);
 
 	const viewer = args.context.get(staff).id;
-	const hosted = sponsorApiKey(args.context.get(platform).env) !== null;
+	const hosted = isSponsored(args.context.get(platform).env);
 
 	// the one gate over a self-hosted site's arms. see this module's header for why it is the
 	// deployer's session rather than a role. `unread` because nothing has been parsed against the

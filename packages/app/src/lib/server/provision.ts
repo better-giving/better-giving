@@ -25,7 +25,7 @@ import { parseFormInput } from './forms/form-input';
 import { ownedFormInsert } from './forms/queries';
 import { parseOrgProfile } from './org/org-input';
 import { newOrgProfileStatement, readOrgProfile } from './org/queries';
-import { sponsorApiKey } from './payments/factory';
+import { isSponsored } from './payments/factory';
 import { addSitesStatements, readSites } from './sites/queries';
 import { memberListChanged } from './sponsor/members-changed';
 
@@ -129,7 +129,7 @@ export type ProvisionRequest = {
 	readonly platformClient?: PlatformClientInput | undefined;
 	/** the connector key Better Giving minted, on a hosted site's provisioning; none is minted here. */
 	readonly connectorKey?: string | undefined;
-	/** whether the site has a sponsor key (`SPONSOR_API_KEY`), so the first team is owed the sponsor. */
+	/** whether the site's sponsor rail is active, so the first team is owed the sponsor. */
 	readonly sponsored: boolean;
 };
 
@@ -519,7 +519,7 @@ export async function runProvision(
 				website: text('website'),
 				platformClient,
 				connectorKey,
-				sponsored: sponsorApiKey(env) !== null
+				sponsored: isSponsored(env)
 			},
 			linkOrigin,
 			now

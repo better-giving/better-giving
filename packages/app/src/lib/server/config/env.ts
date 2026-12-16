@@ -1,4 +1,5 @@
 import type { SmtpFields } from '../email/smtp-config';
+import { carryingSponsorTransport, sponsorTransport } from '../payments/sponsor-transport';
 
 /**
  * the deploy-time variables the readiness check reads, and the one narrowing that gets
@@ -265,5 +266,6 @@ export function readConfigEnv(source: unknown): ConfigEnv {
 		const trimmed = value.trim();
 		if (trimmed !== '') env[name] = trimmed;
 	}
-	return env;
+	const transport = sponsorTransport(source);
+	return transport === null ? env : carryingSponsorTransport(env, transport);
 }

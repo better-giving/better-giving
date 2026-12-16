@@ -12,6 +12,7 @@ import { pullSponsorEvents } from '$lib/server/payouts/pull';
 import { soleProcessor } from '$lib/server/payments/processors.testing';
 import { refusing, type PaymentResult, type SponsorFeed } from '$lib/server/payments/provider';
 import { createSponsorProvider, sponsorEvent } from '$lib/server/payments/sponsor';
+import { carryingSponsorTransport } from '$lib/server/payments/sponsor-transport';
 import { recordReadiness } from '$lib/server/sponsor/readiness';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
@@ -1320,5 +1321,105 @@ describe('readPublishedConfig() — a site the sponsor’s readiness names', () 
 
 		const result = await served();
 		expect(result.ok ? result.config.sponsor?.legalName : result.reason).toBe('Sponsor Inc');
+	});
+});
+
+describe('POST /api/sponsor/events — host-authenticated binding transport', () => {
+	const noopFetch: typeof globalThis.fetch = async () =>
+		Response.json({ code: 'not_found' }, { status: 404 });
+
+	function hostedDelivery(
+		body: string,
+		options: {
+			readonly eventAuthenticated?: boolean;
+			readonly headers?: Record<string, string>;
+			readonly method?: string;
+		} = {}
+	) {
+		const at = String(Math.floor(Date.now() / 1000));
+		const hostedEnv = carryingSponsorTransport(env, {
+			fetch: noopFetch,
+			eventAuthenticated: options.eventAuthenticated
+		});
+		const headers = new Headers(
+			options.headers ?? {
+				'content-type': 'application/json',
+				'webhook-id': 'msg_hosted_1',
+				'webhook-timestamp': at
+			}
+		);
+		const method = options.method ?? 'POST';
+		return route(
+			new Request(ADDRESS, { method, headers, ...(method === 'POST' ? { body } : {}) }),
+			{ env: hostedEnv }
+		);
+	}
+
+	it('returns 404 to public POST and GET requests when eventAuthenticated is not true', async () => {
+		const body = JSON.stringify(settled('po_public_blocked', 1).payload);
+		const postPublic = await hostedDelivery(body);
+		const postFalse = await hostedDelivery(body, { eventAuthenticated: false });
+		const getPublic = await hostedDelivery('', { method: 'GET' });
+
+		expect(postPublic.status).toBe(404);
+		expect(postFalse.status).toBe(404);
+		expect(getPublic.status).toBe(404);
+		expect(await payoutGroups()).toBe(0);
+	});
+
+	it('answers 204 for a provisioning test event when eventAuthenticated is true and no signature is sent', async () => {
+		const response = await hostedDelivery(
+			JSON.stringify({
+				id: 'evt_test_hosted',
+				seq: 0,
+				type: 'test',
+				created_at: '2026-12-17T00:00:00Z',
+				data: {}
+			}),
+			{ eventAuthenticated: true }
+		);
+
+		expect(response.status).toBe(204);
+		expect(await response.text()).toBe('');
+		expect(await payoutGroups()).toBe(0);
+	});
+
+	it('books a settled payout without HMAC signature and deduplicates redeliveries when eventAuthenticated is true', async () => {
+		const body = JSON.stringify(settled('po_hosted_1', 1).payload);
+		const first = await hostedDelivery(body, { eventAuthenticated: true });
+		const second = await hostedDelivery(body, { eventAuthenticated: true });
+
+		expect(first.status).toBe(204);
+		expect(second.status).toBe(204);
+		expect(await payoutLines('settled:po_hosted_1')).toEqual([
+			{ account_id: postableId('bankCash'), amount_minor: 50_000 },
+			{ account_id: postableId('grantIncome'), amount_minor: -50_000 }
+		]);
+	});
+
+	it('returns 401 when an authenticated hosted delivery is missing webhook-id or has a stale webhook-timestamp', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const body = JSON.stringify(settled('po_hosted_bad_headers', 1).payload);
+		const stale = String(Math.floor(Date.now() / 1000) - 600);
+
+		const noId = await hostedDelivery(body, {
+			eventAuthenticated: true,
+			headers: {
+				'content-type': 'application/json',
+				'webhook-timestamp': String(Math.floor(Date.now() / 1000))
+			}
+		});
+		const oldTs = await hostedDelivery(body, {
+			eventAuthenticated: true,
+			headers: {
+				'content-type': 'application/json',
+				'webhook-id': 'msg_stale',
+				'webhook-timestamp': stale
+			}
+		});
+
+		expect(noId.status).toBe(401);
+		expect(oldTs.status).toBe(401);
+		expect(await payoutGroups()).toBe(0);
 	});
 });

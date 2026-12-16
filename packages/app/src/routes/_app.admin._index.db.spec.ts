@@ -9,6 +9,7 @@ import { post, postingStatements, type PostingInput } from '$lib/server/ledger/p
 import { SERIES_MONTHS } from '$lib/server/months';
 import { DONATION_LIST_LIMIT } from '$lib/server/donations/queries';
 import { forgetSponsorBalances } from '$lib/server/payments/sponsor';
+import { carryingSponsorTransport } from '$lib/server/payments/sponsor-transport';
 import { requestContext } from '../request-context';
 import { queryDocument } from '../route-request.testing';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
@@ -852,6 +853,28 @@ describe('/admin load — the balance of a hosted site', () => {
 
 		const call = fake.mock.calls[0] as unknown as [string, RequestInit];
 		expect(new Headers(call[1].headers).get('authorization')).toBe('Bearer spk_test');
+	});
+
+	it('reads the balance over a host-supplied SponsorTransport without SPONSOR_API_KEY or Authorization header', async () => {
+		const calls: { url: string; headers: Headers }[] = [];
+		const transportFetch: typeof globalThis.fetch = async (input, init) => {
+			calls.push({ url: String(input), headers: new Headers(init?.headers) });
+			return Response.json(BALANCE_BODY);
+		};
+		const bindingHosted = carryingSponsorTransport(bindings, {
+			fetch: transportFetch,
+			cacheKey: 'tenant-hope'
+		});
+
+		const loaded = await runLoad(bindingHosted);
+		expect('balance' in loaded).toBe(true);
+		expect(loaded.balance).toMatchObject({
+			failed: false,
+			availableMinor: BALANCE_BODY.available_minor
+		});
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/balance');
+		expect(calls[0]?.headers.has('authorization')).toBe(false);
 	});
 });
 

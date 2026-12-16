@@ -2,7 +2,7 @@ import type { Db } from '../db/client';
 import { nextBooksDue } from '../accounting/deliver';
 import { giftLinkOrigin } from '../matching/links';
 import { nextPackDue } from '../matching/pack';
-import { sponsorApiKey } from '../payments/factory';
+import { isSponsored } from '../payments/factory';
 import { nextNotificationDue } from '../sponsor/notification-address';
 import { nextMembersDue } from '../sponsor/members-send';
 import { nextReminderDue } from '../matching/reminders';
@@ -30,8 +30,8 @@ export async function nextSendDue(
 ): Promise<Date | null> {
 	const { db, env } = deps;
 	const matching = { db, giftOrigin: giftLinkOrigin(env, null) };
-	// match the jobs enabled by the sponsor key in ../background/jobs.ts.
-	const sponsored = sponsorApiKey(env) !== null;
+	// match the jobs enabled by the sponsor rail in ../background/jobs.ts.
+	const sponsored = isSponsored(env);
 	const times = await Promise.all([
 		sponsored ? nextMembersDue(db) : null,
 		sponsored ? nextNotificationDue(db) : null,
