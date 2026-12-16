@@ -1921,7 +1921,11 @@ describe('a rail picked on the first step', () => {
 		await settle();
 
 		expect(kit.created).toEqual(['payment', 'expressCheckout']);
-		expect(kit.createOptions[0]?.wallets).toMatchObject({ applePay: 'never', googlePay: 'never' });
+		expect(kit.createOptions[0]?.wallets).toEqual({
+			applePay: 'never',
+			googlePay: 'never',
+			link: 'never'
+		});
 	});
 
 	// the accordion boxes and names even a lone rail, and Link lists a bank option of its own beside

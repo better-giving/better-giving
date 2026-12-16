@@ -84,6 +84,9 @@ type Kit = {
 	readonly confirmations: Record<string, unknown>[];
 	readonly retrieved: string[];
 	readonly elementUpdates: Record<string, unknown>[];
+	/** the element types the provider's group was asked for, and the options each was asked with. */
+	readonly created: string[];
+	readonly createOptions: Record<string, unknown>[];
 	/** how many times the provider's own rails were closed. */
 	readonly collapses: number[];
 	readonly paypalSessions: SessionOptionsLike[];
@@ -106,6 +109,8 @@ function kit(answers: Answers = {}): Kit {
 	const confirmations: Record<string, unknown>[] = [];
 	const retrieved: string[] = [];
 	const elementUpdates: Record<string, unknown>[] = [];
+	const created: string[] = [];
+	const createOptions: Record<string, unknown>[] = [];
 	const collapses: number[] = [];
 	const paypalSessions: SessionOptionsLike[] = [];
 	const paypalStarts: Promise<{ orderId: string }>[] = [];
@@ -125,7 +130,11 @@ function kit(answers: Answers = {}): Kit {
 	} as unknown as PaymentElementLike;
 	const elements: ElementsLike = {
 		// the payment element is the only one a surface whose fields are the picker creates.
-		create: (() => element) as unknown as ElementsLike['create'],
+		create: ((type: string, options: Record<string, unknown>) => {
+			created.push(type);
+			createOptions.push(options);
+			return element;
+		}) as unknown as ElementsLike['create'],
 		update: (options) => {
 			elementUpdates.push(options);
 			return Promise.resolve();
@@ -182,6 +191,8 @@ function kit(answers: Answers = {}): Kit {
 		confirmations,
 		retrieved,
 		elementUpdates,
+		created,
+		createOptions,
 		collapses,
 		paypalSessions,
 		paypalStarts,
@@ -1404,9 +1415,9 @@ describe('a surface whose rail is the first step’s pick', () => {
 		quote: null
 	});
 
-	async function picked(k: Kit) {
+	async function picked(k: Kit, config: FormConfig = CONFIG) {
 		const surface = createPaymentSurface(
-			CONFIG,
+			config,
 			k.mount,
 			(rail) => k.rails.push(rail),
 			(failure) => k.unavailable.push(failure),
@@ -1504,6 +1515,7 @@ describe('a surface whose rail is the first step’s pick', () => {
 	it('stands the processor of the rail picked alone in the box', async () => {
 		const k = kit();
 		const surface = await picked(k);
+		expect(k.mount.children).toHaveLength(3);
 		// the second is the wallet button's own, which stands only while a wallet is picked.
 		const [stripe, , paypal] = [...k.mount.children] as HTMLElement[];
 
@@ -1516,6 +1528,35 @@ describe('a surface whose rail is the first step’s pick', () => {
 		// past the review step a reading names nothing, and the box stays as the last one left it.
 		surface.show(null);
 		expect([stripe?.style.display, paypal?.style.display]).toEqual(['block', 'none']);
+	});
+
+	it('draws the picked rail’s fields alone on a form that takes no wallet', async () => {
+		const k = kit();
+		const surface = await picked(k, { ...CONFIG, paymentMethods: ['card', 'ach', 'paypal'] });
+
+		expect(k.created).toEqual(['payment']);
+		expect(k.createOptions[0]?.layout).toEqual({ type: 'tabs' });
+		expect(k.createOptions[0]?.wallets).toEqual({
+			applePay: 'never',
+			googlePay: 'never',
+			link: 'never'
+		});
+
+		surface.show(reading('ach'));
+		await turns();
+
+		expect(k.elementUpdates).toEqual([{ paymentMethodTypes: ['us_bank_account'] }]);
+
+		// a row opened outside the fields is a donor looking, and the fields stay up under it.
+		const row = [...k.mount.querySelectorAll<HTMLElement>('*')].find(
+			(node) => node.shadowRoot?.querySelector('[aria-expanded]') != null
+		);
+		const head = row?.shadowRoot?.querySelector('button');
+		head?.click();
+		await turns();
+
+		expect(head?.getAttribute('aria-expanded')).toBe('true');
+		expect(k.collapses).toEqual([]);
 	});
 
 	it('leaves every processor standing on a surface whose box is the picker', async () => {
