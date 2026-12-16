@@ -145,7 +145,7 @@ describe('delivery of the saved address', () => {
 		}
 	);
 
-	it('replays the same clear after its acknowledgement times out', async () => {
+	it('replays the same clear after a timeout and a 503, doubling the retry delay', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		await save(address);
 		await save(null);
@@ -156,18 +156,31 @@ describe('delivery of the saved address', () => {
 				body: JSON.parse(String(init?.body))
 			});
 			if (calls.length === 1) throw new DOMException(address, 'TimeoutError');
-			return new Response(null, { status: 200 });
+			return new Response(null, { status: calls.length === 2 ? 503 : 200 });
 		};
 		const now = new Date();
+		const firstRetry = new Date(now.getTime() + 60_000);
+		const secondRetry = new Date(firstRetry.getTime() + 120_000);
+		const clear = { key: 'notification-address-2', body: { version: 2, email: null } };
 		await send(capture, now);
 		expect(logged.mock.calls).toEqual([['notification address delivery failed', 2, 'unreachable']]);
-		expect(await owed()).toMatchObject([{ lastError: 'unreachable' }]);
-		const due = new Date(now.getTime() + backoffMs(1));
-		await send(capture, due);
-		await send(capture, due);
-		const clear = { key: 'notification-address-2', body: { version: 2, email: null } };
+		expect(await owed()).toMatchObject([
+			{ attempts: 1, nextAttemptAt: firstRetry, lastError: 'unreachable' }
+		]);
+		await send(capture, new Date(firstRetry.getTime() - 1));
+		expect(calls).toEqual([clear]);
+
+		await send(capture, firstRetry);
+		expect(await owed()).toMatchObject([
+			{ attempts: 2, nextAttemptAt: secondRetry, lastError: '503 provider_error' }
+		]);
+		await send(capture, new Date(secondRetry.getTime() - 1));
 		expect(calls).toEqual([clear, clear]);
+
+		await send(capture, secondRetry);
 		expect(await owed()).toEqual([]);
+		await send(capture, new Date(secondRetry.getTime() + 240_000));
+		expect(calls).toEqual([clear, clear, clear]);
 	});
 
 	it('replaces a refused send immediately instead of waiting out the refusal', async () => {
