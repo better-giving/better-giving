@@ -654,6 +654,13 @@ it('gives an admin a switch on every joined row and a Remove on every row, invit
 		root.querySelector('a[aria-label="Remove the invitation to priya@riverside.org"]')
 	).not.toBeNull();
 	expect(root.querySelector('table')?.getAttribute('aria-label')).toBe('4 members.');
+	const frame = root.querySelector('#members-frame.ds-table-scroll.ds-table-scroll-pin-end');
+	expect(frame?.tagName).toBe('SECTION');
+	expect(frame?.getAttribute('aria-label')).toBe('4 members.');
+	expect(frame?.getAttribute('tabindex')).toBe('0');
+	expect(
+		[...root.querySelectorAll('#members-frame > .ds-table > thead th')].map((th) => th.textContent)
+	).toEqual(['Email', 'Role', 'Name', 'Status', 'Remove']);
 	expect(root.textContent).not.toContain('Only admins can change roles or remove an admin.');
 });
 

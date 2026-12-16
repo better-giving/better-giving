@@ -155,6 +155,36 @@ function read(held, column) {
 	return { value: /** @type {ReactNode} */ (held), worn: WORN[column ?? 'prose'] };
 }
 
+/** give a scrolling table a keyboard stop and keep focus clear of pinned columns. */
+export function useTableFrame() {
+	const [wide, setWide] = useState(true);
+	/** @type {import('react').RefObject<HTMLDivElement | null>} */
+	const frame = useRef(null);
+	useEffect(() => {
+		const el = frame.current;
+		if (el === null || typeof ResizeObserver === 'undefined') return;
+		const measure = () => {
+			// an unlaid-out frame (no width at all) says nothing about the table, so it keeps its stop.
+			if (el.clientWidth === 0) return;
+			setWide(el.scrollWidth > el.clientWidth);
+		};
+		const sizes = new ResizeObserver(measure);
+		sizes.observe(el);
+		for (const child of el.children) sizes.observe(child);
+		measure();
+		return () => sizes.disconnect();
+	}, []);
+	// a listener on the frame rather than `onFocus`: the frame draws no role when it has no name, and
+	// a focus handler on a roleless `div` reads to the linter as a control made of a static element.
+	useEffect(() => {
+		const el = frame.current;
+		if (el === null) return;
+		el.addEventListener('focusin', revealFocused);
+		return () => el.removeEventListener('focusin', revealFocused);
+	}, []);
+	return { frame, wide };
+}
+
 /* a wide data plane, drawn as the registry's table
    (packages/operator/src/registry/styles/table-css.usage.md): one table at every width, which
    scrolls sideways inside `ds-table-scroll` rather than squeezing a column, with its first column
@@ -233,31 +263,7 @@ export function DataTable({
 	// `press={mayAdd && <Button …/>}` and the falsy half of that is a boolean rather than nothing —
 	// held only against null, it draws an empty line and a step above the plane with no control on it.
 	const pressed = press != null && press !== false;
-	const [wide, setWide] = useState(true);
-	/** @type {import('react').RefObject<HTMLDivElement | null>} */
-	const frame = useRef(null);
-	useEffect(() => {
-		const el = frame.current;
-		if (el === null || typeof ResizeObserver === 'undefined') return;
-		const measure = () => {
-			// an unlaid-out frame (no width at all) says nothing about the table, so it keeps its stop.
-			if (el.clientWidth === 0) return;
-			setWide(el.scrollWidth > el.clientWidth);
-		};
-		const sizes = new ResizeObserver(measure);
-		sizes.observe(el);
-		for (const child of el.children) sizes.observe(child);
-		measure();
-		return () => sizes.disconnect();
-	}, []);
-	// a listener on the frame rather than `onFocus`: the frame draws no role when it has no name, and
-	// a focus handler on a roleless `div` reads to the linter as a control made of a static element.
-	useEffect(() => {
-		const el = frame.current;
-		if (el === null) return;
-		el.addEventListener('focusin', revealFocused);
-		return () => el.removeEventListener('focusin', revealFocused);
-	}, []);
+	const { frame, wide } = useTableFrame();
 	const pinEnd = columns.at(-1)?.actions === true;
 	// the registry's contract is a `div` written with `role="region"` and a name
 	// (packages/operator/src/registry/styles/table-css.usage.md). a frame with no name to give takes
