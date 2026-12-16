@@ -705,15 +705,21 @@ function removeControlOf(root: HTMLElement, who: { email: string }): HTMLElement
 	return found;
 }
 
-it('offers breaks after each dot and @ without changing the member address', async () => {
-	const row = { ...MARIA, email: 'maria.okafor@riverside.example.org' };
-	const root = await hosted({ canChangeRoles: true, members: [row, THABO] });
-	const cell = rowOf(root, row)?.querySelector('th');
-	expect(cell?.textContent).toBe(row.email);
-	expect(
-		[...(cell?.querySelectorAll('wbr') ?? [])].map((br) => br.previousSibling?.textContent)
-	).toEqual(['maria.', 'okafor@', 'riverside.', 'example.']);
-});
+it.each(['hosted', 'self-hosted'])(
+	'offers breaks without changing the %s address',
+	async (mode) => {
+		const email = 'maria.okafor@riverside.example.org';
+		const root =
+			mode === 'hosted'
+				? await hosted({ canChangeRoles: true, members: [{ ...MARIA, email }, THABO] })
+				: await flow(SCREEN, [{ ...ACCEPTED, email }, THIRD]);
+		const cell = rowOf(root, { email })?.querySelector('th');
+		expect(cell?.textContent).toBe(email);
+		expect(
+			[...(cell?.querySelectorAll('wbr') ?? [])].map((br) => br.previousSibling?.textContent)
+		).toEqual(['maria.', 'okafor@', 'riverside.', 'example.']);
+	}
+);
 
 it('draws the last admin’s switch and Remove like any other joined row, with no hint', async () => {
 	const root = await hosted({

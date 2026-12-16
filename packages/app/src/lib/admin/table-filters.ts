@@ -30,7 +30,8 @@ export type Filtering = {
 export function tableFiltering(
 	defs: readonly FilterDef[],
 	search: URLSearchParams,
-	go: (next: URLSearchParams) => void
+	go: (next: URLSearchParams) => void,
+	disabled = false
 ): Filtering {
 	const groups = defs.map((def) => ({ def, selected: readFilter(search, def) }));
 	const filters = groups.map(({ def, selected }): TableFilter => {
@@ -39,6 +40,7 @@ export function tableFiltering(
 		const every = shown.length === 0 || shown.length === options.length;
 		return {
 			param: def.param,
+			disabled,
 			column: def.column,
 			label: def.label,
 			allLabel: def.allLabel,
@@ -90,7 +92,10 @@ export function useTableFilters(defs: readonly FilterDef[]): Filtering {
 		navigation.location.pathname === pathname
 			? new URLSearchParams(navigation.location.search)
 			: null;
-	return tableFiltering(defs, pending ?? search, (next) =>
-		setSearch(next, { replace: true, preventScrollReset: true })
+	return tableFiltering(
+		defs,
+		pending ?? search,
+		(next) => setSearch(next, { replace: true, preventScrollReset: true }),
+		pending !== null
 	);
 }
