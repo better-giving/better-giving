@@ -17,7 +17,7 @@ Import `styles/variables.css`, `styles/bare-icon-button-css.css`, `styles/button
 <!-- from 48rem: the funnel, in the column's header cell -->
 <th>
   <span class="ds-col-filter-head">Status
-    <button type="button" class="ds-col-filter ds-icon-bare ds-icon-bare-sm" data-filter-trigger="status"
+    <button type="button" class="ds-col-filter ds-icon-bare ds-icon-bare-xs" data-filter-trigger="status"
             data-active="true" aria-label="Status filter: Awaiting payment, Failed"
             aria-haspopup="menu" aria-expanded="false" aria-controls="status-list"><svg aria-hidden="true">…funnel…</svg></button>
   </span>
@@ -39,7 +39,8 @@ Import `styles/variables.css`, `styles/bare-icon-button-css.css`, `styles/button
 </div>
 ```
 
-- `ds-col-filter`: on each trigger. With `ds-icon-bare ds-icon-bare-sm` it is the header funnel, a 16px funnel glyph, shown from 48rem; with `ds-btn ds-btn-secondary` it is the toolbar trigger, the group's name and a trailing chevron with `ds-btn-chevron`, shown under 48rem. The other is `display: none`, so only one is in the tab order. Mount both per filter, bound to the same state.
+- `ds-col-filter`: on each trigger. With `ds-icon-bare ds-icon-bare-xs` it is the header funnel, a 12px funnel glyph, no larger than the 14px header label beside it, its hit area `--ds-hit-target` as every bare icon button's, shown from 48rem; with `ds-btn ds-btn-secondary` it is the toolbar trigger, the group's name and a trailing chevron with `ds-btn-chevron`, shown under 48rem. The other is `display: none`, so only one is in the tab order. Mount both per filter, bound to the same state.
+- Existing funnels with `ds-icon-bare-sm` also render at 12px after the stylesheet updates. Other small icon buttons keep their size.
 - `ds-col-filter-head`: the header cell's label and funnel on one line, 4px apart, centred.
 - `data-active="true"` on the funnel: the filter is off its default, accent-11 ink and a filled glyph. The toolbar trigger draws no active state; the chips carry it.
 - The list is a `menu-css` panel (`ds-menu`): an All row (`ds-menu-item ds-menu-check`), a `ds-menu-separator`, then a `ds-menu-scroller` of one `ds-menu-check` row per value, which scrolls past 24rem while the All row stays put.

@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '../render.testing';
+import { mount, render } from '../render.testing';
 import { Mark } from '../status/Mark.jsx';
 import { ColumnFilter, type TableFilter } from './ColumnFilter.jsx';
 
@@ -57,7 +57,7 @@ describe('the funnel in a head', () => {
 		const funnel = root.querySelector('button');
 
 		expect(funnel?.getAttribute('class')).toBe(
-			'ds-col-filter ds-icon-bare ds-icon-bare-sm adm-filterpress'
+			'ds-col-filter ds-icon-bare ds-icon-bare-xs adm-filterpress'
 		);
 		expect(funnel?.getAttribute('type')).toBe('button');
 		expect(funnel?.getAttribute('data-filter-trigger')).toBe('status');
@@ -77,6 +77,40 @@ describe('the funnel in a head', () => {
 
 		expect(root.querySelector('button')?.hasAttribute('data-active')).toBe(false);
 	});
+
+	it('offers the filter name as a tip only while the menu is closed', async () => {
+		const root = render(ColumnFilter, { filter: status(), placement: 'head' });
+		const button = root.querySelector('button');
+		const id = button?.getAttribute('data-ds-tip') ?? '';
+		const tip = () => document.getElementById(id);
+		const original = tip();
+		expect(original?.matches('.ds-tip[popover="manual"][role="tooltip"]')).toBe(true);
+		expect(tip()?.textContent).toBe('Status filter: Awaiting payment, Failed');
+		expect(tip()?.getAttribute('aria-hidden')).toBe('true');
+		await act(async () => button?.click());
+		expect(button?.getAttribute('aria-expanded')).toBe('true');
+		expect(tip()).toBeNull();
+		expect(button?.getAttribute('aria-label')).toBe('Status filter: Awaiting payment, Failed');
+		await act(async () => button?.click());
+		expect(button?.getAttribute('aria-expanded')).toBe('false');
+		expect(tip()).toBe(original);
+	});
+
+	it.each(['head', 'toolbar'] as const)(
+		'keeps the %s trigger focusable but closed during a load',
+		async (placement) => {
+			const root = render(ColumnFilter, { filter: status({ disabled: true }), placement });
+			const button = root.querySelector('button');
+			expect(button?.getAttribute('aria-disabled')).toBe('true');
+			expect(button?.disabled).toBe(false);
+			await act(async () => button?.click());
+			expect(button?.getAttribute('aria-expanded')).toBe('false');
+			act(() => button?.focus());
+			expect(document.activeElement).toBe(button);
+			await press('ArrowDown');
+			expect(button?.getAttribute('aria-expanded')).toBe('false');
+		}
+	);
 });
 
 describe('the toolbar trigger', () => {
@@ -180,9 +214,9 @@ describe('the list', () => {
 		);
 	});
 
-	it('hands a tick to the screen and stays open', async () => {
+	it('accepts a second tick while the first loads and stays open', async () => {
 		const onToggle = vi.fn();
-		const root = render(ColumnFilter, {
+		const { root, again } = mount(ColumnFilter, {
 			filter: status({ onToggle }),
 			placement: 'head'
 		});
@@ -192,7 +226,11 @@ describe('the list', () => {
 		const rows = listOf(funnel).querySelectorAll('.ds-menu-scroller > *');
 
 		await act(async () => (rows[0] as HTMLElement).click());
-		await act(async () => (rows[1] as HTMLElement).click());
+		again({ filter: status({ onToggle, disabled: true }), placement: 'head' });
+		expect(funnel?.getAttribute('aria-disabled')).toBe('true');
+		expect(funnel?.getAttribute('aria-expanded')).toBe('true');
+		const pending = listOf(funnel).querySelectorAll<HTMLElement>('.ds-menu-scroller > *')[1];
+		await act(async () => pending?.click());
 
 		expect(onToggle.mock.calls).toEqual([
 			['paid', true],

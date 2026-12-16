@@ -2,18 +2,11 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CopyControl } from '@better-giving/operator/components/controls/CopyControl';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import {
-	type CSSProperties,
-	type ReactNode,
-	Suspense,
-	useEffect,
-	useId,
-	useRef,
-	useState
-} from 'react';
+import { type CSSProperties, type ReactNode, Suspense, useId, useRef, useState } from 'react';
 import { Await, href, Link, useRevalidator } from 'react-router';
 import { formatMinor } from '$lib/donations/money';
 import { ScreenHeading } from './crumbs';
+import { useTips } from './use-tips';
 import { useViewerZone } from './viewer-time.react';
 
 // the dashboard's page: a hosted site leads with its balance and a self-hosted one with what it
@@ -115,15 +108,6 @@ const TICKS = 50;
  * too small to state a percentage against, which reads as `was` and flags nothing.
  */
 export const isFlagged = (month: DashboardData['monthToDate']) => month.problem && !month.tinyBase;
-
-// one script opens every tip on the page, loaded only in a browser: it reads `document`
-// and `CSS` on import. a runtime that cannot run it leaves the tips closed and nothing else.
-function useTips() {
-	useEffect(() => {
-		// a module is evaluated once however many times it is imported.
-		import('@better-giving/operator/registry/styles/tooltip-css.js').catch(() => {});
-	}, []);
-}
 
 /** a tip beside its control, named by that control. */
 function Tip({

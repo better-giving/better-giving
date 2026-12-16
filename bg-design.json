@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "7.2.0",
+  "registryVersion": "7.3.0",
   "items": {
     "app-shell-css": {
       "version": "3.1.0",
@@ -53,10 +53,10 @@
       }
     },
     "column-filter-css": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "files": {
-        "styles/column-filter-css.css": "709cf9bd2222a4dc418a7ad5df2a6faf484952e94df50988a5de8dedd84baa44",
-        "styles/column-filter-css.usage.md": "d5c379d977a6b832675e29ea6a7566420096fb03c00fa7a65c750ff14ead3cbe"
+        "styles/column-filter-css.css": "de5f808cce70de731aa82900ed3d62e32b9e4b4ef7cc28644e590d8134a50242",
+        "styles/column-filter-css.usage.md": "bcc14a71f6ea722f943d53fa5c2232ad73010c858d1a680e11004aed26782b34"
       }
     },
     "delta-css": {
@@ -200,10 +200,10 @@
       }
     },
     "sort-header-css": {
-      "version": "1.0.1",
+      "version": "1.0.3",
       "files": {
-        "styles/sort-header-css.css": "7bb7a7a9637639d2d5b45ab6f3643ed157cf16eb4aa821cac43fa3c99ac5f15c",
-        "styles/sort-header-css.usage.md": "539958419a58abb158ddc2021ad77b7f7200706ee8ec423f18e51879a649b801"
+        "styles/sort-header-css.css": "a365de786fbaab87d159e7eba4d5fd9bd2d25388c6590938644b3c42a3124cb7",
+        "styles/sort-header-css.usage.md": "02ccf99b5ef3f45830c1645ebcfe5f2e6200e850122f8faa3a72979234ce0675"
       }
     },
     "spam-check-css": {
@@ -242,10 +242,10 @@
       }
     },
     "table-css": {
-      "version": "1.2.4",
+      "version": "1.2.6",
       "files": {
-        "styles/table-css.css": "82a84421851a4ffe3780e19f20cd91ae51828fc9f80451dfe048992561826fc0",
-        "styles/table-css.usage.md": "a58266005e7e68f1e1da272e9169fc0343606895274927b81c52e07f5830ebfd"
+        "styles/table-css.css": "f088b8a6144350f737894f4af83fd23172d369bf3d672df6d2596d715445fe8d",
+        "styles/table-css.usage.md": "7b5e1655b90fdaca90f99756d1642c1534425e7e16a712d92f90a43dc8ade070"
       }
     },
     "tabs-css": {

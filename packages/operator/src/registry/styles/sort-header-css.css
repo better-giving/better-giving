@@ -54,7 +54,8 @@
 }
 
 /* the hit area: 12px above and below, over the table's cell padding; 4px at
-   the sides, which meets a funnel's own hit area in the 8px between them */
+   the sides. on a fine pointer the funnel reaches 6px, so across the 8px between
+   them the two overlap by 2px and a press on that edge opens the filter */
 .ds-sort::after {
   content: "";
   position: absolute;
@@ -98,10 +99,16 @@ th:is([aria-sort="ascending"], [aria-sort="descending"])
   opacity: 0.6;
 }
 
-/* a header cell's sort button and its column filter funnel, 8px apart */
+/* the sort and filter targets share their last 2px on a fine pointer */
 .ds-sort-head {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   display: inline-flex;
   align-items: safe center;
   gap: calc(var(--ds-spacing) * 2);
+}
+/* the 44px target extends 16px past the funnel. leave another 4px for sort */
+@media (pointer: coarse) {
+  .ds-sort-head {
+    gap: calc(var(--ds-spacing) * 5);
+  }
 }

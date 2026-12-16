@@ -31,12 +31,14 @@ it('builds a tick made while the last one loads on that one, and shows it at onc
 	const held = () => new Promise<null>((done) => (release = () => done(null)));
 	let toggle: (value: string) => void = () => {};
 	let ticked: readonly string[] = [];
+	let disabled: boolean | undefined;
 	let search = '';
 	function Screen() {
 		const { filters } = useTableFilters([STATUS]);
 		const [status] = filters;
 		search = useLocation().search;
 		ticked = status?.selected ?? [];
+		disabled = status?.disabled;
 		toggle = (value) => status?.onToggle(value, true);
 		return null;
 	}
@@ -55,9 +57,11 @@ it('builds a tick made while the last one loads on that one, and shows it at onc
 
 	await act(async () => toggle('failed'));
 	expect(ticked).toEqual(['failed']);
+	expect(disabled).toBe(true);
 	await act(async () => toggle('pending'));
 	expect(ticked).toEqual(['pending', 'failed']);
 	await act(async () => release());
 
 	expect(new URLSearchParams(search).get('status')).toBe('pending,failed');
+	expect(disabled).toBe(false);
 });

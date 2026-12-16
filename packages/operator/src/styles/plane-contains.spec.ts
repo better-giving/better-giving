@@ -143,8 +143,15 @@ describe('a table plane', () => {
 		});
 
 		it('fills on the step a hovered row fills on', () => {
-			const row = rulesIn(registry).find(({ selector }) => selector.includes('tr:hover'));
-			expect(row?.stated.get('background-color')).toBe('var(--gray-4)');
+			// the inset covers the whole row. the cells carry the same fill for Safari.
+			const rules = rulesIn(registry);
+			const row = rules.find(
+				({ selector }) =>
+					selector.startsWith('.ds-table tbody > tr:hover:where(') && selector.endsWith(')')
+			);
+			const cells = rules.find(({ selector }) => selector === `${row?.selector} > *`);
+			expect(row?.stated.get('box-shadow')).toBe('inset 0 0 0 100vmax var(--gray-4)');
+			expect(cells?.stated.get('background-color')).toBe('var(--gray-4)');
 			expect(resolved(hovered?.stated.get('background') ?? '')).toBe('var(--gray-4)');
 		});
 	});

@@ -1,6 +1,6 @@
 /* the registry's column filter as plain css, no tailwind: a filter's trigger
    in one of two placements, and the header cell's row it sits in. the funnel
-   is a bare-icon-button-css button (.ds-icon-bare-sm), the toolbar trigger a
+   is a bare-icon-button-css button (.ds-icon-bare-xs), the toolbar trigger a
    button-css one (.ds-btn-secondary with a .ds-btn-chevron), and the list a
    menu-css panel of .ds-menu-check rows. column-filter-css.test.tsx renders
    the React `ColumnFilter` beside it and asserts the same computed look in
@@ -17,6 +17,11 @@
   display: inline-flex;
   align-items: safe center;
   gap: var(--ds-spacing);
+}
+
+/* An update replaces this sheet but leaves the earlier sm markup in place. */
+.ds-col-filter.ds-icon-bare-sm {
+  --ds-icon: calc(0.75 * var(--ds-rem, 1rem));
 }
 
 /* one placement shows at a time, so only one trigger is in the tab order:
