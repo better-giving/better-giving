@@ -445,12 +445,14 @@ textarea[part~='field'] {
  * takes the smallest step this card has.
  *
  * and two weights, in one ink. resting, the words stand where the value will, so they are drawn as
- * a placeholder is — the quiet weight, at `--_n11`, and a donor reads the box as waiting rather than
- * as one already holding what it says. step 11 is the quieter of the card's two text steps and
- * there is nothing under it. floated, the words are the box's name and take the weight every other
- * label on the card is drawn at — the base `[part~='label']` rule's own `--_w-bold`, with the same
- * `--_n11`, both left to it. so the words keep their ink and gain weight as they move, because what
- * they are changed: a value's stand-in resting, the box's name floated.
+ * a placeholder is — the quiet weight (`--_w-normal`), at `--_n11`, and a donor reads the box as
+ * waiting rather than as one already holding what it says. step 11 is the quieter of the card's two
+ * text steps and there is nothing under it. floated, the words name one box inside a named group,
+ * so they step up to `--_w-medium` — lighter than the `--_w-bold` group legend standing over them,
+ * in the same `--_n11` ink left to the base `[part~='label']` rule. on faces with a 500 weight,
+ * the words gain a touch of weight as they move without competing with the group label above them;
+ * on 400/700 faces, size and position carry the move while the floated label stays lighter than the
+ * legend.
  *
  * what a host governs follows from where each of those is declared, and the one ink is on the
  * label for that reason: `color` on `::part(label)` reaches the words in both positions, because
@@ -537,6 +539,11 @@ textarea[part~='field'] {
 	padding-inline: 0 var(--_label-inset);
 	/* the card's base, so the span's own step resolves against the root rather than compounding. */
 	font-size: var(--_t-md);
+	/*
+	 * lighter than the `--_w-bold` group legend over the pair, declared on the part so a host's
+	 * `::part(label)` weight rule still reaches the floated state.
+	 */
+	font-weight: var(--_w-medium);
 	/*
 	 * declared rather than inherited: `1lh` below is the knockout's own height and the words' line
 	 * is what it has to cover, and the card's body line would draw a band a step taller than the
