@@ -12,6 +12,7 @@ import { getFormProps } from '@conform-to/react';
 import {
 	type FormEvent,
 	type MouseEvent,
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useId,
@@ -784,6 +785,18 @@ function InviteSection({
 	);
 }
 
+/** give the first column a place to wrap without adding spaces to a copied address. */
+function breakableEmail(email: string) {
+	const parts: ReactNode[] = [];
+	let start = 0;
+	for (const { index } of email.matchAll(/[@.]/g)) {
+		parts.push(email.slice(start, index + 1), <wbr key={index} />);
+		start = index + 1;
+	}
+	parts.push(email.slice(start));
+	return parts;
+}
+
 /**
  * the first column is the row's own header, and the plane pins it to the leading edge while it
  * leaves room for the other columns (`DataTable`): a member's address is what the other cells are
@@ -825,7 +838,7 @@ function MemberPlane({
 				// which is the only thing the action needs to be told.
 				id: member.id,
 				cells: {
-					email: member.email,
+					email: breakableEmail(member.email),
 					// nobody has typed one on an invitation, so the cell dashes — inventing one from
 					// the address would put a guess on the screen beside real ones.
 					name: member.name ?? undefined,
@@ -1207,7 +1220,7 @@ function HostedMemberRow({
 		<tr role="row">
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
 			<th scope="row" role="rowheader">
-				{row.email}
+				{breakableEmail(row.email)}
 			</th>
 			{/* biome-ignore lint/a11y/noRedundantRoles: as above. */}
 			<td role="cell" className="adm-members__role">

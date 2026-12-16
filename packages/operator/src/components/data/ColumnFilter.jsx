@@ -1,6 +1,6 @@
 import { Menu as ArkMenu } from '@ark-ui/react/menu';
 import { Portal } from '@ark-ui/react/portal';
-import { useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { Mark } from '../status/Mark.jsx';
 
 /**
@@ -61,6 +61,7 @@ import { Mark } from '../status/Mark.jsx';
    as ../forms/DateField.jsx sends its calendar: a modal leaves everything outside it inert. */
 /** @param {ColumnFilterProps} props */
 export function ColumnFilter({ filter, placement, open }) {
+	const tip = useId();
 	const trigger = useRef(/** @type {HTMLButtonElement | null} */ (null));
 	const layer = useRef(/** @type {HTMLElement | null} */ (null));
 	// read in a layout effect because the portal reads it in a passive one, which runs after.
@@ -82,7 +83,8 @@ export function ColumnFilter({ filter, placement, open }) {
 				{placement === 'head' ? (
 					<button
 						type="button"
-						className="ds-col-filter ds-icon-bare ds-icon-bare-sm adm-filterpress"
+						className="ds-col-filter ds-icon-bare ds-icon-bare-xs adm-filterpress"
+						data-ds-tip={tip}
 						data-filter-trigger={filter.param}
 						data-active={filter.active ? 'true' : undefined}
 						aria-label={filter.name}
@@ -102,6 +104,24 @@ export function ColumnFilter({ filter, placement, open }) {
 				)}
 			</ArkMenu.Trigger>
 			<Portal container={layer}>
+				{/* a pointer returning to the funnel must not reopen its tip over the menu. */}
+				{placement === 'head' ? (
+					<ArkMenu.Context>
+						{(menu) =>
+							menu.open ? null : (
+								<span
+									className="ds-tip"
+									id={tip}
+									popover="manual"
+									role="tooltip"
+									aria-hidden="true"
+								>
+									{filter.name}
+								</span>
+							)
+						}
+					</ArkMenu.Context>
+				) : null}
 				<ArkMenu.Positioner>
 					<ArkMenu.Content className="ds-menu">
 						<ArkMenu.CheckboxItem

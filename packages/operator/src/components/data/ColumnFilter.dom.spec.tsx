@@ -57,7 +57,7 @@ describe('the funnel in a head', () => {
 		const funnel = root.querySelector('button');
 
 		expect(funnel?.getAttribute('class')).toBe(
-			'ds-col-filter ds-icon-bare ds-icon-bare-sm adm-filterpress'
+			'ds-col-filter ds-icon-bare ds-icon-bare-xs adm-filterpress'
 		);
 		expect(funnel?.getAttribute('type')).toBe('button');
 		expect(funnel?.getAttribute('data-filter-trigger')).toBe('status');
@@ -76,6 +76,18 @@ describe('the funnel in a head', () => {
 		});
 
 		expect(root.querySelector('button')?.hasAttribute('data-active')).toBe(false);
+	});
+
+	it('offers the filter name as a tip only while the menu is closed', async () => {
+		const root = render(ColumnFilter, { filter: status(), placement: 'head' });
+		const button = root.querySelector('button');
+		const tip = () => document.getElementById(button?.getAttribute('data-ds-tip') ?? '');
+		expect(tip()?.textContent).toBe('Status filter: Awaiting payment, Failed');
+		expect(tip()?.getAttribute('aria-hidden')).toBe('true');
+		await act(async () => button?.click());
+		expect(button?.getAttribute('aria-expanded')).toBe('true');
+		expect(tip()).toBeNull();
+		expect(button?.getAttribute('aria-label')).toBe('Status filter: Awaiting payment, Failed');
 	});
 });
 

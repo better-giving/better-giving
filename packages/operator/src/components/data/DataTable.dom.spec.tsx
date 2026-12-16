@@ -1320,7 +1320,7 @@ describe('a table filtered from its column heads', () => {
 		expect([...(row?.children ?? [])].map((child) => child.getAttribute('class'))).toEqual([
 			'ds-sort adm-sortlink',
 			'ds-sr-only',
-			'ds-col-filter ds-icon-bare ds-icon-bare-sm adm-filterpress'
+			'ds-col-filter ds-icon-bare ds-icon-bare-xs adm-filterpress'
 		]);
 		// method is on its default, so its funnel is hollow.
 		expect(row?.lastElementChild?.hasAttribute('data-active')).toBe(false);

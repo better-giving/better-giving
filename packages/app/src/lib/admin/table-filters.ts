@@ -10,6 +10,7 @@ import {
 } from '@better-giving/operator/registry/helpers/filter-params';
 import { useLocation, useNavigation, useSearchParams } from 'react-router';
 import { type FilterDef, readFilter, withFilter } from '$lib/table-filters';
+import { useTips } from './use-tips';
 
 // an /admin table's column filters on its screen: what `DataTable`'s `filtering` prop takes, built
 // over the address. reading and writing the address is $lib/table-filters.ts, which the loaders
@@ -79,6 +80,7 @@ export function tableFiltering(
  * once. a submission is not a filter change and is read past.
  */
 export function useTableFilters(defs: readonly FilterDef[]): Filtering {
+	useTips();
 	const [search, setSearch] = useSearchParams();
 	const { pathname } = useLocation();
 	const navigation = useNavigation();
