@@ -257,18 +257,13 @@ const INVITE_REFUSAL_STATUS = {
 	invalid_email: 400
 } as const satisfies Record<keyof typeof INVITE_REFUSALS, RejectionStatus>;
 
-/** what the only admin is told when they press their switch to stop being one. */
+/** a role change refused after the list became stale. */
 const ONLY_ADMIN =
 	"You're the only admin. Promote someone who has joined to admin before you turn this off.";
 
-/**
- * The last admin sees this below Remove or on the confirmation card after a 409.
- */
+/** a removal refused after the list became stale. */
 const ONLY_ADMIN_REMOVE =
 	"You're the only admin. Promote someone who has joined to admin before you remove yourself.";
-
-/** the sentence each of the last admin's two controls answers with, while the row speaks. */
-const LAST_ADMIN_SAID = { role: ONLY_ADMIN, remove: ONLY_ADMIN_REMOVE } as const;
 
 /**
  * what a write the role rules refused says, on a hosted site (`$lib/server/auth/roles.ts`). a
@@ -1032,6 +1027,15 @@ function HostedMembers({
 	const noteId = useId();
 	const { frame, wide } = useTableFrame();
 	const [pressSeq, setPressSeq] = useState(0);
+	const [warning, setWarning] = useState(false);
+	const gotIt = useRef<HTMLButtonElement>(null);
+	function showWarning(event: MouseEvent<HTMLElement>) {
+		// safari leaves a clicked button unfocused. the dialog restores the active control.
+		event.currentTarget.focus({ preventScroll: true });
+		setWarning(true);
+	}
+	const dismissWarning = () => setWarning(false);
+
 	// the card has closed on the list the invitation changed, so the row is the confirmation and
 	// this is the same fact said to a reader whose focus went back to the press that opened it. the
 	// region empties while the card is up, so a second invitation's sentence is a change again.
@@ -1123,7 +1127,7 @@ function HostedMembers({
 									key={row.id}
 									row={row}
 									canChangeRoles={canChangeRoles}
-									lastAdmin={row.id === lastAdminId}
+									onOnlyAdmin={row.id === lastAdminId ? showWarning : undefined}
 									pressSeq={pressSeq}
 								/>
 							))}
@@ -1150,6 +1154,19 @@ function HostedMembers({
 					{sentSaid}
 				</p>
 			</div>
+			{warning ? (
+				<Modal
+					title="You’re the only admin"
+					exit="Got it"
+					exitProps={{ type: 'button', ref: gotIt, onClick: dismissWarning }}
+					initialFocus={gotIt}
+					onDismiss={dismissWarning}
+				>
+					<p className="adm-prose">
+						Make another member an admin before removing yourself or turning off your admin access.
+					</p>
+				</Modal>
+			) : null}
 			{adding ? (
 				<InviteCard canChangeRoles={canChangeRoles} actionData={actionData} onClose={closeInvite} />
 			) : null}
@@ -1163,41 +1180,24 @@ function HostedMembers({
 /**
  * one person on the hosted list. a viewer who can change roles gets the switch on every joined row,
  * and a disabled one showing the sent role on an invited row; any other viewer gets the word, and no
- * Remove on an elevated row. The last admin can press either control. The explanation
- * stays beside it until the next press in the table. The action also checks the rule.
+ * Remove on an elevated row.
  */
 function HostedMemberRow({
 	row,
 	canChangeRoles,
-	lastAdmin,
+	onOnlyAdmin,
 	pressSeq
 }: {
 	readonly row: HostedRow;
 	readonly canChangeRoles: boolean;
-	readonly lastAdmin: boolean;
+	readonly onOnlyAdmin: ((event: MouseEvent<HTMLElement>) => void) | undefined;
 	/** counts the presses in the table; a sentence stands until the count moves past the press that said it. */
 	readonly pressSeq: number;
 }) {
 	const word = switchedOn(row) ? ADMIN_WORD : MEMBER_WORD;
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
-	const rolePress = useRolePress(row, lastAdmin, pressSeq);
-	// Keep each explanation beside its control when the other column has scrolled away.
-	const alertId = useId();
-	const removeAlertId = useId();
-	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
-	// which control was pressed is kept beside that count: the switch and Remove each answer with
-	// their own sentence, and it stands until the count moves past the press that said it.
-	const [tried, setTried] = useState<{ at: number; by: 'role' | 'remove' } | null>(null);
-	const said = lastAdmin && tried !== null && pressSeq - tried.at <= 1 ? tried.by : null;
-	const explainRemove = rolePress.refusal === null && said === 'remove';
-	const press = {
-		...rolePress,
-		refusal: rolePress.refusal ?? (said === 'role' ? LAST_ADMIN_SAID.role : null),
-		// each press is a new text node in the alert, so a repeat is announced again.
-		saidKey: tried?.at ?? null,
-		roleDescribed: rolePress.refusal !== null || said === 'role'
-	};
+	const press = useRolePress(row, onOnlyAdmin !== undefined, pressSeq);
 
 	return (
 		<tr>
@@ -1205,14 +1205,7 @@ function HostedMemberRow({
 
 			<td>
 				{canChangeRoles ? (
-					<RoleSwitch
-						row={row}
-						press={press}
-						alertId={alertId}
-						// the last admin's press to stop being one is answered here, as Remove's is, and
-						// sends nothing: the action refuses it too, for a body that did not come from this screen.
-						onOnlyAdmin={lastAdmin ? () => setTried({ at: pressSeq, by: 'role' }) : undefined}
-					/>
+					<RoleSwitch row={row} press={press} onOnlyAdmin={onOnlyAdmin} />
 				) : (
 					<RoleWords word={word} refusal={press.refusal} />
 				)}
@@ -1223,22 +1216,17 @@ function HostedMemberRow({
 			<td>{row.invited ? <StatusWord secondary>Invited</StatusWord> : null}</td>
 
 			<td className="adm-members__remove">
-				{!canChangeRoles && row.elevated ? null : lastAdmin ? (
-					<>
-						<Button
-							type="button"
-							size="sm"
-							id={removeId(row.id)}
-							aria-label={removeName(row)}
-							aria-describedby={explainRemove ? removeAlertId : undefined}
-							onClick={() => setTried({ at: pressSeq, by: 'remove' })}
-						>
-							Remove
-						</Button>
-						<p role="alert" id={removeAlertId} className="adm-members__refused">
-							<span key={press.saidKey}>{explainRemove ? LAST_ADMIN_SAID.remove : ''}</span>
-						</p>
-					</>
+				{!canChangeRoles && row.elevated ? null : onOnlyAdmin ? (
+					<Button
+						type="button"
+						size="sm"
+						id={removeId(row.id)}
+						aria-label={removeName(row)}
+						aria-haspopup="dialog"
+						onClick={onOnlyAdmin}
+					>
+						Remove
+					</Button>
 				) : (
 					<Button
 						as={Link}
@@ -1336,19 +1324,14 @@ function RoleWords({ word, refusal }: { readonly word: string; readonly refusal:
  */
 function RoleSwitch({
 	row,
-	press: { fetcher, out, saving, refusal, saidKey, roleDescribed },
-	alertId,
+	press: { fetcher, out, saving, refusal },
 	onOnlyAdmin
 }: {
 	readonly row: HostedRow;
-	readonly press: ReturnType<typeof useRolePress> & {
-		readonly saidKey: number | null;
-		readonly roleDescribed: boolean;
-	};
-	readonly alertId: string;
-	/** set on the last admin's row: called by a press that would turn them off, which sends nothing. */
-	readonly onOnlyAdmin: (() => void) | undefined;
+	readonly press: ReturnType<typeof useRolePress>;
+	readonly onOnlyAdmin: ((event: MouseEvent<HTMLElement>) => void) | undefined;
 }) {
+	const alertId = useId();
 	const on = saving && fetcher.formData ? fetcher.formData.has('admin') : switchedOn(row);
 
 	// an invitation's role is the one it was sent with, and cannot change until the person joins:
@@ -1385,7 +1368,7 @@ function RoleSwitch({
 					// the column header says Role and the switch says whether the row is an admin, so the
 					// name is stated rather than taken from the two headers.
 					aria-label={`${ADMIN_WORD} ${row.email}`}
-					aria-describedby={roleDescribed ? alertId : undefined}
+					aria-describedby={refusal !== null ? alertId : undefined}
 					aria-busy={out || undefined}
 					// the press is read off the click, from the row's own position (`on`) rather than the
 					// box's checked value, and the box is held where it is: it moves only when the row does.
@@ -1393,7 +1376,7 @@ function RoleSwitch({
 						event.preventDefault();
 						if (out) return;
 						if (onOnlyAdmin !== undefined && on) {
-							onOnlyAdmin();
+							onOnlyAdmin(event);
 							return;
 						}
 						const body = new FormData();
@@ -1413,7 +1396,7 @@ function RoleSwitch({
 				</span>
 			</span>
 			<p role="alert" id={alertId} className="adm-members__refused">
-				<span key={saidKey}>{refusal ?? ''}</span>
+				{refusal}
 			</p>
 		</>
 	);

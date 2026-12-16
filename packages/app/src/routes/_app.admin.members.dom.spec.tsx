@@ -705,9 +705,6 @@ const ONLY_ADMIN_REMOVE =
 const alertOf = (root: HTMLElement, who: { email: string }) =>
 	rowOf(root, who)?.querySelector('[role="alert"]');
 
-const removeAlertOf = (control: HTMLElement | null) =>
-	control?.closest('td')?.querySelector('[role="alert"]');
-
 /** a row's Remove as the last admin's row draws it, found by the name it is announced with. */
 function removeControlOf(root: HTMLElement, who: { email: string }): HTMLElement {
 	const found = root.querySelector<HTMLElement>(`[aria-label="Remove ${who.email}"]`);
@@ -751,101 +748,48 @@ it('draws the last admin’s switch and Remove like any other joined row, with n
 	expect(rowOf(root, MARIA)?.textContent).not.toContain('only admin');
 });
 
-it('says they are the only admin when the last admin presses their switch, which stays on', async () => {
-	const posted = vi.fn();
-	const root = await hosted(
-		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
-		(body) => {
-			posted(body);
-			return refused('members-role', ONLY_ADMIN, 409, { memberId: body.get('member_id') });
-		}
-	);
-	const sw = switchOf(root, MARIA);
-
-	await pressAsAPerson(sw);
-
-	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN));
-	await quiet();
-	expect(posted).not.toHaveBeenCalled();
-	expect(sw.checked).toBe(true);
-	expect(sw.disabled).toBe(false);
-	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
-
-	// the next press anywhere in the table takes the sentence off.
-	await pressAsAPerson(switchOf(root, THABO));
-	await until(() => expect(alertOf(root, MARIA)?.textContent).toBe(''));
-});
-
-it('leaves the last admin’s switch on, idle and focused after a person’s whole press', async () => {
-	const root = await hosted({
-		canChangeRoles: true,
-		members: [MARIA, THABO],
-		lastAdminId: MARIA.id
-	});
-	const sw = switchOf(root, MARIA);
-
-	await pressAsAPerson(sw);
-	await quiet();
-
-	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
-	expect(sw.checked).toBe(true);
-	expect(sw.getAttribute('aria-busy')).toBeNull();
-	expect(document.activeElement).toBe(sw);
-});
-
-it('answers the control last pressed, and describes only that control, when the last admin presses both', async () => {
-	const root = await hosted(
-		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
-		vi.fn(() => ({}))
-	);
-	const remove = removeControlOf(root, MARIA);
-	const sw = switchOf(root, MARIA);
-
-	await pressAsAPerson(sw);
-	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
-	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
-	expect(remove.hasAttribute('aria-describedby')).toBe(false);
-
-	await pressAsAPerson(remove);
-	expect(removeAlertOf(remove)?.textContent).toBe(ONLY_ADMIN_REMOVE);
-	expect(remove.getAttribute('aria-describedby')).toBe(removeAlertOf(remove)?.id);
-	expect(sw.closest('td')?.querySelector('[role="alert"]')?.textContent).toBe('');
-	expect(sw.hasAttribute('aria-describedby')).toBe(false);
-
-	await pressAsAPerson(sw);
-	expect(alertOf(root, MARIA)?.textContent).toBe(ONLY_ADMIN);
-	expect(sw.getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
-	expect(remove.hasAttribute('aria-describedby')).toBe(false);
-	expect(removeAlertOf(remove)?.textContent).toBe('');
-});
-
-it('explains a last admin’s refused removal under the button without submitting', async () => {
+it('blocks both last-admin actions and returns focus to each opener without posting', async () => {
 	const submitted = vi.fn(() => ({}));
 	const root = await hosted(
 		{ canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id },
 		submitted
 	);
-	const remove = root.querySelector<HTMLElement>('[aria-label="Remove maria@riverside.org"]');
+	const sw = switchOf(root, MARIA);
+	const remove = removeControlOf(root, MARIA);
 
-	expect(remove?.hasAttribute('aria-describedby')).toBe(false);
+	for (const opener of [sw, remove]) {
+		if (opener === sw) {
+			await pressAsAPerson(sw);
+		} else {
+			// a pointer click in safari can leave the button unfocused.
+			await act(async () => remove.click());
+		}
+		expect(card()?.querySelector('h2')?.textContent).toBe('You’re the only admin');
+		expect(card()?.textContent).toContain(
+			'Make another member an admin before removing yourself or turning off your admin access.'
+		);
+		expect(card()?.querySelectorAll('button, a')).toHaveLength(1);
+		const dismiss = control(card(), 'Got it');
+		expect(document.activeElement).toBe(dismiss);
+		expect(alertOf(root, MARIA)?.textContent).toBe('');
+		expect(rowOf(root, MARIA)?.textContent).not.toContain('only admin');
+		expect(sw.checked).toBe(true);
+		expect(sw.hasAttribute('aria-busy')).toBe(false);
 
-	if (remove) await pressAsAPerson(remove);
-	expect(remove?.getAttribute('aria-describedby')).toBe(removeAlertOf(remove)?.id);
-
-	expect(removeAlertOf(remove)?.textContent).toBe(ONLY_ADMIN_REMOVE);
-	expect(switchOf(root, MARIA).checked).toBe(true);
-	expect(rowOf(root, MARIA)).not.toBeUndefined();
-	expect(root.querySelector('dialog[open]')).toBeNull();
-	expect(submitted).not.toHaveBeenCalled();
-
-	// reading the sentence is not a press.
-	await act(async () =>
-		removeAlertOf(remove)?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-	);
-	expect(removeAlertOf(remove)?.textContent).toBe(ONLY_ADMIN_REMOVE);
+		if (opener === sw) {
+			await pressAsAPerson(dismiss);
+		} else {
+			act(() => card()?.dispatchEvent(new Event('cancel', { cancelable: true })));
+		}
+		await until(() => expect(card()).toBeNull());
+		expect(document.activeElement).toBe(opener);
+		expect(switchOf(root, MARIA).checked).toBe(true);
+		expect(submitted).not.toHaveBeenCalled();
+	}
 
 	await pressAsAPerson(switchOf(root, THABO));
-	expect(removeAlertOf(remove)?.textContent).toBe('');
+	await until(() => expect(submitted).toHaveBeenCalledTimes(1));
+	expect(card()).toBeNull();
 });
 
 it('shows a viewer who is not an admin the words alone, and no Remove on an elevated row', async () => {
@@ -1033,20 +977,14 @@ it('shows the server’s refusal on a screen drawn before the row became the las
 	await pressAsAPerson(switchOf(root, MARIA));
 	await until(() => expect(row()?.querySelector('[role="alert"]')?.textContent).toBe(ONLY_ADMIN));
 	expect(switchOf(root, MARIA).checked).toBe(true);
-	// the server's refusal describes the switch, as the client's own sentence does.
+	// the server's refusal describes the switch.
 	expect(switchOf(root, MARIA).getAttribute('aria-describedby')).toBe(alertOf(root, MARIA)?.id);
 
-	// once the re-read has drawn the row as the last admin, Remove answers with its own sentence
-	// and takes the description off the switch.
 	await until(() => expect(switchOf(root, MARIA).hasAttribute('aria-busy')).toBe(false));
-	const removeLink = removeControlOf(root, MARIA);
-	await pressAsAPerson(removeLink);
-	await until(() => expect(removeAlertOf(removeLink)?.textContent).toBe(ONLY_ADMIN_REMOVE));
-	expect(removeLink.getAttribute('aria-describedby')).toBe(removeAlertOf(removeLink)?.id);
+	await pressAsAPerson(removeControlOf(root, MARIA));
+	expect(card()?.querySelector('h2')?.textContent).toBe('You’re the only admin');
 	expect(switchOf(root, MARIA).hasAttribute('aria-describedby')).toBe(false);
-
-	await pressAsAPerson(switchOf(root, THABO));
-	await until(() => expect(removeAlertOf(removeLink)?.textContent).toBe(''));
+	expect(alertOf(root, MARIA)?.textContent).toBe('');
 });
 
 it('reads the list again after a press on a row that has gone, so the row leaves', async () => {
