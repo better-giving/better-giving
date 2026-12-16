@@ -1063,89 +1063,67 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the grid lines between the amount tiles: a hairline standing in the middle of each gap, drawn as
- * one lattice, so the tiles on the tray read as cells of one board rather than figures floating on
- * a fill. every vertical meets the horizontal across each gap it reaches, and neither runs past a
- * box: a line stands only between two boxes that exist, the lines run to the tray's inset and no
- * further, and the cells of a short last row's empty end are left unruled. the lines run beside the
- * chosen tile as beside any other; a lattice broken either side of one cell is a hole in the board,
- * and the tile's own face and lift are what say chosen.
+ * each of the first two columns draws the line after it. when other stands
+ * alone it draws both. the empty cells need no labels or radio buttons.
  *
- * the lines are the tray's own edge, `--_n7`, a step past the cadence track's: on the tray's `--_n3`
- * ground a `--_n6` line reads too faint, while the track's stays on its `--_n2`. a refused amount
- * recolours the tray's edge and leaves the lines where they are.
- *
- * the gap is `--_sp1` (`.tiles` in ./layout.css), resolved here on the tile, whose figure is set at
- * `--_t-md`, the tray's own size, so the step is the tray's gap. a line's hairline is centred in it,
- * half of the gap and the hairline out from the box drawing it, which leaves a box a half gap less
- * half a hairline clear of the line on every side: closer than the 2px focus ring (the focus block
- * below), which overlaps the line by half a pixel where the ring meets it.
- *
- * the tray holds three tiles across at every width and fills its rows in order, so every row but
- * the last is full, and a tile's place among the tray's children says everything the lines need:
- * the tiles come first and the free entry after them (`build` in ../views.ts). nothing is measured,
- * so the lines follow the card at any width and are there on a card first drawn hidden.
- *
- *   - each tile but a row's first draws the vertical before it, cell-high, then into the gap above
- *     on every row after the first and into the gap below where the tile before it has a box under
- *     it, in each case as far as the horizontal's far edge, so it crosses that whole hairline.
- *   - each tile with a box under it — the tile three on, or the open free entry under the last row —
- *     draws the horizontal under itself, its own width across and on over the vertical either side
- *     of it to that vertical's far edge, so the pieces overlap by a hairline into one rule, and the
- *     rule ends on the far edge of the vertical a shorter row below leaves it at, or flush with the
- *     box at the tray's inset.
- *
- * the free entry draws no line, and its `::before` is its focus ring's layer (the focus block
- * below). a tray with no tiles on it (`.bare`) draws none at all, so a gift in kind's box and its
- * estimate under it stand on a plain tray.
+ * every row above another row of tiles is full. let each tile draw its own
+ * part of the horizontal so both ends follow the grid's actual edges, even
+ * when the browser rounds the three column widths differently. the entry
+ * draws one full-width line above itself.
  */
 .tiles:not(.bare) > label {
 	position: relative;
 }
 
-/* raw-length-ok: `3n` is a step through the children, not a length. */
-.tiles:not(.bare) > label:not(:nth-child(3n + 1))::before,
-.tiles:not(.bare) > label:has(~ label ~ label ~ label)::after,
-.tiles:not(.bare):has(> .entry:not([hidden])) > label:not(:has(~ label:nth-child(3n + 1)))::after {
+/* raw-length-ok: 3n counts the columns in a row. */
+.tiles:not(.bare) > label:not(:nth-child(3n))::before,
+.tiles:not(.bare) > .other:nth-child(3n + 1)::after,
+.tiles:not(.bare) > label:has(~ label:nth-child(3n + 1))::after,
+.tiles:not(.bare) > .entry::after {
 	content: '';
 	position: absolute;
+	pointer-events: none;
 	background: var(--_n7);
 }
 
-.tiles:not(.bare) > label::before {
-	inset-inline-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
-	inset-block: 0;
+.tiles > label::before,
+.tiles > .other::after {
 	inline-size: var(--_border);
+	inset-block: 0;
+	inset-inline-start: calc(100% + (var(--_sp1) - var(--_border)) / 2);
 }
 
-/* on a row with one above it. */
-.tiles:not(.bare) > label:nth-child(n + 4)::before {
+.tiles > .other::after {
+	inset-inline-start: calc(200% + (3 * var(--_sp1) - var(--_border)) / 2);
+}
+
+/* reach the far edge of the horizontal at each crossing. */
+.tiles > label:nth-child(n + 4)::before,
+.tiles > .other::after {
 	inset-block-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
 }
 
-/*
- * where the tile before it has a box under it: a tile three on, or the open entry under the last row.
- * raw-length-ok: as above.
- */
-.tiles:not(.bare) > label:has(~ label ~ label)::before,
-.tiles:not(.bare):has(> .entry:not([hidden])) > label:not(:has(~ label:nth-child(3n + 1)))::before {
+/* raw-length-ok: as above. */
+.tiles > label:has(~ label:nth-child(3n + 1), ~ .entry:not([hidden]))::before,
+.tiles:has(> .entry:not([hidden])) > .other::after {
 	inset-block-end: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
 }
 
-.tiles:not(.bare) > label::after {
+.tiles > label:not(.other)::after {
 	inset-inline: 0;
 	inset-block-end: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
 	block-size: var(--_border);
 }
 
 /* raw-length-ok: as above. */
-.tiles:not(.bare) > label:not(:nth-child(3n + 1))::after {
-	inset-inline-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+.tiles > label:nth-child(3n + 2):not(.other)::after {
+	inset-inline: calc(-1 * var(--_sp1));
 }
 
-/* raw-length-ok: as above. */
-.tiles:not(.bare) > label:not(:nth-child(3n)):has(+ label)::after {
-	inset-inline-end: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+.tiles:not(.bare) > .entry::after {
+	inset-inline: 0;
+	inset-block-start: calc(-1 * (var(--_sp1) + var(--_border)) / 2);
+	block-size: var(--_border);
 }
 
 /*
