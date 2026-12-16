@@ -137,7 +137,7 @@ export async function putSponsorMembers(
 	return answer.status === 200 ? { ok: true, value: null } : refusal(answer);
 }
 
-/** Only the status and local reason are safe to keep. Either error body may repeat the address. */
+/** keep only the status and local reason. a response or transport error may repeat the address. */
 export async function putNotificationAddress(
 	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
 	{ version, email }: { readonly version: number; readonly email: string | null }

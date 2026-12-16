@@ -28,6 +28,25 @@ async function save(email: string | null, on = db) {
 	expect(await updateOrgNotificationEmail(on, profile.updatedAt, email, true)).toBe('saved');
 }
 
+function recordingSponsor() {
+	const requests: Request[] = [];
+	const capture: typeof fetch = async (url, init) => {
+		requests.push(new Request(url, init));
+		return new Response(null, { status: 200 });
+	};
+	async function expectDelivery(values: (string | null)[]) {
+		expect(requests).toHaveLength(values.length);
+		for (const [index, request] of requests.entries()) {
+			expect(request.url).toBe('https://better.giving/api/partner/v1/notification-address');
+			expect(request.method).toBe('PUT');
+			expect(request.headers.get('authorization')).toBe(`Bearer ${apiKey}`);
+			expect(request.headers.get('idempotency-key')).toBe(`notification-address-${index + 1}`);
+			expect(await request.json()).toEqual({ version: index + 1, email: values[index] });
+		}
+	}
+	return { capture, expectDelivery };
+}
+
 beforeEach(async () => {
 	for (const table of [
 		'notification_address_outbox',
@@ -42,12 +61,13 @@ beforeEach(async () => {
 			"insert into org_profile (id, legal_name, created_at, updated_at) values ('default', 'Org', 0, 0)"
 		)
 	);
-	vi.stubGlobal(
-		'fetch',
-		vi.fn(() => {
-			throw new Error('unhandled request');
-		})
-	);
+	const unexpected = vi.fn(() => {
+		throw new Error('unhandled request');
+	});
+	vi.stubGlobal('fetch', unexpected);
+	return () => {
+		expect(unexpected).not.toHaveBeenCalled();
+	};
 });
 
 afterEach(() => {
@@ -57,25 +77,30 @@ afterEach(() => {
 
 describe('delivery of the saved address', () => {
 	it('sends the exact version and value after each acknowledgement, including a clear and restore', async () => {
-		const requests: Request[] = [];
-		const capture: typeof fetch = async (url, init) => {
-			requests.push(new Request(url, init));
-			return new Response(null, { status: 200 });
-		};
+		const { capture, expectDelivery } = recordingSponsor();
 		for (const email of [address, 'new@example.org', null, address]) {
 			await save(email);
 			await send(capture);
 			expect(await owed()).toEqual([]);
 		}
-		expect(requests).toHaveLength(4);
-		const values = [address, 'new@example.org', null, address];
-		for (const [index, request] of requests.entries()) {
-			expect(request.url).toBe('https://better.giving/api/partner/v1/notification-address');
-			expect(request.method).toBe('PUT');
-			expect(request.headers.get('authorization')).toBe(`Bearer ${apiKey}`);
-			expect(request.headers.get('idempotency-key')).toBe(`notification-address-${index + 1}`);
-			expect(await request.json()).toEqual({ version: index + 1, email: values[index] });
-		}
+		await expectDelivery([address, 'new@example.org', null, address]);
+	});
+
+	it('keeps the claimed address with its version when a clear commits before the request', async () => {
+		const { capture, expectDelivery } = recordingSponsor();
+		await save(address);
+		const batch = client.batch.bind(client);
+		vi.spyOn(client, 'batch').mockImplementationOnce(async (...args) => {
+			const result = await batch(...args);
+			expect(await owed()).toMatchObject([{ version: 1, leasedUntil: expect.any(Date) }]);
+			await save(null);
+			return result;
+		});
+		await send(capture);
+		expect(await owed()).toMatchObject([{ version: 2, email: null, leasedUntil: null }]);
+		await send(capture);
+		await expectDelivery([address, null]);
+		expect(await owed()).toEqual([]);
 	});
 
 	it.each([200, 503])(
@@ -135,7 +160,8 @@ describe('delivery of the saved address', () => {
 		};
 		const now = new Date();
 		await send(capture, now);
-		expect(JSON.stringify(logged.mock.calls)).not.toContain(address);
+		expect(logged.mock.calls).toEqual([['notification address delivery failed', 2, 'unreachable']]);
+		expect(await owed()).toMatchObject([{ lastError: 'unreachable' }]);
 		const due = new Date(now.getTime() + backoffMs(1));
 		await send(capture, due);
 		await send(capture, due);
@@ -158,34 +184,39 @@ describe('delivery of the saved address', () => {
 		expect(await owed()).toEqual([]);
 	});
 
-	it.each([202, 401, 404, 409, 422, 429, 503, 0])(
-		'retries safely after %i without logging an address',
-		async (status) => {
-			const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-			await save(address);
-			const now = new Date();
-			const keys: string[] = [];
-			const capture: typeof fetch = async (_, init) => {
-				keys.push(new Headers(init?.headers).get('idempotency-key') ?? '');
-				if (keys.length > 1) return new Response(null, { status: 200 });
-				if (!status) throw new Error(address);
-				return Response.json({ title: address, code: address }, { status });
-			};
-			await send(capture, now);
-			const delay = [401, 409, 422].includes(status) ? REFUSED_WAIT_MS : backoffMs(1);
-			const due = new Date(now.getTime() + delay);
-			const [row] = await owed();
-			expect(row).toMatchObject({ attempts: 1, nextAttemptAt: due, leasedUntil: null });
-			expect(row?.lastError).not.toContain(address);
-			expect(errors).toHaveBeenCalledOnce();
-			expect(JSON.stringify(errors.mock.calls)).not.toContain(address);
-			await send(capture, now);
-			expect(keys).toHaveLength(1);
-			await send(capture, due);
-			expect(keys).toEqual(['notification-address-1', 'notification-address-1']);
-			expect(await owed()).toEqual([]);
-		}
-	);
+	it.each([
+		[202, '202 provider_error'],
+		[401, '401 not_configured'],
+		[404, '404 not_found'],
+		[409, '409 invalid_request'],
+		[422, '422 invalid_request'],
+		[429, '429 rate_limited'],
+		[503, '503 provider_error'],
+		[0, 'unreachable']
+	] as const)('retries safely after %i without logging an address', async (status, detail) => {
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await save(address);
+		const now = new Date();
+		const keys: string[] = [];
+		const capture: typeof fetch = async (_, init) => {
+			keys.push(new Headers(init?.headers).get('idempotency-key') ?? '');
+			if (keys.length > 1) return new Response(null, { status: 200 });
+			if (!status) throw new Error(address);
+			return Response.json({ title: address, code: address }, { status });
+		};
+		await send(capture, now);
+		const delay = [401, 409, 422].includes(status) ? REFUSED_WAIT_MS : backoffMs(1);
+		const due = new Date(now.getTime() + delay);
+		const [row] = await owed();
+		expect(row).toMatchObject({ attempts: 1, nextAttemptAt: due, leasedUntil: null });
+		expect(row?.lastError).toBe(detail);
+		expect(errors.mock.calls).toEqual([['notification address delivery failed', 1, detail]]);
+		await send(capture, now);
+		expect(keys).toHaveLength(1);
+		await send(capture, due);
+		expect(keys).toEqual(['notification-address-1', 'notification-address-1']);
+		expect(await owed()).toEqual([]);
+	});
 
 	it('rings on commit, recovers a lost ring and only sends with a sponsor', async () => {
 		const rung: JobGroup[] = [];
@@ -208,10 +239,10 @@ describe('delivery of the saved address', () => {
 		await off.run(db, now);
 		expect(await off.nextDue(db, now)).toBeNull();
 		expect(fetch).not.toHaveBeenCalled();
-		const capture = vi.fn(async () => new Response(null, { status: 200 }));
+		const { capture, expectDelivery } = recordingSponsor();
 		vi.stubGlobal('fetch', capture);
 		await Promise.all([jobs.notifications.run(db, now), jobs.notifications.run(db, now)]);
-		expect(capture).toHaveBeenCalledOnce();
+		await expectDelivery([address]);
 		expect(await owed()).toEqual([]);
 	});
 });

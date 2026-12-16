@@ -6,8 +6,8 @@ import { backoffMs, REFUSED_WAIT_MS } from './members-send';
 
 const outbox = defineOutbox({
 	table: pending,
-	// A replacement can be claimed in the same millisecond with the same lease end.
-	// Both a delayed success and a delayed failure must still match the version.
+	// two claims in the same millisecond can share a lease end. check the version too
+	// so a late success or failure cannot change the replacement.
 	key: { id: pending.id, version: pending.version },
 	leaseMs: 2 * 60_000,
 	attemptMs: TIMEOUT_MS,

@@ -202,8 +202,8 @@ export async function updateOrgDetails(
 }
 
 /**
- * updates only the notification address on the profile at `version`. A sponsored site queues
- * the same value in this batch. A null address clears the previous value.
+ * updates only the notification address on the profile at `version`. sponsored sites queue
+ * the same value in this batch, including null to clear the address.
  *
  * an update and never an insert: a row cannot exist without a legal name
  * (`org_profile_legal_name_not_blank_check`), so an address saved ahead of the details has no row
@@ -224,8 +224,8 @@ export async function updateOrgNotificationEmail(
 		.where(guard)
 		.returning({ id: orgProfile.id });
 
-	// Both inserts see the same profile as the guarded update. An edit from a stale page
-	// cannot advance the counter or replace a pending delivery. The batch rolls back as one.
+	// both inserts check the profile before the update changes its version. a stale save
+	// must leave the counter and the pending delivery alone.
 	const current = exists(db.select({ id: orgProfile.id }).from(orgProfile).where(guard));
 	const written = sponsored
 		? (

@@ -2414,8 +2414,8 @@ export const orgProfile = sqliteTable(
 		country: text('country'),
 
 		/**
-		 * where operational mail goes — a failed webhook, a daily summary. not a donor-facing
-		 * address and not a credential: SMTP auth is a deploy-time var and stays one.
+		 * receives operational mail. hosted sites also share this address with the sponsor
+		 * for donor replies. SMTP credentials stay in the deployment environment.
 		 */
 		notificationEmail: text('notification_email'),
 
@@ -4313,7 +4313,7 @@ export const memberList = sqliteTable(
 
 export type MemberList = typeof memberList.$inferSelect;
 
-/** One counter per site. Acknowledging a send never resets it. */
+/** the site's counter survives delivery so a restored address gets a new version. */
 export const notificationAddressVersion = sqliteTable(
 	'notification_address_version',
 	{
@@ -4328,7 +4328,7 @@ export const notificationAddressVersion = sqliteTable(
 	]
 );
 
-/** One pending value, including a clear (null). A claim reads the version and value together. */
+/** one pending address per site, including an explicit clear (null). */
 export const notificationAddressOutbox = sqliteTable(
 	'notification_address_outbox',
 	{
@@ -4339,7 +4339,7 @@ export const notificationAddressOutbox = sqliteTable(
 		attempts: integer('attempts').notNull().default(0),
 		nextAttemptAt: at('next_attempt_at').notNull(),
 		leasedUntil: at('leased_until'),
-		/** Only a local reason, since a remote error can contain the address. */
+		/** local failure code only. a remote error can contain the address. */
 		lastError: text('last_error'),
 		updatedAt: updatedAt()
 		// append new columns below this line — see rule 1 at the top of this file.
