@@ -335,17 +335,17 @@
 	--_t-xl: 1.375em;
 
 	/*
-	 * two weights for emphasis, because of the face the card inherits: a host's face may ship 400 and
-	 * 700 and nothing between, as Arial does, and CSS weight matching resolves 500 down to 400 there
-	 * while resolving 600 up to 700. so a 500-weight label is invisible emphasis on any page whose
-	 * face falls that way. 600 is the emphasis weight everywhere in this component, and 300 appears
-	 * nowhere.
+	 * three weights, sized for an inherited host face: a host's face may ship 400 and 700 and
+	 * nothing between, as Arial does, and CSS weight matching resolves 500 down to 400 there while
+	 * resolving 600 up to 700. 600 (`--_w-bold`) is therefore the primary emphasis weight (headings,
+	 * group legends, standalone labels), and 300 appears nowhere.
 	 *
-	 * the third is not emphasis and that is what admits it. `--_w-medium` is the one weight a word a
-	 * donor chooses among is drawn at, resting and chosen alike (`[part~='amount-option']` in
-	 * ./parts.css), so nothing about it is read against a neighbour at another weight: on a face that
-	 * ships 500 it is a shade heavier than the card's prose, and on one that does not it is 400 in
-	 * both states — and either way choosing one moves no word by a pixel.
+	 * `--_w-medium` (500) sits between `--_w-normal` and `--_w-bold` for choice controls
+	 * (`[part~='frequency-option']` resting and chosen, `[part~='amount-option'][part~='selected']`,
+	 * payment rows' `.head`) and floated sub-field labels (`.floating > [part~='label']`), which
+	 * read a step lighter than the `--_w-bold` group legend over them. on a face that ships 500 it
+	 * separates from both 400 and 600; on one that maps 500 to 400, the floated label still sits
+	 * lighter than the 700 legend.
 	 *
 	 * the registry states its weights on its component classes (`--ds-font-weight-medium` on
 	 * `.ds-label`) and as no variable a local rule can read, so these are the form's own.

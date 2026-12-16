@@ -1590,21 +1590,40 @@ describe('the labels on the pair under the name', () => {
 		expect(getComputedStyle(words).fontWeight).toBe(weight(shadow, '--_w-normal'));
 	});
 
-	// and floated they are the box's name, at the weight every other label on the card is drawn at.
-	// measured against the resting reading too: one weight in both positions is a resting label that
-	// reads as a value, and it is a reading no declaration in the sheet states.
-	it('returns it to a label’s own weight once it floats', async () => {
+	// and floated they step up to medium weight — heavier than the resting placeholder weight, and
+	// lighter than the group legend over the pair so the sub-field labels do not compete with it.
+	it('sets the floated label lighter than the group legend and heavier than resting', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
-		const { label, words } = field(shadow, '#first-name');
+		const { box, label, words } = field(shadow, '#first-name');
+		const legend = box.closest('fieldset')?.querySelector(':scope > legend') as HTMLElement;
 
 		const resting = Number(getComputedStyle(words).fontWeight);
+		const group = Number(getComputedStyle(legend).fontWeight);
 
 		fill(shadow, '#first-name', 'Ada');
 		await landed(label);
 
-		expect(getComputedStyle(words).fontWeight).toBe(weight(shadow, '--_w-bold'));
+		expect(getComputedStyle(words).fontWeight).toBe(weight(shadow, '--_w-medium'));
 		expect(Number(getComputedStyle(words).fontWeight)).toBeGreaterThan(resting);
+		expect(Number(getComputedStyle(words).fontWeight)).toBeLessThan(group);
+	});
+
+	// `font-weight` is declared on the part for the floated position and on `.label-words` for
+	// resting, so a host's `::part(label)` weight rule reaches the floated label and leaves the
+	// resting placeholder weight alone.
+	it('hands a host’s ::part(label) weight rule the floated label alone', async () => {
+		const { tag, shadow } = await mount();
+		await atDetails(shadow);
+		const { label, words } = field(shadow, '#first-name');
+		page(`${tag}::part(label) { font-weight: 700; }`);
+
+		expect(getComputedStyle(words).fontWeight).toBe(weight(shadow, '--_w-normal'));
+
+		fill(shadow, '#first-name', 'Ada');
+		await landed(label);
+
+		expect(getComputedStyle(words).fontWeight).toBe('700');
 	});
 
 	// and the ink, which is one step in both positions: the card sets text in radix's 11 and 12 and
