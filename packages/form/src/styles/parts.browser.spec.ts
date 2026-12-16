@@ -825,6 +825,8 @@ describe('the amount tray’s cells', () => {
 		async (shape) => {
 			const tiles = await opened(shape);
 			expect(tiles.querySelectorAll('input[type=radio]')).toHaveLength(shape.count + 1);
+			const entry = tiles.querySelector('.entry') as HTMLElement;
+			expect(entry.getClientRects().length > 0).toBe(shape.open);
 			const lines = ruled(tiles).map(({ box }) => box);
 			const expected = owed(tiles);
 			const byLeft = (a: Box, b: Box) => a.top - b.top || a.left - b.left;
@@ -1023,6 +1025,21 @@ describe('the amount tray’s cells', () => {
 			'400',
 			'400'
 		]);
+	});
+
+	it.each(['label', '.other'])('keeps dividers still while pressing %s', async (selector) => {
+		const tiles = await tray(3, '375px');
+		const tile = tiles.querySelector(selector) as HTMLElement;
+		const before = tile.getBoundingClientRect();
+
+		const state = await pressed(tile, () => {
+			const held = tile.getBoundingClientRect();
+			expect(held.left).toBe(before.left);
+			expect(held.width).toBe(before.width);
+			expect(held.height).toBe(before.height);
+			return tile.matches(':active') ? 'pressed' : 'idle';
+		});
+		expect(state).toBe('pressed');
 	});
 
 	// other chosen: the entry opens under the tray's tiles on a row of its own.

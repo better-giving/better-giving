@@ -1062,6 +1062,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	background: var(--_n6);
 }
 
+/* the text scales above the radio during a press. keep the whole hit area on the radio. */
+.tiles > label > span {
+	pointer-events: none;
+}
+
 /*
  * each of the first two columns draws the line after it. when other stands
  * alone it draws both. the empty cells need no labels or radio buttons.
@@ -1069,12 +1074,15 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * every row above another row of tiles is full. let each tile draw its own
  * part of the horizontal so both ends follow the grid's actual edges, even
  * when the browser rounds the three column widths differently. the entry
- * draws one full-width line above itself.
+ * uses ::after for its full-width line because ::before holds the focus ring.
+ *
+ * the tiles and entry resolve --_sp1 at the tray's type size, so the lines
+ * stay centred in the gaps defined in ./layout.css. the focus ring overlaps
+ * the nearest line by half a pixel at the default size.
+ *
+ * --_n6 is too faint on the tray's --_n3 fill. keep the dividers at --_n7
+ * even when a refused amount changes the colour of the outer edge.
  */
-.tiles:not(.bare) > label {
-	position: relative;
-}
-
 /* raw-length-ok: 3n counts the columns in a row. */
 .tiles:not(.bare) > label:not(:nth-child(3n))::before,
 .tiles:not(.bare) > .other:nth-child(3n + 1)::after,

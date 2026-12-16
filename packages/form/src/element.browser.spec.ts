@@ -2077,6 +2077,23 @@ describe('the first step’s pill, Continue and drawer', () => {
 		}
 	});
 
+	it('shows bank and stock in drawer order without a count when neither has a logo', async () => {
+		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
+		const trigger = root.querySelector('.ds-avatar-trigger') as HTMLElement;
+		const glyphs = [...trigger.querySelectorAll('svg.method-mark')];
+
+		expect(trigger.querySelector('.ds-avatar-more')).toBeNull();
+		expect(glyphs).toHaveLength(2);
+		for (const [index, method] of ['ach', 'stock'].entries()) {
+			const glyph = glyphs[index] as SVGElement;
+			const rowMark = root.querySelector(`.ds-option-row[data-method="${method}"] svg.method-mark`);
+			expect(glyph.isEqualNode(rowMark), method).toBe(true);
+			const box = glyph.getBoundingClientRect();
+			expect(box.width, method).toBeGreaterThan(0);
+			expect(box.height, method).toBeGreaterThan(0);
+		}
+	});
+
 	const WITH_DAF: FormConfig = { ...CONFIG, paymentMethods: ['card', 'daf', 'stock'] };
 
 	// only the stack clips the fund mark to a circle. in the drawer the file supplies its own corners.
