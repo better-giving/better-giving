@@ -14,9 +14,10 @@ import type { Route } from './+types/api.sponsor.events';
 // (../routes.spec.ts holds that), the raw text read exactly once here, everything the event does
 // `settleDelivery`'s, and this file owning only the status the sponsor is told.
 //
-// the address is exactly `/api/sponsor/events`, which provisioning sets as the site's callback on
-// the sponsor's side (`SPONSOR_EVENTS_SECRET` is what signs each delivery). it is outside
-// `/api/v1` for the reason the other four callbacks are.
+// the address is exactly `/api/sponsor/events`, which receives signed deliveries on self-hosted
+// sites (`SPONSOR_EVENTS_SECRET`) or host-authenticated deliveries on binding-hosted sites (where
+// requests without `eventAuthenticated === true` are answered 404). it is outside `/api/v1` for the
+// reason the other four callbacks are.
 //
 // a delivery that never arrived is not lost: the daily sweep's pull reads what the sponsor holds
 // ($lib/server/payouts/pull.ts), so the two reach `settleEvent` with the same event and the second
@@ -74,11 +75,15 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 		}
 		return new Response(null, { status: 204 });
 	}
-	// an unverified delivery's detail names the secret's variable, which the sponsor's dashboard has
-	// no use for, so it goes to this server's log, where whoever runs the deployment looks.
+	// on self-hosted installs an unverified delivery's detail names the secret's variable, which the
+	// sponsor's dashboard has no use for, so it goes to this server's log and the response stays
+	// generic; on an authenticated host binding no secret is named, so the header failure is clear.
 	if (result.reason === 'unverified')
 		console.error('a sponsor delivery was refused:', result.detail);
-	const message = result.reason === 'unverified' ? SIGNATURE_REFUSED : result.detail;
+	const message =
+		result.reason === 'unverified' && transport?.eventAuthenticated !== true
+			? SIGNATURE_REFUSED
+			: result.detail;
 	return Response.json({ message }, { status: FAILURE_STATUS[result.reason] });
 }
 

@@ -291,7 +291,8 @@ export function isSponsored(source: unknown): boolean {
  */
 export function sponsorApiKey(source: unknown): string | null {
 	const env = read(source);
-	return env !== null && configuredFor(env, 'sponsor') ? (env.SPONSOR_API_KEY ?? null) : null;
+	if (env === null || sponsorTransport(env) !== null) return null;
+	return configuredFor(env, 'sponsor') ? (env.SPONSOR_API_KEY ?? null) : null;
 }
 
 /**

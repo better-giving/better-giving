@@ -3,6 +3,7 @@ import { createAccountingProvider } from '../accounting/factory';
 import { pinnedOrigin, readAuthEnv, readPin } from '../auth/env';
 import { sweepProviderLeftovers } from '../auth/provider-sweep';
 import { sweepConnectorLeftovers } from '../connector/keys';
+import { readConfigEnv } from '../config/env';
 import type { Db } from '../db/client';
 import { nextCryptoReadDue, readPendingCryptoGifts } from '../donations/pending-crypto-read';
 import { nextRefundNoticeDue, sendOwedRefundNotices } from '../donations/refund-notice';
@@ -180,6 +181,7 @@ function booksOrigin(env: Env): string | null {
  */
 function pullSponsor(env: Env, db: Db, now: Date): Promise<void> {
 	const transport = sponsorTransport(env);
+	const apiKey = transport === null ? readConfigEnv(env).SPONSOR_API_KEY : undefined;
 	const credentials =
 		transport !== null
 			? {
@@ -187,8 +189,8 @@ function pullSponsor(env: Env, db: Db, now: Date): Promise<void> {
 					fetch: transport.fetch,
 					...(transport.cacheKey === undefined ? {} : { cacheKey: transport.cacheKey })
 				}
-			: env.SPONSOR_API_KEY !== undefined
-				? { apiKey: env.SPONSOR_API_KEY, fetch }
+			: apiKey !== undefined
+				? { apiKey, fetch }
 				: null;
 	if (credentials === null) return Promise.resolve();
 	const processors = createPaymentProviders(env);

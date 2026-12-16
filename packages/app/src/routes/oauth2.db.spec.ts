@@ -944,4 +944,70 @@ describe('a hosted site with no BETTER_AUTH_SECRET', () => {
 		}
 		expect((await client.execute('select count(*) n from auth_jwks')).rows[0]?.n).toBe(before);
 	});
+
+	it('refuses every provider route with 503 on a binding-hosted site missing BETTER_AUTH_SECRET', async () => {
+		const unkeyedBinding = carryingSponsorTransport(readEnv({}, specRateLimiters()), {
+			fetch: async () => new Response(null, { status: 404 })
+		});
+		const answers = [
+			await answer(
+				() =>
+					discovery.loader(
+						args('/.well-known/openid-configuration', unkeyedBinding) as never
+					) as Promise<Response>
+			),
+			await answer(() => jwks.loader(args('/oauth2/jwks', unkeyedBinding) as never)),
+			(await answer(async () =>
+				authorize.loader(args(await authorizeQuery(), unkeyedBinding) as never)
+			)) as Response,
+			await answer(() =>
+				token.action(args('/oauth2/token', unkeyedBinding, { method: 'POST' }) as never)
+			)
+		];
+		for (const refused of answers) {
+			expect(refused.status).toBe(503);
+			expect(await refused.text()).toContain('BETTER_AUTH_SECRET');
+		}
+	});
+});
+
+describe('binding-hosted OpenID provider (no SPONSOR_API_KEY or SPONSOR_EVENTS_SECRET)', () => {
+	const BINDING_HOSTED = carryingSponsorTransport(SELF_HOSTED, {
+		fetch: async () => new Response(null, { status: 404 })
+	});
+
+	it('serves /oauth2/jwks and completes an authorize -> token code exchange without sponsor secrets', async () => {
+		const jwksRes = await answer(() => jwks.loader(args('/oauth2/jwks', BINDING_HOSTED) as never));
+		expect(jwksRes.status).toBe(200);
+		expect(await jwksRes.json()).toMatchObject({ keys: expect.any(Array) });
+
+		const query = await authorizeQuery();
+		const authRes = (await answer(() =>
+			authorize.loader(args(query, BINDING_HOSTED, { headers: { cookie: memberCookie } }) as never)
+		)) as Response;
+		expect(authRes.status).toBe(302);
+		const code = new URL(authRes.headers.get('location') ?? '').searchParams.get('code') ?? '';
+		expect(code).not.toBe('');
+
+		const tokenRes = await exchange({ code }, undefined, { env: BINDING_HOSTED });
+		expect(tokenRes.status).toBe(200);
+		expect(await tokenRes.json()).toMatchObject({
+			token_type: 'Bearer',
+			id_token: expect.any(String)
+		});
+	});
+
+	it('returns 404 when only SPONSOR_API_KEY is set without SPONSOR_EVENTS_SECRET or SponsorTransport', async () => {
+		const partial = readEnv(
+			{ SPONSOR_API_KEY: 'spk_only', BETTER_AUTH_SECRET: 'ab'.repeat(32) },
+			specRateLimiters()
+		);
+		const res = await answer(
+			() =>
+				discovery.loader(
+					args('/.well-known/openid-configuration', partial) as never
+				) as Promise<Response>
+		);
+		expect(res.status).toBe(404);
+	});
 });

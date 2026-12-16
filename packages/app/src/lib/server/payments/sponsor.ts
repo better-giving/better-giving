@@ -50,8 +50,10 @@ import {
 // **it answers the one-off payment (a coin deposit included), the repeating gift, the payment and
 // reversal reads and the events, and refuses everything else** as `unsupported`: the account and rail
 // reads (the sponsor's readiness is stored from its events and read from the database, never asked
-// per request), the webhook endpoint arms (provisioning sets `SPONSOR_EVENTS_SECRET`, so there is no
-// endpoint to register), the wallet arms, and the coin estimate, which the sponsor has no route for.
+// per request), the webhook endpoint arms (events are delivered on `/api/sponsor/events`, signed
+// with `SPONSOR_EVENTS_SECRET` on self-hosted installs or authenticated by the host binding on
+// hosted sites, so there is no endpoint to register), the wallet arms, and the coin estimate, which
+// the sponsor has no route for.
 // the repeating-gift provision reads and the coin list answer from `GET /readiness`, for a caller
 // that is not a page view.
 
@@ -609,24 +611,30 @@ export async function readSponsorBalanceCached(
 	credentials: SponsorCallCredentials,
 	now: Date
 ): Promise<PaymentResult<SponsorBalance>> {
+	const trimmedCacheKey = credentials.cacheKey?.trim();
 	const key =
 		credentials.apiKey !== null
 			? `key:${credentials.apiKey}`
-			: credentials.cacheKey !== undefined
-				? `binding:${credentials.cacheKey}`
+			: trimmedCacheKey !== undefined && trimmedCacheKey !== ''
+				? `binding:${trimmedCacheKey}`
 				: null;
+	const at = now.getTime();
 	if (key !== null) {
 		const held = balances.get(key);
-		if (
-			held !== undefined &&
-			now.getTime() - held.at < BALANCE_TTL_MS &&
-			now.getTime() >= held.at
-		) {
-			return { ok: true, value: held.value };
+		if (held !== undefined) {
+			if (at - held.at < BALANCE_TTL_MS && at >= held.at) {
+				return { ok: true, value: held.value };
+			}
+			balances.delete(key);
 		}
 	}
 	const read = await readSponsorBalance(credentials);
-	if (read.ok && key !== null) balances.set(key, { at: now.getTime(), value: read.value });
+	if (read.ok && key !== null) {
+		for (const [entryKey, entry] of balances) {
+			if (at - entry.at >= BALANCE_TTL_MS || at < entry.at) balances.delete(entryKey);
+		}
+		balances.set(key, { at, value: read.value });
+	}
 	return read;
 }
 

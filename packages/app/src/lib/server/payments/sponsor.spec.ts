@@ -1776,30 +1776,36 @@ describe('host-authenticated sponsor transport (no apiKey or eventsSecret)', () 
 		expect(refused.ok ? '' : refused.detail).not.toContain('SPONSOR_API_KEY');
 	});
 
-	it('caches balance reads per binding cacheKey and skips the cache when cacheKey is omitted', async () => {
+	it('caches balance reads per binding cacheKey and skips the cache when cacheKey is omitted or blank', async () => {
 		forgetSponsorBalances();
 		const { fetch, calls } = scripted([
 			{ status: 200, json: BALANCE },
 			{ status: 200, json: { ...BALANCE, available_minor: 2 } },
 			{ status: 200, json: { ...BALANCE, available_minor: 3 } },
-			{ status: 200, json: { ...BALANCE, available_minor: 4 } }
+			{ status: 200, json: { ...BALANCE, available_minor: 4 } },
+			{ status: 200, json: { ...BALANCE, available_minor: 5 } }
 		]);
 		const at = new Date('2026-12-05T12:00:00Z');
 
 		const first = await readSponsorBalanceCached({ apiKey: null, cacheKey: 'tenant-a', fetch }, at);
 		const cached = await readSponsorBalanceCached(
-			{ apiKey: null, cacheKey: 'tenant-a', fetch },
+			{ apiKey: null, cacheKey: ' tenant-a ', fetch },
 			at
 		);
 		const other = await readSponsorBalanceCached({ apiKey: null, cacheKey: 'tenant-b', fetch }, at);
 		const uncachedOne = await readSponsorBalanceCached({ apiKey: null, fetch }, at);
-		const uncachedTwo = await readSponsorBalanceCached({ apiKey: null, fetch }, at);
+		const uncachedBlank = await readSponsorBalanceCached(
+			{ apiKey: null, cacheKey: '   ', fetch },
+			at
+		);
+		const uncachedEmpty = await readSponsorBalanceCached({ apiKey: null, cacheKey: '', fetch }, at);
 
-		expect(calls).toHaveLength(4);
+		expect(calls).toHaveLength(5);
 		expect(first).toEqual(cached);
 		expect(other).toMatchObject({ ok: true, value: { availableMinor: 2 } });
 		expect(uncachedOne).toMatchObject({ ok: true, value: { availableMinor: 3 } });
-		expect(uncachedTwo).toMatchObject({ ok: true, value: { availableMinor: 4 } });
+		expect(uncachedBlank).toMatchObject({ ok: true, value: { availableMinor: 4 } });
+		expect(uncachedEmpty).toMatchObject({ ok: true, value: { availableMinor: 5 } });
 	});
 
 	it('verifies a host-authenticated event delivery with webhook-id and webhook-timestamp and no signature', async () => {

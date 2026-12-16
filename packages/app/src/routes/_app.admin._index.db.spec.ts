@@ -868,8 +868,10 @@ describe('/admin load — the balance of a hosted site', () => {
 
 		const loaded = await runLoad(bindingHosted);
 		expect('balance' in loaded).toBe(true);
-		const balance = await (loaded as { balance: Promise<unknown> }).balance;
-		expect(balance).toMatchObject({ failed: false, availableMinor: BALANCE_BODY.available_minor });
+		expect(loaded.balance).toMatchObject({
+			failed: false,
+			availableMinor: BALANCE_BODY.available_minor
+		});
 		expect(calls).toHaveLength(1);
 		expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/balance');
 		expect(calls[0]?.headers.has('authorization')).toBe(false);

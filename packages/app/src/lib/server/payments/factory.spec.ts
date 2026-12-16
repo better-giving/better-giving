@@ -928,4 +928,23 @@ describe('the sponsor', () => {
 		expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/payments/pay_1');
 		expect(calls[0]?.headers.has('authorization')).toBe(false);
 	});
+
+	it('returns null from sponsorApiKey when a SponsorTransport overrides leftover sponsor secrets, and rejects forged transports', () => {
+		const transportFetch: typeof globalThis.fetch = async () => new Response(null, { status: 404 });
+		const hostedWithStaleKey = carryingSponsorTransport(
+			{ SPONSOR_API_KEY: 'spk_stale', SPONSOR_EVENTS_SECRET: 'whsec_stale' },
+			{ fetch: transportFetch }
+		);
+		expect(isSponsored(hostedWithStaleKey)).toBe(true);
+		expect(sponsorApiKey(hostedWithStaleKey)).toBeNull();
+
+		expect(isSponsored({})).toBe(false);
+		expect(isSponsored({ SPONSOR_API_KEY: 'spk_only' })).toBe(false);
+		expect(isSponsored(JSON.parse(JSON.stringify(hostedWithStaleKey)))).toBe(true);
+		const hostedNoSecrets = carryingSponsorTransport({}, { fetch: transportFetch });
+		expect(isSponsored(JSON.parse(JSON.stringify(hostedNoSecrets)))).toBe(false);
+		expect(isSponsored({ [Symbol.for('the sponsor transport')]: { fetch: transportFetch } })).toBe(
+			false
+		);
+	});
 });
