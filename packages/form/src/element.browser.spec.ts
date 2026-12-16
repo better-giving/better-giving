@@ -612,11 +612,8 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			}
 		}
 	];
-	// the cards the donor pages draw, from a 320px phone to a 1440px window. under 317 the trigger's
-	// words and three marks wrap onto a second line; under 332 three cadences wrap; from 386 the
-	// dedication's kind and name share a line; 416 is the narrowest card on the wider inset, its
-	// content box exactly `calc(26em - 2px)` in ./styles/layout.css, and 413 the widest whole pixel
-	// under it. a caption's lines step wherever its words do.
+	// donor page widths span the breaks for the trigger, cadences and dedication. the trigger's
+	// break depends on the number of marks. the wider inset starts at 416px (./styles/layout.css).
 	const CARDS = [270, 295, 320, 335, 340, 360, 380, 413, 416, 440, 480, 560];
 	const CASES = SHAPES.flatMap((shape) => CARDS.map((card) => ({ ...shape, card })));
 
@@ -663,9 +660,7 @@ describe('the first step’s height, reckoned before it mounts', () => {
 		expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
 	});
 
-	// under 259 the trigger's words alone no longer fit the card on one line and wrap to two, its marks
-	// after the last word: narrower than any card the donor pages draw, and the reckoning still
-	// follows it.
+	// narrower than any donor page card, so even the words alone wrap.
 	it.each(
 		SHAPES.filter(({ name }) => name.endsWith('every rail')).flatMap((shape) =>
 			[240, 258].map((card) => ({ ...shape, card }))
@@ -1981,7 +1976,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 		});
 	}
 
-	it('draws a full-width 52px Continue naming the rail, the trigger under it', async () => {
+	it('draws a full-width 52px Continue naming the rail, with the trigger 12px below', async () => {
 		const root = shadow(await mount(WITH_STOCK, { ports: PLEDGES }));
 		const button = root.querySelector('.next > [part~="action"]') as HTMLElement;
 		const box = button.getBoundingClientRect();
@@ -1993,7 +1988,7 @@ describe('the first step’s pill, Continue and drawer', () => {
 		expect(button.textContent).toBe('Continue with card');
 		expect(box.height).toBe(52);
 		expect(Math.round(box.width)).toBe(Math.round(step.width));
-		expect(trigger.top).toBeGreaterThan(box.bottom);
+		expect(trigger.top - box.bottom).toBe(12);
 		// the box is its words' line or its 20px marks, and no taller (./styles/seams.css).
 		expect(trigger.height).toBeLessThan(28);
 	});
@@ -2082,37 +2077,39 @@ describe('the first step’s pill, Continue and drawer', () => {
 		}
 	});
 
-	// two shapes this card draws against the registry's one mark: the trigger's stack rounds a tile
-	// off to its disc (`border-radius: inherit` on the tile, from both `.ds-avatar-img` in
-	// ./registry/styles/avatar-css.css and `[data-tile]` in ./styles/seams.css), and a drawer row's
-	// fill takes no radius (./styles/parts.css), nor its tile, whose rounded square is the file's own.
-	// neither is a rule happy-dom applies, so both are read from the browser's computed style.
 	const WITH_DAF: FormConfig = { ...CONFIG, paymentMethods: ['card', 'daf', 'stock'] };
 
-	it('rounds the trigger stack’s tile to its disc, and keeps the rows’ marks square', async () => {
+	// only the stack clips the fund mark to a circle. in the drawer the file supplies its own corners.
+	it('rounds the trigger stack’s fund mark and keeps the drawer rows square', async () => {
 		const root = shadow(await mount(WITH_DAF, { ports: PLEDGES }));
 		const disc = root.querySelector(
 			'.ds-avatar-trigger .ds-avatar:has(> [data-tile])'
 		) as HTMLElement | null;
 		if (disc === null) throw new Error('no tiled mark in the trigger’s stack');
 		const tile = disc.firstElementChild as HTMLElement;
-		const discRadius = getComputedStyle(disc).borderTopLeftRadius;
+		const { width, height } = disc.getBoundingClientRect();
+		const mark = tile.getBoundingClientRect();
+		expect(width).toBeGreaterThan(0);
+		expect(height).toBe(width);
+		expect(mark.width).toBe(width);
+		expect(mark.height).toBe(height);
 
-		expect(getComputedStyle(tile).borderTopLeftRadius).toBe(discRadius);
-		expect(Number.parseFloat(discRadius)).toBeGreaterThan(
-			disc.getBoundingClientRect().width / 2 - 1
-		);
+		// a percentage stays a percentage in computed style, even on a fixed-size disc.
+		const radius = getComputedStyle(disc).borderRadius;
+		expect(getComputedStyle(tile).borderRadius).toBe(radius);
+		expect(radius).toMatch(/^\S+(?:px|%)$/);
+		expect(Number.parseFloat(radius)).toBeGreaterThanOrEqual(radius.endsWith('%') ? 50 : width / 2);
 
 		await userEvent.click(root.querySelector('.ds-avatar-trigger') as HTMLElement);
 		await frames();
 		const rows = root.querySelectorAll<HTMLElement>('.ds-option-row');
 		expect(rows.length).toBeGreaterThan(0);
 		for (const row of rows) {
-			expect(getComputedStyle(row).borderTopLeftRadius, row.dataset.method).toBe('0px');
+			expect(getComputedStyle(row).borderRadius, row.dataset.method).toBe('0px');
 		}
 
 		const daf = root.querySelector('.ds-option-row[data-method="daf"] [data-tile]') as HTMLElement;
-		expect(getComputedStyle(daf).borderTopLeftRadius).toBe('0px');
+		expect(getComputedStyle(daf).borderRadius).toBe('0px');
 	});
 
 	// a row's hover fill stays inside the hairline that divides it from the next row, as the drawer's

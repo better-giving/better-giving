@@ -158,9 +158,6 @@ describe('the trigger', () => {
 		});
 	});
 
-	// every other rail's mark is stacked, a plain glyph beside a brand's own file: the bank's and the
-	// stocks' arrow are what a donor knows those rails by, so a stack of the branded ones alone leaves
-	// out the two a card payer is most likely to pick instead.
 	it('stacks a plain glyph beside a brand’s own file, where four or fewer are offered', () => {
 		const trigger = methodTrigger(
 			methodRows(CONFIG, at({ offered: ['card', 'ach', 'apple_pay', 'daf', 'stock'] }))

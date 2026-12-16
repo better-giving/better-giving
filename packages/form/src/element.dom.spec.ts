@@ -8024,9 +8024,7 @@ describe('the first step’s ways to pay', () => {
 			'ds-avatar-trigger'
 		]);
 		const discs = [...button.querySelectorAll('.ds-avatar-group > .ds-avatar.ds-avatar-xs')];
-		// the bank's glyph, Apple's inlined file and PayPal's image (no Google Pay: the aria-label above
-		// names no wallet here), then the count of the rest: every other rail is stacked, a plain glyph
-		// beside a brand's own.
+		// this fixture offers Apple Pay but no Google Pay, so PayPal takes the third spot.
 		expect(discs.map((disc) => disc.firstElementChild?.tagName.toLowerCase() ?? 'text')).toEqual([
 			'svg',
 			'svg',

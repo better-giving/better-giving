@@ -507,11 +507,8 @@ form {
 }
 
 /*
- * Continue and the other-methods trigger under it. the trigger is a second ask rather than a part of
- * the button, so the pair stands `--_sp3` apart rather than the inside step a control's interior
- * takes, at which the trigger reads as a line of the button. the trigger's hit area reaches into
- * this gap and no further (./seams.css), and the reckoning reads it (`nextGap` in
- * ../embed/reservation.ts), so the height it reserves moves with it.
+ * separate the payment picker from Continue. its hit area extends into this gap (./seams.css).
+ * `nextGap` in ../embed/reservation.ts reads the same value for the loading placeholder.
  */
 .next {
 	display: flex;

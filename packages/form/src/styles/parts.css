@@ -136,10 +136,8 @@
  * instead, at no offset: over the hairlines, clear of everything the row draws. the row takes no
  * ring shadow of the card's (the focus block near the end of this sheet), so it is one ring.
  *
- * its corner goes with them: a row reaching both edges of the list draws no box, so its picked fill
- * takes no radius either. a rounded fill on a row that runs off the sheet's edges draws the corner
- * of a box that is not there. the registry would keep its radius for a row in a list that stands in
- * from its container and drop it for one that runs to the container's edges.
+ * the hover and selection fills meet the ends of each divider. keep those corners square until
+ * the registry has an edge-to-edge option row.
  */
 .ds-option-row {
 	margin-inline: 0;
