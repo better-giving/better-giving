@@ -3,6 +3,7 @@ import { nextBooksDue } from '../accounting/deliver';
 import { giftLinkOrigin } from '../matching/links';
 import { nextPackDue } from '../matching/pack';
 import { sponsorApiKey } from '../payments/factory';
+import { nextNotificationDue } from '../sponsor/notification-address';
 import { nextMembersDue } from '../sponsor/members-send';
 import { nextReminderDue } from '../matching/reminders';
 import { nextWebhookDue } from '../webhooks/deliver';
@@ -12,13 +13,9 @@ import { nextZapierDue } from '../zapier/deliver';
 // rather than on a clock. a self-hosted deployment runs the same reads through its own doorbells
 // (../background/jobs.ts, and `createJobs` there adds the two a hosted site leaves to its platform).
 //
-// each sender owns the rule for its own rows and exports the read beside it, over the same
-// predicates and backoff the sender claims by, so the two cannot drift: ../accounting/deliver.ts
-// (the books), ../zapier/deliver.ts, ../webhooks/deliver.ts, ../matching/reminders.ts and
-// ../matching/pack.ts, and ../sponsor/members-send.ts for the member list. this module only takes
-// the earliest of the six. each read is one read of its outbox (the webhook read is two, the drop
-// time and the post time), indexed except the pack read, which scans `gift_match`; the plans of
-// the others are pinned in ./next-due.db.spec.ts.
+// each sender checks the same conditions and backoff it uses to claim rows. the two sponsor
+// outboxes hold at most one row each. the pack read scans `gift_match`. ./next-due.db.spec.ts
+// checks index use for the larger outboxes, including both webhook times (drop and post).
 
 /**
  * the earliest time any owed send could run: a time at or before `now` where a sender would send
@@ -33,9 +30,11 @@ export async function nextSendDue(
 ): Promise<Date | null> {
 	const { db, env } = deps;
 	const matching = { db, giftOrigin: giftLinkOrigin(env, null) };
+	// match the jobs enabled by the sponsor key in ../background/jobs.ts.
+	const sponsored = sponsorApiKey(env) !== null;
 	const times = await Promise.all([
-		// a site with no sponsor key has no member list owed (`createJobs` in ../background/jobs.ts).
-		sponsorApiKey(env) === null ? null : nextMembersDue(db),
+		sponsored ? nextMembersDue(db) : null,
+		sponsored ? nextNotificationDue(db) : null,
 		nextBooksDue(db, env),
 		nextZapierDue(db),
 		nextWebhookDue(db),

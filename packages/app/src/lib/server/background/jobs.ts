@@ -15,6 +15,7 @@ import { readSponsorFeed } from '../payments/sponsor';
 import { pullSponsorEvents } from '../payouts/pull';
 import { expiredInvitationsChanged } from '../sponsor/members-changed';
 import { nextMembersDue, sendOwedMembers } from '../sponsor/members-send';
+import { nextNotificationDue, sendNotificationAddress } from '../sponsor/notification-address';
 import { sweepSupporterLeftovers } from '../supporters/sweep';
 import { nextWebhookDue, sendDueWebhooks } from '../webhooks/deliver';
 import { mailPause } from '../webhooks/paused-mail';
@@ -26,7 +27,7 @@ import type { JobGroup } from './doorbell';
 //
 // each group's `nextDue` is the read the sender claims its rows by, taken over the same predicates
 // and backoff, so the two cannot drift: it is what `nextSendDue` (../outbox/next-due.ts) takes the
-// earliest of for the six outboxes a hosted site runs, and the same kind of read for the two jobs
+// earliest of for the seven outboxes a hosted site runs, and the same kind of read for the two jobs
 // a hosted site leaves to its platform, the crypto read-back and the refund notice.
 //
 // each run builds what it needs from the env and the database handle it was handed, the way a
@@ -143,6 +144,13 @@ export function createJobs(env: Env): Jobs {
 				if (apiKey !== null) await sendOwedMembers({ db, apiKey, fetch }, now);
 			},
 			nextDue: async (db) => (sponsorApiKey(env) === null ? null : nextMembersDue(db))
+		},
+		notifications: {
+			run: async (db, now) => {
+				const apiKey = sponsorApiKey(env);
+				if (apiKey !== null) await sendNotificationAddress({ db, apiKey, fetch }, now);
+			},
+			nextDue: async (db) => (sponsorApiKey(env) === null ? null : nextNotificationDue(db))
 		},
 		sweep: (db, now) =>
 			allRun([

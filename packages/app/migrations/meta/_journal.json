@@ -393,6 +393,13 @@
       "when": 1797231758771,
       "tag": "0055_giving_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1797390411357,
+      "tag": "0056_notification_address_sync",
+      "breakpoints": true
     }
   ]
 }
