@@ -1027,14 +1027,16 @@ function HostedMembers({
 	const noteId = useId();
 	const { frame, wide } = useTableFrame();
 	const [pressSeq, setPressSeq] = useState(0);
-	const [warning, setWarning] = useState(false);
+	const [warning, setWarning] = useState<{ admin: string; opener: string } | null>(null);
+	// a promotion can finish while the warning is open, replacing Remove with a link.
+	if (warning && warning.admin !== lastAdminId) setWarning(null);
 	const gotIt = useRef<HTMLButtonElement>(null);
 	function showWarning(event: MouseEvent<HTMLElement>) {
 		// safari leaves a clicked button unfocused. the dialog restores the active control.
 		event.currentTarget.focus({ preventScroll: true });
-		setWarning(true);
+		if (lastAdminId) setWarning({ admin: lastAdminId, opener: event.currentTarget.id });
 	}
-	const dismissWarning = () => setWarning(false);
+	const dismissWarning = () => setWarning(null);
 
 	// the card has closed on the list the invitation changed, so the row is the confirmation and
 	// this is the same fact said to a reader whose focus went back to the press that opened it. the
@@ -1160,6 +1162,11 @@ function HostedMembers({
 					exit="Got it"
 					exitProps={{ type: 'button', ref: gotIt, onClick: dismissWarning }}
 					initialFocus={gotIt}
+					fallbackFocus={{
+						get current() {
+							return document.getElementById(warning.opener);
+						}
+					}}
 					onDismiss={dismissWarning}
 				>
 					<p className="adm-prose">

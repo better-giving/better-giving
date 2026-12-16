@@ -748,6 +748,43 @@ it('draws the last admin’s switch and Remove like any other joined row, with n
 	expect(rowOf(root, MARIA)?.textContent).not.toContain('only admin');
 });
 
+it('scrolls a focused role switch into view in the Members frame', async () => {
+	const root = await hosted({ canChangeRoles: true, members: [MARIA, THABO] });
+	const sw = switchOf(root, MARIA);
+	const reveal = vi.spyOn(sw, 'scrollIntoView');
+	onTestFinished(() => reveal.mockRestore());
+	sw.focus();
+	expect(reveal).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+});
+
+it('returns to the new Remove link when a promotion clears the only-admin warning', async () => {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	const submitted = vi.fn(() => ({ roleSet: { memberId: THABO.id, role: 'admin' } }));
+	const root = await hosted(
+		(read) =>
+			read === 0
+				? { canChangeRoles: true, members: [MARIA, THABO], lastAdminId: MARIA.id }
+				: held.then(() => ({
+						canChangeRoles: true,
+						members: [MARIA, { ...THABO, role: 'admin', elevated: true }]
+					})),
+		submitted
+	);
+
+	await pressAsAPerson(switchOf(root, THABO));
+	await until(() => expect(submitted).toHaveBeenCalledTimes(1));
+	await pressAsAPerson(removeControlOf(root, MARIA));
+	expect(card()?.textContent).toContain('You’re the only admin');
+
+	await act(async () => release());
+	await until(() => expect(card()).toBeNull());
+	const link = removeControlOf(root, MARIA);
+	expect(link.tagName).toBe('A');
+	expect(document.activeElement).toBe(link);
+	expect(submitted).toHaveBeenCalledTimes(1);
+});
+
 it('blocks both last-admin actions and returns focus to each opener without posting', async () => {
 	const submitted = vi.fn(() => ({}));
 	const root = await hosted(
