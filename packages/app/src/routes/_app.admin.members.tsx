@@ -262,8 +262,7 @@ const ONLY_ADMIN =
 	"You're the only admin. Promote someone who has joined to admin before you turn this off.";
 
 /**
- * the same rule said about Remove, where nothing is being switched off: in the row's alert when the
- * last admin presses Remove, and on the removal card when a refused removal's 409 comes back to it.
+ * The last admin sees this below Remove or on the confirmation card after a 409.
  */
 const ONLY_ADMIN_REMOVE =
 	"You're the only admin. Promote someone who has joined to admin before you remove yourself.";
@@ -1164,10 +1163,8 @@ function HostedMembers({
 /**
  * one person on the hosted list. a viewer who can change roles gets the switch on every joined row,
  * and a disabled one showing the sent role on an invited row; any other viewer gets the word, and no
- * Remove on an elevated row. the last admin's row looks like any other: pressing its switch to turn
- * off, or its Remove, says the sentence for that control in the row's alert with nothing sent,
- * until the next press anywhere in the table; the action refuses either for a body that did not
- * come from this screen.
+ * Remove on an elevated row. The last admin can press either control. The explanation
+ * stays beside it until the next press in the table. The action also checks the rule.
  */
 function HostedMemberRow({
 	row,
@@ -1185,23 +1182,21 @@ function HostedMemberRow({
 	// held by the row, which outlives the switch: a refusal that takes the switch away is still read
 	// by the words drawn in its place.
 	const rolePress = useRolePress(row, lastAdmin, pressSeq);
-	// the row's alert, which describes whichever of the switch and a last admin's Remove was
-	// pressed, while it speaks.
+	// Keep each explanation beside its control when the other column has scrolled away.
 	const alertId = useId();
+	const removeAlertId = useId();
 	// the closure's `pressSeq` is the count before the press; the press itself makes it one more.
 	// which control was pressed is kept beside that count: the switch and Remove each answer with
 	// their own sentence, and it stands until the count moves past the press that said it.
 	const [tried, setTried] = useState<{ at: number; by: 'role' | 'remove' } | null>(null);
 	const said = lastAdmin && tried !== null && pressSeq - tried.at <= 1 ? tried.by : null;
+	const explainRemove = rolePress.refusal === null && said === 'remove';
 	const press = {
 		...rolePress,
-		refusal: rolePress.refusal ?? (said === null ? null : LAST_ADMIN_SAID[said]),
+		refusal: rolePress.refusal ?? (said === 'role' ? LAST_ADMIN_SAID.role : null),
 		// each press is a new text node in the alert, so a repeat is announced again.
 		saidKey: tried?.at ?? null,
-		// the alert speaks for one control at a time: the other is not described by a sentence about
-		// the first. a refusal the switch's own press brought back describes the switch alone.
-		roleDescribed: rolePress.refusal !== null || said === 'role',
-		removeDescribed: rolePress.refusal === null && said === 'remove'
+		roleDescribed: rolePress.refusal !== null || said === 'role'
 	};
 
 	return (
@@ -1229,18 +1224,21 @@ function HostedMemberRow({
 
 			<td className="adm-members__remove">
 				{!canChangeRoles && row.elevated ? null : lastAdmin ? (
-					// looks and reads like any Remove, and sends nothing: the row's alert says why. the
-					// action refuses the removal whatever the markup sends.
-					<Button
-						type="button"
-						size="sm"
-						id={removeId(row.id)}
-						aria-label={removeName(row)}
-						aria-describedby={press.removeDescribed ? alertId : undefined}
-						onClick={() => setTried({ at: pressSeq, by: 'remove' })}
-					>
-						Remove
-					</Button>
+					<>
+						<Button
+							type="button"
+							size="sm"
+							id={removeId(row.id)}
+							aria-label={removeName(row)}
+							aria-describedby={explainRemove ? removeAlertId : undefined}
+							onClick={() => setTried({ at: pressSeq, by: 'remove' })}
+						>
+							Remove
+						</Button>
+						<p role="alert" id={removeAlertId} className="adm-members__refused">
+							<span key={press.saidKey}>{explainRemove ? LAST_ADMIN_SAID.remove : ''}</span>
+						</p>
+					</>
 				) : (
 					<Button
 						as={Link}

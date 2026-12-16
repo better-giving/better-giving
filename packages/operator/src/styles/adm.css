@@ -4767,7 +4767,8 @@
 
 	.adm-members__refused {
 		white-space: normal;
-		max-inline-size: calc(var(--ds-spacing) * 32);
+		inline-size: calc(var(--ds-spacing) * 24);
+		text-align: start;
 		color: var(--admin-tone-blocker-ink);
 	}
 
