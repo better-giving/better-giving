@@ -183,9 +183,9 @@
  * somewhere else on the next frame. neither half of that is knowable from here: the cadence count is
  * the deployment's and the width is the host page's.
  *
- * the press is on the chip as well as on the option above it, and the two are one movement rather
+ * the press is on the chip as well as on the word above it, and the two are one movement rather
  * than two: the chip is what a donor reads as the control now, and a word that flinched while the
- * box under it held still would read as the word coming loose. the option's own `scale` is in the
+ * box under it held still would read as the word coming loose. the word's own `scale` is in the
  * list above and this is the same step.
  */
 .segment::before {
