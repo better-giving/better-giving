@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readNextBatch } from './next-batch';
 
-// how every answer a Show more read can get resolves for the screen. the seam is `fetch` and
+// how every answer a read of the next batch can get resolves for the screen. the seam is `fetch` and
 // `location`, the two globals the module touches in the browser.
 
-type Batch = { readonly kind: 'gifts'; readonly gifts: readonly string[]; readonly total: number };
+type Batch = {
+	readonly kind: 'gifts';
+	readonly gifts: readonly string[];
+	readonly total?: number;
+	readonly next: string | null;
+};
 
 /** the answer `fetch` gives after following a gate's 303 to the sign-in page on its own. */
 function redirectedToSignIn(): Response {
@@ -65,6 +70,16 @@ describe('readNextBatch', () => {
 		expect(reload).not.toHaveBeenCalled();
 	});
 
+	it('takes a batch of a list that counts nothing', async () => {
+		answering(Response.json({ kind: 'gifts', gifts: ['g1'], next: null }));
+
+		expect(await readNextBatch<Batch>('/admin/donations/more', 'c', 'gifts')).toEqual({
+			kind: 'gifts',
+			gifts: ['g1'],
+			next: null
+		});
+	});
+
 	it('asks under the keys the first batch was read under, with its own cursor', async () => {
 		const fetch = answering(Response.json({ kind: 'gifts', gifts: [], total: 0, next: null }));
 
@@ -85,8 +100,9 @@ describe('readNextBatch', () => {
 		['a refusal', Response.json({ kind: 'refused' }, { status: 404 })],
 		[
 			'a failure answered as a batch',
-			Response.json({ kind: 'gifts', gifts: [], total: 0 }, { status: 500 })
+			Response.json({ kind: 'gifts', gifts: [], total: 0, next: null }, { status: 500 })
 		],
+		['a batch naming no cursor', Response.json({ kind: 'gifts', gifts: [], total: 0 })],
 		['another kind', Response.json({ kind: 'pages', pages: [], gifts: [], total: 0, next: null })],
 		[
 			'a total that is not a number',

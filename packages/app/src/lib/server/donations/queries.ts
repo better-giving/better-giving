@@ -18,6 +18,7 @@ import {
 import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { readContactNames, readContactSummaries } from '../contacts/queries';
 import type { Db } from '../db/client';
+import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { type TimeWindow, withinWindow } from '../ledger/queries';
 import {
 	dispute,
@@ -339,18 +340,12 @@ function decidingAttempt<T extends SettlementAttempt>(attempts: readonly T[]): T
 }
 
 /**
- * how many gifts a list page returns.
+ * how many gifts `listDonations` hands over at a time.
  *
- * the number is bounded from two ends. it is a `LIMIT` because the list is every gift a deployment
- * has ever taken, and the newest are the ones worth keeping — that is the same argument
- * `CONTACT_LIST_LIMIT` makes in ../contacts/queries.ts.
- *
- * the other end is the one this constant has that that one does not: the page's ids are bound into
- * the attempts read, one parameter per id (the contact-name read binds them as one JSON value), and
- * SQLite refuses a statement past `SQLITE_MAX_VARIABLE_NUMBER` (32766,
- * https://www.sqlite.org/limits.html). a limit raised past that does not read slowly, it fails the
- * query; the page's size is otherwise a reading choice. the probe row never reaches those reads
- * (see `listDonations`), so the count bound is this number exactly.
+ * the batch's ids are bound into the attempts read, one parameter per id (the contact-name read
+ * binds them as one JSON value), and SQLite refuses a statement past `SQLITE_MAX_VARIABLE_NUMBER`
+ * (32766, https://www.sqlite.org/limits.html). a limit raised past that does not read slowly, it
+ * fails the query; the batch's size is otherwise a reading choice.
  */
 export const DONATION_LIST_LIMIT = 50;
 
@@ -544,26 +539,20 @@ export type DonationListFilter = {
 	readonly methods?: readonly Payment['method'][];
 };
 
-/**
- * one page of gifts: at most `DONATION_LIST_LIMIT` of them, and whether more exist.
- *
- * the probe row is sliced off inside `listDonations` rather than handed over with a warning, so
- * there is no shape in which a caller renders `DONATION_LIST_LIMIT + 1` gifts by forgetting to
- * slice. the cap belongs to this module; the page only reports it.
- */
-export type DonationPage = {
-	/** newest first, capped. never contains the probe row. */
+/** one batch of gifts, newest first: at most `DONATION_LIST_LIMIT` of them. */
+export type DonationBatch = {
 	donations: DonationListRow[];
-	/** true when the probe came back — there are gifts this page is not showing. */
-	hasMore: boolean;
+	/** the cursor past them, null where they end on the oldest gift. */
+	next: string | null;
 };
 
 /**
- * the gifts a deployment has taken, newest first, each with its donor and its state.
+ * the gifts a deployment has taken that come after `after`, newest first, each with its donor and
+ * its state; the first batch where `after` is null.
  *
  * three reads and no join, in that shape deliberately. the state is a projection over the gift's
  * settlement attempts — the latest inbound one, and what succeeded refunds add up to — and every
- * one of those is a correlated subquery per row if it is asked in SQL. reading the page first and
+ * one of those is a correlated subquery per row if it is asked in SQL. reading the batch first and
  * then the `payment` rows for exactly those gifts answers all of them at once, in TypeScript, where
  * `projectStatus` above can be read and tested on its own. the third read is the donor names, which
  * is a separate read rather than a join for a reason about module boundaries rather than cost — see
@@ -574,44 +563,38 @@ export type DonationPage = {
  * the kept rows are still projected in TypeScript.
  *
  * ordered by `received_at` then `id`, and the tiebreak is not decoration: the column is Unix ms, so
- * two gifts entered in one request tie on it, and an unordered list is one that reshuffles between
- * loads. `donation_received_at_idx` backs the first key, so SQLite walks that index in reverse and
- * stops at the `LIMIT` rather than sorting the table — the tiebreak is resolved within a run of
- * equal timestamps and does not cost the plan. that is a weaker claim than `listContacts` makes
- * about the primary key, and it is the honest one for a secondary index: the rows themselves are
- * still fetched by rowid.
+ * two gifts entered in one request tie on it, and a batch resumed past one of them has to know which
+ * side the other fell. `donation_received_at_idx` backs the first key, so SQLite walks that index in
+ * reverse and stops at the `LIMIT` rather than sorting the table — the tiebreak is resolved within a
+ * run of equal timestamps and does not cost the plan. that is a weaker claim than `listContacts`
+ * makes about the primary key, and it is the honest one for a secondary index: the rows themselves
+ * are still fetched by rowid.
  *
- * `hasMore` comes from a probe row, the same shape `listContacts` uses and for the same reason: it
- * cannot be inferred from a full page, because `donations.length >= DONATION_LIST_LIMIT` is wrong at
- * exactly one number — the one a deployment sits on while "only the most recent 50 are shown" is a
- * lie about its own books.
- *
- * the probe is dropped before the two follow-up reads, so the ids bound into them number
- * `DONATION_LIST_LIMIT` at most.
+ * the order is the stored instant's, and the screen re-sorts the rows it holds by the day each shows
+ * in the viewer's zone (../../admin/received-order.ts), so a later batch can place a gift among the
+ * last day of the one before.
  */
 export async function listDonations(
 	db: Db,
-	filter: DonationListFilter = {}
-): Promise<DonationPage> {
+	filter: DonationListFilter = {},
+	after: KeysetCursor | null = null
+): Promise<DonationBatch> {
 	const { matches = [], statuses = [], methods = [] } = filter;
 	const rows = await selectDonations(
 		db,
 		and(
 			matchFilterWhere(matches),
 			statuses.length === 0 ? undefined : inArray(giftStatus(db), [...statuses]),
-			methods.length === 0 ? undefined : inArray(giftRail(db), [...methods])
+			methods.length === 0 ? undefined : inArray(giftRail(db), [...methods]),
+			past(donation.receivedAt, donation.id, after)
 		),
 		DONATION_LIST_LIMIT + 1
 	);
+	const { batch, next } = cutBatch(rows, DONATION_LIST_LIMIT, (last) =>
+		keysetCursorText({ at: last.receivedAt.getTime(), id: last.id })
+	);
 
-	// newest first by stored instant, so the row the cap drops is the oldest of the ones fetched and
-	// "only the most recent 50 are shown" is true of that order. the page re-sorts the kept rows by
-	// the day each shows in the viewer's zone (../../admin/received-order.ts), so near the cut a
-	// dropped gift can show a later day than a kept one.
-	const page = rows.slice(0, DONATION_LIST_LIMIT);
-	const hasMore = rows.length > DONATION_LIST_LIMIT;
-
-	return { donations: await projectDonations(db, page), hasMore };
+	return { donations: await projectDonations(db, batch), next };
 }
 
 /** the gifts `where` admits, newest first, at most `limit` — the first of `listDonations`' reads. */

@@ -2,7 +2,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { createRoutesStub, data, useActionData, useLoaderData } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { SAME_ACCOUNT, ZERO_AMOUNT } from '$lib/ledger/input-schema';
 import Books from './_app.admin.books';
 
@@ -91,8 +91,7 @@ function loaderData(over: Partial<LoaderData> = {}): LoaderData {
 		accounts: ACCOUNTS,
 		sourceId: SOURCE_ID,
 		entries: [],
-		limit: 50,
-		hasMore: false,
+		next: null,
 		quickbooks: null,
 		...over
 	} as LoaderData;
@@ -450,9 +449,9 @@ it('lists an entry as its date, its cause and its lines, newest first as handed'
 it('names how many entries there are, and says when it is showing only some', () => {
 	expect(screen({ entries: [entry()] }).root.textContent).toContain('1 entry, newest first.');
 
-	const capped = screen({ entries: [entry(), entry({ id: 'b' })], hasMore: true });
-	expect(capped.root.textContent).toContain('2 entries, newest first.');
-	expect(capped.root.textContent).toContain('Only the most recent 50 are shown.');
+	const capped = screen({ entries: [entry(), entry({ id: 'b' })], next: 'past-these' });
+	expect(capped.root.textContent).toContain('Showing 2 entries, newest first.');
+	expect(capped.root.querySelector('tfoot button')?.textContent).toBe('Load more');
 });
 
 it('marks every refusal at its box from the first press, and posts nothing', async () => {
@@ -630,18 +629,20 @@ function deferred<T>(): { promise: Promise<T>; settle: (value: T) => void } {
  * the answer beside the press are decided over.
  *
  * `answer` is handed each body and returns what the action would; a load after an answer that
- * revalidates takes the next id off `ids`, the way the real loader mints one per request.
+ * revalidates takes the next id off `ids`, the way the real loader mints one per request. `over` is
+ * what every load hands over besides.
  */
 function liveScreen(
 	answer: (body: FormData) => unknown,
-	ids: string[] = [LATER_ID]
+	ids: string[] = [LATER_ID],
+	over: Partial<LoaderData> = {}
 ): { root: HTMLElement; posted: FormData[] } {
 	const posted: FormData[] = [];
 	const Stub = createRoutesStub([
 		{
 			id: STUB_ROUTE,
 			path: SCREEN,
-			loader: () => loaderData({ sourceId: ids.shift() ?? LATER_ID }),
+			loader: () => loaderData({ ...over, sourceId: ids.shift() ?? LATER_ID }),
 			action: async ({ request }) => {
 				const body = await request.formData();
 				posted.push(body);
@@ -659,7 +660,7 @@ function liveScreen(
 	const root = mount(
 		createElement(Stub, {
 			initialEntries: [SCREEN],
-			hydrationData: { loaderData: { [STUB_ROUTE]: loaderData() } }
+			hydrationData: { loaderData: { [STUB_ROUTE]: loaderData(over) } }
 		})
 	);
 	return { root, posted };
@@ -678,6 +679,39 @@ async function postThrough(root: HTMLElement): Promise<void> {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
 }
+
+it('brings the next entries, and starts them over once a correction lands', async () => {
+	const fetch = vi.fn(async () =>
+		Response.json({
+			kind: 'rows',
+			rows: [entry({ id: 'older', datedOn: '2026-03-01' })],
+			next: null
+		})
+	);
+	vi.stubGlobal('fetch', fetch);
+	const { root } = liveScreen(answeredFor('posted'), undefined, {
+		entries: [entry()],
+		next: 'past-these'
+	});
+	const dated = () => [...root.querySelectorAll('tbody time')].map((time) => time.textContent);
+	const loadMore = () => root.querySelector<HTMLButtonElement>('tfoot button');
+
+	await act(async () => loadMore()?.click());
+
+	expect(fetch).toHaveBeenCalledExactlyOnceWith('/admin/books/more?after=past-these', {
+		headers: { accept: 'application/json' }
+	});
+	expect(dated()).toEqual(['2026-03-31', '2026-03-01']);
+	expect(root.textContent).toContain('2 entries, newest first.');
+	expect(loadMore()).toBeNull();
+
+	// the correction may be dated among the entries already read, so they are read again from the top.
+	await fillCorrection(root);
+	await postThrough(root);
+
+	expect(dated()).toEqual(['2026-03-31']);
+	expect(loadMore()).not.toBeNull();
+});
 
 it('says a correction was posted beside the press, naming the movement', async () => {
 	const { root } = liveScreen(answeredFor('posted'));

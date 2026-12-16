@@ -5,11 +5,13 @@ import { createDb, type Db } from '$lib/server/db/client';
 import { TRACKING_ID_BUDGET_MS } from '$lib/server/donations/tracking-ids';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
+import { DONATION_LIST_LIMIT } from '$lib/server/donations/queries';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { setNoteHidden } from '$lib/server/pages/messages';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import * as layout from './_app';
 import * as donations from './_app.admin.donations._index';
+import * as more from './_app.admin.donations.more';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // a db spec rather than a node one because every case here reads a row, and CLAUDE.md splits
@@ -37,6 +39,7 @@ const PASSWORD = 'a-long-enough-password';
 
 let db: Db;
 let request: RouteRequester;
+let requestMore: RouteRequester;
 let bindings: Env;
 let cookie: string;
 let donorId: string;
@@ -52,6 +55,11 @@ beforeAll(async () => {
 		{ path: 'admin/donations', module: donations }
 	]);
 	request = (incoming, options) => mounted(incoming, { env: bindings, ...options });
+	const mountedMore = mountRoutes([
+		{ path: undefined, module: layout },
+		{ path: 'admin/donations/more', module: more }
+	]);
+	requestMore = (incoming, options) => mountedMore(incoming, { env: bindings, ...options });
 	cookie = await signIn();
 
 	const row = await first<{ id: string }>(
@@ -298,8 +306,7 @@ async function runLoad(configEnv?: Env, search = '') {
 			trackingId: string | null;
 			match: { status: string | null; employer: string | null } | null;
 		}[];
-		limit: number;
-		hasMore: boolean;
+		next: string | null;
 		filters: { param: string; options: { value: string; label: string }[] }[];
 		filtered: boolean;
 	};
@@ -740,17 +747,39 @@ describe('/admin/donations load', () => {
 		expect(donations[0]?.trackingId).toBeNull();
 	});
 
-	it('reports the cap so the page can say the list is one', async () => {
-		await gift();
-		const { limit, hasMore } = await runLoad();
-		expect(limit).toBeGreaterThan(0);
-		expect(hasMore).toBe(false);
+	it('loads the gifts past the first batch under the filter it was read under', async () => {
+		// the gifts the filter leaves out are the oldest, so a batch read without it lists them.
+		for (let i = 0; i < DONATION_LIST_LIMIT + 4; i += 1) {
+			const id = await gift({
+				id: `019fb300-0000-7000-8000-${String(100 + i).padStart(12, '0')}`,
+				receivedAt: Date.UTC(2026, 6, 4) + i * 60_000
+			});
+			await attempt(id, {
+				id: `019fb300-0000-7000-8000-${String(300 + i).padStart(12, '0')}`,
+				provider: null,
+				status: i < 2 ? 'failed' : 'succeeded'
+			});
+		}
+
+		const loaded = await runLoad(undefined, '?status=completed');
+		expect(loaded.donations).toHaveLength(DONATION_LIST_LIMIT);
+
+		const asking = new URLSearchParams({ after: loaded.next ?? '', status: 'completed' });
+		const answer = await requestMore(
+			new Request(`${ORIGIN}/admin/donations/more?${asking}`, { headers: { cookie } })
+		);
+		expect(answer.status).toBe(200);
+		const batch = (await answer.json()) as { rows: typeof loaded.donations };
+		expect(batch).toMatchObject({ kind: 'rows', next: null });
+		expect(batch.rows.map((d) => d.receivedAt)).toEqual([
+			'2026-07-04T00:03:00.000Z',
+			'2026-07-04T00:02:00.000Z'
+		]);
+		expect(Object.keys(batch.rows[0] ?? {})).toEqual(Object.keys(loaded.donations[0] ?? {}));
 	});
 
 	it('hands back an empty list on a deployment that has taken no gifts', async () => {
-		const { donations, hasMore } = await runLoad();
-		expect(donations).toEqual([]);
-		expect(hasMore).toBe(false);
+		expect(await runLoad()).toMatchObject({ donations: [], next: null });
 	});
 
 	it('turns an anonymous caller away rather than listing anything', async () => {

@@ -294,7 +294,7 @@ function refundDelivery(
 /** the gift as the dashboard reads it, and what the donor is counted as having given. */
 async function asAdminReads(donationId: string) {
 	const { donations } = await listDonations(db);
-	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc', page: 1, view: 'all' });
+	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc', view: 'all' });
 	return {
 		status: donations.find((d) => d.id === donationId)?.status,
 		given: contacts[0]?.given

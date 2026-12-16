@@ -2,16 +2,14 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
-import { setNoteHidden } from '$lib/server/pages/messages';
-import * as moderatedPages from '$lib/server/pages/moderated-pages';
+import * as messages from '$lib/server/pages/messages';
 import { noteGift, refund } from '$lib/server/pages/settled-gifts.testing';
 import { freshDeployment, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as screen from './_app.admin.donations.messages';
 import * as older from './_app.admin.donations.messages.older';
 
-// Show older messages on /admin/donations/messages, through the protected layout against the real
-// database: the pages after the cursor the screen's first page ends on, read again whole on every
-// re-read so an older row a press changed is drawn as it now stands. how many a page holds and
+// Load more on /admin/donations/messages, through the protected layout against the real
+// database: the batch after the cursor the screen's first one ends on. how many a batch holds and
 // how the cursor resumes are `$lib/server/pages/messages.db.spec.ts`'s.
 
 const SCREEN = '/admin/donations/messages';
@@ -63,30 +61,35 @@ async function shownGifts(count: number) {
 }
 
 type Older = {
-	kind: 'messages';
-	messages: { id: string; name: string; note: string; receivedAt: string; hidden: boolean }[];
+	kind: 'rows';
+	rows: { id: string; name: string; note: string; receivedAt: string; hidden: boolean }[];
 	next: string | null;
 };
 
-async function firstNext(cookie: string): Promise<string> {
-	const first = (await (await screenAt.get(SCREEN, cookie)).json()) as { next: string | null };
-	if (first.next === null) throw new Error('the first page ends on no cursor');
-	return first.next;
+/** the screen's first batch, with the cursor it ends on. */
+async function firstBatch(cookie: string, search = '') {
+	const first = (await (await screenAt.get(`${SCREEN}${search}`, cookie)).json()) as {
+		next: string | null;
+		messages: { id: string }[];
+	};
+	if (first.next === null) throw new Error('the first batch ends on no cursor');
+	return { ids: first.messages.map((m) => m.id), next: first.next };
 }
 
-const olderPages = (cookie: string, after: string, pages: string) =>
-	olderAt.get(`${OLDER}?${new URLSearchParams({ after, pages })}`, cookie);
+const olderThan = (cookie: string, after: string, under: Record<string, string> = {}) =>
+	olderAt.get(`${OLDER}?${new URLSearchParams({ ...under, after })}`, cookie);
 
 describe('GET /admin/donations/messages/older', () => {
-	it('lets a member read the messages past the first page', async () => {
+	it('lets a member read the messages past the first batch', async () => {
 		const made = await shownGifts(51);
+		const { next } = await firstBatch(member);
 
-		const response = await olderPages(member, await firstNext(member), '1');
+		const response = await olderThan(member, next);
 
 		expect(response.status).toBe(200);
 		expect((await response.json()) as Older).toEqual({
-			kind: 'messages',
-			messages: [
+			kind: 'rows',
+			rows: [
 				{
 					id: made[50],
 					name: 'Ada O.',
@@ -99,109 +102,73 @@ describe('GET /admin/donations/messages/older', () => {
 		});
 	});
 
-	it('reads older pages under the standing the address names, continuing that first page', async () => {
+	it('reads under the standing the address names, continuing that first batch', async () => {
 		const made = await shownGifts(53);
-		await setNoteHidden(db, made[0] ?? '', true, new Date());
-		const first = (await (await screenAt.get(`${SCREEN}?standing=shown`, staff)).json()) as {
-			next: string | null;
-			messages: { id: string }[];
-		};
-		expect(first.messages.map((m) => m.id)).toEqual(made.slice(1, 51));
+		await messages.setNoteHidden(db, made[0] ?? '', true, new Date());
+		const first = await firstBatch(staff, '?standing=shown');
+		expect(first.ids).toEqual(made.slice(1, 51));
 
-		const response = await olderAt.get(
-			`${OLDER}?${new URLSearchParams({ after: first.next ?? '', pages: '1', standing: 'shown' })}`,
-			staff
-		);
-		const read = (await response.json()) as Older;
-		expect(read.messages.map((m) => m.id)).toEqual([made[51], made[52]]);
+		const read = (await (
+			await olderThan(staff, first.next, { standing: 'shown' })
+		).json()) as Older;
+
+		expect(read.rows.map((m) => m.id)).toEqual([made[51], made[52]]);
 		expect(read.next).toBeNull();
 	});
 
-	it('reads every page it is asked for again, an older row as a press left it', async () => {
-		const made = await shownGifts(102);
-		const after = await firstNext(staff);
-		await setNoteHidden(db, made[101] ?? '', true, new Date());
-
-		const read = (await (await olderPages(staff, after, '2')).json()) as Older;
-
-		expect(read.messages.map((m) => m.note)).toEqual(
-			Array.from({ length: 52 }, (_, i) => `message ${i + 50}`)
-		);
-		expect(read.messages.at(-1)).toMatchObject({ id: made[101], hidden: true });
-		expect(read.next).toBeNull();
-	});
-
-	it('keeps the list whole and every row once when a message arrives between loads', async () => {
+	it('reads one batch at a time, each from the last one’s cursor', async () => {
 		const made = await shownGifts(103);
-		const after = await firstNext(staff);
-		const before = (await (await olderPages(staff, after, '1')).json()) as Older;
-		expect(before.messages.map((m) => m.id)).toEqual(made.slice(50, 100));
+		const { next } = await firstBatch(staff);
 
-		const { donationId: arrived } = await noteGift(db, formId, {
-			note: 'just in',
+		const second = (await (await olderThan(staff, next)).json()) as Older;
+		expect(second.rows.map((m) => m.id)).toEqual(made.slice(50, 100));
+
+		const third = (await (await olderThan(staff, second.next ?? '')).json()) as Older;
+		expect(third.rows.map((m) => m.id)).toEqual(made.slice(100));
+		expect(third.next).toBeNull();
+	});
+
+	it('reads the same batch from a cursor after a newer message arrives and another leaves', async () => {
+		const leaving = await noteGift(db, formId, {
+			note: 'refunded since',
 			noteOnPage: 'named',
 			receivedAt: new Date(Date.UTC(2026, 9, 1))
 		});
-		// the re-read after a press: the first page again, and the older pages from the same cursor.
-		const first = (await (await screenAt.get(SCREEN, staff)).json()) as Older;
-		const again = (await (await olderPages(staff, after, '1')).json()) as Older;
-		const twice = (await (await olderPages(staff, after, '2')).json()) as Older;
+		const made = await shownGifts(51);
+		const { next } = await firstBatch(staff);
 
-		expect(first.messages.map((m) => m.id)).toEqual([arrived, ...made.slice(0, 49)]);
-		expect(again.messages.map((m) => m.id)).toEqual(made.slice(49, 100));
-		expect(twice.messages.map((m) => m.id)).toEqual(made.slice(49));
-		expect(twice.next).toBeNull();
-	});
-
-	it('keeps the list whole and every row once when a message leaves between loads', async () => {
-		const made: { txn: string; donationId: string }[] = [];
-		for (let i = 0; i < 103; i += 1) {
-			made.push(
-				await noteGift(db, formId, {
-					note: `message ${i}`,
-					noteOnPage: 'named',
-					receivedAt: new Date(Date.UTC(2026, 8, 30) - i * 86_400_000)
-				})
-			);
-		}
-		const after = await firstNext(staff);
-		const leaving = made[0];
-		if (leaving === undefined) throw new Error('no gift was made');
+		await noteGift(db, formId, {
+			note: 'just in',
+			noteOnPage: 'named',
+			receivedAt: new Date(Date.UTC(2026, 9, 2))
+		});
 		await refund(db, leaving.txn, 10_000);
 
-		const first = (await (await screenAt.get(SCREEN, staff)).json()) as Older;
-		const older = (await (await olderPages(staff, after, '2')).json()) as Older;
-
-		// the next row is pulled onto the first page, and the read leaves it there.
-		const ids = [...first.messages, ...older.messages].map((m) => m.id);
-		expect(ids).toEqual(made.slice(1).map((gift) => gift.donationId));
-		expect(older.next).toBeNull();
+		const read = (await (await olderThan(staff, next)).json()) as Older;
+		expect(read.rows.map((m) => m.id)).toEqual(made.slice(49));
 	});
 
 	it('answers a failed read at 500 as a refusal, and logs it', async () => {
 		await shownGifts(51);
-		const after = await firstNext(staff);
+		const { next } = await firstBatch(staff);
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const failure = new Error('the read failed');
-		vi.spyOn(moderatedPages, 'readOlderModeratedPages').mockRejectedValueOnce(failure);
+		vi.spyOn(messages, 'readModeratedMessages').mockRejectedValueOnce(failure);
 
-		const response = await olderPages(staff, after, '1');
+		const response = await olderThan(staff, next);
 
 		expect(response.status).toBe(500);
 		expect(await response.json()).toEqual({ kind: 'refused' });
-		expect(logged).toHaveBeenCalledWith(expect.stringContaining('older'), failure);
+		expect(logged).toHaveBeenCalledWith(expect.stringContaining('public messages'), failure);
 	});
 
 	it.each([
-		['a cursor nobody handed out', 'bm90IGEgY3Vyc29y', '1'],
-		['no cursor', '', '1'],
-		['no page count', null, ''],
-		['a page count of none', null, '0'],
-		['a page count that is not a number', null, 'all']
-	])('refuses %s at 400', async (_case, after, pages) => {
+		['a cursor nobody handed out', 'bm90IGEgY3Vyc29y'],
+		['no cursor', '']
+	])('refuses %s at 400', async (_case, after) => {
 		await shownGifts(51);
 
-		const response = await olderPages(member, after ?? (await firstNext(member)), pages);
+		const response = await olderThan(member, after);
 
 		expect(response.status).toBe(400);
 		expect(await response.json()).toEqual({ kind: 'refused' });
@@ -209,8 +176,8 @@ describe('GET /admin/donations/messages/older', () => {
 
 	it('sends a signed-out caller to sign in', async () => {
 		await shownGifts(51);
-		const after = await firstNext(member);
+		const { next } = await firstBatch(member);
 
-		expect((await olderPages('', after, '1')).status).toBe(303);
+		expect((await olderThan('', next)).status).toBe(303);
 	});
 });

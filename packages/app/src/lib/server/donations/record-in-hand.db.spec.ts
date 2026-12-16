@@ -4,7 +4,13 @@ import { postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import { donation, entryGroup, giftMatch, ledgerEntry } from '../db/schema';
 import { parseContact, type ParsedContact } from '../contacts/contact-input';
-import { listContacts, readDonorSummary } from '../contacts/queries';
+import {
+	listContacts,
+	parseContactCursor,
+	readDonorSummary,
+	type ContactBatch,
+	type ContactCursor
+} from '../contacts/queries';
 import { findEntryGroup } from '../ledger/queries';
 import { listDonations, readGiftsByMonth } from './queries';
 import { createDestination } from '../webhooks/destinations';
@@ -182,10 +188,16 @@ describe('recordGiftInHand() — the donor', () => {
 
 /** one donor's row in the donor file, read the way the donor screen reads it. */
 async function donorRow(contactId: string) {
-	for (let page = 1; ; page += 1) {
-		const read = await listContacts(db, { sort: 'name', dir: 'asc', page, view: 'all' });
+	let after: ContactCursor | null = null;
+	for (;;) {
+		const read: ContactBatch = await listContacts(
+			db,
+			{ sort: 'name', dir: 'asc', view: 'all' },
+			after
+		);
 		const found = read.contacts.find((row) => row.id === contactId);
-		if (found || page >= read.pages) return found;
+		if (found || read.next === null) return found;
+		after = parseContactCursor(read.next, 'name');
 	}
 }
 

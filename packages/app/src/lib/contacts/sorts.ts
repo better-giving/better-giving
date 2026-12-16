@@ -3,8 +3,8 @@
 //
 // not under `$lib/server/**`, deliberately, and for the reason ./kinds.ts states: the array is
 // what `listContacts` in `$lib/server/contacts/queries.ts` accepts *and* what
-// `routes/_app.admin.donors._index.tsx` reads `?sort=` against, and those are the two halves of
-// one rule — what the read can order by, and what an operator may put in the address. under
+// the screen's address is read against (`$lib/server/contacts/list-order.ts`), and those are the two
+// halves of one rule — what the read can order by, and what an operator may put in the address. under
 // `$lib/server/**` the screen could not import it at all, and the list would be re-declared in the
 // route with nothing tying the two together.
 //
@@ -20,14 +20,14 @@ export type ContactSort = (typeof CONTACT_SORTS)[number];
  * which donors the file is read as — the whole of it, or the ones giving on a schedule.
  *
  * here for the reason `CONTACT_SORTS` is: `listContacts` in `$lib/server/contacts/queries.ts`
- * filters on it and `routes/_app.admin.donors._index.tsx` reads `?view=` against it, and those are
- * the two halves of one rule.
+ * filters on it and `readContactOrder` beside it reads `?view=` against it, and those are the two
+ * halves of one rule.
  *
  * `all` is the first member and it is the file's own address — `/admin/donors` carries no `view=`
  * at all, so this member is what an absent parameter reads as rather than a word anything writes.
  *
  * a view and not a sort, because it changes which rows exist rather than what order they come back
- * in: the count over the list and the pages under it are the view's, and the sort applies inside
+ * in: the count over the list is the view's, and the sort applies inside
  * whichever one is open.
  */
 export const CONTACT_VIEWS = ['all', 'recurring'] as const;

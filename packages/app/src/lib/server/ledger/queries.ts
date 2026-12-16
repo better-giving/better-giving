@@ -2,6 +2,7 @@ import { and, between, desc, eq, inArray, type SQL, type SQLWrapper, sql } from 
 import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { ROLLUPS } from '../db/accounts';
 import type { Db } from '../db/client';
+import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { paidOutByDonee } from '../payments/provider';
 import {
 	account,
@@ -38,14 +39,12 @@ import {
 // write that misses it makes the two disagree with no row looking wrong.
 
 /**
- * how many entry groups a list page returns.
+ * how many entry groups `listEntryGroups` hands over at a time.
  *
- * bounded from two ends, the same two `DONATION_LIST_LIMIT` states in ../donations/queries.ts.
- * it is a `LIMIT` because the list is every posting a deployment has ever made and the newest
- * are the ones worth keeping. and the page's ids are bound into the follow-up read, one
- * parameter per id, and SQLite refuses a statement past `SQLITE_MAX_VARIABLE_NUMBER` (32766,
- * https://www.sqlite.org/limits.html) — so this number is that read's parameter count too. the
- * probe row never reaches that read, so the count bound is this number exactly.
+ * the batch's ids are bound into the follow-up read, one parameter per id, and SQLite refuses a
+ * statement past `SQLITE_MAX_VARIABLE_NUMBER` (32766, https://www.sqlite.org/limits.html) — so this
+ * number is that read's parameter count too. the row read past it never reaches that read, so the
+ * count bound is this number exactly.
  */
 export const ENTRY_GROUP_LIST_LIMIT = 50;
 
@@ -100,26 +99,19 @@ const LINE_COLUMNS = {
 	entryGroupId: ledgerEntry.entryGroupId
 } satisfies Record<keyof LineRow, SQLiteColumn>;
 
-/**
- * one page of journal entries: at most `ENTRY_GROUP_LIST_LIMIT` of them, and whether more exist.
- *
- * the probe row is sliced off inside `listEntryGroups` rather than handed over with a warning,
- * so there is no shape in which a caller renders `ENTRY_GROUP_LIST_LIMIT + 1` entries by
- * forgetting to slice. the cap belongs to this module; the page only reports it.
- */
-export type EntryGroupPage = {
-	/** newest first in business time, capped. never contains the probe row. */
+/** one batch of journal entries: at most `ENTRY_GROUP_LIST_LIMIT` of them, newest first in business time. */
+export type EntryGroupBatch = {
 	groups: EntryGroupListRow[];
-	/** true when the probe came back — there are entries this page is not showing. */
-	hasMore: boolean;
+	/** the cursor past them, which `parseKeysetCursor` reads back: null where they end the books. */
+	next: string | null;
 };
 
 /**
- * the journal entries a deployment has posted, newest first, each with its lines.
+ * the batch of journal entries after `after`, or from the newest, newest first, each with its lines.
  *
  * two reads and no join. a join would return one row per line and leave the caller to collapse
  * them, which puts the cap on the wrong grain — `LIMIT 50` over a join is fifty *lines*, i.e. a
- * page whose length depends on how many lines the entries happened to have. so the page of
+ * batch whose length depends on how many lines the entries happened to have. so the batch of
  * headers is read first and the lines for exactly those ids second, which is also what keeps the
  * bound parameters countable.
  *
@@ -129,24 +121,22 @@ export type EntryGroupPage = {
  * the greater id is the later posting. `entry_group_occurred_at_idx` backs the first key, so
  * sqlite walks that index in reverse and stops at the `LIMIT` rather than sorting the table; the
  * tiebreak is resolved within a run of equal timestamps and does not cost the plan.
- *
- * `hasMore` comes from a probe row rather than from the page's own length, the same shape
- * `listDonations` uses and for the same reason: `groups.length >= ENTRY_GROUP_LIST_LIMIT` is
- * wrong at exactly one number — the one a deployment sits on while being told there are entries
- * it is not being shown.
  */
-export async function listEntryGroups(db: Db): Promise<EntryGroupPage> {
+export async function listEntryGroups(
+	db: Db,
+	after: KeysetCursor | null = null
+): Promise<EntryGroupBatch> {
 	const rows = await db
 		.select(GROUP_COLUMNS)
 		.from(entryGroup)
+		.where(past(entryGroup.occurredAt, entryGroup.id, after))
 		.orderBy(desc(entryGroup.occurredAt), desc(entryGroup.id))
 		.limit(ENTRY_GROUP_LIST_LIMIT + 1);
+	const { batch, next } = cutBatch(rows, ENTRY_GROUP_LIST_LIMIT, (last) =>
+		keysetCursorText({ at: last.occurredAt.getTime(), id: last.id })
+	);
 
-	// newest first, so the row the cap drops is the oldest of the ones fetched.
-	const page = rows.slice(0, ENTRY_GROUP_LIST_LIMIT);
-	const hasMore = rows.length > ENTRY_GROUP_LIST_LIMIT;
-
-	return { groups: await withLines(db, page), hasMore };
+	return { groups: await withLines(db, batch), next };
 }
 
 /**
@@ -168,7 +158,7 @@ export type EntryGroupRange = {
  * lines — what an accountant's download is shaped from — up to `lineCap` lines.
  *
  * **one join and one read, which is the opposite of `listEntryGroups` above — deliberately.** that
- * function reads twice because its first read is a page, and the second binds one parameter per
+ * function reads twice because its first read is a batch, and the second binds one parameter per
  * entry id; this one binds three — the two ends and the bound — whatever the range holds, and one
  * round trip. so the next reader "fixing" this into the two-read shape would be paying a second
  * round trip for a problem this read does not have.

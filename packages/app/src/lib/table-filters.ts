@@ -24,9 +24,6 @@ export type FilterDef<K extends string = string> = {
 	readonly defaultSel: readonly K[];
 };
 
-/** the keys a filter change drops: a new filter starts the list again. */
-const PAGE_KEYS = ['cursor', 'page'] as const;
-
 /** a filter's options: each of `values`, in its order, with the word `labels` gives it. */
 export function filterOptions<K extends string>(
 	values: readonly K[],
@@ -47,7 +44,7 @@ export function isFiltered(search: URLSearchParams, defs: readonly FilterDef[]):
 	);
 }
 
-/** `search` with `def` set to `next`, and the page keys dropped. */
+/** `search` with `def` set to `next`. */
 export function withFilter<K extends string>(
 	search: URLSearchParams,
 	def: FilterDef<K>,
@@ -57,13 +54,12 @@ export function withFilter<K extends string>(
 	const value = filter_param(next, def.options, def.defaultSel);
 	if (value === null) out.delete(def.param);
 	else out.set(def.param, value);
-	for (const key of PAGE_KEYS) out.delete(key);
 	return out;
 }
 
 /**
  * `defs`' keys in `search` and nothing else, each as `readFilter` reads it: what a read of the
- * list's next page sends, so it is narrowed as the first page was.
+ * list's next batch sends, so it is narrowed as the first was.
  */
 export function filterSearch(search: URLSearchParams, defs: readonly FilterDef[]): URLSearchParams {
 	return defs.reduce(

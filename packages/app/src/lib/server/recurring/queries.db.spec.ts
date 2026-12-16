@@ -4,6 +4,7 @@ import { createDb, type Db } from '../db/client';
 import { createDestination } from '../webhooks/destinations';
 import {
 	listRecurringPlans,
+	parseRecurringCursor,
 	readActiveRecurringCount,
 	readRecurringPlan,
 	RECURRING_LIST_LIMIT,
@@ -155,15 +156,13 @@ describe('listRecurringPlans', () => {
 	});
 
 	it('hands back an empty list on a deployment nobody has committed to', async () => {
-		const { plans, hasMore } = await listRecurringPlans(db);
-		expect(plans).toEqual([]);
-		expect(hasMore).toBe(false);
+		expect(await listRecurringPlans(db)).toEqual({ plans: [], next: null });
 	});
 
 	it('reads the ones that can still be acted on first: active, then payment-failed, then stopped', async () => {
 		// not newest-first like the other two lists, and the reason is the job: only the first two
-		// statuses have a control on them, so status-first is what keeps the rows the cap keeps the
-		// rows an operator can do something about.
+		// statuses have a control on them, so status-first is what keeps the first rows on the screen
+		// the rows an operator can do something about.
 		const stopped = await plan({ status: 'cancelled' });
 		const failed = await plan({ status: 'lapsed' });
 		const collecting = await plan({ status: 'active' });
@@ -182,16 +181,36 @@ describe('listRecurringPlans', () => {
 		expect(plans.map((row) => row.id)).toEqual([tiedSecond, tiedFirst, older]);
 	});
 
-	it('caps the page and says so through a probe row rather than a full page', async () => {
-		// `plans.length >= RECURRING_LIST_LIMIT` is wrong at exactly one number — the one a
-		// deployment sits on while "only the first 50 are shown" is a lie about its own books.
+	it('ends the list at exactly a full batch', async () => {
 		for (let n = 0; n < RECURRING_LIST_LIMIT; n += 1) await plan();
-		expect((await listRecurringPlans(db)).hasMore).toBe(false);
-		await plan();
-		const { plans, hasMore } = await listRecurringPlans(db);
-		expect(plans).toHaveLength(RECURRING_LIST_LIMIT);
-		expect(hasMore).toBe(true);
+		expect((await listRecurringPlans(db)).next).toBeNull();
 	});
+
+	it('hands over every commitment once across batches, whichever status a batch ends in', async () => {
+		// the second batch resumes among the payment-failed ones, which all started together, and goes
+		// on into the stopped ones: the cursor carries all three keys the list is ordered by.
+		const made = [
+			await plan({ status: 'cancelled' }),
+			...(await Promise.all(
+				Array.from({ length: RECURRING_LIST_LIMIT + 2 }, () => plan({ status: 'lapsed' }))
+			)),
+			await plan({ status: 'active' })
+		];
+
+		const first = await listRecurringPlans(db);
+		expect(first.plans).toHaveLength(RECURRING_LIST_LIMIT);
+		const second = await listRecurringPlans(db, {}, parseRecurringCursor(first.next ?? ''));
+		expect(second.next).toBeNull();
+		expect(second.plans.map((p) => p.status)).toEqual(['lapsed', 'lapsed', 'lapsed', 'cancelled']);
+		expect(new Set([...first.plans, ...second.plans].map((p) => p.id))).toEqual(new Set(made));
+	});
+
+	it.each([['not a cursor'], [''], [Buffer.from('1.id').toString('base64url')]])(
+		'reads no place in the list out of %j',
+		(text) => {
+			expect(parseRecurringCursor(text)).toBeNull();
+		}
+	);
 });
 
 describe('listRecurringPlans, filtered', () => {

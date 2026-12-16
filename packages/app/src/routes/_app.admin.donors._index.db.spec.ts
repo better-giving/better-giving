@@ -3,10 +3,12 @@ import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import { consentState } from '$lib/contacts/consent';
+import { CONTACT_LIST_LIMIT } from '$lib/server/contacts/queries';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as donors from './_app.admin.donors._index';
+import * as more from './_app.admin.donors.more';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // a db spec rather than a node one because every case here reads a row. the create next door
@@ -32,6 +34,7 @@ const LIST = '/admin/donors';
 
 let db: Db;
 let request: RouteRequester;
+let requestMore: RouteRequester;
 let bindings: Env;
 let session: string;
 
@@ -57,6 +60,11 @@ beforeAll(async () => {
 		{ path: 'admin/donors', module: donors }
 	]);
 	request = (incoming, options) => mounted(incoming, { env: bindings, ...options });
+	const mountedMore = mountRoutes([
+		{ path: undefined, module: layout },
+		{ path: 'admin/donors/more', module: more }
+	]);
+	requestMore = (incoming, options) => mountedMore(incoming, { env: bindings, ...options });
 	session = await signIn();
 });
 
@@ -123,16 +131,14 @@ type Loaded = {
 		last: string;
 	};
 	total: number;
-	page: number;
-	pages: number;
+	next: string | null;
+	under: string;
 	sort: string;
 	dir: string;
 	view: string;
 	views: { all: number; recurring: number };
 	viewLinks: { all: string; recurring: string };
 	sorts: Record<string, string>;
-	previous: string | null;
-	next: string | null;
 };
 
 /** the loader's answer, off one request through the chain the deployment serves it under. */
@@ -142,6 +148,15 @@ async function runLoad(search = ''): Promise<Loaded> {
 	);
 	expect(response.status).toBe(200);
 	return (await response.json()) as Loaded;
+}
+
+/** what Load more answers for the batch past `loaded`, asked the way the screen asks. */
+async function loadMore(loaded: Loaded, after = loaded.next ?? ''): Promise<Response> {
+	const asking = new URLSearchParams(loaded.under);
+	asking.set('after', after);
+	return requestMore(
+		new Request(`${ORIGIN}${LIST}/more?${asking}`, { headers: { cookie: session } })
+	);
 }
 
 let sequence = 0;
@@ -370,24 +385,14 @@ describe('/admin/donors load — the two views of the file', () => {
 		});
 	});
 
-	it('carries the view across every sort and paging press inside it', async () => {
-		// a sort or a page is a move inside the view rather than out of it. one href that dropped
+	it('carries the view across every sort press inside it', async () => {
+		// a sort is a move inside the view rather than out of it. one href that dropped
 		// it would put an operator back in the whole file mid-read, with no press that said so.
-		await seedDonors(101);
-		for (let i = 0; i < 101; i += 1) {
-			await commitment(`019fb400-0000-7000-8000-${String(i).padStart(12, '0')}`, 'active');
-		}
-
-		const first = await runLoad('?sort=name&dir=asc&view=recurring');
-		expect(first.sorts).toEqual({
+		const loaded = await runLoad('?sort=name&dir=asc&view=recurring');
+		expect(loaded.sorts).toEqual({
 			name: `${LIST}?sort=name&dir=desc&view=recurring`,
 			gifts: `${LIST}?sort=gifts&dir=desc&view=recurring`,
 			given: `${LIST}?sort=given&dir=desc&view=recurring`
-		});
-		expect(first).toMatchObject({
-			pages: 2,
-			previous: null,
-			next: `${LIST}?sort=name&dir=asc&view=recurring&page=2`
 		});
 	});
 
@@ -409,9 +414,9 @@ describe('/admin/donors load — the two views of the file', () => {
 	});
 });
 
-describe('/admin/donors load — the order and the page', () => {
+describe('/admin/donors load — the order and the next batch', () => {
 	it('reads the biggest donors first when the address says nothing', async () => {
-		expect(await runLoad()).toMatchObject({ sort: 'given', dir: 'desc', page: 1 });
+		expect(await runLoad()).toMatchObject({ sort: 'given', dir: 'desc' });
 	});
 
 	it('reads the order the address states', async () => {
@@ -429,19 +434,10 @@ describe('/admin/donors load — the order and the page', () => {
 		expect(await runLoad(search)).toMatchObject({ sort: 'given', dir: 'desc' });
 	});
 
-	it.each([
-		['zero', '?page=0'],
-		['a word', '?page=abc'],
-		['a fraction', '?page=1.5'],
-		['negative', '?page=-2']
-	])('falls back to page one for a page that is %s', async (_label, search) => {
-		expect((await runLoad(search)).page).toBe(1);
-	});
-
 	it('addresses every sortable head from the order it is in', async () => {
 		// pressing the sorted column turns it over; pressing another sorts it the way that column
-		// is worth reading, and neither carries the page — a new order is a new first page.
-		const loaded = await runLoad('?sort=given&dir=desc&page=2');
+		// is worth reading.
+		const loaded = await runLoad('?sort=given&dir=desc');
 		expect(loaded.sorts).toEqual({
 			name: `${LIST}?sort=name&dir=asc`,
 			gifts: `${LIST}?sort=gifts&dir=desc`,
@@ -449,32 +445,37 @@ describe('/admin/donors load — the order and the page', () => {
 		});
 	});
 
-	it('has no page either way when the file is one page', async () => {
+	it('has nothing to load past the last donor', async () => {
 		await donor('019fb400-0000-7000-8000-000000000020', 'Ada Okafor', null);
-		expect(await runLoad()).toMatchObject({ pages: 1, previous: null, next: null });
+		expect(await runLoad()).toMatchObject({ total: 1, next: null });
 	});
 
-	it('carries the order across both paging presses', async () => {
-		// the whole reason the pair states the order: a move to the next page that dropped it
-		// would re-sort the file under the operator mid-read.
-		await seedDonors(101);
+	it('loads the rest of the view in the order its first batch was in, each row the same shape', async () => {
+		// two donors the recurring view leaves out sit between the ones it holds, so a batch read
+		// outside the view, or in another order, lists them.
+		await seedDonors(CONTACT_LIST_LIMIT + 4);
+		for (let i = 0; i < CONTACT_LIST_LIMIT + 4; i += 1) {
+			if (i === 1 || i === 3) continue;
+			await commitment(`019fb400-0000-7000-8000-${String(i).padStart(12, '0')}`, 'active');
+		}
 
-		const first = await runLoad('?sort=name&dir=asc');
-		expect(first).toMatchObject({
-			page: 1,
-			pages: 2,
-			previous: null,
-			next: `${LIST}?sort=name&dir=asc&page=2`
-		});
+		const loaded = await runLoad('?sort=name&dir=desc&view=recurring');
+		expect(loaded.contacts).toHaveLength(CONTACT_LIST_LIMIT);
 
-		const second = await runLoad('?sort=name&dir=asc&page=2');
-		expect(second).toMatchObject({
-			page: 2,
-			pages: 2,
-			previous: `${LIST}?sort=name&dir=asc&page=1`,
-			next: null
-		});
-		expect(second.contacts).toHaveLength(1);
+		const answer = await loadMore(loaded);
+		expect(answer.status).toBe(200);
+		const batch = (await answer.json()) as { rows: Loaded['contacts'] };
+		expect(batch).toMatchObject({ kind: 'rows', total: CONTACT_LIST_LIMIT + 2, next: null });
+		expect(batch.rows.map((c) => c.displayName)).toEqual(['Donor 002', 'Donor 000']);
+		expect(Object.keys(batch.rows[0] ?? {})).toEqual(Object.keys(loaded.contacts[0] ?? {}));
+	});
+
+	it('refuses a cursor from another order', async () => {
+		await seedDonors(CONTACT_LIST_LIMIT + 1);
+		const byName = await runLoad('?sort=name&dir=asc');
+		const byGiven = await runLoad();
+
+		expect((await loadMore(byGiven, byName.next ?? '')).status).toBe(400);
 	});
 });
 

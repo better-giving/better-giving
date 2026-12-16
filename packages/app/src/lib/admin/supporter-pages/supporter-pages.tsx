@@ -17,6 +17,8 @@ import {
 	useState
 } from 'react';
 import { href } from 'react-router';
+import { useLoadMore } from '$lib/admin/load-more';
+import type { Batch } from '$lib/next-batch';
 import { buttonState } from '$lib/admin/save-button-state';
 import type { Filtering } from '$lib/admin/table-filters';
 import { whichForm } from '$lib/admin/use-admin-form';
@@ -45,14 +47,9 @@ import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/pag
 // stays open; a refused Show again is said under its press. the rows come from the route's re-read,
 // so a landed press is already drawn in them when its outcome arrives.
 //
-// the list comes a batch at a time, newest first: the route's read hands down the first batch,
-// how many pages there are in all and the cursor past it, and Show more pages under the table asks
-// `onShowMore` for the batch after the last one held. a re-read after a press redraws the first
-// batch from it and keeps every row held past it, each page once, so a press never takes away what
-// Show more pages brought; the rows the re-read does not reach are drawn with the way their own
-// last press landed (`withLanding`). a press out is `aria-disabled` and refuses itself rather than
-// `disabled`, so it keeps the keyboard. when the last batch takes the press away, focus goes to the
-// press in the first row it brought rather than to the page.
+// the list comes a batch at a time, newest first (../load-more.ts). a re-read after a press does
+// not reach the rows past the first batch, so those are drawn with the way their own last press
+// landed (`withLanding`).
 //
 // the empty list, with no filter on, is the registry's state card (state-card-css.usage.md), titled
 // by what the setting is, since with fundraisers off no list can start.
@@ -99,14 +96,6 @@ export type RowOutcome = { readonly landed: 'hidden' | 'shown' } | { readonly re
 /** one row's press: whether it is out, and the answer to the last one; null before any. */
 export type RowPress = { readonly pending: boolean; readonly outcome: RowOutcome | null };
 
-/** the batch of pages after a cursor, how many there are in all, and the cursor past it. */
-export type SupporterPageBatch = {
-	readonly pages: readonly SupporterPageRow[];
-	readonly total: number;
-	/** null where it ends on the oldest page. */
-	readonly next: string | null;
-};
-
 export type SupporterPagesProps = {
 	/** the organisation's name, as the standfirst says it. */
 	readonly orgName: string;
@@ -117,8 +106,8 @@ export type SupporterPagesProps = {
 	readonly total: number;
 	/** the cursor past `pages`, null where they are every page. */
 	readonly next: string | null;
-	/** Show more pages: the batch after `after`, or null where it could not be read. */
-	readonly onShowMore: (after: string) => Promise<SupporterPageBatch | null>;
+	/** Load more: the batch after `after`, or null where it could not be read. */
+	readonly onLoadMore: (after: string) => Promise<Batch<SupporterPageRow> | null>;
 	/** each row's press by the page it names; a row not in it is at rest. */
 	readonly presses?: Readonly<Record<string, RowPress>>;
 	/** the setting form's body: its id, and `enabled=on` when on. */
@@ -132,8 +121,8 @@ export type SupporterPagesProps = {
 	/** whether a filter narrowed the pages: with none, the table stays and says nothing matched. */
 	readonly filtered: boolean;
 	/**
-	 * the filter keys `pages` was read under, as a search string. a change starts the rows Show more
-	 * pages brought over, since they were read under the keys before it.
+	 * the filter keys `pages` was read under, as a search string. a change starts the list over at
+	 * its first batch.
 	 */
 	readonly listedUnder: string;
 };
@@ -142,7 +131,6 @@ const SWITCH_LABEL = 'Let supporters start fundraisers';
 const SWITCH_HINT =
 	'Adds a Start a fundraiser card to your Donation page and campaigns, and opens /fundraise. Turning it off stops new pages. Pages already live stay live.';
 const NOT_YOURS = 'Only whoever runs this server can change this.';
-const MORE_FAILED = 'Couldn’t load more pages. Try again.';
 
 /** what a landed press says at the press, for the moment before it turns back into one. */
 const LANDED_WORDS = { hidden: 'Hidden from visitors', shown: 'Showing again' } as const;
@@ -191,64 +179,23 @@ export function SupporterPages({
 	onSaveSetting,
 	onHide,
 	onShow,
-	onShowMore,
+	onLoadMore,
 	filtering,
 	filtered,
 	listedUnder
 }: SupporterPagesProps) {
-	// every row Show more pages brought, after the first batch as it stood when the first was asked
-	// for, so a row a re-read's first batch no longer reaches stays listed.
-	const [paged, setPaged] = useState<SupporterPageBatch | null>(null);
-	const [asking, setAsking] = useState<'idle' | 'loading' | 'failed'>('idle');
-	const [pagedUnder, setPagedUnder] = useState(listedUnder);
-	if (pagedUnder !== listedUnder) {
-		setPagedUnder(listedUnder);
-		setPaged(null);
-		setAsking('idle');
-	}
-	// the keys drawn under now: a batch asked for under others is dropped when it arrives.
-	const drawnUnder = useRef(listedUnder);
-	useEffect(() => {
-		drawnUnder.current = listedUnder;
-	}, [listedUnder]);
+	const {
+		rows,
+		total: counted,
+		more
+	} = useLoadMore({ rows: firstBatch, next, total, under: listedUnder, read: onLoadMore });
 	// how each row last landed, wherever it stood when it did: a row a later re-read pushes past its
-	// first batch is drawn from `paged`, which the re-read cannot redraw.
+	// first batch is drawn as it was first read, which the re-read cannot redraw.
 	const [heldLandings, setHeldLandings] = useState<Readonly<Record<string, Landed>>>({});
-	const firstIds = new Set(firstBatch.map((p) => p.id));
-	const pages =
-		paged === null
-			? firstBatch
-			: [
-					...firstBatch,
-					...paged.pages
-						.filter((p) => !firstIds.has(p.id))
-						.map((p) => withLanding(p, heldLandings[p.id]))
-				];
-	// the re-read and the last batch each answer a total, and either may be the newer. neither is a
-	// floor for the rows shown, which keep a row the sweep in $lib/server/supporters/sweep.ts deleted
-	// since it was read.
-	const counted = paged === null ? total : Math.max(total, paged.total, pages.length);
-	const cursor = paged === null ? next : paged.next;
-	// the first row the batch that took Show more pages away brought, its press where focus goes.
-	const [arrived, setArrived] = useState<{ readonly firstId: string } | null>(null);
-	const showMore = async () => {
-		if (asking === 'loading' || cursor === null) return;
-		setAsking('loading');
-		const batch = await onShowMore(cursor);
-		if (drawnUnder.current !== listedUnder) return;
-		if (batch === null) {
-			setAsking('failed');
-			return;
-		}
-		setPaged((was) => ({
-			pages: [...(was?.pages ?? firstBatch), ...batch.pages],
-			total: batch.total,
-			next: batch.next
-		}));
-		setAsking('idle');
-		const first = batch.pages[0];
-		if (batch.next === null && first !== undefined) setArrived({ firstId: first.id });
-	};
+	const pages = [
+		...firstBatch,
+		...rows.slice(firstBatch.length).map((p) => withLanding(p, heldLandings[p.id]))
+	];
 	const pressOf = (id: string): RowPress => presses[id] ?? AT_REST;
 	const settled = (id: string) => {
 		const state = pressOf(id);
@@ -313,12 +260,6 @@ export function SupporterPages({
 	const newTab = `${ids}-new-tab`;
 	const pressIdOf = (id: string) => `${ids}-${id}-press`;
 
-	// keyed on the arrival that took Show more pages away: focus was on it and would otherwise fall
-	// to the document.
-	useEffect(() => {
-		if (arrived !== null) document.getElementById(pressIdOf(arrived.firstId))?.focus();
-	}, [arrived]);
-
 	const standfirst = `Fundraisers your supporters started for ${orgName}. Hide one that shouldn’t be public, and show it again if you change your mind. The gifts and the supporter’s own page stay either way.`;
 
 	return (
@@ -336,7 +277,9 @@ export function SupporterPages({
 							? `${counted} supporter ${counted === 1 ? 'page matches' : 'pages match'} these filters, newest first.`
 							: `${counted} supporter ${counted === 1 ? 'page' : 'pages'}, newest first.`
 					}
+					capNote={more === null ? undefined : `Showing ${pages.length}.`}
 					columns={COLUMNS}
+					more={more}
 					filtering={filtering}
 					empty="No supporter pages match these filters."
 					rows={pages.map((p) => ({
@@ -374,16 +317,6 @@ export function SupporterPages({
 					}))}
 				/>
 			)}
-			{pages.length === 0 || (cursor === null && paged === null) ? null : (
-				<MorePages
-					showing={pages.length}
-					total={counted}
-					filtered={filtered}
-					more={cursor !== null}
-					asking={asking}
-					onPress={showMore}
-				/>
-			)}
 			<p className="adm-vh" role="status">
 				{announced === null ? '' : LANDED_WORDS[announced.landed]}
 			</p>
@@ -405,57 +338,6 @@ export function SupporterPages({
 				/>
 			)}
 		</>
-	);
-}
-
-/**
- * Show more pages beside how many are shown; once every page is, the count alone. under a filter
- * the total is of the pages that match it, and the count says so.
- */
-function MorePages({
-	showing,
-	total,
-	filtered,
-	more,
-	asking,
-	onPress
-}: {
-	readonly showing: number;
-	readonly total: number;
-	readonly filtered: boolean;
-	readonly more: boolean;
-	readonly asking: 'idle' | 'loading' | 'failed';
-	readonly onPress: () => void;
-}) {
-	const failureId = useId();
-	const loading = asking === 'loading';
-	const failed = asking === 'failed';
-	return (
-		<div className="adm-actions">
-			{more ? (
-				<Button
-					type="button"
-					size="sm"
-					aria-busy={loading || undefined}
-					aria-disabled={loading || undefined}
-					aria-describedby={failed ? failureId : undefined}
-					onClick={onPress}
-				>
-					Show more pages
-				</Button>
-			) : null}
-			<p className="adm-caption" role="status">
-				{`Showing ${showing} of ${total} ${filtered ? 'matching ' : ''}${total === 1 ? 'page' : 'pages'}`}
-			</p>
-			{/* there before it speaks, so a failure is announced as it arrives. */}
-			<span id={failureId} role="alert">
-				{failed ? (
-					<StatusWord register="momentary" blocked mark="circle-alert">
-						{MORE_FAILED}
-					</StatusWord>
-				) : null}
-			</span>
-		</div>
 	);
 }
 

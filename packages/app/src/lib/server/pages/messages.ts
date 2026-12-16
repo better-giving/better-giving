@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm';
 import { type DonorMessages, MESSAGES_PER_PAGE, type NoteStanding } from '../../donate/messages';
 import type { Db } from '../db/client';
+import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { dispute, donation, payment } from '../db/schema';
 import { DATED_BY_DAY_METHODS } from '../donations/rails';
 import { giftNetRaised } from '../ledger/queries';
@@ -35,8 +36,7 @@ import { giftNetRaised } from '../ledger/queries';
 // neither a capability nor immutable bytes (AGENTS.md → Storage), so each reaches the next load.
 
 /**
- * the most one page of the admin screen lists, as the gifts list caps itself
- * (`DONATION_LIST_LIMIT`).
+ * how many notes the admin screen lists at a time, as the gifts list does (`DONATION_LIST_LIMIT`).
  */
 export const MODERATED_MESSAGE_LIMIT = 50;
 
@@ -197,55 +197,12 @@ export type ModeratedMessage = {
 	readonly id: string;
 	readonly name: string;
 	readonly note: string;
-	readonly receivedAt: Date;
+	/** ISO 8601. */
+	readonly receivedAt: string;
 	/** the ISO day, on a gift dated by a day (`receivedOnOf`); absent on one received at an instant. */
 	readonly receivedOn?: string;
 	readonly hidden: boolean;
 };
-
-/**
- * a row of /admin/donations/messages, by the key the list is ordered on, newest first: the time it
- * was received and the gift's id. a page resumes strictly past the row it ended on, so a message
- * that joins or leaves the list between loads moves no other row across a page's edge. it names a
- * gift, which the donor cursor above may not: this one reaches only a signed-in screen, which
- * lists the same ids.
- */
-export type ModeratedCursor = { readonly receivedAt: number; readonly id: string };
-
-/** the text a `ModeratedCursor` travels as, which `parseModeratedCursor` reads back. */
-export function moderatedCursorText({ receivedAt, id }: ModeratedCursor): string {
-	return Buffer.from(`${receivedAt}.${id}`).toString('base64url');
-}
-
-/** a `next` the admin reads handed out, or null for anything else. */
-export function parseModeratedCursor(text: string): ModeratedCursor | null {
-	const match = /^(\d+)\.(\S+)$/.exec(Buffer.from(text, 'base64url').toString());
-	if (match === null) return null;
-	const receivedAt = Number(match[1]);
-	if (!Number.isSafeInteger(receivedAt)) return null;
-	return { receivedAt, id: match[2] ?? '' };
-}
-
-const keyOf = (row: { readonly receivedAt: Date; readonly id: string }): ModeratedCursor => ({
-	receivedAt: row.receivedAt.getTime(),
-	id: row.id
-});
-
-/**
- * the rows listed after `key`, newest first. a row value rather than an `or` of its two halves, so
- * the planner seeks `donation_note_public_received_at_idx` from the cursor rather than scanning it
- * from the top (`messages.plan.db.spec.ts`).
- */
-function olderThan(key: ModeratedCursor): SQL {
-	return sql`(${donation.receivedAt}, ${donation.id}) < (${key.receivedAt}, ${key.id})`;
-}
-
-/** `key`'s own row and the rows listed before it, newest first. */
-function atOrNewerThan(key: ModeratedCursor): SQL {
-	return sql`(${donation.receivedAt}, ${donation.id}) >= (${key.receivedAt}, ${key.id})`;
-}
-
-const newestFirst = [desc(donation.receivedAt), desc(donation.id)] as const;
 
 /** where a listed message stands on the page, as /admin/donations/messages filters it. */
 export type MessageStanding = Exclude<NoteStanding, 'private'>;
@@ -264,94 +221,46 @@ function moderatedListed(db: Db, standings: readonly MessageStanding[]): SQL {
 
 /**
  * the `MODERATED_MESSAGE_LIMIT` listed messages after `after`, or the newest, hidden ones in their
- * place; how many there are; and the cursor to the next page, null on the last. `standings` narrows
- * the list and the count alike.
+ * place; how many there are; and the cursor to the next batch, null on the last. `standings` narrows
+ * the list and the count alike. the cursor names a gift, which the donor cursor above may not: it
+ * reaches only a signed-in screen, which lists the same ids.
  */
 export async function readModeratedMessages(
 	db: Db,
-	after: ModeratedCursor | null = null,
+	after: KeysetCursor | null = null,
 	standings: readonly MessageStanding[] = []
 ): Promise<{ messages: ModeratedMessage[]; total: number; next: string | null }> {
+	const onList = moderatedListed(db, standings);
 	const [rows, [counted]] = await Promise.all([
-		moderatedRows(db, standings, after === null ? undefined : olderThan(after)).limit(
-			MODERATED_MESSAGE_LIMIT + 1
-		),
-		db.select({ total: sql<number>`count(*)` }).from(donation).where(moderatedListed(db, standings))
+		db
+			.select({
+				id: donation.id,
+				name: donation.noteShownName,
+				note: donation.note,
+				receivedAt: donation.receivedAt,
+				datedByDay: datedByDay(db),
+				hiddenAt: donation.noteHiddenAt
+			})
+			.from(donation)
+			.where(and(onList, past(donation.receivedAt, donation.id, after)))
+			.orderBy(desc(donation.receivedAt), desc(donation.id))
+			.limit(MODERATED_MESSAGE_LIMIT + 1),
+		db.select({ total: sql<number>`count(*)` }).from(donation).where(onList)
 	]);
-	const page = rows.slice(0, MODERATED_MESSAGE_LIMIT);
-	const last = page.at(-1);
-	return {
-		messages: page.map(moderated),
-		total: counted?.total ?? 0,
-		next:
-			rows.length > MODERATED_MESSAGE_LIMIT && last !== undefined
-				? moderatedCursorText(keyOf(last))
-				: null
-	};
-}
-
-/**
- * the key of the listed row `index` places past `after`, or past none from the newest, and whether
- * any row follows it; null where the list ends first.
- */
-export async function moderatedKeyAt(
-	db: Db,
-	after: ModeratedCursor | null,
-	index: number,
-	standings: readonly MessageStanding[] = []
-): Promise<{ key: ModeratedCursor; more: boolean } | null> {
-	const rows = await db
-		.select({ receivedAt: donation.receivedAt, id: donation.id })
-		.from(donation)
-		.where(and(moderatedListed(db, standings), after === null ? undefined : olderThan(after)))
-		.orderBy(...newestFirst)
-		.limit(2)
-		.offset(index);
-	const [row] = rows;
-	return row === undefined ? null : { key: keyOf(row), more: rows.length > 1 };
-}
-
-/**
- * every listed message after `below`, down to and including `through`'s row, or to the end of the
- * list where `through` is null, newest first.
- */
-export async function readModeratedBetween(
-	db: Db,
-	below: ModeratedCursor,
-	through: ModeratedCursor | null,
-	standings: readonly MessageStanding[] = []
-): Promise<ModeratedMessage[]> {
-	const rows = await moderatedRows(
-		db,
-		standings,
-		and(olderThan(below), through === null ? undefined : atOrNewerThan(through))
+	const { batch, next } = cutBatch(rows, MODERATED_MESSAGE_LIMIT, (last) =>
+		keysetCursorText({ at: last.receivedAt.getTime(), id: last.id })
 	);
-	return rows.map(moderated);
-}
-
-function moderatedRows(db: Db, standings: readonly MessageStanding[], where: SQL | undefined) {
-	return db
-		.select({
-			id: donation.id,
-			name: donation.noteShownName,
-			note: donation.note,
-			receivedAt: donation.receivedAt,
-			datedByDay: datedByDay(db),
-			hiddenAt: donation.noteHiddenAt
-		})
-		.from(donation)
-		.where(and(moderatedListed(db, standings), where))
-		.orderBy(...newestFirst);
-}
-
-function moderated(row: Awaited<ReturnType<typeof moderatedRows>>[number]): ModeratedMessage {
 	return {
-		id: row.id,
-		name: signature(row.name),
-		note: row.note ?? '',
-		receivedAt: row.receivedAt,
-		...receivedOnOf(row),
-		hidden: row.hiddenAt !== null
+		messages: batch.map((row) => ({
+			id: row.id,
+			name: signature(row.name),
+			note: row.note ?? '',
+			receivedAt: row.receivedAt.toISOString(),
+			...receivedOnOf(row),
+			hidden: row.hiddenAt !== null
+		})),
+		total: counted?.total ?? 0,
+		next
 	};
 }
 

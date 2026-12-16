@@ -106,6 +106,18 @@ export function MarkedReceived() {
 	);
 }
 
+/**
+ * the last pledge marked received, kept while a later press is out; '' before any. the Gifts table
+ * starts its list over on it: the gift it became may be dated among those already read.
+ */
+export function useLastReceived(): string {
+	const fetcher = useFetcher<ReceivedAnswer>({ key: MARK_RECEIVED_FETCHER });
+	const landed = fetcher.state === 'idle' ? fetcher.data?.received?.pledgeId : undefined;
+	const [last, setLast] = useState(landed ?? '');
+	if (landed !== undefined && landed !== last) setLast(landed);
+	return last;
+}
+
 /** drawn only while something waits: the screen mounts it when `total` is above zero. */
 export function WaitingCard({ waiting }: WaitingCardProps) {
 	const headingId = useId();

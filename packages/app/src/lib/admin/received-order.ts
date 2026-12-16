@@ -5,7 +5,8 @@ import { formatInstant } from './viewer-time.ts';
 // hand is stored at its day's UTC midnight and shows that day, while an online gift shows its
 // instant in the viewer's zone. west of UTC an online gift at 02:00Z on the 22nd shows the 21st
 // yet sorts above an in-hand gift of the 22nd, so the page re-sorts by the day shown. the query's
-// order still decides which rows make `DONATION_LIST_LIMIT`.
+// order still decides which batch a gift comes in, so a later batch can bring one that sorts among
+// the rows already drawn from the same day.
 
 /** a gift in hand, dated by the day typed, or an online gift, dated by its instant. */
 export type Received = { readonly receivedOn: string } | { readonly receivedAt: string };

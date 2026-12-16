@@ -2,12 +2,13 @@ import { TRIBUTE_KIND_LABELS, type TributeKind } from '@better-giving/form/v1';
 import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { href, Link, useSearchParams } from 'react-router';
+import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import { GiftNote } from '$lib/admin/messages/gift-note';
 import { byDayShown, type Received } from '$lib/admin/received-order';
 import { DONATION_STATUS_TONES, MATCH_STATUS_TONES } from '$lib/admin/status-tones';
 import { useTableFilters } from '$lib/admin/table-filters';
-import type { FilterDef } from '$lib/table-filters';
+import { type FilterDef, filterSearch } from '$lib/table-filters';
 import { LocalTime, useViewerZone } from '$lib/admin/viewer-time.react';
 import type { NoteStanding } from '$lib/donate/messages';
 import { DONATION_STATUS_LABELS, type DonationStatus } from '$lib/donations/statuses';
@@ -21,6 +22,9 @@ import { MATCH_STATUS_LABELS, type MatchStatus } from '$lib/matching/status';
 
 /** the element the table's caption is named by. */
 const CAPTION_ID = 'gifts-caption';
+
+/** where Load more asks for the gifts past the ones drawn. */
+const MORE = href('/admin/donations/more');
 
 /** the table's scrolling frame, where ./waiting-pledges.tsx lands focus after Mark received. */
 export const GIFTS_FRAME_ID = 'gifts-frame';
@@ -96,18 +100,26 @@ export type GiftRow = Received & {
 
 export type GiftsTableProps = {
 	readonly donations: readonly GiftRow[];
-	/** the cap the read stops at. */
-	readonly limit: number;
-	/** whether more gifts stand past the cap than the list shows. */
-	readonly hasMore: boolean;
+	/** the cursor past them, null where they are the whole list. */
+	readonly next: string | null;
 	/** the column filters, whose selections are read off the address. */
 	readonly filters: readonly FilterDef[];
 	/** whether any filter narrowed the rows. */
 	readonly filtered: boolean;
+	/** the last pledge marked received, as `useLastReceived` has it (./waiting-pledges.tsx). */
+	readonly received: string;
 };
 
-export function GiftsTable({ donations, limit, hasMore, filters, filtered }: GiftsTableProps) {
-	const count = donations.length;
+export function GiftsTable({ donations, next, filters, filtered, received }: GiftsTableProps) {
+	const [search] = useSearchParams();
+	const keys = filterSearch(search, filters).toString();
+	const { rows, more } = useLoadMore({
+		rows: donations,
+		next,
+		under: `${keys} ${received}`,
+		read: batchesFrom(MORE, keys)
+	});
+	const count = rows.length;
 	// the zone each row's day is shown in, which is the zone the rows are ordered by.
 	const zone = useViewerZone();
 	const filtering = useTableFilters(filters);
@@ -120,19 +132,22 @@ export function GiftsTable({ donations, limit, hasMore, filters, filtered }: Gif
 			// with rows, the sentence that says what the table holds and is what names it. with none
 			// the word is the screen's own noun, which `DataTable` gives the plane as its name.
 			// under a filter the count is of the gifts that match it, and the sentence says so, so it
-			// is not read as every gift the organisation holds.
+			// is not read as every gift the organisation holds. while older gifts are still to load it
+			// is of the rows drawn, which `Showing` says.
 			caption={
 				count === 0
 					? 'Gifts'
-					: filtered
-						? `${count} ${count === 1 ? 'gift matches' : 'gifts match'} these filters, newest first.`
-						: `${count} ${count === 1 ? 'gift' : 'gifts'}, newest first.`
+					: more !== null
+						? `Showing ${count} gifts${filtered ? ' that match these filters' : ''}, newest first.`
+						: filtered
+							? `${count} ${count === 1 ? 'gift matches' : 'gifts match'} these filters, newest first.`
+							: `${count} ${count === 1 ? 'gift' : 'gifts'}, newest first.`
 			}
-			capNote={hasMore ? `Only the most recent ${limit} are shown.` : undefined}
+			more={more}
 			columns={COLUMNS}
 			// newest first by the day each row shows, which the stored order alone is not west of UTC
 			// ($lib/admin/received-order.ts).
-			rows={byDayShown(donations, zone).map((d) => ({
+			rows={byDayShown(rows, zone).map((d) => ({
 				id: d.id,
 				cells: {
 					// a string rather than `href()`: the detail route is the gift's own screen, and the

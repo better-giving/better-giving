@@ -458,7 +458,7 @@ describe('a gift the fiscal sponsor took', () => {
 			given: 10_000
 		});
 		const donor = (
-			await listContacts(db, { sort: 'given', dir: 'desc', page: 1, view: 'all' })
+			await listContacts(db, { sort: 'given', dir: 'desc', view: 'all' })
 		).contacts.find((contact) => contact.id === gift.contact_id);
 		expect(donor).toMatchObject({ gifts: 1, given: 10_000 });
 	});

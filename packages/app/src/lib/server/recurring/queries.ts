@@ -1,9 +1,11 @@
-import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { z } from 'zod';
 import { RECURRING_PLAN_STATUSES, type RecurringPlanStatus } from '$lib/recurring/statuses';
 import { readContactSummaries } from '../contacts/queries';
 import { applyPlanChange } from './changes';
 import type { Db } from '../db/client';
+import { cursorText, cutBatch, parseCursor, past } from '../db/keyset-cursor';
 import { type RecurringInterval, recurringPlan, type RecurringPlan } from '../db/schema';
 
 // what /admin/recurring reads, and the one write it performs.
@@ -28,20 +30,7 @@ import { type RecurringInterval, recurringPlan, type RecurringPlan } from '../db
 // account — what the commitment is, when it started and where it stands are all this deployment's
 // own rows. the one call there is is the cancel in ./stop.ts, which is a write an operator pressed.
 
-/**
- * how many commitments a list page returns.
- *
- * bounded from the same two ends `DONATION_LIST_LIMIT` is (../donations/queries.ts): it is a
- * `LIMIT` because the list is every commitment a deployment has ever taken, and the page's ids are
- * bound one parameter each into the follow-up read against D1's cap of 100 bound parameters — so a
- * limit raised past that does not read slowly, it fails the query. the probe row never reaches that
- * read (see `listRecurringPlans`), so the count bound is this number exactly.
- *
- * it is also the cap this screen is least comfortable with, and that is recorded rather than
- * hidden: /admin/recurring exists to find one named donor and has no search, so a commitment
- * outside the window is unreachable from here. the ordering below is what keeps the rows that
- * survive the cap the rows with a button on them.
- */
+/** how many commitments `listRecurringPlans` hands over at a time: a reading choice. */
 export const RECURRING_LIST_LIMIT = 50;
 
 /**
@@ -49,11 +38,10 @@ export const RECURRING_LIST_LIMIT = 50;
  *
  * a `Record` over the union rather than an array, so a fourth status is a compile error here
  * rather than a row silently sorted last by an `else` arm — which on this screen would be a
- * commitment an operator can act on, hidden behind fifty they cannot.
+ * commitment an operator can act on, listed behind every one they cannot.
  *
  * the order is the job rather than the chronology: this screen exists to act on a gift and only
- * the first two can be acted on, so the fifty rows that survive the cap are the fifty with a
- * control on them.
+ * the first two can be acted on, so those come first.
  */
 const STATUS_RANK: Record<RecurringPlanStatus, number> = {
 	active: 0,
@@ -66,9 +54,6 @@ const STATUS_RANK: Record<RecurringPlanStatus, number> = {
  *
  * built from the record above rather than written out, so the two cannot drift — and built once at
  * module load rather than per call, because it is the same expression every time.
- *
- * every rank and every status word is a bound parameter, which is six of D1's hundred and is why
- * the page limit above is stated the way it is.
  */
 const STATUS_ORDER: SQL = sql`case ${recurringPlan.status} ${sql.join(
 	RECURRING_PLAN_STATUSES.map((status) => sql`when ${status} then ${STATUS_RANK[status]}`),
@@ -120,22 +105,29 @@ export type RecurringListFilter = {
 	readonly intervals?: readonly RecurringInterval[];
 };
 
-/**
- * one page of commitments: at most `RECURRING_LIST_LIMIT` of them, and whether more exist.
- *
- * the probe row is sliced off inside `listRecurringPlans` rather than handed over with a warning,
- * so there is no shape in which a caller renders `RECURRING_LIST_LIMIT + 1` rows by forgetting to
- * slice. the cap belongs to this module; the page only reports it.
- */
-export type RecurringPage = {
-	/** still-collecting first, capped. never contains the probe row. */
-	plans: RecurringListRow[];
-	/** true when the probe came back — there are commitments this page is not showing. */
-	hasMore: boolean;
+/** one batch of commitments, still collecting first: at most `RECURRING_LIST_LIMIT` of them. */
+export type RecurringBatch = {
+	readonly plans: RecurringListRow[];
+	/** the cursor past them, which `parseRecurringCursor` reads back: null where they end the list. */
+	readonly next: string | null;
 };
 
 /**
- * every standing commitment this deployment holds, the ones that can still be acted on first.
+ * a commitment's place in the order the list is read in: its status's rank, when it started in epoch
+ * milliseconds, and its id.
+ */
+export type RecurringCursor = readonly [rank: number, startedAt: number, id: string];
+
+const RECURRING_CURSOR = z.tuple([z.int().min(0), z.int(), z.string().min(1)]);
+
+/** the cursor `text` holds, or null where `listRecurringPlans` handed out no such text. */
+export function parseRecurringCursor(text: string): RecurringCursor | null {
+	return parseCursor(text, RECURRING_CURSOR);
+}
+
+/**
+ * the batch of standing commitments after `after`, or from the first, the ones that can still be
+ * acted on first.
  *
  * two reads and no join, the shape `listDonations` uses and for the reasons stated there. the
  * second read is the donors, which is a read rather than a join for a reason about module
@@ -146,39 +138,38 @@ export type RecurringPage = {
  * without it the list reshuffles between loads. there is no index behind either key and none is
  * wanted — the schema states this read is a full list over "commitments in the low thousands at
  * most" ($lib/server/db/schema.ts, on `recurring_plan_contact_id_idx`).
- *
- * the probe is dropped before the donors are read, so the ids bound into that read number
- * `RECURRING_LIST_LIMIT` at most.
  */
 export async function listRecurringPlans(
 	db: Db,
-	filter: RecurringListFilter = {}
-): Promise<RecurringPage> {
+	filter: RecurringListFilter = {},
+	after: RecurringCursor | null = null
+): Promise<RecurringBatch> {
 	const { statuses = [], intervals = [] } = filter;
 	const rows = await db
-		.select(LIST_COLUMNS)
+		.select({ ...LIST_COLUMNS, startedAt: recurringPlan.startedAt })
 		.from(recurringPlan)
 		.where(
 			and(
 				statuses.length === 0 ? undefined : inArray(recurringPlan.status, [...statuses]),
-				intervals.length === 0 ? undefined : inArray(recurringPlan.interval, [...intervals])
+				intervals.length === 0 ? undefined : inArray(recurringPlan.interval, [...intervals]),
+				after === null ? undefined : pastCommitment(after)
 			)
 		)
 		.orderBy(STATUS_ORDER, desc(recurringPlan.startedAt), desc(recurringPlan.id))
 		.limit(RECURRING_LIST_LIMIT + 1);
 
-	const page = rows.slice(0, RECURRING_LIST_LIMIT);
-	const hasMore = rows.length > RECURRING_LIST_LIMIT;
-
-	if (page.length === 0) return { plans: [], hasMore };
+	const { batch, next } = cutBatch(rows, RECURRING_LIST_LIMIT, (last) =>
+		cursorText([STATUS_RANK[last.status], last.startedAt.getTime(), last.id])
+	);
+	if (batch.length === 0) return { plans: [], next };
 
 	const donors = await readContactSummaries(
 		db,
-		page.map((row) => row.contactId)
+		batch.map((row) => row.contactId)
 	);
 
 	return {
-		plans: page.map(({ contactId, ...row }) => {
+		plans: batch.map(({ contactId, startedAt: _startedAt, ...row }) => {
 			const donor = donors.get(contactId);
 			return {
 				...row,
@@ -191,8 +182,16 @@ export async function listRecurringPlans(
 				donorEmail: donor?.primaryEmail ?? null
 			};
 		}),
-		hasMore
+		next
 	};
+}
+
+/** the rows past `after`: later in its own status, or in a status ranked after it. */
+function pastCommitment([rank, at, id]: RecurringCursor): SQL | undefined {
+	return or(
+		gt(STATUS_ORDER, rank),
+		and(eq(STATUS_ORDER, rank), past(recurringPlan.startedAt, recurringPlan.id, { at, id }))
+	);
 }
 
 /**

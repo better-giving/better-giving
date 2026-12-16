@@ -1,41 +1,24 @@
-import { data } from 'react-router';
-import { parseModeratedCursor } from '$lib/server/pages/messages';
+import { parseKeysetCursor } from '$lib/server/db/keyset-cursor';
+import { moreRows } from '$lib/server/more-rows';
 import { readMessageStandings } from '$lib/server/pages/message-filters';
-import { readOlderModeratedPages } from '$lib/server/pages/moderated-pages';
+import { readModeratedMessages } from '$lib/server/pages/messages';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.donations.messages.older';
 
-// Show older messages on /admin/donations/messages: the list past its first page, down through
-// `?pages=` pages after `?after=`, the `next` the screen's first page ended on
-// (`readOlderModeratedPages` in $lib/server/pages/moderated-pages.ts), under the first page's own
-// filter keys ($lib/server/pages/message-filters.ts). a `loader` and no
-// component, asked by the screen's fetcher, which asks for every older page it holds at once so
-// the re-read after a press redraws them all (./_app.admin.donations.messages.tsx).
+// Load more on /admin/donations/messages, under the first batch's own filter keys
+// ($lib/server/pages/message-filters.ts). what it answers is $lib/server/more-rows.ts's; asked by
+// ./_app.admin.donations.messages.tsx.
 //
 // beneath ./_app.tsx, so the session gate is that layout's; staff and members read it alike, as they
-// do the screen. every failure answers rather than throws: a fetcher's thrown load is drawn by the
-// screen's error boundary in place of the whole list.
+// do the screen.
 
-/** a count of pages, as the screen writes one. */
-const PAGE_COUNT = /^[1-9]\d{0,3}$/;
-
-export async function loader({ context, request }: Route.LoaderArgs) {
-	const search = new URL(request.url).searchParams;
-	const after = parseModeratedCursor(search.get('after') ?? '');
-	const pages = search.get('pages') ?? '';
-	if (after === null || !PAGE_COUNT.test(pages)) {
-		return data({ kind: 'refused' } as const, { status: 400 });
-	}
-	try {
-		const read = await readOlderModeratedPages(
+export function loader({ context, url }: Route.LoaderArgs) {
+	return moreRows(url.searchParams, 'public messages', parseKeysetCursor, async (after) => {
+		const { messages, next } = await readModeratedMessages(
 			context.get(database),
 			after,
-			Number(pages),
-			readMessageStandings(search)
+			readMessageStandings(url.searchParams)
 		);
-		return { kind: 'messages', messages: read.messages, next: read.next } as const;
-	} catch (e) {
-		console.error('reading older public messages failed:', e);
-		return data({ kind: 'refused' } as const, { status: 500 });
-	}
+		return { rows: messages, next };
+	});
 }

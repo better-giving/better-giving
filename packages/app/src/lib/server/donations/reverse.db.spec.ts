@@ -566,7 +566,7 @@ describe('recordReversal() — the books after a full refund', () => {
 /** the gift's status word and the donor's given, as /admin reads them. */
 async function asAdminReads(donationId: string) {
 	const { donations } = await listDonations(db);
-	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc', page: 1, view: 'all' });
+	const { contacts } = await listContacts(db, { sort: 'given', dir: 'desc', view: 'all' });
 	return {
 		status: donations.find((d) => d.id === donationId)?.status,
 		given: contacts[0]?.given

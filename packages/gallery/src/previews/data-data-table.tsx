@@ -25,9 +25,10 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  * a table with a head and nothing under it, which is the one specimen here that reads as broken
  * because that is what it is on a screen that forgot the prop.
  *
- * `capNote` is the whole affordance of a capped list — there is no next page — so it is drawn on
- * the long plane and nowhere else; it is not drawn at all on an empty one, which the same condition
- * decides.
+ * a list that comes a batch at a time is the long plane with Load more in its foot, and `capNote`
+ * beside the caption's count says how many of the rows it counts are drawn. it stands once at each
+ * of the press's three states, since `Loading` and the failure are the two a screen only passes
+ * through.
  *
  * the wide plane scrolls sideways with its first column pinned, so the long donor name and the long
  * note are what make it scroll: string length is what this element is written against, and a plane
@@ -52,7 +53,7 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
  *
  * three planes carry the screen's one press on the caption's own line, and they are three because
  * the line is drawn at each of its lengths. the sentence counts the rows and the press stands at
- * the far end of it; then the capped list puts a second sentence in front of the same press, which
+ * the far end of it; then a list with rows still to load puts a second sentence in front of the same press, which
  * is the longest that line ever gets and the first of the three to wrap as the page narrows; then
  * the same screen with nothing to count keeps the press and loses the sentence, which is the state
  * where the line holds one child. the press is the screen's own element and not something the plane
@@ -294,12 +295,16 @@ const GIFT_FILTERS: Filtering = {
 export default function DataDataTablePreview() {
 	return (
 		<div className="adm-stack">
-			<DataTable
-				caption="6 donations."
-				capNote="The 6 most recent are shown."
-				columns={columns}
-				rows={rows}
-			/>
+			{(['idle', 'loading', 'failed'] as const).map((state) => (
+				<DataTable
+					key={state}
+					caption="214 donations."
+					capNote="Showing 6."
+					columns={columns}
+					rows={rows}
+					more={{ state, onLoad: () => {} }}
+				/>
+			))}
 
 			<DataTable caption="1 donation." columns={columns} rows={rows.slice(0, 1)} />
 
@@ -450,13 +455,13 @@ export default function DataDataTablePreview() {
 				press={<Button>Add a donation form</Button>}
 			/>
 
-			{/* the same line at its longest: the capped list's second sentence in front of a press that
+			{/* the same line at its longest: the second sentence of a list with rows still to load, in front of a press that
 			    still has to seat at the far end. the plane above holds that line without the second
 			    sentence and the one below holds it without any sentence at all, so neither of them
 			    reaches the width this one wraps at. */}
 			<DataTable
-				caption="6 donations."
-				capNote="The 6 most recent are shown."
+				caption="214 donations."
+				capNote="Showing 6."
 				columns={columns}
 				rows={rows}
 				press={<Button>Export these donations</Button>}

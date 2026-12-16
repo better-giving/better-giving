@@ -2,9 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { href, useFetcher, useSearchParams, useSubmit } from 'react-router';
 import { z } from 'zod';
 import { type CrumbHandle, useCrumbs } from '$lib/admin/crumbs';
+import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import {
-	type OlderMessages,
-	type OlderStatus,
 	type PressOutcome,
 	type PressState,
 	PublicMessages
@@ -13,15 +12,13 @@ import { type AdminActionData, resultFor } from '$lib/admin/use-admin-form';
 import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import { invalid, type ParsedForm, parseForm, submittedForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
-import { setNoteHidden } from '$lib/server/pages/messages';
+import { readModeratedMessages, setNoteHidden } from '$lib/server/pages/messages';
 import { MESSAGE_FILTERS, readMessageStandings } from '$lib/server/pages/message-filters';
-import { readModeratedFirstPage } from '$lib/server/pages/moderated-pages';
 import { screenTitle } from '$lib/admin/screen-title';
-import { type FilterDef, filterSearch, isFiltered } from '$lib/table-filters';
+import { filterSearch, isFiltered, readFilter } from '$lib/table-filters';
 import { useTableFilters } from '$lib/admin/table-filters';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.donations.messages';
-import type { loader as olderLoader } from './_app.admin.donations.messages.older';
 
 // Public messages: the notes donors asked to show on the donate page, each with Hide or Show again.
 // staff and members may both press either: it is moderation of what the page shows rather than
@@ -30,8 +27,8 @@ import type { loader as olderLoader } from './_app.admin.donations.messages.olde
 // what is listed and what a press writes are `$lib/server/pages/messages.ts`. a press answers on
 // this screen without navigating, so it suits a fetcher, one per row so a second press cancels no
 // other row's: a landed press returns which way it went and the gift it named, and a refusal names
-// the gift beside the form's error. the list past the first page is read by
-// ./_app.admin.donations.messages.older.ts.
+// the gift beside the form's error. the list past the first batch is
+// read by ./_app.admin.donations.messages.older.ts.
 
 const SCREEN_TITLE = 'Public messages';
 
@@ -48,8 +45,9 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 
 export async function loader({ context, url }: Route.LoaderArgs) {
 	try {
-		const first = await readModeratedFirstPage(
+		const first = await readModeratedMessages(
 			context.get(database),
+			null,
 			readMessageStandings(url.searchParams)
 		);
 		return {
@@ -137,13 +135,39 @@ export default function PublicMessagesScreen({ loaderData }: Route.ComponentProp
 	// every row pressed so far, in the order first pressed: each holds its own fetcher below.
 	const [pressed, setPressed] = useState<readonly string[]>([]);
 	const [presses, setPresses] = useState<Readonly<Record<string, PressState>>>({});
-	const record = useCallback((donationId: string, state: PressState) => {
-		setPresses((all) => {
-			const was = all[donationId];
-			if (was?.pending === state.pending && was.outcome === state.outcome) return all;
-			return { ...all, [donationId]: state };
-		});
-	}, []);
+	const [search] = useSearchParams();
+	const under = filterSearch(search, loaderData.filters).toString();
+	const {
+		rows: messages,
+		more,
+		revise
+	} = useLoadMore({
+		rows: loaderData.messages,
+		next: loaderData.next,
+		under,
+		read: batchesFrom(href('/admin/donations/messages/older'), under)
+	});
+	const standings = readFilter(search, loaderData.filters[0]);
+	// the one standing the list is narrowed to, or undefined where it lists both.
+	const only = standings.length === 1 ? standings[0] : undefined;
+	const record = useCallback(
+		(donationId: string, state: PressState) => {
+			setPresses((all) => {
+				const was = all[donationId];
+				if (was?.pending === state.pending && was.outcome === state.outcome) return all;
+				return { ...all, [donationId]: state };
+			});
+			// a landed press is in the re-read first batch already. a row past it is not read again, so
+			// it is redrawn as the press left it, or dropped where the filter no longer lists it.
+			const { pending, outcome } = state;
+			if (pending || outcome === null || !('landed' in outcome)) return;
+			const { landed } = outcome;
+			revise(donationId, (row) =>
+				only === undefined || only === landed ? { ...row, hidden: landed === 'hidden' } : null
+			);
+		},
+		[revise, only]
+	);
 	const press = (form: typeof HIDE_FORM_ID | typeof SHOW_FORM_ID) => (donationId: string) => {
 		setPressed((ids) => (ids.includes(donationId) ? ids : [...ids, donationId]));
 		submit(
@@ -151,7 +175,6 @@ export default function PublicMessagesScreen({ loaderData }: Route.ComponentProp
 			{ method: 'post', navigate: false, fetcherKey: pressKey(donationId) }
 		);
 	};
-	const older = useOlderMessages(loaderData.messages, loaderData.next, loaderData.filters);
 	const filtering = useTableFilters(loaderData.filters);
 	return (
 		<>
@@ -159,12 +182,12 @@ export default function PublicMessagesScreen({ loaderData }: Route.ComponentProp
 				<RowPress key={donationId} donationId={donationId} onState={record} />
 			))}
 			<PublicMessages
-				messages={older.messages}
+				messages={messages}
 				total={loaderData.total}
 				presses={presses}
 				onHide={press(HIDE_FORM_ID)}
 				onShow={press(SHOW_FORM_ID)}
-				older={older.wiring}
+				more={more}
 				crumbs={useCrumbs()}
 				filtering={filtering}
 				filtered={loaderData.filtered}
@@ -196,68 +219,4 @@ function RowPress({
 		[donationId, onState, pending, outcome]
 	);
 	return null;
-}
-
-type Row = Route.ComponentProps['loaderData']['messages'][number];
-
-/**
- * the rows past the first page, read by one fetcher from the cursor the first page ended on when
- * Show older messages was first pressed. each press asks for one page more than it holds, every
- * held page with it, and the re-read after a press asks for the same again, so an older row is
- * drawn as the press left it. a refused read keeps the rows it already had.
- *
- * the older pages are read under the first page's filter keys, and start over when those change: the
- * fetcher is keyed by them, so an answer read under the last filter never lands under this one.
- */
-function useOlderMessages(
-	first: readonly Row[],
-	firstNext: string | null,
-	filters: readonly FilterDef[]
-) {
-	const [search] = useSearchParams();
-	const under = filterSearch(search, filters).toString();
-	const fetcher = useFetcher<typeof olderLoader>({ key: `older-messages?${under}` });
-	const [readUnder, setReadUnder] = useState(under);
-	const [from, setFrom] = useState<string | null>(null);
-	const [asked, setAsked] = useState(0);
-	const [kept, setKept] = useState<{
-		readonly answer: Extract<typeof fetcher.data, { kind: 'messages' }>;
-		readonly pages: number;
-	} | null>(null);
-	if (readUnder !== under) {
-		setReadUnder(under);
-		setFrom(null);
-		setAsked(0);
-		setKept(null);
-	}
-	if (fetcher.data?.kind === 'messages' && fetcher.data !== kept?.answer) {
-		setKept({ answer: fetcher.data, pages: asked });
-	}
-	const status: OlderStatus =
-		fetcher.state !== 'idle' && asked > (kept?.pages ?? 0)
-			? 'loading'
-			: fetcher.state === 'idle' && fetcher.data?.kind === 'refused'
-				? 'error'
-				: 'idle';
-	// a row on both, where the list changed between the first page's read and the older one's, is
-	// listed once, where it is newest.
-	const listed = new Set(first.map((m) => m.id));
-	return {
-		messages:
-			kept === null ? first : [...first, ...kept.answer.messages.filter((m) => !listed.has(m.id))],
-		wiring: {
-			next: kept === null ? firstNext : kept.answer.next,
-			status,
-			onShowOlder: (after: string) => {
-				const start = from ?? after;
-				const pages = (kept?.pages ?? 0) + 1;
-				setFrom(start);
-				setAsked(pages);
-				const asking = new URLSearchParams(under);
-				asking.set('after', start);
-				asking.set('pages', String(pages));
-				fetcher.load(`${href('/admin/donations/messages/older')}?${asking}`);
-			}
-		} satisfies OlderMessages
-	};
 }

@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { href } from 'react-router';
 import type { Db } from '../db/client';
-import { type KeysetCursor, keysetCursorText } from '../db/keyset-cursor';
+import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
 import { type Raised, raisedByPage } from './pages';
 
@@ -70,19 +70,14 @@ export async function listAllFundraisers(
 			})
 			.from(supporterPage)
 			.innerJoin(supporter, eq(supporter.id, supporterPage.supporterId))
-			.where(
-				and(
-					kept,
-					after === null
-						? undefined
-						: sql`(${supporterPage.createdAt}, ${supporterPage.id}) < (${after.at}, ${after.id})`
-				)
-			)
+			.where(and(kept, past(supporterPage.createdAt, supporterPage.id, after)))
 			.orderBy(desc(supporterPage.createdAt), desc(supporterPage.id))
 			.limit(SUPPORTER_PAGE_LIST_LIMIT + 1),
 		db.select({ total: sql<number>`count(*)` }).from(supporterPage).where(kept)
 	]);
-	const batch = rows.slice(0, SUPPORTER_PAGE_LIST_LIMIT);
+	const { batch, next } = cutBatch(rows, SUPPORTER_PAGE_LIST_LIMIT, (last) =>
+		keysetCursorText({ at: last.createdAt.getTime(), id: last.id })
+	);
 	const raised = await raisedByPage(
 		db,
 		inArray(
@@ -90,7 +85,6 @@ export async function listAllFundraisers(
 			batch.map((row) => row.id)
 		)
 	);
-	const last = batch.at(-1);
 	return {
 		pages: batch.map(({ hiddenAt, publishedAt, ...row }) => ({
 			...row,
@@ -99,15 +93,12 @@ export async function listAllFundraisers(
 			published: publishedAt !== null
 		})),
 		total: counted?.total ?? 0,
-		next:
-			rows.length > SUPPORTER_PAGE_LIST_LIMIT && last !== undefined
-				? keysetCursorText({ at: last.createdAt.getTime(), id: last.id })
-				: null
+		next
 	};
 }
 
 /**
- * a fundraiser as staff's list is handed it, by the screen's loader and by Show more alike. Open goes
+ * a fundraiser as staff's list is handed it, by the screen's loader and by Load more alike. Open goes
  * to the public address, or to the staff preview for a page the public cannot see: hidden, or never
  * published by its confirm link.
  */

@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLocation } from 'react-router';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type FilterDef, isFiltered } from '$lib/table-filters';
 import { browserIn } from '$lib/admin/viewer-time.testing';
 import RecurringGifts from './_app.admin.recurring._index';
@@ -89,7 +89,7 @@ function Address() {
  * the screen at `at`, drawn over the commitments given, inside a router for the row links. it is
  * filtered as the loader would say for that address.
  */
-function screen(plans: Plan[], at = '/admin/recurring'): HTMLElement {
+function screen(plans: Plan[], at = '/admin/recurring', next: string | null = null): HTMLElement {
 	const filtered = isFiltered(new URL(at, 'http://admin.test').searchParams, FILTERS);
 	const Stub = createRoutesStub([
 		{
@@ -97,7 +97,7 @@ function screen(plans: Plan[], at = '/admin/recurring'): HTMLElement {
 			Component: () => (
 				<>
 					{createElement(RecurringGifts as never, {
-						loaderData: { plans, limit: 50, hasMore: false, filters: FILTERS, filtered },
+						loaderData: { plans, next, filters: FILTERS, filtered },
 						params: {},
 						matches: []
 					})}
@@ -172,7 +172,7 @@ describe('the column filters', () => {
 	});
 
 	it('clears every filter from the address with Clear filters', async () => {
-		const root = screen([plan()], '/admin/recurring?status=active&frequency=yearly&page=2');
+		const root = screen([plan()], '/admin/recurring?status=active&frequency=yearly');
 		const clear = root.querySelector<HTMLButtonElement>('[data-clear]');
 
 		await act(async () => clear?.click());
@@ -187,6 +187,43 @@ describe('the column filters', () => {
 		).toBe('1 recurring gift matches these filters, still collecting first.');
 		expect(screen([plan()]).querySelector('.adm-tablecaption')?.textContent).toBe(
 			'1 recurring gift, still collecting first.'
+		);
+	});
+
+	it('says the count is of the gifts drawn while more are still to load', () => {
+		const two = [plan(), plan({ id: '019fb300-0000-7000-8000-0000000000ff' })];
+		const said = (at: string) =>
+			screen(two, at, 'past-these').querySelector('.adm-tablecaption')?.textContent;
+
+		expect(said('/admin/recurring')).toBe('Showing 2 recurring gifts, still collecting first.');
+		expect(said('/admin/recurring?status=active')).toBe(
+			'Showing 2 recurring gifts that match these filters, still collecting first.'
+		);
+	});
+
+	it('brings the next gifts under the filters the list stands in', async () => {
+		const fetch = vi.fn(async () =>
+			Response.json({
+				kind: 'rows',
+				rows: [plan({ id: '019fb700-0000-7000-8000-000000000003', donorName: 'Ben Cruz' })],
+				next: null
+			})
+		);
+		vi.stubGlobal('fetch', fetch);
+		const root = screen([plan()], '/admin/recurring?status=active', 'past-these');
+
+		await act(async () => root.querySelector<HTMLButtonElement>('tfoot button')?.click());
+
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(
+			'/admin/recurring/more?status=active&after=past-these',
+			{ headers: { accept: 'application/json' } }
+		);
+		expect([...root.querySelectorAll('tbody th')].map((th) => th.textContent)).toEqual([
+			'Ada Okafor',
+			'Ben Cruz'
+		]);
+		expect(root.querySelector('.adm-tablecaption')?.textContent).toBe(
+			'2 recurring gifts match these filters, still collecting first.'
 		);
 	});
 

@@ -3,7 +3,7 @@ import { LISTED_STANDING_LABELS, LISTED_STANDINGS } from '../../donate/messages'
 import type { MessageStanding } from './messages';
 
 // the column filter on /admin/donations/messages, read from the address by the screen's loader and
-// by Show older messages' (routes/_app.admin.donations.messages.older.ts), so an older page
+// by Load more's (routes/_app.admin.donations.messages.older.ts), so a later batch
 // continues the first, and handed to the screen whole.
 
 /**

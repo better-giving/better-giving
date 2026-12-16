@@ -152,13 +152,6 @@ describe('public messages, listed', () => {
 		]);
 	});
 
-	it('says the list is capped where more are listed than it holds', () => {
-		const { host } = mount({ total: 612 });
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'612 messages, newest first. Only the most recent 2 are shown.'
-		);
-	});
-
 	it('draws a shown row with its word on a ground and a Hide press that names it', () => {
 		const { host } = mount();
 		const shown = row(host, 'Maya R.');
@@ -611,99 +604,22 @@ describe('presses on two rows at once', () => {
 });
 
 describe('older messages', () => {
-	const olderButton = (host: HTMLElement) =>
-		[...host.querySelectorAll<HTMLButtonElement>('button')].find(
-			(b) => b.textContent === 'Show older messages' || b.textContent === 'Loading'
-		) ?? null;
-	const wiring = (over: Partial<NonNullable<PublicMessagesProps['older']>> = {}) => ({
-		next: 'cursor-1',
-		status: 'idle' as const,
-		onShowOlder: () => {},
-		...over
-	});
+	const loadMore = (host: HTMLElement) =>
+		host.querySelector<HTMLButtonElement>('table tfoot button');
 
-	it('says what is withheld and asks for it where the read has more', () => {
-		const onShowOlder = vi.fn();
-		const { host } = mount({ total: 612, older: wiring({ onShowOlder }) });
+	it('counts every message, says how many are drawn, and asks for the rest', () => {
+		const onLoad = vi.fn();
+		const { host } = mount({ total: 612, more: { state: 'idle', onLoad } });
 		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'612 messages, newest first. Only the most recent 2 are shown.'
+			'612 messages, newest first. Showing 2.'
 		);
-		act(() => olderButton(host)?.click());
-		expect(onShowOlder).toHaveBeenCalledExactlyOnceWith('cursor-1');
+		act(() => loadMore(host)?.click());
+		expect(onLoad).toHaveBeenCalledOnce();
 	});
 
-	it('says nothing is withheld and draws no press where the read has no more', () => {
-		const { host } = mount({ total: 612, older: wiring({ next: null }) });
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'612 messages, newest first.'
-		);
-		expect(olderButton(host)).toBeNull();
-	});
-
-	it('holds the press busy while the older ones load', () => {
-		const onShowOlder = vi.fn();
-		const { host } = mount({ total: 612, older: wiring({ status: 'loading', onShowOlder }) });
-		const more = olderButton(host);
-		expect(more?.textContent).toBe('Loading');
-		expect(more?.getAttribute('aria-busy')).toBe('true');
-		act(() => more?.click());
-		expect(onShowOlder).not.toHaveBeenCalled();
-	});
-
-	it('says a failed load beside the press, which stays to try again', () => {
-		const { host } = mount({ total: 612, older: wiring({ status: 'error' }) });
-		const more = olderButton(host);
-		const alert = host.querySelector(
-			`#${CSS.escape(more?.getAttribute('aria-describedby') ?? '')}`
-		);
-		expect(alert?.getAttribute('role')).toBe('alert');
-		expect(alert?.textContent).toBe('Couldn’t load older messages. Try again.');
-		expect(more?.textContent).toBe('Show older messages');
-	});
-
-	it('keeps the failure line rendered and empty while nothing failed', () => {
-		const { host } = mount({ total: 612, older: wiring() });
-		expect(olderButton(host)?.hasAttribute('aria-describedby')).toBe(false);
-		const alert = host.querySelector('.adm-actions [role="alert"]');
-		expect(alert?.textContent).toBe('');
-	});
-
-	it('moves focus to the first older message when the last of them arrives', () => {
-		const { host, rerender } = mount({ total: 3, older: wiring() });
-		const more = olderButton(host);
-		more?.focus();
-		act(() => more?.click());
-		rerender({ older: wiring({ status: 'loading' }) });
-		const ANA = { ...MAYA, id: 'gift-ana', name: 'Ana K.', receivedAt: '2026-10-01T15:00:00.000Z' };
-		rerender({ messages: [MAYA, DEV, ANA], older: wiring({ next: null }) });
-		expect(olderButton(host)).toBeNull();
-		expect(document.activeElement).toBe(press(host, 'Ana K.'));
-	});
-
-	it('waits for the older page through a re-read that brings a newer message', () => {
-		const { host, rerender } = mount({ total: 3, older: wiring() });
-		const more = olderButton(host);
-		more?.focus();
-		act(() => more?.click());
-		rerender({ older: wiring({ status: 'loading' }) });
-		// a press on another row re-reads the list, and a note has arrived since it was read.
-		const NEW = { ...MAYA, id: 'gift-new', name: 'Lee T.', receivedAt: '2026-11-09T09:00:00.000Z' };
-		rerender({ messages: [NEW, MAYA, DEV], total: 4 });
-		expect(olderButton(host)?.textContent).toBe('Loading');
-		const ANA = { ...MAYA, id: 'gift-ana', name: 'Ana K.', receivedAt: '2026-10-01T15:00:00.000Z' };
-		rerender({ messages: [NEW, MAYA, DEV, ANA], older: wiring({ next: null }) });
-		expect(olderButton(host)).toBeNull();
-		expect(document.activeElement).toBe(press(host, 'Ana K.'));
-	});
-
-	it('leaves focus on the press when more older ones remain', () => {
-		const { host, rerender } = mount({ total: 9, older: wiring() });
-		const more = olderButton(host);
-		more?.focus();
-		act(() => more?.click());
-		rerender({ older: wiring({ status: 'loading' }) });
-		const ANA = { ...MAYA, id: 'gift-ana', name: 'Ana K.', receivedAt: '2026-10-01T15:00:00.000Z' };
-		rerender({ messages: [MAYA, DEV, ANA], older: wiring({ next: 'cursor-2' }) });
-		expect(document.activeElement).toBe(olderButton(host));
+	it('draws the count alone and no press where every message is here', () => {
+		const { host } = mount({ total: 2, more: null });
+		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe('2 messages, newest first.');
+		expect(loadMore(host)).toBeNull();
 	});
 });

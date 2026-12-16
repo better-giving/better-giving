@@ -1,14 +1,15 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLocation } from 'react-router';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type FilterDef, isFiltered } from '$lib/table-filters';
 import type { MatchStatus } from '$lib/matching/status';
 import { type GiftRow, GiftsTable, type GiftsTableProps } from './gifts-table';
 
 // the gifts list's Match column and column filters, drawn: the donor pinned first and linking to
 // the gift, Match beside it, each status word on its rung with the employer under it, the dash
-// where there is nothing to say, and the funnels that read and set the filters on the address.
+// where there is nothing to say, the funnels that read and set the filters on the address, and Load
+// more, which asks under them.
 //
 // not the browser spec AGENTS.md bans over a dashboard screen: nothing here reads a computed style.
 // a class is named only for which rung a badge stands on.
@@ -103,10 +104,10 @@ function screen(props: Partial<GiftsTableProps> = {}, at = '/admin/donations'): 
 					null,
 					createElement(GiftsTable, {
 						donations: [gift()],
-						limit: 500,
-						hasMore: false,
+						next: null,
 						filters: FILTERS,
 						filtered,
+						received: '',
 						...props
 					}),
 					createElement(Address)
@@ -225,8 +226,8 @@ describe('the column filters', () => {
 		expect(funnel(root, 'status')?.hasAttribute('data-active')).toBe(false);
 	});
 
-	it('puts a tick on the address and starts the list again', async () => {
-		const root = screen({}, '/admin/donations?match=filed&cursor=abc');
+	it('puts a tick on the address', async () => {
+		const root = screen({}, '/admin/donations?match=filed');
 		const list = await opened(funnel(root, 'match'));
 		const voided = [...list.querySelectorAll('.ds-menu-scroller > *')].find(
 			(row) => row.textContent === 'Voided'
@@ -269,6 +270,42 @@ describe('the column filters', () => {
 	it('says there are no gifts yet where no filter is on', () => {
 		expect(screen({ donations: [] }).querySelector('.adm-table__note')?.textContent).toBe(
 			'No gifts yet.'
+		);
+	});
+});
+
+describe('Load more', () => {
+	const caption = (root: HTMLElement) => root.querySelector('.adm-tablecaption')?.textContent;
+	const OLDER = gift({
+		id: '019fb300-0000-7000-8000-000000000003',
+		donorName: 'Dev Patel',
+		receivedAt: '2026-10-01T16:12:00.000Z'
+	});
+	const two = [gift(), gift({ id: '019fb300-0000-7000-8000-000000000002' })];
+
+	it('brings the older gifts under the filters on the address, and counts the ones drawn', async () => {
+		const fetch = vi.fn(async () => Response.json({ kind: 'rows', rows: [OLDER], next: null }));
+		vi.stubGlobal('fetch', fetch);
+		const root = screen(
+			{ donations: two, next: 'past-these' },
+			'/admin/donations?match=FILED,bogus&tab=x'
+		);
+		expect(caption(root)).toBe('Showing 2 gifts that match these filters, newest first.');
+
+		await act(async () => root.querySelector<HTMLButtonElement>('tfoot button')?.click());
+
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(
+			`/admin/donations/more?${new URLSearchParams({ match: 'filed', after: 'past-these' })}`,
+			{ headers: { accept: 'application/json' } }
+		);
+		expect(cell(root, 'Donor', 2).textContent).toBe('Dev Patel');
+		expect(root.querySelector('tfoot')).toBeNull();
+		expect(caption(root)).toBe('3 gifts match these filters, newest first.');
+	});
+
+	it('counts the gifts drawn with no filter on', () => {
+		expect(caption(screen({ donations: two, next: 'past-these' }))).toBe(
+			'Showing 2 gifts, newest first.'
 		);
 	});
 });

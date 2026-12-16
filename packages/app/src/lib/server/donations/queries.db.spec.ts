@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
+import { parseKeysetCursor } from '../db/keyset-cursor';
 import type { DonationStatus } from '../../donations/statuses';
 import { DONATION_LIST_LIMIT, listDonations, readGiftsByMonth } from './queries';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
@@ -241,24 +242,33 @@ describe('the gifts list', () => {
 		]);
 	});
 
-	it('caps the page and says nothing was hidden when it is exactly full', async () => {
+	it('ends the list at exactly a full batch', async () => {
 		const ada = await donor('Ada Okafor');
 		for (let i = 0; i < DONATION_LIST_LIMIT; i += 1) await gift(ada, { receivedAt: i });
 
-		const { donations, hasMore } = await listDonations(db);
+		const { donations, next } = await listDonations(db);
 		expect(donations).toHaveLength(DONATION_LIST_LIMIT);
-		expect(hasMore).toBe(false);
+		expect(next).toBeNull();
 	});
 
-	it('reports the one gift past the cap without ever returning it', async () => {
-		// the probe row is the whole of `hasMore`, and it never leaves the module: a page that
-		// rendered `DONATION_LIST_LIMIT + 1` rows would be one that forgot to slice.
+	it('hands over every gift once across batches, newest first, through a tie on when it came', async () => {
+		// every gift in the second batch arrived in the same millisecond as the last of the first, so
+		// only the id tells where the list was left.
 		const ada = await donor('Ada Okafor');
-		for (let i = 0; i <= DONATION_LIST_LIMIT; i += 1) await gift(ada, { receivedAt: i });
+		const made: string[] = [];
+		for (let i = 0; i < DONATION_LIST_LIMIT + 2; i += 1) {
+			made.push(await gift(ada, { receivedAt: Math.max(1, i - 5) }));
+		}
+		// recorded last and dated first, so a list left off by its id alone would pass it over.
+		const backdated = await gift(ada, { receivedAt: 0 });
 
-		const { donations, hasMore } = await listDonations(db);
-		expect(donations).toHaveLength(DONATION_LIST_LIMIT);
-		expect(hasMore).toBe(true);
+		const first = await listDonations(db);
+		expect(first.donations).toHaveLength(DONATION_LIST_LIMIT);
+		const second = await listDonations(db, {}, parseKeysetCursor(first.next ?? ''));
+		expect(second.donations).toHaveLength(3);
+		expect(second.next).toBeNull();
+		const ids = [...first.donations, ...second.donations].map((d) => d.id);
+		expect(ids).toEqual([...made].reverse().concat(backdated));
 	});
 
 	it('says a charge came from a standing commitment, without publishing which one', async () => {
@@ -340,10 +350,8 @@ describe('the gifts list', () => {
 		expect(donations[0]?.programName).toBeNull();
 	});
 
-	it('hands back an empty page on a deployment that has taken no gifts', async () => {
-		const { donations, hasMore } = await listDonations(db);
-		expect(donations).toEqual([]);
-		expect(hasMore).toBe(false);
+	it('hands back an empty list on a deployment that has taken no gifts', async () => {
+		expect(await listDonations(db)).toEqual({ donations: [], next: null });
 	});
 });
 

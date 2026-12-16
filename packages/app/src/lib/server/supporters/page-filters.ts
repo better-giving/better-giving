@@ -3,7 +3,7 @@ import { SUPPORTER_PAGE_STATUS_WORDS } from '../../supporters/page-status';
 import { SUPPORTER_PAGE_STATUSES, type SupporterPageStatus } from '../db/schema';
 
 // the column filter on /admin/campaigns?tab=supporters, read from the address by the Campaigns
-// loader and by Show more pages' (routes/_app.admin.campaigns.supporter-pages.more.ts), so a later
+// loader and by Load more's (routes/_app.admin.campaigns.supporter-pages.more.ts), so a later
 // batch continues the first, and handed to the screen whole.
 //
 // it filters the lifecycle the column's word is drawn from. a hidden page draws Hidden over its

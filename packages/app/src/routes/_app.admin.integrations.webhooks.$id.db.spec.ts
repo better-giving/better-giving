@@ -15,6 +15,7 @@ import {
 	withFlash
 } from '../webhook-routes.testing';
 import * as screen from './_app.admin.integrations.webhooks.$id';
+import * as past from './_app.admin.integrations.webhooks.$id_.deliveries';
 import * as list from './_app.admin.integrations.webhooks._index';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
@@ -45,12 +46,14 @@ type Screen = {
 		answer: number | null;
 		attempts: number;
 	}[];
+	nextDeliveries: string | null;
 };
 
 let db: Db;
 let deployer: string;
 const destination = page('admin/integrations/webhooks/:id', screen);
 const listed = page('admin/integrations/webhooks', list);
+const pastDeliveries = page('admin/integrations/webhooks/:id/deliveries', past);
 
 beforeAll(() => {
 	db = createDb(client);
@@ -207,7 +210,8 @@ describe('GET /admin/integrations/webhooks/:id', () => {
 			confirming: null,
 			added: false,
 			saved: false,
-			deliveries: []
+			deliveries: [],
+			nextDeliveries: null
 		});
 	});
 
@@ -219,7 +223,9 @@ describe('GET /admin/integrations/webhooks/:id', () => {
 		});
 		if (!other.ok) throw new Error(other.box);
 		const minute = (n: number) => Date.UTC(2026, 8, 28, 10, n);
+		// one newer than every delivery listed, and one older than the first batch.
 		await delivery(other.destination.id, { status: 'delivered', at: minute(59), answer: 200 });
+		await delivery(other.destination.id, { status: 'delivered', at: minute(-1), answer: 200 });
 		for (let n = 0; n < 47; n++) {
 			await delivery(id, { status: 'delivered', at: minute(n), answer: 200, attempts: 1 });
 		}
@@ -234,7 +240,7 @@ describe('GET /admin/integrations/webhooks/:id', () => {
 		await delivery(id, { status: 'pending', at: minute(49), answer: 500, attempts: 2 });
 		await delivery(id, { status: 'pending', at: minute(50), attempts: 0 });
 
-		const { deliveries } = await visit(id);
+		const { deliveries, nextDeliveries } = await visit(id);
 
 		expect(deliveries).toHaveLength(50);
 		expect(deliveries.slice(0, 5)).toEqual([
@@ -269,6 +275,25 @@ describe('GET /admin/integrations/webhooks/:id', () => {
 		]);
 		expect(deliveries.at(-1)?.at).toBe('2026-09-28T10:01:00.000Z');
 		expect(Object.keys(deliveries[0] ?? {})).not.toContain('when');
+
+		// the one left over is the oldest, and the other destination's is still not among them.
+		const after = new URLSearchParams({ after: nextDeliveries ?? '' });
+		const answer = await pastDeliveries.get(`${at(id)}/deliveries?${after}`, deployer);
+		expect(answer.status).toBe(200);
+		expect(await answer.json()).toEqual({
+			kind: 'rows',
+			rows: [
+				{
+					id: expect.any(String),
+					event: 'gift.made',
+					status: 'delivered',
+					at: '2026-09-28T10:00:00.000Z',
+					answer: 200,
+					attempts: 1
+				}
+			],
+			next: null
+		});
 	});
 
 	it('reads paused, with how many events it is holding', async () => {
@@ -476,6 +501,7 @@ describe('a member’s session', () => {
 		const posts = receiving(() => new Response('ok'));
 
 		expect((await destination.get(at(id), member)).status).toBe(404);
+		expect((await pastDeliveries.get(`${at(id)}/deliveries?after=`, member)).status).toBe(404);
 		for (const body of [
 			editing('https://a.example.org/', ['donor.added']),
 			resuming(),

@@ -1,13 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
+import { parseKeysetCursor } from '../db/keyset-cursor';
 import { contact, donation as donationTable } from '../db/schema';
 import { writeOrgRow } from '../org/org-row.testing';
 import { receivePledge } from '../donations/receive-pledge';
 import { ensureDonationPage } from './donation-page';
 import {
 	parseMessageCursor,
-	parseModeratedCursor,
 	readModeratedMessages,
 	readNoteStandings,
 	readShownMessages,
@@ -364,7 +364,7 @@ describe('readModeratedMessages()', () => {
 		const one = await readModeratedMessages(db);
 		expect(one.messages).toHaveLength(50);
 		expect(one.total).toBe(52);
-		const two = await readModeratedMessages(db, parseModeratedCursor(one.next ?? ''));
+		const two = await readModeratedMessages(db, parseKeysetCursor(one.next ?? ''));
 		const notes = [...one.messages, ...two.messages].map((m) => m.note);
 
 		expect(new Set(notes).size).toBe(52);
@@ -385,7 +385,7 @@ describe('readModeratedMessages()', () => {
 		if (left === undefined) throw new Error('the first page lists no gift of this case');
 		await refund(db, left.txn, 10_000);
 		await shownGift({ note: 'newer', receivedAt: new Date('2026-09-20T11:00:00.000Z') });
-		const two = await readModeratedMessages(db, parseModeratedCursor(one.next ?? ''));
+		const two = await readModeratedMessages(db, parseKeysetCursor(one.next ?? ''));
 
 		const read = [...one.messages, ...two.messages].map((m) => m.id);
 		expect(new Set(read).size).toBe(read.length);
@@ -415,23 +415,11 @@ describe('readModeratedMessages()', () => {
 		}
 
 		const one = await readModeratedMessages(db, null, ['hidden']);
-		const two = await readModeratedMessages(db, parseModeratedCursor(one.next ?? ''), ['hidden']);
+		const two = await readModeratedMessages(db, parseKeysetCursor(one.next ?? ''), ['hidden']);
 		const notes = [...one.messages, ...two.messages].map((m) => m.note);
 		expect(new Set(notes).size).toBe(51);
 		expect(notes.every((note) => note.startsWith('hidden'))).toBe(true);
 		expect(two.next).toBeNull();
-	});
-});
-
-describe('parseModeratedCursor()', () => {
-	it.each([
-		'',
-		'not a cursor',
-		Buffer.from('99999999999999999999.a').toString('base64url'),
-		Buffer.from('abc.42a584bd-f5ca-4cd8-ab19-86068180e4bf').toString('base64url'),
-		Buffer.from('1789038000000.').toString('base64url')
-	])('refuses %j', (text) => {
-		expect(parseModeratedCursor(text)).toBeNull();
 	});
 });
 
@@ -448,7 +436,7 @@ describe('hiding a message', () => {
 					id: donationId,
 					name: 'Maya R.',
 					note: 'Thank you',
-					receivedAt: new Date('2026-09-10T11:00:00.000Z'),
+					receivedAt: '2026-09-10T11:00:00.000Z',
 					hidden: true
 				}
 			],
