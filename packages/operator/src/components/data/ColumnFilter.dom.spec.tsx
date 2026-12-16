@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '../render.testing';
+import { mount, render } from '../render.testing';
 import { Mark } from '../status/Mark.jsx';
 import { ColumnFilter, type TableFilter } from './ColumnFilter.jsx';
 
@@ -105,7 +105,8 @@ describe('the funnel in a head', () => {
 			expect(button?.disabled).toBe(false);
 			await act(async () => button?.click());
 			expect(button?.getAttribute('aria-expanded')).toBe('false');
-			button?.focus();
+			act(() => button?.focus());
+			expect(document.activeElement).toBe(button);
 			await press('ArrowDown');
 			expect(button?.getAttribute('aria-expanded')).toBe('false');
 		}
@@ -213,9 +214,9 @@ describe('the list', () => {
 		);
 	});
 
-	it('hands a tick to the screen and stays open', async () => {
+	it('accepts a second tick while the first loads and stays open', async () => {
 		const onToggle = vi.fn();
-		const root = render(ColumnFilter, {
+		const { root, again } = mount(ColumnFilter, {
 			filter: status({ onToggle }),
 			placement: 'head'
 		});
@@ -225,7 +226,11 @@ describe('the list', () => {
 		const rows = listOf(funnel).querySelectorAll('.ds-menu-scroller > *');
 
 		await act(async () => (rows[0] as HTMLElement).click());
-		await act(async () => (rows[1] as HTMLElement).click());
+		again({ filter: status({ onToggle, disabled: true }), placement: 'head' });
+		expect(funnel?.getAttribute('aria-disabled')).toBe('true');
+		expect(funnel?.getAttribute('aria-expanded')).toBe('true');
+		const pending = listOf(funnel).querySelectorAll<HTMLElement>('.ds-menu-scroller > *')[1];
+		await act(async () => pending?.click());
 
 		expect(onToggle.mock.calls).toEqual([
 			['paid', true],
