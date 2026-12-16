@@ -22,7 +22,7 @@ import {
 import { holdsAnyForm, readFormNames } from '$lib/server/forms/queries';
 import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
 import { monthStart, overMonths, runMonths } from '$lib/server/months';
-import { sponsorApiKey } from '$lib/server/payments/factory';
+import { sponsorCredentials } from '$lib/server/payments/factory';
 import { readActiveRecurringCount } from '$lib/server/recurring/queries';
 import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin._index';
@@ -93,8 +93,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	// one request a month.
 	const now = new Date();
 	// hosted by the rule payments turns the sponsor rail on by, so the two never disagree.
-	const apiKey = sponsorApiKey(env);
-	const hosted = apiKey !== null;
+	const sponsor = sponsorCredentials(env);
+	const hosted = sponsor !== null;
 	const { current, previous } = sameDaysWindows(now);
 
 	// the balance of a hosted site, streamed: the page draws at once and the balance card holds its
@@ -102,7 +102,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	// that is not the contract's and anything else thrown, and never rejects, so a slow or failed
 	// sponsor reaches neither the error boundary nor an unhandled rejection. minor units through, in
 	// the payload's own `currency`. absent for a self-hosted site, which makes no read.
-	const balance = apiKey === null ? null : readBalance(apiKey, now);
+	const balance = sponsor === null ? null : readBalance(sponsor, now);
 	const screen = Promise.all([
 		readRaisedByMonth(db),
 		readGiftsByMonth(db),

@@ -1,4 +1,4 @@
-import { readSponsorBalanceCached } from '../payments/sponsor';
+import { readSponsorBalanceCached, type SponsorCallCredentials } from '../payments/sponsor';
 import { judgeBalance } from './comparison';
 
 // the dashboard's balance read, which lives under `$lib/server` so the route module that streams
@@ -9,9 +9,11 @@ import { judgeBalance } from './comparison';
  * that is not the contract's and a throw all read the same, and none rejects: the loader hands this
  * promise to the page unawaited, and a rejection nobody awaits would end the process.
  */
-export async function readBalance(apiKey: string, now: Date) {
+export async function readBalance(credentials: string | SponsorCallCredentials, now: Date) {
+	const call: SponsorCallCredentials =
+		typeof credentials === 'string' ? { apiKey: credentials, fetch } : credentials;
 	try {
-		const read = await readSponsorBalanceCached({ apiKey, fetch }, now);
+		const read = await readSponsorBalanceCached(call, now);
 		if (!read.ok) {
 			console.error('reading the sponsor balance failed:', read.reason, read.detail);
 			return { failed: true as const };

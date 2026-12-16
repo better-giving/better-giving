@@ -3,6 +3,7 @@ import { FOLD_LABELS, JOB_NOTES, JOB_WORDS, SETUP_JOBS } from '@better-giving/op
 import { identityMissing } from '../org/identity';
 import type { OrgProfile } from '../db/schema';
 import type { ProcessorName } from '../payments/provider';
+import { sponsorTransport } from '../payments/sponsor-transport';
 import type { ConfigEnv } from './env';
 import { MAIL_SMTP_VARS } from './env';
 
@@ -109,7 +110,9 @@ const CHARGE_PAIRS: Readonly<Record<ProcessorName, readonly (keyof ConfigEnv)[]>
  */
 export function chargingProcessors(config: ConfigEnv): ProcessorName[] {
 	return (Object.keys(CHARGE_PAIRS) as ProcessorName[]).filter((processor) =>
-		allSet(config, CHARGE_PAIRS[processor])
+		processor === 'sponsor' && sponsorTransport(config) !== null
+			? true
+			: allSet(config, CHARGE_PAIRS[processor])
 	);
 }
 

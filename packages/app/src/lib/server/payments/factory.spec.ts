@@ -1,6 +1,17 @@
 import { envLine, RECREATE_APP, setupWebhookCommand } from '@better-giving/operator/deploy-split';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPaymentProviders, servedProcessors, sponsorApiKey } from './factory';
+import { readConfigEnv } from '../config/env';
+import { chargingProcessors, setupReadiness } from '../config/readiness';
+import type { OrgProfile } from '../db/schema';
+import { formsReadiness } from '../forms/readiness';
+import {
+	createPaymentProviders,
+	isSponsored,
+	servedProcessors,
+	sponsorApiKey,
+	sponsorCredentials
+} from './factory';
+import { carryingSponsorTransport, sponsorTransport } from './sponsor-transport';
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -861,5 +872,60 @@ describe('the sponsor', () => {
 		expect(served.fix).not.toContain('SPONSOR_');
 		expect(served.fix).not.toContain('Better Giving');
 		expect(served.shortfall).not.toContain('SPONSOR_');
+	});
+
+	it('activates the sponsor rail over a host-supplied SponsorTransport without SPONSOR_API_KEY or SPONSOR_EVENTS_SECRET', async () => {
+		const calls: { url: string; headers: Headers }[] = [];
+		const transportFetch: typeof globalThis.fetch = async (input, init) => {
+			calls.push({ url: String(input), headers: new Headers(init?.headers) });
+			return Response.json({
+				id: 'pay_1',
+				status: 'succeeded',
+				method: 'card',
+				currency: 'USD',
+				amount: { gift: 5000, gift_fee_cover: 0, contribution: 0, total: 5000 },
+				settled_at: '2026-12-17T00:00:00Z'
+			});
+		};
+		const hosted = carryingSponsorTransport({}, { fetch: transportFetch, cacheKey: 'tenant-hope' });
+
+		expect(isSponsored(hosted)).toBe(true);
+		expect(sponsorApiKey(hosted)).toBeNull();
+		expect(sponsorCredentials(hosted)).toEqual({
+			apiKey: null,
+			fetch: transportFetch,
+			cacheKey: 'tenant-hope'
+		});
+
+		const providers = createPaymentProviders(hosted);
+		expect(providers.configured).toEqual(['sponsor']);
+		expect(providers.unset('sponsor')).toEqual([]);
+		expect(providers.forRail('card').processor).toBe('sponsor');
+		expect(providers.forRail('crypto').processor).toBe('sponsor');
+
+		const served = servedProcessors(hosted);
+		expect(served.serves).toBe(true);
+		expect(served.configured).toEqual(['sponsor']);
+
+		// readConfigEnv preserves the transport symbol so readiness checks recognize the hosted sponsor.
+		const config = readConfigEnv(hosted);
+		expect(sponsorTransport(config)).not.toBeNull();
+		expect(chargingProcessors(config)).toEqual(['sponsor']);
+		expect(
+			setupReadiness({ password: true, profile: null, config }).find((l) => l.id === 'payments')
+				?.state
+		).toBe('ready');
+		const profile = {
+			legalName: 'Hope Water',
+			taxId: '12-3456789',
+			notificationEmail: 'office@hope.example'
+		} as unknown as OrgProfile;
+		expect(formsReadiness(profile, config)).toBeNull();
+
+		// Partner API call routes through transportFetch with no Authorization header.
+		await providers.for('sponsor').readSettlement('pay_1');
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/payments/pay_1');
+		expect(calls[0]?.headers.has('authorization')).toBe(false);
 	});
 });

@@ -10,8 +10,9 @@ import { createEmailProvider } from '../email/factory';
 import { giftLinkOrigin } from '../matching/links';
 import { nextPackDue, sendUnsentPacks } from '../matching/pack';
 import { nextReminderDue, sendDueReminders } from '../matching/reminders';
-import { createPaymentProviders, sponsorApiKey } from '../payments/factory';
+import { createPaymentProviders, isSponsored, sponsorCredentials } from '../payments/factory';
 import { readSponsorFeed } from '../payments/sponsor';
+import { sponsorTransport } from '../payments/sponsor-transport';
 import { pullSponsorEvents } from '../payouts/pull';
 import { expiredInvitationsChanged } from '../sponsor/members-changed';
 import { nextMembersDue, sendOwedMembers } from '../sponsor/members-send';
@@ -136,21 +137,21 @@ export function createJobs(env: Env): Jobs {
 			run: (db, now) => sendOwedRefundNotices({ db, email: createEmailProvider(env) }, now),
 			nextDue: (db, now) => nextRefundNoticeDue(db, now)
 		},
-		// a site without a sponsor key sends nothing, and writes no snapshot to send
-		// (../sponsor/members-changed.ts), so one left by a key since removed is not owed.
+		// a site without a sponsor rail sends nothing, and writes no snapshot to send
+		// (../sponsor/members-changed.ts), so one left after the sponsor went off is not owed.
 		members: {
 			run: async (db, now) => {
-				const apiKey = sponsorApiKey(env);
-				if (apiKey !== null) await sendOwedMembers({ db, apiKey, fetch }, now);
+				const sponsor = sponsorCredentials(env);
+				if (sponsor !== null) await sendOwedMembers({ db, ...sponsor }, now);
 			},
-			nextDue: async (db) => (sponsorApiKey(env) === null ? null : nextMembersDue(db))
+			nextDue: async (db) => (isSponsored(env) ? nextMembersDue(db) : null)
 		},
 		notifications: {
 			run: async (db, now) => {
-				const apiKey = sponsorApiKey(env);
-				if (apiKey !== null) await sendNotificationAddress({ db, apiKey, fetch }, now);
+				const sponsor = sponsorCredentials(env);
+				if (sponsor !== null) await sendNotificationAddress({ db, ...sponsor }, now);
 			},
-			nextDue: async (db) => (sponsorApiKey(env) === null ? null : nextNotificationDue(db))
+			nextDue: async (db) => (isSponsored(env) ? nextNotificationDue(db) : null)
 		},
 		sweep: (db, now) =>
 			allRun([
@@ -158,7 +159,7 @@ export function createJobs(env: Env): Jobs {
 				sweepSupporterLeftovers(db, now),
 				sweepProviderLeftovers(db, now),
 				pullSponsor(env, db, now),
-				sponsorApiKey(env) === null ? Promise.resolve() : expiredInvitationsChanged(db, now)
+				isSponsored(env) ? expiredInvitationsChanged(db, now) : Promise.resolve()
 			])
 	};
 }
@@ -178,8 +179,18 @@ function booksOrigin(env: Env): string | null {
  * the signed updates.
  */
 function pullSponsor(env: Env, db: Db, now: Date): Promise<void> {
-	const apiKey = env.SPONSOR_API_KEY;
-	if (apiKey === undefined) return Promise.resolve();
+	const transport = sponsorTransport(env);
+	const credentials =
+		transport !== null
+			? {
+					apiKey: null,
+					fetch: transport.fetch,
+					...(transport.cacheKey === undefined ? {} : { cacheKey: transport.cacheKey })
+				}
+			: env.SPONSOR_API_KEY !== undefined
+				? { apiKey: env.SPONSOR_API_KEY, fetch }
+				: null;
+	if (credentials === null) return Promise.resolve();
 	const processors = createPaymentProviders(env);
 	return pullSponsorEvents(
 		{
@@ -188,7 +199,7 @@ function pullSponsor(env: Env, db: Db, now: Date): Promise<void> {
 			processors,
 			email: createEmailProvider(env),
 			giftOrigin: giftLinkOrigin(env, null),
-			sponsorFeed: (after) => readSponsorFeed({ apiKey, fetch }, after)
+			sponsorFeed: (after) => readSponsorFeed(credentials, after)
 		},
 		now
 	);

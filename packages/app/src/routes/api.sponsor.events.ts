@@ -3,6 +3,7 @@ import { settleDelivery } from '$lib/server/donations/settle';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { giftLinkOrigin } from '$lib/server/matching/links';
 import { createPaymentProviders } from '$lib/server/payments/factory';
+import { sponsorTransport } from '$lib/server/payments/sponsor-transport';
 import { database, platform } from '../context';
 import type { Route } from './+types/api.sponsor.events';
 
@@ -43,9 +44,15 @@ import type { Route } from './+types/api.sponsor.events';
  *   identical write a no-op.
  */
 export async function action({ context, request }: Route.ActionArgs): Promise<Response> {
+	const { env } = context.get(platform);
+	// on a binding-hosted site, only requests arriving over the host's authenticated sponsor-event
+	// channel reach this route; public requests and other internal calls get 404.
+	const transport = sponsorTransport(env);
+	if (transport !== null && transport.eventAuthenticated !== true) {
+		return new Response(null, { status: 404 });
+	}
 	if (request.method !== 'POST') return methodNotAllowed(request.method);
 
-	const { env } = context.get(platform);
 	const processors = createPaymentProviders(env);
 	const result = await settleDelivery(
 		{
@@ -84,7 +91,11 @@ const FAILURE_STATUS = {
 } as const satisfies Record<SettleFailure, number>;
 
 /** a `GET`, `HEAD` or `OPTIONS` — `loader` in ./api.paypal.webhook.ts argues why it is written. */
-export function loader({ request }: Route.LoaderArgs): Response {
+export function loader({ context, request }: Route.LoaderArgs): Response {
+	const transport = sponsorTransport(context.get(platform).env);
+	if (transport !== null && transport.eventAuthenticated !== true) {
+		return new Response(null, { status: 404 });
+	}
 	return methodNotAllowed(request.method);
 }
 

@@ -5,7 +5,9 @@ import type { Db } from '../db/client';
 import { nextCryptoReadDue } from '../donations/pending-crypto-read';
 import { nextPackDue, sendUnsentPacks } from '../matching/pack';
 import { nextReminderDue, sendDueReminders } from '../matching/reminders';
+import { carryingSponsorTransport } from '../payments/sponsor-transport';
 import { pullSponsorEvents } from '../payouts/pull';
+import { expiredInvitationsChanged } from '../sponsor/members-changed';
 import { sweepSupporterLeftovers } from '../supporters/sweep';
 import { sendDueWebhooks } from '../webhooks/deliver';
 import { mailPause } from '../webhooks/paused-mail';
@@ -19,6 +21,9 @@ vi.mock('../auth/provider-sweep', () => ({ sweepProviderLeftovers: vi.fn(async (
 vi.mock('../connector/keys', () => ({ sweepConnectorLeftovers: vi.fn(async () => {}) }));
 vi.mock('../supporters/sweep', () => ({ sweepSupporterLeftovers: vi.fn(async () => {}) }));
 vi.mock('../payouts/pull', () => ({ pullSponsorEvents: vi.fn(async () => {}) }));
+vi.mock('../sponsor/members-changed', () => ({
+	expiredInvitationsChanged: vi.fn(async () => {})
+}));
 vi.mock('../matching/reminders', () => ({
 	sendDueReminders: vi.fn(async () => {}),
 	nextReminderDue: vi.fn(async () => null)
@@ -45,6 +50,7 @@ const SPEC_MOCKS = [
 	sweepConnectorLeftovers,
 	sweepSupporterLeftovers,
 	pullSponsorEvents,
+	expiredInvitationsChanged,
 	sendDueReminders,
 	nextReminderDue,
 	sendUnsentPacks,
@@ -63,6 +69,7 @@ beforeEach(() => {
 		sweepConnectorLeftovers,
 		sweepSupporterLeftovers,
 		pullSponsorEvents,
+		expiredInvitationsChanged,
 		sendDueReminders,
 		sendUnsentPacks,
 		sendDueWebhooks
@@ -137,6 +144,26 @@ describe('the daily sweep', () => {
 
 			expect(pullSponsorEvents).not.toHaveBeenCalled();
 			expect(sweepProviderLeftovers).toHaveBeenCalledOnce();
+		});
+
+		it('pulls through the host-supplied sponsor transport with no SPONSOR_API_KEY and no Authorization header', async () => {
+			const calls: { url: string; headers: Headers }[] = [];
+			const transportFetch: typeof globalThis.fetch = async (input, init) => {
+				calls.push({ url: String(input), headers: new Headers(init?.headers) });
+				return Response.json({ events: [], has_more: false });
+			};
+			const hostedEnv = carryingSponsorTransport({} as Env, { fetch: transportFetch });
+
+			await createJobs(hostedEnv).sweep(db, NOW);
+			const deps = vi.mocked(pullSponsorEvents).mock.calls[0]?.[0];
+			expect(deps).toBeDefined();
+			const result = await deps?.sponsorFeed?.(9);
+
+			expect(result).toEqual({ ok: true, value: { events: [], next: 9, more: false } });
+			expect(calls).toHaveLength(1);
+			expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/events?after=9');
+			expect(calls[0]?.headers.has('authorization')).toBe(false);
+			expect(expiredInvitationsChanged).toHaveBeenCalledExactlyOnceWith(db, NOW);
 		});
 	});
 });

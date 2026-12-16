@@ -25,7 +25,7 @@ import { parseFormInput } from './forms/form-input';
 import { ownedFormInsert } from './forms/queries';
 import { parseOrgProfile } from './org/org-input';
 import { newOrgProfileStatement, readOrgProfile } from './org/queries';
-import { sponsorApiKey } from './payments/factory';
+import { isSponsored } from './payments/factory';
 import { addSitesStatements, readSites } from './sites/queries';
 import { memberListChanged } from './sponsor/members-changed';
 
@@ -519,7 +519,7 @@ export async function runProvision(
 				website: text('website'),
 				platformClient,
 				connectorKey,
-				sponsored: sponsorApiKey(env) !== null
+				sponsored: isSponsored(env)
 			},
 			linkOrigin,
 			now

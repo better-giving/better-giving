@@ -54,8 +54,8 @@ export function backoffMs(attempts: number): number {
 
 export type MembersSendDeps = {
 	readonly db: Db;
-	/** `SPONSOR_API_KEY`. */
-	readonly apiKey: string;
+	/** `SPONSOR_API_KEY`, or `null` when sending over a host-authenticated binding. */
+	readonly apiKey: string | null;
 	readonly fetch: typeof fetch;
 };
 

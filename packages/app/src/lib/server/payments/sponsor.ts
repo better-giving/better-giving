@@ -64,20 +64,32 @@ export const SPONSOR_API_URL = 'https://better.giving/api/partner/v1';
  */
 export const TIMEOUT_MS = 12_000;
 
-/** what the adapter needs to talk to the sponsor. */
-export type SponsorCredentials = {
-	/** `SPONSOR_API_KEY`, sent as a bearer token, never logged, never echoed. */
-	readonly apiKey: string;
-	/** `SPONSOR_EVENTS_SECRET`, the `whsec_` secret the sponsor signs this site's events with. */
-	readonly eventsSecret: string;
+/**
+ * what an outbound call to the sponsor's partner API needs:
+ * - `apiKey` as a string: self-hosted HTTPS with `Authorization: Bearer <apiKey>`.
+ * - `apiKey: null`: host-authenticated binding (no `Authorization` header sent).
+ */
+export type SponsorCallCredentials = {
+	/** `SPONSOR_API_KEY`, sent as a bearer token, never logged, never echoed; `null` over a host binding. */
+	readonly apiKey: string | null;
 	readonly fetch: typeof globalThis.fetch;
+	/** stable cache key for `readSponsorBalanceCached` when `apiKey` is `null`. */
+	readonly cacheKey?: string | undefined;
 };
 
-type Answer = { readonly status: number; readonly body: unknown };
+/** what the adapter needs to talk to the sponsor and verify inbound events. */
+export type SponsorCredentials = SponsorCallCredentials & {
+	/** `SPONSOR_EVENTS_SECRET`, the `whsec_` secret the sponsor signs this site's events with; `null` over a host binding. */
+	readonly eventsSecret: string | null;
+	/** `true` only when the current inbound request arrived over the host's authenticated sponsor-event channel. */
+	readonly eventAuthenticated?: boolean | undefined;
+};
+
+type Answer = { readonly status: number; readonly body: unknown; readonly hasApiKey: boolean };
 
 /** one call to the sponsor's partner API: the answer as it came, or why none did. */
 async function callSponsor(
-	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	credentials: SponsorCallCredentials,
 	method: 'GET' | 'POST' | 'PUT',
 	path: string,
 	options: { readonly body?: unknown; readonly idempotencyKey?: string } = {}
@@ -87,7 +99,7 @@ async function callSponsor(
 		response = await credentials.fetch(`${SPONSOR_API_URL}${path}`, {
 			method,
 			headers: {
-				authorization: `Bearer ${credentials.apiKey}`,
+				...(credentials.apiKey === null ? {} : { authorization: `Bearer ${credentials.apiKey}` }),
 				accept: 'application/json',
 				...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
 				...(options.idempotencyKey === undefined
@@ -106,7 +118,7 @@ async function callSponsor(
 	} catch {
 		body = null;
 	}
-	return { status: response.status, body };
+	return { status: response.status, body, hasApiKey: credentials.apiKey !== null };
 }
 
 /** one member of the list the sponsor keeps, by the permissions their role grants. */
@@ -123,7 +135,7 @@ export type SponsoredMember = { readonly email: string; readonly money: boolean 
  * 429, and a 5xx or a fault is a failure to try again.
  */
 export async function putSponsorMembers(
-	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	credentials: SponsorCallCredentials,
 	snapshot: { readonly version: number; readonly members: readonly SponsoredMember[] }
 ): Promise<PaymentResult<null>> {
 	const answer = await callSponsor(credentials, 'PUT', '/members', {
@@ -139,7 +151,7 @@ export async function putSponsorMembers(
 
 /** keep only the status and local reason. a response or transport error may repeat the address. */
 export async function putNotificationAddress(
-	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	credentials: SponsorCallCredentials,
 	{ version, email }: { readonly version: number; readonly email: string | null }
 ): Promise<PaymentResult<null>> {
 	const answer = await callSponsor(credentials, 'PUT', '/notification-address', {
@@ -209,7 +221,12 @@ export function createSponsorProvider(credentials: SponsorCredentials): PaymentP
 		},
 
 		async verifyEvent(delivery: WebhookDelivery): Promise<PaymentResult<PaymentEvent>> {
-			const verified = await verifies(credentials.eventsSecret, delivery, Date.now());
+			const verified =
+				credentials.eventsSecret !== null
+					? await verifies(credentials.eventsSecret, delivery, Date.now())
+					: credentials.eventAuthenticated === true
+						? verifiesTrustedHeaders(delivery, Date.now())
+						: 'The delivery did not arrive over the host’s sponsor-event channel.';
 			if (verified !== null) return { ok: false, reason: 'bad_signature', detail: verified };
 			return sponsorEvent(parseJson(delivery.body));
 		},
@@ -420,14 +437,17 @@ function giftStateOf(state: string | null): RecurringGiftState {
  * through.
  */
 export async function readSponsorFeed(
-	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	credentials: SponsorCallCredentials,
 	after: number
 ): Promise<PaymentResult<SponsorFeed>> {
 	let response: Response;
 	try {
 		response = await credentials.fetch(`${SPONSOR_API_URL}/events?after=${after}`, {
 			method: 'GET',
-			headers: { authorization: `Bearer ${credentials.apiKey}`, accept: 'application/json' },
+			headers: {
+				...(credentials.apiKey === null ? {} : { authorization: `Bearer ${credentials.apiKey}` }),
+				accept: 'application/json'
+			},
 			signal: AbortSignal.timeout(TIMEOUT_MS)
 		});
 	} catch (error) {
@@ -439,7 +459,9 @@ export async function readSponsorFeed(
 	} catch {
 		body = null;
 	}
-	if (response.status !== 200) return refusal({ status: response.status, body });
+	if (response.status !== 200) {
+		return refusal({ status: response.status, body, hasApiKey: credentials.apiKey !== null });
+	}
 	const events = field(body, 'events');
 	const more = field(body, 'has_more');
 	if (!Array.isArray(events) || typeof more !== 'boolean') {
@@ -485,13 +507,16 @@ const BALANCE_TIMEOUT_MS = 5_000;
  * "balance unavailable".
  */
 export async function readSponsorBalance(
-	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>
+	credentials: SponsorCallCredentials
 ): Promise<PaymentResult<SponsorBalance>> {
 	let response: Response;
 	try {
 		response = await credentials.fetch(`${SPONSOR_API_URL}/balance`, {
 			method: 'GET',
-			headers: { authorization: `Bearer ${credentials.apiKey}`, accept: 'application/json' },
+			headers: {
+				...(credentials.apiKey === null ? {} : { authorization: `Bearer ${credentials.apiKey}` }),
+				accept: 'application/json'
+			},
 			signal: AbortSignal.timeout(BALANCE_TIMEOUT_MS)
 		});
 	} catch (error) {
@@ -509,7 +534,9 @@ export async function readSponsorBalance(
 	} catch {
 		body = null;
 	}
-	if (response.status !== 200) return refusal({ status: response.status, body });
+	if (response.status !== 200) {
+		return refusal({ status: response.status, body, hasApiKey: credentials.apiKey !== null });
+	}
 	const balance = balanceOf(body);
 	return balance === null ? unreadable('the balance') : { ok: true, value: balance };
 }
@@ -579,15 +606,27 @@ export function forgetSponsorBalances(): void {
  * next load asks again.
  */
 export async function readSponsorBalanceCached(
-	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	credentials: SponsorCallCredentials,
 	now: Date
 ): Promise<PaymentResult<SponsorBalance>> {
-	const held = balances.get(credentials.apiKey);
-	if (held !== undefined && now.getTime() - held.at < BALANCE_TTL_MS && now.getTime() >= held.at) {
-		return { ok: true, value: held.value };
+	const key =
+		credentials.apiKey !== null
+			? `key:${credentials.apiKey}`
+			: credentials.cacheKey !== undefined
+				? `binding:${credentials.cacheKey}`
+				: null;
+	if (key !== null) {
+		const held = balances.get(key);
+		if (
+			held !== undefined &&
+			now.getTime() - held.at < BALANCE_TTL_MS &&
+			now.getTime() >= held.at
+		) {
+			return { ok: true, value: held.value };
+		}
 	}
 	const read = await readSponsorBalance(credentials);
-	if (read.ok) balances.set(credentials.apiKey, { at: now.getTime(), value: read.value });
+	if (read.ok && key !== null) balances.set(key, { at: now.getTime(), value: read.value });
 	return read;
 }
 
@@ -597,6 +636,22 @@ function isSeq(value: unknown): value is number {
 
 /** how far a delivery's `webhook-timestamp` may be from this server's clock, either way. */
 const TOLERANCE_MS = 5 * 60_000;
+
+/**
+ * checks the `webhook-id` and `webhook-timestamp` headers on a delivery already authenticated by
+ * the host's sponsor-event channel (no HMAC signature is sent on a hosted service binding).
+ */
+function verifiesTrustedHeaders(delivery: WebhookDelivery, now: number): string | null {
+	const id = delivery.headers['webhook-id'];
+	const timestamp = delivery.headers['webhook-timestamp'];
+	if (id === undefined || id.trim() === '' || timestamp === undefined) {
+		return 'The delivery carried no `webhook-id` or `webhook-timestamp` header.';
+	}
+	if (!/^\d+$/.test(timestamp) || Math.abs(now - Number(timestamp) * 1000) > TOLERANCE_MS) {
+		return 'The delivery’s `webhook-timestamp` is more than five minutes from this server’s clock.';
+	}
+	return null;
+}
 
 /**
  * whether a delivery is signed with this site's events secret, under Standard Webhooks
@@ -1197,7 +1252,9 @@ function refusal(answer: Answer): PaymentFailure {
 		return {
 			ok: false,
 			reason,
-			detail: `${detail} \`SPONSOR_API_KEY\` is not a key the sponsor accepts; ask the sponsor for this site’s key.`
+			detail: answer.hasApiKey
+				? `${detail} \`SPONSOR_API_KEY\` is not a key the sponsor accepts; ask the sponsor for this site’s key.`
+				: `${detail} The sponsor did not accept this site’s connection; ask the sponsor to check it.`
 		};
 	}
 	const minimum = field(answer.body, 'minimum_minor');

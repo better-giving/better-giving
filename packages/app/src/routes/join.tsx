@@ -27,7 +27,7 @@ import { resolveAuthSecret, SIGNING_KEY_UNREADABLE } from '$lib/server/auth/sign
 import { readSetupState } from '$lib/server/config/setup-state';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { invalid, parseForm, unread } from '$lib/server/conform';
-import { sponsorApiKey } from '$lib/server/payments/factory';
+import { isSponsored } from '$lib/server/payments/factory';
 import { database, platform } from '../context';
 import type { Route } from './+types/join';
 
@@ -211,7 +211,7 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 		password: submission.value.password,
 		headers: request.headers,
 		now: new Date(),
-		sponsored: sponsorApiKey(env) !== null
+		sponsored: isSponsored(env)
 	});
 
 	if (!redeemed.ok) {

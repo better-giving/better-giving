@@ -19,7 +19,7 @@ export function nextNotificationDue(db: Db): Promise<Date | null> {
 }
 
 export async function sendNotificationAddress(
-	deps: { readonly db: Db; readonly apiKey: string; readonly fetch: typeof fetch },
+	deps: { readonly db: Db; readonly apiKey: string | null; readonly fetch: typeof fetch },
 	now: Date
 ): Promise<void> {
 	const { db } = deps;

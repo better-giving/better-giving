@@ -4,6 +4,7 @@ import { authorizeResumeCookie, readAuthorizeResume } from '$lib/server/auth/aut
 import { platformClientStatement } from '$lib/server/auth/platform-client';
 import { client } from '$lib/server/db/database.testing';
 import { createDb } from '$lib/server/db/client';
+import { carryingSponsorTransport } from '$lib/server/payments/sponsor-transport';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
@@ -124,6 +125,25 @@ describe('discovery', () => {
 		expect(body.claims_supported).not.toContain('given_name');
 		expect(body.claims_supported).not.toContain('family_name');
 		expect(body.claims_supported).toContain('updated_at');
+	});
+
+	it('answers the provider’s configuration on a binding-hosted site without SPONSOR_API_KEY or SPONSOR_EVENTS_SECRET', async () => {
+		const bindingHosted = carryingSponsorTransport(SELF_HOSTED, {
+			fetch: async () => new Response(null, { status: 404 })
+		});
+		const response = await answer(
+			() =>
+				discovery.loader(
+					args('/.well-known/openid-configuration', bindingHosted) as never
+				) as Promise<Response>
+		);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			issuer: SITE,
+			authorization_endpoint: `${SITE}/oauth2/authorize`,
+			token_endpoint: `${SITE}/oauth2/token`,
+			jwks_uri: `${SITE}/oauth2/jwks`
+		});
 	});
 
 	it('names the pinned origin as issuer when the request arrives at another', async () => {
