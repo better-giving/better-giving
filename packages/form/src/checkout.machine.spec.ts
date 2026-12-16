@@ -5405,7 +5405,7 @@ describe('the method picked on the first step', () => {
 		expect(calls.pledge).toEqual([]);
 		expect(toState(actor.getSnapshot())).toMatchObject({
 			step: 'give',
-			methodRow: { method: 'stock', name: 'Stocks' }
+			pickedMethod: 'stock'
 		});
 
 		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });

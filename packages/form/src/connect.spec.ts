@@ -740,6 +740,7 @@ describe('the crypto projection', () => {
 			payerComplete: true,
 			coinReview: {
 				heading: 'Review',
+				giftLabel: '19 XRP gift',
 				gift: 'About $19.00',
 				fee: '+ about $0.20',
 				feeLine: 'You add about $0.20 toward the processing fee.',

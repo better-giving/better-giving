@@ -100,10 +100,8 @@ import {
 	continueLabel,
 	methodRows,
 	methodTrigger,
-	reviewMethod,
 	type MethodRow,
-	type MethodTrigger,
-	type ReviewMethod
+	type MethodTrigger
 } from './methods';
 import {
 	giftEntry,
@@ -278,10 +276,10 @@ export type State =
 			 */
 			readonly method?: PaymentMethod;
 			/**
-			 * the row naming the rail the first step picked, where the rail is that pick
-			 * (`CheckoutInput.railFromPick`) and is not card (`reviewMethod` in ./methods.ts).
+			 * the rail the first step picked, where the flow stands on that pick
+			 * (`CheckoutInput.railFromPick`). absent where the payment box is the picker.
 			 */
-			readonly methodRow?: ReviewMethod;
+			readonly pickedMethod?: PaymentMethod;
 			/**
 			 * present exactly on a stock gift's review step: the gift and the program it goes to, as the
 			 * pledge screens list what was pledged (`pledgeSummary` in ./pledge.ts), in place of a
@@ -833,15 +831,33 @@ function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[]
 	return [gift, { label: 'Program', value: name }];
 }
 
-/** the review step's `methodRow`, where the rail is the first step's pick. */
-function reviewMethodOf(
+/** the coin review projection, where the gift is in crypto. */
+function coinReviewOf(
 	context: CheckoutSnapshot['context'],
 	fv: FormValue
-): { readonly methodRow?: ReviewMethod } {
+): { readonly coinReview?: CoinReview } {
+	const { inKind } = fv;
+	if (inKind?.kind !== 'coin') return {};
+	const ticker =
+		context.config.coins?.find((coin) => coin.coin === inKind.coin)?.ticker ?? inKind.coin;
+	return {
+		coinReview: coinReview(asPriced(context.config), {
+			quantity: inKind.quantity,
+			ticker,
+			giftMinor: fv.amountMinor,
+			covers: payerCoversFee(context.payerDraft),
+			feeMinor: context.estimate?.feeMinor ?? null,
+			totalMinor: shownTotalMinor(context) ?? fv.amountMinor
+		})
+	};
+}
+
+/** the rail the first step picked, where the flow stands on that pick. */
+function pickedMethodOf(context: CheckoutSnapshot['context']): {
+	readonly pickedMethod?: PaymentMethod;
+} {
 	const { method } = context.payerDraft;
-	if (!context.railFromPick || method === undefined) return {};
-	const row = reviewMethod(method, fv.inKind, context.config.coins);
-	return row === null ? {} : { methodRow: row };
+	return !context.railFromPick || method === undefined ? {} : { pickedMethod: method };
 }
 
 /**
@@ -977,20 +993,11 @@ export function toState(snapshot: CheckoutSnapshot): State {
 						...(context.payerDraft.method === undefined
 							? {}
 							: { method: context.payerDraft.method }),
-						...reviewMethodOf(context, fv),
+						...pickedMethodOf(context),
 						...(fv.inKind?.kind === 'stock'
 							? { stockSummary: stockSummaryOf(context.config, fv) }
 							: {}),
-						...(fv.inKind?.kind === 'coin'
-							? {
-									coinReview: coinReview(asPriced(context.config), {
-										giftMinor: fv.amountMinor,
-										covers: payerCoversFee(context.payerDraft),
-										feeMinor: context.estimate?.feeMinor ?? null,
-										totalMinor: shownTotalMinor(context) ?? fv.amountMinor
-									})
-								}
-							: {})
+						...coinReviewOf(context, fv)
 					};
 		case 'mandate':
 			return fv === null || context.quote === null

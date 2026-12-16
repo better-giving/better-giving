@@ -2054,6 +2054,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 [part~='action'] {
 	position: relative;
 	inline-size: 100%;
+	white-space: normal;
+	text-wrap: balance;
 	font-variant-numeric: tabular-nums lining-nums;
 }
 
