@@ -1,4 +1,4 @@
-import { and, eq, notExists, type SQL, sql } from 'drizzle-orm';
+import { and, eq, exists, notExists, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { image, orgProfile, type OrgProfile } from '../db/schema';
 import { freeImageStatements } from '../images/free';
@@ -202,8 +202,8 @@ export async function updateOrgDetails(
 }
 
 /**
- * writes the address this deployment reaches the organisation at, and nothing beside it, where the
- * row still carries `version`. `null` clears it.
+ * updates only the notification address on the profile at `version`. A sponsored site queues
+ * the same value in this batch. A null address clears the previous value.
  *
  * an update and never an insert: a row cannot exist without a legal name
  * (`org_profile_legal_name_not_blank_check`), so an address saved ahead of the details has no row
@@ -213,13 +213,40 @@ export async function updateOrgDetails(
 export async function updateOrgNotificationEmail(
 	db: Db,
 	version: Date,
-	email: string | null
+	email: string | null,
+	sponsored: boolean
 ): Promise<OrgSave> {
-	const written = await db
+	const guard = and(eq(orgProfile.id, ORG_PROFILE_ID), eq(orgProfile.updatedAt, version));
+	const now = Date.now();
+	const save = db
 		.update(orgProfile)
-		.set({ notificationEmail: email })
-		.where(and(eq(orgProfile.id, ORG_PROFILE_ID), eq(orgProfile.updatedAt, version)))
+		.set({ notificationEmail: email, updatedAt: new Date(Math.max(now, version.getTime() + 1)) })
+		.where(guard)
 		.returning({ id: orgProfile.id });
+
+	// Both inserts see the same profile as the guarded update. An edit from a stale page
+	// cannot advance the counter or replace a pending delivery. The batch rolls back as one.
+	const current = exists(db.select({ id: orgProfile.id }).from(orgProfile).where(guard));
+	const written = sponsored
+		? (
+				await db.batch([
+					db.run(sql`
+					insert into notification_address_version (id, version, updated_at)
+					select ${ORG_PROFILE_ID}, 1, ${now} where ${current}
+					on conflict (id) do update set
+						version = notification_address_version.version + 1, updated_at = excluded.updated_at`),
+					db.run(sql`
+					insert into notification_address_outbox (id, version, email, next_attempt_at, updated_at)
+					select id, version, ${email}, ${now}, ${now} from notification_address_version
+					where id = ${ORG_PROFILE_ID} and ${current}
+					on conflict (id) do update set
+						version = excluded.version, email = excluded.email, attempts = 0,
+						next_attempt_at = excluded.next_attempt_at, leased_until = null,
+						last_error = null, updated_at = excluded.updated_at`),
+					save
+				])
+			)[2]
+		: await save;
 	if (written.length > 0) return 'saved';
 	return (await readOrgProfile(db)) === null ? 'no-profile' : 'stale';
 }

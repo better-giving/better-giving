@@ -28,7 +28,8 @@ const OUTBOX_GROUPS: readonly OutboxGroup[] = [
 	'match',
 	'crypto',
 	'refunds',
-	'members'
+	'members',
+	'notifications'
 ];
 
 export type RunDeps = {

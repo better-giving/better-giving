@@ -12,6 +12,7 @@ import { data, Form, href, Link } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { savedSection } from '$lib/admin/saved-section';
+import { sponsorApiKey } from '$lib/server/payments/factory';
 import { screenTitle } from '$lib/admin/screen-title';
 import {
 	FormRefusal,
@@ -120,9 +121,10 @@ export async function action({ context, request }: Route.ActionArgs) {
 	const version = submittedVersion(body);
 	let saved: Awaited<ReturnType<typeof updateOrgNotificationEmail>>;
 	try {
-		saved = await updateOrgNotificationEmail(context.get(database), version, parsed.value);
-	} catch (e) {
-		console.error('saving the notification address failed:', e);
+		const hosted = sponsorApiKey(context.get(platform).env) !== null;
+		saved = await updateOrgNotificationEmail(context.get(database), version, parsed.value, hosted);
+	} catch {
+		console.error('saving the notification address failed');
 		return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
 	}
 	if (saved !== 'saved') {

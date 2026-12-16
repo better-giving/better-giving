@@ -137,6 +137,21 @@ export async function putSponsorMembers(
 	return answer.status === 200 ? { ok: true, value: null } : refusal(answer);
 }
 
+/** Only the status and local reason are safe to keep. Either error body may repeat the address. */
+export async function putNotificationAddress(
+	credentials: Pick<SponsorCredentials, 'apiKey' | 'fetch'>,
+	{ version, email }: { readonly version: number; readonly email: string | null }
+): Promise<PaymentResult<null>> {
+	const answer = await callSponsor(credentials, 'PUT', '/notification-address', {
+		body: { version, email },
+		idempotencyKey: `notification-address-${version}`
+	});
+	if ('ok' in answer) return { ok: false, reason: answer.reason, detail: answer.reason };
+	if (answer.status === 200) return { ok: true, value: null };
+	const reason = reasonOfStatus(answer.status);
+	return { ok: false, reason, detail: `${answer.status} ${reason}` };
+}
+
 export function createSponsorProvider(credentials: SponsorCredentials): PaymentProvider {
 	const call = (
 		method: 'GET' | 'POST',

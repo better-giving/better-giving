@@ -72,7 +72,8 @@ import type { PostableAccountId } from './postable';
 //             `formId` helper; `pledge.id` is the uuid the donor's form minted, which the
 //             gift a received pledge becomes takes as its `donation.id`
 //             (../donations/receive-pledge.ts); `org_profile`, `quickbooks_connection`,
-//             `sponsor_event_cursor`, `member_list` and `member_snapshot_outbox` are singletons
+//             `sponsor_event_cursor`, `member_list`, `member_snapshot_outbox`,
+//             `notification_address_version` and `notification_address_outbox` are singletons
 //             with a fixed id; `dispute`,
 //             `quickbooks_sync` and `image_bytes` are keyed by their parent row's id; and
 //             `webhook_delivery`, `supporter_link`, `supporter_session`, `pledge_rail` and
@@ -4311,6 +4312,46 @@ export const memberList = sqliteTable(
 );
 
 export type MemberList = typeof memberList.$inferSelect;
+
+/** One counter per site. Acknowledging a send never resets it. */
+export const notificationAddressVersion = sqliteTable(
+	'notification_address_version',
+	{
+		id: text('id').primaryKey(),
+		version: integer('version').notNull(),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('notification_address_version_id_check', sql`${t.id} = 'default'`),
+		check('notification_address_version_version_check', sql`${t.version} >= 1`)
+	]
+);
+
+/** One pending value, including a clear (null). A claim reads the version and value together. */
+export const notificationAddressOutbox = sqliteTable(
+	'notification_address_outbox',
+	{
+		id: text('id').primaryKey(),
+		version: integer('version').notNull(),
+		email: text('email'),
+		status: text('status').$type<'pending'>().notNull().default('pending'),
+		attempts: integer('attempts').notNull().default(0),
+		nextAttemptAt: at('next_attempt_at').notNull(),
+		leasedUntil: at('leased_until'),
+		/** Only a local reason, since a remote error can contain the address. */
+		lastError: text('last_error'),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('notification_address_outbox_id_check', sql`${t.id} = 'default'`),
+		check('notification_address_outbox_version_check', sql`${t.version} >= 1`),
+		check('notification_address_outbox_status_check', enumCheck(t.status, ['pending'])),
+		check('notification_address_outbox_attempts_check', sql`${t.attempts} >= 0`),
+		check('notification_address_outbox_last_error_not_blank_check', optionalNotBlank(t.lastError))
+	]
+);
 
 export const MEMBER_SNAPSHOT_STATUSES = ['pending'] as const;
 
