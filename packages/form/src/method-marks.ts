@@ -1,5 +1,6 @@
-// each rail's mark as the picker and the review step draw it. stocks are the one difference: the
-// picker shows Tesla's icon as an example (./method-drawer.ts), the review step the glyph here. a
+// each rail's mark as the picker (./method-drawer.ts) and the payment box's own rows
+// (./embed/rows.ts) draw it. stocks are the one difference: the picker shows Tesla's icon as an
+// example, while this table holds the generic glyph. a
 // brand's is the registry's payment-logos file (./registry/styles/payment-logos.usage.md).
 //
 // the files reach the card inside the bundle, so a form embedded in a page this project does not own
@@ -18,7 +19,7 @@ import type { PaymentMethod } from './v1';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** the class every mark is drawn with, which ./styles/seams.css sizes in the review step's row. */
+/** the class every mark is drawn with. */
 const MARK = 'method-mark';
 
 type Mark =

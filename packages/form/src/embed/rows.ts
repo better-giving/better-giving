@@ -23,8 +23,7 @@
 // drawn as what it holds, with no head, no frame and no closed state, since there is no choice for
 // a head to offer (`stand` below).
 //
-// a row's mark is its rail's own, from `methodMark` in ../method-marks.ts, as the review step draws
-// it.
+// a row's mark is its rail's own, from the shared method-marks table (`methodMark` in ../method-marks.ts).
 
 import { methodMark } from '../method-marks';
 import rowStyles from '../styles/rows.css?inline';

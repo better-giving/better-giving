@@ -1392,7 +1392,7 @@ describe('the ACH mandate', () => {
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		actor.send({ type: 'DECLINE_MANDATE' });
-		// back on the review step, whose Change is the way to another rail.
+		// back on the review step; step 1 is the way to another rail.
 		expect(actor.getSnapshot().value).toBe('give');
 	});
 });

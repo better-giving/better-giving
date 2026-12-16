@@ -8522,6 +8522,25 @@ describe('a crypto gift', () => {
 		expect(action(card).textContent).toBe('Continue');
 	});
 
+	it('keeps the coin label, Continue and hidden receipt line steady while minting', async () => {
+		const card = await onCoin('USDT', {
+			config: { ...CRYPTO, receipts: true },
+			ports: { quote: () => new Promise<never>(() => {}) }
+		});
+		await throughDetails(card);
+
+		action(card).click();
+		await settle();
+
+		expect(action(card).getAttribute('aria-busy')).toBe('true');
+		expect(action(card).textContent).toBe('Continue');
+		expect(card.text('.step-give [part~="summary"] .row:first-child')).toBe(
+			'25 USDT giftAbout $25.00'
+		);
+		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
+		expect(drawn(card.find('.step-give .aside'))).toBe(false);
+	});
+
 	it('says nothing under the fee switch while the fee is not covered', async () => {
 		const card = await onCoin();
 		await throughDetails(card);
@@ -12457,6 +12476,8 @@ describe('the review step, per way to pay', () => {
 		await settle();
 
 		expect(asked.map((request) => request.method)).toEqual(['apple_pay']);
+		expect(submit(card).hidden).toBe(true);
+		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	// the server moved the total the wallet's sheet stated, so the sheet was refused
@@ -12546,6 +12567,22 @@ describe('the review step, per way to pay', () => {
 		expect(box(venmo).hidden).toBe(true);
 		expect(submit(venmo).hidden).toBe(false);
 		expect(submit(venmo).textContent).toBe('Donate $26.42 with Venmo');
+	});
+
+	it('keeps PayPal’s label, hidden payment box and hidden receipt line steady while quoting', async () => {
+		const card = await atReview({
+			config: { ...EVERY_RAIL, receipts: true },
+			method: 'paypal',
+			ports: { quote: () => new Promise<never>(() => {}) }
+		});
+
+		submit(card).click();
+		await settle();
+
+		expect(submit(card).getAttribute('aria-busy')).toBe('true');
+		expect(submit(card).textContent).toBe('Donate $26.42 with PayPal');
+		expect(box(card).hidden).toBe(true);
+		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	it('tells the payment surface the rail, the currency and the lines the receipt states', async () => {

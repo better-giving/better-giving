@@ -1572,7 +1572,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 .row {
 	display: grid;
-	grid-template-columns: 1fr auto;
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: baseline;
 	gap: var(--_sp1) var(--_sp3);
 }
@@ -1590,9 +1590,18 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * selects it, the total draws it larger and ./motion.css moves it — so a name wearing it would be
  * drawn and animated as an amount by every one of those rules.
  *
- * `anywhere` is what keeps a long cause off the card's width: the column is `auto`, so without it
- * a single unbroken name sets the track wider than the card and takes the receipt with it.
+ * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
+ * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
+ * unbroken cause name from overflowing that track and taking the receipt with it.
  */
+.row.program {
+	grid-template-columns: auto minmax(0, 1fr);
+}
+
+.row.program .row-label {
+	overflow-wrap: normal;
+}
+
 .row .program-name {
 	text-align: end;
 	overflow-wrap: anywhere;
@@ -1621,6 +1630,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	gap: var(--_sp1);
 	color: var(--_n11);
 	font-size: var(--_t-sm);
+	overflow-wrap: anywhere;
 }
 
 .row.total .row-label {
@@ -2040,11 +2050,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * the action: the registry's primary button on the element (`.ds-btn.ds-btn-primary.ds-btn-lg`,
  * ../registry/styles/button-css.css), which paints it, sizes it and draws its hover, press, busy
- * and focus. what is the form's is that it spans the column, that the spinner is placed against it
- * out of flow (a registry gap the head of ./tokens.css lists), and that its figures are tabular, so
- * a total in its label never reflows as it changes. the registry's flex gap between a mark and its
- * words goes unused: the label is the action's only in-flow child. "is not restated on a press by
- * the form’s sheets" in ./press-gap.spec.ts keeps the form from stating a gap of its own.
+ * and focus. what is the form's is that it spans the column, that longer labels wrap cleanly
+ * (`white-space: normal; text-wrap: balance`), that large actions reserve symmetric inline space
+ * for the out-of-flow spinner so busy labels never overlap it, that the spinner is placed against
+ * it out of flow (a registry gap the head of ./tokens.css lists), and that its figures are tabular,
+ * so a total in its label never reflows as it changes. the registry's flex gap between a mark and
+ * its words goes unused: the label is the action's only in-flow child. "is not restated on a press
+ * by the form’s sheets" in ./press-gap.spec.ts keeps the form from stating a gap of its own.
  *
  * busy is a report, not a gate: the press is bounded by the flow's shape — `quoting` has no `SUBMIT`
  * handler. the label does not change: its width would jump, and the label is a promise about the
@@ -2057,6 +2069,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	white-space: normal;
 	text-wrap: balance;
 	font-variant-numeric: tabular-nums lining-nums;
+}
+
+[part~='action'].ds-btn-lg {
+	padding-inline: calc(var(--_sp4) + var(--ds-spacing) * 5 + var(--_sp2));
 }
 
 /*

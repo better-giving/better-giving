@@ -1292,12 +1292,13 @@ function oneTimeOffered(state: State): state is State & { readonly step: 'give' 
 }
 
 /**
- * the words of a coin gift's review step, present on that step alone (`coinReview` in ./connect.ts).
+ * the words of a coin gift's review step, present on that step and carried through `working` while
+ * the step stays on screen (`coinReview` in ./connect.ts).
  * the step is then the receipt, its fee switch and one press: the coin's rail is already chosen, so
  * no payment method is listed and no provider's fields are asked for.
  */
 function coinReviewOf(state: State): CoinReview | undefined {
-	return state.step === 'give' ? state.coinReview : undefined;
+	return state.step === 'give' || state.step === 'working' ? state.coinReview : undefined;
 }
 
 /**
@@ -1305,7 +1306,7 @@ function coinReviewOf(state: State): CoinReview | undefined {
  * ./connect.ts). absent where the payment box is the picker.
  */
 function pickedRail(state: State): PaymentMethod | undefined {
-	return state.step === 'give' ? state.pickedMethod : undefined;
+	return state.step === 'give' || state.step === 'working' ? state.pickedMethod : undefined;
 }
 
 /**
@@ -4451,7 +4452,7 @@ export function createCard(
 
 	/** a stock gift's list on the review step, standing in the receipt's place there and nowhere else. */
 	function updateStockSummary(state: State): void {
-		const rows = state.step === 'give' ? state.stockSummary : undefined;
+		const rows = state.step === 'give' || state.step === 'working' ? state.stockSummary : undefined;
 		stockSummary.set(rows ?? null);
 		setHidden(summary, rows !== undefined);
 	}
@@ -4884,15 +4885,9 @@ export function createCard(
 		// the control that spends the money restates it, and names PayPal or Venmo where Donate itself
 		// opens that processor's window with no fields or branded button drawn on the step.
 		const rail = pickedRail(state);
-		const submitMethod =
-			state.step === 'give'
-				? state.pickedMethod
-				: state.step === 'working'
-					? state.method
-					: undefined;
 		const donateLabel =
-			submitMethod === 'paypal' || submitMethod === 'venmo'
-				? `Donate ${money(totalMinor)} with ${PAYMENT_METHOD_LABELS[submitMethod]}`
+			rail === 'paypal' || rail === 'venmo'
+				? `Donate ${money(totalMinor)} with ${PAYMENT_METHOD_LABELS[rail]}`
 				: `Donate ${money(totalMinor)}`;
 		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
 

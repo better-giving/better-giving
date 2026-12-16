@@ -347,6 +347,14 @@ export type State =
 			 * the last one shown (./views.ts).
 			 */
 			readonly phase: WorkingPhase;
+			/**
+			 * carried from the review step while a press is in flight, because the card keeps that step
+			 * on screen (`visibleStep` in ./views.ts) and every rail-specific control stays put until the
+			 * next screen arrives.
+			 */
+			readonly pickedMethod?: PaymentMethod;
+			readonly stockSummary?: readonly PledgeRow[];
+			readonly coinReview?: CoinReview;
 	  } & CommittedRail)
 	| ({ readonly step: 'redirecting' } & CommittedRail)
 	| ({
@@ -883,7 +891,19 @@ export function toState(snapshot: CheckoutSnapshot): State {
 	const rail: CommittedRail = context.payer === null ? {} : { method: context.payer.method };
 	/** the shape every collapsed arm below returns, so the phase cannot be forgotten on one of them. */
 	const working = (phase: WorkingPhase): State =>
-		fv === null ? { step: 'working', phase, ...rail } : { step: 'working', fv, phase, ...rail };
+		fv === null
+			? { step: 'working', phase, ...rail, ...pickedMethodOf(context) }
+			: {
+					step: 'working',
+					fv,
+					phase,
+					...rail,
+					...pickedMethodOf(context),
+					...(fv.inKind?.kind === 'stock'
+						? { stockSummary: stockSummaryOf(context.config, fv) }
+						: {}),
+					...coinReviewOf(context, fv)
+				};
 
 	switch (step) {
 		case 'amount': {
@@ -1448,8 +1468,8 @@ export function connect<
 
 		continueButton: button({ onClick: () => send({ type: 'CONTINUE' }) }),
 
-		// no rail control past the first step: the drawer's pick (`pickMethod` above) is the rail, and
-		// the review step's Change goes back to that step for another.
+		// no rail control past the first step: the drawer's pick (`pickMethod` above) is the rail;
+		// returning to the first step picks another.
 
 		// the receipt needs a name and somewhere to send itself; nothing here is a marketing
 		// field. each carries its own value so a layout never reads `payerDraft` directly.

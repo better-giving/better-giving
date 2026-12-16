@@ -71,7 +71,7 @@ export const TOTAL = 'Total';
 
 /**
  * a coin gift's review step as it reads: the money step's receipt with its fee switch, naming the
- * coin amount and ticker on the gift line and stating every dollar figure as "about" because the
+ * coin amount and ticker on the gift line and stating every currency figure as "about" because the
  * coin is valued when it arrives. `fee` stands beside the switch only while it is on; `feeLine`
  * says what the switch does either way, and both are `null` where it is on and the rail prices no
  * fee, which leaves nothing true to add.

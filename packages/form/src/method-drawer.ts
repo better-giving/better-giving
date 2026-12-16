@@ -20,7 +20,7 @@ import { type BottomSheet, bottom_sheet } from './registry/styles/bottom-sheet-c
 import tesla from './tesla.ico?inline';
 import type { PaymentMethod } from './v1';
 
-// the Tesla icon stands for Stocks in the picker alone: the review step can refer to any ticker.
+// the Tesla icon stands for Stocks in the picker alone as an example; ./method-marks.ts keeps the generic glyph.
 function pickerMark(doc: Document, method: PaymentMethod): Element {
 	if (method !== 'stock') return methodMark(doc, method);
 	const image = doc.createElement('img');
