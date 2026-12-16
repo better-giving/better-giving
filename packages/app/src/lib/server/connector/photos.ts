@@ -11,10 +11,11 @@ import { hashOf, randomToken } from './keys';
 
 // the photo link: the one way a chat adds a photo, since a chat app cannot hand this deployment a
 // file. `photos.upload_link` makes a single-use link for one photo on one page; the operator opens
-// it on their phone (src/routes/photo.$token.tsx), which needs no dashboard session — the link is
-// the permission, and it is good for `PHOTO_LINK_TTL_MS`, for one upload, while the connection that
-// asked for it stands. the photo lands in the draft only, through `editPageDraft`. only a campaign
-// holds photos: the donation page draws one fixed layout with none.
+// it on their phone (src/routes/photo.$token.tsx), or a server caller posts to the token-free
+// endpoint (src/routes/photo._index.ts) with the token in `Authorization: Bearer`. neither needs a
+// dashboard session — the token is the permission, and it is good for `PHOTO_LINK_TTL_MS`, for one
+// upload, while the connection that asked for it stands. the photo lands in the draft only, through
+// `editPageDraft`. only a campaign holds photos: the donation page draws one fixed layout with none.
 
 export const PHOTO_LINK_TTL_MS = 30 * 60_000;
 
@@ -35,7 +36,7 @@ function parseSlot(posted: string): Slot | null {
 export type PhotoTarget = { readonly kind: 'campaign'; readonly id: string };
 
 export type MadeLink =
-	| { readonly ok: true; readonly url: string; readonly expiresAt: Date }
+	| { readonly ok: true; readonly url: string; readonly token: string; readonly expiresAt: Date }
 	| {
 			readonly ok: false;
 			readonly status: 404 | 422;
@@ -118,7 +119,7 @@ export async function makePhotoLink(
 		createdAt: now,
 		expiresAt
 	});
-	return { ok: true, url: `${origin}${PHOTO_LINK_PATH}/${token}`, expiresAt };
+	return { ok: true, url: `${origin}${PHOTO_LINK_PATH}/${token}`, token, expiresAt };
 }
 
 /** the live link `token` is — unexpired, unused, its connection not disconnected — or `null`. */

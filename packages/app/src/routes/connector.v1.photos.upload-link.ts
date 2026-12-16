@@ -16,7 +16,10 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 		await jsonBody(request)
 	);
 	if (!made.ok) return connectorProblem(made.status, made.code, 'Refused', made.detail);
-	return connectorJson({ url: made.url, expires_at: made.expiresAt.toISOString() }, 201);
+	return connectorJson(
+		{ url: made.url, token: made.token, expires_at: made.expiresAt.toISOString() },
+		201
+	);
 }
 
 export function loader({ request }: Route.LoaderArgs): Response {
