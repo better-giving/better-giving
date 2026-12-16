@@ -1,13 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { href, useFetcher, useSearchParams, useSubmit } from 'react-router';
+import { batchesFrom } from '$lib/admin/load-more';
 import { useTableFilters } from '$lib/admin/table-filters';
 import { type FilterDef, filterSearch } from '$lib/table-filters';
 import { type AdminActionData, resultFor } from '$lib/admin/use-admin-form';
-import { readNextBatch } from '$lib/next-batch';
 import {
 	type RowOutcome,
 	type RowPress,
-	type SupporterPageBatch,
 	type SupporterPageRow,
 	SupporterPages,
 	type SupporterSetting
@@ -56,7 +55,7 @@ const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA })
 /** the fetcher a row's presses go through, one per page. */
 const pressKey = (pageId: string) => `supporter-page-press-${pageId}`;
 
-/** where Show more pages asks for the batch after the last one the screen holds. */
+/** where Load more asks for the batch after the last one the screen holds. */
 const MORE = href('/admin/campaigns/supporter-pages/more');
 
 export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
@@ -77,8 +76,8 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 	};
 	const settingRefused = resultFor(SETTING, setting.data)?.error?.['']?.at(-1) ?? null;
 	const filtering = useTableFilters(tab.filters);
-	// the filter keys the first batch was read under: Show more pages asks under them, and the
-	// batches it brought start over when they change.
+	// the filter keys the first batch was read under: Load more asks under them, and the list starts
+	// over when they change.
 	const [search] = useSearchParams();
 	const under = filterSearch(search, tab.filters).toString();
 	return (
@@ -100,14 +99,7 @@ export function SupporterTab({ tab }: { readonly tab: SupporterTabData }) {
 				filtering={filtering}
 				filtered={tab.filtered}
 				listedUnder={under}
-				onShowMore={(after) =>
-					readNextBatch<SupporterPageBatch & { readonly kind: 'pages' }>(
-						MORE,
-						after,
-						'pages',
-						new URLSearchParams(under)
-					)
-				}
+				onLoadMore={batchesFrom(MORE, under)}
 				presses={presses}
 				onSaveSetting={(body) => setting.submit(body, { method: 'post' })}
 				onHide={press}

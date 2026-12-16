@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { useAfterPaint } from '$lib/admin/after-paint';
 import { useAnswerRevision } from '$lib/admin/answer-revision';
+import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import { buttonState } from '$lib/admin/save-button-state';
 import { screenTitle } from '$lib/admin/screen-title';
 import { LocalTime } from '$lib/admin/viewer-time.react';
@@ -79,8 +80,9 @@ import type { Route } from './+types/_app.admin.integrations.webhooks.$id';
 // destination too, since it is how a fix is checked before the resume; what it posts, and why it
 // changes nothing, is `sendTestWebhook`'s doc in $lib/server/webhooks/deliver.ts.
 //
-// the recent deliveries are the destination's latest rows, and the page states no period for them:
-// how far back they reach is whatever the delivery table still holds.
+// the recent deliveries open on the destination's latest, and Load more brings the ones before them.
+// the page states no period for them: how far back they reach is whatever the delivery table still
+// holds.
 
 const NOT_HERE =
 	'No page at /admin/integrations/webhooks/:id for a member’s session. Webhook destinations are ' +
@@ -108,9 +110,6 @@ const titleOf = (url: string) => url.replace(/^https:\/\//, '');
 
 const screen = (id: string) => href('/admin/integrations/webhooks/:id', { id });
 
-/** how many of its deliveries the page lists. */
-const RECENT_DELIVERIES = 50;
-
 export const handle = {
 	crumbs: ({ pathname, loaderData }) => [
 		{ href: href('/admin/integrations/webhooks'), label: 'Webhooks' },
@@ -130,9 +129,9 @@ export async function loader({ context, params, request, url }: Route.LoaderArgs
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
 
 	const db = context.get(database);
-	const [destination, deliveries] = await Promise.all([
+	const [destination, { deliveries, next }] = await Promise.all([
 		readDestination(db, params.id),
-		listDeliveries(db, params.id, RECENT_DELIVERIES)
+		listDeliveries(db, params.id)
 	]);
 	if (destination === null) notFound(noSuchDestination(params.id));
 
@@ -165,15 +164,10 @@ export async function loader({ context, params, request, url }: Route.LoaderArgs
 						: null,
 			added: added?.marker === destination.id,
 			saved: saved?.marker === SAVED,
-			deliveries: deliveries.map((delivery) => ({
-				id: delivery.id,
-				event: delivery.event,
-				status: delivery.status,
-				// the instant, which `LocalTime` writes in the viewer's zone ($lib/admin/viewer-time.react.tsx).
-				at: delivery.createdAt.toISOString(),
-				answer: delivery.lastStatus,
-				attempts: delivery.attempts
-			}))
+			deliveries,
+			// the cursor past them, which ./_app.admin.integrations.webhooks.$id_.deliveries.ts reads the
+			// next ones after: null where they are all of them.
+			nextDeliveries: next
 		},
 		{ headers }
 	);
@@ -388,7 +382,7 @@ export default function Destination({ loaderData, actionData }: Route.ComponentP
 						: `${held === 1 ? 'One event is' : `${held} events are`} held until you resume.`}
 				</Banner>
 			) : null}
-			<RecentDeliveries deliveries={loaderData.deliveries} />
+			<RecentDeliveries id={id} first={loaderData.deliveries} next={loaderData.nextDeliveries} />
 			<SigningSecret secret={loaderData.signingSecret} />
 			<Editor loaderData={loaderData} actionData={actionData} />
 			<Section>
@@ -430,8 +424,22 @@ const DELIVERY_COLUMNS = [
 	{ key: 'attempts', label: 'Attempts', kind: 'count' }
 ] as const;
 
-/** the destination's latest deliveries, newest first, as the loader read them. */
-function RecentDeliveries({ deliveries }: { readonly deliveries: Loaded['deliveries'] }) {
+/** the destination's deliveries, newest first: the loader's, then every one Load more brought. */
+function RecentDeliveries({
+	id,
+	first,
+	next
+}: {
+	readonly id: string;
+	readonly first: Loaded['deliveries'];
+	readonly next: Loaded['nextDeliveries'];
+}) {
+	const { rows: deliveries, more } = useLoadMore({
+		rows: first,
+		next,
+		under: id,
+		read: batchesFrom(href('/admin/integrations/webhooks/:id/deliveries', { id }), '')
+	});
 	return (
 		<Section>
 			<h2 id="recent-deliveries-heading">Recent deliveries</h2>
@@ -452,6 +460,7 @@ function RecentDeliveries({ deliveries }: { readonly deliveries: Loaded['deliver
 						attempts: delivery.attempts
 					}
 				}))}
+				more={more}
 				empty="No deliveries yet"
 			/>
 		</Section>

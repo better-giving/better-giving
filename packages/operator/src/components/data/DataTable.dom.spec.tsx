@@ -190,26 +190,26 @@ describe('a table mounted into a document', () => {
 		expect(root.querySelector('.ds-table-scroll')?.getAttribute('tabindex')).toBe('0');
 	});
 
-	it('shows a capped list’s note after its caption, and nowhere when nothing is counted', () => {
+	it('shows how many rows are drawn after its caption, and nowhere when nothing is counted', () => {
 		const capped = render(DataTable, {
 			caption: '2 gifts, newest first.',
-			capNote: 'Showing the first 2.',
+			capNote: 'Showing 2.',
 			columns: COLUMNS,
 			rows: GIFTS
 		});
 		const empty = render(DataTable, {
 			caption: 'Gifts',
-			capNote: 'Showing the first 2.',
+			capNote: 'Showing 2.',
 			columns: COLUMNS,
 			rows: [],
 			empty: 'No gifts yet.'
 		});
 
 		expect(capped.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'2 gifts, newest first. Showing the first 2.'
+			'2 gifts, newest first. Showing 2.'
 		);
 		expect(empty.querySelector('.adm-tablecaption')).toBeNull();
-		expect(empty.textContent).not.toContain('Showing the first 2.');
+		expect(empty.textContent).not.toContain('Showing 2.');
 	});
 
 	it('drops the frame’s stop once the table fits, writing no tabindex at all as the registry does', () => {
@@ -1414,5 +1414,151 @@ describe('a table filtered from its column heads', () => {
 
 		expect(root.querySelector('.adm-tablelead')).toBeNull();
 		expect(root.querySelector('[data-filter-trigger]')).toBeNull();
+	});
+});
+
+describe('Load more', () => {
+	const OLDER: Row = {
+		id: 'gift-joan',
+		cells: { received: '2026-07-02', donor: 'Joan Clarke', amount: '£8.00' }
+	};
+	const table = (over: object) => ({
+		caption: 'Gifts, newest first.',
+		columns: COLUMNS,
+		rows: GIFTS,
+		...over
+	});
+	const press = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('tfoot button');
+	const status = (root: HTMLElement) => root.querySelector('[role="status"]')?.textContent;
+
+	it('ends the table on the press, in one cell across every column', () => {
+		const onLoad = vi.fn();
+		const root = render(DataTable, table({ more: { state: 'idle', onLoad } }));
+		const cells = root.querySelectorAll('table > tfoot > tr > td');
+
+		expect(cells).toHaveLength(1);
+		expect(cells[0]?.getAttribute('colspan')).toBe('3');
+		expect(press(root)?.textContent).toBe('Load more');
+		act(() => press(root)?.click());
+		expect(onLoad).toHaveBeenCalledOnce();
+	});
+
+	it('draws no foot once every row is here, and no announcements on a list read whole', () => {
+		const here = render(DataTable, table({ more: null }));
+		const whole = render(DataTable, table({}));
+
+		expect(here.querySelector('tfoot')).toBeNull();
+		expect(whole.querySelector('tfoot')).toBeNull();
+		expect(whole.querySelector('[role="status"], [role="alert"]')).toBeNull();
+	});
+
+	it('holds the press busy and focusable while the rows are on their way', () => {
+		const onLoad = vi.fn();
+		const root = render(DataTable, table({ more: { state: 'loading', onLoad } }));
+
+		expect(press(root)?.textContent).toBe('Loading');
+		expect(press(root)?.getAttribute('aria-busy')).toBe('true');
+		expect(press(root)?.getAttribute('aria-disabled')).toBe('true');
+		expect(press(root)?.disabled).toBe(false);
+		act(() => press(root)?.click());
+		expect(onLoad).not.toHaveBeenCalled();
+	});
+
+	it('says a failed load on the press and aloud, and the press asks again', () => {
+		const onLoad = vi.fn();
+		const { root, again } = mount(DataTable, table({ more: { state: 'loading', onLoad } }));
+		const alert = root.querySelector('[role="alert"]');
+		expect(alert?.textContent).toBe('');
+
+		again(table({ more: { state: 'failed', onLoad } }));
+
+		expect(press(root)?.textContent).toBe('Couldn’t load more. Try again.');
+		expect(alert?.textContent).toBe('Couldn’t load more. Try again.');
+		act(() => press(root)?.click());
+		expect(onLoad).toHaveBeenCalledOnce();
+	});
+
+	it('says how many rows stand once more arrive, and keeps focus on the press while any remain', () => {
+		const more = { state: 'idle', onLoad: () => {} };
+		const { root, again } = mount(DataTable, table({ more }));
+		expect(status(root)).toBe('');
+		press(root)?.focus();
+		act(() => press(root)?.click());
+
+		again(table({ rows: [...GIFTS, OLDER], more }));
+
+		expect(status(root)).toBe('3 rows shown');
+		expect(document.activeElement).toBe(press(root));
+	});
+
+	it('says no count once a filter replaces the rows it counted', () => {
+		const more = { state: 'idle', onLoad: () => {} };
+		const { root, again } = mount(DataTable, table({ more }));
+		act(() => press(root)?.click());
+		again(table({ rows: [...GIFTS, OLDER], more }));
+
+		again(table({ rows: [OLDER], more }));
+
+		expect(status(root)).toBe('');
+	});
+
+	it('says no count when the rows are put in a new order after a press that failed', () => {
+		const more = { state: 'idle', onLoad: () => {} };
+		const { root, again } = mount(DataTable, table({ more }));
+		act(() => press(root)?.click());
+		again(table({ more: { ...more, state: 'failed' } }));
+
+		again(table({ rows: [...GIFTS].reverse(), more }));
+
+		expect(status(root)).toBe('');
+	});
+
+	it('says nothing when a row is added at the top with no press', () => {
+		const more = { state: 'idle', onLoad: () => {} };
+		const { root, again } = mount(DataTable, table({ more }));
+
+		again(table({ rows: [OLDER, ...GIFTS], more }));
+
+		expect(status(root)).toBe('');
+	});
+
+	it('puts focus on the first row the last batch brought, past a row added at the top meanwhile', () => {
+		const more = { state: 'idle', onLoad: () => {} };
+		const { root, again } = mount(DataTable, table({ more }));
+		press(root)?.focus();
+		act(() => press(root)?.click());
+		again(table({ more: { ...more, state: 'loading' } }));
+		const NEW: Row = { id: 'gift-new', cells: { received: '2026-07-05', donor: 'Alan Turing' } };
+
+		again(table({ rows: [NEW, ...GIFTS, OLDER], more: null }));
+
+		// this row has no control, so its header cell takes the focus.
+		expect(document.activeElement).toBe(bodyRows(root)[3]?.firstElementChild);
+		expect(status(root)).toBe('4 rows shown');
+	});
+
+	it('puts focus on that row’s first control where it has one', () => {
+		const more = { state: 'idle', onLoad: () => {} };
+		const { root, again } = mount(DataTable, table({ more }));
+		press(root)?.focus();
+		act(() => press(root)?.click());
+		const linked = { ...OLDER, cells: { ...OLDER.cells, donor: <a href="/joan">Joan Clarke</a> } };
+
+		again(table({ rows: [...GIFTS, linked], more: null }));
+
+		expect(document.activeElement).toBe(root.querySelector('a[href="/joan"]'));
+	});
+
+	it('leaves focus where the reader moved it while the last rows were on their way', () => {
+		const more = { state: 'idle', onLoad: () => {} };
+		const { root, again } = mount(DataTable, table({ more }));
+		act(() => press(root)?.click());
+		const frame = root.querySelector<HTMLElement>('.ds-table-scroll');
+		frame?.setAttribute('tabindex', '0');
+		frame?.focus();
+
+		again(table({ rows: [...GIFTS, OLDER], more: null }));
+
+		expect(document.activeElement).toBe(frame);
 	});
 });

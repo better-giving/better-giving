@@ -6,26 +6,20 @@ import { Column } from '@better-giving/operator/components/shell/Layout';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { href, Link } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import { screenTitle } from '$lib/admin/screen-title';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { CONSENT_LABELS, consentState } from '$lib/contacts/consent';
 import { KIND_LABELS } from '$lib/contacts/kinds';
-import { formatMinor } from '$lib/donations/money';
-import { FORM_CURRENCY } from '$lib/forms/amounts';
 import {
 	CONTACT_SORTS,
-	CONTACT_VIEWS,
 	type ContactSort,
 	type ContactView,
 	type SortDir
 } from '$lib/contacts/sorts';
-import {
-	CONTACT_LIST_LIMIT,
-	listContacts,
-	readDonorSummary,
-	readDonorViewCounts,
-	type ContactOrder
-} from '$lib/server/contacts/queries';
+import { readContactOrder } from '$lib/server/contacts/list-order';
+import { listedDonor } from '$lib/server/contacts/listed';
+import { listContacts, readDonorSummary, readDonorViewCounts } from '$lib/server/contacts/queries';
 import { loadFailed } from '$lib/server/db/load-failure';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.donors._index';
@@ -35,11 +29,11 @@ import type { Route } from './+types/_app.admin.donors._index';
 // (`$lib/server/contacts/queries.ts`, reached from the donation path).
 //
 // this file is deliberately thin. what reaches the database lives in `queries.ts`; the only job
-// here is projecting rows onto what the page renders, and addressing.
+// here is addressing.
 //
 // **the addressing is the loader's rather than the component's, and it is the one thing on this
-// screen that is not a projection.** which order the file is in and which page of it is read are
-// facts about the address, so the loader parses them out of the request and hands back the
+// screen that is not a projection.** which order the file is in is a fact about the address, so the
+// loader reads it there (`readContactOrder` in $lib/server/contacts/list-order.ts) and hands back the
 // addresses a press leads to — the component renders links it is given and computes none. that is
 // what lets `./_app.admin.donors._index.db.spec.ts` assert every one of them: this screen has
 // no `*.browser.spec.ts` and may not have one (CLAUDE.md → Two design systems), so an href built
@@ -47,6 +41,9 @@ import type { Route } from './+types/_app.admin.donors._index';
 
 /** the element the table's caption is named by, and the only id this screen mints. */
 const CAPTION_ID = 'donors-caption';
+
+/** where Load more asks for the donors past the ones drawn. */
+const MORE = href('/admin/donors/more');
 
 /**
  * the direction each column is worth reading first, on the press that sorts by it.
@@ -65,38 +62,6 @@ const FIRST_PRESS = { name: 'asc', gifts: 'desc', given: 'desc' } as const satis
 >;
 
 const OVER = { asc: 'desc', desc: 'asc' } as const;
-
-/** the order the screen loads under when the address says nothing: the biggest donors first. */
-const DEFAULT_ORDER: ContactOrder = { sort: 'given', dir: 'desc', page: 1, view: 'all' };
-
-/**
- * the order and the page the address asks for, with anything it cannot answer for defaulted.
- *
- * nothing here refuses. it is an operator's own screen rather than the public API — where a 4xx
- * naming the offending value is the contract (CLAUDE.md → Boundaries) — and a value nobody could
- * have typed by accident still has a donor file behind it. a screen that answered a mistyped
- * `?sort=` with an error would be one an operator cannot get out of by pressing anything on it.
- *
- * `page` is read past a `Number` rather than a `parseInt`, so `1.5` and `abc` are the same answer:
- * a page is a whole number of pages from the start of the file, and a fraction of one is not a
- * smaller mistake than a word. the far end is not checked here — `listContacts` holds the page
- * inside the file that exists, because only the read knows how many pages there are.
- *
- * `view` falls back like the rest, and `all` is what an absent one reads as: the whole file is the
- * screen's own address and carries no `view=` at all.
- */
-function readOrder(url: URL): ContactOrder {
-	const sort = url.searchParams.get('sort');
-	const dir = url.searchParams.get('dir');
-	const page = Number(url.searchParams.get('page'));
-	const view = url.searchParams.get('view');
-	return {
-		sort: CONTACT_SORTS.find((known) => known === sort) ?? DEFAULT_ORDER.sort,
-		dir: dir === 'asc' || dir === 'desc' ? dir : DEFAULT_ORDER.dir,
-		page: Number.isInteger(page) && page >= 1 ? page : DEFAULT_ORDER.page,
-		view: CONTACT_VIEWS.find((known) => known === view) ?? DEFAULT_ORDER.view
-	};
-}
 
 /**
  * how a view is spelled in an address, which for the whole file is not at all.
@@ -133,15 +98,15 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-export async function loader({ context, request }: Route.LoaderArgs) {
-	const order = readOrder(new URL(request.url));
+export async function loader({ context, url }: Route.LoaderArgs) {
+	const order = readContactOrder(url.searchParams);
 
 	// three reads and one failure. neither figure over the list is a decoration on it — a card of
 	// zeroes under a file of donors, or a nav counting nobody over a table of rows, is a figure an
 	// operator would act on — so the screen is drawn from all three or from none.
 	//
-	// the two view counts are read on every load, including a sort or a page inside a view. they
-	// are the file's own size rather than the page's, so they do not move as an operator reads;
+	// the two view counts are read on every load, including a sort inside a view. they
+	// are the file's own size rather than the rows', so they do not move as an operator reads;
 	// re-reading them is what keeps that true against a gift that arrives mid-read, and there is
 	// nothing here to cache (CLAUDE.md → Bans, on caching a number).
 	let file: Awaited<ReturnType<typeof listContacts>>;
@@ -160,10 +125,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		loadFailed('The donor list');
 	}
 
-	const { contacts, total, page, pages } = file;
+	const { contacts, total, next } = file;
 	const screen = href('/admin/donors');
-	// every address a press on this screen leads to carries the view, because a sort or a page is a
-	// move inside the view rather than out of it. `viewParam` is what decides how — the all view's
+	// every address a sort leads to carries the view, because it is a move inside the view rather than
+	// out of it. `viewParam` is what decides how — the all view's
 	// addresses stay bare.
 	const ordered = (sort: ContactSort, dir: SortDir) =>
 		`${screen}?sort=${sort}&dir=${dir}${viewParam(order.view)}`;
@@ -181,89 +146,54 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			first: MONTH_LABEL.format(donors.firstMonth),
 			last: MONTH_LABEL.format(donors.lastMonth)
 		},
-		// an explicit projection rather than the row: `attributes` is the extension column and
-		// nothing renders it yet, and shipping columns to the browser because they happened to
-		// be selected is how a later column leaks by default.
-		//
-		// when a second route projects a contact, this mapper moves into `contacts/` so "never
-		// publish `attributes`" is stated once. one call site is not yet a module.
-		contacts: contacts.map((c) => ({
-			id: c.id,
-			kind: c.kind,
-			displayName: c.displayName,
-			primaryEmail: c.primaryEmail,
-			primaryPhone: c.primaryPhone,
-			// the answer as stored, all three states of it. `null` is not "no" and must never be
-			// projected as one: it is a donor nobody put the question to, which the donation
-			// path accepts deliberately (`consentedToContact` in
-			// `$lib/server/donations/quote-input.ts`). the word a screen shows is
-			// `CONSENT_LABELS` in `$lib/contacts/consent.ts`, which a component may import.
-			consentedToContact: c.consentedToContact,
-			// how many gifts settled, as the integer it is counted as.
-			gifts: c.gifts,
-			// and what those gifts left the organisation, as the string a screen shows. the
-			// division into major units is the last step before a page and its result is never
-			// read back as a number (`$lib/donations/money.ts`), so it is taken here rather than
-			// in the component: an `Intl` call in the page runs once on the Worker and again in
-			// the browser, in two different locales, which is a hydration mismatch as well as a
-			// lie about whose thousands separator it is.
-			//
-			// `FORM_CURRENCY` rather than a currency read off the rows. every form this
-			// deployment writes carries that one code (`$lib/server/forms/queries.ts`), so a
-			// donor's gifts are all in it — and the figure is a sum, which is a number only one
-			// currency can be added into.
-			given: formatMinor(c.given, FORM_CURRENCY),
-			// the instant, ISO, which `LocalTime` writes as the day in the viewer's zone
-			// ($lib/admin/viewer-time.react.tsx).
-			createdAt: c.createdAt.toISOString()
-		})),
-		// every unarchived donor, which is what the caption counts against — the page it is on is
-		// a slice of that rather than the whole of what the deployment holds.
+		contacts: contacts.map(listedDonor),
+		// every unarchived donor in this view, which is what the caption counts against: the rows above
+		// are the first of them rather than the whole of what the deployment holds.
 		total,
-		// the page actually read, which is not always the one asked for: an address past the end
-		// of the file reads the last page, so this is what the paging pair is built from.
-		page,
-		pages,
-		// where this page starts in the file, 1-based. one number rather than the pair, because
-		// the far end is this plus the rows that came back — and stating both would be two facts
-		// that can disagree about a short last page.
-		from: (page - 1) * CONTACT_LIST_LIMIT + 1,
+		// the cursor past these rows, which ./_app.admin.donors.more.ts reads the next ones after: null
+		// where they are the whole view. `under` is the order it is asked under.
+		next,
+		under: new URLSearchParams(order).toString(),
 		sort: order.sort,
 		dir: order.dir,
 		// which view is being read, and how many donors each holds. the counts are the file's and
-		// not the page's, so both stand on both views — an operator moving between them is reading
+		// not the rows', so both stand on both views — an operator moving between them is reading
 		// two figures that were true at the same instant.
 		view: order.view,
 		views,
 		// the two views as the addresses they are. each is the bare address of that view: a press
-		// here is a move to the other reading of the file, which starts at its first page in the
+		// here is a move to the other reading of the file, which starts at its first row in the
 		// order that view is worth opening in.
 		viewLinks: {
 			all: screen,
 			recurring: `${screen}?view=recurring`
 		} satisfies Record<ContactView, string>,
 		// where a press on each sortable head goes. the sorted column turns over and every other
-		// one sorts the way that column is worth reading first, and none of them carries the page:
-		// a new order is a new first page, and keeping the page would land an operator in the
-		// middle of a file they have just reordered.
+		// one sorts the way that column is worth reading first. a new order starts the file over at
+		// its first rows.
 		sorts: Object.fromEntries(
 			CONTACT_SORTS.map((key) => [
 				key,
 				ordered(key, key === order.sort ? OVER[order.dir] : FIRST_PRESS[key])
 			])
-		) as Record<ContactSort, string>,
-		// the two paging presses, `null` where there is no page that way. they carry the order, so
-		// a move to the next page does not re-sort the file under the operator mid-read.
-		previous: page > 1 ? `${ordered(order.sort, order.dir)}&page=${page - 1}` : null,
-		next: page < pages ? `${ordered(order.sort, order.dir)}&page=${page + 1}` : null
+		) as Record<ContactSort, string>
 	};
 }
 
 // what this page owes is that every donor a deployment holds can be read.
 export default function Donors({ loaderData }: Route.ComponentProps) {
-	const { contacts, summary, total, pages, from, sort, dir, sorts, previous, next } = loaderData;
-	const { view, views, viewLinks } = loaderData;
-	const to = from + contacts.length - 1;
+	const { summary, sort, dir, sorts, view, views, viewLinks, under } = loaderData;
+	const {
+		rows: donors,
+		total,
+		more
+	} = useLoadMore({
+		rows: loaderData.contacts,
+		next: loaderData.next,
+		total: loaderData.total,
+		under,
+		read: batchesFrom(MORE, under)
+	});
 
 	/**
 	 * where a press on this head goes, and — on the one column the rows are actually in the order
@@ -379,25 +309,20 @@ export default function Donors({ loaderData }: Route.ComponentProps) {
 				// in it is still announced as one. the row inside the table is what says what the
 				// screen is waiting for.
 				//
-				// on a file of more than one page the count moves out of the caption and into the
-				// note beside it, because a bare count over a page showing a hundred of them reads
-				// as the count of what is on the screen.
+				// while donors are still to load, the note beside it says how many of them are drawn.
 				caption={
 					view === 'recurring'
 						? total === 0
 							? 'Recurring donors'
-							: pages > 1
-								? 'Recurring donors.'
-								: `${total} recurring ${total === 1 ? 'donor' : 'donors'}.`
+							: `${total} recurring ${total === 1 ? 'donor' : 'donors'}.`
 						: total === 0
 							? 'Donors'
-							: pages > 1
-								? 'Donors.'
-								: `${total} ${total === 1 ? 'donor' : 'donors'}.`
+							: `${total} ${total === 1 ? 'donor' : 'donors'}.`
 				}
-				capNote={pages > 1 ? `Showing ${from}-${to} of ${total}.` : undefined}
+				capNote={more === null ? undefined : `Showing ${donors.length}.`}
+				more={more}
 				columns={columns}
-				rows={contacts.map((c) => ({
+				rows={donors.map((c) => ({
 					// the donor's own id, which is what keys the row. it is never rendered — no
 					// column is keyed `id` — and it is here because keying by position instead
 					// hands two rows that swap places each other's cells.
@@ -430,37 +355,6 @@ export default function Donors({ loaderData }: Route.ComponentProps) {
 				// would be one the nav above it has already contradicted.
 				empty={view === 'recurring' ? 'No recurring donors.' : 'No donors yet.'}
 			/>
-
-			{/* the pair, drawn only where there is a second page to move to. both stand whichever
-			    page is open, and the one that goes nowhere is a disabled control rather than an
-			    absent one: a row whose single press changes place between pages is one an operator
-			    has to look at before pressing.
-
-			    the press that goes nowhere is a `<button>` and not a link, because there is no
-			    address for it to carry — an anchor with nothing to point at is not something a
-			    keyboard can reach or a reader is told about. */}
-			{pages > 1 ? (
-				<div className="adm-actions">
-					{previous ? (
-						<Button as={Link} mark="arrow-left" to={previous}>
-							Previous
-						</Button>
-					) : (
-						<Button disabled mark="arrow-left" type="button">
-							Previous
-						</Button>
-					)}
-					{next ? (
-						<Button as={Link} markAfter="chevron-right" to={next}>
-							Next
-						</Button>
-					) : (
-						<Button disabled markAfter="chevron-right" type="button">
-							Next
-						</Button>
-					)}
-				</div>
-			) : null}
 		</Column>
 	);
 }

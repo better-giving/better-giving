@@ -3,10 +3,12 @@ import type { RecurringPlanStatus } from '$lib/recurring/statuses';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
+import { RECURRING_LIST_LIMIT } from '$lib/server/recurring/queries';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as recurring from './_app.admin.recurring._index';
+import * as more from './_app.admin.recurring.more';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // a db spec rather than a node one because every case here reads a row, and CLAUDE.md splits
@@ -31,6 +33,7 @@ const DONOR_ID = '019fb600-0000-7000-8000-000000000001';
 
 let db: Db;
 let request: RouteRequester;
+let requestMore: RouteRequester;
 let bindings: Env;
 let cookie: string;
 let revenueAccountId: string;
@@ -45,6 +48,11 @@ beforeAll(async () => {
 		{ path: 'admin/recurring', module: recurring }
 	]);
 	request = (incoming, options) => mounted(incoming, { env: bindings, ...options });
+	const mountedMore = mountRoutes([
+		{ path: undefined, module: layout },
+		{ path: 'admin/recurring/more', module: more }
+	]);
+	requestMore = (incoming, options) => mountedMore(incoming, { env: bindings, ...options });
 	cookie = await signIn();
 
 	const row = await first<{ id: string }>(
@@ -166,8 +174,7 @@ async function runLoad(search = '') {
 			status: string;
 			nextChargeAt: string | null;
 		}[];
-		limit: number;
-		hasMore: boolean;
+		next: string | null;
 		filters: { param: string; options: { value: string; label: string }[] }[];
 		filtered: boolean;
 	};
@@ -220,17 +227,27 @@ describe('/admin/recurring load', () => {
 		]);
 	});
 
-	it('reports the cap so the page can say the list is one', async () => {
-		await plan();
-		const { limit, hasMore } = await runLoad();
-		expect(limit).toBeGreaterThan(0);
-		expect(hasMore).toBe(false);
+	it('loads the gifts past the first batch under the filter it was read under', async () => {
+		// the stopped one is older than every other, so a batch read without the filter lists it.
+		await plan({ status: 'cancelled' });
+		const oldest = await plan();
+		for (let i = 0; i < RECURRING_LIST_LIMIT; i += 1) await plan();
+
+		const loaded = await runLoad('?status=active');
+		expect(loaded.plans).toHaveLength(RECURRING_LIST_LIMIT);
+
+		const asking = new URLSearchParams({ after: loaded.next ?? '', status: 'active' });
+		const answer = await requestMore(
+			new Request(`${ORIGIN}/admin/recurring/more?${asking}`, { headers: { cookie } })
+		);
+		expect(answer.status).toBe(200);
+		const batch = (await answer.json()) as { rows: typeof loaded.plans };
+		expect(batch).toMatchObject({ kind: 'rows', next: null });
+		expect(batch.rows).toEqual([{ ...loaded.plans[0], id: oldest }]);
 	});
 
 	it('hands back an empty list on a deployment nobody has committed to', async () => {
-		const { plans, hasMore } = await runLoad();
-		expect(plans).toEqual([]);
-		expect(hasMore).toBe(false);
+		expect(await runLoad()).toMatchObject({ plans: [], next: null });
 	});
 
 	it('carries a donor nobody holds an address for as null, for the page to draw the absence', async () => {

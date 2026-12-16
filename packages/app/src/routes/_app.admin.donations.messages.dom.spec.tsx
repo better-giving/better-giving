@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { isFiltered } from '$lib/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { invalid } from '$lib/server/conform';
@@ -10,9 +10,9 @@ import PublicMessagesScreen from './_app.admin.donations.messages';
 
 // Public messages as the route mounts it: what Hide and Show again post through each row's own
 // fetcher, the press held while it is out, a landed press drawn over the re-read rows, a refusal
-// carried back to the row it names, and Show older messages paging through the older read. the
-// loaders and the action are stand-ins, the loaders drawing the rows below, the action recording
-// each body and answering what the case scripts; what the real ones do is
+// carried back to the row it names, and Load more asking for the batch past the rows it has. the
+// loader, the action and the older read are stand-ins, the loader drawing the rows below, the action
+// recording each body and answering what the case scripts; what the real ones do is
 // ./_app.admin.donations.messages.db.spec.ts's and ./_app.admin.donations.messages.older.db.spec.ts's.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,7 +39,7 @@ const DEV: Row = {
 
 /** what the action does with the next post: land it, leaving these rows, refuse it, or never settle. */
 type Settled =
-	| { readonly landed: 'hidden' | 'shown'; readonly rows: Row[]; readonly olderRows?: Row[] }
+	| { readonly landed: 'hidden' | 'shown'; readonly rows: Row[] }
 	| { readonly refuse: string; readonly form: string; readonly status: 404 | 500 }
 	| 'hang';
 /** a settled answer, or one held until `once` resolves. */
@@ -52,9 +52,16 @@ const ANA: Row = {
 	receivedAt: '2026-09-02T15:00:00.000Z',
 	hidden: false
 };
+const BEN: Row = {
+	id: 'gift-ben',
+	name: 'Ben C.',
+	note: 'Keep going.',
+	receivedAt: '2026-08-20T15:00:00.000Z',
+	hidden: false
+};
 
 let rows: Row[];
-/** the cursor the first page ends on, and the rows past it, which the older read pages through. */
+/** the cursor the first batch ends on, and the rows the older read answers past it. */
 let next: string | null;
 let olderRows: Row[];
 let posted: Record<string, string>[];
@@ -72,16 +79,18 @@ beforeEach(() => {
 	olderAsked = [];
 	olderNext = null;
 	olderRefused = false;
+	vi.stubGlobal('fetch', olderRead);
 });
 
-/** the older read's stand-in: `olderRows` whatever count of pages is asked, or a refusal. */
-function olderRead({ request }: { request: Request }) {
-	const url = new URL(request.url);
-	olderAsked.push(`${url.pathname}${url.search}`);
-	// the screen tells a refusal by its `kind`, so the real read's 4xx/5xx status is left off here.
-	if (olderRefused) return { kind: 'refused' };
-	return { kind: 'messages', messages: olderRows, next: olderNext };
+/** the older read's stand-in: `olderRows` whatever cursor is asked past, or a refusal. */
+async function olderRead(address: string): Promise<Response> {
+	olderAsked.push(address);
+	if (olderRefused) return Response.json({ kind: 'refused' }, { status: 500 });
+	return Response.json({ kind: 'rows', rows: olderRows, next: olderNext });
 }
+
+/** the address the older read is asked at for `keys`. */
+const olderAt = (keys: Record<string, string>) => `${SCREEN}/older?${new URLSearchParams(keys)}`;
 
 const never = () => new Promise<never>(() => {});
 
@@ -101,7 +110,6 @@ async function answer({ request }: { request: Request }) {
 	const donationId = String(body.get('donation_id'));
 	if ('landed' in settled) {
 		rows = settled.rows;
-		olderRows = settled.olderRows ?? olderRows;
 		return { landed: settled.landed, donationId };
 	}
 	// the real refusal's own shape, built by the helper the action answers with.
@@ -149,8 +157,7 @@ async function screen(at = SCREEN): Promise<HTMLElement> {
 			action: answer,
 			HydrateFallback: () => null,
 			Component: Screen
-		},
-		{ path: `${SCREEN}/older`, loader: olderRead }
+		}
 	]);
 	const host = mount(createElement(Stub, { initialEntries: [at] }));
 	await settle();
@@ -166,16 +173,19 @@ const settle = async () => {
 
 const row = (host: HTMLElement, name: string) =>
 	[...host.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes(name)) ?? null;
+/** the donors listed, in the order drawn. */
+const names = (host: HTMLElement) =>
+	[...host.querySelectorAll('tbody tr')].map(
+		(tr) => [MAYA, DEV, ANA, BEN].find((one) => tr.textContent?.includes(one.name))?.name
+	);
 const press = (host: HTMLElement, name: string) => {
 	const found = row(host, name)?.querySelector<HTMLButtonElement>('button');
 	if (found == null) throw new Error(`no press on the row of ${name}`);
 	return found;
 };
-const showOlder = (host: HTMLElement) => {
-	const found = [...host.querySelectorAll('button')].find(
-		(b) => b.textContent === 'Show older messages'
-	);
-	if (found === undefined) throw new Error('no Show older messages on the screen');
+const loadMore = (host: HTMLElement) => {
+	const found = host.querySelector<HTMLButtonElement>('tfoot button');
+	if (found === null) throw new Error('no Load more on the screen');
 	return found;
 };
 const dialog = () => document.querySelector('dialog');
@@ -265,35 +275,27 @@ describe('Public messages, as the route wires it', () => {
 		expect(row(host, 'Dev P.')?.querySelector('[role="alert"]')?.textContent).toBe(sentence);
 	});
 
-	it('asks for the page past the first one’s cursor and lists it under the rows it has', async () => {
+	it('asks for the batch past the first one’s cursor and lists it under the rows it has', async () => {
 		next = 'cursor/after+50';
 		olderRows = [ANA];
 		const host = await screen();
 
-		await click(showOlder(host));
+		await click(loadMore(host));
 		await settle();
 
-		expect(olderAsked).toEqual([
-			`${SCREEN}/older?${new URLSearchParams({ after: 'cursor/after+50', pages: '1' })}`
-		]);
-		expect([...host.querySelectorAll('tbody tr')].map((tr) => tr.textContent)).toEqual([
-			expect.stringContaining('Maya R.'),
-			expect.stringContaining('Dev P.'),
-			expect.stringContaining('Ana L.')
-		]);
+		expect(olderAsked).toEqual([olderAt({ after: 'cursor/after+50' })]);
+		expect(names(host)).toEqual(['Maya R.', 'Dev P.', 'Ana L.']);
 	});
 
-	it('asks for older pages under the filter the first page was read under', async () => {
+	it('asks for older messages under the filter the first batch was read under', async () => {
 		next = 'cursor/after+50';
 		olderRows = [ANA];
 		const host = await screen(`${SCREEN}?standing=HIDDEN,bogus&tab=x`);
 
-		await click(showOlder(host));
+		await click(loadMore(host));
 		await settle();
 
-		expect(olderAsked).toEqual([
-			`${SCREEN}/older?${new URLSearchParams({ standing: 'hidden', after: 'cursor/after+50', pages: '1' })}`
-		]);
+		expect(olderAsked).toEqual([olderAt({ standing: 'hidden', after: 'cursor/after+50' })]);
 	});
 
 	it('draws the address’s filter as a chip, and drops it from the address with Clear filters', async () => {
@@ -330,40 +332,83 @@ describe('Public messages, as the route wires it', () => {
 		expect(host.querySelector('p[role="status"]')?.textContent).toBe('Hidden from your page');
 	});
 
-	it('reads the older pages it holds again after a press, drawing an older row as it landed', async () => {
+	it('draws a row past the first batch as a landed press left it, without reading it again', async () => {
 		next = 'cursor/after+50';
 		olderRows = [ANA];
 		const host = await screen();
-		await click(showOlder(host));
+		await click(loadMore(host));
 		await settle();
-		answers.push({ landed: 'hidden', rows, olderRows: [{ ...ANA, hidden: true }] });
+		answers.push({ landed: 'hidden', rows });
 
 		await click(press(host, 'Ana L.'));
 		await click(dialogButton('Hide message'));
 		await settle();
 
-		expect(olderAsked.at(-1)).toBe(olderAsked[0]);
+		expect(olderAsked).toHaveLength(1);
 		expect(press(host, 'Ana L.').textContent).toBe('Hidden from your page');
 		expect(row(host, 'Ana L.')?.textContent).toContain('Hidden');
 		expect(host.querySelectorAll('tbody tr')).toHaveLength(3);
 	});
 
-	it('asks for one page more from the same cursor on the next press, and keeps rows a refusal finds', async () => {
+	it('drops a row past the first batch once a press takes it out of the filter', async () => {
+		rows = [MAYA];
+		next = 'cursor/after+50';
+		olderRows = [ANA];
+		const host = await screen(`${SCREEN}?standing=shown`);
+		await click(loadMore(host));
+		await settle();
+		answers.push({ landed: 'hidden', rows });
+
+		await click(press(host, 'Ana L.'));
+		await click(dialogButton('Hide message'));
+		await settle();
+
+		expect(dialog()).toBeNull();
+		expect(names(host)).toEqual(['Maya R.']);
+		expect(host.querySelector('p[role="status"]')?.textContent).toBe('Hidden from your page');
+	});
+
+	it('lists only the new first batch once the filter changes', async () => {
+		next = 'cursor/after+50';
+		olderRows = [ANA];
+		const host = await screen(`${SCREEN}?standing=shown`);
+		await click(loadMore(host));
+		await settle();
+		expect(names(host)).toEqual(['Maya R.', 'Dev P.', 'Ana L.']);
+
+		await click(host.querySelector<HTMLButtonElement>('[data-clear]') as HTMLButtonElement);
+		await settle();
+		expect(names(host)).toEqual(['Maya R.', 'Dev P.']);
+
+		await click(loadMore(host));
+		await settle();
+		expect(olderAsked.at(-1)).toBe(olderAt({ after: 'cursor/after+50' }));
+	});
+
+	it('asks past the last batch on the next press, and keeps the rows a failed read finds', async () => {
 		next = 'cursor/after+50';
 		olderRows = [ANA];
 		olderNext = 'cursor/after+100';
 		const host = await screen();
-		await click(showOlder(host));
+		await click(loadMore(host));
 		await settle();
 		olderRefused = true;
 
-		await click(showOlder(host));
+		await click(loadMore(host));
 		await settle();
 
-		expect(olderAsked.at(-1)).toBe(
-			`${SCREEN}/older?${new URLSearchParams({ after: 'cursor/after+50', pages: '2' })}`
-		);
-		expect(row(host, 'Ana L.')).not.toBeNull();
-		expect(host.textContent).toContain('Couldn’t load older messages. Try again.');
+		expect(olderAsked.at(-1)).toBe(olderAt({ after: 'cursor/after+100' }));
+		expect(names(host)).toEqual(['Maya R.', 'Dev P.', 'Ana L.']);
+		expect(host.textContent).toContain('Couldn’t load more. Try again.');
+
+		olderRefused = false;
+		olderRows = [BEN];
+		olderNext = null;
+		await click(loadMore(host));
+		await settle();
+
+		expect(olderAsked.at(-1)).toBe(olderAt({ after: 'cursor/after+100' }));
+		expect(names(host)).toEqual(['Maya R.', 'Dev P.', 'Ana L.', 'Ben C.']);
+		expect(host.querySelector('tfoot button')).toBeNull();
 	});
 });

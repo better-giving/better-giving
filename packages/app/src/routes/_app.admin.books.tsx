@@ -26,6 +26,7 @@ import {
 } from 'react';
 import {
 	Form,
+	href,
 	redirectDocument,
 	type ShouldRevalidateFunctionArgs,
 	useFetcher,
@@ -34,6 +35,7 @@ import {
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import { screenTitle } from '$lib/admin/screen-title';
 import { buttonState } from '$lib/admin/save-button-state';
 import { formPress } from '$lib/admin/unreached';
@@ -68,13 +70,13 @@ import {
 } from '$lib/server/accounting/quickbooks-screen';
 import { readAuthEnv, STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
-import { pickableAccounts, postableIdFromSubmitted } from '$lib/server/db/accounts';
+import { postableIdFromSubmitted } from '$lib/server/db/accounts';
 import { notFound } from '$lib/server/db/load-failure';
 import { postCorrection } from '$lib/server/books/correct';
+import { ACCOUNT_LABELS, listedEntry, movementOf } from '$lib/server/ledger/listed';
 import {
-	ENTRY_GROUP_LIST_LIMIT,
+	type EntryGroupBatch,
 	type EntryGroupListRow,
-	type EntryGroupPage,
 	findEntryGroup,
 	listEntryGroups
 } from '$lib/server/ledger/queries';
@@ -186,6 +188,9 @@ const START_FORM = defineForm({ id: START_ID, schema: z.object({ start_on: start
 /** the address this screen answers on, and the one its form posts to. */
 const SCREEN = '/admin/books';
 
+/** where Load more asks for the entries past the ones drawn. */
+const MORE = href('/admin/books/more');
+
 /**
  * what a write that failed says, keyed to no box.
  *
@@ -269,24 +274,6 @@ const COLUMNS = [
 ] as const;
 
 /**
- * what an account is called on this screen: in the picker that chose it, in the dialog that states
- * the press, and on every line it names.
- *
- * one spelling for all three, so an account reads identically in the box that chose it and in the
- * entry it produced. the code leads because it is what an accountant reconciles by.
- */
-function accountLabel(account: { readonly code: string; readonly name: string }): string {
-	return `${account.code} — ${account.name}`;
-}
-
-/** every account a line may name, keyed by id, each with its one label. built from the chart handed in. */
-function labelsOf(
-	accounts: readonly { readonly id: string; readonly code: string; readonly name: string }[]
-): ReadonlyMap<string, string> {
-	return new Map(accounts.map((a) => [a.id, accountLabel(a)]));
-}
-
-/**
  * the boxes a press submits besides the id, which is what decides whether two presses are one
  * correction. `postingId` in the component reads it.
  */
@@ -348,33 +335,6 @@ function isSubmitted(
 	);
 }
 
-/**
- * one line of an entry, as a reader sees it: the account, and the figure with the side it is on.
- *
- * the sign is written rather than left to the formatter. `formatMinor` renders a credit as
- * `-$4.75` and a debit as `$4.75`, so a column of them shows a mark on half the lines and nothing
- * on the other half — which reads as an amount being negative rather than as the two sides of one
- * entry. `+` is a debit and `−` is a credit, project-wide (`$lib/server/ledger/posting.ts`).
- */
-function line(label: string, amountMinor: number, currency: string): string {
-	const side = amountMinor < 0 ? '−' : '+';
-	return `${label} ${side}${formatMinor(Math.abs(amountMinor), currency)}`;
-}
-
-/**
- * every line of an entry, in posting order, each account named.
- *
- * every account a line can name is in `labels`: `ledger_entry.account_id` carries a composite
- * `(id, is_postable)` foreign key and the map is every postable account. the fallback is therefore
- * unreachable and is the id rather than a word — a name invented for an account that is not there
- * would be the one thing on this screen nobody could check.
- */
-function movementOf(group: EntryGroupListRow, labels: ReadonlyMap<string, string>): string[] {
-	return group.lines.map((l) =>
-		line(labels.get(l.accountId) ?? l.accountId, l.amountMinor, group.currency)
-	);
-}
-
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
@@ -382,17 +342,13 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 
-	// derived from the seeded chart with no read, so the pickers stand whether or not the list
-	// below them could be read.
-	const labels = labelsOf(pickableAccounts());
-
 	// a list that could not be read is `null` rather than a failed screen: the form above it names
 	// no row of it and posts without it, and an operator whose books will not list is the one most
 	// likely to need to post a correction. `null` and never `[]`, which the table would draw as
 	// books nothing has been posted to.
-	let page: EntryGroupPage | null = null;
+	let books: EntryGroupBatch | null = null;
 	try {
-		page = await listEntryGroups(db);
+		books = await listEntryGroups(db);
 	} catch (e) {
 		// the diagnostic lives on the loader for the reason /admin/donors's does: this is where an
 		// unapplied migration actually surfaces.
@@ -400,32 +356,17 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	}
 
 	return {
-		accounts: [...labels].map(([value, label]) => ({ value, label })),
+		// off the seeded chart with no read, so the pickers stand whether or not the list below them
+		// could be read.
+		accounts: [...ACCOUNT_LABELS].map(([value, label]) => ({ value, label })),
 		// the id the next correction is posted under, minted here rather than in the action — see
 		// `source_id` in `$lib/ledger/input-schema.ts` for what it buys and `postingId` in the
 		// component for when the screen holds an earlier one instead.
 		sourceId: uuidv7(),
-		entries:
-			page === null
-				? null
-				: page.groups.map((g) => ({
-						id: g.id,
-						// the date only, ISO, formatted here rather than in the page: an
-						// `Intl.DateTimeFormat` in a component would run once on the server during ssr and
-						// again in the browser, in two different locales and time zones.
-						datedOn: g.occurredAt.toISOString().slice(0, 10),
-						// the value, not the word. `ENTRY_SOURCE_LABELS` in `$lib/ledger/sources.ts` is
-						// what the page renders it with, and a sixth source is a type error there.
-						source: g.sourceType,
-						// formatted here for the reason the date is.
-						movement: movementOf(g, labels),
-						memo: g.memo
-					})),
-		// so the page can say the list is capped rather than silently showing a prefix.
-		limit: ENTRY_GROUP_LIST_LIMIT,
-		// exact, and not computed here: `listEntryGroups` fetches one row past the cap and reports
-		// whether it came back, then returns at most the cap.
-		hasMore: page?.hasMore ?? false,
+		entries: books === null ? null : books.groups.map(listedEntry),
+		// the cursor past these entries, which ./_app.admin.books.more.ts reads the next ones after:
+		// null where they are the whole books.
+		next: books?.next ?? null,
 		// the deployer's alone: a member's Books is the ledger, and the company it syncs to is not
 		// theirs to see or change.
 		quickbooks: context.get(staff).id === STAFF_USER_ID ? await quickbooks() : null
@@ -729,7 +670,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 			outcome: {
 				kind: posted.ok ? ('posted' as const) : ('already_posted' as const),
 				sourceId,
-				movement: found === null ? null : movementOf(found, labelsOf(pickableAccounts()))
+				movement: found === null ? null : movementOf(found)
 			}
 		};
 	}
@@ -769,7 +710,18 @@ type Asked = {
 // every message beside the box it is about, a press that states what it will move before it moves
 // it, and the entries the correction is aimed at readable underneath.
 export default function Books({ loaderData, actionData }: Route.ComponentProps) {
-	const { accounts, sourceId, entries, limit, hasMore } = loaderData;
+	const { accounts, sourceId } = loaderData;
+	const outcome = actionData && 'outcome' in actionData ? actionData.outcome : null;
+	// the last correction that landed, kept past its answer. it may be dated among the entries already
+	// read, so each one starts the list over.
+	const [landed, setLanded] = useState(outcome?.sourceId ?? '');
+	if (outcome !== null && outcome.sourceId !== landed) setLanded(outcome.sourceId);
+	const { rows: entries, more } = useLoadMore({
+		rows: loaderData.entries ?? [],
+		next: loaderData.next,
+		under: landed,
+		read: batchesFrom(MORE, '')
+	});
 
 	// the operator's own day, filled in once the page is in the browser. the server renders the box
 	// empty rather than with a day of its own: the server's clock knows nothing of the operator's
@@ -790,7 +742,6 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 		defaultValue: { occurred_on: today, out_of: '', into: '' }
 	});
 
-	const outcome = actionData && 'outcome' in actionData ? actionData.outcome : null;
 	const freshId =
 		actionData && 'freshId' in actionData && typeof actionData.freshId === 'string'
 			? actionData.freshId
@@ -875,7 +826,7 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 	}
 
 	const options = [CHOOSE_ACCOUNT, ...accounts];
-	const count = entries?.length ?? 0;
+	const count = entries.length;
 
 	return (
 		// the narrow measure, not the wide one: what this screen is for is the form, and the table
@@ -1047,7 +998,7 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 			    list is named whether or not it could be read. */}
 			<h2 id={ENTRIES_ID}>Entries</h2>
 
-			{entries === null ? (
+			{loaderData.entries === null ? (
 				// attention and not blocker: the form above still posts, and what is missing is the
 				// list — a list that could not be read is never drawn as one with nothing in it.
 				<Banner tone="attention" word="Entries could not be read" />
@@ -1063,9 +1014,13 @@ export default function Books({ loaderData, actionData }: Route.ComponentProps) 
 					// with rows, the sentence that says what the table holds. with none there is no count
 					// worth stating and none is drawn.
 					caption={
-						count > 0 ? `${count} ${count === 1 ? 'entry' : 'entries'}, newest first.` : undefined
+						count === 0
+							? undefined
+							: more === null
+								? `${count} ${count === 1 ? 'entry' : 'entries'}, newest first.`
+								: `Showing ${count} entries, newest first.`
 					}
-					capNote={hasMore ? `Only the most recent ${limit} are shown.` : undefined}
+					more={more}
 					columns={COLUMNS}
 					rows={entries.map((e) => ({
 						// the entry's own id, which keys the row and is never rendered — no column is

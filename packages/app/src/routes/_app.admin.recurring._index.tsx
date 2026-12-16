@@ -3,17 +3,18 @@ import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { RECURRING_STATUS_TONES } from '$lib/admin/status-tones';
-import { href, Link } from 'react-router';
+import { href, Link, useSearchParams } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { batchesFrom, useLoadMore } from '$lib/admin/load-more';
 import { screenTitle } from '$lib/admin/screen-title';
 import { useTableFilters } from '$lib/admin/table-filters';
-import { isFiltered } from '$lib/table-filters';
+import { filterSearch, isFiltered } from '$lib/table-filters';
 import { LocalTime } from '$lib/admin/viewer-time.react';
-import { formatMinor } from '$lib/donations/money';
 import { RECURRING_STATUS_LABELS } from '$lib/recurring/statuses';
 import { loadFailed } from '$lib/server/db/load-failure';
 import { RECURRING_FILTERS, readRecurringFilter } from '$lib/server/recurring/list-filters';
-import { listRecurringPlans, RECURRING_LIST_LIMIT } from '$lib/server/recurring/queries';
+import { listedRecurring } from '$lib/server/recurring/listed';
+import { listRecurringPlans, type RecurringBatch } from '$lib/server/recurring/queries';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.recurring._index';
 
@@ -23,10 +24,14 @@ import type { Route } from './+types/_app.admin.recurring._index';
 //
 // this file is deliberately thin. what reaches the database lives in
 // `$lib/server/recurring/queries.ts`, what each state is called lives in
-// `$lib/recurring/statuses.ts`, and the only job here is turning rows into what the page renders.
+// `$lib/recurring/statuses.ts`, and what a row is handed over as lives in
+// `$lib/server/recurring/listed.ts`.
 
 /** the element the table's caption is named by, and the only id this screen mints. */
 const CAPTION_ID = 'recurring-caption';
+
+/** where Load more asks for the commitments past the ones drawn. */
+const MORE = href('/admin/recurring/more');
 
 /**
  * what each column is worth, in the order an operator reads a row.
@@ -58,10 +63,10 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export async function loader({ context, url }: Route.LoaderArgs) {
-	let plans: Awaited<ReturnType<typeof listRecurringPlans>>['plans'];
-	let hasMore: boolean;
+	let plans: RecurringBatch['plans'];
+	let next: string | null;
 	try {
-		({ plans, hasMore } = await listRecurringPlans(
+		({ plans, next } = await listRecurringPlans(
 			context.get(database),
 			readRecurringFilter(url.searchParams)
 		));
@@ -74,40 +79,10 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 	}
 
 	return {
-		// an explicit projection rather than the row. the read already narrows `recurring_plan` to
-		// the columns a list needs; this narrows again to what a browser is given, and turns the
-		// amount, which must not be formatted in a component, into a string.
-		plans: plans.map((p) => ({
-			id: p.id,
-			donorName: p.donorName,
-			// `null` for a donor nobody holds an address for, and the page draws the absence rather
-			// than this standing something in for it.
-			donorEmail: p.donorEmail,
-			// formatted here rather than in the page: the currency decides where the decimal point
-			// goes and the stored value is an integer number of minor units, so a component
-			// rendering `amountMinor` renders a gift a hundred times its size.
-			amount: formatMinor(p.amountMinor, p.currency),
-			// the value, not the word. `FREQUENCY_LABELS` in `packages/form/src/v1.ts` is what the page
-			// renders it with — `RecurringInterval` is a subtype of `Frequency`, so the lookup
-			// type-checks and a cadence with no label there is a type error.
-			interval: p.interval,
-			// the value, not the word. `RECURRING_STATUS_LABELS` in `$lib/recurring/statuses.ts` is
-			// what the page renders it with, and a state with no label there is a type error.
-			status: p.status,
-			// the instant, ISO, which `LocalTime` writes as the day in the viewer's zone
-			// ($lib/admin/viewer-time.react.tsx).
-			//
-			// `null` travels as `null`, because it means "none expected" and covers both an ended
-			// commitment and one whose rail has not yet said — two different sentences on the
-			// screen, and neither is reachable from a date chosen here.
-			nextChargeAt: p.nextChargeAt === null ? null : p.nextChargeAt.toISOString()
-		})),
-		// so the page can say the list is capped rather than silently showing a prefix.
-		limit: RECURRING_LIST_LIMIT,
-		// exact, and not computed here: `listRecurringPlans` fetches one row past the cap and
-		// reports whether it came back, then returns at most the cap. this route never sees that
-		// row, which is why the count above and this flag cannot disagree.
-		hasMore,
+		plans: plans.map(listedRecurring),
+		// the cursor past these rows, which ./_app.admin.recurring.more.ts reads the next ones after:
+		// null where they are the whole list.
+		next,
 		// the column filters, which the screen reads its selections against in the address.
 		filters: RECURRING_FILTERS,
 		// whether any of them narrowed the rows, so an empty list says which emptiness this is.
@@ -122,7 +97,15 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 // there is no action here and no create either. a recurring gift is made by a donor on a donation
 // form, and stopping one happens on the screen that shows the gift being stopped.
 export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
-	const { plans, limit, hasMore, filters, filtered } = loaderData;
+	const { filters, filtered } = loaderData;
+	const [search] = useSearchParams();
+	const under = filterSearch(search, filters).toString();
+	const { rows: plans, more } = useLoadMore({
+		rows: loaderData.plans,
+		next: loaderData.next,
+		under,
+		read: batchesFrom(MORE, under)
+	});
 	const count = plans.length;
 	const filtering = useTableFilters(filters);
 
@@ -142,22 +125,25 @@ export default function RecurringGifts({ loaderData }: Route.ComponentProps) {
 				captionId={CAPTION_ID}
 				// with rows, the sentence that says what the table holds and is what names it.
 				// "still collecting first" and not "newest first": this list is ordered by status
-				// ahead of date, so that the rows the cap keeps are the rows with a control on
-				// them, and the caption has to say what the order actually is.
+				// ahead of date, so that the first rows are the ones with a control on them, and the
+				// caption has to say what the order actually is.
 				//
 				// with none there is no count worth stating and no order to state either — the word
 				// is the screen's own noun, which `DataTable` gives the plane as its name so a
 				// region with nothing in it is still announced as one. the row inside the table is
 				// what says what the screen is waiting for.
-				// under a filter the count is of the gifts that match it, and the sentence says so.
+				// under a filter the count is of the gifts that match it, and the sentence says so. while
+				// more are still to load it is of the rows drawn, which `Showing` says.
 				caption={
 					count === 0
 						? 'Recurring gifts'
-						: filtered
-							? `${count} recurring ${count === 1 ? 'gift matches' : 'gifts match'} these filters, still collecting first.`
-							: `${count} recurring ${count === 1 ? 'gift' : 'gifts'}, still collecting first.`
+						: more !== null
+							? `Showing ${count} recurring gifts${filtered ? ' that match these filters' : ''}, still collecting first.`
+							: filtered
+								? `${count} recurring ${count === 1 ? 'gift matches' : 'gifts match'} these filters, still collecting first.`
+								: `${count} recurring ${count === 1 ? 'gift' : 'gifts'}, still collecting first.`
 				}
-				capNote={hasMore ? `Only the first ${limit} are shown.` : undefined}
+				more={more}
 				columns={COLUMNS}
 				filtering={filtering}
 				rows={plans.map((plan) => ({

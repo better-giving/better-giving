@@ -110,8 +110,8 @@ describe('tableFiltering', () => {
 		]);
 	});
 
-	it('writes a tick into the search, dropping the page and keeping the other filters', () => {
-		const { filtering, went } = over('method=cash&cursor=abc&page=3&tab=x');
+	it('writes a tick into the search, keeping every other key', () => {
+		const { filtering, went } = over('method=cash&tab=x');
 		filtering.filters[0]?.onToggle('failed', true);
 		expect(went).toEqual(['method=cash&tab=x&status=failed']);
 	});
@@ -131,7 +131,7 @@ describe('tableFiltering', () => {
 	});
 
 	it('clears every filter and leaves other keys alone', () => {
-		const { filtering, went } = over('status=pending&method=card&tab=x&cursor=c');
+		const { filtering, went } = over('status=pending&method=card&tab=x');
 		filtering.onClear();
 		expect(went).toEqual(['tab=x']);
 	});

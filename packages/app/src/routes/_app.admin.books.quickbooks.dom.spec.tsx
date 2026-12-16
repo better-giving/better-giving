@@ -96,8 +96,7 @@ function screen(
 		accounts: [],
 		sourceId: '019fb0d2-7d57-7c5e-a7df-baed1f27b405',
 		entries: [],
-		limit: 50,
-		hasMore: false,
+		next: null,
 		quickbooks
 	} as unknown as LoaderData;
 	const Stub = createRoutesStub([

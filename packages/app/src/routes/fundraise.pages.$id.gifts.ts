@@ -11,8 +11,8 @@ import type { Route } from './+types/fundraise.pages.$id.gifts';
 // screen is, so another supporter's page is the same 404 as an unknown one
 // ($lib/server/supporters/pages.ts), and `no-store` for the screen's reason.
 //
-// every refusal answers rather than throws, for ./_app.admin.donations.messages.older.ts's reason:
-// a fetcher's thrown load is drawn by the screen's error boundary in place of the whole screen. a
+// every refusal answers rather than throws, for $lib/server/more-rows.ts's reason: a thrown one
+// would hand the screen an error document in place of the JSON it reads. a
 // caller with no session is the exception: the gate's redirect to sign in, which the screen's
 // reader ($lib/next-batch.ts) answers by reloading the screen, whose own loader then redirects.
 

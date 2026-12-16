@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { donationRevenueAccount, POSTING_ACCOUNTS, postableId } from '../db/accounts';
 import { postableFromAccount } from '../db/postable';
 import { createDb, type Db } from '../db/client';
+import { parseKeysetCursor } from '../db/keyset-cursor';
 import { post, postingStatements, type PostingInput } from './posting';
 import {
 	ENTRY_GROUP_LIST_LIMIT,
@@ -56,16 +57,13 @@ async function postAll(inputs: readonly PostingInput[]): Promise<string[]> {
 describe('listEntryGroups()', () => {
 	beforeEach(async () => {
 		// storage is isolated per file rather than per test, so rows written by one `it` are
-		// visible to the next — and the cap cases below seed a full page of their own.
+		// visible to the next — and the batch cases below seed a full one of their own.
 		await run(stmt('delete from ledger_entry'));
 		await run(stmt('delete from entry_group'));
 	});
 
-	it('reads an empty ledger as an empty page with nothing beyond it', async () => {
-		// the state every deployment starts in, and the one where `hasMore` inferred from a
-		// count rather than probed would still be right — which is why it is not the case that
-		// proves the probe.
-		expect(await listEntryGroups(db)).toEqual({ groups: [], hasMore: false });
+	it('reads an empty ledger as an empty last batch', async () => {
+		expect(await listEntryGroups(db)).toEqual({ groups: [], next: null });
 	});
 
 	it('returns groups newest first in business time', async () => {
@@ -124,38 +122,35 @@ describe('listEntryGroups()', () => {
 		expect(groups[1]!.lines).toHaveLength(2);
 	});
 
-	it('reports no more when the ledger holds exactly a full page', async () => {
-		// the number `hasMore` is wrong at when it is inferred from the page's own length:
-		// a deployment sitting on exactly the cap would be told there are entries it is not
-		// being shown.
+	it('ends the books at exactly a full batch', async () => {
 		await postAll(
 			Array.from({ length: ENTRY_GROUP_LIST_LIMIT }, (_, i) =>
 				correction(new Date(Date.UTC(2026, 0, 1) + i))
 			)
 		);
 
-		const { groups, hasMore } = await listEntryGroups(db);
+		const { groups, next } = await listEntryGroups(db);
 		expect(groups).toHaveLength(ENTRY_GROUP_LIST_LIMIT);
-		expect(hasMore).toBe(false);
+		expect(next).toBeNull();
 	});
 
-	it('caps the page and reports more, never handing back the probe row', async () => {
-		// the probe is sliced off inside the read rather than handed over with a warning, so
-		// there is no shape in which a caller renders one more than the cap by forgetting to.
+	it('hands over every entry once across batches, newest first, each with its own lines', async () => {
+		// the last entry of the first batch and the first of the second are dated the same day, as
+		// corrections are, so only the id tells where the books were left.
 		const ids = await postAll(
-			Array.from({ length: ENTRY_GROUP_LIST_LIMIT + 1 }, (_, i) =>
-				correction(new Date(Date.UTC(2026, 0, 1) + i))
+			Array.from({ length: ENTRY_GROUP_LIST_LIMIT + 2 }, (_, i) =>
+				correction(new Date(Date.UTC(2026, 0, 1) + Math.max(0, i - 5)))
 			)
 		);
+		// posted last and dated first, so books left off by their id alone would pass it over.
+		const [backdated] = await postAll([correction(new Date(Date.UTC(2025, 11, 1)))]);
 
-		const { groups, hasMore } = await listEntryGroups(db);
-		expect(groups).toHaveLength(ENTRY_GROUP_LIST_LIMIT);
-		expect(hasMore).toBe(true);
-		// newest first, so the row the cap drops is the oldest — the first one written.
-		expect(groups.map((g) => g.id)).not.toContain(ids[0]);
-		expect(groups[0]!.id).toBe(ids[ids.length - 1]);
-		// and the probe brought no lines with it either: the follow-up read is bound to the
-		// page's ids, which is what keeps it under D1's 100-parameter cap.
+		const first = await listEntryGroups(db);
+		expect(first.groups).toHaveLength(ENTRY_GROUP_LIST_LIMIT);
+		const second = await listEntryGroups(db, parseKeysetCursor(first.next ?? ''));
+		expect(second.next).toBeNull();
+		const groups = [...first.groups, ...second.groups];
+		expect(groups.map((g) => g.id)).toEqual([...ids].reverse().concat(backdated ?? ''));
 		expect(groups.every((g) => g.lines.length === 2)).toBe(true);
 	});
 });

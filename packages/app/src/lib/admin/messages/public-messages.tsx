@@ -1,6 +1,6 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { DataTable } from '@better-giving/operator/components/data/DataTable';
+import { DataTable, type More } from '@better-giving/operator/components/data/DataTable';
 import { EmptyState } from '@better-giving/operator/components/data/EmptyState';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { PageHeading } from '@better-giving/operator/components/shell/PageHeading';
@@ -22,13 +22,12 @@ import { LISTED_STANDING_LABELS } from '$lib/donate/messages';
 // `onHide` or `onShow`, and each row's press stands as `presses` says: whether it is out, and the
 // answer the route had back — which way it landed, or the sentence it was refused with — so a press
 // on one row leaves another row's answer standing. without `presses`, one `pending` and one
-// `outcome` stand for the whole list. the rows themselves come from the route's read, so a landed
+// `outcome` stand for the whole list. the rows themselves come from the route, so a landed
 // press is already drawn in them when its outcome arrives.
 //
-// the route owns the list too: `messages` is every row read so far, the older pages included, so a
-// press on an older row is drawn from the same re-read as one on the newest. `older` says whether
-// the read has more past them; Show older messages hands `onShowOlder` its cursor. when the last of
-// them arrives that press goes, and focus moves from it to the first row it brought.
+// the route owns the list too: `messages` is every row read so far, the batches Load more brought
+// included, each as its last press left it. `more` is the table's Load more, null once nothing is
+// older.
 //
 // a landed press reports at the press, which stays where it is with focus on it: for a moment its
 // face is the word that says what happened, then it is the flipped press. a refused Hide is said in
@@ -79,17 +78,6 @@ export type PressOutcome =
 /** one row's press: whether it is out, and the answer to the last one; null before any. */
 export type PressState = { readonly pending: boolean; readonly outcome: PressOutcome | null };
 
-export type OlderStatus = 'idle' | 'loading' | 'error';
-
-/** the messages past the ones listed, as the route reads them a page at a time. */
-export type OlderMessages = {
-	/** the cursor the list ends on; null where nothing is older. */
-	readonly next: string | null;
-	readonly status: OlderStatus;
-	/** asks for the page after `after`, which arrives as more `messages`. */
-	readonly onShowOlder: (after: string) => void;
-};
-
 export type PublicMessagesProps = {
 	/** newest first: every message read so far. */
 	readonly messages: readonly ModeratedMessage[];
@@ -103,8 +91,8 @@ export type PublicMessagesProps = {
 	readonly outcome?: PressOutcome | null;
 	readonly onHide: (donationId: string) => void;
 	readonly onShow: (donationId: string) => void;
-	/** absent where the route reads no page past the first, which the cap note then says. */
-	readonly older?: OlderMessages;
+	/** Load more: the messages past the ones read, which arrive as more `messages`. */
+	readonly more?: More | null;
 	/**
 	 * the pages above this one, as the route's handle states them ($lib/admin/crumbs.tsx). required:
 	 * `PageHeading` draws the description only under a trail.
@@ -128,8 +116,6 @@ type Landed = keyof typeof LANDED_WORDS;
 
 const AT_REST: PressState = { pending: false, outcome: null };
 
-const OLDER_FAILED = 'Couldn’t load older messages. Try again.';
-
 /**
  * the columns in the order a row is read. the date is the row's header and what the plane pins:
  * two donors may show as the same name, so the day is what tells one message from another in a
@@ -151,7 +137,7 @@ export function PublicMessages({
 	outcome = null,
 	onHide,
 	onShow,
-	older,
+	more = null,
 	crumbs,
 	filtering,
 	filtered
@@ -231,38 +217,13 @@ export function PublicMessages({
 		return () => clearTimeout(over);
 	}, [announced]);
 
-	// the row the list ended on when Show older messages was pressed, until the rows it asked for
-	// arrive after it. read by the row rather than by a count: a re-read in the meantime may bring a
-	// newer message, which lands at the top.
-	const [olderAfter, setOlderAfter] = useState<string | null>(null);
-	const [olderArrived, setOlderArrived] = useState<{
-		readonly firstId: string;
-		readonly last: boolean;
-	} | null>(null);
-	const olderAnchor = olderAfter === null ? -1 : messages.findIndex((m) => m.id === olderAfter);
-	const olderFirst = olderAnchor === -1 ? undefined : messages[olderAnchor + 1];
-	if (olderFirst !== undefined) {
-		setOlderAfter(null);
-		setOlderArrived({ firstId: olderFirst.id, last: older?.next === null });
-	}
-
 	// the press that opened the confirm, where focus goes back to where the browser recorded none.
 	const opener = useRef<HTMLElement | null>(null);
 	const ids = useId();
-	const cellId = (m: ModeratedMessage | string, cell: 'name' | 'day' | 'press') =>
-		`${ids}-${typeof m === 'string' ? m : m.id}-${cell}`;
+	const cellId = (m: ModeratedMessage, cell: 'name' | 'day' | 'press') => `${ids}-${m.id}-${cell}`;
 	const cancel = useRef<HTMLButtonElement>(null);
 	/** the table's scrolling frame, where focus lands when a press takes its row out of the list. */
 	const frameId = `${ids}-frame`;
-
-	// keyed on the arrival that unmounted Show older messages: focus was on it and would otherwise
-	// fall to the document. a reader who moved on meanwhile is left be.
-	useEffect(() => {
-		if (olderArrived === null || !olderArrived.last) return;
-		const active = document.activeElement;
-		if (active !== null && active !== document.body) return;
-		document.getElementById(cellId(olderArrived.firstId, 'press'))?.focus();
-	}, [olderArrived]);
 
 	// keyed on the landing that took its row out of the list: focus was on that row's press, or in
 	// the confirm over it, and would otherwise fall to the document. it lands on the table's frame,
@@ -288,7 +249,6 @@ export function PublicMessages({
 	}
 
 	const open = confirming === null ? null : messages.find((m) => m.id === confirming.id);
-	const withheld = older === undefined ? total > messages.length : older.next !== null;
 
 	return (
 		<Column wide>
@@ -305,9 +265,10 @@ export function PublicMessages({
 						? `${total} ${total === 1 ? 'message matches' : 'messages match'} these filters, newest first.`
 						: `${total} ${total === 1 ? 'message' : 'messages'}, newest first.`
 				}
-				capNote={withheld ? `Only the most recent ${messages.length} are shown.` : undefined}
+				capNote={more === null ? undefined : `Showing ${messages.length}.`}
 				frameId={frameId}
 				columns={COLUMNS}
+				more={more}
 				filtering={filtering}
 				empty="No messages match these filters."
 				rows={messages.map((m) => ({
@@ -350,16 +311,6 @@ export function PublicMessages({
 					}
 				}))}
 			/>
-			{older === undefined || older.next === null ? null : (
-				<OlderPress
-					status={older.status}
-					onPress={() => {
-						if (older.next === null) return;
-						setOlderAfter(messages.at(-1)?.id ?? null);
-						older.onShowOlder(older.next);
-					}}
-				/>
-			)}
 			{/* what a landed press says, said aloud: a focused press's name changing is not announced. */}
 			<p className="adm-vh" role="status">
 				{announced === null ? '' : LANDED_WORDS[announced.landed]}
@@ -386,41 +337,6 @@ export function PublicMessages({
 				/>
 			)}
 		</Column>
-	);
-}
-
-function OlderPress({
-	status,
-	onPress
-}: {
-	readonly status: OlderStatus;
-	readonly onPress: () => void;
-}) {
-	const refusalId = useId();
-	const loading = status === 'loading';
-	const failed = status === 'error';
-	return (
-		<div className="adm-actions">
-			<Button
-				type="button"
-				aria-busy={loading || undefined}
-				aria-disabled={loading || undefined}
-				aria-describedby={failed ? refusalId : undefined}
-				onClick={() => {
-					if (!loading) onPress();
-				}}
-			>
-				{loading ? 'Loading' : 'Show older messages'}
-			</Button>
-			{/* there before it speaks, so a failure is announced as it arrives. */}
-			<span id={refusalId} role="alert">
-				{failed ? (
-					<StatusWord register="momentary" blocked mark="circle-alert">
-						{OLDER_FAILED}
-					</StatusWord>
-				) : null}
-			</span>
-		</div>
 	);
 }
 

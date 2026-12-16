@@ -15,10 +15,9 @@ import { freshDeployment, page, signInAsDeployer, signInAsMember } from '../webh
 import * as screen from './_app.admin.campaigns._index';
 import * as more from './_app.admin.campaigns.supporter-pages.more';
 
-// Show more on the Supporter pages tab of /admin/campaigns, through the protected layout against
-// the real database: the
-// batch after the cursor the screen's last batch ended on, each row as the screen's own loader maps
-// it. how a batch resumes is `$lib/server/supporters/admin.db.spec.ts`'s.
+// Load more on the Supporter pages tab of /admin/campaigns, through the protected layout against
+// the real database: the batch after the cursor the screen's last batch ended on, each row as the
+// screen's own loader maps it. how a batch resumes is `$lib/server/supporters/admin.db.spec.ts`'s.
 
 const SCREEN = '/admin/campaigns';
 const TAB = `${SCREEN}?tab=supporters`;
@@ -54,6 +53,7 @@ async function pagesStarted(count: number) {
 
 type Row = { id: string; title: string; address: string; openHref: string };
 type Listed = { pages: Row[]; total: number; next: string | null };
+type Batch = { kind: string; rows: Row[]; total: number; next: string | null };
 
 /** the tab's first batch, as the Campaigns screen's loader hands it to `session`. */
 async function firstBatch(session: string): Promise<Listed> {
@@ -73,14 +73,14 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 
 		const answer = await moreAt.get(morePath(first.next ?? ''), staff);
 		expect(answer.status).toBe(200);
-		const batch = (await answer.json()) as Listed & { kind: string };
+		const batch = (await answer.json()) as Batch;
 		expect(batch).toMatchObject({
-			kind: 'pages',
+			kind: 'rows',
 			total: SUPPORTER_PAGE_LIST_LIMIT + 2,
 			next: null
 		});
-		expect(batch.pages.map((row) => row.title)).toEqual(['Run number 1', 'Run number 0']);
-		const [, oldest] = batch.pages;
+		expect(batch.rows.map((row) => row.title)).toEqual(['Run number 1', 'Run number 0']);
+		const [, oldest] = batch.rows;
 		// never published, so Open is the staff preview.
 		expect(oldest).toMatchObject({
 			address: '/f/run-number-0',
@@ -112,8 +112,8 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 			`${MORE}?${new URLSearchParams({ after: first.next ?? '', status: 'pending' })}`,
 			staff
 		);
-		const batch = (await answer.json()) as Listed;
-		expect(batch.pages.map((row) => row.title)).toEqual(['Run number 2', 'Run number 1']);
+		const batch = (await answer.json()) as Batch;
+		expect(batch.rows.map((row) => row.title)).toEqual(['Run number 2', 'Run number 1']);
 		expect(batch).toMatchObject({ total: SUPPORTER_PAGE_LIST_LIMIT + 2, next: null });
 	});
 
@@ -123,7 +123,7 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 		const first = await firstBatch(member);
 		const answer = await moreAt.get(morePath(first.next ?? ''), member);
 		expect(answer.status).toBe(200);
-		expect(((await answer.json()) as Listed).pages).toHaveLength(1);
+		expect(((await answer.json()) as Batch).rows).toHaveLength(1);
 	});
 
 	it('refuses a cursor it never handed out, or none, with a 400', async () => {

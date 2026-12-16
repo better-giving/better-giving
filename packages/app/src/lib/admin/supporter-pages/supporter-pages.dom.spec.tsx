@@ -2,20 +2,16 @@ import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { Batch } from '$lib/next-batch';
 import { tableFiltering } from '$lib/admin/table-filters';
 import type { FilterDef } from '$lib/table-filters';
 import { WHICH_FORM } from '$lib/forms/definition';
-import {
-	type SupporterPageBatch,
-	type SupporterPageRow,
-	SupporterPages,
-	type SupporterPagesProps
-} from './supporter-pages';
+import { type SupporterPageRow, SupporterPages, type SupporterPagesProps } from './supporter-pages';
 
 // the Supporter pages tab, mounted over the Campaigns route's read and its answers: the setting for
 // the deployer and for a member, a row per status, Hide through its confirm and its note's limit,
 // Show again straight off, the moment a landed press says what happened, the empty card by what the
-// setting is, and Show more pages, a batch at a time, across the re-read a press brings.
+// setting is, and Load more, a batch at a time, across the re-read a press brings.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -91,7 +87,7 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 		onSaveSetting: () => {},
 		onHide: () => {},
 		onShow: () => {},
-		onShowMore: async () => null,
+		onLoadMore: async () => null,
 		filtering: filteredBy(),
 		filtered: false,
 		listedUnder: '',
@@ -544,11 +540,9 @@ describe('the Status filter', () => {
 		[...host.querySelectorAll('tbody tr')].map(
 			(tr) => tr.firstElementChild?.firstChild?.textContent
 		);
-	const showMore = async (host: HTMLElement) => {
-		const found = [...host.querySelectorAll('button')].find(
-			(b) => b.textContent === 'Show more pages'
-		);
-		if (found === undefined) throw new Error('no Show more pages');
+	const loadMore = async (host: HTMLElement) => {
+		const found = host.querySelector<HTMLButtonElement>('tfoot button');
+		if (found === null) throw new Error('no Load more');
 		await act(async () => found.click());
 	};
 
@@ -592,10 +586,10 @@ describe('the Status filter', () => {
 		);
 	});
 
-	it('starts the rows Show more pages brought over when the filter changes', async () => {
-		const onShowMore = vi.fn(async () => ({ pages: [DANA], total: 3, next: 'after-dana' }));
-		const { host, rerender } = mount({ pages: [MAYA, JO], total: 3, next: 'after-jo', onShowMore });
-		await showMore(host);
+	it('starts the rows Load more brought over when the filter changes', async () => {
+		const onLoadMore = vi.fn(async () => ({ rows: [DANA], total: 3, next: 'after-dana' }));
+		const { host, rerender } = mount({ pages: [MAYA, JO], total: 3, next: 'after-jo', onLoadMore });
+		await loadMore(host);
 		expect(names(host)).toEqual(['Maya Reyes', 'Jo Okafor', 'Dana Whitfield']);
 
 		rerender({
@@ -608,144 +602,108 @@ describe('the Status filter', () => {
 		});
 		expect(names(host)).toEqual(['Sam Lee']);
 
-		await showMore(host);
-		expect(onShowMore).toHaveBeenLastCalledWith('after-sam');
-	});
-
-	it('drops a batch asked for under the filter before, when it arrives after the change', async () => {
-		let arrive: (batch: SupporterPageBatch) => void = () => {};
-		const onShowMore = vi.fn(
-			() =>
-				new Promise<SupporterPageBatch>((resolve) => {
-					arrive = resolve;
-				})
-		);
-		const { host, rerender } = mount({ pages: [MAYA, JO], total: 3, next: 'after-jo', onShowMore });
-		await showMore(host);
-
-		rerender({ pages: [SAM], total: 1, next: null, listedUnder: 'status=pending' });
-		await act(async () => arrive({ pages: [DANA], total: 3, next: null }));
-
-		expect(names(host)).toEqual(['Sam Lee']);
+		await loadMore(host);
+		expect(onLoadMore).toHaveBeenLastCalledWith('after-sam');
 	});
 });
 
-describe('show more pages', () => {
+describe('Load more', () => {
 	const PRIYA = page({
 		id: 'page-priya',
 		supporterName: 'Priya Shah',
 		title: 'Run for rent relief'
 	});
 	const NEW = page({ id: 'page-new', supporterName: 'Lee Park', title: 'Fresh start' });
-	const count = (host: HTMLElement) =>
-		host.querySelector('.adm-caption[role="status"]')?.textContent ?? null;
-	const more = (host: HTMLElement) =>
-		[...host.querySelectorAll<HTMLButtonElement>('button')].find(
-			(b) => b.textContent === 'Show more pages'
-		) ?? null;
+	const count = (host: HTMLElement) => host.querySelector('.adm-tablecaption')?.textContent ?? null;
+	const more = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('table tfoot button');
 	const names = (host: HTMLElement) =>
 		[...host.querySelectorAll('tbody tr')].map(
 			(tr) => tr.firstElementChild?.firstChild?.textContent
 		);
-	const showMore = async (host: HTMLElement) => {
+	const loadMore = async (host: HTMLElement) => {
 		const found = more(host);
-		if (found === null) throw new Error('no Show more pages');
+		if (found === null) throw new Error('no Load more');
 		await act(async () => found.click());
 	};
 	const paged = (over: Partial<SupporterPagesProps> = {}) =>
 		mount({ pages: [MAYA, JO], total: 5, next: 'after-jo', ...over });
 
-	it('draws neither the press nor the count where one batch is every page', () => {
+	it('draws the count alone and no press where one batch is every page', () => {
 		const { host } = mount();
 		expect(more(host)).toBeNull();
-		expect(count(host)).toBeNull();
+		expect(count(host)).toBe('4 supporter pages, newest first.');
 	});
 
-	it('stands Show more pages under the table beside how many are shown, the caption counting all', () => {
+	it('counts every page and says how many are drawn while more are still to load', () => {
 		const { host } = paged();
-		const press = more(host);
-		expect(press?.closest('table')).toBeNull();
-		expect(press?.className).toContain('ds-btn-sm');
-		expect(
-			host.querySelector('table')?.compareDocumentPosition(press as Node) ?? 0
-		).toBeGreaterThan(0);
-		expect(count(host)).toBe('Showing 2 of 5 pages');
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'5 supporter pages, newest first.'
-		);
+		expect(more(host)?.textContent).toBe('Load more');
+		expect(count(host)).toBe('5 supporter pages, newest first. Showing 2.');
 	});
 
-	it('says the caption and the count under a filter are of the pages that match it', () => {
+	it('says the count under a filter is of the pages that match it', () => {
 		const { host } = paged({ filtering: filteredBy('status=live'), filtered: true });
 
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'5 supporter pages match these filters, newest first.'
-		);
-		expect(count(host)).toBe('Showing 2 of 5 matching pages');
+		expect(count(host)).toBe('5 supporter pages match these filters, newest first. Showing 2.');
 	});
 
 	it('loads the next batch after the cursor and appends it, counting against the total it answered', async () => {
-		const onShowMore = vi.fn(async () => ({ pages: [DANA, SAM], total: 6, next: 'after-sam' }));
-		const { host } = paged({ onShowMore });
-		await showMore(host);
-		expect(onShowMore).toHaveBeenCalledExactlyOnceWith('after-jo');
+		const onLoadMore = vi.fn(async () => ({ rows: [DANA, SAM], total: 6, next: 'after-sam' }));
+		const { host } = paged({ onLoadMore });
+		await loadMore(host);
+		expect(onLoadMore).toHaveBeenCalledExactlyOnceWith('after-jo');
 		expect(names(host)).toEqual(['Maya Reyes', 'Jo Okafor', 'Dana Whitfield', 'Sam Lee']);
-		expect(count(host)).toBe('Showing 4 of 6 pages');
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'6 supporter pages, newest first.'
-		);
-		await showMore(host);
-		expect(onShowMore).toHaveBeenLastCalledWith('after-sam');
+		expect(count(host)).toBe('6 supporter pages, newest first. Showing 4.');
+		await loadMore(host);
+		expect(onLoadMore).toHaveBeenLastCalledWith('after-sam');
 	});
 
-	it('takes the press away at the last batch and puts focus on the press of the first row it brought', async () => {
-		const onShowMore = vi.fn(async () => ({ pages: [DANA, SAM, PRIYA], total: 5, next: null }));
-		const { host } = paged({ onShowMore });
-		await showMore(host);
+	it('takes the press away at the last batch and puts focus on the first control of the first row it brought', async () => {
+		const onLoadMore = vi.fn(async () => ({ rows: [DANA, SAM, PRIYA], total: 5, next: null }));
+		const { host } = paged({ onLoadMore });
+		await loadMore(host);
 		expect(more(host)).toBeNull();
-		expect(count(host)).toBe('Showing 5 of 5 pages');
-		expect(document.activeElement).toBe(press(host, 'Dana Whitfield'));
+		expect(count(host)).toBe('5 supporter pages, newest first.');
+		expect(document.activeElement).toBe(
+			row(host, 'Dana Whitfield')?.querySelector('a[href], button')
+		);
 	});
 
-	it('keeps the press and the rows when a load fails, says so beside it, and tries again', async () => {
-		const onShowMore = vi
-			.fn<(after: string) => Promise<SupporterPageBatch | null>>()
+	it('keeps the press and the rows when a load fails, says so, and tries again', async () => {
+		const onLoadMore = vi
+			.fn<(after: string) => Promise<Batch<SupporterPageRow> | null>>()
 			.mockResolvedValueOnce(null)
-			.mockResolvedValueOnce({ pages: [DANA, SAM, PRIYA], total: 5, next: null });
-		const { host } = paged({ onShowMore });
-		await showMore(host);
+			.mockResolvedValueOnce({ rows: [DANA, SAM, PRIYA], total: 5, next: null });
+		const { host } = paged({ onLoadMore });
+		await loadMore(host);
 		expect(names(host)).toEqual(['Maya Reyes', 'Jo Okafor']);
-		const alert = more(host)?.parentElement?.querySelector('[role="alert"]');
-		expect(alert?.textContent).toBe('Couldn’t load more pages. Try again.');
-		expect(more(host)?.getAttribute('aria-describedby')).toBe(alert?.id);
-		await showMore(host);
-		expect(onShowMore).toHaveBeenLastCalledWith('after-jo');
+		expect(more(host)?.textContent).toBe('Couldn’t load more. Try again.');
+		await loadMore(host);
+		expect(onLoadMore).toHaveBeenLastCalledWith('after-jo');
 		expect(names(host)).toHaveLength(5);
-		expect(host.querySelector('.adm-actions [role="alert"]:empty')).not.toBeNull();
 	});
 
 	it('closes the press while a load is out, so a second press asks nothing', async () => {
-		let answer: (batch: SupporterPageBatch) => void = () => {};
-		const onShowMore = vi.fn(
+		let answer: (batch: Batch<SupporterPageRow>) => void = () => {};
+		const onLoadMore = vi.fn(
 			() =>
-				new Promise<SupporterPageBatch | null>((resolve) => {
+				new Promise<Batch<SupporterPageRow> | null>((resolve) => {
 					answer = resolve;
 				})
 		);
-		const { host } = paged({ onShowMore });
-		await showMore(host);
+		const { host } = paged({ onLoadMore });
+		await loadMore(host);
 		expect(more(host)?.getAttribute('aria-disabled')).toBe('true');
 		expect(more(host)?.getAttribute('aria-busy')).toBe('true');
-		await showMore(host);
-		expect(onShowMore).toHaveBeenCalledOnce();
-		await act(async () => answer({ pages: [DANA], total: 5, next: 'after-dana' }));
+		await loadMore(host);
+		expect(onLoadMore).toHaveBeenCalledOnce();
+		await act(async () => answer({ rows: [DANA], total: 5, next: 'after-dana' }));
 		expect(more(host)?.hasAttribute('aria-disabled')).toBe(false);
 	});
 
 	it('keeps the rows and the cursor it brought across the re-read a press brings, each page once', async () => {
-		const onShowMore = vi.fn(async () => ({ pages: [DANA, SAM], total: 5, next: 'after-sam' }));
-		const { host, rerender } = paged({ onShowMore });
-		await showMore(host);
+		const onLoadMore = vi.fn(async () => ({ rows: [DANA, SAM], total: 5, next: 'after-sam' }));
+		const { host, rerender } = paged({ onLoadMore });
+		await loadMore(host);
 		// the re-read after a press: Maya hidden, and a page started since pushing Jo past the first batch.
 		rerender({ pages: [NEW, { ...MAYA, hidden: true }], total: 6, next: 'after-maya' });
 		expect(names(host)).toEqual([
@@ -756,18 +714,18 @@ describe('show more pages', () => {
 			'Sam Lee'
 		]);
 		expect(press(host, 'Maya Reyes')?.textContent).toBe('Show again');
-		expect(count(host)).toBe('Showing 5 of 6 pages');
-		await showMore(host);
-		expect(onShowMore).toHaveBeenLastCalledWith('after-sam');
+		expect(count(host)).toBe('6 supporter pages, newest first. Showing 5.');
+		await loadMore(host);
+		expect(onLoadMore).toHaveBeenLastCalledWith('after-sam');
 	});
 
 	it('keeps a first-batch row hidden once a later re-read pushes it past the first batch', async () => {
 		const shownJo = { ...JO, hidden: false, openHref: JO.address };
 		const { host, rerender } = paged({
 			pages: [MAYA, shownJo],
-			onShowMore: async () => ({ pages: [DANA, SAM], total: 5, next: 'after-sam' })
+			onLoadMore: async () => ({ rows: [DANA, SAM], total: 5, next: 'after-sam' })
 		});
-		await showMore(host);
+		await loadMore(host);
 		act(() => press(host, 'Jo Okafor')?.click());
 		act(() => dialogButton('Hide page')?.click());
 		rerender({ presses: { 'page-jo': { pending: true, outcome: null } } });
@@ -796,16 +754,13 @@ describe('show more pages', () => {
 	it('never counts fewer pages than it shows once a re-read answers a higher total', async () => {
 		const { host, rerender } = paged({
 			total: 4,
-			onShowMore: async () => ({ pages: [DANA, SAM], total: 4, next: null })
+			onLoadMore: async () => ({ rows: [DANA, SAM], total: 4, next: null })
 		});
-		await showMore(host);
-		expect(count(host)).toBe('Showing 4 of 4 pages');
+		await loadMore(host);
+		expect(count(host)).toBe('4 supporter pages, newest first.');
 		rerender({ pages: [NEW, MAYA], total: 5, next: 'after-maya' });
 		expect(names(host)).toHaveLength(5);
-		expect(count(host)).toBe('Showing 5 of 5 pages');
-		expect(host.querySelector('.adm-tablecaption')?.textContent).toBe(
-			'5 supporter pages, newest first.'
-		);
+		expect(count(host)).toBe('5 supporter pages, newest first.');
 	});
 
 	it('takes Show again on a row it brought, and draws the row shown once that lands', async () => {
@@ -817,9 +772,9 @@ describe('show more pages', () => {
 		};
 		const { host, rerender } = paged({
 			onShow,
-			onShowMore: async () => ({ pages: [hiddenDana], total: 3, next: null })
+			onLoadMore: async () => ({ rows: [hiddenDana], total: 3, next: null })
 		});
-		await showMore(host);
+		await loadMore(host);
 		act(() => press(host, 'Dana Whitfield')?.click());
 		expect(onShow.mock.calls[0]?.[0]).toBe('page-dana');
 		expect(bodyOf(onShow.mock.calls[0]?.[1])).toMatchObject({ page_id: 'page-dana' });
@@ -838,10 +793,13 @@ describe('show more pages', () => {
 		const onHide = vi.fn();
 		const { host, rerender } = paged({
 			onHide,
-			onShowMore: async () => ({ pages: [DANA], total: 3, next: null })
+			onLoadMore: async () => ({ rows: [DANA], total: 3, next: null })
 		});
-		await showMore(host);
-		act(() => press(host, 'Dana Whitfield')?.click());
+		await loadMore(host);
+		act(() => {
+			press(host, 'Dana Whitfield')?.focus();
+			press(host, 'Dana Whitfield')?.click();
+		});
 		act(() => dialogButton('Hide page')?.click());
 		expect(onHide.mock.calls[0]?.[0]).toBe('page-dana');
 		rerender({ presses: { 'page-dana': { pending: true, outcome: null } } });

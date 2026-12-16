@@ -102,8 +102,7 @@ function stubbed(donations: Gift[], at = SCREEN, waiting: Waiting = NOTHING_WAIT
 				createElement(Donations as never, {
 					loaderData: {
 						donations,
-						limit: 50,
-						hasMore: false,
+						next: null,
 						filters: GIFT_FILTERS,
 						filtered,
 						waiting

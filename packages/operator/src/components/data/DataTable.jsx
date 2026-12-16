@@ -107,7 +107,8 @@ const WORN = {
 /**
  * @typedef {object} DataTableProps
  * @property {ReactNode} [caption]
- * @property {ReactNode} [capNote]
+ * @property {ReactNode} [capNote] how many of the rows the caption counts are drawn, while `more` has
+ *   rows still to bring.
  * @property {readonly Column[] | undefined} [columns]
  * @property {readonly Row[] | undefined} [rows]
  * @property {ReactNode} [empty]
@@ -131,6 +132,17 @@ const WORN = {
  * @property {Filtering | undefined} [filtering] the table's column filters and the chips of the ones
  *   off their default. a table stating it keeps its header, its triggers and its chips with no rows
  *   (table-css's rule 7), so `empty` is then the sentence for nothing matching.
+ * @property {More | null | undefined} [more] the rows past the ones drawn, behind Load more in the
+ *   table's foot. `null` is a list that comes a batch at a time and is all here; a list read whole
+ *   leaves it out.
+ */
+
+/**
+ * `failed` keeps the press, which then asks again.
+ *
+ * @typedef {object} More
+ * @property {'idle' | 'loading' | 'failed'} state
+ * @property {() => void} onLoad asks for the next rows, which arrive after the ones already drawn.
  */
 
 /**
@@ -190,10 +202,14 @@ export function useTableFrame() {
    scrolls sideways inside `ds-table-scroll` rather than squeezing a column, with its first column
    pinned as a row header and its last pinned too when that column is a row's actions. the frame
    is focusable, a region when it has a name, and carries the ring.
-   the caption pluralises and, when the list is capped, gains a second sentence — that sentence
-   is the entire affordance, because no next page exists. it stands outside the frame rather
-   than inside the table as a `<caption>`: a caption is part of the table, so it travels sideways
-   with everything else when the plane scrolls.
+   the caption pluralises and, while rows are still to come, gains a second sentence saying how
+   many are drawn. it stands outside the frame rather than inside the table as a `<caption>`: a
+   caption is part of the table, so it travels sideways with everything else when the plane
+   scrolls.
+
+   a list that comes a batch at a time ends on Load more, in the registry's one spanning cell of a
+   `<tfoot>`: the registry pins that cell's one child at the frame's width, so the press stays in
+   view however far the rows are scrolled. it is gone once every row is drawn.
 
    it is drawn only where there are rows to count. with none there is no count worth stating, and
    the row inside the table says what the screen is waiting for.
@@ -244,7 +260,8 @@ export function DataTable({
 	captionId,
 	namedBy,
 	frameId,
-	filtering
+	filtering,
+	more
 }) {
 	// the caption's own id, stated from `useId` where the screen did not write one down —
 	// ./RecordCard.jsx does the same for the same reason. two counted tables on one page
@@ -264,6 +281,7 @@ export function DataTable({
 	// held only against null, it draws an empty line and a step above the plane with no control on it.
 	const pressed = press != null && press !== false;
 	const { frame, wide } = useTableFrame();
+	const { drawn, load } = useArrivals(frame, rows, more);
 	const pinEnd = columns.at(-1)?.actions === true;
 	// the registry's contract is a `div` written with `role="region"` and a name
 	// (packages/operator/src/registry/styles/table-css.usage.md). a frame with no name to give takes
@@ -419,6 +437,24 @@ export function DataTable({
 							</tr>
 						) : null}
 					</tbody>
+					{more ? (
+						<tfoot>
+							<tr>
+								<td colSpan={columns.length}>
+									{/* `aria-disabled` rather than `disabled` while it is out, so it keeps the
+									    keyboard. */}
+									<button
+										type="button"
+										aria-busy={more.state === 'loading' || undefined}
+										aria-disabled={more.state === 'loading' || undefined}
+										onClick={load}
+									>
+										{LOAD_WORDS[more.state]}
+									</button>
+								</td>
+							</tr>
+						</tfoot>
+					) : null}
 				</table>
 				{/* under the rows and outside the table: a row in the body would be one more record to
 				    a reader moving by rows, and one more than the caption counts. */}
@@ -429,8 +465,79 @@ export function DataTable({
 					</a>
 				) : null}
 			</div>
+			{/* a focused press whose own words change is announced to nobody, so the outcome is said
+			    here. both stand before they speak, which is what makes them heard. */}
+			{more === undefined ? null : (
+				<>
+					<span className="ds-sr-only" role="status">
+						{drawn === rows.length ? `${drawn} rows shown` : ''}
+					</span>
+					<span className="ds-sr-only" role="alert">
+						{more?.state === 'failed' ? LOAD_WORDS.failed : ''}
+					</span>
+				</>
+			)}
 		</>
 	);
+}
+
+/** what Load more reads as where it stands. */
+const LOAD_WORDS = {
+	idle: 'Load more',
+	loading: 'Loading',
+	failed: 'Couldn’t load more. Try again.'
+};
+
+/**
+ * Load more's press, and how many rows are drawn once the ones it asked for arrive: null before
+ * any do. the count is said only while that many stand: a filter or a new order starts the list over.
+ *
+ * when the last batch takes the press away, focus goes to the first row it brought: its first
+ * control, or the row's header where it has none. it would otherwise fall to the document. a reader
+ * who moved on while the rows were on their way keeps their place.
+ *
+ * @param {import('react').RefObject<HTMLDivElement | null>} frame
+ * @param {readonly Row[]} rows
+ * @param {More | null | undefined} more
+ * @returns {{ drawn: number | null, load: () => void }}
+ */
+function useArrivals(frame, rows, more) {
+	// the last row drawn when it was pressed, until rows stand after it. read by the row rather than
+	// by a count: the list may gain a newer row at its top meanwhile.
+	const [asked, setAsked] = useState(/** @type {string | null} */ (null));
+	const [drawn, setDrawn] = useState(/** @type {number | null} */ (null));
+	const last = rows.at(-1)?.id;
+	const anchor = asked === null ? -1 : rows.findIndex((r) => r.id === asked);
+	const first =
+		anchor === -1 || anchor === rows.length - 1 || more?.state === 'loading' ? null : anchor + 1;
+	const count = rows.length;
+	const over = !more;
+	// a press whose rows never came, or whose list was replaced by one without that row.
+	const spent = asked !== null && (anchor === -1 || more?.state === 'failed');
+	useEffect(() => {
+		if (spent) setAsked(null);
+	}, [spent]);
+	useEffect(() => {
+		if (first === null) return;
+		setAsked(null);
+		setDrawn(count);
+		if (!over || document.activeElement !== document.body) return;
+		const row = frame.current?.querySelectorAll('tbody > tr')[first];
+		/** @type {HTMLElement | null | undefined} */
+		const control = row?.querySelector('a[href], button');
+		/** @type {HTMLElement | null | undefined} */
+		const landing = control ?? row?.querySelector('th, td');
+		if (!landing) return;
+		if (landing !== control) landing.tabIndex = -1;
+		landing.focus();
+	}, [frame, first, count, over]);
+	const load = () => {
+		if (!more || more.state === 'loading' || last === undefined) return;
+		setAsked(last);
+		setDrawn(null);
+		more.onLoad();
+	};
+	return { drawn, load };
 }
 
 /**

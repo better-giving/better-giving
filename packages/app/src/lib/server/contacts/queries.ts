@@ -6,15 +6,19 @@ import {
 	eq,
 	exists,
 	getTableColumns,
+	gt,
 	isNull,
+	lt,
 	or,
 	type SQL,
 	sql
 } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
+import { z } from 'zod';
 import type { Db } from '../db/client';
 import { inPage } from '../db/id-set';
+import { cursorText, cutBatch, parseCursor } from '../db/keyset-cursor';
 import { type TimeWindow, withinWindow } from '../ledger/queries';
 import { overMonths, type MonthlyRun } from '../months';
 import {
@@ -44,7 +48,7 @@ import type { ParsedContact } from './contact-input';
 // in `listContacts` and `readDonorSummary` the crossing is forced by the question being about
 // donors rather than about gifts.
 // `listContacts` orders the donor file by how much a donor has given, across the whole file rather
-// than across a page, so the aggregate and the `order by` that reads it have to be one statement —
+// than across a batch, so the aggregate and the `order by` that reads it have to be one statement —
 // and that statement's driving table is `contact`. splitting it is a read of every contact in the
 // file followed by a read of every gift in the books, sorted in the Worker, which is the shape the
 // `LIMIT` exists to prevent. `readDonorSummary` counts contacts by the month their money first
@@ -52,8 +56,8 @@ import type { ParsedContact } from './contact-input';
 // to the person who made it, and whether that person is counted at all turns on
 // `contact.archived_at`. the recurring one is forced the same way: which donors the file's second
 // view holds is a fact about `recurring_plan`, and it has to be a predicate on the statement that
-// pages `contact` — reading every commitment and intersecting in the Worker is the shape the
-// `LIMIT` exists to prevent, and it would page a file whose size the read no longer knows.
+// reads `contact` a batch at a time — reading every commitment and intersecting in the Worker is the
+// shape the `LIMIT` exists to prevent, and it would count a file whose size the read no longer knows.
 //
 // **`listContacts` and `readDonorSummary` are under the rule `projectStatus` in
 // ../donations/queries.ts states** — `findPaymentDonor` reads no status — and that file's
@@ -93,35 +97,41 @@ import type { ParsedContact } from './contact-input';
 // ---------------------------------------------------------------------------
 
 /**
- * how many donors a list page returns, and therefore how far apart the pages are.
- *
- * it is a `LIMIT` with an `OFFSET` under it: the list is the whole donor file, and a fork that
- * has taken three thousand gifts would otherwise serialize three thousand rows into the page.
- * every row past this one is reachable — which is what makes the number a page size rather than
- * a cap on what an operator may see.
+ * how many donors `listContacts` hands over at a time. the list is the whole donor file, and a fork
+ * that has taken three thousand gifts would otherwise serialize three thousand rows into the page.
  */
 export const CONTACT_LIST_LIMIT = 100;
 
 /**
- * which page of the donor file to read, and in what order.
+ * which donors to read, and in what order.
  *
  * every field is required and none is defaulted here. what an absent or malformed `?sort=` means
- * is a question about an address, and the screen owns its address — see
- * `packages/app/src/routes/_app.admin.donors._index.tsx`, which reads all three and falls back
- * rather than refusing.
+ * is a question about an address, which `readContactOrder` in ./list-order.ts answers.
  */
 export type ContactOrder = {
 	sort: ContactSort;
 	dir: SortDir;
-	/** 1-based. a page past the end of the file reads the last page rather than an empty one. */
-	page: number;
 	/**
-	 * which donors are in the file at all. every figure `ContactPage` carries is this view's —
-	 * the count, the pages and the page — because a total taken over the whole file would page a
-	 * view it is not the size of.
+	 * which donors are in the file at all. both figures of a `ContactBatch` are this view's: a total
+	 * taken over the whole file would count a view it is not the size of.
 	 */
 	view: ContactView;
 };
+
+/**
+ * a donor's place in the file under one order: what the order sorts them by, a name under `name` and
+ * a figure under the other two, and their id.
+ */
+export type ContactCursor = readonly [key: string | number, id: string];
+
+const ID = z.string().min(1);
+const NAME_CURSOR = z.tuple([z.string(), ID]);
+const FIGURE_CURSOR = z.tuple([z.int(), ID]);
+
+/** the cursor `text` holds under `sort`, or null where `listContacts` hands out no such text. */
+export function parseContactCursor(text: string, sort: ContactSort): ContactCursor | null {
+	return sort === 'name' ? parseCursor(text, NAME_CURSOR) : parseCursor(text, FIGURE_CURSOR);
+}
 
 /**
  * whether this contact holds a commitment that is still being collected — the whole of what puts a
@@ -136,7 +146,7 @@ export type ContactOrder = {
  *
  * an `EXISTS` rather than a join, and that is the correctness of the thing rather than a
  * preference: a donor holding three active commitments joins to three rows, which lists them three
- * times, counts them three times and puts the same name on two pages once an `OFFSET` is under it.
+ * times and counts them three times.
  * it correlates on `contact.id`, so every caller has to be a statement whose driving table is
  * `contact`.
  */
@@ -170,7 +180,7 @@ export async function readUnarchivedContactCount(db: Db): Promise<number> {
  * them — a nav whose figures do not add up is one an operator counts against the rows in front of
  * them.
  *
- * `all` is every unarchived contact, which is exactly `ContactPage.total` in the all view;
+ * `all` is every unarchived contact, which is exactly `ContactBatch.total` in the all view;
  * `recurring` is exactly that total in the recurring one. that is the property the specs assert,
  * and it is what lets the nav state both counts on both views without a second read per view.
  *
@@ -205,19 +215,16 @@ export type ContactListRow = Contact & {
 	given: number;
 };
 
-/** one page of the donor file, and where in the file it sits. */
-export type ContactPage = {
+/** one batch of the donor file: at most `CONTACT_LIST_LIMIT` donors. */
+export type ContactBatch = {
 	contacts: ContactListRow[];
 	/**
-	 * every unarchived contact this view holds, not only the ones on this page — what the screen
-	 * counts against. in the recurring view it is that view's own size and not the file's, which is
-	 * what keeps the caption and the paging pair true of the rows underneath them.
+	 * every unarchived contact this view holds, not only the ones in this batch — what the screen
+	 * counts against. in the recurring view it is that view's own size and not the file's.
 	 */
 	total: number;
-	/** the page actually read, which is the one asked for held inside the file that exists. */
-	page: number;
-	/** how many pages the file has. never below one, so an empty file is page 1 of 1. */
-	pages: number;
+	/** the cursor past them, which `parseContactCursor` reads back: null where they end the file. */
+	next: string | null;
 };
 
 /**
@@ -256,7 +263,8 @@ function givingFigures(db: Db) {
 }
 
 /**
- * the donor file, one page of it, ordered by name or by what each donor has given.
+ * the batch of the donor file after `after`, or from the first, ordered by name or by what each
+ * donor has given.
  *
  * **the aggregates follow `projectStatus` in ../donations/queries.ts exactly, and have to.** a
  * succeeded inbound attempt is what collects; a succeeded refund takes back; every other attempt
@@ -270,30 +278,30 @@ function givingFigures(db: Db) {
  *
  * one statement, and the grouping is two deep because the test is per gift and the figure is per
  * donor: the inner group asks each gift what it collected and what came back, and the outer one
- * counts the gifts that collected anything and adds what they kept. a `count(*)` over the same
- * `where` rides beside it, and it is a second read rather than a window function because it is
- * what decides which page exists at all — the page below is clamped to it, so a request for page
- * nine of a two-page file reads the last page rather than an empty one, and the caption a screen
- * writes from `page` and `total` is true whatever an operator typed into the address.
+ * counts the gifts that collected anything and adds what they kept. the cursor is a `HAVING` for the
+ * same reason the order is: the figure it compares is that outer group's.
  *
  * `id` breaks every tie, on every sort, and it is not decoration. names collide, and so do
- * figures — a hundred donors who have given nothing all tie on `given` — so without it the rows
- * inside a tie come back in whatever order the sort emitted, which is a page whose contents change
- * between loads and, with `OFFSET` under it, a donor who appears on two pages or on neither. `id`
- * is a uuidv7 minted app-side, so it is unique and its order is creation order: the tiebreak is
- * total, and descending it puts the newer of two tied donors first.
+ * figures — a hundred donors who have given nothing all tie on `given` — so without it a cursor
+ * inside a tie names no place in it. `id` is a uuidv7 minted app-side, so it is unique and its order
+ * is creation order: the tiebreak is total, and descending it puts the newer of two tied donors
+ * first.
  *
  * archived contacts are neither listed nor counted: the column is a soft delete precisely because
  * a donor with financial history is never removed, so a file that showed them would be a file of
  * people staff have already decided not to see.
  *
  * `order.view` narrows that same `where` and nothing else — the sort, the tiebreak, the figures on
- * each row and the paging all work exactly as they do over the whole file, because the view is
+ * each row and the cursor all work exactly as they do over the whole file, because the view is
  * which donors are in it rather than a different question about them. `activeCommitment` above is
  * the whole of the narrowing and argues why it is an `EXISTS`.
  */
-export async function listContacts(db: Db, order: ContactOrder): Promise<ContactPage> {
-	// one `where` behind both statements, so the count and the page can never be answers about
+export async function listContacts(
+	db: Db,
+	order: ContactOrder,
+	after: ContactCursor | null = null
+): Promise<ContactBatch> {
+	// one `where` behind both statements, so the count and the rows can never be answers about
 	// different sets of donors — which is what a caption counting the file while the plane shows a
 	// view of it would be.
 	const inView =
@@ -301,35 +309,40 @@ export async function listContacts(db: Db, order: ContactOrder): Promise<Contact
 			? and(isNull(contact.archivedAt), activeCommitment(db))
 			: isNull(contact.archivedAt);
 
-	const [counted] = await db.select({ total: count() }).from(contact).where(inView);
-	const total = counted?.total ?? 0;
-	const pages = Math.max(1, Math.ceil(total / CONTACT_LIST_LIMIT));
-	const page = Math.min(Math.max(1, order.page), pages);
-
 	const { gifts, given, settled } = givingFigures(db);
 
 	// `collate nocase` so the file reads as a list of names rather than as two lists, capitals
 	// then lowercase — sqlite's default `BINARY` sorts every uppercase letter before every
-	// lowercase one, which puts `ashworth` under `Zamora`.
+	// lowercase one, which puts `ashworth` under `Zamora`. the cursor compares under it too.
 	const key =
 		order.sort === 'name'
 			? sql`${contact.displayName} collate nocase`
 			: order.sort === 'gifts'
 				? gifts
 				: given;
-	const direction = order.dir === 'asc' ? asc : desc;
+	const [direction, beyond] = order.dir === 'asc' ? [asc, gt] : [desc, lt];
 
-	const contacts = await db
-		.select({ ...getTableColumns(contact), gifts, given })
-		.from(contact)
-		.leftJoin(settled, eq(settled.contactId, contact.id))
-		.where(inView)
-		.groupBy(contact.id)
-		.orderBy(direction(key), desc(contact.id))
-		.limit(CONTACT_LIST_LIMIT)
-		.offset((page - 1) * CONTACT_LIST_LIMIT);
+	const [rows, [counted]] = await Promise.all([
+		db
+			.select({ ...getTableColumns(contact), gifts, given })
+			.from(contact)
+			.leftJoin(settled, eq(settled.contactId, contact.id))
+			.where(inView)
+			.groupBy(contact.id)
+			.having(
+				after === null
+					? undefined
+					: or(beyond(key, after[0]), and(eq(key, after[0]), lt(contact.id, after[1])))
+			)
+			.orderBy(direction(key), desc(contact.id))
+			.limit(CONTACT_LIST_LIMIT + 1),
+		db.select({ total: count() }).from(contact).where(inView)
+	]);
 
-	return { contacts, total, page, pages };
+	const { batch, next } = cutBatch(rows, CONTACT_LIST_LIMIT, (last) =>
+		cursorText([order.sort === 'name' ? last.displayName : last[order.sort], last.id])
+	);
+	return { contacts: batch, total: counted?.total ?? 0, next };
 }
 
 /** what one donor has given, as the donor file states it: `ContactListRow`'s two figures. */
@@ -684,7 +697,7 @@ export async function searchDonors(db: Db, text: string): Promise<DonorMatch[]> 
  * read.
  *
  * `ids` is bound as one JSON value (`inPage` in ../db/id-set.ts), so the read binds one value
- * however many ids a caller passes. the page it passes is `DONATION_LIST_LIMIT` in
+ * however many ids a caller passes. the batch it passes is `DONATION_LIST_LIMIT` in
  * ../donations/queries.ts.
  *
  * an empty list is answered without a query: it would match nothing, so the round trip buys nothing.

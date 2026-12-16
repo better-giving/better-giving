@@ -3,10 +3,12 @@ import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { POSTING_ACCOUNTS, ROLLUPS } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
+import { ENTRY_GROUP_LIST_LIMIT } from '$lib/server/ledger/queries';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { finishSetup } from '../webhook-routes.testing';
 import * as layout from './_app';
 import * as books from './_app.admin.books';
+import * as more from './_app.admin.books.more';
 import { all, client, run, stmt } from '$lib/server/db/database.testing';
 
 // a db spec, against a real database and the committed migrations — which is what
@@ -33,6 +35,7 @@ const SCREEN = '/admin/books';
 
 let db: Db;
 let request: RouteRequester;
+let requestMore: RouteRequester;
 let bindings: Env;
 let session: string;
 
@@ -44,6 +47,11 @@ beforeAll(async () => {
 		{ path: 'admin/books', module: books }
 	]);
 	request = (incoming, options) => mounted(incoming, { env: bindings, ...options });
+	const mountedMore = mountRoutes([
+		{ path: undefined, module: layout },
+		{ path: 'admin/books/more', module: more }
+	]);
+	requestMore = (incoming, options) => mountedMore(incoming, { env: bindings, ...options });
 	session = await signIn();
 });
 
@@ -140,7 +148,7 @@ async function visit() {
 		accounts: { value: string; label: string }[];
 		sourceId: string;
 		entries: { datedOn: string; source: string; movement: string[]; memo: string | null }[] | null;
-		hasMore: boolean;
+		next: string | null;
 		quickbooks: unknown;
 	};
 }
@@ -194,13 +202,46 @@ describe('posting a correction', () => {
 			note: 'the newer one'
 		});
 
-		const { entries, hasMore } = await visit();
+		const { entries, next } = await visit();
 		expect(entries?.map((e) => e.memo)).toEqual(['the newer one', 'the older one']);
 		const [newest] = entries ?? [];
 		expect(newest?.datedOn).toBe('2026-03-31');
 		expect(newest?.source).toBe('adjustment');
 		expect(newest?.movement).toEqual(MOVEMENT);
-		expect(hasMore).toBe(false);
+		expect(next).toBeNull();
+	});
+
+	it('loads the entries past the first batch, each written as the first ones are', async () => {
+		await post({ ...CORRECTION, occurred_on: '2026-03-01', note: 'the oldest one' });
+		for (let i = 0; i < ENTRY_GROUP_LIST_LIMIT; i += 1) {
+			await post({
+				...CORRECTION,
+				source_id: `019fb0d2-7d57-7c5e-a7df-${String(i).padStart(12, '0')}`
+			});
+		}
+
+		const { entries, next } = await visit();
+		expect(entries).toHaveLength(ENTRY_GROUP_LIST_LIMIT);
+
+		const answer = await requestMore(
+			new Request(`${ORIGIN}${SCREEN}/more?${new URLSearchParams({ after: next ?? '' })}`, {
+				headers: { cookie: session }
+			})
+		);
+		expect(answer.status).toBe(200);
+		expect(await answer.json()).toEqual({
+			kind: 'rows',
+			rows: [
+				{
+					id: expect.any(String),
+					datedOn: '2026-03-01',
+					source: 'adjustment',
+					movement: MOVEMENT,
+					memo: 'the oldest one'
+				}
+			],
+			next: null
+		});
 	});
 
 	it('books a loss out of the bank into Fraud loss, balanced', async () => {

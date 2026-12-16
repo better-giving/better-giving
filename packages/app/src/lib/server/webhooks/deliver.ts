@@ -18,6 +18,7 @@ import { WEBHOOK_TEST_TYPE } from '../../webhooks/catalog';
 import type { Db } from '../db/client';
 import { webhookDelivery, webhookDestination } from '../db/schema';
 import { inPage } from '../db/id-set';
+import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { MINUTE_RUN, PACE } from '../outbox/budget';
 import { defineFailing } from '../outbox/failing';
 import { defineOutbox, type Outcome } from '../outbox/lease';
@@ -720,11 +721,11 @@ export async function sendTestWebhook(
 		: { outcome: 'refused', status: answer.status };
 }
 
-/**
- * the latest `limit` rows of the destination `destinationId`, newest first by when each event was
- * recorded: its recent deliveries, as far back as this table keeps them.
- */
-export function listDeliveries(db: Db, destinationId: string, limit: number) {
+/** how many of a destination's deliveries `listDeliveries` hands over at a time. */
+export const DELIVERY_LIST_LIMIT = 50;
+
+/** the rows `listDeliveries` reads: a batch, and one past it. */
+export function deliveriesPast(db: Db, destinationId: string, after: KeysetCursor | null) {
 	return db
 		.select({
 			id: webhookDelivery.id,
@@ -735,7 +736,39 @@ export function listDeliveries(db: Db, destinationId: string, limit: number) {
 			createdAt: webhookDelivery.createdAt
 		})
 		.from(webhookDelivery)
-		.where(eq(webhookDelivery.destinationId, destinationId))
+		.where(
+			and(
+				eq(webhookDelivery.destinationId, destinationId),
+				past(webhookDelivery.createdAt, webhookDelivery.id, after)
+			)
+		)
 		.orderBy(desc(webhookDelivery.createdAt), desc(webhookDelivery.id))
-		.limit(limit);
+		.limit(DELIVERY_LIST_LIMIT + 1);
+}
+
+/**
+ * the batch of the destination `destinationId`'s deliveries after `after`, or from the latest,
+ * newest first by when each event was recorded, as its page lists them. `next` is the cursor past
+ * them, null where they are as far back as this table keeps them.
+ */
+export async function listDeliveries(
+	db: Db,
+	destinationId: string,
+	after: KeysetCursor | null = null
+) {
+	const { batch, next } = cutBatch(
+		await deliveriesPast(db, destinationId, after),
+		DELIVERY_LIST_LIMIT,
+		(last) => keysetCursorText({ at: last.createdAt.getTime(), id: last.id })
+	);
+	const deliveries = batch.map((delivery) => ({
+		id: delivery.id,
+		event: delivery.event,
+		status: delivery.status,
+		// the instant, which `LocalTime` writes in the viewer's zone ($lib/admin/viewer-time.react.tsx).
+		at: delivery.createdAt.toISOString(),
+		answer: delivery.lastStatus,
+		attempts: delivery.attempts
+	}));
+	return { deliveries, next };
 }

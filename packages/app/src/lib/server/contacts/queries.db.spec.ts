@@ -1,8 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
+import { cursorText } from '../db/keyset-cursor';
 import { rejectionCode } from '../db/rejection.testing';
 import { contact, type Contact } from '../db/schema';
 import { MAX_DONOR_SEARCH } from '../../contacts/input-schema';
+import type { ContactSort } from '../../contacts/sorts';
 import type { RecurringPlanStatus } from '../../recurring/statuses';
 import { parseContact, type ContactFormValues, type ParsedContact } from './contact-input';
 import {
@@ -12,10 +14,13 @@ import {
 	findContactByEmail,
 	findContactById,
 	listContacts,
+	parseContactCursor,
 	readContactSummaries,
 	readDonorSummary,
 	readDonorViewCounts,
 	searchDonors,
+	type ContactCursor,
+	type ContactListRow,
 	type ContactOrder
 } from './queries';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
@@ -69,13 +74,20 @@ const individual = (over: ContactFormValues = {}): ContactFormValues => ({
 });
 
 /**
- * the default order the screen loads under: the biggest donors first, page one.
+ * the default order the screen loads under: the biggest donors first.
  *
  * every case that is not about the ordering passes this, so a case that changes one field says
  * what it is about. the file's own tiebreak is `id desc`, which is what makes this "newest first"
  * for donors who have given nothing.
  */
-const newest: ContactOrder = { sort: 'given', dir: 'desc', page: 1, view: 'all' };
+const newest: ContactOrder = { sort: 'given', dir: 'desc', view: 'all' };
+
+/** the place a batch ended at, as Load more hands it back. */
+function cursorFrom(next: string | null, sort: ContactSort): ContactCursor {
+	const cursor = parseContactCursor(next ?? '', sort);
+	if (cursor === null) throw new Error('the batch ended on no cursor');
+	return cursor;
+}
 
 /** the same order, read against the second view of the file. */
 const newestRecurring: ContactOrder = { ...newest, view: 'recurring' };
@@ -234,19 +246,14 @@ describe('createContact', () => {
 });
 
 describe('listContacts', () => {
-	it('returns an empty file as page one of one', async () => {
-		expect(await listContacts(db, newest)).toEqual({
-			contacts: [],
-			total: 0,
-			page: 1,
-			pages: 1
-		});
+	it('returns an empty file as an empty last batch', async () => {
+		expect(await listContacts(db, newest)).toEqual({ contacts: [], total: 0, next: null });
 	});
 
 	it('breaks a tie by id, newest first', async () => {
 		// every donor here has given nothing, so every one of them ties on the default sort — and
-		// a tie the sort does not settle is a page that comes back in a different order on the
-		// next load, which with an `OFFSET` under it is a donor on two pages or on neither.
+		// a tie the sort does not settle is a batch that comes back in a different order on the
+		// next load, which with a cursor under it is a donor in two batches or in neither.
 		const first = await create(individual({ first_name: 'First' }));
 		const second = await create(individual({ first_name: 'Second' }));
 		const third = await create(individual({ first_name: 'Third' }));
@@ -290,52 +297,88 @@ describe('listContacts', () => {
 	});
 
 	it('does not count an archived contact in the total either', async () => {
-		// the count is under the same `where` as the page. counted but not listed is a file
-		// whose last page is empty and whose caption names donors nobody can reach.
+		// the count is under the same `where` as the rows. counted but not listed is a caption
+		// naming donors nobody can reach.
 		const archived = await create(individual({ first_name: 'Gone' }));
 		await archive(archived.id);
 		await create(individual({ first_name: 'Here' }));
 
-		const page = await listContacts(db, newest);
-		expect(page.total).toBe(1);
-		expect(page.pages).toBe(1);
+		expect((await listContacts(db, newest)).total).toBe(1);
 	});
 
-	it('reports one page at exactly CONTACT_LIST_LIMIT contacts', async () => {
-		// the boundary. a full page with nothing behind it is not a file with a second page,
-		// and a screen that drew paging for it would offer a press that goes nowhere.
+	it('ends the file at exactly CONTACT_LIST_LIMIT contacts', async () => {
+		// the boundary. a full batch with nothing behind it offers no Load more, which would be a
+		// press that brings nothing.
 		const seeded = await seedContacts(CONTACT_LIST_LIMIT);
 
-		const page = await listContacts(db, newest);
-		expect(page).toMatchObject({ total: CONTACT_LIST_LIMIT, page: 1, pages: 1 });
-		expect(page.contacts).toHaveLength(CONTACT_LIST_LIMIT);
-		expect(new Set(page.contacts.map((c) => c.id))).toEqual(new Set(seeded.map((c) => c.id)));
+		const batch = await listContacts(db, newest);
+		expect(batch).toMatchObject({ total: CONTACT_LIST_LIMIT, next: null });
+		expect(new Set(batch.contacts.map((c) => c.id))).toEqual(new Set(seeded.map((c) => c.id)));
 	});
 
-	it('spills the oldest contact onto a second page at one more', async () => {
+	it('leaves the oldest contact to a second batch at one more', async () => {
 		const seeded = await seedContacts(CONTACT_LIST_LIMIT + 1);
 		const [oldest, ...kept] = seeded;
 
 		const first = await listContacts(db, newest);
-		expect(first).toMatchObject({ total: CONTACT_LIST_LIMIT + 1, page: 1, pages: 2 });
 		// which row was left off, not just how many. the tiebreak is newest first, so the one
-		// pushed over is the oldest — an ascending order would pass a count-only assertion while
+		// left over is the oldest — an ascending order would pass a count-only assertion while
 		// showing the operator the wrong hundred contacts.
 		expect(first.contacts.map((c) => c.id)).toEqual(kept.map((c) => c.id).reverse());
 
-		const second = await listContacts(db, { ...newest, page: 2 });
+		const second = await listContacts(db, newest, cursorFrom(first.next, 'given'));
 		expect(second.contacts.map((c) => c.id)).toEqual([oldest!.id]);
+		expect(second).toMatchObject({ total: CONTACT_LIST_LIMIT + 1, next: null });
 	});
 
-	it('reads the last page for a page past the end of the file', async () => {
-		// an address an operator can reach by editing one, or by keeping a bookmark while the
-		// file shrank. an empty plane under a caption counting donors reads as the list having
-		// broken, so the page is held inside the file that exists and says which one it read.
-		await seedContacts(CONTACT_LIST_LIMIT + 1);
+	it.each([
+		['given', 'desc'],
+		['given', 'asc'],
+		['gifts', 'desc'],
+		['gifts', 'asc'],
+		['name', 'desc'],
+		['name', 'asc']
+	] as const)('lists every donor once and in order by %s %s, across ties', async (sort, dir) => {
+		// the batch ends inside a run of donors tied on what they are sorted by, whichever sort it is.
+		const seeded = await seedContacts(CONTACT_LIST_LIMIT + 4);
+		await run(stmt(`update contact set display_name = 'Ada Okafor'`));
+		await run(
+			stmt('update contact set display_name = ? where id = ?', 'ada okafor', seeded[2]!.id)
+		);
+		await run(stmt('update contact set display_name = ? where id = ?', 'Zoe', seeded[3]!.id));
+		await settled(await gift(seeded[0]!.id), 'inbound', 'succeeded', 500);
+		await settled(await gift(seeded[1]!.id), 'inbound', 'succeeded', 900);
 
-		const page = await listContacts(db, { ...newest, page: 9 });
-		expect(page).toMatchObject({ page: 2, pages: 2 });
-		expect(page.contacts).toHaveLength(1);
+		const order: ContactOrder = { sort, dir, view: 'all' };
+		const first = await listContacts(db, order);
+		const second = await listContacts(db, order, cursorFrom(first.next, sort));
+		expect(second.next).toBeNull();
+
+		const keyOf = {
+			given: (c: ContactListRow) => c.given,
+			gifts: (c: ContactListRow) => c.gifts,
+			name: (c: ContactListRow) => c.displayName.toLowerCase()
+		}[sort];
+		const over = dir === 'asc' ? 1 : -1;
+		const listed = [...first.contacts, ...second.contacts];
+		expect(listed).toHaveLength(seeded.length);
+		expect(listed.map((c) => c.id)).toEqual(
+			[...listed]
+				.sort((a, b) => {
+					const [x, y] = [keyOf(a), keyOf(b)];
+					return x === y ? (a.id < b.id ? 1 : -1) : x < y ? -over : over;
+				})
+				.map((c) => c.id)
+		);
+		expect(new Set(listed.map((c) => c.id))).toEqual(new Set(seeded.map((c) => c.id)));
+	});
+
+	it.each([
+		['a name handed to a figure', 'given', ['Ada', 'id']],
+		['a figure handed to a name', 'name', [5, 'id']],
+		['no id', 'gifts', [5]]
+	] as const)('reads no place in the file out of %s', (_case, sort, parts) => {
+		expect(parseContactCursor(cursorText(parts), sort)).toBeNull();
 	});
 });
 
@@ -373,16 +416,15 @@ describe('the recurring view of the donor file', () => {
 		expect(view.total).toBe(1);
 	});
 
-	it('counts and pages the view rather than the file', async () => {
-		// the count under the plane and the pages under it are the view's, or the caption states a
-		// figure the rows cannot add up to and the paging offers a page with nothing on it.
+	it('counts the view rather than the file', async () => {
+		// the caption's figure is the view's, or it states one the rows cannot add up to.
 		const giving = await create(individual({ first_name: 'Giving' }));
 		await commitment(giving.id, 'active');
 		await create(individual({ first_name: 'One off' }));
 		await create(individual({ first_name: 'Never gave' }));
 
-		expect(await listContacts(db, newestRecurring)).toMatchObject({ total: 1, pages: 1 });
-		expect(await listContacts(db, newest)).toMatchObject({ total: 3, pages: 1 });
+		expect(await listContacts(db, newestRecurring)).toMatchObject({ total: 1 });
+		expect(await listContacts(db, newest)).toMatchObject({ total: 3 });
 	});
 
 	it('excludes an archived donor from the view even with a commitment still active', async () => {
@@ -504,16 +546,16 @@ describe('the giving figures on a donor row', () => {
 });
 
 describe('the order the donor file is read in', () => {
-	it('sorts by given across the whole file rather than within a page', async () => {
+	it('sorts by given across the whole file rather than within a batch', async () => {
 		// the failure this is here for is a sort applied after the `LIMIT`: the biggest donor in
-		// the file is the one an operator opened this screen to find, and a page-local sort leaves
-		// them on page two with the largest figure on page one.
+		// the file is the one an operator opened this screen to find, and a batch-local sort leaves
+		// them in the second batch with the largest figure in the first.
 		const seeded = await seedContacts(CONTACT_LIST_LIMIT + 1);
 		const oldest = seeded[0]!;
 
-		// with nothing given, every row ties and the id tiebreak puts the oldest last — page two.
-		const before = await listContacts(db, { ...newest, page: 2 });
-		expect(before.contacts.map((c) => c.id)).toEqual([oldest.id]);
+		// with nothing given, every row ties and the id tiebreak puts the oldest past the batch.
+		const before = await listContacts(db, newest);
+		expect(before.contacts.map((c) => c.id)).not.toContain(oldest.id);
 
 		await settled(await gift(oldest.id), 'inbound', 'succeeded', 100_000);
 

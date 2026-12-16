@@ -1,7 +1,7 @@
 import { and, desc, eq, exists, inArray, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { SupporterEdit } from '../../supporters/input';
 import type { Db } from '../db/client';
-import { type KeysetCursor, keysetCursorText } from '../db/keyset-cursor';
+import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { sqliteResultCode } from '../db/rejection';
 import { donation, supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
 import { freeLetGoStatements, unheldBeyond } from '../images/free';
@@ -206,10 +206,6 @@ async function readOwnGifts(
 	pageId: string,
 	after: KeysetCursor | null
 ): Promise<OwnGiftBatch> {
-	const resume =
-		after === null
-			? undefined
-			: sql`(${donation.receivedAt}, ${donation.id}) < (${after.at}, ${after.id})`;
 	const [rows, [counted]] = await Promise.all([
 		db
 			.select({
@@ -222,7 +218,7 @@ async function readOwnGifts(
 			})
 			.from(donation)
 			.innerJoin(supporterPage, eq(supporterPage.id, donation.supporterPageId))
-			.where(and(listedGifts(pageId), resume))
+			.where(and(listedGifts(pageId), past(donation.receivedAt, donation.id, after)))
 			.orderBy(desc(donation.receivedAt), desc(donation.id))
 			.limit(OWN_GIFT_LIST_LIMIT + 1),
 		db
@@ -231,8 +227,9 @@ async function readOwnGifts(
 			.innerJoin(supporterPage, eq(supporterPage.id, donation.supporterPageId))
 			.where(listedGifts(pageId))
 	]);
-	const batch = rows.slice(0, OWN_GIFT_LIST_LIMIT);
-	const last = batch.at(-1);
+	const { batch, next } = cutBatch(rows, OWN_GIFT_LIST_LIMIT, (last) =>
+		keysetCursorText({ at: last.receivedAt.getTime(), id: last.id })
+	);
 	return {
 		gifts: batch.map((row) => ({
 			amountMinor: row.amountMinor,
@@ -240,10 +237,7 @@ async function readOwnGifts(
 			shown: row.shown ? { name: row.name ?? 'Anonymous', note: row.note ?? '' } : null
 		})),
 		total: counted?.total ?? 0,
-		next:
-			rows.length > OWN_GIFT_LIST_LIMIT && last !== undefined
-				? keysetCursorText({ at: last.receivedAt.getTime(), id: last.id })
-				: null
+		next
 	};
 }
 

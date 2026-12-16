@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { browserIn } from '$lib/admin/viewer-time.testing';
 import Donors from './_app.admin.donors._index';
 
@@ -53,7 +53,7 @@ function donor(over: Partial<Donor> = {}): Donor {
 }
 
 /** the screen over the donors given, inside a router for the links and sort presses. */
-function screen(contacts: Donor[]): HTMLElement {
+function screen(contacts: Donor[], over: Partial<Loaded> = {}): HTMLElement {
 	const loaded = {
 		contacts,
 		summary: {
@@ -64,8 +64,6 @@ function screen(contacts: Donor[]): HTMLElement {
 			last: 'Oct 2026'
 		},
 		total: contacts.length,
-		pages: 1,
-		from: 1,
 		sort: 'name',
 		dir: 'asc',
 		view: 'all',
@@ -76,8 +74,9 @@ function screen(contacts: Donor[]): HTMLElement {
 			gifts: '/admin/donors?sort=gifts&dir=desc',
 			given: '/admin/donors?sort=given&dir=desc'
 		},
-		previous: null,
-		next: null
+		next: null,
+		under: 'sort=name&dir=asc&view=all',
+		...over
 	} as unknown as Loaded;
 	const Stub = createRoutesStub([
 		{
@@ -127,4 +126,31 @@ it('turns at the viewer’s midnight, not at UTC’s', () => {
 	expect(cell(screen([donor({ createdAt: '2026-10-21T04:00:00.000Z' })]), 'Added')).toBe(
 		'2026-10-21'
 	);
+});
+
+it('brings the next donors in the order and view the list stands in, counting every donor', async () => {
+	const fetch = vi.fn(async () =>
+		Response.json({
+			kind: 'rows',
+			rows: [donor({ id: '019fb300-0000-7000-8000-000000000002', displayName: 'Ben Cruz' })],
+			total: 2,
+			next: null
+		})
+	);
+	vi.stubGlobal('fetch', fetch);
+	const root = screen([donor()], { total: 2, next: 'past-ada' });
+	const caption = () => root.querySelector('.adm-tablecaption')?.textContent;
+	expect(caption()).toBe('2 donors. Showing 1.');
+
+	await act(async () => root.querySelector<HTMLButtonElement>('tfoot button')?.click());
+
+	expect(fetch).toHaveBeenCalledExactlyOnceWith(
+		'/admin/donors/more?sort=name&dir=asc&view=all&after=past-ada',
+		{ headers: { accept: 'application/json' } }
+	);
+	expect([...root.querySelectorAll('tbody th')].map((th) => th.textContent)).toEqual([
+		'Ada Okafor',
+		'Ben Cruz'
+	]);
+	expect(caption()).toBe('2 donors.');
 });

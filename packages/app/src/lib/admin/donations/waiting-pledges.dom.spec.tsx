@@ -10,6 +10,7 @@ import { UNREACHED } from '../unreached';
 import { GIFTS_FRAME_ID, type GiftRow, GiftsTable } from './gifts-table';
 import {
 	MarkedReceived,
+	useLastReceived,
 	WaitingCard,
 	type WaitingCardProps,
 	type WaitingPledge
@@ -98,7 +99,7 @@ const recording: Answer = (body, waiting) => {
 	];
 };
 
-async function screen(stored: Waiting, answer: Answer) {
+async function screen(stored: Waiting, answer: Answer, next: string | null = null) {
 	let waiting = stored;
 	const posted: FormData[] = [];
 	/** the search of every load, the press's own revalidations included. */
@@ -120,10 +121,10 @@ async function screen(stored: Waiting, answer: Answer) {
 			// the real table, whose own `frameId` is the landing's address.
 			createElement(GiftsTable, {
 				donations: [GIFT],
-				limit: 500,
-				hasMore: false,
+				next,
 				filters: [],
-				filtered: false
+				filtered: false,
+				received: useLastReceived()
 			}),
 			// stand-ins for the gifts table's filter and pager, which navigate the route's search.
 			createElement(Link, { to: '/admin/donations?status=refunded' }, 'Refunded'),
@@ -581,5 +582,22 @@ describe('the line a landed Mark received leaves', () => {
 		await vi.waitFor(() => expect(alertIn(dialog)?.textContent).toBe(ALREADY_RECEIVED));
 
 		expect(statusOf(root)?.textContent).toBe('');
+	});
+
+	it('starts the gifts over at their first batch, which the one recorded may be past', async () => {
+		const older = { ...GIFT, id: '019fb300-0000-7000-8000-000000000002', donorName: 'Ben Cruz' };
+		vi.stubGlobal('fetch', async () => Response.json({ kind: 'rows', rows: [older], next: null }));
+		const { root, posted } = await screen(BOTH, recording, 'past-ada');
+		const donors = () =>
+			[...root.querySelectorAll(`#${GIFTS_FRAME_ID} tbody th`)].map((th) => th.textContent);
+		await press(button(root, 'Load more'));
+		await vi.waitFor(() => expect(donors()).toEqual(['Ada Lovelace', 'Ben Cruz']));
+
+		const dialog = await open(root, 'Maya Okafor');
+		await fill(dialog);
+		await markReceived(dialog, posted);
+
+		await vi.waitFor(() => expect(donors()).toEqual(['Ada Lovelace']));
+		expect(button(root, 'Load more').disabled).toBe(false);
 	});
 });

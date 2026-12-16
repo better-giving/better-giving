@@ -1,13 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
+import { parseKeysetCursor } from '../db/keyset-cursor';
 import { contact, donation as donationTable } from '../db/schema';
 import { writeOrgRow } from '../org/org-row.testing';
 import { receivePledge } from '../donations/receive-pledge';
 import { ensureDonationPage } from './donation-page';
 import {
 	parseMessageCursor,
-	parseModeratedCursor,
+	readModeratedBatch,
 	readModeratedMessages,
 	readNoteStandings,
 	readShownMessages,
@@ -364,12 +365,12 @@ describe('readModeratedMessages()', () => {
 		const one = await readModeratedMessages(db);
 		expect(one.messages).toHaveLength(50);
 		expect(one.total).toBe(52);
-		const two = await readModeratedMessages(db, parseModeratedCursor(one.next ?? ''));
+		const two = await readModeratedBatch(db, parseKeysetCursor(one.next ?? ''));
 		const notes = [...one.messages, ...two.messages].map((m) => m.note);
 
 		expect(new Set(notes).size).toBe(52);
 		expect(notes.at(-1)).toBe('older');
-		expect(two).toMatchObject({ total: 52, next: null });
+		expect(two.next).toBeNull();
 		expect([...one.messages, ...two.messages].find((m) => m.id === hidden)?.hidden).toBe(true);
 	});
 
@@ -385,7 +386,7 @@ describe('readModeratedMessages()', () => {
 		if (left === undefined) throw new Error('the first page lists no gift of this case');
 		await refund(db, left.txn, 10_000);
 		await shownGift({ note: 'newer', receivedAt: new Date('2026-09-20T11:00:00.000Z') });
-		const two = await readModeratedMessages(db, parseModeratedCursor(one.next ?? ''));
+		const two = await readModeratedBatch(db, parseKeysetCursor(one.next ?? ''));
 
 		const read = [...one.messages, ...two.messages].map((m) => m.id);
 		expect(new Set(read).size).toBe(read.length);
@@ -398,12 +399,12 @@ describe('readModeratedMessages()', () => {
 		await setNoteHidden(db, hidden, true, new Date());
 		const { donationId: shown } = await shownGift({ note: 'shown' });
 
-		const hiddenOnly = await readModeratedMessages(db, null, ['hidden']);
+		const hiddenOnly = await readModeratedMessages(db, ['hidden']);
 		expect(hiddenOnly.messages.map((m) => m.id)).toEqual([hidden]);
 		expect(hiddenOnly.total).toBe(1);
-		const shownOnly = await readModeratedMessages(db, null, ['shown']);
+		const shownOnly = await readModeratedMessages(db, ['shown']);
 		expect(shownOnly.messages.map((m) => m.id)).toEqual([shown]);
-		expect((await readModeratedMessages(db, null, [])).total).toBe(2);
+		expect((await readModeratedMessages(db, [])).total).toBe(2);
 	});
 
 	it('pages a narrowed list past its own fifty, every kept message once', async () => {
@@ -414,24 +415,12 @@ describe('readModeratedMessages()', () => {
 			await shownGift({ note: `shown ${i}`, receivedAt: at });
 		}
 
-		const one = await readModeratedMessages(db, null, ['hidden']);
-		const two = await readModeratedMessages(db, parseModeratedCursor(one.next ?? ''), ['hidden']);
+		const one = await readModeratedMessages(db, ['hidden']);
+		const two = await readModeratedBatch(db, parseKeysetCursor(one.next ?? ''), ['hidden']);
 		const notes = [...one.messages, ...two.messages].map((m) => m.note);
 		expect(new Set(notes).size).toBe(51);
 		expect(notes.every((note) => note.startsWith('hidden'))).toBe(true);
 		expect(two.next).toBeNull();
-	});
-});
-
-describe('parseModeratedCursor()', () => {
-	it.each([
-		'',
-		'not a cursor',
-		Buffer.from('99999999999999999999.a').toString('base64url'),
-		Buffer.from('abc.42a584bd-f5ca-4cd8-ab19-86068180e4bf').toString('base64url'),
-		Buffer.from('1789038000000.').toString('base64url')
-	])('refuses %j', (text) => {
-		expect(parseModeratedCursor(text)).toBeNull();
 	});
 });
 
@@ -448,7 +437,7 @@ describe('hiding a message', () => {
 					id: donationId,
 					name: 'Maya R.',
 					note: 'Thank you',
-					receivedAt: new Date('2026-09-10T11:00:00.000Z'),
+					receivedAt: '2026-09-10T11:00:00.000Z',
 					hidden: true
 				}
 			],

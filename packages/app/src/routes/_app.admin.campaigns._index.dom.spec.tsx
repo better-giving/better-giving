@@ -305,7 +305,7 @@ describe('the tabs', () => {
 		);
 	});
 
-	it('asks Show more pages under the filter the first batch was read under', async () => {
+	it('asks Load more under the filter the first batch was read under', async () => {
 		const fetch = vi.fn(async () => Response.json({ kind: 'refused' }, { status: 400 }));
 		vi.stubGlobal('fetch', fetch);
 		onTestFinished(() => {
@@ -332,9 +332,7 @@ describe('the tabs', () => {
 			next: 'after-maya'
 		};
 		const root = await screen(`${SCREEN}?tab=supporters&status=LIVE,bogus`);
-		const more = [...root.querySelectorAll('button')].find(
-			(b) => b.textContent === 'Show more pages'
-		);
+		const more = root.querySelector<HTMLButtonElement>('tfoot button');
 
 		await act(async () => more?.click());
 

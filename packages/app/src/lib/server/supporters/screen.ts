@@ -67,7 +67,7 @@ export async function readSupporterTab(db: Db, staffId: string, search: URLSearc
 			setting: { enabled, mayChange: staffId === STAFF_USER_ID },
 			pages: pages.pages.map(listedRow),
 			total: pages.total,
-			// Show more asks ../../../routes/_app.admin.campaigns.supporter-pages.more.ts for the batch
+			// Load more asks ../../../routes/_app.admin.campaigns.supporter-pages.more.ts for the batch
 			// after this, under the same filter keys.
 			next: pages.next,
 			// the column filters, which the screen reads its selections against in the address.

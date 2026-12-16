@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, redirect } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { browserIn } from '$lib/admin/viewer-time.testing';
 import Destination, { shouldRevalidate } from './_app.admin.integrations.webhooks.$id';
 
@@ -47,6 +47,7 @@ async function flow(
 		resumedElsewhere?: boolean;
 		tested?: unknown;
 		deliveries?: unknown[];
+		nextDeliveries?: string;
 		reads?: string[];
 	}
 ): Promise<HTMLElement> {
@@ -71,7 +72,8 @@ async function flow(
 						asked === 'delete' ? 'delete' : asked === 'resume' && paused ? 'resume' : null,
 					added: false,
 					saved: false,
-					deliveries: start.deliveries ?? []
+					deliveries: start.deliveries ?? [],
+					nextDeliveries: start.nextDeliveries ?? null
 				};
 			},
 			action: async ({ request }) => {
@@ -279,6 +281,33 @@ it('draws a delivered row’s word as the neutral pill, in no tone, and keeps th
 		['Failed', 'ds-badge ds-badge-destructive'],
 		['Withheld', 'ds-badge ds-badge-outline']
 	]);
+});
+
+it('brings the deliveries before the ones it lists with Load more', async () => {
+	const fetch = vi.fn(async () =>
+		Response.json({
+			kind: 'rows',
+			rows: [recorded('m2', 'donor.added', 'failed', null, 9)],
+			next: null
+		})
+	);
+	vi.stubGlobal('fetch', fetch);
+	const root = await flow(SCREEN, {
+		paused: false,
+		deliveries: [recorded('m1', 'gift.made', 'delivered', 200, 1)],
+		nextDeliveries: 'past-m1'
+	});
+
+	await act(async () => press(root, 'Load more').click());
+
+	expect(fetch).toHaveBeenCalledExactlyOnceWith(`${SCREEN}/deliveries?after=past-m1`, {
+		headers: { accept: 'application/json' }
+	});
+	expect([...root.querySelectorAll('tbody th')].map((th) => th.textContent)).toEqual([
+		'Gift made',
+		'Donor added'
+	]);
+	expect(root.querySelector('tfoot')).toBeNull();
 });
 
 it('says a destination sent nothing yet has no deliveries', async () => {
