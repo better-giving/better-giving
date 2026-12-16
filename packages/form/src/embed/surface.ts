@@ -34,7 +34,6 @@ import type { FormConfig, PaymentMethod, WalletMethod } from '../v1';
 import { createPaymentSurface as createChariotSurface, type ChariotSeam } from './chariot';
 import { createPaymentSurface as createPaypalSurface, type PaypalSeam } from './paypal';
 import { createPaymentSurface as createPledgeSurface } from './pledge';
-import { isWalletMethod } from '../value';
 import { isChariotRail, isPaypalRail, isStripeRail } from './rails';
 import type { Row, RowList } from './rows';
 import {
@@ -433,18 +432,18 @@ export function createPaymentSurface(
 	if (config.paymentMethods.some(isStripeRail)) {
 		const node = open();
 		// the wallet button's own node, under the fields' and standing in their place while a wallet is
-		// picked (`show` on ./stripe.ts).
-		const walletHooks: WalletHooks | undefined =
-			picksOnFirstStep && config.paymentMethods.some(isWalletMethod)
-				? {
-						node: open(),
-						onWallets: (wallets) => {
-							walletsKnown = wallets;
-							walletsListener?.(wallets);
-						},
-						onPress: () => pressListener?.() ?? false
-					}
-				: undefined;
+		// picked (`show` on ./stripe.ts). handed over on a form that takes no wallet too, since it is
+		// also what tells the adapter its fields are the picked rail's alone.
+		const walletHooks: WalletHooks | undefined = picksOnFirstStep
+			? {
+					node: open(),
+					onWallets: (wallets) => {
+						walletsKnown = wallets;
+						walletsListener?.(wallets);
+					},
+					onPress: () => pressListener?.() ?? false
+				}
+			: undefined;
 		const inline = createStripeSurface(
 			config,
 			node,

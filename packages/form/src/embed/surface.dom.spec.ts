@@ -1504,7 +1504,8 @@ describe('a surface whose rail is the first step’s pick', () => {
 	it('stands the processor of the rail picked alone in the box', async () => {
 		const k = kit();
 		const surface = await picked(k);
-		const [stripe, paypal] = [...k.mount.children] as HTMLElement[];
+		// the second is the wallet button's own, which stands only while a wallet is picked.
+		const [stripe, , paypal] = [...k.mount.children] as HTMLElement[];
 
 		surface.show(reading('paypal'));
 		expect([stripe?.style.display, paypal?.style.display]).toEqual(['none', 'block']);

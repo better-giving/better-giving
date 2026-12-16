@@ -422,9 +422,10 @@ export type PaymentSurface = {
 
 /**
  * where the wallet button mounts and what it reports, given to an adapter whose rail is the first
- * step's pick: that adapter draws Apple Pay and Google Pay as the processor's own button
- * (./wallet-button.ts) in `node` and none inside its fields. absent, the wallets are options inside
- * the fields.
+ * step's pick, whether or not the form takes a wallet: that adapter draws Apple Pay and Google Pay as
+ * the processor's own button (./wallet-button.ts) in `node` and none inside its fields, and its fields
+ * are the picked rail's alone (`show`), with nothing around them naming a rail. absent, the fields are
+ * the picker and the wallets are options inside them.
  */
 export type WalletHooks = Pick<WalletButtonOptions, 'onWallets' | 'onPress'> & {
 	readonly node: HTMLElement;
@@ -744,14 +745,14 @@ export function createPaymentSurface(
 			// `chosenRail` below then reports as no rail at all: a Donate press refused with
 			// nothing on the card to explain it.
 			//
-			// Link has no name in `PAYMENT_METHODS` (../v1.ts) and does not gain one here. it is
-			// switched on wherever a card can be settled and a donor who picks it is quoted on the
-			// card rail, which is what it is: the intent carries `card` alone, so Link pays from a
-			// card it holds rather than from a bank account, at the card's price. what that costs
-			// is that the books cannot tell a Link gift from a typed card —
-			// `SETTLED_METHODS` in `src/lib/server/payments/stripe.ts` has no `link`, so the
-			// settlement leaves the quoted rail standing, which is the honest answer rather than a
-			// fallback.
+			// Link has no name in `PAYMENT_METHODS` (../v1.ts) and does not gain one here. where the
+			// fields are the picker it is switched on wherever a card can be settled, and a donor who
+			// picks it is quoted on the card rail: the intent carries `card` alone, so a Link gift is
+			// priced as a card and the books cannot tell it from a typed one — `SETTLED_METHODS` in
+			// `src/lib/server/payments/stripe.ts` has no `link`, so the settlement leaves the quoted
+			// rail standing. where the rail is the first step's pick it is `never`: Link brings a bank
+			// option of its own beside the card (https://docs.stripe.com/payments/link/instant-bank-payments),
+			// which is a second list of rails under the rail the donor already picked.
 			//
 			// **all three owe every site this form is embedded on a payment method domain
 			// registration against the org's own account, which is per host and permanent**
@@ -760,8 +761,12 @@ export function createPaymentSurface(
 			// but an unregistered host still draws no wallet at all rather than failing loudly, and
 			// this comment is not where anybody finds out.
 			//
-			// `layout` is what makes the rails read as a list of options rather than as one box
-			// with a seam across it: on the accordion, `spacedAccordionItems` draws each rail in a
+			// `layout` follows the same question. where the rail is the first step's pick it is `tabs`,
+			// which draws no tab while the group takes one rail, so the fields stand on the card with
+			// no box around them and no name above them; the accordion boxes and names even a lone rail.
+			//
+			// where the fields are the picker, it is what makes the rails read as a list of options
+			// rather than as one box with a seam across it: on the accordion, `spacedAccordionItems` draws each rail in a
 			// container of its own with space between them, and the `.AccordionItem` rule in
 			// ../styles/appearance.ts draws that container as a choice box, the same box
 			// ../styles/rows.css draws the rails outside the frame as. `radios: 'never'` leaves each
@@ -785,9 +790,12 @@ export function createPaymentSurface(
 				wallets: {
 					applePay: inFields('apple_pay'),
 					googlePay: inFields('google_pay'),
-					link: takesCard(config) ? 'auto' : 'never'
+					link: wallet === undefined && takesCard(config) ? 'auto' : 'never'
 				},
-				layout: { type: 'accordion', spacedAccordionItems: true, radios: 'never' }
+				layout:
+					wallet === undefined
+						? { type: 'accordion', spacedAccordionItems: true, radios: 'never' }
+						: { type: 'tabs' }
 			} satisfies StripePaymentElementOptions);
 			// subscribed before the fields are on screen, so a donor who picks in the first frame
 			// is not the one press this misses. the same goes for the two that say whether there
@@ -1043,6 +1051,9 @@ export function createPaymentSurface(
 		confirm,
 		resume,
 		collapse() {
+			// fields narrowed to the picked rail are no list to close, and the provider draws a closed
+			// lone rail as nothing at all, with no tab to open it again by.
+			if (wallet !== undefined) return;
 			// nothing to close before the fields are up, and nothing after the card let go of them.
 			void ready.then((live) => {
 				if (live !== null && !stopped) live.element.collapse();

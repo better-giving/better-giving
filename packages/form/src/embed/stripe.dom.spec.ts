@@ -1921,11 +1921,45 @@ describe('a rail picked on the first step', () => {
 		await settle();
 
 		expect(kit.created).toEqual(['payment', 'expressCheckout']);
-		expect(kit.createOptions[0]?.wallets).toEqual({
-			applePay: 'never',
-			googlePay: 'never',
-			link: 'auto'
+		expect(kit.createOptions[0]?.wallets).toMatchObject({ applePay: 'never', googlePay: 'never' });
+	});
+
+	// the accordion boxes and names even a lone rail, and Link lists a bank option of its own beside
+	// the card: either one names a rail again under the one the donor already picked.
+	it('draws the picked rail’s fields with no box, name or other rail around them', async () => {
+		const kit = recorder();
+		surfaceOn(box(), kit, [], WALLETS, { wallet: hooks() });
+		await settle();
+
+		expect(kit.createOptions[0]).toMatchObject({
+			layout: { type: 'tabs' },
+			wallets: { link: 'never' }
 		});
+	});
+
+	// the provider draws a closed lone rail as nothing, so a donor who looked at PayPal and came back
+	// to the card would find no fields.
+	it('leaves the picked rail’s fields open when a row outside them opens', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit, [], WALLETS, { wallet: hooks() });
+		await settle();
+
+		surface.collapse();
+		await settle();
+
+		expect(kit.collapsed).toBe(0);
+	});
+
+	it('narrows the fields to the rail picked on a form that takes no wallet', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit, [], CONFIG, { wallet: hooks() });
+		await settle();
+
+		surface.show(reading('ach'));
+		await settle();
+
+		expect(kit.created).toEqual(['payment']);
+		expect(railsOffered(kit)).toEqual(['us_bank_account']);
 	});
 
 	it('narrows the fields to the rail picked, and stands the wallet button alone for a wallet', async () => {
