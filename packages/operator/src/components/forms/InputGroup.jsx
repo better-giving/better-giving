@@ -66,7 +66,8 @@ export function InputGroup({ legend, variant = 'address', className, children, .
  * `aria-describedby` joins the field's own refusal id when an error is shown, `aria-errormessage`
  * points at the per-box refusal (or a caller's group refusal when `aria-invalid` is set without a
  * local error), and `aria-required` defaults to `"true"` on non-optional fields without native
- * `required` (per input-group-css.usage.md, since `data-required="false"` uses empty alt text).
+ * `required` (per input-group-css.usage.md, because custom validation omits native `required` and
+ * required fields carry no visual marker).
  *
  * @typedef {FloatingFieldOwnProps
  *   & Omit<InputHTMLAttributes<HTMLInputElement>, keyof FloatingFieldOwnProps | 'placeholder'>} FloatingFieldProps
@@ -74,8 +75,9 @@ export function InputGroup({ legend, variant = 'address', className, children, .
 
 /* one 56px inset-floating-label text box inside an `InputGroup` (or standalone).
    `data-manual-invalid=""` keeps the browser's `:user-invalid` out of the way so conform and the
-   caller's `error` / `aria-invalid` own the refused state. the `<p>` error row is omitted when
-   valid so `.ds-group-item`'s 4px flex gap adds no empty space under a valid box. */
+   caller's `error` / `aria-invalid` own the refused state. the `<p role="alert">` error row is
+   omitted when valid so no empty alert (or inner `<span>` defeating `.ds-field-err:empty`) mounts
+   under a valid box. */
 /** @param {FloatingFieldProps} props */
 export function FloatingField({
 	id,

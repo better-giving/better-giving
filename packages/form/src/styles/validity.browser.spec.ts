@@ -84,6 +84,11 @@ function settle(): Promise<void> {
 /** how many times a transition may be replaced mid-wait before `painted` gives up on it. */
 const PAINT_PASSES = 10;
 
+/** the node that owns the control's border: `.ds-float-box` for grouped inputs, otherwise the node itself. */
+function edgeHost(node: HTMLElement): HTMLElement {
+	return (node.closest('.ds-float-box') as HTMLElement | null) ?? node;
+}
+
 /**
  * lets the edges finish moving before they are read.
  *
@@ -96,11 +101,6 @@ const PAINT_PASSES = 10;
  * over the whole document, because the spinner is an infinite loop (./motion.css) and a promise on
  * that one never settles.
  */
-/** the node that owns the control's border: `.ds-float-box` for grouped inputs, otherwise the node itself. */
-function edgeHost(node: HTMLElement): HTMLElement {
-	return (node.closest('.ds-float-box') as HTMLElement | null) ?? node;
-}
-
 async function painted(...nodes: HTMLElement[]): Promise<void> {
 	const targets = nodes.flatMap((node) => {
 		const host = edgeHost(node);

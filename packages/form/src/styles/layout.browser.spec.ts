@@ -1152,7 +1152,8 @@ describe('the tribute’s first line', () => {
 		return { first, last, refusal };
 	}
 
-	// the pair's legend sits 4px above the `.ds-input-group-pair` grid inside the block `<fieldset>`.
+	// browsers ignore flex/grid gap after `<legend>`, so `.ds-input-group-fieldset` keeps
+	// `display: block` to hold the legend's 4px margin above the grid.
 	it('stands the pair’s legend over it rather than on the group’s own edge', () => {
 		names(PAIRED);
 		const group = document.querySelector('fieldset.ds-input-group-fieldset') as HTMLElement;
@@ -1162,8 +1163,6 @@ describe('the tribute’s first line', () => {
 		expect(pair.top - legend.bottom).toBeCloseTo(4, 0);
 	});
 
-	// `.ds-input-group-pair` stays 2 columns at 375px (`>= 20rem` / 320px) and collapses to 1 column
-	// below `20rem`.
 	it('pairs the two name boxes at 375px and stacks them below 20rem', () => {
 		const paired = names('375px');
 		expect(paired.last.getBoundingClientRect().top).toBe(paired.first.getBoundingClientRect().top);

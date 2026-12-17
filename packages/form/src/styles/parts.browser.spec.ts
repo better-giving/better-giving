@@ -1437,6 +1437,10 @@ describe('the labels on the pair under the name', () => {
 		};
 	}
 
+	/**
+	 * a weight token as the engine resolved it, read the way `step` above reads a size: what a
+	 * control is measured against is the token the sheet spends, not a number restated here.
+	 */
 	function weight(shadow: ShadowRoot, token: string): string {
 		const probe = document.createElement('div');
 		probe.style.cssText = `font-weight: var(${token})`;
@@ -1446,8 +1450,6 @@ describe('the labels on the pair under the name', () => {
 		return resolved;
 	}
 
-	// the pair uses the registry's `input-group-css` construction: 56px `.ds-float-box` wrappers in
-	// an 8px 2-column grid under the `Your name` legend (4px margin below the legend).
 	it('draws the Your name legend 4px above a 2-column 8px grid of 56px boxes', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
@@ -1513,7 +1515,10 @@ describe('the labels on the pair under the name', () => {
 		expect(filledTop).toBeCloseTo(8, 1);
 	});
 
-	// on the smallest root the clamp allows (15px), the floated label stays at the 12px floor.
+	// the floor under the floated label on the smallest root the card allows: this label is the
+	// field's own visible name — what a donor checks a typed value against — rather than fine print,
+	// so `./parts.css` holds `.ds-float-label`'s `--ds-text-xs` at 12px instead of letting it drop
+	// to 11.25px at the clamp's 15px floor.
 	it('holds the floated label at its floor on the smallest root the card allows', async () => {
 		document.documentElement.style.fontSize = '15px';
 		const { shadow } = await mount();
@@ -1524,6 +1529,7 @@ describe('the labels on the pair under the name', () => {
 		void getComputedStyle(label).fontSize;
 		await landed(label);
 
+		// and it is a case only while the step itself is genuinely under the floor here.
 		expect(step(shadow, '--_t-xs')).toBeLessThan(12);
 		expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(12);
 	});
@@ -1550,8 +1556,6 @@ describe('the labels on the pair under the name', () => {
 		expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(12);
 	});
 
-	// focus ring sits on `.ds-float-box` (2px `--ring`, 2px offset) with no duplicate shadow/border
-	// ring on the transparent `.ds-float-input` inside it.
 	it('draws the focus ring on .ds-float-box and none on .ds-float-input', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
@@ -1573,10 +1577,6 @@ describe('the labels on the pair under the name', () => {
 		expect(inputStyle.borderTopWidth).toBe('0px');
 	});
 
-	// invalid state: `.ds-float-box` border turns `--destructive`, `.ds-float-label` turns
-	// `--destructive-subtle-fg`, per-box `.ds-field-err` appears 4px below the box without stretching
-	// the sibling box, and invalid + focused keeps the `--destructive` border + 2px `--ring` outline
-	// with no inner red box-shadow on `.ds-float-input`.
 	it('draws invalid border, label and 4px per-box error without stretching the sibling box', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
@@ -1647,14 +1647,16 @@ describe('the labels on the pair under the name', () => {
 		});
 	}
 
-	// host `::part(label)` colour still reaches `.ds-float-label` in both positions while leaving
-	// the refusal error ink outside the part untouched.
+	// the refusal sits outside `::part(label)` so a host's label colour never recolours an error
+	// sentence.
 	it('hands a host’s one ::part(label) rule the ink in both positions', async () => {
 		const { tag, shadow } = await mount();
 		await atDetails(shadow);
 		onward(shadow);
 		await settle();
 		const { input, label, refusal } = field(shadow, '#first-name');
+		// the case's own literal, and neither rung the sheet spends: a position still taking its own
+		// declaration reads as that rung rather than as this one.
 		const host = 'rgb(0, 128, 0)';
 		page(`${tag}::part(label) { color: ${host}; }`);
 
@@ -1666,6 +1668,8 @@ describe('the labels on the pair under the name', () => {
 		expect(getComputedStyle(label).color).toBe(host);
 		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
 
+		// the caret rather than a value: a value would answer the refusal and take the sentence away
+		// before the floated position could be read with it.
 		await caretOn(input);
 		void getComputedStyle(label).insetBlockStart;
 		await landed(label);
@@ -1674,7 +1678,6 @@ describe('the labels on the pair under the name', () => {
 		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
 	});
 
-	// the box keeps one height (56px) through both states so typing moves nothing on the step.
 	it('draws the box at one height in both states and leaves the step where it is', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
@@ -1691,7 +1694,6 @@ describe('the labels on the pair under the name', () => {
 		expect(stepNode.getBoundingClientRect().height).toBe(standing);
 	});
 
-	// the refusal is drawn at the regular weight under every box on the details step.
 	it('draws the details step’s refusals at the regular weight, under a label over the box and one inside it', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
@@ -1705,7 +1707,6 @@ describe('the labels on the pair under the name', () => {
 		}
 	});
 
-	// the standalone email box keeps its external label over `.ds-field-input`.
 	it('draws the email box’s label over it, in the row’s own flow', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
