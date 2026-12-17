@@ -61,7 +61,7 @@ beforeEach(async () => {
 	);
 });
 
-/** the organisation's details, with the address staff alerts go to. */
+/** the organisation's details, without which no refund notice renders. */
 const orgProfile = () =>
 	run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,

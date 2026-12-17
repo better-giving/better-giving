@@ -1043,6 +1043,7 @@ describe('settleDelivery() — what the donor’s message cannot do', () => {
 		const result = await settleDelivery(deps({ email: mail.port, provider: failedAch }), DELIVERY);
 
 		// nothing to sign the donor's message with, so no donor mail goes out and members are told.
+		// what it must not do is throw on the money path.
 		expect(result).toMatchObject({ ok: true, outcome: 'updated' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
 	});

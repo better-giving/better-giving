@@ -76,7 +76,7 @@ import type { Route } from './+types/_app.admin.settings_.organisation';
 //
 // **what a profile may hold is `@better-giving/operator/console/org-rules`'s**, run in the browser
 // by the form below and again by `parseOrgProfile` ($lib/server/org/org-input.ts), which stays the
-// authority. each save writes against the version the page was drawn from and names only its own
+// authority. the save writes against the version the page was drawn from and names only its own
 // columns ($lib/server/org/queries.ts).
 
 const SCREEN_TITLE = 'Organisation details';

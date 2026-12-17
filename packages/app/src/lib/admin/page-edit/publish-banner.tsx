@@ -148,7 +148,7 @@ export function PublishBanner({
 					type="text"
 					readOnly
 					value={copyUrl}
-					aria-label={`${noun} link`}
+					aria-label={noun === 'campaign' ? 'Campaign link' : `${noun} link`}
 					className="ds-field-input ds-field-input-mono adm-field__box"
 					onFocus={(event) => event.currentTarget.select()}
 				/>

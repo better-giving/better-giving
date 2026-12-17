@@ -304,9 +304,8 @@ const SEND_FAILED =
 /** the same failure on a hosted site, which has no Settings → Mail screen. */
 const HOSTED_SEND_FAILED = 'The invitation could not be sent. Try sending it again in a moment.';
 
-/** stated on Members so operators know where operational emails go without a second screen. */
 const MEMBERS_EMAIL_NOTE =
-	'Every member gets emails about gifts, refunds and anything that goes wrong.';
+	'Every member who has joined gets emails about gifts, refunds and anything that goes wrong.';
 
 /**
  * what a POST from a member's session is answered with, on a self-hosted site.
