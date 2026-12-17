@@ -20,6 +20,14 @@ import type { EmailProvider, SendResult } from './provider';
  */
 export type MailDeps = { readonly db: Db; readonly email: EmailProvider };
 
+function logError(...args: unknown[]): void {
+	try {
+		console.error(...args);
+	} catch {
+		// nothing to report it to, and nothing on this path may throw.
+	}
+}
+
 /**
  * one operational alert, to every joined member on this site.
  *
@@ -28,13 +36,12 @@ export type MailDeps = { readonly db: Db; readonly email: EmailProvider };
  * become an exception on the money path.
  */
 export async function alert(deps: MailDeps, input: adminAlert.AdminAlertData): Promise<void> {
-	try {
-		console.error(`${input.headline}:`, JSON.stringify(input.facts));
-	} catch {
-		// nothing to report it to, and nothing on this path may throw.
-	}
+	logError(`${input.headline}:`, JSON.stringify(input.facts));
 
-	await mailOperator(deps, adminAlert.template(input));
+	const sent = await mailOperator(deps, adminAlert.template(input));
+	if (sent !== 'no_address' && !sent.ok) {
+		logError('operator alert email did not send:', sent.reason, sent.detail);
+	}
 }
 
 // an alert goes to every joined member, and only the deployer can open Settings (`STAFF_USER_ID`,
@@ -86,18 +93,21 @@ export async function mailOperator(
 			} else if (firstFailure === null) {
 				firstFailure = sent;
 			} else {
-				console.error(`operator email to ${to} did not send:`, sent.reason, sent.detail);
+				logError(`operator email to ${to} did not send:`, sent.reason, sent.detail);
 			}
 		} catch (error) {
 			if (!threw) {
 				threw = true;
 				thrown = error;
 			} else {
-				console.error(`operator email to ${to} failed:`, error);
+				logError(`operator email to ${to} failed:`, error);
 			}
 		}
 	}
-	if (firstFailure !== null) return firstFailure;
+	if (firstFailure !== null) {
+		if (threw) logError('operator email failed:', thrown);
+		return firstFailure;
+	}
 	if (threw) throw thrown;
 	return firstSuccess as SendResult;
 }

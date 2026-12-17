@@ -5170,16 +5170,6 @@
 		color: var(--admin-tone-attention-ink);
 	}
 
-	/* the header's two presses in the one slot the page header gives its primary, which stretches
-	   its single child across the row under 40rem: the presses stay their own width at its end. */
-	.adm-dash__actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--admin-space-4);
-	}
-
 	.adm-dash__retry {
 		display: flex;
 		flex-wrap: wrap;
@@ -5235,9 +5225,9 @@
 	}
 
 	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
-	   for the words "Copy blocked", which a square cannot hold: they ran past the box, and past the
-	   page's edge from the header. with no mark in it the press takes the width its words need. */
-	:is(.adm-dash__actions, .adm-dash__aside) .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
+	   for the words "Copy blocked", which a square cannot hold: they ran past the box. with no mark
+	   in it the press takes the width its words need. */
+	.adm-dash__aside .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
 		inline-size: auto;
 		padding-inline: var(--admin-space-4);
 	}

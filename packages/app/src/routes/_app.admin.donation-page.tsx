@@ -92,9 +92,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		console.error('loading the Donation page edit page failed:', e);
 		loadFailed('The Donation page');
 	}
+	const published = new URL('/', publishedOrigin(url, readPin(readAuthEnv(env))));
 	const frame = {
-		host: `${url.host}/`,
-		copyUrl: new URL('/', publishedOrigin(url, readPin(readAuthEnv(env)))).href,
+		host: `${published.host}/`,
+		copyUrl: published.href,
 		version: row.updatedAt.getTime(),
 		banner: editBanner(row, now),
 		takingGifts

@@ -1058,7 +1058,7 @@ function Cards({ data }: { data: DashboardData }) {
 	);
 }
 
-/** the screen: its heading with the page's actions, and the cards. */
+/** the screen: its heading with the page's primary action, and the cards. */
 export function DashboardScreen({ data }: { data: DashboardData }) {
 	useTips();
 	return (
@@ -1069,11 +1069,9 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
 				title={SCREEN_TITLE}
 				primary={
 					isFlagged(data.monthToDate) ? undefined : (
-						<div className="adm-dash__actions">
-							<Button as={Link} to={NEW_CAMPAIGN}>
-								New campaign
-							</Button>
-						</div>
+						<Button as={Link} to={NEW_CAMPAIGN}>
+							New campaign
+						</Button>
 					)
 				}
 			/>

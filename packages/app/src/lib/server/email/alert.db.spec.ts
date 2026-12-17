@@ -107,13 +107,64 @@ describe('mailOperator', () => {
 		});
 	});
 
-	it('alert delivers to every joined member', async () => {
+	it('continues delivering to remaining members if one send throws and rethrows that error', async () => {
 		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
+		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
+		const attempted: string[] = [];
+		const boom = new Error('socket hang up');
+		const email: EmailProvider = {
+			send: async (message) => {
+				attempted.push(message.to);
+				if (message.to === 'amara@example.org') throw boom;
+				return { ok: true, id: 'msg-2' };
+			}
+		};
+
+		await expect(
+			mailOperator(
+				{ db, email },
+				adminAlert.template({ headline: 'Alert', body: 'Check this.', facts: [], action: null })
+			)
+		).rejects.toBe(boom);
+		expect(attempted).toEqual(['amara@example.org', 'jonas@example.org']);
+	});
+
+	it('logs a later throw when an earlier recipient already returned a failure', async () => {
+		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
+		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
+		const boom = new Error('connection reset');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const email: EmailProvider = {
+			send: async (message) => {
+				if (message.to === 'amara@example.org') {
+					return { ok: false, reason: 'rejected', detail: 'mailbox full', indeterminate: false };
+				}
+				throw boom;
+			}
+		};
+
+		const result = await mailOperator(
+			{ db, email },
+			adminAlert.template({ headline: 'Alert', body: 'Check this.', facts: [], action: null })
+		);
+
+		expect(result).toEqual({
+			ok: false,
+			reason: 'rejected',
+			detail: 'mailbox full',
+			indeterminate: false
+		});
+		expect(logged).toHaveBeenCalledWith('operator email failed:', boom);
+	});
+
+	it('alert delivers to every joined member in order', async () => {
+		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
+		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
 		const sent: string[] = [];
 		const email: EmailProvider = {
 			send: async (message) => {
 				sent.push(message.to);
-				return { ok: true, id: 'msg-1' };
+				return { ok: true, id: `msg-${sent.length}` };
 			}
 		};
 
@@ -122,6 +173,6 @@ describe('mailOperator', () => {
 			{ headline: 'Gift issue', body: 'Check Gifts.', facts: [], action: null }
 		);
 
-		expect(sent).toEqual(['amara@example.org']);
+		expect(sent).toEqual(['amara@example.org', 'jonas@example.org']);
 	});
 });

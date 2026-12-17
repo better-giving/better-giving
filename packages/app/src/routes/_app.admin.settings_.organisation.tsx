@@ -158,7 +158,7 @@ const DETAILS_BOXES = z.object({
 type DetailsField = keyof typeof DETAILS_BOXES.shape;
 
 /**
- * the organisation's details: the profile's boxes but the notification address, and the link rows.
+ * the organisation's details: the profile's boxes, and the link rows.
  *
  * a blank row is refused under its own box, though `readSocialLinks` skips one, because every box a
  * form states must arrive (AGENTS.md → Forms); the list's own refusal is keyed to the list, where

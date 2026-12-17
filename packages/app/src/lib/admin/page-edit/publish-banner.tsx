@@ -69,7 +69,15 @@ export function PublishBanner({
 }: PublishBannerProps) {
 	const { writing, posted } = useScreenWrite();
 	const answer = useScreenAnswer();
+	const canCopy = copyUrl !== undefined && (state === 'public' || state === 'changed');
 	const [copyBlocked, setCopyBlocked] = useState(false);
+	const [blockedFor, setBlockedFor] = useState(copyUrl);
+	if ((!canCopy || copyUrl !== blockedFor) && copyBlocked) {
+		setCopyBlocked(false);
+		setBlockedFor(copyUrl);
+	} else if (copyUrl !== blockedFor) {
+		setBlockedFor(copyUrl);
+	}
 	const refusal =
 		formRefusal({ id: PUBLISH_FORM_ID }, answer) ??
 		formRefusal({ id: UNPUBLISH_FORM_ID }, answer) ??
@@ -113,7 +121,7 @@ export function PublishBanner({
 	if (liveLink !== false && (state === 'public' || state === 'changed') && livePath !== null) {
 		actions.push(open(livePath, liveLink));
 	}
-	if (copyUrl !== undefined && (state === 'public' || state === 'changed')) {
+	if (canCopy) {
 		actions.push(
 			<CopyControl
 				key="copy-link"
@@ -135,13 +143,13 @@ export function PublishBanner({
 			>
 				{sentence(state, noun, address)}
 			</Banner>
-			{copyBlocked && copyUrl !== undefined ? (
+			{copyBlocked && canCopy ? (
 				<input
 					type="text"
 					readOnly
 					value={copyUrl}
 					aria-label={`${noun} link`}
-					className="ds-field-input adm-field__box"
+					className="ds-field-input ds-field-input-mono adm-field__box"
 					onFocus={(event) => event.currentTarget.select()}
 				/>
 			) : null}

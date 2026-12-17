@@ -11,8 +11,8 @@ import zapierImage from '@better-giving/operator/brand/zapier.png';
  *
  * the dashboard states figures, Settings and Payments each describe the one deployment, and every
  * other one is a collection. Settings holds what the organisation holds one of — its profile with
- * its mission, logo and brand colour, and the address this deployment reaches it at — and shows the
- * mail values it sends with. Payments reads where each processor's account stands and never holds a
+ * its mission, logo and brand colour — and, on self-hosted sites, shows the mail values it sends
+ * with. Payments reads where each processor's account stands and never holds a
  * key. the site list is a card on Donation forms and spam protection is set in `.env`, so neither is
  * a destination here (AGENTS.md → Boundaries). the colleagues who may sign in are the one thing
  * about access that is a collection rather than a singleton, which is why Members is on this rail
@@ -46,8 +46,10 @@ import zapierImage from '@better-giving/operator/brand/zapier.png';
  * company's product, that company's image as packages/operator publishes it, `{ src }`.
  *
  * `children` are the pages a destination is split into, drawn under it as its sections: Settings'
- * three, one per form (../../routes/_app.admin.settings_.organisation.tsx and the two beside it).
- * they share their parent's `deployer` mark, since a section is drawn only where its parent is.
+ * two on a self-hosted site (../../routes/_app.admin.settings_.organisation.tsx and
+ * ../../routes/_app.admin.settings_.mail.tsx). on a hosted site Settings flattens straight to
+ * Organisation details with no children. they share their parent's `deployer` mark, since a
+ * section is drawn only where its parent is.
  */
 export const DESTINATION_GROUPS = [
 	{

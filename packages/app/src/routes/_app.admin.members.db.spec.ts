@@ -846,14 +846,18 @@ describe('POST /admin/members on a hosted site — an admin', () => {
 		expect(await roleOf('wally@riverbanktrust.org')).toBe('member');
 	});
 
-	it('invites an admin, which the list shows', async () => {
+	it('invites an admin, which the list shows, and omits Settings > Mail on a hosted send failure', async () => {
 		const nadia = await signInAsMember('nadia@riverbanktrust.org');
 
-		await post(nadia, adminInviteBody('priya@riverbanktrust.org'), {
+		const answer = await post(nadia, adminInviteBody('priya@riverbanktrust.org'), {
 			hosted: true,
 			mail: MAIL_UNREACHABLE
 		});
 
+		expect(answer.status).toBe(500);
+		expect(await underTheBox(answer)).toEqual([
+			'The invitation could not be sent. Try sending it again in a moment.'
+		]);
 		const priya = (await visitHosted(nadia)).members.find(
 			(m) => m.email === 'priya@riverbanktrust.org'
 		);
