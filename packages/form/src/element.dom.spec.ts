@@ -4320,13 +4320,17 @@ describe('the details step’s refusals', () => {
 		proceed(card);
 
 		const box = card.find('#first-name');
+		const floatBox = box.closest('.ds-float-box');
 		const refusal = card.find('#first-name-problem');
 
+		expect(floatBox).not.toBeNull();
 		expect(box.hasAttribute('aria-labelledby')).toBe(false);
 		expect(card.text('label[for="first-name"]')).toBe('First name');
 		expect(box.getAttribute('aria-describedby')).toBe('first-name-problem');
-		expect(refusal.parentElement).toBe(box.parentElement);
-		expect(refusal.previousElementSibling).toBe(box);
+		expect(box.getAttribute('aria-errormessage')).toBe('first-name-problem');
+		expect(refusal.parentElement).toBe(floatBox?.parentElement);
+		expect(refusal.previousElementSibling).toBe(floatBox);
+		expect(refusal.classList.contains('ds-field-err')).toBe(true);
 		expect(refusal.tagName).toBe('P');
 		// and the box standing on its own is drawn the same way, down to the element the sentence is
 		// written as: one construction, so nothing about it follows where the label went.
@@ -6021,12 +6025,25 @@ describe('the stylesheets', () => {
 		expect(rows).not.toMatch(/\b(rgb|rgba|hsl|oklch)\(/);
 	});
 
-	// every compound selector in the still sheets, one per comma, so a part can be asked whether a
-	// rule of its own answers a state.
-	const compounds = still
-		.split('}')
-		.flatMap((rule) => (rule.split('{')[0] ?? '').split(','))
-		.map((selector) => selector.trim());
+	// every compound selector in the still sheets, split on top-level commas (outside `:where()` /
+	// `:not()` argument lists), so a part can be asked whether a rule of its own answers a state.
+	const splitSelectors = (head: string): string[] => {
+		const list: string[] = [];
+		let depth = 0;
+		let start = 0;
+		for (let i = 0; i < head.length; i++) {
+			const char = head[i];
+			if (char === '(') depth += 1;
+			else if (char === ')') depth -= 1;
+			else if (char === ',' && depth === 0) {
+				list.push(head.slice(start, i).trim());
+				start = i + 1;
+			}
+		}
+		list.push(head.slice(start).trim());
+		return list;
+	};
+	const compounds = still.split('}').flatMap((rule) => splitSelectors(rule.split('{')[0] ?? ''));
 
 	// the parts of `parts` no rule of their own paints in `state`. anchored at the start of the
 	// compound the selector begins with, so a rule painting an ancestor's state onto something else

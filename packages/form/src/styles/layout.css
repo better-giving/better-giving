@@ -7,7 +7,7 @@
  *
  * two mechanisms answer instead, and which one a rule takes is a decision rather than a habit. a
  * container query against the card is for a change the card makes as a whole — the interior's inset,
- * the pair of name fields. the frequency track (`.segment`) is a query container too, and
+ * the tribute's dedication row. the frequency track (`.segment`) is a query container too, and
  * ./parts.css queries it for the lines between its options.
  *
  * nothing in this file transitions. a reflow here is caused by a host resizing their own layout
@@ -591,12 +591,6 @@ form {
 	grid-column: 1 / -1;
 }
 
-.names {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--_sp3);
-}
-
 /*
  * the tribute's first line: how the gift is dedicated, and who it is dedicated to.
  *
@@ -604,11 +598,11 @@ form {
  * card can hold both they share a line, which is what makes the select a phrase the donor is
  * completing instead of a second question above the name.
  *
- * the columns are not `.names`' pair of equals and cannot be: a select is as wide as its longest
- * option and a name is as wide as whatever is left. `auto` gives the select its own measure and
- * `minmax(0, 1fr)` lets the name take the remainder and shrink under its content rather than
- * pushing the row wider than the card — the same `minmax(0, …)` every column in this file carries,
- * and the whole of what keeps the card off a horizontal scrollbar at 375px.
+ * the columns are unequal: a select is as wide as its longest option and a name is as wide as
+ * whatever is left. `auto` gives the select its own measure and `minmax(0, 1fr)` lets the name take
+ * the remainder and shrink under its content rather than pushing the row wider than the card — the
+ * same `minmax(0, …)` every column in this file carries, and the whole of what keeps the card off a
+ * horizontal scrollbar at 375px.
  *
  * `start` in block, so the two boxes sit on the same line whatever either of them is drawn at.
  */
@@ -627,11 +621,6 @@ form {
  * name and no more of it. so the name drops to a row of its own and takes the width the sentence
  * under it already takes, and the select keeps the intrinsic track above it rather than stretching
  * into a second question.
- *
- * this is the pair-below-a-breakpoint `.names` takes, at that same breakpoint and for the same
- * reason: it is the one width this card states about holding two boxes on a line. the pair is
- * unequal here and it survives the reuse — at the breakpoint the name is drawn wider than a
- * `.names` field is at the same width, which ./layout.browser.spec.ts measures rather than assumes.
  *
  * the select's measure is the track's and never the select's own: the registry's text box it is
  * drawn as sets `width: 100%` (../registry/styles/field-css.css), so what the box is drawn at is
@@ -652,8 +641,7 @@ form {
 
 /*
  * the tribute's body holds two groups where the note's holds one control, so the step between them
- * is the one this file already spends between groups (`.names` above) rather than the one it spends
- * between a label and the box it names.
+ * is `--_sp3` rather than the step this file spends between a label and the box it names.
  *
  * an override on the shared rule rather than a class of its own: what the two disclosures share is
  * the construction, and this is the one length that follows from what is inside them.
@@ -767,10 +755,6 @@ form {
  * inside one whose margin is switched through `:has()` — the tiles lose their rects while their
  * computed `display` still reads as drawn — so no rule here is gated on the sentence being shown: a
  * hidden sentence is `display: none`, and the margin needs no gate.
- *
- * a row whose label stands inside its box takes the smaller step as its gap instead
- * (`.field-row.floating` below): its label is out of flow, so the box and the sentence are the only
- * two things the gap falls between. its take-back here is that step less itself, which is none.
  */
 :is(.field-row, .disclosure-inner, .dedication) > [part~='field'] ~ .message,
 .group > .tiles ~ .message {
@@ -778,49 +762,12 @@ form {
 }
 
 /*
- * a row whose label stands inside its box, and what that construction needs of the row.
- *
- * only the label moves. the box and the sentence under it stand in the order the row above lays them
- * out, and the sentence stands the same `--_sp1` under the box: here by the row's own gap, which is
- * `--_column-gap` stated at that step, where the row above reaches it by a margin on the sentence
- * (the refusal rule above). `.floating` in ./parts.css places the label alone.
- *
- * the column is a grid rather than a flex column, and that is what the label is positioned against:
- * an out-of-flow child of a grid container that names a row resolves against that row's area
- * (https://www.w3.org/TR/css-grid-1/#abspos) rather than against the whole column — so the label's
- * box is the box's box, and neither the gap above it nor the sentence under it is in the arithmetic.
- *
- * the first cost is the column: the row states it rather than inheriting a flex item's stretch. an
- * `auto` track is sized off its items, and a text box's intrinsic measure is a size the engine chose
- * rather than one this card asked for, so the track would set the row's width instead of the row
- * setting the box's. that is the same trap `.card-body` above states, and the same answer.
- *
- * the second is the block axis, and `start` is the answer to it. a grid distributes leftover block
- * space into its own `auto` rows and a flex column leaves it at the end, so where the row is given
- * more height than it asked for the box is what grows — and `.names` above gives it exactly that,
- * stretching both of its columns to the taller of the two. one refused box of a pair would then
- * draw the box beside it taller than itself, which is the one thing a pair cannot do: only the
- * column carrying a sentence may reach further down the card. the flex row needs no such line, which
- * is what says the stretch is this display's own and not something `.names` hands down.
- * ./layout.browser.spec.ts measures the pair with one of the two refused.
- *
- * where the label goes and what it paints is `.floating` in ./parts.css.
- */
-.field-row.floating {
-	position: relative;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	align-content: start;
-	--_column-gap: var(--_sp1);
-}
-
-/*
  * a closed choice whose label is drawn inside its box, over the value (the program box,
  * `programField` in ../views.ts). the label is out of flow and laid into the box's own grid area,
- * the construction `.field-row.floating` above states, so it is placed against the box and not the
- * row. the box keeps the room the label takes at its top (./parts.css, `.inset-label`). the row is
- * hidden where the page holds the program (`programField` in ../views.ts), and `:not([hidden])`
- * keeps this rule's `display` off it, since the two classes outrank `[hidden]` at this file's end.
+ * so it is placed against the box and not the row. the box keeps the room the label takes at its
+ * top (./parts.css, `.inset-label`). the row is hidden where the page holds the program
+ * (`programField` in ../views.ts), and `:not([hidden])` keeps this rule's `display` off it, since
+ * the two classes outrank `[hidden]` at this file's end.
  */
 .field-row.inset-label:not([hidden]) {
 	position: relative;
@@ -1282,10 +1229,6 @@ form {
 
 /* raw-length-ok: a breakpoint, and `em` is the whole of why — the header argues it. */
 @container donate (min-width: 24em) {
-	.names {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
 	/* back onto the select's line, which is the sentence the two of them are. */
 	.dedication > input,
 	.dedication .message {
@@ -1299,9 +1242,9 @@ form {
  * and no step. a border snapped to device pixels, or one a host restyles through `::part(card)`,
  * moves the turn by up to that hairline's difference either way.
  *
- * the 24em breakpoint above stays on the content box. it turns on whether the two name fields fit
- * the room inside the card, which is what the content box measures, while this one is the card's
- * own width as drawn, hairlines and all.
+ * the 24em breakpoint above stays on the content box. it turns on whether the dedication select and
+ * name fit the room inside the card, which is what the content box measures, while this one is the
+ * card's own width as drawn, hairlines and all.
  */
 /* raw-length-ok: as the breakpoint above. */
 @container donate (min-width: calc(26em - 2px)) {

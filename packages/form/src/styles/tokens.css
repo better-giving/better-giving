@@ -36,13 +36,14 @@
  * a control whose ground is transparent at rest takes 3 under the pointer and 4 under the press,
  * which is the one variation the radix page the registry's scales come from states.
  *
- * the button, the text box, the box a donor ticks, the busy ring, a saved pledge's notice card and
- * the unit pill's discs are the registry's own controls (`ds-btn`, `ds-field-input`, `ds-checkbox`,
- * `ds-spinner`, `ds-notice-card`, `ds-avatar`), drawn by its copied component sheets, and so is the
- * What you give panel, a coin's network badge included (`ds-combobox` on select-css's `ds-option`
- * rows, in its own shadow root: ../unit-panel.ts and ./units.css); ./parts.css
- * draws the controls the registry has none of — the amount tiles and chips, the cadence tray, the
- * floating-label name boxes, the fee switch, the step marks — from the aliases below.
+ * the button, the text box, the inset floating-label input group, the box a donor ticks, the busy
+ * ring, a saved pledge's notice card and the unit pill's discs are the registry's own controls
+ * (`ds-btn`, `ds-field-input`, `ds-input-group`, `ds-float-box`, `ds-checkbox`, `ds-spinner`,
+ * `ds-notice-card`, `ds-avatar`), drawn by its copied component sheets, and so is the What you give
+ * panel, a coin's network badge included (`ds-combobox` on select-css's `ds-option` rows, in its own
+ * shadow root: ../unit-panel.ts and ./units.css); ./parts.css draws the controls the registry has
+ * none of — the amount tiles and chips, the cadence tray, the fee switch, the step marks — from the
+ * aliases below.
  *
  * two public seeds are what a host page sets, and there is no third. `--donate-primary` takes a
  * value — the brand colour — and `--donate-corner` takes a preset: one of three corner pairs, so a
@@ -342,10 +343,7 @@
 	 *
 	 * `--_w-medium` (500) sits between `--_w-normal` and `--_w-bold` for choice controls
 	 * (`[part~='frequency-option']` resting and chosen, `[part~='amount-option'][part~='selected']`,
-	 * payment rows' `.head`) and floated sub-field labels (`.floating > [part~='label']`), which
-	 * read a step lighter than the `--_w-bold` group legend over them. on a face that ships 500 it
-	 * separates from both 400 and 600; on one that maps 500 to 400, the floated label still sits
-	 * lighter than the 700 legend.
+	 * payment rows' `.head`). on a face that ships 500 it separates from both 400 and 600.
 	 *
 	 * the registry states its weights on its component classes (`--ds-font-weight-medium` on
 	 * `.ds-label`) and as no variable a local rule can read, so these are the form's own.
@@ -485,30 +483,6 @@
 	 * own measure at `--_t-sm` comes off and the inset and the gap stay.
 	 */
 	--_adorn-lead: calc(var(--_root-size) * 2.25);
-
-	/*
-	 * the floating label's geometry, and the whole of it is one length: the inline inset both a
-	 * box's own words and the label resting inside it start at (`.floating` in ./parts.css).
-	 *
-	 * the block axis is not here and is no omission. where the label stands is stated against the
-	 * box's own box in both states — centred in it, and half of it higher — so the only length that
-	 * construction spends is one the box already had. a token for it would be this file stating a
-	 * height the field's own rule is what settles.
-	 *
-	 * off the clamped root rather than in `em`, for the reason `--_adorn-trail` above is: the box
-	 * and the label standing inside it are drawn at two sizes — the words at `max(16px, 1em)` and
-	 * the label at `--_t-md` resting and `--_t-xs` floated — so an `em` resolves to a different
-	 * length on each of them, and this is the length the box and the resting label have to agree on
-	 * exactly. a resting label whose inline start missed the words' by a pixel is the one
-	 * misalignment a donor reads, because the label is what the words replace. the floated seat is
-	 * the box's own corner and reads nothing from here, so this length holds whatever step the label
-	 * shrinks to.
-	 *
-	 * it is `--_sp3`'s own step, off the root rather than off whatever box reads it, and a box in
-	 * one of these rows pads to it instead of to `--_sp3`: one length for the two rules rather than
-	 * one each, so they cannot come to disagree.
-	 */
-	--_label-lead: calc(var(--_root-size) * 0.75);
 
 	/*
 	 * how far each mark stands off the field's own border — not off the strip it stands in, which is
@@ -959,14 +933,6 @@
 	 * `round` holds it at the registry's control corner below.
 	 */
 	--_r-box: var(--_r-in);
-
-	/*
-	 * how far short of the box's inline end a floated label's band is cut
-	 * (`.floating > [part~='label']` in ./parts.css): the box's inner corner radius, so 0 under
-	 * `square`. the inline-start end takes no inset: the words start at the box's own edge, and the
-	 * band reaches `--_focus-width` past it, the width of every ring and outline a floating box takes.
-	 */
-	--_label-inset: var(--_r-in);
 }
 
 @container style(--donate-corner: square) {

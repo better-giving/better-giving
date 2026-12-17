@@ -96,9 +96,18 @@ const PAINT_PASSES = 10;
  * over the whole document, because the spinner is an infinite loop (./motion.css) and a promise on
  * that one never settles.
  */
+/** the node that owns the control's border: `.ds-float-box` for grouped inputs, otherwise the node itself. */
+function edgeHost(node: HTMLElement): HTMLElement {
+	return (node.closest('.ds-float-box') as HTMLElement | null) ?? node;
+}
+
 async function painted(...nodes: HTMLElement[]): Promise<void> {
+	const targets = nodes.flatMap((node) => {
+		const host = edgeHost(node);
+		return host === node ? [node] : [node, host];
+	});
 	for (let pass = 0; pass < PAINT_PASSES; pass++) {
-		const moving = nodes
+		const moving = targets
 			.flatMap((node) => {
 				// forces the pending style change to resolve: a transition started by the line above the
 				// call is not an animation the engine will hand back until it has recomputed the style.
@@ -194,9 +203,9 @@ function resolved(value: string): string {
 	return read;
 }
 
-/** the border the engine actually painted, off the control itself. */
+/** the border the engine actually painted, off the control (or its `.ds-float-box` wrapper). */
 function edgeOf(node: HTMLElement): string {
-	return resolved(getComputedStyle(node).borderTopColor);
+	return resolved(getComputedStyle(edgeHost(node)).borderTopColor);
 }
 
 /**
@@ -301,8 +310,12 @@ describe('the details step’s problem edge', () => {
 		const last = card.find('#last-name');
 		last.blur();
 		await painted(last);
+		expect(last.hasAttribute('data-manual-invalid')).toBe(true);
+		expect(last.getAttribute('aria-invalid')).toBe('true');
+		expect(last.getAttribute('aria-errormessage')).toBe('last-name-problem');
 		expect(edgeOf(last)).toBe(dangerOf(card));
 		last.setAttribute('part', 'field');
+		last.removeAttribute('aria-invalid');
 		await painted(last);
 
 		expect(last.matches(':invalid')).toBe(true);

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRows } from '../embed/rows';
 import { createSelect } from '../select';
+import fieldStyles from '../registry/styles/field-css.css?inline';
+import inputGroupStyles from '../registry/styles/input-group-css.css?inline';
 import layoutStyles from './layout.css?inline';
 import partStyles from './parts.css?inline';
 
@@ -1080,17 +1082,10 @@ describe('the tribute’s first line', () => {
 	}
 
 	/**
-	 * the same container, holding the pair of equals the recipient row is — as ../views.ts builds
-	 * it, which is a grid of rows inside the group that asks for both names at once. two boxes the
-	 * fixture cannot leave out: the fieldset, because the platform gives one its own
-	 * `min-inline-size` and ../styles/layout.css taking that back is what keeps the pair as wide as
-	 * the card rather than as wide as its content; and each box's own row, because a row whose
-	 * label stands inside it is a grid of its own (`.field-row.floating` there) and what is
-	 * measured here is the box at the bottom of all three.
-	 *
-	 * both sheets are adopted, in the order ../element.ts adopts them: the box's own floor and inset
-	 * are ../styles/parts.css's, and a column's height is what those and this file's own rules come
-	 * to together.
+	 * the same container, holding the pair of equals under `Your name` — as ../views.ts builds it,
+	 * using the registry's `input-group-css` pair grid (`.ds-input-group-fieldset`,
+	 * `.ds-input-group-legend`, `.ds-input-group.ds-input-group-pair`, `.ds-group-item`,
+	 * `.ds-float-box`).
 	 *
 	 * `refused` is which of the two is carrying a sentence, which is the state the pair is read at:
 	 * one column holding a box and a sentence, the other holding a box alone.
@@ -1102,71 +1097,88 @@ describe('the tribute’s first line', () => {
 		const wrapper = document.createElement('div');
 		wrapper.style.cssText =
 			`container-type: inline-size; container-name: donate; inline-size: ${width};` +
-			' font-size: 16px; --_root-size: 16px; --_sp1: 0.25em; --_sp2: 0.5rem;' +
+			' font-size: 16px; --_root-size: 16px; --ds-rem: 16px; --_sp1: 0.25em; --_sp2: 0.5rem;' +
 			' --_sp3: 0.75rem; --_t-xs: 0.75em; --_t-md: 1em; --_lh-tight: 1.25;' +
-			' --_border: 1px; --_r-in: 4px; --_row-min: 44px;' +
-			' --_label-lead: calc(var(--_root-size) * 0.75);';
+			' --_border: 1px; --_r-in: 6px; --radius: 6px; --_row-min: 44px;';
 		const group = document.createElement('fieldset');
-		group.className = 'group';
+		group.className = 'ds-input-group-fieldset';
 		const legend = document.createElement('legend');
+		legend.className = 'ds-input-group-legend';
+		legend.setAttribute('part', 'label');
 		legend.textContent = 'Your name';
 		group.appendChild(legend);
 		const node = document.createElement('div');
-		node.className = 'names';
-		const rows: HTMLElement[] = [];
+		node.className = 'ds-input-group ds-input-group-pair';
+		const items: HTMLElement[] = [];
 		const boxes = ['First name', 'Last name'].map((words) => {
-			const row = document.createElement('div');
-			row.className = 'field-row floating';
+			const item = document.createElement('div');
+			item.className = 'ds-group-item';
+			const floatBox = document.createElement('div');
+			floatBox.className = 'ds-float-box';
+			const input = document.createElement('input');
+			input.className = 'ds-float-input';
+			input.setAttribute('part', 'field');
+			input.setAttribute('placeholder', ' ');
+			input.setAttribute('data-manual-invalid', '');
 			const label = document.createElement('label');
+			label.className = 'ds-float-label';
 			label.setAttribute('part', 'label');
-			const span = document.createElement('span');
-			span.className = 'label-words';
-			span.textContent = words;
-			label.appendChild(span);
-			const box = document.createElement('input');
-			box.setAttribute('part', 'field');
-			// blank on purpose: `:placeholder-shown` is how the paint sheet asks whether the box is
-			// empty, and an empty box is the state the pair is measured in.
-			box.setAttribute('placeholder', ' ');
+			label.textContent = words;
+			floatBox.append(input, label);
 			const message = document.createElement('p');
-			message.className = 'message';
+			message.className = 'ds-field-err message';
 			message.textContent = 'required';
 			message.hidden = true;
-			row.append(label, box, message);
-			node.appendChild(row);
-			rows.push(row);
-			return box;
+			item.append(floatBox, message);
+			node.appendChild(item);
+			items.push(item);
+			return floatBox;
 		});
 		const first = boxes[0] as HTMLElement;
 		const last = boxes[1] as HTMLElement;
-		const refusal = (rows[1] as HTMLElement).lastElementChild as HTMLElement;
+		const refusal = (items[1] as HTMLElement).lastElementChild as HTMLElement;
 		if (refused === 'last') refusal.hidden = false;
 		group.appendChild(node);
 		wrapper.appendChild(group);
 
+		const registry = new CSSStyleSheet();
+		registry.replaceSync(`${fieldStyles}\n${inputGroupStyles}`);
 		const paint = new CSSStyleSheet();
 		paint.replaceSync(partStyles);
 		const sheet = new CSSStyleSheet();
 		sheet.replaceSync(layoutStyles);
-		document.adoptedStyleSheets = [paint, sheet];
+		document.adoptedStyleSheets = [registry, paint, sheet];
 		document.body.appendChild(wrapper);
 		return { first, last, refusal };
 	}
 
-	// the pair's own legend, which is the third consumer of `.group > legend` and the first that is
-	// a grid rather than a track. a legend left to the platform is the fieldset's rendered legend,
-	// laid on that box's block-start border outside any flow the fieldset lays out — which puts the
-	// words on the pair's own edge at whatever width they happen to need. the rule floats it back
-	// into the column, and what says it landed there is that it spans the group and the pair starts
-	// under it.
+	// the pair's legend sits 4px above the `.ds-input-group-pair` grid inside the block `<fieldset>`.
 	it('stands the pair’s legend over it rather than on the group’s own edge', () => {
 		names(PAIRED);
-		const group = document.querySelector('fieldset.group') as HTMLElement;
+		const group = document.querySelector('fieldset.ds-input-group-fieldset') as HTMLElement;
 		const legend = (group.firstElementChild as HTMLElement).getBoundingClientRect();
 		const pair = (group.lastElementChild as HTMLElement).getBoundingClientRect();
 
-		expect(legend.width).toBeCloseTo(group.getBoundingClientRect().width, 0);
-		expect(pair.top).toBeGreaterThanOrEqual(legend.bottom);
+		expect(pair.top - legend.bottom).toBeCloseTo(4, 0);
+	});
+
+	// `.ds-input-group-pair` stays 2 columns at 375px (`>= 20rem` / 320px) and collapses to 1 column
+	// below `20rem`.
+	it('pairs the two name boxes at 375px and stacks them below 20rem', () => {
+		const paired = names('375px');
+		expect(paired.last.getBoundingClientRect().top).toBe(paired.first.getBoundingClientRect().top);
+		expect(paired.last.getBoundingClientRect().left).toBeGreaterThan(
+			paired.first.getBoundingClientRect().right
+		);
+
+		document.body.replaceChildren();
+		const stacked = names('300px');
+		expect(stacked.last.getBoundingClientRect().top).toBeGreaterThan(
+			stacked.first.getBoundingClientRect().bottom
+		);
+		expect(stacked.last.getBoundingClientRect().left).toBe(
+			stacked.first.getBoundingClientRect().left
+		);
 	});
 
 	// the remainder is what the name is left holding, and on a phone it is not worth a line: the
@@ -1228,16 +1240,16 @@ describe('the tribute’s first line', () => {
 		expect(honoree).toBeGreaterThanOrEqual(first.getBoundingClientRect().width);
 	});
 
-	// one of the pair refused and the other not. the sentence lands in the refused box's own column,
-	// under the box, and `.names` stretches both columns to the taller of the two — so what the row
-	// must not do is hand that height on to the box standing in it. the two are read as a pair, and a
-	// name box drawn taller than the one beside it is what this measures for.
+	// one of the pair refused and the other not. `align-items: flex-start` on `.ds-input-group-pair`
+	// keeps the sibling `.ds-float-box` fixed at 56px rather than stretching it to match the column
+	// carrying the per-box `.ds-field-err`.
 	it('leaves the pair level when one of the two is refused', () => {
 		const { first, last, refusal } = names(PAIRED, 'last');
 		const empty = first.getBoundingClientRect();
 		const marked = last.getBoundingClientRect();
 
 		expect(refusal.hidden).toBe(false);
+		expect(marked.height).toBeCloseTo(56, 1);
 		expect(marked.height).toBe(empty.height);
 		expect(marked.top).toBe(empty.top);
 	});

@@ -269,6 +269,140 @@ describe('the organisation details page', () => {
 	});
 });
 
+describe('the address on receipts', () => {
+	const addressFieldset = (root: HTMLElement) => {
+		const found = [...card(root, 'Organisation details').querySelectorAll('fieldset')].find(
+			(set) => set.querySelector('legend')?.textContent === 'Address on receipts'
+		);
+		if (found === undefined) throw new Error('no address fieldset');
+		return found;
+	};
+
+	it('draws six inset-floating boxes inside an input group, spanning street and line 2 across both columns', () => {
+		const { root } = screen({});
+		const set = addressFieldset(root);
+
+		expect(set.className).toBe('ds-input-group-fieldset');
+		expect(set.querySelector('legend')?.className).toBe('ds-input-group-legend');
+		const grid = set.querySelector(':scope > .ds-input-group');
+		expect(grid).not.toBeNull();
+
+		const items = [...(grid?.querySelectorAll(':scope > .ds-group-item') ?? [])];
+		expect(
+			items.map((item) => {
+				const input = item.querySelector('input');
+				const label = item.querySelector('label');
+				return {
+					name: input?.getAttribute('name'),
+					label: label?.textContent,
+					optional: label?.getAttribute('data-required'),
+					span2: item.classList.contains('ds-group-span-2'),
+					autocomplete: input?.getAttribute('autocomplete'),
+					placeholder: input?.getAttribute('placeholder'),
+					manualInvalid: input?.getAttribute('data-manual-invalid')
+				};
+			})
+		).toEqual([
+			{
+				name: 'address_line1',
+				label: 'Street',
+				optional: null,
+				span2: true,
+				autocomplete: 'address-line1',
+				placeholder: ' ',
+				manualInvalid: ''
+			},
+			{
+				name: 'address_line2',
+				label: 'Suite, floor or unit',
+				optional: 'false',
+				span2: true,
+				autocomplete: 'address-line2',
+				placeholder: ' ',
+				manualInvalid: ''
+			},
+			{
+				name: 'city',
+				label: 'City',
+				optional: null,
+				span2: false,
+				autocomplete: 'address-level2',
+				placeholder: ' ',
+				manualInvalid: ''
+			},
+			{
+				name: 'region',
+				label: 'State, province or county',
+				optional: 'false',
+				span2: false,
+				autocomplete: 'address-level1',
+				placeholder: ' ',
+				manualInvalid: ''
+			},
+			{
+				name: 'postal_code',
+				label: 'Postal code',
+				optional: 'false',
+				span2: false,
+				autocomplete: 'postal-code',
+				placeholder: ' ',
+				manualInvalid: ''
+			},
+			{
+				name: 'country',
+				label: 'Country',
+				optional: null,
+				span2: false,
+				autocomplete: 'country-name',
+				placeholder: ' ',
+				manualInvalid: ''
+			}
+		]);
+		expect(set.querySelectorAll('.ds-field-err')).toHaveLength(0);
+	});
+
+	it('shows per-box validation errors under each invalid address box on submit and clears on fix', async () => {
+		const { root, asked } = screen({});
+		const details = card(root, 'Organisation details');
+		const street = details.querySelector<HTMLInputElement>('input[name="address_line1"]');
+		const city = details.querySelector<HTMLInputElement>('input[name="city"]');
+		const postal = details.querySelector<HTMLInputElement>('input[name="postal_code"]');
+		const country = details.querySelector<HTMLInputElement>('input[name="country"]');
+		const save = details.querySelector<HTMLButtonElement>('.ds-card-footer button[type="submit"]');
+		if (!street || !city || !postal || !country || !save) throw new Error('missing address box');
+
+		type(street, '');
+		type(city, '');
+		type(postal, '123456789012345678901');
+		await act(async () => save.click());
+
+		expect(asked.saves).toEqual([]);
+		const errorOf = (input: HTMLInputElement) =>
+			input.closest('.ds-group-item')?.querySelector('.ds-field-err');
+
+		expect(street.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOf(street)?.getAttribute('role')).toBe('alert');
+		expect(errorOf(street)?.textContent).toBe('required');
+		expect(street.getAttribute('aria-describedby')).toBe(errorOf(street)?.id);
+		expect(street.getAttribute('aria-errormessage')).toBe(errorOf(street)?.id);
+
+		expect(city.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOf(city)?.textContent).toBe('required');
+
+		expect(postal.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOf(postal)?.textContent).toBe(
+			'This is 21 characters, over the 20-character limit.'
+		);
+
+		expect(country.hasAttribute('aria-invalid')).toBe(false);
+		expect(errorOf(country)).toBeNull();
+
+		type(city, 'Portland');
+		expect(city.hasAttribute('aria-invalid')).toBe(false);
+		expect(errorOf(city)).toBeNull();
+	});
+});
+
 describe('the brand colour', () => {
 	const details = (root: HTMLElement) => card(root, 'Organisation details');
 	const box = (root: HTMLElement) =>

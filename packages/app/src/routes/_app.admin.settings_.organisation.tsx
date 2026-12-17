@@ -1,5 +1,6 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Field } from '@better-giving/operator/components/forms/Field';
+import { FloatingField, InputGroup } from '@better-giving/operator/components/forms/InputGroup';
 import {
 	RepeatingRows,
 	type RowControl
@@ -366,40 +367,35 @@ function DetailsCard({
 						placeholder="Better Giving"
 					/>
 				</div>
-				<fieldset className="adm-fieldset">
-					<legend className="adm-fieldset__legend">Address on receipts</legend>
-					<div className="adm-pair adm-pair--side">
-						<Field
-							{...marked(fields.address_line1)}
-							label="Street address"
-							placeholder="123 Example Street"
-						/>
-						<Field
-							{...marked(fields.address_line2)}
-							label="Suite, floor or unit"
-							optional
-							placeholder="Suite 400"
-						/>
-					</div>
-					<div className="adm-pair adm-pair--side">
-						<Field {...marked(fields.city)} label="City" placeholder="Anytown" />
-						<Field
-							{...marked(fields.region)}
-							label="State, province or county"
-							optional
-							placeholder="California"
-						/>
-					</div>
-					<div className="adm-pair adm-pair--side">
-						<Field
-							{...marked(fields.postal_code)}
-							label="Postal code"
-							optional
-							placeholder="12345"
-						/>
-						<Field {...marked(fields.country)} label="Country" placeholder="United States" />
-					</div>
-				</fieldset>
+				<InputGroup legend="Address on receipts">
+					<FloatingField
+						{...marked(fields.address_line1)}
+						label="Street"
+						span={2}
+						autoComplete="address-line1"
+					/>
+					<FloatingField
+						{...marked(fields.address_line2)}
+						label="Suite, floor or unit"
+						optional
+						span={2}
+						autoComplete="address-line2"
+					/>
+					<FloatingField {...marked(fields.city)} label="City" autoComplete="address-level2" />
+					<FloatingField
+						{...marked(fields.region)}
+						label="State, province or county"
+						optional
+						autoComplete="address-level1"
+					/>
+					<FloatingField
+						{...marked(fields.postal_code)}
+						label="Postal code"
+						optional
+						autoComplete="postal-code"
+					/>
+					<FloatingField {...marked(fields.country)} label="Country" autoComplete="country-name" />
+				</InputGroup>
 				{/* mounted in every state, so the sentence arriving in it is a change a reader is told. */}
 				<p className="adm-hint adm-findnote" role="status">
 					{finder.filled === null ? null : (

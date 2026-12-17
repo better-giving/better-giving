@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "7.3.0",
+  "registryVersion": "7.5.0",
   "items": {
     "app-shell-css": {
       "version": "3.1.0",
@@ -74,10 +74,10 @@
       }
     },
     "field-css": {
-      "version": "1.6.0",
+      "version": "1.7.0",
       "files": {
-        "styles/field-css.css": "7622599362cb19de0d0cb1ac6b6bac94a2b3092b932c53e375a555adaa8f1639",
-        "styles/field-css.usage.md": "f6c7cac9962801693da1e4a63a228668339e47810f8a87e7706a13c3e715ddba"
+        "styles/field-css.css": "f41599e7ee51f0e2ad8d905cd9e756773d4dcbfa548c85faeeeb2ac96f590cb0",
+        "styles/field-css.usage.md": "728cf0e9dc8771e9922f7351e9b32bf47136c7f496b9d89de4efd4472db9ec1f"
       }
     },
     "file-dropzone-css": {
@@ -99,6 +99,13 @@
       "files": {
         "helpers/filter-params.ts": "43910878034f7bb2a25219eaed0a2ff2767d3249156223ec1141d5689d679fce",
         "helpers/filter-params.usage.md": "ccbbcf125be8c745558dccb74e5d5ea9933fe006c24d79ca55ceaa3688d60fe1"
+      }
+    },
+    "input-group-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/input-group-css.css": "de05b364437565735fef9f9cf6c7531451fb8bde80762684852b75c21176887a",
+        "styles/input-group-css.usage.md": "7a5e062c365ece1d524d24cd0085f5bbb9ee10aed082959baba45e43c9e2f99d"
       }
     },
     "lead-css": {
