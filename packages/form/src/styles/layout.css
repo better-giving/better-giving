@@ -592,6 +592,16 @@ form {
 }
 
 /*
+ * the tribute's notify pair (`#tribute-notify` in ../views.ts): recipient name and email, stacked
+ * on a phone and sharing one 2-column row from 24em up.
+ */
+.names {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--_sp3);
+}
+
+/*
  * the tribute's first line: how the gift is dedicated, and who it is dedicated to.
  *
  * the two read as one sentence — `In honor of` starts it and the name finishes it — and where the
@@ -1229,6 +1239,10 @@ form {
 
 /* raw-length-ok: a breakpoint, and `em` is the whole of why — the header argues it. */
 @container donate (min-width: 24em) {
+	.names {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
 	/* back onto the select's line, which is the sentence the two of them are. */
 	.dedication > input,
 	.dedication .message {

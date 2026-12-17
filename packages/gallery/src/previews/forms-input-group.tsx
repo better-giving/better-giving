@@ -101,10 +101,39 @@ export default function FormsInputGroupPreview() {
 				<FloatingField id="forms-ig-pair-last" label="Last name" defaultValue="Okafor" />
 			</InputGroup>
 
-			<InputGroup variant="pair">
+			<InputGroup variant="pair" aria-label="Your name">
 				<FloatingField id="forms-ig-unlegended-a" label="First name" />
 				<FloatingField id="forms-ig-unlegended-b" label="Last name" optional />
 			</InputGroup>
+
+			<InputGroup legend="Disabled, read-only and group-refused states">
+				<FloatingField id="forms-ig-disabled-empty" label="Street" disabled />
+				<FloatingField
+					id="forms-ig-disabled-filled"
+					label="City"
+					defaultValue="Portland"
+					disabled
+				/>
+				<FloatingField
+					id="forms-ig-readonly"
+					label="Country"
+					defaultValue="United States"
+					readOnly
+				/>
+				<FloatingField
+					id="forms-ig-refused-no-err"
+					label="Postal code"
+					optional
+					defaultValue="97209"
+					aria-invalid="true"
+				/>
+			</InputGroup>
+
+			<FloatingField
+				id="forms-ig-standalone"
+				label="Custodian"
+				defaultValue="Fidelity Charitable"
+			/>
 		</div>
 	);
 }

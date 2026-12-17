@@ -10547,6 +10547,13 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(shows(card, '.step-give .aside')).toBe('');
 		expect(shows(card, '[part~="submit"] .action-label')).toBe('Continue');
 		expect(panel(card).querySelector('label[for="custodian"]')?.textContent).toBe('Custodian');
+		expect(custodian(card).closest('.ds-float-box')).not.toBeNull();
+		expect(custodian(card).classList.contains('ds-float-input')).toBe(true);
+		expect(custodian(card).getAttribute('placeholder')).toBe(' ');
+		expect(custodian(card).hasAttribute('data-manual-invalid')).toBe(true);
+		expect(
+			panel(card).querySelector('label[for="custodian"]')?.classList.contains('ds-float-label')
+		).toBe(true);
 		expect(
 			[...panel(card).querySelectorAll('.benefits > *')].map((node) => node.textContent)
 		).toEqual(IRA_BENEFITS);
@@ -10614,15 +10621,18 @@ describe('a stock or IRA (QCD) pledge', () => {
 
 		expect(saves).toEqual([]);
 		expect(problem.hidden).toBe(false);
+		expect(problem.classList.contains('ds-field-err')).toBe(true);
 		expect(problem.textContent).toBe('Enter your IRA custodian’s name');
 		expect(custodian(card).getAttribute('aria-invalid')).toBe('true');
 		expect(custodian(card).getAttribute('aria-describedby')).toBe('custodian-problem');
+		expect(custodian(card).getAttribute('aria-errormessage')).toBe('custodian-problem');
 		expect(panel(card).activeElement).toBe(custodian(card));
 		expect(card.find('#payment-problem').hidden).toBe(true);
 
 		type(custodian(card), 'Fidelity Investments');
 		expect(problem.hidden).toBe(true);
 		expect(custodian(card).hasAttribute('aria-invalid')).toBe(false);
+		expect(custodian(card).hasAttribute('aria-errormessage')).toBe(false);
 	});
 
 	it('marks the custodian and puts the caret in its box when the endpoint refuses it', async () => {

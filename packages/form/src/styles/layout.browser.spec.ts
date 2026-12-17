@@ -1217,8 +1217,8 @@ describe('the tribute’s first line', () => {
 	});
 
 	// the two are one sentence — `In honor of` starts it and the name finishes it — so where the
-	// card can hold both they share a line. `24em` is the width this file already states about that
-	// and `.names` above is what states it, which a lightweight DOM lays out as neither.
+	// card can hold both they share a line. `24em` is the width this file already states for the
+	// tribute's notify pair (`.names` in ./layout.css), which a lightweight DOM lays out as neither.
 	it('puts the two back on one line once the card can hold them', () => {
 		const { select, name } = dedication(PAIRED);
 		const kind = select.getBoundingClientRect();
@@ -1228,10 +1228,11 @@ describe('the tribute’s first line', () => {
 		expect(honoree.left).toBeGreaterThan(kind.right);
 	});
 
-	// the pair is unequal where `.names`' is not, so reusing its breakpoint is only sound if the
-	// name is never drawn narrower here than a `.names` field is at the same width. measured rather
-	// than reasoned about: the select's measure is the browser's and no arithmetic here predicts it.
-	it('never pairs the name narrower than the recipient row does at the same width', () => {
+	// the pair is unequal where `.ds-input-group-pair` is not, so keeping the 24em breakpoint is
+	// only sound if the name is never drawn narrower here than a `Your name` field is at the same
+	// width. measured rather than reasoned about: the select's measure is the browser's and no
+	// arithmetic here predicts it.
+	it('never pairs the name narrower than the Your name pair does at the same width', () => {
 		const { name } = dedication(PAIRED);
 		const honoree = name.getBoundingClientRect().width;
 		document.body.replaceChildren();

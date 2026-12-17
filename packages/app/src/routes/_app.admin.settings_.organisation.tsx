@@ -355,6 +355,7 @@ function DetailsCard({
 				{finder.open ? <OrgFinder {...finder.props} onPick={pick} /> : null}
 				<div className="adm-pair adm-pair--side">
 					<Field
+						key={fields.tax_id.key}
 						{...marked(fields.tax_id)}
 						label="EIN"
 						placeholder="12-3456789"
@@ -362,6 +363,7 @@ function DetailsCard({
 						inputMode="numeric"
 					/>
 					<Field
+						key={fields.legal_name.key}
 						{...marked(fields.legal_name)}
 						label="Registered name"
 						placeholder="Better Giving"
@@ -369,32 +371,46 @@ function DetailsCard({
 				</div>
 				<InputGroup legend="Address on receipts">
 					<FloatingField
+						key={fields.address_line1.key}
 						{...marked(fields.address_line1)}
 						label="Street"
 						span={2}
 						autoComplete="address-line1"
 					/>
 					<FloatingField
+						key={fields.address_line2.key}
 						{...marked(fields.address_line2)}
 						label="Suite, floor or unit"
 						optional
 						span={2}
 						autoComplete="address-line2"
 					/>
-					<FloatingField {...marked(fields.city)} label="City" autoComplete="address-level2" />
 					<FloatingField
+						key={fields.city.key}
+						{...marked(fields.city)}
+						label="City"
+						autoComplete="address-level2"
+					/>
+					<FloatingField
+						key={fields.region.key}
 						{...marked(fields.region)}
 						label="State, province or county"
 						optional
 						autoComplete="address-level1"
 					/>
 					<FloatingField
+						key={fields.postal_code.key}
 						{...marked(fields.postal_code)}
 						label="Postal code"
 						optional
 						autoComplete="postal-code"
 					/>
-					<FloatingField {...marked(fields.country)} label="Country" autoComplete="country-name" />
+					<FloatingField
+						key={fields.country.key}
+						{...marked(fields.country)}
+						label="Country"
+						autoComplete="country-name"
+					/>
 				</InputGroup>
 				{/* mounted in every state, so the sentence arriving in it is a change a reader is told. */}
 				<p className="adm-hint adm-findnote" role="status">
@@ -405,12 +421,14 @@ function DetailsCard({
 					)}
 				</p>
 				<Field
+					key={fields.mission.key}
 					{...marked(fields.mission)}
 					as="textarea"
 					label="Mission"
 					placeholder="Help every nonprofit take gifts on forms it owns."
 				/>
 				<Field
+					key={fields.vision.key}
 					{...marked(fields.vision)}
 					as="textarea"
 					label="Vision"
@@ -418,6 +436,7 @@ function DetailsCard({
 					placeholder="A world where giving costs the giver nothing extra."
 				/>
 				<BrandColourField
+					key={fields.brand_colour.key}
 					{...marked(fields.brand_colour)}
 					defaultValue={fields.brand_colour.defaultValue ?? ''}
 					label="Brand colour"

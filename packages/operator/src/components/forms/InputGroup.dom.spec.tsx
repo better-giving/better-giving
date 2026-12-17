@@ -53,6 +53,23 @@ describe('an input group mounted into a document', () => {
 		expect(root.querySelector('fieldset')?.className).toBe('ds-input-group-fieldset');
 		expect(root.querySelector('legend')).toBeNull();
 	});
+
+	it('forwards fieldset attributes and merges className onto the root fieldset', () => {
+		const root = render(InputGroup, {
+			variant: 'pair',
+			className: 'adm-custom-group',
+			'aria-label': 'Your name',
+			'aria-describedby': 'group-err',
+			disabled: true,
+			children: <FloatingField id="first" label="First name" />
+		});
+
+		const fieldset = root.querySelector('fieldset');
+		expect(classesOf(fieldset)).toEqual(['ds-input-group-fieldset', 'adm-custom-group']);
+		expect(fieldset?.getAttribute('aria-label')).toBe('Your name');
+		expect(fieldset?.getAttribute('aria-describedby')).toBe('group-err');
+		expect(fieldset?.hasAttribute('disabled')).toBe(true);
+	});
 });
 
 describe('a floating field mounted into a document', () => {
@@ -74,6 +91,7 @@ describe('a floating field mounted into a document', () => {
 		expect(input?.getAttribute('type')).toBe('text');
 		expect(input?.getAttribute('placeholder')).toBe(' ');
 		expect(input?.getAttribute('data-manual-invalid')).toBe('');
+		expect(input?.getAttribute('aria-required')).toBe('true');
 		expect(input?.getAttribute('autocomplete')).toBe('address-line1');
 		expect(classesOf(input ?? null)).toEqual(['ds-float-input', 'adm-float-input', 'adm-num']);
 		expect(label?.getAttribute('for')).toBe('org-street');
@@ -88,7 +106,7 @@ describe('a floating field mounted into a document', () => {
 		expect(classesOf(root.firstElementChild)).toEqual(['ds-group-item', 'ds-group-span-2']);
 	});
 
-	it('marks an optional label with data-required="false"', () => {
+	it('marks an optional label with data-required="false" and omits aria-required', () => {
 		const root = render(FloatingField, {
 			id: 'org-line2',
 			label: 'Suite, floor or unit',
@@ -96,6 +114,7 @@ describe('a floating field mounted into a document', () => {
 		});
 
 		expect(root.querySelector('label')?.getAttribute('data-required')).toBe('false');
+		expect(root.querySelector('input')?.hasAttribute('aria-required')).toBe(false);
 	});
 
 	it('omits the error paragraph and refusal attributes when valid', () => {
@@ -147,17 +166,49 @@ describe('a floating field mounted into a document', () => {
 		expect(root.querySelector('input')?.hasAttribute('aria-errormessage')).toBe(false);
 	});
 
-	it('marks the box invalid when aria-invalid is stated without an error message', () => {
+	it('marks the box invalid when aria-invalid is stated without an error message and preserves caller aria-errormessage', () => {
 		const root = render(FloatingField, {
 			id: 'org-city',
 			label: 'City',
-			'aria-invalid': 'true'
+			'aria-invalid': 'true',
+			'aria-errormessage': 'group-err'
 		});
 		const input = root.querySelector('input');
 
 		expect(input?.getAttribute('aria-invalid')).toBe('true');
-		expect(input?.hasAttribute('aria-errormessage')).toBe(false);
+		expect(input?.getAttribute('aria-errormessage')).toBe('group-err');
 		expect(root.querySelector('p')).toBeNull();
+	});
+
+	it('handles boolean aria-invalid, false aria-invalid, and custom text input types', () => {
+		const boolInvalid = render(FloatingField, {
+			id: 'org-email',
+			label: 'Email',
+			type: 'email',
+			'aria-invalid': true
+		});
+		expect(boolInvalid.querySelector('input')?.getAttribute('type')).toBe('email');
+		expect(boolInvalid.querySelector('input')?.getAttribute('aria-invalid')).toBe('true');
+
+		const validWithFalse = render(FloatingField, {
+			id: 'org-city',
+			label: 'City',
+			'aria-invalid': 'false',
+			'aria-errormessage': 'stale-err'
+		});
+		expect(validWithFalse.querySelector('input')?.hasAttribute('aria-invalid')).toBe(false);
+		expect(validWithFalse.querySelector('input')?.hasAttribute('aria-errormessage')).toBe(false);
+
+		const errorOverridesFalse = render(FloatingField, {
+			id: 'org-street',
+			label: 'Street',
+			error: 'required',
+			'aria-invalid': false
+		});
+		expect(errorOverridesFalse.querySelector('input')?.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOverridesFalse.querySelector('input')?.getAttribute('aria-errormessage')).toBe(
+			'org-street-err'
+		);
 	});
 
 	it('keeps placeholder as a single space even if a caller tries to override it at runtime', () => {

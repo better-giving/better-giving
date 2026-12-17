@@ -296,6 +296,7 @@ describe('the address on receipts', () => {
 					name: input?.getAttribute('name'),
 					label: label?.textContent,
 					optional: label?.getAttribute('data-required'),
+					ariaRequired: input?.getAttribute('aria-required'),
 					span2: item.classList.contains('ds-group-span-2'),
 					autocomplete: input?.getAttribute('autocomplete'),
 					placeholder: input?.getAttribute('placeholder'),
@@ -307,6 +308,7 @@ describe('the address on receipts', () => {
 				name: 'address_line1',
 				label: 'Street',
 				optional: null,
+				ariaRequired: 'true',
 				span2: true,
 				autocomplete: 'address-line1',
 				placeholder: ' ',
@@ -316,6 +318,7 @@ describe('the address on receipts', () => {
 				name: 'address_line2',
 				label: 'Suite, floor or unit',
 				optional: 'false',
+				ariaRequired: null,
 				span2: true,
 				autocomplete: 'address-line2',
 				placeholder: ' ',
@@ -325,6 +328,7 @@ describe('the address on receipts', () => {
 				name: 'city',
 				label: 'City',
 				optional: null,
+				ariaRequired: 'true',
 				span2: false,
 				autocomplete: 'address-level2',
 				placeholder: ' ',
@@ -334,6 +338,7 @@ describe('the address on receipts', () => {
 				name: 'region',
 				label: 'State, province or county',
 				optional: 'false',
+				ariaRequired: null,
 				span2: false,
 				autocomplete: 'address-level1',
 				placeholder: ' ',
@@ -343,6 +348,7 @@ describe('the address on receipts', () => {
 				name: 'postal_code',
 				label: 'Postal code',
 				optional: 'false',
+				ariaRequired: null,
 				span2: false,
 				autocomplete: 'postal-code',
 				placeholder: ' ',
@@ -352,6 +358,7 @@ describe('the address on receipts', () => {
 				name: 'country',
 				label: 'Country',
 				optional: null,
+				ariaRequired: 'true',
 				span2: false,
 				autocomplete: 'country-name',
 				placeholder: ' ',
@@ -400,6 +407,26 @@ describe('the address on receipts', () => {
 		type(city, 'Portland');
 		expect(city.hasAttribute('aria-invalid')).toBe(false);
 		expect(errorOf(city)).toBeNull();
+	});
+
+	it('restores edited address fields to stored values on Discard', async () => {
+		const { root } = screen({});
+		const details = card(root, 'Organisation details');
+		const street = details.querySelector<HTMLInputElement>('input[name="address_line1"]');
+		if (!street) throw new Error('missing street box');
+
+		type(street, '999 Unsaved Ave');
+		expect(street.value).toBe('999 Unsaved Ave');
+
+		const discard = [...details.querySelectorAll('button')].find(
+			(button) => button.textContent === 'Discard'
+		);
+		expect(discard).toBeDefined();
+		await act(async () => discard?.click());
+
+		expect(details.querySelector<HTMLInputElement>('input[name="address_line1"]')?.value).toBe(
+			'1 Main St'
+		);
 	});
 });
 

@@ -1409,12 +1409,11 @@ describe('the free entry as laid out', () => {
  * the pair of boxes under "Your name", whose labels stand inside them.
  *
  * a floating label is a label that moved, so what is measured is where its words are drawn rather
- * than whether a rule declaring it exists: resting they sit on the box's own middle, and once the
- * box has the caret or a value they sit on its top edge with the border knocked out behind them, at
- * a step smaller than they rested at, starting at the box's own inline-start edge with the knockout
- * reaching past that edge by the ring's width. the refusal the box is carrying is no part of that —
- * it stands under the box, where every other row on the card stands its own. a lightweight DOM lays
- * out none of it, and a rule that floated nothing would read as a fix.
+ * than whether a rule declaring it exists: resting they sit vertically centred inside the 56px
+ * `.ds-float-box` at 14px, and once the box has the caret or a value they sit inset near its top at
+ * 12px/500 while the box keeps its 56px height. the refusal the box is carrying is no part of that
+ * — it stands 4px under the box in `.ds-group-item` without stretching its sibling. a lightweight
+ * DOM lays out none of it, and a rule that floated nothing would read as a fix.
  */
 describe('the labels on the pair under the name', () => {
 	function field(
@@ -1475,9 +1474,10 @@ describe('the labels on the pair under the name', () => {
 		).toBeCloseTo(8, 0);
 	});
 
-	// resting inside the empty unfocused box at 14px/400/`--gray-11` (17px from box top), rising
-	// inset near the top of the box at 12px/500 (7px from box top) when filled or focused (`--accent-11`
-	// while focused, `--gray-11` when filled and unfocused).
+	// resting inside the empty unfocused box at 14px/400/`--gray-11` (17px inside the 1px border,
+	// 18px from box top), rising inset near the top of the box at 12px/500 (7px inside the 1px
+	// border, 8px from box top) when filled or focused (`--accent-11` while focused, `--gray-11`
+	// when filled and unfocused).
 	it('floats the inset label from 14px resting to 12px at the top of the box on focus and fill', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
@@ -1659,11 +1659,15 @@ describe('the labels on the pair under the name', () => {
 		page(`${tag}::part(label) { color: ${host}; }`);
 
 		expect(host).not.toBe(used(shadow, '--_n11'));
+		expect(host).not.toBe(used(shadow, '--_bad'));
 		expect(refusal.hidden).toBe(false);
+		void getComputedStyle(label).color;
+		await landed(label);
 		expect(getComputedStyle(label).color).toBe(host);
 		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
 
 		await caretOn(input);
+		void getComputedStyle(label).insetBlockStart;
 		await landed(label);
 
 		expect(getComputedStyle(label).color).toBe(host);
@@ -1680,6 +1684,7 @@ describe('the labels on the pair under the name', () => {
 		const standing = stepNode.getBoundingClientRect().height;
 
 		fill(shadow, '#first-name', 'Ada');
+		void getComputedStyle(label).insetBlockStart;
 		await landed(label);
 
 		expect(box.getBoundingClientRect().height).toBe(drawn);
@@ -1687,7 +1692,7 @@ describe('the labels on the pair under the name', () => {
 	});
 
 	// the refusal is drawn at the regular weight under every box on the details step.
-	it('draws the details step\u2019s refusals at the regular weight, under a label over the box and one inside it', async () => {
+	it('draws the details step’s refusals at the regular weight, under a label over the box and one inside it', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
 		onward(shadow);
@@ -1701,7 +1706,7 @@ describe('the labels on the pair under the name', () => {
 	});
 
 	// the standalone email box keeps its external label over `.ds-field-input`.
-	it('draws the email box\u2019s label over it, in the row\u2019s own flow', async () => {
+	it('draws the email box’s label over it, in the row’s own flow', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
 		onward(shadow);

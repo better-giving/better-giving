@@ -1,5 +1,5 @@
 /**
- * @import { HTMLInputTypeAttribute, InputHTMLAttributes, ReactNode } from 'react'
+ * @import { FieldsetHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
  */
 
 /**
@@ -7,12 +7,22 @@
  */
 
 /**
- * @typedef {object} InputGroupProps
- * @property {ReactNode} [legend] absent where the group is already named by where it sits. no
- *   legend is rendered then, because an empty one is a name a reader is read out as nothing.
+ * @typedef {'text' | 'email' | 'password' | 'search' | 'tel' | 'url' | 'number'} FloatingFieldType
+ */
+
+/**
+ * @typedef {object} InputGroupOwnProps
+ * @property {ReactNode} [legend] absent where the group is already named by where it sits (then
+ *   name the fieldset with `aria-label` or `aria-labelledby`). no legend is rendered when omitted,
+ *   because an empty one is a name a reader is read out as nothing.
  * @property {InputGroupVariant | undefined} [variant] `address` breaks into two columns at 36rem;
  *   `pair` holds two columns down to 20rem.
  * @property {ReactNode} [children]
+ */
+
+/**
+ * @typedef {InputGroupOwnProps
+ *   & Omit<FieldsetHTMLAttributes<HTMLFieldSetElement>, keyof InputGroupOwnProps>} InputGroupProps
  */
 
 /* a named group of separate 56px inset-floating-label boxes in an 8px grid
@@ -20,9 +30,10 @@
    `container-type: inline-size` so the legend's margin holds and the grid responds to the group's
    own width rather than the viewport. */
 /** @param {InputGroupProps} props */
-export function InputGroup({ legend, variant = 'address', children }) {
+export function InputGroup({ legend, variant = 'address', className, children, ...rest }) {
+	const fieldsetClass = ['ds-input-group-fieldset', className].filter(Boolean).join(' ');
 	return (
-		<fieldset className="ds-input-group-fieldset">
+		<fieldset {...rest} className={fieldsetClass}>
 			{legend ? <legend className="ds-input-group-legend">{legend}</legend> : null}
 			<div className={variant === 'pair' ? 'ds-input-group ds-input-group-pair' : 'ds-input-group'}>
 				{children}
@@ -41,7 +52,7 @@ export function InputGroup({ legend, variant = 'address', children }) {
  * @property {boolean | undefined} [optional]
  * @property {1 | 2 | undefined} [span] `2` spans both columns of an `address` group from 36rem up.
  * @property {ReactNode} [error]
- * @property {HTMLInputTypeAttribute | undefined} [type]
+ * @property {FloatingFieldType | undefined} [type]
  */
 
 /**
@@ -49,10 +60,13 @@ export function InputGroup({ legend, variant = 'address', children }) {
  * single space (`placeholder=" "`), and a visible placeholder would collide with the resting label
  * (../../registry/styles/input-group-css.usage.md).
  *
- * `className`, `aria-invalid` and `aria-describedby` are taken in rather than replaced, for
- * ./Field.jsx's reason: `className` appends to the registry and operator classes, `aria-invalid`
- * marks the box refused alongside any per-box error, and `aria-describedby` joins the field's own
- * refusal id when an error is shown.
+ * `className`, `aria-invalid`, `aria-describedby`, `aria-errormessage` and `aria-required` are
+ * taken in rather than replaced, for ./Field.jsx's reason: `className` appends to the registry and
+ * operator classes, `aria-invalid` marks the box refused alongside any per-box error,
+ * `aria-describedby` joins the field's own refusal id when an error is shown, `aria-errormessage`
+ * points at the per-box refusal (or a caller's group refusal when `aria-invalid` is set without a
+ * local error), and `aria-required` defaults to `"true"` on non-optional fields without native
+ * `required` (per input-group-css.usage.md, since `data-required="false"` uses empty alt text).
  *
  * @typedef {FloatingFieldOwnProps
  *   & Omit<InputHTMLAttributes<HTMLInputElement>, keyof FloatingFieldOwnProps | 'placeholder'>} FloatingFieldProps
@@ -72,6 +86,8 @@ export function FloatingField({
 	className,
 	'aria-invalid': stated,
 	'aria-describedby': describedByStated,
+	'aria-errormessage': errorMessageStated,
+	'aria-required': requiredStated,
 	type = 'text',
 	...rest
 }) {
@@ -82,6 +98,8 @@ export function FloatingField({
 				[error ? `${id}-err` : null, ...(describedByStated?.split(/\s+/) ?? [])].filter(Boolean)
 			)
 		].join(' ') || undefined;
+	const errorMessage = error ? `${id}-err` : refused ? errorMessageStated : undefined;
+	const ariaRequired = requiredStated ?? (optional || rest.required ? undefined : 'true');
 	const cls = ['ds-float-input', 'adm-float-input', className].filter(Boolean).join(' ');
 
 	return (
@@ -94,9 +112,10 @@ export function FloatingField({
 					className={cls}
 					placeholder=" "
 					data-manual-invalid=""
+					aria-required={ariaRequired}
 					aria-invalid={refused ? 'true' : undefined}
 					aria-describedby={describedBy}
-					aria-errormessage={error ? `${id}-err` : undefined}
+					aria-errormessage={errorMessage}
 				/>
 				<label
 					htmlFor={id}
