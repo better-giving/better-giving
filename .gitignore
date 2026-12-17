@@ -51,7 +51,7 @@ vite.config.ts.timestamp-*
 **/__screenshots__/
 
 # design artboards are never committed — only the design system is, and that is the two token
-# files and their headers (.claude/CLAUDE.md → Design system). `.design-work/` is a design canvas's
+# files and their headers (AGENTS.md → Design system). `.design-work/` is a design canvas's
 # working directory, rewritten every time it re-seeds; `packages/design/` is where an artboard a
 # screen was drawn from lives on the machine that drew it. ignored rather than swept: biome.jsonc
 # reads this file (`useIgnoreFile`), so every rule the app's lint would apply to a mockup — each

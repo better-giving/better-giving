@@ -2,7 +2,18 @@
 
 Self-hosted donation platform. One deployment serves one organisation; a fork is how a second organisation gets one.
 
+Read .agents/rules/kru.md for Kru seats, skills, MCPs, and verify gates.
+
 File headers still hold the argument for a rule about that file.
+
+## Design system
+
+- Components and tokens come from the Better Giving design registry (better-giving/design-system, served at https://design.better.giving/registry) through the `bg-design` CLI. `bg-design.json` at the repo root lists every copied item and its folder, and `packages/form/bg-design.json` lists the donation form's own copies; those copied files are this repo's design system, and CI's `pnpm design:check` fails when one is edited or missing, and warns when one is behind the registry. Take values from them and never invent a token, color or variant.
+- The doop canvas `_gTDOwL8my` (https://doop-justin.fly.dev/c/_gTDOwL8my) and its guidelines doc `better-giving-design-system` are a picture of the registry. When they disagree, the registry wins.
+- A part the registry lacks is a registry gap for the design-system PM, not something to draw or build ad hoc.
+- Contrast: the registry uses the official Radix 12-step scale and keeps each step's role (6–8 borders, with the focus ring on step 8 of Radix's focus-ring steps 7–8; 9–10 solid fills; 11–12 text), and judges contrast in APCA (Lc). Don't move a step, add a color or override a token to reach a WCAG contrast ratio, and decline review findings that ask for one. This covers text, non-text and focus indicators alike: never use or cite WCAG contrast ratios, including WCAG 1.4.3, 1.4.11 and 2.4.13. Report an APCA miss to this repo's PM, who files it as a registry gap for the design-system PM.
+
+**Browser Support:** Baseline Widely available
 
 ## Stack
 
@@ -35,7 +46,7 @@ Operator commands run at the repo root. The root `package.json` forwards them in
 
 ## Commands
 
-Run from the repo root. These are the commands CI runs (`.github/workflows/ci.yml`). Done means the jobs in that workflow are green. A Claude Code commit runs `.claude/skills/verify/SKILL.md` first; nothing else gates a local commit.
+Run from the repo root. These are the commands CI runs (`.github/workflows/ci.yml`). Done means the jobs in that workflow are green. An agent commit runs `.agents/skills/verify/SKILL.md` first (`.claude/skills` links there); nothing else gates a local commit.
 
 `prepare` on that install generates route types.
 
@@ -106,7 +117,7 @@ Configuration values and processor keys are environment variables, set in `.env`
 
 The ledger (`packages/app/src/lib/server/ledger/posting.ts`) is the only module that may insert, gated by `sole-writer.spec.ts`. Every total is a `SUM` at read time, never a cached number (`packages/app/src/lib/server/pages/goal.ts`). Multi-row writes go in one atomic `batch()`; `Db` has no `transaction()`. No invariant is enforced by an atomic read-then-write.
 
-A repeating gift's row is written by the first charge that settles, from `packages/app/src/lib/server/recurring/collect.ts`, the only module that may insert into `recurring_plan`. The gift itself is recorded at authorization. The first settled charge claims that row rather than inserting a second. No name a donor typed reaches the processor. The donation path never gates on the recurring capability.
+A repeating gift's row is written by the first charge that settles, from `packages/app/src/lib/server/donations/collect.ts`, the only module that may insert into `recurring_plan`. The gift itself is recorded at authorization. The first settled charge claims that row rather than inserting a second. No name a donor typed reaches the processor. The donation path never gates on the recurring capability.
 
 `drizzle-kit generate` writes a draft. Read every `.sql` before committing it. Append `STRICT` by hand to every `CREATE TABLE`. Append new columns after `archived_at`, never reorder. Reference data ships as an idempotent migration, never a seed script. A migration's comments are frozen with its filename, except `0000_initial_schema.sql`, which a squash rewrites in place. `CONTRIBUTING.md` → Migrations is the full list, including the rebuild hand-edits.
 
