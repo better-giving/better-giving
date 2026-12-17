@@ -27,7 +27,7 @@ team works.
 | **verify** | `pnpm exec biome format . && pnpm lint && pnpm check` | `.github/workflows/ci.yml` (`checks` job), mirrored in `.agents/skills/verify/SKILL.md` |
 | **mcp** | `better-auth` | required by `kru:better-auth-specialist` (`SOURCES.md`), declared in `.mcp.json`; wire per harness (no Turso plugin, since the database is a local file rather than Turso Cloud) |
 
-**test** — `AGENTS.md` → Commands puts a full `pnpm test` at ~5 min on a 4-core machine (`packages/app` holds 243 `db`, 108 `dom`, and 206 `server` spec files; `packages/form`'s `test:browser` runs 11 Chromium specs). Scope a run to the files the slice touched (`pnpm --filter @better-giving/app exec vitest --run <path>`).
+**test** — scope runs to the files the slice touched; `AGENTS.md` → Commands carries the full-suite cost, single-file command, and `packages/form`'s separate `test:browser` job.
 
 A slice reaching a stack no seat above covers is a question for the user, naming the seat it would
 need — never a nearby seat pressed into the gap.
