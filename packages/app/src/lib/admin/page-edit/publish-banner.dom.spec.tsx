@@ -105,6 +105,7 @@ describe('PublishBanner copy link', () => {
 			'The link is shown below this banner, to copy by hand.'
 		);
 		shown?.focus();
+		expect(shown?.selectionStart).toBe(0);
 		expect(shown?.selectionEnd).toBe(shown?.value.length);
 
 		mounted.update({ state: 'not_public', copyUrl: 'https://give.example.org/' });
