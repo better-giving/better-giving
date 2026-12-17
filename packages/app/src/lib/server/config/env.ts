@@ -138,8 +138,7 @@ export interface ConfigEnv {
 	 * the address is authorised by the same third party that issued the SMTP password — SPF and
 	 * DKIM are configured on the domain, with that provider — so an address an operator could
 	 * change in /admin independently of the credential is an address that silently stops
-	 * delivering. it is also not `org_profile.notification_email`, which is where operational
-	 * mail arrives and is documented as never donor-facing.
+	 * delivering. operational alerts go to joined members rather than this sender address.
 	 */
 	readonly MAIL_FROM?: string;
 	/** the Turnstile widget's public sitekey, rendered into the donation form. */

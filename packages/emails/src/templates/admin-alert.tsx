@@ -22,9 +22,8 @@ import type { EmailTemplate } from '../template';
 // so a version of it that could refuse for want of an organisation's legal name would be
 // unable to report the very state it exists to report. it prints what it was given.
 //
-// it goes to every joined member, never a donor-facing from address; the From address is
-// `MAIL_FROM`, a deploy-time var, because it is authorised by the same third party that
-// issued the SMTP credential.
+// it goes to every joined member; the From address is `MAIL_FROM`, a deploy-time var, because
+// it is authorised by the same third party that issued the SMTP credential.
 
 /** one labelled value — a donation id, an event id, an HTTP status. */
 export interface AlertFact {

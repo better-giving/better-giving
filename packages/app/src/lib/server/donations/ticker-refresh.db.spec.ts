@@ -710,7 +710,7 @@ describe('refreshTickersIfStale', () => {
 
 	it('fetches nothing and resolves where the list cannot be read', async () => {
 		// a real database with no tables: the read of the list throws, and so does the alert's read of
-		// the notification address.
+		// joined members.
 		const unmigrated = createDb(await openUnmigrated());
 		const sec = wholeFiles();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -107,6 +107,36 @@ describe('mailOperator', () => {
 		});
 	});
 
+	it('logs secondary failures when more than one recipient returns a failure and returns the first', async () => {
+		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
+		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => logged.mockRestore());
+		const email: EmailProvider = {
+			send: async (message) =>
+				message.to === 'amara@example.org'
+					? { ok: false, reason: 'rejected', detail: 'mailbox full', indeterminate: false }
+					: { ok: false, reason: 'rejected', detail: 'unknown user', indeterminate: false }
+		};
+
+		const result = await mailOperator(
+			{ db, email },
+			adminAlert.template({ headline: 'Alert', body: 'Check this.', facts: [], action: null })
+		);
+
+		expect(result).toEqual({
+			ok: false,
+			reason: 'rejected',
+			detail: 'mailbox full',
+			indeterminate: false
+		});
+		expect(logged).toHaveBeenCalledWith(
+			'operator email to jonas@example.org did not send:',
+			'rejected',
+			'unknown user'
+		);
+	});
+
 	it('continues delivering to remaining members if one send throws and rethrows that error', async () => {
 		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
 		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
@@ -134,6 +164,7 @@ describe('mailOperator', () => {
 		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
 		const boom = new Error('connection reset');
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => logged.mockRestore());
 		const email: EmailProvider = {
 			send: async (message) => {
 				if (message.to === 'amara@example.org') {
