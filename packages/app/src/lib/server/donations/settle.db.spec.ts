@@ -1630,7 +1630,7 @@ describe('settleDelivery() — a settled charge whose fee is unknown', () => {
 });
 
 describe('settleDelivery() — the notice that a gift settled', () => {
-	/** the operational mail, which is every message that went to the notification address. */
+	/** the operational mail, which is every message that went to the joined member. */
 	const noticesIn = (sent: readonly EmailMessage[]) =>
 		sent.filter((m) => m.to === 'ops@hope.example');
 

@@ -836,7 +836,7 @@ describe('mailPause() — the paused-destination mail', () => {
 		return { email, sent, onPaused: mailPause({ db, email, origin: ORIGIN }) };
 	}
 
-	it('mails the notifications address once for a pause, and no more on a fourth day', async () => {
+	it('mails joined members once for a pause, and no more on a fourth day', async () => {
 		const target = await destination();
 		await settle();
 		const receiving = receivers(() => new Response('down', { status: 503 }));

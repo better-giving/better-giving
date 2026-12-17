@@ -1,5 +1,5 @@
 import { adminAlert } from '@better-giving/emails';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { inviteMember, STAFF_USER_EMAIL, STAFF_USER_ID } from '../auth';
 import { authUser } from '../db/auth-schema';
 import { createDb, type Db } from '../db/client';
@@ -174,5 +174,53 @@ describe('mailOperator', () => {
 		);
 
 		expect(sent).toEqual(['amara@example.org', 'jonas@example.org']);
+	});
+
+	it('logs secondary throws when more than one recipient throws and rethrows the first', async () => {
+		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
+		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
+		const first = new Error('first socket failure');
+		const second = new Error('second socket failure');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => logged.mockRestore());
+		const email: EmailProvider = {
+			send: async (message) => {
+				if (message.to === 'amara@example.org') throw first;
+				throw second;
+			}
+		};
+
+		await expect(
+			mailOperator(
+				{ db, email },
+				adminAlert.template({ headline: 'Alert', body: 'Check this.', facts: [], action: null })
+			)
+		).rejects.toBe(first);
+		expect(logged).toHaveBeenCalledWith('operator email to jonas@example.org failed:', second);
+	});
+
+	it('alert logs when delivery fails', async () => {
+		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => logged.mockRestore());
+		const email: EmailProvider = {
+			send: async () => ({
+				ok: false,
+				reason: 'rejected',
+				detail: 'mailbox full',
+				indeterminate: false
+			})
+		};
+
+		await alert(
+			{ db, email },
+			{ headline: 'Gift issue', body: 'Check Gifts.', facts: [], action: null }
+		);
+
+		expect(logged).toHaveBeenCalledWith(
+			'operator alert email did not send:',
+			'rejected',
+			'mailbox full'
+		);
 	});
 });

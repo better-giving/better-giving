@@ -171,8 +171,8 @@ function MailUnset() {
 				</>
 			}
 		>
-			Donors get no receipt and you get no notice of their gifts until mail is set up. Ask whoever
-			set up this site to add it. The steps below are for them.
+			Donors get no receipt and members get no notice of their gifts until mail is set up. Ask
+			whoever set up this site to add it. The steps below are for them.
 		</Banner>
 	);
 }

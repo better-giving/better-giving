@@ -2303,7 +2303,7 @@ describe('settleDelivery() — the notice that a repeating gift started', () => 
 		await authorizeGift();
 	});
 
-	/** the operational mail, which is every message that went to the notification address. */
+	/** the operational mail, which is every message that went to the joined member. */
 	const noticesIn = (sent: readonly EmailMessage[]) =>
 		sent.filter((m) => m.to === 'ops@hope.example');
 

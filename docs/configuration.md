@@ -46,7 +46,7 @@ With `NODE_ENV=production`, the server refuses to start on a `BETTER_AUTH_URL` n
 
 ## Your organisation's profile
 
-In `/admin`, Settings: find the organisation by name or EIN, which fills the registered name, EIN, and address from the IRS files, then Save details. Registered name and EIN gate going live (`packages/app/src/lib/server/org/identity.ts`). A donation form can be drafted without them, and its page says what is missing. Add the notification address under Notifications: alerts about gifts, refunds, and dispute deadlines go there, and are dropped while it is empty.
+In `/admin`, Settings: find the organisation by name or EIN, which fills the registered name, EIN, and address from the IRS files, then Save details. Registered name and EIN gate going live (`packages/app/src/lib/server/org/identity.ts`). A donation form can be drafted without them, and its page says what is missing. Alerts about gifts, refunds, and dispute deadlines go to every member who has joined (under Members), and are dropped while no member has joined.
 
 The lookup calls Better Giving's nonprofit service at `nonprofits.better.giving`. Without a key it allows a request a minute and 25 a day. `NONPROFITS_API_KEY` raises that. When it can't answer, Settings says so and the boxes save as typed.
 

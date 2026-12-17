@@ -989,7 +989,7 @@ describe('the notice for a run that could not send anything', () => {
 		expect(mail.sent).toHaveLength(1);
 		expect(mail.sent[0]?.text).toContain('The refresh token was rejected.');
 		expect(mail.sent[0]?.text).toContain('Gifts waiting: 2');
-		// the notification address is one a member may read, and a member's Books has no QuickBooks
+		// operational alerts go to joined members, and a member's Books has no QuickBooks
 		// section: the address is absolute because a mail client cannot resolve a path.
 		expect(mail.sent[0]?.text).toContain(
 			'What to do: Go to QuickBooks under Books, at ' +
