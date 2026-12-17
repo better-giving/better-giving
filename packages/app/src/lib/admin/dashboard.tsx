@@ -1061,8 +1061,6 @@ function Cards({ data }: { data: DashboardData }) {
 /** the screen: its heading with the page's actions, and the cards. */
 export function DashboardScreen({ data }: { data: DashboardData }) {
 	useTips();
-	// the header's press cannot hold the box, so it stands under the header, the column's width.
-	const [refused, setRefused] = useState(false);
 	return (
 		// one column and the column is what spaces it: every block below carries no margin of its own.
 		// the wide measure, because two columns of cards stand side by side in it.
@@ -1070,17 +1068,15 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
 			<ScreenHeading
 				title={SCREEN_TITLE}
 				primary={
-					<div className="adm-dash__actions">
-						<CopyPress url={data.donateUrl} worded={false} onBlocked={() => setRefused(true)} />
-						{isFlagged(data.monthToDate) ? null : (
+					isFlagged(data.monthToDate) ? undefined : (
+						<div className="adm-dash__actions">
 							<Button as={Link} to={NEW_CAMPAIGN}>
 								New campaign
 							</Button>
-						)}
-					</div>
+						</div>
+					)
 				}
 			/>
-			{refused ? <LinkBox url={data.donateUrl} /> : null}
 			{data.hasForms ? null : (
 				<p>
 					No donation forms yet. <Link to={href('/admin/forms/new')}>Create a donation form</Link>

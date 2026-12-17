@@ -59,6 +59,11 @@ beforeEach(async () => {
 			CONTACT_ID
 		)
 	);
+	await run(stmt('delete from auth_user'));
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 });
 
 /** the organisation's details. only the registered name is what this notice cannot be written without. */

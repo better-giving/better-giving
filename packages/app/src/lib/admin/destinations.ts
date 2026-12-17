@@ -95,9 +95,10 @@ export const DESTINATION_GROUPS = [
 			// who may sign in to this rail, which is no record of giving. a colleague is a row
 			// somebody adds and removes, which is what makes it a collection.
 			{ href: '/admin/members', label: 'Members', mark: 'shield-check' },
-			// the organisation's own details and where this deployment reaches it, beside who may
-			// sign in: both are about the deployment rather than about a gift. `/admin/settings` itself
-			// redirects to the first section (../../routes/_app.admin.settings.tsx).
+			// the organisation's own details and mail configuration, beside who may sign in: both
+			// are about the deployment rather than about a gift. `/admin/settings` itself redirects
+			// to the first section (../../routes/_app.admin.settings.tsx). on a hosted site, Mail is
+			// absent and Settings opens Organisation details directly with no submenu.
 			{
 				href: '/admin/settings',
 				label: 'Settings',
@@ -109,7 +110,6 @@ export const DESTINATION_GROUPS = [
 						label: 'Organisation details',
 						mark: 'building-2'
 					},
-					{ href: '/admin/settings/notifications', label: 'Notifications', mark: 'bell' },
 					{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
 				]
 			},
@@ -164,20 +164,45 @@ export const DESTINATIONS: readonly Destination[] = DESTINATION_GROUPS.flatMap(
 	(group): readonly Destination[] => group.destinations
 );
 
+type DestinationChild = Extract<Destination, { readonly children: unknown }>['children'][number];
+
+/** a destination as drawn in one rail (Settings drops its children on a hosted site). */
+type DrawnDestination = {
+	readonly href: string;
+	readonly label: Destination['label'];
+	readonly mark: Destination['mark'];
+	readonly children?: readonly DestinationChild[];
+};
+
 /** a group as the rail draws it for one session: the cells that session may open. */
 type DrawnGroup = Omit<DestinationGroup, 'destinations'> & {
-	readonly destinations: readonly Destination[];
+	readonly destinations: readonly DrawnDestination[];
 };
 
 /**
  * the rail drawn for a session: every group for the deployer, and for a member none marked
- * `deployer` and no cell marked so in the groups left.
+ * `deployer` and no cell marked so in the groups left. on a hosted site Settings has no Mail
+ * section, so it flattens into a single link straight to Organisation details.
  */
-export function destinationGroupsFor(deployer: boolean): readonly DrawnGroup[] {
-	if (deployer) return DESTINATION_GROUPS;
-	return DESTINATION_GROUPS.filter((group) => !('deployer' in group)).map((group) => ({
+export function destinationGroupsFor(deployer: boolean, hosted = false): readonly DrawnGroup[] {
+	const groups: readonly DrawnGroup[] = deployer
+		? DESTINATION_GROUPS
+		: DESTINATION_GROUPS.filter((group) => !('deployer' in group)).map((group) => ({
+				...group,
+				destinations: group.destinations.filter((destination) => !('deployer' in destination))
+			}));
+	if (!hosted) return groups;
+	return groups.map((group) => ({
 		...group,
-		destinations: group.destinations.filter((destination) => !('deployer' in destination))
+		destinations: group.destinations.map((destination) =>
+			destination.href === '/admin/settings'
+				? {
+						href: '/admin/settings/organisation',
+						label: destination.label,
+						mark: destination.mark
+					}
+				: destination
+		)
 	}));
 }
 
@@ -205,10 +230,12 @@ const SURFACE = '/admin';
  * stated here or nowhere — packages/operator is a leaf and names no surface's route table.
  *
  * `child` is the section of a destination with `children` the path is in, the one the shell marks
- * as the page under its parent row; absent on a path under none of them.
+ * as the page under its parent row; absent on a path under none of them and on a hosted site's
+ * flattened Settings row, where `/admin/settings/organisation` is the page itself.
  */
 export function currentDestination(
-	pathname: string
+	pathname: string,
+	hosted = false
 ): { label: string; kind: 'page' | 'section'; child?: string } | undefined {
 	let best: Destination | undefined;
 	for (const destination of DESTINATIONS) {
@@ -216,6 +243,11 @@ export function currentDestination(
 		if (!best || destination.href.length > best.href.length) best = destination;
 	}
 	if (!best) return undefined;
+	if (hosted && best.href === '/admin/settings') {
+		return pathname === '/admin/settings/organisation'
+			? { label: best.label, kind: 'page' }
+			: { label: best.label, kind: 'section' };
+	}
 	const kind = pathname === best.href ? 'page' : 'section';
 	const child =
 		'children' in best

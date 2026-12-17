@@ -301,6 +301,13 @@ const SEND_FAILED =
 	'The invitation could not be sent. In Settings, go to Mail and press Send test email, then ' +
 	'send the invitation again.';
 
+/** the same failure on a hosted site, which has no Settings → Mail screen. */
+const HOSTED_SEND_FAILED = 'The invitation could not be sent. Try sending it again in a moment.';
+
+/** stated on Members so operators know where operational emails go without a second screen. */
+const MEMBERS_EMAIL_NOTE =
+	'Every member gets emails about gifts, refunds and anything that goes wrong.';
+
 /**
  * what a POST from a member's session is answered with, on a self-hosted site.
  *
@@ -519,10 +526,13 @@ export async function action(args: Route.ActionArgs) {
 
 		if (!sent.ok) {
 			// the detail names the value to fix and is written for an operator holding a log line;
-			// what the screen gets is the pointer at Settings' test send, because this box is not where
-			// an SMTP credential is repaired.
+			// what the screen gets is the pointer at Settings' test send on self-hosted sites, or a
+			// plain retry on hosted sites where Mail is managed by Better Giving.
 			console.error('an invitation could not be sent:', sent.reason, sent.detail);
-			return invalid(500, submission.reject({ fieldErrors: { email: [SEND_FAILED] } }));
+			return invalid(
+				500,
+				submission.reject({ fieldErrors: { email: [hosted ? HOSTED_SEND_FAILED : SEND_FAILED] } })
+			);
 		}
 
 		// POST-redirect-GET, so a reload does not mint a second invitation over the first. the
@@ -645,6 +655,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 		// plane and the pinned column goes with it.
 		<Column wide>
 			<ScreenHeading title={SCREEN_TITLE} />
+			<p className="adm-hint">{MEMBERS_EMAIL_NOTE}</p>
 			{mayManage ? (
 				<InviteSection sentTo={loaderData.sentTo} actionData={actionData} />
 			) : (
@@ -1072,6 +1083,7 @@ function HostedMembers({
 		// stand a step further apart than a column's blocks do.
 		<div className="adm-column adm-column--wide adm-stack adm-members__screen">
 			<ScreenHeading title={SCREEN_TITLE} />
+			<p className="adm-members__note">{MEMBERS_EMAIL_NOTE}</p>
 			{ownPassword ? (
 				<Section>
 					<div className="adm-actions">

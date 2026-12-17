@@ -93,7 +93,10 @@ beforeEach(async () => {
 	mail.throws = 0;
 	await client.batch([
 		stmt('delete from pledge'),
+		stmt('delete from auth_user'),
 		stmt('delete from org_profile'),
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		      values ('01900000-0000-7000-8000-00000000a001', 'Cedar Fork Staff', 'staff@cedarfork.org', 1, 0, 0)`),
 		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
 		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 'staff@cedarfork.org', 0, 0)`),
 		stmt(
@@ -328,8 +331,8 @@ describe('telling the organisation', () => {
 		expect(logged).toHaveBeenCalledWith(`${HEADLINE}:`, expect.stringContaining('CFCP-AAPL-7Q2D'));
 	});
 
-	it('mails nobody where no notification address is saved, and the alert reaches the log', async () => {
-		await run(stmt('update org_profile set notification_email = null'));
+	it('mails nobody where no members have joined, and the alert reaches the log', async () => {
+		await run(stmt('delete from auth_user'));
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const { response, settled } = press();

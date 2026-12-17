@@ -19,6 +19,7 @@ import {
 	RESET_FORM_ID,
 	UNDO_FORM_ID
 } from '$lib/page/publish-form';
+import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
 import { submittedForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
 import type { Page } from '$lib/server/db/schema';
@@ -93,6 +94,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	}
 	const frame = {
 		host: `${url.host}/`,
+		copyUrl: new URL('/', publishedOrigin(url, readPin(readAuthEnv(env)))).href,
 		version: row.updatedAt.getTime(),
 		banner: editBanner(row, now),
 		takingGifts
@@ -143,7 +145,7 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 export default function DonationPageEditPage({ loaderData }: Route.ComponentProps) {
-	const { host, version, banner, takingGifts } = loaderData;
+	const { host, copyUrl, version, banner, takingGifts } = loaderData;
 	return (
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
@@ -157,6 +159,7 @@ export default function DonationPageEditPage({ loaderData }: Route.ComponentProp
 				unpublishable={false}
 				undoable={banner.undoable}
 				liveLink="Open donation page"
+				copyUrl={copyUrl}
 			/>
 			{takingGifts ? null : (
 				<Banner tone="attention" word="Not taking gifts">

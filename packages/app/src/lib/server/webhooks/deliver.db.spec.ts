@@ -812,6 +812,11 @@ describe('mailPause() — the paused-destination mail', () => {
 	const ORIGIN = 'https://donate.example.org';
 
 	beforeEach(async () => {
+		await run(stmt('delete from auth_user'));
+		await run(
+			stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+			 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+		);
 		await run(stmt('delete from org_profile'));
 		await run(
 			stmt(`insert into org_profile (id, legal_name, notification_email, created_at, updated_at)
@@ -905,10 +910,10 @@ describe('mailPause() — the paused-destination mail', () => {
 		logged.mockRestore();
 	});
 
-	it('sends nothing where no notifications address is saved, and logs that', async () => {
+	it('sends nothing where no members have joined, and logs that', async () => {
 		const target = await destination();
 		await settle();
-		await run(stmt('update org_profile set notification_email = null'));
+		await run(stmt('delete from auth_user'));
 		const { sent, onPaused } = mailbox();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 

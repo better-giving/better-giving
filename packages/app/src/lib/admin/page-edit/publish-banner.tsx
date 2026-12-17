@@ -1,7 +1,8 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
+import { CopyControl } from '@better-giving/operator/components/controls/CopyControl';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Form } from 'react-router';
 import { recordVersion, whichForm } from '../use-admin-form';
 import type { BannerState } from '$lib/page/edit-forms';
@@ -43,6 +44,8 @@ type PublishBannerProps = {
 	readonly undoable: boolean;
 	/** whether the link to the live page is offered, and its word. */
 	readonly liveLink: false | string;
+	/** full URL to offer a labelled Copy link control for when the page is public. */
+	readonly copyUrl?: string | undefined;
 };
 
 const WORDS: Record<BannerState, (noun: PublishBannerProps['noun']) => string> = {
@@ -61,10 +64,12 @@ export function PublishBanner({
 	preview,
 	unpublishable,
 	undoable,
-	liveLink
+	liveLink,
+	copyUrl
 }: PublishBannerProps) {
 	const { writing, posted } = useScreenWrite();
 	const answer = useScreenAnswer();
+	const [copyBlocked, setCopyBlocked] = useState(false);
 	const refusal =
 		formRefusal({ id: PUBLISH_FORM_ID }, answer) ??
 		formRefusal({ id: UNPUBLISH_FORM_ID }, answer) ??
@@ -108,6 +113,18 @@ export function PublishBanner({
 	if (liveLink !== false && (state === 'public' || state === 'changed') && livePath !== null) {
 		actions.push(open(livePath, liveLink));
 	}
+	if (copyUrl !== undefined && (state === 'public' || state === 'changed')) {
+		actions.push(
+			<CopyControl
+				key="copy-link"
+				text={copyUrl}
+				wording="Copy link"
+				copied="Link copied"
+				wayOut="The link is shown below this banner, to copy by hand."
+				onBlocked={() => setCopyBlocked(true)}
+			/>
+		);
+	}
 
 	return (
 		<div className="adm-stack adm-stack--tight">
@@ -118,6 +135,16 @@ export function PublishBanner({
 			>
 				{sentence(state, noun, address)}
 			</Banner>
+			{copyBlocked && copyUrl !== undefined ? (
+				<input
+					type="text"
+					readOnly
+					value={copyUrl}
+					aria-label={`${noun} link`}
+					className="ds-field-input adm-field__box"
+					onFocus={(event) => event.currentTarget.select()}
+				/>
+			) : null}
 			<p role="status" className={refusal === null ? 'adm-vh' : undefined}>
 				{refusal === null ? null : (
 					<StatusWord register="momentary" blocked mark="circle-alert">

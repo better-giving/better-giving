@@ -1533,3 +1533,15 @@ it('lands focus on the nearest row that still offers a Remove when the next one 
 		)
 	);
 });
+
+it('states that every member gets operational emails on both self-hosted and hosted screens', async () => {
+	const selfHostedRoot = screen({ sentTo: null });
+	expect(selfHostedRoot.textContent).toContain(
+		'Every member gets emails about gifts, refunds and anything that goes wrong.'
+	);
+
+	const hostedRoot = await hosted({ canChangeRoles: true, members: [THABO] });
+	expect(hostedRoot.textContent).toContain(
+		'Every member gets emails about gifts, refunds and anything that goes wrong.'
+	);
+});

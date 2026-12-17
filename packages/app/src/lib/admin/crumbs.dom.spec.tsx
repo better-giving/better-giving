@@ -31,7 +31,6 @@ import { handle as newProgramHandle } from '../../routes/_app.admin.programs.new
 import { handle as recurringHandle } from '../../routes/_app.admin.recurring.$id';
 import * as recurringModule from '../../routes/_app.admin.recurring._index';
 import * as mailModule from '../../routes/_app.admin.settings_.mail';
-import * as notificationsModule from '../../routes/_app.admin.settings_.notifications';
 import * as organisationModule from '../../routes/_app.admin.settings_.organisation';
 import { ScreenHeading } from './crumbs';
 import { currentDestination } from './destinations';
@@ -295,7 +294,6 @@ const PAGES = [
 /** each section of Settings by its address, with the route module that draws it. */
 const SETTINGS = [
 	['/admin/settings/organisation', organisationModule],
-	['/admin/settings/notifications', notificationsModule],
 	['/admin/settings/mail', mailModule]
 ] as const;
 
