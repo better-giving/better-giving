@@ -11,7 +11,6 @@ import Mail from './_app.admin.settings_.mail';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Drawn = {
-	readonly notificationEmail: string | null;
 	readonly mail: {
 		readonly from: string;
 		readonly host: string;
@@ -66,7 +65,7 @@ const SET = {
 
 describe('the mail card', () => {
 	it('says receipts are not going out, and what the server runner does about it, with no mail set', () => {
-		const mail = mailCard({ notificationEmail: 'ops@riverbanktrust.org', mail: null });
+		const mail = mailCard({ mail: null });
 
 		expect(mail.querySelector('[role="status"]')?.textContent).toContain(
 			'Receipts aren’t being sent'
@@ -78,7 +77,6 @@ describe('the mail card', () => {
 
 	it('says receipts are not going out when the mail values are still the placeholders from .env.example', () => {
 		const mail = mailCard({
-			notificationEmail: 'ops@riverbanktrust.org',
 			mail: { from: 'donations@example.org', host: 'smtp.example.org', delivers: false }
 		});
 		const banner = mail.querySelector<HTMLElement>('.adm-banner');
@@ -102,7 +100,7 @@ describe('the mail card', () => {
 	});
 
 	it('holds the steps for whoever runs the server inside the banner, under the staff sentence', () => {
-		const mail = mailCard({ notificationEmail: null, mail: null });
+		const mail = mailCard({ mail: null });
 		const banner = mail.querySelector<HTMLElement>('.adm-banner');
 		const body = banner?.querySelector<HTMLElement>('.adm-banner__body');
 
@@ -123,19 +121,22 @@ describe('the mail card', () => {
 		['with no mail set', null],
 		['with mail set', SET]
 	])('stands the card’s rows one step apart, its body being a stack, %s', (_, mail) => {
-		const body = mailCard({ notificationEmail: null, mail }).querySelector('.ds-card-body');
+		const body = mailCard({ mail }).querySelector('.ds-card-body');
 
 		expect(body?.classList.contains('adm-stack')).toBe(true);
 	});
 
-	it('states the sender and the host, and offers the test send, with mail set', () => {
-		const mail = mailCard({ notificationEmail: 'ops@riverbanktrust.org', mail: SET });
+	it('states the sender and the host, and offers an empty test send box, with mail set', () => {
+		const mail = mailCard({ mail: SET });
 
 		expect(mail.textContent).toContain('giving@riverbanktrust.org');
 		expect(mail.textContent).toContain('smtp.riverbanktrust.org');
+		expect(mail.textContent).toContain(
+			'Receipts to donors and notices to members go out from this address.'
+		);
 		expect(mail.textContent).not.toContain('Receipts aren’t being sent');
 		const to = mail.querySelector<HTMLInputElement>('input[name="to"]');
-		expect(to?.defaultValue).toBe('ops@riverbanktrust.org');
+		expect(to?.defaultValue).toBe('');
 		expect(mail.querySelector('button[type="submit"]')?.textContent).toBe('Send test email');
 	});
 });

@@ -223,14 +223,12 @@ describe('the dashboard of a hosted site with a next payout', () => {
 		expect(text(root)).toContain('11 new this month');
 	});
 
-	it('puts New campaign and the copy control in the header and draws no title', async () => {
+	it('puts New campaign in the header without a copy control and draws no title', async () => {
 		const root = await dashboard(data());
 
 		expect(root.querySelector('h1')?.className).toContain('ds-sr-only');
 		expect(root.querySelectorAll('a[href="/admin/campaigns?new"]')).toHaveLength(1);
-		expect(root.querySelector('.ds-page-actions button')?.getAttribute('aria-label')).toBe(
-			'Copy donation page link'
-		);
+		expect(root.querySelector('.ds-page-actions button')).toBeNull();
 	});
 
 	it('names the All link by where it goes', async () => {
@@ -529,23 +527,6 @@ describe('the dashboard of a new site', () => {
 				css
 			)?.[1] ?? '';
 		expect(words).toMatch(/justify-self: center/);
-	});
-
-	it('shows the link beside the header’s copy control when the clipboard refuses', async () => {
-		refusingClipboard();
-		const root = await dashboard(fresh);
-
-		const copy = root.querySelector('.adm-dash__actions button');
-		await press(copy);
-
-		const shown = root.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
-		expect(shown?.value).toBe('https://give.example/');
-		// not in the row of the press that was refused: it stands under the page header, whole width.
-		expect(shown?.closest('.adm-dash__actions')).toBe(null);
-		expect(shown?.parentElement?.contains(copy ?? null)).toBe(true);
-		// pressing the box selects the address for the reader to copy.
-		shown?.focus();
-		expect(shown?.selectionEnd).toBe(shown?.value.length);
 	});
 
 	it('shows the link under a card’s head, outside its aside row, when its copy press is refused', async () => {

@@ -21,6 +21,7 @@ import { losesRoleBeforeWrite } from './roles.testing';
 import { UNMAPPED_ROLE } from './unmapped-role.testing';
 import {
 	changeMemberPassword,
+	listJoinedMemberEmails,
 	listMembers,
 	removeMember,
 	requestPasswordReset,
@@ -248,6 +249,33 @@ describe('listMembers', () => {
 		const list = await listMembers(db, NOW);
 		expect(list).toHaveLength(1);
 		expect(list[0]?.invited).toBe(false);
+	});
+});
+
+describe('listJoinedMemberEmails', () => {
+	it('returns empty when no members have joined', async () => {
+		expect(await listJoinedMemberEmails(db)).toEqual([]);
+	});
+
+	it('returns joined member emails sorted ascending and excludes deployer and pending invitations', async () => {
+		await db.insert(authUser).values({
+			id: STAFF_USER_ID,
+			name: 'Staff',
+			email: STAFF_USER_EMAIL,
+			emailVerified: true,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+		await member('zoe@example.org', 'Zoe');
+		await member('amara@example.org', 'Amara');
+		await inviteMember(db, {
+			email: 'pending@example.org',
+			now: NOW,
+			actor: STAFF_USER_ID,
+			role: 'member'
+		});
+
+		expect(await listJoinedMemberEmails(db)).toEqual(['amara@example.org', 'zoe@example.org']);
 	});
 });
 

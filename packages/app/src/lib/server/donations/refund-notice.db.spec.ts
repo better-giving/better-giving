@@ -54,9 +54,14 @@ beforeEach(async () => {
 			DONATION_ID
 		)
 	);
+	await run(stmt('delete from auth_user'));
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 });
 
-/** the organisation's details, with the address staff alerts go to. */
+/** the organisation's details, without which no refund notice renders. */
 const orgProfile = () =>
 	run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
@@ -213,11 +218,12 @@ describe('sendRefundNotice()', () => {
 	});
 
 	/**
-	 * a registered name is what the notice cannot be written without, and a deployment with no
-	 * organisation saved has no staff address either (a blank name is refused by the table's own
-	 * CHECK), so the alert reaches the logs and nowhere else — `alert`'s floor in ./delivery.ts.
+	 * a registered name is what the notice cannot be written without, so no donor mail goes out;
+	 * with no members joined yet, the alert reaches the logs and nowhere else — `alert`'s floor in
+	 * ./delivery.ts.
 	 */
-	it('writes to nobody where the organisation is not saved, and says so in the logs', async () => {
+	it('writes to nobody where the organisation is not saved and no members have joined, and says so in the logs', async () => {
+		await run(stmt('delete from auth_user'));
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const mail = mailer();
 

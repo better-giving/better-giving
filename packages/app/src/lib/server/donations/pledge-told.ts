@@ -13,9 +13,9 @@ import type { ToldPledge } from './pledges';
 // claimed the pledge's `told_at` (`markPledgeTold` in ./pledges.ts). a press that claimed nothing
 // sends nothing, so the stamp is the whole of "once".
 //
-// it goes to the notification address in Settings, as every operator mail does (`mailOperator` in
+// it goes to every joined member, as every operator mail does (`mailOperator` in
 // ../email/alert.ts). every failure is reported to an operator through `alert`, which logs the
-// facts before it tries the same address, and none of them is raised: the donor's answer was
+// facts before it tries the same addresses, and none of them is raised: the donor's answer was
 // decided by the stamp, and the pledge is on Gifts either way.
 
 const HEADLINE = 'The organisation wasn’t told about a pledge on its way';
@@ -32,10 +32,10 @@ export async function sendPledgeTold(deps: MailDeps, told: ToldPledge): Promise<
 			await alert(deps, {
 				headline: HEADLINE,
 				body:
-					'A donor said they asked their broker or custodian to send a pledged gift, and no ' +
-					'notification address is saved to tell. The pledge is on Gifts under Waiting to arrive.',
+					'A donor said they asked their broker or custodian to send a pledged gift, and this ' +
+					'site has no members to tell. The pledge is on Gifts under Waiting to arrive.',
 				facts,
-				action: 'In Settings, save a notification address.'
+				action: 'On Members, invite someone to hear about pledged gifts.'
 			});
 			return;
 		}

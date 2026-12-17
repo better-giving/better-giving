@@ -243,7 +243,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			previousMonth: SHORT_MONTH.format(monthStart(now, -1)),
 			previousThrough: Math.min(now.getUTCDate(), daysInMonth(monthStart(now, -1)))
 		},
-		// the donation page's address, which the header's copy control and the empty gifts card copy:
+		// the donation page's address, which the empty cards and quiet-week aside copy:
 		// `/` on the published origin, never the request's own, which is plain http behind a
 		// TLS-terminating proxy (`publishedOrigin` in $lib/server/auth/env.ts).
 		donateUrl: new URL('/', publishedOrigin(new URL(request.url), readPin(readAuthEnv(env)))).href,

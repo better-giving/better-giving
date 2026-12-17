@@ -108,6 +108,21 @@ export async function listMembers(db: Db, now: Date): Promise<MemberRow[]> {
 	].sort((a, b) => a.email.localeCompare(b.email));
 }
 
+/**
+ * every joined member's address, in order: who receives operational emails (`../email/alert.ts`).
+ *
+ * excludes the deployer (`STAFF_USER_ID`, whose email column holds a sign-in username rather than
+ * a mailbox) and pending invitations (emails start once they join).
+ */
+export async function listJoinedMemberEmails(db: Db): Promise<string[]> {
+	const rows = await db
+		.select({ email: authUser.email })
+		.from(authUser)
+		.where(ne(authUser.id, STAFF_USER_ID))
+		.orderBy(asc(authUser.email));
+	return rows.map((row) => row.email);
+}
+
 export type RemoveResult =
 	| { readonly ok: true; readonly removed: 'member' | 'invitation' }
 	/**

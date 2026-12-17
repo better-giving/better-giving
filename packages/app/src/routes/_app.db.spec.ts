@@ -229,9 +229,26 @@ describe('who is signed in', () => {
 			orgLogo: null,
 			staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },
 			deployer: false,
+			hosted: false,
 			viewerZone: null,
 			railCollapsed: false
 		});
+	});
+
+	it('marks hosted true when sponsor credentials are present', async () => {
+		const cookie = await signInAsDeployer(db, DEPLOYMENT);
+		const env = {
+			...unconfigured(),
+			SPONSOR_API_KEY: 'sponsor-key',
+			SPONSOR_EVENTS_SECRET: 'sponsor-secret'
+		} as Env;
+		const page = await queryDocument(
+			handler,
+			new Request(`${ORIGIN}/admin/screen`, { headers: { cookie } }),
+			requestContext({ env, deferred: createDeferredWork(), client })
+		);
+
+		expect(page.loaderData.app).toMatchObject({ hosted: true });
 	});
 
 	it('names the deployer by the staff user’s address', async () => {

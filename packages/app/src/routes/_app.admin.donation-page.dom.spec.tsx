@@ -19,6 +19,7 @@ type Loaded = Extract<Drawn, { unreadable: false }>;
 function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
 	return {
 		host: 'give.example.org/',
+		copyUrl: 'https://give.example.org/',
 		version: 1,
 		takingGifts: true,
 		banner: {
@@ -133,9 +134,9 @@ describe('the Home page edit page', () => {
 		const banner = document.querySelector('.adm-banner') as HTMLElement;
 		expect(banner.textContent).toContain('Your Home page is public');
 		expect(banner.textContent).not.toContain('Donation page');
-		expect([...banner.querySelectorAll('button')].map((one) => one.textContent?.trim())).toEqual(
-			[]
-		);
+		expect([...banner.querySelectorAll('button')].map((one) => one.textContent?.trim())).toEqual([
+			'Copy link'
+		]);
 		expect(banner.textContent).toContain('Donors can see it at give.example.org/.');
 	});
 

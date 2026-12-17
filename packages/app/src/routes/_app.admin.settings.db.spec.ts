@@ -6,7 +6,7 @@ import * as layout from './_app';
 import * as screen from './_app.admin.settings';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
-// /admin/settings, which is no page of its own: Settings' sections are three routes beside it.
+// /admin/settings, which is no page of its own: Settings' sections sit beside it.
 
 const ORIGIN = 'https://give.example';
 const PASSWORD = 'a-very-long-random-staff-password';

@@ -424,8 +424,8 @@ function quickbooksSection(origin: string | null): string {
 }
 
 /**
- * the notice goes to the notification address, which a member may read, and a member's Books has
- * no QuickBooks part (`STAFF_USER_ID`, AGENTS.md → Boundaries) — so it says who can act on it.
+ * operational notices go to joined members, and a member's Books has no QuickBooks part
+ * (`STAFF_USER_ID`, AGENTS.md → Boundaries) — so it says who can act on it.
  */
 const FORWARD_IF_HIDDEN =
 	' Only whoever set up this site can open that section, so if you can’t see it, forward this ' +

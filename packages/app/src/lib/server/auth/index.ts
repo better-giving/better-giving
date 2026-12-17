@@ -53,6 +53,7 @@ export {
 } from './roles';
 export {
 	changeMemberPassword,
+	listJoinedMemberEmails,
 	listMembers,
 	removeMember,
 	requestPasswordReset,

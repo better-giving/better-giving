@@ -46,10 +46,15 @@ beforeEach(async () => {
 		'recurring_plan',
 		'contact',
 		'form',
+		'auth_user',
 		'org_profile'
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 	await run(
 		stmt(
 			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,

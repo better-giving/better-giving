@@ -78,10 +78,15 @@ beforeEach(async () => {
 		'contact',
 		'form',
 		'program',
+		'auth_user',
 		'org_profile'
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+	);
 	// a cause a gift may be credited to. no migration seeds one.
 	await run(
 		stmt(
@@ -1037,10 +1042,10 @@ describe('settleDelivery() — what the donor’s message cannot do', () => {
 
 		const result = await settleDelivery(deps({ email: mail.port, provider: failedAch }), DELIVERY);
 
-		// nothing to sign the message with and nowhere to report that — the alert reaches the logs
-		// and stops. what it must not do is throw on the money path.
+		// nothing to sign the donor's message with, so no donor mail goes out and members are told.
+		// what it must not do is throw on the money path.
 		expect(result).toMatchObject({ ok: true, outcome: 'updated' });
-		expect(mail.sent).toHaveLength(0);
+		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
 	});
 });
 
@@ -1096,8 +1101,8 @@ describe('settleDelivery() — a settlement with no gift behind it', () => {
 		expect(groups?.n).toBe(0);
 	});
 
-	it('stays quiet where no notification address is saved', async () => {
-		await run(stmt(`update org_profile set notification_email = null`));
+	it('stays quiet where no members have joined', async () => {
+		await run(stmt(`delete from auth_user`));
 		const mail = mailer();
 
 		const result = await settleDelivery(deps({ email: mail.port }), DELIVERY);
@@ -1625,7 +1630,7 @@ describe('settleDelivery() — a settled charge whose fee is unknown', () => {
 });
 
 describe('settleDelivery() — the notice that a gift settled', () => {
-	/** the operational mail, which is every message that went to the notification address. */
+	/** the operational mail, which is every message that went to the joined member. */
 	const noticesIn = (sent: readonly EmailMessage[]) =>
 		sent.filter((m) => m.to === 'ops@hope.example');
 
@@ -1688,9 +1693,9 @@ describe('settleDelivery() — the notice that a gift settled', () => {
 		expect(noticesIn(mail.sent)[0]?.text).not.toContain('no receipt was sent');
 	});
 
-	it('stays quiet where no notification address is saved, and still says it in the logs', async () => {
+	it('stays quiet where no members have joined, and still says it in the logs', async () => {
 		await pendingGift();
-		await run(stmt(`update org_profile set notification_email = null`));
+		await run(stmt(`delete from auth_user`));
 		const mail = mailer();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 

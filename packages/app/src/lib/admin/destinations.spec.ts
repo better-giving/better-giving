@@ -85,7 +85,7 @@ describe('who the rail is drawn for', () => {
 });
 
 describe('the Settings cell', () => {
-	it('holds the organisation details, the notifications and the mail, in that order, each at its own address', () => {
+	it('holds the organisation details and the mail, in that order, each at its own address', () => {
 		const settings = DESTINATIONS.find((d) => d.href === '/admin/settings');
 
 		expect(settings && 'children' in settings ? settings.children : undefined).toEqual([
@@ -94,9 +94,24 @@ describe('the Settings cell', () => {
 				label: 'Organisation details',
 				mark: 'building-2'
 			},
-			{ href: '/admin/settings/notifications', label: 'Notifications', mark: 'bell' },
 			{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
 		]);
+	});
+
+	it('flattens straight to Organisation details on a hosted site, with no submenu', () => {
+		const settings = destinationGroupsFor(true, true)
+			.flatMap((group) => group.destinations)
+			.find((d) => d.label === 'Settings');
+
+		expect(settings).toEqual({
+			href: '/admin/settings/organisation',
+			label: 'Settings',
+			mark: 'settings'
+		});
+		expect(currentDestination('/admin/settings/organisation', true)).toEqual({
+			label: 'Settings',
+			kind: 'page'
+		});
 	});
 
 	it('is the deployer’s, children and all', () => {
@@ -199,10 +214,10 @@ describe('the destination a page belongs to', () => {
 	});
 
 	it('names the Settings section the page is, beside Settings itself', () => {
-		expect(currentDestination('/admin/settings/notifications')).toEqual({
+		expect(currentDestination('/admin/settings/mail')).toEqual({
 			label: 'Settings',
 			kind: 'section',
-			child: '/admin/settings/notifications'
+			child: '/admin/settings/mail'
 		});
 		expect(currentDestination('/admin/settings/organisation')).toEqual({
 			label: 'Settings',

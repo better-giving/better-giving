@@ -452,8 +452,8 @@ const FROM_FIX = `Correct its line in \`.env\`, then recreate the app.`;
  * the address is authorised by the same third party that issued the SMTP password — the SPF
  * record and DKIM key are on the domain, registered with that provider — so an address the
  * operator can edit in /admin independently of the credential is an address that silently
- * stops delivering. it belongs beside the credential, and `org_profile.notification_email` is
- * a different value entirely: that one is where operational mail arrives.
+ * stops delivering. it belongs beside the credential, and operational alerts go to joined
+ * members rather than a donor-facing sender.
  */
 export function parseMailFrom(value: string): SmtpConfigResult<string> {
 	const address = value.trim();
