@@ -34,6 +34,6 @@
 # (https://developer.apple.com/documentation/applepayontheweb/maintaining-your-environment, which
 # shows this path only in an example URL).
 # the name has no extension for the server to take a type from, so the type is set here, and it is
-# text/plain because the content is ascii hex.
+# text/plain because the content is ASCII hex.
 /.well-known/apple-developer-merchantid-domain-association
 	Content-Type: text/plain; charset=utf-8
