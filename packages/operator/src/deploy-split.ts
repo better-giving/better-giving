@@ -1,4 +1,4 @@
-// the deploy-time values an operator configures a deployment with, the `.env` line that sets one,
+// the deploy-time values the app's config and auth readers take, the `.env` line that sets one,
 // and the command that makes a changed `.env` take effect. every instruction a deployment prints or
 // logs is built from here: a refusal's fix sentence, a log line's `operatorFix`.
 //
@@ -6,9 +6,8 @@
 // them). no screen writes one (AGENTS.md → Boundaries).
 //
 // **it is here rather than beside the readers because it is one enumeration.** the deployment reads
-// every name below and builds the instruction beside each one, and a second list anywhere would be
-// a name too many, a missing name, or a line spelled the other way round, with nothing able to see
-// the disagreement. DEPLOY.md's "Every configuration value" section is this list written for an
+// every name below and builds the instruction beside each one, and a second instruction list would
+// be a name too many, a missing name, or a line spelled the other way round. DEPLOY.md's "Every configuration value" section is this list written for an
 // operator.
 //
 // the list is asserted rather than reviewed:

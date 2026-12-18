@@ -13,11 +13,11 @@ import { CONFIG_VAR_NAMES } from './env';
 
 describe('the command an operator is told to set a value with', () => {
 	/**
-	 * the list covers every name and invents none. a name this app reads that the list does not
-	 * hold has no command at all, and a name on the list that nothing reads is an instruction to
-	 * set a variable this deployment never looks at.
+	 * the list covers every name the config and auth readers take and invents none. a name they
+	 * read that the list does not hold has no command at all, and a name on the list that neither
+	 * reads is an instruction to set a variable this deployment never looks at.
 	 */
-	it('holds every variable this app reads, and nothing else', () => {
+	it('holds every name `CONFIG_VAR_NAMES` and `AUTH_VAR_NAMES` read, and nothing else', () => {
 		const read = [...CONFIG_VAR_NAMES, ...AUTH_VAR_NAMES];
 		const listed: readonly string[] = DEPLOY_VARS;
 		expect(read.filter((name) => !listed.includes(name))).toEqual([]);
