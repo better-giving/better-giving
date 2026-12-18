@@ -58,12 +58,15 @@ it.each([
 			type: 'font/woff2',
 			crossOrigin: 'anonymous'
 		});
+		expect(rest.length).toBeGreaterThan(0);
 		expect(rest.every((link) => link.rel === 'stylesheet')).toBe(true);
 	}
 );
 
 it('asks for no face where the page names no title weight', () => {
-	expect(donorPageLinks().every((link) => link.rel === 'stylesheet')).toBe(true);
+	const links = donorPageLinks();
+	expect(links.length).toBeGreaterThan(0);
+	expect(links.every((link) => link.rel === 'stylesheet')).toBe(true);
 });
 
 it.each(['SemiBold', 'Bold'])(

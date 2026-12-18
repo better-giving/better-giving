@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { playwright } from '@vitest/browser-playwright';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // the pool that runs specs in a real Chromium, for what happy-dom (the `dom` project in
 // vitest.config.ts) cannot prove about the embeddable form's custom element. layout, `@container`
@@ -42,7 +42,16 @@ export default defineConfig({
 		expect: { requireAssertions: true },
 		// a spy or fake one test installs is restored before the next runs; vitest 4 leaves this off
 		restoreMocks: true,
+		unstubGlobals: true,
+		unstubEnvs: true,
 		include: ['src/**/*.browser.{test,spec}.{js,ts}'],
+		exclude: [
+			...configDefaults.exclude,
+			'**/archive/**',
+			'**/backup/**',
+			'**/scratch/**',
+			'**/results/**'
+		],
 		browser: {
 			enabled: true,
 			headless: true,

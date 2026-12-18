@@ -1,4 +1,4 @@
-<!-- kru v0.287.0 · derived 2026-12-17 · `skills/setup/SKILL.md` to re-derive -->
+<!-- kru v0.290.0 · derived 2026-12-18 · `skills/setup/SKILL.md` to re-derive -->
 
 ## The seats
 
@@ -21,7 +21,7 @@ team works.
 | the books reaching QuickBooks Online | `kru:quickbooks-specialist` | Intuit Accounting API over `fetch` with a rotating OAuth refresh token (`quickbooksConnection`, `quickbooksSync`) — `packages/app/src/lib/server/accounting/quickbooks.ts`, `packages/app/src/lib/server/accounting/quickbooks-accounts.ts` |
 | gifts reaching Zapier | `kru:zapier-specialist` | `zapier-platform-core` 19.1.0 and `zapier-platform-cli` 19.1.0 — `packages/zapier`, `packages/app/src/lib/server/zapier`, `packages/app/src/routes/zapier.ts`, `packages/app/src/routes/zapier.me.ts`, `packages/app/src/routes/zapier.hooks.ts`, `packages/app/src/routes/zapier.hooks.$id.ts`, `packages/app/src/routes/zapier.samples.$trigger.ts` |
 | sign-in and sessions | `kru:better-auth-specialist` | `better-auth` 1.6.35 — `packages/app/src/lib/server/auth` |
-| the workspace graph, Biome, CI, local Vite plugin | `kru:toolchain-engineer` | `pnpm-workspace.yaml` and its catalog, `@biomejs/biome` 2.5.9 (`biome.jsonc`), `tsconfig.base.json`, `packages/app/tsconfig.json`, `packages/app/scripts/tsconfig.json`, `packages/app/vitest.config.ts`, `.github/workflows`, `packages/app/vite/route-files.ts`; no Turborepo, no Vite+ |
+| the workspace graph, Biome, CI, local Vite plugin | `kru:toolchain-engineer` | `pnpm-workspace.yaml` and its catalog, `@biomejs/biome` 2.5.9 (`biome.jsonc`), `tsconfig.base.json`, `packages/app/tsconfig.json`, `packages/app/scripts/tsconfig.json`, `packages/app/vitest.config.ts`, `packages/emails/vitest.config.ts`, `packages/form/vitest.config.ts`, `packages/form/vitest.browser.config.ts`, `packages/gallery/vite.config.ts`, `packages/operator/vitest.config.ts`, `packages/zapier/vitest.config.ts`, `test-setup/scrub-env.ts`, `.github/workflows`, `packages/app/vite/route-files.ts`; no Turborepo, no Vite+ |
 | a coverage sweep, a red or flaky suite | `kru:test-writer` | decided 2026-10-19 · setup; a builder's own red-green specs stay with that builder |
 | **skills** | `drizzle` · `zod` · `conform` · `xstate` · `react-email` · `vitest` · `api-design` | `drizzle-orm` 0.45.2; `zod` 4.4.3 and `@conform-to/react` 1.21.1 (`packages/app`); `xstate` 5.32.5 (`packages/form`, `packages/app`); `react-email` 6.9.3 (`packages/emails-preview`) and `@react-email/render` 2.1.0 (`packages/emails`); `vitest` 4.1.10 across packages and `@vitest/browser-playwright` 4.1.10 in `packages/form` (v4 forks apply); `api-design` for `/api/v1`, `/integrations/v1`, `/connector/v1`, `integrations.openapi[.]json.ts`, Zapier keys, and outbound webhooks |
 | **verify** | `pnpm exec biome format . && pnpm lint && pnpm check` | `.github/workflows/ci.yml` (`checks` job), mirrored in `.agents/skills/verify/SKILL.md` |

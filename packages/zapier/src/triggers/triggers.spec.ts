@@ -46,12 +46,15 @@ describe.each([newGift, newDonor, giftRefunded])('$key', ({ key, operation }) =>
 	});
 
 	it('unsubscribes the Zap by deleting the id its subscribe answered', async () => {
-		deployment().delete('/zapier/hooks/sub_1').reply(204);
+		const scope = deployment().delete('/zapier/hooks/sub_1').reply(204);
 
-		await appTester(operation.performUnsubscribe, {
+		const result = await appTester(operation.performUnsubscribe, {
 			authData,
 			subscribeData: { id: 'sub_1' }
 		});
+
+		expect(result).toEqual({});
+		expect(scope.isDone()).toBe(true);
 	});
 
 	it('hands the Zap the posted event as its one item', async () => {

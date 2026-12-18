@@ -1248,7 +1248,9 @@ describe('the Donate press with PayPal chosen', () => {
 		quote.answer({ paymentToken: 'o_corrected', feeMinor: shown - 2400, totalMinor: shown + 100 });
 		await nextTask();
 		expect(actor.getSnapshot().value).toBe('confirm');
-		await expect(first.starts[0]?.order).rejects.toBeDefined();
+		await expect(first.starts[0]?.order).rejects.toThrow(
+			new Error('the flow did not confirm what this window was opened on')
+		);
 
 		actor.send({ type: 'CONFIRM' });
 		const second = sessionFor(k, 'paypal');
@@ -1264,7 +1266,9 @@ describe('the Donate press with PayPal chosen', () => {
 		quote.answer({ paymentToken: 'o_unusable', feeMinor: 0, totalMinor: 100 });
 		await nextTask();
 		expect(actor.getSnapshot().value).toBe('failed');
-		await expect(sessionFor(k, 'paypal').starts[0]?.order).rejects.toBeDefined();
+		await expect(sessionFor(k, 'paypal').starts[0]?.order).rejects.toThrow(
+			new Error('the flow did not confirm what this window was opened on')
+		);
 	});
 
 	it('opens no PayPal window on a press made on another rail', async () => {
@@ -1305,7 +1309,9 @@ describe('windows the flow walks away from', () => {
 		const first = latest(k, 'paypal');
 		surface.quoting(request(), pending());
 		expect(first?.cancelled).toBe(1);
-		await expect(first?.starts[0]?.order).rejects.toBeDefined();
+		await expect(first?.starts[0]?.order).rejects.toThrow(
+			new Error('a later press superseded this PayPal window')
+		);
 	});
 
 	it('lets no signal from a superseded window answer the press after it', async () => {
@@ -1333,7 +1339,9 @@ describe('windows the flow walks away from', () => {
 		const surface = await mounted(k);
 		surface.quoting(request(), pending());
 		surface.stop();
-		await expect(latest(k, 'paypal')?.starts[0]?.order).rejects.toBeDefined();
+		await expect(latest(k, 'paypal')?.starts[0]?.order).rejects.toThrow(
+			new Error('the card let go of this PayPal window')
+		);
 	});
 
 	// a window that already ended — the donor closed it — is never handed an approvable order.
@@ -1352,6 +1360,8 @@ describe('windows the flow walks away from', () => {
 			mandateAccepted: false
 		});
 		expect(outcome).toEqual({ kind: 'unfinished' });
-		await expect(session?.starts[0]?.order).rejects.toBeDefined();
+		await expect(session?.starts[0]?.order).rejects.toThrow(
+			new Error('this PayPal window had already ended')
+		);
 	});
 });

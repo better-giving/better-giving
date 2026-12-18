@@ -251,15 +251,25 @@ describe('the read the address screen makes', () => {
 
 	// every way the read fails is a reading nobody has, which the flow answers by reading again.
 	it.each([
-		['an answer that is not a success', () => json({ message: 'not found' }, 404)],
-		['a body that is not JSON', () => new Response('<html>', { status: 200 })]
-	])('refuses %s', async (_case, response) => {
+		[
+			'an answer that is not a success',
+			() => json({ message: 'not found' }, 404),
+			'GET https://donate.example/api/v1/forms/frm_a8x2k9/donations/don_01J8Z answered 404'
+		],
+		[
+			'a body that is not JSON',
+			() => new Response('<html>', { status: 200 }),
+			'GET https://donate.example/api/v1/forms/frm_a8x2k9/donations/don_01J8Z answered a body that is not JSON'
+		]
+	])('refuses %s', async (_case, response, message) => {
 		stubFetch(response());
-		await expect(createStatusRead(DEPLOYMENT)(read)).rejects.toBeDefined();
+		await expect(createStatusRead(DEPLOYMENT)(read)).rejects.toThrow(new Error(message));
 	});
 
 	it('refuses where the runtime could not tell which deployment served it', async () => {
-		await expect(createStatusRead(null)(read)).rejects.toBeDefined();
+		await expect(createStatusRead(null)(read)).rejects.toThrow(
+			new Error('the embedded runtime could not tell which deployment it was served from')
+		);
 	});
 });
 

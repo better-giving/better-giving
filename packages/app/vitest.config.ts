@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { routeFiles } from './vite/route-files';
 import { versionDefine } from './version-define';
 
@@ -28,6 +28,8 @@ import { versionDefine } from './version-define';
 //
 // everything else runs in node, which is faster to start and enough for pure logic.
 
+const EXCLUDE_ARTIFACT_DIRS = ['**/archive/**', '**/backup/**', '**/scratch/**', '**/results/**'];
+
 export default defineConfig({
 	// the same constant ./vite.config.ts builds with: a spec that mounts the console surface meets the
 	// name its report reads. the variable is unset when the suite runs, so what a spec reads is
@@ -39,10 +41,12 @@ export default defineConfig({
 	plugins: [routeFiles(resolve(import.meta.dirname, 'src/routes'))],
 	test: {
 		expect: { requireAssertions: true },
-		// a spy or fake one test installs is restored before the next runs; vitest 4 leaves this off
+		// vitest 4 leaves mock, global, and env restoration off by default
 		restoreMocks: true,
-		// a stubbed global (fetch, and its kind) is restored before the next test runs too
 		unstubGlobals: true,
+		unstubEnvs: true,
+		setupFiles: [resolve(import.meta.dirname, '../../test-setup/scrub-env.ts')],
+		exclude: [...configDefaults.exclude, ...EXCLUDE_ARTIFACT_DIRS],
 		// vitest hands any other sheet over as an empty string. a donor page's loader reckons the gift
 		// form's height from the form's own sheets, read as `?raw` (`giftFormReserve` in
 		// src/lib/server/pages/reserve.ts, `firstStepHeight` in
@@ -72,6 +76,8 @@ export default defineConfig({
 						'*.{test,spec}.{js,ts}'
 					],
 					exclude: [
+						...configDefaults.exclude,
+						...EXCLUDE_ARTIFACT_DIRS,
 						// the dom pool owns these; node would collect a `.ts` one and fail on
 						// `document` being undefined.
 						'src/**/*.dom.{test,spec}.{js,ts}',

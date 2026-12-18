@@ -32,8 +32,7 @@ import { describe, expect, it } from 'vitest';
 // reads text and can be fooled by an instance renamed through a value the scan cannot follow —
 // accepted, because what it defends against is a shortcut taken in a hurry, not an adversary.
 //
-// what is exempt: this whole directory — the instance is built here, and ./auth.spec.ts calls the
-// router directly to assert a setting that is still on the instance — and this file, which
+// what is exempt: this whole directory — the instance is built here — and this file, which
 // necessarily contains the patterns it searches for.
 
 const SRC = resolve(import.meta.dirname, '../../..');
@@ -100,19 +99,15 @@ describe("better-auth's router is mounted by nothing", () => {
 		).toEqual([]);
 	});
 
-	it('matches the one call in this directory, so the property pattern is known to work', () => {
-		// without this, a typo'd regex that matches nothing anywhere would report a clean tree
-		// forever. ./auth.spec.ts is the only module in this repository that calls the router.
-		const source = readFileSync(join(AUTH_DIR, 'auth.spec.ts'), 'utf8');
-		expect(MOUNTINGS.find((m) => m.label === 'auth.handler')?.re.test(source)).toBe(true);
-	});
-
-	it('matches the two spellings no module in this repository currently uses', () => {
-		// the other two patterns have nothing real to be checked against, and a rule nobody has
+	it('matches all three spellings no module in this repository currently uses', () => {
+		// none of the three patterns has a live caller to be checked against, and a rule nobody has
 		// broken yet is exactly the one that rots into a regex matching nothing. asserted against
 		// written-out shapes instead, one per pattern.
+		const property = MOUNTINGS.find((m) => m.label === 'auth.handler')?.re;
 		const destructured = MOUNTINGS.find((m) => m.label === 'destructured handler')?.re;
 		const factory = MOUNTINGS.find((m) => m.label === 'createAuth().handler')?.re;
+		expect(property?.test('return auth.handler(request);')).toBe(true);
+		expect(property?.test('return serverAuth.handler(request);')).toBe(true);
 		expect(destructured?.test('const { handler } = auth;')).toBe(true);
 		expect(destructured?.test('const { handler } = createAuth(env, runtime);')).toBe(true);
 		expect(destructured?.test('export const { handler: loader } = serverAuth;')).toBe(true);

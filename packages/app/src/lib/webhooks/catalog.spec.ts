@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { WEBHOOK_EVENT_GROUPS, WEBHOOK_EVENT_TYPES, WEBHOOK_EVENTS } from './catalog';
 
-// the wire names are a receiver's `switch` cases and a destination's stored subscriptions, so the
-// list is written out here rather than read back off ./catalog.ts: a rename fails this spec.
+// pin: the wire names are a receiver's `switch` cases and a destination's stored subscriptions, so
+// the list is written out here rather than read back off ./catalog.ts: a rename fails this spec,
+// and no other test checks the nine wire strings against their UI labels and groups.
 
 describe('the webhook event catalog', () => {
 	it('is the nine wire names, in the order a screen lists them', () => {

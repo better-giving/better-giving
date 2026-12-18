@@ -1,4 +1,7 @@
-import { defineConfig } from 'vitest/config';
+import { resolve } from 'node:path';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+const EXCLUDE_ARTIFACT_DIRS = ['**/archive/**', '**/backup/**', '**/scratch/**', '**/results/**'];
 
 // packages/operator's own test pools, so that this package is exercised where it lives rather than
 // only through whichever surface happens to import it. it is a leaf: it mounts no route, binds
@@ -28,10 +31,12 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
-		// a spy or fake one test installs is restored before the next runs; vitest 4 leaves this off
+		// vitest 4 leaves mock, global, and env restoration off by default
 		restoreMocks: true,
-		// a stubbed global is restored before the next test runs too
 		unstubGlobals: true,
+		unstubEnvs: true,
+		setupFiles: [resolve(import.meta.dirname, '../../test-setup/scrub-env.ts')],
+		exclude: [...configDefaults.exclude, ...EXCLUDE_ARTIFACT_DIRS],
 		projects: [
 			{
 				extends: true,
@@ -41,7 +46,11 @@ export default defineConfig({
 					include: ['src/**/*.{test,spec}.{ts,tsx}'],
 					// the dom pool owns these; without the exclusion node would collect them too
 					// and fail on `document` being undefined.
-					exclude: ['src/**/*.dom.{test,spec}.{ts,tsx}']
+					exclude: [
+						...configDefaults.exclude,
+						...EXCLUDE_ARTIFACT_DIRS,
+						'src/**/*.dom.{test,spec}.{ts,tsx}'
+					]
 				}
 			},
 			{
