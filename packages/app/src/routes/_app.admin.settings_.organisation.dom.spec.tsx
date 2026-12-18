@@ -1,6 +1,6 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useLoaderData } from 'react-router';
+import { createRoutesStub, data, useActionData, useLoaderData } from 'react-router';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CropRect, Cropped } from '$lib/admin/settings/crop-image';
 import { BANNER_REFUSED } from '$lib/admin/settings/banner-crop';
@@ -128,7 +128,8 @@ type Reread = {
 function screen(
 	{ details, logo, banner, ...over }: Drawn,
 	answer: (request: Request) => Promise<unknown> = async () => ({ logo: null }),
-	{ search = UNANSWERED, lookup = UNANSWERED }: Nonprofits = {}
+	{ search = UNANSWERED, lookup = UNANSWERED }: Nonprofits = {},
+	save: (body: FormData) => unknown = () => null
 ): {
 	readonly root: HTMLElement;
 	readonly sent: Sent[];
@@ -152,13 +153,14 @@ function screen(
 			path: '/admin/settings/organisation',
 			loader: () => read,
 			action: async ({ request }) => {
-				asked.saves.push(await request.formData());
-				return null;
+				const body = await request.formData();
+				asked.saves.push(body);
+				return save(body);
 			},
 			Component: () =>
 				createElement(Settings as never, {
 					loaderData: useLoaderData(),
-					actionData: undefined,
+					actionData: useActionData(),
 					params: {},
 					matches: []
 				})
@@ -228,9 +230,13 @@ async function cardDrawn(): Promise<void> {
  * goes in through the prototype's setter, as the browser's own does, since react's tracker sits on
  * the element's and would take a write through it for no change.
  */
-function type(input: HTMLInputElement, value: string) {
+function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+	const prototype =
+		input instanceof HTMLTextAreaElement
+			? HTMLTextAreaElement.prototype
+			: HTMLInputElement.prototype;
 	act(() => {
-		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+		Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(input, value);
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 	});
 }
@@ -266,6 +272,263 @@ describe('the organisation details page', () => {
 		expect(save?.textContent).toBe('Save details');
 		expect(save?.getAttribute('form')).toBe(details.querySelector('form')?.id);
 		expect(save?.getAttribute('aria-disabled')).toBe('true');
+	});
+});
+
+describe('the address on receipts', () => {
+	const addressFieldset = (root: HTMLElement) => {
+		const found = [...card(root, 'Organisation details').querySelectorAll('fieldset')].find(
+			(set) => set.querySelector('legend')?.textContent === 'Address on receipts'
+		);
+		if (found === undefined) throw new Error('no address fieldset');
+		return found;
+	};
+
+	it('draws six inset-floating boxes inside an input group, spanning street and line 2 across both columns', () => {
+		const { root } = screen({});
+		const set = addressFieldset(root);
+
+		expect(set.className).toBe('ds-input-group-fieldset');
+		expect(set.querySelector('legend')?.className).toBe('ds-input-group-legend');
+		const grid = set.querySelector(':scope > .ds-input-group');
+		expect(grid).not.toBeNull();
+
+		const items = [...(grid?.querySelectorAll(':scope > .ds-group-item') ?? [])];
+		expect(
+			items.map((item) => {
+				const input = item.querySelector('input');
+				const label = item.querySelector('label');
+				return {
+					name: input?.getAttribute('name'),
+					label: label?.textContent,
+					optional: label?.getAttribute('data-required'),
+					ariaRequired: input?.getAttribute('aria-required'),
+					span2: item.classList.contains('ds-group-span-2'),
+					autocomplete: input?.getAttribute('autocomplete')
+				};
+			})
+		).toEqual([
+			{
+				name: 'address_line1',
+				label: 'Street',
+				optional: null,
+				ariaRequired: 'true',
+				span2: true,
+				autocomplete: 'address-line1'
+			},
+			{
+				name: 'address_line2',
+				label: 'Suite, floor or unit',
+				optional: 'false',
+				ariaRequired: null,
+				span2: true,
+				autocomplete: 'address-line2'
+			},
+			{
+				name: 'city',
+				label: 'City',
+				optional: null,
+				ariaRequired: 'true',
+				span2: false,
+				autocomplete: 'address-level2'
+			},
+			{
+				name: 'region',
+				label: 'State, province or county',
+				optional: 'false',
+				ariaRequired: null,
+				span2: false,
+				autocomplete: 'address-level1'
+			},
+			{
+				name: 'postal_code',
+				label: 'Postal code',
+				optional: 'false',
+				ariaRequired: null,
+				span2: false,
+				autocomplete: 'postal-code'
+			},
+			{
+				name: 'country',
+				label: 'Country',
+				optional: null,
+				ariaRequired: 'true',
+				span2: false,
+				autocomplete: 'country-name'
+			}
+		]);
+		expect(set.querySelectorAll('.ds-field-err')).toHaveLength(0);
+	});
+
+	it('shows per-box validation errors under each invalid address box on submit and clears on fix', async () => {
+		const { root, asked } = screen({});
+		const details = card(root, 'Organisation details');
+		const street = details.querySelector<HTMLInputElement>('input[name="address_line1"]');
+		const city = details.querySelector<HTMLInputElement>('input[name="city"]');
+		const postal = details.querySelector<HTMLInputElement>('input[name="postal_code"]');
+		const country = details.querySelector<HTMLInputElement>('input[name="country"]');
+		const save = details.querySelector<HTMLButtonElement>('.ds-card-footer button[type="submit"]');
+		if (!street || !city || !postal || !country || !save) throw new Error('missing address box');
+
+		type(street, '');
+		type(city, '');
+		type(postal, '123456789012345678901');
+		save.focus();
+		expect(document.activeElement).toBe(save);
+		await act(async () => save.click());
+
+		expect(asked.saves).toEqual([]);
+		expect(document.activeElement).toBe(street);
+		const errorOf = (input: HTMLInputElement) =>
+			input.closest('.ds-group-item')?.querySelector('.ds-field-err');
+
+		expect(street.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOf(street)?.getAttribute('role')).toBe('alert');
+		expect(errorOf(street)?.textContent).toBe('required');
+		expect(street.getAttribute('aria-describedby')).toBe(errorOf(street)?.id);
+		expect(street.getAttribute('aria-errormessage')).toBe(errorOf(street)?.id);
+
+		expect(city.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOf(city)?.textContent).toBe('required');
+
+		expect(postal.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOf(postal)?.textContent).toBe(
+			'This is 21 characters, over the 20-character limit.'
+		);
+
+		expect(country.hasAttribute('aria-invalid')).toBe(false);
+		expect(errorOf(country)).toBeNull();
+
+		type(city, 'Portland');
+		expect(city.hasAttribute('aria-invalid')).toBe(false);
+		expect(errorOf(city)).toBeNull();
+	});
+
+	it('shows per-box server refusals from actionData under the matching address boxes', async () => {
+		const { root, asked } = screen({}, undefined, {}, (body) =>
+			data(
+				{
+					form: {
+						id: 'settings-details',
+						result: {
+							status: 'error',
+							initialValue: Object.fromEntries(
+								[...body.entries()].map(([key, value]) => [key, String(value)])
+							),
+							error: {
+								address_line1: ['PO boxes cannot receive courier notices.'],
+								city: ['City does not match the postal code.']
+							}
+						}
+					}
+				},
+				{ status: 400 }
+			)
+		);
+		const details = card(root, 'Organisation details');
+		const street = details.querySelector<HTMLInputElement>('input[name="address_line1"]');
+		const city = details.querySelector<HTMLInputElement>('input[name="city"]');
+		const country = details.querySelector<HTMLInputElement>('input[name="country"]');
+		const save = details.querySelector<HTMLButtonElement>('.ds-card-footer button[type="submit"]');
+		if (!street || !city || !country || !save) throw new Error('missing address box');
+
+		type(street, 'PO Box 12');
+		type(city, 'Shelbyville');
+		await act(async () => save.click());
+
+		await vi.waitFor(() => expect(asked.saves).toHaveLength(1));
+		const errorOf = (input: HTMLInputElement) =>
+			input.closest('.ds-group-item')?.querySelector('.ds-field-err');
+
+		await vi.waitFor(() =>
+			expect(errorOf(street)?.textContent).toBe('PO boxes cannot receive courier notices.')
+		);
+		expect(street.getAttribute('aria-invalid')).toBe('true');
+		expect(street.getAttribute('aria-describedby')).toBe(errorOf(street)?.id);
+		expect(street.getAttribute('aria-errormessage')).toBe(errorOf(street)?.id);
+
+		expect(city.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOf(city)?.textContent).toBe('City does not match the postal code.');
+		expect(city.getAttribute('aria-describedby')).toBe(errorOf(city)?.id);
+		expect(city.getAttribute('aria-errormessage')).toBe(errorOf(city)?.id);
+
+		expect(country.hasAttribute('aria-invalid')).toBe(false);
+		expect(errorOf(country)).toBeNull();
+	});
+
+	it('restores edited address fields to stored values on Discard', async () => {
+		const { root } = screen({});
+		const details = card(root, 'Organisation details');
+		const street = details.querySelector<HTMLInputElement>('input[name="address_line1"]');
+		if (!street) throw new Error('missing street box');
+
+		type(street, '999 Unsaved Ave');
+		expect(street.value).toBe('999 Unsaved Ave');
+
+		const discard = [...details.querySelectorAll('button')].find(
+			(button) => button.textContent === 'Discard'
+		);
+		expect(discard).toBeDefined();
+		await act(async () => discard?.click());
+
+		expect(details.querySelector<HTMLInputElement>('input[name="address_line1"]')?.value).toBe(
+			'1 Main St'
+		);
+	});
+});
+
+describe('Discard', () => {
+	const STORED = { mission: 'Feed every family in the valley.', brand_colour: '#1f6feb' };
+
+	// the address boxes are covered by the street case above.
+	it.each([
+		['a one-line box', 'input[name="legal_name"]', 'Riverbank Fund', 'Riverbank Trust'],
+		[
+			'a many-line box',
+			'textarea[name="mission"]',
+			'Shelter every family.',
+			'Feed every family in the valley.'
+		],
+		['the brand colour box', 'input[name="brand_colour"]', '#e76f51', '#1f6feb']
+	])('puts %s back to what is stored', async (_, selector, typed, stored) => {
+		const { root } = screen({ details: STORED });
+		const details = card(root, 'Organisation details');
+		const box = details.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+		if (box === null) throw new Error(`no box at ${selector}`);
+
+		type(box, typed);
+		expect(box.value).toBe(typed);
+
+		const discard = [...details.querySelectorAll('button')].find(
+			(button) => button.textContent === 'Discard'
+		);
+		await act(async () => discard?.click());
+
+		expect(details.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)?.value).toBe(
+			stored
+		);
+	});
+
+	// conform's reset writes each box's value back itself; the well draws the brand colour field's own
+	// state (../lib/admin/settings/brand-colour-field.tsx), which only the field's remount on its
+	// conform key puts back.
+	it('puts the brand colour’s well back on the stored colour', async () => {
+		const { root } = screen({ details: STORED });
+		const details = card(root, 'Organisation details');
+		const box = details.querySelector<HTMLInputElement>('input[name="brand_colour"]');
+		if (box === null) throw new Error('no brand colour box');
+
+		type(box, '#e76f51');
+		const well = () =>
+			details.querySelector<HTMLInputElement>('input[aria-label="Pick the brand colour"]');
+		expect(well()?.value).toBe('#e76f51');
+
+		const discard = [...details.querySelectorAll('button')].find(
+			(button) => button.textContent === 'Discard'
+		);
+		await act(async () => discard?.click());
+
+		expect(well()?.value).toBe('#1f6feb');
 	});
 });
 

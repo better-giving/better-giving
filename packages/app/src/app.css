@@ -6,6 +6,7 @@
 @import '@better-giving/operator/registry/styles/badge-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/card-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/field-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/input-group-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/select-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/switch-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/state-card-css.css' layer(registry);
