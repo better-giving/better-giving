@@ -5595,4 +5595,36 @@
 			inline-size: auto;
 		}
 	}
+
+	/* sign-in and invitation method stack: Google sign-in above a hairline divider and the
+	   password form, matching the panel's field step. */
+	.adm-auth-methods {
+		display: grid;
+		gap: var(--admin-space-6);
+	}
+
+	.adm-auth-google__mark {
+		inline-size: var(--admin-space-6);
+		block-size: var(--admin-space-6);
+		flex: none;
+		display: block;
+	}
+
+	.adm-divider {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-5);
+		font-size: var(--admin-caption-size);
+		font-weight: var(--admin-label-weight);
+		line-height: var(--admin-caption-lh);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-divider::before,
+	.adm-divider::after {
+		content: '';
+		flex: 1;
+		block-size: var(--admin-border-width);
+		background: var(--admin-divider);
+	}
 }

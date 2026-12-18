@@ -2,7 +2,7 @@ import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
-import Join from './join';
+import Join, { meta } from './join';
 
 // the press on the invitation screen, through the whole navigation it starts.
 //
@@ -107,4 +107,130 @@ it('ignores a second press while the accept redirect is loading', async () => {
 	expect(submit(root).getAttribute('aria-disabled')).toBe('true');
 	await act(async () => submit(root).click());
 	expect(posted).toEqual(['accept']);
+});
+
+it('draws Accept your invitation and Continue with Google when Google sign-in is enabled', () => {
+	const loaderData = {
+		shape: 'accept' as const,
+		orgName: 'Riverside Food Pantry',
+		email: 'maya@riversidepantry.org',
+		googleEnabled: true as const
+	};
+	expect(meta({ loaderData } as never)).toEqual([{ title: 'Accept your invitation' }]);
+	expect(
+		meta({
+			loaderData: { shape: 'accept', orgName: null, email: 'maya@riversidepantry.org' }
+		} as never)
+	).toEqual([{ title: 'Set your password' }]);
+
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: () =>
+				createElement(Join as never, {
+					loaderData,
+					actionData: undefined,
+					params: {},
+					matches: []
+				})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+
+	expect(root.querySelector('h1')?.textContent).toBe('Accept your invitation');
+	expect(root.textContent).toContain('maya@riversidepantry.org');
+	const buttons = [...root.querySelectorAll('button')];
+	expect(buttons[0]?.textContent).toBe('Continue with Google');
+	expect(buttons[0]?.classList.contains('ds-btn-field')).toBe(true);
+	expect(buttons[0]?.classList.contains('ds-btn-full')).toBe(true);
+	expect(root.querySelector('.adm-divider')?.textContent).toBe('or');
+	expect(buttons[1]?.textContent).toBe('Set password and sign in');
+	expect(buttons[1]?.classList.contains('ds-btn-field')).toBe(true);
+	expect(buttons[1]?.classList.contains('ds-btn-full')).toBe(true);
+});
+
+it('locks both buttons and marks only Continue with Google busy while Google accept is in flight', async () => {
+	const posted: string[] = [];
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: () =>
+				createElement(Join as never, {
+					loaderData: {
+						shape: 'accept',
+						orgName: 'Riverside Food Pantry',
+						email: 'maya@riversidepantry.org',
+						googleEnabled: true
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: async ({ request }) => {
+				const fd = await request.formData();
+				posted.push(String(fd.get('intent') ?? 'password'));
+				return new Promise<never>(() => {});
+			}
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+	const googleForm = root.querySelector('form') as HTMLFormElement;
+	const [googleButton, passwordButton] = [...root.querySelectorAll('button')];
+
+	await act(async () => {
+		googleForm.requestSubmit(googleButton);
+	});
+
+	expect(googleButton?.getAttribute('aria-busy')).toBe('true');
+	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-busy')).toBeNull();
+	await act(async () => passwordButton?.click());
+	expect(posted).toEqual(['google']);
+});
+
+it('locks both buttons and marks only Set password and sign in busy while password accept is in flight', async () => {
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: () =>
+				createElement(Join as never, {
+					loaderData: {
+						shape: 'accept',
+						orgName: 'Riverside Food Pantry',
+						email: 'maya@riversidepantry.org',
+						googleEnabled: true
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: () => new Promise<never>(() => {})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+	const forms = [...root.querySelectorAll('form')];
+	const passwordForm = forms[1] as HTMLFormElement;
+	const [googleButton, passwordButton] = [...root.querySelectorAll('button')];
+
+	await act(async () => {
+		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+		for (const [selector, typed] of [
+			['input[name="name"]', 'A Colleague'],
+			['input[type="password"]', 'a-very-long-random-member-password']
+		] as const) {
+			const filled = root.querySelector(selector);
+			if (filled === null) throw new Error(`the screen drew no ${selector}`);
+			setter?.call(filled, typed);
+			filled.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+	});
+	await act(async () => {
+		passwordForm.requestSubmit(passwordButton);
+	});
+
+	expect(passwordButton?.getAttribute('aria-busy')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(googleButton?.getAttribute('aria-busy')).toBeNull();
 });

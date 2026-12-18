@@ -32,6 +32,7 @@ import {
 } from '$lib/admin/use-admin-form';
 import { defineForm, type RejectionStatus, WHICH_FORM } from '$lib/forms/definition';
 import { inviteMember, listMembers, removeMember, STAFF_USER_ID } from '$lib/server/auth';
+import { hasPasswordCredential } from '$lib/server/auth/google';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
 import { createEmailProvider } from '$lib/server/email/factory';
@@ -230,7 +231,9 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	// one predicate, read here and again at the action. the screen not drawing a control is not
 	// what withholds the press — the action is — and this is the half that keeps a member from
 	// being offered something they would then be refused.
-	const mayManage = context.get(staff).id === STAFF_USER_ID;
+	const viewer = context.get(staff).id;
+	const mayManage = viewer === STAFF_USER_ID;
+	const ownPassword = !mayManage && (await hasPasswordCredential(db, viewer));
 
 	const members = await listMembers(db, new Date());
 
@@ -256,6 +259,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	return data(
 		{
 			mayManage,
+			ownPassword,
 			members,
 			sentTo,
 			removing: members.find((row) => row.id === asked) ?? null
@@ -425,11 +429,12 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 			<ScreenHeading title={SCREEN_TITLE} />
 			{mayManage ? (
 				<InviteSection sentTo={loaderData.sentTo} actionData={actionData} />
-			) : (
-				// a member is offered one control on this screen and it is about themselves, in the
-				// place the deployer is offered the invite. the deployer is offered neither: their
-				// password is a deploy-time var set in `.env`, and that screen refuses their
-				// session (./_app.admin.members_.password.tsx).
+			) : loaderData.ownPassword ? (
+				// a member who holds a password is offered one control on this screen and it is
+				// about themselves, in the place the deployer is offered the invite. Google-only
+				// members have no password credential and get nothing in this slot; the deployer is
+				// offered neither because their password lives in `.env`
+				// (./_app.admin.members_.password.tsx).
 				<Section>
 					<div className="adm-actions">
 						<Button as={Link} to={PASSWORD_SCREEN}>
@@ -437,7 +442,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 						</Button>
 					</div>
 				</Section>
-			)}
+			) : null}
 			<MemberPlane members={loaderData.members} mayManage={mayManage} />
 			{loaderData.removing ? (
 				<RemoveCard row={loaderData.removing} members={loaderData.members} />

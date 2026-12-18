@@ -6,6 +6,7 @@ import { Stack } from '@better-giving/operator/components/shell/Layout';
 import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
+import googleLogo from '@better-giving/operator/registry/styles/payment-logos/google.svg';
 import { getFormProps } from '@conform-to/react';
 import { APIError } from 'better-auth/api';
 import { data, Form, Link, redirect, useFormAction, useNavigation } from 'react-router';
@@ -23,15 +24,27 @@ import {
 } from '$lib/server/api/rate-limit';
 import {
 	createAuth,
+	NEXT_PARAM,
 	normaliseEmail,
 	readAuthEnv,
 	readPin,
 	requirePin,
 	resolveAuthSecret,
+	safeNext,
 	signInDestination,
 	signInMember,
 	STAFF_USER_EMAIL
 } from '$lib/server/auth';
+import {
+	GOOGLE_ERROR_MESSAGES,
+	googleCallbackOrigin,
+	googleErrorMessage,
+	googleStateCookie,
+	loginWithGoogleError,
+	mintGoogleNonce,
+	resolveGoogleAuthAdapter,
+	type StartGoogleAuthResult
+} from '$lib/server/auth/google';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { PIN_UNUSABLE } from '$lib/server/auth/pin';
 import { SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
@@ -218,11 +231,14 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	// what it carries is that a password changed and never whose — the marker is written by
 	// ./reset.tsx, which mints no session and knows the member only as the account a token named.
 	const landed = await takeFlash(request, PASSWORD_RESET_FLASH);
+	const googleEnabled = resolveGoogleAuthAdapter(env) !== null;
+	const googleError = googleEnabled ? googleErrorMessage(url) : null;
 
 	return data(
 		{
 			orgName: state?.profile?.legalName ?? null,
-			passwordReset: landed !== null
+			passwordReset: landed !== null,
+			...(googleEnabled ? { googleEnabled: true as const, googleError } : {})
 		},
 		// the header that burns the marker rides on the response that publishes it, so a reload
 		// reports nothing. a `Set-Cookie` from a loader is sent without this route exporting
@@ -281,7 +297,61 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 	// after the charge, so a post refused for its origin still spends a guess.
 	refuseWriteFromAnotherOrigin(request);
 
-	const submission = parseForm(await request.formData(), LOGIN_FORM);
+	const formData = await request.formData();
+
+	if (formData.get('intent') === 'google') {
+		const adapter = resolveGoogleAuthAdapter(env);
+		if (adapter === null) {
+			return invalid(404, unread(LOGIN_FORM, GOOGLE_ERROR_MESSAGES.failed));
+		}
+		const signingKey = await resolveAuthSecret(db, authEnv);
+		if (!signingKey.ok) {
+			console.error('google sign-in has no signing key:', signingKey.cause);
+			return invalid(500, unread(LOGIN_FORM, SIGNING_KEY_UNREADABLE));
+		}
+		const pin = readPin(authEnv);
+		if (!pin.ok) {
+			console.error('google sign-in has no usable pin:', pin.message);
+			return invalid(500, unread(LOGIN_FORM, PIN_UNUSABLE));
+		}
+		const nonce = mintGoogleNonce();
+		const next = safeNext(url.searchParams.get(NEXT_PARAM));
+		let started: StartGoogleAuthResult;
+		try {
+			started = await adapter.start({
+				nonce,
+				origin: googleCallbackOrigin(authEnv, url)
+			});
+		} catch (error) {
+			console.error(
+				'google auth start threw:',
+				error instanceof Error ? error.name : 'unknown error'
+			);
+			return redirect(loginWithGoogleError('failed', next), 303);
+		}
+		if (!started.ok) {
+			return redirect(loginWithGoogleError('failed', next), 303);
+		}
+		const stateCookie = await googleStateCookie(
+			{
+				flow: 'login',
+				nonce,
+				next,
+				...(started.adapterState !== undefined ? { adapterState: started.adapterState } : {})
+			},
+			signingKey.secret,
+			cookiesSecure(request)
+		);
+		return redirect(started.url, {
+			status: 303,
+			headers: {
+				'cache-control': 'no-store',
+				'set-cookie': stateCookie
+			}
+		});
+	}
+
+	const submission = parseForm(formData, LOGIN_FORM);
 
 	// a blank box and one over the cap are both rejections the box itself explains, and the second
 	// is refused before it is hashed. no banner: the sentence belongs under the input.
@@ -415,6 +485,8 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
 		<SignInScreen
 			orgName={loaderData.orgName}
 			passwordReset={loaderData.passwordReset}
+			googleEnabled={'googleEnabled' in loaderData && loaderData.googleEnabled === true}
+			googleError={'googleError' in loaderData ? (loaderData.googleError ?? null) : null}
 			actionData={actionData}
 		/>
 	);
@@ -423,10 +495,14 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
 function SignInScreen({
 	orgName,
 	passwordReset,
+	googleEnabled,
+	googleError,
 	actionData
 }: {
 	orgName: string | null;
 	passwordReset: boolean;
+	googleEnabled: boolean;
+	googleError: string | null;
 	actionData: Route.ComponentProps['actionData'];
 }) {
 	const [form, fields] = useAdminForm(LOGIN_FORM, actionData);
@@ -436,11 +512,123 @@ function SignInScreen({
 	// form posts to, `?next=` included, and it stays on the navigation through that phase.
 	const navigation = useNavigation();
 	const here = useFormAction();
-	const signingIn = navigation.state !== 'idle' && navigation.formAction === here;
+	const submittingHere = navigation.state !== 'idle' && navigation.formAction === here;
+	const googleInFlight = submittingHere && navigation.formData?.get('intent') === 'google';
+	const signingIn = submittingHere && !googleInFlight;
+	const busy = submittingHere;
 
 	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
-	// the box is under the box and is the field's own.
-	const refusal = form.errors?.[0];
+	// the box is under the box and is the field's own. once the password form has been submitted,
+	// its own result supersedes any earlier `?google_error=` query banner.
+	const refusal = form.errors?.[0] ?? (actionData === undefined ? googleError : null);
+
+	const passwordForm = (
+		// no `action` attribute, so this posts to the current url and the `?next=` the gate
+		// minted travels with it.
+		<Form method="post" {...getFormProps(form)}>
+			<Stack tight>
+				{/* the password is never seeded and never echoed: the form withholds it, so a
+				    rejection carries no value for this box and it comes back blank with the
+				    sentence under it saying why. see the note at the top of
+				    $lib/server/auth/credential.ts for whose password has no hash behind it. */}
+				{/* one box for two identities: a colleague types the address they were invited
+				    at and the deployer types their username, and the constant is what tells them
+				    apart. plain text rather than `type="email"` because a username is not one
+				    and a browser that refused to submit one would close that way in — even when
+				    Google sign-in is enabled, the deployer signs in here with `ADMIN_PASSWORD`.
+
+				    the hint names the deployer's username, which is a constant and no secret: the
+				    password is the credential.
+
+				    an ordinary box in every other respect — it comes back holding what was
+				    typed, so a refused attempt is one the reader corrects rather than retypes. */}
+				<Field
+					id={fields.identifier.id}
+					name={fields.identifier.name}
+					label="Username or email address"
+					hint={
+						<>
+							The person who deployed this site signs in as{' '}
+							<InlineCode>{ADMIN_USERNAME}</InlineCode>. Everyone else uses their email address.
+						</>
+					}
+					autoComplete="username"
+					required
+					defaultValue={fields.identifier.defaultValue}
+					error={fields.identifier.errors?.[0]}
+				/>
+				<Field
+					id={fields.password.id}
+					name={fields.password.name}
+					label="Password"
+					type="password"
+					autoComplete="current-password"
+					required
+					error={fields.password.errors?.[0]}
+				/>
+				{/* the way out for a member who cannot get in, under the box that turned them away
+				    and above the press that would turn them away again.
+
+				    the caption step is on the paragraph and not on the link, which is
+				    `.adm-footstrip`'s arrangement in packages/operator/src/styles/adm.css and the
+				    reason stated there: every type utility carries an ink with its size, so
+				    `.adm-caption` on the anchor would take the muted ink with it and the link
+				    would stop looking like one. inherited size reaches the anchor; inherited ink
+				    does not, because ./base.css states a link's own.
+
+				    it is not offered to the deployer and is not withheld from them either —
+				    their password is a deploy-time var and `requestPasswordReset` refuses
+				    their identifier by name, so what they get from /forgot is the same sentence
+				    everybody gets. `.env` is where that var is set. */}
+				<p className="adm-caption">
+					<Link to="/forgot">Forgot your password?</Link>
+				</p>
+				{googleEnabled ? (
+					/* busy and still reachable: a disabled control leaves the tab order, so switching this
+					   one off at the moment it is pressed throws the focus that pressed it to the document
+					   body, and `aria-busy` on a control nothing can reach announces to nobody. a second
+					   press while the first is in flight is stopped in the handler, because `aria-disabled`
+					   only announces the control as unavailable and stops no press. */
+					<Button
+						variant="primary"
+						size="field"
+						full
+						aria-disabled={busy || undefined}
+						aria-busy={signingIn || undefined}
+						onClick={(event) => {
+							if (busy) event.preventDefault();
+						}}
+					>
+						{SCREEN_TITLE}
+					</Button>
+				) : (
+					/* a lone submit is still an action row: `.ds-btn` is `display: flex`
+					   (packages/operator/src/registry/styles/button-css.css) and `.adm-btn` sets no
+					   `display`, so a control placed directly in a `.adm-stack` is a grid item
+					   stretched to the track and draws itself full width — which at the panel's
+					   measure is a phone-app idiom this dashboard has nowhere else. */
+					<div className="adm-actions">
+						{/* busy and still reachable: a disabled control leaves the tab order, so
+						    switching this one off at the moment it is pressed throws the focus that
+						    pressed it to the document body, and `aria-busy` on a control nothing can
+						    reach announces to nobody. a second press while the first is in flight is
+						    stopped in the handler, because `aria-disabled` only announces the control
+						    as unavailable and stops no press. */}
+						<Button
+							variant="primary"
+							aria-disabled={signingIn}
+							aria-busy={signingIn}
+							onClick={(event) => {
+								if (signingIn) event.preventDefault();
+							}}
+						>
+							{SCREEN_TITLE}
+						</Button>
+					</div>
+				)}
+			</Stack>
+		</Form>
+	);
 
 	return (
 		<PanelRoute>
@@ -471,90 +659,33 @@ function SignInScreen({
 				</Banner>
 			) : null}
 
-			{/* no `action` attribute, so this posts to the current url and the `?next=` the gate
-			    minted travels with it. */}
-			<Form method="post" {...getFormProps(form)}>
-				<Stack tight>
-					{/* the password is never seeded and never echoed: the form withholds it, so a
-					    rejection carries no value for this box and it comes back blank with the
-					    sentence under it saying why. see the note at the top of
-					    $lib/server/auth/credential.ts for whose password has no hash behind it. */}
-					{/* one box for two identities: a colleague types the address they were invited
-					    at and the deployer types their username, and the constant is what tells them
-					    apart. plain text rather than `type="email"` because a username is not one
-					    and a browser that refused to submit one would close that way in.
-
-					    the hint names the deployer's username, which is a constant and no secret: the
-					    password is the credential.
-
-					    an ordinary box in every other respect — it comes back holding what was
-					    typed, so a refused attempt is one the reader corrects rather than retypes. */}
-					<Field
-						id={fields.identifier.id}
-						name={fields.identifier.name}
-						label="Username or email address"
-						hint={
-							<>
-								The person who deployed this site signs in as{' '}
-								<InlineCode>{ADMIN_USERNAME}</InlineCode>. Everyone else uses their email address.
-							</>
-						}
-						autoComplete="username"
-						required
-						defaultValue={fields.identifier.defaultValue}
-						error={fields.identifier.errors?.[0]}
-					/>
-					<Field
-						id={fields.password.id}
-						name={fields.password.name}
-						label="Password"
-						type="password"
-						autoComplete="current-password"
-						required
-						error={fields.password.errors?.[0]}
-					/>
-					{/* the way out for a member who cannot get in, under the box that turned them away
-					    and above the press that would turn them away again.
-
-					    the caption step is on the paragraph and not on the link, which is
-					    `.adm-footstrip`'s arrangement in packages/operator/src/styles/adm.css and the
-					    reason stated there: every type utility carries an ink with its size, so
-					    `.adm-caption` on the anchor would take the muted ink with it and the link
-					    would stop looking like one. inherited size reaches the anchor; inherited ink
-					    does not, because ./base.css states a link's own.
-
-					    it is not offered to the deployer and is not withheld from them either —
-					    their password is a deploy-time var and `requestPasswordReset` refuses
-					    their identifier by name, so what they get from /forgot is the same sentence
-					    everybody gets. `.env` is where that var is set. */}
-					<p className="adm-caption">
-						<Link to="/forgot">Forgot your password?</Link>
-					</p>
-					{/* a lone submit is still an action row: `.ds-btn` is `display: flex`
-					    (packages/operator/src/registry/styles/button-css.css) and `.adm-btn` sets no
-					    `display`, so a control placed directly in a `.adm-stack` is a grid item
-					    stretched to the track and draws itself full width — which at the panel's
-					    measure is a phone-app idiom this dashboard has nowhere else. */}
-					<div className="adm-actions">
-						{/* busy and still reachable: a disabled control leaves the tab order, so
-						    switching this one off at the moment it is pressed throws the focus that
-						    pressed it to the document body, and `aria-busy` on a control nothing can
-						    reach announces to nobody. a second press while the first is in flight is
-						    stopped in the handler, because `aria-disabled` only announces the control
-						    as unavailable and stops no press. */}
+			{googleEnabled ? (
+				<div className="adm-auth-methods">
+					<Form method="post">
+						<input type="hidden" name="intent" value="google" />
 						<Button
-							variant="primary"
-							aria-disabled={signingIn}
-							aria-busy={signingIn}
+							type="submit"
+							variant="default"
+							size="field"
+							full
+							aria-disabled={busy || undefined}
+							aria-busy={googleInFlight || undefined}
 							onClick={(event) => {
-								if (signingIn) event.preventDefault();
+								if (busy) event.preventDefault();
 							}}
 						>
-							{SCREEN_TITLE}
+							<img className="adm-auth-google__mark" src={googleLogo} alt="" aria-hidden="true" />
+							<span>Continue with Google</span>
 						</Button>
+					</Form>
+					<div className="adm-divider" aria-hidden="true">
+						<span>or</span>
 					</div>
-				</Stack>
-			</Form>
+					{passwordForm}
+				</div>
+			) : (
+				passwordForm
+			)}
 		</PanelRoute>
 	);
 }
