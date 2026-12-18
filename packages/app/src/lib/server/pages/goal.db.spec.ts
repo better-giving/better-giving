@@ -82,6 +82,18 @@ describe('campaignRaised()', () => {
 		expect((await campaignRaised(db, campaign)).raisedMinor).toBe(8_500);
 	});
 
+	it('reads fresh after a gift settles or a refund posts between reads', async () => {
+		const campaign = await campaignForm();
+		const first = await gift(db, campaign, 10_000);
+		expect(await campaignRaised(db, campaign)).toEqual({ raisedMinor: 10_000 });
+
+		await gift(db, campaign, 2_500);
+		expect(await campaignRaised(db, campaign)).toEqual({ raisedMinor: 12_500 });
+
+		await refund(db, first, 4_000);
+		expect(await campaignRaised(db, campaign)).toEqual({ raisedMinor: 8_500 });
+	});
+
 	it('counts every charge of a repeating gift made through the campaign', async () => {
 		const campaign = await campaignForm();
 		await repeatingGift(db, campaign, 2_500, 2);

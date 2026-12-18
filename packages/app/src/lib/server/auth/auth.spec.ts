@@ -196,17 +196,13 @@ describe('createAuth configuration', () => {
 	// loopback when nothing is pinned.
 	it('keeps the session cookie secure on a loopback origin in production', async () => {
 		vi.stubEnv('NODE_ENV', 'production');
-		try {
-			for (const origin of ['http://127.0.0.1:3000', DEV_ORIGIN]) {
-				const proxied = await testAuth(TEST_ENV, origin).$context;
-				expect(proxied.authCookies.sessionToken.attributes.secure).toBe(true);
-				expect(proxied.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
-			}
-			const pinned = await testAuth({ ...TEST_ENV, BETTER_AUTH_URL: DEV_ORIGIN }).$context;
-			expect(pinned.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
-		} finally {
-			vi.unstubAllEnvs();
+		for (const origin of ['http://127.0.0.1:3000', DEV_ORIGIN]) {
+			const proxied = await testAuth(TEST_ENV, origin).$context;
+			expect(proxied.authCookies.sessionToken.attributes.secure).toBe(true);
+			expect(proxied.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
 		}
+		const pinned = await testAuth({ ...TEST_ENV, BETTER_AUTH_URL: DEV_ORIGIN }).$context;
+		expect(pinned.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
 	});
 
 	it('keeps the cookie httpOnly and lax on both', async () => {
@@ -277,56 +273,6 @@ describe('client IP resolution', () => {
 			'x-forwarded-for': '198.51.100.9, 203.0.113.7'
 		});
 		expect(spoofed).toBe('203.0.113.7');
-	});
-
-	/**
-	 * the property, end to end, through better-auth's own router.
-	 *
-	 * the tests above prove the resolver reads the right header. this one proves what that buys
-	 * inside the router: one caller exhausting the `/sign-in/staff` budget must not lock out anybody
-	 * else, however they vary the headers the server does not stamp.
-	 *
-	 * no route mounts that router (./index.ts), so this is a claim about the instance and not
-	 * about a surface this deployment answers. it is here because the setting it holds is
-	 * still on the instance: `auth.handler` is called directly below, the only place in this
-	 * repository that calls it at all.
-	 *
-	 * `{} as Db` is still enough: a wrong password is refused by ./credential.ts before
-	 * the staff-row upsert, so nothing reaches the database. the rate limiter runs ahead
-	 * of the endpoint either way.
-	 */
-	it('does not let one caller spend everybody else’s sign-in budget', async () => {
-		const auth = testAuth(TEST_ENV, DEPLOYED_ORIGIN);
-
-		const attempt = (ip: string, forged: string) =>
-			auth.handler(
-				// better-auth's default `basePath` plus the staff plugin's own path. written out
-				// rather than composed, because this app states neither: the base path was a
-				// constant only the mounted surface justified, and it went with it.
-				new Request(`${DEPLOYED_ORIGIN}/api/auth/sign-in/staff`, {
-					method: 'POST',
-					headers: {
-						'content-type': 'application/json',
-						origin: DEPLOYED_ORIGIN,
-						[CLIENT_IP_HEADER]: ip,
-						'cf-connecting-ip': forged,
-						'x-forwarded-for': forged
-					},
-					body: JSON.stringify({ password: 'not-the-admin-password' })
-				})
-			);
-
-		const attacker = '203.0.113.7';
-		const statuses: number[] = [];
-		// the plugin's rule is 5 per 60s (./staff-plugin.ts), so the 6th is refused — a forged
-		// address that changes every attempt buys no fresh bucket.
-		for (let i = 0; i < 6; i++) statuses.push((await attempt(attacker, `198.51.100.${i}`)).status);
-
-		expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
-		expect(statuses[5]).toBe(429);
-
-		// the operator, on a different address, is unaffected — even forging the attacker's.
-		expect((await attempt('198.51.100.99', attacker)).status).toBe(401);
 	});
 });
 

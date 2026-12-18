@@ -48,7 +48,13 @@
 	},
 	"linter": {
 		"enabled": true,
-		"rules": { "preset": "recommended" }
+		"rules": {
+			"preset": "recommended",
+			"suspicious": {
+				"noFocusedTests": "error",
+				"noTsIgnore": "error"
+			}
+		}
 	},
 	// import order was never a rule this repository held — eslint's config carried no equivalent
 	// of `organizeImports`, so leaving it on would land as a new rule arriving by accident of the

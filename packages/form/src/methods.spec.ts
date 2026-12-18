@@ -77,6 +77,7 @@ describe('the drawer rows', () => {
 
 	it('states no cost before there is an amount', () => {
 		const rows = methodRows(CONFIG, at({ amountMinor: undefined }));
+		expect(rows).toHaveLength(EVERY.length);
 		expect(rows.every((row) => row.cost === null)).toBe(true);
 	});
 

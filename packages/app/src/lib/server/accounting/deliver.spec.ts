@@ -75,6 +75,7 @@ describe('where a refusal lands', () => {
 		// must never differ is this direction: a row that waits is a row that will be sent again.
 		const waiting = ACCOUNTING_FAILURE_REASONS.filter((r) => landingOf(r) === 'attempt');
 
+		expect(waiting.length).toBeGreaterThan(0);
 		expect(waiting.every(isRetryable)).toBe(true);
 	});
 });
@@ -112,6 +113,7 @@ describe('what a run that could not send anything tells an operator', () => {
 		// else is a rule written against a state that never happens.
 		const notifying = ACCOUNTING_FAILURE_REASONS.filter((r) => blockedNoticeOf(r) !== 'never');
 
+		expect(notifying.length).toBeGreaterThan(0);
 		expect(notifying.every((r) => landingOf(r) === 'run')).toBe(true);
 	});
 });
