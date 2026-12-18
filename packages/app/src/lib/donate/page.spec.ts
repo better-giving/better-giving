@@ -707,9 +707,9 @@ describe('the share row', () => {
 		return total;
 	};
 
-	// a press is the touch floor with no edge, plane or inset of its own, only its mark, and the row
-	// around the presses draws none either: the base rule resets the control's, and the focus ring is
-	// the one shadow and the one outline, a transparent one.
+	// a press is the touch floor with no edge, plane or inset of its own, only its mark in its middle,
+	// and the row around the presses draws none either: the base rule resets the control's, and the
+	// focus ring is the one shadow and the one outline, a transparent one.
 	it('draws a share press as its mark alone, a bare circle at the touch floor', () => {
 		expect(substitute(formBase, 'var(--_row-min)')).toBe('44px');
 		expect(declared(page, '.page-share-button')).toMatchObject({
