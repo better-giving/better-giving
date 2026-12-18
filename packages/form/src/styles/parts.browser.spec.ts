@@ -15,6 +15,7 @@ import { createPledgeBlock } from '../pledge-screen';
 import type { CheckoutPorts } from '../ports';
 import type { FormConfig } from '../v1';
 import { CARD_THEME } from '../parts';
+import inputGroupSheet from '../registry/styles/input-group-css.css?inline';
 import { createSkeleton } from '../views';
 import layoutSheet from './layout.css?inline';
 import partSheet from './parts.css?inline';
@@ -604,8 +605,8 @@ describe('the sizes the card draws its type at', () => {
 
 	// the grouped boxes, the two under `Your name` and the IRA (QCD) custodian box in its own shadow
 	// root (../ira-panel.ts), take no floor from `./parts.css`: their 16px is the registry's
-	// `@media (pointer: coarse)` rule in `input-group-css.css` alone, which a later adopted sheet
-	// setting `font-size` on `.ds-float-input` would undo with every fine-pointer case still green.
+	// `@media (pointer: coarse)` rule in `input-group-css.css` alone, which a local rule behind a
+	// media condition could undo with every fine-pointer case still green.
 	//
 	// the coarse case reads the sheets rather than emulating touch: chromium's touch emulation leaves
 	// `hover: none` behind once it is turned off, which takes every later hover case in this run with
@@ -622,46 +623,64 @@ describe('the sizes the card draws its type at', () => {
 
 		type Setter = { value: string; media: string[]; registry: boolean };
 
-		/**
-		 * every rule adopted into `scope` that sets `font-size` on `.ds-float-input`, with the media
-		 * conditions it sits under and whether it is the registry's `input-group-css` sheet. only a
-		 * selector whose subject is the box counts: a mention inside `:not(…)` or `:has(…)` styles
-		 * something else, so every parenthesised argument is dropped before the subject is read.
-		 */
-		function fontSizeSetters(scope: ShadowRoot): Setter[] {
-			const found: Setter[] = [];
-			const names = (selector: string) => {
-				let flat = selector;
-				while (/\([^()]*\)/.test(flat)) flat = flat.replace(/\([^()]*\)/g, '');
-				return flat.split(',').some((one) =>
-					/\.ds-float-input(?![\w-])/.test(
-						one
-							.trim()
-							.split(/[\s>+~]+/)
-							.pop() ?? ''
-					)
-				);
+		/** every style rule's text in the registry's `input-group-css` sheet, as the browser writes it. */
+		function registryRules(): Set<string> {
+			const sheet = new CSSStyleSheet();
+			sheet.replaceSync(inputGroupSheet);
+			const texts = new Set<string>();
+			const walk = (rules: CSSRuleList) => {
+				for (const rule of Array.from(rules)) {
+					if (rule instanceof CSSStyleRule) texts.add(rule.cssText);
+					if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) walk(rule.cssRules);
+				}
 			};
-			const walk = (rules: CSSRuleList, media: string[], registry: boolean) => {
+			walk(sheet.cssRules);
+			return texts;
+		}
+
+		/**
+		 * every rule adopted into `scope` that sets the font size of one of `boxes`, with the media
+		 * conditions it sits under and whether it is one of the registry's own rules. the browser's
+		 * selector matching decides which rules reach a box, so `:where(…)`, `[part~='field']` or a
+		 * type selector count the same as the class; a rule held to `:focus` or `:hover` counts too,
+		 * since the box is read at rest.
+		 */
+		function fontSizeSetters(scope: ShadowRoot, boxes: readonly HTMLElement[]): Setter[] {
+			const found: Setter[] = [];
+			const registry = registryRules();
+			const reaches = (selector: string) => {
+				const atRest = selector.replace(
+					/:(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g,
+					''
+				);
+				return boxes.some((box) => {
+					for (const one of [selector, atRest]) {
+						try {
+							if (box.matches(one)) return true;
+						} catch {
+							// a selector `matches` cannot take, such as one ending in a pseudo-element, styles no box.
+						}
+					}
+					return false;
+				});
+			};
+			const walk = (rules: CSSRuleList, media: string[]) => {
 				for (const rule of Array.from(rules)) {
 					if (rule instanceof CSSStyleRule) {
-						if (names(rule.selectorText) && rule.style.fontSize !== '') {
-							found.push({ value: rule.style.fontSize, media, registry });
+						const value = rule.style.fontSize || rule.style.getPropertyValue('font');
+						if (value !== '' && reaches(rule.selectorText)) {
+							found.push({ value, media, registry: registry.has(rule.cssText) });
 						}
-						walk(rule.cssRules, media, registry);
+						walk(rule.cssRules, media);
 					} else if (rule instanceof CSSMediaRule) {
-						walk(rule.cssRules, [...media, rule.conditionText], registry);
+						walk(rule.cssRules, [...media, rule.conditionText]);
 					} else if (rule instanceof CSSGroupingRule) {
-						walk(rule.cssRules, media, registry);
+						walk(rule.cssRules, media);
 					}
 				}
 			};
 			for (const sheet of [...scope.adoptedStyleSheets, ...Array.from(scope.styleSheets)]) {
-				const registry = Array.from(sheet.cssRules).some(
-					(rule) =>
-						rule instanceof CSSStyleRule && rule.selectorText.includes('.ds-input-group-fieldset')
-				);
-				walk(sheet.cssRules, [], registry);
+				walk(sheet.cssRules, []);
 			}
 			return found;
 		}
@@ -684,19 +703,25 @@ describe('the sizes the card draws its type at', () => {
 				const { shadow, iraHost } = await custodianOnReview();
 
 				for (const scope of [shadow, iraHost.shadowRoot as ShadowRoot]) {
-					const setters = fontSizeSetters(scope);
+					const boxes = Array.from(scope.querySelectorAll<HTMLElement>('.ds-float-input'));
+					const box = boxes[0] as HTMLElement;
+					const setters = fontSizeSetters(scope, boxes);
 					const coarse = setters.filter((setter) =>
 						setter.media.some((condition) => /pointer:\s*coarse/.test(condition))
 					);
-					const box = scope.querySelector('.ds-float-input') as HTMLElement;
 
 					expect(coarse.length, box.id).toBe(1);
+					// a local rule on every pointer, such as the form's own `font-size: inherit` reset on
+					// controls, is the fine-pointer rows' to catch; only one behind a media condition can
+					// undo the registry's on a phone while those rows stay green.
 					expect(
-						setters.filter((setter) => !setter.registry).map((setter) => setter.value),
+						setters
+							.filter((setter) => !setter.registry && setter.media.length > 0)
+							.map((setter) => `${setter.media.join(' and ')} ${setter.value}`),
 						box.id
 					).toEqual([]);
 
-					// the coarse value resolved where the box stands, so it reads the card's `--ds-rem`.
+					// the coarse value resolved beside the box, so it reads the `--ds-rem` the box inherits.
 					const probe = document.createElement('span');
 					probe.style.fontSize = coarse[0]?.value ?? '';
 					(box.parentElement as HTMLElement).appendChild(probe);

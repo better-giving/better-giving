@@ -480,7 +480,7 @@ describe('the address on receipts', () => {
 describe('Discard', () => {
 	const STORED = { mission: 'Feed every family in the valley.', brand_colour: '#1f6feb' };
 
-	// the address box kind is the street case above.
+	// the address boxes are covered by the street case above.
 	it.each([
 		['a one-line box', 'input[name="legal_name"]', 'Riverbank Fund', 'Riverbank Trust'],
 		[
