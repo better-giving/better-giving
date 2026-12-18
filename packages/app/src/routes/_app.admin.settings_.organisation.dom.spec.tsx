@@ -455,7 +455,6 @@ describe('the address on receipts', () => {
 		expect(country.hasAttribute('aria-invalid')).toBe(false);
 		expect(errorOf(country)).toBeNull();
 	});
-
 });
 
 describe('Discard', () => {
