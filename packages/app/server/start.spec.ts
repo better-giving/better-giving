@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -138,6 +139,12 @@ const STATIC_DIR = resolve(import.meta.dirname, '../static');
 /** where stripe's live mode reads the apple pay domain association file. */
 const APPLE_PAY_FILE = '/.well-known/apple-developer-merchantid-domain-association';
 
+// sha256 of the file as downloaded from
+// https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association (9094 bytes, no
+// trailing newline). it changes only when stripe reissues the file; a diff here from an editor or
+// line-ending rewrite is the failure this pin exists to catch.
+const APPLE_PAY_FILE_SHA256 = '2de7b483319c713bf649352f7f158f1fedbda92f546bebfe576ae0a2d2c526c6';
+
 describe('the apple pay domain association file', () => {
 	it('is served at its well-known path as plain text, with no redirect', async () => {
 		globalThis.doorbellProbe = { run: Promise.resolve(), stop: () => {} };
@@ -158,6 +165,6 @@ describe('the apple pay domain association file', () => {
 
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8');
-		expect(body.equals(readFileSync(join(STATIC_DIR, APPLE_PAY_FILE)))).toBe(true);
+		expect(createHash('sha256').update(body).digest('hex')).toBe(APPLE_PAY_FILE_SHA256);
 	});
 });
