@@ -654,29 +654,40 @@ describe('every colour lands on the radix step for its job', () => {
 });
 
 describe('the share row', () => {
-	// a press is the touch floor with no edge, plane or inset of its own: only its mark is drawn.
+	// a press is the touch floor with no edge, plane or inset of its own: only its mark is drawn. the
+	// base rule resets the control's own edge, plane and inset, and the focus ring is the one shadow.
 	it('draws a share press as its mark alone, a bare circle at the touch floor', () => {
 		expect(substitute(formBase, 'var(--_row-min)')).toBe('44px');
-		const press = declared(page, '.page-share-button');
-		expect(press).toMatchObject({
+		expect(declared(page, '.page-share-button')).toMatchObject({
 			'inline-size': 'var(--_row-min)',
 			'block-size': 'var(--_row-min)',
-			padding: '0',
-			border: '0',
-			'border-radius': '50%',
-			background: 'none',
-			color: 'var(--_n11)'
+			'border-radius': '50%'
 		});
-		expect(press['box-shadow']).toBeUndefined();
+		const shareSelector = /\.page-share-(?:button|mark|brand|row)\b/;
+		const edgeOrPlane = /^(?:border|background|box-shadow|padding)/;
 		expect(
 			page
-				.filter(
-					({ at, decls }) =>
-						at.at(-1)?.includes('.page-share-button') &&
-						(decls.border !== undefined || decls.background !== undefined)
+				.filter(({ at }) => shareSelector.test(at.at(-1) ?? ''))
+				.flatMap(({ at, decls }) =>
+					Object.keys(decls)
+						.filter((property) => edgeOrPlane.test(property))
+						.map((property) => `${at.at(-1)} | ${property}`)
 				)
-				.map(({ at }) => at.at(-1))
-		).toEqual(['.page-share-button']);
+				.sort()
+		).toEqual(
+			[
+				'.page-share-button | background',
+				'.page-share-button | border',
+				'.page-share-button | border-radius',
+				'.page-share-button | padding',
+				'.page-ground .page-share-button:focus-visible | box-shadow'
+			].sort()
+		);
+		expect(declared(page, '.page-share-button')).toMatchObject({
+			padding: '0',
+			border: '0',
+			background: 'none'
+		});
 	});
 
 	// every mark's ink is one width: a network's square file fills its box and states only its
@@ -697,23 +708,37 @@ describe('the share row', () => {
 	});
 
 	// with no plane to step, a pointer and a press answer on the mark itself, a hover under a fine
-	// pointer only.
-	it('answers a pointer on the mark: a glyph in the full ink, a network file dimmed', () => {
+	// pointer only. a bare glyph's colours are in the colour table above; a network's file dims.
+	it('answers a pointer on a network’s file with a dim, a hover under a fine pointer only', () => {
 		const FINE = '@media (hover: hover) and (pointer: fine)';
-		const BARE = ".page-share-button[data-mark='bare']:not([data-copy='failed'])";
-		const GROUNDED = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
-		expect(declared(page, FINE, `${BARE}:hover`)).toEqual({ color: 'var(--_n12)' });
-		expect(declared(page, `${BARE}:active`)).toEqual({ color: 'var(--_n12)' });
-		expect(declared(page, FINE, `${GROUNDED}:hover .page-share-brand`)).toEqual({
+		const NETWORK_FILE = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
+		expect(declared(page, FINE, `${NETWORK_FILE}:hover .page-share-brand`)).toEqual({
 			filter: 'var(--page-share-hover)'
 		});
-		expect(declared(page, `${GROUNDED}:active .page-share-brand`)).toEqual({
+		expect(declared(page, `${NETWORK_FILE}:active .page-share-brand`)).toEqual({
 			filter: 'var(--page-share-active)'
 		});
 		expect(declared(page, '.page-ground .page-share-button:focus-visible')).toEqual({
 			outline: 'var(--_focus-width) solid transparent',
 			'box-shadow': '0 0 0 var(--_focus-width) var(--page-ring)'
 		});
+	});
+
+	// a refused copy's red outlasts a pointer and a press only because every ink a pointer sets on a
+	// press leaves it out.
+	it('keeps a refused copy’s red out of every pointer rule that sets an ink', () => {
+		const inkOnPointer = page.filter(
+			({ at, decls }) =>
+				/\.page-share-button/.test(at.at(-1) ?? '') &&
+				/:(?:hover|active)\b/.test(at.at(-1) ?? '') &&
+				decls.color !== undefined
+		);
+		expect(inkOnPointer.length).toBeGreaterThan(0);
+		expect(
+			inkOnPointer
+				.filter(({ at }) => !at.at(-1)?.includes(":not([data-copy='failed'])"))
+				.map(({ at }) => at.at(-1))
+		).toEqual([]);
 	});
 
 	it('labels the row in the quiet ink, a step under a heading', () => {
