@@ -68,11 +68,7 @@ function submit(root: HTMLElement): HTMLButtonElement {
 	return found as HTMLButtonElement;
 }
 
-/** fills both boxes and presses the submit; the form validates on the client before it sends. */
-async function accept(root: HTMLElement): Promise<void> {
-	const form = root.querySelector('form');
-	if (form === null) throw new Error('the screen drew no form');
-
+async function fillAccept(root: HTMLElement): Promise<void> {
 	await act(async () => {
 		// through the prototype setter, which is what react's own change tracking reads.
 		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -86,6 +82,14 @@ async function accept(root: HTMLElement): Promise<void> {
 			filled.dispatchEvent(new Event('input', { bubbles: true }));
 		}
 	});
+}
+
+/** fills both boxes and presses the submit; the form validates on the client before it sends. */
+async function accept(root: HTMLElement): Promise<void> {
+	const form = root.querySelector('form');
+	if (form === null) throw new Error('the screen drew no form');
+
+	await fillAccept(root);
 	await act(async () => {
 		form.requestSubmit(submit(root));
 	});
@@ -185,11 +189,15 @@ it('locks both buttons and marks only Continue with Google busy while Google acc
 	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
 	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
 	expect(passwordButton?.getAttribute('aria-busy')).toBeNull();
+
+	await fillAccept(root);
 	await act(async () => passwordButton?.click());
+	await act(async () => googleButton?.click());
 	expect(posted).toEqual(['google']);
 });
 
 it('locks both buttons and marks only Set password and sign in busy while password accept is in flight', async () => {
+	const posted: string[] = [];
 	const Stub = createRoutesStub([
 		{
 			path: '/join',
@@ -205,7 +213,11 @@ it('locks both buttons and marks only Set password and sign in busy while passwo
 					params: {},
 					matches: []
 				}),
-			action: () => new Promise<never>(() => {})
+			action: async ({ request }) => {
+				const fd = await request.formData();
+				posted.push(String(fd.get('intent') ?? 'password'));
+				return new Promise<never>(() => {});
+			}
 		}
 	]);
 	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
@@ -213,18 +225,7 @@ it('locks both buttons and marks only Set password and sign in busy while passwo
 	const passwordForm = forms[1] as HTMLFormElement;
 	const [googleButton, passwordButton] = [...root.querySelectorAll('button')];
 
-	await act(async () => {
-		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-		for (const [selector, typed] of [
-			['input[name="name"]', 'A Colleague'],
-			['input[type="password"]', 'a-very-long-random-member-password']
-		] as const) {
-			const filled = root.querySelector(selector);
-			if (filled === null) throw new Error(`the screen drew no ${selector}`);
-			setter?.call(filled, typed);
-			filled.dispatchEvent(new Event('input', { bubbles: true }));
-		}
-	});
+	await fillAccept(root);
 	await act(async () => {
 		passwordForm.requestSubmit(passwordButton);
 	});
@@ -233,4 +234,8 @@ it('locks both buttons and marks only Set password and sign in busy while passwo
 	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
 	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
 	expect(googleButton?.getAttribute('aria-busy')).toBeNull();
+
+	await act(async () => googleButton?.click());
+	await act(async () => passwordButton?.click());
+	expect(posted).toEqual(['password']);
 });

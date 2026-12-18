@@ -88,15 +88,7 @@ function box(root: HTMLElement, selector: string): HTMLInputElement {
 	return found as HTMLInputElement;
 }
 
-/**
- * fills both boxes and presses the submit, which is what it takes to get a post out of this screen:
- * the form validates on the client before it sends (`shouldValidate: 'onSubmit'` in
- * $lib/admin/use-admin-form.ts), so a screen with either box empty never reaches the action at all.
- */
-async function signIn(root: HTMLElement): Promise<void> {
-	const form = root.querySelector('form');
-	if (form === null) throw new Error('the screen drew no form');
-
+async function fillCredentials(root: HTMLElement): Promise<void> {
 	await act(async () => {
 		// through the prototype setter, which is what react's own change tracking reads — assigning
 		// `.value` leaves it believing the box still holds what it rendered.
@@ -110,6 +102,18 @@ async function signIn(root: HTMLElement): Promise<void> {
 			filled.dispatchEvent(new Event('input', { bubbles: true }));
 		}
 	});
+}
+
+/**
+ * fills both boxes and presses the submit, which is what it takes to get a post out of this screen:
+ * the form validates on the client before it sends (`shouldValidate: 'onSubmit'` in
+ * $lib/admin/use-admin-form.ts), so a screen with either box empty never reaches the action at all.
+ */
+async function signIn(root: HTMLElement): Promise<void> {
+	const form = root.querySelector('form');
+	if (form === null) throw new Error('the screen drew no form');
+
+	await fillCredentials(root);
 	await act(async () => {
 		form.requestSubmit(submit(root));
 	});
@@ -245,9 +249,16 @@ it('draws Continue with Google, an or divider, and keeps Username or email addre
 	const identifierInput = box(root, 'input[name="identifier"]');
 	expect(labelOf(root, 'input[name="identifier"]')).toBe('Username or email address');
 	expect(identifierInput.type).toBe('text');
-	expect(root.textContent).toContain('admin');
+	const described = identifierInput.getAttribute('aria-describedby') ?? '';
+	const hint = described
+		.split(' ')
+		.map((id) => document.getElementById(id))
+		.find((element) => element?.textContent?.startsWith('The person'));
+	expect(hint?.querySelector('code')?.textContent).toBe('admin');
 	expect(root.querySelector('.adm-banner__word')?.textContent).toBe('Not signed in');
-	expect(root.textContent).toContain('That Google account isn’t on this site’s team.');
+	expect(root.querySelector('.adm-banner')?.textContent).toContain(
+		'That Google account isn’t on this site’s team.'
+	);
 });
 
 it('locks both sign-in buttons and marks only Google busy while Continue with Google is in flight', async () => {
@@ -286,11 +297,15 @@ it('locks both sign-in buttons and marks only Google busy while Continue with Go
 	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
 	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
 	expect(passwordButton?.getAttribute('aria-busy')).toBeNull();
+
+	await fillCredentials(root);
 	await act(async () => passwordButton?.click());
+	await act(async () => googleButton?.click());
 	expect(posted).toEqual(['google']);
 });
 
 it('locks both sign-in buttons and marks only Sign in busy while password sign-in is in flight', async () => {
+	const posted: string[] = [];
 	const Stub = createRoutesStub([
 		{
 			path: '/login',
@@ -306,7 +321,11 @@ it('locks both sign-in buttons and marks only Sign in busy while password sign-i
 					params: {},
 					matches: []
 				}),
-			action: () => new Promise<never>(() => {})
+			action: async ({ request }) => {
+				const fd = await request.formData();
+				posted.push(String(fd.get('intent') ?? 'password'));
+				return new Promise<never>(() => {});
+			}
 		},
 		{ path: '/forgot', Component: () => null }
 	]);
@@ -315,17 +334,7 @@ it('locks both sign-in buttons and marks only Sign in busy while password sign-i
 	const passwordForm = forms[1] as HTMLFormElement;
 	const [googleButton, passwordButton] = [...root.querySelectorAll('button')];
 
-	await act(async () => {
-		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-		for (const [selector, typed] of [
-			['input[name="identifier"]', ADMIN_USERNAME],
-			['input[type="password"]', 'a-very-long-random-staff-password']
-		] as const) {
-			const filled = box(root, selector);
-			setter?.call(filled, typed);
-			filled.dispatchEvent(new Event('input', { bubbles: true }));
-		}
-	});
+	await fillCredentials(root);
 	await act(async () => {
 		passwordForm.requestSubmit(passwordButton);
 	});
@@ -334,4 +343,78 @@ it('locks both sign-in buttons and marks only Sign in busy while password sign-i
 	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
 	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
 	expect(googleButton?.getAttribute('aria-busy')).toBeNull();
+
+	await act(async () => googleButton?.click());
+	await act(async () => passwordButton?.click());
+	expect(posted).toEqual(['password']);
+});
+
+it('supersedes a ?google_error= banner once actionData returns from submitting the form', () => {
+	const formErrorStub = createRoutesStub([
+		{
+			path: '/login',
+			Component: () =>
+				createElement(Login as never, {
+					loaderData: {
+						orgName: 'Riverside Food Pantry',
+						passwordReset: false,
+						googleEnabled: true,
+						googleError: 'Google sign-in didn’t finish. Try again.'
+					},
+					actionData: {
+						form: {
+							id: 'login',
+							result: {
+								status: 'error',
+								error: {
+									'': [
+										'That username or email address and password do not match a member of this organisation.'
+									]
+								}
+							}
+						}
+					},
+					params: {},
+					matches: []
+				})
+		},
+		{ path: '/forgot', Component: () => null }
+	]);
+	const formErrorRoot = mount(createElement(formErrorStub, { initialEntries: ['/login'] }));
+	expect(formErrorRoot.querySelector('.adm-banner__word')?.textContent).toBe('Not signed in');
+	expect(formErrorRoot.querySelector('.adm-banner__text')?.textContent).toBe(
+		'That username or email address and password do not match a member of this organisation.'
+	);
+	expect(formErrorRoot.querySelector('.adm-banner')?.textContent).not.toContain(
+		'Google sign-in didn’t finish.'
+	);
+
+	const fieldErrorStub = createRoutesStub([
+		{
+			path: '/login',
+			Component: () =>
+				createElement(Login as never, {
+					loaderData: {
+						orgName: 'Riverside Food Pantry',
+						passwordReset: false,
+						googleEnabled: true,
+						googleError: 'Google sign-in didn’t finish. Try again.'
+					},
+					actionData: {
+						form: {
+							id: 'login',
+							result: {
+								status: 'error',
+								error: { password: ['required'] }
+							}
+						}
+					},
+					params: {},
+					matches: []
+				})
+		},
+		{ path: '/forgot', Component: () => null }
+	]);
+	const fieldErrorRoot = mount(createElement(fieldErrorStub, { initialEntries: ['/login'] }));
+	expect(fieldErrorRoot.querySelector('.adm-banner')).toBeNull();
 });

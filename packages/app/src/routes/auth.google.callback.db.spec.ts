@@ -26,6 +26,7 @@ import {
 } from '$lib/server/db/auth-schema';
 import { createDb } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
+import { orgProfile } from '$lib/server/db/schema';
 import { COOKIE_SCHEME_HEADER } from '$lib/server/runtime/cookie-scheme';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
@@ -51,6 +52,7 @@ interface FakeAdapter {
 	readonly adapter: GoogleAuthAdapter;
 	lastNonce: string | null;
 	lastStartOrigin: string | null;
+	lastVerifyOrigin: string | null;
 	lastVerifyAdapterState: string | undefined;
 	startResult: StartGoogleAuthResult;
 	nextVerify: VerifyGoogleAuthResult;
@@ -60,6 +62,7 @@ function fakeAdapter(identity: { sub?: string; email?: string; name?: string } =
 	const state: FakeAdapter = {
 		lastNonce: null,
 		lastStartOrigin: null,
+		lastVerifyOrigin: null,
 		lastVerifyAdapterState: undefined,
 		startResult: {
 			ok: true,
@@ -83,7 +86,8 @@ function fakeAdapter(identity: { sub?: string; email?: string; name?: string } =
 				}
 				return state.startResult;
 			},
-			async verify({ adapterState }) {
+			async verify({ origin, adapterState }) {
+				state.lastVerifyOrigin = origin;
 				state.lastVerifyAdapterState = adapterState;
 				return state.nextVerify;
 			}
@@ -116,9 +120,9 @@ function makeArgs<T>(request: Request, pattern: string, env: Env): T {
 	} as T;
 }
 
-function secureHeaders(extra: Record<string, string> = {}): Headers {
+function secureHeaders(extra: Record<string, string> = {}, origin = ORIGIN): Headers {
 	return new Headers({
-		origin: ORIGIN,
+		origin,
 		[COOKIE_SCHEME_HEADER]: 'https:',
 		...extra
 	});
@@ -130,14 +134,17 @@ function cookiePairFrom(response: Response, name: string): string {
 	return found.split(';', 1)[0] ?? '';
 }
 
-function googleFormRequest(path: string, cookie?: string): Request {
+function googleFormRequest(path: string, cookie?: string, origin = ORIGIN): Request {
 	const body = new URLSearchParams({ intent: 'google' });
-	return new Request(`${ORIGIN}${path}`, {
+	return new Request(`${origin}${path}`, {
 		method: 'POST',
-		headers: secureHeaders({
-			'content-type': 'application/x-www-form-urlencoded',
-			...(cookie ? { cookie } : {})
-		}),
+		headers: secureHeaders(
+			{
+				'content-type': 'application/x-www-form-urlencoded',
+				...(cookie ? { cookie } : {})
+			},
+			origin
+		),
 		body
 	});
 }
@@ -180,7 +187,8 @@ describe('Google auth callback route', () => {
 			db.delete(authSession),
 			db.delete(authAccount),
 			db.delete(authMemberInvitation),
-			db.delete(authUser)
+			db.delete(authUser),
+			db.delete(orgProfile)
 		]);
 	});
 
@@ -721,8 +729,171 @@ describe('Google auth callback route', () => {
 		expect(errorSpy.mock.calls.flat().join(' ')).not.toContain('super-secret-code');
 	});
 
+	it('redirects /auth/google/callback to /login?google_error=failed and clears state on missing/tampered state or failed verification', async () => {
+		const fake = fakeAdapter({ sub: 'sub-x', email: 'x@riverside.org' });
+		const env = buildEnv({}, fake.adapter);
+
+		for (const cookie of [undefined, '__Host-bg_google_state=tampered-cookie-value']) {
+			const cbRes = await callbackLoader(
+				makeArgs<CallbackRoute.LoaderArgs>(
+					new Request(`${ORIGIN}/auth/google/callback?code=c&state=s`, {
+						headers: secureHeaders(cookie ? { cookie } : {})
+					}),
+					'/auth/google/callback',
+					env
+				)
+			);
+			expect(cbRes.status).toBe(303);
+			expect(cbRes.headers.get('location')).toBe('/login?google_error=failed');
+			expect(cbRes.headers.get('cache-control')).toBe('no-store');
+			expect(
+				cbRes.headers
+					.getSetCookie()
+					.some((c) => c.startsWith('__Host-bg_google_state=;') && c.includes('Max-Age=0'))
+			).toBe(true);
+		}
+
+		const startRes = (await loginAction(
+			makeArgs<LoginRoute.ActionArgs>(
+				googleFormRequest('/login?next=%2Fadmin%2Fforms'),
+				'/login',
+				env
+			)
+		)) as Response;
+		const statePair = cookiePairFrom(startRes, '__Host-bg_google_state');
+		fake.nextVerify = { ok: false, reason: 'invalid' };
+
+		const invalidRes = await callbackLoader(
+			makeArgs<CallbackRoute.LoaderArgs>(
+				new Request(`${ORIGIN}/auth/google/callback?code=c&state=${fake.lastNonce}`, {
+					headers: secureHeaders({ cookie: statePair })
+				}),
+				'/auth/google/callback',
+				env
+			)
+		);
+		expect(invalidRes.status).toBe(303);
+		expect(invalidRes.headers.get('location')).toBe(
+			'/login?next=%2Fadmin%2Fforms&google_error=failed'
+		);
+		expect(invalidRes.headers.get('cache-control')).toBe('no-store');
+		expect(
+			invalidRes.headers
+				.getSetCookie()
+				.some((c) => c.startsWith('__Host-bg_google_state=;') && c.includes('Max-Age=0'))
+		).toBe(true);
+	});
+
+	it('handles adapter.start failures and throws on POST /login and POST /join intent=google', async () => {
+		const db = createDb(client);
+		const invited = await inviteMember(db, {
+			email: 'start-fail@riverside.org',
+			now: new Date(),
+			invitedBy: STAFF_USER_ID
+		});
+		if (!invited.ok) throw new Error(invited.reason);
+
+		const unconfiguredAdapter: GoogleAuthAdapter = {
+			start: async () => ({ ok: false, reason: 'unconfigured' }),
+			verify: async () => ({ ok: false, reason: 'unconfigured' })
+		};
+		const throwingAdapter: GoogleAuthAdapter = {
+			start: async () => {
+				throw new Error('oauth start boom');
+			},
+			verify: async () => ({ ok: false, reason: 'unconfigured' })
+		};
+
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		for (const adapter of [unconfiguredAdapter, throwingAdapter]) {
+			const env = buildEnv({}, adapter);
+			const loginRes = (await loginAction(
+				makeArgs<LoginRoute.ActionArgs>(
+					googleFormRequest('/login?next=%2Fadmin%2Fforms'),
+					'/login',
+					env
+				)
+			)) as Response;
+			expect(loginRes.status).toBe(303);
+			expect(loginRes.headers.get('location')).toBe(
+				'/login?next=%2Fadmin%2Fforms&google_error=failed'
+			);
+
+			const joinRes = await joinAction(
+				makeArgs<JoinRoute.ActionArgs>(
+					googleFormRequest(`/join?token=${invited.token}`),
+					'/join',
+					env
+				)
+			);
+			expect(joinRes).not.toBeInstanceOf(Response);
+			if (!(joinRes instanceof Response)) {
+				expect(joinRes.init?.status).toBe(500);
+				expect(joinRes.data.form.result.error?.['']?.[0]).toBe(GOOGLE_ERROR_MESSAGES.failed);
+			}
+		}
+		expect(errorSpy).toHaveBeenCalled();
+	});
+
+	it('omits googleEnabled and googleError on GET /login when Google sign-in is unconfigured', async () => {
+		const res = await loginLoader(
+			makeArgs<LoginRoute.LoaderArgs>(
+				new Request(`${ORIGIN}/login?google_error=not_a_member`, { headers: secureHeaders() }),
+				'/login',
+				buildEnv()
+			)
+		);
+		expect('googleEnabled' in res.data).toBe(false);
+		expect('googleError' in res.data).toBe(false);
+	});
+
+	it('forwards BETTER_AUTH_URL pinned origin to adapter.start and adapter.verify across hosts', async () => {
+		const fake = fakeAdapter({ sub: 'sub-pinned', email: 'pinned@riverside.org' });
+		const env = buildEnv({ BETTER_AUTH_URL: 'https://donate.example.org/admin/' }, fake.adapter);
+		const incomingHost = 'https://internal.proxy.local';
+
+		const startRes = (await loginAction(
+			makeArgs<LoginRoute.ActionArgs>(
+				googleFormRequest('/login', undefined, incomingHost),
+				'/login',
+				env
+			)
+		)) as Response;
+		expect(startRes.status).toBe(303);
+		expect(fake.lastStartOrigin).toBe('https://donate.example.org');
+
+		const statePair = cookiePairFrom(startRes, '__Host-bg_google_state');
+		await callbackLoader(
+			makeArgs<CallbackRoute.LoaderArgs>(
+				new Request(`${incomingHost}/auth/google/callback?code=c&state=${fake.lastNonce}`, {
+					headers: secureHeaders({ cookie: statePair }, incomingHost)
+				}),
+				'/auth/google/callback',
+				env
+			)
+		);
+		expect(fake.lastVerifyOrigin).toBe('https://donate.example.org');
+
+		const db = createDb(client);
+		const invited = await inviteMember(db, {
+			email: 'join-pinned@riverside.org',
+			now: new Date(),
+			invitedBy: STAFF_USER_ID
+		});
+		if (!invited.ok) throw new Error(invited.reason);
+		fake.lastStartOrigin = null;
+		const joinStart = (await joinAction(
+			makeArgs<JoinRoute.ActionArgs>(
+				googleFormRequest(`/join?token=${invited.token}`, undefined, incomingHost),
+				'/join',
+				env
+			)
+		)) as Response;
+		expect(joinStart.status).toBe(303);
+		expect(fake.lastStartOrigin).toBe('https://donate.example.org');
+	});
+
 	it('hides ownPassword on /admin/members and blocks /admin/members/password for Google-only members', async () => {
-		await run(stmt('delete from org_profile'));
 		await run(
 			stmt(
 				`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
@@ -815,5 +986,75 @@ describe('Google auth callback route', () => {
 		expect(payload.form.result.error?.['']?.[0]).toContain(
 			'This account signs in with Google and has no password to change.'
 		);
+	});
+
+	it('keeps ownPassword true on /admin/members and allows /admin/members/password for dual-auth members', async () => {
+		await run(
+			stmt(
+				`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
+				 values ('default', 'Riverbank Trust', '12-3456789', 'alerts@example.org', 0, 0)`
+			)
+		);
+
+		const member = await seedMember('dual@riverside.org', 'Dual Auth');
+		const fake = fakeAdapter({
+			sub: 'sub-dual',
+			email: 'dual@riverside.org',
+			name: 'Dual Auth'
+		});
+		const env = buildEnv(
+			{
+				STRIPE_SECRET_KEY: 'sk_test_x',
+				STRIPE_PUBLISHABLE_KEY: 'pk_test_x',
+				SMTP_HOST: 'smtp.example.org',
+				SMTP_USERNAME: 'apikey',
+				SMTP_PASSWORD: 'mail-secret',
+				MAIL_FROM: 'giving@example.org'
+			},
+			fake.adapter
+		);
+
+		const startRes = (await loginAction(
+			makeArgs<LoginRoute.ActionArgs>(googleFormRequest('/login'), '/login', env)
+		)) as Response;
+		const cbRes = await callbackLoader(
+			makeArgs<CallbackRoute.LoaderArgs>(
+				new Request(`${ORIGIN}/auth/google/callback?code=c&state=${fake.lastNonce}`, {
+					headers: secureHeaders({ cookie: cookiePairFrom(startRes, '__Host-bg_google_state') })
+				}),
+				'/auth/google/callback',
+				env
+			)
+		);
+		expect(cbRes.status).toBe(303);
+
+		const db = createDb(client);
+		expect(await hasPasswordCredential(db, member.id)).toBe(true);
+		const accounts = await db.select().from(authAccount).where(eq(authAccount.userId, member.id));
+		expect(accounts.map((a) => a.providerId).sort()).toEqual(['credential', 'google']);
+
+		const sessionCookie = cookiePairFrom(cbRes, '__Host-better-auth.session_token');
+		const membersRequest = mountRoutes([
+			{ path: undefined, module: appLayout },
+			{ path: 'admin/members', module: membersRoute }
+		]);
+		const membersRes = await membersRequest(
+			new Request(`${ORIGIN}/admin/members`, { headers: { cookie: sessionCookie } }),
+			{ env }
+		);
+		expect(membersRes.status).toBe(200);
+		const membersData = (await membersRes.json()) as { mayManage: boolean; ownPassword: boolean };
+		expect(membersData.mayManage).toBe(false);
+		expect(membersData.ownPassword).toBe(true);
+
+		const passwordRequest = mountRoutes([
+			{ path: undefined, module: appLayout },
+			{ path: 'admin/members/password', module: passwordRoute }
+		]);
+		const getPassword = await passwordRequest(
+			new Request(`${ORIGIN}/admin/members/password`, { headers: { cookie: sessionCookie } }),
+			{ env }
+		);
+		expect(getPassword.status).toBe(200);
 	});
 });
