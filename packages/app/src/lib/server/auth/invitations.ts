@@ -416,10 +416,12 @@ function mintToken(): string {
 }
 
 /** SHA-256 of the token, as the 64 lowercase hex characters `token_hash` stores. */
-async function hashToken(token: string): Promise<string> {
+export async function hashInvitationToken(token: string): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+const hashToken = hashInvitationToken;
 
 /**
  * the row a token names, found by the unique index on `token_hash`.

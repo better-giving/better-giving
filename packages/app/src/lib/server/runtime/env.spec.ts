@@ -13,4 +13,12 @@ describe('readEnv', () => {
 	it('has no CONFIG_CACHE key where the host passes none', () => {
 		expect('CONFIG_CACHE' in readEnv({}, specRateLimiters())).toBe(false);
 	});
+
+	it('has no GOOGLE_AUTH_ADAPTER key when omitted, even if present on string source', () => {
+		const env = readEnv(
+			{ GOOGLE_AUTH_ADAPTER: 'not-an-adapter' } as Record<string, string | undefined>,
+			specRateLimiters()
+		);
+		expect('GOOGLE_AUTH_ADAPTER' in env).toBe(false);
+	});
 });

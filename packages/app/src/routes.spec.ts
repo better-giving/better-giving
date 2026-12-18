@@ -7,6 +7,7 @@ import {
 	QUICKBOOKS_CALLBACK_PATH,
 	QUICKBOOKS_CONNECT_PATH
 } from '$lib/server/accounting/connect-link';
+import { GOOGLE_CALLBACK_PATH } from '$lib/server/auth/google';
 import { AGENT_PROMPT_PATH, OPENAPI_PATH } from '$lib/server/integrations/openapi';
 import { CONNECTOR_BASE_PATH } from '$lib/server/connector/surface';
 import { PHOTO_LINK_PATH } from '$lib/server/connector/photos';
@@ -211,6 +212,13 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// charges nothing, exactly as routes/join.tsx charges nothing: the sign-in bucket bounds
 	// guessing at a credential, and a random token from a mailbox is not one anybody guesses at.
 	'routes/reset.tsx',
+	// where Google sends the browser back after OAuth authorization for a team member signing in
+	// from `/login` or accepting an invitation from `/join`. unauthenticated because the caller is
+	// returning from Google with no session yet; what stands in for one is the AES-256-GCM state
+	// cookie (`__Host-bg_google_state`, cleared on every redirect), PKCE S256 verification against
+	// Google's token endpoint (or an injected `GOOGLE_AUTH_ADAPTER`), and a constant-time nonce
+	// match. answers 404 when Google sign-in is unconfigured ($lib/server/auth/google.ts).
+	'routes/auth.google.callback.ts',
 	// the public api's own layout. it is here because it is a route in its own right — a layout
 	// with a path is a branch in the tree — and it answers `/api/v1` itself with a 404 naming the
 	// surface. what everything beneath it owes instead of a session starts here: the rate limit is
@@ -769,6 +777,7 @@ describe('the route surface', () => {
 		{ address: '/join', file: 'routes/join.tsx' },
 		{ address: '/forgot', file: 'routes/forgot.tsx' },
 		{ address: '/reset', file: 'routes/reset.tsx' },
+		{ address: GOOGLE_CALLBACK_PATH, file: 'routes/auth.google.callback.ts' },
 		{ address: '/admin', file: 'routes/_app.admin._index.tsx' },
 		{ address: '/', file: DONOR_PAGE },
 		{ address: '/donate', file: DONOR_PAGE_REDIRECT },

@@ -10,6 +10,7 @@ import { authAccount, authSession, authUser, authVerification } from '$lib/serve
 import { type AuthEnv, isLoopbackHost, pinnedOrigin } from './env';
 import { MEMBER_PASSWORD_MIN_LENGTH } from './invitations';
 import { deleteResetLinks } from './reset-links';
+import { googleMemberPlugin } from './google-plugin';
 import { staffCredentialPlugin } from './staff-plugin';
 
 export { publishedOrigin, readAuthEnv, readPin, type AuthEnv, type PinReading } from './env';
@@ -18,6 +19,7 @@ export { readStaffCredential, type StaffCredential } from './credential';
 export {
 	INVITATION_LIFETIME_MS,
 	MEMBER_PASSWORD_MIN_LENGTH,
+	hashInvitationToken,
 	inviteMember,
 	normaliseEmail,
 	readInvitation,
@@ -65,11 +67,12 @@ export { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // `src/routes.spec.ts` is what holds that absence to a route tree somebody typed.
 //
 // what this app uses instead is the server API — `auth.api.signInStaff` for the deployer,
-// `auth.api.signUpEmail` and `auth.api.signInEmail` for a member, `auth.api.requestPasswordReset`
+// `auth.api.signUpEmail` and `auth.api.signInEmail` for a password member,
+// `auth.api.signInGoogleMember` for a Google-authenticated member, `auth.api.requestPasswordReset`
 // and `auth.api.resetPassword` for one who cannot sign in, `auth.api.getSession` and
-// `auth.api.signOut` for everybody — called from a route's own action or middleware, which passes
-// through no router at all. CLAUDE.md records the decision so a fork does not go looking for an
-// API this app does not serve.
+// `auth.api.signOut` for everybody — called from a route's own loader, action or middleware, which
+// passes through no router at all. CLAUDE.md records the decision so a fork does not go looking
+// for an API this app does not serve.
 //
 // the deployer's credential is outside all of it. it is a deploy-time var with no hash and no
 // row (./credential.ts), so there is nothing for a reset to write and nothing for a link to
@@ -543,7 +546,7 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 		// cookies an endpoint set asks for them — `auth.api.<endpoint>({ …, returnHeaders: true })`
 		// hands back `{ headers, response }` — and appends them to the response it is returning.
 		// `staffGate` in ./gate.ts is the one that does it for `getSession`'s rolling refresh.
-		plugins: [staffCredentialPlugin({ db, env })]
+		plugins: [staffCredentialPlugin({ db, env }), googleMemberPlugin({ db })]
 	});
 }
 

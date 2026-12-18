@@ -63,7 +63,7 @@ const BUTTON_VARIANTS = closed<ButtonVariant>()(
 	['default', 'primary', 'danger', 'danger-outline', 'quiet', 'soft'],
 	true
 );
-const BUTTON_SIZES = closed<ButtonSize>()(['md', 'sm'], true);
+const BUTTON_SIZES = closed<ButtonSize>()(['md', 'sm', 'field'], true);
 const MARK_SIZES = closed<MarkSize>()(['md', 'lg'], true);
 const TONES = closed<Tone>()(['blocker', 'attention', 'note', 'done'], true);
 const STATUS_TONES = closed<StatusTone>()(
@@ -107,6 +107,8 @@ describe('the registry classes the operator components assemble', () => {
 				[
 					...BUTTON_VARIANTS.map((variant) => BUTTON_VARIANT_CLASS[variant]),
 					'ds-btn-sm',
+					'ds-btn-field',
+					'ds-btn-full',
 					'ds-btn-icon'
 				].filter((name) => !button.has(name))
 			)

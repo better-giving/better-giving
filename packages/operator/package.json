@@ -122,6 +122,7 @@
 		"./registry/styles/sort-header-css.css": "./src/registry/styles/sort-header-css.css",
 		"./registry/styles/column-filter-css.css": "./src/registry/styles/column-filter-css.css",
 		"./registry/styles/filter-chips-css.css": "./src/registry/styles/filter-chips-css.css",
+		"./registry/styles/payment-logos/google.svg": "./src/registry/styles/payment-logos/google.svg",
 		"./registry/helpers/filter-params": {
 			"types": "./src/registry-types/filter-params.d.ts",
 			"default": "./src/registry/helpers/filter-params.ts"
