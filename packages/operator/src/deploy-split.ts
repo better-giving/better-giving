@@ -12,11 +12,9 @@
 // operator.
 //
 // the list is asserted rather than reviewed:
-// `packages/app/src/lib/server/config/deploy-split.spec.ts` checks the line built for every name,
-// sweeps the sources of `packages/app` and this package and the operator documents beside them for
-// a literal that spells one by hand as a secret, and holds this list to the names the app actually
-// reads — in both directions, which is more than a `satisfies` could say, and this leaf can name no
-// env type to write one against anyway.
+// `packages/app/src/lib/server/config/deploy-split.spec.ts` pins the line built for a name and
+// holds this list to the names the app actually reads — in both directions, which is more than a
+// `satisfies` could say, and this leaf can name no env type to write one against anyway.
 //
 // QuickBooks put three names on the list: the two keys, for the reason every other processor's
 // keys are there, and `QUICKBOOKS_API_URL` beside them for the reason `CHARIOT_API_URL` is —

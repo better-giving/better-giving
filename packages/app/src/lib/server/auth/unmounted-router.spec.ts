@@ -99,9 +99,10 @@ describe("better-auth's router is mounted by nothing", () => {
 		).toEqual([]);
 	});
 
-	it('matches all three spellings no module in this repository currently uses', () => {
-		// none of the three patterns has a live caller to be checked against, and a rule nobody has
-		// broken yet is exactly the one that rots into a regex matching nothing. asserted against
+	it('matches all three spellings a module outside the auth directory could use', () => {
+		// no module the sweep covers calls any of the three (the one `auth.handler` caller, a spec in
+		// this exempt directory, proves `serverOnly` hides an endpoint), and a rule nobody has broken
+		// yet is exactly the one that rots into a regex matching nothing. asserted against
 		// written-out shapes instead, one per pattern.
 		const property = MOUNTINGS.find((m) => m.label === 'auth.handler')?.re;
 		const destructured = MOUNTINGS.find((m) => m.label === 'destructured handler')?.re;

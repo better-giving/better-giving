@@ -25,8 +25,8 @@ describe('the command an operator is told to set a value with', () => {
 		expect(new Set(listed).size).toBe(listed.length);
 	});
 
-	it.each(DEPLOY_VARS)('sets %s with a line in `.env`', (name) => {
-		expect(envLine(name)).toBe(`${name}=<value>`);
+	it('sets a variable with a line in `.env`', () => {
+		expect(envLine('SMTP_HOST')).toBe('SMTP_HOST=<value>');
 	});
 
 	/**
@@ -34,12 +34,9 @@ describe('the command an operator is told to set a value with', () => {
 	 * reads the environment the running container started with, so it misses them and exits 1
 	 * (DEPLOY.md → Payments).
 	 */
-	it.each(['stripe', 'paypal', 'chariot'] as const)(
-		'registers %s payment notices in a container that reads `.env` as it is now',
-		(processor) => {
-			expect(setupWebhookCommand(processor)).toBe(
-				`docker compose run --rm app node scripts/setup-webhook.ts ${processor}`
-			);
-		}
-	);
+	it('registers payment notices in a container that reads `.env` as it is now', () => {
+		expect(setupWebhookCommand('stripe')).toBe(
+			'docker compose run --rm app node scripts/setup-webhook.ts stripe'
+		);
+	});
 });

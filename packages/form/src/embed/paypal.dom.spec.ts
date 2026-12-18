@@ -1084,8 +1084,14 @@ describe('letting go of the surface', () => {
 		expect(k.mount.children).toHaveLength(0);
 	});
 
-	it('raises nothing when it is reached twice, or before anything was drawn', async () => {
-		const k = kit({ load: () => new Promise(() => {}) });
+	it('draws nothing when it is reached before the script arrives', async () => {
+		let arrive: (namespace: PaypalNamespaceLike | null) => void = () => {};
+		const k = kit({
+			load: () =>
+				new Promise((resolve) => {
+					arrive = resolve;
+				})
+		});
 		const surface = createPaymentSurface(
 			CONFIG,
 			k.mount,
@@ -1094,10 +1100,22 @@ describe('letting go of the surface', () => {
 			() => (k.unrepeatable += 1),
 			k.seam
 		);
-		expect(() => {
-			surface.stop();
-			surface.stop();
-		}).not.toThrow();
+		surface.stop();
+		surface.stop();
+		arrive(k.namespace);
+		for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
+		expect(k.created).toEqual([]);
+		expect(k.sessions).toEqual([]);
+		expect(k.mount.children).toHaveLength(0);
+	});
+
+	it('ends each session once when it is reached twice', async () => {
+		const k = kit();
+		const surface = await mounted(k);
+		surface.stop();
+		surface.stop();
+		for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
+		expect(k.sessions.map((session) => session.destroyed)).toEqual([1, 1]);
 	});
 
 	// a stop mid-attempt must settle the promise the flow is holding, rather than leave a

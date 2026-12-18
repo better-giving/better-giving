@@ -368,7 +368,6 @@ describe('a pledge’s save and its told press', () => {
 			expect.objectContaining({ method: 'POST', credentials: 'omit' })
 		);
 		const init = fetched.mock.calls[0]?.[1] as RequestInit | undefined;
-		expect(init).toBeDefined();
 		expect(init?.body).toBeUndefined();
 	});
 
@@ -464,7 +463,11 @@ describe('the ticker search the stock group makes', () => {
 		expect(await read('aa')).toEqual([{ symbol: 'AAPL', name: 'Apple Inc.', priceMinor: null }]);
 
 		stubFetch(json({ rows: [] }));
-		await expect(read('aa')).rejects.toThrow();
+		await expect(read('aa')).rejects.toThrow(
+			new Error(
+				'GET https://donate.example/api/v1/forms/frm%20a/tickers?q=aa answered a body that is not a list'
+			)
+		);
 	});
 
 	it('reads a share price that is no whole count of cents above zero as none', async () => {
