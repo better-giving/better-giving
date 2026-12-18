@@ -26,3 +26,11 @@
 /embed/*
 	Cache-Control: public, max-age=31536000, immutable
 	X-Content-Type-Options: nosniff
+
+# stripe's apple pay domain association file, byte for byte as stripe serves it
+# (https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association). it is the
+# same file for every domain and every stripe account, and live mode reads it at this path before
+# it turns apple pay on for a domain. the name has no extension to take a type from, and the
+# content is hex text.
+/.well-known/apple-developer-merchantid-domain-association
+	Content-Type: text/plain; charset=utf-8

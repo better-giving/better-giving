@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createClient } from '@libsql/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StartRefused, startServer } from './start.ts';
@@ -128,5 +128,36 @@ describe('a bundle that refuses the env', () => {
 		await expect(starting).rejects.toBeInstanceOf(StartRefused);
 		expect(listen).not.toHaveBeenCalled();
 		client.close();
+	});
+});
+
+// static/ stands in for build/client/: vite copies the public directory into it whole, dot
+// directories included.
+const STATIC_DIR = resolve(import.meta.dirname, '../static');
+
+/** where stripe's live mode reads the apple pay domain association file. */
+const APPLE_PAY_FILE = '/.well-known/apple-developer-merchantid-domain-association';
+
+describe('the apple pay domain association file', () => {
+	it('is served at its well-known path as plain text, with no redirect', async () => {
+		globalThis.doorbellProbe = { run: Promise.resolve(), stop: () => {} };
+		const client = createClient({ url: ':memory:' });
+		const started = await startServer({
+			root,
+			mode: 'production',
+			port: 0,
+			host: '127.0.0.1',
+			staticDir: STATIC_DIR,
+			client,
+			source: {}
+		});
+
+		const response = await fetch(`${started.url}${APPLE_PAY_FILE}`, { redirect: 'manual' });
+		const body = Buffer.from(await response.arrayBuffer());
+		await started.shutdown();
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+		expect(body.equals(readFileSync(join(STATIC_DIR, APPLE_PAY_FILE)))).toBe(true);
 	});
 });
