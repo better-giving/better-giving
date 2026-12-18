@@ -2526,6 +2526,8 @@ describe('the gift the donor dedicates', () => {
 		expect(opener.getAttribute('aria-expanded')).toBe('false');
 		expect(opener.getAttribute('aria-controls')).toBe('tribute-notify');
 		expect(card.find('#tribute-notify').hidden).toBe(true);
+		// the pair keeps the `.names` grid that ./styles/layout.browser.spec.ts lays out.
+		expect(card.find('#tribute-notify').classList.contains('names')).toBe(true);
 	});
 
 	it('opens the pair on that press and lands the caret in the first of the two', async () => {

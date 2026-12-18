@@ -583,7 +583,7 @@ describe('the sizes the card draws its type at', () => {
 
 	// iOS Safari zooms the host's page when a focused control computes below 16px. the registry's
 	// standalone text box is drawn at `0.875rem` and held at 16px by `./parts.css`; the grouped
-	// `.ds-float-input` is held there only on a coarse pointer, measured under one below.
+	// `.ds-float-input` is held there only on a coarse pointer, read off the sheets below.
 	for (const root of ['16px', '10px']) {
 		it(`draws no standalone box a donor types or picks in under 16px, on a host whose root is ${root}`, async () => {
 			document.documentElement.style.fontSize = root;
@@ -606,30 +606,104 @@ describe('the sizes the card draws its type at', () => {
 	// root (../ira-panel.ts), take no floor from `./parts.css`: their 16px is the registry's
 	// `@media (pointer: coarse)` rule in `input-group-css.css` alone, which a later adopted sheet
 	// setting `font-size` on `.ds-float-input` would undo with every fine-pointer case still green.
-	describe('under a coarse pointer', () => {
-		afterEach(async () => {
-			await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
-		});
+	//
+	// the coarse case reads the sheets rather than emulating touch: chromium's touch emulation leaves
+	// `hover: none` behind once it is turned off, which takes every later hover case in this run with
+	// it, and its media emulation does not take `pointer`.
+	describe('the grouped boxes a donor types in', () => {
+		function groupedBoxes(shadow: ShadowRoot, iraHost: HTMLElement): HTMLElement[] {
+			return [
+				...Array.from(shadow.querySelectorAll<HTMLElement>('.ds-float-input')),
+				...Array.from(
+					(iraHost.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>('.ds-float-input')
+				)
+			];
+		}
+
+		type Setter = { value: string; media: string[]; registry: boolean };
+
+		/**
+		 * every rule adopted into `scope` that sets `font-size` on `.ds-float-input`, with the media
+		 * conditions it sits under and whether it is the registry's `input-group-css` sheet. only a
+		 * selector whose subject is the box counts: a mention inside `:not(…)` or `:has(…)` styles
+		 * something else, so every parenthesised argument is dropped before the subject is read.
+		 */
+		function fontSizeSetters(scope: ShadowRoot): Setter[] {
+			const found: Setter[] = [];
+			const names = (selector: string) => {
+				let flat = selector;
+				while (/\([^()]*\)/.test(flat)) flat = flat.replace(/\([^()]*\)/g, '');
+				return flat.split(',').some((one) =>
+					/\.ds-float-input(?![\w-])/.test(
+						one
+							.trim()
+							.split(/[\s>+~]+/)
+							.pop() ?? ''
+					)
+				);
+			};
+			const walk = (rules: CSSRuleList, media: string[], registry: boolean) => {
+				for (const rule of Array.from(rules)) {
+					if (rule instanceof CSSStyleRule) {
+						if (names(rule.selectorText) && rule.style.fontSize !== '') {
+							found.push({ value: rule.style.fontSize, media, registry });
+						}
+						walk(rule.cssRules, media, registry);
+					} else if (rule instanceof CSSMediaRule) {
+						walk(rule.cssRules, [...media, rule.conditionText], registry);
+					} else if (rule instanceof CSSGroupingRule) {
+						walk(rule.cssRules, media, registry);
+					}
+				}
+			};
+			for (const sheet of [...scope.adoptedStyleSheets, ...Array.from(scope.styleSheets)]) {
+				const registry = Array.from(sheet.cssRules).some(
+					(rule) =>
+						rule instanceof CSSStyleRule && rule.selectorText.includes('.ds-input-group-fieldset')
+				);
+				walk(sheet.cssRules, [], registry);
+			}
+			return found;
+		}
 
 		for (const root of ['16px', '10px']) {
-			it(`draws no grouped box a donor types in under 16px, on a host whose root is ${root}`, async () => {
-				// touch emulation is what moves chromium's primary pointer to coarse.
-				await cdp().send('Emulation.setTouchEmulationEnabled', {
-					enabled: true,
-					maxTouchPoints: 1
-				});
-				expect(matchMedia('(pointer: coarse)').matches, 'the pointer is coarse').toBe(true);
+			it(`draws them at the registry’s small step off the card’s clamped root under a fine pointer, on a host whose root is ${root}`, async () => {
 				document.documentElement.style.fontSize = root;
 				const { shadow, iraHost } = await custodianOnReview();
-				const grouped = [
-					...Array.from(shadow.querySelectorAll<HTMLElement>('.ds-float-input')),
-					...Array.from(
-						(iraHost.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>('.ds-float-input')
-					)
-				];
+				const grouped = groupedBoxes(shadow, iraHost);
 
+				expect(matchMedia('(pointer: coarse)').matches, 'the pointer is fine').toBe(false);
 				expect(grouped.map((box) => box.id)).toEqual(['first-name', 'last-name', 'custodian']);
-				for (const box of grouped) expect(px(box), box.id).toBeGreaterThanOrEqual(16);
+				for (const box of grouped) {
+					expect(px(box), box.id).toBeCloseTo(step(shadow, '--ds-rem') * 0.875, 1);
+				}
+			});
+
+			it(`holds them at 16px under a coarse pointer by the registry’s rule alone, on a host whose root is ${root}`, async () => {
+				document.documentElement.style.fontSize = root;
+				const { shadow, iraHost } = await custodianOnReview();
+
+				for (const scope of [shadow, iraHost.shadowRoot as ShadowRoot]) {
+					const setters = fontSizeSetters(scope);
+					const coarse = setters.filter((setter) =>
+						setter.media.some((condition) => /pointer:\s*coarse/.test(condition))
+					);
+					const box = scope.querySelector('.ds-float-input') as HTMLElement;
+
+					expect(coarse.length, box.id).toBe(1);
+					expect(
+						setters.filter((setter) => !setter.registry).map((setter) => setter.value),
+						box.id
+					).toEqual([]);
+
+					// the coarse value resolved where the box stands, so it reads the card's `--ds-rem`.
+					const probe = document.createElement('span');
+					probe.style.fontSize = coarse[0]?.value ?? '';
+					(box.parentElement as HTMLElement).appendChild(probe);
+					const drawn = parseFloat(getComputedStyle(probe).fontSize);
+					probe.remove();
+					expect(drawn, box.id).toBe(16);
+				}
 			});
 		}
 	});
@@ -1816,9 +1890,9 @@ describe('the labels on the pair under the name', () => {
 		const { input, box, label } = field(shadow, '#first-name');
 		const boxStyle = getComputedStyle(box);
 		const inputStyle = getComputedStyle(input);
-		// read in the same frame as the label each time: the box itself may move between the two
-		// positions (the document reflows once the box holds a value), and that is the box's
-		// whereabouts, not the label's inset.
+		// read in the same frame as the label each time: the step slides in from `translate: 0.75em 0`
+		// (12px, ./motion.css) and may still be moving when it is read, which shifts the box and the
+		// label together and says nothing about the label's inset.
 		const rightInset = () =>
 			box.getBoundingClientRect().right -
 			parseFloat(boxStyle.borderRightWidth) -
