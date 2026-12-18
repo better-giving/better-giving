@@ -3098,8 +3098,9 @@ export function createCard(
 		{ floating: false }
 	);
 	// the pair is one ask, drawn with the registry's `input-group-css` 2-column pair grid
-	// (./registry/styles/input-group-css.usage.md): 2 columns from 20rem up so it stays side by side
-	// at 375px, stacking only below 20rem.
+	// (./registry/styles/input-group-css.usage.md) and keyed to the card's clamped 20em breakpoint
+	// in ./styles/layout.css so it stays side by side at 375px inside `.card-body` and stacks only
+	// below 20em.
 	//
 	// one sentence for both rules a name can break. an empty field and a field holding a space are
 	// the same thing to the donor looking at it, and `patternMismatch` is what the second arrives

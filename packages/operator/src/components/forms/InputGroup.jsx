@@ -14,7 +14,7 @@
  * @typedef {object} InputGroupOwnProps
  * @property {ReactNode} [legend] absent where the group is already named by where it sits (then
  *   name the fieldset with `aria-label` or `aria-labelledby`). no legend is rendered when omitted,
- *   because an empty one is a name a reader is read out as nothing.
+ *   because an empty one is read out as no name.
  * @property {InputGroupVariant | undefined} [variant] `address` breaks into two columns at 36rem;
  *   `pair` holds two columns down to 20rem.
  * @property {ReactNode} [children]

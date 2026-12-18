@@ -2935,9 +2935,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * `.ds-option-row`, `.ds-float-input` — ring themselves in the registry's way (`:focus-visible` in
  * ../registry/styles/button-css.css, checkbox-css.css, option-row-css.css and input-group-css.css,
  * where `.ds-float-box` draws the 2px ring around the whole box) and are taken out of the rule below
- * inside its `:where()`. the registry's standalone text box states only its ring's colour
- * (field-css.css), which leaves it the engine's own outline, so it takes this card's ring like every
- * box this sheet draws, and a refused one the refused ring below.
+ * inside its `:where()`. the registry's standalone text box (field-css.css) stays in the rule below
+ * so it takes this card's ring like every box this sheet draws, and a refused one the refused ring
+ * below.
  *
  * `[tabindex="-1"]` draws no ring, in any mode. a node carrying it is out of the tab order and takes
  * the caret only from script, to be announced — a screen's heading, the payment box a refused press
