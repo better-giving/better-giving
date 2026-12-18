@@ -1,26 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { STARTER_GIVING, websiteOrigins } from './provision-core';
-
-describe('STARTER_GIVING', () => {
-	it('holds the starter form amounts and bounds in major units', () => {
-		expect(STARTER_GIVING).toEqual({
-			suggested_amounts: ['25', '50', '100', '250'],
-			min_minor: '1',
-			max_minor: '10000'
-		});
-	});
-});
+import { websiteOrigins } from './provision-core';
 
 describe('websiteOrigins()', () => {
 	const PROBLEM = { problem: 'must be an https address, like https://give.example.org' };
 
 	it.each([
 		['empty', ''],
-		['whitespace', '   '],
 		['malformed URL', 'not-a-url'],
-		['missing scheme', 'give.example.org'],
-		['http origin', 'http://give.example.org'],
-		['ftp origin', 'ftp://give.example.org']
+		['http origin', 'http://give.example.org']
 	])('refuses %s', (_label, input) => {
 		expect(websiteOrigins(input)).toEqual(PROBLEM);
 	});

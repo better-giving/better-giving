@@ -466,6 +466,7 @@ describe('parseOrgProfile — optional fields option', () => {
 	});
 
 	it.each([
+		['tax_id', 'taxId'],
 		['address_line1', 'addressLine1'],
 		['city', 'city'],
 		['country', 'country']
