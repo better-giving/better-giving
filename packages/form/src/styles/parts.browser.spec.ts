@@ -4942,3 +4942,38 @@ describe('the employer ask on the thank-you', () => {
 		expect(getComputedStyle(mark).color).toBe(used(shadow, '--success-subtle-fg'));
 	});
 });
+
+// the card fields the provider draws in its own frame are sized by the padding and line
+// ./appearance.ts sends, which restate the registry text box (`.ds-field-input` in
+// ../registry/styles/field-css.css) as `[part~='field']` in ./parts.css draws it. the sum sent for
+// the node the provider is handed is held to the sum a registry box on the same card computes, on a
+// root under the 16px floor, one at it and one above it. computed values rather than a rect, so a
+// box on a step not yet shown still measures.
+describe('the card fields the provider draws', () => {
+	const sum = (...lengths: Array<string | undefined>) =>
+		lengths.reduce((total, length) => total + parseFloat(String(length)), 0);
+
+	for (const root of ['10px', '16px', '18px']) {
+		it(`stand at the height of the registry’s text box, on a host whose root is ${root}`, async () => {
+			document.documentElement.style.fontSize = root;
+			const { host, shadow } = await mount();
+			const box = shadow.querySelector('input.ds-field-input');
+			if (box === null) throw new Error('the card drew no registry text box');
+			const drawn = getComputedStyle(box);
+			const node = host.querySelector('[slot="payment"]') as HTMLElement;
+			const field = resolveAppearance(node).rules['.Input'];
+			const edge = String(field?.border).split(' ')[0];
+
+			expect(sum(field?.padding, field?.padding, field?.lineHeight, edge, edge)).toBeCloseTo(
+				sum(
+					drawn.paddingTop,
+					drawn.paddingBottom,
+					drawn.lineHeight,
+					drawn.borderTopWidth,
+					drawn.borderBottomWidth
+				),
+				1
+			);
+		});
+	}
+});

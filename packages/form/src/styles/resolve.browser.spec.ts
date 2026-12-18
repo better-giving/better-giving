@@ -292,9 +292,10 @@ describe('a cascade the sheet never reached at all', () => {
 		// whatever resolved, and the rail's edge, corner, face and pads are dropped with every other one.
 		// and the typed field's size is `[part~='field']`'s `max(16px, 1em)` in ./parts.css: a literal
 		// floor over the card's computed `font-size`, a standard property the browser resolves on any
-		// page, so it is sent here too, and at the floor.
+		// page, so it is sent here too, and at the floor, with the line the registry's text box draws
+		// at that size. its padding is a spacing token, so it is dropped with the rest.
 		expect(appearance.rules).toEqual({
-			'.Input': { fontSize: '16px' },
+			'.Input': { fontSize: '16px', lineHeight: '22.8571px' },
 			'.AccordionItem': { boxShadow: 'none' }
 		});
 	});
