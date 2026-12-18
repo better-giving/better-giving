@@ -4,7 +4,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SHARE_CHANNEL_LABELS, SHARE_CHANNELS } from '../../page/share';
-import { NETWORK_MARK, SETTLE_MS, Share } from './share';
+import { SETTLE_MS, Share } from './share';
 
 // the share buttons, mounted: each is a mark alone, named for its channel and for the new tab a
 // network opens in, and each network is drawn as its own official file and never as a letter or a
@@ -58,21 +58,14 @@ describe('share', () => {
 		expect(mark?.getAttribute('class')).toBe('page-share-brand');
 	});
 
-	// a network whose file carries its own ground, a disc or a ring, is the press's whole face, and a
-	// glyph keeps the press's circle (../page.css); the row draws Email and Copy link as glyphs.
-	it('says of each press whether its mark carries its own ground or is a bare glyph', () => {
-		expect(presses().map((press) => press.dataset.mark)).toEqual(
-			SHARE_CHANNELS.map((channel) =>
-				channel === 'copy-link' || channel === 'email' ? 'bare' : NETWORK_MARK[channel]
-			)
-		);
+	// a network's file, a disc or a ring, draws its own ground and colour, and a bare glyph is the
+	// press's ink; ../page.css answers a pointer on each by its kind. the row draws Email and Copy
+	// link as bare glyphs.
+	it('says of each press whether its mark is a network’s file or a bare glyph', () => {
+		expect(presses().map((press) => press.dataset.mark)).toEqual(['bare', 'bare', 'disc', 'ring']);
 		for (const press of presses()) {
 			expect(press.querySelector('.page-share-mark') !== null).toBe(press.dataset.mark === 'bare');
 		}
-		// facebook's file is a filled disc and whatsapp's a ring with its tail: neither is circled.
-		expect(
-			NETWORKS.map((network) => presses()[SHARE_CHANNELS.indexOf(network)]?.dataset.mark)
-		).toEqual(['disc', 'ring']);
 	});
 
 	it('stands no lettered mark in for a channel', () => {
@@ -253,13 +246,17 @@ describe('share', () => {
 			return presses()[SHARE_CHANNELS.indexOf('copy-link')];
 		}
 
+		// ../page.css draws the tick at its own size by the press's `data-copy` and the glyph's class.
 		it('swaps the link glyph for the tick on a copy and back after the moment passes', async () => {
 			const copy = copyWith(async () => {});
 			expect(marks(copy)).toEqual(GLYPHS.link);
 			await act(async () => copy?.click());
 			expect(marks(copy)).toEqual(GLYPHS.tick);
+			expect(copy?.getAttribute('data-copy')).toBe('copied');
+			expect(copy?.querySelector('svg')?.getAttribute('class')).toBe('page-share-mark');
 			act(() => vi.advanceTimersByTime(SETTLE_MS));
 			expect(marks(copy)).toEqual(GLYPHS.link);
+			expect(copy?.getAttribute('data-copy')).toBe('idle');
 		});
 
 		it('swaps the link glyph for the alert mark in the refusal’s ink when the copy is refused, and back', async () => {
