@@ -68,7 +68,9 @@ export const DEPLOY_VARS = [
 	'QUICKBOOKS_API_URL',
 	'BETTER_AUTH_SECRET',
 	'BETTER_AUTH_URL',
-	'ADMIN_PASSWORD'
+	'ADMIN_PASSWORD',
+	'GOOGLE_CLIENT_ID',
+	'GOOGLE_CLIENT_SECRET'
 ] as const;
 
 /** a name this deployment is configured with. */

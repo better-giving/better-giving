@@ -13,6 +13,7 @@ One install serves one organisation. The profile below is that organisation's. A
 | Name | Where |
 | --- | --- |
 | `ADMIN_PASSWORD`, `BETTER_AUTH_SECRET` | [Sign-in](#sign-in) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. [Sign-in](#sign-in) |
 | `BETTER_GIVING_PORT` | Optional. The host port Compose publishes, 3000 when unset (`compose.yaml`) |
 | `BETTER_AUTH_URL`, `TRUSTED_PROXY_HEADER` | [Your address](#your-address) |
 | `NONPROFITS_API_KEY` | Optional. [Your organisation's profile](#your-organisations-profile) |
@@ -31,8 +32,11 @@ One install serves one organisation. The profile below is that organisation's. A
 | --- | --- |
 | `ADMIN_PASSWORD` | The deployer's sign-in at `/login`, username `admin`. At least 12 characters (`packages/operator/src/admin-password.ts`): `openssl rand -base64 24` |
 | `BETTER_AUTH_SECRET` | The key that signs sign-in sessions: `openssl rand -base64 32`. Changing it signs everyone out |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. OAuth 2.0 Web client credentials from Google Cloud for member sign-in with Google on `/login` and `/join` |
 
 The server refuses to start without either, or on a password under 12 characters, and says why. `ADMIN_PASSWORD` is the deployer's credential. Keep it in a password manager: recovery is whoever holds `.env`. Colleagues are invited from `/admin/members`, set their own, and reset a forgotten one from the sign-in page. That reset never reaches this credential. A colleague sees forms, gifts, donors, and the books. Settings, Payments, the sites list, and QuickBooks are the deployer's alone (`packages/app/src/lib/admin/destinations.ts`).
+
+To let invited members sign in with Google, create a Web application OAuth 2.0 client in Google Cloud, add `<your-origin>/auth/google/callback` (using `BETTER_AUTH_URL` when set) as an authorized redirect URI, and set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then recreate the app. Google sign-in stays invite-only: only existing members and addresses with a live invitation can sign in, and the deployer's `admin` account remains password-only. While either variable is unset, the button stays hidden and `/auth/google/callback` answers 404.
 
 ## Your address
 

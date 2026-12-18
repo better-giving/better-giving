@@ -10,6 +10,7 @@ import { authAccount, authSession, authUser, authVerification } from '$lib/serve
 import { type AuthEnv, isLoopbackHost, pinnedOrigin } from './env';
 import { MEMBER_PASSWORD_MIN_LENGTH } from './invitations';
 import { deleteResetLinks } from './reset-links';
+import { googleMemberPlugin } from './google-plugin';
 import { staffCredentialPlugin } from './staff-plugin';
 
 export { publishedOrigin, readAuthEnv, readPin, type AuthEnv, type PinReading } from './env';
@@ -18,6 +19,7 @@ export { readStaffCredential, type StaffCredential } from './credential';
 export {
 	INVITATION_LIFETIME_MS,
 	MEMBER_PASSWORD_MIN_LENGTH,
+	hashInvitationToken,
 	inviteMember,
 	normaliseEmail,
 	readInvitation,
@@ -543,7 +545,7 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 		// cookies an endpoint set asks for them — `auth.api.<endpoint>({ …, returnHeaders: true })`
 		// hands back `{ headers, response }` — and appends them to the response it is returning.
 		// `staffGate` in ./gate.ts is the one that does it for `getSession`'s rolling refresh.
-		plugins: [staffCredentialPlugin({ db, env })]
+		plugins: [staffCredentialPlugin({ db, env }), googleMemberPlugin({ db })]
 	});
 }
 

@@ -76,6 +76,7 @@ function screen(over: {
 	sentTo: string | null;
 	actionData?: object;
 	mayManage?: boolean;
+	ownPassword?: boolean;
 }): HTMLElement {
 	const Stub = createRoutesStub([
 		{
@@ -84,6 +85,7 @@ function screen(over: {
 				createElement(Members as never, {
 					loaderData: {
 						mayManage: over.mayManage ?? true,
+						ownPassword: over.ownPassword ?? false,
 						members: [INVITED],
 						sentTo: over.sentTo,
 						removing: null
@@ -122,6 +124,17 @@ it('pins the Remove column at the frame’s end for a deployer, and has none to 
 	const member = screen({ sentTo: null, mayManage: false });
 	expect(frame(member)?.classList.contains('ds-table-scroll-pin-end')).toBe(false);
 	expect(member.querySelector('thead')?.textContent).not.toContain('Remove');
+});
+
+it('shows Change your password only when a non-deployer member holds a password credential', () => {
+	const googleOnly = screen({ sentTo: null, mayManage: false, ownPassword: false });
+	expect(googleOnly.querySelector('a[href="/admin/members/password"]')).toBeNull();
+	expect(googleOnly.textContent).not.toContain('Change your password');
+
+	const withPassword = screen({ sentTo: null, mayManage: false, ownPassword: true });
+	expect(withPassword.querySelector('a[href="/admin/members/password"]')?.textContent).toBe(
+		'Change your password'
+	);
 });
 
 it('names the page Members in its heading', () => {
@@ -185,9 +198,10 @@ const THIRD = { id: 'user-3', email: 'kim@riverbanktrust.org', name: 'Kim', invi
 async function flow(
 	at: string,
 	rows: Member[],
-	options: { mayManage?: boolean } = {}
+	options: { mayManage?: boolean; ownPassword?: boolean } = {}
 ): Promise<HTMLElement> {
 	const mayManage = options.mayManage ?? true;
+	const ownPassword = options.ownPassword ?? false;
 	let members = rows;
 	const Stub = createRoutesStub([
 		{
@@ -209,6 +223,7 @@ async function flow(
 						const asked = new URL(request.url).searchParams.get('confirm');
 						return {
 							mayManage,
+							ownPassword,
 							members,
 							sentTo: null,
 							// the route's loader hands a member no row to ask about, whatever the address says.
@@ -602,7 +617,13 @@ it('stops showing the press as sending once a refusal arrives, though the list r
 			shouldRevalidate,
 			loader: async () => {
 				if (reads++ > 0) await held;
-				return { mayManage: true, members: [INVITED], sentTo: null, removing: null };
+				return {
+					mayManage: true,
+					ownPassword: false,
+					members: [INVITED],
+					sentTo: null,
+					removing: null
+				};
 			},
 			action: () => inviteRefused(email, unsent, 500)
 		}
@@ -632,7 +653,13 @@ it('posts one invitation when Send invitation is pressed twice in the same tick'
 			path: SCREEN,
 			Component: Members as never,
 			shouldRevalidate,
-			loader: () => ({ mayManage: true, members: [INVITED], sentTo: null, removing: null }),
+			loader: () => ({
+				mayManage: true,
+				ownPassword: false,
+				members: [INVITED],
+				sentTo: null,
+				removing: null
+			}),
 			action: () => {
 				posts += 1;
 				return new Promise((resolve) => (answer = resolve));

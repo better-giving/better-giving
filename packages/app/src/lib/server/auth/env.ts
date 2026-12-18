@@ -35,13 +35,19 @@ export interface AuthEnv {
 	readonly BETTER_AUTH_URL?: string;
 	/** the v0 staff sign-in password. compared, never stored, never hashed. */
 	readonly ADMIN_PASSWORD?: string;
+	/** OAuth client id for team member Google sign-in; unset leaves Google sign-in off. */
+	readonly GOOGLE_CLIENT_ID?: string;
+	/** OAuth client secret matching `GOOGLE_CLIENT_ID`; unset leaves Google sign-in off. */
+	readonly GOOGLE_CLIENT_SECRET?: string;
 }
 
 /** the variable names this module reads. */
 export const AUTH_VAR_NAMES = [
 	'BETTER_AUTH_SECRET',
 	'BETTER_AUTH_URL',
-	'ADMIN_PASSWORD'
+	'ADMIN_PASSWORD',
+	'GOOGLE_CLIENT_ID',
+	'GOOGLE_CLIENT_SECRET'
 ] as const satisfies readonly (keyof AuthEnv)[];
 
 /**

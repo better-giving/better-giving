@@ -210,3 +210,128 @@ it('ignores a second press while the sign-in redirect is loading', async () => {
 	await act(async () => submit(root).click());
 	expect(posted).toEqual(['sign-in']);
 });
+
+it('draws Continue with Google, an or divider, and keeps Username or email address with admin hint when Google sign-in is enabled', () => {
+	const Stub = createRoutesStub([
+		{
+			path: '/login',
+			Component: () =>
+				createElement(Login as never, {
+					loaderData: {
+						orgName: 'Riverside Food Pantry',
+						passwordReset: false,
+						googleEnabled: true,
+						googleError:
+							'That Google account isn’t on this site’s team. Ask a site admin to invite you, or try another account.'
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				})
+		},
+		{ path: '/forgot', Component: () => null }
+	]);
+	const root = mount(createElement(Stub, { initialEntries: ['/login'] }));
+
+	const buttons = [...root.querySelectorAll('button')];
+	expect(buttons[0]?.textContent).toBe('Continue with Google');
+	expect(buttons[0]?.classList.contains('ds-btn-field')).toBe(true);
+	expect(buttons[0]?.classList.contains('ds-btn-full')).toBe(true);
+	expect(root.querySelector('.adm-divider')?.textContent).toBe('or');
+	expect(buttons[1]?.textContent).toBe('Sign in');
+	expect(buttons[1]?.classList.contains('ds-btn-field')).toBe(true);
+	expect(buttons[1]?.classList.contains('ds-btn-full')).toBe(true);
+
+	const identifierInput = box(root, 'input[name="identifier"]');
+	expect(labelOf(root, 'input[name="identifier"]')).toBe('Username or email address');
+	expect(identifierInput.type).toBe('text');
+	expect(root.textContent).toContain('admin');
+	expect(root.querySelector('.adm-banner__word')?.textContent).toBe('Not signed in');
+	expect(root.textContent).toContain('That Google account isn’t on this site’s team.');
+});
+
+it('locks both sign-in buttons and marks only Google busy while Continue with Google is in flight', async () => {
+	const posted: string[] = [];
+	const Stub = createRoutesStub([
+		{
+			path: '/login',
+			Component: () =>
+				createElement(Login as never, {
+					loaderData: {
+						orgName: 'Riverside Food Pantry',
+						passwordReset: false,
+						googleEnabled: true,
+						googleError: null
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: async ({ request }) => {
+				const fd = await request.formData();
+				posted.push(String(fd.get('intent') ?? 'password'));
+				return new Promise<never>(() => {});
+			}
+		},
+		{ path: '/forgot', Component: () => null }
+	]);
+	const root = mount(createElement(Stub, { initialEntries: ['/login?next=%2Fadmin'] }));
+	const googleForm = root.querySelector('form') as HTMLFormElement;
+	const [googleButton, passwordButton] = [...root.querySelectorAll('button')];
+	await act(async () => {
+		googleForm.requestSubmit(googleButton);
+	});
+
+	expect(googleButton?.getAttribute('aria-busy')).toBe('true');
+	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-busy')).toBeNull();
+	await act(async () => passwordButton?.click());
+	expect(posted).toEqual(['google']);
+});
+
+it('locks both sign-in buttons and marks only Sign in busy while password sign-in is in flight', async () => {
+	const Stub = createRoutesStub([
+		{
+			path: '/login',
+			Component: () =>
+				createElement(Login as never, {
+					loaderData: {
+						orgName: 'Riverside Food Pantry',
+						passwordReset: false,
+						googleEnabled: true,
+						googleError: null
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: () => new Promise<never>(() => {})
+		},
+		{ path: '/forgot', Component: () => null }
+	]);
+	const root = mount(createElement(Stub, { initialEntries: ['/login'] }));
+	const forms = [...root.querySelectorAll('form')];
+	const passwordForm = forms[1] as HTMLFormElement;
+	const [googleButton, passwordButton] = [...root.querySelectorAll('button')];
+
+	await act(async () => {
+		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+		for (const [selector, typed] of [
+			['input[name="identifier"]', ADMIN_USERNAME],
+			['input[type="password"]', 'a-very-long-random-staff-password']
+		] as const) {
+			const filled = box(root, selector);
+			setter?.call(filled, typed);
+			filled.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+	});
+	await act(async () => {
+		passwordForm.requestSubmit(passwordButton);
+	});
+
+	expect(passwordButton?.getAttribute('aria-busy')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(googleButton?.getAttribute('aria-busy')).toBeNull();
+});
