@@ -255,9 +255,9 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	const fieldSize = basePx === undefined ? undefined : `${Math.max(FIELD_MIN_PX, basePx)}px`;
 	put(frame, 'fontSize', fieldSize);
 	// and the height, which the flat theme pads taller than the boxes beside the frame: the registry
-	// text box's sums above, `FIELD_PAD_UNITS` and `FIELD_LINE`. `--_sp1` stands in for the registry's
-	// `--ds-spacing`, both a quarter of the card's clamped root in ./tokens.css. each half is sent only
-	// once it has resolved to `px`.
+	// text box's padding and line, `FIELD_PAD_UNITS` and `FIELD_LINE` above. `--_sp1` stands in for
+	// the registry's `--ds-spacing`, both a quarter of the card's clamped root in ./tokens.css. each
+	// half is sent only once it has resolved to `px`.
 	const unitPx = pxNumber(unit);
 	if (unitPx !== undefined) frame.padding = `${Number((unitPx * FIELD_PAD_UNITS).toFixed(4))}px`;
 	const fieldPx = pxNumber(fieldSize);

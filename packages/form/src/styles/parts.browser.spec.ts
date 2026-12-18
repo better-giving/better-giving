@@ -5136,8 +5136,8 @@ describe('the employer ask on the thank-you', () => {
 // ./appearance.ts sends, which restate the registry text box (`.ds-field-input` in
 // ../registry/styles/field-css.css) as `[part~='field']` in ./parts.css draws it. the sum sent for
 // the node the provider is handed is held to the sum a registry box on the same card computes, on a
-// root under the 16px floor and two above it. computed values rather than a rect, so a box on a step
-// not yet shown still measures.
+// root under the 16px floor, one at it and one above it. computed values rather than a rect, so a
+// box on a step not yet shown still measures.
 describe('the card fields the provider draws', () => {
 	const sum = (...lengths: Array<string | undefined>) =>
 		lengths.reduce((total, length) => total + parseFloat(String(length)), 0);
