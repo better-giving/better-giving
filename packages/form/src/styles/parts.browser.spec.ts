@@ -621,9 +621,10 @@ describe('the sizes the card draws its type at', () => {
 		}
 
 		/**
-		 * adopts `scope`'s sheets as a touch screen reads them, each pointer and hover condition swapped
-		 * for one that always or never holds, so the browser's own cascade, with every local rule,
-		 * selector and container condition in it, decides what the boxes draw at. returns the undo.
+		 * adopts `scope`'s sheets as an iPhone reads them, each pointer and hover condition and the
+		 * iOS-only `@supports (-webkit-touch-callout: none)` swapped for one that always or never
+		 * holds, so the browser's own cascade, with every local rule, selector and container condition
+		 * in it, decides what the boxes draw at. returns the undo.
 		 */
 		function asTouch(scope: ShadowRoot): () => void {
 			// a copy: the getter hands back the live list, which the swap below would overwrite.
@@ -641,6 +642,7 @@ describe('the sizes the card draws its type at', () => {
 						.replace(/\((any-)?hover:\s*hover\)/g, never)
 						.replace(/\((any-)?pointer\)/g, always)
 						.replace(/\((any-)?hover\)/g, never)
+						.replace(/\(-webkit-touch-callout:\s*none\)/g, '(display: block)')
 				);
 				return touch;
 			});
@@ -662,10 +664,11 @@ describe('the sizes the card draws its type at', () => {
 				}
 			});
 
-			// 335px is the interior a 375px page leaves the card, where the card's narrow container
-			// rules hold.
-			for (const width of ['', '335px']) {
-				it(`holds them at 16px on a touch screen, on a host whose root is ${root}${width === '' ? '' : ` and a ${width} card`}`, async () => {
+			// a 480px host gives the card its designed width, as on a tablet; 335px is the interior a
+			// 375px page leaves it, where the card's narrow container rules hold. a 10px root clamps
+			// the card narrower than either.
+			for (const width of ['480px', '335px']) {
+				it(`holds them at 16px on a touch screen, on a host whose root is ${root} and that is ${width} wide`, async () => {
 					document.documentElement.style.fontSize = root;
 					const { shadow, iraHost } = await custodianOnReview();
 					(shadow.host as HTMLElement).style.inlineSize = width;
@@ -676,7 +679,11 @@ describe('the sizes the card draws its type at', () => {
 
 					const undo = [shadow, iraHost.shadowRoot as ShadowRoot].map(asTouch);
 					try {
-						for (const box of grouped) expect(px(box), box.id).toBe(16);
+						// read with the caret in each box, the state iOS judges its zoom by.
+						for (const box of grouped) {
+							box.focus();
+							expect(px(box), box.id).toBe(16);
+						}
 					} finally {
 						for (const back of undo) back();
 					}
