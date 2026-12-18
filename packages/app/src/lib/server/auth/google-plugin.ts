@@ -7,9 +7,6 @@ import type { Db } from '$lib/server/db/client';
 import { authUser } from '$lib/server/db/auth-schema';
 import { STAFF_USER_ID } from './staff-plugin';
 
-/** the path `/sign-in/google-member` sits at, relative to better-auth's `basePath`. */
-export const GOOGLE_MEMBER_SIGN_IN_PATH = '/sign-in/google-member';
-
 const signInGoogleMemberBody = z.object({
 	userId: z.string().min(1)
 });
@@ -18,8 +15,9 @@ const signInGoogleMemberBody = z.object({
  * `auth.api.signInGoogleMember` — mints a better-auth session cookie for a member who proved their
  * identity through Google OAuth (`./google.ts`).
  *
- * server-side only: no route mounts better-auth's HTTP router (`./index.ts`, `src/routes.spec.ts`),
- * and `STAFF_USER_ID` is refused here so a Google sign-in can never mint a deployer session.
+ * server-side only (`createAuthEndpoint.serverOnly` keeps it off `auth.handler`, and no route
+ * mounts better-auth's HTTP router: `./index.ts`, `src/routes.spec.ts`), and `STAFF_USER_ID` is
+ * refused here so a Google sign-in can never mint a deployer session.
  */
 export function googleMemberPlugin(deps: { readonly db: Db }) {
 	const { db } = deps;
@@ -27,8 +25,7 @@ export function googleMemberPlugin(deps: { readonly db: Db }) {
 	return {
 		id: 'google-member',
 		endpoints: {
-			signInGoogleMember: createAuthEndpoint(
-				GOOGLE_MEMBER_SIGN_IN_PATH,
+			signInGoogleMember: createAuthEndpoint.serverOnly(
 				{
 					method: 'POST',
 					body: signInGoogleMemberBody
