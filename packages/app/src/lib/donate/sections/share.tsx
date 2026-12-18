@@ -29,9 +29,9 @@ import type { PageSharing } from './types';
 // network's colour; Email and Copy link draw the form's own glyphs.
 //
 // a press says in `data-mark` what its mark is. a `disc` or a `ring` is a network's file, which
-// carries its own ground and its own colour; a `bare` mark is a glyph in the page's ink. no press
+// carries its own ground and its own colour; a `bare` mark is a glyph in the press's ink. no press
 // draws an edge or a plane, and every mark's ink is one width (../page.css), so the row reads as
-// four marks of one size; the kind only says how a mark answers a pointer. a network's entry in
+// marks of one size; the kind only says how a mark answers a pointer. a network's entry in
 // `NETWORK_MARK` is read off its file in packages/operator's brand-marks folder, so a network added
 // to the row has to say which its file is.
 

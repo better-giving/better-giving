@@ -137,10 +137,10 @@
  * a program option is the operator surfaces' neutral button: it rests on slate 3, answers a pointer
  * on 4 and a press on 5, and its edge is `--_edge-control`, slate 7, stepping to 8 under the pointer
  * and the press. a chosen option is marked as the form marks a chosen tile: it rises to slate 1 inside
- * a brand-8 edge, its name and tick in brand 11. a share press has no plane: its glyph is the
- * registry's bare icon button (bare-icon-button-css), resting in slate 11 and stepping to slate 12
- * under a fine pointer and a press; a refused Copy link draws its mark in red 11, `--_bad`, the word
- * the card says a refusal in.
+ * a brand-8 edge, its name and tick in brand 11. a share press has no plane: its glyph takes the
+ * registry's bare icon button's inks (bare-icon-button-css), slate 11 at rest and slate 12 under a
+ * fine pointer and a press, and a network's file dims under both; a refused Copy link draws its
+ * mark in red 11, `--_bad`, the word the card says a refusal in.
  *
  * the brand is spent by step. 9, the generator's solid — the brand colour itself, unless it is so
  * close to white that the generator takes its scale's own step 9 — is a solid: the action, the
@@ -2442,8 +2442,9 @@ body {
 	box-shadow: 0 0 0 var(--_focus-width) var(--page-ring);
 }
 
-/* a channel's press is a link, and a link takes the page's accent: the press keeps the press's ink,
-   as Copy link's button does. the ink reaches a glyph only; a network's file draws its own colours. */
+/* a channel's press is a link, and a link takes the page's accent: the press keeps its own ink, as
+   Copy link's button does. that ink reaches a glyph only; a network's file draws its own
+   colours. */
 .page-ground a.page-share-button {
 	color: var(--_n11);
 }

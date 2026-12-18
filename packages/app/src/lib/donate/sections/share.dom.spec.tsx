@@ -59,7 +59,7 @@ describe('share', () => {
 	});
 
 	// a network's file, a disc or a ring, draws its own ground and colour, and a bare glyph is the
-	// page's ink; ../page.css answers a pointer on each by its kind. the row draws Email and Copy
+	// press's ink; ../page.css answers a pointer on each by its kind. the row draws Email and Copy
 	// link as bare glyphs.
 	it('says of each press whether its mark is a network’s file or a bare glyph', () => {
 		expect(SHARE_CHANNELS).toEqual(['copy-link', 'email', 'facebook', 'whatsapp']);
