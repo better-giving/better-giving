@@ -12,7 +12,8 @@ import { type RaisedThroughForm, readRaisedThroughForm } from '../ledger/queries
 // a `SUM` over the books on every draw, never stored and never cached (AGENTS.md → Ledger, gifts,
 // and schema; → Storage). the process's response cache (../runtime/response-cache.ts) holds a
 // capability or immutable bytes; this is a number, and a cached one would tell a donor a refunded
-// gift still counts. ./goal.db.spec.ts reads it across a settle and a refund to hold that.
+// gift still counts. ./goal.db.spec.ts reads `campaignRaised` across a settle and a refund to hold
+// that.
 
 /** what has been raised through the campaign whose owned settings row is `formId`. */
 export async function campaignRaised(db: Db, formId: string): Promise<RaisedThroughForm> {

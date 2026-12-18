@@ -1,5 +1,5 @@
-// strip ambient credential and provider environment variables before specs load so an unstubbed
-// boundary fails fast rather than reading a contributor's shell or `.env`.
+// strip credential and provider environment variables before specs load, so a spec that leaves a
+// boundary unstubbed fails fast instead of reading a key from the contributor's shell.
 
 const SCRUB_PREFIXES = [
 	'STRIPE_',

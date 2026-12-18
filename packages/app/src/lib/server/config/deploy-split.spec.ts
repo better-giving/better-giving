@@ -6,10 +6,10 @@ import { CONFIG_VAR_NAMES } from './env';
 // the gate on "the app tells an operator to set a value the way DEPLOY.md says it is set".
 //
 // every name on `DEPLOY_VARS` is a line in `.env`, and `packages/operator/src/deploy-split.ts`
-// builds the instructions the app prints. this spec holds that list to the names this app actually
-// reads, in both directions: a `satisfies` on the list cannot reach `ConfigEnv` or `AuthEnv` from
-// the leaf, so this checks both that nothing read is missing from the list and nothing listed goes
-// unread.
+// builds the instructions the app prints. this spec holds that list to `CONFIG_VAR_NAMES` and
+// `AUTH_VAR_NAMES` in both directions: a `satisfies` on the list cannot reach `ConfigEnv` or
+// `AuthEnv` from the leaf, so this checks both that nothing read is missing from the list and
+// nothing listed goes unread.
 
 describe('the command an operator is told to set a value with', () => {
 	/**

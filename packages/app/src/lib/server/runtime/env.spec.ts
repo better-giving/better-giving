@@ -3,8 +3,9 @@ import type { ConfigCache } from '../api/config-cache';
 import { readEnv } from './env';
 import { specRateLimiters } from './rate-limiter.testing';
 
-// pin: `CONFIG_CACHE` forwarding/omission and ignoring a string-sourced `GOOGLE_AUTH_ADAPTER`
-// are non-string host-binding seams that no other spec checks directly.
+// pin: no other spec holds that `CONFIG_CACHE` comes through only when the host passes one, or
+// that a `GOOGLE_AUTH_ADAPTER` arriving as a string is dropped. both are host bindings rather than
+// strings.
 describe('readEnv', () => {
 	const cache: ConfigCache = { get: async () => null, put: async () => {} };
 

@@ -13,8 +13,7 @@
 //
 // the list is asserted rather than reviewed:
 // `packages/app/src/lib/server/config/deploy-split.spec.ts` pins the line built for a name and
-// holds this list to the names the app actually reads — in both directions, which is more than a
-// `satisfies` could say, and this leaf can name no env type to write one against anyway.
+// holds this list to `CONFIG_VAR_NAMES` and `AUTH_VAR_NAMES` in both directions.
 //
 // QuickBooks put three names on the list: the two keys, for the reason every other processor's
 // keys are there, and `QUICKBOOKS_API_URL` beside them for the reason `CHARIOT_API_URL` is —

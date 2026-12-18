@@ -100,9 +100,9 @@ describe("better-auth's router is mounted by nothing", () => {
 	});
 
 	it('matches all three spellings a module outside the auth directory could use', () => {
-		// no module the sweep covers calls any of the three (the one `auth.handler` caller, a spec in
-		// this exempt directory, proves `serverOnly` hides an endpoint), and a rule nobody has broken
-		// yet is exactly the one that rots into a regex matching nothing. asserted against
+		// no module the sweep covers calls any of the three (the one `auth.handler` caller is
+		// ./google.db.spec.ts, inside the exempt directory), and a rule nobody has broken yet is
+		// exactly the one that rots into a regex matching nothing. asserted against
 		// written-out shapes instead, one per pattern.
 		const property = MOUNTINGS.find((m) => m.label === 'auth.handler')?.re;
 		const destructured = MOUNTINGS.find((m) => m.label === 'destructured handler')?.re;
