@@ -818,9 +818,7 @@ describe('the share row', () => {
 	});
 
 	// with no plane to step, a pointer and a press answer on the mark itself, a hover under a fine
-	// pointer only. a bare glyph's colours are in the colour table above; a network's file dims. Copy
-	// link's focus ring is a ring on its circle behind a transparent outline, the one the page's
-	// links, the other presses, take.
+	// pointer only. a bare glyph's colours are in the colour table above; a network's file dims.
 	it('answers a pointer on a network’s file with a dim, a hover under a fine pointer only', () => {
 		const FINE = '@media (hover: hover) and (pointer: fine)';
 		const NETWORK_FILE = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
@@ -830,10 +828,20 @@ describe('the share row', () => {
 		expect(declared(page, `${NETWORK_FILE}:active .page-share-brand`)).toEqual({
 			filter: 'var(--page-share-active)'
 		});
-		expect(declared(page, '.page-ground .page-share-button:focus-visible')).toEqual({
+	});
+
+	// every share press has a focus ring rule of its own, which is the ring Copy link, a button,
+	// draws. on the other presses, which are links, the page's link ring outranks it, so the two
+	// rules draw the same ring for all four presses to match.
+	it('rings every share press alike on focus, button or link', () => {
+		const press = declared(page, '.page-ground .page-share-button:focus-visible');
+		expect(press).toEqual({
 			outline: 'var(--_focus-width) solid transparent',
 			'box-shadow': '0 0 0 var(--_focus-width) var(--page-ring)'
 		});
+		expect(
+			declared(page, '.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible')
+		).toEqual(press);
 	});
 
 	// a refused copy's red outlasts a pointer and a press only because every ink a pointer sets on a
