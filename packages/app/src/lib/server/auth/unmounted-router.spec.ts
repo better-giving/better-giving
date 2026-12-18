@@ -95,7 +95,7 @@ describe("better-auth's router is mounted by nothing", () => {
 		// router.
 		expect(
 			offenders,
-			`these modules reach better-auth's router: ${offenders.join(', ')}. nothing may — this deployment serves no auth HTTP API, and mounting the router serves nine endpoints to get the one you wanted, including the ones whose flows this deployment has not configured. call the server API instead: \`auth.api.signInStaff\`, \`auth.api.getSession\`, \`auth.api.signOut\` from your own action or middleware, which passes through no router at all. if the endpoint you need has no server-API twin, that is a surface to add out loud (AGENTS.md → Boundaries → Routes).`
+			`these modules reach better-auth's router: ${offenders.join(', ')}. nothing may — this deployment serves no auth HTTP API, and mounting the router serves every endpoint better-auth registers to get the one you wanted, including the ones whose flows this deployment has not configured. call the server API instead: \`auth.api.signInStaff\`, \`auth.api.getSession\`, \`auth.api.signOut\` from your own action or middleware, which passes through no router at all. if the endpoint you need has no server-API twin, that is a surface to add out loud (AGENTS.md → Boundaries → Routes).`
 		).toEqual([]);
 	});
 

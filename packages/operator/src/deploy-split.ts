@@ -7,8 +7,8 @@
 //
 // **it is here rather than beside the readers because it is one enumeration.** the deployment reads
 // every name below and builds the instruction beside each one, and a second instruction list would
-// be a name too many, a missing name, or a line spelled the other way round. DEPLOY.md's "Every configuration value" section is this list written for an
-// operator.
+// be a name too many, a missing name, or a line spelled the other way round. DEPLOY.md's "Every
+// configuration value" section is this list written for an operator.
 //
 // the list is asserted rather than reviewed:
 // `packages/app/src/lib/server/config/deploy-split.spec.ts` pins the line built for a name and
