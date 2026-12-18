@@ -234,8 +234,11 @@ body {
 	--page-band-inset: clamp(2.25rem, 1.5rem + 3cqi, 4rem);
 	--page-col-gap: clamp(2rem, 1rem + 4cqi, 4rem);
 
-	/* the ink of every share mark, glyph or network file alike, at one width. */
-	--page-share-icon: 1.75rem;
+	/* the ink of every share mark, glyph or network file alike, at one width: 28px at the default
+	   16px root, and never more than 28/44 of the touch floor (`--_row-min` in
+	   packages/form/src/styles/tokens.css), so a larger root text size keeps every mark, the copied
+	   tick's box included, inside its press. */
+	--page-share-icon: min(1.75rem, calc(var(--_row-min) * 28 / 44));
 	/* a network's share mark under a pointer and a press: dimmed by about the oklch lightness a plane
 	   loses stepping from slate 1 to slate 3 and to slate 4 (0.035 and 0.059 in the registry's theme),
 	   taken on facebook's blue, the darker of the two files. */

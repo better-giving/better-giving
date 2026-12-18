@@ -36,10 +36,10 @@ import type { PageSharing } from './types';
 // to the row has to say which its file is.
 
 type Network = Exclude<ShareChannel, 'copy-link' | 'email'>;
-export type ShareMark = 'disc' | 'ring' | 'bare';
+type ShareMark = 'disc' | 'ring' | 'bare';
 
 /** facebook's file is a filled disc and whatsapp's a ring with its tail. */
-export const NETWORK_MARK: Record<Network, ShareMark> = {
+const NETWORK_MARK: Record<Network, ShareMark> = {
 	facebook: 'disc',
 	whatsapp: 'ring'
 };

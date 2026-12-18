@@ -655,6 +655,58 @@ describe('every colour lands on the radix step for its job', () => {
 });
 
 describe('the share row', () => {
+	// a length in px from px, rem and plain numbers under `calc()`, `min()` and `max()`, at a root
+	// text size in px.
+	const px = (value: string, root: number): number => {
+		const tokens = value.match(/\d*\.?\d+(?:px|rem)?|[a-z]+\(|[(),*/+-]/g) ?? [];
+		if (tokens.join('') !== value.replace(/\s+/g, '')) throw new Error(`not a length: ${value}`);
+		let i = 0;
+		const close = () => {
+			if (tokens[i++] !== ')') throw new Error(`unclosed in ${value}`);
+		};
+		const atom = (): number => {
+			const token = tokens[i++] ?? '';
+			if (token === 'calc(' || token === '(') {
+				const inner = sum();
+				close();
+				return inner;
+			}
+			if (token === 'min(' || token === 'max(') {
+				const args = [sum()];
+				while (tokens[i] === ',') {
+					i++;
+					args.push(sum());
+				}
+				close();
+				return token === 'min(' ? Math.min(...args) : Math.max(...args);
+			}
+			const n = Number.parseFloat(token);
+			if (Number.isNaN(n)) throw new Error(`not a length: ${value}`);
+			return token.endsWith('rem') ? n * root : n;
+		};
+		const product = (): number => {
+			let total = atom();
+			while (tokens[i] === '*' || tokens[i] === '/') {
+				const op = tokens[i++];
+				const operand = atom();
+				total = op === '*' ? total * operand : total / operand;
+			}
+			return total;
+		};
+		const sum = (): number => {
+			let total = product();
+			while (tokens[i] === '+' || tokens[i] === '-') {
+				const op = tokens[i++];
+				const operand = product();
+				total = op === '+' ? total + operand : total - operand;
+			}
+			return total;
+		};
+		const total = sum();
+		if (i !== tokens.length) throw new Error(`not a length: ${value}`);
+		return total;
+	};
+
 	// a press is the touch floor with no edge, plane or inset of its own, only its mark, and the row
 	// around the presses draws none either: the base rule resets the control's, and the focus ring is
 	// the one shadow and the one outline, a transparent one.
@@ -733,6 +785,19 @@ describe('the share row', () => {
 			tickStroke * measure(tick['inline-size'] ?? ''),
 			9
 		);
+	});
+
+	// the mark is 28px of ink at a 16px root, and a larger root text size never grows it past what the
+	// 44px press holds: the copied tick's box, the largest a mark draws, stays inside the press.
+	it('holds every mark inside its press at any root text size', () => {
+		const scope: Scope = { ...formBase, ...declared(page, '.page > .page-ground') };
+		const icon = substitute(scope, 'var(--page-share-icon)');
+		const atRoot = (root: number) => px(icon, root);
+		expect(atRoot(16)).toBeCloseTo(28, 9);
+		for (const root of [20, 24]) {
+			expect(atRoot(root)).toBeLessThanOrEqual(28);
+			expect((atRoot(root) * 24) / 18).toBeLessThanOrEqual(44);
+		}
 	});
 
 	// with no plane to step, a pointer and a press answer on the mark itself, a hover under a fine
