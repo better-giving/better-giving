@@ -225,4 +225,50 @@ describe('custom tableGroups', () => {
 
 		expect(customRung).toEqual(['custom']);
 	});
+
+	it('honours insertOnly: true on a custom tableGroups entry', async () => {
+		const customRung: CustomGroup[] = [];
+		const customTransport: DoorbellTransport<CustomGroup> = {
+			ring: async (group) => {
+				customRung.push(group);
+			}
+		};
+		const tableGroups: TableDoorbellMap<CustomGroup> = {
+			org_profile: { groups: ['custom'], insertOnly: true }
+		};
+		const db = createDb(
+			ringingClient<CustomGroup>(client, { transport: customTransport, deferred, tableGroups })
+		);
+
+		await db.insert(orgProfile).values(profile);
+		await deferred.settled();
+		expect(customRung).toEqual(['custom']);
+
+		customRung.length = 0;
+		await db.update(orgProfile).set({ legalName: 'Renamed' }).where(eq(orgProfile.id, 'default'));
+		await deferred.settled();
+		expect(customRung).toEqual([]);
+	});
+
+	it('suppresses self-rings when runHandle runs a custom group with custom tableGroups', async () => {
+		const customRung: CustomGroup[] = [];
+		const customTransport: DoorbellTransport<CustomGroup> = {
+			ring: async (group) => {
+				customRung.push(group);
+			}
+		};
+		const tableGroups: TableDoorbellMap<CustomGroup> = {
+			org_profile: { groups: ['custom', 'match'], insertOnly: false }
+		};
+		const handle = runHandle<CustomGroup>(
+			client,
+			{ transport: customTransport, deferred, tableGroups },
+			'custom'
+		);
+
+		await handle.insert(orgProfile).values(profile);
+		await deferred.settled();
+
+		expect(customRung).toEqual(['match']);
+	});
 });

@@ -437,7 +437,6 @@ describe('POST /login — where a sign-in ends up', () => {
 		const marker = answer.headers
 			.getSetCookie()
 			.find((value) => value.startsWith('bg_staff_seen='));
-		expect(marker).toBeDefined();
 		expect(marker).toContain('bg_staff_seen=1;');
 		expect(marker).toContain('Path=/');
 		expect(marker).toContain('Max-Age=31536000');

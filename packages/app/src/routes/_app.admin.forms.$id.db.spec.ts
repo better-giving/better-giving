@@ -354,11 +354,6 @@ function submission(
 	return { ...(GROUP_BODIES[form]?.() ?? {}), ...over };
 }
 
-/** the body a refused save posts. */
-function refusedSubmission(form: string): Record<string, string | string[]> {
-	return submission(form);
-}
-
 /**
  * what a rejected write hands back, off the response the deployment would send.
  *
@@ -649,7 +644,7 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		const id = await fundraiserOwned();
 		const before = await readForm(db, id);
 		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
-			const { failure } = await post(form, id, refusedSubmission(form));
+			const { failure } = await post(form, id, submission(form));
 			expect(failure?.status, form).toBe(404);
 			expect(failure?.message, form).toContain('the supporter fundraiser “Run for the shelter”');
 		}
@@ -957,7 +952,7 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 		const before = await readForm(db, FORM_ID);
 
 		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM]) {
-			const { failure } = await post(form, FORM_ID, refusedSubmission(form));
+			const { failure } = await post(form, FORM_ID, submission(form));
 			expect(failure?.status, form).toBe(400);
 			// a banner rather than a field error: no box on this screen is what went wrong. and the
 			// form is marked invalid whatever made it so — a rejection that still claimed to be valid
@@ -1076,7 +1071,7 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 		const before = await readForm(db, FORM_ID);
 
 		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
-			const { failure } = await post(form, FORM_ID, refusedSubmission(form), READY, {
+			const { failure } = await post(form, FORM_ID, submission(form), READY, {
 				version: String(tab.version)
 			});
 			expect(failure?.status, form).toBe(409);

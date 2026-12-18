@@ -344,6 +344,27 @@ it('draws no frame and no Remove for a member', async () => {
 	expect(root.querySelector('a[aria-label^="Remove "]')).toBeNull();
 });
 
+it('offers Change your password without Invite someone for a member, and the reverse for a manager', async () => {
+	const member = await flow(SCREEN, [ACCEPTED], { mayManage: false });
+	await until(() => expect(member.textContent).toContain(ACCEPTED.email));
+	await settle();
+
+	const passwordLink = member.querySelector('a[href="/admin/members/password"]');
+	expect(passwordLink?.textContent).toBe('Change your password');
+	expect([...member.querySelectorAll('h2')].map((h) => h.textContent)).not.toContain(
+		'Invite someone'
+	);
+	expect(member.querySelector('form input[name="email"]')).toBeNull();
+
+	const manager = await flow(SCREEN, [ACCEPTED], { mayManage: true });
+	await until(() => expect(manager.textContent).toContain(ACCEPTED.email));
+	await settle();
+
+	expect([...manager.querySelectorAll('h2')].map((h) => h.textContent)).toContain('Invite someone');
+	expect(manager.querySelector('form input[name="email"]')).not.toBeNull();
+	expect(manager.querySelector('a[href="/admin/members/password"]')).toBeNull();
+});
+
 /** a press that goes down and comes up on the ground outside the card's box. */
 async function pressGround(): Promise<void> {
 	const node = card();

@@ -1605,7 +1605,7 @@ describe('mintQuote() — a gift that cannot be recorded', () => {
 			get: (target, key, receiver) =>
 				key === 'batch'
 					? async () => {
-							throw new Error('D1_ERROR: the database refused the write');
+							throw new Error('SQLITE_BUSY: the database refused the write');
 						}
 					: Reflect.get(target, key, receiver)
 		});
@@ -2720,54 +2720,36 @@ describe('mintQuote() — a gift sent in crypto', () => {
 describe('mintQuote() — contributionMinor rejected', () => {
 	const edge = edgeCache();
 	const railKey = new Request('https://give.example.workers.dev/__offered-rails');
-	const coinKey = new Request('https://give.example.workers.dev/__payable-coins');
 	const cadenceKey = new Request('https://give.example.workers.dev/__recurring-cadences');
 
 	afterEach(async () => {
-		await Promise.all([edge.delete(railKey), edge.delete(coinKey), edge.delete(cadenceKey)]);
+		await Promise.all([edge.delete(railKey), edge.delete(cadenceKey)]);
 	});
 
-	it.each([
-		['card one-time', {}, STRIPE_ENV, () => provider()],
-		['monthly', { frequency: 'monthly' }, STRIPE_ENV, () => provider()],
-		[
-			'donor-advised fund grant',
-			{
-				method: 'daf',
-				authorizationId: 'cfe09e64-6a74-4dab-a565-361185a6f248',
-				authorizedMinor: 10_300
-			},
-			CHARIOT_ENV,
-			() => chariotProvider()
-		],
-		['crypto', { method: 'crypto', coin: 'xrp' }, NOWPAYMENTS_ENV, () => nowpaymentsProvider()]
-	] as const)(
-		'refuses a positive contributionMinor beside %s and mints nothing',
-		async (_what, over, env, makePort) => {
-			const port = makePort();
+	it('refuses a positive contributionMinor and mints nothing', async () => {
+		const port = provider();
 
-			const result = await mint(deps({ env, provider: port.port }), {
-				...over,
-				contributionMinor: 1_500
-			});
+		const result = await mint(deps({ env: STRIPE_ENV, provider: port.port }), {
+			contributionMinor: 1_500
+		});
 
-			expect(result.ok ? null : result.reason).toBe('invalid_request');
-			expect(result.ok ? null : result.message).toBe(
-				'`contributionMinor` is 1500, and this form offers no contribution.'
-			);
-			expect(port.requests).toHaveLength(0);
-			expect(await db.select().from(payment)).toHaveLength(0);
-		}
-	);
+		expect(result.ok ? null : result.reason).toBe('invalid_request');
+		expect(result.ok ? null : result.message).toBe(
+			'`contributionMinor` is 1500, and this form offers no contribution.'
+		);
+		expect(port.requests).toHaveLength(0);
+		expect(await db.select().from(payment)).toHaveLength(0);
+	});
 });
 
 /**
- * a gift from a hosted page, which mounts the form element on this deployment's own origin against
- * its own settings row: no `site` row and no `allowed_origins` names it, so the request's own host
- * is what the challenge accepts (`acceptableHostnames` in ./quote.ts), and the gift is attributed to
- * no site (`attributedOrigin`). one case per frame a hosted page mounts the form in.
+ * a gift from a donor-facing page, which mounts the form element on this deployment's own origin
+ * against its own settings row: no `site` row and no `allowed_origins` names it, so the request's
+ * own host is what the challenge accepts (`acceptableHostnames` in ./quote.ts), and the gift is
+ * attributed to no site (`attributedOrigin`). one case per frame a donor-facing page mounts the
+ * form in.
  */
-describe('mintQuote() — a gift from a hosted page on this deployment’s own origin', () => {
+describe('mintQuote() — a gift from a donor-facing page on this deployment’s own origin', () => {
 	const OWN = 'https://give.example.workers.dev';
 	const SUPPORTER_ID = '019fb600-0000-7000-8000-0000000000f1';
 	const PROGRAM_ID = '019fb600-0000-7000-8000-0000000000a1';

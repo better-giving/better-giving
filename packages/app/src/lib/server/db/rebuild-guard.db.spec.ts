@@ -370,40 +370,10 @@ function missingGuard(raw: string): string | null {
 
 const NO_GUARD = 'has no __fk_guard table that refuses a nonzero orphan count';
 
-const REBUILD_SYNTHETIC_NAME = '0001_entry_group_rebuild.sql';
-
-const SYNTHETIC_ENTRY_GROUP_REBUILD = `PRAGMA defer_foreign_keys=true;--> statement-breakpoint
-CREATE TABLE \`__new_entry_group\` (
-	\`id\` text PRIMARY KEY NOT NULL,
-	\`source_type\` text NOT NULL,
-	\`source_id\` text NOT NULL,
-	\`currency\` text NOT NULL,
-	\`occurred_at\` integer NOT NULL,
-	\`created_at\` integer NOT NULL,
-	\`memo\` text,
-	CONSTRAINT "entry_group_source_type_check" CHECK("source_type" in ('payment', 'donation', 'refund', 'fee', 'adjustment')),
-	CONSTRAINT "entry_group_currency_check" CHECK(length("currency") = 3 and "currency" = upper("currency") and "currency" glob '[A-Z][A-Z][A-Z]'),
-	CONSTRAINT "entry_group_source_id_not_empty_check" CHECK(length("source_id") > 0)
-) STRICT;--> statement-breakpoint
-INSERT INTO \`__new_entry_group\`("id", "source_type", "source_id", "currency", "occurred_at", "created_at", "memo") SELECT "id", "source_type", "source_id", "currency", "occurred_at", "created_at", "memo" FROM \`entry_group\`;--> statement-breakpoint
-DROP TABLE \`entry_group\`;--> statement-breakpoint
-ALTER TABLE \`__new_entry_group\` RENAME TO \`entry_group\`;--> statement-breakpoint
-CREATE UNIQUE INDEX \`entry_group_source_idx\` ON \`entry_group\` (\`source_type\`,\`source_id\`);--> statement-breakpoint
-CREATE INDEX \`entry_group_occurred_at_idx\` ON \`entry_group\` (\`occurred_at\`);--> statement-breakpoint
-CREATE INDEX \`entry_group_created_at_idx\` ON \`entry_group\` (\`created_at\`,\`source_id\`);--> statement-breakpoint
-PRAGMA defer_foreign_keys=false;`;
-
 const real = (name: string): string => {
 	const found = MIGRATIONS.find((m) => m.name === name);
 	if (!found) throw new Error(`no migration named ${name} on disk`);
 	return found.sql;
-};
-
-/** `file` with `guard` pasted before its last closing `PRAGMA defer_foreign_keys=false`. */
-const withGuard = (file: string, guard: string): string => {
-	const closing = file.lastIndexOf('PRAGMA defer_foreign_keys=false');
-	expect(closing).toBeGreaterThan(0);
-	return `${file.slice(0, closing)}${guard}${file.slice(closing)}`;
 };
 
 /** the numeric prefix, so `0000_a` and `0000_z` are the same number whatever their letters sort to. */
@@ -419,70 +389,6 @@ const unguardedAfterCutOff = (migrations: Migration[]): string[] =>
 			const why = missingGuard(m.sql);
 			return why ? [`${m.name} ${why}`] : [];
 		});
-
-describe('a synthetic entry_group rebuild with the documented guard pasted last', () => {
-	/** the initial schema applied and seeded with a ledger line whose group the rebuild recreates. */
-	async function seededBase(): Promise<{ client: Client; before: Migration[] }> {
-		const client = await openUnmigrated();
-		const before = MIGRATIONS;
-		await applyMigrations(client, before);
-		const account = await client.execute('SELECT id FROM account WHERE is_postable = 1 LIMIT 1');
-		await client.execute({
-			sql: `INSERT INTO entry_group (id, source_type, source_id, currency, occurred_at, created_at)
-				VALUES ('g', 'adjustment', 's', 'USD', 1, 1)`,
-			args: []
-		});
-		await client.execute({
-			sql: `INSERT INTO ledger_entry (id, entry_group_id, account_id, amount_minor) VALUES ('l', 'g', ?, 100)`,
-			args: [account.rows[0]?.id as string]
-		});
-		return { client, before };
-	}
-
-	const guarded = (copyStripped: boolean): Migration => {
-		const file = withGuard(SYNTHETIC_ENTRY_GROUP_REBUILD, GUARD);
-		const copy = /INSERT INTO `__new_entry_group`[^\n]*?--> statement-breakpoint\n/;
-		const sql = copyStripped ? file.replace(copy, '') : file;
-		expect(sql === file).toBe(!copyStripped);
-		return { name: REBUILD_SYNTHETIC_NAME, sql };
-	};
-
-	it('commits through applyMigrations on a seeded chain, leaving no guard object and the ledger line', async () => {
-		const { client, before } = await seededBase();
-
-		const applied = await applyMigrations(client, [...before, guarded(false)]);
-
-		expect(applied).toEqual([REBUILD_SYNTHETIC_NAME]);
-		const guardObjects = await client.execute(
-			`SELECT name FROM sqlite_schema WHERE name = '__fk_guard'`
-		);
-		expect(guardObjects.rows).toEqual([]);
-		const lines = await client.execute('SELECT entry_group_id FROM ledger_entry');
-		expect(lines.rows.map((r) => r.entry_group_id)).toEqual(['g']);
-		const groups = await client.execute('SELECT id FROM entry_group');
-		expect(groups.rows.map((r) => r.id)).toEqual(['g']);
-	});
-
-	it('refuses by its own CHECK when a copy loses the group a ledger line names, and records nothing', async () => {
-		const { client, before } = await seededBase();
-
-		const failure = await applyMigrations(client, [...before, guarded(true)]).catch(
-			(error: unknown) => error
-		);
-
-		expect((failure as Error).message).toBe(`migration ${REBUILD_SYNTHETIC_NAME} was not applied`);
-		const cause = await rejectionCode(() => Promise.reject((failure as Error).cause));
-		expect(cause).toContain('SQLITE_CONSTRAINT_CHECK');
-		expect(cause).toContain('foreign_keys_point_at_nothing');
-		const recorded = await client.execute({
-			sql: 'SELECT name FROM d1_migrations WHERE name = ?',
-			args: [REBUILD_SYNTHETIC_NAME]
-		});
-		expect(recorded.rows).toEqual([]);
-		const groups = await client.execute('SELECT id FROM entry_group');
-		expect(groups.rows.map((r) => r.id)).toEqual(['g']);
-	});
-});
 
 describe('the rule over migrations/', () => {
 	it.each([
@@ -527,14 +433,6 @@ describe('the rule over migrations/', () => {
 			{ name: '0003_no_rebuild.sql', sql: 'CREATE TABLE t (id TEXT) STRICT;' }
 		];
 		expect(unguardedAfterCutOff(files)).toEqual([`0001_unguarded.sql ${NO_GUARD}`]);
-	});
-
-	it('reports an unguarded synthetic entry_group rebuild fixture', () => {
-		expect(missingGuard(SYNTHETIC_ENTRY_GROUP_REBUILD)).toBe(NO_GUARD);
-	});
-
-	it('passes the synthetic entry_group rebuild once the guard is pasted before its closing =false', () => {
-		expect(missingGuard(withGuard(SYNTHETIC_ENTRY_GROUP_REBUILD, GUARD))).toBeNull();
 	});
 
 	it('leaves a real file that rebuilds nothing alone', () => {

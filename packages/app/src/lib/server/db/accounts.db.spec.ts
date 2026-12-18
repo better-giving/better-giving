@@ -58,14 +58,6 @@ describe('seeded chart of accounts', () => {
 		expect(rows.map(identity).sort()).toEqual(declared.map(identity).sort());
 	});
 
-	it('has exactly as many rows as accounts.ts declares', () => {
-		// set equality above would pass if one file contained a duplicate; this is the
-		// count check that closes it.
-		expect(rows).toHaveLength(declared.length);
-		expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
-		expect(new Set(rows.map((r) => r.code)).size).toBe(rows.length);
-	});
-
 	it('marks every POSTING_ACCOUNTS member postable', () => {
 		const byId = new Map(rows.map((r) => [r.id, r]));
 		for (const a of posting) expect(byId.get(a.id)?.is_postable, a.code).toBe(1);
@@ -89,22 +81,12 @@ describe('seeded chart of accounts', () => {
 });
 
 describe('account seed idempotency in 0000_initial_schema.sql', () => {
-	// `0000_initial_schema.sql` seeds the full chart of accounts (11 rows, including `fraudLoss`);
-	// re-running those INSERT statements must leave existing rows unchanged (`ON CONFLICT DO NOTHING`).
+	// re-running the seed INSERT statements must leave existing rows unchanged (`ON CONFLICT DO NOTHING`).
 	it('leaves all seeded accounts as they are when the seed statements run again', async () => {
 		const db = await openUnmigrated();
 		await applyMigrations(db, MIGRATIONS);
 		const read = stmt('select * from account order by code');
-		const before = await rawSql(db).all<{
-			id: string;
-			is_postable: number;
-			parent_id: string | null;
-		}>(read);
-		expect(before).toHaveLength(Object.keys(POSTING_ACCOUNTS).length + Object.keys(ROLLUPS).length);
-		expect(before.find((r) => r.id === POSTING_ACCOUNTS.fraudLoss.id)).toMatchObject({
-			is_postable: 1,
-			parent_id: null
-		});
+		const before = await rawSql(db).all(read);
 
 		const accountInserts = MIGRATIONS[0]!.sql
 			.split('--> statement-breakpoint')

@@ -578,8 +578,8 @@ const STRIPE_KEYS = {
 };
 
 /**
- * every hosted page mounts the form element, whose `/embed.js` and the runtime it injects are
- * this deployment's own files, so `'self'` in `script-src` is what loads them; the processors the
+ * every donor-facing page mounts the form element, whose `/embed.js` and the runtime it injects
+ * are this deployment's own files, so `'self'` in `script-src` is what loads them; the processors
  * runtime injects are allowed by origin. the Donation page is the case above; the previews and the
  * program pages are below.
  */

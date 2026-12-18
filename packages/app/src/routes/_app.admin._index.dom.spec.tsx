@@ -299,6 +299,17 @@ describe('the dashboard of a new site', () => {
 		expect(root.querySelector('.ds-list-rows')).toBe(null);
 	});
 
+	it('invites creating a donation form only when the site has none', async () => {
+		const withoutForms = await dashboard({ ...fresh, hasForms: false });
+		const link = withoutForms.querySelector('a[href="/admin/forms/new"]');
+		expect(link?.textContent).toBe('Create a donation form');
+		expect(link?.closest('p')?.textContent).toBe('No donation forms yet. Create a donation form');
+
+		const withForms = await dashboard(fresh);
+		expect(withForms.querySelector('a[href="/admin/forms/new"]')).toBeNull();
+		expect(withForms.textContent).not.toContain('No donation forms yet');
+	});
+
 	/** a clipboard that refuses, which happy-dom has none of, and a clock the announcement's zero timer runs on. */
 	function refusingClipboard() {
 		Object.defineProperty(navigator, 'clipboard', {

@@ -55,11 +55,7 @@ function get(cookie: string): Promise<Response> {
 	});
 }
 
-function post(
-	cookie: string,
-	boxes: Record<string, string>,
-	env = DEPLOYMENT.env
-): Promise<Response> {
+function post(cookie: string, boxes: Record<string, string>): Promise<Response> {
 	const body = new FormData();
 	body.set('__form_id__', 'settings-notifications');
 	for (const [name, value] of Object.entries(boxes)) body.set(name, value);
@@ -69,7 +65,7 @@ function post(
 			headers: { cookie, origin: ORIGIN },
 			body
 		}),
-		{ env }
+		{ env: DEPLOYMENT.env }
 	);
 }
 

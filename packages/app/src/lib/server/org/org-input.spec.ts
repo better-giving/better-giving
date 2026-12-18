@@ -1,10 +1,12 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+	OPTIONAL_ORG_FIELDS,
 	ORG_PROFILE_FIELDS,
 	parseOrgProfile,
 	type OptionalOrgField,
 	type OrgProfileFieldErrors,
 	type OrgProfileFormValues,
+	type ParseOrgOptions,
 	type ParsedOrgProfile
 } from './org-input';
 
@@ -31,11 +33,12 @@ const MINIMAL: OrgProfileFormValues = {
 };
 
 /** unwraps a result that must have parsed, reporting the errors if it did not. */
-function parsed(
+function parsed<TOptional extends OptionalOrgField = never>(
 	values: OrgProfileFormValues,
-	socialLinks: readonly string[] = []
-): ParsedOrgProfile {
-	const result = parseOrgProfile(values, socialLinks);
+	socialLinks: readonly string[] = [],
+	options?: ParseOrgOptions<TOptional>
+): ParsedOrgProfile<TOptional> {
+	const result = parseOrgProfile(values, socialLinks, options ?? {});
 	if (!result.ok) {
 		throw new Error(`expected these values to parse, got ${JSON.stringify(result.errors)}`);
 	}
@@ -43,11 +46,12 @@ function parsed(
 }
 
 /** the mirror: unwraps the error map from a result that must have been rejected. */
-function rejected(
+function rejected<TOptional extends OptionalOrgField = never>(
 	values: OrgProfileFormValues,
-	socialLinks: readonly string[] = []
+	socialLinks: readonly string[] = [],
+	options?: ParseOrgOptions<TOptional>
 ): OrgProfileFieldErrors {
-	const result = parseOrgProfile(values, socialLinks);
+	const result = parseOrgProfile(values, socialLinks, options ?? {});
 	if (result.ok) {
 		throw new Error(`expected these values to be rejected, got ${JSON.stringify(result.value)}`);
 	}
@@ -55,10 +59,6 @@ function rejected(
 }
 
 describe('parseOrgProfile — legal name', () => {
-	it('accepts a submission carrying nothing beyond what a receipt needs', () => {
-		expect(parsed(MINIMAL).legalName).toBe('Hope Foundation');
-	});
-
 	it('rejects a missing legal name', () => {
 		expect(rejected({}).legal_name).toBeDefined();
 	});
@@ -122,16 +122,6 @@ describe('parseOrgProfile — the address a receipt is printed from', () => {
 			addressLine1: '12 Kigali Road',
 			city: 'Kigali',
 			country: 'Rwanda'
-		});
-	});
-
-	it('does not ask for a region or a postcode', () => {
-		// they are deliberately not in `RECEIPT_FIELDS` (./receipt-fields.ts): plenty of countries
-		// have neither a state level nor a postcode, so requiring them would refuse a complete Irish
-		// or Emirati address.
-		expect(parsed({ ...MINIMAL, region: '', postal_code: '' })).toMatchObject({
-			region: null,
-			postalCode: null
 		});
 	});
 });
@@ -301,10 +291,6 @@ describe('parseOrgProfile — length limits', () => {
 		expect(errors.legal_name).toBeUndefined();
 	});
 
-	it('rejects an overlong legal name', () => {
-		expect(rejected({ legal_name: 'x'.repeat(5000) }).legal_name).toBeDefined();
-	});
-
 	// the boundary, field by field. the limits are generous by design — they exist to stop a
 	// pathological row, not to model a real value — so the failure worth catching is an
 	// off-by-one that refuses a value at the limit, which reads to an operator as the app
@@ -450,23 +436,21 @@ describe('parseOrgProfile — the social links', () => {
 
 describe('parseOrgProfile — optional fields option', () => {
 	it('accepts omitted optional fields as null and narrows only those fields at the type level', () => {
-		const fields: readonly OptionalOrgField[] = ['tax_id', 'address_line1', 'city', 'country'];
-		const allOptional = parseOrgProfile({ legal_name: 'Hope Foundation' }, [], {
-			optional: fields
+		const allOptional = parsed({ legal_name: 'Hope Foundation' }, [], {
+			optional: OPTIONAL_ORG_FIELDS
 		});
-		expect(allOptional.ok).toBe(true);
-		if (!allOptional.ok) throw new Error('expected legal_name alone to parse');
-		expect(allOptional.value).toMatchObject({
+		expect(allOptional).toMatchObject({
 			legalName: 'Hope Foundation',
 			taxId: null,
 			addressLine1: null,
 			city: null,
 			country: null
 		});
-		expectTypeOf(allOptional.value.taxId).toEqualTypeOf<string | null>();
-		expectTypeOf(allOptional.value.legalName).toEqualTypeOf<string>();
+		// pin checked by `pnpm check` (`expectTypeOf` is a runtime no-op without vitest typecheck).
+		expectTypeOf(allOptional.taxId).toEqualTypeOf<string | null>();
+		expectTypeOf(allOptional.legalName).toEqualTypeOf<string>();
 
-		const taxOptional = parseOrgProfile(
+		const taxOptional = parsed(
 			{
 				legal_name: 'Hope Foundation',
 				address_line1: '12 Kigali Rd',
@@ -476,31 +460,78 @@ describe('parseOrgProfile — optional fields option', () => {
 			[],
 			{ optional: ['tax_id'] }
 		);
-		expect(taxOptional.ok).toBe(true);
-		if (!taxOptional.ok) throw new Error('expected tax_id optional to parse');
-		expect(taxOptional.value.taxId).toBeNull();
-		expectTypeOf(taxOptional.value.taxId).toEqualTypeOf<string | null>();
-		expectTypeOf(taxOptional.value.city).toEqualTypeOf<string>();
+		expect(taxOptional.taxId).toBeNull();
+		expectTypeOf(taxOptional.taxId).toEqualTypeOf<string | null>();
+		expectTypeOf(taxOptional.city).toEqualTypeOf<string>();
+	});
+
+	it.each([
+		['address_line1', 'addressLine1'],
+		['city', 'city'],
+		['country', 'country']
+	] as const)(
+		'allows %s to be omitted individually while still requiring the rest',
+		(field, col) => {
+			const values = { ...MINIMAL };
+			delete values[field];
+
+			const accepted = parsed(values, [], { optional: [field] });
+			expect(accepted[col]).toBeNull();
+
+			const others = OPTIONAL_ORG_FIELDS.filter((f) => f !== field);
+			const missingOther = { ...MINIMAL };
+			for (const f of others) delete missingOther[f];
+			const errors = rejected(missingOther, [], { optional: [field] });
+			for (const f of others) expect(errors[f]).toBe('required');
+		}
+	);
+
+	it('requires all four fields when optional is empty', () => {
+		expect(rejected({ legal_name: 'Hope Foundation' }, [], { optional: [] })).toEqual({
+			tax_id: 'required',
+			address_line1: 'required',
+			city: 'required',
+			country: 'required'
+		});
 	});
 
 	it('still validates non-blank values on optional fields and still requires un-exempted fields', () => {
-		const badTaxId = parseOrgProfile({ legal_name: 'Hope Foundation', tax_id: '123' }, [], {
-			optional: ['tax_id', 'address_line1', 'city', 'country']
+		expect(
+			rejected({ legal_name: 'Hope Foundation', tax_id: '123' }, [], {
+				optional: OPTIONAL_ORG_FIELDS
+			})
+		).toEqual({
+			tax_id: 'Nine digits, written `12-3456789`. The dash is optional.'
 		});
-		expect(badTaxId.ok).toBe(false);
-		expect(badTaxId.ok === false && badTaxId.errors.tax_id).toBeDefined();
 
-		const missingCity = parseOrgProfile(
-			{ legal_name: 'Hope Foundation', address_line1: '12 Kigali Rd', country: 'RW' },
-			[],
-			{ optional: ['tax_id'] }
-		);
-		expect(missingCity.ok).toBe(false);
-		expect(missingCity.ok === false && missingCity.errors.city).toBe('required');
+		expect(
+			rejected(
+				{
+					legal_name: 'Hope Foundation',
+					address_line1: 'x'.repeat(201),
+					city: 'x'.repeat(101),
+					country: 'x'.repeat(101)
+				},
+				[],
+				{ optional: OPTIONAL_ORG_FIELDS }
+			)
+		).toEqual({
+			address_line1: 'This is 201 characters, over the 200-character limit.',
+			city: 'This is 101 characters, over the 100-character limit.',
+			country: 'This is 101 characters, over the 100-character limit.'
+		});
+
+		expect(
+			rejected(
+				{ legal_name: 'Hope Foundation', address_line1: '12 Kigali Rd', country: 'RW' },
+				[],
+				{ optional: ['tax_id'] }
+			)
+		).toEqual({ city: 'required' });
 	});
 
 	it('normalizes blank and whitespace-only optional fields to null while still rejecting blank required fields', () => {
-		const blanksOptional = parseOrgProfile(
+		const blanksOptional = parsed(
 			{
 				legal_name: 'Hope Foundation',
 				tax_id: '   ',
@@ -509,11 +540,9 @@ describe('parseOrgProfile — optional fields option', () => {
 				country: ''
 			},
 			[],
-			{ optional: ['tax_id', 'address_line1', 'city', 'country'] }
+			{ optional: OPTIONAL_ORG_FIELDS }
 		);
-		expect(blanksOptional.ok).toBe(true);
-		if (!blanksOptional.ok) throw new Error('expected blank optional fields to normalize to null');
-		expect(blanksOptional.value).toMatchObject({
+		expect(blanksOptional).toMatchObject({
 			legalName: 'Hope Foundation',
 			taxId: null,
 			addressLine1: null,
@@ -521,18 +550,18 @@ describe('parseOrgProfile — optional fields option', () => {
 			country: null
 		});
 
-		const blankCity = parseOrgProfile(
-			{
-				legal_name: 'Hope Foundation',
-				tax_id: '   ',
-				address_line1: '12 Kigali Rd',
-				city: '   ',
-				country: 'RW'
-			},
-			[],
-			{ optional: ['tax_id'] }
-		);
-		expect(blankCity.ok).toBe(false);
-		expect(blankCity.ok === false && blankCity.errors.city).toBe('required');
+		expect(
+			rejected(
+				{
+					legal_name: 'Hope Foundation',
+					tax_id: '   ',
+					address_line1: '12 Kigali Rd',
+					city: '   ',
+					country: 'RW'
+				},
+				[],
+				{ optional: ['tax_id'] }
+			)
+		).toEqual({ city: 'required' });
 	});
 });

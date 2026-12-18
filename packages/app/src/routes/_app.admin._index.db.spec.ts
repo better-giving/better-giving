@@ -307,20 +307,6 @@ function monthAt(offset: number): Date {
 	return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
 }
 
-describe('/admin — the dashboard is the screen, not a forward', () => {
-	it('answers with the figures rather than a redirect to a section', async () => {
-		// the request is answered here rather than forwarded to a section, which is what makes this
-		// a screen: the assertion is the status and a figure off the books rather than a `location`
-		// header.
-		await raised(monthAt(0), 12_480_00);
-		await gift(monthAt(0));
-
-		const loaded = await runLoad();
-		expect(loaded.raisedMonth).toBe('$12,480.00');
-		expect(loaded.giftsMonth).toBe(1);
-	});
-});
-
 describe('/admin load — the figures a month is read for', () => {
 	it('states the month by name and the money as the string a screen shows', async () => {
 		// the division into major units is the last step before a screen and its result is never
@@ -330,10 +316,12 @@ describe('/admin load — the figures a month is read for', () => {
 		// the same reason and in the same zone the buckets are cut in.
 		await raised(monthAt(0), 2_500_00);
 		await raised(monthAt(-3), 1_000_00);
+		await gift(monthAt(0));
 
 		const loaded = await runLoad();
 		expect(loaded.raisedMonth).toBe('$2,500.00');
 		expect(loaded.raisedAll).toBe('$3,500.00');
+		expect(loaded.giftsMonth).toBe(1);
 	});
 
 	it('hands the run over as twelve months ending at the one now is in', async () => {

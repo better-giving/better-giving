@@ -86,8 +86,9 @@ describe('createAuth configuration', () => {
 
 	// a misconfigured staff credential must not stop the app from starting — the donation
 	// form has to keep working. it is `/sign-in/staff` that refuses. see credential.spec.ts.
-	it('still builds when the staff credential is unset', () => {
-		expect(() => testAuth({})).not.toThrow();
+	it('still builds when the staff credential is unset', async () => {
+		const ctx = await testAuth({}).$context;
+		expect(ctx.options.emailAndPassword?.enabled).toBe(true);
 	});
 
 	it('leaves baseURL unset so the origin is derived per request', async () => {
@@ -346,7 +347,7 @@ describe('model naming', () => {
 	 * the collision this repo actually has. `account` is the accounting chart of accounts
 	 * — 10 seeded rows, the substrate every ledger entry posts against. if any better-auth
 	 * model resolved to the name `account`, the drizzle adapter would find that table in a
-	 * wide schema map and start writing OAuth tokens into it.
+	 * wide schema map and start writing auth credentials into it.
 	 */
 	it('leaves no better-auth model resolving to a domain table name', async () => {
 		const ctx = await testAuth().$context;
