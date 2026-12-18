@@ -605,7 +605,8 @@ export async function completeGoogleSignIn(
 	}
 	if (!input.sub.trim()) return { ok: false, reason: 'failed' };
 
-	// reject if this Google subject is already linked to a different user (or staff).
+	// look up any existing link for this Google subject so it cannot be rebound to staff or
+	// another user.
 	const linkedBySub = await db
 		.select({ userId: authAccount.userId })
 		.from(authAccount)

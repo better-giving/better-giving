@@ -215,7 +215,7 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// where Google sends the browser back after OAuth authorization for a team member signing in
 	// from `/login` or accepting an invitation from `/join`. unauthenticated because the caller is
 	// returning from Google with no session yet; what stands in for one is the AES-256-GCM state
-	// cookie (`__Host-bg_google_state`, cleared on every arm), PKCE S256 verification against
+	// cookie (`__Host-bg_google_state`, cleared on every redirect), PKCE S256 verification against
 	// Google's token endpoint (or an injected `GOOGLE_AUTH_ADAPTER`), and a constant-time nonce
 	// match. answers 404 when Google sign-in is unconfigured ($lib/server/auth/google.ts).
 	'routes/auth.google.callback.ts',

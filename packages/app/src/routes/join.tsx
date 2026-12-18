@@ -436,11 +436,11 @@ function AcceptForm({
 					required
 					hint={PASSWORD_HINT}
 				/>
+				{/* busy and still reachable: a disabled control leaves the tab order, so switching this
+				    one off at the moment it is pressed throws the focus that pressed it to the document
+				    body. a second press while the first is in flight is stopped in the handler, because
+				    `aria-disabled` only announces the control as unavailable and stops no press. */}
 				{googleEnabled ? (
-					/* busy and still reachable: a disabled control leaves the tab order, so switching this
-					   one off at the moment it is pressed throws the focus that pressed it to the document
-					   body. a second press while the first is in flight is stopped in the handler, because
-					   `aria-disabled` only announces the control as unavailable and stops no press. */
 					<Button
 						variant="primary"
 						size="field"
@@ -455,10 +455,6 @@ function AcceptForm({
 					</Button>
 				) : (
 					<div className="adm-actions">
-						{/* busy and still reachable: a disabled control leaves the tab order, so switching this
-						    one off at the moment it is pressed throws the focus that pressed it to the document
-						    body. a second press while the first is in flight is stopped in the handler, because
-						    `aria-disabled` only announces the control as unavailable and stops no press. */}
 						<Button
 							variant="primary"
 							aria-disabled={setting || undefined}
@@ -497,9 +493,6 @@ function AcceptForm({
 
 			{googleEnabled ? (
 				<>
-					{/* stated and not a box: the address is the invitation's, and a colleague invited at a
-					    work address reading the mail at a personal one needs to see which one they are
-					    signing up as. */}
 					<StatedValue label="Email address" value={email} />
 					<div className="adm-auth-methods">
 						<Form method="post">
