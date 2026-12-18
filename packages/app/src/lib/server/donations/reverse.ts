@@ -1,12 +1,7 @@
 import { formatDateTime } from '@better-giving/emails';
 import { and, eq, exists, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
-import {
-	type ReversalEntry,
-	reversalWrites,
-	unpostedReversalWrites,
-	type Writes
-} from '../books/writes';
+import { type ReversalEntry, reversalWrites, type Writes } from '../books/writes';
 import type { Db } from '../db/client';
 import { postableId } from '../db/accounts';
 import {
@@ -24,7 +19,6 @@ import { stopRecurringGift, type StopOutcome } from '../recurring/stop';
 import {
 	DONATION_METADATA_KEY,
 	isRetryable,
-	paidOutByDonee,
 	type PaymentFailure,
 	type ProcessorName,
 	type Reversal,
@@ -86,8 +80,7 @@ import { sendRefundNotice } from './refund-notice';
 // deliveries carry no ordering, so a refund can arrive before the settlement that put its gift in
 // the books — a collection under a repeating gift has no row at all until ./collect.ts writes it.
 // a refund of a charge whose row is `pending`, or with no row whose metadata names a gift recorded
-// here (`chargeNotHere` below), is answered `incomplete` and the processor delivers it again — the
-// sponsor's is answered `not_yet` (`notYet` below), which it sends again. a
+// here (`chargeNotHere` below), is answered `incomplete` and the processor delivers it again. a
 // charge whose row ended `failed` or `cancelled`, or whose metadata names a gift that is not here,
 // never becomes one: it is answered 200 and told to staff. a charge naming no gift is another
 // integration's on the same account, answered 200 and left.
@@ -123,8 +116,7 @@ import { sendRefundNotice } from './refund-notice';
 // `('adjustment', refund row)`, expensed or given back. won with no opening recorded, it writes no
 // row, because every later delivery reads won too: where the close names a fee kept and the books
 // hold the gift, that fee is settled up under `('adjustment', disputed payment)` and staff are told
-// once, and otherwise nothing is written and staff are told on each delivery, except for the
-// sponsor's, below. a dispute reported closed one way after it was recorded closed the other
+// once, and otherwise nothing is written and staff are told on each delivery. a dispute reported closed one way after it was recorded closed the other
 // changes nothing and is told to staff.
 //
 // a refund of a gift whose open dispute holds the money closes that dispute `refunded` at the
@@ -157,24 +149,15 @@ import { sendRefundNotice } from './refund-notice';
 // null. a notice that fails is told to staff, stays owed for a later run to send, and never
 // changes the answer.
 //
-// a withdrawal of a gift whose donee is the sponsor (`paidOutByDonee` in ../payments/provider.ts)
-// is its row and the destination and Zap rows a posted withdrawal queues (`unpostedReversalWrites`
-// in ../books/writes.ts): no group, no QuickBooks row, no notice owed and none sent, since the
-// sponsor mails the notice and books the money at the payout. the row is what reads the gift as
-// refunded. a dispute of one won with no opening recorded writes nothing and tells nobody,
-// answered `ignored` (`wonUnheardForDonee`): the sponsor bears the fee, and the books hold nothing
-// to correct.
-//
 // ---------------------------------------------------------------------------
 // a reversal, its settle-up included, owes QuickBooks a row only where the group it answers holds
 // one (../accounting/outbox.ts). the fee kept on a win whose opening never reached this deployment
 // is keyed on no refund row, so the outbox queues it by its date as it queues a hand correction. a
 // Zap on `gift_refunded` and a webhook destination on `gift.refunded` hear of a refund and of a
 // dispute lost, keyed on the refund row, in the batch that makes its money final (`ReversalEntry`
-// in ../books/writes.ts, or `unpostedReversalWrites` there for a gift the sponsor took); never of a
-// dispute opened or won, a refund that did not stand, or a gift the books never held and the sponsor
-// did not take. a destination on `gift.dispute_opened` hears of a dispute's opening, keyed on its
-// withdrawal row, in the batch that withdraws the money, and of nothing else here. a refund
+// in ../books/writes.ts); never of a dispute opened or won, a refund that did not stand, or a gift
+// the books never held. a destination on `gift.dispute_opened` hears of a dispute's opening, keyed
+// on its withdrawal row, in the batch that withdraws the money, and of nothing else here. a refund
 // of one collection under a repeating gift leaves the commitment collecting: stopping it is its
 // own act.
 //
@@ -264,7 +247,6 @@ export async function recordReversal(
 	if (reversed === null) return chargeNotHere(deps, reversal, eventId);
 	if (reversed.status === 'pending') {
 		return notYet(
-			deps,
 			`transaction ${reversal.reversedTxnId} names a gift of this deployment’s that has not settled here yet, so reversal ${reversal.providerReversalId} (event ${eventId}) was not written and is worth delivering again.`
 		);
 	}
@@ -307,11 +289,10 @@ function withUsableDetails(reversal: DisputeWithdrawalRead): DisputeWithdrawalRe
  * the refund row and the group reversing the gift's own lines, in one `batch()` — and for a
  * dispute, its `dispute` row between the two.
  *
- * where a gift the sponsor did not take was never posted, the row is written alone and an operator
+ * where a gift was never posted, the row is written alone and an operator
  * is told, once: the row existing is what answers every later delivery of the same refund as
  * `already_posted`. `posting`
- * is the group's statements, or the sentence saying why there are none. a gift the sponsor took has
- * no group by design: its row is written with its destination and Zap rows, and nobody is told.
+ * is the group's statements, or the sentence saying why there are none.
  *
  * a refund naming no figure is whatever of the charge earlier refunds and disputes have not already
  * taken, and no withdrawal takes more than that, whatever figure it names.
@@ -357,17 +338,15 @@ async function withdraw(
 	}
 
 	const refundId = uuidv7();
-	const paidOut = paidOutByDonee(deps.provider.processor);
-	const tellsDonor = reversal.kind === 'refund' && notice === 'send' && !paidOut;
-	const charge = paidOut ? null : await findEntryGroup(deps.db, 'payment', reversed.id);
+	const tellsDonor = reversal.kind === 'refund' && notice === 'send';
+	const charge = await findEntryGroup(deps.db, 'payment', reversed.id);
 	const giftFee = charge === null ? null : await findEntryGroup(deps.db, 'fee', reversed.id);
 	const feeBack =
 		reversal.kind === 'refund' && charge !== null
 			? await feeGivenBack(deps.db, reversal, reversed.id, giftFee?.lines ?? [])
 			: null;
-	const posting = paidOut
-		? null
-		: charge === null
+	const posting =
+		charge === null
 			? `payment ${reversed.id} settled and was never posted, so the books hold none of this gift unless somebody posted it by hand.`
 			: reversalWrites(
 					deps.db,
@@ -393,13 +372,6 @@ async function withdraw(
 						)
 					)
 				);
-	// a gift the sponsor took posts nothing, so the rows a posted withdrawal owes its destinations and
-	// Zaps are the only ones its batch queues. it owes no `gift_change` row: the refund row's own
-	// `created_at` and its dispute's `updated_at` are streams the read API's `updated_since` walks
-	// (`changedWithin` in ../integrations/gift.ts).
-	const unposted = paidOut
-		? unpostedReversalWrites(deps.db, { kind: reversal.kind, refundPaymentId: refundId })
-		: [];
 
 	const committed = await commit(deps.db, [
 		deps.db.insert(payment).values({
@@ -435,7 +407,7 @@ async function withdraw(
 						? [disputeLostVoidStatement(deps.db, reversed.donationId, refundId, new Date())]
 						: [])
 				]),
-		...(posting === null || typeof posting === 'string' ? unposted : posting)
+		...(typeof posting === 'string' ? [] : posting)
 	]);
 	// the row appeared between the read above and this batch: another delivery of the same reversal.
 	// a loss answers it `incomplete`, so its next delivery closes the dispute that delivery opened.
@@ -459,37 +431,28 @@ async function withdraw(
 	if (reversal.kind !== 'refund') {
 		const stop = await stopPlanOf(deps, reversed.donationId);
 		const problem = typeof posting === 'string' ? posting : null;
-		// a gift the sponsor took is recorded here and nothing of it is missing from the books, so
-		// there is nothing for an operator to answer: the alert is for a gift this deployment posts
-		// and could not. the gift's destinations and Zaps hear of the dispute through
-		// `unpostedReversalWrites` above.
-		if (!paidOut) {
-			await disputeWithdrew(
-				deps,
-				reversal,
-				{ refundId, donationId: reversed.donationId, amountMinor, reportedMinor },
-				stop,
-				problem
-			);
-		}
+		await disputeWithdrew(
+			deps,
+			reversal,
+			{ refundId, donationId: reversed.donationId, amountMinor, reportedMinor },
+			stop,
+			problem
+		);
 		return (
 			stopHeldOpen(stop, reversal) ??
-			(paidOut
-				? recordedForDonee(reversal, refundId)
-				: problem === null
-					? {
-							ok: true,
-							outcome: 'posted',
-							detail: `dispute ${reversal.providerReversalId} withdrew ${amountMinor} ${reversal.currency} as refund ${refundId}.`
-						}
-					: {
-							ok: true,
-							outcome: 'unactionable',
-							detail: `dispute ${reversal.providerReversalId} was recorded as refund ${refundId} and not posted: ${problem}`
-						})
+			(problem === null
+				? {
+						ok: true,
+						outcome: 'posted',
+						detail: `dispute ${reversal.providerReversalId} withdrew ${amountMinor} ${reversal.currency} as refund ${refundId}.`
+					}
+				: {
+						ok: true,
+						outcome: 'unactionable',
+						detail: `dispute ${reversal.providerReversalId} was recorded as refund ${refundId} and not posted: ${problem}`
+					})
 		);
 	}
-	if (paidOut) return recordedForDonee(reversal, refundId);
 	if (tellsDonor) {
 		await sendRefundNotice(deps, {
 			giftPaymentId: reversed.id,
@@ -513,15 +476,6 @@ async function withdraw(
 		);
 	}
 	return { ok: true, outcome: 'posted', detail: `refund ${refundId} posted.` };
-}
-
-/** a withdrawal of a gift whose donee is the sponsor, written as its row and the destination and Zap rows. */
-function recordedForDonee(reversal: WithdrawalRead, refundId: string): SettleResult {
-	return {
-		ok: true,
-		outcome: 'updated',
-		detail: `${reversal.kind === 'refund' ? 'refund' : 'dispute'} ${reversal.providerReversalId} was recorded as refund ${refundId}; the sponsor took the gift, so nothing was posted.`
-	};
 }
 
 /**
@@ -781,13 +735,10 @@ async function closeLost(
 					)
 			: null;
 	// an opening the books never held is a gift no Zap or destination heard of, and its close is heard
-	// of by none. a gift the sponsor took holds no group either, yet its destinations and Zaps heard of
-	// the gift, so its loss is told as a refund's is (`unpostedReversalWrites`).
+	// of by none.
 	const settled =
 		withdrawal === null
-			? paidOutByDonee(deps.provider.processor)
-				? unpostedReversalWrites(deps.db, { kind: 'dispute_lost', refundPaymentId: recorded.id })
-				: []
+			? []
 			: reversalWrites(deps.db, {
 					kind: 'settle_up',
 					entry: settleUp,
@@ -1203,9 +1154,7 @@ async function reinstate(
 				detail: `refund ${reversal.providerReversalId} is not recorded here, so there is nothing to put back.`
 			};
 		}
-		return paidOutByDonee(deps.provider.processor)
-			? wonUnheardForDonee(reversal)
-			: wonUnheard(deps, reversal, reversed, keptMinor);
+		return wonUnheard(deps, reversal, reversed, keptMinor);
 	}
 	if (Number.isNaN(reversal.occurredAt.getTime())) {
 		return refundRefused(
@@ -1357,21 +1306,6 @@ async function reinstate(
 				outcome: 'posted',
 				detail: `refund ${refundRow.id} did not stand and was put back.`
 			};
-}
-
-/**
- * a dispute won, never heard open here, of a gift whose donee is the sponsor: nothing is written and
- * nobody is told. the sponsor bears the fee and the books never held the gift, so there is nothing
- * to correct. `ignored`, never `not_yet`: the sponsor's reversal is read live (`readReversal` in
- * ../payments/sponsor.ts), so the opening's own event reads won too, and a `not_yet` would stop the
- * sweep's pull (../payouts/pull.ts) at it on every run.
- */
-function wonUnheardForDonee(reversal: WonDisputeRead): SettleResult {
-	return {
-		ok: true,
-		outcome: 'ignored',
-		detail: `dispute ${reversal.providerReversalId} was won and never recorded open here; the sponsor took the gift, so nothing was written.`
-	};
 }
 
 /**
@@ -1615,15 +1549,9 @@ async function tellStaff(deps: SettleDeps, input: Parameters<typeof alert>[1]): 
 	}
 }
 
-/**
- * a reversal of a gift that has not settled here yet, which nothing was written for. the sponsor's
- * is `not_yet`, which it sends again; every other processor's is `incomplete`, the non-2xx its
- * webhook redelivers on.
- */
-function notYet(deps: SettleDeps, detail: string): SettleResult {
-	return paidOutByDonee(deps.provider.processor)
-		? { ok: true, outcome: 'not_yet', detail }
-		: { ok: false, reason: 'incomplete', detail };
+/** a reversal of a gift that has not settled here yet, which nothing was written for. */
+function notYet(detail: string): SettleResult {
+	return { ok: false, reason: 'incomplete', detail };
 }
 
 /**
@@ -1687,7 +1615,6 @@ async function chargeNotHere(
 		.where(eq(donation.id, named));
 	if (gift !== undefined) {
 		return notYet(
-			deps,
 			`transaction ${reversal.reversedTxnId} names gift ${named}, which has not settled here yet, so reversal ${reversal.providerReversalId} (event ${eventId}) was not written and is worth delivering again.`
 		);
 	}

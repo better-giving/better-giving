@@ -12,7 +12,6 @@ import { data, Form, href, Link } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { savedSection } from '$lib/admin/saved-section';
-import { isSponsored } from '$lib/server/payments/factory';
 import { screenTitle } from '$lib/admin/screen-title';
 import {
 	FormRefusal,
@@ -121,8 +120,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 	const version = submittedVersion(body);
 	let saved: Awaited<ReturnType<typeof updateOrgNotificationEmail>>;
 	try {
-		const hosted = isSponsored(context.get(platform).env);
-		saved = await updateOrgNotificationEmail(context.get(database), version, parsed.value, hosted);
+		saved = await updateOrgNotificationEmail(context.get(database), version, parsed.value);
 	} catch {
 		console.error('saving the notification address failed');
 		return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));

@@ -939,33 +939,6 @@ const CONTRIBUTION_FIX =
 	'Send the contribution in minor units as an integer from `1` ($0.01) to `500000` ' +
 	'($5,000.00), or send `0` or leave `contributionMinor` out for none.';
 
-/** a config serving a sponsor and a contribution offer, which does not make one takeable here. */
-const OFFERING: FormConfig = {
-	...CONFIG,
-	sponsor: { legalName: 'Better Giving Fiscal Sponsorship Inc.', ein: CONFIG.ein },
-	contribution: { options: [0.1, 0.15, 0.2], startsAt: 0.15 }
-};
-
-describe('a contribution beside a served config that offers one', () => {
-	it.each([stockBody, iraBody])('is still refused on a pledge, in the pledge wording', (make) => {
-		const result = parsePledgeRequest(make({ contributionMinor: 1500 }), OFFERING);
-
-		expect(result.ok).toBe(false);
-		expect(result.ok === false && result.message).toBe(
-			'`contributionMinor` is 1500, and a pledge takes none.'
-		);
-	});
-
-	it('parses a quote as it does on a config that offers none: whether it is offered is the quote’s', () => {
-		const sent = body({ contributionMinor: 1500 });
-		const offering = parseQuoteRequest(sent, OFFERING);
-		const none = parseQuoteRequest(sent, CONFIG);
-		expect(offering.ok).toBe(true);
-		expect(none.ok).toBe(true);
-		expect(offering).toStrictEqual(none);
-	});
-});
-
 describe('parsePledgeRequest() — a contribution, which a pledge cannot take either', () => {
 	it.each([stockBody, iraBody])(
 		'parses a body sending `contributionMinor` 0 exactly as one leaving it out',

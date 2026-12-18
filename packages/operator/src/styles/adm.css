@@ -4749,45 +4749,6 @@
 		font-family: var(--admin-font-mono);
 		font-size: var(--admin-code-size);
 	}
-
-	.adm-members .adm-members__remove {
-		text-align: end;
-	}
-
-	/* the registry's button is `display: flex` (../registry/styles/button-css.css), which sizes a
-	   `<button>` to its words but fills the cell when the button is a link, and a block-level box
-	   ignores the cell's `text-align: end`; inline-level keeps every Remove, link or button, the same
-	   width at the cell's end. */
-	.adm-members__remove > .adm-btn {
-		display: inline-flex;
-		vertical-align: middle;
-	}
-
-	/* the switch and the word beside it: the wrapper ../registry/styles/switch-css.usage.md's "A table
-	   row with no visible label" draws, a local layout class that holds none of the switch's look. */
-	.adm-members__switchline {
-		display: flex;
-		align-items: safe center;
-		gap: var(--admin-space-4);
-		min-block-size: var(--admin-space-8);
-	}
-
-	.adm-members__saving {
-		color: var(--admin-ink-muted);
-	}
-
-	.adm-members__refused {
-		white-space: normal;
-		inline-size: calc(var(--ds-spacing) * 24);
-		text-align: start;
-		color: var(--admin-tone-blocker-ink);
-	}
-
-	.adm-members__note {
-		font-size: var(--admin-hint-size);
-		line-height: var(--admin-hint-lh);
-		color: var(--admin-ink-muted);
-	}
 }
 
 @layer layout {
@@ -5085,14 +5046,13 @@
 	/* ---------- the dashboard ------------------------------------------------------------
 
 	   the dashboard is two columns of registry cards (card-css's `ds-card`, state-card-css's empty
-	   card, list-row-css's rows, split-bar-css, tick-bar-css, month-bars-css, delta-css and
-	   skeleton-css), and what is written here is only how they are arranged: the columns, the head
-	   of each card, the hero's facts, the stat rows and By form's ranked row. nothing here redraws a
-	   part the registry draws. one column at the floor and two from the wide breakpoint, stated in
-	   the query at the foot of this layer, where the left column takes the larger share.
+	   card, list-row-css's rows, split-bar-css's track, month-bars-css and delta-css), and what
+	   is written here is only how they are arranged: the columns, the head of each card, the stat
+	   rows and By form's ranked row. nothing here redraws a part the registry draws. one column at
+	   the floor and two from the wide breakpoint, stated in the query at the foot of this layer,
+	   where the left column takes the larger share.
 
-	   the card's own padding is the card body's step, and its gap the step between blocks. the
-	   registry card has no hero tone yet, so the hero is a plain card that only stands first. */
+	   the card's own padding is the card body's step, and its gap the step between blocks. */
 	.adm-dash {
 		display: grid;
 		gap: var(--admin-space-6);
@@ -5110,11 +5070,6 @@
 		gap: var(--admin-space-6);
 		padding: var(--admin-space-7);
 		min-inline-size: 0;
-	}
-
-	.adm-dash__card-in {
-		display: grid;
-		gap: var(--admin-space-6);
 	}
 
 	/* a figure or a word a tip belongs to is a button so a keyboard reaches it, and it draws as the
@@ -5189,52 +5144,6 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: var(--admin-space-4);
-	}
-
-	.adm-dash__retry {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--admin-space-6);
-	}
-
-	.adm-dash__facts {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: start;
-		gap: var(--admin-space-6) var(--admin-space-9);
-		margin: 0;
-	}
-
-	.adm-dash__fact {
-		display: grid;
-		gap: var(--admin-space-3);
-		font-size: var(--admin-label-size);
-		color: var(--admin-ink-2);
-	}
-
-	/* the tick bar is the fact: it takes the row. */
-	.adm-dash__fact--wide {
-		flex: 1 1 100%;
-	}
-
-	/* a fact's value at rest is quiet; the one the card is read for, the next payout, is the value rank. */
-	.adm-dash__fact-value {
-		font-size: var(--admin-value-size);
-		color: var(--admin-ink-2);
-	}
-
-	.adm-dash__fact-value--strong {
-		font-weight: var(--admin-value-weight);
-		color: var(--admin-ink);
-	}
-
-	.adm-dash__manage {
-		justify-self: start;
-		display: inline-flex;
-		align-items: center;
-		gap: var(--admin-space-3);
-		font-size: var(--admin-label-size);
 	}
 
 	/* where the clipboard refused, the address on a line of its own at the width of what it stands
@@ -5671,7 +5580,7 @@
 	}
 
 	@media (min-width: 64rem) {
-		/* the dashboard's two columns, the larger share to the hero and the chart. */
+		/* the dashboard's two columns, the larger share to the chart and By form. */
 		.adm-dash {
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		}
@@ -5698,8 +5607,35 @@
 		}
 	}
 
-	/* the hosted Members screen's own step between its heading, its list and Add. */
-	.adm-members__screen {
-		gap: var(--admin-space-7);
+	/* sign-in and invitation method stack: Google sign-in above a hairline divider and the
+	   password form, matching the panel's field step. */
+	.adm-auth-methods {
+		display: grid;
+		gap: var(--admin-space-6);
+	}
+
+	.adm-auth-google__mark {
+		inline-size: var(--admin-space-6);
+		block-size: var(--admin-space-6);
+		flex: none;
+		display: block;
+	}
+
+	.adm-divider {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-5);
+		font-size: var(--admin-caption-size);
+		font-weight: var(--admin-label-weight);
+		line-height: var(--admin-caption-lh);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-divider::before,
+	.adm-divider::after {
+		content: '';
+		flex: 1;
+		block-size: var(--admin-border-width);
+		background: var(--admin-divider);
 	}
 }

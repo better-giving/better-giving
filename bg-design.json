@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "7.5.0",
+  "registryVersion": "8.0.0",
   "items": {
     "app-shell-css": {
       "version": "3.1.0",
@@ -162,6 +162,18 @@
       "files": {
         "styles/page-state-css.css": "144de99d998cefbd56b7cc097d10239f79d1c1a8b12ae96d8e422dc9bb620fd6",
         "styles/page-state-css.usage.md": "e5ab26b272933f4b148646648e9dc4071d3c11e659c80207b811e6f8d9421e80"
+      }
+    },
+    "payment-logos": {
+      "version": "1.0.0",
+      "files": {
+        "styles/payment-logos.usage.md": "bee1eb4683edb0749e72f92b745e07f4a5d8a3f8677d5c41b75eee62a8cf1b55",
+        "styles/payment-logos/apple.svg": "45097e4ab0400046bd3defe35a64483bd900b3c8099c4cd5e21811243cf83b9d",
+        "styles/payment-logos/bitcoin.svg": "5f4e6918d1bac8f96f8afded5ee3db16e88f76f13f2bda64306898b5374886c2",
+        "styles/payment-logos/chariot.svg": "5ade52f4a73a058996c9d46a975953bc6b28d5651dce8cf7f89a64eb2d32b674",
+        "styles/payment-logos/google.svg": "0f5195cd03de435d94fa54b57ce5627a9f378aeb85559c1898304a1d0cb0ea9d",
+        "styles/payment-logos/paypal.svg": "9ef42e9249b7824d5d8b317a6ab5da5364a4a8d4e14540253f22fac6bb813c45",
+        "styles/payment-logos/venmo.svg": "0af744a6d3bb1ba3a3aaa23f5d7a3f79d48e713bbb2c48898d5f7ab7616682e6"
       }
     },
     "progress-css": {

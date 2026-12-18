@@ -1,9 +1,7 @@
 import { sendDueEntries, nextBooksDue } from '../accounting/deliver';
 import { createAccountingProvider } from '../accounting/factory';
 import { pinnedOrigin, readAuthEnv, readPin } from '../auth/env';
-import { sweepProviderLeftovers } from '../auth/provider-sweep';
 import { sweepConnectorLeftovers } from '../connector/keys';
-import { readConfigEnv } from '../config/env';
 import type { Db } from '../db/client';
 import { nextCryptoReadDue, readPendingCryptoGifts } from '../donations/pending-crypto-read';
 import { nextRefundNoticeDue, sendOwedRefundNotices } from '../donations/refund-notice';
@@ -11,13 +9,7 @@ import { createEmailProvider } from '../email/factory';
 import { giftLinkOrigin } from '../matching/links';
 import { nextPackDue, sendUnsentPacks } from '../matching/pack';
 import { nextReminderDue, sendDueReminders } from '../matching/reminders';
-import { createPaymentProviders, isSponsored, sponsorCredentials } from '../payments/factory';
-import { readSponsorFeed } from '../payments/sponsor';
-import { sponsorTransport } from '../payments/sponsor-transport';
-import { pullSponsorEvents } from '../payouts/pull';
-import { expiredInvitationsChanged } from '../sponsor/members-changed';
-import { nextMembersDue, sendOwedMembers } from '../sponsor/members-send';
-import { nextNotificationDue, sendNotificationAddress } from '../sponsor/notification-address';
+import { createPaymentProviders } from '../payments/factory';
 import { sweepSupporterLeftovers } from '../supporters/sweep';
 import { nextWebhookDue, sendDueWebhooks } from '../webhooks/deliver';
 import { mailPause } from '../webhooks/paused-mail';
@@ -29,8 +21,8 @@ import type { JobGroup } from './doorbell';
 //
 // each group's `nextDue` is the read the sender claims its rows by, taken over the same predicates
 // and backoff, so the two cannot drift: it is what `nextSendDue` (../outbox/next-due.ts) takes the
-// earliest of for the seven outboxes a hosted site runs, and the same kind of read for the two jobs
-// a hosted site leaves to its platform, the crypto read-back and the refund notice.
+// earliest of for the five scheduled outboxes alongside the crypto read-back and the refund
+// notice.
 //
 // each run builds what it needs from the env and the database handle it was handed, the way a
 // request's handles are built per request (../../../request-context.ts): nothing built from
@@ -49,10 +41,12 @@ export type OwedJob = {
 };
 
 /** the groups whose rows say when they are owed. `sweep` is the daily run. */
-export type OutboxGroup = Exclude<JobGroup, 'sweep'>;
+export type OutboxGroup<TGroup extends string = JobGroup> = Exclude<TGroup, 'sweep'>;
 
 /** every group's work. */
-export type Jobs = { readonly [G in OutboxGroup]: OwedJob } & {
+export type Jobs<TGroup extends string = JobGroup> = {
+	readonly [G in OutboxGroup<TGroup>]: OwedJob;
+} & {
 	/** the daily sweep's own work, run before it rings each group owed within the day. */
 	readonly sweep: (db: Db, now: Date) => Promise<void>;
 };
@@ -138,30 +132,7 @@ export function createJobs(env: Env): Jobs {
 			run: (db, now) => sendOwedRefundNotices({ db, email: createEmailProvider(env) }, now),
 			nextDue: (db, now) => nextRefundNoticeDue(db, now)
 		},
-		// a site without a sponsor rail sends nothing, and writes no snapshot to send
-		// (../sponsor/members-changed.ts), so one left after the sponsor went off is not owed.
-		members: {
-			run: async (db, now) => {
-				const sponsor = sponsorCredentials(env);
-				if (sponsor !== null) await sendOwedMembers({ db, ...sponsor }, now);
-			},
-			nextDue: async (db) => (isSponsored(env) ? nextMembersDue(db) : null)
-		},
-		notifications: {
-			run: async (db, now) => {
-				const sponsor = sponsorCredentials(env);
-				if (sponsor !== null) await sendNotificationAddress({ db, ...sponsor }, now);
-			},
-			nextDue: async (db) => (isSponsored(env) ? nextNotificationDue(db) : null)
-		},
-		sweep: (db, now) =>
-			allRun([
-				sweepConnectorLeftovers(db, now),
-				sweepSupporterLeftovers(db, now),
-				sweepProviderLeftovers(db, now),
-				pullSponsor(env, db, now),
-				isSponsored(env) ? expiredInvitationsChanged(db, now) : Promise.resolve()
-			])
+		sweep: (db, now) => allRun([sweepConnectorLeftovers(db, now), sweepSupporterLeftovers(db, now)])
 	};
 }
 
@@ -173,38 +144,6 @@ export function createJobs(env: Env): Jobs {
 function booksOrigin(env: Env): string | null {
 	const pin = readPin(readAuthEnv(env));
 	return pin.ok ? pin.origin : null;
-}
-
-/**
- * a hosted site's pull of what its fiscal sponsor holds past the cursor it keeps, as a backstop to
- * the signed updates.
- */
-function pullSponsor(env: Env, db: Db, now: Date): Promise<void> {
-	const transport = sponsorTransport(env);
-	const apiKey = transport === null ? readConfigEnv(env).SPONSOR_API_KEY : undefined;
-	const credentials =
-		transport !== null
-			? {
-					apiKey: null,
-					fetch: transport.fetch,
-					...(transport.cacheKey === undefined ? {} : { cacheKey: transport.cacheKey })
-				}
-			: apiKey !== undefined
-				? { apiKey, fetch }
-				: null;
-	if (credentials === null) return Promise.resolve();
-	const processors = createPaymentProviders(env);
-	return pullSponsorEvents(
-		{
-			db,
-			provider: processors.for('sponsor'),
-			processors,
-			email: createEmailProvider(env),
-			giftOrigin: giftLinkOrigin(env, null),
-			sponsorFeed: (after) => readSponsorFeed(credentials, after)
-		},
-		now
-	);
 }
 
 /**

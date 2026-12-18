@@ -22,8 +22,8 @@ const GUARD_DROP = `DROP TABLE \`__fk_guard\`;--> statement-breakpoint
 /** the guard as CONTRIBUTING.md gives it, from its `CREATE` to its `DROP`; the closing `=false` follows. */
 const GUARD = GUARD_CREATE + GUARD_FILL + GUARD_DROP;
 
-/** the last file written before the guard existed; the rule covers every file after it. */
-const CUT_OFF = '0047_sponsor_readiness_and_form_contribution.sql';
+/** the initial schema; the rule covers every migration after it. */
+const CUT_OFF = '0000_initial_schema.sql';
 
 const PARENT: Migration = {
 	name: '0000_parent.sql',
@@ -370,23 +370,13 @@ function missingGuard(raw: string): string | null {
 
 const NO_GUARD = 'has no __fk_guard table that refuses a nonzero orphan count';
 
-const REBUILD_0042 = '0042_stock_and_ira_qcd_pledges.sql';
-const REBUILD_0044 = '0044_sponsor_payouts.sql';
-
 const real = (name: string): string => {
 	const found = MIGRATIONS.find((m) => m.name === name);
 	if (!found) throw new Error(`no migration named ${name} on disk`);
 	return found.sql;
 };
 
-/** `file` with `guard` pasted before its last closing `PRAGMA defer_foreign_keys=false`. */
-const withGuard = (file: string, guard: string): string => {
-	const closing = file.lastIndexOf('PRAGMA defer_foreign_keys=false');
-	expect(closing).toBeGreaterThan(0);
-	return `${file.slice(0, closing)}${guard}${file.slice(closing)}`;
-};
-
-/** the numeric prefix, so `0047_a` and `0047_z` are the same number whatever their letters sort to. */
+/** the numeric prefix, so `0000_a` and `0000_z` are the same number whatever their letters sort to. */
 const number = (name: string): number => Number.parseInt(name.slice(0, 4), 10);
 
 const isAfterCutOff = (name: string): boolean => number(name) > number(CUT_OFF);
@@ -400,77 +390,12 @@ const unguardedAfterCutOff = (migrations: Migration[]): string[] =>
 			return why ? [`${m.name} ${why}`] : [];
 		});
 
-describe('the real 0044 rebuild with the documented guard pasted last', () => {
-	/** the chain before 0044, applied and seeded with a ledger line whose group the rebuild recreates. */
-	async function seededBefore0044(): Promise<{ client: Client; before: Migration[] }> {
-		const client = await openUnmigrated();
-		const before = MIGRATIONS.filter((m) => m.name < REBUILD_0044);
-		await applyMigrations(client, before);
-		const account = await client.execute('SELECT id FROM account WHERE is_postable = 1 LIMIT 1');
-		await client.execute({
-			sql: `INSERT INTO entry_group (id, source_type, source_id, currency, occurred_at, created_at)
-				VALUES ('g', 'adjustment', 's', 'USD', 1, 1)`,
-			args: []
-		});
-		await client.execute({
-			sql: `INSERT INTO ledger_entry (id, entry_group_id, account_id, amount_minor) VALUES ('l', 'g', ?, 100)`,
-			args: [account.rows[0]?.id as string]
-		});
-		return { client, before };
-	}
-
-	const guarded = (copyStripped: boolean): Migration => {
-		const file = withGuard(real(REBUILD_0044), GUARD);
-		const copy = /INSERT INTO `__new_entry_group`[^\n]*?--> statement-breakpoint\n/;
-		const sql = copyStripped ? file.replace(copy, '') : file;
-		expect(sql === file).toBe(!copyStripped);
-		return { name: REBUILD_0044, sql };
-	};
-
-	it('commits through applyMigrations on a seeded chain, leaving no guard object and the ledger line', async () => {
-		const { client, before } = await seededBefore0044();
-
-		const applied = await applyMigrations(client, [...before, guarded(false)]);
-
-		expect(applied).toEqual([REBUILD_0044]);
-		const guardObjects = await client.execute(
-			`SELECT name FROM sqlite_schema WHERE name = '__fk_guard'`
-		);
-		expect(guardObjects.rows).toEqual([]);
-		const lines = await client.execute('SELECT entry_group_id FROM ledger_entry');
-		expect(lines.rows.map((r) => r.entry_group_id)).toEqual(['g']);
-		const groups = await client.execute('SELECT id FROM entry_group');
-		expect(groups.rows.map((r) => r.id)).toEqual(['g']);
-	});
-
-	it('refuses by its own CHECK when a copy loses the group a ledger line names, and records nothing', async () => {
-		const { client, before } = await seededBefore0044();
-
-		const failure = await applyMigrations(client, [...before, guarded(true)]).catch(
-			(error: unknown) => error
-		);
-
-		expect((failure as Error).message).toBe(`migration ${REBUILD_0044} was not applied`);
-		const cause = await rejectionCode(() => Promise.reject((failure as Error).cause));
-		expect(cause).toContain('SQLITE_CONSTRAINT_CHECK');
-		expect(cause).toContain('foreign_keys_point_at_nothing');
-		const recorded = await client.execute({
-			sql: 'SELECT name FROM d1_migrations WHERE name = ?',
-			args: [REBUILD_0044]
-		});
-		expect(recorded.rows).toEqual([]);
-		const groups = await client.execute('SELECT id FROM entry_group');
-		expect(groups.rows.map((r) => r.id)).toEqual(['g']);
-	});
-});
-
 describe('the rule over migrations/', () => {
 	it.each([
-		['0048_next.sql', true],
+		['0001_next.sql', true],
 		['0100_later.sql', true],
-		['0047_a_collision.sql', false],
-		['0047_z_collision.sql', false],
-		['0046_before.sql', false]
+		['0000_a_collision.sql', false],
+		['0000_z_collision.sql', false]
 	])('counts %s after the cut-off: %s', (name, expected) => {
 		expect(isAfterCutOff(name)).toBe(expected);
 	});
@@ -501,22 +426,13 @@ describe('the rule over migrations/', () => {
 
 	it('reports an unguarded rebuild after the cut-off by name, and skips guarded ones and those at or before it', () => {
 		const files = [
-			rebuild('0046_before.sql', COPY, ''),
-			rebuild('0047_a_collision.sql', COPY, ''),
-			rebuild('0048_unguarded.sql', COPY, ''),
-			rebuild('0049_guarded.sql', COPY, GUARD),
-			{ name: '0050_no_rebuild.sql', sql: 'CREATE TABLE t (id TEXT) STRICT;' }
+			rebuild('0000_initial_schema.sql', COPY, ''),
+			rebuild('0000_z_collision.sql', COPY, ''),
+			rebuild('0001_unguarded.sql', COPY, ''),
+			rebuild('0002_guarded.sql', COPY, GUARD),
+			{ name: '0003_no_rebuild.sql', sql: 'CREATE TABLE t (id TEXT) STRICT;' }
 		];
-		expect(unguardedAfterCutOff(files)).toEqual([`0048_unguarded.sql ${NO_GUARD}`]);
-	});
-
-	it('reports the real rebuild files before the cut-off, which predate the guard', () => {
-		expect(missingGuard(real(REBUILD_0042))).toBe(NO_GUARD);
-		expect(missingGuard(real(REBUILD_0044))).toBe(NO_GUARD);
-	});
-
-	it('passes the real 0044 rebuild once the guard is pasted before its closing =false', () => {
-		expect(missingGuard(withGuard(real(REBUILD_0044), GUARD))).toBeNull();
+		expect(unguardedAfterCutOff(files)).toEqual([`0001_unguarded.sql ${NO_GUARD}`]);
 	});
 
 	it('leaves a real file that rebuilds nothing alone', () => {

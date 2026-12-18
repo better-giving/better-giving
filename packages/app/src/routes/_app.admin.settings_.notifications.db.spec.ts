@@ -36,14 +36,7 @@ beforeEach(async () => {
 		throw new Error('unhandled request');
 	});
 	vi.stubGlobal('fetch', unexpected);
-	for (const table of [
-		'notification_address_outbox',
-		'notification_address_version',
-		'auth_member_invitation',
-		'auth_session',
-		'auth_user',
-		'org_profile'
-	]) {
+	for (const table of ['auth_member_invitation', 'auth_session', 'auth_user', 'org_profile']) {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
@@ -62,11 +55,7 @@ function get(cookie: string): Promise<Response> {
 	});
 }
 
-function post(
-	cookie: string,
-	boxes: Record<string, string>,
-	env = DEPLOYMENT.env
-): Promise<Response> {
+function post(cookie: string, boxes: Record<string, string>): Promise<Response> {
 	const body = new FormData();
 	body.set('__form_id__', 'settings-notifications');
 	for (const [name, value] of Object.entries(boxes)) body.set(name, value);
@@ -76,7 +65,7 @@ function post(
 			headers: { cookie, origin: ORIGIN },
 			body
 		}),
-		{ env }
+		{ env: DEPLOYMENT.env }
 	);
 }
 
@@ -260,79 +249,5 @@ describe('what the screen is drawn from', () => {
 
 		expect(read.saved).toBe('notifications');
 		expect(read.notificationEmail).toBe('ops@riverbanktrust.org');
-	});
-});
-
-describe('notification address delivery', () => {
-	const hosted = {
-		...DEPLOYMENT.env,
-		SPONSOR_API_KEY: 'sponsor-partner-key',
-		SPONSOR_EVENTS_SECRET: `whsec_${'A'.repeat(43)}=`
-	};
-	const pending = () => first(stmt('select version, email from notification_address_outbox'));
-	const save = (email: string, version: string) =>
-		post(deployer, { notification_email: email, __version__: version }, hosted);
-
-	it('queues the parsed hosted value and replaces it with null on a clear', async () => {
-		const before = await otherFields();
-		const initial = await drawnVersion();
-		expect((await save('  ops@example.org ', initial)).status).toBe(303);
-		expect(await storedAddress()).toBe('ops@example.org');
-		expect(await otherFields()).toEqual(before);
-		expect(await pending()).toEqual({ version: 1, email: 'ops@example.org' });
-		expect((await save('old@example.org', initial)).status).toBe(409);
-		expect((await save('invalid', await drawnVersion())).status).toBe(400);
-		const member = await signInAsMember(db, DEPLOYMENT);
-		expect(
-			(
-				await post(
-					member,
-					{ notification_email: 'other@example.org', __version__: await drawnVersion() },
-					hosted
-				)
-			).status
-		).toBe(404);
-		expect(await storedAddress()).toBe('ops@example.org');
-		expect(await pending()).toEqual({ version: 1, email: 'ops@example.org' });
-		expect((await save('', await drawnVersion())).status).toBe(303);
-		expect(await pending()).toEqual({ version: 2, email: null });
-		expect(await storedAddress()).toBeNull();
-		expect(await otherFields()).toEqual(before);
-	});
-
-	it('queues nothing on a self-hosted save or a missing profile', async () => {
-		expect(
-			(
-				await post(deployer, {
-					notification_email: 'local@example.org',
-					__version__: await drawnVersion()
-				})
-			).status
-		).toBe(303);
-		expect(await storedAddress()).toBe('local@example.org');
-		expect(await pending()).toBeNull();
-		expect(await first(stmt('select * from notification_address_version'))).toBeNull();
-		await run(stmt('delete from org_profile'));
-		expect((await save('ops@example.org', '0')).status).toBe(409);
-		expect(await pending()).toBeNull();
-		expect(await first(stmt('select * from notification_address_version'))).toBeNull();
-	});
-
-	it('rolls back the version and queued change if the profile write fails', async () => {
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		await run(
-			stmt(
-				"create trigger reject_address before update on org_profile begin select raise(abort, 'refused'); end"
-			)
-		);
-		try {
-			expect((await save('ops@example.org', await drawnVersion())).status).toBe(500);
-			expect(logged.mock.calls).toEqual([['saving the notification address failed']]);
-			expect(await storedAddress()).toBe('alerts@example.org');
-			expect(await pending()).toBeNull();
-			expect(await first(stmt('select * from notification_address_version'))).toBeNull();
-		} finally {
-			await run(stmt('drop trigger reject_address'));
-		}
 	});
 });

@@ -22,7 +22,6 @@ import {
 	ENTRY_SOURCE_TYPES,
 	entryGroup,
 	form,
-	giftChange,
 	payment,
 	program,
 	recurringPlan,
@@ -50,16 +49,13 @@ import { type Keyset, type PageOf, type PageQuery, pageOf, pastKeyset } from './
 // and asked for nothing, and the gift leaves the deployment without them.
 //
 // **when a gift last changed is read, never stored.** `updated_at` is the latest of: its payment
-// row's writing; each journal entry keyed on that row; each `gift_change` row keyed on it; and for
-// each refund-direction row reversing it, that row's writing, each journal entry keyed on it, and its
-// dispute's `updated_at`. a gift's money changes in place — a pending row settles, a refund that did
-// not stand flips to `cancelled`, a lost dispute lowers what it took — and `payment` has no
-// `updated_at` to show it.
+// row's writing; each journal entry keyed on that row; and for each refund-direction row reversing
+// it, that row's writing, each journal entry keyed on it, and its dispute's `updated_at`. a gift's
+// money changes in place — a pending row settles, a refund that did not stand flips to
+// `cancelled`, a lost dispute lowers what it took — and `payment` has no `updated_at` to show it.
 // every one of those writes lands in the same `batch()` as its journal entry (../books/writes.ts),
-// and `entry_group` is append-only, so an entry's `created_at` is when that change was written. a
-// gift the sponsor took posts no entry, so its settling writes a `gift_change` row instead, stamped
-// with the same clock (`giftChange` in ../db/schema.ts); no other money writer stamps anything for
-// this read.
+// and `entry_group` is append-only, so an entry's `created_at` is when that change was written. no
+// other money writer stamps anything for this read.
 //
 // **those writes move it, and nothing else does.** any other settlement ../donations/settle.ts
 // writes with nothing to post — the row turned `succeeded`, its rail, time or reference corrected,
@@ -310,8 +306,7 @@ async function nthWriteAt(db: Db, from: number, n: number): Promise<number | nul
 			.select({ at: entryGroup.createdAt })
 			.from(entryGroup)
 			.where(sql`${entryGroup.createdAt} >= ${from}`),
-		db.select({ at: dispute.updatedAt }).from(dispute).where(sql`${dispute.updatedAt} >= ${from}`),
-		db.select({ at: giftChange.at }).from(giftChange).where(sql`${giftChange.at} >= ${from}`)
+		db.select({ at: dispute.updatedAt }).from(dispute).where(sql`${dispute.updatedAt} >= ${from}`)
 	)
 		.orderBy(asc(gift.createdAt))
 		.limit(1)
@@ -340,8 +335,8 @@ async function changedWithin(
 	const disputed = alias(dispute, 'disputed');
 	// `<>` rather than `in`: sqlite takes an `in` on `source_type` to `entry_group_source_idx`, which
 	// leads with it, and sorts every posting. the two name the same set: every source type but
-	// `donation` and `payout`, as `PAYMENT_KEYED_SOURCES` below does.
-	const keyedOnPayment = and(ne(posting.sourceType, 'donation'), ne(posting.sourceType, 'payout'));
+	// `donation`, as `PAYMENT_KEYED_SOURCES` below does.
+	const keyedOnPayment = ne(posting.sourceType, 'donation');
 
 	const settled = db
 		.select({ at: gift.createdAt, id: gift.id })
@@ -375,16 +370,7 @@ async function changedWithin(
 		.innerJoin(reversal, eq(reversal.id, disputed.paymentId))
 		.innerJoin(gift, eq(gift.id, reversal.parentPaymentId))
 		.where(and(isGift(gift), latestInPage(disputed.updatedAt, gift.id)));
-	// a gift the sponsor took writes one row here for its settling, which posts nothing; its refunds
-	// and disputes reach the walk through `reversed` and `disputeMoved` (`gift_change` in
-	// ../db/schema.ts).
-	const announced = db
-		.select({ at: giftChange.at, id: gift.id })
-		.from(giftChange)
-		.innerJoin(gift, sql`${gift.id} = ${giftChange.paymentId}`)
-		.where(and(isGift(gift), latestInPage(giftChange.at, gift.id)));
-
-	const rows = await union(settled, reversed, posted, reversalPosted, disputeMoved, announced)
+	const rows = await union(settled, reversed, posted, reversalPosted, disputeMoved)
 		// a compound orders by its first select's column names: `created_at`, then `id`.
 		.orderBy(asc(gift.createdAt), asc(gift.id))
 		.limit(query.limit + 1);
@@ -422,14 +408,13 @@ function selectStanding(db: Db, ids: readonly string[]) {
 
 /**
  * when the gift on the `gift` row in scope last changed, in epoch milliseconds: the latest of
- * the row's own writing, each posting and `gift_change` row keyed on it, and for each
+ * the row's own writing, each posting keyed on it, and for each
  * refund-direction row reversing it, that row's writing, each posting keyed on it and its dispute's
  * last update. the header says why these.
  */
 function changedAt(db: Db): SQL<number> {
 	const returned = alias(payment, 'changed_returned');
 	const disputed = alias(dispute, 'changed_disputed');
-	const changed = alias(giftChange, 'changed_gift');
 	const refundChanged = db
 		.select({
 			at: sql`max(max(${returned.createdAt}, coalesce(${disputed.updatedAt}, 0), coalesce(${postedAt(db, returned.id, 'refund_posted')}, 0)))`
@@ -437,14 +422,13 @@ function changedAt(db: Db): SQL<number> {
 		.from(returned)
 		.leftJoin(disputed, eq(disputed.paymentId, returned.id))
 		.where(and(eq(returned.parentPaymentId, gift.id), eq(returned.direction, 'refund')));
-	return sql<number>`max(${gift.createdAt}, coalesce(${postedAt(db, gift.id, 'gift_posted')}, 0), coalesce((select max(${changed.at}) from ${giftChange} ${changed} where ${changed.paymentId} = ${gift.id}), 0), coalesce(${refundChanged}, 0))`;
+	return sql<number>`max(${gift.createdAt}, coalesce(${postedAt(db, gift.id, 'gift_posted')}, 0), coalesce(${refundChanged}, 0))`;
 }
 
 /**
  * the latest journal entry keyed on the payment `paymentId` names. every source type but
- * `donation` and `payout` is keyed on a payment id (`entry_group_source_idx` in ../db/schema.ts),
- * and naming them lets that index's leading column serve the read. `payout` is no gift's entry: its
- * key is the sponsor's `settled:<payout_id>` or `returned:<return_id>`, never a payment id.
+ * `donation` is keyed on a payment id (`entry_group_source_idx` in ../db/schema.ts),
+ * and naming them lets that index's leading column serve the read.
  */
 function postedAt(db: Db, paymentId: SQLWrapper, name: string) {
 	const posted = alias(entryGroup, name);
@@ -462,7 +446,7 @@ function postedAt(db: Db, paymentId: SQLWrapper, name: string) {
  * `SQLITE_MAX_VARIABLE_NUMBER` (32766, https://www.sqlite.org/limits.html).
  */
 const PAYMENT_KEYED_SOURCES = sql.raw(
-	`(${ENTRY_SOURCE_TYPES.filter((type) => type !== 'donation' && type !== 'payout')
+	`(${ENTRY_SOURCE_TYPES.filter((type) => type !== 'donation')
 		.map((type) => `'${type}'`)
 		.join(', ')})`
 );

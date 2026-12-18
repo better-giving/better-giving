@@ -21,8 +21,6 @@ export const JOB_GROUPS = [
 	'match',
 	'crypto',
 	'refunds',
-	'members',
-	'notifications',
 	'sweep'
 ] as const;
 export type JobGroup = (typeof JOB_GROUPS)[number];
@@ -33,22 +31,29 @@ export type JobGroup = (typeof JOB_GROUPS)[number];
  * (`ringLater` in ./run.ts), so a transport that keeps its own queue still holds one doorbell per
  * group. a rejection means the ring was not left and the caller owes a retry.
  */
-export interface DoorbellTransport {
-	ring(group: JobGroup, delaySeconds?: number): Promise<void>;
+export interface DoorbellTransport<TGroup extends string = JobGroup> {
+	ring(group: TGroup, delaySeconds?: number): Promise<void>;
 }
 
+/** which job groups a table write feeds, and whether updates beside inserts ring them. */
+export type TableDoorbell<TGroup extends string = JobGroup> = {
+	readonly groups: readonly TGroup[];
+	readonly insertOnly: boolean;
+};
+
+/** table name to doorbell rule, injected where a deployment extends the default set. */
+export type TableDoorbellMap<TGroup extends string = JobGroup> = Readonly<
+	Record<string, TableDoorbell<TGroup>>
+>;
+
 /**
- * the tables whose changed rows leave a group owed: each sender's outbox (a hosted site's member
- * snapshot is written by each change to the member list, ../sponsor/members-changed.ts), and the
- * rows that let a held outbox send again (an income account picked, a destination resumed or
- * deleted, the profile's filer fields saved). a payout update rings the books through the
- * `quickbooks_sync` row its posting queues (`outboxStatements` in ../accounting/outbox.ts). a new
- * `payment` row may be a crypto gift to read back later or a refund owing its donor a notice: only
- * an insert counts, since a job's own stamp and a settlement update leave nothing new owed.
+ * the tables whose changed rows leave a group owed: each sender's outbox, and the rows that let a
+ * held outbox send again (an income account picked, a destination resumed or deleted, the
+ * profile's filer fields saved). a new `payment` row may be a crypto gift to read back later or a
+ * refund owing its donor a notice: only an insert counts, since a job's own stamp and a settlement
+ * update leave nothing new owed.
  */
-const GROUPS_OF_TABLE: Readonly<
-	Record<string, { readonly groups: readonly JobGroup[]; readonly insertOnly: boolean }>
-> = {
+export const DEFAULT_TABLE_GROUPS: TableDoorbellMap = {
 	quickbooks_sync: { groups: ['quickbooks'], insertOnly: false },
 	quickbooks_connection: { groups: ['quickbooks'], insertOnly: false },
 	zapier_delivery: { groups: ['zapier'], insertOnly: false },
@@ -56,17 +61,17 @@ const GROUPS_OF_TABLE: Readonly<
 	webhook_destination: { groups: ['webhooks'], insertOnly: false },
 	gift_match: { groups: ['match'], insertOnly: false },
 	org_profile: { groups: ['match'], insertOnly: false },
-	notification_address_outbox: { groups: ['notifications'], insertOnly: false },
-	member_snapshot_outbox: { groups: ['members'], insertOnly: false },
 	payment: { groups: ['crypto', 'refunds'], insertOnly: true }
 };
 
-export type DoorbellDeps = {
-	readonly transport: DoorbellTransport;
+export type DoorbellDeps<TGroup extends string = JobGroup> = {
+	readonly transport: DoorbellTransport<TGroup>;
 	/** the ring runs here once the write commits, so a write never waits on the transport. */
 	readonly deferred: Deferred;
 	/** the group a run is running: its own writes ring nothing. */
-	readonly running?: JobGroup;
+	readonly running?: TGroup;
+	/** table rules to ring against; defaults to `DEFAULT_TABLE_GROUPS`. */
+	readonly tableGroups?: TableDoorbellMap<TGroup>;
 };
 
 /**
@@ -74,13 +79,17 @@ export type DoorbellDeps = {
  * in a table that group reads. a read, a write that changed nothing and a write that threw ring
  * nothing.
  */
-export function ringingClient(client: Client, deps: DoorbellDeps): Client {
+export function ringingClient<TGroup extends string = JobGroup>(
+	client: Client,
+	deps: DoorbellDeps<TGroup>
+): Client {
+	const tableGroups = deps.tableGroups ?? (DEFAULT_TABLE_GROUPS as TableDoorbellMap<TGroup>);
 	const ring = (written: readonly { sql: string; rowsAffected: number }[]) => {
-		const groups = new Set<JobGroup>();
+		const groups = new Set<TGroup>();
 		for (const { sql, rowsAffected } of written) {
 			if (rowsAffected === 0) continue;
 			const write = writeOf(sql);
-			const owed = write === null ? undefined : GROUPS_OF_TABLE[write.table];
+			const owed = write === null ? undefined : tableGroups[write.table];
 			if (owed === undefined || (owed.insertOnly && !write?.inserts)) continue;
 			for (const group of owed.groups) if (group !== deps.running) groups.add(group);
 		}
@@ -122,7 +131,11 @@ export function ringingClient(client: Client, deps: DoorbellDeps): Client {
 }
 
 /** the database `client` is over, as a run's own handle: its writes ring nothing for `group`. */
-export function runHandle(client: Client, deps: DoorbellDeps, group: JobGroup) {
+export function runHandle<TGroup extends string = JobGroup>(
+	client: Client,
+	deps: DoorbellDeps<TGroup>,
+	group: TGroup
+) {
 	return createDb(ringingClient(client, { ...deps, running: group }));
 }
 

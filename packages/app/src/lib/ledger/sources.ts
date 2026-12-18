@@ -27,6 +27,5 @@ export const ENTRY_SOURCE_LABELS: Record<EntrySourceType, string> = {
 	payment: 'Gift settled',
 	refund: 'Refund',
 	fee: 'Processor fee',
-	adjustment: 'Correction',
-	payout: 'Sponsor payout'
+	adjustment: 'Correction'
 };

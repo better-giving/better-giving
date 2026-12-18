@@ -75,8 +75,7 @@ describe('takesRepeatingGifts', () => {
 		['stripe', true],
 		['paypal', true],
 		['chariot', false],
-		['nowpayments', false],
-		['sponsor', true]
+		['nowpayments', false]
 	] as const)('answers %s with %s', (name, expected) => {
 		expect(takesRepeatingGifts(name)).toBe(expected);
 	});

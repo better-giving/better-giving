@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { INVITATION_LIFETIME_MS, inviteMember } from '$lib/server/auth';
-import { authorizeResumeCookie } from '$lib/server/auth/authorize-resume';
 import { SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
 import { withSigningKeyUnreadable } from '$lib/server/auth/signing-key.testing';
 import { createDb, type Db } from '$lib/server/db/client';
@@ -68,7 +67,7 @@ async function saveOrg(legalName: string): Promise<void> {
 
 /** a live invitation, minted the way /admin/members mints one. */
 async function invitationFor(email: string, now = new Date()): Promise<string> {
-	const invited = await inviteMember(db, { email, now, actor: STAFF_USER_ID, role: 'member' });
+	const invited = await inviteMember(db, { email, now, invitedBy: STAFF_USER_ID });
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	return invited.token;
 }
@@ -173,36 +172,6 @@ describe('POST /join — setting a password', () => {
 		expect(answer.status).toBe(303);
 		expect(answer.headers.get('location')).toBe('/admin');
 		expect(answer.headers.getSetCookie().some((value) => value.includes('session'))).toBe(true);
-	});
-
-	// a member sent here from Better Giving's sign-in: the site's authorize found no session and
-	// left its request in a cookie ($lib/server/auth/authorize-resume.ts) before sending them on.
-	it('lands a colleague who came from Better Giving’s sign-in back on that sign-in request', async () => {
-		const token = await invitationFor('sam@riverbanktrust.org');
-		const resume = '/oauth2/authorize?client_id=bg&state=s&code_challenge=c';
-		const cookie = authorizeResumeCookie(resume, true).split(';', 1)[0] ?? '';
-
-		const answer = (await submit(token, typed('Sam Okonkwo', CHOSEN), { cookie })) as Response;
-
-		expect(answer.status).toBe(303);
-		expect(answer.headers.get('location')).toBe(resume);
-		const cleared = answer.headers
-			.getSetCookie()
-			.find((value) => value.startsWith(`${cookie.split('=', 1)[0]}=`));
-		expect(cleared).toContain('Max-Age=0');
-	});
-
-	it.each([
-		['another page of this site', '/admin/donations'],
-		['another site', '//elsewhere.example/oauth2/authorize'],
-		['a value that is no path', 'oauth2/authorize']
-	])('lands on the dashboard when the cookie names %s', async (_name, resume) => {
-		const token = await invitationFor('sam@riverbanktrust.org');
-		const cookie = authorizeResumeCookie(resume, true).split(';', 1)[0] ?? '';
-
-		const answer = (await submit(token, typed('Sam Okonkwo', CHOSEN), { cookie })) as Response;
-
-		expect(answer.headers.get('location')).toBe('/admin');
 	});
 
 	// the colleague is signed in by this step, so their browser leaves holding the returning-staff

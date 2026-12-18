@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SponsorBalance } from '../payments/sponsor';
 import {
 	byFormWindow,
-	judgeBalance,
 	judgeMonthToDate,
 	noGiftInSevenDays,
 	quietWindow,
@@ -89,41 +87,6 @@ describe('judgeMonthToDate', () => {
 	// problem ($200 or more, under 60% raised), and both flags are returned.
 	it('returns both tinyBase and problem for a $200 base of 4 gifts with nothing raised', () => {
 		expect(judgeMonthToDate(of(0, 0), of(20_000, 4))).toEqual({ tinyBase: true, problem: true });
-	});
-});
-
-describe('judgeBalance', () => {
-	const NOW = new Date('2026-12-06T16:00:00Z');
-	const balance = (over: Partial<SponsorBalance>): SponsorBalance => ({
-		currency: 'USD',
-		asOf: new Date('2026-12-06T15:00:00Z'),
-		availableMinor: 1_000,
-		pendingMinor: 0,
-		savingsMinor: 0,
-		investmentsMinor: 0,
-		nextPayout: { date: '2026-12-09', amountMinor: 1_000 },
-		payoutMinimumMinor: 5_000,
-		manageUrl: 'https://better.giving/payouts',
-		...over
-	});
-
-	it('is stale only past 24 hours', () => {
-		expect(judgeBalance(balance({ asOf: new Date(NOW.getTime() - DAY) }), NOW).stale).toBe(false);
-		expect(judgeBalance(balance({ asOf: new Date(NOW.getTime() - DAY - 1) }), NOW).stale).toBe(
-			true
-		);
-	});
-
-	it('reads a balance dated ahead of the clock as fresh', () => {
-		const ahead = balance({ asOf: new Date(NOW.getTime() + 3 * DAY) });
-		expect(judgeBalance(ahead, NOW).stale).toBe(false);
-	});
-
-	it('has no next payout only at or above the minimum with none scheduled', () => {
-		const none = { nextPayout: null };
-		expect(judgeBalance(balance({ ...none, availableMinor: 4_999 }), NOW).noNextPayout).toBe(false);
-		expect(judgeBalance(balance({ ...none, availableMinor: 5_000 }), NOW).noNextPayout).toBe(true);
-		expect(judgeBalance(balance({ availableMinor: 9_000 }), NOW).noNextPayout).toBe(false);
 	});
 });
 

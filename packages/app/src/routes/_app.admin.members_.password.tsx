@@ -21,6 +21,7 @@ import {
 	signInRateLimitMessage
 } from '$lib/server/api/rate-limit';
 import { changeMemberPassword, STAFF_USER_ID } from '$lib/server/auth';
+import { hasPasswordCredential } from '$lib/server/auth/google';
 import { invalid, parseForm, unread } from '$lib/server/conform';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import { auth, database, platform, staff } from '../context';
@@ -33,13 +34,15 @@ import type { Route } from './+types/_app.admin.members_.password';
 // is for, and that every other session ends. what this route owns is who is refused, what one
 // press may buy, and where the outcome lands.
 //
-// **the deployer is refused, and the same predicate answers twice.** `context.get(staff).id ===
-// STAFF_USER_ID` sends their `GET` back to /admin/members and answers their `POST` 403 — the
+// **the deployer and passwordless Google members are refused, and the same predicate answers
+// twice.** `context.get(staff).id === STAFF_USER_ID` or `!hasPasswordCredential` sends their `GET`
+// back to /admin/members and answers their `POST` 403 (`NOT_A_MEMBER` or `NO_PASSWORD`) — the
 // loader's half so nothing is offered that would then be refused, the action's so a hand-written
-// body is refused too. their password is a deploy-time var with no `auth_account` row behind it
-// ($lib/server/auth/credential.ts), so there is nothing at this address to change and `.env` is
-// where it is changed. `changeMemberPassword` refuses them by name as well, and that arm stays
-// reachable only through a session this route did not gate.
+// body is refused too. the deployer's password is a deploy-time var with no `auth_account` row
+// behind it ($lib/server/auth/credential.ts), so there is nothing at this address to change and
+// `.env` is where it is changed; a Google-only member has no credential row either.
+// `changeMemberPassword` refuses them by name as well, and that arm stays reachable only through a
+// session this route did not gate.
 //
 // **it charges the sign-in bucket before it reads anything.** a wrong current password is a guess
 // at a member's credential, and `signInRateLimitKey` has one payer per deployment rather than one
@@ -153,6 +156,10 @@ const NOT_A_MEMBER =
 	'The deployer’s sign-in password is a deploy-time var rather than an account on this ' +
 	'deployment, and is not changed here. Set `ADMIN_PASSWORD` in `.env`, then recreate the app.';
 
+/** what a POST from a Google-only member with no password credential is answered with. */
+const NO_PASSWORD =
+	'This account signs in with Google and has no password to change. Use Forgot your password on the sign-in screen to set one.';
+
 /**
  * what a refusal that is about the deployment says.
  *
@@ -169,9 +176,12 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export async function loader({ context, request }: Route.LoaderArgs) {
-	// the half of the one predicate that keeps the deployer from being offered a form the action
-	// would refuse. see this module's header for why it is the whole of who is turned away.
-	if (context.get(staff).id === STAFF_USER_ID) throw redirect(MEMBERS, 303);
+	// the half of the one predicate that keeps the deployer and passwordless Google members from
+	// being offered a form the action would refuse.
+	const viewer = context.get(staff).id;
+	if (viewer === STAFF_USER_ID || !(await hasPasswordCredential(context.get(database), viewer))) {
+		throw redirect(MEMBERS, 303);
+	}
 
 	// the change that just landed, taken: read and cleared on this one response, so a reload
 	// reports nothing ($lib/server/flash.ts owns that).
@@ -197,11 +207,15 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  * ../routes.spec.ts refuses.
  */
 export async function action({ context, request }: Route.ActionArgs) {
-	// refused before the bucket is charged as well as before the body is read: the deployer holds a
-	// session already and is not the guesser the limiter exists to bound, so spending their attempt
-	// would let one browser hold the login closed on every member at once.
-	if (context.get(staff).id === STAFF_USER_ID) {
+	// refused before the bucket is charged as well as before the body is read: both the deployer and
+	// a passwordless Google member hold a session already with no password credential to guess
+	// against, so spending their attempt would let one browser hold the login closed on everyone.
+	const viewer = context.get(staff).id;
+	if (viewer === STAFF_USER_ID) {
 		return invalid(403, unread(CHANGE_FORM, NOT_A_MEMBER));
+	}
+	if (!(await hasPasswordCredential(context.get(database), viewer))) {
+		return invalid(403, unread(CHANGE_FORM, NO_PASSWORD));
 	}
 
 	// see this module's header for why it is the sign-in bucket rather than one of this screen's

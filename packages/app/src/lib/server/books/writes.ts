@@ -1,13 +1,12 @@
 import type { BatchItem } from 'drizzle-orm/batch';
 import { outboxStatements, type ReversalSourceType } from '../accounting/outbox';
 import type { Db } from '../db/client';
-import { giftChange, type EntrySourceType } from '../db/schema';
+import type { EntrySourceType } from '../db/schema';
 import { type Posting, postingStatements } from '../ledger/posting';
 import type { ReversalKind } from '../payments/provider';
 import {
 	disputeOpenedWebhookStatements,
 	giftRefundedWebhookStatements,
-	type MadeGift,
 	webhookStatements
 } from '../webhooks/events';
 import { giftRefundedStatements, zapierStatements } from '../zapier/events';
@@ -77,18 +76,6 @@ export function settledGiftWrites(db: Db, gift: SettledGiftEntry): Writes {
 export function correctionWrites(db: Db, correction: Posting): Writes {
 	inSlot(correction, 'correction', 'adjustment', '$lib/server/books/correct.ts');
 	return [...postingStatements(db, correction), ...outboxStatements(db, [correction])];
-}
-
-/**
- * a sponsor's payout, or part of one returned (`payoutSettledPosting` and `payoutReturnedPosting`
- * in ../ledger/payouts.ts): its group and lines, and nothing else — no queue row, no Zap row and no
- * destination row. a gift the sponsor took posts nothing of its own (`paidOutByDonee` in
- * ../payments/provider.ts), so the payout is where the organisation's books first see that money.
- * the organisation's QuickBooks, Zaps and destinations never hear of a payout.
- */
-export function payoutWrites(db: Db, payout: Posting): Writes {
-	inSlot(payout, 'payout', 'payout', '$lib/server/ledger/payouts.ts');
-	return [...postingStatements(db, payout)];
 }
 
 /**
@@ -172,53 +159,6 @@ function refundedWrites(db: Db, refundPaymentId: string): Writes {
 		giftRefundedStatements(db, refundPaymentId),
 		giftRefundedWebhookStatements(db, refundPaymentId)
 	];
-}
-
-/**
- * a gift that settled with nothing to post — one the site's fiscal sponsor took (`paidOutByDonee` in
- * ../payments/provider.ts) — owes the same rows a posted gift does for `new_gift` and `new_donor`,
- * `gift.made` and `donor.added`, and nothing QuickBooks: with no group there is no queue row. splice
- * it after the statement that settles the payment, which every one of these rows points at.
- */
-export function settledGiftEvents(db: Db, gift: MadeGift): Writes {
-	return [
-		...zapierStatements(db, { paymentId: gift.paymentId, contactId: gift.contactId }),
-		...webhookStatements(db, { paymentId: gift.paymentId, contactId: gift.contactId })
-	];
-}
-
-/**
- * a gift the sponsor took, written whole with its payment row already settled in the same batch — a
- * collection under a repeating gift, or a deposit sent again to a coin address — owes what
- * `settledGiftEvents` above names and the change row `giftChange` in ../db/schema.ts holds for a
- * gift with nothing posted, which ../donations/settle.ts writes for a settling the same way. splice
- * it after the statement that writes the payment row.
- */
-export function sponsoredGiftWrites(db: Db, gift: MadeGift): Writes {
-	return [
-		db.insert(giftChange).values({ paymentId: gift.paymentId, at: new Date() }),
-		...settledGiftEvents(db, gift)
-	];
-}
-
-/**
- * a withdrawal from a gift whose books hold no group for it, because the sponsor took the gift and
- * its settling posts nothing, owes the rows a posted withdrawal does, as `reversalWrites` above
- * reads them off the reversal's kind, and nothing QuickBooks. `refundPaymentId` is the
- * refund-direction row the caller's batch writes, or, where a dispute opened earlier is closed lost
- * (`closeLost` in ../donations/reverse.ts), the row an earlier batch wrote. splice the rows after
- * it where the batch writes it.
- */
-export function unpostedReversalWrites(
-	db: Db,
-	reversal: { readonly kind: ReversalKind; readonly refundPaymentId: string }
-): BatchItem<'sqlite'>[] {
-	if (reversal.kind === 'refund' || reversal.kind === 'dispute_lost') {
-		return refundedWrites(db, reversal.refundPaymentId);
-	}
-	return reversal.kind === 'dispute_opened'
-		? [disputeOpenedWebhookStatements(db, reversal.refundPaymentId)]
-		: [];
 }
 
 function inSlot(

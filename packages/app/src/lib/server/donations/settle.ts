@@ -2,18 +2,12 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
 import { projectTribute } from '../../donations/tributes';
-import {
-	settledGiftEvents,
-	settledGiftWrites,
-	sponsoredGiftWrites,
-	type Writes
-} from '../books/writes';
+import { settledGiftWrites, type Writes } from '../books/writes';
 import type { Db } from '../db/client';
 import {
 	contact,
 	donation,
 	form,
-	giftChange,
 	lineItem,
 	payment,
 	program,
@@ -30,13 +24,10 @@ import {
 import type { CryptoReceived } from '../email/receipt';
 import { renderUncollectedNotice } from '../email/uncollected';
 import { findEntryGroup } from '../ledger/queries';
-import { recordPayout } from '../ledger/record-payout';
-import { recordReadiness } from '../sponsor/readiness';
 import { readOrgProfile } from '../org/queries';
 import {
 	DONATION_METADATA_KEY,
 	isRetryable,
-	paidOutByDonee,
 	takesRepeatingGifts,
 	type PaymentFailure,
 	type PayableCoin,
@@ -302,8 +293,7 @@ export async function settleDelivery(
 			return { ok: false, reason: 'incomplete', detail: verified.detail };
 		}
 		// every other terminal refusal is a delivery that verified and cannot be read into an event,
-		// answered 2xx (204 on the sponsor route, 200 on the others) because a redelivery reads the
-		// same, so the alert is the only sign a settlement
+		// answered 200 because a redelivery reads the same, so the alert is the only sign a settlement
 		// was dropped. `internal_error` is the one left in the logs alone: a provider that could not
 		// be built answers every call with it, an unsigned body's verification included.
 		if (verified.reason !== 'internal_error') await unreadableDelivery(deps, verified.detail);
@@ -327,14 +317,6 @@ export async function settleEvent(deps: SettleDeps, event: PaymentEvent): Promis
 	// a refund or a dispute names a transaction this module settled, and writes a row of its own
 	// against it rather than correcting that one: ./reverse.ts owns it.
 	if (event.kind === 'reversal') return reverseDelivery(deps, event);
-
-	// a payout names no transaction to settle: it is booked from its own body by
-	// ../ledger/record-payout.ts, which the sponsor's delivery route and its sweep pull both reach.
-	if (event.kind === 'payout') return recordPayout(deps, event);
-
-	// the sponsor's readiness names no transaction either: ../sponsor/readiness.ts stores its body,
-	// reached the same two ways.
-	if (event.kind === 'availability') return recordReadiness(deps, event);
 
 	if (event.kind === 'ignored') {
 		return {
@@ -379,8 +361,7 @@ const READ_CAPTURES: Readonly<Record<ProcessorName, boolean>> = Object.freeze({
 	stripe: false,
 	paypal: true,
 	chariot: false,
-	nowpayments: false,
-	sponsor: false
+	nowpayments: false
 });
 
 /**
@@ -472,20 +453,6 @@ export async function settleTransaction(
 
 	// a gift settled here before this delivery was receipted then, so its donor hears of the refund.
 	const notice: RefundNotice = target.payment.status === 'succeeded' ? 'send' : 'withhold';
-	// the sponsor reported a coin deposit expired or failed and its payment still reads pending: it is
-	// skipped rather than answered `not_yet`, which would hold the pull on this one deposit and every
-	// payment and payout behind it. a late arrival comes as its own `payment.settled`.
-	if (
-		paidOutByDonee(processor) &&
-		settlement.status === 'pending' &&
-		(transaction.eventType === 'payment.expired' || transaction.eventType === 'payment.failed')
-	) {
-		return {
-			ok: true,
-			outcome: 'ignored',
-			detail: `payment ${target.payment.id} is reported ${transaction.eventType === 'payment.expired' ? 'expired' : 'failed'} and still reads pending; nothing was written.`
-		};
-	}
 	const settled = await settleTarget(deps, target, settlement, stoodInForRead);
 	return refundCarried(deps, transaction.eventId, settlement, settled, notice);
 }
@@ -497,10 +464,6 @@ async function settleTarget(
 	settlement: Settlement,
 	stoodInForRead: boolean
 ): Promise<SettleResult> {
-	// a gift whose donee is the sponsor posts nothing: its income is booked at the payout.
-	if (paidOutByDonee(deps.provider.processor) && settlement.status === 'succeeded') {
-		return settleForDonee(deps, target, settlement);
-	}
 	// what the gift's own lines say this money is for — read only where money moved, since a
 	// settlement that did not succeed posts nothing and its read would be a query spent on nothing.
 	const recognition =
@@ -582,10 +545,7 @@ async function settleTarget(
 		}
 		return {
 			ok: true,
-			outcome:
-				paidOutByDonee(deps.provider.processor) && settlement.status === 'pending'
-					? 'not_yet'
-					: 'updated',
+			outcome: 'updated',
 			detail: `payment ${target.payment.id} is ${settlement.status}; nothing was posted.`
 		};
 	}
@@ -604,71 +564,6 @@ async function settleTarget(
 		ok: true,
 		outcome: 'posted',
 		detail: `payment ${target.payment.id} settled and posted.`
-	};
-}
-
-/**
- * a settled gift whose donee is the sponsor (`paidOutByDonee` in ../payments/provider.ts): the row is
- * corrected to `succeeded`, which is what counts it as raised, and nothing is posted or queued for
- * QuickBooks; its change row and its destinations' and Zaps' rows ride the same batch (`write`
- * below). the sponsor mails the receipt and the tribute notice, so staff's new-gift notice is the
- * one mail.
- *
- * the correction is guarded on the row not being settled already, so a repeat matches no row,
- * writes no change row, answers `already_posted` and tells nobody.
- */
-async function settleForDonee(
-	deps: SettleDeps,
-	target: Target,
-	settlement: Settlement
-): Promise<SettleResult> {
-	const written = await write(deps.db, target, settlement, 'sponsored');
-	if (written === 'failed') {
-		return {
-			ok: false,
-			reason: 'incomplete',
-			detail: `the settlement of payment ${target.payment.id} could not be written.`
-		};
-	}
-	if (written !== 'written') {
-		// a dollar figure moves with every read, so only a different coin or amount of it is news
-		// (`settleTarget`'s rule for a posted gift).
-		if (
-			settlement.arrival !== null &&
-			target.payment.status === 'succeeded' &&
-			(settlement.arrival.coin !== target.payment.coin ||
-				settlement.arrival.coinAmount !== target.payment.coinAmount)
-		) {
-			await revalued(deps, target, settlement);
-		}
-		return {
-			ok: true,
-			outcome: 'already_posted',
-			detail: `payment ${target.payment.id} is already settled; this event changed nothing.`
-		};
-	}
-	if (settlement.alsoRefunded === undefined) {
-		try {
-			await sendSettledNotice(deps, {
-				amountMinor: settlement.amountMinor,
-				currency: settlement.currency,
-				donorName: target.donorName,
-				donorEmail: target.donorEmail,
-				formName: target.formName,
-				repeating: 'none',
-				// the sponsor receipts the donor, and nothing here knows whether it reached them.
-				receipt: 'not_sent',
-				note: target.donation.note,
-				tribute: projectTribute(target.donation.tributeKind, target.donation.tributeHonoree)
-			});
-		} catch (error) {
-			await tellingFault(deps, target, 'your new-gift email', error);
-		}
-	}
-	return {
-		ok: true,
-		outcome: 'updated',
-		detail: `payment ${target.payment.id} settled; the sponsor took it, so nothing was posted.`
 	};
 }
 
@@ -995,19 +890,15 @@ async function recognitionOf(
  * correction runs on exactly what was reported, though, which is why every column below but the
  * status is conditional: a column the processor said nothing usable about is left standing rather
  * than written with a guess or with a value the table will not hold.
- *
- * `credits` is `'sponsored'` for a settled gift the sponsor took (`settleForDonee` above): the
- * correction is guarded the same way, and it carries the gift's change row and the rows its
- * destinations and Zaps are owed (`settledGiftEvents` in ../books/writes.ts) instead of postings.
  */
 async function write(
 	db: Db,
 	target: Target,
 	settlement: Settlement,
-	credits: GiftRevenue | 'sponsored' | null
+	credits: GiftRevenue | null
 ): Promise<'written' | 'unchanged' | 'already_posted' | 'failed'> {
 	const row = target.payment;
-	const posts = credits !== null && credits !== 'sponsored';
+	const posts = credits !== null;
 	// a `succeeded` payment is never walked back, on any rail (the header says why), and one settled
 	// with nothing to post is corrected once: the delivery whose correction moved it is the one that
 	// tells an operator the books could not take it. the guard is in the statement, so no read taken
@@ -1043,8 +934,7 @@ async function write(
 		})
 		.where(correcting)
 		.returning({ id: payment.id });
-	const changing = credits === 'sponsored' ? sponsoredChange(db, row.id) : null;
-	const writes: Writes = changing === null ? [correction] : [changing, correction];
+	const writes: Writes = [correction];
 
 	if (posts) {
 		if (settlement.arrival !== null) writes.push(...restatement(db, target, settlement));
@@ -1056,46 +946,13 @@ async function write(
 				contactId: target.donation.contactId
 			})
 		);
-	} else if (credits === 'sponsored' && row.status !== 'succeeded') {
-		// a coin gift valued at what arrived is restated to it, as a posted one is: the sponsor restated
-		// the parts to the arrival, and the gift's recorded figures follow them. it carries no guard of
-		// its own either, for the reason the rows below do not.
-		if (settlement.arrival !== null) writes.push(...restatement(db, target, settlement));
-		// the correction's guard decides it and the change row, but these rows carry no guard of their
-		// own, so a delivery that read the row settled leaves them out. two deliveries racing from a
-		// pending read both queue them, and each delivery table's conflict key drops the second's.
-		writes.push(
-			...settledGiftEvents(db, { paymentId: row.id, contactId: target.donation.contactId })
-		);
 	}
 
 	const committed = await commit(db, writes);
 	if (typeof committed === 'string') return committed;
 	// the correction's own rows: none is a guarded row that was already settled.
-	const corrected = committed[changing === null ? 0 : 1];
+	const corrected = committed[0];
 	return Array.isArray(corrected) && corrected.length === 0 ? 'unchanged' : 'written';
-}
-
-/**
- * the `gift_change` row for a settling the sponsor took (`giftChange` in ../db/schema.ts): such a
- * gift posts no income, so nothing else in the batch moves its change time for the read API's
- * `updated_since`. it runs before the correction and matches `paymentId` while the row is not yet
- * `succeeded`, the guard `write`'s `correcting` holds for a settling that posts nothing, so it lands
- * exactly when the correction will move the row, and a repeat of the delivery, which `write`
- * answers `unchanged`, writes no second one. after the correction the guard would match nothing,
- * since the row is `succeeded` by then. `at` is the server's clock, as the other streams the walk
- * reads are.
- */
-function sponsoredChange(db: Db, paymentId: string): BatchItem<'sqlite'> {
-	return db.insert(giftChange).select(
-		db
-			.select({
-				paymentId: payment.id,
-				at: sql<number>`${Date.now()}`.as('at')
-			})
-			.from(payment)
-			.where(and(eq(payment.id, paymentId), ne(payment.status, 'succeeded')))
-	);
 }
 
 /**
@@ -1580,14 +1437,11 @@ async function recordRepeatDeposit(
 			parentPaymentId: first.payment.id
 		}),
 		giftMatchInsert(deps.db, donationId),
-		// a deposit to a gift the sponsor took posts nothing, as its first one did.
-		...(paidOutByDonee(processor)
-			? sponsoredGiftWrites(deps.db, { paymentId, contactId: first.donation.contactId })
-			: settledGiftWrites(deps.db, {
-					charge: chargeEntry(gift, settlement),
-					fee: feeEntry(gift, settlement),
-					contactId: first.donation.contactId
-				}))
+		...settledGiftWrites(deps.db, {
+			charge: chargeEntry(gift, settlement),
+			fee: feeEntry(gift, settlement),
+			contactId: first.donation.contactId
+		})
 	]);
 	if (written === 'already_posted') {
 		return {
@@ -1606,27 +1460,7 @@ async function recordRepeatDeposit(
 
 	// the row just written, read back with the donor and form the receipt and notice address.
 	const target = await findTarget(deps.db, processor, settlement.providerTxnId);
-	if (target !== null && paidOutByDonee(processor)) {
-		// the sponsor mails the receipt for a gift it took, so staff's notice is the one mail, and none
-		// where the same read reports the deposit sent back (`settleForDonee`'s rule).
-		try {
-			if (settlement.alsoRefunded === undefined) {
-				await sendSettledNotice(deps, {
-					amountMinor: settlement.amountMinor,
-					currency: settlement.currency,
-					donorName: target.donorName,
-					donorEmail: target.donorEmail,
-					formName: target.formName,
-					repeating: 'none',
-					receipt: 'not_sent',
-					note: target.donation.note,
-					tribute: projectTribute(target.donation.tributeKind, target.donation.tributeHonoree)
-				});
-			}
-		} catch (error) {
-			await tellingFault(deps, target, 'your new-gift email', error);
-		}
-	} else if (target !== null) {
+	if (target !== null) {
 		try {
 			await tellPeople(deps, target, settlement);
 		} catch (error) {
@@ -1636,9 +1470,7 @@ async function recordRepeatDeposit(
 	return {
 		ok: true,
 		outcome: 'posted',
-		detail: paidOutByDonee(processor)
-			? `repeat deposit ${settlement.providerTxnId} recorded as donation ${donationId}; the sponsor took it, so nothing was posted.`
-			: `repeat deposit ${settlement.providerTxnId} recorded as donation ${donationId} and posted.`
+		detail: `repeat deposit ${settlement.providerTxnId} recorded as donation ${donationId} and posted.`
 	};
 }
 

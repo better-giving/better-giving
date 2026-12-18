@@ -1,29 +1,15 @@
 import { APIError } from 'better-auth/api';
-import { and, asc, eq, exists, ne, notExists, or } from 'drizzle-orm';
+import { asc, ne } from 'drizzle-orm';
 import type { Db } from '$lib/server/db/client';
 import { authMemberInvitation, authUser } from '$lib/server/db/auth-schema';
-import { memberListChanged } from '$lib/server/sponsor/members-changed';
 import type { Auth } from './index';
 import {
 	isAddress,
-	isInvitation,
 	liveInvitations,
 	normaliseEmail,
 	revokeInvitation,
 	revokeInvitationsThenDeleteUser
 } from './invitations';
-import {
-	type Actor,
-	anotherWith,
-	can,
-	grants,
-	grantsNothing,
-	hasPermission,
-	refusalAfter,
-	type Role,
-	type RoleRefusal,
-	UNRESTRICTED
-} from './roles';
 import { deleteResetLinks, resetLinksDeletion } from './reset-links';
 import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 
@@ -35,9 +21,8 @@ import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // rows with a remove button would invite exactly the press this module refuses.
 //
 // ./invitations.ts owns everything about becoming a member; this file owns the list, the way out,
-// each row's role (`setRole`, under the rules in ./roles.ts), and the two
-// ways a member's own password changes: `changeMemberPassword` for one who can sign in, and
-// `requestPasswordReset` with `resetMemberPassword` for one who cannot. what the two modules
+// and the two ways a member's own password changes: `changeMemberPassword` for one who can sign in,
+// and `requestPasswordReset` with `resetMemberPassword` for one who cannot. what the two modules
 // share is what "live" means for an invitation and what an address is, both stated once, there.
 //
 // **nothing here sends mail and nothing here builds a link**, the same split ./invitations.ts's
@@ -62,11 +47,6 @@ export interface MemberRow {
 	readonly email: string;
 	readonly name: string | null;
 	readonly invited: boolean;
-	/**
-	 * a member's own role, or the role an invitation's member will start with, as stored: a role
-	 * ./roles.ts does not name is listed as it is and grants nothing.
-	 */
-	readonly role: string;
 }
 
 /**
@@ -85,8 +65,7 @@ export async function listMembers(db: Db, now: Date): Promise<MemberRow[]> {
 			.select({
 				id: authUser.id,
 				email: authUser.email,
-				name: authUser.name,
-				role: authUser.role
+				name: authUser.name
 			})
 			.from(authUser)
 			.where(ne(authUser.id, STAFF_USER_ID))
@@ -94,8 +73,7 @@ export async function listMembers(db: Db, now: Date): Promise<MemberRow[]> {
 		db
 			.select({
 				id: authMemberInvitation.id,
-				email: authMemberInvitation.email,
-				role: authMemberInvitation.role
+				email: authMemberInvitation.email
 			})
 			.from(authMemberInvitation)
 			.where(liveInvitations(now))
@@ -114,9 +92,8 @@ export type RemoveResult =
 	 * `staff` — the deployer's row, which is the deployment rather than a member.
 	 * `unknown` — no member and no live invitation under that id. a second press of the same
 	 *   button is the ordinary way to reach it.
-	 * `not-admin` / `last-admin` / `lost-admin` — the role rules (./roles.ts).
 	 */
-	| { readonly ok: false; readonly reason: 'staff' | 'unknown' | RoleRefusal };
+	| { readonly ok: false; readonly reason: 'staff' | 'unknown' };
 
 /**
  * takes a colleague off the list, whether they had accepted or not.
@@ -143,145 +120,21 @@ export type RemoveResult =
  * rather than a query, and the row cannot be reached through the list either — `listMembers`
  * excludes it. both, because a route that took an id from a form is a route that can be posted an
  * id the list never showed.
- *
- * **anyone may remove a row whose role grants nothing; only an actor whose role grants `roles` may
- * remove one whose role grants anything, and never the last joined admin** — an invitation to an
- * admin does not count, since its member may never arrive. `actor` is the signed-in member's id or
- * `STAFF_USER_ID`, who is never an admin, or `UNRESTRICTED`, whom none of this binds. the rule is a
- * guard inside the `batch()`, on the revoke and the delete, and the reset links go only once the
- * delete has landed, so it is decided where the write lands (./roles.ts).
  */
 export async function removeMember(
 	db: Db,
-	input: {
-		readonly id: string;
-		readonly actor: Actor;
-		readonly now: Date;
-		readonly sponsored?: boolean | undefined;
-	}
+	input: { readonly id: string; readonly now: Date }
 ): Promise<RemoveResult> {
 	if (input.id === STAFF_USER_ID) return { ok: false, reason: 'staff' };
 
-	const { actor } = input;
-	const held = actor === UNRESTRICTED || (await hasPermission(db, actor, 'roles'));
-	const guard = actor === UNRESTRICTED ? undefined : mayBeRemoved(db, input.id, actor);
-	// before the delete, so it reads the member as they were: a removal that matches no member, or
-	// that the role rules refuse, leaves the version where it was. an invitation's removal is
-	// `revokeInvitation`'s change.
-	const changed = memberListChanged(db, {
-		sponsored: input.sponsored,
-		now: input.now,
-		onlyIf: exists(
-			db
-				.select({ id: authUser.id })
-				.from(authUser)
-				.where(and(eq(authUser.id, input.id), guard))
-		)
-	});
-	const results = await db.batch([
-		...changed,
-		...revokeInvitationsThenDeleteUser(db, { userId: input.id, guard, now: input.now }),
-		// after the delete, so "the user is gone" is its guard: a refused delete leaves the links.
-		resetLinksDeletion(db, input.id, {
-			onlyIf: notExists(
-				db.select({ id: authUser.id }).from(authUser).where(eq(authUser.id, input.id))
-			)
-		})
+	const [, deleted] = await db.batch([
+		...revokeInvitationsThenDeleteUser(db, { userId: input.id, now: input.now }),
+		resetLinksDeletion(db, input.id)
 	]);
-	if ((results[changed.length + 1] as { id: string }[]).length > 0) {
-		return { ok: true, removed: 'member' };
-	}
-	if (actor !== UNRESTRICTED && (await isMember(db, input.id))) {
-		return { ok: false, reason: await refusalAfter(db, actor, held) };
-	}
+	if (deleted.length > 0) return { ok: true, removed: 'member' };
 
-	const revoked = await revokeInvitation(db, input);
-	return revoked.ok ? { ok: true, removed: 'invitation' } : revoked;
-}
-
-export type RoleResult =
-	| { readonly ok: true; readonly target: 'member' }
-	/**
-	 * `staff` — the deployer's row, whose authority is `STAFF_USER_ID` and never this column.
-	 * `unknown` — no member and no invitation under that id.
-	 * `invitation` — an invitation, whose role is the one it was sent with.
-	 * `not-admin` / `last-admin` / `lost-admin` — the role rules (./roles.ts).
-	 */
-	| { readonly ok: false; readonly reason: 'staff' | 'unknown' | 'invitation' | RoleRefusal };
-
-/**
- * gives a joined member a role. an id that names an invitation is refused: the role an invitation
- * was sent with changes only by sending a new one.
- *
- * only an actor whose role grants `roles` may, and the last joined admin cannot be given a role
- * that does not grant it, themselves included. both are asked inside the update, so an admin
- * demoted while they pressed gets `lost-admin`.
- */
-export async function setRole(
-	db: Db,
-	input: {
-		readonly id: string;
-		readonly actor: string;
-		readonly role: Role;
-		readonly now: Date;
-		readonly sponsored?: boolean | undefined;
-	}
-): Promise<RoleResult> {
-	if (input.id === STAFF_USER_ID) return { ok: false, reason: 'staff' };
-	if (!(await hasPermission(db, input.actor, 'roles'))) return { ok: false, reason: 'not-admin' };
-
-	const settable = and(
-		eq(authUser.id, input.id),
-		can(db, input.actor, 'roles'),
-		grants(input.role, 'roles') ? undefined : anotherWith(db, input.id, 'roles')
-	);
-	const results = await db.batch([
-		// before the update, so a role change the rules refuse leaves the version where it was.
-		...memberListChanged(db, {
-			sponsored: input.sponsored,
-			now: input.now,
-			// a role the member already holds is no change.
-			onlyIf: exists(
-				db
-					.select({ id: authUser.id })
-					.from(authUser)
-					.where(and(settable, ne(authUser.role, input.role)))
-			)
-		}),
-		db
-			.update(authUser)
-			.set({ role: input.role, updatedAt: input.now })
-			.where(settable)
-			.returning({ id: authUser.id })
-	]);
-	if ((results[results.length - 1] as { id: string }[]).length > 0) {
-		return { ok: true, target: 'member' };
-	}
-	if (await isMember(db, input.id)) {
-		return { ok: false, reason: await refusalAfter(db, input.actor, true) };
-	}
-
-	return { ok: false, reason: (await isInvitation(db, input.id)) ? 'invitation' : 'unknown' };
-}
-
-/**
- * inside a statement: `userId` may be removed at `actor`'s hand — their role grants nothing, or
- * the actor's grants `roles` and another member's role grants it too.
- */
-function mayBeRemoved(db: Db, userId: string, actor: string) {
-	return or(
-		grantsNothing(authUser.role),
-		and(can(db, actor, 'roles'), anotherWith(db, userId, 'roles'))
-	);
-}
-
-async function isMember(db: Db, id: string): Promise<boolean> {
-	const rows = await db
-		.select({ id: authUser.id })
-		.from(authUser)
-		.where(eq(authUser.id, id))
-		.limit(1);
-	return rows.length > 0;
+	const revoked = await revokeInvitation(db, { id: input.id, now: input.now });
+	return revoked ? { ok: true, removed: 'invitation' } : { ok: false, reason: 'unknown' };
 }
 
 export type MemberSignIn =

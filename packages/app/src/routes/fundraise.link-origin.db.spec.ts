@@ -133,8 +133,7 @@ function behindProxy(path: string, init: { cookie?: string; body?: FormData } = 
 		headers,
 		...(init.body ? { body: init.body } : {})
 	});
-	stampCookieScheme(arrived, ORIGIN);
-	return arrived;
+	return stampCookieScheme(arrived, ORIGIN);
 }
 
 describe('the cookies a supporter is handed on an https pin, over a connection that reads as http', () => {

@@ -5,12 +5,13 @@ import { Mark } from '../status/Mark.jsx';
  * @import { MarkName } from '../status/Mark.jsx'
  *
  * @typedef {'default' | 'primary' | 'danger' | 'danger-outline' | 'quiet' | 'soft'} ButtonVariant
- * @typedef {'md' | 'sm'} ButtonSize
+ * @typedef {'md' | 'sm' | 'field'} ButtonSize
  *
  * @typedef {object} ButtonOwnProps
  * @property {ReactNode} [children]
  * @property {ButtonVariant | undefined} [variant]
  * @property {ButtonSize | undefined} [size]
+ * @property {boolean | undefined} [full]
  * @property {MarkName | undefined} [mark]
  * @property {MarkName | undefined} [markAfter]
  * @property {string | undefined} [className]
@@ -50,8 +51,9 @@ export const BUTTON_VARIANT_CLASS = {
 	soft: 'ds-btn-soft'
 };
 
-/* the look is the registry's: `ds-btn`, one rank and the small tier, the gap between a mark and its
-   words, and every state a press states with an attribute — closed, in flight, held open.
+/* the look is the registry's: `ds-btn`, one rank, the small and field tiers, full width, the gap
+   between a mark and its words, and every state a press states with an attribute — closed, in
+   flight, held open.
    `adm-btn` and its two modifiers are packages/operator/src/styles/adm.css's hooks and draw no rank
    of their own: where a screen places a press, and a press held open by a machine's `data-state`.
 
@@ -66,6 +68,7 @@ export function Button({
 	children,
 	variant = 'default',
 	size = 'md',
+	full = false,
 	mark,
 	markAfter,
 	as,
@@ -84,7 +87,8 @@ export function Button({
 			className={[
 				'ds-btn',
 				BUTTON_VARIANT_CLASS[variant],
-				size === 'sm' ? 'ds-btn-sm' : '',
+				size === 'sm' ? 'ds-btn-sm' : size === 'field' ? 'ds-btn-field' : '',
+				full ? 'ds-btn-full' : '',
 				iconOnly ? 'ds-btn-icon' : '',
 				'adm-btn',
 				variant === 'quiet' ? 'adm-btn--quiet' : '',

@@ -4,64 +4,17 @@ import { freeImageStatements } from '../images/free';
 import { deleteAbandonedSupporters } from '../supporters/sweep';
 import { POSTING_ACCOUNTS } from './accounts';
 import { createDb } from './client';
-import { all, client, MIGRATIONS, openUnmigrated, rawSql, run, stmt } from './database.testing';
-import { applyMigrations } from './migrate';
+import { all, client, run, stmt } from './database.testing';
 import { rejectionCode } from './rejection.testing';
 
 // supporter fundraisers: `supporter`, `supporter_page`, `supporter_link`, `supporter_session`,
-// `donation.supporter_page_id` and `org_profile.supporter_fundraisers_enabled`, read off the
-// applied migrations rather than off ./schema.ts.
-
-const SUPPORTERS_BY = '0037_supporter_fundraisers.sql';
-const SUPPORTERS = MIGRATIONS.findIndex((m) => m.name === SUPPORTERS_BY);
+// `donation.supporter_page_id`, and `org_profile.supporter_fundraisers_enabled`.
 
 const SQLITE_CONSTRAINT_CHECK = 'SQLITE_CONSTRAINT_CHECK';
 const SQLITE_CONSTRAINT_UNIQUE = 'SQLITE_CONSTRAINT_UNIQUE';
 const SQLITE_CONSTRAINT_FOREIGNKEY = 'SQLITE_CONSTRAINT_FOREIGNKEY';
 
 const CONTACT_ID = '019fb500-0000-7000-8000-000000000001';
-const GIFT_ID = '019fb500-0000-7000-8000-000000000002';
-
-describe(`${SUPPORTERS_BY} over a database holding gifts and a profile`, () => {
-	it('leaves every gift on no supporter page and the setting on', async () => {
-		expect(SUPPORTERS, `${SUPPORTERS_BY} is committed`).toBeGreaterThan(0);
-		const bare = await openUnmigrated();
-		const before = rawSql(bare);
-		await applyMigrations(bare, MIGRATIONS.slice(0, SUPPORTERS));
-		await before.run(
-			stmt(
-				`insert into org_profile (id, legal_name, created_at, updated_at)
-				 values ('default', 'Hope Shelter', 0, 0)`
-			)
-		);
-		await before.run(
-			stmt(
-				`insert into contact (id, kind, display_name, created_at, updated_at)
-				 values (?, 'individual', 'Gift Donor', 0, 0)`,
-				CONTACT_ID
-			)
-		);
-		await before.run(
-			stmt(
-				`insert into donation (id, contact_id, total_minor, currency, received_at, created_at)
-				 values (?, ?, 10000, 'USD', 0, 0)`,
-				GIFT_ID,
-				CONTACT_ID
-			)
-		);
-
-		expect(await applyMigrations(bare, MIGRATIONS.slice(SUPPORTERS, SUPPORTERS + 1))).toEqual([
-			SUPPORTERS_BY
-		]);
-
-		expect(await before.all(stmt('select id, supporter_page_id from donation'))).toEqual([
-			{ id: GIFT_ID, supporter_page_id: null }
-		]);
-		expect(
-			await before.all(stmt('select legal_name, supporter_fundraisers_enabled from org_profile'))
-		).toEqual([{ legal_name: 'Hope Shelter', supporter_fundraisers_enabled: 1 }]);
-	});
-});
 
 let next = 0;
 const fresh = () => `019fb500-0000-7000-8000-1000000000${String(++next).padStart(2, '0')}`;
