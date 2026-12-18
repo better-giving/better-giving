@@ -345,7 +345,7 @@ describe('model naming', () => {
 
 	/**
 	 * the collision this repo actually has. `account` is the accounting chart of accounts
-	 * — 10 seeded rows, the substrate every ledger entry posts against. if any better-auth
+	 * — seeded rows, the substrate every ledger entry posts against. if any better-auth
 	 * model resolved to the name `account`, the drizzle adapter would find that table in a
 	 * wide schema map and start writing auth credentials into it.
 	 */

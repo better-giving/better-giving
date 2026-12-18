@@ -1,4 +1,4 @@
-/** a request whose headers cannot be mutated in place, as in a Workers fetch handler. */
+/** a request whose headers cannot be mutated in place, as in a fetch handler with immutable headers. */
 export function immutableRequest(url: string, init: RequestInit = {}): Request {
 	const request = new Request(url, init);
 	const immutableHeaders = new Proxy(request.headers, {

@@ -580,8 +580,8 @@ const STRIPE_KEYS = {
 /**
  * every donor-facing page mounts the form element, whose `/embed.js` and the runtime it injects
  * are this deployment's own files, so `'self'` in `script-src` is what loads them; the processors
- * runtime injects are allowed by origin. the Donation page is the case above; the previews and the
- * program pages are below.
+ * the runtime injects are allowed by origin. the Donation page is the case above; the previews and
+ * the program pages are below.
  */
 describe('a campaign’s address and a supporter’s fundraiser', () => {
 	const paths: Record<'a campaign' | 'a fundraiser', string | null> = {
