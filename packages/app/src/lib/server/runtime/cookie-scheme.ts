@@ -20,7 +20,7 @@ export const COOKIE_SCHEME_HEADER = 'x-better-giving-cookie-scheme';
 
 /**
  * returns `request` stamped with the scheme of `pinnedOrigin`, or with the header removed where
- * nothing is pinned. clones via `new Request` rather than mutating `request.headers` in place so
+ * nothing is pinned. clones via `cloneRequest` rather than mutating `request.headers` in place so
  * callers with immutable headers never throw. `pinnedOrigin` is `readPin`'s origin
  * (../auth/env.ts), null where it names none.
  */

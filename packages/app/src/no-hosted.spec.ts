@@ -2,7 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // static guard keeping hosted, sponsor, payout-pull, and OIDC platform concepts out of this
-// self-hosted codebase (STAND-187). exempts only itself so the patterns below stay literal.
+// self-hosted codebase. exempts only itself so the patterns below stay literal.
 
 const APP_SOURCES = [
 	...globSync('src/**/*.{ts,tsx,css}').filter((path) => path !== 'src/no-hosted.spec.ts'),

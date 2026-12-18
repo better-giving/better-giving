@@ -976,6 +976,13 @@ export type IgnoredEvent = VerifiedDelivery & {
 	readonly kind: 'ignored';
 };
 
+/**
+ * a delivery whose signature checked out.
+ *
+ * a union rather than one shape with a `kind` beside it, because what a delivery names differs by
+ * kind and a nullable field per kind would let a handler reach for the id of a delivery that has
+ * none. narrowed on `kind`, the id a read arm needs is the only one in scope.
+ */
 export type PaymentEvent = SettlementEvent | RecurringEvent | ReversalEvent | IgnoredEvent;
 
 /**

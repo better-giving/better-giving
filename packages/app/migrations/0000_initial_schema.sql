@@ -1,9 +1,9 @@
--- squashed self-hosted initial schema: 42 STRICT tables, FTS5 ticker_name, 4 slug-guard triggers,
+-- initial schema: 42 STRICT tables, FTS5 ticker_name, 4 slug-guard triggers,
 -- idempotent chart-of-accounts seed (11 accounts), and default signing key seed.
 --
 -- every regular table uses STRICT (virtual table ticker_name is FTS5 and cannot be STRICT).
--- only auth_session.user_id and auth_account.user_id use ON DELETE CASCADE; all other FKs restrict/no-action.
--- auth_signing_key draws its 256-bit default secret from SQLite randomblob(32) via CSPRNG.
+-- only auth_session.user_id and auth_account.user_id use ON DELETE CASCADE; all other FKs use ON DELETE no action.
+-- auth_signing_key seeds its 256-bit fallback secret from sqlite's randomblob(32) PRNG; production servers require BETTER_AUTH_SECRET.
 CREATE TABLE `account` (
 	`id` text PRIMARY KEY NOT NULL,
 	`code` text NOT NULL,

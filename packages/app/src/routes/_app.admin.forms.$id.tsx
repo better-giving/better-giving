@@ -443,9 +443,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		//
 		// the third is the deployment's own list of sites, which the tick boxes are drawn from. it
 		// is read for an archived form too, which that reading of the screen does not draw: whether
-		// this form is archived is `record`'s to say and `record` is one of the three, so the only way
-		// to skip it would be to await the row first and the list after — a second round trip on
-		// every reading of the page that is not archived.
+		// this form is archived is `record`'s to say and `record` is read in the same batch, so the
+		// only way to skip it would be to await the row first and the list after — a second round trip
+		// on every reading of the page that is not archived.
+		//
+		// the fourth is the active programs list for the form's designation chooser.
 		//
 		// the fifth is the page this id's row belongs to, if any: a page's donation settings are edited
 		// in its editor and never here.

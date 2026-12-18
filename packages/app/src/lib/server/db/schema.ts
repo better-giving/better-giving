@@ -1359,9 +1359,7 @@ export const donation = sqliteTable(
 		check('donation_note_anonymous_bool_check', boolCheck(t.noteAnonymous)),
 		/**
 		 * anonymous and hidden are both answers about a note on the page, so a private note carries
-		 * neither. when added on their columns by plain `ADD COLUMN`, sqlite
-		 * tests these against every gift already there: each of those reads private, anonymous 0, hidden
-		 * null. a check naming two columns blocks `DROP COLUMN` on both, which is the cost of
+		 * neither. a check naming two columns blocks `DROP COLUMN` on both, which is the cost of
 		 * keeping the pair honest here rather than in every writer.
 		 */
 		check(
@@ -1374,8 +1372,7 @@ export const donation = sqliteTable(
 		),
 		/**
 		 * a public note has a name to print and a private one keeps none, so the page never falls
-		 * back to the contact's name. when added on the column by plain
-		 * `ADD COLUMN`, sqlite tests these against every gift already there.
+		 * back to the contact's name.
 		 */
 		check('donation_note_shown_name_not_blank_check', optionalNotBlank(t.noteShownName)),
 		check(
@@ -4127,7 +4124,7 @@ export type TickerKind = (typeof TICKER_KINDS)[number];
  * every ticker a donor can pick on the stock step, from the SEC's public lists: a company or ETF
  * from company_tickers_exchange.json, a mutual fund class from company_tickers_mf.json. fetched
  * by the process itself (../donations/ticker-refresh.ts) and never shipped in a migration or a
- * seed (0000_initial_schema.sql), never typed by anyone, and searched here
+ * seed, never typed by anyone, and searched here
  * so a donor never reaches sec.gov.
  *
  * the list is only ever changed by `replaceTickers` in ../donations/tickers.ts, in one `batch()`;

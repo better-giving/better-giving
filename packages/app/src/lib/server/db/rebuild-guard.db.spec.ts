@@ -22,7 +22,7 @@ const GUARD_DROP = `DROP TABLE \`__fk_guard\`;--> statement-breakpoint
 /** the guard as CONTRIBUTING.md gives it, from its `CREATE` to its `DROP`; the closing `=false` follows. */
 const GUARD = GUARD_CREATE + GUARD_FILL + GUARD_DROP;
 
-/** the last file written before the guard existed; the rule covers every file after it. */
+/** the initial schema; the rule covers every migration after it. */
 const CUT_OFF = '0000_initial_schema.sql';
 
 const PARENT: Migration = {
@@ -421,7 +421,7 @@ const unguardedAfterCutOff = (migrations: Migration[]): string[] =>
 		});
 
 describe('a synthetic entry_group rebuild with the documented guard pasted last', () => {
-	/** the squashed schema applied and seeded with a ledger line whose group the rebuild recreates. */
+	/** the initial schema applied and seeded with a ledger line whose group the rebuild recreates. */
 	async function seededBase(): Promise<{ client: Client; before: Migration[] }> {
 		const client = await openUnmigrated();
 		const before = MIGRATIONS;
