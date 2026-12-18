@@ -7,10 +7,12 @@
 // `input { … }` rule would otherwise reach the box. the label, the box and the sentence under it are
 // all inside that root, which is what lets one reference the other.
 //
-// the box is the card's floating-label field (`.floating` in ./styles/parts.css), drawn the way the
-// details step's name boxes are (`textField` in ./views.ts). no flow logic: the value, the cap and
-// whether to say anything are the card's.
+// the box is the registry's `input-group-css` inset floating-label field (`.ds-group-item` /
+// `.ds-float-box`), drawn the way the details step's name boxes are (`textField` in ./views.ts). no
+// flow logic: the value, the cap and whether to say anything are the card's.
 
+import fieldStyles from './registry/styles/field-css.css?inline';
+import inputGroupStyles from './registry/styles/input-group-css.css?inline';
 import partStyles from './styles/parts.css?inline';
 import layoutStyles from './styles/layout.css?inline';
 import { BENEFITS, benefitsPanel } from './pledge-screen';
@@ -41,7 +43,7 @@ function sheetsFor(doc: Document): readonly CSSStyleSheet[] {
 	if (held !== undefined) return held;
 	const view = doc.defaultView;
 	if (view === null) return [];
-	const built = [partStyles, layoutStyles].map((css) => {
+	const built = [`${fieldStyles}\n${inputGroupStyles}`, partStyles, layoutStyles].map((css) => {
 		const sheet = new view.CSSStyleSheet();
 		sheet.replaceSync(css);
 		return sheet;
@@ -64,25 +66,29 @@ export function createIraPanel(
 
 	const field = doc.createElement('input');
 	field.id = 'custodian';
+	field.className = 'ds-float-input';
 	field.setAttribute('part', part('field'));
 	field.setAttribute('autocomplete', 'off');
 	// blank on purpose: `:placeholder-shown` is how the floating label knows the box is empty
-	// (`textField` in ./views.ts).
+	// (`textField` in ./views.ts), and `data-manual-invalid` keeps `:user-invalid` off it until
+	// `update` marks it.
 	field.setAttribute('placeholder', ' ');
-	const words = doc.createElement('span');
-	words.className = 'label-words';
-	words.textContent = 'Custodian';
+	field.setAttribute('data-manual-invalid', '');
 	const label = doc.createElement('label');
+	label.className = 'ds-float-label';
 	label.setAttribute('part', part('label'));
 	label.htmlFor = field.id;
-	label.append(words);
+	label.textContent = 'Custodian';
+	const box = doc.createElement('div');
+	box.className = 'ds-float-box';
+	box.append(field, label);
 	const message = doc.createElement('p');
-	message.className = 'message';
+	message.className = 'ds-field-err message';
 	message.id = 'custodian-problem';
 	message.hidden = true;
 	const row = doc.createElement('div');
-	row.className = 'field-row floating';
-	row.append(label, field, message);
+	row.className = 'ds-group-item';
+	row.append(box, message);
 
 	const panel = doc.createElement('div');
 	panel.className = 'ira-panel';
@@ -114,9 +120,11 @@ export function createIraPanel(
 			if (wrong) {
 				field.setAttribute('aria-invalid', 'true');
 				field.setAttribute('aria-describedby', message.id);
+				field.setAttribute('aria-errormessage', message.id);
 			} else {
 				field.removeAttribute('aria-invalid');
 				field.removeAttribute('aria-describedby');
+				field.removeAttribute('aria-errormessage');
 			}
 		},
 		focus: () => field.focus()

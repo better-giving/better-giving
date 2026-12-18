@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page as browser, cdp, userEvent } from 'vitest/browser';
 import { createDepositBlock, type DepositView } from '../deposit';
 import { defineDonateForm, DONATE_FORM_TAG } from '../element';
+import { createPaymentSurface as createPledgeSurface } from '../embed/pledge';
 import { createRows, type Row } from '../embed/rows';
 import { PROVIDER_NAME_OFFSET_PX } from '../embed/rows.measured';
 import { methodMark } from '../method-marks';
@@ -221,20 +222,35 @@ async function pressed(
  * a tag per mount: a custom element registry is per document and a name is defined once, which is
  * the same reason `defineDonateForm` takes a tag in ../element.dom.spec.ts.
  */
-async function mount(config: FormConfig = CONFIG): Promise<Mounted> {
+async function mount(
+	config: FormConfig = CONFIG,
+	ports: Partial<CheckoutPorts> = {}
+): Promise<Mounted> {
 	const tag = `${DONATE_FORM_TAG}-${(tags += 1)}`;
 	defineDonateForm(
 		{
 			loadConfig: async () => config,
-			checkout: (config) => ({
-				input: { config, ports: PORTS },
-				cadence: () => {},
-				offerFund: () => {},
-				offerVenmo: () => {},
-				rows: () => {},
-				repeatingUnavailable: () => {},
-				stop: () => {}
-			}),
+			checkout: (config, mountNode, onRail, _onUnavailable, _boot, _fund, ira) => {
+				const pledge =
+					ira !== undefined && config.paymentMethods.includes('ira_qcd')
+						? createPledgeSurface(mountNode, ira, onRail)
+						: null;
+				return {
+					input: { config, ports: { ...PORTS, ...ports } },
+					cadence: () => {},
+					offerFund: () => {},
+					offerVenmo: () => {},
+					offerIra: (offered) => pledge?.offer(offered),
+					show: (reading) => {
+						for (const row of pledge?.rows.current() ?? []) {
+							row.stand(reading?.method === 'ira_qcd');
+						}
+					},
+					rows: () => {},
+					repeatingUnavailable: () => {},
+					stop: () => {}
+				};
+			},
 			challenge: () => ({ reset: () => {}, stop: () => {} })
 		},
 		tag
@@ -295,6 +311,33 @@ async function atReview(shadow: ShadowRoot): Promise<void> {
 	fill(shadow, '#last-name', 'Lovelace');
 	onward(shadow);
 	await settle();
+}
+
+/**
+ * the donor on the review step with the IRA (QCD) option chosen, and the node holding the shadow
+ * root the custodian box stands in (../ira-panel.ts), inside what the `payment` slot projects.
+ */
+async function custodianOnReview(): Promise<{ shadow: ShadowRoot; iraHost: HTMLElement }> {
+	const { host, shadow } = await mount(
+		{ ...CONFIG, paymentMethods: ['card', 'ira_qcd'] },
+		{
+			pledges: {
+				id: () => 'pledge-1',
+				save: async () => ({ paymentToken: 'pledge-1', feeMinor: 0, totalMinor: 2500 }),
+				told: async () => {}
+			}
+		}
+	);
+	(shadow.querySelector('.ds-avatar-trigger') as HTMLElement).click();
+	await settle();
+	(shadow.querySelector('.ds-option-row[data-method="ira_qcd"]') as HTMLElement).click();
+	await settle();
+	await atReview(shadow);
+
+	const iraHost = Array.from(host.querySelectorAll('*')).find((node) =>
+		node.shadowRoot?.querySelector('#custodian')
+	) as HTMLElement;
+	return { shadow, iraHost };
 }
 
 /**
@@ -539,15 +582,14 @@ describe('the sizes the card draws its type at', () => {
 	});
 
 	// iOS Safari zooms the host's page when a focused control computes below 16px. the registry's
-	// text box is drawn at its own `0.875rem`, which is 14px on a 16px root and less on a host that
-	// shrank its root, so every box is measured — the registry's included, the two closed choices'
-	// buttons with them — on a default root and on a `62.5%` one.
+	// standalone text box is drawn at `0.875rem` and held at 16px by `./parts.css`; the grouped
+	// `.ds-float-input` is held there only on a touch screen, measured below.
 	for (const root of ['16px', '10px']) {
-		it(`draws no box a donor types or picks in under 16px, on a host whose root is ${root}`, async () => {
+		it(`draws no standalone box a donor types or picks in under 16px, on a host whose root is ${root}`, async () => {
 			document.documentElement.style.fontSize = root;
 			const { shadow } = await mount();
 			const boxes = Array.from(
-				shadow.querySelectorAll("[part~='field'], .ds-field-input")
+				shadow.querySelectorAll("[part~='field']:not(.ds-float-input), .ds-field-input")
 			) as HTMLElement[];
 
 			expect(
@@ -559,6 +601,103 @@ describe('the sizes the card draws its type at', () => {
 			for (const box of boxes) expect(px(box), box.id || box.className).toBeGreaterThanOrEqual(16);
 		});
 	}
+
+	// the grouped boxes, the two under `Your name` and the IRA (QCD) custodian box in its own shadow
+	// root (../ira-panel.ts), take no floor from `./parts.css`: their 16px is the registry's
+	// `@media (pointer: coarse)` rule in `input-group-css.css` alone, which any local rule that wins
+	// the cascade on a touch screen would undo with every fine-pointer case still green.
+	//
+	// the touch case swaps the sheets' pointer and hover conditions rather than emulating touch:
+	// chromium's touch emulation leaves `hover: none` behind once it is turned off, which takes every
+	// later hover case in this run with it, and its media emulation does not take `pointer`.
+	describe('the grouped boxes a donor types in', () => {
+		function groupedBoxes(shadow: ShadowRoot, iraHost: HTMLElement): HTMLElement[] {
+			return [
+				...Array.from(shadow.querySelectorAll<HTMLElement>('.ds-float-input')),
+				...Array.from(
+					(iraHost.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>('.ds-float-input')
+				)
+			];
+		}
+
+		/**
+		 * adopts `scope`'s sheets as an iPhone reads them, each pointer and hover condition and the
+		 * iOS-only `@supports (-webkit-touch-callout: none)` swapped for one that always or never
+		 * holds, so the browser's own cascade, with every local rule, selector and container condition
+		 * in it, decides what the boxes draw at. returns the undo.
+		 */
+		function asTouch(scope: ShadowRoot): () => void {
+			// a copy: the getter hands back the live list, which the swap below would overwrite.
+			const original = [...scope.adoptedStyleSheets];
+			const always = '(width >= 0px)';
+			const never = '(width < 0px)';
+			scope.adoptedStyleSheets = original.map((sheet) => {
+				const touch = new CSSStyleSheet();
+				touch.replaceSync(
+					Array.from(sheet.cssRules, (rule) => rule.cssText)
+						.join('\n')
+						.replace(/\((any-)?pointer:\s*coarse\)/g, always)
+						.replace(/\((any-)?pointer:\s*(fine|none)\)/g, never)
+						.replace(/\((any-)?hover:\s*none\)/g, always)
+						.replace(/\((any-)?hover:\s*hover\)/g, never)
+						.replace(/\((any-)?pointer\)/g, always)
+						.replace(/\((any-)?hover\)/g, never)
+						.replace(/\(-webkit-touch-callout:\s*none\)/g, '(display: block)')
+				);
+				return touch;
+			});
+			return () => {
+				scope.adoptedStyleSheets = original;
+			};
+		}
+
+		for (const root of ['16px', '10px']) {
+			it(`draws them at the registry’s small step off the card’s clamped root under a fine pointer, on a host whose root is ${root}`, async () => {
+				document.documentElement.style.fontSize = root;
+				const { shadow, iraHost } = await custodianOnReview();
+				const grouped = groupedBoxes(shadow, iraHost);
+
+				expect(matchMedia('(pointer: coarse)').matches, 'the pointer is fine').toBe(false);
+				expect(grouped.map((box) => box.id)).toEqual(['first-name', 'last-name', 'custodian']);
+				for (const box of grouped) {
+					expect(px(box), box.id).toBeCloseTo(step(shadow, '--ds-rem') * 0.875, 1);
+				}
+			});
+
+			// a 480px host gives the card its designed width, as on a tablet, wide of every `donate`
+			// container breakpoint; 335px is the interior a 375px page leaves it, where the narrow ones
+			// hold. the root's clamp sets only the card's type, so each width holds at either root.
+			for (const width of ['480px', '335px']) {
+				it(`holds them at 16px on a touch screen, on a host whose root is ${root} and that is ${width} wide`, async () => {
+					document.documentElement.style.fontSize = root;
+					// each box on the step a donor types into it: the review step that draws the
+					// custodian box hides the name pair, and a hidden box takes no caret.
+					const { shadow: details } = await mount();
+					await atDetails(details);
+					const { shadow, iraHost } = await custodianOnReview();
+					for (const scope of [details, shadow]) {
+						(scope.host as HTMLElement).style.inlineSize = width;
+					}
+					const grouped = groupedBoxes(details, iraHost);
+
+					expect(grouped.map((box) => box.id)).toEqual(['first-name', 'last-name', 'custodian']);
+					for (const box of grouped) expect(px(box), box.id).toBeLessThan(16);
+
+					const undo = [details, shadow, iraHost.shadowRoot as ShadowRoot].map(asTouch);
+					try {
+						// read with the caret in each box, the state iOS judges its zoom by.
+						for (const box of grouped) {
+							box.focus();
+							expect(box.matches(':focus'), box.id).toBe(true);
+							expect(px(box), box.id).toBe(16);
+						}
+					} finally {
+						for (const back of undo) back();
+					}
+				});
+			}
+		}
+	});
 
 	// the registry's controls state their spacing step, type sizes and corners in `rem`, which a host
 	// that shrank its root shrinks with them: on a `10px` root they would draw the action 32px tall
@@ -612,29 +751,34 @@ describe('the sizes the card draws its type at', () => {
 		expect(cadence.getBoundingClientRect().height).toBe(shortcut);
 	});
 
-	// the inset a donor reads around what they typed is the same on every side of a one-line box, or
-	// the floor's slack above and below it — never a block step wider than the inline one. every box
-	// a donor types or picks in is measured, the amount entry through the input that carries its
-	// padding; the textarea is the one box drawn taller than a line and is not one of these.
-	//
-	// it holds with no exception, the boxes carrying a label inside them included: that label is
-	// seated against the box's own box rather than in room the box keeps for it, so there is no
-	// band above the words for this rule to have to make an allowance for.
-	it('pads no box a donor types in more above and below the words than beside them', async () => {
+	// the inset a donor reads around what they typed is the same on every side of a standalone
+	// one-line box, or the floor's slack above and below it — never a block step wider than the inline
+	// one. grouped `.ds-float-input` boxes follow `input-group-css.css` instead: 25px top / 9px bottom
+	// inside a 56px `.ds-float-box` to make room for the inset floating label above the value.
+	it('pads no standalone box a donor types in more above and below the words than beside them', async () => {
 		const { shadow } = await mount();
 		const boxes = Array.from(
 			shadow.querySelectorAll(
-				"input[part~='field'], select[part~='field'], [part~='amount-input'] input"
+				"input[part~='field']:not(.ds-float-input), select[part~='field'], [part~='amount-input'] input"
 			)
 		) as HTMLElement[];
 
-		expect(boxes.length).toBeGreaterThan(3);
+		expect(boxes.length).toBeGreaterThan(2);
 		for (const box of boxes) {
 			const style = getComputedStyle(box);
 			const block = parseFloat(style.paddingBlockStart);
 			expect(block, box.id).toBe(parseFloat(style.paddingBlockEnd));
 			expect(block, box.id).toBeLessThanOrEqual(parseFloat(style.paddingInlineStart));
 			expect(block, box.id).toBeLessThanOrEqual(parseFloat(style.paddingInlineEnd));
+		}
+
+		const grouped = Array.from(shadow.querySelectorAll('.ds-float-input')) as HTMLElement[];
+		expect(grouped.length).toBeGreaterThanOrEqual(2);
+		for (const box of grouped) {
+			const style = getComputedStyle(box);
+			expect(parseFloat(style.paddingBlockStart), box.id).toBeCloseTo(25, 1);
+			expect(parseFloat(style.paddingBlockEnd), box.id).toBeCloseTo(9, 1);
+			expect(parseFloat(style.paddingInlineStart), box.id).toBeCloseTo(12, 1);
 		}
 	});
 });
@@ -1398,91 +1542,44 @@ describe('the free entry as laid out', () => {
  * the pair of boxes under "Your name", whose labels stand inside them.
  *
  * a floating label is a label that moved, so what is measured is where its words are drawn rather
- * than whether a rule declaring it exists: resting they sit on the box's own middle, and once the
- * box has the caret or a value they sit on its top edge with the border knocked out behind them, at
- * a step smaller than they rested at, starting at the box's own inline-start edge with the knockout
- * reaching past that edge by the ring's width. the refusal the box is carrying is no part of that —
- * it stands under the box, where every other row on the card stands its own. a lightweight DOM lays
- * out none of it, and a rule that floated nothing would read as a fix.
+ * than whether a rule declaring it exists: resting they sit vertically centred inside the 56px
+ * `.ds-float-box` at 14px, and once the box has the caret or a value they sit inset near its top at
+ * 12px/500 while the box keeps its 56px height. the refusal the box is carrying is no part of that
+ * — it stands 4px under the box in `.ds-group-item` without stretching its sibling. a lightweight
+ * DOM lays out none of it, and a rule that floated nothing would read as a fix.
  */
 describe('the labels on the pair under the name', () => {
-	/**
-	 * where a label's own words are drawn, which is not where its box is: the box is stretched
-	 * across the control it stands in so that half of it is half of the control (`.floating` in
-	 * ../styles/parts.css), and only the words inside it move against the box's edge.
-	 */
+	function field(
+		shadow: ShadowRoot,
+		id: string
+	): {
+		input: HTMLElement;
+		box: HTMLElement;
+		label: HTMLElement;
+		item: HTMLElement;
+		refusal: HTMLElement;
+	} {
+		const input = shadow.querySelector(id) as HTMLElement;
+		const label = shadow.querySelector(`label[for="${id.slice(1)}"]`) as HTMLElement;
+		return {
+			input,
+			box: (input.closest('.ds-float-box') ?? input) as HTMLElement,
+			label,
+			item: (input.closest('.ds-group-item') ?? input.closest('.field-row')) as HTMLElement,
+			refusal: shadow.querySelector(`${id}-problem`) as HTMLElement
+		};
+	}
+
+	/** the text words' drawn box inside a label, read by a Range so `text-align: start` is measured. */
 	function ink(label: HTMLElement): DOMRect {
 		const range = document.createRange();
 		range.selectNodeContents(label);
 		return range.getBoundingClientRect();
 	}
 
-	/** the middle of a box, on the axis the label travels along. */
-	function middle(rect: DOMRect): number {
-		return (rect.top + rect.bottom) / 2;
-	}
-
 	/**
-	 * a reading off the label's own words, against the seat ../styles/parts.css gives them.
-	 *
-	 * within a device pixel rather than under half of one: one end of the comparison is a text ink
-	 * box, and where a face seats its ink inside the line it is given is the platform's own metric
-	 * rather than anything the sheet states — so the same rule, drawing the same label, puts the two
-	 * ends together on one platform and half a pixel apart on another.
-	 */
-	function seated(drawn: number, seat: number): void {
-		expect(Math.abs(drawn - seat), `the ink at ${drawn}, the seat at ${seat}`).toBeLessThanOrEqual(
-			DEVICE_PIXEL
-		);
-	}
-
-	/**
-	 * one of the pair's boxes and the two things the row draws with it: the label naming it, which
-	 * stands over the box and out of the row's flow, and the refusal it is carrying while it is
-	 * refused, which is the row's own child under the box. the label holds the naming span and
-	 * nothing else, so neither of the two is read off the other.
-	 */
-	function field(
-		shadow: ShadowRoot,
-		id: string
-	): {
-		box: HTMLElement;
-		label: HTMLElement;
-		row: HTMLElement;
-		words: HTMLElement;
-		refusal: HTMLElement;
-	} {
-		const box = shadow.querySelector(id) as HTMLElement;
-		const label = shadow.querySelector(`label[for="${id.slice(1)}"]`) as HTMLElement;
-		return {
-			box,
-			label,
-			row: box.closest('.field-row') as HTMLElement,
-			words: label.querySelector('.label-words') as HTMLElement,
-			refusal: shadow.querySelector(`${id}-problem`) as HTMLElement
-		};
-	}
-
-	/** the used radius of the box's start-start corner, in pixels; 0 under `square`. */
-	function corner(box: HTMLElement): number {
-		return parseFloat(getComputedStyle(box).borderStartStartRadius);
-	}
-
-	/**
-	 * the colour a donor reads the box's own top edge in, whatever is putting it there: the ring
-	 * where the box draws one, and the border where it does not. the ring is the outer of the two,
-	 * so it is what the edge reads as; that the border under it is the same colour is its own case.
-	 */
-	function drawnEdge(box: HTMLElement): string {
-		const painted = getComputedStyle(box);
-		const ring = painted.boxShadow;
-		if (ring === 'none' || ring.includes('inset')) return painted.borderTopColor;
-		return (/^(?:\w+\([^)]*\)|\S+)/.exec(ring) ?? [''])[0];
-	}
-
-	/**
-	 * a weight token as the engine resolved it, read the way `step` above reads a size: what the two
-	 * positions are measured against is the token the sheet spends, not a number restated here.
+	 * a weight token as the engine resolved it, read the way `step` above reads a size: what a
+	 * control is measured against is the token the sheet spends, not a number restated here.
 	 */
 	function weight(shadow: ShadowRoot, token: string): string {
 		const probe = document.createElement('div');
@@ -1493,67 +1590,88 @@ describe('the labels on the pair under the name', () => {
 		return resolved;
 	}
 
-	// resting: the label is centred on the box, so an empty box reads as one thing rather than as a
-	// box with a caption sitting low in it. nothing is drawn beside it in this state — the box is
-	// empty and holds no caret.
-	it('centres the label on the box while it is empty and holds no caret', async () => {
+	it('draws the Your name legend 4px above a 2-column 8px grid of 56px boxes', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
-		const { box, words } = field(shadow, '#first-name');
+		const fieldset = shadow.querySelector('fieldset.ds-input-group-fieldset') as HTMLElement;
+		const legend = fieldset.querySelector(':scope > legend.ds-input-group-legend') as HTMLElement;
+		const grid = fieldset.querySelector(
+			':scope > .ds-input-group.ds-input-group-pair'
+		) as HTMLElement;
+		const first = field(shadow, '#first-name');
+		const last = field(shadow, '#last-name');
 
-		seated(middle(ink(words)), middle(box.getBoundingClientRect()));
+		expect(legend.textContent).toBe('Your name');
+		expect(parseFloat(getComputedStyle(legend).fontSize)).toBeCloseTo(14, 1);
+		expect(getComputedStyle(legend).fontWeight).toBe('500');
+		expect(getComputedStyle(legend).color).toBe(used(shadow, '--_n12'));
+		expect(grid.getBoundingClientRect().top - legend.getBoundingClientRect().bottom).toBeCloseTo(
+			4,
+			0
+		);
+		expect(first.box.getBoundingClientRect().height).toBeCloseTo(56, 1);
+		expect(last.box.getBoundingClientRect().height).toBeCloseTo(56, 1);
+		expect(
+			last.box.getBoundingClientRect().left - first.box.getBoundingClientRect().right
+		).toBeCloseTo(8, 0);
 	});
 
-	// and it holds once a refused press has something to say about the box. the sentence lands under
-	// the box, in the row's own second track, and the label's seat is measured against the box's own
-	// track alone — so nothing the refusal added to the column moves the words off the box's middle.
-	it('keeps it there once the box is refused', async () => {
+	// resting inside the empty unfocused box at 14px/400/`--gray-11` (17px inside the 1px border,
+	// 18px from box top), rising inset near the top of the box at 12px/500 (7px inside the 1px
+	// border, 8px from box top) when filled or focused (`--accent-11` while focused, `--gray-11`
+	// when filled and unfocused).
+	it('floats the inset label from 14px resting to 12px at the top of the box on focus and fill', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
-		onward(shadow);
-		await settle();
-		const { box, words, refusal } = field(shadow, '#first-name');
+		const { input, box, label } = field(shadow, '#first-name');
 
-		expect(refusal.hidden).toBe(false);
-		seated(middle(ink(words)), middle(box.getBoundingClientRect()));
-	});
+		const restingStyle = getComputedStyle(label);
+		const restingTop = label.getBoundingClientRect().top - box.getBoundingClientRect().top;
+		expect(parseFloat(restingStyle.fontSize)).toBeCloseTo(14, 1);
+		expect(restingStyle.fontWeight).toBe('400');
+		expect(paintedBytes(restingStyle.color)).toEqual(paintedBytes(used(shadow, '--_n11')));
+		expect(restingTop).toBeCloseTo(18, 1);
 
-	// the two sizes, which is the whole of what the move says beyond the direction of it. floated the
-	// label is an annotation on the box's edge and takes the smallest step the card has; resting it
-	// stands where the value will and is drawn at the value's own reading size. one box, both
-	// readings: what a donor read as a second heading was a resolved step and not a declaration.
-	it('draws the floated label a step smaller than the resting one', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { label, words } = field(shadow, '#first-name');
-
-		const resting = parseFloat(getComputedStyle(words).fontSize);
+		await caretOn(input);
+		void getComputedStyle(label).insetBlockStart;
+		await landed(label);
+		const focusedStyle = getComputedStyle(label);
+		const focusedTop = label.getBoundingClientRect().top - box.getBoundingClientRect().top;
+		expect(parseFloat(focusedStyle.fontSize)).toBeCloseTo(12, 1);
+		expect(focusedStyle.fontWeight).toBe('500');
+		expect(paintedBytes(focusedStyle.color)).toEqual(paintedBytes(used(shadow, '--_a11')));
+		expect(focusedTop).toBeCloseTo(8, 1);
+		expect(focusedTop).toBeLessThan(restingTop);
 
 		fill(shadow, '#first-name', 'Ada');
+		(shadow.activeElement as HTMLElement | null)?.blur();
+		void getComputedStyle(label).insetBlockStart;
 		await landed(label);
-		const floated = parseFloat(getComputedStyle(words).fontSize);
-
-		expect(resting).toBeCloseTo(step(shadow, '--_t-md'), 1);
-		expect(floated).toBeCloseTo(step(shadow, '--_t-xs'), 1);
-		expect(floated).toBeLessThan(resting);
+		const filledStyle = getComputedStyle(label);
+		const filledTop = label.getBoundingClientRect().top - box.getBoundingClientRect().top;
+		expect(parseFloat(filledStyle.fontSize)).toBeCloseTo(12, 1);
+		expect(filledStyle.fontWeight).toBe('500');
+		expect(paintedBytes(filledStyle.color)).toEqual(paintedBytes(used(shadow, '--_n11')));
+		expect(filledTop).toBeCloseTo(8, 1);
 	});
 
-	// and the floor under the smaller of them, on the smallest root the card allows. this label is
-	// the field's own visible name — the one thing a donor checks a typed value against — rather
-	// than the fine print `--_t-xs` in ./tokens.css leaves unfloored, so it takes the floor the four
-	// other sites under that step take instead of drawing at the bottom of the clamp band.
+	// the floor under the floated label on the smallest root the card allows: this label is the
+	// field's own visible name — what a donor checks a typed value against — rather than fine print,
+	// so `./parts.css` holds `.ds-float-label`'s `--ds-text-xs` at 12px instead of letting it drop
+	// to 11.25px at the clamp's 15px floor.
 	it('holds the floated label at its floor on the smallest root the card allows', async () => {
 		document.documentElement.style.fontSize = '15px';
 		const { shadow } = await mount();
 		await atDetails(shadow);
-		const { label, words } = field(shadow, '#first-name');
+		const { label } = field(shadow, '#first-name');
 
 		fill(shadow, '#first-name', 'Ada');
+		void getComputedStyle(label).fontSize;
 		await landed(label);
 
 		// and it is a case only while the step itself is genuinely under the floor here.
 		expect(step(shadow, '--_t-xs')).toBeLessThan(12);
-		expect(parseFloat(getComputedStyle(words).fontSize)).toBeGreaterThanOrEqual(12);
+		expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(12);
 	});
 
 	// and the names a saved pledge's transfer details are read by (`.pledge-details .pledge-label` in
@@ -1578,541 +1696,149 @@ describe('the labels on the pair under the name', () => {
 		expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(12);
 	});
 
-	// and the two weights, which is the other half of that reading. resting, the words stand where the
-	// value will and are drawn as this card's own placeholder is — the quiet weight, so what a donor
-	// reads inside the box is the box waiting rather than something already typed into it
-	// (`[part~='amount-input'] input::placeholder` in ../styles/parts.css is where that pair is stated).
-	it('draws the resting label at the weight this card draws a placeholder at', async () => {
+	it('draws the focus ring on .ds-float-box and none on .ds-float-input', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
-		const { words } = field(shadow, '#first-name');
+		const { input, box } = field(shadow, '#first-name');
 
-		expect(getComputedStyle(words).fontWeight).toBe(weight(shadow, '--_w-normal'));
+		await caretOn(input);
+		void getComputedStyle(box).outlineColor;
+		await landed(box);
+
+		const boxStyle = getComputedStyle(box);
+		const inputStyle = getComputedStyle(input);
+		expect(boxStyle.outlineWidth).toBe('2px');
+		expect(boxStyle.outlineOffset).toBe('2px');
+		expect(paintedBytes(boxStyle.outlineColor)).toEqual(
+			paintedBytes(used(shadow, '--_focus-ring'))
+		);
+		expect(inputStyle.boxShadow).toBe('none');
+		expect(inputStyle.outlineStyle).toBe('none');
+		expect(inputStyle.borderTopWidth).toBe('0px');
 	});
 
-	// and floated they step up to medium weight — heavier than the resting placeholder weight, and
-	// lighter than the group legend over the pair so the sub-field labels do not compete with it.
-	it('sets the floated label lighter than the group legend and heavier than resting', async () => {
+	it('draws invalid border, label and 4px per-box error without stretching the sibling box', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-		const legend = box.closest('fieldset')?.querySelector(':scope > legend') as HTMLElement;
+		fill(shadow, '#email', 'donor@example.org');
+		fill(shadow, '#last-name', 'Lovelace');
+		onward(shadow);
+		await settle();
 
-		const resting = Number(getComputedStyle(words).fontWeight);
-		const group = Number(getComputedStyle(legend).fontWeight);
+		const first = field(shadow, '#first-name');
+		const last = field(shadow, '#last-name');
+		(shadow.activeElement as HTMLElement | null)?.blur();
+		void getComputedStyle(first.box).borderTopColor;
+		void getComputedStyle(first.label).color;
+		await landed(first.box);
+		await landed(first.label);
 
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
+		expect(first.refusal.hidden).toBe(false);
+		expect(last.refusal.hidden).toBe(true);
+		expect(paintedBytes(getComputedStyle(first.box).borderTopColor)).toEqual(
+			paintedBytes(used(shadow, '--_bad-edge'))
+		);
+		expect(paintedBytes(getComputedStyle(first.label).color)).toEqual(
+			paintedBytes(used(shadow, '--_bad'))
+		);
+		expect(paintedBytes(getComputedStyle(first.refusal).color)).toEqual(
+			paintedBytes(used(shadow, '--_bad'))
+		);
+		expect(parseFloat(getComputedStyle(first.refusal).fontSize)).toBeCloseTo(12, 1);
+		expect(parseFloat(getComputedStyle(first.refusal).lineHeight)).toBeCloseTo(16, 1);
+		expect(
+			first.refusal.getBoundingClientRect().top - first.box.getBoundingClientRect().bottom
+		).toBeCloseTo(4, 0);
+		expect(first.box.getBoundingClientRect().height).toBeCloseTo(56, 1);
+		expect(last.box.getBoundingClientRect().height).toBeCloseTo(56, 1);
 
-		expect(getComputedStyle(words).fontWeight).toBe(weight(shadow, '--_w-medium'));
-		expect(Number(getComputedStyle(words).fontWeight)).toBeGreaterThan(resting);
-		expect(Number(getComputedStyle(words).fontWeight)).toBeLessThan(group);
+		await caretOn(first.input);
+		void getComputedStyle(first.box).borderTopColor;
+		void getComputedStyle(first.label).color;
+		await landed(first.box);
+		await landed(first.label);
+
+		expect(paintedBytes(getComputedStyle(first.box).borderTopColor)).toEqual(
+			paintedBytes(used(shadow, '--_bad-edge'))
+		);
+		expect(getComputedStyle(first.box).outlineWidth).toBe('2px');
+		expect(paintedBytes(getComputedStyle(first.box).outlineColor)).toEqual(
+			paintedBytes(used(shadow, '--_focus-ring'))
+		);
+		expect(paintedBytes(getComputedStyle(first.label).color)).toEqual(
+			paintedBytes(used(shadow, '--_bad'))
+		);
+		expect(getComputedStyle(first.input).boxShadow).toBe('none');
 	});
 
-	// `font-weight` is declared on the part for the floated position and on `.label-words` for
-	// resting, so a host's `::part(label)` weight rule reaches the floated label and leaves the
-	// resting placeholder weight alone.
-	it('hands a host’s ::part(label) weight rule the floated label alone', async () => {
-		const { tag, shadow } = await mount();
-		await atDetails(shadow);
-		const { label, words } = field(shadow, '#first-name');
-		page(`${tag}::part(label) { font-weight: 700; }`);
+	// `.ds-float-box` follows `--donate-corner` through `--radius`.
+	for (const [preset, expected] of [
+		['square', '0px'],
+		['soft', '6px'],
+		['round', '12px']
+	] as const) {
+		it(`rounds .ds-float-box to ${expected} under --donate-corner: ${preset}`, async () => {
+			page(`body { --donate-corner: ${preset}; }`);
+			const { shadow } = await mount();
+			await atDetails(shadow);
+			const { box } = field(shadow, '#first-name');
 
-		expect(getComputedStyle(words).fontWeight).toBe(weight(shadow, '--_w-normal'));
+			expect(getComputedStyle(box).borderTopLeftRadius).toBe(expected);
+		});
+	}
 
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
-
-		expect(getComputedStyle(words).fontWeight).toBe('700');
-	});
-
-	// and the ink, which is one step in both positions: the card sets text in radix's 11 and 12 and
-	// no third shade (the head of ../styles/tokens.css), so the resting words take the quieter of the
-	// two, which is the step every label is drawn at, and the move is said by the size and the weight
-	// read above. the step is read off what was drawn, so a sheet bringing a third shade back fails.
-	it('draws the resting label and the floated one in the quieter text step', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { label, words } = field(shadow, '#first-name');
-
-		expect(getComputedStyle(words).color).toBe(used(shadow, '--_n11'));
-
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
-
-		expect(getComputedStyle(words).color).toBe(used(shadow, '--_n11'));
-	});
-
-	// and the resting rung is the placeholder's own, because the two are the same thing on this card:
-	// words standing in a value's place until a donor types. both inks are read off what was drawn
-	// rather than off the token alone, so a sheet moving one of them and not the other fails here
-	// (`[part~='amount-input'] input::placeholder` in ../styles/parts.css argues the pair).
-	it('draws the resting label at the ink this card draws a placeholder at', async () => {
-		const { shadow } = await mount();
-		const entry = shadow.querySelector("[part~='amount-input'] input") as HTMLElement;
-		const placeholder = getComputedStyle(entry, '::placeholder').color;
-
-		await atDetails(shadow);
-		const { words } = field(shadow, '#first-name');
-
-		expect(placeholder).toBe(used(shadow, '--_n11'));
-		expect(getComputedStyle(words).color).toBe(placeholder);
-	});
-
-	// and both of those rungs are declared on the part itself, which is the whole of what a host's
-	// one `::part(label)` rule governs: an ink declared on the naming span inside the label is an ink
-	// no outer rule reaches, so a host's colour would land on the floated position and be ignored
-	// under it. the refusal is outside the part altogether and keeps its own ink in both positions,
-	// which is what keeps a host's label colour off a sentence saying the box was refused.
+	// the refusal sits outside `::part(label)` so a host's label colour never recolours an error
+	// sentence.
 	it('hands a host’s one ::part(label) rule the ink in both positions', async () => {
 		const { tag, shadow } = await mount();
 		await atDetails(shadow);
 		onward(shadow);
 		await settle();
-		const { box, label, words, refusal } = field(shadow, '#first-name');
-		// the case's own literal, and neither rung the sheet spends: a position still taking its own
-		// declaration reads as that rung rather than as this one.
+		const { input, label, refusal } = field(shadow, '#first-name');
+		// the case's own literals, and neither rung the sheet spends: a position still taking its own
+		// declaration reads as that rung rather than as this one. the label rests at 400 and floats
+		// at 500, so 700 is neither position's own weight.
 		const host = 'rgb(0, 128, 0)';
-		page(`${tag}::part(label) { color: ${host}; }`);
+		const heavy = '700';
+		page(`${tag}::part(label) { color: ${host}; font-weight: ${heavy}; }`);
 
 		expect(host).not.toBe(used(shadow, '--_n11'));
+		expect(host).not.toBe(used(shadow, '--_bad'));
 		expect(refusal.hidden).toBe(false);
-
-		expect(getComputedStyle(words).color).toBe(host);
+		void getComputedStyle(label).color;
+		await landed(label);
+		expect(getComputedStyle(label).color).toBe(host);
+		expect(getComputedStyle(label).fontWeight).toBe(heavy);
 		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
 
 		// the caret rather than a value: a value would answer the refusal and take the sentence away
 		// before the floated position could be read with it.
-		await caretOn(box);
+		await caretOn(input);
+		void getComputedStyle(label).insetBlockStart;
 		await landed(label);
 
-		expect(getComputedStyle(words).color).toBe(host);
+		expect(getComputedStyle(label).color).toBe(host);
+		expect(getComputedStyle(label).fontWeight).toBe(heavy);
 		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
 	});
 
-	// and floated, the label straddles the edge rather than rising into a band inside the box: its
-	// middle is on the box's own top edge, which is what leaves the box no room to reserve.
-	it('sets the label on the box\u2019s top edge once the box holds a value', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
-
-		seated(middle(ink(words)), box.getBoundingClientRect().top);
-	});
-
-	// the caret alone floats it too, so a donor who has tabbed into an empty box is typing under a
-	// label rather than over one.
-	it('floats it the same way for a caret in an empty box', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#last-name');
-
-		await caretOn(box);
-		await landed(label);
-
-		seated(middle(ink(words)), box.getBoundingClientRect().top);
-	});
-
-	// the inline axis moves too, and the two ends of it are the whole of why the box's own inline
-	// inset is a token rather than the step every other box pads by: resting, the label starts
-	// exactly where the words that replace it will.
-	//
-	// floated it starts at the box's own inline-start edge and no further, so the name lines up
-	// with the group's legend over the pair.
-	it('starts the label on the words\u2019 own inset resting and at the box\u2019s edge floated', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-		const style = getComputedStyle(box);
-		// read off the box at the moment of each reading rather than once: the step is still
-		// arriving (`screen-enter` in ../styles/motion.css travels it by `0.75em`), so a box
-		// measured before the fill and a label measured after it are a step apart on this axis.
-		const inset = () =>
-			box.getBoundingClientRect().left +
-			parseFloat(style.borderInlineStartWidth) +
-			parseFloat(style.paddingInlineStart);
-
-		seated(ink(words).left, inset());
-
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
-
-		// the words start at the box's own edge, whatever arc its corner is drawn with.
-		expect(corner(box)).toBeGreaterThan(0);
-		seated(ink(words).left, box.getBoundingClientRect().left);
-	});
-
-	// and under `square`, which has no arc, at the same edge.
-	it('starts the floated words at the edge under square too', async () => {
-		page('body { --donate-corner: square; }');
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
-
-		expect(corner(box)).toBe(0);
-		seated(ink(words).left, box.getBoundingClientRect().left);
-	});
-
-	// the ring is drawn outside the border box, so a band that starts at the box's edge leaves the
-	// ring's leg standing beside or above the first letter. the band reaches past the edge by the
-	// ring's own width while the words stay at the edge. the ring is widened to the strong border, as
-	// `throughEveryEdge` below does, so a band that reaches a pixel out at the token file's own
-	// values without following the ring does not pass.
-	for (const preset of ['soft', 'square'] as const) {
-		it(`carries the floated band past the box\u2019s edge by the ring\u2019s width, under ${preset}`, async () => {
-			if (preset === 'square') page('body { --donate-corner: square; }');
-			const { shadow } = await mount();
-			await atDetails(shadow);
-			const { box, label, words } = field(shadow, '#first-name');
-			const floating = box.closest('.floating') as HTMLElement;
-			floating.style.setProperty('--_focus-width', 'var(--_border-strong)');
-
-			fill(shadow, '#first-name', 'Ada');
-			await caretOn(box);
-			await landed(box);
-			await landed(label);
-
-			const drawn = getComputedStyle(box);
-			const ring = parseFloat(/(-?[\d.]+)px\s*$/.exec(drawn.boxShadow)?.[1] ?? '0');
-			const edge = box.getBoundingClientRect().left;
-
-			if (preset === 'square') expect(corner(box)).toBe(0);
-			else expect(corner(box)).toBeGreaterThan(0);
-			expect(ring, 'the widened ring').toBeGreaterThan(parseFloat(drawn.borderTopWidth));
-			expect(words.getBoundingClientRect().left, 'the band past the ring').toBeLessThanOrEqual(
-				edge - ring
-			);
-			seated(ink(words).left, edge);
-		});
-	}
-
-	// the same seats in a mirrored document: the inline start is the right edge there, and a label
-	// seated on a physical `left` would stand at the far end of the box from the group's legend. the
-	// resting words and the floated first letter stand at the right, and the band reaches out past
-	// that edge to the right by the ring's width.
-	it('seats the label and carries its band past the edge at the inline start in a right-to-left document', async () => {
-		document.documentElement.setAttribute('dir', 'rtl');
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-		const floating = box.closest('.floating') as HTMLElement;
-		floating.style.setProperty('--_focus-width', 'var(--_border-strong)');
-		const style = getComputedStyle(box);
-		const inset = () =>
-			box.getBoundingClientRect().right -
-			parseFloat(style.borderInlineStartWidth) -
-			parseFloat(style.paddingInlineStart);
-
-		expect(getComputedStyle(box).direction, 'the mirrored document').toBe('rtl');
-		seated(ink(words).right, inset());
-
-		fill(shadow, '#first-name', 'Ada');
-		await caretOn(box);
-		await landed(box);
-		await landed(label);
-
-		const ring = parseFloat(/(-?[\d.]+)px\s*$/.exec(style.boxShadow)?.[1] ?? '0');
-		const edge = box.getBoundingClientRect().right;
-		expect(ring, 'the widened ring').toBeGreaterThan(parseFloat(style.borderTopWidth));
-		seated(ink(words).right, edge);
-		expect(words.getBoundingClientRect().right, 'the band past the ring').toBeGreaterThanOrEqual(
-			edge + ring
-		);
-	});
-
-	// a name longer than its box is cut at the box's inline end with an ellipsis, and the label holds
-	// its band back from that end by the box's inner corner (`--_label-inset`): under `square` there
-	// is none, and under `round` it is twice `soft`'s. the label's text is replaced because the form
-	// ships no name long enough to overflow; what is read is the words' own box against the box's.
-	for (const preset of ['soft', 'round'] as const) {
-		it(`cuts a floated name longer than its box with an ellipsis, held in from the box\u2019s end by the inner corner, under ${preset}`, async () => {
-			page(`body { --donate-corner: ${preset}; }`);
-			const { shadow } = await mount();
-			await atDetails(shadow);
-			const { box, label, words } = field(shadow, '#first-name');
-			words.textContent = 'A first name far too long to stand inside the box it names '.repeat(3);
-
-			fill(shadow, '#first-name', 'Ada');
-			await landed(label);
-
-			const inset = step(shadow, '--_label-inset');
-			expect(inset, 'an inner corner to hold in by').toBeGreaterThan(0);
-			expect(getComputedStyle(words).textOverflow).toBe('ellipsis');
-			expect(words.scrollWidth, 'cut rather than whole').toBeGreaterThan(words.clientWidth);
-			seated(words.getBoundingClientRect().right, box.getBoundingClientRect().right - inset);
-			expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(
-				box.getBoundingClientRect().right + 0.5
-			);
-		});
-	}
-
-	// the name against the group's legend directly rather than against the box they both stand
-	// beside: the pair's first letter and the legend's are the same distance in from the group's edge.
-	it('stands the floated first name where the group\u2019s legend starts', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-		const legend = box.closest('fieldset')?.querySelector(':scope > legend') as HTMLElement;
-
-		expect(legend.textContent).toBe('Your name');
-		expect(label.textContent).toBe('First name');
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
-
-		seated(ink(words).left, ink(legend).left);
-	});
-
-	// standing on the edge, the label has to be painted behind or the edge reads through its words.
-	// one fill: the half above the edge covers the card and the half below covers the box, and a
-	// text box's face is the card's own rung 1, so the card's ground is a patch on neither. the band
-	// is at least the words' own line, which is what makes it an edge knocked out rather than a line
-	// the words happen to sit above.
-	it('knocks the edge out behind the floated label in the ground both sides of it share', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-
-		// resting there is no edge behind the words, so there is nothing to knock out.
-		expect(getComputedStyle(words).backgroundImage).toBe('none');
-
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
-		const painted = getComputedStyle(words);
-
-		// the band's own block extent, which is the second half of `background-size`.
-		const [, band = ''] = painted.backgroundSize.split(' ');
-
-		expect(painted.backgroundImage).toContain(used(shadow, '--_n1'));
-		expect(painted.backgroundImage).not.toContain(used(shadow, '--_n2'));
-		expect(getComputedStyle(box).backgroundColor).toBe(used(shadow, '--_n1'));
-		// the words' own line, read off the span rather than off its text: the face is the host
-		// page's, and one whose ascent and descent pass the tight line the floated words are set on
-		// has a content box a fraction proud of it. the line is what the band is drawn at.
-		expect(parseFloat(band)).toBeGreaterThanOrEqual(parseFloat(painted.lineHeight));
-		expect(parseFloat(band)).toBeGreaterThanOrEqual(ink(words).height - DEVICE_PIXEL);
-		// across the words and past the last letter, so no run of the edge is left inside the band's
-		// own span of it.
-		expect(words.getBoundingClientRect().width).toBeGreaterThan(ink(words).width);
-		// and no further than that: the label hugs its words rather than standing across the box, so
-		// the band covers the words alone. a band the width of the box is a box drawn with no top
-		// edge, which is the whole reason the words are what carries it.
-		expect(label.getBoundingClientRect().width).toBeLessThan(box.getBoundingClientRect().width);
-	});
-
-	// and the band is spent upward into the gap above the box and no further. it is centred on the
-	// edge and half of it stands over the box, so its own height is the whole of the clearance — a
-	// band drawn at the size the label used to be reaches past the legend's line and knocks a bite
-	// out of the words naming the pair.
-	it('keeps the band out of the row above the box', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-		const legend = shadow.querySelector('fieldset.group > legend') as HTMLElement;
-
-		fill(shadow, '#first-name', 'Ada');
-		await landed(label);
-		const [, band = ''] = getComputedStyle(words).backgroundSize.split(' ');
-
-		const reach = box.getBoundingClientRect().top - parseFloat(band) / 2;
-		expect(parseFloat(band)).toBeGreaterThan(0);
-		expect(reach).toBeGreaterThan(legend.getBoundingClientRect().bottom);
-	});
-
-	/**
-	 * the band a box draws along its top edge, read off the box: `width` runs from the ring's outer
-	 * line to the border's inner one, and `depth` is the share of it inside the box — the border and
-	 * any inset band laid on it.
-	 */
-	function edgeBand(box: HTMLElement): { width: number; depth: number } {
-		const drawn = getComputedStyle(box);
-		const border = parseFloat(drawn.borderTopWidth);
-		const shadows = drawn.boxShadow === 'none' ? [] : drawn.boxShadow.split(/,(?![^(]*\))/);
-		return shadows.reduce(
-			(band, shadow) => {
-				const spread = parseFloat(/(-?[\d.]+)px(?:\s+inset)?\s*$/.exec(shadow.trim())?.[1] ?? '0');
-				return {
-					width: band.width + spread,
-					depth: band.depth + (/\binset\b/.test(shadow) ? spread : 0)
-				};
-			},
-			{ width: border, depth: border }
-		);
-	}
-
-	/**
-	 * every state the box's edge takes while the label floats over it — a value at rest, the pointer
-	 * on it, the caret in it, refused with the caret back in it, and refused with the caret elsewhere
-	 * — each handed to `check` once it has landed.
-	 *
-	 * the ring is widened to the strong border for the length of the walk. at the token file's own
-	 * values the border and the ring are one width, so a band that clears one clears the other and a
-	 * notch too shallow for the ring reads as right; widened, it does not.
-	 */
-	async function throughEveryEdge(
-		check: (state: string, box: HTMLElement, words: HTMLElement) => void
-	): Promise<void> {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		const { box, label, words } = field(shadow, '#first-name');
-		const other = field(shadow, '#last-name').box;
-		const floating = box.closest('.floating') as HTMLElement;
-		floating.style.setProperty('--_focus-width', 'var(--_border-strong)');
-		const landedAll = async () => {
-			await landed(box);
-			await landed(label);
-		};
-
-		fill(shadow, '#first-name', 'Ada');
-		await landedAll();
-		check('a value at rest', box, words);
-
-		await userEvent.hover(box);
-		await landedAll();
-		check('under a pointer', box, words);
-		await userEvent.unhover(box);
-
-		await caretOn(box);
-		await landedAll();
-		check('the caret in the box', box, words);
-
-		fill(shadow, '#first-name', '');
-		fill(shadow, '#email', 'donor@example.org');
-		onward(shadow);
-		await settle();
-		await caretOn(box);
-		await landedAll();
-		expect(box.getAttribute('part'), 'refused').toContain('invalid');
-		check('refused, with the caret back in it', box, words);
-
-		fill(shadow, '#first-name', '   ');
-		await settle();
-		await caretOn(other);
-		await landedAll();
-		expect(box.getAttribute('part'), 'still refused').toContain('invalid');
-		expect(floating.matches(':focus-within'), 'the caret elsewhere').toBe(false);
-		check('refused, with the caret elsewhere', box, words);
-	}
-
-	// the edge stops either side of the name and draws nothing over it: no run along the top of the
-	// band and no sides turned down onto the box, in the edge's colour or any other. the band is the
-	// knockout's two fills and nothing else.
-	it('draws nothing of the edge around the floated name, in every state the edge takes', async () => {
-		await throughEveryEdge((state, box, words) => {
-			const painted = getComputedStyle(words).backgroundImage;
-			expect(painted.match(/linear-gradient/g), `${state}: the layers`).toHaveLength(1);
-			expect(painted, `${state}: the edge's colour`).not.toContain(drawnEdge(box));
-		});
-	});
-
-	// and the band is what interrupts the edge: centred on the box's top, it reaches past the ring's
-	// outer line above and the border's inner line below, so no part of the edge runs through the
-	// name — a refused box's red breaks around it as the resting hairline does.
-	it('breaks the whole edge across the floated name, in every state the edge takes', async () => {
-		await throughEveryEdge((state, box, words) => {
-			const top = box.getBoundingClientRect().top;
-			const { width, depth } = edgeBand(box);
-			const [, band = ''] = getComputedStyle(words).backgroundSize.split(' ');
-			const span = words.getBoundingClientRect();
-			const middle = (span.top + span.bottom) / 2;
-			const half = parseFloat(band) / 2;
-
-			seated(middle, top);
-			expect(middle - half, `${state}: above the ring`).toBeLessThanOrEqual(top - (width - depth));
-			expect(middle + half, `${state}: below the border`).toBeGreaterThanOrEqual(top + depth);
-		});
-	});
-
-	// and the name starts at the box's own edge, in line with the group's legend, with room kept
-	// past its last letter, where the edge picks up again.
-	it('keeps the name at the start of the gap and clear of its end, in every state the edge takes', async () => {
-		await throughEveryEdge((state, box, words) => {
-			const span = words.getBoundingClientRect();
-			const drawn = ink(words);
-			const after = span.right - drawn.right;
-			seated(drawn.left, box.getBoundingClientRect().left);
-			expect(after, `${state}: room after the name`).toBeGreaterThanOrEqual(DEVICE_PIXEL);
-		});
-	});
-
-	// forced colours drop every `background-image` that is not a url, so the two-fill band is gone and
-	// the forced edge would run through the name. the mode has one ground on both sides of the line,
-	// so a single solid one is the whole notch there. read in every state the edge takes, because the
-	// focused box's edge is an outline in this mode rather than the ring.
-	it('keeps the notch where the system forces its own colours, in every state the edge takes', async () => {
-		const session = cdp();
-		await session.send('Emulation.setEmulatedMedia', {
-			features: [{ name: 'forced-colors', value: 'active' }]
-		});
-		try {
-			expect(matchMedia('(forced-colors: active)').matches, 'the mode is on').toBe(true);
-			await throughEveryEdge((state, box, words) => {
-				const drawn = getComputedStyle(box);
-				const top = box.getBoundingClientRect().top;
-				const outside = parseFloat(drawn.outlineWidth) + parseFloat(drawn.outlineOffset);
-				const inside = parseFloat(drawn.borderTopWidth);
-				const ground = getComputedStyle(words).backgroundColor;
-				const span = words.getBoundingClientRect();
-
-				expect(ground, `${state}: a ground at all`).not.toBe('rgba(0, 0, 0, 0)');
-				expect(ground, `${state}: a solid one`).not.toMatch(/rgba\(/);
-				expect(span.top, `${state}: above the outline`).toBeLessThanOrEqual(top - outside);
-				expect(span.bottom, `${state}: below the border`).toBeGreaterThanOrEqual(top + inside);
-			});
-		} finally {
-			await session.send('Emulation.setEmulatedMedia', { features: [] });
-		}
-	});
-
-	// the box keeps one height through both states and reserves nothing for either, so a donor
-	// typing their name moves nothing on the step and the card's height never depends on what they
-	// typed.
 	it('draws the box at one height in both states and leaves the step where it is', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
 		const { box, label } = field(shadow, '#first-name');
-		const step = shadow.querySelector('.step-details') as HTMLElement;
+		const stepNode = shadow.querySelector('.step-details') as HTMLElement;
 		const drawn = box.getBoundingClientRect().height;
-		const standing = step.getBoundingClientRect().height;
+		const standing = stepNode.getBoundingClientRect().height;
 
 		fill(shadow, '#first-name', 'Ada');
+		void getComputedStyle(label).insetBlockStart;
 		await landed(label);
 
 		expect(box.getBoundingClientRect().height).toBe(drawn);
-		expect(step.getBoundingClientRect().height).toBe(standing);
+		expect(stepNode.getBoundingClientRect().height).toBe(standing);
 	});
 
-	// the refusal, drawn under the box the way every other row on the card draws its own: the row's
-	// own child in the row's own column, at `.message`'s ink and step wherever it stands. nothing
-	// about the label's construction reaches it, which is why it is one element on every row.
-	it('draws a refused box’s refusal under the box, as a row labelled over the top draws one', async () => {
-		const { shadow } = await mount();
-		await atDetails(shadow);
-		onward(shadow);
-		await settle();
-		const { box, row, refusal } = field(shadow, '#first-name');
-
-		expect(refusal.hidden).toBe(false);
-		expect(refusal.tagName).toBe('P');
-		expect(refusal.parentElement).toBe(row);
-		expect(getComputedStyle(refusal).position).toBe('static');
-		// in the refusal's own ink and at its own step, which is `.message`'s wherever it is drawn.
-		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
-		expect(parseFloat(getComputedStyle(refusal).fontSize)).toBeCloseTo(step(shadow, '--_t-xs'), 1);
-		expect(refusal.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			box.getBoundingClientRect().bottom
-		);
-	});
-
-	// the refusal is drawn at the regular weight under every box on the details step: the pair's,
-	// whose labels stand inside them, and the email's, whose label stands over it at a label's
-	// weight.
-	it('draws the details step\u2019s refusals at the regular weight, under a label over the box and one inside it', async () => {
+	it('draws the details step’s refusals at the regular weight, under a label over the box and one inside it', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
 		onward(shadow);
@@ -2125,31 +1851,114 @@ describe('the labels on the pair under the name', () => {
 		}
 	});
 
-	// and the box that is not in the pair is drawn the way every other single box on the card is:
-	// its label over it, in the row's own flow, with none of the pair's construction reaching it —
-	// neither the seat, nor the knockout, nor the blank placeholder the two states are told apart by.
-	// the sentence is the one thing the two rows do share, and it stands under the box on both.
-	it('draws the email box\u2019s label over it, in the row\u2019s own flow', async () => {
+	it('draws the email box’s label over it, in the row’s own flow', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
 		onward(shadow);
 		await settle();
-		const { box, label, row, refusal } = field(shadow, '#email');
+		const { input, label, item, refusal } = field(shadow, '#email');
 		const style = getComputedStyle(label);
 
 		expect(style.position).toBe('static');
 		expect(style.backgroundImage).toBe('none');
 		expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-			box.getBoundingClientRect().top
+			input.getBoundingClientRect().top
 		);
-		expect(box.hasAttribute('placeholder')).toBe(false);
-		expect(box.closest('.floating')).toBe(null);
-		expect(label.querySelector('.label-words')).toBe(null);
+		expect(input.hasAttribute('placeholder')).toBe(false);
+		expect(input.closest('.ds-float-box')).toBe(null);
 		expect(refusal.hidden).toBe(false);
-		expect(refusal.parentElement).toBe(row);
+		expect(refusal.parentElement).toBe(item);
 		expect(refusal.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			input.getBoundingClientRect().bottom
+		);
+	});
+
+	// logical inline insets align the resting and floated label with the inline-start edge in RTL.
+	it('starts the label at the inline-start inset in a right-to-left document', async () => {
+		document.documentElement.setAttribute('dir', 'rtl');
+		const { shadow } = await mount();
+		await atDetails(shadow);
+		const { input, box, label } = field(shadow, '#first-name');
+		const boxStyle = getComputedStyle(box);
+		const inputStyle = getComputedStyle(input);
+		// read in the same frame as the label each time: the step slides in from `translate: 0.75em 0`
+		// (12px, ./motion.css) and may still be moving when it is read, which shifts the box and the
+		// label together and says nothing about the label's inset.
+		const rightInset = () =>
+			box.getBoundingClientRect().right -
+			parseFloat(boxStyle.borderRightWidth) -
+			parseFloat(inputStyle.paddingInlineStart);
+
+		expect(boxStyle.direction).toBe('rtl');
+		expect(Math.abs(ink(label).right - rightInset())).toBeLessThanOrEqual(DEVICE_PIXEL);
+
+		fill(shadow, '#first-name', 'Ada');
+		void getComputedStyle(label).insetBlockStart;
+		await landed(label);
+
+		expect(Math.abs(ink(label).right - rightInset())).toBeLessThanOrEqual(DEVICE_PIXEL);
+	});
+
+	// long labels truncate inside `.ds-float-box` with an ellipsis rather than overflowing the box.
+	it('cuts a long label with an ellipsis without overflowing .ds-float-box', async () => {
+		const { shadow } = await mount();
+		await atDetails(shadow);
+		const { box, label } = field(shadow, '#first-name');
+		label.textContent = 'A first name far too long to stand inside the box it names '.repeat(3);
+
+		fill(shadow, '#first-name', 'Ada');
+		void getComputedStyle(label).insetBlockStart;
+		await landed(label);
+
+		expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+		expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+		expect(label.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+			box.getBoundingClientRect().left
+		);
+		expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(
+			box.getBoundingClientRect().right
+		);
+	});
+
+	// the IRA (QCD) panel (`../ira-panel.ts`) stands inside its own shadow root in the `payment`
+	// slot, reusing the registry `.ds-float-box` and locking `.ira-panel` to `--_root-size` when a
+	// host stylesheet matches `div`.
+	it('draws the IRA (QCD) custodian box at 56px, marks empty submits invalid, and locks .ira-panel font size', async () => {
+		const { shadow, iraHost } = await custodianOnReview();
+		const iraShadow = iraHost.shadowRoot as ShadowRoot;
+		const iraPanel = iraShadow.querySelector('.ira-panel') as HTMLElement;
+		const box = iraShadow.querySelector('.ds-float-box') as HTMLElement;
+		const custodian = iraShadow.querySelector('#custodian') as HTMLInputElement;
+		const label = iraShadow.querySelector('label[for="custodian"]') as HTMLElement;
+		const problem = iraShadow.querySelector('#custodian-problem') as HTMLElement;
+
+		expect(box.getBoundingClientRect().height).toBeCloseTo(56, 1);
+		expect(label.getBoundingClientRect().top - box.getBoundingClientRect().top).toBeCloseTo(18, 1);
+		expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(
 			box.getBoundingClientRect().bottom
 		);
+
+		(shadow.querySelector("[part~='submit']") as HTMLElement).click();
+		await settle();
+		(iraShadow.activeElement as HTMLElement | null)?.blur();
+		void getComputedStyle(box).borderTopColor;
+		void getComputedStyle(label).color;
+		await landed(box);
+		await landed(label);
+
+		expect(custodian.getAttribute('aria-invalid')).toBe('true');
+		expect(custodian.getAttribute('aria-errormessage')).toBe('custodian-problem');
+		expect(problem.hidden).toBe(false);
+		expect(paintedBytes(getComputedStyle(box).borderTopColor)).toEqual(
+			paintedBytes(used(shadow, '--_bad-edge'))
+		);
+		expect(paintedBytes(getComputedStyle(label).color)).toEqual(
+			paintedBytes(used(shadow, '--_bad'))
+		);
+
+		page('div { font-size: 28px; }');
+		expect(parseFloat(getComputedStyle(iraHost).fontSize)).toBe(28);
+		expect(parseFloat(getComputedStyle(iraPanel).fontSize)).toBe(step(shadow, '--_root-size'));
 	});
 });
 
@@ -4625,13 +4434,15 @@ describe('a refusal under its box', () => {
 		seatedUnder(shadow, box, '#fixture-problem');
 	});
 
-	// the same seat where the label stands inside the box, whose row is laid out as a grid instead.
+	// the same seat where the label stands inside the box, under `.ds-float-box` via `.ds-group-item`.
 	it('stands as close under a box whose label stands inside it', async () => {
 		const { shadow } = await mount();
 		await atDetails(shadow);
 		onward(shadow);
 		await settle();
-		const box = shadow.querySelector('#first-name') as HTMLElement;
+		const box = (shadow.querySelector('#first-name') as HTMLElement).closest(
+			'.ds-float-box'
+		) as HTMLElement;
 		const refusal = shadow.querySelector('#first-name-problem') as HTMLElement;
 
 		expect(refusal.hidden).toBe(false);

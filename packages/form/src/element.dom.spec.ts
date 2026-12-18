@@ -2483,6 +2483,7 @@ describe('the gift the donor dedicates', () => {
 		expect(card.find('#tribute-honoree-problem').hidden).toBe(true);
 		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field');
 		expect(card.find('#tribute-honoree').hasAttribute('aria-invalid')).toBe(false);
+		expect(card.find('#tribute-honoree').hasAttribute('aria-errormessage')).toBe(false);
 	});
 
 	it('refuses the press and marks the honoree the donor never named', async () => {
@@ -2495,6 +2496,9 @@ describe('the gift the donor dedicates', () => {
 		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field invalid');
 		expect(card.find('#tribute-honoree').getAttribute('aria-invalid')).toBe('true');
 		expect(card.find('#tribute-honoree').getAttribute('aria-describedby')).toBe(
+			'tribute-honoree-problem'
+		);
+		expect(card.find('#tribute-honoree').getAttribute('aria-errormessage')).toBe(
 			'tribute-honoree-problem'
 		);
 		expect(card.shadow.activeElement).toBe(card.find('#tribute-honoree'));
@@ -2522,6 +2526,8 @@ describe('the gift the donor dedicates', () => {
 		expect(opener.getAttribute('aria-expanded')).toBe('false');
 		expect(opener.getAttribute('aria-controls')).toBe('tribute-notify');
 		expect(card.find('#tribute-notify').hidden).toBe(true);
+		// the pair keeps the `.names` grid that ./styles/layout.browser.spec.ts lays out.
+		expect(card.find('#tribute-notify').classList.contains('names')).toBe(true);
 	});
 
 	it('opens the pair on that press and lands the caret in the first of the two', async () => {
@@ -2626,12 +2632,16 @@ describe('the gift the donor dedicates', () => {
 		proceed(card);
 
 		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
+		expect(card.find('#tribute-notify-email').getAttribute('aria-errormessage')).toBe(
+			'tribute-notify-email-problem'
+		);
 
 		openNotify(card);
 
 		expect(card.find('#tribute-notify').hidden).toBe(true);
 		expect(card.find('#tribute-notify-email-problem').hidden).toBe(true);
 		expect(card.find('#tribute-notify-email').getAttribute('part')).toBe('field');
+		expect(card.find('#tribute-notify-email').hasAttribute('aria-errormessage')).toBe(false);
 
 		proceed(card);
 
@@ -2647,7 +2657,11 @@ describe('the gift the donor dedicates', () => {
 
 		expect(card.all('.step')[0]?.hidden).toBe(false);
 		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
+		expect(card.find('#tribute-notify-email').getAttribute('aria-errormessage')).toBe(
+			'tribute-notify-email-problem'
+		);
 		expect(card.find('#tribute-notify-name-problem').hidden).toBe(true);
+		expect(card.find('#tribute-notify-name').hasAttribute('aria-errormessage')).toBe(false);
 		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-email'));
 
 		type(card.find('#tribute-notify-name'), '');
@@ -2656,6 +2670,10 @@ describe('the gift the donor dedicates', () => {
 
 		expect(card.all('.step')[0]?.hidden).toBe(false);
 		expect(card.find('#tribute-notify-name-problem').hidden).toBe(false);
+		expect(card.find('#tribute-notify-name').getAttribute('aria-errormessage')).toBe(
+			'tribute-notify-name-problem'
+		);
+		expect(card.find('#tribute-notify-email').hasAttribute('aria-errormessage')).toBe(false);
 		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
 	});
 
@@ -2708,6 +2726,7 @@ describe('the gift the donor dedicates', () => {
 		expect(card.find('.tribute .disclosure-body').hidden).toBe(true);
 		expect(card.find('#tribute-honoree-problem').hidden).toBe(true);
 		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field');
+		expect(card.find('#tribute-honoree').hasAttribute('aria-errormessage')).toBe(false);
 
 		proceed(card);
 
@@ -4320,13 +4339,17 @@ describe('the details step’s refusals', () => {
 		proceed(card);
 
 		const box = card.find('#first-name');
+		const floatBox = box.closest('.ds-float-box');
 		const refusal = card.find('#first-name-problem');
 
+		expect(floatBox).not.toBeNull();
 		expect(box.hasAttribute('aria-labelledby')).toBe(false);
 		expect(card.text('label[for="first-name"]')).toBe('First name');
 		expect(box.getAttribute('aria-describedby')).toBe('first-name-problem');
-		expect(refusal.parentElement).toBe(box.parentElement);
-		expect(refusal.previousElementSibling).toBe(box);
+		expect(box.getAttribute('aria-errormessage')).toBe('first-name-problem');
+		expect(refusal.parentElement).toBe(floatBox?.parentElement);
+		expect(refusal.previousElementSibling).toBe(floatBox);
+		expect(refusal.classList.contains('ds-field-err')).toBe(true);
 		expect(refusal.tagName).toBe('P');
 		// and the box standing on its own is drawn the same way, down to the element the sentence is
 		// written as: one construction, so nothing about it follows where the label went.
@@ -4401,7 +4424,9 @@ describe('the details step’s refusals', () => {
 		const described = card.find('#email').getAttribute('aria-describedby') ?? '';
 
 		expect(described).toBe('email-problem');
+		expect(card.find('#email').getAttribute('aria-errormessage')).toBe('email-problem');
 		expect(card.find('#last-name').getAttribute('aria-describedby')).toBe('last-name-problem');
+		expect(card.find('#last-name').getAttribute('aria-errormessage')).toBe('last-name-problem');
 		// what it points at, rather than only that it points somewhere: an id naming a node that is
 		// hidden or empty is a field a reader is told has a description and hears nothing of.
 		expect(card.find(`#${described}`).hidden).toBe(false);
@@ -4411,6 +4436,7 @@ describe('the details step’s refusals', () => {
 
 		// and it is taken off with the mark, so nothing points at a sentence that has gone quiet.
 		expect(card.find('#email').hasAttribute('aria-describedby')).toBe(false);
+		expect(card.find('#email').hasAttribute('aria-errormessage')).toBe(false);
 	});
 
 	it('moves the caret to the first field the press was refused for', async () => {
@@ -4427,13 +4453,25 @@ describe('the details step’s refusals', () => {
 	it('takes the mark off a field the moment the donor fixes it', async () => {
 		const card = await atDetailsStep();
 		proceed(card);
+		expect(card.find('#email').getAttribute('aria-errormessage')).toBe('email-problem');
+		expect(card.find('#first-name').getAttribute('aria-errormessage')).toBe('first-name-problem');
+
 		type(card.find('#email'), 'donor@example.org');
 
 		expect(card.find('#email-problem').hidden).toBe(true);
 		expect(card.find('#email').getAttribute('part')).toBe('field');
 		expect(card.find('#email').hasAttribute('aria-invalid')).toBe(false);
+		expect(card.find('#email').hasAttribute('aria-errormessage')).toBe(false);
 		// and leaves the ones still missing where they are.
 		expect(card.find('#first-name-problem').hidden).toBe(false);
+		expect(card.find('#first-name').getAttribute('aria-errormessage')).toBe('first-name-problem');
+
+		type(card.find('#first-name'), 'Ada');
+
+		expect(card.find('#first-name-problem').hidden).toBe(true);
+		expect(card.find('#first-name').hasAttribute('aria-invalid')).toBe(false);
+		expect(card.find('#first-name').hasAttribute('aria-errormessage')).toBe(false);
+		expect(card.find('#last-name').getAttribute('aria-errormessage')).toBe('last-name-problem');
 	});
 
 	it('refuses a name that is only spaces, and says so on the field', async () => {
@@ -5644,6 +5682,7 @@ describe('the stylesheets', () => {
 			declarations(layoutStyles).match(/@container donate \((?:[^()]|\([^)]*\))*\)/g) ?? [];
 
 		expect(conditions).toEqual([
+			'@container donate (min-width: 20em)',
 			'@container donate (min-width: 24em)',
 			'@container donate (min-width: calc(26em - 2px))'
 		]);
@@ -6021,12 +6060,25 @@ describe('the stylesheets', () => {
 		expect(rows).not.toMatch(/\b(rgb|rgba|hsl|oklch)\(/);
 	});
 
-	// every compound selector in the still sheets, one per comma, so a part can be asked whether a
-	// rule of its own answers a state.
-	const compounds = still
-		.split('}')
-		.flatMap((rule) => (rule.split('{')[0] ?? '').split(','))
-		.map((selector) => selector.trim());
+	// every compound selector in the still sheets, split on top-level commas (outside `:where()` /
+	// `:not()` argument lists), so a part can be asked whether a rule of its own answers a state.
+	const splitSelectors = (head: string): string[] => {
+		const list: string[] = [];
+		let depth = 0;
+		let start = 0;
+		for (let i = 0; i < head.length; i++) {
+			const char = head[i];
+			if (char === '(') depth += 1;
+			else if (char === ')') depth -= 1;
+			else if (char === ',' && depth === 0) {
+				list.push(head.slice(start, i).trim());
+				start = i + 1;
+			}
+		}
+		list.push(head.slice(start).trim());
+		return list;
+	};
+	const compounds = still.split('}').flatMap((rule) => splitSelectors(rule.split('{')[0] ?? ''));
 
 	// the parts of `parts` no rule of their own paints in `state`. anchored at the start of the
 	// compound the selector begins with, so a rule painting an ancestor's state onto something else
@@ -10530,6 +10582,13 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(shows(card, '.step-give .aside')).toBe('');
 		expect(shows(card, '[part~="submit"] .action-label')).toBe('Continue');
 		expect(panel(card).querySelector('label[for="custodian"]')?.textContent).toBe('Custodian');
+		expect(custodian(card).closest('.ds-float-box')).not.toBeNull();
+		expect(custodian(card).classList.contains('ds-float-input')).toBe(true);
+		expect(custodian(card).getAttribute('placeholder')).toBe(' ');
+		expect(custodian(card).hasAttribute('data-manual-invalid')).toBe(true);
+		expect(
+			panel(card).querySelector('label[for="custodian"]')?.classList.contains('ds-float-label')
+		).toBe(true);
 		expect(
 			[...panel(card).querySelectorAll('.benefits > *')].map((node) => node.textContent)
 		).toEqual(IRA_BENEFITS);
@@ -10597,15 +10656,18 @@ describe('a stock or IRA (QCD) pledge', () => {
 
 		expect(saves).toEqual([]);
 		expect(problem.hidden).toBe(false);
+		expect(problem.classList.contains('ds-field-err')).toBe(true);
 		expect(problem.textContent).toBe('Enter your IRA custodian’s name');
 		expect(custodian(card).getAttribute('aria-invalid')).toBe('true');
 		expect(custodian(card).getAttribute('aria-describedby')).toBe('custodian-problem');
+		expect(custodian(card).getAttribute('aria-errormessage')).toBe('custodian-problem');
 		expect(panel(card).activeElement).toBe(custodian(card));
 		expect(card.find('#payment-problem').hidden).toBe(true);
 
 		type(custodian(card), 'Fidelity Investments');
 		expect(problem.hidden).toBe(true);
 		expect(custodian(card).hasAttribute('aria-invalid')).toBe(false);
+		expect(custodian(card).hasAttribute('aria-errormessage')).toBe(false);
 	});
 
 	it('marks the custodian and puts the caret in its box when the endpoint refuses it', async () => {

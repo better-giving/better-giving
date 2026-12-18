@@ -3030,20 +3030,22 @@ export function createCard(
 		read: (api: DomApi) => FieldProps,
 		wording: (validity: ValidityState) => string,
 		// whether the label stands inside the box rather than over it, which is a question about
-		// where the box stands: a box inside a named group of boxes takes a floating label, a box
-		// standing on its own keeps a label over it. `.floating` in ./styles/parts.css argues it, and
+		// where the box stands: a box inside a named group of boxes takes the registry's
+		// `input-group-css` inset floating label, and a box standing on its own keeps a label over it.
 		// every call site answers it because neither answer is the one to fall into.
 		{ floating }: { readonly floating: boolean }
 	) => {
 		field.setAttribute('autocomplete', autocomplete);
-		// blank on purpose, and it is not a placeholder anybody reads: `:placeholder-shown` is how
-		// ./styles/parts.css asks whether the box is empty, so the label standing inside it knows
-		// when to float. a placeholder with words in it would be a second label competing with the
-		// real one for the same line, and gone the moment a donor needed it. it rides the same
-		// opt-in the sheet does: a box labelled over the top has nothing to ask.
-		if (floating) field.setAttribute('placeholder', ' ');
-		// a box labelled over the top is the registry's text box; the floating pair is the form's own.
-		else field.classList.add(REGISTRY_CLASS.field);
+		// a grouped box is the registry's `.ds-float-input` inside `.ds-float-box`: blank placeholder
+		// so `:placeholder-shown` tells empty from filled, and `data-manual-invalid` so `:user-invalid`
+		// never paints red ahead of `updateDetails`. a box labelled over the top is `.ds-field-input`.
+		if (floating) {
+			field.classList.add('ds-float-input');
+			field.setAttribute('placeholder', ' ');
+			field.setAttribute('data-manual-invalid', '');
+		} else {
+			field.classList.add(REGISTRY_CLASS.field);
+		}
 		field.addEventListener('input', () => {
 			typedInto.add(key);
 			read(now()).onChange(field.value);
@@ -3053,31 +3055,32 @@ export function createCard(
 			left.add(key);
 			updateDetails(now());
 		});
-		// the sentence, drawn one way on every row the card has: the row's own child under the box,
-		// tied to it by `aria-describedby` while it is shown so that it is read out with the field
-		// rather than found by looking for it. where the label stands does not reach it — a floating
-		// row lays the box and the sentence out exactly as a row labelled over the top does
-		// (`.field-row.floating` in ./styles/layout.css). it carries no `::part()` name for the
+		// the sentence, drawn under the box on every row the card has, tied to it by `aria-describedby`
+		// and `aria-errormessage` while shown so that it is read out with the field rather than found
+		// by looking for it. a grouped box carries `.ds-field-err` beside `.message` so `.ds-group-item`
+		// keeps the registry's 4px gap and 12px/16px error type. it carries no `::part()` name for the
 		// reason ./parts.ts gives for every error surface: a host who could restyle it could restyle
 		// it into nothing.
 		const problemId = `${field.id}-problem`;
-		const message = make(doc, 'p', { class: 'message', id: problemId, hidden: true });
-		// the label holds the words and nothing else in either construction, so the box is named by
-		// the label itself and needs no naming attribute. the span a floating row wraps them in is
-		// what carries the two steps and the resting weight the move is drawn with, which is a split
-		// a host's `::part(label)` rule is written against (../custom-elements.json).
+		const message = make(doc, 'p', {
+			class: floating ? 'ds-field-err message' : 'message',
+			id: problemId,
+			hidden: true
+		});
 		const label = make(
 			doc,
 			'label',
-			{ part: part('label'), for: field.id },
-			floating ? [make(doc, 'span', { class: 'label-words' }, [labelText])] : [labelText]
+			floating
+				? { part: part('label'), for: field.id, class: 'ds-float-label' }
+				: { part: part('label'), for: field.id },
+			[labelText]
 		);
 		detailsFields.push({ key, field, message, problemId, wording });
-		return make(doc, 'div', { class: floating ? 'field-row floating' : 'field-row' }, [
-			label,
-			field,
-			message
-		]);
+		if (floating) {
+			const box = make(doc, 'div', { class: 'ds-float-box' }, [field, label]);
+			return make(doc, 'div', { class: 'ds-group-item' }, [box, message]);
+		}
+		return make(doc, 'div', { class: 'field-row' }, [label, field, message]);
 	};
 
 	// the one box on this step standing on its own, so its label stands over it like every other
@@ -3094,16 +3097,17 @@ export function createCard(
 				: 'Enter an email address like name@example.org',
 		{ floating: false }
 	);
-	// the pair is one ask, so it is one group with one legend — the same construction the two groups
-	// on the amount step take. `.names` stays the pair's own grid inside it, because the breakpoint
-	// it states is the one the tribute's row reuses (./styles/layout.css).
+	// the pair is one ask, drawn with the registry's `input-group-css` 2-column pair grid
+	// (./registry/styles/input-group-css.usage.md) and keyed to the card's clamped 20em breakpoint
+	// in ./styles/layout.css so it stays side by side at 375px inside `.card-body` and stacks only
+	// below 20em.
 	//
 	// one sentence for both rules a name can break. an empty field and a field holding a space are
 	// the same thing to the donor looking at it, and `patternMismatch` is what the second arrives
 	// as — see `NAME_PATTERN` in ./value.ts.
-	const namesGroup = make(doc, 'fieldset', { class: 'group' }, [
-		make(doc, 'legend', { part: part('label') }, ['Your name']),
-		make(doc, 'div', { class: 'names' }, [
+	const namesGroup = make(doc, 'fieldset', { class: 'ds-input-group-fieldset' }, [
+		make(doc, 'legend', { part: part('label'), class: 'ds-input-group-legend' }, ['Your name']),
+		make(doc, 'div', { class: 'ds-input-group ds-input-group-pair' }, [
 			textField(
 				'firstName',
 				firstNameField,
@@ -4356,6 +4360,7 @@ export function createCard(
 			toggleAttribute(entry.field, 'part', partWhen('field', { invalid: wrong }));
 			toggleAttribute(entry.field, 'aria-invalid', wrong ? 'true' : null);
 			toggleAttribute(entry.field, 'aria-describedby', wrong ? entry.problemId : null);
+			toggleAttribute(entry.field, 'aria-errormessage', wrong ? entry.problemId : null);
 		});
 
 		// the select is never invalid: it holds one of two options at rest and a donor cannot empty
@@ -4404,6 +4409,7 @@ export function createCard(
 			toggleAttribute(entry.field, 'part', partWhen('field', { invalid: wrong }));
 			toggleAttribute(entry.field, 'aria-invalid', wrong ? 'true' : null);
 			toggleAttribute(entry.field, 'aria-describedby', wrong ? entry.problemId : null);
+			toggleAttribute(entry.field, 'aria-errormessage', wrong ? entry.problemId : null);
 			if (words !== '') said.push(words);
 		}
 		// in the order the fields are asked in, which is the order they are laid out in and the order

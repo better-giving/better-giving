@@ -158,10 +158,13 @@ export function partWhen(
 export const CARD_THEME = 'default';
 
 /**
- * the registry's classes on the controls the registry draws (./registry/styles/*.usage.md): the
- * action, a text box whose label stands over it — the closed choice's box among them — and the box
- * a donor ticks. the controls the registry has nothing for — the tiles, the cadence tray, the
- * floating-label pair, the fee switch — carry none and are drawn by ./styles/parts.css.
+ * the registry's classes on the single-element controls the registry draws (./registry/styles/*.usage.md):
+ * the action, a text box whose label stands over it — the closed choice's box among them — and the
+ * box a donor ticks. the grouped floating-label boxes (`Your name` and the IRA custodian box) draw
+ * from the registry's `input-group-css` sheet too (`.ds-float-box` holding `.ds-float-input` and
+ * `.ds-float-label`), where hover and focus ring sit on the wrapper rather than on the part itself;
+ * the controls the registry has nothing for — the tiles, the cadence tray, the fee switch — carry
+ * none and are drawn by ./styles/parts.css.
  */
 export const REGISTRY_CLASS = {
 	action: 'ds-btn ds-btn-primary ds-btn-lg',

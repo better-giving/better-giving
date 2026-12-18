@@ -65,6 +65,7 @@ import bottomSheetStyles from './registry/styles/bottom-sheet-css.css?inline';
 import buttonStyles from './registry/styles/button-css.css?inline';
 import checkboxStyles from './registry/styles/checkbox-css.css?inline';
 import fieldStyles from './registry/styles/field-css.css?inline';
+import inputGroupStyles from './registry/styles/input-group-css.css?inline';
 import spinnerStyles from './registry/styles/spinner-css.css?inline';
 import noticeStyles from './registry/styles/notice-card-css.css?inline';
 import optionRowStyles from './registry/styles/option-row-css.css?inline';
@@ -505,7 +506,7 @@ function sheetsFor(doc: Document): readonly CSSStyleSheet[] {
 	const shadow = [
 		build(tokens),
 		build(
-			`${buttonStyles}\n${fieldStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}\n${bareIconStyles}\n${bottomSheetStyles}\n${optionRowStyles}\n${textButtonStyles}\n${avatarTriggerStyles}`
+			`${buttonStyles}\n${fieldStyles}\n${inputGroupStyles}\n${checkboxStyles}\n${spinnerStyles}\n${noticeStyles}\n${avatarStyles}\n${badgeStyles}\n${bareIconStyles}\n${bottomSheetStyles}\n${optionRowStyles}\n${textButtonStyles}\n${avatarTriggerStyles}`
 		),
 		build(partStyles),
 		build(seamStyles),

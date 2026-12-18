@@ -1322,6 +1322,17 @@
 		box-shadow: none;
 	}
 
+	/* carried-ok: .adm-float-input — put on the input by the derived class list in
+	   packages/operator/src/components/forms/InputGroup.jsx.
+	   the inset-floating-label input inside `.ds-float-box` (../registry/styles/input-group-css.css).
+	   the registry rings the enclosing `.ds-float-box` with its outline on `:focus-visible` and sets
+	   `outline: none` on the input itself; this takes ./base.css's shadow ring off the input so no
+	   second ring appears inside the box. */
+	.adm-float-input:focus-visible,
+	.adm-float-input.is-focus {
+		box-shadow: none;
+	}
+
 	/* a multi-line box: the registry's floor is a single line's. */
 	/* carried-ok: .adm-field__box--multiline — put on the box by the derived class list in
 	   packages/operator/src/components/forms/Field.jsx. */
