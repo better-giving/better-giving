@@ -2,8 +2,8 @@ import { ADMIN_USERNAME } from '@better-giving/operator/admin-password';
 import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
-import Login from './login';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import Login, { headers as loginHeaders } from './login';
 
 // what the sign-in button says about itself while the password is away being compared, and the two
 // things on this screen a server render cannot settle on its own.
@@ -416,4 +416,57 @@ it('supersedes a ?google_error= banner once actionData returns from submitting t
 	]);
 	const fieldErrorRoot = mount(createElement(fieldErrorStub, { initialEntries: ['/login'] }));
 	expect(fieldErrorRoot.querySelector('.adm-banner')).toBeNull();
+});
+
+it('reloads on a persisted pageshow while submitting and forwards loader headers', async () => {
+	const forwarded = new Headers({ 'cache-control': 'no-store' });
+	expect(
+		loginHeaders({ loaderHeaders: forwarded } as Parameters<typeof loginHeaders>[0]).get(
+			'cache-control'
+		)
+	).toBe('no-store');
+
+	const Stub = createRoutesStub([
+		{
+			path: '/login',
+			Component: () =>
+				createElement(Login as never, {
+					loaderData: {
+						orgName: 'Riverside Food Pantry',
+						passwordReset: false,
+						googleEnabled: true,
+						googleError: null
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: () => new Promise<never>(() => {})
+		},
+		{ path: '/forgot', Component: () => null }
+	]);
+	const root = mount(createElement(Stub, { initialEntries: ['/login'] }));
+	const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+	onTestFinished(() => reload.mockRestore());
+
+	const idlePersisted = new Event('pageshow');
+	Object.defineProperty(idlePersisted, 'persisted', { value: true });
+	window.dispatchEvent(idlePersisted);
+	expect(reload).not.toHaveBeenCalled();
+
+	const googleForm = root.querySelector('form') as HTMLFormElement;
+	const googleButton = root.querySelector('button') as HTMLButtonElement;
+	await act(async () => {
+		googleForm.requestSubmit(googleButton);
+	});
+
+	const nonPersisted = new Event('pageshow');
+	Object.defineProperty(nonPersisted, 'persisted', { value: false });
+	window.dispatchEvent(nonPersisted);
+	expect(reload).not.toHaveBeenCalled();
+
+	const persisted = new Event('pageshow');
+	Object.defineProperty(persisted, 'persisted', { value: true });
+	window.dispatchEvent(persisted);
+	expect(reload).toHaveBeenCalledTimes(1);
 });

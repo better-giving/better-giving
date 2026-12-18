@@ -34,13 +34,15 @@ import type { Route } from './+types/_app.admin.members_.password';
 // is for, and that every other session ends. what this route owns is who is refused, what one
 // press may buy, and where the outcome lands.
 //
-// **the deployer is refused, and the same predicate answers twice.** `context.get(staff).id ===
-// STAFF_USER_ID` sends their `GET` back to /admin/members and answers their `POST` 403 — the
+// **the deployer and passwordless Google members are refused, and the same predicate answers
+// twice.** `context.get(staff).id === STAFF_USER_ID` or `!hasPasswordCredential` sends their `GET`
+// back to /admin/members and answers their `POST` 403 (`NOT_A_MEMBER` or `NO_PASSWORD`) — the
 // loader's half so nothing is offered that would then be refused, the action's so a hand-written
-// body is refused too. their password is a deploy-time var with no `auth_account` row behind it
-// ($lib/server/auth/credential.ts), so there is nothing at this address to change and `.env` is
-// where it is changed. `changeMemberPassword` refuses them by name as well, and that arm stays
-// reachable only through a session this route did not gate.
+// body is refused too. the deployer's password is a deploy-time var with no `auth_account` row
+// behind it ($lib/server/auth/credential.ts), so there is nothing at this address to change and
+// `.env` is where it is changed; a Google-only member has no credential row either.
+// `changeMemberPassword` refuses them by name as well, and that arm stays reachable only through a
+// session this route did not gate.
 //
 // **it charges the sign-in bucket before it reads anything.** a wrong current password is a guess
 // at a member's credential, and `signInRateLimitKey` has one payer per deployment rather than one
@@ -205,9 +207,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  * ../routes.spec.ts refuses.
  */
 export async function action({ context, request }: Route.ActionArgs) {
-	// refused before the bucket is charged as well as before the body is read: the deployer holds a
-	// session already and is not the guesser the limiter exists to bound, so spending their attempt
-	// would let one browser hold the login closed on every member at once.
+	// refused before the bucket is charged as well as before the body is read: both the deployer and
+	// a passwordless Google member hold a session already with no password credential to guess
+	// against, so spending their attempt would let one browser hold the login closed on everyone.
 	const viewer = context.get(staff).id;
 	if (viewer === STAFF_USER_ID) {
 		return invalid(403, unread(CHANGE_FORM, NOT_A_MEMBER));

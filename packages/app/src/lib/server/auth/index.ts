@@ -67,11 +67,12 @@ export { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // `src/routes.spec.ts` is what holds that absence to a route tree somebody typed.
 //
 // what this app uses instead is the server API — `auth.api.signInStaff` for the deployer,
-// `auth.api.signUpEmail` and `auth.api.signInEmail` for a member, `auth.api.requestPasswordReset`
+// `auth.api.signUpEmail` and `auth.api.signInEmail` for a password member,
+// `auth.api.signInGoogleMember` for a Google-authenticated member, `auth.api.requestPasswordReset`
 // and `auth.api.resetPassword` for one who cannot sign in, `auth.api.getSession` and
-// `auth.api.signOut` for everybody — called from a route's own action or middleware, which passes
-// through no router at all. CLAUDE.md records the decision so a fork does not go looking for an
-// API this app does not serve.
+// `auth.api.signOut` for everybody — called from a route's own loader, action or middleware, which
+// passes through no router at all. CLAUDE.md records the decision so a fork does not go looking
+// for an API this app does not serve.
 //
 // the deployer's credential is outside all of it. it is a deploy-time var with no hash and no
 // row (./credential.ts), so there is nothing for a reset to write and nothing for a link to

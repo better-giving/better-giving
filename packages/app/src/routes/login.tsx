@@ -9,6 +9,7 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import googleLogo from '@better-giving/operator/registry/styles/payment-logos/google.svg';
 import { getFormProps } from '@conform-to/react';
 import { APIError } from 'better-auth/api';
+import { useEffect } from 'react';
 import { data, Form, Link, redirect, useFormAction, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { operatorLinks } from '$lib/admin/operator-links';
@@ -240,11 +241,21 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 			passwordReset: landed !== null,
 			...(googleEnabled ? { googleEnabled: true as const, googleError } : {})
 		},
-		// the header that burns the marker rides on the response that publishes it, so a reload
-		// reports nothing. a `Set-Cookie` from a loader is sent without this route exporting
-		// `headers` — react router preserves that one header on its own.
-		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
+		// `no-store` keeps a browser from restoring a mid-submit screen from bfcache when somebody
+		// presses Back from Google OAuth, and `headers` below carries both it and any flash-burning
+		// `Set-Cookie` onto the document response.
+		{
+			headers: {
+				'cache-control': 'no-store',
+				...(landed === null ? {} : { 'Set-Cookie': landed.clear })
+			}
+		}
 	);
+}
+
+/** the loader's `cache-control` and flash-clearing `Set-Cookie`, carried onto the document. */
+export function headers({ loaderHeaders }: Route.HeadersArgs) {
+	return loaderHeaders;
 }
 
 /**
@@ -517,6 +528,18 @@ function SignInScreen({
 	const signingIn = submittingHere && !googleInFlight;
 	const busy = submittingHere;
 
+	// a cross-origin redirect to Google short-circuits React Router's Single Fetch navigation
+	// before it settles, leaving `navigation.state` submitting if a browser restores this screen
+	// from bfcache on Back; reloading clears the stuck busy state.
+	useEffect(() => {
+		if (!submittingHere) return;
+		const onPageShow = (event: PageTransitionEvent) => {
+			if (event.persisted) window.location.reload();
+		};
+		window.addEventListener('pageshow', onPageShow);
+		return () => window.removeEventListener('pageshow', onPageShow);
+	}, [submittingHere]);
+
 	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
 	// the box is under the box and is the field's own. once the password form has been submitted,
 	// its own result supersedes any earlier `?google_error=` query banner.
@@ -609,8 +632,8 @@ function SignInScreen({
 					<div className="adm-actions">
 						<Button
 							variant="primary"
-							aria-disabled={signingIn}
-							aria-busy={signingIn}
+							aria-disabled={signingIn || undefined}
+							aria-busy={signingIn || undefined}
 							onClick={(event) => {
 								if (signingIn) event.preventDefault();
 							}}

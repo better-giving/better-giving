@@ -1,8 +1,8 @@
 import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
-import Join, { meta } from './join';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import Join, { headers as joinHeaders, meta } from './join';
 
 // the press on the invitation screen, through the whole navigation it starts.
 //
@@ -238,4 +238,46 @@ it('locks both buttons and marks only Set password and sign in busy while passwo
 	await act(async () => googleButton?.click());
 	await act(async () => passwordButton?.click());
 	expect(posted).toEqual(['password']);
+});
+
+it('sets cache-control no-store and reloads on a persisted pageshow while submitting', async () => {
+	expect(joinHeaders().get('cache-control')).toBe('no-store');
+
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: () =>
+				createElement(Join as never, {
+					loaderData: {
+						shape: 'accept',
+						orgName: 'Riverside Food Pantry',
+						email: 'maya@riversidepantry.org',
+						googleEnabled: true
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: () => new Promise<never>(() => {})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+	const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+	onTestFinished(() => reload.mockRestore());
+
+	const googleForm = root.querySelector('form') as HTMLFormElement;
+	const googleButton = root.querySelector('button') as HTMLButtonElement;
+	await act(async () => {
+		googleForm.requestSubmit(googleButton);
+	});
+
+	const nonPersisted = new Event('pageshow');
+	Object.defineProperty(nonPersisted, 'persisted', { value: false });
+	window.dispatchEvent(nonPersisted);
+	expect(reload).not.toHaveBeenCalled();
+
+	const persisted = new Event('pageshow');
+	Object.defineProperty(persisted, 'persisted', { value: true });
+	window.dispatchEvent(persisted);
+	expect(reload).toHaveBeenCalledTimes(1);
 });

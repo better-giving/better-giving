@@ -1,4 +1,4 @@
-import { redirect } from 'react-router';
+import { href, redirect } from 'react-router';
 import { createAuth, readAuthEnv, readPin, resolveAuthSecret, safeNext } from '$lib/server/auth';
 import {
 	clearGoogleStateCookie,
@@ -23,10 +23,8 @@ import type { Route } from './+types/auth.google.callback';
 // so the browser cannot replay a callback, plus adapter verification and a constant-time nonce
 // match.
 //
-// when neither `GOOGLE_AUTH_ADAPTER` nor `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` is configured,
-// this route answers 404.
-
-const DASHBOARD_PATH = '/admin';
+// when neither `GOOGLE_AUTH_ADAPTER` nor both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are
+// configured, this route answers 404.
 
 export async function loader({ context, request, url }: Route.LoaderArgs): Promise<Response> {
 	const { env } = context.get(platform);
@@ -110,5 +108,5 @@ export async function loader({ context, request, url }: Route.LoaderArgs): Promi
 		return respondRedirect(loginWithGoogleError(completed.reason, next));
 	}
 
-	return respondRedirect(next ?? DASHBOARD_PATH, [...completed.cookies, staffMarkerCookie(secure)]);
+	return respondRedirect(next ?? href('/admin'), [...completed.cookies, staffMarkerCookie(secure)]);
 }

@@ -8,7 +8,7 @@ import { Banner } from '@better-giving/operator/components/status/Banner';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import googleLogo from '@better-giving/operator/registry/styles/payment-logos/google.svg';
 import { getFormProps } from '@conform-to/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { Form, Link, redirect, useFormAction, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { operatorLinks } from '$lib/admin/operator-links';
@@ -67,7 +67,7 @@ import type { Route } from './+types/join';
 // put it. the form posts to this same url with no `action` attribute, so the token travels with
 // the submission without this module writing it into the page.
 
-/** the screen's name, rendered as the document title and as the heading. */
+/** the screen's name when Google sign-in is off, rendered as the document title and as the heading. */
 const SCREEN_TITLE = 'Set your password';
 /** the screen's name when Google sign-in is enabled. */
 const ACCEPT_SCREEN_TITLE = 'Accept your invitation';
@@ -145,6 +145,11 @@ const UNAVAILABLE =
 	`what you typed. Tell whoever invited you. ${LOGS_SAY_WHY}`;
 
 export const links = operatorLinks;
+
+/** prevent bfcache from restoring a mid-submit screen on Back from Google OAuth. */
+export function headers(): Headers {
+	return new Headers({ 'cache-control': 'no-store' });
+}
 
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 	const googleEnabled =
@@ -410,6 +415,18 @@ function AcceptForm({
 	const googleInFlight = submittingHere && navigation.formData?.get('intent') === 'google';
 	const setting = submittingHere && !googleInFlight;
 	const busy = submittingHere;
+
+	// a cross-origin redirect to Google short-circuits React Router's Single Fetch navigation
+	// before it settles, leaving `navigation.state` submitting if a browser restores this screen
+	// from bfcache on Back; reloading clears the stuck busy state.
+	useEffect(() => {
+		if (!submittingHere) return;
+		const onPageShow = (event: PageTransitionEvent) => {
+			if (event.persisted) window.location.reload();
+		};
+		window.addEventListener('pageshow', onPageShow);
+		return () => window.removeEventListener('pageshow', onPageShow);
+	}, [submittingHere]);
 
 	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
 	// a box is under that box and is the field's own.

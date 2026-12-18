@@ -807,7 +807,10 @@ export async function completeGoogleSignIn(
 		]);
 		takenBack = results[2];
 	} catch (error) {
-		console.error('google invitation redeem failed:', error);
+		console.error(
+			'google invitation redeem failed:',
+			sqliteResultCode(error) ?? (error instanceof Error ? error.name : 'unknown error')
+		);
 		return { ok: false, reason: 'failed' };
 	}
 
@@ -848,7 +851,10 @@ async function mintGoogleSession(
 		});
 		return { ok: true, cookies: outHeaders.getSetCookie(), user };
 	} catch (error) {
-		console.error('google member session mint failed:', error);
+		console.error(
+			'google member session mint failed:',
+			sqliteResultCode(error) ?? (error instanceof Error ? error.name : 'unknown error')
+		);
 		return { ok: false, reason: 'failed' };
 	}
 }

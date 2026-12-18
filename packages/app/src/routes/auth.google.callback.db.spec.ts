@@ -845,6 +845,7 @@ describe('Google auth callback route', () => {
 		);
 		expect('googleEnabled' in res.data).toBe(false);
 		expect('googleError' in res.data).toBe(false);
+		expect(new Headers(res.init?.headers).get('cache-control')).toBe('no-store');
 	});
 
 	it('emits googleEnabled on GET /join for accept and dead shapes only when Google sign-in is configured', async () => {
