@@ -692,8 +692,9 @@ describe('the share row', () => {
 
 	// every mark's ink is one width: a network's square file fills its box and states only its
 	// height, a glyph's strokes run 22 of its 24 units across, so its box is drawn 24/22 of the
-	// network's, and the copied tick's run 18, so its box is drawn 24/18.
-	it('draws every mark, glyph or network file, at one ink width', () => {
+	// network's, and the copied tick's run 18, so its box is drawn 24/18 and its 2-unit stroke 18/22,
+	// as heavy as the glyphs'.
+	it('draws every mark, glyph or network file, at one ink width and one stroke', () => {
 		expect(declared(page, '.page-share-brand')).toEqual({
 			'block-size': 'var(--page-share-icon)'
 		});
@@ -703,7 +704,8 @@ describe('the share row', () => {
 		});
 		expect(declared(page, ".page-share-button[data-copy='copied'] .page-share-mark")).toEqual({
 			'inline-size': 'calc(var(--page-share-icon) * 24 / 18)',
-			'block-size': 'calc(var(--page-share-icon) * 24 / 18)'
+			'block-size': 'calc(var(--page-share-icon) * 24 / 18)',
+			'stroke-width': 'calc(2 * 18 / 22)'
 		});
 	});
 

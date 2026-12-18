@@ -138,8 +138,8 @@
  * on 4 and a press on 5, and its edge is `--_edge-control`, slate 7, stepping to 8 under the pointer
  * and the press. a chosen option is marked as the form marks a chosen tile: it rises to slate 1 inside
  * a brand-8 edge, its name and tick in brand 11. a share press has no plane: its glyph takes the
- * registry's bare icon button's inks (bare-icon-button-css), slate 11 at rest and slate 12 under a
- * fine pointer and a press, and a network's file dims under both; a refused Copy link draws its
+ * registry's bare icon button's rest, hover and press inks (bare-icon-button-css), slate 11 at rest
+ * and slate 12 under a fine pointer and a press, and a network's file dims under both; a refused Copy link draws its
  * mark in red 11, `--_bad`, the word the card says a refusal in.
  *
  * the brand is spent by step. 9, the generator's solid — the brand colour itself, unless it is so
@@ -2458,7 +2458,8 @@ body {
 /* a glyph's ink runs 22 of its 24-unit box across, its strokes inside a unit of margin, so its box is
    drawn that much larger than a network file's, which fills its own: the ink of each is
    `--page-share-icon` wide. the copied tick (`tick` in packages/form/src/glyph.ts) runs 18 of 24, so
-   its box is drawn 24/18 of the ink, about 37px, inside the 44px press. */
+   its box is drawn 24/18 of the ink, about 37px, inside the 44px press, and its stroke, which that
+   box scales with it, is drawn 18/22 of the glyphs' 2 units so it stays as heavy as theirs. */
 .page-share-mark {
 	inline-size: calc(var(--page-share-icon) * 24 / 22);
 	block-size: calc(var(--page-share-icon) * 24 / 22);
@@ -2467,6 +2468,7 @@ body {
 .page-share-button[data-copy='copied'] .page-share-mark {
 	inline-size: calc(var(--page-share-icon) * 24 / 18);
 	block-size: calc(var(--page-share-icon) * 24 / 18);
+	stroke-width: calc(2 * 18 / 22);
 }
 
 /* a network's file states its height and nothing else; its width follows the file
@@ -2476,8 +2478,8 @@ body {
 	block-size: var(--page-share-icon);
 }
 
-/* with no plane to step, a pointer and a press answer on the mark, as the registry's bare icon button
-   does (bare-icon-button-css): a glyph (`data-mark` bare in ./sections/share.tsx) steps to slate 12,
+/* with no plane to step, a pointer and a press answer on the mark in the registry's bare icon button's
+   inks (bare-icon-button-css): a glyph (`data-mark` bare in ./sections/share.tsx) steps to slate 12,
    unless it is a refusal's red, and a network's file, a disc or a ring, dims by the step a plane would
    have taken. a hover answers a fine pointer only, so a tap leaves no mark changed behind it. */
 @media (hover: hover) and (pointer: fine) {
