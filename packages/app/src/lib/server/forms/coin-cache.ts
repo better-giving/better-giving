@@ -40,10 +40,7 @@ export async function cachedCoins(
 	processors: Processors,
 	origin: string
 ): Promise<readonly PayableCoin[] | null> {
-	// a sponsored site's coins are the sponsor's stored list (`SponsorStanding.coins` in
-	// ../sponsor/readiness.ts), read by the config builder from the database, and its own NOWPayments
-	// keys are not used: asking them would list coins the sponsor does not settle.
-	if (!processors.configured.includes('nowpayments') || processors.configured.includes('sponsor')) {
+	if (!processors.configured.includes('nowpayments')) {
 		return [];
 	}
 

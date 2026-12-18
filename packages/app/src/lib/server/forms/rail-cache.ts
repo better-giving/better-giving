@@ -93,10 +93,6 @@ export async function cachedRails(
  * `cachedRails`, and whether every processor asked answered: `readable` is false exactly when
  * the answer was not stored, so a caller keeping the answer in a cache of its own keeps it on the
  * same terms (`loader` in src/routes/api.v1.forms.$id.config.ts).
- *
- * on a sponsored site this holds nothing: the sponsor's rails are its stored readiness's, which
- * changes with its next event and so is never kept here (`withSponsorRails` in ./offered-rails.ts,
- * composed in ./published-config.ts).
  */
 export async function readCachedRails(
 	processors: Processors,

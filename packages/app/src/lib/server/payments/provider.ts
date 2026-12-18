@@ -7,7 +7,6 @@ import {
 } from '@better-giving/form/embed/rails';
 import type { Frequency } from '@better-giving/form/v1';
 import { LOGS_SAY_WHY } from '../../deployment-logs.ts';
-import type { PayoutReturned, PayoutSettled } from '../ledger/payouts';
 import type {
 	PaymentMethod as SettledRail,
 	PaymentProviderName,
@@ -59,8 +58,7 @@ export const PROCESSOR_NAMES = [
 	'stripe',
 	'paypal',
 	'chariot',
-	'nowpayments',
-	'sponsor'
+	'nowpayments'
 ] as const satisfies readonly PaymentProviderName[];
 export type ProcessorName = (typeof PROCESSOR_NAMES)[number];
 
@@ -80,8 +78,7 @@ export const PROCESSOR_LABELS: Readonly<Record<ProcessorName, string>> = Object.
 	stripe: 'Stripe',
 	paypal: 'PayPal',
 	chariot: 'Chariot',
-	nowpayments: 'NOWPayments',
-	sponsor: 'Better Giving'
+	nowpayments: 'NOWPayments'
 });
 
 /**
@@ -93,10 +90,6 @@ export const PROCESSOR_LABELS: Readonly<Record<ProcessorName, string>> = Object.
  * a form offers — ./recurring-provision.ts reads this before it asks any account, and a deployment
  * holding either beside a card processor offers what that processor can collect.
  *
- * the sponsor's takes them: its adapter answers every repeating arm (./sponsor.ts). which cadences a form
- * offers on a sponsored site is the stored readiness's `intervals` rather than this processor's
- * account read, so ./recurring-provision.ts asks it nothing on a page view.
- *
  * a table total over `ProcessorName`, so a processor added without an answer is a compile error
  * rather than one joining the cadence intersection by default.
  */
@@ -104,33 +97,11 @@ const TAKES_REPEATING_GIFTS: Readonly<Record<ProcessorName, boolean>> = Object.f
 	stripe: true,
 	paypal: true,
 	chariot: false,
-	nowpayments: false,
-	sponsor: true
+	nowpayments: false
 });
 
 export function takesRepeatingGifts(name: ProcessorName): boolean {
 	return TAKES_REPEATING_GIFTS[name];
-}
-
-/**
- * whether a donee other than the organisation takes the gifts this processor settles: the sponsor,
- * which mails the receipt, the refund notice and the tribute notice, and pays the organisation out.
- * such a gift is recorded and counted as raised here and posts no income: income is booked at the
- * payout (../ledger/payouts.ts). an event about a gift it has not settled here yet is answered
- * `not_yet` (../donations/delivery.ts), which the sponsor sends again.
- *
- * total over `ProcessorName`, for `TAKES_REPEATING_GIFTS`'s reason.
- */
-const PAID_OUT_BY_DONEE: Readonly<Record<ProcessorName, boolean>> = Object.freeze({
-	stripe: false,
-	paypal: false,
-	chariot: false,
-	nowpayments: false,
-	sponsor: true
-});
-
-export function paidOutByDonee(name: ProcessorName): boolean {
-	return PAID_OUT_BY_DONEE[name];
 }
 
 /**
@@ -571,10 +542,9 @@ export type IntentRequest = {
 	 * the origin of the request that reached this deployment — `new URL(request.url).origin` — and
 	 * never the `Origin` header a donor's page sent, which is an attribution signal (CLAUDE.md).
 	 *
-	 * required on every rail though two adapters read it: NOWPayments takes the address it notifies on
-	 * each payment (`webhookAddress` in ./webhook-address.ts), and a payment minted without one
-	 * settles nowhere with nothing saying so, and the sponsor is told it as the tenant's own origin
-	 * (`deployment_origin` in ./sponsor.ts). Stripe, PayPal and Chariot ignore it.
+	 * required on every rail though only NOWPayments reads it: NOWPayments takes the address it
+	 * notifies on each payment (`webhookAddress` in ./webhook-address.ts), and a payment minted
+	 * without one settles nowhere with nothing saying so. Stripe, PayPal and Chariot ignore it.
 	 */
 	readonly deploymentOrigin: string;
 	/**
@@ -596,46 +566,6 @@ export type IntentRequest = {
 	 * store, and a field put here is a field exported from this deployment.
 	 */
 	readonly metadata?: Readonly<Record<string, string>>;
-	/**
-	 * what the sponsor's `POST /payments` needs beside the fields above, set by ../donations/quote.ts
-	 * for the sponsor's adapter alone and read by no other. the sponsor is the donee and mails the
-	 * receipt, so it is told the donor and the gift's parts where a processor is told a pointer.
-	 */
-	readonly sponsored?: SponsoredGift;
-};
-
-/** the four parts every sponsored payment states, in minor units, which sum to what is charged. */
-export type SponsoredAmount = {
-	readonly gift: number;
-	readonly giftFeeCover: number;
-	readonly contribution: number;
-	readonly contributionFeeCover: number;
-};
-
-/** the gift as the sponsor is told of it at `POST /payments`. */
-export type SponsoredGift = {
-	/** the donation id, which is also the payment's idempotency key at the sponsor. */
-	readonly giftId: string;
-	readonly amount: SponsoredAmount;
-	/** whether the form showed the contribution row, read off the form record and never the donor. */
-	readonly contributionOffered: boolean;
-	readonly donor: {
-		readonly email: string;
-		readonly firstName?: string;
-		readonly lastName?: string;
-	};
-	readonly form: { readonly id: string; readonly name: string };
-	readonly campaign?: { readonly id: string; readonly name: string };
-	readonly program?: { readonly id: string; readonly name: string };
-	readonly tribute?: {
-		readonly kind: 'honor' | 'memory';
-		readonly honoree: string;
-		readonly notify?: { readonly name: string; readonly email: string };
-	};
-	/** the embedding page, for attribution only. */
-	readonly pageOrigin?: string;
-	/** the client address, for the sponsor's per-donor rate limit and fraud checks. */
-	readonly donorIp?: string;
 };
 
 /**
@@ -788,16 +718,6 @@ export type CoinValue = {
 	readonly amountMinor: number;
 };
 
-/** one page of the sponsor's event feed (`readSponsorFeed` in ./sponsor.ts). */
-export type SponsorFeed = {
-	/** the events after `after`, in the sponsor's commit order, at most a page's worth. */
-	readonly events: readonly unknown[];
-	/** the sequence to ask after next; `after` itself where the page was empty. */
-	readonly next: number;
-	/** whether the feed holds events past this page, which the pull should ask for next. */
-	readonly more: boolean;
-};
-
 /**
  * what a transaction turned out to be, read from the processor rather than reconstructed from an
  * event.
@@ -942,24 +862,11 @@ export type Arrival = {
  *                a refund or a dispute where the processor mints one, not the transaction, so it is
  *                a kind of its own with a read of its own — `readReversal`, which says which settled
  *                transaction it reverses.
- *   payout     — the sponsor paying the organisation out, or a payout coming back. it names no gift
- *                and has no read of its own, so it carries its body (`PayoutEvent` below), and
- *                ../ledger/payouts.ts is what books it.
- *   availability — the sponsor's readiness body changed. it names no gift and has no read of its
- *                own, so it carries the body (`AvailabilityEvent` below), and
- *                ../sponsor/readiness.ts is what stores it.
  *   ignored    — a delivery this app subscribes to nothing for. it is answered and logged rather
  *                than dropped silently, so an endpoint subscribed to more than it handles is
  *                visible instead of merely quiet.
  */
-export const PAYMENT_EVENT_KINDS = [
-	'settlement',
-	'recurring',
-	'reversal',
-	'payout',
-	'availability',
-	'ignored'
-] as const;
+export const PAYMENT_EVENT_KINDS = ['settlement', 'recurring', 'reversal', 'ignored'] as const;
 export type PaymentEventKind = (typeof PAYMENT_EVENT_KINDS)[number];
 
 /**
@@ -1029,13 +936,6 @@ export type RecurringEvent = VerifiedDelivery & {
 	 * processor.
 	 */
 	readonly delivered?: DeliveredAttempt;
-	/**
-	 * the collection this delivery is about, where the body names one — the sponsor's
-	 * `recurring.charged` carries its payment. a read made later may already name a newer collection
-	 * as the commitment's latest, so the delivery's own is the one handed to `readSettlement`. absent
-	 * on every other delivery and processor.
-	 */
-	readonly providerTxnId?: string;
 };
 
 /** what a failed attempt's own delivery states about it: `FailedCollection` less its key. */
@@ -1071,79 +971,12 @@ export type ReversalEvent = VerifiedDelivery & {
 	readonly delivered?: ReversalRead;
 };
 
-/**
- * a payout, or one part of a payout returned, as the verified body states it — an exception to
- * `VerifiedDelivery`'s rule, because the sponsor publishes no read of a payout and its `amount` is
- * the one figure the books post.
- */
-export type PayoutEvent = VerifiedDelivery & {
-	readonly kind: 'payout';
-	readonly payout:
-		| { readonly kind: 'settled'; readonly body: PayoutSettled }
-		| { readonly kind: 'returned'; readonly body: PayoutReturned };
-};
-
-/**
- * the sponsor's readiness body, as the verified body states it — an exception to
- * `VerifiedDelivery`'s rule, for the reason `PayoutEvent` gives: the sponsor publishes no read of it per
- * event, and the body is what is stored.
- */
-export type AvailabilityEvent = VerifiedDelivery & {
-	readonly kind: 'availability';
-	readonly readiness: ReadinessBody;
-};
-
-/**
- * the part of a readiness body this site stores, as the sponsor's adapter read it. the objects
- * are as the body states them; ../sponsor/readiness.ts judges the sponsor before it stores one, and
- * every field when it reads them back.
- */
-export type ReadinessBody = {
-	/** rises with every change the sponsor makes; never negative. */
-	readonly revision: number;
-	readonly sponsor: Readonly<Record<string, unknown>>;
-	/** `{ options, starts_at }`, or null where the body states none. */
-	readonly contribution: Readonly<Record<string, unknown>> | null;
-	/**
-	 * the browser halves a form starts from its config, `{ name, publishable_key, sdk_url? }` each,
-	 * or null where the body states no list.
-	 */
-	readonly clients: readonly unknown[] | null;
-	/** `{ [method]: { state, offered } }`, or null where the body states no object. */
-	readonly rails: Readonly<Record<string, unknown>> | null;
-	/** `{ [method]: interval[] }`, or null where the body states no object. */
-	readonly intervals: Readonly<Record<string, unknown>> | null;
-	/**
-	 * `{ [method]: { percent, fixed_minor, cap_minor?, round_up_minor? } }`, or null where the body
-	 * states no object.
-	 */
-	readonly feeRules: Readonly<Record<string, unknown>> | null;
-	/**
-	 * `{ coin, ticker, name, network, memo_required, logo?, popular?, stablecoin? }` each, or null
-	 * where the body states no list.
-	 */
-	readonly coins: readonly unknown[] | null;
-};
-
 /** a delivery this app acts on nothing for, answered and logged. */
 export type IgnoredEvent = VerifiedDelivery & {
 	readonly kind: 'ignored';
 };
 
-/**
- * a delivery whose signature checked out.
- *
- * a union rather than one shape with a `kind` beside it, because what a delivery names differs by
- * kind and a nullable field per kind would let a handler reach for the id of a delivery that has
- * none. narrowed on `kind`, the id a read arm needs is the only one in scope.
- */
-export type PaymentEvent =
-	| SettlementEvent
-	| RecurringEvent
-	| ReversalEvent
-	| PayoutEvent
-	| AvailabilityEvent
-	| IgnoredEvent;
+export type PaymentEvent = SettlementEvent | RecurringEvent | ReversalEvent | IgnoredEvent;
 
 /**
  * what a reversal did to a settled transaction.
@@ -1770,11 +1603,6 @@ export type RecurringGiftRequest = {
 	 * minted without it is a compile error rather than a PayPal refusal on a live page.
 	 */
 	readonly donorPageUrl: string;
-	/**
-	 * what the sponsor's `POST /recurring` needs beside the fields above, set by ../donations/quote.ts
-	 * for the sponsor's adapter alone and read by no other (`IntentRequest.sponsored`).
-	 */
-	readonly sponsored?: SponsoredGift;
 };
 
 /**

@@ -22,12 +22,10 @@ import {
 	signInRateLimitMessage
 } from '$lib/server/api/rate-limit';
 import { createAuth, readAuthEnv, readInvitation, redeemInvitation } from '$lib/server/auth';
-import { clearAuthorizeResume, readAuthorizeResume } from '$lib/server/auth/authorize-resume';
 import { resolveAuthSecret, SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { invalid, parseForm, unread } from '$lib/server/conform';
-import { isSponsored } from '$lib/server/payments/factory';
 import { database, platform } from '../context';
 import type { Route } from './+types/join';
 
@@ -210,8 +208,7 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 		name: submission.value.name,
 		password: submission.value.password,
 		headers: request.headers,
-		now: new Date(),
-		sponsored: isSponsored(env)
+		now: new Date()
 	});
 
 	if (!redeemed.ok) {
@@ -245,13 +242,9 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 	}
 
 	// to the dashboard rather than to a destination on the url: the link came from an email rather
-	// than from the gate. the one exception is Better Giving's sign-in, which a hosted site's
-	// authorize left in a cookie before sending this browser to sign in
-	// ($lib/server/auth/authorize-resume.ts): accepting finishes that sign-in.
+	// than from the gate.
 	const secure = cookiesSecure(request);
-	const resume = readAuthorizeResume(request.headers, secure);
-	const response = redirect(resume ?? '/admin', 303);
-	if (resume !== null) response.headers.append('set-cookie', clearAuthorizeResume(secure));
+	const response = redirect('/admin', 303);
 	for (const cookie of redeemed.cookies) response.headers.append('set-cookie', cookie);
 	// a colleague who sets a password is signed in by the same step, so this browser is staff's too
 	// ($lib/staff-marker.ts).
@@ -309,10 +302,9 @@ function AcceptForm({
 }) {
 	const [form, fields] = useAdminForm(ACCEPT_FORM, actionData);
 	// the whole navigation the press started and not its `submitting` half: an accept answers with a
-	// redirect, and through the loading phase after it (authorize's `.data` fetch, then the hop to
-	// Better Giving) a second press posts a spent token, is answered `link`, and lands on the
-	// dead-link screen with the resume cookie already cleared. `useFormAction` is the address the
-	// form posts to, `?token=` included, and it stays on the navigation through that phase.
+	// redirect to /admin, and through the loading phase after it a second press would post a spent
+	// token, be answered `link`, and land on the dead-link screen. `useFormAction` is the address
+	// the form posts to, `?token=` included, and it stays on the navigation through that phase.
 	const navigation = useNavigation();
 	const here = useFormAction();
 	const setting = navigation.state !== 'idle' && navigation.formAction === here;

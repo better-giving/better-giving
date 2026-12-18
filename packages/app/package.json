@@ -36,7 +36,6 @@
 	},
 	"dependencies": {
 		"@ark-ui/react": "catalog:",
-		"@better-auth/oauth-provider": "1.6.35",
 		"@better-auth/utils": "0.4.2",
 		"@better-giving/emails": "workspace:*",
 		"@better-giving/form": "workspace:*",

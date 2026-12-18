@@ -1,14 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useLoaderData } from 'react-router';
+import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { BalanceView, DashboardData } from '$lib/admin/dashboard';
+import type { DashboardData } from '$lib/admin/dashboard';
 import Dashboard, { meta } from './_app.admin._index';
 
-// what the dashboard draws from what the loader hands it, state by state: a hosted site with a next
-// payout, a self-hosted one, a balance below the payout minimum, a site with no gifts, a failed
-// balance read, a flagged problem and the page while it loads. what the loader hands over is
+// what the dashboard draws from what the loader hands it, state by state: a site mid-month, a site
+// with no gifts, a flagged problem, and the dashboard’s tips. what the loader hands over is
 // ./_app.admin._index.db.spec.ts's.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
@@ -38,28 +37,13 @@ async function mount(tree: ReactNode): Promise<HTMLElement> {
 	return root;
 }
 
-const GOOD_BALANCE: Extract<BalanceView, { failed: false }> = {
-	failed: false,
-	currency: 'USD',
-	asOf: '2026-12-05T16:03:00.000Z',
-	availableMinor: 124038,
-	pendingMinor: 31240,
-	savingsMinor: 1840277,
-	investmentsMinor: 4291530,
-	nextPayout: { date: '2026-12-09', amountMinor: 124038 },
-	payoutMinimumMinor: 5000,
-	manageUrl: 'https://better.giving/payouts',
-	stale: false,
-	noNextPayout: false
-};
-
 const GIFTS = [
 	['Priya Raman', 'Winter coat drive', '2026-12-05T10:00:00.000Z', 7500, false],
 	['Tomás Aguilar', 'Pantry fund', '2026-12-04T10:00:00.000Z', 2500, true],
 	['Grace Okonkwo', 'Pantry fund', '2026-12-04T09:00:00.000Z', 12000, false]
 ] as const;
 
-/** a hosted site mid-month with a comparison that is neither small nor a problem. */
+/** a site mid-month with a comparison that is neither small nor a problem. */
 function data(over: Partial<DashboardData> = {}): DashboardData {
 	return {
 		currency: 'USD',
@@ -80,6 +64,11 @@ function data(over: Partial<DashboardData> = {}): DashboardData {
 			repeating
 		})),
 		noGiftInSevenDays: false,
+		byForm: [
+			{ formId: 'b', name: 'Pantry fund', raisedMinor: 118500 },
+			{ formId: 'a', name: 'Winter coat drive', raisedMinor: 214000 },
+			{ formId: null, name: null, raisedMinor: 49500 }
+		],
 		month: 'December',
 		raisedMonth: '$1,286.40',
 		raisedAll: '$46,830.12',
@@ -93,12 +82,11 @@ function data(over: Partial<DashboardData> = {}): DashboardData {
 		donateUrl: 'https://give.example/',
 		donors: { total: 412, thisMonth: 11 },
 		hasForms: true,
-		balance: Promise.resolve(GOOD_BALANCE),
 		...over
 	};
 }
 
-/** the dashboard over `loaderData`, drawn inside a router, with the balance given the turns it needs to land. */
+/** the dashboard over `loaderData`, drawn inside a router. */
 async function dashboard(loaderData: DashboardData): Promise<HTMLElement> {
 	const Stub = createRoutesStub([
 		{
@@ -109,59 +97,17 @@ async function dashboard(loaderData: DashboardData): Promise<HTMLElement> {
 	return mount(createElement(Stub, { initialEntries: ['/admin'] }));
 }
 
-/** a self-hosted site: no balance, and what it raised by form over 30 days. */
-function selfHosted(over: Partial<DashboardData> = {}): DashboardData {
-	const { balance: _balance, ...rest } = data(over);
-	return {
-		byForm: [
-			{ formId: 'b', name: 'Pantry fund', raisedMinor: 118500 },
-			{ formId: 'a', name: 'Winter coat drive', raisedMinor: 214000 },
-			{ formId: null, name: null, raisedMinor: 49500 }
-		],
-		...rest
-	};
-}
-
 /** the texts of a card's heading, in page order. */
 const headings = (root: HTMLElement) =>
 	[...root.querySelectorAll('h2')].map((h2) => h2.textContent);
 
 const text = (root: HTMLElement) => root.textContent ?? '';
-const button = (root: HTMLElement, name: string) =>
-	[...root.querySelectorAll('button, a')].find((el) => el.textContent === name);
 
-describe('the dashboard of a hosted site with a next payout', () => {
-	it('leads with the balance, the available and pending split and the next payout', async () => {
+describe('the dashboard mid-month', () => {
+	it('leads with what was raised this month and the recent and per-form cards', async () => {
 		const root = await dashboard(data());
 
-		expect(headings(root)).toEqual(['Balance', 'Raised in December', 'Recent gifts']);
-		expect(text(root)).toContain('$1,240.38');
-		const legend = [...root.querySelectorAll('.ds-split-bar-item')].map((item) => item.textContent);
-		expect(legend).toEqual(['Available$1,240.38', 'Pending$312.40']);
-		expect(root.querySelector('.ds-split-bar')?.getAttribute('aria-label')).toBe(
-			'Available and pending'
-		);
-		expect(text(root)).toContain('Dec 9');
-		expect(text(root)).toContain('Savings$18,402.77');
-		expect(text(root)).toContain('Investments$42,915.30');
-	});
-
-	it('names the balance Balance and draws no tick bar once a payout is due', async () => {
-		const root = await dashboard(data());
-
-		expect(text(root)).not.toContain('Better Giving balance');
-		expect(root.querySelector('.ds-tick-bar')).toBe(null);
-	});
-
-	it('links the payouts page out in a new tab, and shows the time it was read as a tip', async () => {
-		const root = await dashboard(data());
-
-		const manage = root.querySelector<HTMLAnchorElement>('a[href="https://better.giving/payouts"]');
-		expect(manage?.textContent).toBe('Manage payouts on better.giving (opens in a new tab)');
-		expect(manage?.querySelector('.ds-sr-only')?.textContent).toBe(' (opens in a new tab)');
-		expect(manage?.target).toBe('_blank');
-		expect(manage?.rel).toContain('noopener');
-		expect(text(root)).toContain('As of Dec 5, 2026');
+		expect(headings(root)).toEqual(['Raised in December', 'By form', 'Recent gifts']);
 	});
 
 	it('draws the raised card with its change against the same days of last month', async () => {
@@ -240,52 +186,24 @@ describe('the dashboard of a hosted site with a next payout', () => {
 			'All donations'
 		);
 	});
-
-	it('reads Balance once: the heading is heard and the drawn word is not', async () => {
-		const root = await dashboard(data());
-
-		const card = root.querySelector('section[aria-labelledby="dashboard-balance"]');
-		const words = document.createTreeWalker(card as Node, NodeFilter.SHOW_TEXT);
-		const heard: string[] = [];
-		for (let node = words.nextNode(); node !== null; node = words.nextNode()) {
-			if (node.textContent?.trim() !== 'Balance') continue;
-			if (node.parentElement?.closest('[aria-hidden="true"]') === null) {
-				heard.push(node.parentElement.tagName);
-			}
-		}
-		expect(heard).toEqual(['H2']);
-		expect(card?.querySelector('.adm-dash__head .adm-dash__label')?.textContent).toBe('Balance');
-	});
 });
 
 describe('the dashboard in a viewer zone other than UTC', () => {
-	it('writes the gift dates and the balance instant on the viewer’s own day', async () => {
+	it('writes the gift dates on the viewer’s own day', async () => {
 		// the zone is the browser's (`useViewerZone`), which this runtime reads off TZ. Kiritimati is
-		// UTC+14, so 10:00Z on Dec 5 is midnight on Dec 6 there and 16:03Z is 6:03 AM on Dec 6.
+		// UTC+14, so 10:00Z on Dec 5 is midnight on Dec 6 there.
 		vi.stubEnv('TZ', 'Pacific/Kiritimati');
 		const root = await dashboard(data());
 
 		const rows = [...root.querySelectorAll('.ds-list-row')];
 		expect(rows[0]?.querySelector('.ds-list-row-date')?.textContent).toBe('Dec 6');
 		expect(rows[1]?.querySelector('.ds-list-row-date')?.textContent).toBe('Dec 5');
-		expect(text(root)).toContain('As of Dec 6, 2026');
-		expect(text(root)).not.toContain('As of Dec 5, 2026');
 	});
 });
 
-describe('the dashboard of a self-hosted site', () => {
-	it('leads with what was raised this month and shows no balance anywhere', async () => {
-		const root = await dashboard(selfHosted());
-
-		expect(headings(root)[0]).toBe('Raised in December');
-		expect(text(root)).not.toContain('Balance');
-		expect(text(root)).not.toContain('Available');
-		expect(text(root)).not.toContain('Next payout');
-		expect(root.querySelector('.ds-split-bar')).toBe(null);
-	});
-
+describe('the dashboard by form', () => {
 	it('ranks the forms by what each raised over 30 days with its share', async () => {
-		const root = await dashboard(selfHosted());
+		const root = await dashboard(data());
 
 		expect(headings(root)).toContain('By form');
 		const ranked = [...root.querySelectorAll('.adm-dash__rank')].map((row) => row.textContent);
@@ -301,7 +219,7 @@ describe('the dashboard of a self-hosted site', () => {
 	});
 
 	it('keeps By form where no gift is inside 30 days, as the registry empty card with its action', async () => {
-		const root = await dashboard(selfHosted({ byForm: [] }));
+		const root = await dashboard(data({ byForm: [] }));
 
 		expect(headings(root)).toContain('By form');
 		const card = root.querySelector('section[aria-labelledby="dashboard-by-form"]');
@@ -317,25 +235,9 @@ describe('the dashboard of a self-hosted site', () => {
 		expect(empty?.className).toBe('ds-state-card');
 		expect(card?.querySelector('.adm-dash__ranked')).toBe(null);
 	});
-
-	it('draws no By form card on a hosted site', async () => {
-		const root = await dashboard(data());
-
-		expect(headings(root)).not.toContain('By form');
-		expect(root.querySelector('.adm-dash__ranked')).toBe(null);
-	});
 });
 
-describe('the dashboard of a balance below the payout minimum', () => {
-	const below = {
-		...GOOD_BALANCE,
-		availableMinor: 1880,
-		pendingMinor: 2600,
-		savingsMinor: 0,
-		investmentsMinor: 215000,
-		nextPayout: null,
-		payoutMinimumMinor: 5000
-	};
+describe('the dashboard with a small base', () => {
 	const small = {
 		monthToDate: {
 			raisedMinor: 6400,
@@ -346,27 +248,8 @@ describe('the dashboard of a balance below the payout minimum', () => {
 		}
 	};
 
-	it('shows the progress toward the payout as 19 of 50 ticks and 38%', async () => {
-		const root = await dashboard(data({ ...small, balance: Promise.resolve(below) }));
-
-		const bar = root.querySelector('[role="progressbar"]');
-		expect(bar?.getAttribute('aria-valuetext')).toBe('$18.80 of $50.00');
-		expect(bar?.getAttribute('aria-valuemax')).toBe('5000');
-		expect(bar?.querySelectorAll('[data-on]')).toHaveLength(19);
-		expect(bar?.querySelectorAll('.ds-tick-bar-tick')).toHaveLength(50);
-		expect(root.querySelector('.ds-tick-bar-percent')?.textContent).toBe('38%');
-		expect(text(root)).toContain('$31.20 more until the next payout');
-	});
-
-	it('hides Savings at zero and keeps Investments', async () => {
-		const root = await dashboard(data({ ...small, balance: Promise.resolve(below) }));
-
-		expect(text(root)).not.toContain('Savings');
-		expect(text(root)).toContain('Investments$2,150.00');
-	});
-
 	it('reads a base too small for a percentage as what it was, not as a change', async () => {
-		const root = await dashboard(data({ ...small, balance: Promise.resolve(below) }));
+		const root = await dashboard(data(small));
 
 		const was = [...root.querySelectorAll('.ds-delta[data-tone="was"]')].map(
 			(delta) => delta.textContent
@@ -377,7 +260,7 @@ describe('the dashboard of a balance below the payout minimum', () => {
 	});
 
 	it('does not flag it: a goal is not a problem', async () => {
-		const root = await dashboard(data({ ...small, balance: Promise.resolve(below) }));
+		const root = await dashboard(data(small));
 
 		expect(root.querySelector('[data-tone="attention"]')).toBe(null);
 		expect(root.querySelector('.ds-delta[data-tone="flagged"]')).toBe(null);
@@ -394,32 +277,13 @@ describe('the dashboard of a new site', () => {
 			problem: false
 		},
 		recentGifts: [],
+		byForm: [],
 		raisedMonth: '$0.00',
 		raisedAll: '$0.00',
 		giftsMonth: 0,
 		recurringActive: 0,
 		series: { ...data().series, points: Array.from({ length: 12 }, () => 0) },
-		donors: { total: 0, thisMonth: 0 },
-		balance: Promise.resolve({
-			...GOOD_BALANCE,
-			availableMinor: 0,
-			pendingMinor: 0,
-			savingsMinor: 0,
-			investmentsMinor: 0,
-			nextPayout: null,
-			noNextPayout: false
-		})
-	});
-
-	it('draws a zero balance, no next payout and no tick bar', async () => {
-		const root = await dashboard(fresh);
-
-		expect(text(root)).toContain('$0.00');
-		expect(root.querySelector('.ds-tick-bar')).toBe(null);
-		expect(text(root)).toContain('Next payout—');
-		expect(text(root)).toContain('No payout scheduled');
-		expect(text(root)).not.toContain('Savings');
-		expect(root.querySelector('[data-tone="attention"]')).toBe(null);
+		donors: { total: 0, thisMonth: 0 }
 	});
 
 	it('says what will appear in the raised card and the gifts card, each with its action', async () => {
@@ -427,7 +291,10 @@ describe('the dashboard of a new site', () => {
 
 		const cards = [...root.querySelectorAll('.ds-state-card')].map((card) => card.textContent);
 		expect(cards[0]).toBe('Raised per month appears hereNew campaign');
-		expect(cards[1]).toBe('Gifts appear here after the first oneCopy donation page link');
+		expect(cards[1]).toBe(
+			'Forms with a gift in the last 30 days appear hereCopy donation page link'
+		);
+		expect(cards[2]).toBe('Gifts appear here after the first oneCopy donation page link');
 		expect(root.querySelector('.ds-month-bars')).toBe(null);
 		expect(root.querySelector('.ds-list-rows')).toBe(null);
 	});
@@ -482,11 +349,7 @@ describe('the dashboard of a new site', () => {
 
 	it.each([
 		['the Recent gifts card', 'section[aria-labelledby="dashboard-recent"]', () => fresh],
-		[
-			'the By form card',
-			'section[aria-labelledby="dashboard-by-form"]',
-			() => selfHosted({ byForm: [] })
-		]
+		['the By form card', 'section[aria-labelledby="dashboard-by-form"]', () => fresh]
 	])(
 		'keeps the press where it was and the box under it, after a refused press in %s',
 		async (_name, card, load) => {
@@ -584,83 +447,6 @@ describe('the dashboard of a new site', () => {
 	});
 });
 
-describe('the dashboard when the balance read failed', () => {
-	it('keeps the hero in its place as a dash with Retry, and draws the rest', async () => {
-		const root = await dashboard(data({ balance: Promise.resolve({ failed: true }) }));
-
-		const dash = root.querySelector('[aria-label="Balance unavailable"]');
-		expect(dash?.textContent).toBe('—');
-		expect(dash?.parentElement?.getAttribute('data-tone')).toBe('attention');
-		expect(button(root, 'Retry')).not.toBe(undefined);
-		expect(text(root)).not.toContain('$1,240.38');
-		expect(root.querySelector('.ds-split-bar')).toBe(null);
-		expect(root.querySelector('.adm-dash__manage')).toBe(null);
-		expect(headings(root)).toContain('Raised in December');
-		expect(root.querySelectorAll('.ds-list-row')).toHaveLength(3);
-	});
-
-	it('says Balance unavailable only as the tip and the name of the dash', async () => {
-		const root = await dashboard(data({ balance: Promise.resolve({ failed: true }) }));
-
-		expect([...root.querySelectorAll('.ds-tip')].map((tip) => tip.textContent)).toContain(
-			'Balance unavailable'
-		);
-		expect(
-			[...root.querySelectorAll('p, h2, h3, div')].filter(
-				(el) => el.children.length === 0 && el.textContent === 'Balance unavailable'
-			)
-		).toHaveLength(0);
-	});
-
-	it('draws the failed state when the streamed read rejects, rather than the error boundary', async () => {
-		const rejected = Promise.reject(new Error('stream aborted'));
-		rejected.catch(() => {});
-		const root = await dashboard(data({ balance: rejected }));
-
-		expect(root.querySelector('[aria-label="Balance unavailable"]')).not.toBe(null);
-		expect(headings(root)).toContain('Raised in December');
-	});
-
-	it('draws the skeleton again on Retry until the new read lands', async () => {
-		let land: (balance: BalanceView) => void = () => {};
-		const retried = new Promise<BalanceView>((resolve) => {
-			land = resolve;
-		});
-		const loads = [
-			data({ balance: Promise.resolve({ failed: true }), balanceAt: '2026-12-05T16:03:00.000Z' }),
-			data({ balance: retried, balanceAt: '2026-12-05T16:04:00.000Z' })
-		];
-		let load = 0;
-		const Stub = createRoutesStub([
-			{
-				path: '/admin',
-				// the route's own loader is the db spec's; this one hands over each load in turn.
-				loader: () => loads[Math.min(load++, loads.length - 1)],
-				HydrateFallback: () => null,
-				Component: () => createElement(Dashboard as never, { loaderData: useLoaderData() })
-			}
-		]);
-		const root = await mount(createElement(Stub, { initialEntries: ['/admin'] }));
-		expect(button(root, 'Retry')).not.toBe(undefined);
-
-		await act(async () => (button(root, 'Retry') as HTMLButtonElement).click());
-
-		expect(
-			root.querySelector('[aria-label="Loading the balance"]')?.getAttribute('aria-busy')
-		).toBe('true');
-		expect(button(root, 'Retry')).toBe(undefined);
-		// the press left the page, and focus stays on the balance card rather than falling to the body.
-		const card = root.querySelector('section[aria-labelledby="dashboard-balance"]');
-		expect(document.activeElement).toBe(card);
-
-		await act(async () => land(GOOD_BALANCE));
-
-		expect(root.querySelector('[aria-label="Loading the balance"]')).toBe(null);
-		expect(text(root)).toContain('$1,240.38');
-		expect(document.activeElement).toBe(card);
-	});
-});
-
 describe('the dashboard with a problem flagged', () => {
 	const problem = {
 		monthToDate: {
@@ -747,35 +533,6 @@ describe('the dashboard with a problem flagged', () => {
 	});
 });
 
-describe('the dashboard while it loads', () => {
-	it('draws the page at once and only the balance card as a skeleton until the read lands', async () => {
-		let land: (balance: BalanceView) => void = () => {};
-		const pending = new Promise<BalanceView>((resolve) => {
-			land = resolve;
-		});
-		const root = await dashboard(data({ balance: pending }));
-
-		expect(
-			root.querySelector('[aria-label="Loading the balance"]')?.getAttribute('aria-busy')
-		).toBe('true');
-		expect(text(root)).not.toContain('$1,240.38');
-		expect(headings(root)).toContain('Raised in December');
-		expect(root.querySelectorAll('.ds-list-row')).toHaveLength(3);
-
-		await act(async () => land(GOOD_BALANCE));
-
-		expect(root.querySelector('[aria-label="Loading the balance"]')).toBe(null);
-		expect(text(root)).toContain('$1,240.38');
-	});
-
-	it('never draws a balance skeleton on a self-hosted site', async () => {
-		const root = await dashboard(selfHosted());
-
-		expect(root.querySelector('.ds-skeleton')).toBe(null);
-		expect(root.querySelector('[role="status"][aria-busy]')).toBe(null);
-	});
-});
-
 describe('the dashboard’s tips', () => {
 	it('opens each figure’s tip from the keyboard: the figure is a button its tip belongs to', async () => {
 		const root = await dashboard(data());
@@ -841,28 +598,11 @@ describe('the dashboard’s tips', () => {
 
 		expect(tip?.hasAttribute('data-popover-open')).toBe(false);
 	});
-
-	it('makes the tick bar’s progressbar focusable for its tip', async () => {
-		const root = await dashboard(
-			data({
-				balance: Promise.resolve({
-					...GOOD_BALANCE,
-					availableMinor: 1880,
-					nextPayout: null,
-					payoutMinimumMinor: 5000
-				})
-			})
-		);
-
-		expect(root.querySelector('[role="progressbar"]')?.getAttribute('tabindex')).toBe('0');
-	});
 });
 
 describe('the dashboard in every state', () => {
 	const states: [string, DashboardData][] = [
-		['a hosted site', data()],
-		['a self-hosted site', selfHosted()],
-		['a failed balance', data({ balance: Promise.resolve({ failed: true }) })],
+		['a site mid-month', data()],
 		[
 			'a problem',
 			data({

@@ -1324,7 +1324,7 @@ describe('settleDelivery() — a delivery this app cannot act on', () => {
 
 	it('refuses a verified body naming nothing to act on as unreadable, not unverified, and mails nobody', async () => {
 		const mail = mailer();
-		const detail = 'The sponsor’s event carried a payout in a shape this app cannot read.';
+		const detail = 'The webhook event carried a body in a shape this app cannot read.';
 
 		const result = await settleDelivery(
 			deps({

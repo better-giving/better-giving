@@ -8,8 +8,6 @@ import { createDb, type Db } from '$lib/server/db/client';
 import { post, postingStatements, type PostingInput } from '$lib/server/ledger/posting';
 import { SERIES_MONTHS } from '$lib/server/months';
 import { DONATION_LIST_LIMIT } from '$lib/server/donations/queries';
-import { forgetSponsorBalances } from '$lib/server/payments/sponsor';
-import { carryingSponsorTransport } from '$lib/server/payments/sponsor-transport';
 import { requestContext } from '../request-context';
 import { queryDocument } from '../route-request.testing';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
@@ -148,8 +146,6 @@ type Loaded = {
 	donors: { total: number; thisMonth: number };
 	hasForms: boolean;
 	currency: string;
-	balance?: Record<string, unknown>;
-	balanceAt?: string;
 	monthToDate: {
 		raisedMinor: number;
 		gifts: number;
@@ -166,7 +162,7 @@ type Loaded = {
 		repeating: boolean;
 	}[];
 	noGiftInSevenDays: boolean;
-	byForm?: { formId: string | null; name: string | null; raisedMinor: number }[];
+	byForm: { formId: string | null; name: string | null; raisedMinor: number }[];
 };
 
 /** one document request through the chain, answered as the router's own context, whatever its status. */
@@ -178,49 +174,14 @@ function requestDashboard(env: Env = bindings, url = `${ORIGIN}/admin`) {
 	);
 }
 
-/**
- * the loader's answer, off one document request through the chain the deployment serves it under.
- * the balance is the promise the page streams, settled here, since a spec reads what the page is
- * handed once it has landed.
- */
+/** the loader's answer, off one document request through the chain the deployment serves it under. */
 async function runLoad(env: Env = bindings, url = `${ORIGIN}/admin`): Promise<Loaded> {
 	const answered = await requestDashboard(env, url);
 	expect(answered.statusCode).toBe(200);
-	const { balance, ...rest } = answered.loaderData[DASHBOARD_ID] as Omit<Loaded, 'balance'> & {
-		balance?: Promise<Record<string, unknown>>;
-	};
-	return balance === undefined ? rest : { ...rest, balance: await balance };
+	return answered.loaderData[DASHBOARD_ID] as Loaded;
 }
 
-/** a hosted site's environment: both values the sponsor rail requires (payments/factory.ts). */
-const HOSTED: () => Env = () => ({
-	...bindings,
-	SPONSOR_API_KEY: 'spk_test',
-	SPONSOR_EVENTS_SECRET: 'whsec_bm90YXJlYWxzZWNyZXQ='
-});
-
-const BALANCE_BODY = {
-	currency: 'USD',
-	as_of: '2026-12-15T11:00:00.000Z',
-	available_minor: 124038,
-	pending_minor: 31240,
-	savings_minor: 100,
-	investments_minor: 200,
-	next_payout: { date: '2026-12-09', amount_minor: 124038 },
-	payout_minimum_minor: 5000,
-	manage_url: 'https://better.giving/payouts'
-};
-
-/** the global `fetch` the balance read makes its call through, answering as scripted. */
-function sponsorAnswers(respond: () => Response | Promise<Response>) {
-	const fake = vi.fn(async () => respond());
-	vi.stubGlobal('fetch', fake);
-	return fake;
-}
-
-beforeEach(() => forgetSponsorBalances());
 afterEach(() => {
-	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
@@ -584,6 +545,8 @@ async function settledGift(
 		status?: 'succeeded' | 'failed' | 'pending';
 		/** when the one attempt moved the money, where that is not `at`, the day the gift was made. */
 		occurredAt?: Date;
+		/** post the settled gift's payment to the books so ledger reads include it. */
+		posted?: boolean;
 	} = {}
 ): Promise<string> {
 	const contactId = nextId();
@@ -611,21 +574,40 @@ async function settledGift(
 			options.recurringId ?? null
 		)
 	);
+	const paymentId = nextId();
+	const settledAt = options.occurredAt ?? at;
 	await run(
 		stmt(
 			`insert into payment (id, donation_id, amount_minor, currency, direction, method, status,
 		                      occurred_at, created_at, provider, provider_txn_id)
 		 values (?, ?, ?, ?, 'inbound', 'card', ?, ?, 0, ?, ?)`,
-			nextId(),
+			paymentId,
 			donationId,
 			amountMinor,
 			currency,
 			options.status ?? 'succeeded',
-			(options.occurredAt ?? at).getTime(),
+			settledAt.getTime(),
 			options.provider ?? null,
 			options.provider === undefined ? null : `txn_${nextId()}`
 		)
 	);
+	if (options.posted) {
+		await db.batch(
+			postingStatements(
+				db,
+				post({
+					sourceType: 'payment',
+					sourceId: paymentId,
+					currency,
+					occurredAt: settledAt,
+					lines: [
+						{ accountId: postableId('undepositedFunds'), amountMinor },
+						{ accountId: donationRevenueAccount(true), amountMinor: -amountMinor }
+					]
+				})
+			)
+		);
+	}
 	return donationId;
 }
 
@@ -663,221 +645,6 @@ async function disputeOn(donationId: string, outcome: 'won' | null = null): Prom
 /** the instant `days` before the clock. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
-describe('/admin load — the balance of a hosted site', () => {
-	it('reads it from the sponsor with the stored key and returns it in minor units', async () => {
-		const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
-
-		const loaded = await runLoad(HOSTED());
-
-		expect(fake).toHaveBeenCalledTimes(1);
-		const call = fake.mock.calls[0] as unknown as [string, RequestInit];
-		expect(call[0]).toBe('https://better.giving/api/partner/v1/balance');
-		expect(new Headers(call[1].headers).get('authorization')).toBe('Bearer spk_test');
-		expect(loaded.balance).toEqual({
-			failed: false,
-			currency: 'USD',
-			availableMinor: 124038,
-			pendingMinor: 31240,
-			savingsMinor: 100,
-			investmentsMinor: 200,
-			nextPayout: { date: '2026-12-09', amountMinor: 124038 },
-			payoutMinimumMinor: 5000,
-			asOf: BALANCE_BODY.as_of,
-			manageUrl: 'https://better.giving/payouts',
-			stale: false,
-			noNextPayout: false
-		});
-	});
-
-	it('states the balance in the sponsor’s currency and every other figure in the form’s', async () => {
-		sponsorAnswers(() => Response.json({ ...BALANCE_BODY, currency: 'eur' }));
-
-		const loaded = await runLoad(HOSTED());
-
-		expect(loaded.balance).toMatchObject({ failed: false, currency: 'EUR' });
-		expect(loaded.currency).toBe('USD');
-	});
-
-	it('flags a stale as_of and a missing next payout from the payload', async () => {
-		sponsorAnswers(() =>
-			Response.json({
-				...BALANCE_BODY,
-				as_of: daysAgo(2).toISOString(),
-				next_payout: null
-			})
-		);
-
-		expect((await runLoad(HOSTED())).balance).toMatchObject({ stale: true, noNextPayout: true });
-	});
-
-	it.each([
-		['a refusal', () => new Response('nope', { status: 500 })],
-		['a bad body', () => Response.json({ ...BALANCE_BODY, available_minor: 'a lot' })],
-		[
-			'a timeout',
-			() => {
-				throw new DOMException('timed out', 'TimeoutError');
-			}
-		]
-	])('answers the failed state, never the error boundary, on %s', async (_what, respond) => {
-		sponsorAnswers(respond);
-
-		const loaded = await runLoad(HOSTED());
-
-		expect(loaded.balance).toEqual({ failed: true });
-		expect(loaded.raisedMonth).toBe('$0.00');
-	});
-
-	it('releases the dashboard with the failed state and every figure when the sponsor hangs past its timeout', async () => {
-		// the real timeout is 5 seconds; a signal that aborts a tick later stands in for it.
-		vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
-			const controller = new AbortController();
-			setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), 1);
-			return controller.signal;
-		});
-		vi.stubGlobal(
-			'fetch',
-			(_input: RequestInfo | URL, init?: RequestInit) =>
-				new Promise<Response>((_resolve, reject) => {
-					init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
-				})
-		);
-		await raised(monthAt(0), 4_000_00);
-
-		const loaded = await runLoad(HOSTED());
-
-		expect(loaded.balance).toEqual({ failed: true });
-		expect(loaded.raisedMonth).toBe('$4,000.00');
-	});
-
-	it('hands the page the dashboard while the sponsor read is still pending', async () => {
-		// a fetch that never answers: the page may only be drawn at once if the loader returns with
-		// the balance still a promise, so the sponsor's wait is never on the critical path.
-		vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
-		await raised(monthAt(0), 4_000_00);
-
-		const answered = await requestDashboard(HOSTED());
-
-		expect(answered.statusCode).toBe(200);
-		const data = answered.loaderData[DASHBOARD_ID] as Loaded & { balance: Promise<unknown> };
-		expect(data.raisedMonth).toBe('$4,000.00');
-		expect(data.balance).toBeInstanceOf(Promise);
-		const pending = Symbol('pending');
-		expect(await Promise.race([data.balance, Promise.resolve(pending)])).toBe(pending);
-	}, 2_000);
-
-	it('logs what the sponsor said on a refusal, and never the key', async () => {
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		sponsorAnswers(() =>
-			Response.json({ code: 'key_invalid', title: 'Unknown key' }, { status: 401 })
-		);
-
-		await runLoad(HOSTED());
-
-		const line = logged.mock.calls.map((args) => args.join(' ')).join('\n');
-		expect(line).toContain('not_configured');
-		expect(line).toContain('key_invalid');
-		expect(line).not.toContain('spk_test');
-	});
-
-	it('holds a good answer for the next load and never a failed one', async () => {
-		const fake = sponsorAnswers(() => new Response(null, { status: 503 }));
-		await runLoad(HOSTED());
-		await runLoad(HOSTED());
-		expect(fake).toHaveBeenCalledTimes(2);
-
-		fake.mockImplementation(async () => Response.json(BALANCE_BODY));
-		await runLoad(HOSTED());
-		await runLoad(HOSTED());
-		expect(fake).toHaveBeenCalledTimes(3);
-	});
-
-	it('stamps each read with the instant the load started it, so a retry is a new read to the page', async () => {
-		sponsorAnswers(() => Response.json(BALANCE_BODY));
-
-		const before = Date.now();
-		const first = await runLoad(HOSTED());
-		vi.setSystemTime(before + 60_000);
-		const between = Date.now();
-		const second = await runLoad(HOSTED());
-		const after = Date.now();
-
-		const at = (loaded: Loaded) => {
-			expect(loaded.balanceAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-			return Date.parse(loaded.balanceAt ?? '');
-		};
-		expect(at(first)).toBeGreaterThanOrEqual(before);
-		expect(at(first)).toBeLessThanOrEqual(between);
-		expect(at(second)).toBeGreaterThanOrEqual(between);
-		expect(at(second)).toBeLessThanOrEqual(after);
-	});
-
-	it('makes no read and carries no balance key on a self-hosted site', async () => {
-		const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
-
-		const loaded = await runLoad();
-
-		expect(fake).not.toHaveBeenCalled();
-		expect('balance' in loaded).toBe(false);
-		expect('balanceAt' in loaded).toBe(false);
-	});
-
-	it.each([
-		['an empty key', (): Env => ({ ...HOSTED(), SPONSOR_API_KEY: '' })],
-		[
-			'a key without the events secret',
-			(): Env => {
-				const { SPONSOR_EVENTS_SECRET: _, ...keyOnly } = HOSTED();
-				return keyOnly;
-			}
-		]
-	])(
-		'reads %s as self-hosted, as payments does: no balance read, and the per-form split',
-		async (_, env) => {
-			const formId = await namedForm('Winter coat drive');
-			await settledGift(daysAgo(3), { formId, amountMinor: 5_000, provider: 'sponsor' });
-			const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
-
-			const loaded = await runLoad(env());
-
-			expect(fake).not.toHaveBeenCalled();
-			expect('balance' in loaded).toBe(false);
-			expect(loaded.byForm).toEqual([{ formId, name: 'Winter coat drive', raisedMinor: 5_000 }]);
-		}
-	);
-
-	it('sends the key trimmed, as payments reads it', async () => {
-		const fake = sponsorAnswers(() => Response.json(BALANCE_BODY));
-
-		await runLoad({ ...HOSTED(), SPONSOR_API_KEY: ' spk_test\n' });
-
-		const call = fake.mock.calls[0] as unknown as [string, RequestInit];
-		expect(new Headers(call[1].headers).get('authorization')).toBe('Bearer spk_test');
-	});
-
-	it('reads the balance over a host-supplied SponsorTransport without SPONSOR_API_KEY or Authorization header', async () => {
-		const calls: { url: string; headers: Headers }[] = [];
-		const transportFetch: typeof globalThis.fetch = async (input, init) => {
-			calls.push({ url: String(input), headers: new Headers(init?.headers) });
-			return Response.json(BALANCE_BODY);
-		};
-		const bindingHosted = carryingSponsorTransport(bindings, {
-			fetch: transportFetch,
-			cacheKey: 'tenant-hope'
-		});
-
-		const loaded = await runLoad(bindingHosted);
-		expect('balance' in loaded).toBe(true);
-		expect(loaded.balance).toMatchObject({
-			failed: false,
-			availableMinor: BALANCE_BODY.available_minor
-		});
-		expect(calls).toHaveLength(1);
-		expect(calls[0]?.url).toBe('https://better.giving/api/partner/v1/balance');
-		expect(calls[0]?.headers.has('authorization')).toBe(false);
-	});
-});
-
 describe('/admin load — this month against the same days of the last', () => {
 	it('sums the raised figure and the gifts of each side and judges them', async () => {
 		await raised(monthAt(0), 4_000_00);
@@ -901,12 +668,32 @@ describe('/admin load — this month against the same days of the last', () => {
 		const meal = await namedForm('Meal fund');
 		await raised(monthAt(0), 4_000_00);
 		await gift(monthAt(0));
-		await settledGift(monthAt(0), { formId: coat, amountMinor: 200_00, provider: 'sponsor' });
-		await settledGift(monthAt(0), { formId: meal, amountMinor: 300_00, provider: 'sponsor' });
+		await settledGift(monthAt(0), {
+			formId: coat,
+			amountMinor: 200_00,
+			provider: 'stripe',
+			posted: true
+		});
+		await settledGift(monthAt(0), {
+			formId: meal,
+			amountMinor: 300_00,
+			provider: 'stripe',
+			posted: true
+		});
 		await raised(monthAt(-1), 100_00);
 		await gift(monthAt(-1));
-		await settledGift(monthAt(-1), { formId: coat, amountMinor: 100_00, provider: 'sponsor' });
-		await settledGift(monthAt(-1), { formId: meal, amountMinor: 50_00, provider: 'sponsor' });
+		await settledGift(monthAt(-1), {
+			formId: coat,
+			amountMinor: 100_00,
+			provider: 'stripe',
+			posted: true
+		});
+		await settledGift(monthAt(-1), {
+			formId: meal,
+			amountMinor: 50_00,
+			provider: 'stripe',
+			posted: true
+		});
 
 		const { monthToDate } = await runLoad();
 
@@ -1198,13 +985,28 @@ describe('/admin load — no gift in 7 days', () => {
 });
 
 describe('/admin load — raised by form over 30 days', () => {
-	it('lists each form with the money raised through it on a self-hosted site', async () => {
+	it('lists each form with the money raised through it', async () => {
 		const formId = await namedForm('Winter coat drive');
-		await settledGift(daysAgo(3), { formId, amountMinor: 5_000, provider: 'sponsor' });
+		await settledGift(daysAgo(3), { formId, amountMinor: 5_000, provider: 'stripe', posted: true });
 		// a day either side of the 30-day edge: the clock is real here, so the margin is a day, not the ms.
-		await settledGift(daysAgo(29), { formId, amountMinor: 1_000, provider: 'sponsor' });
-		await settledGift(daysAgo(31), { formId, amountMinor: 7_000, provider: 'sponsor' });
-		await settledGift(daysAgo(40), { formId, amountMinor: 9_000, provider: 'sponsor' });
+		await settledGift(daysAgo(29), {
+			formId,
+			amountMinor: 1_000,
+			provider: 'stripe',
+			posted: true
+		});
+		await settledGift(daysAgo(31), {
+			formId,
+			amountMinor: 7_000,
+			provider: 'stripe',
+			posted: true
+		});
+		await settledGift(daysAgo(40), {
+			formId,
+			amountMinor: 9_000,
+			provider: 'stripe',
+			posted: true
+		});
 
 		expect((await runLoad()).byForm).toEqual([
 			{ formId, name: 'Winter coat drive', raisedMinor: 6_000 }
@@ -1213,20 +1015,14 @@ describe('/admin load — raised by form over 30 days', () => {
 
 	it('names a form archived since its gifts, and leaves only a gift through no form unnamed', async () => {
 		const formId = await namedForm('Spring appeal');
-		await settledGift(daysAgo(3), { formId, amountMinor: 5_000, provider: 'sponsor' });
-		await settledGift(daysAgo(4), { amountMinor: 2_000, provider: 'sponsor' });
+		await settledGift(daysAgo(3), { formId, amountMinor: 5_000, provider: 'stripe', posted: true });
+		await settledGift(daysAgo(4), { amountMinor: 2_000, provider: 'stripe', posted: true });
 		await run(stmt(`update form set status = 'archived', archived_at = 0 where id = ?`, formId));
 
-		const byForm = (await runLoad()).byForm ?? [];
+		const byForm = (await runLoad()).byForm;
 		expect(byForm.toSorted((a, b) => b.raisedMinor - a.raisedMinor)).toEqual([
 			{ formId, name: 'Spring appeal', raisedMinor: 5_000 },
 			{ formId: null, name: null, raisedMinor: 2_000 }
 		]);
-	});
-
-	it('carries no byForm key on a hosted site', async () => {
-		sponsorAnswers(() => Response.json(BALANCE_BODY));
-
-		expect('byForm' in (await runLoad(HOSTED()))).toBe(false);
 	});
 });

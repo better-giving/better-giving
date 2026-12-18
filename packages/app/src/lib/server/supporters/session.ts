@@ -12,11 +12,10 @@ import { hashToken, mintToken } from './token';
 
 /**
  * the cookie's name for a response that is `secure` (`cookiesSecure` in ../runtime/cookie-scheme.ts).
- * `__Host-` on https, so a sibling host cannot plant one with `Domain=`, the prefix
- * ../auth/authorize-resume.ts gives its own; the bare name wherever `cookiesSecure` is false (an
- * http pin, an unpinned http connection), since a browser refuses a `Secure` cookie there. a
- * reader looks only for the name its own request's scheme gives. better-auth names its own
- * `better-auth.session_token`, so the two never share a name.
+ * `__Host-` on https, so a sibling host cannot plant one with `Domain=`; the bare name wherever
+ * `cookiesSecure` is false (an http pin, an unpinned http connection), since a browser refuses a
+ * `Secure` cookie there. a reader looks only for the name its own request's scheme gives.
+ * better-auth names its own `better-auth.session_token`, so the two never share a name.
  */
 export function supporterSessionCookieName(secure: boolean): string {
 	return secure ? '__Host-bg_supporter_session' : 'bg_supporter_session';

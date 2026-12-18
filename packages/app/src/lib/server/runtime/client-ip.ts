@@ -14,7 +14,9 @@
 export const CLIENT_IP_HEADER = 'x-better-giving-client-ip';
 
 /**
- * writes the decided address onto `request`, or removes the header where there is none.
+ * returns `request` stamped with the decided address, or with the header removed where there is
+ * none. clones via `new Request` rather than mutating `request.headers` in place so callers with
+ * immutable headers (such as a Cloudflare Workers fetch `Request`) never throw.
  *
  * `peer` is the TCP peer address, `null` where the socket reported none. `trustedHeader` is
  * `TRUSTED_PROXY_HEADER` as configured, unset or blank meaning none.
@@ -23,10 +25,14 @@ export function stampClientIp(
 	request: Request,
 	peer: string | null,
 	trustedHeader: string | undefined
-): void {
+): Request {
 	const address = fromProxy(request.headers, trustedHeader) ?? peer;
-	if (address === null) request.headers.delete(CLIENT_IP_HEADER);
-	else request.headers.set(CLIENT_IP_HEADER, address);
+	if (address === null && !request.headers.has(CLIENT_IP_HEADER)) return request;
+	if (address !== null && request.headers.get(CLIENT_IP_HEADER) === address) return request;
+	const headers = new Headers(request.headers);
+	if (address === null) headers.delete(CLIENT_IP_HEADER);
+	else headers.set(CLIENT_IP_HEADER, address);
+	return new Request(request, { headers });
 }
 
 /** the address `stampClientIp` decided for this request, or `null` where it decided none. */

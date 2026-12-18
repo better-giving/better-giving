@@ -3,8 +3,13 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { jobDoorbell } from '../db/schema';
 import type { Deferred } from '../runtime/deferred';
-import { type DoorbellTransport, type JobGroup, runHandle } from './doorbell';
-import { type Jobs, type OutboxGroup } from './jobs';
+import {
+	type DoorbellTransport,
+	type JobGroup,
+	type TableDoorbellMap,
+	runHandle
+} from './doorbell';
+import type { Jobs, OutboxGroup } from './jobs';
 
 // one job group's run, when a doorbell names it (./doorbell.ts), and the doorbell it leaves for the
 // group's next owed send.
@@ -27,21 +32,21 @@ const OUTBOX_GROUPS: readonly OutboxGroup[] = [
 	'webhooks',
 	'match',
 	'crypto',
-	'refunds',
-	'members',
-	'notifications'
+	'refunds'
 ];
 
-export type RunDeps = {
-	readonly jobs: Jobs;
+export type RunDeps<TGroup extends string = JobGroup> = {
+	readonly jobs: Jobs<TGroup>;
 	/** the database, unwrapped: the run wraps it so its own group's writes ring nothing. */
 	readonly client: Client;
-	readonly transport: DoorbellTransport;
+	readonly transport: DoorbellTransport<TGroup>;
 	readonly deferred: Deferred;
 	/** the database's size in bytes, for the sweep's log line. */
 	readonly databaseBytes: () => Promise<number>;
 	/** the time a run reads as now; the clock unless a spec holds it. */
 	readonly now?: () => Date;
+	readonly tableGroups?: TableDoorbellMap<TGroup>;
+	readonly outboxGroups?: readonly Exclude<TGroup, 'sweep'>[];
 };
 
 /**
@@ -49,12 +54,15 @@ export type RunDeps = {
  * still leaves it: that doorbell is the retry. it rejects only where the doorbell could not be
  * left, so the caller knows the group has none.
  */
-export async function runJobGroup(group: JobGroup, deps: RunDeps): Promise<void> {
+export async function runJobGroup<TGroup extends string = JobGroup>(
+	group: TGroup,
+	deps: RunDeps<TGroup>
+): Promise<void> {
 	const clock = deps.now ?? (() => new Date());
 	const db = runHandle(deps.client, deps, group);
 	if (group === 'sweep') return sweep(db, deps, clock);
 
-	const job = deps.jobs[group];
+	const job = deps.jobs[group as Exclude<TGroup, 'sweep'>];
 	const before = await job.nextDue(db, clock());
 	await logThrow(group, job.run(db, clock()));
 	const finished = clock();
@@ -62,7 +70,7 @@ export async function runJobGroup(group: JobGroup, deps: RunDeps): Promise<void>
 	if (delay !== null) await ringLater(group, db, deps.transport, finished, delay);
 }
 
-async function logThrow(group: JobGroup, job: Promise<void>): Promise<void> {
+async function logThrow(group: string, job: Promise<void>): Promise<void> {
 	try {
 		await job;
 	} catch (error) {
@@ -86,10 +94,10 @@ function nextDelay(before: Date | null, after: Date | null, finished: Date): num
  * statement, so two runs finishing together leave one doorbell, the earlier. a ring the transport
  * refuses gives the claim back, since it would hold back the next run's.
  */
-export async function ringLater(
-	group: JobGroup,
+export async function ringLater<TGroup extends string = JobGroup>(
+	group: TGroup,
 	db: Db,
-	transport: DoorbellTransport,
+	transport: DoorbellTransport<TGroup>,
 	now: Date,
 	delayMs: number
 ): Promise<void> {
@@ -118,30 +126,34 @@ export async function ringLater(
 
 /**
  * the daily sweep: its own doorbell a day on, first, so a job that throws cannot lose it; then the
- * spent links, codes and sessions, keys unused for 90 days (`IDLE_KEY_REVOKE_MS` in
- * ../connector/keys.ts) and the sponsor pull; then a doorbell for each group owed within the day,
- * last, so the rows the pull settled are among them. a doorbell lost between a write and its ring
- * is found here. a job that throws stops none of the rest and is logged; tomorrow's sweep is its
- * retry.
+ * spent links, codes and sessions, and keys unused for 90 days (`IDLE_KEY_REVOKE_MS` in
+ * ../connector/keys.ts); then a doorbell for each group owed within the day. a doorbell lost between
+ * a write and its ring is found here. a job that throws stops none of the rest and is logged;
+ * tomorrow's sweep is its retry.
  */
-async function sweep(db: Db, deps: RunDeps, clock: () => Date): Promise<void> {
-	await ringLater('sweep', db, deps.transport, clock(), DAY_MS);
+async function sweep<TGroup extends string = JobGroup>(
+	db: Db,
+	deps: RunDeps<TGroup>,
+	clock: () => Date
+): Promise<void> {
+	await ringLater('sweep' as TGroup, db, deps.transport, clock(), DAY_MS);
 	await logThrow('sweep', deps.jobs.sweep(db, clock()));
 	await ringOwedGroups(db, deps, clock);
 	console.log(`database size: ${await deps.databaseBytes()} bytes`);
 }
 
 /** a doorbell for each group owed within the day, at its due time, or now where it is overdue. */
-export async function ringOwedGroups(
+export async function ringOwedGroups<TGroup extends string = JobGroup>(
 	db: Db,
-	deps: Pick<RunDeps, 'jobs' | 'transport'>,
+	deps: Pick<RunDeps<TGroup>, 'jobs' | 'transport' | 'outboxGroups'>,
 	clock: () => Date
 ): Promise<void> {
-	for (const group of OUTBOX_GROUPS) {
+	const groups = deps.outboxGroups ?? (OUTBOX_GROUPS as readonly Exclude<TGroup, 'sweep'>[]);
+	for (const group of groups) {
 		const due = clock();
 		const at = await deps.jobs[group].nextDue(db, due);
 		if (at === null) continue;
 		const wait = Math.max(0, at.getTime() - due.getTime());
-		if (wait <= DAY_MS) await ringLater(group, db, deps.transport, due, wait);
+		if (wait <= DAY_MS) await ringLater(group as TGroup, db, deps.transport, due, wait);
 	}
 }

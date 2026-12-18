@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
 	ORG_PROFILE_FIELDS,
 	parseOrgProfile,
+	type OptionalOrgField,
 	type OrgProfileFieldErrors,
 	type OrgProfileFormValues,
 	type ParsedOrgProfile
@@ -444,5 +445,57 @@ describe('parseOrgProfile — the social links', () => {
 		expect(Object.keys(rejected({ ...MINIMAL, city: '' }, ['https://example.org'])).sort()).toEqual(
 			['city', 'social_links']
 		);
+	});
+});
+
+describe('parseOrgProfile — optional fields option', () => {
+	it('accepts omitted optional fields as null and narrows only those fields at the type level', () => {
+		const fields: readonly OptionalOrgField[] = ['tax_id', 'address_line1', 'city', 'country'];
+		const allOptional = parseOrgProfile({ legal_name: 'Hope Foundation' }, [], {
+			optional: fields
+		});
+		expect(allOptional.ok).toBe(true);
+		if (!allOptional.ok) throw new Error('expected legal_name alone to parse');
+		expect(allOptional.value).toMatchObject({
+			legalName: 'Hope Foundation',
+			taxId: null,
+			addressLine1: null,
+			city: null,
+			country: null
+		});
+		expectTypeOf(allOptional.value.taxId).toEqualTypeOf<string | null>();
+		expectTypeOf(allOptional.value.legalName).toEqualTypeOf<string>();
+
+		const taxOptional = parseOrgProfile(
+			{
+				legal_name: 'Hope Foundation',
+				address_line1: '12 Kigali Rd',
+				city: 'Kigali',
+				country: 'RW'
+			},
+			[],
+			{ optional: ['tax_id'] }
+		);
+		expect(taxOptional.ok).toBe(true);
+		if (!taxOptional.ok) throw new Error('expected tax_id optional to parse');
+		expect(taxOptional.value.taxId).toBeNull();
+		expectTypeOf(taxOptional.value.taxId).toEqualTypeOf<string | null>();
+		expectTypeOf(taxOptional.value.city).toEqualTypeOf<string>();
+	});
+
+	it('still validates non-blank values on optional fields and still requires un-exempted fields', () => {
+		const badTaxId = parseOrgProfile({ legal_name: 'Hope Foundation', tax_id: '123' }, [], {
+			optional: ['tax_id', 'address_line1', 'city', 'country']
+		});
+		expect(badTaxId.ok).toBe(false);
+		expect(badTaxId.ok === false && badTaxId.errors.tax_id).toBeDefined();
+
+		const missingCity = parseOrgProfile(
+			{ legal_name: 'Hope Foundation', address_line1: '12 Kigali Rd', country: 'RW' },
+			[],
+			{ optional: ['tax_id'] }
+		);
+		expect(missingCity.ok).toBe(false);
+		expect(missingCity.ok === false && missingCity.errors.city).toBe('required');
 	});
 });

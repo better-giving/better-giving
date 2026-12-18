@@ -17,16 +17,23 @@
 export const COOKIE_SCHEME_HEADER = 'x-better-giving-cookie-scheme';
 
 /**
- * writes the scheme of `pinnedOrigin` onto `request`, or removes the header where nothing is
- * pinned. `pinnedOrigin` is `readPin`'s origin (../auth/env.ts), null where it names none.
+ * returns `request` stamped with the scheme of `pinnedOrigin`, or with the header removed where
+ * nothing is pinned. clones via `new Request` rather than mutating `request.headers` in place so
+ * callers with immutable headers never throw. `pinnedOrigin` is `readPin`'s origin
+ * (../auth/env.ts), null where it names none.
  */
-export function stampCookieScheme(request: Request, pinnedOrigin: string | null): void {
+export function stampCookieScheme(request: Request, pinnedOrigin: string | null): Request {
 	const scheme = pinnedOrigin === null ? null : new URL(pinnedOrigin).protocol;
 	if (scheme === 'https:' || scheme === 'http:') {
-		request.headers.set(COOKIE_SCHEME_HEADER, scheme);
-	} else {
-		request.headers.delete(COOKIE_SCHEME_HEADER);
+		if (request.headers.get(COOKIE_SCHEME_HEADER) === scheme) return request;
+		const headers = new Headers(request.headers);
+		headers.set(COOKIE_SCHEME_HEADER, scheme);
+		return new Request(request, { headers });
 	}
+	if (!request.headers.has(COOKIE_SCHEME_HEADER)) return request;
+	const headers = new Headers(request.headers);
+	headers.delete(COOKIE_SCHEME_HEADER);
+	return new Request(request, { headers });
 }
 
 /** whether a cookie written in answer to `request` is `Secure`. */

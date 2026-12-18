@@ -6,7 +6,24 @@ const PEER = '10.0.0.5';
 /** a request as it reaches the server, carrying `headers`, stamped from `peer` under `trusted`. */
 function arrived(headers: Record<string, string>, trusted?: string, peer: string | null = PEER) {
 	const request = new Request('https://donate.example.org/api/v1/forms/frm_a/config', { headers });
-	stampClientIp(request, peer, trusted);
+	return stampClientIp(request, peer, trusted);
+}
+
+/** a request whose headers cannot be mutated in place, as in a Workers fetch handler. */
+function immutableRequest(url: string, init: RequestInit = {}): Request {
+	const request = new Request(url, init);
+	const immutableHeaders = new Proxy(request.headers, {
+		get(target, prop) {
+			if (prop === 'set' || prop === 'delete' || prop === 'append') {
+				return () => {
+					throw new TypeError("Can't modify immutable headers");
+				};
+			}
+			const value = Reflect.get(target, prop, target);
+			return typeof value === 'function' ? value.bind(target) : value;
+		}
+	});
+	Object.defineProperty(request, 'headers', { get: () => immutableHeaders });
 	return request;
 }
 
@@ -55,5 +72,16 @@ describe('the client address a request is stamped with', () => {
 
 	it('is null where there is neither a header nor a peer, whatever the caller sent', () => {
 		expect(clientIp(arrived({ [CLIENT_IP_HEADER]: '198.51.100.9' }, undefined, null))).toBeNull();
+	});
+
+	it('returns a stamped copy without mutating immutable request headers, preserving POST bodies', async () => {
+		const request = immutableRequest('https://donate.example.org/api/v1/forms/frm_a/donations', {
+			method: 'POST',
+			headers: { [CLIENT_IP_HEADER]: '198.51.100.9' },
+			body: JSON.stringify({ amount: 500 })
+		});
+		const stamped = stampClientIp(request, PEER, undefined);
+		expect(clientIp(stamped)).toBe(PEER);
+		expect(await stamped.text()).toBe(JSON.stringify({ amount: 500 }));
 	});
 });

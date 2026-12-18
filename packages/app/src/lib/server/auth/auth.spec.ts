@@ -6,10 +6,7 @@ import type { Db } from '$lib/server/db/client';
 import * as schema from '$lib/server/db/schema';
 import {
 	authAccount,
-	authJwks,
 	authMemberInvitation,
-	authOauthAccessToken,
-	authOauthClient,
 	authSession,
 	authSigningKey,
 	authUser,
@@ -534,78 +531,4 @@ describe('schema coverage', () => {
 			}
 		}
 	});
-});
-
-/** the tables behind the models a provider instance adds (./provider-plugins.ts). */
-const PROVIDER_MODELS = {
-	jwks: authJwks,
-	oauthClient: authOauthClient,
-	oauthAccessToken: authOauthAccessToken
-} as const;
-
-/** an instance as a provider route builds it. */
-function providerAuth() {
-	return createAuth({} as Db, TEST_ENV, {
-		secret: TEST_SECRET,
-		requestOrigin: DEPLOYED_ORIGIN,
-		provider: { issuer: DEPLOYED_ORIGIN }
-	});
-}
-
-describe('the provider’s models', () => {
-	// no refresh token is issued and the one client skips consent (./provider-plugins.ts), so
-	// nothing asks for those two models.
-	it('prefixes each, and leaves oauthRefreshToken and oauthConsent with no table', async () => {
-		const ctx = await providerAuth().$context;
-		expect(
-			Object.fromEntries(Object.entries(ctx.tables).map(([k, t]) => [k, t.modelName]))
-		).toEqual({
-			user: 'authUser',
-			session: 'authSession',
-			account: 'authAccount',
-			verification: 'authVerification',
-			jwks: 'authJwks',
-			oauthClient: 'authOauthClient',
-			oauthRefreshToken: 'oauthRefreshToken',
-			oauthAccessToken: 'authOauthAccessToken',
-			oauthConsent: 'oauthConsent'
-		});
-		expect(schemaTableNames()).not.toContain('auth_oauth_refresh_token');
-		expect(schemaTableNames()).not.toContain('auth_oauth_consent');
-	});
-
-	// its after-hook resumes an authorize on any call that sets a session cookie, past the checks
-	// in `src/routes/oauth2.authorize.ts`.
-	it('runs none of the oauth provider’s hooks', async () => {
-		const ctx = await providerAuth().$context;
-		const plugin = ctx.options.plugins?.find((p) => p.id === 'oauth-provider');
-		expect(plugin).toBeDefined();
-		expect(plugin?.hooks).toBeUndefined();
-	});
-
-	it.each(Object.entries(PROVIDER_MODELS))(
-		'provides every column better-auth declares on %s',
-		async (model, table) => {
-			const ctx = await providerAuth().$context;
-			const declared = mustDeclare(ctx.tables, model);
-			const columns = getTableColumns(table as never) as Record<
-				string,
-				{ notNull: boolean; hasDefault: boolean }
-			>;
-			const expected = new Set(['id']);
-			for (const [field, attributes] of Object.entries(declared.fields)) {
-				const key = attributes.fieldName ?? field;
-				expected.add(key);
-				const column = columns[key];
-				expect(column, `${model}.${key} is missing from the drizzle table`).toBeDefined();
-				if (column && attributes.required !== false) {
-					expect(column.notNull, `${model}.${key} should be NOT NULL`).toBe(true);
-				}
-				if (column && attributes.required === false) {
-					expect(column.notNull === false || column.hasDefault).toBe(true);
-				}
-			}
-			expect(Object.keys(columns).filter((key) => !expected.has(key))).toEqual([]);
-		}
-	);
 });

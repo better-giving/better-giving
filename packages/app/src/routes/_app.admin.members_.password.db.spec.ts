@@ -125,8 +125,7 @@ async function signInAsMember(email: string = MEMBER): Promise<string> {
 	const invited = await inviteMember(db, {
 		email,
 		now: new Date(),
-		actor: STAFF_USER_ID,
-		role: 'member'
+		invitedBy: STAFF_USER_ID
 	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 

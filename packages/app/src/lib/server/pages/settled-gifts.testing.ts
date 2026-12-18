@@ -18,7 +18,6 @@ import {
 	INTERVAL_METADATA_KEY,
 	type PaymentProvider,
 	refusing,
-	type Reversal,
 	type Settlement
 } from '../payments/provider';
 import { soleProcessor } from '../payments/processors.testing';
@@ -47,34 +46,6 @@ function settling(db: Db, settlement: Settlement): SettleDeps {
 		...refusing('stripe', 'unsupported', 'not part of the settlement path'),
 		readSettlement: async () => ({ ok: true, value: settlement })
 	});
-}
-
-/**
- * the sponsor as a settlement read: the same figure back, under the processor whose gifts the
- * sponsor takes and pays the organisation out for (`paidOutByDonee` in ../payments/provider.ts).
- */
-function sponsorReads(txn: string, settlement: Settlement): PaymentProvider {
-	return {
-		...refusing('sponsor', 'unsupported', 'not part of the settlement path'),
-		readSettlement: async () => ({ ok: true, value: { ...settlement, providerTxnId: txn } })
-	};
-}
-
-/** a gift the site's fiscal sponsor settled through `formId`, the way production settles one. */
-export async function sponsorGift(
-	db: Db,
-	formId: string,
-	amountMinor: number,
-	email?: string,
-	receivedAt?: Date
-): Promise<{ txn: string; donationId: string; paymentId: string }> {
-	const gift = await noteGift(db, formId, {
-		amountMinor,
-		...(email === undefined ? {} : { email }),
-		...(receivedAt === undefined ? {} : { receivedAt }),
-		processor: 'sponsor'
-	});
-	return { ...gift, paymentId: await inboundPaymentId(db, gift.donationId) };
 }
 
 /** the gift's own inbound payment row, which is the id the read API and the destinations name it by. */
@@ -118,8 +89,6 @@ export type NoteGiftOver = {
 	/** a fixed address makes the gifts one donor; left out, each gift is its own donor. */
 	readonly email?: string;
 	readonly receivedAt?: Date;
-	/** the processor that settles it; `'sponsor'` for a gift the site's fiscal sponsor takes. */
-	readonly processor?: 'stripe' | 'sponsor';
 };
 
 /**
@@ -138,8 +107,7 @@ export async function noteGift(
 		firstName = 'Ada',
 		lastName = 'Okafor',
 		email,
-		receivedAt = new Date('2026-09-10T11:00:00.000Z'),
-		processor = 'stripe'
+		receivedAt = new Date('2026-09-10T11:00:00.000Z')
 	}: NoteGiftOver = {}
 ): Promise<{ txn: string; donationId: string }> {
 	sequence += 1;
@@ -161,7 +129,7 @@ export async function noteGift(
 		formId,
 		origin: null,
 		currency,
-		processor,
+		processor: 'stripe',
 		totalMinor: amountMinor,
 		feeMinor: 0,
 		lines: [
@@ -178,17 +146,8 @@ export async function noteGift(
 	});
 	if (!recorded.ok) throw new Error(`the fixture gift was not recorded: ${recorded.detail}`);
 	if (!settles) return { txn, donationId };
-	await settleGift(db, { txn, donationId }, { amountMinor, currency, processor });
+	await settleGift(db, { txn, donationId }, { amountMinor, currency });
 	return { txn, donationId };
-}
-
-/**
- * the outcome a delivery that does what it was sent to do answers a gift on each processor: a posted
- * gift is `posted`, and one the sponsor took is `updated`, since nothing of it is posted
- * (`recordedForDonee` in ../donations/reverse.ts, `settleForDonee` in ../donations/settle.ts).
- */
-function firstOutcome(processor: 'stripe' | 'sponsor'): 'posted' | 'updated' {
-	return processor === 'sponsor' ? 'updated' : 'posted';
 }
 
 /** `result` as the outcome the fixture means, or a throw naming what it did instead. */
@@ -206,7 +165,6 @@ function stood(what: string, result: SettleResult, meant: readonly string[]): st
 export type SettleGiftOver = {
 	readonly amountMinor: number;
 	readonly currency?: string;
-	readonly processor?: 'stripe' | 'sponsor';
 	/** the time the processor says the money moved, which is not the time the delivery lands. */
 	readonly occurredAt?: Date;
 	/** the same delivery sent again, which answers `already_posted` and changes nothing. */
@@ -220,13 +178,7 @@ export type SettleGiftOver = {
 export async function settleGift(
 	db: Db,
 	{ txn, donationId }: { txn: string; donationId: string },
-	{
-		amountMinor,
-		currency = 'USD',
-		processor = 'stripe',
-		occurredAt = SETTLED_AT,
-		again = false
-	}: SettleGiftOver
+	{ amountMinor, currency = 'USD', occurredAt = SETTLED_AT, again = false }: SettleGiftOver
 ): Promise<string> {
 	const settlement: Settlement = {
 		providerTxnId: txn,
@@ -239,13 +191,11 @@ export async function settleGift(
 		occurredAt,
 		arrival: null
 	};
-	const settled = await settleTransaction(
-		processor === 'sponsor' ? through(db, sponsorReads(txn, settlement)) : settling(db, settlement),
-		{ providerTxnId: txn, eventId: `evt_${txn}` }
-	);
-	return stood('the fixture gift did not settle', settled, [
-		again ? 'already_posted' : firstOutcome(processor)
-	]);
+	const settled = await settleTransaction(settling(db, settlement), {
+		providerTxnId: txn,
+		eventId: `evt_${txn}`
+	});
+	return stood('the fixture gift did not settle', settled, [again ? 'already_posted' : 'posted']);
 }
 
 /** how far above what `receivedPledge` marks received its IRA (QCD) pledge was for. */
@@ -319,15 +269,13 @@ export async function receivedPledge(
 
 /**
  * part or all of the charge on `txn` refunded, as the processor reads the refund back; the outcome
- * it answered. a refund of money an open dispute holds is read as that dispute's loss and, on the
- * sponsor, answers `updated`, as every sponsored reversal does. a `providerReversalId` names a
+ * it answered. a refund of money an open dispute holds is read as that dispute's loss. a `providerReversalId` names a
  * delivery a case sends twice, so the repeat's `already_posted` is accepted too.
  */
 export async function refund(
 	db: Db,
 	txn: string,
 	amountMinor: number,
-	processor: 'stripe' | 'sponsor' = 'stripe',
 	/** the reversal's own id, so a case can send the same refund twice; a new one by default. */
 	providerReversalId?: string,
 	/** when the refund moved the money, which is the month it comes off raised in. */
@@ -336,7 +284,7 @@ export async function refund(
 	sequence += 1;
 	const reversalId = providerReversalId ?? `re_goal_${sequence}`;
 	const refunded = await recordReversal(
-		through(db, refusing(processor, 'unsupported', 'not part of the refund path')),
+		through(db, refusing('stripe', 'unsupported', 'not part of the refund path')),
 		{
 			kind: 'refund',
 			reversedTxnId: txn,
@@ -350,7 +298,7 @@ export async function refund(
 		`evt_${reversalId}`
 	);
 	return stood('the fixture refund was not recorded', refunded, [
-		firstOutcome(processor),
+		'posted',
 		...(providerReversalId === undefined ? [] : ['already_posted'])
 	]);
 }
@@ -367,7 +315,6 @@ export async function dispute(
 	txn: string,
 	amountMinor: number | null = null,
 	closes?: 'won' | 'lost',
-	processor: 'stripe' | 'sponsor' = 'stripe',
 	providerReversalId?: string,
 	/** when the dispute withdrew the money, which is the month it comes off raised in. */
 	occurredAt: Date = new Date('2026-09-20T12:00:00.000Z')
@@ -375,7 +322,7 @@ export async function dispute(
 	sequence += 1;
 	const reversalId = providerReversalId ?? `dp_goal_${sequence}`;
 	const opened = await recordReversal(
-		through(db, refusing(processor, 'unsupported', 'not part of the dispute path')),
+		through(db, refusing('stripe', 'unsupported', 'not part of the dispute path')),
 		{
 			reversedTxnId: txn,
 			providerReversalId: reversalId,
@@ -392,26 +339,25 @@ export async function dispute(
 		`evt_dp_goal_${sequence}`
 	);
 	stood('the fixture dispute was not recorded', opened, [
-		firstOutcome(processor),
+		'posted',
 		...(providerReversalId === undefined ? [] : ['already_posted'])
 	]);
-	if (closes !== undefined) await closeDispute(db, txn, reversalId, closes, amountMinor, processor);
+	if (closes !== undefined) await closeDispute(db, txn, reversalId, closes, amountMinor);
 	return reversalId;
 }
 
 /**
  * the dispute `providerReversalId` that `dispute` opened on `txn`, closed the way the processor
  * decides: `'won'` returns the money, `'lost'` leaves `amountMinor` of it gone (the whole charge
- * where that is null). a close on the sponsor answers `updated`; a posted gift's close is left to
- * the books' own answer, since which of `posted` and `updated` it gives depends on the settle-up.
+ * where that is null). a posted gift's close is left to the books' own answer, since which of
+ * `posted` and `updated` it gives depends on the settle-up.
  */
 export async function closeDispute(
 	db: Db,
 	txn: string,
 	providerReversalId: string,
 	closes: 'won' | 'lost',
-	amountMinor: number | null = null,
-	processor: 'stripe' | 'sponsor' = 'stripe'
+	amountMinor: number | null = null
 ): Promise<string> {
 	sequence += 1;
 	const facts = {
@@ -422,7 +368,7 @@ export async function closeDispute(
 	};
 	const closedAt = new Date('2026-09-25T12:00:00.000Z');
 	const closed = await recordReversal(
-		through(db, refusing(processor, 'unsupported', 'not part of the dispute path')),
+		through(db, refusing('stripe', 'unsupported', 'not part of the dispute path')),
 		closes === 'won'
 			? { ...facts, kind: 'dispute_won', occurredAt: closedAt, feeReturnedMinor: null }
 			: {
@@ -437,11 +383,7 @@ export async function closeDispute(
 		`evt_dp_close_goal_${sequence}`
 	);
 	if (!closed.ok) throw new Error(`the fixture dispute was not closed: ${closed.detail}`);
-	return stood(
-		'the fixture dispute was not closed',
-		closed,
-		processor === 'sponsor' ? ['updated'] : ['posted', 'updated']
-	);
+	return stood('the fixture dispute was not closed', closed, ['posted', 'updated']);
 }
 
 /**
