@@ -132,17 +132,17 @@ describe('a bundle that refuses the env', () => {
 	});
 });
 
-// static/ stands in for build/client/: vite copies the public directory into it whole, dot
-// directories included.
+// static/ stands in for build/client/: vite copies the public directory (../vite.config.ts) into it
+// whole, dot directories included.
 const STATIC_DIR = resolve(import.meta.dirname, '../static');
 
-/** where stripe's live mode reads the apple pay domain association file. */
+/** the path apple's servers fetch the domain association file from (../static/_headers). */
 const APPLE_PAY_FILE = '/.well-known/apple-developer-merchantid-domain-association';
 
 // sha256 of the file as downloaded from
 // https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association (9094 bytes, no
-// trailing newline). it changes only when stripe reissues the file; a diff here from an editor or
-// line-ending rewrite is the failure this pin exists to catch.
+// trailing newline). it changes only when stripe reissues the file; a committed copy an editor or a
+// line-ending rewrite altered fails it.
 const APPLE_PAY_FILE_SHA256 = '2de7b483319c713bf649352f7f158f1fedbda92f546bebfe576ae0a2d2c526c6';
 
 describe('the apple pay domain association file', () => {
