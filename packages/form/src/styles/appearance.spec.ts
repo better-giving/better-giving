@@ -202,7 +202,7 @@ describe('stripeAppearance', () => {
 		expect(floored.variables.fontSizeBase).toBe('13.125px');
 	});
 
-	it('stands the typed field at the height of the text box beside it', () => {
+	it('pads and lines the typed field at a floored and a raised root', () => {
 		// `.ds-field-input` in ../registry/styles/field-css.css: two and a half spacing units of
 		// padding around a line 1.25 / 0.875 of the field's size, plus the edge. both halves follow
 		// the card's root, and the line follows the floored size rather than the root itself.
@@ -213,12 +213,21 @@ describe('stripeAppearance', () => {
 		expect(raised.rules['.Input']).toMatchObject({ padding: '11.25px', lineHeight: '25.7143px' });
 	});
 
-	it('sends no height half that did not resolve to px', () => {
-		// an `em` padding inside the frame resolves against whatever size the provider applied, and a
-		// line with no field size under it has nothing to be a share of.
-		const appearance = stripeAppearance(reader({ 'font-size': '' }));
+	// each half is sent on its own resolving, so each is dropped on its own: a case that blanks both
+	// at once passes with either guard removed.
+	it('sends the line but not the padding when the spacing unit did not resolve', () => {
+		// an `em` padding inside the frame resolves against whatever size the provider applied.
+		const appearance = stripeAppearance(reader({ '--_sp1': '' }));
 
+		expect(appearance.rules['.Input']).toMatchObject({ lineHeight: '22.8571px' });
 		expect(appearance.rules['.Input']).not.toHaveProperty('padding');
+	});
+
+	it('sends the padding but not the line when the root did not resolve', () => {
+		// a line with no field size under it has nothing to be a share of; an absolute unit still pads.
+		const appearance = stripeAppearance(reader({ '--_sp1': '4px', 'font-size': '' }));
+
+		expect(appearance.rules['.Input']).toMatchObject({ padding: '10px' });
 		expect(appearance.rules['.Input']).not.toHaveProperty('lineHeight');
 	});
 
