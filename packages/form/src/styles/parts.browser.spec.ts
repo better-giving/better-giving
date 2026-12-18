@@ -15,7 +15,6 @@ import { createPledgeBlock } from '../pledge-screen';
 import type { CheckoutPorts } from '../ports';
 import type { FormConfig } from '../v1';
 import { CARD_THEME } from '../parts';
-import inputGroupSheet from '../registry/styles/input-group-css.css?inline';
 import { createSkeleton } from '../views';
 import layoutSheet from './layout.css?inline';
 import partSheet from './parts.css?inline';
@@ -584,7 +583,7 @@ describe('the sizes the card draws its type at', () => {
 
 	// iOS Safari zooms the host's page when a focused control computes below 16px. the registry's
 	// standalone text box is drawn at `0.875rem` and held at 16px by `./parts.css`; the grouped
-	// `.ds-float-input` is held there only on a coarse pointer, read off the sheets below.
+	// `.ds-float-input` is held there only on a touch screen, measured below.
 	for (const root of ['16px', '10px']) {
 		it(`draws no standalone box a donor types or picks in under 16px, on a host whose root is ${root}`, async () => {
 			document.documentElement.style.fontSize = root;
@@ -605,12 +604,12 @@ describe('the sizes the card draws its type at', () => {
 
 	// the grouped boxes, the two under `Your name` and the IRA (QCD) custodian box in its own shadow
 	// root (../ira-panel.ts), take no floor from `./parts.css`: their 16px is the registry's
-	// `@media (pointer: coarse)` rule in `input-group-css.css` alone, which a local rule behind a
-	// media condition could undo with every fine-pointer case still green.
+	// `@media (pointer: coarse)` rule in `input-group-css.css` alone, which any local rule that wins
+	// the cascade on a touch screen would undo with every fine-pointer case still green.
 	//
-	// the coarse case reads the sheets rather than emulating touch: chromium's touch emulation leaves
-	// `hover: none` behind once it is turned off, which takes every later hover case in this run with
-	// it, and its media emulation does not take `pointer`.
+	// the touch case swaps the sheets' pointer and hover conditions rather than emulating touch:
+	// chromium's touch emulation leaves `hover: none` behind once it is turned off, which takes every
+	// later hover case in this run with it, and its media emulation does not take `pointer`.
 	describe('the grouped boxes a donor types in', () => {
 		function groupedBoxes(shadow: ShadowRoot, iraHost: HTMLElement): HTMLElement[] {
 			return [
@@ -621,68 +620,33 @@ describe('the sizes the card draws its type at', () => {
 			];
 		}
 
-		type Setter = { value: string; media: string[]; registry: boolean };
-
-		/** every style rule's text in the registry's `input-group-css` sheet, as the browser writes it. */
-		function registryRules(): Set<string> {
-			const sheet = new CSSStyleSheet();
-			sheet.replaceSync(inputGroupSheet);
-			const texts = new Set<string>();
-			const walk = (rules: CSSRuleList) => {
-				for (const rule of Array.from(rules)) {
-					if (rule instanceof CSSStyleRule) texts.add(rule.cssText);
-					if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) walk(rule.cssRules);
-				}
-			};
-			walk(sheet.cssRules);
-			return texts;
-		}
-
 		/**
-		 * every rule adopted into `scope` that sets the font size of one of `boxes`, with the media
-		 * conditions it sits under and whether it is one of the registry's own rules. the browser's
-		 * selector matching decides which rules reach a box, so `:where(…)`, `[part~='field']` or a
-		 * type selector count the same as the class; a rule held to `:focus` or `:hover` counts too,
-		 * since the box is read at rest.
+		 * adopts `scope`'s sheets as a touch screen reads them, each pointer and hover condition swapped
+		 * for one that always or never holds, so the browser's own cascade, with every local rule,
+		 * selector and container condition in it, decides what the boxes draw at. returns the undo.
 		 */
-		function fontSizeSetters(scope: ShadowRoot, boxes: readonly HTMLElement[]): Setter[] {
-			const found: Setter[] = [];
-			const registry = registryRules();
-			const reaches = (selector: string) => {
-				const atRest = selector.replace(
-					/:(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g,
-					''
+		function asTouch(scope: ShadowRoot): () => void {
+			// a copy: the getter hands back the live list, which the swap below would overwrite.
+			const original = [...scope.adoptedStyleSheets];
+			const always = '(width >= 0px)';
+			const never = '(width < 0px)';
+			scope.adoptedStyleSheets = original.map((sheet) => {
+				const touch = new CSSStyleSheet();
+				touch.replaceSync(
+					Array.from(sheet.cssRules, (rule) => rule.cssText)
+						.join('\n')
+						.replace(/\((any-)?pointer:\s*coarse\)/g, always)
+						.replace(/\((any-)?pointer:\s*(fine|none)\)/g, never)
+						.replace(/\((any-)?hover:\s*none\)/g, always)
+						.replace(/\((any-)?hover:\s*hover\)/g, never)
+						.replace(/\((any-)?pointer\)/g, always)
+						.replace(/\((any-)?hover\)/g, never)
 				);
-				return boxes.some((box) => {
-					for (const one of [selector, atRest]) {
-						try {
-							if (box.matches(one)) return true;
-						} catch {
-							// a selector `matches` cannot take, such as one ending in a pseudo-element, styles no box.
-						}
-					}
-					return false;
-				});
+				return touch;
+			});
+			return () => {
+				scope.adoptedStyleSheets = original;
 			};
-			const walk = (rules: CSSRuleList, media: string[]) => {
-				for (const rule of Array.from(rules)) {
-					if (rule instanceof CSSStyleRule) {
-						const value = rule.style.fontSize || rule.style.getPropertyValue('font');
-						if (value !== '' && reaches(rule.selectorText)) {
-							found.push({ value, media, registry: registry.has(rule.cssText) });
-						}
-						walk(rule.cssRules, media);
-					} else if (rule instanceof CSSMediaRule) {
-						walk(rule.cssRules, [...media, rule.conditionText]);
-					} else if (rule instanceof CSSGroupingRule) {
-						walk(rule.cssRules, media);
-					}
-				}
-			};
-			for (const sheet of [...scope.adoptedStyleSheets, ...Array.from(scope.styleSheets)]) {
-				walk(sheet.cssRules, []);
-			}
-			return found;
 		}
 
 		for (const root of ['16px', '10px']) {
@@ -698,38 +662,26 @@ describe('the sizes the card draws its type at', () => {
 				}
 			});
 
-			it(`holds them at 16px under a coarse pointer by the registry’s rule alone, on a host whose root is ${root}`, async () => {
-				document.documentElement.style.fontSize = root;
-				const { shadow, iraHost } = await custodianOnReview();
+			// 335px is the interior a 375px page leaves the card, where the card's narrow container
+			// rules hold.
+			for (const width of ['', '335px']) {
+				it(`holds them at 16px on a touch screen, on a host whose root is ${root}${width === '' ? '' : ` and a ${width} card`}`, async () => {
+					document.documentElement.style.fontSize = root;
+					const { shadow, iraHost } = await custodianOnReview();
+					(shadow.host as HTMLElement).style.inlineSize = width;
+					const grouped = groupedBoxes(shadow, iraHost);
 
-				for (const scope of [shadow, iraHost.shadowRoot as ShadowRoot]) {
-					const boxes = Array.from(scope.querySelectorAll<HTMLElement>('.ds-float-input'));
-					const box = boxes[0] as HTMLElement;
-					const setters = fontSizeSetters(scope, boxes);
-					const coarse = setters.filter((setter) =>
-						setter.media.some((condition) => /pointer:\s*coarse/.test(condition))
-					);
+					expect(grouped.map((box) => box.id)).toEqual(['first-name', 'last-name', 'custodian']);
+					for (const box of grouped) expect(px(box), box.id).toBeLessThan(16);
 
-					expect(coarse.length, box.id).toBe(1);
-					// a local rule on every pointer, such as the form's own `font-size: inherit` reset on
-					// controls, is the fine-pointer rows' to catch; only one behind a media condition can
-					// undo the registry's on a phone while those rows stay green.
-					expect(
-						setters
-							.filter((setter) => !setter.registry && setter.media.length > 0)
-							.map((setter) => `${setter.media.join(' and ')} ${setter.value}`),
-						box.id
-					).toEqual([]);
-
-					// the coarse value resolved beside the box, so it reads the `--ds-rem` the box inherits.
-					const probe = document.createElement('span');
-					probe.style.fontSize = coarse[0]?.value ?? '';
-					(box.parentElement as HTMLElement).appendChild(probe);
-					const drawn = parseFloat(getComputedStyle(probe).fontSize);
-					probe.remove();
-					expect(drawn, box.id).toBe(16);
-				}
-			});
+					const undo = [shadow, iraHost.shadowRoot as ShadowRoot].map(asTouch);
+					try {
+						for (const box of grouped) expect(px(box), box.id).toBe(16);
+					} finally {
+						for (const back of undo) back();
+					}
+				});
+			}
 		}
 	});
 
