@@ -18,9 +18,10 @@ import type { Route } from './+types/auth.google.callback';
 // finishes a Google OAuth 2.0 + PKCE sign-in on `/auth/google/callback`.
 //
 // public and outside `./_app.tsx` (listed in `PUBLIC_ROUTE_FILES` in `../routes.spec.ts`): the
-// caller is arriving back from Google with no session yet. what stands in for one is the signed
-// browser state cookie (`__Host-bg_google_state`), cleared on every arm so a callback cannot be
-// replayed, plus adapter verification and a constant-time nonce match.
+// caller is arriving back from Google with no session yet. what stands in for one is the
+// AES-256-GCM encrypted browser state cookie (`__Host-bg_google_state`), cleared on every redirect
+// so the browser cannot replay a callback, plus adapter verification and a constant-time nonce
+// match.
 //
 // when neither `GOOGLE_AUTH_ADAPTER` nor `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` is configured,
 // this route answers 404.

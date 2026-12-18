@@ -583,12 +583,12 @@ function SignInScreen({
 				<p className="adm-caption">
 					<Link to="/forgot">Forgot your password?</Link>
 				</p>
+				{/* busy and still reachable: a disabled control leaves the tab order, so switching this
+				    one off at the moment it is pressed throws the focus that pressed it to the document
+				    body, and `aria-busy` on a control nothing can reach announces to nobody. a second
+				    press while the first is in flight is stopped in the handler, because `aria-disabled`
+				    only announces the control as unavailable and stops no press. */}
 				{googleEnabled ? (
-					/* busy and still reachable: a disabled control leaves the tab order, so switching this
-					   one off at the moment it is pressed throws the focus that pressed it to the document
-					   body, and `aria-busy` on a control nothing can reach announces to nobody. a second
-					   press while the first is in flight is stopped in the handler, because `aria-disabled`
-					   only announces the control as unavailable and stops no press. */
 					<Button
 						variant="primary"
 						size="field"
@@ -602,18 +602,11 @@ function SignInScreen({
 						{SCREEN_TITLE}
 					</Button>
 				) : (
-					/* a lone submit is still an action row: `.ds-btn` is `display: flex`
-					   (packages/operator/src/registry/styles/button-css.css) and `.adm-btn` sets no
-					   `display`, so a control placed directly in a `.adm-stack` is a grid item
-					   stretched to the track and draws itself full width — which at the panel's
-					   measure is a phone-app idiom this dashboard has nowhere else. */
+					/* without Google sign-in, a lone submit stays in an action row: `.ds-btn` is
+					   `display: flex` (packages/operator/src/registry/styles/button-css.css) and `.adm-btn`
+					   sets no `display`, so a control placed directly in a `.adm-stack` would stretch to
+					   the track instead of sitting at content width. */
 					<div className="adm-actions">
-						{/* busy and still reachable: a disabled control leaves the tab order, so
-						    switching this one off at the moment it is pressed throws the focus that
-						    pressed it to the document body, and `aria-busy` on a control nothing can
-						    reach announces to nobody. a second press while the first is in flight is
-						    stopped in the handler, because `aria-disabled` only announces the control
-						    as unavailable and stops no press. */}
 						<Button
 							variant="primary"
 							aria-disabled={signingIn}
