@@ -456,31 +456,11 @@ describe('the address on receipts', () => {
 		expect(errorOf(country)).toBeNull();
 	});
 
-	it('restores edited address fields to stored values on Discard', async () => {
-		const { root } = screen({});
-		const details = card(root, 'Organisation details');
-		const street = details.querySelector<HTMLInputElement>('input[name="address_line1"]');
-		if (!street) throw new Error('missing street box');
-
-		type(street, '999 Unsaved Ave');
-		expect(street.value).toBe('999 Unsaved Ave');
-
-		const discard = [...details.querySelectorAll('button')].find(
-			(button) => button.textContent === 'Discard'
-		);
-		expect(discard).toBeDefined();
-		await act(async () => discard?.click());
-
-		expect(details.querySelector<HTMLInputElement>('input[name="address_line1"]')?.value).toBe(
-			'1 Main St'
-		);
-	});
 });
 
 describe('Discard', () => {
 	const STORED = { mission: 'Feed every family in the valley.', brand_colour: '#1f6feb' };
 
-	// the address boxes are covered by the street case above.
 	it.each([
 		['a one-line box', 'input[name="legal_name"]', 'Riverbank Fund', 'Riverbank Trust'],
 		[

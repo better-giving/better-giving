@@ -24,8 +24,8 @@ import { describe, expect, it } from 'vitest';
 //
 // the tempting shortcut this exists to catch is a route file added to serve one endpoint the
 // server API does not expose — an email verification, an OAuth callback — by mounting the whole
-// router to get it. that mounts the other eight as well, including the ones whose flows are not
-// configured, and nothing reports them.
+// router to get it. that mounts every other endpoint better-auth registers as well, including the
+// ones whose flows are not configured, and nothing reports them.
 //
 // how it works: a source scan, not a runtime hook. a runtime one would only see the paths a test
 // happens to request, and the mounting that matters is exactly the one nobody wrote a test for. it

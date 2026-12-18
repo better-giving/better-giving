@@ -3,10 +3,11 @@ import { expect, it, vi } from 'vitest';
 import { donorPageLinks, FIELD_SHEETS } from './plain-page';
 
 // the sheets a donor page links, in the order `donorPageLinks()` in ./plain-page.tsx states: the
-// form's the page's own chrome reads, in the order `sheetsFor` in packages/form/src/element.ts
-// adopts them — its tokens, the registry's button, a page's further controls, the busy ring, then
-// its parts, layout and motion — and then the faces, the registry's eyebrow and the page's own
-// chrome. the gift form adopts its own sheets in its shadow root, so none is linked for it.
+// form's sheets the page's own chrome reads, in the order `sheetsFor` in
+// packages/form/src/element.ts adopts them — its tokens, the registry's button, a page's further
+// controls, the busy ring, then its parts, layout and motion — and then the faces, the registry's
+// eyebrow, a page's further registry sheets and the page's own chrome. the gift form adopts its own
+// sheets in its shadow root, so none is linked for it.
 //
 // the spec pool processes no css, so a `?url` import of a sheet reads as an empty string here and
 // empty hrefs would say nothing about which sheet stands where. each import is answered with its
@@ -93,7 +94,7 @@ it('links the form’s sheets the page reads, with no control sheet the page dra
 	]);
 });
 
-it('links a page’s further controls among the registry’s, ahead of the form’s parts', () => {
+it('links a page’s controls ahead of the form’s parts and its further registry sheets after the eyebrow', () => {
 	expect(sheets(donorPageLinks(['registry/extra'], FIELD_SHEETS))).toEqual([
 		'form/tokens',
 		'registry/button',

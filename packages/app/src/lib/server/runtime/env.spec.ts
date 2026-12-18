@@ -3,9 +3,8 @@ import type { ConfigCache } from '../api/config-cache';
 import { readEnv } from './env';
 import { specRateLimiters } from './rate-limiter.testing';
 
-// pin: no other spec holds that `CONFIG_CACHE` comes through only when the host passes one, or
-// that a `GOOGLE_AUTH_ADAPTER` arriving as a string is dropped. both are host bindings rather than
-// strings.
+// `CONFIG_CACHE` and `GOOGLE_AUTH_ADAPTER` are host bindings passed to `readEnv` as arguments,
+// never strings read from the source: each key is present only when the host passes one.
 describe('readEnv', () => {
 	const cache: ConfigCache = { get: async () => null, put: async () => {} };
 
