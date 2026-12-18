@@ -40,7 +40,7 @@ export default defineConfig({
 	test: {
 		name: 'browser',
 		expect: { requireAssertions: true },
-		// vitest 4 leaves mock, global, and env restoration off by default
+		// a spy, stubbed global or stubbed env one test installs is restored before the next runs
 		restoreMocks: true,
 		unstubGlobals: true,
 		unstubEnvs: true,
