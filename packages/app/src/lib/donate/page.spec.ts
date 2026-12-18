@@ -715,6 +715,7 @@ describe('the share row', () => {
 		expect(declared(page, '.page-share-button')).toMatchObject({
 			'inline-size': 'var(--_row-min)',
 			'block-size': 'var(--_row-min)',
+			display: 'inline-grid',
 			'place-items': 'center',
 			'border-radius': '50%'
 		});
