@@ -23,6 +23,32 @@ function immutableRequest(url: string, init: RequestInit = {}): Request {
 	return request;
 }
 
+/** a non-undici Request subclass (such as `@remix-run/node-fetch-server`'s `BoundLazyRequest`). */
+function lazyRequest(url: string, headers?: HeadersInit): Request {
+	class FakeLazyRequest {
+		readonly #url = url;
+		readonly #headers = new Headers(headers);
+		readonly #signal = new AbortController().signal;
+		get url() {
+			return this.#url;
+		}
+		get method() {
+			return 'GET';
+		}
+		get headers() {
+			return this.#headers;
+		}
+		get body() {
+			return null;
+		}
+		get signal() {
+			return this.#signal;
+		}
+	}
+	Object.setPrototypeOf(FakeLazyRequest.prototype, Request.prototype);
+	return new FakeLazyRequest() as unknown as Request;
+}
+
 describe('whether a cookie is Secure', () => {
 	it('is the pin’s scheme, whatever the connection’s', () => {
 		const https = stampCookieScheme(arrived(), 'https://give.example.org');
@@ -52,6 +78,22 @@ describe('whether a cookie is Secure', () => {
 		const cleared = stampCookieScheme(
 			immutableRequest('http://give.example.org/fundraise/open', {
 				headers: { [COOKIE_SCHEME_HEADER]: 'https:' }
+			}),
+			null
+		);
+		expect(cookiesSecure(cleared)).toBe(false);
+	});
+
+	it('clones a Request-prototype lazy wrapper without touching undici private state', () => {
+		const stamped = stampCookieScheme(
+			lazyRequest('http://give.example.org/fundraise/open'),
+			'https://give.example.org'
+		);
+		expect(cookiesSecure(stamped)).toBe(true);
+
+		const cleared = stampCookieScheme(
+			lazyRequest('http://give.example.org/fundraise/open', {
+				[COOKIE_SCHEME_HEADER]: 'https:'
 			}),
 			null
 		);

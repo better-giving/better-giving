@@ -53,4 +53,34 @@ describe('the scheme a request is read with', () => {
 		expect(request.headers.get('content-type')).toBe('text/plain');
 		expect(await request.text()).toBe('amount=10');
 	});
+
+	it('clones a Request-prototype lazy wrapper without touching undici private state', () => {
+		class FakeLazyRequest {
+			readonly #url = 'http://donate.example.org/login?next=%2Fadmin';
+			readonly #headers = new Headers({ 'x-forwarded-proto': 'https' });
+			readonly #signal = new AbortController().signal;
+			get url() {
+				return this.#url;
+			}
+			get method() {
+				return 'GET';
+			}
+			get headers() {
+				return this.#headers;
+			}
+			get body() {
+				return null;
+			}
+			get signal() {
+				return this.#signal;
+			}
+		}
+		Object.setPrototypeOf(FakeLazyRequest.prototype, Request.prototype);
+
+		const request = withForwardedProto(
+			new FakeLazyRequest() as unknown as Request,
+			'fly-client-ip'
+		);
+		expect(request.url).toBe('https://donate.example.org/login?next=%2Fadmin');
+	});
 });

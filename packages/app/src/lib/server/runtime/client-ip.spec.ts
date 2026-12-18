@@ -27,6 +27,42 @@ function immutableRequest(url: string, init: RequestInit = {}): Request {
 	return request;
 }
 
+/** a non-undici Request subclass (such as `@remix-run/node-fetch-server`'s `BoundLazyRequest`). */
+function lazyRequest(
+	url: string,
+	init: {
+		readonly method?: string;
+		readonly headers?: HeadersInit;
+		readonly body?: ReadableStream<Uint8Array> | null;
+		readonly signal?: AbortSignal;
+	} = {}
+): Request {
+	class FakeLazyRequest {
+		readonly #url = url;
+		readonly #method = init.method ?? 'GET';
+		readonly #headers = new Headers(init.headers);
+		readonly #body = init.body ?? null;
+		readonly #signal = init.signal ?? new AbortController().signal;
+		get url() {
+			return this.#url;
+		}
+		get method() {
+			return this.#method;
+		}
+		get headers() {
+			return this.#headers;
+		}
+		get body() {
+			return this.#body;
+		}
+		get signal() {
+			return this.#signal;
+		}
+	}
+	Object.setPrototypeOf(FakeLazyRequest.prototype, Request.prototype);
+	return new FakeLazyRequest() as unknown as Request;
+}
+
 describe('the client address a request is stamped with', () => {
 	it('is the TCP peer when no proxy header is configured', () => {
 		expect(clientIp(arrived({}))).toBe(PEER);
@@ -83,5 +119,34 @@ describe('the client address a request is stamped with', () => {
 		const stamped = stampClientIp(request, PEER, undefined);
 		expect(clientIp(stamped)).toBe(PEER);
 		expect(await stamped.text()).toBe(JSON.stringify({ amount: 500 }));
+	});
+
+	it('clears a caller-sent header without mutating immutable request headers when there is no address', () => {
+		const request = immutableRequest('https://donate.example.org/api/v1/forms/frm_a/config', {
+			headers: { [CLIENT_IP_HEADER]: '198.51.100.9' }
+		});
+		const stamped = stampClientIp(request, null, undefined);
+		expect(clientIp(stamped)).toBeNull();
+		expect(request.headers.get(CLIENT_IP_HEADER)).toBe('198.51.100.9');
+	});
+
+	it('clones a Request-prototype lazy wrapper without touching undici private state', async () => {
+		const get = stampClientIp(lazyRequest('https://donate.example.org/login'), PEER, undefined);
+		expect(clientIp(get)).toBe(PEER);
+		expect(get.method).toBe('GET');
+
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode('ok'));
+				controller.close();
+			}
+		});
+		const post = stampClientIp(
+			lazyRequest('https://donate.example.org/login', { method: 'POST', body }),
+			PEER,
+			undefined
+		);
+		expect(clientIp(post)).toBe(PEER);
+		expect(await post.text()).toBe('ok');
 	});
 });

@@ -104,7 +104,7 @@ function press(root: HTMLElement): HTMLButtonElement {
 	return found as HTMLButtonElement;
 }
 
-// a hosted charity's member list is short and fixed, and a short fixed table has no filters
+// an organisation's member list is short and fixed, and a short fixed table has no filters
 // (packages/operator/src/registry/styles/table-css.usage.md → "The standard data table" rule 1).
 it('draws no column filter, toolbar trigger or chip row', () => {
 	const root = screen({ sentTo: null });

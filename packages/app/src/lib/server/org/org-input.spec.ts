@@ -498,4 +498,41 @@ describe('parseOrgProfile — optional fields option', () => {
 		expect(missingCity.ok).toBe(false);
 		expect(missingCity.ok === false && missingCity.errors.city).toBe('required');
 	});
+
+	it('normalizes blank and whitespace-only optional fields to null while still rejecting blank required fields', () => {
+		const blanksOptional = parseOrgProfile(
+			{
+				legal_name: 'Hope Foundation',
+				tax_id: '   ',
+				address_line1: '',
+				city: '  \t ',
+				country: ''
+			},
+			[],
+			{ optional: ['tax_id', 'address_line1', 'city', 'country'] }
+		);
+		expect(blanksOptional.ok).toBe(true);
+		if (!blanksOptional.ok) throw new Error('expected blank optional fields to normalize to null');
+		expect(blanksOptional.value).toMatchObject({
+			legalName: 'Hope Foundation',
+			taxId: null,
+			addressLine1: null,
+			city: null,
+			country: null
+		});
+
+		const blankCity = parseOrgProfile(
+			{
+				legal_name: 'Hope Foundation',
+				tax_id: '   ',
+				address_line1: '12 Kigali Rd',
+				city: '   ',
+				country: 'RW'
+			},
+			[],
+			{ optional: ['tax_id'] }
+		);
+		expect(blankCity.ok).toBe(false);
+		expect(blankCity.ok === false && blankCity.errors.city).toBe('required');
+	});
 });

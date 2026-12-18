@@ -274,6 +274,115 @@ function paypalProvider(
 	return { port, requests: scripted.requests, gifts: scripted.gifts };
 }
 
+/** a deployment holding Chariot and nothing else, so the served config offers the fund rail. */
+const CHARIOT_ENV = {
+	CHARIOT_API_KEY: 'notarealchariotkey',
+	CHARIOT_CONNECT_ID: 'notarealconnectid',
+	CHARIOT_WEBHOOK_SECRET: 'notarealsigningsecret',
+	TURNSTILE_SECRET_KEY: '0xSECRET'
+};
+const GRANT_ID = '1e60800e-849b-43d1-870e-57afc8d75473';
+const grant = (): PaymentResult<Intent> => ({
+	ok: true,
+	value: { providerTxnId: GRANT_ID, paymentToken: GRANT_ID }
+});
+
+/**
+ * the scripted port under Chariot's name. `createIntent` is Create Grant (../payments/chariot.ts),
+ * whose HTTP answers ../payments/chariot.spec.ts maps; what this file drives is the failure each
+ * one arrives as.
+ */
+function chariotProvider(
+	answers: readonly PaymentResult<Intent>[] = [grant()],
+	onCreate: () => Promise<void> = async () => {}
+) {
+	const scripted = provider(answers);
+	const port: PaymentProvider = {
+		...scripted.port,
+		processor: 'chariot',
+		async createIntent(request) {
+			await onCreate();
+			return scripted.port.createIntent(request);
+		},
+		async readAccountChargeability() {
+			return { ok: true, value: { chargesEnabled: true, rails: { daf: 'active' } } } as const;
+		},
+		async readRailSwitchboard() {
+			return { ok: true, value: { daf: { offered: true, switchedOn: true } } } as const;
+		},
+		async readRecurringGiftProvision() {
+			return { ok: false, reason: 'unsupported', detail: 'one-time grants only' } as const;
+		}
+	};
+	return { port, requests: scripted.requests };
+}
+
+/** a deployment holding NOWPayments and nothing else. */
+const NOWPAYMENTS_ENV = {
+	NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
+	NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20',
+	NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret',
+	TURNSTILE_SECRET_KEY: '0xSECRET'
+};
+const PAYMENT_ID = '5745459419';
+const ADDRESS = 'rNoTaReAlAdDrEsSfOrThIsSpEcXxXxXx';
+const XRP = {
+	coin: 'xrp',
+	name: 'Ripple',
+	network: 'xrp',
+	ticker: 'xrp',
+	memoRequired: true
+} as const;
+const VALID_UNTIL = new Date('2026-09-24T12:00:00.000Z');
+
+const minted = (deposit: Partial<DepositInstructions> = {}): PaymentResult<Intent> => ({
+	ok: true,
+	value: {
+		providerTxnId: PAYMENT_ID,
+		// the adapter's token is the donation id it was told; the port below hands it back.
+		paymentToken: '',
+		deposit: {
+			address: ADDRESS,
+			memo: '2718281828',
+			coin: 'xrp',
+			network: 'xrp',
+			coinAmount: '41.923071',
+			validUntil: VALID_UNTIL,
+			...deposit
+		}
+	}
+});
+
+/** the scripted port under NOWPayments' name, answering crypto on the account's own coins. */
+function nowpaymentsProvider(answers: readonly PaymentResult<Intent>[] = [minted()]) {
+	const scripted = provider(answers);
+	const port: PaymentProvider = {
+		...scripted.port,
+		processor: 'nowpayments',
+		async createIntent(request) {
+			const answer = await scripted.port.createIntent(request);
+			if (!answer.ok) return answer;
+			return {
+				ok: true,
+				value: { ...answer.value, paymentToken: request.metadata?.donation_id ?? '' }
+			};
+		},
+		async readAccountChargeability() {
+			return { ok: true, value: { chargesEnabled: true, rails: { crypto: 'active' } } } as const;
+		},
+		async readRailSwitchboard() {
+			return { ok: true, value: { crypto: { offered: true, switchedOn: true } } } as const;
+		},
+		async readRecurringGiftProvision() {
+			return { ok: false, reason: 'unsupported', detail: 'one deposit per payment' } as const;
+		},
+		async listPayableCoins() {
+			return { ok: true, value: [XRP] } as const;
+		}
+	};
+	return { port, requests: scripted.requests };
+}
+
 /** the mail transport, recording what it was handed. */
 function mailer() {
 	const sent: EmailMessage[] = [];
@@ -1915,50 +2024,8 @@ describe('mintQuote() — a gift on PayPal’s rails', () => {
 });
 
 describe('mintQuote() — a gift from a donor-advised fund', () => {
-	/** a deployment holding Chariot and nothing else, so the served config offers the fund rail. */
-	const CHARIOT_ENV = {
-		CHARIOT_API_KEY: 'notarealchariotkey',
-		CHARIOT_CONNECT_ID: 'notarealconnectid',
-		CHARIOT_WEBHOOK_SECRET: 'notarealsigningsecret',
-		TURNSTILE_SECRET_KEY: '0xSECRET'
-	};
 	const SESSION = 'cfe09e64-6a74-4dab-a565-361185a6f248';
-	const GRANT_ID = '1e60800e-849b-43d1-870e-57afc8d75473';
 	const TRACKING_ID = 'CH-7Q4K2M9X';
-	const grant = (): PaymentResult<Intent> => ({
-		ok: true,
-		value: { providerTxnId: GRANT_ID, paymentToken: GRANT_ID }
-	});
-
-	/**
-	 * the scripted port under Chariot's name. `createIntent` is Create Grant (../payments/chariot.ts),
-	 * whose HTTP answers ../payments/chariot.spec.ts maps; what this file drives is the failure each
-	 * one arrives as.
-	 */
-	function chariotProvider(
-		answers: readonly PaymentResult<Intent>[] = [grant()],
-		onCreate: () => Promise<void> = async () => {}
-	) {
-		const scripted = provider(answers);
-		const port: PaymentProvider = {
-			...scripted.port,
-			processor: 'chariot',
-			async createIntent(request) {
-				await onCreate();
-				return scripted.port.createIntent(request);
-			},
-			async readAccountChargeability() {
-				return { ok: true, value: { chargesEnabled: true, rails: { daf: 'active' } } } as const;
-			},
-			async readRailSwitchboard() {
-				return { ok: true, value: { daf: { offered: true, switchedOn: true } } } as const;
-			},
-			async readRecurringGiftProvision() {
-				return { ok: false, reason: 'unsupported', detail: 'one-time grants only' } as const;
-			}
-		};
-		return { port, requests: scripted.requests };
-	}
 
 	const fundGift = (over: Record<string, unknown> = {}) => ({
 		method: 'daf',
@@ -2403,72 +2470,6 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 });
 
 describe('mintQuote() — a gift sent in crypto', () => {
-	/** a deployment holding NOWPayments and nothing else. */
-	const NOWPAYMENTS_ENV = {
-		NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
-		NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20',
-		NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret',
-		TURNSTILE_SECRET_KEY: '0xSECRET'
-	};
-	const PAYMENT_ID = '5745459419';
-	const ADDRESS = 'rNoTaReAlAdDrEsSfOrThIsSpEcXxXxXx';
-	const XRP = {
-		coin: 'xrp',
-		name: 'Ripple',
-		network: 'xrp',
-		ticker: 'xrp',
-		memoRequired: true
-	} as const;
-	const VALID_UNTIL = new Date('2026-09-24T12:00:00.000Z');
-
-	const minted = (deposit: Partial<DepositInstructions> = {}): PaymentResult<Intent> => ({
-		ok: true,
-		value: {
-			providerTxnId: PAYMENT_ID,
-			// the adapter's token is the donation id it was told; the port below hands it back.
-			paymentToken: '',
-			deposit: {
-				address: ADDRESS,
-				memo: '2718281828',
-				coin: 'xrp',
-				network: 'xrp',
-				coinAmount: '41.923071',
-				validUntil: VALID_UNTIL,
-				...deposit
-			}
-		}
-	});
-
-	/** the scripted port under NOWPayments' name, answering crypto on the account's own coins. */
-	function nowpaymentsProvider(answers: readonly PaymentResult<Intent>[] = [minted()]) {
-		const scripted = provider(answers);
-		const port: PaymentProvider = {
-			...scripted.port,
-			processor: 'nowpayments',
-			async createIntent(request) {
-				const answer = await scripted.port.createIntent(request);
-				if (!answer.ok) return answer;
-				return {
-					ok: true,
-					value: { ...answer.value, paymentToken: request.metadata?.donation_id ?? '' }
-				};
-			},
-			async readAccountChargeability() {
-				return { ok: true, value: { chargesEnabled: true, rails: { crypto: 'active' } } } as const;
-			},
-			async readRailSwitchboard() {
-				return { ok: true, value: { crypto: { offered: true, switchedOn: true } } } as const;
-			},
-			async readRecurringGiftProvision() {
-				return { ok: false, reason: 'unsupported', detail: 'one deposit per payment' } as const;
-			},
-			async listPayableCoins() {
-				return { ok: true, value: [XRP] } as const;
-			}
-		};
-		return { port, requests: scripted.requests };
-	}
-
 	const cryptoDeps = (port: PaymentProvider = nowpaymentsProvider().port, over: DepsOver = {}) =>
 		deps({ env: NOWPAYMENTS_ENV, provider: port, ...over });
 
@@ -2717,29 +2718,43 @@ describe('mintQuote() — a gift sent in crypto', () => {
 });
 
 describe('mintQuote() — contributionMinor rejected', () => {
+	const edge = edgeCache();
+	const railKey = new Request('https://give.example.workers.dev/__offered-rails');
+	const coinKey = new Request('https://give.example.workers.dev/__payable-coins');
+	const cadenceKey = new Request('https://give.example.workers.dev/__recurring-cadences');
+
+	afterEach(async () => {
+		await Promise.all([edge.delete(railKey), edge.delete(coinKey), edge.delete(cadenceKey)]);
+	});
+
 	it.each([
-		['card one-time', {}],
-		['monthly', { frequency: 'monthly' }],
+		['card one-time', {}, STRIPE_ENV, () => provider()],
+		['monthly', { frequency: 'monthly' }, STRIPE_ENV, () => provider()],
 		[
 			'donor-advised fund grant',
 			{
 				method: 'daf',
 				authorizationId: 'cfe09e64-6a74-4dab-a565-361185a6f248',
 				authorizedMinor: 10_300
-			}
+			},
+			CHARIOT_ENV,
+			() => chariotProvider()
 		],
-		['crypto', { method: 'crypto', coin: 'xrp' }]
+		['crypto', { method: 'crypto', coin: 'xrp' }, NOWPAYMENTS_ENV, () => nowpaymentsProvider()]
 	] as const)(
 		'refuses a positive contributionMinor beside %s and mints nothing',
-		async (_what, over) => {
-			const port = provider();
+		async (_what, over, env, makePort) => {
+			const port = makePort();
 
-			const result = await mint(deps({ provider: port.port }), {
+			const result = await mint(deps({ env, provider: port.port }), {
 				...over,
 				contributionMinor: 1_500
 			});
 
 			expect(result.ok ? null : result.reason).toBe('invalid_request');
+			expect(result.ok ? null : result.message).toBe(
+				'`contributionMinor` is 1500, and this form offers no contribution.'
+			);
 			expect(port.requests).toHaveLength(0);
 			expect(await db.select().from(payment)).toHaveLength(0);
 		}

@@ -9,7 +9,7 @@ import {
 	type TableDoorbellMap,
 	runHandle
 } from './doorbell';
-import type { Jobs, OutboxGroup } from './jobs';
+import type { Jobs } from './jobs';
 
 // one job group's run, when a doorbell names it (./doorbell.ts), and the doorbell it leaves for the
 // group's next owed send.
@@ -25,15 +25,6 @@ import type { Jobs, OutboxGroup } from './jobs';
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
-
-const OUTBOX_GROUPS: readonly OutboxGroup[] = [
-	'quickbooks',
-	'zapier',
-	'webhooks',
-	'match',
-	'crypto',
-	'refunds'
-];
 
 export type RunDeps<TGroup extends string = JobGroup> = {
 	readonly jobs: Jobs<TGroup>;
@@ -148,12 +139,14 @@ export async function ringOwedGroups<TGroup extends string = JobGroup>(
 	deps: Pick<RunDeps<TGroup>, 'jobs' | 'transport' | 'outboxGroups'>,
 	clock: () => Date
 ): Promise<void> {
-	const groups = deps.outboxGroups ?? (OUTBOX_GROUPS as readonly Exclude<TGroup, 'sweep'>[]);
+	const groups =
+		deps.outboxGroups ??
+		Object.keys(deps.jobs).filter((group): group is Exclude<TGroup, 'sweep'> => group !== 'sweep');
 	for (const group of groups) {
 		const due = clock();
 		const at = await deps.jobs[group].nextDue(db, due);
 		if (at === null) continue;
 		const wait = Math.max(0, at.getTime() - due.getTime());
-		if (wait <= DAY_MS) await ringLater(group as TGroup, db, deps.transport, due, wait);
+		if (wait <= DAY_MS) await ringLater(group, db, deps.transport, due, wait);
 	}
 }

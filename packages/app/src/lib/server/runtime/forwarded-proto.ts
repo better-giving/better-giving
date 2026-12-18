@@ -1,3 +1,5 @@
+import { cloneRequest } from './clone-request';
+
 // which scheme a request is read with, decided once by the server entry, beside the client address
 // (./client-ip.ts) and on the same trust: with `TRUSTED_PROXY_HEADER` unset the scheme is the
 // connection's, and `x-forwarded-proto` is never read. with it set, the first `x-forwarded-proto`
@@ -24,6 +26,5 @@ export function withForwardedProto(request: Request, trustedHeader: string | und
 	const url = new URL(request.url);
 	if (url.protocol === `${forwarded}:`) return request;
 	url.protocol = forwarded;
-	// node's `Request` reads `duplex` off the request it copies, so a body carries over unread.
-	return new Request(url, request);
+	return cloneRequest(request, { url });
 }

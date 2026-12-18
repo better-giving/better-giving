@@ -1,3 +1,5 @@
+import { cloneRequest } from './clone-request';
+
 // which address a request came from, decided once by the server entry and read everywhere else.
 //
 // the rule: with `TRUSTED_PROXY_HEADER` unset the address is the TCP peer, and no header a caller
@@ -32,7 +34,7 @@ export function stampClientIp(
 	const headers = new Headers(request.headers);
 	if (address === null) headers.delete(CLIENT_IP_HEADER);
 	else headers.set(CLIENT_IP_HEADER, address);
-	return new Request(request, { headers });
+	return cloneRequest(request, { headers });
 }
 
 /** the address `stampClientIp` decided for this request, or `null` where it decided none. */

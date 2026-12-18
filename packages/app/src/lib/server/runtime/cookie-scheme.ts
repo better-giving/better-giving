@@ -1,3 +1,5 @@
+import { cloneRequest } from './clone-request';
+
 // whether a cookie this app writes may claim `Secure`: the scheme of the origin `BETTER_AUTH_URL`
 // pins, stamped on each request by the server entry. the scheme `request.url` carries is the
 // connection's, and DEPLOY.md ends TLS at a proxy, so with `TRUSTED_PROXY_HEADER` unset
@@ -28,12 +30,12 @@ export function stampCookieScheme(request: Request, pinnedOrigin: string | null)
 		if (request.headers.get(COOKIE_SCHEME_HEADER) === scheme) return request;
 		const headers = new Headers(request.headers);
 		headers.set(COOKIE_SCHEME_HEADER, scheme);
-		return new Request(request, { headers });
+		return cloneRequest(request, { headers });
 	}
 	if (!request.headers.has(COOKIE_SCHEME_HEADER)) return request;
 	const headers = new Headers(request.headers);
 	headers.delete(COOKIE_SCHEME_HEADER);
-	return new Request(request, { headers });
+	return cloneRequest(request, { headers });
 }
 
 /** whether a cookie written in answer to `request` is `Secure`. */

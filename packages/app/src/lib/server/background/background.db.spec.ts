@@ -9,7 +9,7 @@ import { createDeferredWork } from '../runtime/deferred';
 import type { JobGroup } from './doorbell';
 import { type Clock, startInProcess } from './in-process';
 import type { Jobs, OwedJob } from './jobs';
-import { ringLater } from './run';
+import { ringLater, ringOwedGroups } from './run';
 
 // background work on doorbells, over a real database file and a clock the spec holds: a write rings
 // and the send runs with no tick, a read and a run's own write ring nothing, a failed send's retry
@@ -455,6 +455,27 @@ describe('the sweep', () => {
 
 		await time.advance(5 * HOUR);
 		expect(crypto.runs).toBe(1);
+	});
+
+	it('rings custom groups on Jobs when outboxGroups is omitted', async () => {
+		type CustomGroup = JobGroup | 'custom';
+		const custom = sender();
+		custom.due = START + 5 * HOUR;
+		const jobs: Jobs<CustomGroup> = {
+			...jobsOf({}).jobs,
+			custom
+		};
+		const rung: Array<readonly [CustomGroup, number | undefined]> = [];
+		const transport = {
+			ring: async (group: CustomGroup, delaySeconds?: number) => {
+				rung.push([group, delaySeconds]);
+			}
+		};
+
+		await ringOwedGroups<CustomGroup>(createDb(client), { jobs, transport }, () => new Date(START));
+
+		expect(rung).toEqual([['custom', 5 * 3600]]);
+		expect(await doorbells()).toContainEqual(['custom', 5 * HOUR]);
 	});
 });
 

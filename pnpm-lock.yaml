@@ -119,9 +119,6 @@ importers:
       '@ark-ui/react':
         specifier: 'catalog:'
         version: 5.39.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@better-auth/utils':
-        specifier: 0.4.2
-        version: 0.4.2
       '@better-giving/emails':
         specifier: workspace:*
         version: link:../emails

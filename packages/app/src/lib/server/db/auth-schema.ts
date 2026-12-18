@@ -12,7 +12,7 @@ import { uuidv7 } from 'uuidv7';
 // naming: every better-auth model is prefixed `auth_` in SQL and `auth`-camel in
 // TS (`auth_user` / `authUser`). the prefix is a namespace, not a collision fix.
 //   - better-auth's core schema includes a table named `account`. this repo already
-//     has one — the accounting chart of accounts in ./schema.ts, 10 seeded rows,
+//     has one — the accounting chart of accounts in ./schema.ts, 11 seeded rows,
 //     self-referencing FK, the substrate every ledger entry posts against. it does
 //     not move.
 //   - renaming only the one that collides today just defers the problem: the domain
@@ -255,9 +255,8 @@ export const authVerification = sqliteTable(
  *
  * that generates the replacement on the operator's machine on purpose. the migration mints
  * the first one with `randomblob(32)`, because it runs before the server exists and
- * sqlite's PRNG is the only source there — read the entropy note at the bottom of
- * `migrations/0000_initial_schema.sql` before treating `randomblob` as a CSPRNG anywhere
- * else in this codebase.
+ * sqlite's PRNG is the only source there; production servers require `BETTER_AUTH_SECRET`
+ * and never read this row.
  */
 export const authSigningKey = sqliteTable(
 	'auth_signing_key',

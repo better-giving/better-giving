@@ -105,9 +105,9 @@ import type { Route } from './+types/_app.admin.forms.$id';
 // frame throughout. `.adm-card` in packages/operator/src/styles/adm.css argues the choice. the
 // banners, the readiness block and the status note stay on the page's own ground above them.
 //
-// **six submissions and one `action`, which is the whole of what react router gives a route.**
+// **five submissions and one `action`, which is the whole of what react router gives a route.**
 // what tells them apart is the box `whichForm` writes into each `<form>`, carrying the id that form
-// already states; `submittedForm` reads it before anything else and the switch below is the six
+// already states; `submittedForm` reads it before anything else and the switch below is the five
 // arms. the mechanism is the seam's rather than this screen's, and `$lib/server/conform.ts`'s
 // header is where it is argued.
 //
@@ -123,7 +123,7 @@ import type { Route } from './+types/_app.admin.forms.$id';
 // cookie is written at `/` — and `$lib/server/flash.ts` is where that is stated.
 
 /**
- * the six ids this screen's forms answer to.
+ * the five ids this screen's forms answer to.
  *
  * literals rather than derived, which is the rule `$lib/server/conform.ts` argues: a screen
  * carrying more than one form matches every result by id, and two structurally identical groups
@@ -180,9 +180,9 @@ const SCREEN_FORMS = [
 const SAVED_SECTIONS = ['name', 'program', 'giving', 'origins'] as const;
 
 /**
- * the marker an archive leaves, which is deliberately not one of the five above.
+ * the marker an archive leaves, which is deliberately not one of the four above.
  *
- * one redirect leaves one outcome, so the archive and the five saves share a marker rather than
+ * one redirect leaves one outcome, so the archive and the four saves share a marker rather than
  * needing two — and the value being outside `SAVED_SECTIONS` is what keeps `savedSection` from
  * lighting a button over a form that was retired.
  */
@@ -235,7 +235,7 @@ function pageOwnedRefusal(owner: OwningPage): string {
 /**
  * the sentence a group save answers with when the row is not there to be written.
  *
- * one string for five arms: `updateForm*` refuses an archived row as well as a missing one at its
+ * one string for four arms: `updateForm*` refuses an archived row as well as a missing one at its
  * `where`, and the page never offers a save for either — so this is a tab that was open when the
  * form was archived, or a bookmark to one that is gone. it is a rejected save an operator can read
  * rather than an error page, and it is answered by the update's own `returning()` rather than by a
@@ -317,9 +317,9 @@ function isEditableStatus(value: string): value is EditableFormStatus {
 }
 
 /**
- * the boxes each of the five groups is seeded with, or `null` for a form that draws no editor.
+ * the boxes each of the four groups is seeded with, or `null` for a form that draws no editor.
  *
- * one seed per group and never one seed for all five. each group is its own form, and what a group
+ * one seed per group and never one seed for all four. each group is its own form, and what a group
  * holds to save is its own boxes against its own seed, read by the form layer (`useAdminForm` in
  * `$lib/admin/use-admin-form.ts`) — so a seed carrying keys the group does not state would report
  * every group as changed forever, and every save button on the screen would offer itself over boxes
@@ -480,8 +480,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const archived = record.status === 'archived';
 
 	// the cause this form names, where it names one the active list no longer holds — a cause
-	// retired after this form was pinned to it. a seventh read rather than a sixth, because it takes
-	// the row's own `program_id` and there is nothing to read until the first six have landed; it
+	// retired after this form was pinned to it. a sixth read rather than a fifth, because it takes
+	// the row's own `program_id` and there is nothing to read until the first five have landed; it
 	// is skipped on every form that is not in that state, which is every form on a deployment that
 	// has retired nothing.
 	//
@@ -587,10 +587,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// is worded for who can fix each line.
 			deployer: context.get(staff).id === STAFF_USER_ID,
 			// which group's save just landed here, so the confirmation is drawn on the button that did
-			// it rather than in a banner five buttons would share. `null` for a marker no group
+			// it rather than in a banner four buttons would share. `null` for a marker no group
 			// answers to; `$lib/admin/saved-section.ts` states why.
 			saved: savedSection(landed?.marker ?? null, SAVED_SECTIONS),
-			// whether an archive just landed here. it rides in the same marker as the five saves
+			// whether an archive just landed here. it rides in the same marker as the four saves
 			// rather than a second one, because one redirect leaves one outcome and `archived` is a
 			// value no group answers to — so a save never reads as an archive and an archive never
 			// lights a button.
@@ -623,8 +623,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
  * **the request body is read exactly once, here, by the action that owns it** — `parseForm` reads
  * what it returns and nothing above this route may.
  *
- * one `action` and six submissions, told apart by the box `whichForm` writes into each `<form>`.
- * the archive is read the same way as the five saves, which is a change from the retired screen
+ * one `action` and five submissions, told apart by the box `whichForm` writes into each `<form>`.
+ * the archive is read the same way as the four saves, which is a change from the retired screen
  * and not a loosening of it: its body still carries no value this route reads, and the id it acts
  * on is still the route's, so there is still nothing on it a stale tab could aim elsewhere.
  */
@@ -900,7 +900,7 @@ export async function action(args: Route.ActionArgs) {
 	 * it rejects through `unread`, which is what a refusal with no submission behind it looks like: the
 	 * body carried no value to reply from, so nothing comes back in it and there is no box for a
 	 * message to sit under. the rejection carries this form's own id, which is what keeps a refused
-	 * archive off the five save buttons.
+	 * archive off the four save buttons.
 	 */
 	async function archive({ context, params, request }: Route.ActionArgs) {
 		const id = params.id;
@@ -926,7 +926,7 @@ function screen(id: string): string {
 	return href('/admin/forms/:id', { id });
 }
 
-// what this page owes is five groups that each save on their own, a rejected save that comes back
+// what this page owes is four groups that each save on their own, a rejected save that comes back
 // with what was typed still in the boxes of the group it came from, and an archived form that
 // renders as a record rather than as an editable screen.
 
@@ -966,7 +966,7 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 	}, [announcing]);
 
 	// what a refused save said about the submission as a whole — a write that threw, a row that has
-	// gone. read off whichever of the five groups was submitted, because only one of them can have
+	// gone. read off whichever of the four groups was submitted, because only one of them can have
 	// an outcome to report: an action answers one request.
 	const saveRefusal = [FORM_EDIT_NAME, FORM_EDIT_PROGRAM, FORM_EDIT_GIVING, FORM_EDIT_ORIGINS]
 		.map((form) => formRefusal(form, actionData))
@@ -1001,7 +1001,7 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 			    later attempt comes back rejected: a confirmation sitting above a failure reads as one
 			    confused sentence.
 
-			    a save is not one of them and must not become one: the five groups below save on their
+			    a save is not one of them and must not become one: the four groups below save on their
 			    own, so a line up here saying a write happened cannot say which button did it. what is
 			    left is the one outcome with no button on this page to report on — an archive, after
 			    which there is no editor left at all. */}
@@ -1094,10 +1094,10 @@ function formRefusal(
 }
 
 /**
- * the five groups, each its own `<form>` with its own save at its own foot.
+ * the four groups, each its own `<form>` with its own save at its own foot.
  *
  * a component of its own because the boxes are: an archived form has no editor, so there is no seed
- * for one, and the five `useAdminForm` calls have nothing to mount. it is what lets the seeds be
+ * for one, and the four `useAdminForm` calls have nothing to mount. it is what lets the seeds be
  * typed as the pair of statuses an operator may choose between rather than as the column's whole
  * union — and what keeps this file from inventing a status for a form nobody may edit.
  */
