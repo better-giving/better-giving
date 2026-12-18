@@ -655,9 +655,9 @@ describe('every colour lands on the radix step for its job', () => {
 });
 
 describe('the share row', () => {
-	// a press is the touch floor with no edge, plane or inset of its own, only its mark: the base rule
-	// resets the control's, and the focus ring is the one shadow and the one outline, a transparent
-	// one.
+	// a press is the touch floor with no edge, plane or inset of its own, only its mark, and the row
+	// around the presses draws none either: the base rule resets the control's, and the focus ring is
+	// the one shadow and the one outline, a transparent one.
 	it('draws a share press as its mark alone, a bare circle at the touch floor', () => {
 		expect(substitute(formBase, 'var(--_row-min)')).toBe('44px');
 		expect(declared(page, '.page-share-button')).toMatchObject({
@@ -695,8 +695,8 @@ describe('the share row', () => {
 	// every mark's ink is one width: a network's square file fills its box and states only its
 	// height, a glyph's strokes run 22 of its 24 units across, so its box is drawn 24/22 of the
 	// network's, and the copied tick's run 18, so its box is drawn 24/18. a stroke renders as its
-	// units times its box over 24, so the tick's stroke is the one that renders as heavy as the
-	// glyphs' own.
+	// units times its box over 24, so the tick's stroke over 18 matches the glyphs' stroke
+	// (`strokeWidth` in ./sections/glyph.tsx) over 22.
 	it('draws every mark, glyph or network file, at one ink width and one stroke', () => {
 		const COPIED = ".page-share-button[data-copy='copied'] .page-share-mark";
 		// a product or quotient of numbers, with the icon size a factor common to every box

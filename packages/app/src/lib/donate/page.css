@@ -2458,8 +2458,9 @@ body {
 /* a glyph's ink runs 22 of its 24-unit box across, its strokes inside a unit of margin, so its box is
    drawn that much larger than a network file's, which fills its own: the ink of each is
    `--page-share-icon` wide. the copied tick (`tick` in packages/form/src/glyph.ts) runs 18 of 24, so
-   its box is drawn 24/18 of the ink, about 37px, inside the 44px press, and its stroke, which that
-   box scales with it, is drawn 18/22 of the glyphs' 2 units so it stays as heavy as theirs. */
+   its box is drawn 24/18 of the ink, about 37px, inside the 44px press. that box scales its stroke
+   too, so the stroke is drawn 18/22 of the glyphs' 2 units (`strokeWidth` in ./sections/glyph.tsx)
+   to render as heavy as theirs. */
 .page-share-mark {
 	inline-size: calc(var(--page-share-icon) * 24 / 22);
 	block-size: calc(var(--page-share-icon) * 24 / 22);
