@@ -21,6 +21,7 @@ import {
 } from './donate-form';
 import { blocks, declared, type Scope, steps, substitute } from './page-colour.testing';
 import { PageRoot } from './page-root';
+import { Glyph } from './sections/glyph';
 
 // the gate over ./page.css, which is the donor page's token layer and the rules beside it. the
 // sheet's header states what each half below holds it to.
@@ -664,7 +665,7 @@ describe('the share row', () => {
 			'block-size': 'var(--_row-min)',
 			'border-radius': '50%'
 		});
-		const shareSelector = /\.page-share-(?:button|mark|brand)\b/;
+		const shareSelector = /\.page-share-(?:button|mark|brand|row)\b/;
 		const edgeOrPlane = /^(?:border(?!-radius)|background|box-shadow|outline|padding)/;
 		expect(
 			page
@@ -693,21 +694,45 @@ describe('the share row', () => {
 
 	// every mark's ink is one width: a network's square file fills its box and states only its
 	// height, a glyph's strokes run 22 of its 24 units across, so its box is drawn 24/22 of the
-	// network's, and the copied tick's run 18, so its box is drawn 24/18 and its 2-unit stroke 18/22,
-	// as heavy as the glyphs'.
+	// network's, and the copied tick's run 18, so its box is drawn 24/18. a stroke renders as its
+	// units times its box over 24, so the tick's stroke is the one that renders as heavy as the
+	// glyphs' own.
 	it('draws every mark, glyph or network file, at one ink width and one stroke', () => {
+		const COPIED = ".page-share-button[data-copy='copied'] .page-share-mark";
+		// a product or quotient of numbers, with the icon size a factor common to every box
+		const measure = (value: string): number => {
+			const [, body = ''] = /^calc\((.*)\)$/.exec(value) ?? [];
+			const [first, ...rest] = body.replace('var(--page-share-icon)', '1').split(/\s+/);
+			let total = Number(first);
+			for (let i = 0; i < rest.length; i += 2) {
+				const operand = Number(rest[i + 1]);
+				if (rest[i] === '*') total *= operand;
+				else if (rest[i] === '/') total /= operand;
+				else throw new Error(`not a product or quotient: ${value}`);
+			}
+			if (!Number.isFinite(total)) throw new Error(`not a product or quotient: ${value}`);
+			return total;
+		};
 		expect(declared(page, '.page-share-brand')).toEqual({
 			'block-size': 'var(--page-share-icon)'
 		});
-		expect(declared(page, '.page-share-mark')).toEqual({
+		const glyph = declared(page, '.page-share-mark');
+		const tick = declared(page, COPIED);
+		expect(glyph).toEqual({
 			'inline-size': 'calc(var(--page-share-icon) * 24 / 22)',
 			'block-size': 'calc(var(--page-share-icon) * 24 / 22)'
 		});
-		expect(declared(page, ".page-share-button[data-copy='copied'] .page-share-mark")).toEqual({
+		expect(tick).toMatchObject({
 			'inline-size': 'calc(var(--page-share-icon) * 24 / 18)',
-			'block-size': 'calc(var(--page-share-icon) * 24 / 18)',
-			'stroke-width': 'calc(2 * 18 / 22)'
+			'block-size': 'calc(var(--page-share-icon) * 24 / 18)'
 		});
+		const markup = renderToStaticMarkup(createElement(Glyph, { name: 'tick', className: 'x' }));
+		const glyphStroke = Number(/stroke-width="([\d.]+)"/.exec(markup)?.[1]);
+		const tickStroke = measure(tick['stroke-width'] ?? '');
+		expect(glyphStroke * measure(glyph['inline-size'] ?? '')).toBeCloseTo(
+			tickStroke * measure(tick['inline-size'] ?? ''),
+			9
+		);
 	});
 
 	// with no plane to step, a pointer and a press answer on the mark itself, a hover under a fine
