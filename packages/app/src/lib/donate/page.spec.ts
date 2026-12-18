@@ -715,6 +715,7 @@ describe('the share row', () => {
 		expect(declared(page, '.page-share-button')).toMatchObject({
 			'inline-size': 'var(--_row-min)',
 			'block-size': 'var(--_row-min)',
+			'place-items': 'center',
 			'border-radius': '50%'
 		});
 		const shareSelector = /\.page-share-(?:button|mark|brand|row)\b/;
@@ -801,9 +802,9 @@ describe('the share row', () => {
 	});
 
 	// a mark is centred in its press, so its start edge stands half the press less the mark in from
-	// the press's. the row's inline margin draws the row out by that much, so the first (and, by the
-	// same margin at the end, the last) mark lines up with the label above the row.
-	it('draws the row out so its first and last marks line up with the label above', () => {
+	// the press's. the row's inline margin draws the row out by that much, so the first mark lines up
+	// with the label above the row.
+	it('draws the row out so its first mark lines up with the label above', () => {
 		const scope: Scope = { ...formBase, ...declared(page, '.page > .page-ground') };
 		const margin = substitute(scope, declared(page, '.page-share-row')['margin-inline'] ?? '');
 		const icon = substitute(scope, 'var(--page-share-icon)');

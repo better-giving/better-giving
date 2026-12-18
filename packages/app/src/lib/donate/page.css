@@ -2415,6 +2415,8 @@ body {
 	color: var(--page-quiet);
 }
 
+/* the row is drawn out by the space between a press's edge and its mark (`.page-share-button`
+   below), so its first mark lines up with the label above it. */
 .page-share-row {
 	display: flex;
 	flex-wrap: wrap;
@@ -2423,9 +2425,7 @@ body {
 
 /* a press is a mark alone at the touch floor, with no edge, no plane and no inset of its own: every
    mark, glyph or network file, is drawn at `--page-share-icon` in the middle of it. the presses
-   touch, so the marks stand the touch floor less a mark apart, and `.page-share-row` is drawn out
-   by the space between a press's edge and its mark, so the first and last marks line up with the
-   label above them. */
+   touch, so the marks stand the touch floor less a mark apart. */
 .page-share-button {
 	display: inline-grid;
 	place-items: center;
