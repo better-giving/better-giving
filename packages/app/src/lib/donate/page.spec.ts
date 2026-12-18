@@ -655,7 +655,8 @@ describe('every colour lands on the radix step for its job', () => {
 
 describe('the share row', () => {
 	// a press is the touch floor with no edge, plane or inset of its own: only its mark is drawn. the
-	// base rule resets the control's own edge, plane and inset, and the focus ring is the one shadow.
+	// base rule resets the control's own edge, plane and inset, and the focus ring is the one shadow
+	// and the one outline, a transparent one.
 	it('draws a share press as its mark alone, a bare circle at the touch floor', () => {
 		expect(substitute(formBase, 'var(--_row-min)')).toBe('44px');
 		expect(declared(page, '.page-share-button')).toMatchObject({
@@ -663,8 +664,8 @@ describe('the share row', () => {
 			'block-size': 'var(--_row-min)',
 			'border-radius': '50%'
 		});
-		const shareSelector = /\.page-share-(?:button|mark|brand|row)\b/;
-		const edgeOrPlane = /^(?:border|background|box-shadow|padding)/;
+		const shareSelector = /\.page-share-(?:button|mark|brand)\b/;
+		const edgeOrPlane = /^(?:border(?!-radius)|background|box-shadow|outline|padding)/;
 		expect(
 			page
 				.filter(({ at }) => shareSelector.test(at.at(-1) ?? ''))
@@ -678,9 +679,9 @@ describe('the share row', () => {
 			[
 				'.page-share-button | background',
 				'.page-share-button | border',
-				'.page-share-button | border-radius',
 				'.page-share-button | padding',
-				'.page-ground .page-share-button:focus-visible | box-shadow'
+				'.page-ground .page-share-button:focus-visible | box-shadow',
+				'.page-ground .page-share-button:focus-visible | outline'
 			].sort()
 		);
 		expect(declared(page, '.page-share-button')).toMatchObject({

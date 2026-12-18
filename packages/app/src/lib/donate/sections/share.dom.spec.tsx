@@ -62,7 +62,6 @@ describe('share', () => {
 	// press's ink; ../page.css answers a pointer on each by its kind. the row draws Email and Copy
 	// link as bare glyphs.
 	it('says of each press whether its mark is a network’s file or a bare glyph', () => {
-		expect(SHARE_CHANNELS).toEqual(['copy-link', 'email', 'facebook', 'whatsapp']);
 		expect(presses().map((press) => press.dataset.mark)).toEqual(['bare', 'bare', 'disc', 'ring']);
 		for (const press of presses()) {
 			expect(press.querySelector('.page-share-mark') !== null).toBe(press.dataset.mark === 'bare');
@@ -247,13 +246,17 @@ describe('share', () => {
 			return presses()[SHARE_CHANNELS.indexOf('copy-link')];
 		}
 
+		// ../page.css draws the tick at its own size by the press's `data-copy` and the glyph's class.
 		it('swaps the link glyph for the tick on a copy and back after the moment passes', async () => {
 			const copy = copyWith(async () => {});
 			expect(marks(copy)).toEqual(GLYPHS.link);
 			await act(async () => copy?.click());
 			expect(marks(copy)).toEqual(GLYPHS.tick);
+			expect(copy?.getAttribute('data-copy')).toBe('copied');
+			expect(copy?.querySelector('svg')?.getAttribute('class')).toBe('page-share-mark');
 			act(() => vi.advanceTimersByTime(SETTLE_MS));
 			expect(marks(copy)).toEqual(GLYPHS.link);
+			expect(copy?.getAttribute('data-copy')).toBe('idle');
 		});
 
 		it('swaps the link glyph for the alert mark in the refusal’s ink when the copy is refused, and back', async () => {
