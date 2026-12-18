@@ -468,7 +468,8 @@ describe('Discard', () => {
 			'Shelter every family.',
 			'Feed every family in the valley.'
 		],
-		['the brand colour box', 'input[name="brand_colour"]', '#e76f51', '#1f6feb']
+		['the brand colour box', 'input[name="brand_colour"]', '#e76f51', '#1f6feb'],
+		['an address box', 'input[name="address_line1"]', '999 Unsaved Ave', '1 Main St']
 	])('puts %s back to what is stored', async (_, selector, typed, stored) => {
 		const { root } = screen({ details: STORED });
 		const details = card(root, 'Organisation details');
