@@ -17,6 +17,8 @@ Import `styles/variables.css` and `styles/field-css.css`:
 ```
 
 - `ds-field`: the container; lets the field shrink inside a flex or grid row.
+- `ds-field-grid`: side-by-side fields (one column under 40rem, two columns from 40rem, with a 16px column gap and a 20px row gap). Each `ds-field` child aligns its label and control across columns on a two-row subgrid (see below).
+- `ds-field-head` and `ds-field-body`: optional head (label and `ds-field-hint`) and body (control and messages) wrappers inside `ds-field`, used inside `ds-field-grid` whenever a field has a hint or messages.
 - `ds-label`: the label. `data-required="true"` adds a star; `data-required="false"` adds "(optional)". The label sits 4px above the control, or flush against a `ds-field-hint` that follows it.
 - `ds-field-hint`: help text under the label.
 - `ds-field-input`: the control, on an `<input>` or a `<textarea>`. Full width, at least 42px tall with 10px of padding on every side, the control corner. On a `<textarea>` it is a block, so the field ends at the textarea's bottom edge with no line gap under it.
@@ -156,6 +158,35 @@ button.addEventListener("click", async () => {
 
 Not included: the floating label and the select and table classes of `tokens`.
 
+## Side-by-side fields
+
+Put side-by-side `ds-field` blocks in a `ds-field-grid` container: one column under 40rem, two columns from 40rem, with a 16px column gap and a 20px row gap. Each `ds-field` child spans two subgridded rows (`grid-template-rows: subgrid; row-gap: 0; align-items: start`), so a wrapping or omitted `ds-field-hint` in one column keeps sibling controls horizontally aligned, while the grid's row gap still separates stacked rows of fields.
+
+Give each `ds-field` inside `ds-field-grid` two direct children:
+
+- Head: `ds-field-head` holding `ds-label` and `ds-field-hint` (or a bare `ds-label` when there is no hint).
+- Body: `ds-field-body` holding the control and any messages, or `ds-field-row` for a control with buttons, or a bare control such as `<input class="ds-field-input">` or `<output class="ds-field-input">` when there are no messages. `align-items: start` keeps a bare control at its own height beside an invalid sibling. An `<output class="ds-field-input">` is blockified as a grid item inside `ds-field-grid > .ds-field`; outside `ds-field-grid`, give `<output>` `display: block` or `display: flex` so `inline-size` and `min-block-size` apply.
+
+Standalone `ds-field` markup outside `ds-field-grid` needs neither `ds-field-head` nor `ds-field-body`.
+
+```html
+<div class="ds-field-grid">
+  <div class="ds-field">
+    <div class="ds-field-head">
+      <label class="ds-label" for="gross">Gross amount</label>
+      <p class="ds-field-hint" id="gross-hint">Total received before bank or wire charges are deducted.</p>
+    </div>
+    <div class="ds-field-body">
+      <input class="ds-field-input" id="gross" name="gross" aria-describedby="gross-hint">
+    </div>
+  </div>
+  <div class="ds-field">
+    <label class="ds-label" for="net">Net settled</label>
+    <output class="ds-field-input" id="net">$97.00</output>
+  </div>
+</div>
+```
+
 ## States
 
 - Hover darkens the edge, except on a disabled, read-only or invalid control.
@@ -178,4 +209,4 @@ Not included: the floating label and the select and table classes of `tokens`.
 
 ## Theming
 
-Reads roles and scale steps from `variables` (`--surface`, `--input`, `--input-hover`, `--destructive`, `--destructive-subtle-fg`, `--warning-subtle-fg`, `--gray-11`, `--gray-12`, `--font-mono`), so `data-theme`, `.dark` and `.light` recolor it. The spacing, type sizes and control height Tailwind owns are declared on the classes as `--ds-*` with the same values. They are in rem, so the field follows the reader's browser font size, while its edge and ring stay in px. A test holds the look equal to the Tailwind field in light and dark, in the default and example themes. Each of those rem sizes is declared as `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset; an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root and gets this size back (see the `variables` note). The 24rem and 36rem container-query widths at which the row wraps stay in rem, since a `@container` condition cannot read a custom property; under a host root of another size they move with it. The corner comes from `variables` and stays in rem.
+Reads roles and scale steps from `variables` (`--surface`, `--input`, `--input-hover`, `--destructive`, `--destructive-subtle-fg`, `--warning-subtle-fg`, `--gray-11`, `--gray-12`, `--font-mono`), so `data-theme`, `.dark` and `.light` recolor it. The spacing, type sizes and control height Tailwind owns are declared on the classes as `--ds-*` with the same values. They are in rem, so the field follows the reader's browser font size, while its edge and ring stay in px. A test holds the look equal to the Tailwind field in light and dark, in the default and example themes. Each of those rem sizes is declared as `calc(N * var(--ds-rem, 1rem))`, which is the rem while `--ds-rem` is unset; an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root and gets this size back (see the `variables` note). The 24rem and 36rem container-query widths at which the row wraps, and the 40rem width at which `ds-field-grid` splits into two columns, stay in rem, since a `@container` or `@media` condition cannot read a custom property; under a host root of another size they move with it. The corner comes from `variables` and stays in rem.

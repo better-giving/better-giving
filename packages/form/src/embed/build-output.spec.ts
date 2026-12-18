@@ -67,7 +67,7 @@ describe('the shipped bytes carry no face', () => {
 	 * the gzip size the runtime stays under, in bytes, above its own code. a face inlined as a data
 	 * URL adds tens of KB, so the ceiling trips on one while the runtime stays under it.
 	 */
-	const RUNTIME_GZIP_CEILING = 160_000;
+	const RUNTIME_GZIP_CEILING = 165_000;
 
 	for (const mode of ['runtime', 'loader'] as const) {
 		it(`carries no face and emits no file beside the ${mode}`, async () => {

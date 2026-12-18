@@ -55,6 +55,7 @@ const COMPONENT_SHEETS = [
 	'badge-css',
 	'card-css',
 	'field-css',
+	'input-group-css',
 	'select-css',
 	'switch-css',
 	'state-card-css',
