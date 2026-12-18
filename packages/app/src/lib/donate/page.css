@@ -2423,8 +2423,9 @@ body {
 
 /* a press is a mark alone at the touch floor, with no edge, no plane and no inset of its own: every
    mark, glyph or network file, is drawn at `--page-share-icon` in the middle of it. the presses
-   touch, so the marks stand the touch floor less a mark apart, and the row is drawn out by the
-   floor's margin round its first and last mark, so the marks line up with the label above them. */
+   touch, so the marks stand the touch floor less a mark apart, and `.page-share-row` is drawn out
+   by the space between a press's edge and its mark, so the first and last marks line up with the
+   label above them. */
 .page-share-button {
 	display: inline-grid;
 	place-items: center;
