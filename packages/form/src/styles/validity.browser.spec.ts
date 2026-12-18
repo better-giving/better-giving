@@ -307,10 +307,16 @@ describe('the details step’s problem edge', () => {
 		expect(email.matches(':user-invalid')).toBe(true);
 		expect(edgeOf(email)).not.toBe(dangerOf(card));
 
-		const last = card.find('#last-name');
+		const last = card.find('#last-name') as HTMLInputElement;
+		// interact with the grouped box so the browser sets `:user-invalid` itself, then confirm
+		// `data-manual-invalid` keeps the native pseudo-class from drawing the danger edge once
+		// `aria-invalid` is taken off.
+		last.focus();
+		await userEvent.keyboard(' ');
 		last.blur();
 		await painted(last);
 		expect(last.hasAttribute('data-manual-invalid')).toBe(true);
+		expect(last.matches(':user-invalid')).toBe(true);
 		expect(last.getAttribute('aria-invalid')).toBe('true');
 		expect(last.getAttribute('aria-errormessage')).toBe('last-name-problem');
 		expect(edgeOf(last)).toBe(dangerOf(card));
@@ -318,7 +324,7 @@ describe('the details step’s problem edge', () => {
 		last.removeAttribute('aria-invalid');
 		await painted(last);
 
-		expect(last.matches(':invalid')).toBe(true);
+		expect(last.matches(':user-invalid')).toBe(true);
 		expect(edgeOf(last)).not.toBe(dangerOf(card));
 	});
 

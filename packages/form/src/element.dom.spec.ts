@@ -2483,6 +2483,7 @@ describe('the gift the donor dedicates', () => {
 		expect(card.find('#tribute-honoree-problem').hidden).toBe(true);
 		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field');
 		expect(card.find('#tribute-honoree').hasAttribute('aria-invalid')).toBe(false);
+		expect(card.find('#tribute-honoree').hasAttribute('aria-errormessage')).toBe(false);
 	});
 
 	it('refuses the press and marks the honoree the donor never named', async () => {
@@ -2495,6 +2496,9 @@ describe('the gift the donor dedicates', () => {
 		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field invalid');
 		expect(card.find('#tribute-honoree').getAttribute('aria-invalid')).toBe('true');
 		expect(card.find('#tribute-honoree').getAttribute('aria-describedby')).toBe(
+			'tribute-honoree-problem'
+		);
+		expect(card.find('#tribute-honoree').getAttribute('aria-errormessage')).toBe(
 			'tribute-honoree-problem'
 		);
 		expect(card.shadow.activeElement).toBe(card.find('#tribute-honoree'));
@@ -2626,12 +2630,16 @@ describe('the gift the donor dedicates', () => {
 		proceed(card);
 
 		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
+		expect(card.find('#tribute-notify-email').getAttribute('aria-errormessage')).toBe(
+			'tribute-notify-email-problem'
+		);
 
 		openNotify(card);
 
 		expect(card.find('#tribute-notify').hidden).toBe(true);
 		expect(card.find('#tribute-notify-email-problem').hidden).toBe(true);
 		expect(card.find('#tribute-notify-email').getAttribute('part')).toBe('field');
+		expect(card.find('#tribute-notify-email').hasAttribute('aria-errormessage')).toBe(false);
 
 		proceed(card);
 
@@ -2647,7 +2655,11 @@ describe('the gift the donor dedicates', () => {
 
 		expect(card.all('.step')[0]?.hidden).toBe(false);
 		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
+		expect(card.find('#tribute-notify-email').getAttribute('aria-errormessage')).toBe(
+			'tribute-notify-email-problem'
+		);
 		expect(card.find('#tribute-notify-name-problem').hidden).toBe(true);
+		expect(card.find('#tribute-notify-name').hasAttribute('aria-errormessage')).toBe(false);
 		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-email'));
 
 		type(card.find('#tribute-notify-name'), '');
@@ -2656,6 +2668,10 @@ describe('the gift the donor dedicates', () => {
 
 		expect(card.all('.step')[0]?.hidden).toBe(false);
 		expect(card.find('#tribute-notify-name-problem').hidden).toBe(false);
+		expect(card.find('#tribute-notify-name').getAttribute('aria-errormessage')).toBe(
+			'tribute-notify-name-problem'
+		);
+		expect(card.find('#tribute-notify-email').hasAttribute('aria-errormessage')).toBe(false);
 		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
 	});
 
@@ -2708,6 +2724,7 @@ describe('the gift the donor dedicates', () => {
 		expect(card.find('.tribute .disclosure-body').hidden).toBe(true);
 		expect(card.find('#tribute-honoree-problem').hidden).toBe(true);
 		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field');
+		expect(card.find('#tribute-honoree').hasAttribute('aria-errormessage')).toBe(false);
 
 		proceed(card);
 
@@ -4405,7 +4422,9 @@ describe('the details step’s refusals', () => {
 		const described = card.find('#email').getAttribute('aria-describedby') ?? '';
 
 		expect(described).toBe('email-problem');
+		expect(card.find('#email').getAttribute('aria-errormessage')).toBe('email-problem');
 		expect(card.find('#last-name').getAttribute('aria-describedby')).toBe('last-name-problem');
+		expect(card.find('#last-name').getAttribute('aria-errormessage')).toBe('last-name-problem');
 		// what it points at, rather than only that it points somewhere: an id naming a node that is
 		// hidden or empty is a field a reader is told has a description and hears nothing of.
 		expect(card.find(`#${described}`).hidden).toBe(false);
@@ -4415,6 +4434,7 @@ describe('the details step’s refusals', () => {
 
 		// and it is taken off with the mark, so nothing points at a sentence that has gone quiet.
 		expect(card.find('#email').hasAttribute('aria-describedby')).toBe(false);
+		expect(card.find('#email').hasAttribute('aria-errormessage')).toBe(false);
 	});
 
 	it('moves the caret to the first field the press was refused for', async () => {
@@ -4431,13 +4451,25 @@ describe('the details step’s refusals', () => {
 	it('takes the mark off a field the moment the donor fixes it', async () => {
 		const card = await atDetailsStep();
 		proceed(card);
+		expect(card.find('#email').getAttribute('aria-errormessage')).toBe('email-problem');
+		expect(card.find('#first-name').getAttribute('aria-errormessage')).toBe('first-name-problem');
+
 		type(card.find('#email'), 'donor@example.org');
 
 		expect(card.find('#email-problem').hidden).toBe(true);
 		expect(card.find('#email').getAttribute('part')).toBe('field');
 		expect(card.find('#email').hasAttribute('aria-invalid')).toBe(false);
+		expect(card.find('#email').hasAttribute('aria-errormessage')).toBe(false);
 		// and leaves the ones still missing where they are.
 		expect(card.find('#first-name-problem').hidden).toBe(false);
+		expect(card.find('#first-name').getAttribute('aria-errormessage')).toBe('first-name-problem');
+
+		type(card.find('#first-name'), 'Ada');
+
+		expect(card.find('#first-name-problem').hidden).toBe(true);
+		expect(card.find('#first-name').hasAttribute('aria-invalid')).toBe(false);
+		expect(card.find('#first-name').hasAttribute('aria-errormessage')).toBe(false);
+		expect(card.find('#last-name').getAttribute('aria-errormessage')).toBe('last-name-problem');
 	});
 
 	it('refuses a name that is only spaces, and says so on the field', async () => {
@@ -5648,6 +5680,7 @@ describe('the stylesheets', () => {
 			declarations(layoutStyles).match(/@container donate \((?:[^()]|\([^)]*\))*\)/g) ?? [];
 
 		expect(conditions).toEqual([
+			'@container donate (min-width: 20em)',
 			'@container donate (min-width: 24em)',
 			'@container donate (min-width: calc(26em - 2px))'
 		]);

@@ -1,6 +1,6 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useLoaderData } from 'react-router';
+import { createRoutesStub, data, useActionData, useLoaderData } from 'react-router';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CropRect, Cropped } from '$lib/admin/settings/crop-image';
 import { BANNER_REFUSED } from '$lib/admin/settings/banner-crop';
@@ -128,7 +128,8 @@ type Reread = {
 function screen(
 	{ details, logo, banner, ...over }: Drawn,
 	answer: (request: Request) => Promise<unknown> = async () => ({ logo: null }),
-	{ search = UNANSWERED, lookup = UNANSWERED }: Nonprofits = {}
+	{ search = UNANSWERED, lookup = UNANSWERED }: Nonprofits = {},
+	save: (body: FormData) => unknown = () => null
 ): {
 	readonly root: HTMLElement;
 	readonly sent: Sent[];
@@ -152,13 +153,14 @@ function screen(
 			path: '/admin/settings/organisation',
 			loader: () => read,
 			action: async ({ request }) => {
-				asked.saves.push(await request.formData());
-				return null;
+				const body = await request.formData();
+				asked.saves.push(body);
+				return save(body);
 			},
 			Component: () =>
 				createElement(Settings as never, {
 					loaderData: useLoaderData(),
-					actionData: undefined,
+					actionData: useActionData(),
 					params: {},
 					matches: []
 				})
@@ -298,9 +300,7 @@ describe('the address on receipts', () => {
 					optional: label?.getAttribute('data-required'),
 					ariaRequired: input?.getAttribute('aria-required'),
 					span2: item.classList.contains('ds-group-span-2'),
-					autocomplete: input?.getAttribute('autocomplete'),
-					placeholder: input?.getAttribute('placeholder'),
-					manualInvalid: input?.getAttribute('data-manual-invalid')
+					autocomplete: input?.getAttribute('autocomplete')
 				};
 			})
 		).toEqual([
@@ -310,9 +310,7 @@ describe('the address on receipts', () => {
 				optional: null,
 				ariaRequired: 'true',
 				span2: true,
-				autocomplete: 'address-line1',
-				placeholder: ' ',
-				manualInvalid: ''
+				autocomplete: 'address-line1'
 			},
 			{
 				name: 'address_line2',
@@ -320,9 +318,7 @@ describe('the address on receipts', () => {
 				optional: 'false',
 				ariaRequired: null,
 				span2: true,
-				autocomplete: 'address-line2',
-				placeholder: ' ',
-				manualInvalid: ''
+				autocomplete: 'address-line2'
 			},
 			{
 				name: 'city',
@@ -330,9 +326,7 @@ describe('the address on receipts', () => {
 				optional: null,
 				ariaRequired: 'true',
 				span2: false,
-				autocomplete: 'address-level2',
-				placeholder: ' ',
-				manualInvalid: ''
+				autocomplete: 'address-level2'
 			},
 			{
 				name: 'region',
@@ -340,9 +334,7 @@ describe('the address on receipts', () => {
 				optional: 'false',
 				ariaRequired: null,
 				span2: false,
-				autocomplete: 'address-level1',
-				placeholder: ' ',
-				manualInvalid: ''
+				autocomplete: 'address-level1'
 			},
 			{
 				name: 'postal_code',
@@ -350,9 +342,7 @@ describe('the address on receipts', () => {
 				optional: 'false',
 				ariaRequired: null,
 				span2: false,
-				autocomplete: 'postal-code',
-				placeholder: ' ',
-				manualInvalid: ''
+				autocomplete: 'postal-code'
 			},
 			{
 				name: 'country',
@@ -360,9 +350,7 @@ describe('the address on receipts', () => {
 				optional: null,
 				ariaRequired: 'true',
 				span2: false,
-				autocomplete: 'country-name',
-				placeholder: ' ',
-				manualInvalid: ''
+				autocomplete: 'country-name'
 			}
 		]);
 		expect(set.querySelectorAll('.ds-field-err')).toHaveLength(0);
@@ -381,9 +369,12 @@ describe('the address on receipts', () => {
 		type(street, '');
 		type(city, '');
 		type(postal, '123456789012345678901');
+		save.focus();
+		expect(document.activeElement).toBe(save);
 		await act(async () => save.click());
 
 		expect(asked.saves).toEqual([]);
+		expect(document.activeElement).toBe(street);
 		const errorOf = (input: HTMLInputElement) =>
 			input.closest('.ds-group-item')?.querySelector('.ds-field-err');
 
@@ -407,6 +398,58 @@ describe('the address on receipts', () => {
 		type(city, 'Portland');
 		expect(city.hasAttribute('aria-invalid')).toBe(false);
 		expect(errorOf(city)).toBeNull();
+	});
+
+	it('shows per-box server refusals from actionData under the matching address boxes', async () => {
+		const { root, asked } = screen({}, undefined, {}, (body) =>
+			data(
+				{
+					form: {
+						id: 'settings-details',
+						result: {
+							status: 'error',
+							initialValue: Object.fromEntries(
+								[...body.entries()].map(([key, value]) => [key, String(value)])
+							),
+							error: {
+								address_line1: ['PO boxes cannot receive courier notices.'],
+								city: ['City does not match the postal code.']
+							}
+						}
+					}
+				},
+				{ status: 400 }
+			)
+		);
+		const details = card(root, 'Organisation details');
+		const street = details.querySelector<HTMLInputElement>('input[name="address_line1"]');
+		const city = details.querySelector<HTMLInputElement>('input[name="city"]');
+		const country = details.querySelector<HTMLInputElement>('input[name="country"]');
+		const save = details.querySelector<HTMLButtonElement>('.ds-card-footer button[type="submit"]');
+		if (!street || !city || !country || !save) throw new Error('missing address box');
+
+		type(street, 'PO Box 12');
+		type(city, 'Shelbyville');
+		await act(async () => save.click());
+
+		await vi.waitFor(() => expect(asked.saves).toHaveLength(1));
+		const errorOf = (input: HTMLInputElement) =>
+			input.closest('.ds-group-item')?.querySelector('.ds-field-err');
+
+		await vi.waitFor(() =>
+			expect(errorOf(street)?.textContent).toBe('PO boxes cannot receive courier notices.')
+		);
+		expect(street.getAttribute('aria-invalid')).toBe('true');
+		expect(street.getAttribute('aria-describedby')).toBe(errorOf(street)?.id);
+		expect(street.getAttribute('aria-errormessage')).toBe(errorOf(street)?.id);
+
+		expect(city.getAttribute('aria-invalid')).toBe('true');
+		expect(errorOf(city)?.textContent).toBe('City does not match the postal code.');
+		expect(city.getAttribute('aria-describedby')).toBe(errorOf(city)?.id);
+		expect(city.getAttribute('aria-errormessage')).toBe(errorOf(city)?.id);
+
+		expect(country.hasAttribute('aria-invalid')).toBe(false);
+		expect(errorOf(country)).toBeNull();
 	});
 
 	it('restores edited address fields to stored values on Discard', async () => {

@@ -122,7 +122,7 @@
 .ds-badge,
 .ds-float-label {
 	/* raw-length-ok: the floor, for that reason. */
-	--ds-text-xs: max(12px, calc(var(--ds-rem) * 0.75));
+	--ds-text-xs: max(12px, calc(var(--ds-rem, 1rem) * 0.75));
 }
 
 /*

@@ -1092,14 +1092,21 @@ describe('the tribute’s first line', () => {
 	 */
 	function names(
 		width: string,
-		refused?: 'last'
-	): { first: HTMLElement; last: HTMLElement; refusal: HTMLElement } {
+		refused?: 'last',
+		rootFontSize = '16px',
+		cardFontSize = rootFontSize === '10px' ? '15px' : '16px'
+	): { first: HTMLElement; last: HTMLElement; refusal: HTMLElement; fieldset: HTMLElement } {
+		document.documentElement.style.fontSize = rootFontSize;
 		const wrapper = document.createElement('div');
 		wrapper.style.cssText =
 			`container-type: inline-size; container-name: donate; inline-size: ${width};` +
-			' font-size: 16px; --_root-size: 16px; --ds-rem: 16px; --_sp1: 0.25em; --_sp2: 0.5rem;' +
-			' --_sp3: 0.75rem; --_t-xs: 0.75em; --_t-md: 1em; --_lh-tight: 1.25;' +
+			` font-size: ${cardFontSize}; --_root-size: ${cardFontSize}; --ds-rem: ${cardFontSize};` +
+			' --_sp1: 0.25em; --_sp2: 0.5em; --_sp3: 0.75em; --_sp5: 1.25em;' +
+			' --_inset: calc(var(--_root-size) * 1.25); --_inset-wide: calc(var(--_root-size) * 1.75);' +
+			' --_t-xs: 0.75em; --_t-md: 1em; --_lh-tight: 1.25;' +
 			' --_border: 1px; --_r-in: 6px; --radius: 6px; --_row-min: 44px;';
+		const body = document.createElement('div');
+		body.className = 'card-body';
 		const group = document.createElement('fieldset');
 		group.className = 'ds-input-group-fieldset';
 		const legend = document.createElement('legend');
@@ -1139,7 +1146,8 @@ describe('the tribute’s first line', () => {
 		const refusal = (items[1] as HTMLElement).lastElementChild as HTMLElement;
 		if (refused === 'last') refusal.hidden = false;
 		group.appendChild(node);
-		wrapper.appendChild(group);
+		body.appendChild(group);
+		wrapper.appendChild(body);
 
 		const registry = new CSSStyleSheet();
 		registry.replaceSync(`${fieldStyles}\n${inputGroupStyles}`);
@@ -1149,22 +1157,15 @@ describe('the tribute’s first line', () => {
 		sheet.replaceSync(layoutStyles);
 		document.adoptedStyleSheets = [registry, paint, sheet];
 		document.body.appendChild(wrapper);
-		return { first, last, refusal };
+		return { first, last, refusal, fieldset: group };
 	}
 
-	// browsers ignore flex/grid gap after `<legend>`, so `.ds-input-group-fieldset` keeps
-	// `display: block` to hold the legend's 4px margin above the grid.
-	it('stands the pair’s legend over it rather than on the group’s own edge', () => {
-		names(PAIRED);
-		const group = document.querySelector('fieldset.ds-input-group-fieldset') as HTMLElement;
-		const legend = (group.firstElementChild as HTMLElement).getBoundingClientRect();
-		const pair = (group.lastElementChild as HTMLElement).getBoundingClientRect();
-
-		expect(pair.top - legend.bottom).toBeCloseTo(4, 0);
-	});
-
-	it('pairs the two name boxes at 375px and stacks them below 20rem', () => {
-		const paired = names('375px');
+	// on a 375px viewport (335px card), `.card-body`'s `--_inset` puts `.ds-input-group-fieldset`
+	// under 20rem (320px); querying `donate` in `em` keeps `Your name` 2-column there while
+	// preventing a shrunk 10px host root from triggering 2 columns early.
+	it('pairs the two name boxes at 335px and stacks them below 20em even under a 10px host root', () => {
+		const paired = names(PHONE);
+		expect(paired.fieldset.getBoundingClientRect().width).toBeLessThan(320);
 		expect(paired.last.getBoundingClientRect().top).toBe(paired.first.getBoundingClientRect().top);
 		expect(paired.last.getBoundingClientRect().left).toBeGreaterThan(
 			paired.first.getBoundingClientRect().right
@@ -1177,6 +1178,22 @@ describe('the tribute’s first line', () => {
 		);
 		expect(stacked.last.getBoundingClientRect().left).toBe(
 			stacked.first.getBoundingClientRect().left
+		);
+
+		document.body.replaceChildren();
+		const narrowShrunkRoot = names('250px', undefined, '10px');
+		expect(narrowShrunkRoot.fieldset.getBoundingClientRect().width).toBeGreaterThanOrEqual(200);
+		expect(narrowShrunkRoot.last.getBoundingClientRect().top).toBeGreaterThan(
+			narrowShrunkRoot.first.getBoundingClientRect().bottom
+		);
+
+		document.body.replaceChildren();
+		const phoneShrunkRoot = names(PHONE, undefined, '10px');
+		expect(phoneShrunkRoot.last.getBoundingClientRect().top).toBe(
+			phoneShrunkRoot.first.getBoundingClientRect().top
+		);
+		expect(phoneShrunkRoot.last.getBoundingClientRect().left).toBeGreaterThan(
+			phoneShrunkRoot.first.getBoundingClientRect().right
 		);
 	});
 

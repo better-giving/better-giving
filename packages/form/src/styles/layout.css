@@ -1237,6 +1237,24 @@ form {
 	margin-block-start: calc(var(--_sp3) - var(--_step-gap));
 }
 
+/*
+ * the registry's pair grid (`Your name` in ../views.ts) queries its own `<fieldset>` in `rem`
+ * (`@container (width >= 20rem)` in ../registry/styles/input-group-css.css), so inside
+ * `.card-body` on a 375px viewport (`335px` card, `293px` fieldset) it drops under `320px` and
+ * stacks, while a host `html { font-size: 62.5% }` shifts `20rem` to `200px`. reset to one column
+ * here by order, and widened off `donate` in `em` below so the card's clamped root governs it.
+ */
+.ds-input-group-pair {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* raw-length-ok: a breakpoint, and `em` is the whole of why — the header argues it. */
+@container donate (min-width: 20em) {
+	.ds-input-group-pair {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
 /* raw-length-ok: a breakpoint, and `em` is the whole of why — the header argues it. */
 @container donate (min-width: 24em) {
 	.names {

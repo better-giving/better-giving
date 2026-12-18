@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page as browser, cdp, userEvent } from 'vitest/browser';
 import { createDepositBlock, type DepositView } from '../deposit';
 import { defineDonateForm, DONATE_FORM_TAG } from '../element';
+import { createPaymentSurface as createPledgeSurface } from '../embed/pledge';
 import { createRows, type Row } from '../embed/rows';
 import { PROVIDER_NAME_OFFSET_PX } from '../embed/rows.measured';
 import { methodMark } from '../method-marks';
@@ -221,20 +222,35 @@ async function pressed(
  * a tag per mount: a custom element registry is per document and a name is defined once, which is
  * the same reason `defineDonateForm` takes a tag in ../element.dom.spec.ts.
  */
-async function mount(config: FormConfig = CONFIG): Promise<Mounted> {
+async function mount(
+	config: FormConfig = CONFIG,
+	ports: Partial<CheckoutPorts> = {}
+): Promise<Mounted> {
 	const tag = `${DONATE_FORM_TAG}-${(tags += 1)}`;
 	defineDonateForm(
 		{
 			loadConfig: async () => config,
-			checkout: (config) => ({
-				input: { config, ports: PORTS },
-				cadence: () => {},
-				offerFund: () => {},
-				offerVenmo: () => {},
-				rows: () => {},
-				repeatingUnavailable: () => {},
-				stop: () => {}
-			}),
+			checkout: (config, mountNode, onRail, _onUnavailable, _boot, _fund, ira) => {
+				const pledge =
+					ira !== undefined && config.paymentMethods.includes('ira_qcd')
+						? createPledgeSurface(mountNode, ira, onRail)
+						: null;
+				return {
+					input: { config, ports: { ...PORTS, ...ports } },
+					cadence: () => {},
+					offerFund: () => {},
+					offerVenmo: () => {},
+					offerIra: (offered) => pledge?.offer(offered),
+					show: (reading) => {
+						for (const row of pledge?.rows.current() ?? []) {
+							row.stand(reading?.method === 'ira_qcd');
+						}
+					},
+					rows: () => {},
+					repeatingUnavailable: () => {},
+					stop: () => {}
+				};
+			},
 			challenge: () => ({ reset: () => {}, stop: () => {} })
 		},
 		tag
@@ -1437,6 +1453,13 @@ describe('the labels on the pair under the name', () => {
 		};
 	}
 
+	/** the text words' drawn box inside a label, read by a Range so `text-align: start` is measured. */
+	function ink(label: HTMLElement): DOMRect {
+		const range = document.createRange();
+		range.selectNodeContents(label);
+		return range.getBoundingClientRect();
+	}
+
 	/**
 	 * a weight token as the engine resolved it, read the way `step` above reads a size: what a
 	 * control is measured against is the token the sheet spends, not a number restated here.
@@ -1727,6 +1750,109 @@ describe('the labels on the pair under the name', () => {
 		expect(refusal.getBoundingClientRect().top).toBeGreaterThanOrEqual(
 			input.getBoundingClientRect().bottom
 		);
+	});
+
+	// logical inline insets align the resting and floated label with the inline-start edge in RTL.
+	it('starts the label at the inline-start inset in a right-to-left document', async () => {
+		document.documentElement.setAttribute('dir', 'rtl');
+		const { shadow } = await mount();
+		await atDetails(shadow);
+		const { input, box, label } = field(shadow, '#first-name');
+		const boxStyle = getComputedStyle(box);
+		const inputStyle = getComputedStyle(input);
+		const rightInset =
+			box.getBoundingClientRect().right -
+			parseFloat(boxStyle.borderRightWidth) -
+			parseFloat(inputStyle.paddingInlineStart);
+
+		expect(boxStyle.direction).toBe('rtl');
+		expect(Math.abs(ink(label).right - rightInset)).toBeLessThanOrEqual(DEVICE_PIXEL);
+
+		fill(shadow, '#first-name', 'Ada');
+		void getComputedStyle(label).insetBlockStart;
+		await landed(label);
+
+		expect(Math.abs(ink(label).right - rightInset)).toBeLessThanOrEqual(DEVICE_PIXEL);
+	});
+
+	// long labels truncate inside `.ds-float-box` with an ellipsis rather than overflowing the box.
+	it('cuts a long label with an ellipsis without overflowing .ds-float-box', async () => {
+		const { shadow } = await mount();
+		await atDetails(shadow);
+		const { box, label } = field(shadow, '#first-name');
+		label.textContent = 'A first name far too long to stand inside the box it names '.repeat(3);
+
+		fill(shadow, '#first-name', 'Ada');
+		void getComputedStyle(label).insetBlockStart;
+		await landed(label);
+
+		expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+		expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+		expect(label.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+			box.getBoundingClientRect().left
+		);
+		expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(
+			box.getBoundingClientRect().right
+		);
+	});
+
+	// the IRA (QCD) panel (`../ira-panel.ts`) stands inside its own shadow root in the `payment`
+	// slot, reusing the registry `.ds-float-box` and locking `.ira-panel` to `--_root-size` when a
+	// host stylesheet matches `div`.
+	it('draws the IRA (QCD) custodian box at 56px, marks empty submits invalid, and locks .ira-panel font size', async () => {
+		const { host, shadow } = await mount(
+			{ ...CONFIG, paymentMethods: ['card', 'ira_qcd'] },
+			{
+				pledges: {
+					id: () => 'pledge-1',
+					save: async () => ({ paymentToken: 'pledge-1', feeMinor: 0, totalMinor: 2500 }),
+					told: async () => {}
+				}
+			}
+		);
+		(shadow.querySelector('.ds-avatar-trigger') as HTMLElement).click();
+		await settle();
+		(shadow.querySelector('.ds-option-row[data-method="ira_qcd"]') as HTMLElement).click();
+		await settle();
+		await atReview(shadow);
+
+		const iraHost = Array.from(host.querySelectorAll('*')).find((node) =>
+			node.shadowRoot?.querySelector('#custodian')
+		) as HTMLElement;
+		const iraShadow = iraHost.shadowRoot as ShadowRoot;
+		const iraPanel = iraShadow.querySelector('.ira-panel') as HTMLElement;
+		const box = iraShadow.querySelector('.ds-float-box') as HTMLElement;
+		const custodian = iraShadow.querySelector('#custodian') as HTMLInputElement;
+		const label = iraShadow.querySelector('label[for="custodian"]') as HTMLElement;
+		const problem = iraShadow.querySelector('#custodian-problem') as HTMLElement;
+
+		expect(box.getBoundingClientRect().height).toBeCloseTo(56, 1);
+		expect(label.getBoundingClientRect().top - box.getBoundingClientRect().top).toBeCloseTo(18, 1);
+		expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+			box.getBoundingClientRect().bottom
+		);
+
+		(shadow.querySelector("[part~='submit']") as HTMLElement).click();
+		await settle();
+		(iraShadow.activeElement as HTMLElement | null)?.blur();
+		void getComputedStyle(box).borderTopColor;
+		void getComputedStyle(label).color;
+		await landed(box);
+		await landed(label);
+
+		expect(custodian.getAttribute('aria-invalid')).toBe('true');
+		expect(custodian.getAttribute('aria-errormessage')).toBe('custodian-problem');
+		expect(problem.hidden).toBe(false);
+		expect(paintedBytes(getComputedStyle(box).borderTopColor)).toEqual(
+			paintedBytes(used(shadow, '--_bad-edge'))
+		);
+		expect(paintedBytes(getComputedStyle(label).color)).toEqual(
+			paintedBytes(used(shadow, '--_bad'))
+		);
+
+		page('div { font-size: 28px; }');
+		expect(parseFloat(getComputedStyle(iraHost).fontSize)).toBe(28);
+		expect(parseFloat(getComputedStyle(iraPanel).fontSize)).toBe(step(shadow, '--_root-size'));
 	});
 });
 
