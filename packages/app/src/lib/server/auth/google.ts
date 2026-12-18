@@ -1,6 +1,7 @@
 import { and, eq, exists, isNotNull, isNull, ne, notExists } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { Db } from '$lib/server/db/client';
+import { sqliteResultCode } from '$lib/server/db/rejection';
 import {
 	authAccount,
 	authMemberInvitation,
@@ -213,7 +214,7 @@ export function createDirectGoogleAuthAdapter(
 function verifyIdTokenPayload(
 	idToken: string,
 	clientId: string,
-	nonce: string,
+	state: string,
 	now: Date
 ): VerifyGoogleAuthResult {
 	const parts = idToken.split('.');
@@ -273,7 +274,7 @@ function verifyIdTokenPayload(
 	const name = typeof payload.name === 'string' ? payload.name : '';
 	return {
 		ok: true,
-		nonce,
+		nonce: state,
 		sub: payload.sub,
 		email: payload.email,
 		name,
@@ -661,31 +662,75 @@ export async function completeGoogleSignIn(
 			return { ok: false, reason: 'not_a_member' };
 		}
 
-		if (existingGoogle[0] === undefined || !existing.emailVerified) {
-			const linkAccount =
-				existingGoogle[0] === undefined
-					? db.insert(authAccount).values({
-							id: uuidv7(),
-							accountId: input.sub,
-							providerId: GOOGLE_PROVIDER_ID,
-							userId: existing.id,
-							createdAt: input.now,
-							updatedAt: input.now
-						})
+		try {
+			if (existingGoogle[0] === undefined) {
+				const newAccountId = uuidv7();
+				const insertLink = db.insert(authAccount).values({
+					id: newAccountId,
+					accountId: input.sub,
+					providerId: GOOGLE_PROVIDER_ID,
+					userId: existing.id,
+					createdAt: input.now,
+					updatedAt: input.now
+				});
+				const deleteTakenBack = db
+					.delete(authAccount)
+					.where(
+						and(
+							eq(authAccount.id, newAccountId),
+							exists(
+								db
+									.select({ id: authAccount.id })
+									.from(authAccount)
+									.where(
+										and(
+											eq(authAccount.userId, existing.id),
+											eq(authAccount.providerId, GOOGLE_PROVIDER_ID),
+											ne(authAccount.id, newAccountId)
+										)
+									)
+							)
+						)
+					)
+					.returning({ id: authAccount.id });
+				const markVerified = !existing.emailVerified
+					? db
+							.update(authUser)
+							.set({ emailVerified: true, updatedAt: input.now })
+							.where(eq(authUser.id, existing.id))
 					: null;
-			const markVerified = !existing.emailVerified
-				? db
-						.update(authUser)
-						.set({ emailVerified: true, updatedAt: input.now })
-						.where(eq(authUser.id, existing.id))
-				: null;
-			if (linkAccount !== null && markVerified !== null) {
-				await db.batch([linkAccount, markVerified]);
-			} else if (linkAccount !== null) {
-				await linkAccount;
-			} else if (markVerified !== null) {
-				await markVerified;
+
+				const [, takenBack] =
+					markVerified !== null
+						? await db.batch([insertLink, deleteTakenBack, markVerified])
+						: await db.batch([insertLink, deleteTakenBack]);
+
+				if (takenBack.length > 0) {
+					const [winning] = await db
+						.select({ accountId: authAccount.accountId })
+						.from(authAccount)
+						.where(
+							and(
+								eq(authAccount.userId, existing.id),
+								eq(authAccount.providerId, GOOGLE_PROVIDER_ID)
+							)
+						)
+						.limit(1);
+					if (winning === undefined) return { ok: false, reason: 'failed' };
+					if (winning.accountId !== input.sub) return { ok: false, reason: 'not_a_member' };
+				}
+			} else if (!existing.emailVerified) {
+				await db
+					.update(authUser)
+					.set({ emailVerified: true, updatedAt: input.now })
+					.where(eq(authUser.id, existing.id));
 			}
+		} catch (error) {
+			console.error(
+				'google account link failed:',
+				sqliteResultCode(error) ?? (error instanceof Error ? error.name : 'unknown error')
+			);
+			return { ok: false, reason: 'failed' };
 		}
 
 		return mintGoogleSession(

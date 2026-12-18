@@ -1,6 +1,6 @@
 import { APIError } from 'better-auth/api';
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 import {
@@ -18,6 +18,7 @@ import {
 	revokeInvitation
 } from './invitations';
 import { resolveAuthSecret } from './signing-key';
+import { removeMember } from './members';
 import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 
 const ORIGIN = 'https://give.example';
@@ -106,6 +107,29 @@ describe('googleMemberPlugin', () => {
 		});
 		expect(session?.user.id).toBe(userId);
 		expect(session?.user.email).toBe('priya@example.org');
+	});
+
+	it('does not expose /api/auth/sign-in/google-member on auth.handler', async () => {
+		const userId = '019fb1c4-0000-7000-8000-00000000cafe';
+		await db.insert(authUser).values({
+			id: userId,
+			name: 'Priya',
+			email: 'priya@example.org',
+			emailVerified: true,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+
+		const response = await auth.handler(
+			new Request(`${ORIGIN}/api/auth/sign-in/google-member`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: ORIGIN },
+				body: JSON.stringify({ userId })
+			})
+		);
+
+		expect(response.status).toBe(404);
+		expect(await db.select().from(authSession)).toHaveLength(0);
 	});
 });
 
@@ -457,5 +481,179 @@ describe('completeGoogleSignIn', () => {
 			.from(authMemberInvitation)
 			.where(eq(authMemberInvitation.id, invRow.id));
 		expect(after?.acceptedAt).toBeNull();
+	});
+
+	it('links an existing member idempotently under concurrent Google callbacks without creating duplicate auth_account rows', async () => {
+		const userId = '019fb1c4-0000-7000-8000-000000006666';
+		await db.insert(authUser).values({
+			id: userId,
+			name: 'Priya',
+			email: 'priya@example.org',
+			emailVerified: false,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+
+		const [first, second] = await Promise.all([
+			completeGoogleSignIn(db, auth, {
+				sub: 'google-sub-priya',
+				email: 'priya@example.org',
+				name: 'Priya',
+				joinTokenHash: null,
+				headers: new Headers({ origin: ORIGIN }),
+				now: NOW
+			}),
+			completeGoogleSignIn(db, auth, {
+				sub: 'google-sub-priya',
+				email: 'priya@example.org',
+				name: 'Priya',
+				joinTokenHash: null,
+				headers: new Headers({ origin: ORIGIN }),
+				now: NOW
+			})
+		]);
+
+		expect(first.ok).toBe(true);
+		expect(second.ok).toBe(true);
+		const accounts = await db.select().from(authAccount).where(eq(authAccount.userId, userId));
+		expect(accounts).toHaveLength(1);
+		expect(accounts[0]?.providerId).toBe('google');
+		expect(accounts[0]?.accountId).toBe('google-sub-priya');
+		const [user] = await db.select().from(authUser).where(eq(authUser.id, userId));
+		expect(user?.emailVerified).toBe(true);
+	});
+
+	it('refuses with not_a_member when a concurrent link wins with a different Google sub', async () => {
+		const userId = '019fb1c4-0000-7000-8000-000000007777';
+		await db.insert(authUser).values({
+			id: userId,
+			name: 'Priya',
+			email: 'priya@example.org',
+			emailVerified: true,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+
+		const racingDb = new Proxy(db, {
+			get(target, prop) {
+				if (prop === 'batch') {
+					return async (statements: Parameters<Db['batch']>[0]) => {
+						await db.insert(authAccount).values({
+							id: '019fb1c4-0000-7000-8000-00000000c111',
+							accountId: 'sub-winner',
+							providerId: 'google',
+							userId,
+							createdAt: NOW,
+							updatedAt: NOW
+						});
+						return target.batch(statements);
+					};
+				}
+				const value: unknown = Reflect.get(target, prop, target);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+
+		const result = await completeGoogleSignIn(racingDb, auth, {
+			sub: 'sub-loser',
+			email: 'priya@example.org',
+			name: 'Priya',
+			joinTokenHash: null,
+			headers: new Headers({ origin: ORIGIN }),
+			now: NOW
+		});
+
+		expect(result).toEqual({ ok: false, reason: 'not_a_member' });
+		const accounts = await db.select().from(authAccount).where(eq(authAccount.userId, userId));
+		expect(accounts).toHaveLength(1);
+		expect(accounts[0]?.accountId).toBe('sub-winner');
+	});
+
+	it('returns failed without leaking secrets when member is removed before linking', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const userId = '019fb1c4-0000-7000-8000-000000008888';
+		await db.insert(authUser).values({
+			id: userId,
+			name: 'Priya',
+			email: 'priya@example.org',
+			emailVerified: false,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+
+		const racingDb = new Proxy(db, {
+			get(target, prop) {
+				if (prop === 'batch') {
+					return async (statements: Parameters<Db['batch']>[0]) => {
+						await removeMember(db, { id: userId, now: NOW });
+						return target.batch(statements);
+					};
+				}
+				const value: unknown = Reflect.get(target, prop, target);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+
+		const result = await completeGoogleSignIn(racingDb, auth, {
+			sub: 'google-sub-priya',
+			email: 'priya@example.org',
+			name: 'Priya',
+			joinTokenHash: null,
+			headers: new Headers({ origin: ORIGIN, cookie: 'secret-session=super-secret-token' }),
+			now: NOW
+		});
+
+		expect(result).toEqual({ ok: false, reason: 'failed' });
+		const logged = errorSpy.mock.calls.flat().join(' ');
+		expect(logged).toContain('SQLITE_CONSTRAINT_FOREIGNKEY');
+		expect(logged).not.toContain('super-secret-token');
+		expect(await db.select().from(authAccount).where(eq(authAccount.userId, userId))).toHaveLength(
+			0
+		);
+	});
+
+	it('returns failed when a concurrent link wins and the member is removed before re-reading the winning row', async () => {
+		const userId = '019fb1c4-0000-7000-8000-000000009999';
+		await db.insert(authUser).values({
+			id: userId,
+			name: 'Priya',
+			email: 'priya@example.org',
+			emailVerified: true,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+
+		const racingDb = new Proxy(db, {
+			get(target, prop) {
+				if (prop === 'batch') {
+					return async (statements: Parameters<Db['batch']>[0]) => {
+						await db.insert(authAccount).values({
+							id: '019fb1c4-0000-7000-8000-00000000c222',
+							accountId: 'sub-winner',
+							providerId: 'google',
+							userId,
+							createdAt: NOW,
+							updatedAt: NOW
+						});
+						const result = await target.batch(statements);
+						await removeMember(db, { id: userId, now: NOW });
+						return result;
+					};
+				}
+				const value: unknown = Reflect.get(target, prop, target);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+
+		const result = await completeGoogleSignIn(racingDb, auth, {
+			sub: 'sub-loser',
+			email: 'priya@example.org',
+			name: 'Priya',
+			joinTokenHash: null,
+			headers: new Headers({ origin: ORIGIN }),
+			now: NOW
+		});
+
+		expect(result).toEqual({ ok: false, reason: 'failed' });
 	});
 });
