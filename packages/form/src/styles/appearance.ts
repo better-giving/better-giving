@@ -113,6 +113,16 @@ const PX = /^(-?(?:\d+\.?\d*|\.\d+))px$/;
 const FIELD_MIN_PX = 16;
 
 /**
+ * the registry text box's padding, in spacing units, and its line height, as a share of its size.
+ *
+ * both restate `.ds-field-input` in ../registry/styles/field-css.css: `calc(var(--ds-spacing) *
+ * 2.5)` and `calc(1.25 / 0.875)`. the card fields are drawn from them so they stand at the height
+ * of the boxes beside them, which the provider has no way to read.
+ */
+const FIELD_PAD_UNITS = 2.5;
+const FIELD_LINE = 1.25 / 0.875;
+
+/**
  * whether a resolved value can be handed over at all.
  *
  * an unresolved `var()` is the one value that must not travel. Stripe drops these strings
@@ -244,6 +254,15 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	// `em` half of that rule is converted here, where the base is known, like every other one.
 	const fieldSize = basePx === undefined ? undefined : `${Math.max(FIELD_MIN_PX, basePx)}px`;
 	put(frame, 'fontSize', fieldSize);
+	// and the height. the flat theme pads its fields to a box taller than the ones beside the frame,
+	// so the card fields stood a step above every other field on the card. the text box in the
+	// registry (`.ds-field-input` in ../registry/styles/field-css.css) is two and a half spacing units
+	// of padding around a line `FIELD_LINE` times its size, and the same sum is sent here so the two
+	// stand at one height. each half is sent only once it has resolved to `px`.
+	const unitPx = pxNumber(unit);
+	if (unitPx !== undefined) frame.padding = `${Number((unitPx * FIELD_PAD_UNITS).toFixed(4))}px`;
+	const fieldPx = pxNumber(fieldSize);
+	if (fieldPx !== undefined) frame.lineHeight = `${Number((fieldPx * FIELD_LINE).toFixed(4))}px`;
 
 	// each rail is a box of its own, drawn the way ./rows.css draws ours (`PAYMENT_ROW` above). it
 	// draws no shadow: the card is flat (the head of ./tokens.css). the edge
