@@ -670,14 +670,20 @@ describe('the sizes the card draws its type at', () => {
 			for (const width of ['480px', '335px']) {
 				it(`holds them at 16px on a touch screen, on a host whose root is ${root} and that is ${width} wide`, async () => {
 					document.documentElement.style.fontSize = root;
+					// each box on the step a donor types into it: the review step that draws the
+					// custodian box hides the name pair, and a hidden box takes no caret.
+					const { shadow: details } = await mount();
+					await atDetails(details);
 					const { shadow, iraHost } = await custodianOnReview();
-					(shadow.host as HTMLElement).style.inlineSize = width;
-					const grouped = groupedBoxes(shadow, iraHost);
+					for (const scope of [details, shadow]) {
+						(scope.host as HTMLElement).style.inlineSize = width;
+					}
+					const grouped = groupedBoxes(details, iraHost);
 
 					expect(grouped.map((box) => box.id)).toEqual(['first-name', 'last-name', 'custodian']);
 					for (const box of grouped) expect(px(box), box.id).toBeLessThan(16);
 
-					const undo = [shadow, iraHost.shadowRoot as ShadowRoot].map(asTouch);
+					const undo = [details, shadow, iraHost.shadowRoot as ShadowRoot].map(asTouch);
 					try {
 						// read with the caret in each box, the state iOS judges its zoom by.
 						for (const box of grouped) {
