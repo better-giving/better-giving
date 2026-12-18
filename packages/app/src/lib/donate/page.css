@@ -139,8 +139,8 @@
  * and the press. a chosen option is marked as the form marks a chosen tile: it rises to slate 1 inside
  * a brand-8 edge, its name and tick in brand 11. a share press has no plane: its glyph takes the
  * registry's bare icon button's rest, hover and press inks (bare-icon-button-css), slate 11 at rest
- * and slate 12 under a fine pointer and a press, and a network's file dims under both; a refused Copy link draws its
- * mark in red 11, `--_bad`, the word the card says a refusal in.
+ * and slate 12 under a fine pointer and a press, and a network's file dims under both; a refused
+ * Copy link draws its mark in red 11, `--_bad`, the word the card says a refusal in.
  *
  * the brand is spent by step. 9, the generator's solid — the brand colour itself, unless it is so
  * close to white that the generator takes its scale's own step 9 — is a solid: the action, the
@@ -2478,10 +2478,11 @@ body {
 	block-size: var(--page-share-icon);
 }
 
-/* with no plane to step, a pointer and a press answer on the mark in the registry's bare icon button's
-   inks (bare-icon-button-css): a glyph (`data-mark` bare in ./sections/share.tsx) steps to slate 12,
-   unless it is a refusal's red, and a network's file, a disc or a ring, dims by the step a plane would
-   have taken. a hover answers a fine pointer only, so a tap leaves no mark changed behind it. */
+/* with no plane to step, a pointer and a press answer on the mark: a glyph (`data-mark` bare in
+   ./sections/share.tsx) steps to slate 12, the registry's bare icon button's hover and press ink
+   (bare-icon-button-css), unless it is a refusal's red, and a network's file, a disc or a ring, dims
+   by the step a plane would have taken. a hover answers a fine pointer only, so a tap leaves no mark
+   changed behind it. */
 @media (hover: hover) and (pointer: fine) {
 	.page-share-button[data-mark='bare']:not([data-copy='failed']):hover {
 		color: var(--_n12);
