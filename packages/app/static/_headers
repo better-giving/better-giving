@@ -1,5 +1,5 @@
-# how the embed is cached. the two tiers are not interchangeable, and the short one is the
-# load-bearing half.
+# headers the server adds to static files, by path. first, how the embed is cached: the two tiers
+# are not interchangeable, and the short one is the load-bearing half.
 #
 # `<script src="https://…/embed.js" async>` is pasted into sites this project cannot reach and is
 # never edited again, so /embed.js is the only request an already-pasted snippet repeats. cache it
@@ -28,9 +28,11 @@
 	X-Content-Type-Options: nosniff
 
 # stripe's apple pay domain association file, byte for byte as stripe serves it
-# (https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association). it is the
-# same file for every domain and every stripe account, and live mode reads it at this path before
-# it turns apple pay on for a domain. the name has no extension to take a type from, and the
-# content is hex text.
+# (https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association), the same file
+# for every domain and every stripe account. apple's servers fetch it at this path to verify the
+# domain, and it must reach them without a proxy or redirect
+# (https://developer.apple.com/documentation/applepayontheweb/maintaining-your-environment).
+# the name has no extension for the server to take a type from, so the type is set here, and it is
+# text/plain because the content is ascii hex.
 /.well-known/apple-developer-merchantid-domain-association
 	Content-Type: text/plain; charset=utf-8
