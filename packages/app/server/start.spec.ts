@@ -136,7 +136,7 @@ describe('a bundle that refuses the env', () => {
 // whole, dot directories included.
 const STATIC_DIR = resolve(import.meta.dirname, '../static');
 
-/** the path apple's servers fetch the domain association file from (../static/_headers). */
+/** the path the apple pay domain association file is served at (../static/_headers). */
 const APPLE_PAY_FILE = '/.well-known/apple-developer-merchantid-domain-association';
 
 // sha256 of the file as downloaded from

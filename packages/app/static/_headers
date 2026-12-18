@@ -29,8 +29,8 @@
 
 # stripe's apple pay domain association file, byte for byte as stripe serves it
 # (https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association), the same file
-# for every domain and every stripe account. apple's servers fetch it at this path to verify the
-# domain, and it must reach them without a proxy or redirect
+# for every domain and every stripe account. apple's servers fetch it to verify the domain and it
+# must reach them without a proxy or redirect; that page gives this path only as an example url
 # (https://developer.apple.com/documentation/applepayontheweb/maintaining-your-environment).
 # the name has no extension for the server to take a type from, so the type is set here, and it is
 # text/plain because the content is ascii hex.
