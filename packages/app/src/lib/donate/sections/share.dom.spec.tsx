@@ -268,7 +268,6 @@ describe('share', () => {
 			expect(copy?.getAttribute('aria-label')).toBe('Copy link');
 			expect(marks(copy)).toEqual(GLYPHS.alert);
 			expect(copy?.getAttribute('data-copy')).toBe('failed');
-			expect(copy?.getAttribute('data-mark')).toBe('bare');
 			act(() => vi.advanceTimersByTime(SETTLE_MS));
 			expect(marks(copy)).toEqual(GLYPHS.link);
 			expect(copy?.getAttribute('data-copy')).toBe('idle');

@@ -800,6 +800,21 @@ describe('the share row', () => {
 		}
 	});
 
+	// a mark is centred in its press, so its start edge stands half the press less the mark in from
+	// the press's. the row's inline margin draws the row out by that much, so the first (and, by the
+	// same margin at the end, the last) mark lines up with the label above the row.
+	it('draws the row out so its first and last marks line up with the label above', () => {
+		const scope: Scope = { ...formBase, ...declared(page, '.page > .page-ground') };
+		const margin = substitute(scope, declared(page, '.page-share-row')['margin-inline'] ?? '');
+		const icon = substitute(scope, 'var(--page-share-icon)');
+		const press = substitute(scope, 'var(--_row-min)');
+		for (const root of [16, 24]) {
+			const inset = (px(press, root) - px(icon, root)) / 2;
+			expect(px(margin, root) + inset).toBeCloseTo(0, 9);
+		}
+		expect(px(margin, 16)).toBeCloseTo(-8, 9);
+	});
+
 	// with no plane to step, a pointer and a press answer on the mark itself, a hover under a fine
 	// pointer only. a bare glyph's colours are in the colour table above; a network's file dims.
 	it('answers a pointer on a network’s file with a dim, a hover under a fine pointer only', () => {
