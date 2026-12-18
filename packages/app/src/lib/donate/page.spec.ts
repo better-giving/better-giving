@@ -818,8 +818,9 @@ describe('the share row', () => {
 	});
 
 	// with no plane to step, a pointer and a press answer on the mark itself, a hover under a fine
-	// pointer only. a bare glyph's colours are in the colour table above; a network's file dims. the
-	// focus ring is the press's own, a ring on its circle behind a transparent outline.
+	// pointer only. a bare glyph's colours are in the colour table above; a network's file dims. Copy
+	// link's focus ring is a ring on its circle behind a transparent outline, the one the page's
+	// links, the other presses, take.
 	it('answers a pointer on a network’s file with a dim, a hover under a fine pointer only', () => {
 		const FINE = '@media (hover: hover) and (pointer: fine)';
 		const NETWORK_FILE = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
