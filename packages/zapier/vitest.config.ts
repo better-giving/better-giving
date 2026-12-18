@@ -4,6 +4,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
+		// a spy, stubbed global or stubbed env one test installs is restored before the next runs
 		restoreMocks: true,
 		unstubGlobals: true,
 		unstubEnvs: true,
