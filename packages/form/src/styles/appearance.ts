@@ -254,11 +254,10 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	// `em` half of that rule is converted here, where the base is known, like every other one.
 	const fieldSize = basePx === undefined ? undefined : `${Math.max(FIELD_MIN_PX, basePx)}px`;
 	put(frame, 'fontSize', fieldSize);
-	// and the height. the flat theme pads its fields to a box taller than the ones beside the frame,
-	// so the card fields stood a step above every other field on the card. the text box in the
-	// registry (`.ds-field-input` in ../registry/styles/field-css.css) is two and a half spacing units
-	// of padding around a line `FIELD_LINE` times its size, and the same sum is sent here so the two
-	// stand at one height. each half is sent only once it has resolved to `px`.
+	// and the height, which the flat theme pads taller than the boxes beside the frame: the registry
+	// text box's sums above, `FIELD_PAD_UNITS` and `FIELD_LINE`. `--_sp1` stands in for the registry's
+	// `--ds-spacing`, both a quarter of the card's clamped root in ./tokens.css. each half is sent only
+	// once it has resolved to `px`.
 	const unitPx = pxNumber(unit);
 	if (unitPx !== undefined) frame.padding = `${Number((unitPx * FIELD_PAD_UNITS).toFixed(4))}px`;
 	const fieldPx = pxNumber(fieldSize);

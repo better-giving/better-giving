@@ -213,8 +213,7 @@ describe('stripeAppearance', () => {
 		expect(raised.rules['.Input']).toMatchObject({ padding: '11.25px', lineHeight: '25.7143px' });
 	});
 
-	// each half is sent on its own resolving, so each is dropped on its own: a case that blanks both
-	// at once passes with either guard removed.
+	// each half is sent on its own resolving, so each is dropped on its own.
 	it('sends the line but not the padding when the spacing unit did not resolve', () => {
 		// an `em` padding inside the frame resolves against whatever size the provider applied.
 		const appearance = stripeAppearance(reader({ '--_sp1': '' }));
