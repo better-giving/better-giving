@@ -6,20 +6,10 @@ import { betterAuth } from 'better-auth/minimal';
 import { uuidv7 } from 'uuidv7';
 import type { Db } from '$lib/server/db/client';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
-import {
-	authAccount,
-	authJwks,
-	authOauthAccessToken,
-	authOauthClient,
-	authSession,
-	authUser,
-	authVerification
-} from '$lib/server/db/auth-schema';
+import { authAccount, authSession, authUser, authVerification } from '$lib/server/db/auth-schema';
 import { type AuthEnv, isLoopbackHost, pinnedOrigin } from './env';
 import { MEMBER_PASSWORD_MIN_LENGTH } from './invitations';
-import { providerPlugins, type ProviderRuntime } from './provider-plugins';
 import { deleteResetLinks } from './reset-links';
-import { DEFAULT_ROLE } from './roles';
 import { staffCredentialPlugin } from './staff-plugin';
 
 export { publishedOrigin, readAuthEnv, readPin, type AuthEnv, type PinReading } from './env';
@@ -35,32 +25,16 @@ export {
 	revokeInvitation,
 	type InvitationReading,
 	type InviteResult,
-	type RedeemResult,
-	type RevokeResult
+	type RedeemResult
 } from './invitations';
-export {
-	type Actor,
-	DEFAULT_ROLE,
-	FIRST_MEMBER_ROLE,
-	grants,
-	grantsAny,
-	hasPermission,
-	type Permission,
-	type Role,
-	type RoleRefusal,
-	ROLES,
-	UNRESTRICTED
-} from './roles';
 export {
 	changeMemberPassword,
 	listMembers,
 	removeMember,
 	requestPasswordReset,
 	resetMemberPassword,
-	setRole,
 	signInMember,
 	type MemberRow,
-	type RoleResult,
 	type MemberSignIn,
 	type PasswordChange,
 	type PasswordReset,
@@ -101,12 +75,6 @@ export { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
 // row (./credential.ts), so there is nothing for a reset to write and nothing for a link to
 // address — ./members.ts refuses that identifier by name before the auth layer is asked, and
 // `.env` is where the value is changed.
-//
-// a hosted site's OpenID provider is the one HTTP surface that better-auth endpoints answer, and
-// it is served the same way: its four routes (`src/routes/[.]well-known.openid-configuration.ts`
-// and `src/routes/oauth2.*.ts`) each check the request, then answer through `auth.api` endpoints of
-// the jwt or oauth provider plugin (authorize also reads the session), on an instance only those
-// routes build (./provider.ts).
 //
 // two ways in and one gate behind them. a member's session row is a session row like the
 // deployer's, so ./gate.ts resolves it with no branch and every screen under `src/routes/_app.tsx`
@@ -150,12 +118,6 @@ export interface AuthRuntime {
 	readonly passwordReset?: {
 		send(input: { readonly email: string; readonly token: string }): Promise<void>;
 	};
-	/**
-	 * this site's issuer, supplied by `providerForRequest` (./provider.ts) for a provider route and
-	 * by no other caller, so the jwt and oauth provider plugins are on that one instance and on no
-	 * other.
-	 */
-	readonly provider?: ProviderRuntime;
 }
 
 /**
@@ -331,11 +293,7 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 				authUser,
 				authSession,
 				authAccount,
-				authVerification,
-				// the provider's (./provider-plugins.ts), resolved only on an instance that has it.
-				authJwks,
-				authOauthClient,
-				authOauthAccessToken
+				authVerification
 			}
 		}),
 
@@ -349,16 +307,7 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 		 * a growing fundraising schema can plausibly want, and the rule is that anything
 		 * better-auth owns starts with `auth_` (`db/auth-schema.ts`).
 		 */
-		user: {
-			modelName: 'authUser',
-			// declared so better-auth's sign-up writes the column and `auth.spec.ts` knows it.
-			// `input: false`: no sign-up body sets a role; `redeemInvitation` copies the
-			// invitation's onto the new member, or gives `FIRST_MEMBER_ROLE` while no other
-			// member's role grants `roles` (./invitations.ts).
-			additionalFields: {
-				role: { type: 'string', required: false, defaultValue: DEFAULT_ROLE, input: false }
-			}
-		},
+		user: { modelName: 'authUser' },
 		session: {
 			modelName: 'authSession',
 			// stated rather than inherited: this is a security knob a fork operator has to
@@ -594,10 +543,7 @@ export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 		// cookies an endpoint set asks for them — `auth.api.<endpoint>({ …, returnHeaders: true })`
 		// hands back `{ headers, response }` — and appends them to the response it is returning.
 		// `staffGate` in ./gate.ts is the one that does it for `getSession`'s rolling refresh.
-		plugins: [
-			staffCredentialPlugin({ db, env }),
-			...(runtime.provider ? providerPlugins(runtime.provider) : [])
-		]
+		plugins: [staffCredentialPlugin({ db, env })]
 	});
 }
 

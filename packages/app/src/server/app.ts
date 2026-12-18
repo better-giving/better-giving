@@ -43,9 +43,10 @@ export function createApp(runtime: Runtime, trustedProxyHeader: string | undefin
 	const pinnedOrigin = pin.ok ? pin.origin : null;
 	return async (arrived, peer) => {
 		if (unroutedOnReadApi(arrived)) return readOnlyRefusal(arrived.method);
-		const request = withForwardedProto(arrived, trustedProxyHeader);
-		stampClientIp(request, peer, trustedProxyHeader);
-		stampCookieScheme(request, pinnedOrigin);
+		const request = stampCookieScheme(
+			stampClientIp(withForwardedProto(arrived, trustedProxyHeader), peer, trustedProxyHeader),
+			pinnedOrigin
+		);
 		return handleRequest(request, requestContext(runtime));
 	};
 }

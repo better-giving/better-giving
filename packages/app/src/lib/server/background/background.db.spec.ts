@@ -9,7 +9,7 @@ import { createDeferredWork } from '../runtime/deferred';
 import type { JobGroup } from './doorbell';
 import { type Clock, startInProcess } from './in-process';
 import type { Jobs, OwedJob } from './jobs';
-import { ringLater } from './run';
+import { ringLater, ringOwedGroups, runJobGroup } from './run';
 
 // background work on doorbells, over a real database file and a clock the spec holds: a write rings
 // and the send runs with no tick, a read and a run's own write ring nothing, a failed send's retry
@@ -82,8 +82,6 @@ function jobsOf(senders: Partial<Record<Exclude<JobGroup, 'sweep'>, Sender>>) {
 		match: senders.match ?? idle,
 		crypto: senders.crypto ?? idle,
 		refunds: senders.refunds ?? idle,
-		members: senders.members ?? idle,
-		notifications: senders.notifications ?? idle,
 		sweep: async () => {
 			sweeps.runs++;
 		}
@@ -165,7 +163,7 @@ describe('a write rings the group it feeds', () => {
 		expect(match.runs).toBe(1);
 	});
 
-	it('rings nothing for a read, a write that changed nothing, a write that threw, or the group’s own write', async () => {
+	it('rings nothing for a read, a write that changed nothing, or a write that threw', async () => {
 		const match = sender();
 		const { background } = boot({ match });
 		await background.start();
@@ -457,6 +455,92 @@ describe('the sweep', () => {
 
 		await time.advance(5 * HOUR);
 		expect(crypto.runs).toBe(1);
+	});
+
+	it('rings custom groups on Jobs when outboxGroups is omitted', async () => {
+		type CustomGroup = JobGroup | 'custom';
+		const custom = sender();
+		custom.due = START + 5 * HOUR;
+		const jobs: Jobs<CustomGroup> = {
+			...jobsOf({}).jobs,
+			custom
+		};
+		const rung: Array<readonly [CustomGroup, number | undefined]> = [];
+		const transport = {
+			ring: async (group: CustomGroup, delaySeconds?: number) => {
+				rung.push([group, delaySeconds]);
+			}
+		};
+
+		await ringOwedGroups<CustomGroup>(createDb(client), { jobs, transport }, () => new Date(START));
+
+		expect(rung).toEqual([['custom', 5 * 3600]]);
+		expect(await doorbells()).toContainEqual(['custom', 5 * HOUR]);
+	});
+
+	it('rings only the groups listed in outboxGroups when provided', async () => {
+		type CustomGroup = JobGroup | 'custom';
+		const webhooks = sender();
+		webhooks.due = START + 2 * HOUR;
+		const custom = sender();
+		custom.due = START + 5 * HOUR;
+		const jobs: Jobs<CustomGroup> = {
+			...jobsOf({ webhooks }).jobs,
+			custom
+		};
+		const rung: Array<readonly [CustomGroup, number | undefined]> = [];
+		const transport = {
+			ring: async (group: CustomGroup, delaySeconds?: number) => {
+				rung.push([group, delaySeconds]);
+			}
+		};
+
+		await ringOwedGroups<CustomGroup>(
+			createDb(client),
+			{ jobs, transport, outboxGroups: ['webhooks'] },
+			() => new Date(START)
+		);
+
+		expect(rung).toEqual([['webhooks', 2 * 3600]]);
+		expect(await doorbells()).toEqual([['webhooks', 2 * HOUR]]);
+	});
+
+	it('runs a custom job group with custom tableGroups, suppressing self-rings and scheduling its next doorbell', async () => {
+		type CustomGroup = JobGroup | 'custom';
+		const custom = sender(async (_job, db) => {
+			await db.run(
+				sql`insert into org_profile (id, legal_name, created_at, updated_at) values ('default', 'Org', 0, 0)`
+			);
+			custom.due = START + 3 * HOUR;
+		});
+		const jobs: Jobs<CustomGroup> = {
+			...jobsOf({}).jobs,
+			custom
+		};
+		const rung: Array<readonly [CustomGroup, number | undefined]> = [];
+		const transport = {
+			ring: async (group: CustomGroup, delaySeconds?: number) => {
+				rung.push([group, delaySeconds]);
+			}
+		};
+
+		await runJobGroup<CustomGroup>('custom', {
+			client,
+			jobs,
+			transport,
+			deferred,
+			databaseBytes: async () => 0,
+			now: () => new Date(START),
+			tableGroups: { org_profile: { groups: ['custom', 'match'], insertOnly: false } }
+		});
+		await deferred.settled();
+
+		expect(custom.runs).toBe(1);
+		expect(rung).toEqual([
+			['match', undefined],
+			['custom', 3 * 3600]
+		]);
+		expect(await doorbells()).toEqual([['custom', 3 * HOUR]]);
 	});
 });
 

@@ -550,28 +550,4 @@ describe('readRailChargeabilities', () => {
 
 		expect(Object.keys(readings)).toEqual(named);
 	});
-
-	/**
-	 * a sponsored site asks the sponsor nothing, and no processor whose rails route to the sponsor:
-	 * every rail does, crypto included (`forRail` in ./factory.ts), so NOWPayments is not asked either.
-	 */
-	it.each([
-		['the sponsor alone', {}],
-		['the sponsor and Stripe', STRIPE_ONLY],
-		[
-			'the sponsor and NOWPayments',
-			{ NOWPAYMENTS_API_KEY: 'np_test', NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20' }
-		]
-	])('reads no processor on a deployment holding %s', async (_l, others) => {
-		const asked = vi.fn(async () => new Response('{}', { status: 500 }));
-		vi.stubGlobal('fetch', asked);
-		const sponsor = { SPONSOR_API_KEY: 'spk_test', SPONSOR_EVENTS_SECRET: 'whsec_dGVzdA==' };
-
-		const readings = await readRailChargeabilities(
-			createPaymentProviders({ ...sponsor, ...others })
-		);
-
-		expect(Object.keys(readings)).toEqual([]);
-		expect(asked).not.toHaveBeenCalled();
-	});
 });

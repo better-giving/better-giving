@@ -21,8 +21,6 @@ import {
 	paypalSdkUrl,
 	unusablePaypalAddress
 } from './paypal';
-import { createSponsorProvider, type SponsorCallCredentials } from './sponsor';
-import { sponsorTransport } from './sponsor-transport';
 import { createStripeProvider } from './stripe';
 import { noticeVariable } from './webhook-secret';
 import type { StripeUnreadableReason } from '@better-giving/operator/console/stripe-read';
@@ -82,11 +80,6 @@ type Processor = {
 	 * own default.
 	 */
 	readonly sdkUrl?: (env: ConfigEnv) => string | null;
-	/**
-	 * `true` where provisioning sets this processor's values rather than an operator, so a sentence
-	 * to a deployment that holds none of them names none of them.
-	 */
-	readonly provisioned?: true;
 };
 
 /**
@@ -208,32 +201,6 @@ const PROCESSORS: Readonly<Record<ProcessorName, Processor>> = Object.freeze({
 				ipnSecret: env.NOWPAYMENTS_IPN_SECRET ?? null
 			});
 		}
-	},
-	sponsor: {
-		// the events secret is required beside the key on self-hosted installs; a hosted site
-		// carrying a host-authenticated `SponsorTransport` needs neither secret.
-		requires: ['SPONSOR_API_KEY', 'SPONSOR_EVENTS_SECRET'],
-		build: (env) => {
-			const transport = sponsorTransport(env);
-			if (transport !== null) {
-				return createSponsorProvider({
-					apiKey: null,
-					eventsSecret: null,
-					fetch: transport.fetch,
-					eventAuthenticated: transport.eventAuthenticated,
-					cacheKey: transport.cacheKey
-				});
-			}
-			const apiKey = env.SPONSOR_API_KEY;
-			const eventsSecret = env.SPONSOR_EVENTS_SECRET;
-			if (apiKey === undefined || eventsSecret === undefined) return null;
-			return createSponsorProvider({
-				apiKey,
-				eventsSecret,
-				fetch: (input, init) => fetch(input, init)
-			});
-		},
-		provisioned: true
 	}
 });
 
@@ -257,42 +224,6 @@ const PROCESSORS: Readonly<Record<ProcessorName, Processor>> = Object.freeze({
  */
 export function stripeUnreadableReason(source: unknown): StripeUnreadableReason {
 	return configuredFor(readConfigEnv(source), 'stripe') ? 'failed' : 'no_key';
-}
-
-/**
- * the sponsor's outbound call credentials where the sponsor rail is on — either the host-supplied
- * transport (no bearer key) or `SPONSOR_API_KEY` + global `fetch` — and `null` where the sponsor
- * rail is off. the one test {@link createPaymentProviders} turns that rail on by.
- */
-export function sponsorCredentials(source: unknown): SponsorCallCredentials | null {
-	const env = read(source);
-	if (env === null) return null;
-	const transport = sponsorTransport(env);
-	if (transport !== null) {
-		return {
-			apiKey: null,
-			fetch: transport.fetch,
-			...(transport.cacheKey === undefined ? {} : { cacheKey: transport.cacheKey })
-		};
-	}
-	return configuredFor(env, 'sponsor') && env.SPONSOR_API_KEY !== undefined
-		? { apiKey: env.SPONSOR_API_KEY, fetch: (input, init) => fetch(input, init) }
-		: null;
-}
-
-/** whether this deployment's sponsor rail is on (host binding or `SPONSOR_API_KEY` + `SPONSOR_EVENTS_SECRET`). */
-export function isSponsored(source: unknown): boolean {
-	return sponsorCredentials(source) !== null;
-}
-
-/**
- * the sponsor's API key, trimmed, where the sponsor rail is on with env secrets, and `null` where
- * it is off or running over a host binding with no key. `source` is the raw platform env.
- */
-export function sponsorApiKey(source: unknown): string | null {
-	const env = read(source);
-	if (env === null || sponsorTransport(env) !== null) return null;
-	return configuredFor(env, 'sponsor') ? (env.SPONSOR_API_KEY ?? null) : null;
 }
 
 /**
@@ -324,18 +255,12 @@ export function requiredCredentials(name: ProcessorName): readonly (keyof Config
  * script is started on the donor's page. null means no browser half is owed, so it is never named
  * as short, and never an entry in `ServedProcessors.providers` — `Provider.publishableKey` in
  * packages/form/src/v1.ts is what an adapter on the donor's page starts an SDK with.
- *
- * the sponsor's is null too, though its gifts do start an SDK: the browser halves are the sponsor's
- * readiness `clients`, which no env value carries. a sponsored site's served `providers` are those
- * stored clients (`SponsorStanding.clients` in ../sponsor/readiness.ts, chosen in
- * ../forms/published-config.ts), so this never names one for a sponsor deployment.
  */
 const BROWSER_VARS: Readonly<Record<ProcessorName, keyof ConfigEnv | null>> = Object.freeze({
 	stripe: 'STRIPE_PUBLISHABLE_KEY',
 	paypal: 'PAYPAL_CLIENT_ID',
 	chariot: 'CHARIOT_CONNECT_ID',
-	nowpayments: null,
-	sponsor: null
+	nowpayments: null
 });
 
 /** which processors a donation form may be served on here, and what to say where there are none. */
@@ -405,7 +330,7 @@ export function servedProcessors(source: unknown): ServedProcessors {
 			configured: [],
 			serves: false,
 			shortfall: 'this deployment’s configuration could not be read',
-			fix: processorSetupFix(PROCESSOR_NAMES.filter((name) => !PROCESSORS[name].provisioned))
+			fix: processorSetupFix(PROCESSOR_NAMES)
 		};
 	}
 
@@ -441,9 +366,7 @@ export function servedProcessors(source: unknown): ServedProcessors {
  */
 function startedOn(env: ConfigEnv): readonly ProcessorName[] {
 	const started = PROCESSOR_NAMES.filter((name) => isStartedOn(env, name));
-	return started.length === 0
-		? PROCESSOR_NAMES.filter((name) => !PROCESSORS[name].provisioned)
-		: started;
+	return started.length === 0 ? PROCESSOR_NAMES : started;
 }
 
 function isStartedOn(env: ConfigEnv, name: ProcessorName): boolean {
@@ -477,7 +400,6 @@ function setupVars(name: ProcessorName): readonly (keyof ConfigEnv)[] {
  * Stripe's signing secret, and a builder that refused without it could never be asked to.
  */
 function settlementReady(env: ConfigEnv, name: ProcessorName): boolean {
-	if (name === 'sponsor' && sponsorTransport(env) !== null) return true;
 	if (!configuredFor(env, name)) return false;
 	const browserVar = BROWSER_VARS[name];
 	if (browserVar !== null && env[browserVar] === undefined) return false;
@@ -523,8 +445,7 @@ const SETUP_FIXES: Readonly<Record<ProcessorName, string>> = Object.freeze({
 		'the payout wallet under Payment Settings (such as `usdttrc20`). Generate ' +
 		'`NOWPAYMENTS_IPN_SECRET` once under Payment Settings in the NOWPayments dashboard, then add ' +
 		`\`${envLine('NOWPAYMENTS_API_KEY')}\`, \`${envLine('NOWPAYMENTS_OUTCOME_CURRENCY')}\`, and ` +
-		`\`${envLine('NOWPAYMENTS_IPN_SECRET')}\` to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`,
-	sponsor: `Ask Better Giving for this site’s key and events secret, add \`${envLine('SPONSOR_API_KEY')}\` and \`${envLine('SPONSOR_EVENTS_SECRET')}\` to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`
+		`\`${envLine('NOWPAYMENTS_IPN_SECRET')}\` to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`
 });
 
 /**
@@ -546,8 +467,7 @@ const NOTICE_ONLY: Readonly<Record<ProcessorName, string>> = Object.freeze({
 		`to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`,
 	nowpayments:
 		'Generate `NOWPAYMENTS_IPN_SECRET` under Payment Settings in the NOWPayments dashboard, add ' +
-		`\`${envLine('NOWPAYMENTS_IPN_SECRET')}\` to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`,
-	sponsor: `Ask Better Giving for this site’s events secret, add \`${envLine('SPONSOR_EVENTS_SECRET')}\` to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`
+		`\`${envLine('NOWPAYMENTS_IPN_SECRET')}\` to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`
 });
 
 /**
@@ -593,18 +513,13 @@ export function processorSetupFix(
 }
 
 function shortfall(env: ConfigEnv): string {
-	const named = PROCESSOR_NAMES.filter(
-		(name) => !PROCESSORS[name].provisioned || isStartedOn(env, name)
-	);
-	const lines = named
-		.map((name) => {
-			const unset = setupVars(name).filter((variable) => !env[variable]);
-			if (unset.length > 0) {
-				return `\`${unset.join('` and `')}\` ${unset.length === 1 ? 'is' : 'are'} not set`;
-			}
-			return PROCESSORS[name].unusable?.(env)?.clause ?? null;
-		})
-		.filter((line) => line !== null);
+	const lines = PROCESSOR_NAMES.map((name) => {
+		const unset = setupVars(name).filter((variable) => !env[variable]);
+		if (unset.length > 0) {
+			return `\`${unset.join('` and `')}\` ${unset.length === 1 ? 'is' : 'are'} not set`;
+		}
+		return PROCESSORS[name].unusable?.(env)?.clause ?? null;
+	}).filter((line) => line !== null);
 
 	return lines.join(', and ');
 }
@@ -627,10 +542,10 @@ export type Processors = {
 	 *
 	 * credentials set *and* an adapter in this release, which is stricter than "the operator filled
 	 * the boxes in" and is stricter on purpose: this is the list every union over processors is
-	 * taken across (`readRailChargeabilities` in ./rail-chargeability.ts asks none on a sponsored
-	 * site), and a processor on it that cannot answer is `offeredRails` in
-	 * ../forms/offered-rails.ts widening that processor's rails onto a deployment where nothing can
-	 * mint them — a donor shown a way to pay that refuses at the last step.
+	 * taken across (`readRailChargeabilities` in ./rail-chargeability.ts), and a processor on it
+	 * that cannot answer is `offeredRails` in ../forms/offered-rails.ts widening that processor's
+	 * rails onto a deployment where nothing can mint them — a donor shown a way to pay that refuses
+	 * at the last step.
 	 *
 	 * empty is a real deployment and not an edge: a fresh fork holds no processor variable at all
 	 * and still has to serve /admin.
@@ -645,8 +560,7 @@ export type Processors = {
 	 */
 	for(name: ProcessorName): PaymentProvider;
 	/**
-	 * the adapter that settles this rail: the sponsor's for every rail where this deployment holds
-	 * both its values, and otherwise `processorOf`'s at the port.
+	 * the adapter that settles this rail, by `processorOf` at the port.
 	 *
 	 * the one way a rail a donor picked selects an adapter. a caller choosing by hand is a caller
 	 * holding a second copy of that table.
@@ -700,18 +614,14 @@ export function createPaymentProviders(source: unknown): Processors {
 		built.set(name, made);
 		return made;
 	};
-	// a sponsored site takes every gift through the sponsor, crypto included: its own NOWPayments
-	// keys are not used there.
-	const sponsored = env !== null && configuredFor(env, 'sponsor');
 	return {
 		configured: env === null ? [] : PROCESSOR_NAMES.filter((name) => configuredFor(env, name)),
 		for: adapter,
-		forRail: (rail) => adapter(sponsored ? 'sponsor' : processorOf(rail)),
+		forRail: (rail) => adapter(processorOf(rail)),
 		// a configuration that could not be read is every variable unset rather than none: the answer a
 		// caller acts on is "this cannot be called", and an empty list there would read as a processor
 		// that is ready.
 		unset: (name) => {
-			if (name === 'sponsor' && env !== null && sponsorTransport(env) !== null) return [];
 			const empty = PROCESSORS[name].requires.filter((variable) => env === null || !env[variable]);
 			const refused = env === null ? null : (PROCESSORS[name].unusable?.(env) ?? null);
 			return refused === null ? empty : [...empty, refused.variable];
@@ -738,7 +648,6 @@ function read(source: unknown): ConfigEnv | null {
 
 /** whether every variable this processor cannot be called without is set, in a shape it can use. */
 function configuredFor(env: ConfigEnv, name: ProcessorName): boolean {
-	if (name === 'sponsor' && sponsorTransport(env) !== null) return true;
 	const { requires, unusable } = PROCESSORS[name];
 	return requires.every((variable) => env[variable]) && (unusable?.(env) ?? null) === null;
 }

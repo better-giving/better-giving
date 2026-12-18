@@ -11,7 +11,7 @@ import { PLEDGE_RAILS, type PledgeRail } from '@better-giving/form/embed/rails';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
 import type { Page } from '../../page/catalog';
-import { hostedMethodOf, repeatsAGift, sponsoredCadences, sponsorOffers } from './offered-rails';
+import { repeatsAGift } from './offered-rails';
 import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
 import { mailDelivers } from '../email/delivers';
@@ -20,19 +20,17 @@ import type { OrgProfile } from '../db/schema';
 import { servedDeductibilityStatement } from '../org/deductibility';
 import { readOrgProfile } from '../org/queries';
 import { present } from '../org/receipt-fields';
-import { paypalFeeRules, servedFeeRules, sponsoredFeeRules } from '../payments/fees';
+import { paypalFeeRules, servedFeeRules } from '../payments/fees';
 import { tickersReplacedAt } from '../donations/tickers';
-import { type GivingChoice, readGivingChoice } from '../payments/giving-choice';
 import { readPledgeRails } from '../payments/pledge-rails';
 import { servedProcessors } from '../payments/factory';
 import { PROCESSOR_LABELS, processorOf, type ProcessorName } from '../payments/provider';
 import { readActivePrograms, readProgram } from '../programs/queries';
-import { readSponsorStanding, type SponsorStanding } from '../sponsor/readiness';
 import { redactPublicId } from '../../redact';
 import type { FormRecord } from './form-input';
 import { fundraiserTakingGifts } from '../supporters/gifts';
 import { ONE_TIME_ONLY } from './offered-cadences';
-import { readForm, readFormAsksContribution, readOwningPage, type OwningPage } from './queries';
+import { readForm, readOwningPage, type OwningPage } from './queries';
 
 // one `form` row plus this deployment's own details, as the config `GET /api/v1/forms/:id/config`
 // answers with — or a refusal saying which value stopped it.
@@ -111,11 +109,6 @@ export type PublishedConfigResult =
 			readonly served: {
 				readonly processors: readonly ProcessorName[];
 				readonly coinsRead: boolean;
-				/**
-				 * a sponsored site whose stored readiness names no client a form could start on, or none
-				 * at all: the form would be dropped on the donor's page, so `renderableConfig` refuses.
-				 */
-				readonly sponsorUnread: boolean;
 			};
 	  }
 	| {
@@ -157,9 +150,7 @@ export interface PublishedConfigSources {
 	 *
 	 * a value for the reason `cadences` above is one, and unlike that one it may be empty: what
 	 * produces it is `offeredRails` in ./offered-rails.ts, which narrows the deployment's own list to
-	 * the rails the processor account is approved for and has no floor to fall back to. on a sponsored
-	 * site this is empty, and the rails are the sponsor's stored readiness's (`withSponsorRails` in
-	 * ./offered-rails.ts), composed below.
+	 * the rails the processor account is approved for and has no floor to fall back to.
 	 *
 	 * an empty list is carried through to the config rather than refused here. `renderableConfig`
 	 * below is the one place that refuses it and only the config route composes it — the donation
@@ -169,8 +160,7 @@ export interface PublishedConfigSources {
 	/**
 	 * the coins a crypto gift may be sent in, already read (`cachedCoins` in ./coin-cache.ts): empty
 	 * where the account enabled none or the deployment holds no NOWPayments keys, and `null` where the
-	 * read failed. on a sponsored site it is empty and unread: the coins are the sponsor's stored list
-	 * (`SponsorStanding.coins` in ../sponsor/readiness.ts), composed below.
+	 * read failed.
 	 *
 	 * the one source that narrows `rails` rather than standing beside it: crypto with no coin to pick
 	 * is withdrawn, because `readFormConfig` in packages/form/src/config.ts withdraws it anyway and a
@@ -195,24 +185,8 @@ export interface PublishedConfigSources {
 	 *
 	 * beside `rails` rather than inside it: no processor settles either, so the account's rail read
 	 * never names one, and a rail turned on under Payments is offered with no processor asked.
-	 * served on a self-hosted site alone: a sponsored site sets up no pledge rail.
 	 */
 	readonly pledgeRails?: readonly PledgeRail[];
-	/**
-	 * the fiscal sponsor's stored readiness, already read (`readSponsorStanding` in
-	 * ../sponsor/readiness.ts), and whether this form asks for a contribution
-	 * (`form.ask_contribution`). absent or null where this site has no sponsor, or none it can read.
-	 */
-	readonly sponsorship?: {
-		readonly standing: SponsorStanding;
-		readonly asksContribution: boolean;
-	} | null;
-	/**
-	 * which payment methods and cadences a hosted site's operator lets donors pick, already read
-	 * (`readGivingChoice` in ../payments/giving-choice.ts). absent or null narrows nothing, and it is
-	 * read on a sponsored site alone (`readPublishedConfig` below).
-	 */
-	readonly givingChoice?: GivingChoice | null;
 }
 
 /**
@@ -299,38 +273,19 @@ export async function readPublishedConfig(
 		});
 	}
 
-	const [
-		owner,
-		fundraiser,
-		profile,
-		cadences,
-		rails,
-		coins,
-		program,
-		pledgeRails,
-		tickersHeldAt,
-		standing,
-		asksContribution,
-		givingChoice
-	] = await Promise.all([
-		readOwningPage(db, stored.id, now),
-		fundraiserTakingGifts(db, stored.id),
-		readOrgProfile(db),
-		readCadences(),
-		readRails(),
-		readCoins(),
-		// the status `asEnded` may change decides nothing in the cause's read.
-		readFormProgram(db, drafted(stored)),
-		readPledgeRails(db),
-		tickersReplacedAt(db),
-		// not memoized in-process: the sponsor changes it through its events, and the host's config
-		// cache (../api/config-cache.ts) is what may hold the answer built on it.
-		readSponsorStanding(db),
-		readFormAsksContribution(db, stored.id),
-		// read each time for the reason the standing is, saved under /admin/payments, and only where
-		// `publishedConfig` reads it: a self-hosted site's config is not narrowed by it.
-		servedProcessors(env).configured.includes('sponsor') ? readGivingChoice(db) : null
-	]);
+	const [owner, fundraiser, profile, cadences, rails, coins, program, pledgeRails, tickersHeldAt] =
+		await Promise.all([
+			readOwningPage(db, stored.id, now),
+			fundraiserTakingGifts(db, stored.id),
+			readOrgProfile(db),
+			readCadences(),
+			readRails(),
+			readCoins(),
+			// the status `asEnded` may change decides nothing in the cause's read.
+			readFormProgram(db, drafted(stored)),
+			readPledgeRails(db),
+			tickersReplacedAt(db)
+		]);
 	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
 	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
 	// (`refreshTickersIfStale` in ../donations/ticker-refresh.ts).
@@ -349,10 +304,7 @@ export async function readPublishedConfig(
 		program,
 		pledgeRails: PLEDGE_RAILS.filter((rail) =>
 			rail === 'stock' ? offersStock : pledgeRails[rail].enabled
-		),
-		sponsorship:
-			standing === null ? null : { standing, asksContribution: asksContribution === true },
-		givingChoice
+		)
 	});
 }
 
@@ -583,27 +535,15 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// for money. the same reason the inverted-bounds branch above does not lean on
 	// `form_min_max_minor_check`.
 	//
-	// a sponsored site solicits under the sponsor's EIN and statement, so the organisation's own
-	// `tax_id` is not asked for there: `ein` and `deductibilityStatement` are the sponsor's, as
-	// `FormConfig.sponsor` in packages/form/src/v1.ts states, and `orgLegalName` stays the
-	// organisation's.
-	//
-	// a stored readiness outlives the sponsor's keys, so it is served only while
-	// `createPaymentProviders` in ../payments/factory.ts routes gifts to the sponsor: `configured`
-	// below and that routing are one `configuredFor` test.
 	const { profile } = sources;
 	const processors = servedProcessors(sources.env);
-	const sponsored = processors.configured.includes('sponsor');
-	const sponsorship = sponsored ? sources.sponsorship : null;
-	const sponsor = sponsorship?.standing.sponsor ?? null;
-	const providers = sponsorship?.standing.clients ?? [];
 	const legalName = profile?.legalName ?? null;
-	const taxId = sponsor?.ein ?? profile?.taxId ?? null;
+	const taxId = profile?.taxId ?? null;
 	// the organisation's own wording where it holds one and the standard sentence otherwise, so a
 	// served config always carries the claim the form states while asking (../org/deductibility.ts).
-	const deductibilityStatement =
-		sponsor?.deductibilityStatement ??
-		servedDeductibilityStatement(profile?.deductibilityStatement ?? null);
+	const deductibilityStatement = servedDeductibilityStatement(
+		profile?.deductibilityStatement ?? null
+	);
 	if (!present(legalName) || !present(taxId)) {
 		// named as columns rather than as the row's properties, because whoever reads this has to
 		// go and fill the box in, and `tax_id` is greppable in a way `taxId` is not once it has
@@ -644,33 +584,12 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	}
 
 	const challenge = challengeKind(sources.env);
-	// the switch withholds the contribution alone; the sponsor is served whatever it says.
-	const contribution =
-		sponsorship?.asksContribution === true ? sponsorship.standing.contribution : null;
 	const program = servedProgram(sources.program);
-	// a sponsored site's coins are the sponsor's stored list, and none where it has stated none:
-	// crypto settles through the sponsor there, never through this deployment's own NOWPayments keys.
-	const coins = (sponsored ? sponsorship?.standing.coins : sources.coins) ?? [];
-	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them,
-	// and none on a sponsored site, which sets none up: its pledge presses on /admin/payments answer
-	// not-found, so a row left on is one no screen there could turn off. a sponsored site's rails
-	// are the sponsor's stored reading, beside the clients that draw them (`sponsorOffers` in
-	// ./offered-rails.ts), cut to the methods its operator chose: the card switch brings both
-	// wallets (`hostedMethodOf`).
-	const choice = sponsored ? (sources.givingChoice ?? null) : null;
-	const rails = sponsored
-		? narrowed(
-				sponsorOffers(sponsorship?.standing ?? null),
-				choice &&
-					((rail) => {
-						const method = hostedMethodOf(rail);
-						return method !== null && choice.paymentMethods.includes(method);
-					})
-			)
-		: sources.rails;
+	const coins = sources.coins ?? [];
+	// the pledge rails last, which is where `PAYMENT_METHODS` in packages/form/src/v1.ts puts them.
 	const paymentMethods = [
-		...(coins.length > 0 ? rails : rails.filter((rail) => rail !== 'crypto')),
-		...(sponsored ? [] : (sources.pledgeRails ?? []))
+		...(coins.length > 0 ? sources.rails : sources.rails.filter((rail) => rail !== 'crypto')),
+		...(sources.pledgeRails ?? [])
 	];
 
 	const config = {
@@ -679,31 +598,19 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// own order. `providers` is a set (`FormConfig` in packages/form/src/v1.ts) and each
 		// adapter on the donor's page takes its own entry by name, so a deployment holding a
 		// second processor names it beside the first rather than replacing it.
-		//
-		// on a sponsored site they are the sponsor's stored `clients` and never the deploy-time keys:
-		// the sponsor settles the gift, so the browser halves are the ones its readiness names
-		// (`SponsorStanding.clients` in ../sponsor/readiness.ts), and none where it has stored none.
-		providers: sponsored ? providers : processors.providers,
+		providers: processors.providers,
 		// the row's one currency, its presets, and the prices below. no column holds a second, and
-		// every row is denominated in `FORM_CURRENCY` ($lib/forms/amounts.ts), so a sponsored site
-		// serves USD alone as `FormConfig.currencies` in packages/form/src/v1.ts says it does.
+		// every row is denominated in `FORM_CURRENCY` ($lib/forms/amounts.ts).
 		//
 		// every rail the vocabulary holds is priced, composed from each processor's own table
 		// (`servedFeeRules` in ../payments/fees.ts). which of the two PayPal tables is the one thing
 		// about that processor's pricing this deployment cannot read off the account, so it comes off
-		// a deploy-time answer (`paypalFeeRules` beside it). a sponsored site is priced by the
-		// sponsor's stored rules for each way to give, and by that table for a method it has stated
-		// none for (`sponsoredFeeRules` in ../payments/fees.ts).
+		// a deploy-time answer (`paypalFeeRules` beside it).
 		currencies: [
 			{
 				code: form.currency,
 				suggestedAmountsMinor: form.suggestedAmounts,
-				feeRules: sponsored
-					? sponsoredFeeRules(
-							servedFeeRules(paypalFeeRules(sources.env)),
-							sponsorship?.standing.feeRules ?? null
-						)
-					: servedFeeRules(paypalFeeRules(sources.env))
+				feeRules: servedFeeRules(paypalFeeRules(sources.env))
 			}
 		],
 		minAmountMinor: minMinor,
@@ -724,23 +631,11 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// one-time alone where no rail served repeats a gift, as where the account could not be read:
 		// a repeating cadence takes every one-time rail off the donor's page, which would leave
 		// nothing to pay with.
-		//
-		// on a sponsored site they are the cadences the sponsor's stored `intervals` give every rail
-		// that repeats (`sponsoredCadences` in ./offered-rails.ts), and one-time alone where it has
-		// stated none: the sponsor collects the gift, so no processor account of this deployment is
-		// asked. those are then cut to the cadences its operator chose.
-		frequencies: sponsored
-			? narrowed(
-					sponsoredCadences(paymentMethods, sponsorship?.standing.intervals ?? null),
-					choice && ((cadence) => choice.frequencies.includes(cadence))
-				)
-			: paymentMethods.some(repeatsAGift)
-				? sources.cadences
-				: ONE_TIME_ONLY,
+		frequencies: paymentMethods.some(repeatsAGift) ? sources.cadences : ONE_TIME_ONLY,
 		// the deployment's own answer and never this row's, the same as `frequencies` above and
 		// under the same rule: which of the rails this repository has a form for the processor
-		// account is approved for, read by `offeredRails` in ./offered-rails.ts, then, on a self-hosted
-		// site, the pledge rails whose `pledge_rail` row is on, stock only beside a ticker list
+		// account is approved for, read by `offeredRails` in ./offered-rails.ts, then the pledge
+		// rails whose `pledge_rail` row is on, stock only beside a ticker list
 		// (`PublishedConfigSources.pledgeRails`). crypto only beside a coin to pick — see
 		// `PublishedConfigSources.coins`.
 		paymentMethods,
@@ -760,9 +655,6 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		...(program === null ? {} : { program }),
 		// omitted rather than sent empty, and only beside the rail that reads it.
 		...(paymentMethods.includes('crypto') ? { coins } : {}),
-		// `ein` above is the sponsor's own, so `readFormConfig` reads the pair as one entity.
-		...(sponsor === null ? {} : { sponsor: { legalName: sponsor.legalName, ein: sponsor.ein } }),
-		...(sponsor === null || contribution === null ? {} : { contribution }),
 		// true only when this deployment can deliver mail (`mailDelivers` in ../email/delivers.ts).
 		// the placeholders `.env.example` ships count as set and still do not deliver.
 		receipts: mailDelivers(sources.env)
@@ -775,8 +667,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		form,
 		served: {
 			processors: processors.configured,
-			coinsRead: sponsored || sources.coins !== null,
-			sponsorUnread: sponsored && providers.length === 0
+			coinsRead: sources.coins !== null
 		},
 		config: withAmountLabels(config, owner?.type === 'campaign' ? owner.amountLabels : undefined)
 	};
@@ -874,19 +765,6 @@ export const SERVED_LOCALE = 'en-US';
  */
 export function renderableConfig(result: PublishedConfigResult): PublishedConfigResult {
 	if (!result.ok) return result;
-	// a form with no provider is one `readFormConfig` drops, so a sponsored site that has stored no
-	// client is refused whatever its rails say. the sponsor sends its readiness on its own, and the
-	// sentence says so rather than sending anyone to a value that is set correctly.
-	if (result.served.sponsorUnread) {
-		return refusal(
-			result.form,
-			'payments_not_configured',
-			'This deployment cannot serve a donation form: Better Giving has not told this site ' +
-				'a way to take a gift that a form can start, so no form can be drawn.',
-			'Nothing about the deployment needs changing. Better Giving sends this on its own; a form ' +
-				'is served once it arrives. If it never does, ask Better Giving.'
-		);
-	}
 	if (result.config.paymentMethods.some(isDrawnRail)) return result;
 
 	// the processors whose credentials are set, and never the served `providers`: NOWPayments has no
@@ -895,7 +773,7 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 	const { processors, coinsRead } = result.served;
 	const clauses: string[] = [];
 	const fixes: string[] = [];
-	if (processors.includes('nowpayments') && !processors.includes('sponsor')) {
+	if (processors.includes('nowpayments')) {
 		clauses.push(
 			coinsRead
 				? 'the NOWPayments account has no coin switched on that it takes payment in'
@@ -905,25 +783,6 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 			coinsRead
 				? 'Switch on at least one coin in the NOWPayments dashboard; a form offers it within five minutes.'
 				: 'Nothing about the deployment needs changing. Try again in a few minutes.'
-		);
-	}
-
-	// a sponsored site's rails are the sponsor's own marking, not an account's approvals, so the
-	// sentence says that and names no dashboard of ours.
-	if (processors.includes('sponsor')) {
-		clauses.push(
-			'Better Giving has marked none of the ways to give ready for this site, or none that a ' +
-				'client it sent can draw'
-		);
-		fixes.push(
-			'Nothing about the deployment needs changing. Ask Better Giving which ways to give are ' +
-				'ready for this site.'
-		);
-		return refusal(
-			result.form,
-			'payments_not_configured',
-			`This deployment cannot serve a donation form: ${clauses.join(', and ')}.`,
-			fixes.join(' ')
 		);
 	}
 
@@ -957,18 +816,6 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
  */
 function isDrawnRail(rail: PaymentMethod): boolean {
 	return rail !== 'stock';
-}
-
-/**
- * `offered` cut to what `keeps` keeps, or whole where that keeps nothing or there is no `keeps`. a
- * hosted operator's choice narrows a list and never empties it: a choice the sponsor has since
- * stopped offering every member of serves what the sponsor offers, rather than a form
- * `readFormConfig` in packages/form/src/config.ts would drop.
- */
-function narrowed<T>(offered: readonly T[], keeps: ((item: T) => boolean) | null): readonly T[] {
-	if (keeps === null) return offered;
-	const kept = offered.filter(keeps);
-	return kept.length > 0 ? kept : offered;
 }
 
 /**

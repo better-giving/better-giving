@@ -73,15 +73,16 @@ export type OrgProfileFieldErrors = Partial<
 >;
 
 /**
- * an org profile whose blanks are already `null` and whose five required fields are known to be
- * real values — the legal name, the three address parts a receipt is printed from, and the EIN no
- * donation form is served without.
+ * an org profile whose blanks are already `null` and whose required fields are known to be
+ * real values — by default the legal name, the three address parts a receipt is printed from, and
+ * the EIN no donation form is served without. callers that pass `{ optional }` relax only those
+ * explicitly named fields to `string | null`.
  *
- * those five being `string` rather than `string | null` is the whole promise: a saved row is one a
- * receipt can be printed from, so a template holding one of these has four fewer `??` in it than
- * the row does. the columns stay nullable, because a row written by a statement run by hand
- * never passed through here — see `missingForReceipt` in ./receipt-fields.ts and `identityMissing` in
- * ./identity.ts, which are what still report one.
+ * those required fields being `string` rather than `string | null` is the whole promise: a saved
+ * row is one a receipt can be printed from, so a template holding one of these has fewer `??` in
+ * it than the row does. the columns stay nullable, because a row written by a statement run by
+ * hand never passed through here — see `missingForReceipt` in ./receipt-fields.ts and
+ * `identityMissing` in ./identity.ts, which are what still report one.
  *
  * `deductibilityStatement` is not here and no screen posts one: `org_profile`'s column is a fork's
  * to write and ./deductibility.ts is what reads it, so a profile save leaves it exactly as it
@@ -110,7 +111,17 @@ export type OrgProfileFieldErrors = Partial<
  * the check is not a substitute for it — the brand stops a *caller*, the check stops a
  * statement written by hand against the database file, which never passes through TypeScript.
  */
-export type ParsedOrgProfile = {
+export const OPTIONAL_ORG_FIELDS = ['tax_id', 'address_line1', 'city', 'country'] as const;
+export type OptionalOrgField = (typeof OPTIONAL_ORG_FIELDS)[number];
+
+type NullableColumnFor<TOptional extends OptionalOrgField> = {
+	tax_id: 'taxId';
+	address_line1: 'addressLine1';
+	city: 'city';
+	country: 'country';
+}[TOptional];
+
+type BaseOrgProfile = {
 	readonly legalName: string;
 	readonly taxId: string;
 	readonly addressLine1: string;
@@ -126,11 +137,23 @@ export type ParsedOrgProfile = {
 	readonly brandColour: string | null;
 	/** at most one per platform, in the order typed. */
 	readonly socialLinks: readonly SocialLink[];
-} & { readonly __parsed: unique symbol };
+};
 
-export type OrgProfileParseResult =
-	| { readonly ok: true; readonly value: ParsedOrgProfile }
+declare const PARSED_ORG_PROFILE: unique symbol;
+
+export type ParsedOrgProfile<TOptional extends OptionalOrgField = never> = {
+	readonly [K in keyof BaseOrgProfile]: K extends NullableColumnFor<TOptional>
+		? BaseOrgProfile[K] | null
+		: BaseOrgProfile[K];
+} & { readonly [PARSED_ORG_PROFILE]: unique symbol };
+
+export type OrgProfileParseResult<TOptional extends OptionalOrgField = never> =
+	| { readonly ok: true; readonly value: ParsedOrgProfile<TOptional> }
 	| { readonly ok: false; readonly errors: OrgProfileFieldErrors };
+
+export type ParseOrgOptions<TOptional extends OptionalOrgField = never> = {
+	readonly optional?: readonly TOptional[];
+};
 
 /**
  * what the form submits: every value is a string or absent, because that is what
@@ -200,20 +223,32 @@ const CLEAN_FIELDS = z.object({
  * also what makes this stage's output the value stored, since it is where those five stop being
  * `string | null`.
  */
-const FIELD_LIMITS = z.object({
-	legal_name: ORG_PROFILE_FIELD_RULES.legal_name,
-	tax_id: ORG_PROFILE_FIELD_RULES.tax_id,
-	address_line1: ORG_PROFILE_FIELD_RULES.address_line1,
-	address_line2: ORG_PROFILE_FIELD_RULES.address_line2.nullable(),
-	city: ORG_PROFILE_FIELD_RULES.city,
-	region: ORG_PROFILE_FIELD_RULES.region.nullable(),
-	postal_code: ORG_PROFILE_FIELD_RULES.postal_code.nullable(),
-	country: ORG_PROFILE_FIELD_RULES.country,
-	notification_email: ORG_PROFILE_FIELD_RULES.notification_email.nullable(),
-	mission: ORG_PROFILE_FIELD_RULES.mission.nullable(),
-	vision: ORG_PROFILE_FIELD_RULES.vision.nullable(),
-	brand_colour: ORG_PROFILE_FIELD_RULES.brand_colour.nullable()
-});
+function fieldLimits(optional: ReadonlySet<OptionalOrgField>) {
+	return z.object({
+		legal_name: ORG_PROFILE_FIELD_RULES.legal_name,
+		tax_id: optional.has('tax_id')
+			? ORG_PROFILE_FIELD_RULES.tax_id.nullable()
+			: ORG_PROFILE_FIELD_RULES.tax_id,
+		address_line1: optional.has('address_line1')
+			? ORG_PROFILE_FIELD_RULES.address_line1.nullable()
+			: ORG_PROFILE_FIELD_RULES.address_line1,
+		address_line2: ORG_PROFILE_FIELD_RULES.address_line2.nullable(),
+		city: optional.has('city')
+			? ORG_PROFILE_FIELD_RULES.city.nullable()
+			: ORG_PROFILE_FIELD_RULES.city,
+		region: ORG_PROFILE_FIELD_RULES.region.nullable(),
+		postal_code: ORG_PROFILE_FIELD_RULES.postal_code.nullable(),
+		country: optional.has('country')
+			? ORG_PROFILE_FIELD_RULES.country.nullable()
+			: ORG_PROFILE_FIELD_RULES.country,
+		notification_email: ORG_PROFILE_FIELD_RULES.notification_email.nullable(),
+		mission: ORG_PROFILE_FIELD_RULES.mission.nullable(),
+		vision: ORG_PROFILE_FIELD_RULES.vision.nullable(),
+		brand_colour: ORG_PROFILE_FIELD_RULES.brand_colour.nullable()
+	});
+}
+
+const FIELD_LIMITS = fieldLimits(new Set());
 
 /**
  * validates a submitted org profile, and its social links as the boxes were typed — read by
@@ -227,9 +262,24 @@ const FIELD_LIMITS = z.object({
 export function parseOrgProfile(
 	values: OrgProfileFormValues,
 	socialLinks: readonly string[]
-): OrgProfileParseResult {
+): OrgProfileParseResult;
+export function parseOrgProfile<TOptional extends OptionalOrgField = never>(
+	values: OrgProfileFormValues,
+	socialLinks: readonly string[],
+	options: ParseOrgOptions<TOptional>
+): OrgProfileParseResult<TOptional>;
+export function parseOrgProfile<TOptional extends OptionalOrgField = never>(
+	values: OrgProfileFormValues,
+	socialLinks: readonly string[],
+	options?: ParseOrgOptions<TOptional>
+): OrgProfileParseResult<TOptional> {
+	const optional = options?.optional;
+	const schema =
+		optional === undefined || optional.length === 0
+			? FIELD_LIMITS
+			: fieldLimits(new Set<OptionalOrgField>(optional));
 	const clean = CLEAN_FIELDS.parse(values);
-	const limits = FIELD_LIMITS.safeParse(clean);
+	const limits = schema.safeParse(clean);
 	const links = readSocialLinks(socialLinks);
 	if (!limits.success || !links.ok) {
 		const errors: OrgProfileFieldErrors = limits.success
@@ -267,7 +317,7 @@ export function parseOrgProfile(
 			vision: limits.data.vision,
 			brandColour: limits.data.brand_colour,
 			socialLinks: links.links
-		} as unknown as ParsedOrgProfile
+		} as unknown as ParsedOrgProfile<TOptional>
 	};
 }
 

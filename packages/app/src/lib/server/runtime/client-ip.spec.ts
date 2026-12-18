@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CLIENT_IP_HEADER, clientIp, stampClientIp } from './client-ip';
+import { immutableRequest, lazyRequest } from './request.testing';
 
 const PEER = '10.0.0.5';
 
 /** a request as it reaches the server, carrying `headers`, stamped from `peer` under `trusted`. */
 function arrived(headers: Record<string, string>, trusted?: string, peer: string | null = PEER) {
 	const request = new Request('https://donate.example.org/api/v1/forms/frm_a/config', { headers });
-	stampClientIp(request, peer, trusted);
-	return request;
+	return stampClientIp(request, peer, trusted);
 }
 
 describe('the client address a request is stamped with', () => {
@@ -37,9 +37,12 @@ describe('the client address a request is stamped with', () => {
 		expect(clientIp(arrived({ 'x-forwarded-for': ' , ' }, 'x-forwarded-for'))).toBe(PEER);
 	});
 
+	it('is the TCP peer when the configured header name is blank', () => {
+		expect(clientIp(arrived({ 'x-forwarded-for': '203.0.113.7' }, '   '))).toBe(PEER);
+	});
+
 	it.each([
 		['x-forwarded-for', '203.0.113.7'],
-		['x-real-ip', '203.0.113.7'],
 		[CLIENT_IP_HEADER, '203.0.113.7']
 	])('ignores a client-sent %s when no proxy header is configured', (name, value) => {
 		expect(clientIp(arrived({ [name]: value }))).toBe(PEER);
@@ -55,5 +58,40 @@ describe('the client address a request is stamped with', () => {
 
 	it('is null where there is neither a header nor a peer, whatever the caller sent', () => {
 		expect(clientIp(arrived({ [CLIENT_IP_HEADER]: '198.51.100.9' }, undefined, null))).toBeNull();
+	});
+
+	it('returns a stamped copy without mutating immutable request headers, preserving POST bodies', async () => {
+		const request = immutableRequest('https://donate.example.org/api/v1/forms/frm_a/donations', {
+			method: 'POST',
+			headers: { [CLIENT_IP_HEADER]: '198.51.100.9' },
+			body: JSON.stringify({ amount: 500 })
+		});
+		const stamped = stampClientIp(request, PEER, undefined);
+		expect(clientIp(stamped)).toBe(PEER);
+		expect(await stamped.text()).toBe(JSON.stringify({ amount: 500 }));
+	});
+
+	it('clears a caller-sent header without mutating immutable request headers when there is no address', () => {
+		const request = immutableRequest('https://donate.example.org/api/v1/forms/frm_a/config', {
+			headers: { [CLIENT_IP_HEADER]: '198.51.100.9' }
+		});
+		const stamped = stampClientIp(request, null, undefined);
+		expect(clientIp(stamped)).toBeNull();
+		expect(request.headers.get(CLIENT_IP_HEADER)).toBe('198.51.100.9');
+	});
+
+	it('returns the original request unchanged when the stamp already matches or is already absent', () => {
+		const absent = new Request('https://donate.example.org/api/v1/forms/frm_a/config');
+		expect(stampClientIp(absent, null, undefined)).toBe(absent);
+
+		const matching = new Request('https://donate.example.org/api/v1/forms/frm_a/config', {
+			headers: { [CLIENT_IP_HEADER]: PEER }
+		});
+		expect(stampClientIp(matching, PEER, undefined)).toBe(matching);
+	});
+
+	it('clones a Request-prototype lazy wrapper through cloneRequest', () => {
+		const stamped = stampClientIp(lazyRequest('https://donate.example.org/login'), PEER, undefined);
+		expect(clientIp(stamped)).toBe(PEER);
 	});
 });

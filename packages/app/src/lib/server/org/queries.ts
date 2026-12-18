@@ -1,9 +1,9 @@
-import { and, eq, exists, notExists, type SQL, sql } from 'drizzle-orm';
+import { and, eq, notExists, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { image, orgProfile, type OrgProfile } from '../db/schema';
 import { freeImageStatements } from '../images/free';
 import type { NewImageStatements } from '../images/queries';
-import type { ParsedOrgProfile } from './org-input';
+import type { OptionalOrgField, ParsedOrgProfile } from './org-input';
 
 // every read and write of `org_profile`, so the table object never leaves this module — the same
 // boundary `contacts/queries.ts` and `ledger/posting.ts` draw, and it is what makes "all the writes
@@ -97,7 +97,10 @@ export async function readOrgProfile(db: Db): Promise<OrgProfile | null> {
  * be shorter and would carry the brand's phantom property into the values object, and it is
  * what makes a later field on `ParsedOrgProfile` reach a column nobody decided to store.
  */
-export async function saveOrgProfile(db: Db, input: ParsedOrgProfile): Promise<OrgProfile> {
+export async function saveOrgProfile(
+	db: Db,
+	input: ParsedOrgProfile<OptionalOrgField>
+): Promise<OrgProfile> {
 	const columns = orgProfileColumns(input);
 	const [row] = await db
 		.insert(orgProfile)
@@ -120,12 +123,12 @@ export async function saveOrgProfile(db: Db, input: ParsedOrgProfile): Promise<O
  * `saveOrgProfile`: where a profile already exists the statement fails on the primary key
  * (`SQLITE_CONSTRAINT_PRIMARYKEY`), and that failure rolls the caller's whole batch back.
  */
-export function newOrgProfileStatement(db: Db, input: ParsedOrgProfile) {
+export function newOrgProfileStatement(db: Db, input: ParsedOrgProfile<OptionalOrgField>) {
 	return db.insert(orgProfile).values({ id: ORG_PROFILE_ID, ...orgProfileColumns(input) });
 }
 
 /** the columns `saveOrgProfile` and `newOrgProfileStatement` write, one field per column. */
-function orgProfileColumns(input: ParsedOrgProfile) {
+function orgProfileColumns(input: ParsedOrgProfile<OptionalOrgField>) {
 	return {
 		legalName: input.legalName,
 		taxId: input.taxId,
@@ -202,8 +205,7 @@ export async function updateOrgDetails(
 }
 
 /**
- * updates only the notification address on the profile at `version`. sponsored sites queue
- * the same value in this batch, including null to clear the address.
+ * updates only the notification address on the profile at `version`.
  *
  * an update and never an insert: a row cannot exist without a legal name
  * (`org_profile_legal_name_not_blank_check`), so an address saved ahead of the details has no row
@@ -213,40 +215,15 @@ export async function updateOrgDetails(
 export async function updateOrgNotificationEmail(
 	db: Db,
 	version: Date,
-	email: string | null,
-	sponsored: boolean
+	email: string | null
 ): Promise<OrgSave> {
 	const guard = and(eq(orgProfile.id, ORG_PROFILE_ID), eq(orgProfile.updatedAt, version));
 	const now = Date.now();
-	const save = db
+	const written = await db
 		.update(orgProfile)
 		.set({ notificationEmail: email, updatedAt: new Date(Math.max(now, version.getTime() + 1)) })
 		.where(guard)
 		.returning({ id: orgProfile.id });
-
-	// both inserts check the profile before the update changes its version. a stale save
-	// must leave the counter and the pending delivery alone.
-	const current = exists(db.select({ id: orgProfile.id }).from(orgProfile).where(guard));
-	const written = sponsored
-		? (
-				await db.batch([
-					db.run(sql`
-					insert into notification_address_version (id, version, updated_at)
-					select ${ORG_PROFILE_ID}, 1, ${now} where ${current}
-					on conflict (id) do update set
-						version = notification_address_version.version + 1, updated_at = excluded.updated_at`),
-					db.run(sql`
-					insert into notification_address_outbox (id, version, email, next_attempt_at, updated_at)
-					select id, version, ${email}, ${now}, ${now} from notification_address_version
-					where id = ${ORG_PROFILE_ID} and ${current}
-					on conflict (id) do update set
-						version = excluded.version, email = excluded.email, attempts = 0,
-						next_attempt_at = excluded.next_attempt_at, leased_until = null,
-						last_error = null, updated_at = excluded.updated_at`),
-					save
-				])
-			)[2]
-		: await save;
 	if (written.length > 0) return 'saved';
 	return (await readOrgProfile(db)) === null ? 'no-profile' : 'stale';
 }

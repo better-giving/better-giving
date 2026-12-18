@@ -1,4 +1,3 @@
-import type { SponsorBalance } from '../payments/sponsor';
 import { monthStart } from '../months';
 import type { TimeWindow } from '../ledger/queries';
 
@@ -21,9 +20,6 @@ const PROBLEM_SHARE = { numerator: 6, denominator: 10 };
 
 /** the smallest last-month base the 60% rule judges. */
 export const PROBLEM_BASE_MINOR = 200_00;
-
-/** a balance read older than this is stale. */
-const AS_OF_STALE_MS = 24 * 60 * 60_000;
 
 /**
  * this month so far and the same span of the last: this month through the end of `now`'s UTC day,
@@ -64,23 +60,6 @@ export function judgeMonthToDate(
 			previous.raisedMinor >= PROBLEM_BASE_MINOR &&
 			current.raisedMinor * PROBLEM_SHARE.denominator <
 				previous.raisedMinor * PROBLEM_SHARE.numerator
-	};
-}
-
-/**
- * the two balance problems the sponsor's answer shows with no other read: `stale`, an `asOf` more
- * than a day behind `now`, and `noNextPayout`, an available balance at or above the payout minimum
- * with no payout due.
- */
-export function judgeBalance(
-	balance: SponsorBalance,
-	now: Date
-): { stale: boolean; noNextPayout: boolean } {
-	return {
-		// a clock behind the sponsor's reads as fresh, never as stale.
-		stale: now.getTime() - balance.asOf.getTime() > AS_OF_STALE_MS,
-		noNextPayout:
-			balance.availableMinor >= balance.payoutMinimumMinor && balance.nextPayout === null
 	};
 }
 

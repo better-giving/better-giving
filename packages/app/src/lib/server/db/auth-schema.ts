@@ -12,7 +12,7 @@ import { uuidv7 } from 'uuidv7';
 // naming: every better-auth model is prefixed `auth_` in SQL and `auth`-camel in
 // TS (`auth_user` / `authUser`). the prefix is a namespace, not a collision fix.
 //   - better-auth's core schema includes a table named `account`. this repo already
-//     has one — the accounting chart of accounts in ./schema.ts, 10 seeded rows,
+//     has one — the accounting chart of accounts in ./schema.ts, 11 seeded rows,
 //     self-referencing FK, the substrate every ledger entry posts against. it does
 //     not move.
 //   - renaming only the one that collides today just defers the problem: the domain
@@ -27,19 +27,15 @@ import { uuidv7 } from 'uuidv7';
 //     `auth_*` is not theirs to model.
 //
 // which models exist here: `user`, `session`, `account` and `verification` —
-// better-auth's whole core schema — and the jwt and oauth provider plugins'
-// `jwks`, `oauthClient` and `oauthAccessToken`, for a hosted site's OpenID
-// provider. the fourth is written by two flows only: the mailed password reset a
-// member asks for, through `auth.api.requestPasswordReset` and
-// `auth.api.resetPassword` called from a route's own action, and the provider's
-// authorization codes (`src/routes/oauth2.authorize.ts`). no route mounts
+// better-auth's whole core schema. the fourth is written by one flow only: the
+// mailed password reset a member asks for, through `auth.api.requestPasswordReset`
+// and `auth.api.resetPassword` called from a route's own action. no route mounts
 // better-auth's router, so its endpoints answer nothing over HTTP and those calls
 // are the only way a row is ever written — `src/lib/server/auth/index.ts` argues
 // it and `src/routes.spec.ts` holds it against the route tree. two tables in
 // this file are ours rather than better-auth's — `auth_signing_key` and
 // `auth_member_invitation` — so read their doc comments before treating the
-// `auth_` prefix as meaning "generated". `auth_oauth_client` is better-auth's
-// shape, written by provisioning rather than by better-auth.
+// `auth_` prefix as meaning "generated".
 //
 // `auth_account` holds a password hash while the deployer's credential has
 // none, and the two are one argument read against two budgets.
@@ -86,18 +82,7 @@ export const authUser = sqliteTable(
 		emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
 		image: text('image'),
 		createdAt: at('created_at').notNull(),
-		updatedAt: at('updated_at').notNull(),
-		/**
-		 * this member's role, the same column as on `auth_member_invitation`. the set of roles is the
-		 * app's code, not this table: no check names them, so a new role changes neither table, and
-		 * a stored role the code does not know grants nothing. a rebuild of this table is never the
-		 * way to change it: dropping `auth_user` cascades into `auth_session` and `auth_account`.
-		 *
-		 * better-auth must declare it too (`user.additionalFields` in `src/lib/server/auth/index.ts`),
-		 * or `src/lib/server/auth/auth.spec.ts` fails on a column it does not know. the deployer's
-		 * row holds `member`: their authority is `STAFF_USER_ID`, never this column.
-		 */
-		role: text('role').notNull().default('member')
+		updatedAt: at('updated_at').notNull()
 	},
 	(t) => [
 		// same reason as `boolCheck` in ./schema.ts: `mode: 'boolean'` is an affinity,
@@ -212,11 +197,6 @@ export const authAccount = sqliteTable(
  * `auth_member_invitation.token_hash` below, because better-auth looks the row up by the
  * identifier it was handed and this table is its shape, not ours.
  *
- * a hosted site's OpenID provider keeps its authorization codes here too: `identifier` is the
- * code's SHA-256, `value` the JSON the oauth provider plugin writes, and the token exchange deletes
- * the row (`src/routes/oauth2.token.ts`). a code carries no `reset-password:` prefix, so no
- * reset-link delete reaches one.
- *
  * no foreign key on `value`, where a reader expects one: better-auth's own schema declares none,
  * and the cascade allowlist in `src/lib/server/db/strict.db.spec.ts` stays at two. a link
  * outliving the member it names still sets no password — better-auth creates the credential row
@@ -227,9 +207,9 @@ export const authVerification = sqliteTable(
 	'auth_verification',
 	{
 		id: text('id').primaryKey(),
-		/** `reset-password:<token>`, or a provider's code. every read of this table is by this column. */
+		/** `reset-password:<token>`. every read of this table is by this column. */
 		identifier: text('identifier').notNull(),
-		/** the `auth_user.id` whose password the link resets, or a code's JSON. */
+		/** the `auth_user.id` whose password the link resets. */
 		value: text('value').notNull(),
 		expiresAt: at('expires_at').notNull(),
 		createdAt: at('created_at').notNull(),
@@ -247,9 +227,8 @@ export const authVerification = sqliteTable(
 /**
  * the key that signs the session cookie. exactly one row, `id = 'default'`.
  *
- * the one thing in this file better auth's core schema and plugins do not declare. it sits in the
+ * the one thing in this file better auth's core schema does not declare. it sits in the
  * `auth_` namespace because it is auth infrastructure and reads next to the tables it serves.
- * the jwt plugin's `jwks` model is `auth_jwks` below.
  *
  * why a row and not a secret: a one-click deploy should ask an operator for
  * `ADMIN_PASSWORD` and nothing else. this value is machine-minted — generated by
@@ -270,16 +249,14 @@ export const authVerification = sqliteTable(
  * the row is read only where the env holds no `BETTER_AUTH_SECRET` (`resolveAuthSecret` in
  * `../auth/signing-key.ts`): in-process tests and scripts. the server refuses to start without
  * that variable (`REQUIRED_ENV_VARS` in `../runtime/env.ts`), so on a running server changing
- * this row changes nothing, and signing everyone out is a change to `BETTER_AUTH_SECRET`. the keys
- * in `auth_jwks` are encrypted under `BETTER_AUTH_SECRET` and never under this row. a new value is
+ * this row changes nothing, and signing everyone out is a change to `BETTER_AUTH_SECRET`. a new value is
  * one statement against the database file, with the value from `openssl rand -hex 32`:
  *   UPDATE auth_signing_key SET value = '<64 hex characters>' WHERE id = 'default'
  *
  * that generates the replacement on the operator's machine on purpose. the migration mints
  * the first one with `randomblob(32)`, because it runs before the server exists and
- * sqlite's PRNG is the only source there — read the entropy note at the bottom of
- * `migrations/0000_initial_schema.sql` before treating `randomblob` as a CSPRNG anywhere
- * else in this codebase.
+ * sqlite's PRNG is the only source there; production servers require `BETTER_AUTH_SECRET`
+ * and never read this row.
  */
 export const authSigningKey = sqliteTable(
 	'auth_signing_key',
@@ -343,9 +320,7 @@ export const authMemberInvitation = sqliteTable(
 		 */
 		invitedBy: text('invited_by'),
 		acceptedAt: at('accepted_at'),
-		revokedAt: at('revoked_at'),
-		/** the role the member this invitation becomes starts with. see `authUser.role`. */
-		role: text('role').notNull().default('member')
+		revokedAt: at('revoked_at')
 	},
 	(t) => [
 		// the read path: a redeem arrives holding a token and nothing else. unique because two
@@ -353,120 +328,6 @@ export const authMemberInvitation = sqliteTable(
 		uniqueIndex('auth_member_invitation_token_hash_idx').on(t.tokenHash),
 		check('auth_member_invitation_email_lower_check', sql`${t.email} = lower(${t.email})`),
 		check('auth_member_invitation_token_hash_check', sql`length(${t.tokenHash}) = 64`)
-	]
-);
-
-/**
- * the keys a hosted site signs Better Giving's ID tokens with. better-auth's jwt plugin's `jwks`
- * model, written by that plugin the first time a key is asked for and read by the JWKS answer
- * (`src/routes/oauth2.jwks.ts`). `private_key` is the JWK encrypted under `BETTER_AUTH_SECRET`,
- * which the provider refuses to serve without (`providerForRequest` in
- * `src/lib/server/auth/provider.ts`), so a copy of the database file signs nothing. changing that
- * variable strands these keys until `DELETE FROM auth_jwks` (docs/configuration.md).
- */
-export const authJwks = sqliteTable('auth_jwks', {
-	id: text('id').primaryKey(),
-	publicKey: text('public_key').notNull(),
-	privateKey: text('private_key').notNull(),
-	createdAt: at('created_at').notNull(),
-	expiresAt: at('expires_at')
-});
-
-/**
- * Better Giving's OpenID Connect client at this site: the oauth provider plugin's `oauthClient`
- * model, which it reads by `client_id` at authorize and at the token exchange. written by
- * provisioning alone, never by better-auth, whose client endpoints no route calls
- * (`src/lib/server/auth/platform-client.ts`). exactly one row, `id = 'default'`, which a new
- * provisioning overwrites, so the client it replaced stops working at once.
- *
- * `client_secret` is a SHA-256 of the secret as 64 lowercase hex characters (`hashClientSecret`
- * in `src/lib/server/auth/platform-client.ts`), so this file holds nothing that passes the token
- * endpoint's client check; the secret itself is in Better Giving's store and nowhere here. the
- * array columns hold JSON text, the form the drizzle adapter reads them in. no foreign
- * key on `user_id`: the row names no user.
- */
-export const authOauthClient = sqliteTable(
-	'auth_oauth_client',
-	{
-		id: text('id').primaryKey(),
-		clientId: text('client_id').notNull(),
-		/** 64 lowercase hex characters. */
-		clientSecret: text('client_secret'),
-		disabled: integer('disabled', { mode: 'boolean' }).default(false),
-		skipConsent: integer('skip_consent', { mode: 'boolean' }),
-		enableEndSession: integer('enable_end_session', { mode: 'boolean' }),
-		subjectType: text('subject_type'),
-		scopes: text('scopes'),
-		userId: text('user_id'),
-		createdAt: at('created_at'),
-		updatedAt: at('updated_at'),
-		name: text('name'),
-		uri: text('uri'),
-		icon: text('icon'),
-		contacts: text('contacts'),
-		tos: text('tos'),
-		policy: text('policy'),
-		softwareId: text('software_id'),
-		softwareVersion: text('software_version'),
-		softwareStatement: text('software_statement'),
-		/** a JSON array holding Better Giving's callback, compared byte for byte. */
-		redirectUris: text('redirect_uris').notNull(),
-		postLogoutRedirectUris: text('post_logout_redirect_uris'),
-		tokenEndpointAuthMethod: text('token_endpoint_auth_method'),
-		grantTypes: text('grant_types'),
-		responseTypes: text('response_types'),
-		public: integer('public', { mode: 'boolean' }),
-		type: text('type'),
-		requirePKCE: integer('require_pkce', { mode: 'boolean' }),
-		referenceId: text('reference_id'),
-		metadata: text('metadata')
-	},
-	(t) => [
-		uniqueIndex('auth_oauth_client_client_id_idx').on(t.clientId),
-		index('auth_oauth_client_user_id_idx').on(t.userId),
-		check('auth_oauth_client_id_check', sql`${t.id} = 'default'`),
-		check('auth_oauth_client_client_secret_check', sql`length(${t.clientSecret}) = 64`),
-		check('auth_oauth_client_disabled_bool_check', sql`${t.disabled} in (0, 1)`),
-		check('auth_oauth_client_skip_consent_bool_check', sql`${t.skipConsent} in (0, 1)`),
-		check('auth_oauth_client_enable_end_session_bool_check', sql`${t.enableEndSession} in (0, 1)`),
-		check('auth_oauth_client_public_bool_check', sql`${t.public} in (0, 1)`),
-		check('auth_oauth_client_require_pkce_bool_check', sql`${t.requirePKCE} in (0, 1)`)
-	]
-);
-
-/**
- * the opaque access token the token endpoint mints beside each ID token: the oauth provider
- * plugin's `oauthAccessToken` model, written by that exchange and read by nothing this deployment
- * serves, since no userinfo, introspection or revocation endpoint is routed
- * (`src/lib/server/auth/provider.ts`). `token` is the plugin's SHA-256 of it, base64url with no
- * padding (43 characters), never the token.
- *
- * no foreign keys, where better-auth declares four. a provisioning that changes `client_id` would
- * be refused by one on `auth_oauth_client`, and the plugin's `set null` on `session_id`, or a
- * cascade on `user_id`, would be an on-delete action `strict.db.spec.ts` refuses outside its
- * allowlist, for rows nothing reads. no refresh token is ever issued, so `refresh_id` stays null.
- */
-export const authOauthAccessToken = sqliteTable(
-	'auth_oauth_access_token',
-	{
-		id: text('id').primaryKey(),
-		token: text('token').notNull(),
-		clientId: text('client_id').notNull(),
-		sessionId: text('session_id'),
-		userId: text('user_id'),
-		referenceId: text('reference_id'),
-		refreshId: text('refresh_id'),
-		expiresAt: at('expires_at').notNull(),
-		createdAt: at('created_at').notNull(),
-		/** a JSON array of the granted scopes. */
-		scopes: text('scopes').notNull()
-	},
-	(t) => [
-		uniqueIndex('auth_oauth_access_token_token_idx').on(t.token),
-		index('auth_oauth_access_token_client_id_idx').on(t.clientId),
-		index('auth_oauth_access_token_session_id_idx').on(t.sessionId),
-		index('auth_oauth_access_token_user_id_idx').on(t.userId),
-		index('auth_oauth_access_token_refresh_id_idx').on(t.refreshId)
 	]
 );
 

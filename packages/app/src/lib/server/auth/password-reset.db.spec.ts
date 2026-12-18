@@ -86,8 +86,7 @@ async function member(email: string, name = 'Priya'): Promise<string> {
 	const invited = await inviteMember(db, {
 		email,
 		now: NOW,
-		actor: STAFF_USER_ID,
-		role: 'member'
+		invitedBy: STAFF_USER_ID
 	});
 	if (!invited.ok) throw new Error(`expected an invitation, got ${invited.reason}`);
 

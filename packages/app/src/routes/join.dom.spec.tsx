@@ -7,9 +7,8 @@ import Join from './join';
 // the press on the invitation screen, through the whole navigation it starts.
 //
 // mounted rather than rendered to a string for ./login.dom.spec.tsx's reason: `useNavigation()` is
-// idle in a server render. an accept answers with a redirect, to /admin or to the authorize resume
-// ($lib/server/auth/authorize-resume.ts), whose loader the stub below never settles, so the case
-// reads the screen in the `loading` phase a second press would land in.
+// idle in a server render. an accept answers with a redirect to /admin, whose loader the stub below
+// never settles, so the case reads the screen in the `loading` phase a second press would land in.
 //
 // nothing here reads a sentence or a class: what is asserted is the state the screen is in.
 
@@ -19,8 +18,8 @@ import Join from './join';
 /** the address the invitation mail links to; the form posts back to it, token and all. */
 const LINK = '/join?token=an-invitation-token';
 
-/** where an accept that resumes Better Giving's sign-in is sent. */
-const RESUME = '/oauth2/authorize?client_id=better-giving';
+/** where an accept is sent. */
+const ADMIN = '/admin';
 
 /**
  * mounts `tree` into a document that lives as long as the case, and hands back its root element.
@@ -40,7 +39,7 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-/** the accept screen whose action counts each press in `posted` and redirects to the resume. */
+/** the accept screen whose action counts each press in `posted` and redirects to /admin. */
 function screen(): { root: HTMLElement; posted: string[] } {
 	const posted: string[] = [];
 	const Stub = createRoutesStub([
@@ -55,10 +54,10 @@ function screen(): { root: HTMLElement; posted: string[] } {
 				}),
 			action: () => {
 				posted.push('accept');
-				return redirect(RESUME, 303);
+				return redirect(ADMIN, 303);
 			}
 		},
-		{ path: '/oauth2/authorize', loader: () => new Promise<never>(() => {}), Component: () => null }
+		{ path: ADMIN, loader: () => new Promise<never>(() => {}), Component: () => null }
 	]);
 	return { root: mount(createElement(Stub, { initialEntries: [LINK] })), posted };
 }
@@ -104,8 +103,7 @@ it('ignores a second press while the accept redirect is loading', async () => {
 	});
 	expect(posted).toEqual(['accept']);
 
-	// the token is spent: a second post is answered `link` and lands on the dead-link screen with
-	// the resume cookie already cleared.
+	// the token is spent: a second post is answered `link` and lands on the dead-link screen.
 	expect(submit(root).getAttribute('aria-disabled')).toBe('true');
 	await act(async () => submit(root).click());
 	expect(posted).toEqual(['accept']);

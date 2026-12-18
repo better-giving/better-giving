@@ -5,7 +5,14 @@ import { client, run, stmt } from '../db/database.testing';
 import { rejectionCode } from '../db/rejection.testing';
 import { contact, orgProfile, webhookDestination } from '../db/schema';
 import { createDeferredWork } from '../runtime/deferred';
-import { type DoorbellTransport, type JobGroup, ringingClient, runHandle } from './doorbell';
+import {
+	DEFAULT_TABLE_GROUPS,
+	type DoorbellTransport,
+	type JobGroup,
+	type TableDoorbellMap,
+	ringingClient,
+	runHandle
+} from './doorbell';
 
 // which writes ring which groups, over a real libSQL file and the statements drizzle writes: the
 // rule reads each statement's text and the rows it reports changed, so an insert, an upsert and a
@@ -190,5 +197,78 @@ describe('a transport that fails', () => {
 		await tracker.settled();
 
 		expect(failed).toHaveBeenCalledOnce();
+	});
+});
+
+describe('custom tableGroups', () => {
+	type CustomGroup = JobGroup | 'custom';
+
+	it('omits rings for tables excluded from custom tableGroups and rings custom groups', async () => {
+		const customRung: CustomGroup[] = [];
+		const customTransport: DoorbellTransport<CustomGroup> = {
+			ring: async (group) => {
+				customRung.push(group);
+			}
+		};
+		const { webhook_destination: _omitted, ...rest } = DEFAULT_TABLE_GROUPS;
+		const tableGroups: TableDoorbellMap<CustomGroup> = {
+			...rest,
+			org_profile: { groups: ['custom'], insertOnly: false }
+		};
+		const db = createDb(
+			ringingClient<CustomGroup>(client, { transport: customTransport, deferred, tableGroups })
+		);
+
+		await db.insert(webhookDestination).values(destination);
+		await db.insert(orgProfile).values(profile);
+		await deferred.settled();
+
+		expect(customRung).toEqual(['custom']);
+	});
+
+	it('honours insertOnly: true on a custom tableGroups entry', async () => {
+		const customRung: CustomGroup[] = [];
+		const customTransport: DoorbellTransport<CustomGroup> = {
+			ring: async (group) => {
+				customRung.push(group);
+			}
+		};
+		const tableGroups: TableDoorbellMap<CustomGroup> = {
+			org_profile: { groups: ['custom'], insertOnly: true }
+		};
+		const db = createDb(
+			ringingClient<CustomGroup>(client, { transport: customTransport, deferred, tableGroups })
+		);
+
+		await db.insert(orgProfile).values(profile);
+		await deferred.settled();
+		expect(customRung).toEqual(['custom']);
+
+		customRung.length = 0;
+		await db.update(orgProfile).set({ legalName: 'Renamed' }).where(eq(orgProfile.id, 'default'));
+		await deferred.settled();
+		expect(customRung).toEqual([]);
+	});
+
+	it('suppresses self-rings when runHandle runs a custom group with custom tableGroups', async () => {
+		const customRung: CustomGroup[] = [];
+		const customTransport: DoorbellTransport<CustomGroup> = {
+			ring: async (group) => {
+				customRung.push(group);
+			}
+		};
+		const tableGroups: TableDoorbellMap<CustomGroup> = {
+			org_profile: { groups: ['custom', 'match'], insertOnly: false }
+		};
+		const handle = runHandle<CustomGroup>(
+			client,
+			{ transport: customTransport, deferred, tableGroups },
+			'custom'
+		);
+
+		await handle.insert(orgProfile).values(profile);
+		await deferred.settled();
+
+		expect(customRung).toEqual(['match']);
 	});
 });
