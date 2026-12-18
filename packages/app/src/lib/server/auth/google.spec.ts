@@ -796,7 +796,7 @@ describe('AES-256-GCM state cookie', () => {
 			NOW
 		);
 		const { name, value } = extractCookiePair(setCookie);
-		const flipped = value.slice(0, -1) + (value.at(-1) === 'A' ? 'B' : 'A');
+		const flipped = (value[0] === 'A' ? 'B' : 'A') + value.slice(1);
 
 		expect(
 			await readGoogleState(new Headers({ cookie: `${name}=${flipped}` }), SECRET, true, NOW)
