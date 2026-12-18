@@ -664,9 +664,9 @@ describe('the sizes the card draws its type at', () => {
 				}
 			});
 
-			// a 480px host gives the card its designed width, as on a tablet; 335px is the interior a
-			// 375px page leaves it, where the card's narrow container rules hold. a 10px root clamps
-			// the card narrower than either.
+			// a 480px host gives the card its designed width, as on a tablet, wide of every `donate`
+			// container breakpoint; 335px is the interior a 375px page leaves it, where the narrow ones
+			// hold. the root's clamp sets only the card's type, so each width holds at either root.
 			for (const width of ['480px', '335px']) {
 				it(`holds them at 16px on a touch screen, on a host whose root is ${root} and that is ${width} wide`, async () => {
 					document.documentElement.style.fontSize = root;
@@ -682,6 +682,7 @@ describe('the sizes the card draws its type at', () => {
 						// read with the caret in each box, the state iOS judges its zoom by.
 						for (const box of grouped) {
 							box.focus();
+							expect(box.matches(':focus'), box.id).toBe(true);
 							expect(px(box), box.id).toBe(16);
 						}
 					} finally {
