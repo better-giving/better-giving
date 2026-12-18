@@ -418,7 +418,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-cover | background': 'slate-3',
 				'.page-cover-logo | background': 'slate-1',
 				".page-tiers[data-shape='cards'] .page-tier | background": 'slate-1',
-				'.page-share-button | background': 'slate-1',
 				'.page-choose .page-choose-option:has(:checked) | background': 'slate-1',
 				'.page-profile-banner | background': 'slate-3',
 				".page[data-layout='letter'] .page-profile-banner | background": 'slate-1',
@@ -441,9 +440,7 @@ describe('every colour lands on the radix step for its job', () => {
 			at: {
 				'.page-choose-option | background': 'slate-3',
 				[`.page-choose .page-choose-option:hover${IDLE} | background`]: 'slate-4',
-				[`.page-choose .page-choose-option:active${IDLE} | background`]: 'slate-5',
-				'.page-share-button:hover | background': 'slate-3',
-				'.page-share-button:active | background': 'slate-4'
+				[`.page-choose .page-choose-option:active${IDLE} | background`]: 'slate-5'
 			}
 		},
 		[BORDER]: {
@@ -458,7 +455,6 @@ describe('every colour lands on the radix step for its job', () => {
 				".page-tiers[data-shape='list'] .page-tier | border-block-start": 'slate-6',
 				'.page-faq[data-folded] .page-faq-item | border-block-start': 'slate-6',
 				'.page-faq[data-folded] .page-faq-item:last-child | border-block-end': 'slate-6',
-				'.page-share-button | border': 'slate-6',
 				'.page-choose-option | border': 'slate-7',
 				[`.page-choose .page-choose-option:hover${IDLE} | border-color`]: 'slate-8',
 				[`.page-choose .page-choose-option:active${IDLE} | border-color`]: 'slate-8',
@@ -486,8 +482,6 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible | box-shadow':
 					'brand-8',
 				'.page-ground .page-share-button:focus-visible | box-shadow': 'brand-8',
-				".page-ground .page-share-button:is([data-mark='disc'], [data-mark='ring']):focus-visible | box-shadow":
-					'slate-1 brand-8',
 				'.page-choose-option:has(:focus-visible) | box-shadow': 'slate-1 brand-8',
 				'.page-messages-row:focus-visible | outline': 'brand-8',
 				'.page-profile-cover + .page-profile-who :is(.page-profile-logo, .page-profile-badge) | box-shadow':
@@ -542,6 +536,8 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-share-button | color': 'slate-12',
 				'.page-ground a.page-share-button | color': 'slate-12',
 				".page-share-button[data-copy='failed'] | color": 'red-11',
+				".page-share-button[data-mark='bare']:not([data-copy='failed']):is(:hover, :active) | color":
+					'slate-11',
 				'.page-choose-option | color': 'slate-12',
 				'.page-choose-description | color': 'slate-11',
 				'.page-choose-mark | color': 'brand-11',
@@ -657,42 +653,62 @@ describe('every colour lands on the radix step for its job', () => {
 });
 
 describe('the share row', () => {
-	// each share press is a step-1 circle on the wash inside a step-6 edge, at the touch floor.
-	it('draws a share press as a flat circle at the touch floor, a plane edged in step 6', () => {
+	// a press is the touch floor with no edge, plane or inset of its own: only its mark is drawn.
+	it('draws a share press as its mark alone, a bare circle at the touch floor', () => {
 		expect(substitute(formBase, 'var(--_row-min)')).toBe('44px');
 		const press = declared(page, '.page-share-button');
 		expect(press).toMatchObject({
 			'inline-size': 'var(--_row-min)',
 			'block-size': 'var(--_row-min)',
+			padding: '0',
+			border: '0',
 			'border-radius': '50%',
-			border: 'var(--_border) solid var(--page-plane-edge)',
-			background: 'var(--page-plane)',
+			background: 'none',
 			color: 'var(--_n12)'
 		});
 		expect(press['box-shadow']).toBeUndefined();
+		expect(
+			page
+				.filter(
+					({ at, decls }) =>
+						at.at(-1)?.includes('.page-share-button') &&
+						(decls.border !== undefined || decls.background !== undefined)
+				)
+				.map(({ at }) => at.at(-1))
+		).toEqual(['.page-share-button']);
 	});
 
-	// a mark that carries its own ground (./sections/share.tsx's `NETWORK_MARK`) is the press's face:
-	// no circle around it, no inset, and its pointer, press and focus drawn on the mark itself.
-	it('draws a grounded press as its mark alone, at the whole touch-floor box', () => {
+	// every mark's ink is one width: a network's file fills its box, and a glyph's strokes run 22 of
+	// its 24 units, so its box is drawn 24/22 of the network's.
+	it('draws every mark, glyph or network file, at one ink width', () => {
+		expect(declared(page, '.page-share-brand')).toEqual({
+			'inline-size': 'var(--page-share-icon)',
+			'block-size': 'var(--page-share-icon)'
+		});
+		expect(declared(page, '.page-share-mark')).toEqual({
+			'inline-size': 'calc(var(--page-share-icon) * 24 / 22)',
+			'block-size': 'calc(var(--page-share-icon) * 24 / 22)'
+		});
+	});
+
+	// with no plane to step, a pointer and a press answer on the mark itself.
+	it('answers a pointer on the mark: a glyph in the quiet ink, a network file dimmed', () => {
 		const GROUNDED = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
-		expect(declared(page, GROUNDED)).toEqual({ border: '0', background: 'none' });
-		expect(declared(page, ".page-share-button[data-mark='ring'] .page-share-brand")).toEqual({
-			'block-size': '100%'
-		});
-		expect(declared(page, ".page-share-button[data-mark='disc'] .page-share-brand")).toEqual({
-			'block-size': 'var(--page-share-disc)'
-		});
-		// the dim falls on the mark, so a press both focused and hovered keeps its ring as drawn.
+		expect(
+			declared(
+				page,
+				".page-share-button[data-mark='bare']:not([data-copy='failed']):is(:hover, :active)"
+			)
+		).toEqual({ color: 'var(--_n11)' });
 		expect(declared(page, `${GROUNDED}:hover .page-share-brand`)).toEqual({
 			filter: 'var(--page-share-hover)'
 		});
 		expect(declared(page, `${GROUNDED}:active .page-share-brand`)).toEqual({
 			filter: 'var(--page-share-active)'
 		});
-		expect(declared(page, `.page-ground ${GROUNDED}:focus-visible`)).toEqual({
-			'box-shadow':
-				'0 0 0 var(--_border) var(--_n1), 0 0 0 calc(var(--_border) + var(--_focus-width)) var(--page-ring)'
+		expect(declared(page, '.page-ground .page-share-button:focus-visible')).toEqual({
+			outline: 'var(--_focus-width) solid transparent',
+			'box-shadow': '0 0 0 var(--_focus-width) var(--page-ring)'
 		});
 	});
 
@@ -997,7 +1013,6 @@ describe('no card inside a card', () => {
 				[`${WIDE} » .page[data-layout='card'] .page-layout`, EDGE],
 				[".page[data-layout='letter'] [data-area='cover']", EDGE],
 				[".page-tiers[data-shape='cards'] .page-tier", EDGE],
-				['.page-share-button', EDGE],
 				['.page-profile-logo', EDGE],
 				[".page[data-layout='letter'] .page-profile-banner", EDGE],
 				["@container page (min-width: 48rem) » [data-shape='cards'] .page-messages-row", EDGE],

@@ -58,8 +58,8 @@ describe('share', () => {
 		expect(mark?.getAttribute('class')).toBe('page-share-brand');
 	});
 
-	// a network whose file carries its own ground, a disc or a ring, is the press's whole face, and a
-	// glyph keeps the press's circle (../page.css); the row draws Email and Copy link as glyphs.
+	// a network's file carries its own ground, a disc or a ring, and a glyph is bare ink; ../page.css
+	// answers a pointer on each by its kind. the row draws Email and Copy link as glyphs.
 	it('says of each press whether its mark carries its own ground or is a bare glyph', () => {
 		expect(presses().map((press) => press.dataset.mark)).toEqual(
 			SHARE_CHANNELS.map((channel) =>

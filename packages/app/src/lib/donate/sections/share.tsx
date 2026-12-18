@@ -25,13 +25,15 @@ import type { PageSharing } from './types';
 //
 // the heading carries `headingId`, the name of the section the caller stands this in.
 //
-// a network's mark is that network's own file (packages/operator's BrandMark.jsx), sized by its
-// height and drawn in that network's colour; Email and Copy link draw the form's own glyphs.
+// a network's mark is that network's own file (packages/operator's BrandMark.jsx), drawn in that
+// network's colour; Email and Copy link draw the form's own glyphs.
 //
-// a press says in `data-mark` what its mark is. a `disc` or a `ring` carries its own ground and is
-// the press's whole face; a `bare` mark is a glyph with no ground of its own and stands in the
-// press's circle (../page.css). a network's entry in `NETWORK_MARK` is read off its file in
-// packages/operator's brand-marks folder, so a network added to the row has to say which its file is.
+// a press says in `data-mark` what its mark is. a `disc` or a `ring` is a network's file, which
+// carries its own ground and its own colour; a `bare` mark is a glyph in the page's ink. no press
+// draws an edge or a plane, and every mark's ink is one width (../page.css), so the row reads as
+// four marks of one size; the kind only says how a mark answers a pointer. a network's entry in
+// `NETWORK_MARK` is read off its file in packages/operator's brand-marks folder, so a network added
+// to the row has to say which its file is.
 
 type Network = Exclude<ShareChannel, 'copy-link' | 'email'>;
 export type ShareMark = 'disc' | 'ring' | 'bare';

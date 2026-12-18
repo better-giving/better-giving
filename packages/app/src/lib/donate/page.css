@@ -112,7 +112,7 @@
  *
  * the page ground, `--page-ground`, is slate 2 under a wash. a plane — the card's
  * panel, which on a phone holds the cover, the title, the lede and the goal, the letter's cover
- * frame, a tier card, a share press, and the donation box, which the form draws — is
+ * frame, a tier card, and the donation box, which the form draws — is
  * `--page-plane`, slate 1, inside a `--_border` edge of `--page-plane-edge`, slate 6, at the corner
  * `--page-plane-radius`, and flat: its face and its edge are what set it apart from the wash. no
  * plane stands in another: the one that could, the box on the card's panel from 60rem, draws no fill,
@@ -137,8 +137,8 @@
  * a program option is the operator surfaces' neutral button: it rests on slate 3, answers a pointer
  * on 4 and a press on 5, and its edge is `--_edge-control`, slate 7, stepping to 8 under the pointer
  * and the press. a chosen option is marked as the form marks a chosen tile: it rises to slate 1 inside
- * a brand-8 edge, its name and tick in brand 11. a share press steps to slate 3 under a pointer and 4
- * under a press and keeps its edge; a refused Copy link draws its mark in red 11, `--_bad`, the
+ * a brand-8 edge, its name and tick in brand 11. a share press has no plane: its glyph steps to
+ * slate 11 under a pointer and a press; a refused Copy link draws its mark in red 11, `--_bad`, the
  * word the card says a refusal in.
  *
  * the brand is spent by step. 9, the generator's solid — the brand colour itself, unless it is so
@@ -233,16 +233,13 @@ body {
 	--page-band-inset: clamp(2.25rem, 1.5rem + 3cqi, 4rem);
 	--page-col-gap: clamp(2rem, 1rem + 4cqi, 4rem);
 
-	/* a share press's mark, glyph or network file alike, where it stands in the press's circle. */
-	--page-share-icon: 1.25rem;
-	/* a grounded share mark under a pointer and a press: dimmed by about the oklch lightness a circled
-	   press's plane loses stepping from slate 1 to slate 3 and to slate 4 (0.035 and 0.059 in the
-	   registry's theme), taken on facebook's blue, the darker of the two files. */
+	/* the ink of every share mark, glyph or network file alike, at one width. */
+	--page-share-icon: 1.75rem;
+	/* a network's share mark under a pointer and a press: dimmed by about the oklch lightness a plane
+	   loses stepping from slate 1 to slate 3 and to slate 4 (0.035 and 0.059 in the registry's theme),
+	   taken on facebook's blue, the darker of the two files. */
 	--page-share-hover: brightness(0.92);
 	--page-share-active: brightness(0.86);
-	/* a filled disc reads larger than a ring at one size, so a disc mark is drawn at this share of the
-	   press. */
-	--page-share-disc: 92%;
 
 	--page-ground: var(--_n2);
 	--page-wash:
@@ -584,7 +581,8 @@ body {
  *
  * ink. `--page-accent` is what a link and a listed tier's amount are drawn in, brand 11.
  * `--page-ring` is the focus ring, `--_n1` on the feature's scrim and the form's elsewhere. a tier
- * card or a share press on its plane, and a program option on its control ground, sets its own ink.
+ * card on its plane, a share press, and a program option on its control ground, each sets its own
+ * ink.
  * a link drawn as the registry's press (`.ds-btn`) takes the press's ring from the registry's
  * button sheet, which this sheet's link ring would otherwise outrank.
  */
@@ -2416,35 +2414,28 @@ body {
 .page-share-row {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--_sp3);
+	margin-inline: calc((var(--page-share-icon) - var(--_row-min)) / 2);
 }
 
-/* a press is a mark alone at the touch floor. a bare mark stands in a slate-1 circle, a plane inside
-   the plane's step-6 edge, which under a pointer and a press steps to slate 3 and 4, as the operator
-   surfaces' quiet button does; the ink stays the page's, so the glyphs read on every step. a
-   grounded mark is the whole press, below. */
+/* a press is a mark alone at the touch floor, with no edge, no plane and no inset of its own: every
+   mark, glyph or network file, is drawn at `--page-share-icon` in the middle of it. the presses
+   touch, so the marks stand the touch floor less a mark apart, and the row is drawn out by the
+   floor's margin round its first and last mark, so the marks line up with the label above them. */
 .page-share-button {
 	display: inline-grid;
 	place-items: center;
 	inline-size: var(--_row-min);
 	block-size: var(--_row-min);
 	padding: 0;
-	border: var(--_border) solid var(--page-plane-edge);
+	border: 0;
 	border-radius: 50%;
-	background: var(--page-plane);
+	background: none;
 	color: var(--_n12);
 	cursor: pointer;
 }
 
-.page-share-button:hover {
-	background: var(--_n3);
-}
-
-.page-share-button:active {
-	background: var(--_n4);
-}
-
-/* a Copy link press is a button, which the ring every page link takes does not reach. */
+/* the focus ring follows the press's circle, which stands clear of the mark it holds. a Copy link
+   press is a button, which the ring every page link takes does not reach. */
 .page-ground .page-share-button:focus-visible {
 	outline: var(--_focus-width) solid transparent;
 	box-shadow: 0 0 0 var(--_focus-width) var(--page-ring);
@@ -2462,36 +2453,24 @@ body {
 	color: var(--_bad);
 }
 
+/* a glyph's ink runs 22 of its 24-unit box, its strokes inside a unit of margin, so its box is drawn
+   that much larger than a network file's, which fills its own: the ink of each is `--page-share-icon`
+   wide. */
 .page-share-mark {
+	inline-size: calc(var(--page-share-icon) * 24 / 22);
+	block-size: calc(var(--page-share-icon) * 24 / 22);
+}
+
+.page-share-brand {
 	inline-size: var(--page-share-icon);
 	block-size: var(--page-share-icon);
 }
 
-/* a network's own mark, in its own colour, at the glyphs' height and the width its file's shape
-   gives it. */
-.page-share-brand {
-	block-size: var(--page-share-icon);
-}
-
-/* a grounded mark, a disc or a ring (`data-mark` in ./sections/share.tsx), is the press's face: no
-   edge, no plane and no inset, the file drawn at the touch floor's whole height, a disc trimmed to
-   `--page-share-disc` of it, and at the width its file's shape gives it. with no plane to step,
-   pointer and press dim the file by the plane's own step, and the ring around it is left as drawn.
-   the focus ring follows the press's circle and stands off its edge by a slate-1 line, as a chosen
-   program's does, so it never lies on a ring's own colour; a trimmed disc has the ground's sliver
-   inside that line too, and a tail that runs past the circle, as whatsapp's does into its corner,
-   crosses it. */
-.page-share-button:is([data-mark='disc'], [data-mark='ring']) {
-	border: 0;
-	background: none;
-}
-
-.page-share-button[data-mark='ring'] .page-share-brand {
-	block-size: 100%;
-}
-
-.page-share-button[data-mark='disc'] .page-share-brand {
-	block-size: var(--page-share-disc);
+/* with no plane to step, a pointer and a press answer on the mark: a glyph (`data-mark` bare in
+   ./sections/share.tsx) steps to the quiet ink, unless it is a refusal's red, and a network's file,
+   a disc or a ring, dims by the step a plane would have taken. */
+.page-share-button[data-mark='bare']:not([data-copy='failed']):is(:hover, :active) {
+	color: var(--_n11);
 }
 
 .page-share-button:is([data-mark='disc'], [data-mark='ring']):hover .page-share-brand {
@@ -2500,12 +2479,6 @@ body {
 
 .page-share-button:is([data-mark='disc'], [data-mark='ring']):active .page-share-brand {
 	filter: var(--page-share-active);
-}
-
-.page-ground .page-share-button:is([data-mark='disc'], [data-mark='ring']):focus-visible {
-	box-shadow:
-		0 0 0 var(--_border) var(--_n1),
-		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--page-ring);
 }
 
 /* program chooser: a set the donor picks from, marked the way the box marks a chosen tile. the
