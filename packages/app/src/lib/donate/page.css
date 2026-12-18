@@ -137,9 +137,10 @@
  * a program option is the operator surfaces' neutral button: it rests on slate 3, answers a pointer
  * on 4 and a press on 5, and its edge is `--_edge-control`, slate 7, stepping to 8 under the pointer
  * and the press. a chosen option is marked as the form marks a chosen tile: it rises to slate 1 inside
- * a brand-8 edge, its name and tick in brand 11. a share press has no plane: its glyph steps to
- * slate 11 under a pointer and a press; a refused Copy link draws its mark in red 11, `--_bad`, the
- * word the card says a refusal in.
+ * a brand-8 edge, its name and tick in brand 11. a share press has no plane: its glyph is the
+ * registry's bare icon button (bare-icon-button-css), resting in slate 11 and stepping to slate 12
+ * under a fine pointer and a press; a refused Copy link draws its mark in red 11, `--_bad`, the word
+ * the card says a refusal in.
  *
  * the brand is spent by step. 9, the generator's solid — the brand colour itself, unless it is so
  * close to white that the generator takes its scale's own step 9 — is a solid: the action, the
@@ -2430,7 +2431,7 @@ body {
 	border: 0;
 	border-radius: 50%;
 	background: none;
-	color: var(--_n12);
+	color: var(--_n11);
 	cursor: pointer;
 }
 
@@ -2441,40 +2442,55 @@ body {
 	box-shadow: 0 0 0 var(--_focus-width) var(--page-ring);
 }
 
-/* a channel's press is a link, and a link takes the page's accent: the press keeps the page's ink,
-   as Copy link's button does. */
+/* a channel's press is a link, and a link takes the page's accent: the press keeps the press's ink,
+   as Copy link's button does. the ink reaches a glyph only; a network's file draws its own colours. */
 .page-ground a.page-share-button {
-	color: var(--_n12);
+	color: var(--_n11);
 }
 
 /* a refused copy draws its alert mark in `--_bad`, red 11, the word a refusal is said in on the card
-   (packages/form/src/styles/tokens.css). */
+   (packages/form/src/styles/tokens.css), and keeps it under a pointer and a press. */
 .page-share-button[data-copy='failed'] {
 	color: var(--_bad);
 }
 
-/* a glyph's ink runs 22 of its 24-unit box, its strokes inside a unit of margin, so its box is drawn
-   that much larger than a network file's, which fills its own: the ink of each is `--page-share-icon`
-   wide. */
+/* a glyph's ink runs 22 of its 24-unit box across, its strokes inside a unit of margin, so its box is
+   drawn that much larger than a network file's, which fills its own: the ink of each is
+   `--page-share-icon` wide. the copied tick (`tick` in packages/form/src/glyph.ts) runs 18 of 24, so
+   its box is drawn 24/18 of the ink, about 37px, inside the 44px press. */
 .page-share-mark {
 	inline-size: calc(var(--page-share-icon) * 24 / 22);
 	block-size: calc(var(--page-share-icon) * 24 / 22);
 }
 
+.page-share-button[data-copy='copied'] .page-share-mark {
+	inline-size: calc(var(--page-share-icon) * 24 / 18);
+	block-size: calc(var(--page-share-icon) * 24 / 18);
+}
+
+/* a network's file states its height and nothing else; its width follows the file
+   (`BrandMarkProps.className` in packages/operator/src/components/status/BrandMark.jsx), and a
+   square file, as the row's are, is as wide as it is tall. */
 .page-share-brand {
-	inline-size: var(--page-share-icon);
 	block-size: var(--page-share-icon);
 }
 
-/* with no plane to step, a pointer and a press answer on the mark: a glyph (`data-mark` bare in
-   ./sections/share.tsx) steps to the quiet ink, unless it is a refusal's red, and a network's file,
-   a disc or a ring, dims by the step a plane would have taken. */
-.page-share-button[data-mark='bare']:not([data-copy='failed']):is(:hover, :active) {
-	color: var(--_n11);
+/* with no plane to step, a pointer and a press answer on the mark, as the registry's bare icon button
+   does (bare-icon-button-css): a glyph (`data-mark` bare in ./sections/share.tsx) steps to slate 12,
+   unless it is a refusal's red, and a network's file, a disc or a ring, dims by the step a plane would
+   have taken. a hover answers a fine pointer only, so a tap leaves no mark changed behind it. */
+@media (hover: hover) and (pointer: fine) {
+	.page-share-button[data-mark='bare']:not([data-copy='failed']):hover {
+		color: var(--_n12);
+	}
+
+	.page-share-button:is([data-mark='disc'], [data-mark='ring']):hover .page-share-brand {
+		filter: var(--page-share-hover);
+	}
 }
 
-.page-share-button:is([data-mark='disc'], [data-mark='ring']):hover .page-share-brand {
-	filter: var(--page-share-hover);
+.page-share-button[data-mark='bare']:not([data-copy='failed']):active {
+	color: var(--_n12);
 }
 
 .page-share-button:is([data-mark='disc'], [data-mark='ring']):active .page-share-brand {

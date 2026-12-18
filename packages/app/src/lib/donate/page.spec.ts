@@ -533,11 +533,12 @@ describe('every colour lands on the radix step for its job', () => {
 				'.page-goal-of | color': 'slate-11',
 				'.page-goal-meta | color': 'slate-11',
 				'.page-share-heading | color': 'slate-11',
-				'.page-share-button | color': 'slate-12',
-				'.page-ground a.page-share-button | color': 'slate-12',
+				'.page-share-button | color': 'slate-11',
+				'.page-ground a.page-share-button | color': 'slate-11',
 				".page-share-button[data-copy='failed'] | color": 'red-11',
-				".page-share-button[data-mark='bare']:not([data-copy='failed']):is(:hover, :active) | color":
-					'slate-11',
+				"@media (hover: hover) and (pointer: fine) » .page-share-button[data-mark='bare']:not([data-copy='failed']):hover | color":
+					'slate-12',
+				".page-share-button[data-mark='bare']:not([data-copy='failed']):active | color": 'slate-12',
 				'.page-choose-option | color': 'slate-12',
 				'.page-choose-description | color': 'slate-11',
 				'.page-choose-mark | color': 'brand-11',
@@ -664,7 +665,7 @@ describe('the share row', () => {
 			border: '0',
 			'border-radius': '50%',
 			background: 'none',
-			color: 'var(--_n12)'
+			color: 'var(--_n11)'
 		});
 		expect(press['box-shadow']).toBeUndefined();
 		expect(
@@ -678,29 +679,32 @@ describe('the share row', () => {
 		).toEqual(['.page-share-button']);
 	});
 
-	// every mark's ink is one width: a network's file fills its box, and a glyph's strokes run 22 of
-	// its 24 units, so its box is drawn 24/22 of the network's.
+	// every mark's ink is one width: a network's square file fills its box and states only its
+	// height, a glyph's strokes run 22 of its 24 units across, so its box is drawn 24/22 of the
+	// network's, and the copied tick's run 18, so its box is drawn 24/18.
 	it('draws every mark, glyph or network file, at one ink width', () => {
 		expect(declared(page, '.page-share-brand')).toEqual({
-			'inline-size': 'var(--page-share-icon)',
 			'block-size': 'var(--page-share-icon)'
 		});
 		expect(declared(page, '.page-share-mark')).toEqual({
 			'inline-size': 'calc(var(--page-share-icon) * 24 / 22)',
 			'block-size': 'calc(var(--page-share-icon) * 24 / 22)'
 		});
+		expect(declared(page, ".page-share-button[data-copy='copied'] .page-share-mark")).toEqual({
+			'inline-size': 'calc(var(--page-share-icon) * 24 / 18)',
+			'block-size': 'calc(var(--page-share-icon) * 24 / 18)'
+		});
 	});
 
-	// with no plane to step, a pointer and a press answer on the mark itself.
-	it('answers a pointer on the mark: a glyph in the quiet ink, a network file dimmed', () => {
+	// with no plane to step, a pointer and a press answer on the mark itself, a hover under a fine
+	// pointer only.
+	it('answers a pointer on the mark: a glyph in the full ink, a network file dimmed', () => {
+		const FINE = '@media (hover: hover) and (pointer: fine)';
+		const BARE = ".page-share-button[data-mark='bare']:not([data-copy='failed'])";
 		const GROUNDED = ".page-share-button:is([data-mark='disc'], [data-mark='ring'])";
-		expect(
-			declared(
-				page,
-				".page-share-button[data-mark='bare']:not([data-copy='failed']):is(:hover, :active)"
-			)
-		).toEqual({ color: 'var(--_n11)' });
-		expect(declared(page, `${GROUNDED}:hover .page-share-brand`)).toEqual({
+		expect(declared(page, FINE, `${BARE}:hover`)).toEqual({ color: 'var(--_n12)' });
+		expect(declared(page, `${BARE}:active`)).toEqual({ color: 'var(--_n12)' });
+		expect(declared(page, FINE, `${GROUNDED}:hover .page-share-brand`)).toEqual({
 			filter: 'var(--page-share-hover)'
 		});
 		expect(declared(page, `${GROUNDED}:active .page-share-brand`)).toEqual({
