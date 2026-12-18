@@ -314,6 +314,33 @@ async function atReview(shadow: ShadowRoot): Promise<void> {
 }
 
 /**
+ * the donor on the review step with the IRA (QCD) option chosen, and the node holding the shadow
+ * root the custodian box stands in (../ira-panel.ts), inside what the `payment` slot projects.
+ */
+async function custodianOnReview(): Promise<{ shadow: ShadowRoot; iraHost: HTMLElement }> {
+	const { host, shadow } = await mount(
+		{ ...CONFIG, paymentMethods: ['card', 'ira_qcd'] },
+		{
+			pledges: {
+				id: () => 'pledge-1',
+				save: async () => ({ paymentToken: 'pledge-1', feeMinor: 0, totalMinor: 2500 }),
+				told: async () => {}
+			}
+		}
+	);
+	(shadow.querySelector('.ds-avatar-trigger') as HTMLElement).click();
+	await settle();
+	(shadow.querySelector('.ds-option-row[data-method="ira_qcd"]') as HTMLElement).click();
+	await settle();
+	await atReview(shadow);
+
+	const iraHost = Array.from(host.querySelectorAll('*')).find((node) =>
+		node.shadowRoot?.querySelector('#custodian')
+	) as HTMLElement;
+	return { shadow, iraHost };
+}
+
+/**
  * where a probe reading a token stands: the card's root, which carries the registry theme every
  * colour token reads, or the shadow root of a mount that drew no card.
  */
@@ -555,10 +582,8 @@ describe('the sizes the card draws its type at', () => {
 	});
 
 	// iOS Safari zooms the host's page when a focused control computes below 16px. the registry's
-	// standalone text box is drawn at `0.875rem` and held at 16px by `./parts.css`; the registry's
-	// grouped `.ds-float-input` uses `0.875 * --ds-rem` (14px on a 16px root) on fine pointers and
-	// steps up to `max(16px, var(--ds-rem, 1rem))` under `@media (pointer: coarse)` in
-	// `input-group-css.css`.
+	// standalone text box is drawn at `0.875rem` and held at 16px by `./parts.css`; the grouped
+	// `.ds-float-input` is held there only on a coarse pointer, measured under one below.
 	for (const root of ['16px', '10px']) {
 		it(`draws no standalone box a donor types or picks in under 16px, on a host whose root is ${root}`, async () => {
 			document.documentElement.style.fontSize = root;
@@ -574,13 +599,40 @@ describe('the sizes the card draws its type at', () => {
 				shadow.querySelector("[data-scope='select'][data-part='trigger'].ds-field-input")
 			).not.toBeNull();
 			for (const box of boxes) expect(px(box), box.id || box.className).toBeGreaterThanOrEqual(16);
-
-			const grouped = Array.from(shadow.querySelectorAll('.ds-float-input')) as HTMLElement[];
-			expect(grouped.length).toBeGreaterThanOrEqual(2);
-			const rem = step(shadow, '--ds-rem');
-			for (const box of grouped) expect(px(box), box.id).toBeCloseTo(rem * 0.875, 1);
 		});
 	}
+
+	// the grouped boxes, the two under `Your name` and the IRA (QCD) custodian box in its own shadow
+	// root (../ira-panel.ts), take no floor from `./parts.css`: their 16px is the registry's
+	// `@media (pointer: coarse)` rule in `input-group-css.css` alone, which a later adopted sheet
+	// setting `font-size` on `.ds-float-input` would undo with every fine-pointer case still green.
+	describe('under a coarse pointer', () => {
+		afterEach(async () => {
+			await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+		});
+
+		for (const root of ['16px', '10px']) {
+			it(`draws no grouped box a donor types in under 16px, on a host whose root is ${root}`, async () => {
+				// touch emulation is what moves chromium's primary pointer to coarse.
+				await cdp().send('Emulation.setTouchEmulationEnabled', {
+					enabled: true,
+					maxTouchPoints: 1
+				});
+				expect(matchMedia('(pointer: coarse)').matches, 'the pointer is coarse').toBe(true);
+				document.documentElement.style.fontSize = root;
+				const { shadow, iraHost } = await custodianOnReview();
+				const grouped = [
+					...Array.from(shadow.querySelectorAll<HTMLElement>('.ds-float-input')),
+					...Array.from(
+						(iraHost.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>('.ds-float-input')
+					)
+				];
+
+				expect(grouped.map((box) => box.id)).toEqual(['first-name', 'last-name', 'custodian']);
+				for (const box of grouped) expect(px(box), box.id).toBeGreaterThanOrEqual(16);
+			});
+		}
+	});
 
 	// the registry's controls state their spacing step, type sizes and corners in `rem`, which a host
 	// that shrank its root shrinks with them: on a `10px` root they would draw the action 32px tall
@@ -1678,10 +1730,12 @@ describe('the labels on the pair under the name', () => {
 		onward(shadow);
 		await settle();
 		const { input, label, refusal } = field(shadow, '#first-name');
-		// the case's own literal, and neither rung the sheet spends: a position still taking its own
-		// declaration reads as that rung rather than as this one.
+		// the case's own literals, and neither rung the sheet spends: a position still taking its own
+		// declaration reads as that rung rather than as this one. the label rests at 400 and floats
+		// at 500, so 700 is neither position's own weight.
 		const host = 'rgb(0, 128, 0)';
-		page(`${tag}::part(label) { color: ${host}; }`);
+		const heavy = '700';
+		page(`${tag}::part(label) { color: ${host}; font-weight: ${heavy}; }`);
 
 		expect(host).not.toBe(used(shadow, '--_n11'));
 		expect(host).not.toBe(used(shadow, '--_bad'));
@@ -1689,6 +1743,7 @@ describe('the labels on the pair under the name', () => {
 		void getComputedStyle(label).color;
 		await landed(label);
 		expect(getComputedStyle(label).color).toBe(host);
+		expect(getComputedStyle(label).fontWeight).toBe(heavy);
 		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
 
 		// the caret rather than a value: a value would answer the refusal and take the sentence away
@@ -1698,6 +1753,7 @@ describe('the labels on the pair under the name', () => {
 		await landed(label);
 
 		expect(getComputedStyle(label).color).toBe(host);
+		expect(getComputedStyle(label).fontWeight).toBe(heavy);
 		expect(getComputedStyle(refusal).color).toBe(used(shadow, '--_bad'));
 	});
 
@@ -1760,19 +1816,22 @@ describe('the labels on the pair under the name', () => {
 		const { input, box, label } = field(shadow, '#first-name');
 		const boxStyle = getComputedStyle(box);
 		const inputStyle = getComputedStyle(input);
-		const rightInset =
+		// read in the same frame as the label each time: the box itself may move between the two
+		// positions (the document reflows once the box holds a value), and that is the box's
+		// whereabouts, not the label's inset.
+		const rightInset = () =>
 			box.getBoundingClientRect().right -
 			parseFloat(boxStyle.borderRightWidth) -
 			parseFloat(inputStyle.paddingInlineStart);
 
 		expect(boxStyle.direction).toBe('rtl');
-		expect(Math.abs(ink(label).right - rightInset)).toBeLessThanOrEqual(DEVICE_PIXEL);
+		expect(Math.abs(ink(label).right - rightInset())).toBeLessThanOrEqual(DEVICE_PIXEL);
 
 		fill(shadow, '#first-name', 'Ada');
 		void getComputedStyle(label).insetBlockStart;
 		await landed(label);
 
-		expect(Math.abs(ink(label).right - rightInset)).toBeLessThanOrEqual(DEVICE_PIXEL);
+		expect(Math.abs(ink(label).right - rightInset())).toBeLessThanOrEqual(DEVICE_PIXEL);
 	});
 
 	// long labels truncate inside `.ds-float-box` with an ellipsis rather than overflowing the box.
@@ -1800,25 +1859,7 @@ describe('the labels on the pair under the name', () => {
 	// slot, reusing the registry `.ds-float-box` and locking `.ira-panel` to `--_root-size` when a
 	// host stylesheet matches `div`.
 	it('draws the IRA (QCD) custodian box at 56px, marks empty submits invalid, and locks .ira-panel font size', async () => {
-		const { host, shadow } = await mount(
-			{ ...CONFIG, paymentMethods: ['card', 'ira_qcd'] },
-			{
-				pledges: {
-					id: () => 'pledge-1',
-					save: async () => ({ paymentToken: 'pledge-1', feeMinor: 0, totalMinor: 2500 }),
-					told: async () => {}
-				}
-			}
-		);
-		(shadow.querySelector('.ds-avatar-trigger') as HTMLElement).click();
-		await settle();
-		(shadow.querySelector('.ds-option-row[data-method="ira_qcd"]') as HTMLElement).click();
-		await settle();
-		await atReview(shadow);
-
-		const iraHost = Array.from(host.querySelectorAll('*')).find((node) =>
-			node.shadowRoot?.querySelector('#custodian')
-		) as HTMLElement;
+		const { shadow, iraHost } = await custodianOnReview();
 		const iraShadow = iraHost.shadowRoot as ShadowRoot;
 		const iraPanel = iraShadow.querySelector('.ira-panel') as HTMLElement;
 		const box = iraShadow.querySelector('.ds-float-box') as HTMLElement;

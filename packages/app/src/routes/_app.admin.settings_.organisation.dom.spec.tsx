@@ -230,9 +230,13 @@ async function cardDrawn(): Promise<void> {
  * goes in through the prototype's setter, as the browser's own does, since react's tracker sits on
  * the element's and would take a write through it for no change.
  */
-function type(input: HTMLInputElement, value: string) {
+function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+	const prototype =
+		input instanceof HTMLTextAreaElement
+			? HTMLTextAreaElement.prototype
+			: HTMLInputElement.prototype;
 	act(() => {
-		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+		Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(input, value);
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 	});
 }
@@ -470,6 +474,61 @@ describe('the address on receipts', () => {
 		expect(details.querySelector<HTMLInputElement>('input[name="address_line1"]')?.value).toBe(
 			'1 Main St'
 		);
+	});
+});
+
+describe('Discard', () => {
+	const STORED = { mission: 'Feed every family in the valley.', brand_colour: '#1f6feb' };
+
+	it.each([
+		['an address box', 'input[name="city"]', 'Shelbyville', 'Springfield'],
+		['a one-line box', 'input[name="legal_name"]', 'Riverbank Fund', 'Riverbank Trust'],
+		[
+			'a many-line box',
+			'textarea[name="mission"]',
+			'Shelter every family.',
+			'Feed every family in the valley.'
+		],
+		['the brand colour box', 'input[name="brand_colour"]', '#e76f51', '#1f6feb']
+	])('puts %s back to what is stored', async (_, selector, typed, stored) => {
+		const { root } = screen({ details: STORED });
+		const details = card(root, 'Organisation details');
+		const box = details.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+		if (box === null) throw new Error(`no box at ${selector}`);
+
+		type(box, typed);
+		expect(box.value).toBe(typed);
+
+		const discard = [...details.querySelectorAll('button')].find(
+			(button) => button.textContent === 'Discard'
+		);
+		await act(async () => discard?.click());
+
+		expect(details.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)?.value).toBe(
+			stored
+		);
+	});
+
+	// conform's reset writes each box's value back itself; the well draws the brand colour field's own
+	// state (../lib/admin/settings/brand-colour-field.tsx), which only the field's remount on its
+	// conform key puts back.
+	it('puts the brand colour’s well back on the stored colour', async () => {
+		const { root } = screen({ details: STORED });
+		const details = card(root, 'Organisation details');
+		const box = details.querySelector<HTMLInputElement>('input[name="brand_colour"]');
+		if (box === null) throw new Error('no brand colour box');
+
+		type(box, '#e76f51');
+		const well = () =>
+			details.querySelector<HTMLInputElement>('input[aria-label="Pick the brand colour"]');
+		expect(well()?.value).toBe('#e76f51');
+
+		const discard = [...details.querySelectorAll('button')].find(
+			(button) => button.textContent === 'Discard'
+		);
+		await act(async () => discard?.click());
+
+		expect(well()?.value).toBe('#1f6feb');
 	});
 });
 

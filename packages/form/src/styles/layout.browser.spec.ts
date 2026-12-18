@@ -1160,41 +1160,40 @@ describe('the tribute’s first line', () => {
 		return { first, last, refusal, fieldset: group };
 	}
 
+	/** the registry's own pair breakpoint, `20rem`, on a host root of `root`. */
+	const registryEdge = (root: string) => 20 * parseFloat(root);
+
 	// on a 375px viewport (335px card), `.card-body`'s `--_inset` puts `.ds-input-group-fieldset`
 	// under 20rem (320px); querying `donate` in `em` keeps `Your name` 2-column there while
-	// preventing a shrunk 10px host root from triggering 2 columns early.
-	it('pairs the two name boxes at 335px and stacks them below 20em even under a 10px host root', () => {
-		const paired = names(PHONE);
-		expect(paired.fieldset.getBoundingClientRect().width).toBeLessThan(320);
-		expect(paired.last.getBoundingClientRect().top).toBe(paired.first.getBoundingClientRect().top);
-		expect(paired.last.getBoundingClientRect().left).toBeGreaterThan(
-			paired.first.getBoundingClientRect().right
-		);
+	// preventing a shrunk 10px host root from triggering 2 columns early. the edge is 20 times the
+	// card's clamped root (`--_root-size` in ./tokens.css): 320px on a 16px host root, and 300px on
+	// a 10px one, where the card stands at the clamp's 15px floor.
+	//
+	// `clears` is whether the fieldset is as wide as the registry's own `20rem` query: on a 16px root
+	// it never is, so a paired row there is this file's `em` rule at work; on a 10px root it always
+	// is, so a stacked row there is the reset by order holding.
+	it.each([
+		{ width: '320px', root: '16px', clears: false },
+		{ width: PHONE, root: '16px', clears: false },
+		{ width: '300px', root: '10px', clears: true },
+		{ width: PHONE, root: '10px', clears: true }
+	])('pairs the two name boxes at $width under a $root host root', ({ width, root, clears }) => {
+		const { first, last, fieldset } = names(width, undefined, root);
 
-		document.body.replaceChildren();
-		const stacked = names('300px');
-		expect(stacked.last.getBoundingClientRect().top).toBeGreaterThan(
-			stacked.first.getBoundingClientRect().bottom
-		);
-		expect(stacked.last.getBoundingClientRect().left).toBe(
-			stacked.first.getBoundingClientRect().left
-		);
+		expect(fieldset.getBoundingClientRect().width >= registryEdge(root)).toBe(clears);
+		expect(last.getBoundingClientRect().top).toBe(first.getBoundingClientRect().top);
+		expect(last.getBoundingClientRect().left).toBeGreaterThan(first.getBoundingClientRect().right);
+	});
 
-		document.body.replaceChildren();
-		const narrowShrunkRoot = names('250px', undefined, '10px');
-		expect(narrowShrunkRoot.fieldset.getBoundingClientRect().width).toBeGreaterThanOrEqual(200);
-		expect(narrowShrunkRoot.last.getBoundingClientRect().top).toBeGreaterThan(
-			narrowShrunkRoot.first.getBoundingClientRect().bottom
-		);
+	it.each([
+		{ width: '319px', root: '16px', clears: false },
+		{ width: '299px', root: '10px', clears: true }
+	])('stacks the two name boxes at $width under a $root host root', ({ width, root, clears }) => {
+		const { first, last, fieldset } = names(width, undefined, root);
 
-		document.body.replaceChildren();
-		const phoneShrunkRoot = names(PHONE, undefined, '10px');
-		expect(phoneShrunkRoot.last.getBoundingClientRect().top).toBe(
-			phoneShrunkRoot.first.getBoundingClientRect().top
-		);
-		expect(phoneShrunkRoot.last.getBoundingClientRect().left).toBeGreaterThan(
-			phoneShrunkRoot.first.getBoundingClientRect().right
-		);
+		expect(fieldset.getBoundingClientRect().width >= registryEdge(root)).toBe(clears);
+		expect(last.getBoundingClientRect().top).toBeGreaterThan(first.getBoundingClientRect().bottom);
+		expect(last.getBoundingClientRect().left).toBe(first.getBoundingClientRect().left);
 	});
 
 	// the remainder is what the name is left holding, and on a phone it is not worth a line: the
@@ -1369,5 +1368,83 @@ describe('the notify press under the honoree', () => {
 		});
 
 		expect(cards.filter((card) => card.into > 0)).toEqual([]);
+	});
+});
+
+// the tribute's notify pair (`#tribute-notify` in ../views.ts): stacked on a phone and sharing one
+// line from `24em` (`.names` in ./layout.css), which is 384px on the card's 16px root. a block box
+// in place of that grid stacks the two at every width, and a lightweight DOM lays out neither.
+describe('the tribute’s notify pair', () => {
+	/**
+	 * the pair as ../views.ts builds it: `.names` holding two ordinary rows, each a hidden label, the
+	 * registry's text box and the sentence under it, inside the card's own container.
+	 */
+	function notify(width: string): { name: HTMLElement; email: HTMLElement } {
+		const wrapper = document.createElement('div');
+		wrapper.style.cssText =
+			`container-type: inline-size; container-name: donate; inline-size: ${width};` +
+			' font-size: 16px; --_root-size: 16px; --ds-rem: 16px;' +
+			' --_sp1: 0.25em; --_sp2: 0.5em; --_sp3: 0.75em; --_t-xs: 0.75em; --_row-min: 44px;';
+		const pair = document.createElement('div');
+		pair.className = 'names';
+		pair.id = 'tribute-notify';
+		const [name, email] = [
+			{ id: 'tribute-notify-name', words: 'Name of the person to tell', hint: 'Name' },
+			{
+				id: 'tribute-notify-email',
+				words: 'Email address of the person to tell',
+				hint: 'Email'
+			}
+		].map(({ id, words, hint }) => {
+			const row = document.createElement('div');
+			row.className = 'field-row';
+			const label = document.createElement('label');
+			label.className = 'vh';
+			label.setAttribute('part', 'label');
+			label.htmlFor = id;
+			label.textContent = words;
+			const input = document.createElement('input');
+			input.id = id;
+			input.className = 'ds-field-input';
+			input.setAttribute('part', 'field');
+			input.placeholder = hint;
+			const message = document.createElement('p');
+			message.className = 'message';
+			message.id = `${id}-problem`;
+			message.hidden = true;
+			row.append(label, input, message);
+			pair.appendChild(row);
+			return input;
+		});
+		wrapper.appendChild(pair);
+
+		const registry = new CSSStyleSheet();
+		registry.replaceSync(fieldStyles);
+		const paint = new CSSStyleSheet();
+		paint.replaceSync(partStyles);
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(layoutStyles);
+		document.adoptedStyleSheets = [registry, paint, sheet];
+		document.body.appendChild(wrapper);
+		return { name: name as HTMLElement, email: email as HTMLElement };
+	}
+
+	// 335px is the interior a 375px page leaves the card.
+	it.each(['335px', '383px'])('stacks the email box under the name box at %s', (width) => {
+		const { name, email } = notify(width);
+		const named = name.getBoundingClientRect();
+		const addressed = email.getBoundingClientRect();
+
+		expect(addressed.top).toBeGreaterThan(named.bottom);
+		expect(addressed.left).toBe(named.left);
+	});
+
+	it.each(['384px', '400px'])('puts the email box beside the name box at %s', (width) => {
+		const { name, email } = notify(width);
+		const named = name.getBoundingClientRect();
+		const addressed = email.getBoundingClientRect();
+
+		expect(addressed.top).toBe(named.top);
+		expect(addressed.left).toBeGreaterThan(named.right);
 	});
 });
