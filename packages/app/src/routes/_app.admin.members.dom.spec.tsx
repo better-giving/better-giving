@@ -201,7 +201,7 @@ async function flow(
 	options: { mayManage?: boolean; ownPassword?: boolean } = {}
 ): Promise<HTMLElement> {
 	const mayManage = options.mayManage ?? true;
-	const ownPassword = options.ownPassword ?? false;
+	const ownPassword = options.ownPassword ?? !mayManage;
 	let members = rows;
 	const Stub = createRoutesStub([
 		{
