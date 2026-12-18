@@ -354,6 +354,60 @@ describe('completeGoogleSignIn', () => {
 		).toEqual({ ok: false, reason: 'not_a_member' });
 	});
 
+	it('refuses a Google sub already linked to another member during invitation redemption and refuses blank sub', async () => {
+		const priyaId = '019fb1c4-0000-7000-8000-000000006666';
+		await db.insert(authUser).values({
+			id: priyaId,
+			name: 'Priya',
+			email: 'priya@example.org',
+			emailVerified: true,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+		await db.insert(authAccount).values({
+			id: '019fb1c4-0000-7000-8000-00000000b333',
+			accountId: 'sub-priya',
+			providerId: 'google',
+			userId: priyaId,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+
+		const invited = await inviteMember(db, {
+			email: 'new-invitee@example.org',
+			now: NOW,
+			invitedBy: STAFF_USER_ID
+		});
+		if (!invited.ok) throw new Error('invite failed');
+
+		expect(
+			await completeGoogleSignIn(db, auth, {
+				sub: 'sub-priya',
+				email: 'new-invitee@example.org',
+				name: 'New Invitee',
+				joinTokenHash: null,
+				headers: new Headers({ origin: ORIGIN }),
+				now: NOW
+			})
+		).toEqual({ ok: false, reason: 'not_a_member' });
+
+		const users = await db.select().from(authUser);
+		expect(users).toHaveLength(1);
+		const [inviteRow] = await db.select().from(authMemberInvitation);
+		expect(inviteRow?.acceptedAt).toBeNull();
+
+		expect(
+			await completeGoogleSignIn(db, auth, {
+				sub: '   ',
+				email: 'new-invitee@example.org',
+				name: 'New Invitee',
+				joinTokenHash: null,
+				headers: new Headers({ origin: ORIGIN }),
+				now: NOW
+			})
+		).toEqual({ ok: false, reason: 'failed' });
+	});
+
 	it('redeems a live invitation on login flow without joinTokenHash and mints a Google-only member session', async () => {
 		const invited = await inviteMember(db, {
 			email: 'ana@example.org',

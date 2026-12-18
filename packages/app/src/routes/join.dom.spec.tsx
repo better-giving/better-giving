@@ -10,7 +10,7 @@ import Join, { meta } from './join';
 // idle in a server render. an accept answers with a redirect to /admin, whose loader the stub below
 // never settles, so the case reads the screen in the `loading` phase a second press would land in.
 //
-// nothing here reads a sentence or a class: what is asserted is the state the screen is in.
+// what is asserted is the state and controls the screen exposes, never how it looks.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

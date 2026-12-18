@@ -14,9 +14,8 @@ import Login from './login';
 // screen in the state an operator is actually looking at. the one case that answers it redirects,
 // and reads the screen through the `loading` phase the landing is read in.
 //
-// nothing here reads a sentence or a class. that is what keeps it clear of CLAUDE.md's ban on a
-// browser spec over a dashboard screen: what is asserted is the state the screen is in, never how
-// it looks.
+// what is asserted is the state and controls the screen exposes, never how it looks, which keeps
+// this file clear of AGENTS.md's ban on a browser spec over a dashboard screen.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

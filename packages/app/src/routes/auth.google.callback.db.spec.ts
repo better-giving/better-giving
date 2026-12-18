@@ -39,7 +39,7 @@ import * as passwordRoute from './_app.admin.members_.password';
 import type { Route as CallbackRoute } from './+types/auth.google.callback';
 import { loader as callbackLoader } from './auth.google.callback';
 import type { Route as JoinRoute } from './+types/join';
-import { action as joinAction } from './join';
+import { action as joinAction, loader as joinLoader } from './join';
 import type { Route as LoginRoute } from './+types/login';
 import { action as loginAction, loader as loginLoader } from './login';
 
@@ -845,6 +845,107 @@ describe('Google auth callback route', () => {
 		);
 		expect('googleEnabled' in res.data).toBe(false);
 		expect('googleError' in res.data).toBe(false);
+	});
+
+	it('emits googleEnabled on GET /join for accept and dead shapes only when Google sign-in is configured', async () => {
+		const db = createDb(client);
+		const invited = await inviteMember(db, {
+			email: 'join-loader@riverside.org',
+			now: new Date(),
+			invitedBy: STAFF_USER_ID
+		});
+		if (!invited.ok) throw new Error(invited.reason);
+
+		const configuredEnv = buildEnv({}, fakeAdapter().adapter);
+		const acceptData = await joinLoader(
+			makeArgs<JoinRoute.LoaderArgs>(
+				new Request(`${ORIGIN}/join?token=${invited.token}`, { headers: secureHeaders() }),
+				'/join',
+				configuredEnv
+			)
+		);
+		expect(acceptData.shape).toBe('accept');
+		expect('googleEnabled' in acceptData && acceptData.googleEnabled).toBe(true);
+
+		const deadData = await joinLoader(
+			makeArgs<JoinRoute.LoaderArgs>(
+				new Request(`${ORIGIN}/join?token=dead`, { headers: secureHeaders() }),
+				'/join',
+				configuredEnv
+			)
+		);
+		expect(deadData.shape).toBe('dead');
+		expect('googleEnabled' in deadData && deadData.googleEnabled).toBe(true);
+
+		const unconfiguredData = await joinLoader(
+			makeArgs<JoinRoute.LoaderArgs>(
+				new Request(`${ORIGIN}/join?token=${invited.token}`, { headers: secureHeaders() }),
+				'/join',
+				buildEnv()
+			)
+		);
+		expect(unconfiguredData.shape).toBe('accept');
+		expect('googleEnabled' in unconfiguredData).toBe(false);
+	});
+
+	it('clears state cookie and redirects to failed on /auth/google/callback when signing key is unreadable or BETTER_AUTH_URL pin is invalid', async () => {
+		const fake = fakeAdapter({ sub: 'sub-pin-fail', email: 'pin-fail@riverside.org' });
+		const startEnv = buildEnv({}, fake.adapter);
+		const startRes = (await loginAction(
+			makeArgs<LoginRoute.ActionArgs>(googleFormRequest('/login?next=%2Fadmin'), '/login', startEnv)
+		)) as Response;
+		const statePair = cookiePairFrom(startRes, '__Host-bg_google_state');
+
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const noSecretEnv = readEnv(
+				{ ADMIN_PASSWORD: PASSWORD },
+				specRateLimiters(),
+				undefined,
+				undefined,
+				fake.adapter
+			);
+			await withSigningKeyUnreadable(async () => {
+				const noKeyRes = await callbackLoader(
+					makeArgs<CallbackRoute.LoaderArgs>(
+						new Request(`${ORIGIN}/auth/google/callback?code=c&state=${fake.lastNonce}`, {
+							headers: secureHeaders({ cookie: statePair })
+						}),
+						'/auth/google/callback',
+						noSecretEnv
+					)
+				);
+				expect(noKeyRes.status).toBe(303);
+				expect(noKeyRes.headers.get('location')).toBe('/login?google_error=failed');
+				expect(noKeyRes.headers.get('cache-control')).toBe('no-store');
+				expect(
+					noKeyRes.headers
+						.getSetCookie()
+						.some((c) => c.startsWith('__Host-bg_google_state=;') && c.includes('Max-Age=0'))
+				).toBe(true);
+			});
+
+			const badPinEnv = buildEnv({ BETTER_AUTH_URL: 'localhost:8787' }, fake.adapter);
+			const badPinRes = await callbackLoader(
+				makeArgs<CallbackRoute.LoaderArgs>(
+					new Request(`${ORIGIN}/auth/google/callback?code=c&state=${fake.lastNonce}`, {
+						headers: secureHeaders({ cookie: statePair })
+					}),
+					'/auth/google/callback',
+					badPinEnv
+				)
+			);
+			expect(badPinRes.status).toBe(303);
+			expect(badPinRes.headers.get('location')).toBe('/login?next=%2Fadmin&google_error=failed');
+			expect(badPinRes.headers.get('cache-control')).toBe('no-store');
+			expect(
+				badPinRes.headers
+					.getSetCookie()
+					.some((c) => c.startsWith('__Host-bg_google_state=;') && c.includes('Max-Age=0'))
+			).toBe(true);
+		} finally {
+			logged.mockRestore();
+		}
 	});
 
 	it('forwards BETTER_AUTH_URL pinned origin to adapter.start and adapter.verify across hosts', async () => {
