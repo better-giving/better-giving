@@ -641,6 +641,18 @@ describe('the sizes the card draws its type at', () => {
 		expect(over16(shadow, host)).toEqual([]);
 	});
 
+	// the same hold against a host rule that matches the element itself rather than the
+	// document root: a page rule on the element outranks the `:host` reset
+	// (../styles/tokens.css), so the size the card inherits is the page's until the card
+	// node states the clamped root again.
+	it('draws nothing over 16px under a host rule on the element itself', async () => {
+		const { host, shadow } = await mount();
+		host.style.fontSize = '40px';
+
+		expect(px(host)).toBe(40);
+		expect(over16(shadow)).toEqual([]);
+	});
+
 	// the bottom sheet's head as well as its title, measured with the method drawer open: a
 	// closed sheet's head is a declaration no donor reads, and its size is the registry's
 	// step over the base until the card-scoped hold in ./parts.css takes it.

@@ -275,7 +275,9 @@
 	 *
 	 * what this resets is the value the element inherits from the page around it, and only that. a
 	 * page rule that matches the element itself — `*`, its tag name — outranks every `:host` rule for
-	 * that one node, so its value is the one the card inherits, exactly as the page wrote it.
+	 * that one node, so its value is the one the card inherits, exactly as the page wrote it. the
+	 * size is the one exception the card takes back: the `[part~='card']` block below states
+	 * `--_root-size` on the card node itself, where no page rule reaches.
 	 */
 	text-align: start;
 	text-transform: none;
@@ -758,9 +760,12 @@
 }
 
 /*
- * the card's own cap, on the card node alone: inside `[part~='card']` the ladder's two steps
- * over the base collapse to it, so no consumer of either step there renders above the base,
- * and the base stops at the clamped root's 16px ceiling. the card node carries that part
+ * the card's own cap, on the card node alone: inside `[part~='card']` the size is the clamped
+ * root and the ladder's two steps over the base collapse to it, so no consumer of either step
+ * there renders above the base, and the base stops at the clamped root's 16px ceiling. the
+ * size is restated here rather than taken from `:host` above, because a page rule matching
+ * the element itself outranks that block ("draws nothing over 16px under a host rule on the
+ * element itself" in ./parts.browser.spec.ts holds it). the card node carries that part
  * in the shadow tree (../views.ts and ../element.ts), and this sheet is adopted in that
  * tree, so the collapse reaches every descendant the card draws there — its headings, its
  * receipt's total and the `block-size` sums in ./layout.css and ./parts.css that read the
@@ -770,8 +775,18 @@
  * page's and the supporter area's own text keeps the shared ladder above.
  */
 [part~='card'] {
+	font-size: var(--_root-size);
 	--_t-lg: var(--_t-md);
 	--_t-xl: var(--_t-md);
+}
+
+/*
+ * every top node in the shadow tree at the same size, the spoken region beside the card
+ * included: it is the card's sibling rather than its child (../views.ts), so the card's
+ * own statement covers nothing that is said out loud.
+ */
+:host > * {
+	font-size: var(--_root-size);
 }
 
 /*

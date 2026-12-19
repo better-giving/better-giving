@@ -116,8 +116,9 @@ const FIELD_MIN_PX = 16;
  * the figure no text the card draws renders above (./tokens.css), which is the clamped
  * root's own ceiling. the root read here is clamped to it at this boundary, because the
  * probe that reads it is a light-DOM node (./resolve.ts) whose size a host page can move
- * past the card's clamp, and every size this module derives for the provider's frame
- * derives from that root — the frame has no clamped root of its own to stop at it.
+ * past the card's clamp, and the frame has no clamped root of its own to stop at it. a
+ * token the probe already resolved to `px` passes as it was read; what this boundary
+ * holds is every size below derived from the root or from a relative token read here.
  */
 const ROOT_CAP_PX = 16;
 
@@ -200,8 +201,8 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 
 	// the root the `em` tokens are relative to. a standard property, so the browser has already
 	// resolved it to px — unlike the `--_` tokens, which have not been computed at all. clamped
-	// to the card's ceiling here (`ROOT_CAP_PX` above), so the row size, the spacing unit, the
-	// rails' pads and the field below all derive from a root the card itself could stand at.
+	// to the card's ceiling here (`ROOT_CAP_PX` above), so what derives from it below — the row
+	// size and the field — derives from a root the card itself could stand at.
 	const readPx = pxNumber(value('font-size'));
 	const basePx = readPx === undefined ? undefined : Math.min(readPx, ROOT_CAP_PX);
 
