@@ -277,7 +277,8 @@
 	 * page rule that matches the element itself — `*`, its tag name — outranks every `:host` rule for
 	 * that one node, so its value is the one the card inherits, exactly as the page wrote it. the
 	 * size is the one exception the card takes back: the `[part~='card']` block below states
-	 * `--_root-size` on the card node itself, where no page rule reaches.
+	 * `--_root-size` on the card node itself, past any rule on the element; a deliberate
+	 * `::part(card)` size is the host's published surface and still reaches it.
 	 */
 	text-align: start;
 	text-transform: none;

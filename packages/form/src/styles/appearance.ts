@@ -201,8 +201,8 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 
 	// the root the `em` tokens are relative to. a standard property, so the browser has already
 	// resolved it to px — unlike the `--_` tokens, which have not been computed at all. clamped
-	// to the card's ceiling here (`ROOT_CAP_PX` above), so what derives from it below — the row
-	// size and the field — derives from a root the card itself could stand at.
+	// to the card's ceiling here (`ROOT_CAP_PX` above), so what is derived from it below
+	// derives from a root the card itself could stand at.
 	const readPx = pxNumber(value('font-size'));
 	const basePx = readPx === undefined ? undefined : Math.min(readPx, ROOT_CAP_PX);
 

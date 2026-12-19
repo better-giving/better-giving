@@ -650,7 +650,7 @@ describe('the sizes the card draws its type at', () => {
 		host.style.fontSize = '40px';
 
 		expect(px(host)).toBe(40);
-		expect(over16(shadow)).toEqual([]);
+		expect(over16(shadow, host)).toEqual([]);
 	});
 
 	// the bottom sheet's head as well as its title, measured with the method drawer open: a
