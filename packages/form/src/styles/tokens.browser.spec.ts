@@ -482,13 +482,28 @@ describe('the root size', () => {
 	it('holds the scale down under a host that inflated it', () => {
 		document.documentElement.style.fontSize = '40px';
 
-		expect(computed('', 'font-size')).toBe('18px');
+		expect(computed('', 'font-size')).toBe('16px');
 	});
 
 	it('follows the root inside the band', () => {
-		document.documentElement.style.fontSize = '17px';
+		document.documentElement.style.fontSize = '15.5px';
 
-		expect(computed('', 'font-size')).toBe('17px');
+		expect(computed('', 'font-size')).toBe('15.5px');
+	});
+
+	// no text on the card renders above 16px at any host root (./tokens.css): the type ladder's
+	// steps above the base collapse to it, so every step resolves to the base or under it even
+	// where the root itself stands at the 16px ceiling.
+	it('caps every type step at 16px under a host that inflated it', () => {
+		document.documentElement.style.fontSize = '40px';
+
+		const over = ['--_t-xs', '--_t-sm', '--_t-md', '--_t-lg', '--_t-xl'].filter(
+			(token) => parseFloat(lengthOf(token)) > 16
+		);
+
+		expect(over).toEqual([]);
+		expect(lengthOf('--_t-lg')).toBe(lengthOf('--_t-md'));
+		expect(lengthOf('--_t-xl')).toBe(lengthOf('--_t-md'));
 	});
 
 	it('scales spacing with it', () => {
@@ -503,7 +518,7 @@ describe('the root size', () => {
 	// either number.
 	it.each([
 		['the smallest root a host can force', '10px', 15],
-		['the largest', '40px', 18]
+		['the largest', '40px', 16]
 	])('sizes both currency strips off the clamped root at %s', (_name, rootSize, root) => {
 		document.documentElement.style.fontSize = rootSize;
 
@@ -516,7 +531,7 @@ describe('the root size', () => {
 	// did not would sit tighter to the border at one end of the band than at the other.
 	it.each([
 		['the smallest root a host can force', '10px', 15],
-		['the largest', '40px', 18]
+		['the largest', '40px', 16]
 	])('rides both mark insets on the clamped root at %s', (_name, rootSize, root) => {
 		document.documentElement.style.fontSize = rootSize;
 

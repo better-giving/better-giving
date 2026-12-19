@@ -113,6 +113,13 @@ const PX = /^(-?(?:\d+\.?\d*|\.\d+))px$/;
 const FIELD_MIN_PX = 16;
 
 /**
+ * the ceiling a box a donor types into is drawn at, which is the figure no text on the card
+ * renders above (./tokens.css): the clamped root already stops there, and the field inside the
+ * provider's frame, which has no such root, is held to it here.
+ */
+const FIELD_CAP_PX = 16;
+
+/**
  * the registry text box's padding, in spacing units, and its line height, as a share of its size.
  *
  * both restate `.ds-field-input` in ../registry/styles/field-css.css: `calc(var(--ds-spacing) *
@@ -249,10 +256,14 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	put(frame, 'borderRadius', value(PAYMENT_ROW.radius));
 	put(frame, 'backgroundColor', n1);
 	// and the size, which is the one thing on these fields that is not the row's: a field is drawn at
-	// `FIELD_MIN_PX` above or at the card's root, whichever is larger, exactly as `[part~='field']` in
-	// ./parts.css draws the boxes beside it. the root is the card's and not the one sent above — the
+	// `FIELD_MIN_PX` above or at the card's root, whichever is larger, and no larger than
+	// `FIELD_CAP_PX`, exactly as `[part~='field']` in ./parts.css draws the boxes beside it under
+	// the clamped root. the root is the card's and not the one sent above — the
 	// `em` half of that rule is converted here, where the base is known, like every other one.
-	const fieldSize = basePx === undefined ? undefined : `${Math.max(FIELD_MIN_PX, basePx)}px`;
+	const fieldSize =
+		basePx === undefined
+			? undefined
+			: `${Math.min(Math.max(FIELD_MIN_PX, basePx), FIELD_CAP_PX)}px`;
 	put(frame, 'fontSize', fieldSize);
 	// and the height, which the flat theme pads taller than the boxes beside the frame: the registry
 	// text box's padding and line, `FIELD_PAD_UNITS` and `FIELD_LINE` above. `--_sp1` stands in for

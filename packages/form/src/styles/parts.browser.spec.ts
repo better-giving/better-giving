@@ -533,9 +533,9 @@ describe('a host page rule inside a layer', () => {
 // the card's type scale, read off the drawn text rather than off the tokens behind it. every size
 // in ../styles/parts.css is an `em` on the card's own clamped root, so what a rule declares and what
 // a donor is shown are two different numbers and only an engine that resolved the chain reports the
-// second — happy-dom hands back `1.375em` and would agree with any base at all.
+// second — happy-dom hands back `1em` and would agree with any base at all.
 //
-// the rule the card is held to: 16px is the base, only a heading goes up, only an error and fine
+// the rule the card is held to: 16px is the base, nothing goes up, only an error and fine
 // print go down (`--_t-md` in ../styles/tokens.css carries it). the figures a donor reads on the
 // amount step are the ones that used to break it.
 describe('the sizes the card draws its type at', () => {
@@ -570,15 +570,43 @@ describe('the sizes the card draws its type at', () => {
 		expect(px(mark)).toBe(px(figure));
 	});
 
-	// the two ends of the rule, on the same card as the base above: a step's heading is the only
-	// thing over it and a refusal the only thing under it.
-	it('puts the heading over that base and the error under it', async () => {
+	// the two ends of the rule, on the same card as the base above: a step's heading stands at
+	// the base — nothing on the card goes over it — and a refusal under it.
+	it('puts the heading at that base and the error under it', async () => {
 		const { shadow, card } = await mount();
 		const heading = shadow.querySelector(".step:not([hidden]) [part~='heading']") as HTMLElement;
 		const message = shadow.querySelector('.message') as HTMLElement;
 
-		expect(px(heading)).toBeGreaterThan(px(card));
+		expect(px(heading)).toBe(px(card));
 		expect(px(message)).toBeLessThan(px(card));
+	});
+
+	// no text on the card renders above 16px at any host root (../styles/tokens.css), the
+	// registry's large button and bottom-sheet title included (./parts.css holds those two at
+	// the base): at a host root of 40px every element the card drew, in its own root and in the
+	// nested roots it placed inside it, computes to 16px or under.
+	it('draws nothing over 16px on a host whose root is 40px', async () => {
+		document.documentElement.style.fontSize = '40px';
+		const { shadow } = await mount();
+		await atReview(shadow);
+
+		const roots: ParentNode[] = [shadow];
+		for (const node of shadow.querySelectorAll('*')) {
+			if (node.shadowRoot !== null) roots.push(node.shadowRoot);
+		}
+		const over = roots.flatMap((root) =>
+			Array.from(root.querySelectorAll('*'))
+				.filter((node) => parseFloat(getComputedStyle(node).fontSize) > 16)
+				.map((node) => `${node.tagName}.${node.className} ${getComputedStyle(node).fontSize}`)
+		);
+
+		const action = shadow.querySelector('.ds-btn-lg') as HTMLElement;
+		const sheetTitle = shadow.querySelector('.ds-bottom-sheet-title') as HTMLElement;
+		expect(action, 'the card drew no large button').not.toBeNull();
+		expect(sheetTitle, 'the card drew no bottom-sheet title').not.toBeNull();
+		expect(px(action)).toBeLessThanOrEqual(16);
+		expect(px(sheetTitle)).toBeLessThanOrEqual(16);
+		expect(over).toEqual([]);
 	});
 
 	// iOS Safari zooms the host's page when a focused control computes below 16px. the registry's
@@ -716,7 +744,7 @@ describe('the sizes the card draws its type at', () => {
 		expect(root).toBe(15);
 		expect(step(shadow, '--ds-rem')).toBe(root);
 		expect(action.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-		expect(px(action)).toBeCloseTo(root * 1.125, 1);
+		expect(px(action)).toBeCloseTo(root, 1);
 		// four of the registry's spacing steps, which is one root.
 		expect(parseFloat(getComputedStyle(tick).inlineSize)).toBeCloseTo(root, 1);
 		expect(parseFloat(getComputedStyle(tick).borderTopLeftRadius)).toBeCloseTo(root * 0.375, 1);
@@ -1316,12 +1344,12 @@ describe('the lines between a tray’s options', () => {
 	);
 
 	// the card's wide breakpoint is 26em of its own clamped root, so its edge is a card 390px across
-	// at the 15px floor, 416px at 16px and 468px at the 18px ceiling. the tray is three across on
+	// at the 15px floor and 416px at the 16px ceiling. the tray is three across on
 	// both sides of it, with both dividers continuing beside other.
 	it.each([
 		{ root: '12px', clamped: 15, card: 390 },
 		{ root: '16px', clamped: 16, card: 416 },
-		{ root: '24px', clamped: 18, card: 468 }
+		{ root: '24px', clamped: 16, card: 416 }
 	])(
 		'keeps the amounts three across either side of a $card px card at a $clamped px root',
 		async ({ root, clamped, card }) => {

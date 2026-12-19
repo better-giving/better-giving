@@ -5672,7 +5672,7 @@ describe('the stylesheets', () => {
 
 	it('states the container breakpoints in em, so the root clamp still governs them', async () => {
 		// inside an `@container` condition an `em` resolves against the query container's own
-		// font-size, which tokens.css clamps into [15px, 18px]. a `rem` would resolve against the
+		// font-size, which tokens.css clamps into [15px, 16px]. a `rem` would resolve against the
 		// host document's root — the exact value the clamp exists to defend against — and a host
 		// running `html { font-size: 62.5% }` would put two names side by side in a 200px sidebar.
 		//

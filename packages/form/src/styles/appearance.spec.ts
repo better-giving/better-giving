@@ -191,12 +191,12 @@ describe('stripeAppearance', () => {
 
 	it("draws the typed field at the length the card's own fields carry", () => {
 		// both halves of `[part~='field']` in ./parts.css, which the root the provider is given sits
-		// under: the floor holds at the bottom of the clamp band, and the root wins at the top of it.
+		// under: the floor holds at the bottom of the clamp band, and the cap holds over its top.
 		const floored = stripeAppearance(reader({ 'font-size': '15px' }));
 		const raised = stripeAppearance(reader({ 'font-size': '18px' }));
 
 		expect(floored.rules['.Input']?.fontSize).toBe('16px');
-		expect(raised.rules['.Input']?.fontSize).toBe('18px');
+		expect(raised.rules['.Input']?.fontSize).toBe('16px');
 		// and the field is never dragged under that floor by the root the rows set: a base moved
 		// down here is a field a donor types into zooming the page it is painted on.
 		expect(floored.variables.fontSizeBase).toBe('13.125px');
@@ -210,7 +210,7 @@ describe('stripeAppearance', () => {
 		const raised = stripeAppearance(reader({ 'font-size': '18px' }));
 
 		expect(floored.rules['.Input']).toMatchObject({ padding: '9.375px', lineHeight: '22.8571px' });
-		expect(raised.rules['.Input']).toMatchObject({ padding: '11.25px', lineHeight: '25.7143px' });
+		expect(raised.rules['.Input']).toMatchObject({ padding: '11.25px', lineHeight: '22.8571px' });
 	});
 
 	// each half is sent on its own resolving, so each is dropped on its own.

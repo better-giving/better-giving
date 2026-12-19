@@ -126,6 +126,20 @@
 }
 
 /*
+ * the registry's large button and its bottom sheet's head and title are set at `1.125` of the
+ * base (`--ds-text-lg` in ../registry/styles/button-css.css and
+ * ../registry/styles/bottom-sheet-css.css), over the 16px no text on this card renders above
+ * (./tokens.css, the twelfth gap there): the three stand at the card's base, told apart by
+ * weight, colour and spacing alone. this sheet is adopted after the registry's, so the rule
+ * takes the size by order at the registry's own weight.
+ */
+.ds-btn-lg,
+.ds-bottom-sheet-head,
+.ds-bottom-sheet-title {
+	font-size: var(--_t-md);
+}
+
+/*
  * the open list of payment methods draws no line between its rows. a row answers a pointer on rung 3
  * and a press on rung 4, each one lighter than the registry's option row, so the rounded highlight
  * stays soft. the row's padding and its inset focus ring are the registry's.
@@ -2281,9 +2295,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the receipt is the takeover. the only difference between the block on the review step and the
- * block a donor is charged against is the size of the figure, which is what makes the total on a
- * correction recognisably the total they were shown rather than a new number on a new screen.
+ * the receipt is the takeover. the figure stands at the same size on the block on the review
+ * step and on the block a donor is charged against — both steps collapse to the base
+ * (./tokens.css) — which is what makes the total on a correction recognisably the total they
+ * were shown rather than a new number on a new screen.
  */
 .takeover .row.total .figure {
 	font-size: var(--_t-xl);

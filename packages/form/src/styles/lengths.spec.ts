@@ -93,7 +93,7 @@ describe('px', () => {
 	it('resolves max(), min() and clamp()', () => {
 		expect(px('max(16px, 0.75em)', scope, { em: 16, rem: 16 })).toBe(16);
 		expect(px('min(16px, 0.75em)', scope, { em: 16, rem: 16 })).toBe(12);
-		expect(px('clamp(15px, 1rem, 18px)', scope, { em: 16, rem: 12 })).toBe(15);
+		expect(px('clamp(15px, 1rem, 16px)', scope, { em: 16, rem: 12 })).toBe(15);
 	});
 
 	it('keeps a unitless number a number', () => {
