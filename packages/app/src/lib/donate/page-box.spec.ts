@@ -12,8 +12,8 @@ const pageCss = read('./page.css');
 const layoutCss = read('../../../../form/src/styles/layout.css');
 const tokensCss = read('../../../../form/src/styles/tokens.css');
 
-/** the card's root is clamped to [15px, 18px] (`--_root-size`, packages/form/src/styles/tokens.css). */
-const ROOT_CEILING_PX = 18;
+/** the card's root is clamped to [15px, 16px] (`--_root-size`, packages/form/src/styles/tokens.css). */
+const ROOT_CEILING_PX = 16;
 
 describe('--page-box', () => {
 	it('is at least as wide as the card’s breakpoint, its two 1px hairlines taken off', () => {

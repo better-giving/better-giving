@@ -224,13 +224,17 @@ async function pressed(
  */
 async function mount(
 	config: FormConfig = CONFIG,
-	ports: Partial<CheckoutPorts> = {}
+	ports: Partial<CheckoutPorts> = {},
+	// a mount whose card rail is picked and whose challenge mints a token at once, so a submit
+	// can reach a takeover: the shape `thanked` in the employer-ask describe below mounts by hand.
+	ready = false
 ): Promise<Mounted> {
 	const tag = `${DONATE_FORM_TAG}-${(tags += 1)}`;
 	defineDonateForm(
 		{
 			loadConfig: async () => config,
 			checkout: (config, mountNode, onRail, _onUnavailable, _boot, _fund, ira) => {
+				if (ready) queueMicrotask(() => onRail('card'));
 				const pledge =
 					ira !== undefined && config.paymentMethods.includes('ira_qcd')
 						? createPledgeSurface(mountNode, ira, onRail)
@@ -251,7 +255,12 @@ async function mount(
 					stop: () => {}
 				};
 			},
-			challenge: () => ({ reset: () => {}, stop: () => {} })
+			challenge: ready
+				? (_config, _node, onToken) => {
+						queueMicrotask(() => onToken('tk_ready'));
+						return { reset: () => {}, stop: () => {} };
+					}
+				: () => ({ reset: () => {}, stop: () => {} })
 		},
 		tag
 	);
@@ -535,9 +544,9 @@ describe('a host page rule inside a layer', () => {
 // a donor is shown are two different numbers and only an engine that resolved the chain reports the
 // second — happy-dom hands back `1em` and would agree with any base at all.
 //
-// the rule the card is held to: 16px is the base, nothing goes up, only an error and fine
-// print go down (`--_t-md` in ../styles/tokens.css carries it). the figures a donor reads on the
-// amount step are the ones that used to break it.
+// the rule the card is held to: the base is the card's clamped root, nothing goes up from
+// it, only an error and fine print go down (`--_t-md` in ../styles/tokens.css carries it).
+// the figures a donor reads on the amount step are the ones that used to break it.
 describe('the sizes the card draws its type at', () => {
 	const px = (node: Element) => parseFloat(getComputedStyle(node).fontSize);
 
@@ -581,24 +590,38 @@ describe('the sizes the card draws its type at', () => {
 		expect(px(message)).toBeLessThan(px(card));
 	});
 
-	// no text on the card renders above 16px at any host root (../styles/tokens.css), the
-	// registry's large button and bottom-sheet title included (./parts.css holds those two at
-	// the base): at a host root of 40px every element the card drew, in its own root and in the
-	// nested roots it placed inside it, computes to 16px or under.
+	/** every element under `roots`, through each nested shadow root and each light-DOM host in turn. */
+	function everyElement(...roots: ParentNode[]): Element[] {
+		const found: Element[] = [];
+		const walk = (root: ParentNode): void => {
+			for (const node of root.querySelectorAll('*')) {
+				found.push(node);
+				if (node.shadowRoot !== null) walk(node.shadowRoot);
+			}
+		};
+		for (const root of roots) walk(root);
+		return found;
+	}
+
+	/** the elements under `roots` computing over the card's 16px, named with the size they took. */
+	function over16(...roots: ParentNode[]): string[] {
+		return everyElement(...roots)
+			.filter((node) => parseFloat(getComputedStyle(node).fontSize) > 16)
+			.map((node) => `${node.tagName}.${node.className} ${getComputedStyle(node).fontSize}`);
+	}
+
+	// no text the card draws renders above 16px at any host root (../styles/tokens.css), the
+	// registry's large button and bottom-sheet title included (the card-scoped hold in
+	// ./parts.css): at a host root of 40px every element the card drew, in its own root, in
+	// the nested roots it placed inside it and in the host's light DOM where its rows and
+	// panels live, computes to 16px or under — on the review step and again on the takeover
+	// a submit lands on, where the receipt's total is the figure at the collapsed `--_t-xl`.
 	it('draws nothing over 16px on a host whose root is 40px', async () => {
 		document.documentElement.style.fontSize = '40px';
-		const { shadow } = await mount();
+		const { host, shadow } = await mount(CONFIG, {}, true);
 		await atReview(shadow);
 
-		const roots: ParentNode[] = [shadow];
-		for (const node of shadow.querySelectorAll('*')) {
-			if (node.shadowRoot !== null) roots.push(node.shadowRoot);
-		}
-		const over = roots.flatMap((root) =>
-			Array.from(root.querySelectorAll('*'))
-				.filter((node) => parseFloat(getComputedStyle(node).fontSize) > 16)
-				.map((node) => `${node.tagName}.${node.className} ${getComputedStyle(node).fontSize}`)
-		);
+		expect(over16(shadow, host)).toEqual([]);
 
 		const action = shadow.querySelector('.ds-btn-lg') as HTMLElement;
 		const sheetTitle = shadow.querySelector('.ds-bottom-sheet-title') as HTMLElement;
@@ -606,7 +629,49 @@ describe('the sizes the card draws its type at', () => {
 		expect(sheetTitle, 'the card drew no bottom-sheet title').not.toBeNull();
 		expect(px(action)).toBeLessThanOrEqual(16);
 		expect(px(sheetTitle)).toBeLessThanOrEqual(16);
-		expect(over).toEqual([]);
+
+		(shadow.querySelector(".step:not([hidden]) [part~='submit']") as HTMLElement).click();
+		await settle();
+		await settle();
+
+		const total = shadow.querySelector('.takeover:not([hidden]) .row.total .figure') as HTMLElement;
+		expect(total, 'the submit drew no takeover total').not.toBeNull();
+		expect(total.getClientRects().length, 'the takeover total is not rendered').toBeGreaterThan(0);
+		expect(px(total)).toBeLessThanOrEqual(16);
+		expect(over16(shadow, host)).toEqual([]);
+	});
+
+	// the bottom sheet's head as well as its title, measured with the method drawer open: a
+	// closed sheet's head is a declaration no donor reads, and its size is the registry's
+	// step over the base until the card-scoped hold in ./parts.css takes it.
+	it('draws nothing over 16px with the method drawer open, on a host whose root is 40px', async () => {
+		document.documentElement.style.fontSize = '40px';
+		const { host, shadow } = await mount();
+		await userEvent.click(shadow.querySelector('.ds-avatar-trigger') as HTMLElement);
+		await settle();
+		const layer = shadow.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+		await Promise.all(layer.getAnimations({ subtree: true }).map((motion) => motion.finished));
+
+		const head = shadow.querySelector('.ds-bottom-sheet-head') as HTMLElement;
+		const title = shadow.querySelector('.ds-bottom-sheet-title') as HTMLElement;
+		expect(head, 'the drawer drew no head').not.toBeNull();
+		expect(title, 'the drawer drew no title').not.toBeNull();
+		expect(head.getClientRects().length, 'the drawer head is not rendered').toBeGreaterThan(0);
+		expect(px(head)).toBeLessThanOrEqual(16);
+		expect(px(title)).toBeLessThanOrEqual(16);
+		expect(over16(shadow, host)).toEqual([]);
+	});
+
+	// the IRA (QCD) custodian on the review step (`custodianOnReview` above): its panel and
+	// its row live in the host's light DOM and in roots nested under it, which a walk of the
+	// card's own root alone never reaches.
+	it('draws nothing over 16px on the IRA custodian’s review, on a host whose root is 40px', async () => {
+		document.documentElement.style.fontSize = '40px';
+		const { shadow, iraHost } = await custodianOnReview();
+		const rowHost = (iraHost.parentElement ?? iraHost) as HTMLElement;
+
+		expect(iraHost.shadowRoot?.querySelector('#custodian')).not.toBeNull();
+		expect(over16(shadow, rowHost)).toEqual([]);
 	});
 
 	// iOS Safari zooms the host's page when a focused control computes below 16px. the registry's
@@ -2425,6 +2490,21 @@ describe('the address screen', () => {
 		return { address: address as HTMLButtonElement, memo: memo as HTMLButtonElement };
 	};
 
+	// the deposit screen under the card's cap: the block stands where the card's root does in
+	// this harness (`drawn` above), so it takes the card part the collapse in ./tokens.css is
+	// scoped to, and at a 40px host root nothing it drew computes over 16px.
+	it('draws nothing over 16px on the address screen, on a host whose root is 40px', () => {
+		document.documentElement.style.fontSize = '40px';
+		const root = drawn();
+		root.setAttribute('part', 'card');
+
+		const over = [...root.querySelectorAll('*')]
+			.filter((node) => parseFloat(getComputedStyle(node).fontSize) > 16)
+			.map((node) => `${node.tagName}.${node.className} ${getComputedStyle(node).fontSize}`);
+		expect(root.querySelector('.entry.total .value.amount')).not.toBeNull();
+		expect(over).toEqual([]);
+	});
+
 	it('sets every figure, the address and the memo in the monospace stack', () => {
 		const values = [...drawn().querySelectorAll('.value:not(.name)')].map(
 			(node) => getComputedStyle(node).fontFamily
@@ -2948,6 +3028,24 @@ describe('a payment row drawn beside the provider’s frame', () => {
 
 		expect(first.getBoundingClientRect().top).toBe(mount.getBoundingClientRect().top);
 		expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(20);
+	});
+
+	// the row's host is a light-DOM `div` (../embed/rows.ts), so a host page's generic `div` rule
+	// reaches it and the head inherits its size (`font: inherit` in ./rows.css): the band holds
+	// its own root the way `.ira-panel` in ./parts.css does, so no text in the row's shadow tree
+	// renders above the card's 16px (./tokens.css).
+	it('draws nothing over 16px in its shadow tree under a host div rule', () => {
+		const { head } = measured('paypal');
+		const rowShadow = head.getRootNode() as ShadowRoot;
+		const rowHost = rowShadow.host as HTMLElement;
+
+		page('div { font-size: 28px; }');
+
+		const over = Array.from(rowShadow.querySelectorAll('*'))
+			.filter((node) => parseFloat(getComputedStyle(node).fontSize) > 16)
+			.map((node) => `${node.tagName}.${node.className} ${getComputedStyle(node).fontSize}`);
+		expect(parseFloat(getComputedStyle(rowHost).fontSize)).toBe(28);
+		expect(over).toEqual([]);
 	});
 
 	// a row draws its rail's own mark from the shared method-marks table (../method-marks.ts).

@@ -491,12 +491,18 @@ describe('the root size', () => {
 		expect(computed('', 'font-size')).toBe('15.5px');
 	});
 
-	// no text on the card renders above 16px at any host root (./tokens.css): the type ladder's
-	// steps above the base collapse to it, so every step resolves to the base or under it even
-	// where the root itself stands at the 16px ceiling.
-	it('caps every type step at 16px under a host that inflated it', () => {
+	// a ladder pin, not the rendered-text hold: inside `[part~='card']` the ladder's steps
+	// above the base collapse to it (./tokens.css), while the shared ladder this probe
+	// stands on outside a card keeps its figures for the page's own text. the rendered hold
+	// is "draws nothing over 16px on a host whose root is 40px" in ./parts.browser.spec.ts.
+	it('caps every type step at 16px inside the card under a host that inflated it', () => {
 		document.documentElement.style.fontSize = '40px';
 
+		// outside a card the shared ladder keeps its steps over the base, at the clamped root.
+		expect(lengthOf('--_t-lg')).toBe('18px');
+		expect(lengthOf('--_t-xl')).toBe('22px');
+
+		probe.setAttribute('part', 'card');
 		const over = ['--_t-xs', '--_t-sm', '--_t-md', '--_t-lg', '--_t-xl'].filter(
 			(token) => parseFloat(lengthOf(token)) > 16
 		);

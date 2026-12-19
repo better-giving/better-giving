@@ -128,14 +128,17 @@
 /*
  * the registry's large button and its bottom sheet's head and title are set at `1.125` of the
  * base (`--ds-text-lg` in ../registry/styles/button-css.css and
- * ../registry/styles/bottom-sheet-css.css), over the 16px no text on this card renders above
- * (./tokens.css, the twelfth gap there): the three stand at the card's base, told apart by
- * weight, colour and spacing alone. this sheet is adopted after the registry's, so the rule
- * takes the size by order at the registry's own weight.
+ * ../registry/styles/bottom-sheet-css.css), over the 16px no text the card draws renders
+ * above (./tokens.css, the twelfth gap there): inside the card the three stand at the
+ * card's base, told apart by weight, colour and spacing alone. scoped to `[part~='card']`
+ * for the reason the ladder's collapse in ./tokens.css is: this sheet is also linked on
+ * pages outside the card, supporter routes among them, whose own large buttons are not
+ * the card's to cap. the scope outranks the registry's bare class, so inside the card
+ * the rule takes the size.
  */
-.ds-btn-lg,
-.ds-bottom-sheet-head,
-.ds-bottom-sheet-title {
+[part~='card'] .ds-btn-lg,
+[part~='card'] .ds-bottom-sheet-head,
+[part~='card'] .ds-bottom-sheet-title {
 	font-size: var(--_t-md);
 }
 
@@ -1377,8 +1380,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * value starting at that column's left edge reads as a second label.
  *
  * `.figure` is deliberately not reused for it: that class is what the money is in — the fee row
- * selects it, the total draws it larger and ./motion.css moves it — so a name wearing it would be
- * drawn and animated as an amount by every one of those rules.
+ * selects it and the total sets its size and weight — so a name wearing it would be
+ * drawn as an amount by every one of those rules.
  *
  * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
  * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
@@ -2296,9 +2299,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 
 /*
  * the receipt is the takeover. the figure stands at the same size on the block on the review
- * step and on the block a donor is charged against — both steps collapse to the base
- * (./tokens.css) — which is what makes the total on a correction recognisably the total they
- * were shown rather than a new number on a new screen.
+ * step and on the block a donor is charged against — inside the card both steps collapse to
+ * the base (./tokens.css) — which is what makes the total on a correction recognisably the
+ * total they were shown rather than a new number on a new screen.
  */
 .takeover .row.total .figure {
 	font-size: var(--_t-xl);

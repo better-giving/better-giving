@@ -159,10 +159,13 @@
  *
  * the registry sets its large button and its bottom sheet's head and title at `1.125` of the
  * base (`--ds-text-lg` in ../registry/styles/button-css.css and
- * ../registry/styles/bottom-sheet-css.css), over the 16px no text on this card renders above:
- * `.ds-btn-lg`, `.ds-bottom-sheet-head` and `.ds-bottom-sheet-title` in ./parts.css hold those
- * three at the card's base, and "draws nothing over 16px on a host whose root is 40px" in
- * ./parts.browser.spec.ts holds the hold — a twelfth.
+ * ../registry/styles/bottom-sheet-css.css), over the 16px no text the card draws renders
+ * above: the card-scoped `.ds-btn-lg`, `.ds-bottom-sheet-head` and `.ds-bottom-sheet-title`
+ * in ./parts.css hold those three at the card's base inside `[part~='card']` alone, and
+ * "draws nothing over 16px on a host whose root is 40px" in ./parts.browser.spec.ts holds
+ * it on the drawn card — a twelfth. the scope is the card's alone, as the ladder's collapse
+ * below is: ./parts.css is linked on pages outside the card, and a donor page's own large
+ * buttons there are not the card's to cap.
  *
  * no shade is ever made with alpha. a translucent fill takes on whatever the host's page put behind
  * it, and this component is painted onto a page it cannot see; the registry's alpha steps
@@ -323,28 +326,35 @@
 	 * 11.25px at the bottom of the clamp band, and a consumer added under a parent already at
 	 * `--_t-sm` compounds to 10.5px before the band is counted at all.
 	 *
-	 * `--_t-md` is the base and it is the card's whole rule: nothing goes above it, and only an
-	 * error and fine print go below it, because no text on the card renders above 16px and the
-	 * clamped root's ceiling is that 16px. every figure a donor reads — the presets, the amount they
+	 * `--_t-md` is the base. the ladder stated here is shared: this block sits on `:host` and
+	 * on a donor page's `[data-donate-root]` alike
+	 * (packages/app/src/lib/donate/page-root.tsx), so its upper steps are the page's and the
+	 * supporter area's headings besides the card's, and they keep their figures here. the
+	 * card's own rule — nothing the card draws goes above the base at any host root, and the
+	 * base itself stops at the clamped root's 16px ceiling — is stated on the
+	 * card node alone, in the `[part~='card']` block after this one, which collapses
+	 * `--_t-lg` and `--_t-xl` to the base for the card's descendants and for nothing outside
+	 * it. every figure a donor reads on the card — the presets, the amount they
 	 * type, the currency symbol beside it — sits on that base, because a figure set larger than the
 	 * field it is typed into is a size that ranks the two rather than a size that reads. the entry is
 	 * told apart from the shortcuts by its edge and its caret instead (`[part~='amount-input']` in
-	 * ./parts.css); the box is the one floor for both (`--_row-min` below). a heading and the label
-	 * on the button that sends the gift stand at the base too, told apart by weight, colour and
-	 * spacing alone: the heading by `--_w-bold` below, and the button by the hold on `.ds-btn-lg`
-	 * in ./parts.css (the twelfth gap above).
+	 * ./parts.css); the box is the one floor for both (`--_row-min` below). a heading on the card
+	 * and the label on the button that sends the gift stand at the base too, told apart by
+	 * weight, colour and spacing alone: the heading by `--_w-bold` below, and the button by
+	 * the card-scoped hold on `.ds-btn-lg` in ./parts.css (the twelfth gap above).
 	 *
-	 * `--_t-lg` and `--_t-xl` stay as the names their consumers already read — the headings, the
-	 * receipt's total, and the coin amount on the address screen that stands where that total
-	 * would — and both collapse to the base, so no consumer of either step renders above it at
-	 * any host root. "caps every type step at 16px under a host that inflated it" in
-	 * ./tokens.browser.spec.ts holds the collapse.
+	 * `--_t-lg` and `--_t-xl` stay as the names their card consumers already read — the
+	 * headings and the receipt's total — and inside the card both collapse to the base, so
+	 * no consumer of either step inside the card renders above it at any host root.
+	 * "caps every type step at 16px inside the card under a host that inflated it" in
+	 * ./tokens.browser.spec.ts pins that ladder inside the card; the rendered-text hold is
+	 * "draws nothing over 16px on a host whose root is 40px" in ./parts.browser.spec.ts.
 	 */
 	--_t-xs: 0.75em;
 	--_t-sm: 0.875em;
 	--_t-md: 1em;
-	--_t-lg: 1em;
-	--_t-xl: 1em;
+	--_t-lg: 1.125em;
+	--_t-xl: 1.375em;
 
 	/*
 	 * three weights, sized for an inherited host face: a host's face may ship 400 and 700 and
@@ -745,6 +755,23 @@
 	--_move-state: var(--_dur-fast) var(--_ease-enter);
 	--_move-enter: var(--_dur-screen) var(--_ease-enter);
 	--_move-press: var(--_dur-fast) var(--_ease-exit);
+}
+
+/*
+ * the card's own cap, on the card node alone: inside `[part~='card']` the ladder's two steps
+ * over the base collapse to it, so no consumer of either step there renders above the base,
+ * and the base stops at the clamped root's 16px ceiling. the card node carries that part
+ * in the shadow tree (../views.ts and ../element.ts), and this sheet is adopted in that
+ * tree, so the collapse reaches every descendant the card draws there — its headings, its
+ * receipt's total and the `block-size` sums in ./layout.css and ./parts.css that read the
+ * same steps — and, through inheritance across each nested root's host and each slot, the
+ * rows and panels standing inside it. on a donor page this sheet is also linked in the
+ * light DOM, where no node carries the part outside the element's shadow tree, so the
+ * page's and the supporter area's own text keeps the shared ladder above.
+ */
+[part~='card'] {
+	--_t-lg: var(--_t-md);
+	--_t-xl: var(--_t-md);
 }
 
 /*

@@ -191,9 +191,9 @@ describe('stripeAppearance', () => {
 
 	it("draws the typed field at the length the card's own fields carry", () => {
 		// both halves of `[part~='field']` in ./parts.css, which the root the provider is given sits
-		// under: the floor holds at the bottom of the clamp band, and the cap holds over its top.
+		// under: the floor holds at the bottom of the clamp band, and the root holds at its top.
 		const floored = stripeAppearance(reader({ 'font-size': '15px' }));
-		const raised = stripeAppearance(reader({ 'font-size': '18px' }));
+		const raised = stripeAppearance(reader({ 'font-size': '16px' }));
 
 		expect(floored.rules['.Input']?.fontSize).toBe('16px');
 		expect(raised.rules['.Input']?.fontSize).toBe('16px');
@@ -207,10 +207,36 @@ describe('stripeAppearance', () => {
 		// padding around a line 1.25 / 0.875 of the field's size, plus the edge. both halves follow
 		// the card's root, and the line follows the floored size rather than the root itself.
 		const floored = stripeAppearance(reader({ 'font-size': '15px' }));
-		const raised = stripeAppearance(reader({ 'font-size': '18px' }));
+		const raised = stripeAppearance(reader({ 'font-size': '16px' }));
 
 		expect(floored.rules['.Input']).toMatchObject({ padding: '9.375px', lineHeight: '22.8571px' });
-		expect(raised.rules['.Input']).toMatchObject({ padding: '11.25px', lineHeight: '22.8571px' });
+		expect(raised.rules['.Input']).toMatchObject({ padding: '10px', lineHeight: '22.8571px' });
+	});
+
+	// the boundary pin: an 18px root cannot reach this module through the card's cascade, whose
+	// clamp stops at 16px (./tokens.css), but the probe that reads the root is a light-DOM node
+	// a host page can move past it (./resolve.ts), so the root is clamped here and every size
+	// derived from it — the rows' base, the spacing unit, the rails' pads, the field and its
+	// padding — stands at the 16px root's figures rather than at 18px ones.
+	it('clamps a root over the cap at the boundary, and every size derived from it with it', () => {
+		const over = stripeAppearance(reader({ 'font-size': '18px' }));
+
+		expect(over.variables.fontSizeBase).toBe('14px');
+		expect(over.variables.accordionItemLabelFontSize).toBe('14px');
+		expect(over.variables.spacingUnit).toBe('4px');
+		expect(over.variables.accordionItemSpacing).toBe('20px');
+		expect(over.rules['.Input']).toMatchObject({
+			fontSize: '16px',
+			padding: '10px',
+			lineHeight: '22.8571px'
+		});
+		expect(over.rules['.Label']?.fontSize).toBe('14px');
+		expect(over.rules['.AccordionItem']).toMatchObject({
+			paddingTop: '12px',
+			paddingBottom: '12px',
+			paddingLeft: '16px',
+			paddingRight: '16px'
+		});
 	});
 
 	// each half is sent on its own resolving, so each is dropped on its own.

@@ -198,8 +198,17 @@ function sheetLengths(): SheetLengths {
 
 /** the lengths the first step is drawn at, each off the rule that draws it. */
 function readSheets() {
-	/** the card's own custom properties, as its `:host` block declares them. */
-	const host = declarations(tokenSheet, ':host');
+	/**
+	 * the card's own custom properties, as its `:host` block declares them, with the card
+	 * node's own re-declarations over them: every length reckoned here is drawn inside
+	 * `[part~='card']`, where ../styles/tokens.css collapses `--_t-lg` and `--_t-xl` to the
+	 * base, so a step read off the shared ladder alone would reckon the head a step taller
+	 * than the card draws it.
+	 */
+	const host = {
+		...declarations(tokenSheet, ':host'),
+		...declarations(tokenSheet, "[part~='card']")
+	};
 	/** the card's font size, which is what every `em` on the step resolves against. */
 	const cardSize = px('var(--_root-size)', host, { em: ROOT, rem: ROOT });
 	const length = (value: string, scope: Scope = host): number =>
