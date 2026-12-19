@@ -10,8 +10,11 @@
  * the card's height never animates. this component is embedded in a page it cannot see, and a
  * container that resizes itself over 200ms inside someone else's layout pushes their content
  * around after they have finished laying it out. so nothing here transitions `block-size`,
- * `height`, `padding`, `margin` or `font-size`, and the two rules that could change a box —
- * the press feedback and the receipt's continuity — use `scale`, which paints without reflowing.
+ * `height`, `padding`, `margin` or `font-size`, and the one rule that could change a box —
+ * the press feedback — uses `scale`, which paints without reflowing. the receipt's continuity
+ * needs no rule of its own: inside the card its total stands at one size on the review step
+ * and on a takeover (./tokens.css), and the takeover's entry below leaves the receipt out of
+ * its fade, so the figure a donor authorizes is already the figure they just saw.
  * the one exception is a disclosure opening, which is user-initiated and grows downward.
  *
  * nothing a container query changes is transitioned. `grid-template-columns`, `display` and
@@ -75,19 +78,6 @@
 
 [data-moved] .takeover:not([hidden]) > :not(.receipt-slot) {
 	animation: screen-enter var(--_move-enter) both;
-}
-
-/*
- * the most motivated animation in the component. between the review step and a takeover the
- * receipt is one node that moved, and its total grows from `--_t-lg` to `--_t-xl`. the donor has to
- * recognise the figure they are authorizing as the figure they just saw, so the growth is shown
- * rather than jumped — as a `scale` from the ratio between those two sizes, because animating
- * `font-size` would reflow the card while it ran. the origin is the figure's own right edge, which
- * is the column every figure in the receipt is aligned to.
- */
-[data-moved] .takeover .row.total .figure {
-	transform-origin: 100% 50%;
-	animation: money-continuity var(--_move-enter) both;
 }
 
 /*
@@ -313,12 +303,5 @@
 		opacity: 0;
 		/* raw-length-ok: the offset above, the other way. */
 		translate: -0.75em 0;
-	}
-}
-
-/* 0.818 is `--_t-lg` over `--_t-xl`: the figure starts at the size it was last drawn. */
-@keyframes money-continuity {
-	from {
-		scale: 0.818;
 	}
 }

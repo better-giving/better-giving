@@ -28,7 +28,16 @@
 	display: block;
 }
 
+/*
+ * the row's host is a light-DOM `div` (../embed/rows.ts), so a host page's `div { font-size: … }`
+ * reaches its host element and the head inherits that size (`font: inherit` at `.head` below);
+ * resetting the band to `--_root-size` inside the shadow root keeps `em`-scaled `.name` and
+ * `.mark` locked to the card's clamped root, the way `.ira-panel` in ./parts.css holds its own
+ * panel, without writing inline style text on the host. "draws nothing over 16px in its shadow
+ * tree under a host div rule" in ./parts.browser.spec.ts holds it.
+ */
 .band {
+	font-size: var(--_root-size);
 	border: var(--_border) solid var(--_edge-control);
 	border-radius: var(--_r-in);
 	background: var(--_n1);

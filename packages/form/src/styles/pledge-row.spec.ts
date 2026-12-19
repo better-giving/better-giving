@@ -68,7 +68,7 @@ describe('a pledge’s detail labels', () => {
 const PENDING = `.takeover:has(> .pledge:not([hidden])):has(.pledge-details:not([hidden]))`;
 
 describe('a pledge’s pending screen', () => {
-	it('sets its heading a step under the other takeovers’', () => {
+	it('sets its heading at the step heading’s step', () => {
 		expect(stated(`${PENDING} [part~='heading']`, 'font-size')).toBe('var(--_t-lg)');
 	});
 

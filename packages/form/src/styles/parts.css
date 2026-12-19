@@ -126,6 +126,23 @@
 }
 
 /*
+ * the registry's large button and its bottom sheet's head and title are set at `1.125` of the
+ * base (`--ds-text-lg` in ../registry/styles/button-css.css and
+ * ../registry/styles/bottom-sheet-css.css), over the 16px no text the card draws renders
+ * above (./tokens.css, the twelfth gap there): inside the card the three stand at the
+ * card's base, told apart by weight, colour and spacing alone. scoped to `[part~='card']`
+ * for the reason the ladder's collapse in ./tokens.css is: this sheet is also linked on
+ * pages outside the card, supporter routes among them, whose own large buttons are not
+ * the card's to cap. the scope outranks the registry's bare class, so inside the card
+ * the rule takes the size.
+ */
+[part~='card'] .ds-btn-lg,
+[part~='card'] .ds-bottom-sheet-head,
+[part~='card'] .ds-bottom-sheet-title {
+	font-size: var(--_t-md);
+}
+
+/*
  * the open list of payment methods draws no line between its rows. a row answers a pointer on rung 3
  * and a press on rung 4, each one lighter than the registry's option row, so the rounded highlight
  * stays soft. the row's padding and its inset focus ring are the registry's.
@@ -1363,8 +1380,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * value starting at that column's left edge reads as a second label.
  *
  * `.figure` is deliberately not reused for it: that class is what the money is in — the fee row
- * selects it, the total draws it larger and ./motion.css moves it — so a name wearing it would be
- * drawn and animated as an amount by every one of those rules.
+ * selects it and the total sets its size and weight — so a name wearing it would be
+ * drawn as an amount by every one of those rules.
  *
  * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
  * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
@@ -2281,9 +2298,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the receipt is the takeover. the only difference between the block on the review step and the
- * block a donor is charged against is the size of the figure, which is what makes the total on a
- * correction recognisably the total they were shown rather than a new number on a new screen.
+ * the receipt is the takeover. the figure stands at the same size on the block on the review
+ * step and on the block a donor is charged against — inside the card both steps collapse to
+ * the base (./tokens.css) — which is what makes the total on a correction recognisably the
+ * total they were shown rather than a new number on a new screen.
  */
 .takeover .row.total .figure {
 	font-size: var(--_t-xl);

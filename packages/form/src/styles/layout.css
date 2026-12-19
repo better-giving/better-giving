@@ -19,7 +19,7 @@
  *
  * the breakpoints are `em`, not `rem`, and that is the whole point of the root clamp. inside an
  * `@container` condition a font-relative `em` resolves against the query container's own
- * font-size — the card's, which ../styles/tokens.css clamps into [15px, 18px] — while `rem` would
+ * font-size — the card's, which ../styles/tokens.css clamps into [15px, 16px] — while `rem` would
  * resolve against the host document's root, which is exactly the value the clamp exists to
  * defend against. a host running `html { font-size: 62.5% }` would otherwise move a 22rem
  * breakpoint to 220px and put three tiles in a 240px sidebar.
@@ -177,7 +177,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: var(--donate-reserve, 527px);
+	min-height: var(--donate-reserve, 524px);
 	max-height: var(--donate-reserve, none);
 	contain: paint;
 }

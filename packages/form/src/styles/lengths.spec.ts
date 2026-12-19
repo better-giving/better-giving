@@ -93,7 +93,10 @@ describe('px', () => {
 	it('resolves max(), min() and clamp()', () => {
 		expect(px('max(16px, 0.75em)', scope, { em: 16, rem: 16 })).toBe(16);
 		expect(px('min(16px, 0.75em)', scope, { em: 16, rem: 16 })).toBe(12);
-		expect(px('clamp(15px, 1rem, 18px)', scope, { em: 16, rem: 12 })).toBe(15);
+		expect(px('clamp(15px, 1rem, 16px)', scope, { em: 16, rem: 12 })).toBe(15);
+		// the card's own clamp (`--_root-size` in ./tokens.css) at a host root over its ceiling:
+		// the reckoning in ../embed/reservation.ts reads the ceiling, not the root.
+		expect(px('clamp(15px, 1rem, 16px)', scope, { em: 16, rem: 40 })).toBe(16);
 	});
 
 	it('keeps a unitless number a number', () => {
