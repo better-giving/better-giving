@@ -105,6 +105,17 @@ export interface ConfigEnv {
 	 * address, and nothing in this app reads a stage, so it is typed the way `CHARIOT_API_URL` is.
 	 */
 	readonly QUICKBOOKS_API_URL?: string;
+	/**
+	 * the one return address registered on an Intuit app many deployments share. unset, Intuit sends
+	 * the browser back to this deployment's own `/quickbooks/callback`. set only beside
+	 * `QUICKBOOKS_SITE_LABEL` (../accounting/connect-link.ts, `readConnectReturn`).
+	 */
+	readonly QUICKBOOKS_REDIRECT_URI?: string;
+	/**
+	 * this deployment's label at that shared return address: the front of every `state`, which is
+	 * how the address forwards the browser back here. a DNS label.
+	 */
+	readonly QUICKBOOKS_SITE_LABEL?: string;
 	/** the mail host's submission hostname, e.g. `smtp.resend.com`. */
 	readonly SMTP_HOST?: string;
 	/**
@@ -208,7 +219,9 @@ export const CONFIG_VAR_NAMES = [
 	'NOWPAYMENTS_OUTCOME_CURRENCY',
 	'QUICKBOOKS_CLIENT_ID',
 	'QUICKBOOKS_CLIENT_SECRET',
-	'QUICKBOOKS_API_URL'
+	'QUICKBOOKS_API_URL',
+	'QUICKBOOKS_REDIRECT_URI',
+	'QUICKBOOKS_SITE_LABEL'
 ] as const satisfies readonly (keyof ConfigEnv)[];
 
 /**

@@ -34,8 +34,17 @@ const REQUIRED = [
 	'QUICKBOOKS_API_URL'
 ] as const satisfies readonly (keyof ConfigEnv)[];
 
-/** a variable in {@link REQUIRED}. */
-export type QuickbooksKeyName = (typeof REQUIRED)[number];
+/**
+ * the shared return address and this deployment's label at it, which are set together or not at all
+ * (`unusableReturnKeys` in ./connect-link.ts).
+ */
+const SHARED_RETURN = [
+	'QUICKBOOKS_REDIRECT_URI',
+	'QUICKBOOKS_SITE_LABEL'
+] as const satisfies readonly (keyof ConfigEnv)[];
+
+/** a variable in {@link REQUIRED}, or one half of {@link SHARED_RETURN}. */
+export type QuickbooksKeyName = (typeof REQUIRED)[number] | (typeof SHARED_RETURN)[number];
 
 /**
  * the variables in {@link REQUIRED} that are not set, in that order. none is what reaching Intuit

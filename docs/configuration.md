@@ -25,6 +25,7 @@ One install serves one organisation. The profile below is that organisation's. A
 | `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_OUTCOME_CURRENCY` | [NOWPayments](#nowpayments) |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional. [The spam check](#the-spam-check) |
 | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_API_URL` | Optional. [QuickBooks](#quickbooks) |
+| `QUICKBOOKS_REDIRECT_URI`, `QUICKBOOKS_SITE_LABEL` | Optional, set together. A shared return address ([QuickBooks](#quickbooks)) |
 
 ## Sign-in
 
@@ -148,6 +149,8 @@ Register an app with Intuit first. At [developer.intuit.com](https://developer.i
 Register the return address on that same app, under Redirect URIs: this deployment's address followed by `/quickbooks/callback`, for example `https://donate.example.org/quickbooks/callback`. Without it registered, Intuit refuses the round trip and no company can be connected: the address sent to Intuit has to match one on the app to the character. A Development pair accepts a localhost redirect, so connecting a sandbox company from `pnpm dev` needs no tunnel. A Production pair accepts only `https` and refuses localhost and an IP address. A rehearsal deployment answers at its own address, so register that one too, or use a second app for it.
 
 Then put the pair in `.env` and connect the company from Books. Set `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, and `QUICKBOOKS_API_URL`, recreate, then in `/admin` open Books → QuickBooks, where Setup shows the redirect address to copy, and press Choose a company. Intuit's consent screen opens. The callback stores the connection and shows its own page. Books is the Back to Books link on that page. The API address is which of Intuit's two this deployment talks to: `https://sandbox-quickbooks.api.intuit.com` for a sandbox company's Development pair, `https://quickbooks.api.intuit.com` for a real company's.
+
+One Intuit app can serve many deployments through a shared return address. Intuit matches redirect URIs exactly and takes no wildcard, so an app shared by many deployments registers one address, and that address sends each browser on to its own deployment's `/quickbooks/callback`. Set `QUICKBOOKS_REDIRECT_URI` to that registered address (an `http` or `https` URL with no `#` fragment, which Intuit refuses) and `QUICKBOOKS_SITE_LABEL` to this deployment's label there (lowercase letters, digits and inner hyphens, at most 63 characters). Set both or neither: with only one set, or either in the wrong form, no company can be connected until it is fixed. The address forwards each browser to the label's own host, and the `state` cookie belongs to the host Books started on, so `BETTER_AUTH_URL` has to be that same host: on any other, every return is refused. With both set, the consent screen and the code exchange both send the shared address, every OAuth `state` opens with the label and a `.`, and this deployment registers no address of its own. The client id, secret and API address all come from whoever runs the shared app: keys from a new app would not match the registered address. Whatever the address forwards, this deployment still checks the state's signature, label and expiry against the cookie it set before it exchanges the code.
 
 Back on Books, three things finish it:
 

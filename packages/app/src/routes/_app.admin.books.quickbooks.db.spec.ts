@@ -147,6 +147,8 @@ describe('the setup step', () => {
 
 		expect(screen.quickbooks).toMatchObject({
 			unsetKeys: ['QUICKBOOKS_CLIENT_ID', 'QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_API_URL'],
+			appKeysSet: false,
+			shared: false,
 			callback: `${ORIGIN}/quickbooks/callback`,
 			company: null
 		});
@@ -161,11 +163,130 @@ describe('the setup step', () => {
 		expect(screen.quickbooks?.callback).toBe('https://donate.example.org/quickbooks/callback');
 	});
 
+	// a shared return address is registered on an app this deployment's operator does not hold.
+	it('names no address to register behind a shared return address', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'hope-house'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: [],
+			appKeysSet: true,
+			shared: true,
+			callback: null
+		});
+	});
+
+	// a new app's keys would not match the address the shared app registered.
+	it('tells a key short behind a usable shared address apart from one short of its own app', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_CLIENT_SECRET: '',
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'hope-house'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_CLIENT_SECRET'],
+			appKeysSet: false,
+			shared: true
+		});
+	});
+
+	// a usable address makes the keys the shared app's own while its label is still missing.
+	it('names the missing half where only one of the shared return pair is set', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({ ...KEYS, QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback' })
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_SITE_LABEL'],
+			appKeysSet: true,
+			shared: true,
+			callback: null
+		});
+		const labelOnly = await drawn(
+			deployer,
+			envWith({ ...KEYS, QUICKBOOKS_SITE_LABEL: 'hope-house' })
+		);
+		expect(labelOnly.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_REDIRECT_URI'],
+			shared: false,
+			callback: null
+		});
+	});
+
+	// connect would refuse it, so Books names it rather than drawing the press.
+	it('names a site label that is not a DNS label', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'Hope.House'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_SITE_LABEL'],
+			callback: null
+		});
+	});
+
+	// an address in the wrong form is no shared address, so the keys missing are this deployment's own.
+	it('reads an address in the wrong form as no shared address', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_CLIENT_SECRET: '',
+				QUICKBOOKS_REDIRECT_URI: 'give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'hope-house'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_REDIRECT_URI'],
+			appKeysSet: false,
+			shared: false,
+			callback: null
+		});
+	});
+
+	// the label is a fault of its own; the address alone says whose keys are missing.
+	it('asks for the shared app’s key behind a usable address whose label is not a DNS label', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_CLIENT_SECRET: '',
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'Hope.House'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_SITE_LABEL'],
+			appKeysSet: false,
+			shared: true,
+			callback: null
+		});
+	});
+
 	it('names no key once all three are set, and the one that is not where one is short', async () => {
-		expect((await drawn()).quickbooks?.unsetKeys).toEqual([]);
+		expect((await drawn()).quickbooks).toMatchObject({ unsetKeys: [], appKeysSet: true });
 		expect(
-			(await drawn(deployer, envWith({ ...KEYS, QUICKBOOKS_API_URL: '' }))).quickbooks?.unsetKeys
-		).toEqual(['QUICKBOOKS_API_URL']);
+			(await drawn(deployer, envWith({ ...KEYS, QUICKBOOKS_API_URL: '' }))).quickbooks
+		).toMatchObject({ unsetKeys: ['QUICKBOOKS_API_URL'], appKeysSet: false, shared: false });
 	});
 });
 

@@ -5,9 +5,10 @@ import { operatorLinks } from '$lib/admin/operator-links';
 import { APP_NAME } from '$lib/admin/screen-title';
 import {
 	CLEARED_CONNECT_STATE_COOKIE,
-	connectFlowOrigin,
 	connectStateFrom,
-	QUICKBOOKS_CALLBACK_PATH
+	readConnectReturn,
+	readConnectState,
+	RETURN_PAIR_RULE
 } from '$lib/server/accounting/connect-link';
 import {
 	connectQuickbooks,
@@ -16,7 +17,8 @@ import {
 } from '$lib/server/accounting/connection';
 import { createAccountingProvider } from '$lib/server/accounting/factory';
 import { queueOwedReversals } from '$lib/server/accounting/outbox';
-import { readAuthEnv } from '$lib/server/auth';
+import { readAuthEnv, resolveAuthSecret } from '$lib/server/auth';
+import { SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
 import { servedProcessors } from '$lib/server/payments/factory';
 import { secretEquals } from '$lib/server/secret-compare';
 import { database, platform } from '../context';
@@ -27,7 +29,10 @@ import type { Route } from './+types/quickbooks.callback';
 // public for ./quickbooks.connect.tsx's reason and named on ../routes.spec.ts's list with it: the
 // caller is a browser arriving from somebody else's site, holding no session this deployment could
 // ask for. what stands in for one is the `state` that went out in a cookie on that same browser,
-// checked before anything is exchanged ($lib/server/accounting/connect-link.ts).
+// checked before anything is exchanged ($lib/server/accounting/connect-link.ts): the cookie and the
+// query have to agree, and the value has to carry this deployment's signature, this deployment's
+// label and an expiry still ahead. agreement alone is no check here, since a caller writes both
+// halves of a request they send themselves.
 //
 // **the cookie is what makes the round trip single-use.** the start address is signed rather than
 // spendable — nothing is spendable once without storage — so what cannot happen twice is this: the
@@ -88,8 +93,10 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 /**
  * why a trip back was refused.
  *
- *   state       — the browser carried no `state` cookie, or not the one that went out. the round
- *                 trip was not this deployment's, or it has already been spent.
+ *   state       — the browser carried no `state` cookie, or not the one that went out, or one this
+ *                 deployment did not sign, or signed for another label, or signed over ten minutes
+ *                 ago. the round trip was not this deployment's, or it has already been spent, or
+ *                 the shared return address stopped reading as a pair (logged as such).
  *   cancelled   — the operator cancelled on Intuit's consent screen, which comes back as
  *                 `error=access_denied` and no code (RFC 6749 §4.1.2.1).
  *   unavailable — Intuit came back with `temporarily_unavailable` or `server_error`: its trouble,
@@ -132,6 +139,34 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		return refused('state', 403);
 	}
 
+	const db = context.get(database);
+	const { env } = context.get(platform);
+	const authEnv = readAuthEnv(env);
+	const signingKey = await resolveAuthSecret(db, authEnv);
+	if (!signingKey.ok) {
+		// ./quickbooks.connect.tsx's answer to the same absence, for its reasons.
+		console.error('a QuickBooks callback could not be checked — no signing key:', signingKey.cause);
+		throw data(SIGNING_KEY_UNREADABLE, { status: 500, headers: spent });
+	}
+	const back = readConnectReturn(env, authEnv, url);
+	if (back === null) {
+		return refused(
+			'state',
+			403,
+			`the shared return values are not usable, so no state can be read: ${RETURN_PAIR_RULE}`
+		);
+	}
+	if (
+		!(await readConnectState({
+			secret: signingKey.secret,
+			label: back.label,
+			state: sent,
+			now: new Date()
+		}))
+	) {
+		return refused('state', 403);
+	}
+
 	if (error === 'access_denied') return refused('cancelled', 400);
 	if (error !== null && INTUIT_TROUBLE.has(error)) return refused('unavailable', 503);
 	if (error !== null) return refused('request', 400);
@@ -142,17 +177,16 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const realmId = url.searchParams.get('realmId');
 	if (code === null || realmId === null) return refused('request', 400);
 
-	const db = context.get(database);
-	const { env } = context.get(platform);
 	const provider = createAccountingProvider(env, db);
 
 	const tokens = await provider.exchangeCode({
 		code,
 		// byte for byte what ./quickbooks.connect.tsx sent, which is what Intuit compares it against.
 		// the host this request arrived on is not that: Intuit sends the browser to the address it
-		// holds, and a deployment answering on a second hostname could be reached at one it was never
-		// registered with ($lib/server/accounting/connect-link.ts).
-		redirectUri: `${connectFlowOrigin(readAuthEnv(env), url)}${QUICKBOOKS_CALLBACK_PATH}`
+		// holds — this deployment's own, or the shared one that forwarded it here — and a deployment
+		// answering on a second hostname could be reached at one it was never registered with
+		// ($lib/server/accounting/connect-link.ts).
+		redirectUri: back.redirectUri
 	});
 	// 502 rather than 400: the code was Intuit's to issue and this deployment's to spend, and
 	// nothing the browser carried is what went wrong.

@@ -31,6 +31,8 @@ const NOTHING_PICKED = {
 /** a deployment holding Intuit's keys and no company. */
 const UNCONNECTED: QuickbooksScreen = {
 	unsetKeys: [],
+	appKeysSet: true,
+	shared: false,
 	callback: CALLBACK,
 	company: null,
 	chart: null,
@@ -41,6 +43,8 @@ const UNCONNECTED: QuickbooksScreen = {
 /** a company connected, its chart read, and every account it needs picked. */
 const SYNCING: QuickbooksScreen = {
 	unsetKeys: [],
+	appKeysSet: true,
+	shared: false,
 	callback: CALLBACK,
 	company: {
 		name: 'Riverbank Trust',
@@ -143,7 +147,8 @@ it('draws no QuickBooks for a member’s session', () => {
 it('gives a deployment without Intuit’s keys the server steps and the address to register', () => {
 	const { root } = screen({
 		...UNCONNECTED,
-		unsetKeys: ['QUICKBOOKS_CLIENT_ID', 'QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_API_URL']
+		unsetKeys: ['QUICKBOOKS_CLIENT_ID', 'QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_API_URL'],
+		appKeysSet: false
 	});
 	const setup = step(root, 'Setup');
 
@@ -152,13 +157,52 @@ it('gives a deployment without Intuit’s keys the server steps and the address 
 	expect(setup.textContent).toContain('Ask whoever set up this site to add it.');
 	expect(setup.textContent).toContain('For whoever runs the server');
 	expect(setup.textContent).toContain('docker compose up -d --force-recreate app');
+	expect(setup.textContent).toContain('and add the address below to its redirect URIs.');
 	expect(setup.textContent).toContain('Add this to your Intuit app’s redirect URIs');
 	expect(setup.textContent).toContain(CALLBACK);
 	expect(root.textContent).toContain('Not connected');
 });
 
+it('asks for the shared app’s keys behind a shared return address, and names no address to register', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET'],
+		appKeysSet: false,
+		shared: true,
+		callback: null
+	});
+	const setup = step(root, 'Setup');
+
+	expect(setup.textContent).toContain('Needs the shared Intuit app’s keys on the server');
+	expect(setup.textContent).toContain('Use the shared Intuit app’s keys, from whoever runs it');
+	expect(setup.textContent).toContain('Set this line in .env');
+	expect(setup.textContent).not.toContain('Intuit Developer');
+	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
+	expect(setup.textContent).not.toContain('redirect URIs');
+	expect(setup.textContent).not.toContain('address below');
+	expect(setup.textContent).toContain('needs the keys of the Intuit app it shares');
+	expect(setup.textContent).not.toContain('needs an Intuit app');
+});
+
+it('tells a server holding every Intuit key to fix its shared return values, not to create an app', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		unsetKeys: ['QUICKBOOKS_REDIRECT_URI', 'QUICKBOOKS_SITE_LABEL'],
+		callback: null
+	});
+	const setup = step(root, 'Setup');
+
+	expect(setup.textContent).toContain('Needs the Intuit return address fixed on the server');
+	expect(setup.textContent).toContain('Ask whoever set up this site to fix it.');
+	expect(setup.textContent).toContain('Set these lines in .env');
+	expect(setup.textContent).toContain('QUICKBOOKS_REDIRECT_URI=<value>');
+	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
+	expect(setup.textContent).not.toContain('Intuit Developer');
+	expect(setup.textContent).not.toContain('needs an Intuit app');
+});
+
 it('names the `.env` line of each key the server is short of, and none it holds', () => {
-	const { root } = screen({ ...UNCONNECTED, unsetKeys: ['QUICKBOOKS_API_URL'] });
+	const { root } = screen({ ...UNCONNECTED, unsetKeys: ['QUICKBOOKS_API_URL'], appKeysSet: false });
 	const setup = step(root, 'Setup');
 
 	expect(setup.textContent).toContain('QUICKBOOKS_API_URL=<value>');
@@ -172,6 +216,53 @@ it('says the keys are on the server, and stands nothing else in Setup’s place'
 
 	expect(step(root, 'Setup').textContent).toContain('Your Intuit app’s keys are on the server.');
 	expect(step(root, 'Setup').textContent).not.toContain('For whoever runs the server');
+	expect(step(root, 'Setup').matches('details')).toBe(true);
+});
+
+// a fold with nothing beneath it would draw a caret that opens onto nothing.
+it('draws no fold for a finished Setup behind a shared return address', () => {
+	const { root } = screen({ ...UNCONNECTED, shared: true, callback: null });
+
+	expect(step(root, 'Setup').textContent).toContain(
+		'The shared Intuit app’s keys are on the server.'
+	);
+	expect(step(root, 'Setup').textContent).not.toContain('Your Intuit app’s keys');
+	expect(step(root, 'Setup').matches('details')).toBe(false);
+});
+
+// the address alone decides whose keys they are: a label still to fix does not make them a new app's.
+it('asks for the shared app’s keys behind a usable shared address whose label needs fixing', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_SITE_LABEL'],
+		appKeysSet: false,
+		shared: true,
+		callback: null
+	});
+	const setup = step(root, 'Setup');
+
+	expect(setup.textContent).toContain('Needs the shared Intuit app’s keys on the server');
+	expect(setup.textContent).not.toContain('Intuit Developer');
+	expect(setup.textContent).toContain('Set these lines in .env');
+	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
+});
+
+// with no usable shared address there is none to register either, so the steps send whoever runs
+// the server to create an app without pointing at an address below that is not there.
+it('tells a server short of a key and of a usable shared address to create an app, naming no address', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_REDIRECT_URI'],
+		appKeysSet: false,
+		callback: null
+	});
+	const setup = step(root, 'Setup');
+
+	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
+	expect(setup.textContent).toContain('Intuit Developer');
+	expect(setup.textContent).toContain('Set these lines in .env');
+	expect(setup.textContent).not.toContain('redirect URIs');
+	expect(setup.textContent).not.toContain('address below');
 });
 
 it('sends the connect press as the form it is', async () => {

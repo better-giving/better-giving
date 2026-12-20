@@ -1,7 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createStaticHandler, type LoaderFunction } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createStaticHandler, isRouteErrorResponse, type LoaderFunction } from 'react-router';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONNECT_LINK_LIFETIME_MS, mintConnectState } from '$lib/server/accounting/connect-link';
 import {
 	readQuickbooksConnection,
 	saveQuickbooksAccounts
@@ -19,6 +20,8 @@ import {
 	type LedgerAccount,
 	type TokenPair
 } from '$lib/server/accounting/provider';
+import { SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
+import { withSigningKeyUnreadable } from '$lib/server/auth/signing-key.testing';
 import { requestContext } from '../request-context';
 import * as callback from './quickbooks.callback';
 import type { Route } from './+types/quickbooks.callback';
@@ -27,8 +30,11 @@ import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 
-/** the deploy-time values a request reads, with none set and the spec limiters. */
-const env = readEnv({}, specRateLimiters());
+/** this deployment's signing key, set as the variable so a case can mint a `state` with it. */
+const SECRET = 'a-signing-key-as-long-as-a-real-one-would-be';
+
+/** the deploy-time values a request reads: the signing key alone, and the spec limiters. */
+const env = readEnv({ BETTER_AUTH_SECRET: SECRET }, specRateLimiters());
 
 // the trip back from Intuit, answered against a real database.
 //
@@ -47,7 +53,20 @@ const OWN = 'https://give.example.workers.dev';
 const PINNED = 'https://donate.example.org';
 const REALM = '4620816365';
 const OTHER_REALM = '9130357744';
-const STATE = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2';
+/** the shared return address and this deployment's label there. */
+const SHARED = 'https://give.example.net/quickbooks/callback';
+const LABEL = 'hope-house';
+const SHARED_RETURN = { QUICKBOOKS_REDIRECT_URI: SHARED, QUICKBOOKS_SITE_LABEL: LABEL };
+
+/** a `state` as ./quickbooks.connect.tsx mints one, with no label. */
+let STATE: string;
+
+beforeAll(async () => {
+	STATE = await mintConnectState({ secret: SECRET, label: null, now: new Date() });
+});
+
+/** the cookie a browser carries back with `state` in it. */
+const carrying = (state: string): string => `__Host-quickbooks_connect_state=${state}`;
 
 /** a chart holding an account for income, fees and undeposited funds, and a bank nothing posts to. */
 const CHART: readonly LedgerAccount[] = [
@@ -606,6 +625,49 @@ describe('GET /quickbooks/callback', () => {
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
 
+	// a caller who writes both the cookie and the query matches them against each other, so a match
+	// alone is no check: the value has to carry this deployment's signature.
+	it('refuses a cookie and a query that agree on a value nobody signed', async () => {
+		const unsigned = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2';
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state: unsigned },
+			carrying(unsigned)
+		);
+
+		expect(answered.status).toBe(403);
+		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
+		expect(stub.exchanges).toBe(0);
+		expect(await readQuickbooksConnection(db)).toBeNull();
+	});
+
+	it('refuses a signed state whose signature was changed', async () => {
+		// the signature's first character, since its last carries bits a decoder may drop.
+		const at = STATE.lastIndexOf('.') + 1;
+		const tampered = `${STATE.slice(0, at)}${STATE[at] === 'A' ? 'B' : 'A'}${STATE.slice(at + 1)}`;
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state: tampered },
+			carrying(tampered)
+		);
+
+		expect(answered.status).toBe(403);
+		expect(stub.exchanges).toBe(0);
+	});
+
+	it('refuses a signed state that has run out', async () => {
+		const stale = await mintConnectState({
+			secret: SECRET,
+			label: null,
+			now: new Date(Date.now() - CONNECT_LINK_LIFETIME_MS - 1)
+		});
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state: stale },
+			carrying(stale)
+		);
+
+		expect(answered.status).toBe(403);
+		expect(stub.exchanges).toBe(0);
+	});
+
 	it('refuses a trip back carrying no company to connect', async () => {
 		const answered = await back({ code: 'intuit-code', state: STATE });
 
@@ -694,5 +756,107 @@ describe('GET /quickbooks/callback', () => {
 		expect(answered.status).toBe(400);
 		expect(markup(answered.data)).toContain('Intuit turned the connection down.');
 		expect(stub.exchanges).toBe(0);
+	});
+});
+
+describe('GET /quickbooks/callback behind a shared return address', () => {
+	const labelled = (label: string) => mintConnectState({ secret: SECRET, label, now: new Date() });
+
+	it('connects, exchanging against the shared address rather than this deployment’s own', async () => {
+		const state = await labelled(LABEL);
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state },
+			carrying(state),
+			SHARED_RETURN
+		);
+
+		expect(answered.data).toMatchObject({ outcome: 'connected' });
+		expect(stub.redirectUri).toBe(SHARED);
+	});
+
+	// the shared address forwards by the label, and this deployment checks it again on arrival.
+	it('refuses a state signed for another label, and does not log it as setup', async () => {
+		const state = await labelled('other-house');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state },
+			carrying(state),
+			SHARED_RETURN
+		);
+		const line = logged.mock.calls.flat().join(' ');
+		logged.mockRestore();
+
+		expect(answered.status).toBe(403);
+		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
+		expect(line).toContain('refused (state)');
+		expect(line).not.toContain('not usable');
+		expect(stub.exchanges).toBe(0);
+	});
+
+	it('refuses a state with no label once the shared address is set', async () => {
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state: STATE },
+			carrying(STATE),
+			SHARED_RETURN
+		);
+
+		expect(answered.status).toBe(403);
+		expect(stub.exchanges).toBe(0);
+	});
+
+	// a setup fault and a forgery get the same page, and the log tells whoever runs the server which.
+	it('refuses every state where only half of the pair is set, and logs it as setup', async () => {
+		const state = await labelled(LABEL);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const answered = await back({ code: 'intuit-code', realmId: REALM, state }, carrying(state), {
+			QUICKBOOKS_REDIRECT_URI: SHARED
+		});
+		const line = logged.mock.calls.flat().join(' ');
+		logged.mockRestore();
+
+		expect(answered.status).toBe(403);
+		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
+		expect(line).toContain('the shared return values are not usable');
+		expect(line).toContain(
+			'QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are set together or not at all'
+		);
+		expect(stub.exchanges).toBe(0);
+	});
+});
+
+describe('GET /quickbooks/callback with no readable signing key', () => {
+	/**
+	 * whoever holds the tab holds no session, so the database's own error text stays in the logs,
+	 * and the browser is told a fixed sentence.
+	 */
+	it('answers with a fixed sentence, logs the cause, spends the cookie and exchanges nothing', async () => {
+		await withSigningKeyUnreadable(async (logged) => {
+			const url = new URL(`${OWN}/quickbooks/callback`);
+			url.search = new URLSearchParams({
+				code: 'intuit-code',
+				realmId: REALM,
+				state: STATE
+			}).toString();
+			const answered = await handler.query(
+				new Request(url, { headers: { cookie: carrying(STATE) } }),
+				{
+					requestContext: requestContext({
+						env: envWith({ BETTER_AUTH_SECRET: undefined }),
+						deferred: createDeferredWork(),
+						client
+					})
+				}
+			);
+			if (answered instanceof Response) throw new Error('the loader short-circuited');
+
+			expect(answered.statusCode).toBe(500);
+			const error = answered.errors?.[ROUTE_ID];
+			expect(isRouteErrorResponse(error) && error.data).toBe(SIGNING_KEY_UNREADABLE);
+			expect(answered.loaderHeaders[ROUTE_ID]?.get('set-cookie')).toContain('Max-Age=0');
+			const [prefix, cause] = logged.mock.calls[0] ?? [];
+			expect(prefix).toBe('a QuickBooks callback could not be checked — no signing key:');
+			expect(String(cause ?? '').trim()).not.toBe('');
+			expect(stub.exchanges).toBe(0);
+		});
 	});
 });
