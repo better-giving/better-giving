@@ -2,7 +2,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createStaticHandler, isRouteErrorResponse, type LoaderFunction } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CONNECT_LINK_LIFETIME_MS, mintConnectLink } from '$lib/server/accounting/connect-link';
+import {
+	CONNECT_LINK_LIFETIME_MS,
+	mintConnectLink,
+	readConnectState
+} from '$lib/server/accounting/connect-link';
 import { SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
 import { withSigningKeyUnreadable } from '$lib/server/auth/signing-key.testing';
 import { INTUIT_AUTHORIZE_URL, QUICKBOOKS_PRODUCTION_URL } from '$lib/server/accounting/quickbooks';
@@ -121,6 +125,11 @@ describe('GET /quickbooks/connect', () => {
 		const cookie = answered.redirect.headers.get('set-cookie') ?? '';
 		expect(cookie).toContain(`=${sent.searchParams.get('state')};`);
 		expect(cookie).toContain('HttpOnly');
+		// the callback's own check, so a state signed with the wrong key or already expired fails here.
+		const state = sent.searchParams.get('state') ?? '';
+		expect(await readConnectState({ secret: SECRET, label: null, state, now: new Date() })).toBe(
+			true
+		);
 	});
 
 	// the same value the callback exchanges against, and Intuit compares the two byte for byte —
@@ -146,14 +155,31 @@ describe('GET /quickbooks/connect', () => {
 
 		const sent = new URL(answered.redirect.headers.get('location') ?? '');
 		expect(sent.searchParams.get('redirect_uri')).toBe(SHARED);
-		expect(sent.searchParams.get('state')).toMatch(/^hope-house\./);
+		const state = sent.searchParams.get('state') ?? '';
+		expect(state).toMatch(/^hope-house\./);
 		const cookie = answered.redirect.headers.get('set-cookie') ?? '';
-		expect(cookie).toContain(`=${sent.searchParams.get('state')};`);
+		expect(cookie).toContain(`=${state};`);
+		expect(
+			await readConnectState({ secret: SECRET, label: 'hope-house', state, now: new Date() })
+		).toBe(true);
 	});
 
 	it('sends a deployment holding only half of the shared return back to Books', async () => {
 		const answered = await open(link, { ...INTUIT, QUICKBOOKS_REDIRECT_URI: SHARED });
 		if ('redirect' in answered) throw new Error('a half-set shared return redirected');
+
+		expect(answered.status).toBe(409);
+		expect(answered.data.refusal).toBe('setup');
+		expect(answered.headers.get('set-cookie')).toBeNull();
+	});
+
+	it('sends a deployment whose site label is not a DNS label back to Books', async () => {
+		const answered = await open(link, {
+			...INTUIT,
+			QUICKBOOKS_REDIRECT_URI: SHARED,
+			QUICKBOOKS_SITE_LABEL: 'Hope.House'
+		});
+		if ('redirect' in answered) throw new Error('a malformed site label redirected');
 
 		expect(answered.status).toBe(409);
 		expect(answered.data.refusal).toBe('setup');
@@ -204,7 +230,7 @@ describe('GET /quickbooks/connect', () => {
 		expect(answered.status).toBe(409);
 		expect(answered.data.refusal).toBe('setup');
 		const page = markup(answered.data);
-		expect(page).toContain('The server no longer holds the Intuit app’s keys');
+		expect(page).toContain('The server’s Intuit settings are incomplete');
 		expect(page).toContain('href="/admin/books#quickbooks"');
 	});
 

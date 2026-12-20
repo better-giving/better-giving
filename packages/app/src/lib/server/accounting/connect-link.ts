@@ -26,7 +26,9 @@
 // each browser home by the label at the front of `state` (`QUICKBOOKS_REDIRECT_URI` and
 // `QUICKBOOKS_SITE_LABEL`, read together by {@link readConnectReturn}). the forwarder handles no
 // token and checks nothing this deployment relies on: the cookie, the signature and the label are
-// all checked here, by the deployment the browser lands on.
+// all checked here, by the deployment the browser lands on. the cookie is this host's alone, so the
+// host the forwarder sends a browser to has to be the one Books started it on: a deployment pinned
+// to any other address gets every trip back refused.
 //
 // **single use belongs to the cookie rather than to the link.** nothing is spendable-once without
 // storage, and the only store here is the database — a table for a value with a ten-minute life
@@ -41,6 +43,7 @@
 
 import { type AuthEnv, pinnedOrigin } from '../auth/env';
 import { readConfigEnv } from '../config/env';
+import type { QuickbooksKeyName } from './factory';
 import { secretEquals } from '../secret-compare';
 
 /** where a browser begins, and where Intuit sends it back. both are addresses on this deployment. */
@@ -60,6 +63,9 @@ export const QUICKBOOKS_SECTION_PATH = '/admin/books#quickbooks';
  * what reports the disagreement is Intuit's own sentence about a mismatch rather than one of ours
  * naming a host.
  *
+ * where a shared return address is set, that is the `redirect_uri` instead
+ * ({@link readConnectReturn}), and only the start address is spelled from here.
+ *
  * so the pin decides where an operator set one — `BETTER_AUTH_URL` is where this deployment answers
  * (../auth/env.ts), and the same value decides better-auth's `baseURL` (../auth/index.ts). where
  * none is set, the request is the only thing that knows, and a deployment on one hostname is a
@@ -73,43 +79,69 @@ export function connectFlowOrigin(env: AuthEnv, requestUrl: URL): string {
 	return pinnedOrigin(env) ?? requestUrl.origin;
 }
 
-/**
- * where Intuit sends the browser back, and the label `state` opens with when that is not here.
- *
- *   - neither variable set: this deployment's own `/quickbooks/callback`, and no label.
- *   - both set: `QUICKBOOKS_REDIRECT_URI` as written, which is the one address registered on the
- *     shared Intuit app, and `QUICKBOOKS_SITE_LABEL` at the front of `state`, which is how the
- *     address there knows which deployment to forward the browser to.
- *   - one without the other, or a label that is not a DNS label: `null`, and nothing is started.
- *     a shared address with no label is a browser nobody can forward home, and a label with no
- *     shared address is a value nothing reads.
- *
- * the label is a DNS label (lowercase letters, digits and inner hyphens, at most 63) because the
- * forwarder splits `state` at its first `.`, so a label holding one would be read as a different
- * deployment's.
- */
+/** where Intuit sends the browser back, and the label `state` opens with when that is not here. */
 export type ConnectReturn = {
 	readonly redirectUri: string;
 	readonly label: string | null;
 };
 
+/**
+ * the label is a DNS label (lowercase letters, digits and inner hyphens, at most 63) because the
+ * address it is forwarded to is `<label>.<domain>`, and because the forwarder splits `state` at its
+ * first `.`, so a label holding one would be read as a different deployment's.
+ */
 const SITE_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
+/** an address a browser can be sent to: a URL whose scheme is http or https. */
+function isWebAddress(value: string): boolean {
+	const parsed = URL.parse(value);
+	return parsed !== null && (parsed.protocol === 'https:' || parsed.protocol === 'http:');
+}
+
+/**
+ * the shared-return variables that stop a connect from starting: the missing half of a pair set by
+ * halves, and either one set to a value it cannot hold. none where neither is set, or both are and
+ * both hold.
+ *
+ * a shared address with no label is a browser nobody can forward home, and a label with no shared
+ * address is a value nothing reads. a connected company's gifts need neither, which is why these are
+ * kept apart from `unsetQuickbooksKeys` (./factory.ts).
+ */
+export function unusableReturnKeys(source: unknown): readonly QuickbooksKeyName[] {
+	const env = readConfigEnv(source);
+	const shared = env.QUICKBOOKS_REDIRECT_URI;
+	const label = env.QUICKBOOKS_SITE_LABEL;
+	if (shared === undefined && label === undefined) return [];
+	const unusable: QuickbooksKeyName[] = [];
+	if (shared === undefined || !isWebAddress(shared)) unusable.push('QUICKBOOKS_REDIRECT_URI');
+	if (label === undefined || !SITE_LABEL.test(label)) unusable.push('QUICKBOOKS_SITE_LABEL');
+	return unusable;
+}
+
+/**
+ * where Intuit sends the browser back, and the label `state` opens with when that is not here.
+ *
+ *   - neither variable set: this deployment's own `/quickbooks/callback`, and no label.
+ *   - both set and usable: `QUICKBOOKS_REDIRECT_URI` as written, which is the one address
+ *     registered on the shared Intuit app, and `QUICKBOOKS_SITE_LABEL` at the front of `state`,
+ *     which is how the address there knows which deployment to forward the browser to.
+ *   - anything {@link unusableReturnKeys} names: `null`, and nothing is started.
+ */
 export function readConnectReturn(
 	source: unknown,
 	authEnv: AuthEnv,
 	requestUrl: URL
 ): ConnectReturn | null {
+	if (unusableReturnKeys(source).length > 0) return null;
 	const env = readConfigEnv(source);
 	const shared = env.QUICKBOOKS_REDIRECT_URI;
 	const label = env.QUICKBOOKS_SITE_LABEL;
-	if (shared === undefined && label === undefined) {
+	if (shared === undefined || label === undefined) {
 		return {
 			redirectUri: `${connectFlowOrigin(authEnv, requestUrl)}${QUICKBOOKS_CALLBACK_PATH}`,
 			label: null
 		};
 	}
-	if (shared === undefined || label === undefined || !SITE_LABEL.test(label)) return null;
 	return { redirectUri: shared, label };
 }
 

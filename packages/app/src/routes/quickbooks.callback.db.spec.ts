@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createStaticHandler, type LoaderFunction } from 'react-router';
+import { createStaticHandler, isRouteErrorResponse, type LoaderFunction } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONNECT_LINK_LIFETIME_MS, mintConnectState } from '$lib/server/accounting/connect-link';
 import {
@@ -20,6 +20,8 @@ import {
 	type LedgerAccount,
 	type TokenPair
 } from '$lib/server/accounting/provider';
+import { SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
+import { withSigningKeyUnreadable } from '$lib/server/auth/signing-key.testing';
 import { requestContext } from '../request-context';
 import * as callback from './quickbooks.callback';
 import type { Route } from './+types/quickbooks.callback';
@@ -639,7 +641,9 @@ describe('GET /quickbooks/callback', () => {
 	});
 
 	it('refuses a signed state whose signature was changed', async () => {
-		const tampered = `${STATE.slice(0, -1)}${STATE.endsWith('A') ? 'B' : 'A'}`;
+		// the signature's first character, since its last carries bits a decoder may drop.
+		const at = STATE.lastIndexOf('.') + 1;
+		const tampered = `${STATE.slice(0, at)}${STATE[at] === 'A' ? 'B' : 'A'}${STATE.slice(at + 1)}`;
 		const answered = await back(
 			{ code: 'intuit-code', realmId: REALM, state: tampered },
 			carrying(tampered)
@@ -795,13 +799,55 @@ describe('GET /quickbooks/callback behind a shared return address', () => {
 		expect(stub.exchanges).toBe(0);
 	});
 
-	it('refuses every state where only half of the pair is set', async () => {
+	// a setup fault and a forgery get the same page, and the log tells whoever runs the server which.
+	it('refuses every state where only half of the pair is set, and logs it as setup', async () => {
 		const state = await labelled(LABEL);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const answered = await back({ code: 'intuit-code', realmId: REALM, state }, carrying(state), {
 			QUICKBOOKS_REDIRECT_URI: SHARED
 		});
+		const line = logged.mock.calls.flat().join(' ');
+		logged.mockRestore();
 
 		expect(answered.status).toBe(403);
+		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
+		expect(line).toContain('QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are not usable');
 		expect(stub.exchanges).toBe(0);
+	});
+});
+
+describe('GET /quickbooks/callback with no readable signing key', () => {
+	/**
+	 * whoever holds the tab holds no session, so the database's own error text stays in the logs,
+	 * and the browser is told a fixed sentence.
+	 */
+	it('answers with a fixed sentence, logs the cause and exchanges nothing', async () => {
+		await withSigningKeyUnreadable(async (logged) => {
+			const url = new URL(`${OWN}/quickbooks/callback`);
+			url.search = new URLSearchParams({
+				code: 'intuit-code',
+				realmId: REALM,
+				state: STATE
+			}).toString();
+			const answered = await handler.query(
+				new Request(url, { headers: { cookie: carrying(STATE) } }),
+				{
+					requestContext: requestContext({
+						env: envWith({ BETTER_AUTH_SECRET: undefined }),
+						deferred: createDeferredWork(),
+						client
+					})
+				}
+			);
+			if (answered instanceof Response) throw new Error('the loader short-circuited');
+
+			expect(answered.statusCode).toBe(500);
+			const error = answered.errors?.[ROUTE_ID];
+			expect(isRouteErrorResponse(error) && error.data).toBe(SIGNING_KEY_UNREADABLE);
+			const [prefix, cause] = logged.mock.calls[0] ?? [];
+			expect(prefix).toBe('a QuickBooks callback could not be checked — no signing key:');
+			expect(String(cause ?? '').trim()).not.toBe('');
+			expect(stub.exchanges).toBe(0);
+		});
 	});
 });

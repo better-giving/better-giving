@@ -9,6 +9,7 @@ import {
 	mintConnectState,
 	readConnectLink,
 	readConnectReturn,
+	unusableReturnKeys,
 	readConnectState
 } from './connect-link';
 
@@ -122,10 +123,18 @@ describe('the state', () => {
 		expect(await stateReads(pushed)).toBe(false);
 	});
 
+	// the first character of the signature rather than the last: the last of a base64url
+	// SHA-256 carries bits a decoder drops, so changing it can leave the bytes as they were.
 	it('is refused where its signature was changed', async () => {
 		const state = await minted();
-		const flipped = `${state.slice(0, -1)}${state.endsWith('A') ? 'B' : 'A'}`;
+		const at = state.lastIndexOf('.') + 1;
+		const flipped = `${state.slice(0, at)}${state[at] === 'A' ? 'B' : 'A'}${state.slice(at + 1)}`;
 		expect(await stateReads(flipped)).toBe(false);
+	});
+
+	it('is still good a moment before it runs out', async () => {
+		const almost = new Date(NOW.getTime() + CONNECT_LINK_LIFETIME_MS - 1);
+		expect(await stateReads(await minted(), null, almost)).toBe(true);
 	});
 
 	it('is refused once it has run out', async () => {
@@ -194,6 +203,62 @@ describe('where Intuit sends the browser back', () => {
 				)
 			).toBeNull();
 		}
+	});
+
+	it('takes a one-character label, a 63-character one and one with inner hyphens', () => {
+		for (const label of ['a', 'a'.repeat(63), 'hope-house-2']) {
+			expect(
+				readConnectReturn(
+					{ QUICKBOOKS_REDIRECT_URI: SHARED, QUICKBOOKS_SITE_LABEL: label },
+					{},
+					arrived
+				)
+			).toEqual({ redirectUri: SHARED, label });
+		}
+	});
+
+	it('is nowhere where the shared address is not an http or https URL', () => {
+		for (const address of ['give.example.net/quickbooks/callback', 'ftp://give.example.net/cb']) {
+			expect(
+				readConnectReturn(
+					{ QUICKBOOKS_REDIRECT_URI: address, QUICKBOOKS_SITE_LABEL: 'hope-house' },
+					{},
+					arrived
+				)
+			).toBeNull();
+		}
+	});
+});
+
+describe('the shared-return values Books names', () => {
+	const SHARED = 'https://give.example.net/quickbooks/callback';
+
+	it('names none where neither is set, or both are usable', () => {
+		expect(unusableReturnKeys({})).toEqual([]);
+		expect(
+			unusableReturnKeys({ QUICKBOOKS_REDIRECT_URI: SHARED, QUICKBOOKS_SITE_LABEL: 'hope-house' })
+		).toEqual([]);
+	});
+
+	it('names the missing half of a pair set by halves', () => {
+		expect(unusableReturnKeys({ QUICKBOOKS_REDIRECT_URI: SHARED })).toEqual([
+			'QUICKBOOKS_SITE_LABEL'
+		]);
+		expect(unusableReturnKeys({ QUICKBOOKS_SITE_LABEL: 'hope-house' })).toEqual([
+			'QUICKBOOKS_REDIRECT_URI'
+		]);
+	});
+
+	it('names a value set to something it cannot hold', () => {
+		expect(
+			unusableReturnKeys({ QUICKBOOKS_REDIRECT_URI: SHARED, QUICKBOOKS_SITE_LABEL: 'Hope.House' })
+		).toEqual(['QUICKBOOKS_SITE_LABEL']);
+		expect(
+			unusableReturnKeys({
+				QUICKBOOKS_REDIRECT_URI: 'give.example.net',
+				QUICKBOOKS_SITE_LABEL: 'hope-house'
+			})
+		).toEqual(['QUICKBOOKS_REDIRECT_URI']);
 	});
 });
 

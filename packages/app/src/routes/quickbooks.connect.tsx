@@ -94,7 +94,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const back = readConnectReturn(env, authEnv, url);
 	if (back === null) {
 		console.error(
-			'a QuickBooks connect could not start: QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are set only as a pair, and the label is a DNS label'
+			'a QuickBooks connect could not start: QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are set together or not at all, as an http(s) address and a DNS label'
 		);
 		return data({ refusal: 'setup' as Refusal }, { status: 409 });
 	}
@@ -124,13 +124,13 @@ const BOOKS = '/admin/books#quickbooks';
  */
 export default function QuickbooksConnect({ loaderData }: Route.ComponentProps) {
 	if (loaderData.refusal === 'setup') {
-		// reached only where the keys left the server within a start link's life: the press that
-		// mints one is drawn once they are held, and Books is where the server steps are.
+		// reached only where the server's Intuit values changed within a start link's life: the press
+		// that mints one is drawn once every one is usable, and Books is where the server steps are.
 		return (
 			<PanelRoute>
 				<h1>QuickBooks can’t be connected</h1>
 				<p className="adm-prose">
-					The server no longer holds the Intuit app’s keys, and Books says which ones to add.
+					The server’s Intuit settings are incomplete, and Books says which ones to add.
 				</p>
 				<BackToBooks />
 			</PanelRoute>

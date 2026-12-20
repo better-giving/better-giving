@@ -23,4 +23,17 @@ describe('readEnv', () => {
 		);
 		expect('GOOGLE_AUTH_ADAPTER' in env).toBe(false);
 	});
+
+	// read only by name, so a name left off the list is a value the deployment never sees.
+	it('carries the shared QuickBooks return address and site label through', () => {
+		const env = readEnv(
+			{
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'hope-house'
+			},
+			specRateLimiters()
+		);
+		expect(env.QUICKBOOKS_REDIRECT_URI).toBe('https://give.example.net/quickbooks/callback');
+		expect(env.QUICKBOOKS_SITE_LABEL).toBe('hope-house');
+	});
 });

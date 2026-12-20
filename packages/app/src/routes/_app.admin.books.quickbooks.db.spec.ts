@@ -185,6 +185,31 @@ describe('the setup step', () => {
 			unsetKeys: ['QUICKBOOKS_SITE_LABEL'],
 			callback: null
 		});
+		const labelOnly = await drawn(
+			deployer,
+			envWith({ ...KEYS, QUICKBOOKS_SITE_LABEL: 'hope-house' })
+		);
+		expect(labelOnly.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_REDIRECT_URI'],
+			callback: null
+		});
+	});
+
+	// connect would refuse it, so Books names it rather than drawing the press.
+	it('names a site label that is not a DNS label', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'Hope.House'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_SITE_LABEL'],
+			callback: null
+		});
 	});
 
 	it('names no key once all three are set, and the one that is not where one is short', async () => {

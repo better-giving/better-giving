@@ -92,8 +92,10 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 /**
  * why a trip back was refused.
  *
- *   state       — the browser carried no `state` cookie, or not the one that went out. the round
- *                 trip was not this deployment's, or it has already been spent.
+ *   state       — the browser carried no `state` cookie, or not the one that went out, or one this
+ *                 deployment did not sign, or signed for another label, or signed over ten minutes
+ *                 ago. the round trip was not this deployment's, or it has already been spent, or
+ *                 the shared return address stopped reading as a pair (logged as such).
  *   cancelled   — the operator cancelled on Intuit's consent screen, which comes back as
  *                 `error=access_denied` and no code (RFC 6749 §4.1.2.1).
  *   unavailable — Intuit came back with `temporarily_unavailable` or `server_error`: its trouble,
@@ -146,8 +148,14 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		throw data(SIGNING_KEY_UNREADABLE, { status: 500, headers: spent });
 	}
 	const back = readConnectReturn(env, authEnv, url);
+	if (back === null) {
+		return refused(
+			'state',
+			403,
+			'QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are not usable, so no state can be read'
+		);
+	}
 	if (
-		back === null ||
 		!(await readConnectState({
 			secret: signingKey.secret,
 			label: back.label,

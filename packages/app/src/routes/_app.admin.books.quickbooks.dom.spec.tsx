@@ -152,6 +152,7 @@ it('gives a deployment without Intuit’s keys the server steps and the address 
 	expect(setup.textContent).toContain('Ask whoever set up this site to add it.');
 	expect(setup.textContent).toContain('For whoever runs the server');
 	expect(setup.textContent).toContain('docker compose up -d --force-recreate app');
+	expect(setup.textContent).toContain('and add the address below to its redirect URIs.');
 	expect(setup.textContent).toContain('Add this to your Intuit app’s redirect URIs');
 	expect(setup.textContent).toContain(CALLBACK);
 	expect(root.textContent).toContain('Not connected');

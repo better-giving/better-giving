@@ -36,7 +36,7 @@ const REQUIRED = [
 
 /**
  * the shared return address and this deployment's label at it, which are set together or not at all
- * (`readConnectReturn` in ./connect-link.ts).
+ * (`unusableReturnKeys` in ./connect-link.ts).
  */
 const SHARED_RETURN = [
 	'QUICKBOOKS_REDIRECT_URI',
@@ -53,17 +53,6 @@ export type QuickbooksKeyName = (typeof REQUIRED)[number] | (typeof SHARED_RETUR
 export function unsetQuickbooksKeys(source: unknown): readonly QuickbooksKeyName[] {
 	const env = readConfigEnv(source);
 	return REQUIRED.filter((name) => env[name] === undefined);
-}
-
-/**
- * the half of {@link SHARED_RETURN} that is not set where the other is, and none where both or
- * neither are. a half-set pair stops a connect from starting but not a connected company's gifts,
- * which is why it is kept apart from {@link unsetQuickbooksKeys}.
- */
-export function unsetReturnKeys(source: unknown): readonly QuickbooksKeyName[] {
-	const env = readConfigEnv(source);
-	const missing = SHARED_RETURN.filter((name) => env[name] === undefined);
-	return missing.length === 1 ? missing : [];
 }
 
 /**

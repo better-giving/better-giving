@@ -3,14 +3,9 @@ import type { Db } from '../db/client';
 import { servedProcessors } from '../payments/factory';
 import type { Deferred } from '../runtime/deferred';
 import { readQuickbooksBacklog } from './backlog';
-import { readConnectReturn } from './connect-link';
+import { readConnectReturn, unusableReturnKeys } from './connect-link';
 import { type ChosenAccount, readQuickbooksConnection } from './connection';
-import {
-	createAccountingProvider,
-	type QuickbooksKeyName,
-	unsetQuickbooksKeys,
-	unsetReturnKeys
-} from './factory';
+import { createAccountingProvider, type QuickbooksKeyName, unsetQuickbooksKeys } from './factory';
 import type { StartAtMoveSide } from './outbox';
 import {
 	ACCOUNT_ROLES,
@@ -50,8 +45,9 @@ type ChartRecourse = 'reconnect' | 'wait' | null;
 
 export type QuickbooksScreen = {
 	/**
-	 * the variables Intuit cannot be reached without that are not set, then the missing half of a
-	 * shared return address set by halves, and none once all are.
+	 * the variables Intuit cannot be reached without that are not set, then any shared-return
+	 * variable missing its other half or holding a value it cannot hold, and none once all are
+	 * usable.
 	 */
 	readonly unsetKeys: readonly QuickbooksKeyName[];
 	/**
@@ -145,7 +141,7 @@ export async function readQuickbooksScreen(
 	]);
 	const back = readConnectReturn(env, readAuthEnv(env), new URL(requestUrl));
 	const callback = back === null || back.label !== null ? null : back.redirectUri;
-	const unsetKeys = [...unsetQuickbooksKeys(env), ...unsetReturnKeys(env)];
+	const unsetKeys = [...unsetQuickbooksKeys(env), ...unusableReturnKeys(env)];
 
 	if (connection === null) {
 		return {

@@ -52,11 +52,11 @@ it.each([['link'], ['setup']])(
 	}
 );
 
-it('says the server no longer holds Intuit’s keys in one sentence, and leaves the steps to Books', () => {
+it('says the server’s Intuit settings are incomplete in one sentence, and leaves the steps to Books', () => {
 	const held = page(QuickbooksConnect as ComponentType<never>, { refusal: 'setup' });
 
 	expect([...held.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
-		'The server no longer holds the Intuit app’s keys, and Books says which ones to add.'
+		'The server’s Intuit settings are incomplete, and Books says which ones to add.'
 	]);
 	expect(backToBooks(held)?.getAttribute('href')).toBe('/admin/books#quickbooks');
 	expect(held.textContent).not.toContain('For whoever runs the server');
