@@ -217,8 +217,23 @@ describe('where Intuit sends the browser back', () => {
 		}
 	});
 
-	it('is nowhere where the shared address is not an http or https URL', () => {
-		for (const address of ['give.example.net/quickbooks/callback', 'ftp://give.example.net/cb']) {
+	it('takes a plain http shared address, as a local stand-in for the shared page', () => {
+		const local = 'http://localhost:5173/quickbooks/callback';
+		expect(
+			readConnectReturn(
+				{ QUICKBOOKS_REDIRECT_URI: local, QUICKBOOKS_SITE_LABEL: 'hope-house' },
+				{},
+				arrived
+			)
+		).toEqual({ redirectUri: local, label: 'hope-house' });
+	});
+
+	it('is nowhere where the shared address is not an http or https URL, or carries a fragment', () => {
+		for (const address of [
+			'give.example.net/quickbooks/callback',
+			'ftp://give.example.net/cb',
+			'https://give.example.net/quickbooks/callback#top'
+		]) {
 			expect(
 				readConnectReturn(
 					{ QUICKBOOKS_REDIRECT_URI: address, QUICKBOOKS_SITE_LABEL: 'hope-house' },
@@ -259,6 +274,13 @@ describe('the shared-return values Books names', () => {
 				QUICKBOOKS_SITE_LABEL: 'hope-house'
 			})
 		).toEqual(['QUICKBOOKS_REDIRECT_URI']);
+	});
+
+	it('names both where both are wrong, the address first', () => {
+		expect(unusableReturnKeys({ QUICKBOOKS_SITE_LABEL: 'Hope' })).toEqual([
+			'QUICKBOOKS_REDIRECT_URI',
+			'QUICKBOOKS_SITE_LABEL'
+		]);
 	});
 });
 

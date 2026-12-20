@@ -57,7 +57,8 @@ export type QuickbooksScreen = {
 	 *
 	 * null where the return address is a shared one (`readConnectReturn` in ./connect-link.ts): that
 	 * one is registered on an app this deployment's operator does not hold, so there is nothing here
-	 * for them to register.
+	 * for them to register. null too while that pair is half set or malformed, since no address
+	 * holds until it is fixed.
 	 */
 	readonly callback: string | null;
 	readonly company: QuickbooksCompanyLine | null;

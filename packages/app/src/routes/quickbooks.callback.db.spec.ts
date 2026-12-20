@@ -775,16 +775,20 @@ describe('GET /quickbooks/callback behind a shared return address', () => {
 	});
 
 	// the shared address forwards by the label, and this deployment checks it again on arrival.
-	it('refuses a state signed for another label', async () => {
+	it('refuses a state signed for another label, and does not log it as setup', async () => {
 		const state = await labelled('other-house');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const answered = await back(
 			{ code: 'intuit-code', realmId: REALM, state },
 			carrying(state),
 			SHARED_RETURN
 		);
+		const line = logged.mock.calls.flat().join(' ');
+		logged.mockRestore();
 
 		expect(answered.status).toBe(403);
 		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
+		expect(line).not.toContain('not usable');
 		expect(stub.exchanges).toBe(0);
 	});
 
@@ -821,7 +825,7 @@ describe('GET /quickbooks/callback with no readable signing key', () => {
 	 * whoever holds the tab holds no session, so the database's own error text stays in the logs,
 	 * and the browser is told a fixed sentence.
 	 */
-	it('answers with a fixed sentence, logs the cause and exchanges nothing', async () => {
+	it('answers with a fixed sentence, logs the cause, spends the cookie and exchanges nothing', async () => {
 		await withSigningKeyUnreadable(async (logged) => {
 			const url = new URL(`${OWN}/quickbooks/callback`);
 			url.search = new URLSearchParams({
@@ -844,6 +848,7 @@ describe('GET /quickbooks/callback with no readable signing key', () => {
 			expect(answered.statusCode).toBe(500);
 			const error = answered.errors?.[ROUTE_ID];
 			expect(isRouteErrorResponse(error) && error.data).toBe(SIGNING_KEY_UNREADABLE);
+			expect(answered.loaderHeaders[ROUTE_ID]?.get('set-cookie')).toContain('Max-Age=0');
 			const [prefix, cause] = logged.mock.calls[0] ?? [];
 			expect(prefix).toBe('a QuickBooks callback could not be checked — no signing key:');
 			expect(String(cause ?? '').trim()).not.toBe('');

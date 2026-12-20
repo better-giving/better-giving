@@ -171,6 +171,23 @@ it('names no address to register behind a shared return address', () => {
 	expect(setup.textContent).not.toContain('address below');
 });
 
+it('tells a server holding every Intuit key to fix its shared return values, not to create an app', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		unsetKeys: ['QUICKBOOKS_REDIRECT_URI', 'QUICKBOOKS_SITE_LABEL'],
+		callback: null
+	});
+	const setup = step(root, 'Setup');
+
+	expect(setup.textContent).toContain('Needs its Intuit return address fixed on the server');
+	expect(setup.textContent).toContain('Ask whoever set up this site to fix it.');
+	expect(setup.textContent).toContain('Set these lines in .env');
+	expect(setup.textContent).toContain('QUICKBOOKS_REDIRECT_URI=<value>');
+	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
+	expect(setup.textContent).not.toContain('Intuit Developer');
+	expect(setup.textContent).not.toContain('needs an Intuit app');
+});
+
 it('names the `.env` line of each key the server is short of, and none it holds', () => {
 	const { root } = screen({ ...UNCONNECTED, unsetKeys: ['QUICKBOOKS_API_URL'] });
 	const setup = step(root, 'Setup');

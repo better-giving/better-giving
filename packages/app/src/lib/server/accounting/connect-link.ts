@@ -92,10 +92,18 @@ export type ConnectReturn = {
  */
 const SITE_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-/** an address a browser can be sent to: a URL whose scheme is http or https. */
+/**
+ * an address Intuit can send a browser back to: an http or https URL with no fragment, which a
+ * redirect URI may not carry (RFC 6749 §3.1.2).
+ */
 function isWebAddress(value: string): boolean {
 	const parsed = URL.parse(value);
-	return parsed !== null && (parsed.protocol === 'https:' || parsed.protocol === 'http:');
+	return (
+		parsed !== null &&
+		(parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+		parsed.hash === '' &&
+		!value.includes('#')
+	);
 }
 
 /**
