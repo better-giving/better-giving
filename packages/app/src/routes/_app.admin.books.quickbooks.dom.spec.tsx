@@ -180,6 +180,8 @@ it('asks for the shared app’s keys behind a shared return address, and names n
 	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
 	expect(setup.textContent).not.toContain('redirect URIs');
 	expect(setup.textContent).not.toContain('address below');
+	expect(setup.textContent).toContain('needs the keys of the Intuit app it shares');
+	expect(setup.textContent).not.toContain('needs an Intuit app');
 });
 
 it('tells a server holding every Intuit key to fix its shared return values, not to create an app', () => {
@@ -221,14 +223,36 @@ it('says the keys are on the server, and stands nothing else in Setup’s place'
 it('draws no fold for a finished Setup behind a shared return address', () => {
 	const { root } = screen({ ...UNCONNECTED, shared: true, callback: null });
 
-	expect(step(root, 'Setup').textContent).toContain('Your Intuit app’s keys are on the server.');
+	expect(step(root, 'Setup').textContent).toContain(
+		'The shared Intuit app’s keys are on the server.'
+	);
+	expect(step(root, 'Setup').textContent).not.toContain('Your Intuit app’s keys');
 	expect(step(root, 'Setup').matches('details')).toBe(false);
 });
 
-it('tells a server short of an Intuit key and of a usable label to create an app', () => {
+// the address alone decides whose keys they are: a label still to fix does not make them a new app's.
+it('asks for the shared app’s keys behind a usable shared address whose label needs fixing', () => {
 	const { root } = screen({
 		...UNCONNECTED,
 		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_SITE_LABEL'],
+		appKeysSet: false,
+		shared: true,
+		callback: null
+	});
+	const setup = step(root, 'Setup');
+
+	expect(setup.textContent).toContain('Needs the shared Intuit app’s keys on the server');
+	expect(setup.textContent).not.toContain('Intuit Developer');
+	expect(setup.textContent).toContain('Set these lines in .env');
+	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
+});
+
+// with no usable shared address there is none to register either, so the steps send whoever runs
+// the server to create an app without pointing at an address below that is not there.
+it('tells a server short of a key and of a usable shared address to create an app, naming no address', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_REDIRECT_URI'],
 		appKeysSet: false,
 		callback: null
 	});
@@ -237,6 +261,8 @@ it('tells a server short of an Intuit key and of a usable label to create an app
 	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
 	expect(setup.textContent).toContain('Intuit Developer');
 	expect(setup.textContent).toContain('Set these lines in .env');
+	expect(setup.textContent).not.toContain('redirect URIs');
+	expect(setup.textContent).not.toContain('address below');
 });
 
 it('sends the connect press as the form it is', async () => {

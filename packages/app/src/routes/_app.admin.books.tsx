@@ -1237,7 +1237,9 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 					label="Setup"
 					note={
 						steps.setup.done
-							? 'Your Intuit app’s keys are on the server.'
+							? screen.shared
+								? 'The shared Intuit app’s keys are on the server.'
+								: 'Your Intuit app’s keys are on the server.'
 							: SETUP_NOTE[setupFault(screen)]
 					}
 					standing={steps.setup}
@@ -1310,8 +1312,9 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 
 /**
  * what Setup is short of: `return` where every Intuit key is set and only the shared-return values
- * are wrong, `shared` where the keys are missing behind a usable shared address (so they are the
- * shared app's own, and a new app's would not match the address it registered), `app` otherwise.
+ * are wrong, `shared` where the keys are missing behind a usable shared address, whatever state the
+ * label is in (so they are the shared app's own, and a new app's would not match the address it
+ * registered), `app` otherwise.
  */
 type SetupFault = 'app' | 'shared' | 'return';
 

@@ -7,7 +7,8 @@ import {
 	CLEARED_CONNECT_STATE_COOKIE,
 	connectStateFrom,
 	readConnectReturn,
-	readConnectState
+	readConnectState,
+	RETURN_PAIR_RULE
 } from '$lib/server/accounting/connect-link';
 import {
 	connectQuickbooks,
@@ -152,7 +153,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		return refused(
 			'state',
 			403,
-			'QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are not usable, so no state can be read'
+			`the shared return values are not usable, so no state can be read: ${RETURN_PAIR_RULE}`
 		);
 	}
 	if (

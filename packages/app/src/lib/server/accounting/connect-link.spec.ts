@@ -9,8 +9,9 @@ import {
 	mintConnectState,
 	readConnectLink,
 	readConnectReturn,
-	unusableReturnKeys,
-	readConnectState
+	readConnectState,
+	sharedAddressSet,
+	unusableReturnKeys
 } from './connect-link';
 
 // the guard on who may begin a connection, both halves in one file: the console mints, the route
@@ -282,6 +283,18 @@ describe('the shared-return values Books names', () => {
 			'QUICKBOOKS_REDIRECT_URI',
 			'QUICKBOOKS_SITE_LABEL'
 		]);
+	});
+
+	// whose keys a short server needs turns on the address alone, so a label to fix does not change it.
+	it('reads a usable shared address as set whatever the label holds, and nothing else as set', () => {
+		expect(sharedAddressSet({ QUICKBOOKS_REDIRECT_URI: SHARED })).toBe(true);
+		expect(
+			sharedAddressSet({ QUICKBOOKS_REDIRECT_URI: SHARED, QUICKBOOKS_SITE_LABEL: 'Hope.House' })
+		).toBe(true);
+		expect(sharedAddressSet({})).toBe(false);
+		expect(sharedAddressSet({ QUICKBOOKS_SITE_LABEL: 'hope-house' })).toBe(false);
+		expect(sharedAddressSet({ QUICKBOOKS_REDIRECT_URI: 'give.example.net' })).toBe(false);
+		expect(sharedAddressSet({ QUICKBOOKS_REDIRECT_URI: `${SHARED}#top` })).toBe(false);
 	});
 });
 

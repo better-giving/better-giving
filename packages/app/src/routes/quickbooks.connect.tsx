@@ -8,7 +8,8 @@ import {
 	connectStateCookie,
 	mintConnectState,
 	readConnectLink,
-	readConnectReturn
+	readConnectReturn,
+	RETURN_PAIR_RULE
 } from '$lib/server/accounting/connect-link';
 import { createAccountingProvider } from '$lib/server/accounting/factory';
 import { readAuthEnv, resolveAuthSecret } from '$lib/server/auth';
@@ -93,9 +94,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	// could send would fix it.
 	const back = readConnectReturn(env, authEnv, url);
 	if (back === null) {
-		console.error(
-			'a QuickBooks connect could not start: QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are set together or not at all, as an http(s) address with no fragment and a DNS label'
-		);
+		console.error(`a QuickBooks connect could not start: ${RETURN_PAIR_RULE}`);
 		return data({ refusal: 'setup' as Refusal }, { status: 409 });
 	}
 	const state = await mintConnectState({

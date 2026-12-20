@@ -201,6 +201,7 @@ describe('the setup step', () => {
 		});
 	});
 
+	// a usable address makes the keys the shared app's own while its label is still missing.
 	it('names the missing half where only one of the shared return pair is set', async () => {
 		const screen = await drawn(
 			deployer,
@@ -210,7 +211,7 @@ describe('the setup step', () => {
 		expect(screen.quickbooks).toMatchObject({
 			unsetKeys: ['QUICKBOOKS_SITE_LABEL'],
 			appKeysSet: true,
-			shared: false,
+			shared: true,
 			callback: null
 		});
 		const labelOnly = await drawn(
@@ -219,6 +220,7 @@ describe('the setup step', () => {
 		);
 		expect(labelOnly.quickbooks).toMatchObject({
 			unsetKeys: ['QUICKBOOKS_REDIRECT_URI'],
+			shared: false,
 			callback: null
 		});
 	});
@@ -236,6 +238,26 @@ describe('the setup step', () => {
 
 		expect(screen.quickbooks).toMatchObject({
 			unsetKeys: ['QUICKBOOKS_SITE_LABEL'],
+			callback: null
+		});
+	});
+
+	// the label is a fault of its own; the address alone says whose keys are missing.
+	it('asks for the shared app’s key behind a usable address whose label is not a DNS label', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_CLIENT_SECRET: '',
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'Hope.House'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_SITE_LABEL'],
+			appKeysSet: false,
+			shared: true,
 			callback: null
 		});
 	});

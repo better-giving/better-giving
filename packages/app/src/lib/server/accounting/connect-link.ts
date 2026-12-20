@@ -107,6 +107,24 @@ function isWebAddress(value: string): boolean {
 }
 
 /**
+ * the form the shared-return pair has to take, as the connect and callback logs both name it, so
+ * the two never describe a different rule.
+ */
+export const RETURN_PAIR_RULE =
+	'QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are set together or not at all, as an http(s) address with no fragment and a DNS label';
+
+/**
+ * whether a shared return address is set in a form Intuit can use, whatever state the label is in.
+ *
+ * that alone means the app's keys are the shared app's own: a new app's would not match the address
+ * the shared one registered, and that holds while the label still needs fixing.
+ */
+export function sharedAddressSet(source: unknown): boolean {
+	const shared = readConfigEnv(source).QUICKBOOKS_REDIRECT_URI;
+	return shared !== undefined && isWebAddress(shared);
+}
+
+/**
  * the shared-return variables that stop a connect from starting: the missing half of a pair set by
  * halves, and either one set to a value it cannot hold. none where neither is set, or both are and
  * both hold.

@@ -816,7 +816,10 @@ describe('GET /quickbooks/callback behind a shared return address', () => {
 
 		expect(answered.status).toBe(403);
 		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
-		expect(line).toContain('QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are not usable');
+		expect(line).toContain('the shared return values are not usable');
+		expect(line).toContain(
+			'QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are set together or not at all'
+		);
 		expect(stub.exchanges).toBe(0);
 	});
 });

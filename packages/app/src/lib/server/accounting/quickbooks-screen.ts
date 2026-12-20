@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import { servedProcessors } from '../payments/factory';
 import type { Deferred } from '../runtime/deferred';
 import { readQuickbooksBacklog } from './backlog';
-import { readConnectReturn, unusableReturnKeys } from './connect-link';
+import { readConnectReturn, sharedAddressSet, unusableReturnKeys } from './connect-link';
 import { type ChosenAccount, readQuickbooksConnection } from './connection';
 import { createAccountingProvider, type QuickbooksKeyName, unsetQuickbooksKeys } from './factory';
 import type { StartAtMoveSide } from './outbox';
@@ -53,8 +53,9 @@ export type QuickbooksScreen = {
 	/** whether every key of the Intuit app is set, so any value {@link unsetKeys} names is a shared-return one. */
 	readonly appKeysSet: boolean;
 	/**
-	 * whether Intuit returns here through a usable shared address, so the app's keys are the shared
-	 * app's own and a new app's would not match the address it registered.
+	 * whether a shared return address is set in a usable form, whatever state the label is in, so
+	 * the app's keys are the shared app's own and a new app's would not match the address it
+	 * registered (`sharedAddressSet` in ./connect-link.ts).
 	 */
 	readonly shared: boolean;
 	/**
@@ -152,7 +153,7 @@ export async function readQuickbooksScreen(
 	const unsetAppKeys = unsetQuickbooksKeys(env);
 	const unsetKeys = [...unsetAppKeys, ...unusableReturnKeys(env)];
 	const appKeysSet = unsetAppKeys.length === 0;
-	const shared = back !== null && back.label !== null;
+	const shared = sharedAddressSet(env);
 
 	if (connection === null) {
 		return {
