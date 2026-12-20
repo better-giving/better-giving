@@ -112,7 +112,19 @@ export async function disablePledgeRail(db: Db, rail: PledgeMethod): Promise<voi
 
 /** both rails, each on with its details or off with what was saved. */
 export async function readPledgeRails(db: Db): Promise<PledgeRails> {
-	const rows = await db.select().from(pledgeRail);
+	return pledgeRailsOf(await pledgeRailsStatement(db));
+}
+
+/**
+ * `readPledgeRails`' select as a statement, for a caller reading it inside its own `batch()`
+ * (../forms/published-config.ts); `pledgeRailsOf` turns the rows it returns into the same answer.
+ */
+export function pledgeRailsStatement(db: Db) {
+	return db.select().from(pledgeRail);
+}
+
+/** `readPledgeRails`' answer off the rows `pledgeRailsStatement` returned. */
+export function pledgeRailsOf(rows: readonly PledgeRail[]): PledgeRails {
 	return {
 		stock: stockOf(rows.find((r) => r.id === 'stock')),
 		ira_qcd: iraQcdOf(rows.find((r) => r.id === 'ira_qcd'))

@@ -7,6 +7,7 @@ import { form, type Form, mintFormId, page, program, supporterPage } from '../db
 import type { Page as PageDocument } from '../../page/catalog';
 import { stateAt } from '../../page/ended';
 import { readDocument } from '../pages/document';
+import { takesGifts } from '../supporters/gifts';
 import type { PageState, PageType } from '../../page/keys';
 import type {
 	FormRecord,
@@ -334,8 +335,13 @@ export function ownedFormInsert(db: Db, input: ParsedForm) {
  * screen and hiding the first would collapse them into a 404.
  */
 export async function readForm(db: Db, id: string): Promise<StoredForm | null> {
-	const [row] = await db.select(FORM_DETAIL_COLUMNS).from(form).where(eq(form.id, id)).limit(1);
+	const [row] = await formStatement(db, id);
 	return row ? toRecord(row) : null;
+}
+
+/** `readForm`'s select, which `formFillStatements` below batches too. */
+function formStatement(db: Db, id: string) {
+	return db.select(FORM_DETAIL_COLUMNS).from(form).where(eq(form.id, id)).limit(1);
 }
 
 /**
@@ -379,13 +385,32 @@ function owningPage(row: {
  * document the page rule refuses labels nothing.
  */
 export async function readOwningPage(db: Db, id: string, now: number): Promise<OwningPage | null> {
-	const [fundraiser] = await db
-		.select({ title: supporterPage.title })
+	const [fundraisers, pages] = await db.batch([
+		owningFundraiserStatement(db, id),
+		owningPageStatement(db, id)
+	]);
+	return owningPageOf(fundraisers, pages, now);
+}
+
+/**
+ * the supporter fundraiser owning the `form` row `id`: its title names it as an owner, and its status
+ * and hidden stamp say whether it takes a gift (`takesGifts` in ../supporters/gifts.ts).
+ */
+function owningFundraiserStatement(db: Db, id: string) {
+	return db
+		.select({
+			title: supporterPage.title,
+			status: supporterPage.status,
+			hiddenAt: supporterPage.hiddenAt
+		})
 		.from(supporterPage)
 		.where(eq(supporterPage.formId, id))
 		.limit(1);
-	if (fundraiser) return { type: 'fundraiser', title: fundraiser.title };
-	const [row] = await db
+}
+
+/** the page owning the `form` row `id`, as `owningPageOf` reads it. */
+function owningPageStatement(db: Db, id: string) {
+	return db
 		.select({
 			pageId: page.id,
 			pageType: page.type,
@@ -396,6 +421,20 @@ export async function readOwningPage(db: Db, id: string, now: number): Promise<O
 		.from(page)
 		.where(eq(page.formId, id))
 		.limit(1);
+}
+
+/**
+ * `readOwningPage`'s answer off the rows its two statements returned; a fundraiser's row is asked
+ * first.
+ */
+function owningPageOf(
+	fundraisers: Awaited<ReturnType<typeof owningFundraiserStatement>>,
+	pages: Awaited<ReturnType<typeof owningPageStatement>>,
+	now: number
+): OwningPage | null {
+	const [fundraiser] = fundraisers;
+	if (fundraiser) return { type: 'fundraiser', title: fundraiser.title };
+	const [row] = pages;
 	if (!row) return null;
 	const owner = owningPage({ ...row, fundraiserTitle: null });
 	if (owner?.type !== 'campaign') return owner;
@@ -409,6 +448,47 @@ export async function readOwningPage(db: Db, id: string, now: number): Promise<O
 	);
 	const labels = published.ok ? published.page.amountLabels : undefined;
 	return { ...owner, state, ...(labels === undefined ? {} : { amountLabels: labels }) };
+}
+
+/**
+ * what a donation form's config reads off the form's own id: the row (`readForm`), the page owning it
+ * (`readOwningPage`), and whether a fundraiser owning it takes gifts (`takesGifts` in
+ * ../supporters/gifts.ts) — null for each where there is none.
+ */
+export type FormFill = {
+	readonly form: StoredForm | null;
+	readonly owner: OwningPage | null;
+	readonly fundraiser: boolean | null;
+};
+
+/**
+ * `FormFill`'s three selects as statements, each keyed on `id` alone, so the config read puts them in
+ * the one `batch()` that reads the rest of its rows (./published-config.ts). `formFillOf` turns
+ * what they return into the answers the three reads above give.
+ */
+export function formFillStatements(db: Db, id: string) {
+	return [
+		formStatement(db, id),
+		owningFundraiserStatement(db, id),
+		owningPageStatement(db, id)
+	] as const;
+}
+
+/** the rows `formFillStatements` returned, in its order. */
+type FormFillRows = RowsOf<ReturnType<typeof formFillStatements>>;
+
+/** a tuple of statements' rows; generic, so the mapping keeps the tuple's shape. */
+type RowsOf<T extends readonly unknown[]> = { readonly [K in keyof T]: Awaited<T[K]> };
+
+/** `FormFill` off the rows `formFillStatements` returned; the owner's state is as of `now`. */
+export function formFillOf([forms, fundraisers, pages]: FormFillRows, now: number): FormFill {
+	const [row] = forms;
+	const [fundraiser] = fundraisers;
+	return {
+		form: row ? toRecord(row) : null,
+		owner: owningPageOf(fundraisers, pages, now),
+		fundraiser: fundraiser ? takesGifts(fundraiser) : null
+	};
 }
 
 /**

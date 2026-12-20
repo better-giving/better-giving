@@ -9,7 +9,8 @@ import {
 	searchTickers,
 	tickerListed,
 	tickersNewestAt,
-	tickersReplacedAt
+	tickersReplacedAtOf,
+	tickersReplacedAtStatement
 } from './tickers';
 
 // the stock step's ticker list, against a real database: the whole-list swap the fetch job makes
@@ -315,7 +316,11 @@ describe('replaceTickers', () => {
 	});
 });
 
-describe('tickersReplacedAt', () => {
+// the pair the config read runs inside its batch (../forms/published-config.ts), run alone here.
+const tickersReplacedAt = async (on: Db) =>
+	tickersReplacedAtOf(await tickersReplacedAtStatement(on));
+
+describe('tickersReplacedAtStatement', () => {
 	it('is null on a database no list has reached', async () => {
 		const fresh = await openUnmigrated();
 		await applyMigrations(fresh, MIGRATIONS);
