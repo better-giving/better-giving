@@ -192,7 +192,7 @@ it('tells a server holding every Intuit key to fix its shared return values, not
 	});
 	const setup = step(root, 'Setup');
 
-	expect(setup.textContent).toContain('Needs its Intuit return address fixed on the server');
+	expect(setup.textContent).toContain('Needs the Intuit return address fixed on the server');
 	expect(setup.textContent).toContain('Ask whoever set up this site to fix it.');
 	expect(setup.textContent).toContain('Set these lines in .env');
 	expect(setup.textContent).toContain('QUICKBOOKS_REDIRECT_URI=<value>');

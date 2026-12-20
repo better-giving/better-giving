@@ -124,7 +124,7 @@ const BOOKS = '/admin/books#quickbooks';
 export default function QuickbooksConnect({ loaderData }: Route.ComponentProps) {
 	if (loaderData.refusal === 'setup') {
 		// reached only where the server's Intuit values changed within a start link's life: the press
-		// that mints one is drawn once every one is usable, and Books is where the server steps are.
+		// that mints one is drawn once every value is usable, and Books is where the server steps are.
 		return (
 			<PanelRoute>
 				<h1>QuickBooks can’t be connected</h1>

@@ -1326,7 +1326,7 @@ function setupFault(screen: Pick<QuickbooksRead, 'appKeysSet' | 'shared'>): Setu
 const SETUP_NOTE: Record<SetupFault, string> = {
 	app: 'Needs an Intuit app’s keys on the server',
 	shared: 'Needs the shared Intuit app’s keys on the server',
-	return: 'Needs its Intuit return address fixed on the server'
+	return: 'Needs the Intuit return address fixed on the server'
 };
 
 /**

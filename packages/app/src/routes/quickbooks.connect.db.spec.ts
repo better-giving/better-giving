@@ -125,7 +125,7 @@ describe('GET /quickbooks/connect', () => {
 		const cookie = answered.redirect.headers.get('set-cookie') ?? '';
 		expect(cookie).toContain(`=${sent.searchParams.get('state')};`);
 		expect(cookie).toContain('HttpOnly');
-		// the callback's own check, so a state signed with the wrong key or already expired fails here.
+		// read with the callback's own check, so a state signed with the wrong key or expired fails here.
 		const state = sent.searchParams.get('state') ?? '';
 		expect(await readConnectState({ secret: SECRET, label: null, state, now: new Date() })).toBe(
 			true

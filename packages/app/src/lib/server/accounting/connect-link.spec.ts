@@ -285,7 +285,7 @@ describe('the shared-return values Books names', () => {
 		]);
 	});
 
-	// whose keys a short server needs turns on the address alone, so a label to fix does not change it.
+	// the address alone decides whose keys a server short of them needs; a label still to fix does not.
 	it('reads a usable shared address as set whatever the label holds, and nothing else as set', () => {
 		expect(sharedAddressSet({ QUICKBOOKS_REDIRECT_URI: SHARED })).toBe(true);
 		expect(

@@ -190,7 +190,10 @@ export const CONNECT_LINK_LIFETIME_MS = 10 * 60_000;
  */
 const PURPOSE = 'quickbooks-connect.v1';
 
-/** what a `state`'s signature is over, in front of its label, nonce and expiry: its own word, for {@link PURPOSE}'s reason. */
+/**
+ * what a `state`'s signature is over, in front of its label, nonce and expiry. a word of its own,
+ * for {@link PURPOSE}'s reason: no other signature this deployment makes passes as a `state`'s.
+ */
 const STATE_PURPOSE = 'quickbooks-state.v1';
 
 /** the expiry on the address, in epoch milliseconds. */
