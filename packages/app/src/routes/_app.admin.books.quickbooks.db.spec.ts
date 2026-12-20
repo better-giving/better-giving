@@ -242,6 +242,26 @@ describe('the setup step', () => {
 		});
 	});
 
+	// an address in the wrong form is no shared address, so the keys missing are this deployment's own.
+	it('reads an address in the wrong form as no shared address', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_CLIENT_SECRET: '',
+				QUICKBOOKS_REDIRECT_URI: 'give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'hope-house'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_REDIRECT_URI'],
+			appKeysSet: false,
+			shared: false,
+			callback: null
+		});
+	});
+
 	// the label is a fault of its own; the address alone says whose keys are missing.
 	it('asks for the shared app’s key behind a usable address whose label is not a DNS label', async () => {
 		const screen = await drawn(
