@@ -452,7 +452,7 @@ function owningPageOf(
 
 /**
  * what a donation form's config reads off the form's own id: the row (`readForm`), the page owning it
- * (`readOwningPage`), and whether a fundraiser owning it takes gifts (`fundraiserTakingGifts` in
+ * (`readOwningPage`), and whether a fundraiser owning it takes gifts (`takesGifts` in
  * ../supporters/gifts.ts) — null for each where there is none.
  */
 export type FormFill = {
@@ -463,7 +463,7 @@ export type FormFill = {
 
 /**
  * `FormFill`'s three selects as statements, each keyed on `id` alone, so the config read puts them in
- * the one `batch()` that reads the rest of its rows (../forms/published-config.ts). `formFillOf` turns
+ * the one `batch()` that reads the rest of its rows (./published-config.ts). `formFillOf` turns
  * what they return into the answers the three reads above give.
  */
 export function formFillStatements(db: Db, id: string) {
@@ -475,7 +475,7 @@ export function formFillStatements(db: Db, id: string) {
 }
 
 /** the rows `formFillStatements` returned, in its order. */
-export type FormFillRows = RowsOf<ReturnType<typeof formFillStatements>>;
+type FormFillRows = RowsOf<ReturnType<typeof formFillStatements>>;
 
 /** a tuple of statements' rows; generic, so the mapping keeps the tuple's shape. */
 type RowsOf<T extends readonly unknown[]> = { readonly [K in keyof T]: Awaited<T[K]> };

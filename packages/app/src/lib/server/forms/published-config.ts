@@ -129,7 +129,7 @@ export interface PublishedConfigSources {
 	readonly owner: OwningPage | null;
 	/**
 	 * whether the supporter fundraiser whose settings `form` is takes a gift — live and shown
-	 * (`fundraiserTakingGifts` in ../supporters/gifts.ts) — and null or absent for a row no
+	 * (`takesGifts` in ../supporters/gifts.ts) — and null or absent for a row no
 	 * fundraiser owns.
 	 */
 	readonly fundraiser?: boolean | null;

@@ -1,5 +1,4 @@
-import { and, eq, gt, isNull, or, type SQL, sql } from 'drizzle-orm';
-import type { Db } from '../db/client';
+import { and, gt, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { type SupporterPageStatus, supporterPage } from '../db/schema';
 
 // how the donation path meets a supporter's fundraiser: which page a gift through a form is given
@@ -9,7 +8,7 @@ import { type SupporterPageStatus, supporterPage } from '../db/schema';
 // insert: a fundraiser owns exactly one settings row (`supporter_page_form_id_idx`), so the form
 // decides the page and nothing on the wire is asked. the opening gift (../donations/record.ts) takes
 // the page as it stands (`supporterPageOf`), because the submission already refused a page that is
-// not live and shown (`fundraiserTakingGifts`). the later charges of a repeating gift and a second
+// not live and shown (`takesGifts`). the later charges of a repeating gift and a second
 // deposit to a crypto address copy the opening gift's form (../donations/collect.ts,
 // ../donations/settle.ts) and name the page only when it was neither ended nor hidden at the moment
 // the money moved (`supporterPageCountingOf`), so an ended or hidden page stops growing; a late
@@ -45,22 +44,9 @@ export function supporterPageCountingOf(
 }
 
 /**
- * whether the fundraiser owning `formId`'s row takes a new gift — live, and not hidden by staff — or
- * null where no fundraiser owns it. an ended, pending or hidden page refuses alike: the submission
- * says nothing a donor could tell the three apart by.
- */
-export async function fundraiserTakingGifts(db: Db, formId: string): Promise<boolean | null> {
-	const [row] = await db
-		.select({ status: supporterPage.status, hiddenAt: supporterPage.hiddenAt })
-		.from(supporterPage)
-		.where(eq(supporterPage.formId, formId))
-		.limit(1);
-	return row ? takesGifts(row) : null;
-}
-
-/**
- * `fundraiserTakingGifts`' answer off a `supporter_page` row already read, for a caller that read the
- * row in its own batch (`formFillOf` in ../forms/queries.ts).
+ * whether a fundraiser's `supporter_page` row takes a new gift — live, and not hidden by staff. an
+ * ended, pending or hidden page refuses alike: the submission says nothing a donor could tell the
+ * three apart by. the row is read in the config's own batch (`formFillOf` in ../forms/queries.ts).
  */
 export function takesGifts(row: {
 	readonly status: SupporterPageStatus;

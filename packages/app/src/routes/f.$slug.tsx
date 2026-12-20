@@ -30,7 +30,7 @@ import type { Route } from './+types/f.$slug';
 // campaign's address is (./$slug.tsx), and everything that route's header says of the reader, the
 // origin and the gift holds here. the gift goes through the card to `/api/v1/forms/:id/donations`
 // against the fundraiser's own settings row, whose served config takes a gift while the page is
-// live and shown (`fundraiserTakingGifts` in $lib/server/supporters/gifts.ts); there is no action.
+// live and shown (`takesGifts` in $lib/server/supporters/gifts.ts); there is no action.
 //
 // three answers, `readPublicFundraiser`'s ($lib/server/supporters/view.ts): live draws the page and
 // its card; ended answers 200 with the ended screen and its final total, since the address still

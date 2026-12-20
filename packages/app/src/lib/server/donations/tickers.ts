@@ -228,24 +228,17 @@ export async function tickersNewestAt(db: Db): Promise<Date | null> {
 }
 
 /**
- * the stamp of one row of the list the database holds, or null before any list has been stored.
- * every caller asks only whether a list is stored: after `replaceTickers` leaves unchanged rows
- * alone the stamps differ, so use `tickersNewestAt` for the age of the list.
- */
-export async function tickersReplacedAt(db: Db): Promise<Date | null> {
-	return tickersReplacedAtOf(await tickersReplacedAtStatement(db));
-}
-
-/**
- * `tickersReplacedAt`'s select as a statement, for a caller reading it inside its own `batch()`
- * (../forms/published-config.ts); `tickersReplacedAtOf` turns the rows it returns into the same
- * answer.
+ * the stamp of one row of the list the database holds, as a statement for a caller reading it inside
+ * its own `batch()` (../forms/published-config.ts); `tickersReplacedAtOf` turns its rows into the
+ * stamp, or null before any list has been stored. every caller asks only whether a list is stored:
+ * after `replaceTickers` leaves unchanged rows alone the stamps differ, so use `tickersNewestAt` for
+ * the age of the list.
  */
 export function tickersReplacedAtStatement(db: Db) {
 	return db.select({ replacedAt: ticker.replacedAt }).from(ticker).limit(1);
 }
 
-/** `tickersReplacedAt`'s answer off the rows `tickersReplacedAtStatement` returned. */
+/** the stamp off the rows `tickersReplacedAtStatement` returned, or null where there are none. */
 export function tickersReplacedAtOf(rows: readonly { readonly replacedAt: Date }[]): Date | null {
 	return rows[0]?.replacedAt ?? null;
 }
