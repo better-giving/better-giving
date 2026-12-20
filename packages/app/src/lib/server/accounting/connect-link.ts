@@ -16,7 +16,17 @@
 //     whoever opened the address is the one signing in, and the company they pick is theirs.
 //   - the **OAuth `state`** is the check that the browser coming back is the one that went. it is
 //     minted per start, set in a cookie, and compared against what Intuit hands back
-//     (`authorizeUrl` in ./provider.ts states that it is the caller's to mint and to check).
+//     (`authorizeUrl` in ./provider.ts states that it is the caller's to mint and to check). it is
+//     signed with an expiry as well: `/quickbooks/callback` has no session check, so a cookie and a
+//     query the caller wrote themselves would match each other, and only a signature this
+//     deployment made tells its own round trip from one a stranger typed.
+//
+// **a shared return address is a setting, never a guess.** where one Intuit app serves many
+// deployments, Intuit sends every browser back to one address it holds, and that address forwards
+// each browser home by the label at the front of `state` (`QUICKBOOKS_REDIRECT_URI` and
+// `QUICKBOOKS_SITE_LABEL`, read together by {@link readConnectReturn}). the forwarder handles no
+// token and checks nothing this deployment relies on: the cookie, the signature and the label are
+// all checked here, by the deployment the browser lands on.
 //
 // **single use belongs to the cookie rather than to the link.** nothing is spendable-once without
 // storage, and the only store here is the database — a table for a value with a ten-minute life
@@ -30,6 +40,7 @@
 // module's header states it.
 
 import { type AuthEnv, pinnedOrigin } from '../auth/env';
+import { readConfigEnv } from '../config/env';
 import { secretEquals } from '../secret-compare';
 
 /** where a browser begins, and where Intuit sends it back. both are addresses on this deployment. */
@@ -63,6 +74,46 @@ export function connectFlowOrigin(env: AuthEnv, requestUrl: URL): string {
 }
 
 /**
+ * where Intuit sends the browser back, and the label `state` opens with when that is not here.
+ *
+ *   - neither variable set: this deployment's own `/quickbooks/callback`, and no label.
+ *   - both set: `QUICKBOOKS_REDIRECT_URI` as written, which is the one address registered on the
+ *     shared Intuit app, and `QUICKBOOKS_SITE_LABEL` at the front of `state`, which is how the
+ *     address there knows which deployment to forward the browser to.
+ *   - one without the other, or a label that is not a DNS label: `null`, and nothing is started.
+ *     a shared address with no label is a browser nobody can forward home, and a label with no
+ *     shared address is a value nothing reads.
+ *
+ * the label is a DNS label (lowercase letters, digits and inner hyphens, at most 63) because the
+ * forwarder splits `state` at its first `.`, so a label holding one would be read as a different
+ * deployment's.
+ */
+export type ConnectReturn = {
+	readonly redirectUri: string;
+	readonly label: string | null;
+};
+
+const SITE_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export function readConnectReturn(
+	source: unknown,
+	authEnv: AuthEnv,
+	requestUrl: URL
+): ConnectReturn | null {
+	const env = readConfigEnv(source);
+	const shared = env.QUICKBOOKS_REDIRECT_URI;
+	const label = env.QUICKBOOKS_SITE_LABEL;
+	if (shared === undefined && label === undefined) {
+		return {
+			redirectUri: `${connectFlowOrigin(authEnv, requestUrl)}${QUICKBOOKS_CALLBACK_PATH}`,
+			label: null
+		};
+	}
+	if (shared === undefined || label === undefined || !SITE_LABEL.test(label)) return null;
+	return { redirectUri: shared, label };
+}
+
+/**
  * how long a start address is good for, and how long the cookie beside it lives.
  *
  * ten minutes: the operator presses Choose a company on Books and the browser opens the address
@@ -80,6 +131,9 @@ export const CONNECT_LINK_LIFETIME_MS = 10 * 60_000;
  * hopefully.
  */
 const PURPOSE = 'quickbooks-connect.v1';
+
+/** what a `state`'s signature is over, in front of its label, nonce and expiry: its own word, for {@link PURPOSE}'s reason. */
+const STATE_PURPOSE = 'quickbooks-state.v1';
 
 /** the expiry on the address, in epoch milliseconds. */
 const EXPIRES_PARAM = 'exp';
@@ -100,7 +154,7 @@ export async function mintConnectLink(input: {
 	const expiresAt = input.now.getTime() + CONNECT_LINK_LIFETIME_MS;
 	const query = new URLSearchParams({
 		[EXPIRES_PARAM]: String(expiresAt),
-		[SIGNATURE_PARAM]: await sign(input.secret, expiresAt)
+		[SIGNATURE_PARAM]: await sign(input.secret, `${PURPOSE}.${expiresAt}`)
 	});
 	return `${input.origin}${QUICKBOOKS_CONNECT_PATH}?${query}`;
 }
@@ -130,7 +184,7 @@ export async function readConnectLink(input: {
 	const signature = input.url.searchParams.get(SIGNATURE_PARAM);
 	if (!Number.isSafeInteger(expiresAt) || signature === null) return false;
 	if (expiresAt <= input.now.getTime()) return false;
-	return secretEquals(signature, await sign(input.secret, expiresAt));
+	return secretEquals(signature, await sign(input.secret, `${PURPOSE}.${expiresAt}`));
 }
 
 /**
@@ -153,10 +207,54 @@ const STATE_COOKIE = '__Host-quickbooks_connect_state';
  */
 const COOKIE_ATTRIBUTES = 'Path=/; HttpOnly; Secure; SameSite=Lax';
 
-/** a fresh `state`: 32 random bytes as 64 hex characters. */
-export function mintConnectState(): string {
+/**
+ * a fresh `state`: `[label.]nonce.expiry.signature`.
+ *
+ * the nonce is 32 random bytes as 64 hex characters, the expiry is epoch milliseconds
+ * {@link CONNECT_LINK_LIFETIME_MS} on, and the signature is over {@link STATE_PURPOSE}, the label
+ * (empty where there is none), the nonce and the expiry — so a `state` can be neither relabelled for
+ * another deployment nor kept alive past its cookie. the label goes first and bare because the
+ * shared return address reads it there ({@link readConnectReturn}); nothing after it is anybody's
+ * to parse but this module.
+ */
+export async function mintConnectState(input: {
+	readonly secret: string;
+	readonly label: string | null;
+	readonly now: Date;
+}): Promise<string> {
 	const bytes = crypto.getRandomValues(new Uint8Array(32));
-	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+	const nonce = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+	const body = `${nonce}.${input.now.getTime() + CONNECT_LINK_LIFETIME_MS}`;
+	const signature = await sign(input.secret, stateMessage(input.label, body));
+	return input.label === null ? `${body}.${signature}` : `${input.label}.${body}.${signature}`;
+}
+
+/**
+ * whether a `state` is one this deployment minted, for this deployment's label, and still good.
+ *
+ * one bit, for {@link readConnectLink}'s reason.
+ */
+export async function readConnectState(input: {
+	readonly secret: string;
+	readonly label: string | null;
+	readonly state: string;
+	readonly now: Date;
+}): Promise<boolean> {
+	const parts = input.state.split('.');
+	if (input.label !== null && parts.shift() !== input.label) return false;
+	if (parts.length !== 3) return false;
+	const [nonce, expiry, signature] = parts as [string, string, string];
+	const expiresAt = Number(expiry);
+	if (!/^[0-9a-f]{64}$/.test(nonce) || !Number.isSafeInteger(expiresAt)) return false;
+	if (expiresAt <= input.now.getTime()) return false;
+	return secretEquals(
+		signature,
+		await sign(input.secret, stateMessage(input.label, `${nonce}.${expiry}`))
+	);
+}
+
+function stateMessage(label: string | null, body: string): string {
+	return `${STATE_PURPOSE}.${label ?? ''}.${body}`;
 }
 
 /** the `set-cookie` the redirect to Intuit carries, living as long as the address that minted it. */
@@ -187,8 +285,8 @@ export function connectStateFrom(headers: Headers): string | null {
 	return null;
 }
 
-/** the signature over one expiry, in base64url. */
-async function sign(secret: string, expiresAt: number): Promise<string> {
+/** the signature over one message, in base64url. */
+async function sign(secret: string, message: string): Promise<string> {
 	const encoder = new TextEncoder();
 	const key = await crypto.subtle.importKey(
 		'raw',
@@ -197,11 +295,7 @@ async function sign(secret: string, expiresAt: number): Promise<string> {
 		false,
 		['sign']
 	);
-	const signature = await crypto.subtle.sign(
-		'HMAC',
-		key,
-		encoder.encode(`${PURPOSE}.${expiresAt}`)
-	);
+	const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(message));
 	return base64url(new Uint8Array(signature));
 }
 

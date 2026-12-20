@@ -22,6 +22,9 @@
 // company: Intuit rotates that one on every refresh, so the deployment rewrites its own copy, which
 // an environment variable cannot be. it is a row instead, and `quickbooksConnection` in
 // `packages/app/src/lib/server/db/schema.ts` argues it.
+// two more names are the shared return address and this deployment's label at it, set together on
+// a deployment whose Intuit app is shared with others (`readConnectReturn` in
+// `packages/app/src/lib/server/accounting/connect-link.ts`).
 
 /**
  * every name, in the order the app reads them — `CONFIG_VAR_NAMES` in
@@ -63,6 +66,8 @@ export const DEPLOY_VARS = [
 	'QUICKBOOKS_CLIENT_ID',
 	'QUICKBOOKS_CLIENT_SECRET',
 	'QUICKBOOKS_API_URL',
+	'QUICKBOOKS_REDIRECT_URI',
+	'QUICKBOOKS_SITE_LABEL',
 	'BETTER_AUTH_SECRET',
 	'BETTER_AUTH_URL',
 	'ADMIN_PASSWORD',

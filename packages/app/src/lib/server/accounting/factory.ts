@@ -34,8 +34,17 @@ const REQUIRED = [
 	'QUICKBOOKS_API_URL'
 ] as const satisfies readonly (keyof ConfigEnv)[];
 
-/** a variable in {@link REQUIRED}. */
-export type QuickbooksKeyName = (typeof REQUIRED)[number];
+/**
+ * the shared return address and this deployment's label at it, which are set together or not at all
+ * (`readConnectReturn` in ./connect-link.ts).
+ */
+const SHARED_RETURN = [
+	'QUICKBOOKS_REDIRECT_URI',
+	'QUICKBOOKS_SITE_LABEL'
+] as const satisfies readonly (keyof ConfigEnv)[];
+
+/** a variable in {@link REQUIRED}, or one half of {@link SHARED_RETURN}. */
+export type QuickbooksKeyName = (typeof REQUIRED)[number] | (typeof SHARED_RETURN)[number];
 
 /**
  * the variables in {@link REQUIRED} that are not set, in that order. none is what reaching Intuit
@@ -44,6 +53,17 @@ export type QuickbooksKeyName = (typeof REQUIRED)[number];
 export function unsetQuickbooksKeys(source: unknown): readonly QuickbooksKeyName[] {
 	const env = readConfigEnv(source);
 	return REQUIRED.filter((name) => env[name] === undefined);
+}
+
+/**
+ * the half of {@link SHARED_RETURN} that is not set where the other is, and none where both or
+ * neither are. a half-set pair stops a connect from starting but not a connected company's gifts,
+ * which is why it is kept apart from {@link unsetQuickbooksKeys}.
+ */
+export function unsetReturnKeys(source: unknown): readonly QuickbooksKeyName[] {
+	const env = readConfigEnv(source);
+	const missing = SHARED_RETURN.filter((name) => env[name] === undefined);
+	return missing.length === 1 ? missing : [];
 }
 
 /**

@@ -1243,8 +1243,10 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 					standing={steps.setup}
 				>
 					<Stack>
-						{steps.setup.done ? null : <ServerSteps unset={screen.unsetKeys} />}
-						<RedirectAddress address={screen.callback} />
+						{steps.setup.done ? null : (
+							<ServerSteps unset={screen.unsetKeys} register={screen.callback !== null} />
+						)}
+						{screen.callback === null ? null : <RedirectAddress address={screen.callback} />}
 					</Stack>
 				</Step>
 				<Step
@@ -1301,9 +1303,17 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 /**
  * the setup a deployment short of Intuit's keys needs, in two parts for two readers: the staff
  * sentence, and under it the steps for whoever runs the server, since no box here sets a key. the
- * `.env` lines are the unset keys' alone, so a deployment short of one is told that one.
+ * `.env` lines are the unset keys' alone, so a deployment short of one is told that one. `register`
+ * is false behind a shared return address, which is registered on an app this server does not
+ * hold, so the steps name no address to add.
  */
-function ServerSteps({ unset }: { readonly unset: QuickbooksRead['unsetKeys'] }) {
+function ServerSteps({
+	unset,
+	register
+}: {
+	readonly unset: QuickbooksRead['unsetKeys'];
+	readonly register: boolean;
+}) {
 	return (
 		<>
 			<p className="adm-prose">
@@ -1313,9 +1323,10 @@ function ServerSteps({ unset }: { readonly unset: QuickbooksRead['unsetKeys'] })
 			<div className="adm-named">
 				<h4>For whoever runs the server</h4>
 				<p className="adm-prose">
-					Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a> and add the address below
-					to its redirect URIs. Add {unset.length === 1 ? 'this line' : 'these lines'} to{' '}
-					<InlineCode>.env</InlineCode> (DEPLOY.md, QuickBooks), then recreate the app:
+					Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>
+					{register ? ' and add the address below to its redirect URIs' : ''}. Add{' '}
+					{unset.length === 1 ? 'this line' : 'these lines'} to <InlineCode>.env</InlineCode>{' '}
+					(DEPLOY.md, QuickBooks), then recreate the app:
 				</p>
 				<CodeSlab label=".env" content={unset.map(envLine).join('\n')} copyable />
 				<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />

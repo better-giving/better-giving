@@ -1,7 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createStaticHandler, type LoaderFunction } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONNECT_LINK_LIFETIME_MS, mintConnectState } from '$lib/server/accounting/connect-link';
 import {
 	readQuickbooksConnection,
 	saveQuickbooksAccounts
@@ -27,8 +28,11 @@ import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
 
-/** the deploy-time values a request reads, with none set and the spec limiters. */
-const env = readEnv({}, specRateLimiters());
+/** this deployment's signing key, set as the variable so a case can mint a `state` with it. */
+const SECRET = 'a-signing-key-as-long-as-a-real-one-would-be';
+
+/** the deploy-time values a request reads: the signing key alone, and the spec limiters. */
+const env = readEnv({ BETTER_AUTH_SECRET: SECRET }, specRateLimiters());
 
 // the trip back from Intuit, answered against a real database.
 //
@@ -47,7 +51,20 @@ const OWN = 'https://give.example.workers.dev';
 const PINNED = 'https://donate.example.org';
 const REALM = '4620816365';
 const OTHER_REALM = '9130357744';
-const STATE = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2';
+/** the shared return address and this deployment's label there. */
+const SHARED = 'https://give.example.net/quickbooks/callback';
+const LABEL = 'hope-house';
+const SHARED_RETURN = { QUICKBOOKS_REDIRECT_URI: SHARED, QUICKBOOKS_SITE_LABEL: LABEL };
+
+/** a `state` as ./quickbooks.connect.tsx mints one, with no label. */
+let STATE: string;
+
+beforeAll(async () => {
+	STATE = await mintConnectState({ secret: SECRET, label: null, now: new Date() });
+});
+
+/** the cookie a browser carries back with `state` in it. */
+const carrying = (state: string): string => `__Host-quickbooks_connect_state=${state}`;
 
 /** a chart holding an account for income, fees and undeposited funds, and a bank nothing posts to. */
 const CHART: readonly LedgerAccount[] = [
@@ -606,6 +623,47 @@ describe('GET /quickbooks/callback', () => {
 		expect(await readQuickbooksConnection(db)).toBeNull();
 	});
 
+	// a caller who writes both the cookie and the query matches them against each other, so a match
+	// alone is no check: the value has to carry this deployment's signature.
+	it('refuses a cookie and a query that agree on a value nobody signed', async () => {
+		const unsigned = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2';
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state: unsigned },
+			carrying(unsigned)
+		);
+
+		expect(answered.status).toBe(403);
+		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
+		expect(stub.exchanges).toBe(0);
+		expect(await readQuickbooksConnection(db)).toBeNull();
+	});
+
+	it('refuses a signed state whose signature was changed', async () => {
+		const tampered = `${STATE.slice(0, -1)}${STATE.endsWith('A') ? 'B' : 'A'}`;
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state: tampered },
+			carrying(tampered)
+		);
+
+		expect(answered.status).toBe(403);
+		expect(stub.exchanges).toBe(0);
+	});
+
+	it('refuses a signed state that has run out', async () => {
+		const stale = await mintConnectState({
+			secret: SECRET,
+			label: null,
+			now: new Date(Date.now() - CONNECT_LINK_LIFETIME_MS - 1)
+		});
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state: stale },
+			carrying(stale)
+		);
+
+		expect(answered.status).toBe(403);
+		expect(stub.exchanges).toBe(0);
+	});
+
 	it('refuses a trip back carrying no company to connect', async () => {
 		const answered = await back({ code: 'intuit-code', state: STATE });
 
@@ -693,6 +751,57 @@ describe('GET /quickbooks/callback', () => {
 		expect(line).toContain('invalid_scope');
 		expect(answered.status).toBe(400);
 		expect(markup(answered.data)).toContain('Intuit turned the connection down.');
+		expect(stub.exchanges).toBe(0);
+	});
+});
+
+describe('GET /quickbooks/callback behind a shared return address', () => {
+	const labelled = (label: string) => mintConnectState({ secret: SECRET, label, now: new Date() });
+
+	it('connects, exchanging against the shared address rather than this deployment’s own', async () => {
+		const state = await labelled(LABEL);
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state },
+			carrying(state),
+			SHARED_RETURN
+		);
+
+		expect(answered.data).toMatchObject({ outcome: 'connected' });
+		expect(stub.redirectUri).toBe(SHARED);
+	});
+
+	// the shared address forwards by the label, and this deployment checks it again on arrival.
+	it('refuses a state signed for another label', async () => {
+		const state = await labelled('other-house');
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state },
+			carrying(state),
+			SHARED_RETURN
+		);
+
+		expect(answered.status).toBe(403);
+		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
+		expect(stub.exchanges).toBe(0);
+	});
+
+	it('refuses a state with no label once the shared address is set', async () => {
+		const answered = await back(
+			{ code: 'intuit-code', realmId: REALM, state: STATE },
+			carrying(STATE),
+			SHARED_RETURN
+		);
+
+		expect(answered.status).toBe(403);
+		expect(stub.exchanges).toBe(0);
+	});
+
+	it('refuses every state where only half of the pair is set', async () => {
+		const state = await labelled(LABEL);
+		const answered = await back({ code: 'intuit-code', realmId: REALM, state }, carrying(state), {
+			QUICKBOOKS_REDIRECT_URI: SHARED
+		});
+
+		expect(answered.status).toBe(403);
 		expect(stub.exchanges).toBe(0);
 	});
 });

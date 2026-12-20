@@ -7,7 +7,9 @@ import {
 	connectStateFrom,
 	mintConnectLink,
 	mintConnectState,
-	readConnectLink
+	readConnectLink,
+	readConnectReturn,
+	readConnectState
 } from './connect-link';
 
 // the guard on who may begin a connection, both halves in one file: the console mints, the route
@@ -80,17 +82,128 @@ describe('the address this deployment answers on', () => {
 	});
 });
 
+/** a fresh `state` under this deployment's key, as the connect route mints one. */
+const minted = (label: string | null = null, now = NOW, secret = SECRET): Promise<string> =>
+	mintConnectState({ secret, label, now });
+
+const stateReads = (
+	state: string,
+	label: string | null = null,
+	now = NOW,
+	secret = SECRET
+): Promise<boolean> => readConnectState({ secret, label, state, now });
+
+describe('the state', () => {
+	it('is good the moment it was minted, with no label and with one', async () => {
+		expect(await stateReads(await minted())).toBe(true);
+		expect(await stateReads(await minted('hope-house'), 'hope-house')).toBe(true);
+	});
+
+	// the shared return address splits at the first `.` and forwards by what is in front of it.
+	it('opens with the label and a dot where there is one, and with neither where there is not', async () => {
+		expect((await minted('hope-house')).startsWith('hope-house.')).toBe(true);
+		expect(await minted()).toMatch(/^[0-9a-f]{64}\./);
+	});
+
+	it('mints a different value every time, which is what makes it a check at all', async () => {
+		expect(await minted()).not.toBe(await minted());
+	});
+
+	// the callback has no session check, so a caller who writes the cookie and the query alike
+	// matches them against each other. only the signature tells that apart from a real trip.
+	it('is refused where it is random bytes nobody signed', async () => {
+		const unsigned = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2';
+		expect(await stateReads(unsigned)).toBe(false);
+	});
+
+	it('is refused where its expiry was pushed out and the signature left alone', async () => {
+		const [nonce, , signature] = (await minted()).split('.');
+		const pushed = `${nonce}.${NOW.getTime() + CONNECT_LINK_LIFETIME_MS * 10}.${signature}`;
+		expect(await stateReads(pushed)).toBe(false);
+	});
+
+	it('is refused where its signature was changed', async () => {
+		const state = await minted();
+		const flipped = `${state.slice(0, -1)}${state.endsWith('A') ? 'B' : 'A'}`;
+		expect(await stateReads(flipped)).toBe(false);
+	});
+
+	it('is refused once it has run out', async () => {
+		const later = new Date(NOW.getTime() + CONNECT_LINK_LIFETIME_MS);
+		expect(await stateReads(await minted(), null, later)).toBe(false);
+	});
+
+	it('is refused by a deployment holding a different signing key', async () => {
+		expect(await stateReads(await minted(), null, NOW, 'some-other-deployments-key')).toBe(false);
+	});
+
+	it('is refused by a deployment with another label, or with none', async () => {
+		const state = await minted('hope-house');
+		expect(await stateReads(state, 'other-house')).toBe(false);
+		expect(await stateReads(state, null)).toBe(false);
+	});
+
+	// the signature covers the label, so moving a state from one deployment's label to another's
+	// is a forgery rather than a match.
+	it('is refused where its label was swapped and the rest left alone', async () => {
+		const state = await minted('hope-house');
+		const swapped = `other-house${state.slice('hope-house'.length)}`;
+		expect(await stateReads(swapped, 'other-house')).toBe(false);
+	});
+
+	it('is refused where a label was put on a state minted without one', async () => {
+		expect(await stateReads(`hope-house.${await minted()}`, 'hope-house')).toBe(false);
+	});
+});
+
+describe('where Intuit sends the browser back', () => {
+	const arrived = new URL(`${ORIGIN}/quickbooks/connect`);
+	const SHARED = 'https://give.example.net/quickbooks/callback';
+
+	it('is this deployment’s own callback, with no label, where neither variable is set', () => {
+		expect(readConnectReturn({}, {}, arrived)).toEqual({
+			redirectUri: `${ORIGIN}/quickbooks/callback`,
+			label: null
+		});
+	});
+
+	it('is the shared address as written, with the label, where both are set', () => {
+		expect(
+			readConnectReturn(
+				{ QUICKBOOKS_REDIRECT_URI: SHARED, QUICKBOOKS_SITE_LABEL: 'hope-house' },
+				{ BETTER_AUTH_URL: 'https://donate.example.org' },
+				arrived
+			)
+		).toEqual({ redirectUri: SHARED, label: 'hope-house' });
+	});
+
+	it('is nowhere where only one of the pair is set', () => {
+		expect(readConnectReturn({ QUICKBOOKS_REDIRECT_URI: SHARED }, {}, arrived)).toBeNull();
+		expect(readConnectReturn({ QUICKBOOKS_SITE_LABEL: 'hope-house' }, {}, arrived)).toBeNull();
+	});
+
+	// the shared address splits `state` at its first `.`, so a label holding one would forward the
+	// browser to another deployment.
+	it('is nowhere where the label is not a DNS label', () => {
+		for (const label of ['hope.house', 'Hope', '-hope', 'hope-', 'a'.repeat(64)]) {
+			expect(
+				readConnectReturn(
+					{ QUICKBOOKS_REDIRECT_URI: SHARED, QUICKBOOKS_SITE_LABEL: label },
+					{},
+					arrived
+				)
+			).toBeNull();
+		}
+	});
+});
+
 describe('the state cookie', () => {
-	it('reads back the value it was set with, beside whatever else the browser holds', () => {
-		const state = mintConnectState();
+	it('reads back the value it was set with, beside whatever else the browser holds', async () => {
+		const state = await minted();
 		const header = connectStateCookie(state).split(';')[0] ?? '';
 		expect(
 			connectStateFrom(new Headers({ cookie: `better-auth.session_token=abc; ${header}` }))
 		).toBe(state);
-	});
-
-	it('mints a different value every time, which is what makes it a check at all', () => {
-		expect(mintConnectState()).not.toBe(mintConnectState());
 	});
 
 	it('reads nothing off a request carrying no cookie at all', () => {

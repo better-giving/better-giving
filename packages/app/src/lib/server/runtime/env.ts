@@ -45,6 +45,8 @@ export const ENV_VAR_NAMES = [
 	'QUICKBOOKS_CLIENT_ID',
 	'QUICKBOOKS_CLIENT_SECRET',
 	'QUICKBOOKS_API_URL',
+	'QUICKBOOKS_REDIRECT_URI',
+	'QUICKBOOKS_SITE_LABEL',
 	'NONPROFITS_API_KEY',
 	'YOUTUBE_API_KEY'
 ] as const;
@@ -109,6 +111,8 @@ declare global {
 		readonly QUICKBOOKS_CLIENT_ID?: string;
 		readonly QUICKBOOKS_CLIENT_SECRET?: string;
 		readonly QUICKBOOKS_API_URL?: string;
+		readonly QUICKBOOKS_REDIRECT_URI?: string;
+		readonly QUICKBOOKS_SITE_LABEL?: string;
 		readonly NONPROFITS_API_KEY?: string;
 		readonly YOUTUBE_API_KEY?: string;
 	}

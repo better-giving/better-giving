@@ -161,6 +161,32 @@ describe('the setup step', () => {
 		expect(screen.quickbooks?.callback).toBe('https://donate.example.org/quickbooks/callback');
 	});
 
+	// a shared return address is registered on an app this deployment's operator does not hold.
+	it('names no address to register behind a shared return address', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'hope-house'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({ unsetKeys: [], callback: null });
+	});
+
+	it('names the missing half where only one of the shared return pair is set', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({ ...KEYS, QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback' })
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_SITE_LABEL'],
+			callback: null
+		});
+	});
+
 	it('names no key once all three are set, and the one that is not where one is short', async () => {
 		expect((await drawn()).quickbooks?.unsetKeys).toEqual([]);
 		expect(

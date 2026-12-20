@@ -157,6 +157,19 @@ it('gives a deployment without Intuit’s keys the server steps and the address 
 	expect(root.textContent).toContain('Not connected');
 });
 
+it('names no address to register behind a shared return address', () => {
+	const { root } = screen({
+		...UNCONNECTED,
+		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET'],
+		callback: null
+	});
+	const setup = step(root, 'Setup');
+
+	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
+	expect(setup.textContent).not.toContain('redirect URIs');
+	expect(setup.textContent).not.toContain('address below');
+});
+
 it('names the `.env` line of each key the server is short of, and none it holds', () => {
 	const { root } = screen({ ...UNCONNECTED, unsetKeys: ['QUICKBOOKS_API_URL'] });
 	const setup = step(root, 'Setup');

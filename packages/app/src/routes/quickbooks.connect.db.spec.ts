@@ -53,6 +53,9 @@ const INTUIT = {
  */
 const INTUIT_CONSENT_ORIGIN = new URL(INTUIT_AUTHORIZE_URL).origin;
 
+/** a return address shared by many deployments, which forwards each browser on to its own. */
+const SHARED = 'https://give.example.net/quickbooks/callback';
+
 const ROUTE_ID = 'quickbooks-connect';
 const handler = createStaticHandler([
 	{ id: ROUTE_ID, path: 'quickbooks/connect', loader: connect.loader as unknown as LoaderFunction }
@@ -129,6 +132,32 @@ describe('GET /quickbooks/connect', () => {
 
 		const sent = new URL(answered.redirect.headers.get('location') ?? '');
 		expect(sent.searchParams.get('redirect_uri')).toBe(`${PINNED}/quickbooks/callback`);
+	});
+
+	// a shared return address forwards the browser on by the label at the front of `state`, so the
+	// label goes out on it and the address sent is the shared one rather than this deployment's.
+	it('sends the shared return address and a state led by this deployment’s label', async () => {
+		const answered = await open(link, {
+			...INTUIT,
+			QUICKBOOKS_REDIRECT_URI: SHARED,
+			QUICKBOOKS_SITE_LABEL: 'hope-house'
+		});
+		if (!('redirect' in answered)) throw new Error(`no redirect: ${answered.status}`);
+
+		const sent = new URL(answered.redirect.headers.get('location') ?? '');
+		expect(sent.searchParams.get('redirect_uri')).toBe(SHARED);
+		expect(sent.searchParams.get('state')).toMatch(/^hope-house\./);
+		const cookie = answered.redirect.headers.get('set-cookie') ?? '';
+		expect(cookie).toContain(`=${sent.searchParams.get('state')};`);
+	});
+
+	it('sends a deployment holding only half of the shared return back to Books', async () => {
+		const answered = await open(link, { ...INTUIT, QUICKBOOKS_REDIRECT_URI: SHARED });
+		if ('redirect' in answered) throw new Error('a half-set shared return redirected');
+
+		expect(answered.status).toBe(409);
+		expect(answered.data.refusal).toBe('setup');
+		expect(answered.headers.get('set-cookie')).toBeNull();
 	});
 
 	it('refuses an address whose expiry was pushed out', async () => {

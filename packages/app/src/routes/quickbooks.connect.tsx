@@ -5,11 +5,10 @@ import { operatorLinks } from '$lib/admin/operator-links';
 import { APP_NAME } from '$lib/admin/screen-title';
 import {
 	carriesConnectLink,
-	connectFlowOrigin,
 	connectStateCookie,
 	mintConnectState,
-	QUICKBOOKS_CALLBACK_PATH,
-	readConnectLink
+	readConnectLink,
+	readConnectReturn
 } from '$lib/server/accounting/connect-link';
 import { createAccountingProvider } from '$lib/server/accounting/factory';
 import { readAuthEnv, resolveAuthSecret } from '$lib/server/auth';
@@ -36,9 +35,10 @@ import type { Route } from './+types/quickbooks.connect';
 // worth nothing.
 //
 // **the `redirect_uri` sent to Intuit is the deployment's own address rather than this request's
-// host.** it has to be the one registered with them, byte for byte, or the round trip is refused at
-// their end — and a deployment answering on a second hostname can be opened at one it never
-// registered. $lib/server/accounting/connect-link.ts holds that address for every spelling of it.
+// host,** or the shared return address where one is set. it has to be the one registered with
+// them, byte for byte, or the round trip is refused at their end — and a deployment answering on a
+// second hostname can be opened at one it never registered. $lib/server/accounting/connect-link.ts
+// (`readConnectReturn`) holds that address for every spelling of it.
 //
 // the page below is drawn on the refusal arms alone — a start that landed is a redirect and renders
 // nothing.
@@ -89,15 +89,27 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		return linkRefused();
 	}
 
-	const state = mintConnectState();
+	// 409 rather than 400 on both setup arms: nothing the caller sent is wrong and no value they
+	// could send would fix it.
+	const back = readConnectReturn(env, authEnv, url);
+	if (back === null) {
+		console.error(
+			'a QuickBooks connect could not start: QUICKBOOKS_REDIRECT_URI and QUICKBOOKS_SITE_LABEL are set only as a pair, and the label is a DNS label'
+		);
+		return data({ refusal: 'setup' as Refusal }, { status: 409 });
+	}
+	const state = await mintConnectState({
+		secret: signingKey.secret,
+		label: back.label,
+		now: new Date()
+	});
 	const started = await createAccountingProvider(env, db).authorizeUrl({
-		redirectUri: `${connectFlowOrigin(authEnv, url)}${QUICKBOOKS_CALLBACK_PATH}`,
+		redirectUri: back.redirectUri,
 		state
 	});
 	// a deployment short of Intuit's credentials is refused by the port rather than by a read of the
 	// values here: $lib/server/accounting/factory.ts owns what a half-configured deployment is told,
-	// and a second reader would be a second answer to the same absence. 409 rather than 400: nothing
-	// the caller sent is wrong and no value they could send would fix it.
+	// and a second reader would be a second answer to the same absence.
 	if (!started.ok) return data({ refusal: 'setup' as Refusal }, { status: 409 });
 
 	return redirect(started.value, { headers: { 'set-cookie': connectStateCookie(state) } });

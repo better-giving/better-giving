@@ -3,9 +3,14 @@ import type { Db } from '../db/client';
 import { servedProcessors } from '../payments/factory';
 import type { Deferred } from '../runtime/deferred';
 import { readQuickbooksBacklog } from './backlog';
-import { connectFlowOrigin, QUICKBOOKS_CALLBACK_PATH } from './connect-link';
+import { readConnectReturn } from './connect-link';
 import { type ChosenAccount, readQuickbooksConnection } from './connection';
-import { createAccountingProvider, type QuickbooksKeyName, unsetQuickbooksKeys } from './factory';
+import {
+	createAccountingProvider,
+	type QuickbooksKeyName,
+	unsetQuickbooksKeys,
+	unsetReturnKeys
+} from './factory';
 import type { StartAtMoveSide } from './outbox';
 import {
 	ACCOUNT_ROLES,
@@ -44,14 +49,21 @@ type ChartLine = {
 type ChartRecourse = 'reconnect' | 'wait' | null;
 
 export type QuickbooksScreen = {
-	/** the variables Intuit cannot be reached without that are not set, and none once all are. */
+	/**
+	 * the variables Intuit cannot be reached without that are not set, then the missing half of a
+	 * shared return address set by halves, and none once all are.
+	 */
 	readonly unsetKeys: readonly QuickbooksKeyName[];
 	/**
 	 * the redirect address to register at Intuit, at the address the round trip is made against. a
 	 * pin naming no address never gets this far: the dashboard's gate refuses it first
 	 * (`requirePin` in ../auth/pin.ts).
+	 *
+	 * null where the return address is a shared one (`readConnectReturn` in ./connect-link.ts): that
+	 * one is registered on an app this deployment's operator does not hold, so there is nothing here
+	 * for them to register.
 	 */
-	readonly callback: string;
+	readonly callback: string | null;
 	readonly company: QuickbooksCompanyLine | null;
 	/** null where no company is connected, since there is no chart to have. */
 	readonly chart:
@@ -131,11 +143,13 @@ export async function readQuickbooksScreen(
 		readQuickbooksConnection(db),
 		readQuickbooksBacklog(db)
 	]);
-	const callback = `${connectFlowOrigin(readAuthEnv(env), new URL(requestUrl))}${QUICKBOOKS_CALLBACK_PATH}`;
+	const back = readConnectReturn(env, readAuthEnv(env), new URL(requestUrl));
+	const callback = back === null || back.label !== null ? null : back.redirectUri;
+	const unsetKeys = [...unsetQuickbooksKeys(env), ...unsetReturnKeys(env)];
 
 	if (connection === null) {
 		return {
-			unsetKeys: unsetQuickbooksKeys(env),
+			unsetKeys,
 			callback,
 			company: null,
 			chart: null,
@@ -148,7 +162,7 @@ export async function readQuickbooksScreen(
 	const chart = await chartWithin(createAccountingProvider(env, db).listAccounts(), deferred);
 	const taken = new Set(servedProcessors(env).configured.map((name) => HOLDING_OF[name]));
 	return {
-		unsetKeys: unsetQuickbooksKeys(env),
+		unsetKeys,
 		callback,
 		company: {
 			name: connection.companyName ?? connection.realmId,
