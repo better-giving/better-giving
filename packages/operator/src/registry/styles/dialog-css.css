@@ -208,6 +208,14 @@
   font-weight: var(--ds-font-weight-bold);
   letter-spacing: var(--ds-tracking-tight);
 }
+/* the smaller title step, beside ds-dialog-title: 16px on a 24px line, the
+   same face, weight and tracking, for a dialog whose text stops at 16px */
+.ds-dialog-title-sm {
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+}
 .ds-dialog-desc {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
