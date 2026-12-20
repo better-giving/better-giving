@@ -15,16 +15,16 @@
 // `packages/app/src/lib/server/config/deploy-split.spec.ts` pins the line built for a name and
 // holds this list to `CONFIG_VAR_NAMES` and `AUTH_VAR_NAMES` in both directions.
 //
-// QuickBooks put three names on the list: the two keys, for the reason every other processor's
+// QuickBooks put five names on the list: the two keys, for the reason every other processor's
 // keys are there, and `QUICKBOOKS_API_URL` beside them for the reason `CHARIOT_API_URL` is —
 // which of Intuit's two addresses this deployment talks to is typed, because nothing here reads
-// which deployment it is. off the list is the sign-in token the deployment holds for a connected
-// company: Intuit rotates that one on every refresh, so the deployment rewrites its own copy, which
-// an environment variable cannot be. it is a row instead, and `quickbooksConnection` in
-// `packages/app/src/lib/server/db/schema.ts` argues it.
-// two more names are the shared return address and this deployment's label at it, set together on
-// a deployment whose Intuit app is shared with others (`readConnectReturn` in
-// `packages/app/src/lib/server/accounting/connect-link.ts`).
+// which deployment it is. the other two are the shared return address and this deployment's label
+// at it, set together where the Intuit app is shared with other deployments
+// (`readConnectReturn` in `packages/app/src/lib/server/accounting/connect-link.ts`); each is fixed
+// for the deployment and nothing rewrites it, so a line in `.env` holds it. off the list is the
+// sign-in token the deployment holds for a connected company: Intuit rotates that one on every
+// refresh, so the deployment rewrites its own copy, which an environment variable cannot be. it is
+// a row instead, and `quickbooksConnection` in `packages/app/src/lib/server/db/schema.ts` argues it.
 
 /**
  * every name, in the order the app reads them — `CONFIG_VAR_NAMES` in
