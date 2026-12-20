@@ -50,6 +50,13 @@ export type QuickbooksScreen = {
 	 * usable.
 	 */
 	readonly unsetKeys: readonly QuickbooksKeyName[];
+	/** whether every key of the Intuit app is set, so any value {@link unsetKeys} names is a shared-return one. */
+	readonly appKeysSet: boolean;
+	/**
+	 * whether Intuit returns here through a usable shared address, so the app's keys are the shared
+	 * app's own and a new app's would not match the address it registered.
+	 */
+	readonly shared: boolean;
 	/**
 	 * the redirect address to register at Intuit, at the address the round trip is made against. a
 	 * pin naming no address never gets this far: the dashboard's gate refuses it first
@@ -142,11 +149,16 @@ export async function readQuickbooksScreen(
 	]);
 	const back = readConnectReturn(env, readAuthEnv(env), new URL(requestUrl));
 	const callback = back === null || back.label !== null ? null : back.redirectUri;
-	const unsetKeys = [...unsetQuickbooksKeys(env), ...unusableReturnKeys(env)];
+	const unsetAppKeys = unsetQuickbooksKeys(env);
+	const unsetKeys = [...unsetAppKeys, ...unusableReturnKeys(env)];
+	const appKeysSet = unsetAppKeys.length === 0;
+	const shared = back !== null && back.label !== null;
 
 	if (connection === null) {
 		return {
 			unsetKeys,
+			appKeysSet,
+			shared,
 			callback,
 			company: null,
 			chart: null,
@@ -160,6 +172,8 @@ export async function readQuickbooksScreen(
 	const taken = new Set(servedProcessors(env).configured.map((name) => HOLDING_OF[name]));
 	return {
 		unsetKeys,
+		appKeysSet,
+		shared,
 		callback,
 		company: {
 			name: connection.companyName ?? connection.realmId,

@@ -147,6 +147,8 @@ describe('the setup step', () => {
 
 		expect(screen.quickbooks).toMatchObject({
 			unsetKeys: ['QUICKBOOKS_CLIENT_ID', 'QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_API_URL'],
+			appKeysSet: false,
+			shared: false,
 			callback: `${ORIGIN}/quickbooks/callback`,
 			company: null
 		});
@@ -172,7 +174,31 @@ describe('the setup step', () => {
 			})
 		);
 
-		expect(screen.quickbooks).toMatchObject({ unsetKeys: [], callback: null });
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: [],
+			appKeysSet: true,
+			shared: true,
+			callback: null
+		});
+	});
+
+	// a new app's keys would not match the address the shared app registered.
+	it('tells a key short behind a usable shared address apart from one short of its own app', async () => {
+		const screen = await drawn(
+			deployer,
+			envWith({
+				...KEYS,
+				QUICKBOOKS_CLIENT_SECRET: '',
+				QUICKBOOKS_REDIRECT_URI: 'https://give.example.net/quickbooks/callback',
+				QUICKBOOKS_SITE_LABEL: 'hope-house'
+			})
+		);
+
+		expect(screen.quickbooks).toMatchObject({
+			unsetKeys: ['QUICKBOOKS_CLIENT_SECRET'],
+			appKeysSet: false,
+			shared: true
+		});
 	});
 
 	it('names the missing half where only one of the shared return pair is set', async () => {
@@ -183,6 +209,8 @@ describe('the setup step', () => {
 
 		expect(screen.quickbooks).toMatchObject({
 			unsetKeys: ['QUICKBOOKS_SITE_LABEL'],
+			appKeysSet: true,
+			shared: false,
 			callback: null
 		});
 		const labelOnly = await drawn(
@@ -213,10 +241,10 @@ describe('the setup step', () => {
 	});
 
 	it('names no key once all three are set, and the one that is not where one is short', async () => {
-		expect((await drawn()).quickbooks?.unsetKeys).toEqual([]);
+		expect((await drawn()).quickbooks).toMatchObject({ unsetKeys: [], appKeysSet: true });
 		expect(
-			(await drawn(deployer, envWith({ ...KEYS, QUICKBOOKS_API_URL: '' }))).quickbooks?.unsetKeys
-		).toEqual(['QUICKBOOKS_API_URL']);
+			(await drawn(deployer, envWith({ ...KEYS, QUICKBOOKS_API_URL: '' }))).quickbooks
+		).toMatchObject({ unsetKeys: ['QUICKBOOKS_API_URL'], appKeysSet: false, shared: false });
 	});
 });
 

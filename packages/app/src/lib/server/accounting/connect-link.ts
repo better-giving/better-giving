@@ -94,14 +94,14 @@ const SITE_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
  * an address Intuit can send a browser back to: an http or https URL with no fragment, which a
- * redirect URI may not carry (RFC 6749 §3.1.2).
+ * redirect URI may not carry (RFC 6749 §3.1.2). the check is on the raw text, since a bare
+ * trailing `#` parses to an empty `hash`.
  */
 function isWebAddress(value: string): boolean {
 	const parsed = URL.parse(value);
 	return (
 		parsed !== null &&
 		(parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-		parsed.hash === '' &&
 		!value.includes('#')
 	);
 }

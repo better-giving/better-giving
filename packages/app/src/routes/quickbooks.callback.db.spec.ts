@@ -788,6 +788,7 @@ describe('GET /quickbooks/callback behind a shared return address', () => {
 
 		expect(answered.status).toBe(403);
 		expect(answered.data).toMatchObject({ outcome: 'refused', refusal: 'state' });
+		expect(line).toContain('refused (state)');
 		expect(line).not.toContain('not usable');
 		expect(stub.exchanges).toBe(0);
 	});

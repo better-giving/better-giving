@@ -230,7 +230,7 @@ describe('GET /quickbooks/connect', () => {
 		expect(answered.status).toBe(409);
 		expect(answered.data.refusal).toBe('setup');
 		const page = markup(answered.data);
-		expect(page).toContain('The server’s Intuit settings are incomplete');
+		expect(page).toContain('Some of the server’s Intuit settings are missing or in the wrong form');
 		expect(page).toContain('href="/admin/books#quickbooks"');
 	});
 

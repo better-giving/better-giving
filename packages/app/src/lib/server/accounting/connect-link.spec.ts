@@ -232,7 +232,8 @@ describe('where Intuit sends the browser back', () => {
 		for (const address of [
 			'give.example.net/quickbooks/callback',
 			'ftp://give.example.net/cb',
-			'https://give.example.net/quickbooks/callback#top'
+			'https://give.example.net/quickbooks/callback#top',
+			'https://give.example.net/quickbooks/callback#'
 		]) {
 			expect(
 				readConnectReturn(
