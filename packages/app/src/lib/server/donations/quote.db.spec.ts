@@ -1,4 +1,5 @@
-import { eq, isNotNull, sql } from 'drizzle-orm';
+import { eq, is, isNotNull, sql } from 'drizzle-orm';
+import { SQLiteSelectBase } from 'drizzle-orm/sqlite-core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TurnstileCheck, TurnstileResult } from '../api/turnstile';
 import { createDb, type Db } from '../db/client';
@@ -1599,12 +1600,14 @@ describe('mintQuote() — a gift that cannot be recorded', () => {
 
 	it('tells the donor of a repeating gift whose donor could not be written in the app’s own words', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		// the donor's write is the one `batch()` in front of the commitment; a database that refuses
-		// it is the fault, and every read around it is the real database.
+		// the donor's write is the one writing `batch()` in front of the commitment; a database that
+		// refuses it is the fault, and every read around it — the config's batch among them — is the
+		// real database.
 		const refusing = new Proxy(db, {
 			get: (target, key, receiver) =>
 				key === 'batch'
-					? async () => {
+					? async (statements: Parameters<Db['batch']>[0]) => {
+							if (statements.every((s) => is(s, SQLiteSelectBase))) return target.batch(statements);
 							throw new Error('SQLITE_BUSY: the database refused the write');
 						}
 					: Reflect.get(target, key, receiver)

@@ -233,6 +233,19 @@ export async function tickersNewestAt(db: Db): Promise<Date | null> {
  * alone the stamps differ, so use `tickersNewestAt` for the age of the list.
  */
 export async function tickersReplacedAt(db: Db): Promise<Date | null> {
-	const [row] = await db.select({ replacedAt: ticker.replacedAt }).from(ticker).limit(1);
-	return row?.replacedAt ?? null;
+	return tickersReplacedAtOf(await tickersReplacedAtStatement(db));
+}
+
+/**
+ * `tickersReplacedAt`'s select as a statement, for a caller reading it inside its own `batch()`
+ * (../forms/published-config.ts); `tickersReplacedAtOf` turns the rows it returns into the same
+ * answer.
+ */
+export function tickersReplacedAtStatement(db: Db) {
+	return db.select({ replacedAt: ticker.replacedAt }).from(ticker).limit(1);
+}
+
+/** `tickersReplacedAt`'s answer off the rows `tickersReplacedAtStatement` returned. */
+export function tickersReplacedAtOf(rows: readonly { readonly replacedAt: Date }[]): Date | null {
+	return rows[0]?.replacedAt ?? null;
 }

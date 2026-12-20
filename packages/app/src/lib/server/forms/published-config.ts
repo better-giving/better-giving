@@ -18,19 +18,18 @@ import { mailDelivers } from '../email/delivers';
 import type { Db } from '../db/client';
 import type { OrgProfile } from '../db/schema';
 import { servedDeductibilityStatement } from '../org/deductibility';
-import { readOrgProfile } from '../org/queries';
+import { orgProfileOf, orgProfileStatement } from '../org/queries';
 import { present } from '../org/receipt-fields';
 import { paypalFeeRules, servedFeeRules } from '../payments/fees';
-import { tickersReplacedAt } from '../donations/tickers';
-import { readPledgeRails } from '../payments/pledge-rails';
+import { tickersReplacedAtOf, tickersReplacedAtStatement } from '../donations/tickers';
+import { pledgeRailsOf, pledgeRailsStatement } from '../payments/pledge-rails';
 import { servedProcessors } from '../payments/factory';
 import { PROCESSOR_LABELS, processorOf, type ProcessorName } from '../payments/provider';
 import { readActivePrograms, readProgram } from '../programs/queries';
 import { redactPublicId } from '../../redact';
 import type { FormRecord } from './form-input';
-import { fundraiserTakingGifts } from '../supporters/gifts';
 import { ONE_TIME_ONLY } from './offered-cadences';
-import { readForm, readOwningPage, type OwningPage } from './queries';
+import { formFillOf, formFillStatements, type OwningPage } from './queries';
 
 // one `form` row plus this deployment's own details, as the config `GET /api/v1/forms/:id/config`
 // answers with — or a refusal saying which value stopped it.
@@ -193,21 +192,22 @@ export interface PublishedConfigSources {
  * the config for one form, read from this deployment.
  *
  * the thin half: the reads and the judgement below, kept apart so that every refusal is testable
- * with no database and the endpoint has one call to make. the form is read first and alone, because
- * `publishedConfig` refuses on it before it looks at anything else — and a second query issued for
- * an id that does not exist is a query a public, unauthenticated endpoint runs for anyone who
- * asks. the profile and the repeating-gifts standing go together after it: neither is an input to
- * the other, and the standing is the slowest thing here.
+ * with no database and the endpoint has one call to make. every row the fill reads goes in one
+ * `batch()`, a single round trip to the database: the form, the fundraiser or page owning it, the
+ * profile, the pledge rails and whether a ticker list is held. none is an input to another, and a
+ * round trip is what a cold read pays for, not a statement — so an id that does not exist costs that
+ * one round trip and nothing after it. only the cause waits for the form, because the form's mode
+ * decides which read it is (`readFormProgram`), so a pinned or choice form takes a second.
  *
- * `readForm` and not `readForms`: it returns an archived row, which is what lets a retired form
- * be told from an id that never existed — see the refusal pair below.
+ * the form is `readForm`'s select and not `readForms`': it returns an archived row, which is what
+ * lets a retired form be told from an id that never existed — see the refusal pair below.
  *
  * `readCadences`, `readRails` and `readCoins` are how to find out rather than the answers, and they
  * are called only once a row has been found. how often a gift may repeat and which rails may be
  * shown are both facts about this deployment's processor account, so finding out means leaving the
  * deployment — and an id nothing matches must not cost an outbound call on a public,
- * unauthenticated path any more than it costs a second query. they are functions rather than a
- * provider because building one is the caller's, which is what keeps this module free of the
+ * unauthenticated path any more than it costs a second round trip. they are functions rather than
+ * a provider because building one is the caller's, which is what keeps this module free of the
  * payment factory and every refusal here reachable in a test with no network in sight:
  * `$lib/server/forms/cadence-cache.ts`, `$lib/server/forms/rail-cache.ts` and
  * `$lib/server/forms/coin-cache.ts` are what every caller passes, and their headers state what is
@@ -256,9 +256,15 @@ export async function readPublishedConfig(
 	} = {}
 ): Promise<PublishedConfigResult> {
 	const env = readConfigEnv(source);
-	const stored = await readForm(db, id);
+	const [forms, fundraisers, pages, profiles, pledgeRailRows, tickerRows] = await db.batch([
+		...formFillStatements(db, id),
+		orgProfileStatement(db),
+		pledgeRailsStatement(db),
+		tickersReplacedAtStatement(db)
+	]);
+	const { form: stored, owner, fundraiser } = formFillOf([forms, fundraisers, pages], now);
 	if (stored === null) {
-		// no row, so nothing is read and nothing is asked of the processor: this answers
+		// no row, so nothing more is read and nothing is asked of the processor: this answers
 		// `form_not_found` before it reaches the config the empty lists would have gone into.
 		return publishedConfig({
 			id,
@@ -273,23 +279,19 @@ export async function readPublishedConfig(
 		});
 	}
 
-	const [owner, fundraiser, profile, cadences, rails, coins, program, pledgeRails, tickersHeldAt] =
-		await Promise.all([
-			readOwningPage(db, stored.id, now),
-			fundraiserTakingGifts(db, stored.id),
-			readOrgProfile(db),
-			readCadences(),
-			readRails(),
-			readCoins(),
-			// the status `asEnded` may change decides nothing in the cause's read.
-			readFormProgram(db, drafted(stored)),
-			readPledgeRails(db),
-			tickersReplacedAt(db)
-		]);
+	const [cadences, rails, coins, program] = await Promise.all([
+		readCadences(),
+		readRails(),
+		readCoins(),
+		// the status `asEnded` may change decides nothing in the cause's read.
+		readFormProgram(db, drafted(stored))
+	]);
+	const profile = orgProfileOf(profiles);
+	const pledgeRails = pledgeRailsOf(pledgeRailRows);
 	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
 	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
 	// (`refreshTickersIfStale` in ../donations/ticker-refresh.ts).
-	const offersStock = pledgeRails.stock.enabled && tickersHeldAt !== null;
+	const offersStock = pledgeRails.stock.enabled && tickersReplacedAtOf(tickerRows) !== null;
 	const form = drafted(asEnded(stored, owner));
 	return publishedConfig({
 		id,

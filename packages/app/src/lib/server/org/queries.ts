@@ -54,8 +54,20 @@ const ORG_PROFILE_ID = 'default';
  * profile is live" is never a question with a sort in it.
  */
 export async function readOrgProfile(db: Db): Promise<OrgProfile | null> {
-	const [row] = await db.select().from(orgProfile).where(eq(orgProfile.id, ORG_PROFILE_ID));
-	return row ?? null;
+	return orgProfileOf(await orgProfileStatement(db));
+}
+
+/**
+ * `readOrgProfile`'s select as a statement, for a caller reading it inside its own `batch()`
+ * (../forms/published-config.ts); `orgProfileOf` turns the rows it returns into the same answer.
+ */
+export function orgProfileStatement(db: Db) {
+	return db.select().from(orgProfile).where(eq(orgProfile.id, ORG_PROFILE_ID));
+}
+
+/** `readOrgProfile`'s answer off the rows `orgProfileStatement` returned. */
+export function orgProfileOf(rows: readonly OrgProfile[]): OrgProfile | null {
+	return rows[0] ?? null;
 }
 
 /**

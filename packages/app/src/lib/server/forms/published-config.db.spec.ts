@@ -545,7 +545,76 @@ describe('readPublishedConfig', () => {
 			expect(config.paymentMethods).toContain('ira_qcd');
 		});
 	});
+
+	// a cold read pays per round trip to the database, not per statement, so the fill's rows go in
+	// one batch and only a cause, whose read the form's mode picks, waits for a second.
+	describe('the round trips it makes', () => {
+		const PROGRAM = '019fb300-0000-7000-8000-0000000000d1';
+
+		beforeEach(async () => {
+			await run(stmt('delete from program'));
+			await run(
+				stmt(
+					`insert into program (id, name, status, created_at, updated_at)
+				 values (?, 'Clean water', 'active', 0, 0)`,
+					PROGRAM
+				)
+			);
+		});
+
+		const trips = (id: string) =>
+			roundTripsOf((counted) =>
+				readPublishedConfig(counted, id, STRIPE, READY, BOTH_RAILS, NO_COINS)
+			);
+
+		it('reads a form that asks about no cause in one batch', async () => {
+			expect(await trips(FORM_ID)).toEqual(['batch']);
+		});
+
+		it('reads a pinned cause in a second call, after the batch', async () => {
+			await run(
+				stmt(
+					`update form set program_mode = 'pinned', program_id = ? where id = ?`,
+					PROGRAM,
+					FORM_ID
+				)
+			);
+			expect(await trips(FORM_ID)).toEqual(['batch', 'execute']);
+		});
+
+		it('reads a choice of causes in a second call, after the batch', async () => {
+			await run(stmt(`update form set program_mode = 'choice' where id = ?`, FORM_ID));
+			expect(await trips(FORM_ID)).toEqual(['batch', 'execute']);
+		});
+
+		it('refuses an id no row carries after the one batch', async () => {
+			expect(await trips('frm_nosuchformhere1')).toEqual(['batch']);
+		});
+	});
 });
+
+/**
+ * each call `read` makes to the database client, in order: one per round trip. `countingClient` in
+ * ../db/counting-client.testing.ts counts statements instead, and a batch's statements share a trip.
+ */
+async function roundTripsOf(read: (db: Db) => Promise<unknown>): Promise<string[]> {
+	const calls: string[] = [];
+	const counted = new Proxy(client, {
+		get(target, key) {
+			// bound, because the client keeps its pool in private fields a proxy receiver cannot reach
+			const value: unknown = Reflect.get(target, key, target);
+			if (typeof value !== 'function') return value;
+			const bound = value.bind(target);
+			if (key !== 'execute' && key !== 'batch') return bound;
+			return (...args: unknown[]) => {
+				calls.push(key);
+				return bound(...args);
+			};
+		}
+	});
+	await read(createDb(counted));
+	return calls;
+}
 
 const STOCK_DETAILS = {
 	brokerageName: 'Harbor Street Securities',

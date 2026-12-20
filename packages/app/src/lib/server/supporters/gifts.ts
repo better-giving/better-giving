@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { supporterPage } from '../db/schema';
+import { type SupporterPageStatus, supporterPage } from '../db/schema';
 
 // how the donation path meets a supporter's fundraiser: which page a gift through a form is given
 // on, and whether that page takes a gift at all.
@@ -55,6 +55,16 @@ export async function fundraiserTakingGifts(db: Db, formId: string): Promise<boo
 		.from(supporterPage)
 		.where(eq(supporterPage.formId, formId))
 		.limit(1);
-	if (!row) return null;
+	return row ? takesGifts(row) : null;
+}
+
+/**
+ * `fundraiserTakingGifts`' answer off a `supporter_page` row already read, for a caller that read the
+ * row in its own batch (`formFillOf` in ../forms/queries.ts).
+ */
+export function takesGifts(row: {
+	readonly status: SupporterPageStatus;
+	readonly hiddenAt: Date | null;
+}): boolean {
 	return row.status === 'live' && row.hiddenAt === null;
 }
