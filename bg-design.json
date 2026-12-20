@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "8.0.0",
+  "registryVersion": "8.2.0",
   "items": {
     "app-shell-css": {
       "version": "3.1.0",
@@ -67,10 +67,10 @@
       }
     },
     "dialog-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/dialog-css.css": "03c6df645de52daf3724a66e81033e9e67886e3b96c31a28eb53b9113a2dfc64",
-        "styles/dialog-css.usage.md": "bfc9e8ed1b7e692d764b06b707d0426d1f4b65b13de6d90d659d4ba69eacec56"
+        "styles/dialog-css.css": "21eeef7f1f2adf82eab71fa82aba342b0f68a225dd06db4175f22120fd7d0f4a",
+        "styles/dialog-css.usage.md": "9ab86b5785e929085d073e4ea6e7e98fe68a4bb597174fb89e300bc436cb7580"
       }
     },
     "field-css": {
@@ -102,10 +102,10 @@
       }
     },
     "input-group-css": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "files": {
-        "styles/input-group-css.css": "de05b364437565735fef9f9cf6c7531451fb8bde80762684852b75c21176887a",
-        "styles/input-group-css.usage.md": "7a5e062c365ece1d524d24cd0085f5bbb9ee10aed082959baba45e43c9e2f99d"
+        "styles/input-group-css.css": "8462a026b18b82527507e29eeae7be27140389d520b1603c6906ccccfdc28c13",
+        "styles/input-group-css.usage.md": "84cf3318fb6109f3bcfeac8b9c5469a396e099968c1a76e203a99e694598a172"
       }
     },
     "lead-css": {
@@ -158,10 +158,10 @@
       }
     },
     "page-state-css": {
-      "version": "1.2.1",
+      "version": "1.3.0",
       "files": {
-        "styles/page-state-css.css": "144de99d998cefbd56b7cc097d10239f79d1c1a8b12ae96d8e422dc9bb620fd6",
-        "styles/page-state-css.usage.md": "e5ab26b272933f4b148646648e9dc4071d3c11e659c80207b811e6f8d9421e80"
+        "styles/page-state-css.css": "753e0fa1cd60a600e4563af13e55731315c7f3dfcfb27694f7b221c71e58a3c5",
+        "styles/page-state-css.usage.md": "831b50b3ac310d5eb527c011e128db01554014577826bee582d611afaa3cd9b3"
       }
     },
     "payment-logos": {

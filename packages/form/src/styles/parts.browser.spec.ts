@@ -1649,7 +1649,7 @@ describe('the free entry as laid out', () => {
  * a floating label is a label that moved, so what is measured is where its words are drawn rather
  * than whether a rule declaring it exists: resting they sit vertically centred inside the 56px
  * `.ds-float-box` at 14px, and once the box has the caret or a value they sit inset near its top at
- * 12px/500 while the box keeps its 56px height. the refusal the box is carrying is no part of that
+ * 12px/400 while the box keeps its 56px height. the refusal the box is carrying is no part of that
  * — it stands 4px under the box in `.ds-group-item` without stretching its sibling. a lightweight
  * DOM lays out none of it, and a rule that floated nothing would read as a fix.
  */
@@ -1722,7 +1722,7 @@ describe('the labels on the pair under the name', () => {
 	});
 
 	// resting inside the empty unfocused box at 14px/400/`--gray-11` (17px inside the 1px border,
-	// 18px from box top), rising inset near the top of the box at 12px/500 (7px inside the 1px
+	// 18px from box top), rising inset near the top of the box at 12px/400 (7px inside the 1px
 	// border, 8px from box top) when filled or focused (`--accent-11` while focused, `--gray-11`
 	// when filled and unfocused).
 	it('floats the inset label from 14px resting to 12px at the top of the box on focus and fill', async () => {
@@ -1743,7 +1743,7 @@ describe('the labels on the pair under the name', () => {
 		const focusedStyle = getComputedStyle(label);
 		const focusedTop = label.getBoundingClientRect().top - box.getBoundingClientRect().top;
 		expect(parseFloat(focusedStyle.fontSize)).toBeCloseTo(12, 1);
-		expect(focusedStyle.fontWeight).toBe('500');
+		expect(focusedStyle.fontWeight).toBe('400');
 		expect(paintedBytes(focusedStyle.color)).toEqual(paintedBytes(used(shadow, '--_a11')));
 		expect(focusedTop).toBeCloseTo(8, 1);
 		expect(focusedTop).toBeLessThan(restingTop);
@@ -1755,7 +1755,7 @@ describe('the labels on the pair under the name', () => {
 		const filledStyle = getComputedStyle(label);
 		const filledTop = label.getBoundingClientRect().top - box.getBoundingClientRect().top;
 		expect(parseFloat(filledStyle.fontSize)).toBeCloseTo(12, 1);
-		expect(filledStyle.fontWeight).toBe('500');
+		expect(filledStyle.fontWeight).toBe('400');
 		expect(paintedBytes(filledStyle.color)).toEqual(paintedBytes(used(shadow, '--_n11')));
 		expect(filledTop).toBeCloseTo(8, 1);
 	});
@@ -1901,8 +1901,8 @@ describe('the labels on the pair under the name', () => {
 		await settle();
 		const { input, label, refusal } = field(shadow, '#first-name');
 		// the case's own literals, and neither rung the sheet spends: a position still taking its own
-		// declaration reads as that rung rather than as this one. the label rests at 400 and floats
-		// at 500, so 700 is neither position's own weight.
+		// declaration reads as that rung rather than as this one. the label rests and floats at
+		// 400, so 700 is neither position's own weight.
 		const host = 'rgb(0, 128, 0)';
 		const heavy = '700';
 		page(`${tag}::part(label) { color: ${host}; font-weight: ${heavy}; }`);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "7.5.0",
+  "registryVersion": "8.2.0",
   "items": {
     "avatar-css": {
       "version": "1.2.1",
@@ -68,10 +68,10 @@
       }
     },
     "input-group-css": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "files": {
-        "styles/input-group-css.css": "de05b364437565735fef9f9cf6c7531451fb8bde80762684852b75c21176887a",
-        "styles/input-group-css.usage.md": "7a5e062c365ece1d524d24cd0085f5bbb9ee10aed082959baba45e43c9e2f99d"
+        "styles/input-group-css.css": "8462a026b18b82527507e29eeae7be27140389d520b1603c6906ccccfdc28c13",
+        "styles/input-group-css.usage.md": "84cf3318fb6109f3bcfeac8b9c5469a396e099968c1a76e203a99e694598a172"
       }
     },
     "notice-card-css": {
