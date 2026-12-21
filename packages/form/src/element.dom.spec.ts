@@ -7743,6 +7743,27 @@ describe('what the donor gives, on the first step', () => {
 		);
 	});
 
+	it('calls the program a recommendation in the stock review list on a sponsored form', async () => {
+		const card = await giveStock({
+			config: {
+				...WITH_EVERYTHING,
+				sponsor: TERMS_SPONSOR,
+				program: { mode: 'pinned', name: 'Clean water' }
+			}
+		});
+		type(quantity(card), '50');
+		await throughDetails(card);
+
+		expect(
+			card
+				.all('.step-give .pledge-summary .pledge-row')
+				.map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent])
+		).toEqual([
+			['Gift', '50 shares of AAPL'],
+			['Recommended program', 'Clean water']
+		]);
+	});
+
 	it('goes from a stock picked on step 1 through the details and its review to the stock pending screen', async () => {
 		const saved: unknown[] = [];
 		const card = await giveStock({

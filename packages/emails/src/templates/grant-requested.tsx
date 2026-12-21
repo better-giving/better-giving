@@ -68,8 +68,8 @@ export function template(data: GrantRequestedData): EmailTemplate {
 			? `Your fund pays ${org} directly, usually within a few weeks. ` +
 				'There is nothing more you need to do.'
 			: `Your fund pays ${sponsor.legalName} (EIN ${sponsor.ein}), usually within a few weeks. ` +
-				`${sponsor.legalName} makes the final decision on grants to ${org}, as its Terms of ` +
-				'Service explain. There is nothing more you need to do.';
+				`${sponsor.legalName}’s Terms of Service give it the final decision on grants to ${org}. ` +
+				'There is nothing more you need to do.';
 
 	return {
 		subject,

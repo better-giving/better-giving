@@ -88,15 +88,25 @@ describe('grantRequested.template — what the donor is told when their fund has
 		it('says the fund pays the sponsor, under its EIN, and the sponsor decides the grant', async () => {
 			for (const arm of await arms({ sponsor: SPONSOR })) {
 				expect(arm).toContain(
-					'Your fund pays Better Giving (EIN 87-3758939), usually within a few weeks. Better Giving makes the final decision on grants to Hope Foundation, as its Terms of Service explain. There is nothing more you need to do.'
+					'Your fund pays Better Giving (EIN 87-3758939), usually within a few weeks. Better Giving’s Terms of Service give it the final decision on grants to Hope Foundation. There is nothing more you need to do.'
 				);
 				expect(arm).not.toContain('pays Hope Foundation');
 			}
 		});
 
+		// written out, so a change to the shared sentence back to calling the fund's provider a
+		// sponsor shows here.
+		it('says it is not a tax receipt without calling the fund’s provider a sponsor', async () => {
+			for (const arm of await arms({ sponsor: SPONSOR })) {
+				expect(arm).toContain(
+					'This email is not a tax receipt. Your tax deduction was for the contribution you made to your fund, and your fund’s provider receipted that.'
+				);
+			}
+		});
+
 		it('signs off as the sponsor', async () => {
 			const message = await renderEmail(grantRequested.template(data({ sponsor: SPONSOR })));
-			expect(message.text.trim().endsWith('Better Giving')).toBe(true);
+			expect(message.text.trim().split('\n').at(-1)).toBe('Better Giving');
 		});
 	});
 
