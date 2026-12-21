@@ -1,3 +1,4 @@
+import type { GiftFaq } from '@better-giving/form/terms';
 import { type ReactNode, useEffect, useId } from 'react';
 import type { ProgramMode } from '../forms/program-modes';
 import type { Page } from '../page/catalog';
@@ -13,6 +14,7 @@ import type { DonateProfile } from './profile';
 import { AboutUs } from './sections/about-us';
 import { Cover } from './sections/cover';
 import { Faq } from './sections/faq';
+import { HowYourGiftWorks } from './sections/gift-faq';
 import { GoalBar } from './sections/goal-bar';
 import { DonorMessages, type DonorMessagesWiring, MESSAGES_AREA } from './sections/messages';
 import { Photos } from './sections/photos';
@@ -64,6 +66,12 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   a program, over the card where they don't. the name is always drawn there, so the logo beside
 //   it says nothing of its own, and a logo the site nav would let stand in for the name is drawn
 //   whole at its own shape rather than in the square.
+//
+// where the page's form has a fiscal sponsor (`giftFaq`), "How your gift works" (./sections/gift-faq.tsx)
+// is drawn in every layout: in the letter and the feature as a section straight after the
+// questions, whether the page has questions of its own or not, and in the card, the Donation page
+// and under the profile head, which have none, in a section of its own under the layout, ahead of a
+// closing About us band. a form with no sponsor draws none.
 //
 // while Supporter fundraisers is on (`fundraiserEntry`), the entry card that starts one stands after
 // the whole layout, on a campaign, the Donation page and under the profile head alike.
@@ -117,6 +125,11 @@ export type PageViewProps = {
 	readonly programPhotos?: Readonly<Record<string, string>> | undefined;
 	/** the donation box, built by the route; `hideProgramSelect` is set where the chooser is drawn. */
 	readonly donationBox: (options: { readonly hideProgramSelect: boolean }) => ReactNode;
+	/**
+	 * the "How your gift works" questions where the box's form has a fiscal sponsor (`giftFaq` in
+	 * packages/form/src/terms.ts); null or absent where it has none, and nothing is drawn for them.
+	 */
+	readonly giftFaq?: GiftFaq | null | undefined;
 	/** a pick on the program chooser: a program's id, or null for where it's needed most. */
 	readonly onProgramPick?: (id: string | null) => void;
 	readonly chosenProgramId?: string | null;
@@ -145,6 +158,18 @@ export type PageViewProps = {
 
 /** the prop every section wrapper carries: its area. */
 const area = (name: string) => ({ 'data-area': name });
+
+/**
+ * "How your gift works" in a section of its own, a section's step under the layout before it, for
+ * a layout with no questions of its own for it to follow.
+ */
+function GiftFaqArea({ faq }: { readonly faq: GiftFaq | null | undefined }) {
+	return faq === null || faq === undefined ? null : (
+		<section className="page-in page-gift-area" {...area('gift-faq')}>
+			<HowYourGiftWorks faq={faq} folded={false} />
+		</section>
+	);
+}
 
 export function PageView(props: PageViewProps) {
 	const { page, look, org, preview = false, className } = props;
@@ -293,21 +318,31 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 	const faqSection = (folded: boolean) =>
 		faq.length === 0 ? null : (
 			<section className="page-section" {...area('faq')}>
-				<Faq items={faq} domId="page" folded={folded} />
+				<Faq heading="Questions" items={faq} domId="page" folded={folded} />
+			</section>
+		);
+	// "How your gift works" straight after the page's own questions, folded as they are.
+	const giftFaqSection = (folded: boolean) =>
+		props.giftFaq === null || props.giftFaq === undefined ? null : (
+			<section className="page-section" {...area('gift-faq')}>
+				<HowYourGiftWorks faq={props.giftFaq} folded={folded} />
 			</section>
 		);
 
 	switch (shape.layout) {
 		case 'card':
 			return (
-				<div className="page-in page-layout">
-					{cover}
-					<Heading props={props} />
-					{goalBar}
-					{box}
-					{lede}
-					{storySection}
-				</div>
+				<>
+					<div className="page-in page-layout">
+						{cover}
+						<Heading props={props} />
+						{goalBar}
+						{box}
+						{lede}
+						{storySection}
+					</div>
+					<GiftFaqArea faq={props.giftFaq} />
+				</>
 			);
 		case 'letter':
 			return (
@@ -323,6 +358,7 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 					{storySection}
 					{photosSection('column')}
 					{faqSection(false)}
+					{giftFaqSection(false)}
 				</div>
 			);
 		case 'feature':
@@ -345,6 +381,7 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 						{tiersSection('cards')}
 						{photosSection('strip')}
 						{faqSection(true)}
+						{giftFaqSection(true)}
 					</div>
 					{shape.aboutUs ? (
 						<section className="page-about-area" data-area="about">
@@ -432,23 +469,29 @@ function ProfileLayout(
 	switch (layout) {
 		case 'card':
 			return (
-				<div className="page-in page-profile">
-					{banner}
-					{who}
-					{aboutUs ? about : null}
-					{box}
-				</div>
+				<>
+					<div className="page-in page-profile">
+						{banner}
+						{who}
+						{aboutUs ? about : null}
+						{box}
+					</div>
+					<GiftFaqArea faq={props.giftFaq} />
+				</>
 			);
 		case 'letter':
 			return (
-				<div className="page-in page-profile">
-					{banner}
-					{who}
-					{rail}
-					{aboutUs ? about : null}
-					<Videos videos={profile.videos} />
-					{messages('list')}
-				</div>
+				<>
+					<div className="page-in page-profile">
+						{banner}
+						{who}
+						{rail}
+						{aboutUs ? about : null}
+						<Videos videos={profile.videos} />
+						{messages('list')}
+					</div>
+					<GiftFaqArea faq={props.giftFaq} />
+				</>
 			);
 		case 'feature':
 			return (
@@ -460,6 +503,7 @@ function ProfileLayout(
 						<Videos videos={profile.videos} />
 						{messages('cards')}
 					</div>
+					<GiftFaqArea faq={props.giftFaq} />
 					{aboutUs ? (
 						<section className="page-about-area" {...area('about')}>
 							<div className="page-in">
@@ -482,6 +526,7 @@ function DonationLayout(props: PageViewProps) {
 				{choosing ? <Chooser props={props} /> : null}
 				<Box props={props} hideProgramSelect={choosing} />
 			</div>
+			<GiftFaqArea faq={props.giftFaq} />
 			{mission === null && vision === null ? null : (
 				<section className="page-about-area" data-area="about">
 					<div className="page-in">

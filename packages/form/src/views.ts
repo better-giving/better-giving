@@ -2748,9 +2748,10 @@ export function createCard(
 	// one.
 	// whether the group stands at all is `contribution` on the projection (./connect.ts).
 	const sponsorShort = sponsorShortName(config.sponsor?.legalName ?? '');
-	// the statement a gift is committed under, followed on a sponsored form by the donor's agreement
-	// to the sponsor's terms with its two links. the links open a tab of their own: the card holds a
-	// gift in progress, and following the terms must not cost the donor what they have filled in.
+	// the statement a gift is committed under, followed on a sponsored form by the sentence naming the
+	// sponsor as the donee and the donor's agreement to its terms with their two links
+	// (`donorTerms` in ./terms.ts). the links open a tab of their own: the card holds a gift in
+	// progress, and following the terms must not cost the donor what they have filled in.
 	function withTerms(statement: string): (Node | string)[] {
 		const sponsor = config.sponsor;
 		if (sponsor === undefined) return [statement];
@@ -3380,8 +3381,8 @@ export function createCard(
 	// built any other way. it stands above `receiptTo` because that line and the press are adjacent
 	// by rule (`.aside:has(+ [part~='submit'])` in ./styles/layout.css).
 	//
-	// a sponsored form's agreement to the sponsor's terms (./terms.ts) closes the same paragraph, in
-	// its words and at its size, so the donor reads the donee and its terms where they read the
+	// a sponsored form's sentence naming the sponsor as the donee, and the agreement to its terms
+	// after it (./terms.ts), close the same paragraph, in its words and at its size, so the donor reads the donee and its terms where they read the
 	// deduction, before the press. `withTerms` above draws it, here and on the takeover's
 	// `statementNote`. the review step's press is where the donor agrees: the screens after it that
 	// confirm a changed total or a bank mandate commit the same gift and repeat neither.

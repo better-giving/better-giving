@@ -907,20 +907,26 @@ body {
 }
 
 .page[data-layout='letter']
-	:is([data-area='tiers'], [data-area='story'], [data-area='photos'], [data-area='faq']) {
+	:is(
+		[data-area='tiers'],
+		[data-area='story'],
+		[data-area='photos'],
+		[data-area='faq'],
+		[data-area='gift-faq']
+	) {
 	order: 2;
 }
 
 @container page (min-width: 60rem) {
-	/* a row for each of the reading column's six areas — cover, title, lede, story, photos, questions —
-	   and a last flexible row. the rail spans them all, and a rail taller than the reading column puts
-	   its extra height in that last row alone, since an item that crosses a flexible row sizes only
-	   that row. the column is spaced by margins rather than a row gap, so a row left empty adds
-	   nothing. */
+	/* a row for each of the reading column's seven areas — cover, title, lede, story, photos,
+	   questions, how your gift works — and a last flexible row. the rail spans them all, and a rail
+	   taller than the reading column puts its extra height in that last row alone, since an item that
+	   crosses a flexible row sizes only that row. the column is spaced by margins rather than a row
+	   gap, so a row left empty adds nothing. */
 	.page[data-layout='letter'] .page-layout {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		grid-template-rows: repeat(6, auto) 1fr;
+		grid-template-rows: repeat(7, auto) 1fr;
 		column-gap: var(--page-col-gap);
 		row-gap: 0;
 		align-items: start;
@@ -2268,6 +2274,12 @@ body {
 /* questions: the mark stands on the question's first line, however many lines the question takes. */
 .page-faq-items {
 	max-inline-size: var(--page-measure);
+}
+
+/* "How your gift works" ($lib/donate/sections/gift-faq.tsx) in a section of its own, where it has no
+   questions of the page's to follow: a section's step under what stands before it. */
+.page-gift-area {
+	margin-block-start: var(--page-gap-section);
 }
 
 .page-faq[data-folded] .page-faq-item {

@@ -625,12 +625,10 @@ function readTerms(note: Element | null) {
 function termsFor(org: string, statement: string = CONFIG.deductibilityStatement) {
 	return {
 		text:
-			`${statement} Your donation is made to Better Giving, a tax-exempt US 501(c)(3) charity, ` +
-			`with your recommendation that it be granted to ${org} as unrestricted funds. Better Giving ` +
-			'has exclusive legal control over your donation and makes the final decision on grants; it ' +
-			'may select another eligible charity to receive the grant, as our Terms of Service explain. ' +
-			'Any designations or restrictions you add are treated as recommendations only. By making a ' +
-			'donation to Better Giving, you agree to our Terms of Service and Privacy Policy.',
+			`${statement} Your donation is made to Better Giving, a US 501(c)(3) charity, as a ` +
+			`recommendation for ${org}; Better Giving makes the final decision and may grant it to another ` +
+			'eligible charity. By making a donation to Better Giving, you agree to our Terms of Service ' +
+			'and Privacy Policy.',
 		links: [
 			{
 				words: 'Terms of Service',
@@ -11740,7 +11738,7 @@ describe('the deductibility statement', () => {
 
 		// every rail whose gift is committed from the review step: the press is Donate, Continue, a
 		// wallet's own button or the fund's own button, and the terms stand on that step with it.
-		it.each([
+		const REVIEW_RAILS = [
 			['card', {}],
 			['ach', {}],
 			['apple_pay', { wallets: ['apple_pay'] }],
@@ -11760,11 +11758,30 @@ describe('the deductibility statement', () => {
 					}
 				}
 			]
-		] as const)('states them, both linked, on the %s review step', async (method, options) => {
-			const card = await atReview({ config: SPONSORED, method, ...options });
+		] as const;
 
-			expect(readTerms(shownNote(card))).toEqual(termsFor(CONFIG.orgLegalName));
-		});
+		it.each(REVIEW_RAILS)(
+			'states them, both linked, on the %s review step',
+			async (method, options) => {
+				const card = await atReview({ config: SPONSORED, method, ...options });
+
+				expect(readTerms(shownNote(card))).toEqual(termsFor(CONFIG.orgLegalName));
+			}
+		);
+
+		// a form with no sponsor is the organisation's own: the statement stands alone, with no
+		// sentence naming a donee and no link to anyone's terms.
+		it.each(REVIEW_RAILS)(
+			'states none of them on the %s review step of a form with no sponsor',
+			async (method, options) => {
+				const card = await atReview({ config: EVERY_RAIL, method, ...options });
+
+				expect(readTerms(shownNote(card))).toEqual({
+					text: CONFIG.deductibilityStatement,
+					links: []
+				});
+			}
+		);
 
 		// the sponsor is who is paid and who holds the gift, so the sentences saying so name it, and
 		// none says the organisation already has the gift the terms leave the sponsor to grant.

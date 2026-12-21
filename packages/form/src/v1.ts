@@ -134,7 +134,9 @@ export const NO_PROGRAM_LABEL = 'Where it’s needed most';
  * `https:` addresses. the gift is made under those terms, so the card states the donor's agreement
  * to both, linked, beside the deductibility statement on every rail's review step and on the
  * screens a coin or a pledge is committed from (./terms.ts). ./config.ts refuses a sponsor missing
- * either or giving one that is not `https:`, as it refuses one missing its name.
+ * either or giving one that is not `https:`, as it refuses one missing its name. a page holding the
+ * form states the sponsor's name, its `ein` and a link to its terms again, in its "How your gift
+ * works" questions (`giftFaq` in ./terms.ts).
  */
 export type Sponsor = {
 	readonly legalName: string;

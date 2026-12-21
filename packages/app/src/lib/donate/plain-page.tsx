@@ -13,6 +13,7 @@ import hostedFaces from '@better-giving/operator/styles/fonts.css?url';
 import titleBold from '@better-giving/operator/styles/fonts/RedHatDisplay-Bold.woff2?url';
 import titleSemiBold from '@better-giving/operator/styles/fonts/RedHatDisplay-SemiBold.woff2?url';
 import { part } from '@better-giving/form/parts';
+import { giftFaq } from '@better-giving/form/terms';
 import type { FormConfig } from '@better-giving/form/v1';
 import type { ReactNode } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
@@ -21,6 +22,7 @@ import { DonateForm } from './donate-form';
 import pageChrome from './page.css?url';
 import { PageRoot } from './page-root';
 import type { PageLogo, PageLook } from './page-view';
+import { HowYourGiftWorks } from './sections/gift-faq';
 import { SiteFooter, type SiteFooterInfo } from './site-footer';
 import { MAIN_ID, SiteNav } from './site-nav';
 
@@ -156,7 +158,8 @@ export function PlainPage({
 /**
  * a page whose stored document is missing or fails the read rule: its gift form with none of the
  * page's content, in the organisation's brand colour, so a gift can still be made while the page is
- * repaired, and the site footer under it where given.
+ * repaired, and the site footer under it where given. where `config` names a fiscal sponsor, "How
+ * your gift works" (./sections/gift-faq.tsx) stands under the form.
  */
 export function PlainDonationPage({
 	config,
@@ -174,9 +177,15 @@ export function PlainDonationPage({
 	/** the editor's preview of a draft: the form is handed `config` in place of its own read. */
 	readonly preview?: boolean;
 }) {
+	const faq = giftFaq(config);
 	return (
 		<PlainPage look={look} footer={footer}>
 			<DonateForm config={config} reserve={reserve} preview={preview} />
+			{faq === null ? null : (
+				<section className="page-gift-area" data-area="gift-faq">
+					<HowYourGiftWorks faq={faq} folded={false} />
+				</section>
+			)}
 		</PlainPage>
 	);
 }
