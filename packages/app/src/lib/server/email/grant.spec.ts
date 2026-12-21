@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { OrgProfile } from '../db/schema';
 import { type GrantRequestedInput, renderGrantRequested } from './grant';
 
-// that what this app writes reaches the template whole. what the notice says is
-// packages/emails/src/templates/grant-requested.spec.tsx's.
+// pins that the request notice's inputs reach the template whole, the sponsor included. what the
+// notice says is packages/emails/src/templates/grant-requested.spec.tsx's.
 
 const ORG: OrgProfile = {
 	id: 'default',

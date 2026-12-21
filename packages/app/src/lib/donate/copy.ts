@@ -64,15 +64,15 @@ export function giftSummary(amount: string, day: string): string {
 export const GIFT_REFUNDED_BADGE = 'Refunded';
 export const GIFT_REFUNDED_TITLE = 'This gift was refunded';
 /**
- * the refund and the void name no actor: on a site whose gifts are made to a fiscal sponsor, it is
- * the sponsor that holds the money and refunds it, so "{org} refunded this gift" would name the
- * wrong party.
+ * names no actor: where gifts are made to a fiscal sponsor (`Sponsor` in
+ * packages/form/src/v1.ts), the sponsor holds the money and refunds it, not the organisation.
  */
 export function giftRefundedBody(day: string): string {
 	return `This gift was refunded on ${day}. Don’t submit it to an employer for matching.`;
 }
 /** the one thing a donor is told of a void: never the reason, which is staff's. */
 export const GIFT_CLOSED_TITLE = 'This match request is closed';
+/** says nothing of where the gift went, only that there is nothing left to file. */
 export const GIFT_CLOSED_BODY =
 	'This request was closed, so there is nothing more to file. Your receipt is unchanged.';
 
