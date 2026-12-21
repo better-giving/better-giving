@@ -14,7 +14,7 @@ import { data, Form, href, Link, useFormAction, useNavigate, useNavigation } fro
 import { z } from 'zod';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormNameFields } from '$lib/admin/forms/name-fields';
-import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
+import { FormOriginsFields, FormOriginsRead } from '$lib/admin/forms/origins-fields';
 import { FormProgramFields } from '$lib/admin/forms/program-fields';
 import { FormsReadiness } from '$lib/admin/forms/readiness';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
@@ -41,9 +41,7 @@ import {
 	FORM_GIVING_INPUT,
 	FORM_NAME_INPUT,
 	FORM_ORIGINS_INPUT,
-	FORM_PROGRAM_INPUT,
-	unlistedSiteProblem,
-	unlistedSites
+	FORM_PROGRAM_INPUT
 } from '$lib/forms/input-schema';
 import { PROGRAM_MODE_LABELS } from '$lib/forms/program-modes';
 import { anyBlocker, LIVE_WITHHELD, liveOffered } from '$lib/forms/readiness';
@@ -73,6 +71,7 @@ import {
 	type ProgramSave,
 	type OwningPage,
 	readForm,
+	readFormSites,
 	readOwningPage,
 	updateFormGiving,
 	updateFormName,
@@ -82,7 +81,7 @@ import {
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
-import { readSites } from '$lib/server/sites/queries';
+import { levelFormWallets } from '$lib/server/payments/form-wallets';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.forms.$id';
 
@@ -112,9 +111,9 @@ import type { Route } from './+types/_app.admin.forms.$id';
 // header is where it is argued.
 //
 // a form screen carries only what that form decides. how often a gift may repeat and what a donor
-// may pay by are the deployment's — neither is read here and neither is drawn — and so is the list
-// of sites a form may be ticked against, which this screen reads and never writes: the sites card
-// on Donation forms (./_app.admin.forms._index.tsx) is where that list is typed.
+// may pay by are the deployment's — neither is read here and neither is drawn. the sites are this
+// form's own: the boxes offer every site any form is on, and a save changes this form's list and
+// no other (`$lib/admin/forms/origins-fields.tsx`).
 //
 // this screen reports the writes its own buttons performed and no others. a create is not one of
 // them and this screen never takes the create's marker: ./_app.admin.forms.new.tsx redirects to the
@@ -265,6 +264,14 @@ const STALE_SAVE =
  */
 const WRITE_FAILED = 'Saving this group failed and nothing was changed. Try again.';
 
+/**
+ * the body of a member's not-found on a sites save. the panel ../root.tsx draws does not show it;
+ * an agent reads it.
+ */
+const NOT_HERE =
+	'No sites save for a member’s session. A form’s sites are changed from the deployer’s session: ' +
+	'sign in with `ADMIN_PASSWORD` at /login.';
+
 /** what a refused archive says when the write threw. */
 const ARCHIVE_FAILED = 'Archiving this form failed and nothing was changed. Try again.';
 
@@ -334,8 +341,9 @@ function isEditableStatus(value: string): value is EditableFormStatus {
  * the amounts open on one blank row where the form suggests none, and the blank is not a value:
  * `readSuggestedAmounts` in `$lib/forms/amounts.ts` drops a row nobody typed into. what it buys is a
  * box to type in on a form with no tiles yet, instead of a group whose only control is an Add. the
- * sites take no such padding and must not — they are tick boxes drawn from the deployment's own
- * list, so a blank entry would be a box the screen has nothing to draw for.
+ * sites take no such padding and must not — they are tick boxes drawn from every form's sites, so a
+ * blank entry would be a box the screen has nothing to draw for. the add box under them opens
+ * empty.
  */
 function editorBoxes(values: FormInputValues) {
 	const status = values.status;
@@ -356,7 +364,7 @@ function editorBoxes(values: FormInputValues) {
 			max_minor: values.max_minor ?? '',
 			suggested_amounts: amounts.length > 0 ? [...amounts] : ['']
 		},
-		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])] }
+		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])], new_site: '' }
 	};
 }
 
@@ -441,8 +449,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		// on this screen — it is read because this is where a form is set live, and publishing one
 		// while those columns are blank produces a form that serves nothing.
 		//
-		// the third is the deployment's own list of sites, which the tick boxes are drawn from. it
-		// is read for an archived form too, which that reading of the screen does not draw: whether
+		// the third is every site any form of this deployment is on, which the tick boxes are drawn
+		// from. it is read for an archived form too, which that reading of the screen does not draw: whether
 		// this form is archived is `record`'s to say and `record` is read in the same batch, so the
 		// only way to skip it would be to await the row first and the list after — a second round trip
 		// on every reading of the page that is not archived.
@@ -454,7 +462,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		[record, profile, sites, programs, owner] = await Promise.all([
 			readForm(db, params.id),
 			readOrgProfile(db),
-			readSites(db),
+			readFormSites(db),
 			readActivePrograms(db),
 			readOwningPage(db, params.id, Date.now())
 		]);
@@ -553,14 +561,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// read on Payments, and ./_app.admin.forms._index.tsx's header states that in full.
 			snippet: formSnippet(url.origin, record.id),
 			readiness,
-			// every site this deployment has listed, in the operator's own order — one tick box each,
-			// with this form's own set ticked. the values and not row ids, because
-			// `form.allowed_origins` holds the addresses themselves and there is deliberately no
-			// foreign key between the two (see the header on `site` in `$lib/server/db/schema.ts`).
-			//
-			// the whole list rather than the ticked ones: an operator adding a site to this form has to
-			// see the ones it is not on, and the empty list is a state the screen says something about.
+			// every site any form of this deployment is on, sorted — one tick box each, with this form's
+			// own set ticked. the whole union rather than the ticked ones: a site another form is on is
+			// one tick away from this one.
 			sites,
+			// the deployment's own address, which the boxes lead with ticked and locked: a form loads
+			// there whatever it holds.
+			ownSite: url.origin,
 			// every cause this deployment still offers, as the two values the picker draws. the
 			// archived ones are out — nothing newly pins to a retired cause, and `updateFormProgram`
 			// refuses one anyway.
@@ -586,7 +593,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// option is labelled Not taking gifts while its value stays `live`.
 			giftsBlocked: anyBlocker(lines),
 			// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
-			// is worded for who can fix each line.
+			// is worded for who can fix each line, and only the deployer changes a form's sites —
+			// `saveOrigins` below refuses anyone else, and they are drawn the sites to read.
 			deployer: context.get(staff).id === STAFF_USER_ID,
 			// which group's save just landed here, so the confirmation is drawn on the button that did
 			// it rather than in a banner four buttons would share. `null` for a marker no group
@@ -825,17 +833,21 @@ export async function action(args: Route.ActionArgs) {
 	}
 
 	/**
-	 * save the sites this form may be loaded from, out of the deployment's own list.
+	 * save the sites this form may be loaded from, then bring the processor's wallet registrations
+	 * level behind every form's sites.
 	 *
-	 * every rule the schema can state comes out of the schema and never from here — both of the sites'
-	 * rules push their own issue from inside `FORM_FIELD_RULES`, keyed by the group's own input name.
+	 * **the deployer's session and no other**, the predicate Payments gates on
+	 * (./_app.admin.payments.tsx): a site on a form is a site this deployment serves and registers
+	 * for Apple Pay and Google Pay, and that was the deployer's to change before it was a form's. a
+	 * member is drawn the sites with nothing to press, so a POST from one is a body this screen could
+	 * not have sent, and it gets the not-found rather than a refusal naming a box.
 	 *
-	 * the one rule that cannot be the schema's is which sites this deployment has listed, because that
-	 * is a table and the schema runs in a browser too. the list is re-read here rather than carried
-	 * from the loader for the reason the Live check above states — a filtered set of tick boxes is
-	 * markup, and a site can leave the list between a page being drawn and its save being pressed.
+	 * every rule about a site comes out of the schema and never from here — `allowed_origins` and
+	 * `newSiteRule` in `$lib/forms/input-schema.ts`, keyed by the box each is about.
 	 */
 	async function saveOrigins({ context, params, request }: Route.ActionArgs, body: FormData) {
+		if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
+
 		const id = params.id;
 		const submission = parseForm(body, FORM_EDIT_ORIGINS);
 		const parsed = parseFormOrigins(formInputValues(body));
@@ -848,27 +860,6 @@ export async function action(args: Route.ActionArgs) {
 		}
 
 		const db = context.get(database);
-
-		let listed: string[];
-		try {
-			listed = await readSites(db);
-		} catch (e) {
-			// the same banner a failed write gets, and it is the truthful one: nothing was saved and
-			// nothing an operator can do to a box would change that.
-			console.error('reading the sites this deployment has listed failed:', e);
-			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
-		}
-
-		// a site the deployment has stopped listing, still ticked on this form. the group is drawn with
-		// it ticked and noted, and refused here until it is unticked or listed again — the screen cannot
-		// be the control, because a set of tick boxes is markup.
-		//
-		// keyed by the group's own input name, which is where a repeated input's message goes: the box
-		// to untick is on the screen, so it is not a banner.
-		const unlisted = unlistedSiteProblem(unlistedSites(parsed.value.allowedOrigins, listed));
-		if (unlisted !== null) {
-			return invalid(400, submission.reject({ fieldErrors: { allowed_origins: [unlisted] } }));
-		}
 
 		const version = submittedVersion(body);
 		let saved: FormSave;
@@ -886,6 +877,10 @@ export async function action(args: Route.ActionArgs) {
 		if (saved === 'stale') {
 			return invalid(409, submission.reject({ formErrors: [STALE_SAVE] }));
 		}
+
+		// after the write and never in front of it: the sites are saved whatever the processor says,
+		// and `levelFormWallets` logs what did not land rather than undoing the save.
+		await levelFormWallets(context.get(platform).env, db, request.url);
 		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'origins');
 	}
 
@@ -1068,7 +1063,11 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 			{/* a section with no form of its own: what an operator takes away from this screen. */}
 			<Section card>
 				<h2>Snippet</h2>
-				<p className="adm-prose">Paste this into any page on one of the sites ticked above.</p>
+				<p className="adm-prose">
+					{deployer
+						? 'Paste this into any page on one of the sites ticked above.'
+						: 'Paste this into any page on one of the sites above.'}
+				</p>
 				{/* captioned because this screen's slab stands under a heading naming the record and
 				    not the thing in the box, and `record` beside it is what tells one form's snippet
 				    from another's at the copy control. */}
@@ -1270,32 +1269,45 @@ function Editor({
 				</Section>
 			</Form>
 
-			<Form method="post" {...getFormProps(originsForm)}>
-				<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
-				<input {...recordVersion(data.version)} />
+			{/* a member reads the sites and has nothing to press: `saveOrigins` refuses their session. */}
+			{data.deployer ? (
+				<Form method="post" {...getFormProps(originsForm)}>
+					<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
+					<input {...recordVersion(data.version)} />
+					<Section card>
+						<FormOriginsFields
+							box={{
+								id: originsFields.allowed_origins.id,
+								name: originsFields.allowed_origins.name,
+								errors: originsFields.allowed_origins.errors,
+								// a repeated input's value arrives as a list, and as the bare string where
+								// exactly one box was ticked — so it is read back as a list either way rather
+								// than asserted to be one.
+								ticked: tickedSites(originsFields.allowed_origins.initialValue)
+							}}
+							newSite={{
+								id: originsFields.new_site.id,
+								name: originsFields.new_site.name,
+								errors: originsFields.new_site.errors,
+								initialValue: originsFields.new_site.initialValue
+							}}
+							sites={data.sites}
+							ownSite={data.ownSite}
+							footer={
+								<SaveButton
+									label="Save where it may be used"
+									state={buttonState(originsSave)}
+									disabled={writing}
+								/>
+							}
+						/>
+					</Section>
+				</Form>
+			) : (
 				<Section card>
-					<FormOriginsFields
-						box={{
-							id: originsFields.allowed_origins.id,
-							name: originsFields.allowed_origins.name,
-							errors: originsFields.allowed_origins.errors,
-							// a repeated input's value arrives as a list, and as the bare string where exactly
-							// one box was ticked — so it is read back as a list either way rather than
-							// asserted to be one.
-							ticked: tickedSites(originsFields.allowed_origins.initialValue)
-						}}
-						sites={data.sites}
-						deployer={data.deployer}
-						footer={
-							<SaveButton
-								label="Save where it may be used"
-								state={buttonState(originsSave)}
-								disabled={writing}
-							/>
-						}
-					/>
+					<FormOriginsRead ticked={editor.originsBoxes.allowed_origins} ownSite={data.ownSite} />
 				</Section>
-			</Form>
+			)}
 		</>
 	);
 }

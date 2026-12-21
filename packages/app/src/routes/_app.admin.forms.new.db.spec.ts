@@ -1,10 +1,17 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import type { FormReadinessLine } from '$lib/forms/readiness';
 import { CREATED_FLASH, takeFlash } from '$lib/server/flash';
 import { readForm, readForms } from '$lib/server/forms/queries';
+import {
+	type PaymentProvider,
+	type PaymentResult,
+	type ProcessorName,
+	refusing,
+	type WalletDomain
+} from '$lib/server/payments/provider';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
@@ -22,6 +29,48 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 //
 // the deploy-time half is a per-request `env` rather than a value a case builds, so what a case
 // exercises is the deployment an operator can actually be in rather than a shape assembled here.
+
+// the payment port is mounted over the factory rather than passed in: a create with sites builds its
+// provider from the request's env (`levelFormWallets` in `$lib/server/payments/form-wallets.ts`),
+// so nothing on the wire can hand one through. the real module is delegated to, so `configured`
+// stays the deployment's own answer about which keys are set, and no case reaches Stripe.
+const stub = vi.hoisted(() => ({
+	ports: {} as Partial<Record<ProcessorName, PaymentProvider>>,
+	/** every hostname a case's Stripe port was asked to register, in order. */
+	registered: [] as string[]
+}));
+
+vi.mock('$lib/server/payments/factory', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/server/payments/factory')>();
+	return {
+		...actual,
+		createPaymentProviders: (platformEnv: Env) => {
+			const processors = actual.createPaymentProviders(platformEnv);
+			return {
+				...processors,
+				for: (name: ProcessorName) => stub.ports[name] ?? processors.for(name)
+			};
+		}
+	};
+});
+
+/** a Stripe account holding no hostname, which registers whatever it is asked to. */
+function walletPort(): PaymentProvider {
+	return {
+		...refusing('stripe', 'not_configured', 'no case here asks this arm'),
+		async listWalletDomains(): Promise<PaymentResult<readonly WalletDomain[]>> {
+			return { ok: true, value: [] };
+		},
+		async registerWalletDomain(host: string): Promise<PaymentResult<WalletDomain>> {
+			stub.registered.push(host);
+			const active = { state: 'active', detail: null } as const;
+			return {
+				ok: true,
+				value: { host, enabled: true, wallets: { apple_pay: active, google_pay: active } }
+			};
+		}
+	};
+}
 
 /** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://donations.example.workers.dev';
@@ -68,14 +117,26 @@ beforeAll(async () => {
 	revenueAccountId = row.id;
 });
 
+/** the one address `signInAsMember` in ../staff-session.testing.ts invites. */
+const COLLEAGUE = 'nadia@riverbanktrust.org';
+
+/**
+ * a colleague signed in, after clearing the one an earlier case in this file invited: the fixture
+ * invites one fixed address, and a second invite to it is refused as already a member.
+ */
+async function signInColleague(): Promise<string> {
+	await run(stmt('delete from auth_member_invitation where email = ?', COLLEAGUE));
+	await run(stmt('delete from auth_user where email = ?', COLLEAGUE));
+	return signInAsMember(db, { env: bindings, password: PASSWORD, origin: ORIGIN });
+}
+
 beforeEach(async () => {
 	await run(stmt('delete from form'));
 	// after the forms, because `form.program_id` points here and nothing carries an ON DELETE.
 	await run(stmt('delete from program'));
 	await saveIdentity();
-	// every case starts from a deployment with sites to tick; the cases about a deployment that lists
-	// none say so themselves.
-	await listSites('https://acme.org', 'https://give.acme.org');
+	stub.ports = { stripe: walletPort() };
+	stub.registered = [];
 	bindings = await finishSetup(PASSWORD);
 });
 
@@ -118,24 +179,22 @@ async function saveIdentity(): Promise<void> {
 }
 
 /**
- * the deployment's own list of sites, which the tick boxes are drawn from.
+ * a form already on `origins`, which is where the tick boxes are drawn from.
  *
- * written past drizzle for the reason the identity fixture is: what the route reads is a table, and
- * a fixture going through `replaceSites` would be testing the write that the sites card on
- * Donation forms owns (./_app.admin.forms._index.tsx).
+ * written past drizzle for the reason the identity fixture is: what the route reads is a column,
+ * and a fixture going through `createForm` would be testing the write this screen owns.
  */
-async function listSites(...origins: string[]): Promise<void> {
-	await run(stmt('delete from site'));
-	for (const [position, origin] of origins.entries()) {
-		await run(
-			stmt(
-				`insert into site (id, origin, position, created_at, updated_at) values (?, ?, ?, 0, 0)`,
-				`ste_test${position}`,
-				origin,
-				position
-			)
-		);
-	}
+async function insertFormOn(id: string, origins: string[]): Promise<void> {
+	await run(
+		stmt(
+			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
+			                   suggested_amounts, allowed_origins, created_at, updated_at)
+			 values (?, 'Events', 'draft', ?, 'USD', 500, 1000000, '[2500]', ?, 0, 0)`,
+			id,
+			revenueAccountId,
+			JSON.stringify(origins)
+		)
+	);
 }
 
 /** a cause, written past drizzle so a fixture is not also exercising the queries under test. */
@@ -183,6 +242,7 @@ type Loaded = {
 	readiness: FormReadinessLine[] | null;
 	deployer: boolean;
 	sites: string[];
+	ownSite: string;
 	programs: { value: string; label: string }[];
 	values: Record<string, unknown>;
 	currency: string;
@@ -223,6 +283,8 @@ function submission(over: Record<string, string | string[]> = {}): Record<string
 		min_minor: '5.00',
 		max_minor: '10000.00',
 		allowed_origins: 'https://acme.org',
+		// the add box, which the deployer's screen always draws and so always posts.
+		new_site: '',
 		program_mode: 'none',
 		program_id: '',
 		...over
@@ -256,15 +318,21 @@ type SaveRedirect = { status: number; location: string | null; cookie: string | 
  * things this route owes CLAUDE.md and calling the action directly would run it with the gate above
  * it never run.
  */
-async function save(fields: Record<string, string[]>, vars: Record<string, string> = READY) {
+async function save(
+	fields: Record<string, string[]>,
+	vars: Record<string, string> = READY,
+	cookie = session
+) {
 	const response = await request(
 		new Request(`${ORIGIN}${NEW}`, {
 			method: 'POST',
-			headers: { cookie: session },
+			headers: { cookie },
 			body: bodyOf(fields)
 		}),
 		{ env: envOf(vars) }
 	);
+
+	if (response.status === 404) return { refused: { status: response.status } };
 
 	if (response.status === 303) {
 		return {
@@ -344,6 +412,7 @@ describe('/admin/forms/new load', () => {
 		expect(Object.keys(await load()).sort()).toEqual([
 			'currency',
 			'deployer',
+			'ownSite',
 			'programs',
 			'readiness',
 			'sites',
@@ -374,20 +443,23 @@ describe('/admin/forms/new load', () => {
 		// the block is worded for who is reading: the deployer can fix every line, a member can only
 		// ask them to.
 		expect((await load()).deployer).toBe(true);
-		const member = await signInAsMember(db, { env: bindings, password: PASSWORD, origin: ORIGIN });
+		const member = await signInColleague();
 		expect((await load(READY, member)).deployer).toBe(false);
 	});
 
-	it('publishes every site this deployment has listed, in the operator’s own order', async () => {
-		// the whole list, with none of them ticked: a form that does not exist yet is on no site, and
-		// what the operator is choosing from is everything this deployment can serve on.
-		expect((await load()).sites).toEqual(['https://acme.org', 'https://give.acme.org']);
+	it('offers every site any form is on, sorted, after the deployment’s own address', async () => {
+		// none of them ticked: a form that does not exist yet is on no site. the list is the union of
+		// every form's sites (`readFormSites` in `$lib/server/forms/queries.ts`), and the deployment's
+		// own address rides beside it because the screen draws it first, ticked and locked.
+		await insertFormOn('frm_otherformtest11', ['https://give.acme.org', 'https://acme.org']);
+		await insertFormOn('frm_otherformtest12', ['https://acme.org']);
+		const loaded = await load();
+		expect(loaded.sites).toEqual(['https://acme.org', 'https://give.acme.org']);
+		expect(loaded.ownSite).toBe(ORIGIN);
 	});
 
-	it('draws the group on a deployment with no site listed rather than hiding it', async () => {
-		// the empty list is a real state and it is what the group says something about — the boxes are
-		// still where the operator will come back and tick one.
-		await listSites();
+	it('offers no site before any form is on one, rather than hiding the group', async () => {
+		// the empty list is a real state: the add box is where the first site goes.
 		expect((await load()).sites).toEqual([]);
 	});
 });
@@ -409,8 +481,8 @@ async function withoutTable<T>(table: string, during: () => Promise<T>): Promise
 
 describe('/admin/forms/new save', () => {
 	it('answers a read it could not make with its own sentence, keeping what was typed', async () => {
-		// the two reads in front of the create, either one out of reach.
-		for (const table of ['org_profile', 'site']) {
+		// the read in front of the create, out of reach.
+		for (const table of ['org_profile']) {
 			const { failure } = await withoutTable(table, () => save(submission()));
 			expect(failure?.status, table).toBe(500);
 			expect(failure?.formErrors, table).toEqual([
@@ -562,43 +634,68 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(stored?.allowedOrigins).toEqual([]);
 	});
 
-	it('makes a form on a deployment that lists no site at all', async () => {
-		// the deployment set-up may finish in: nothing to tick yet. a form is made ahead of the site it
-		// goes on, so this must be a state a form can be made in.
-		await listSites();
-
-		const empty = submission();
-		delete empty.allowed_origins;
-		const { redirect, failure } = await save(empty);
+	it('adds the site still typed in the add box, cut back to the site', async () => {
+		// a site typed and never pressed Add is not dropped at save (`formInputValues` in
+		// `$lib/server/forms/form-input.ts`); a path is cut back to the site it is on.
+		const { redirect, failure } = await save(
+			submission({ allowed_origins: 'https://acme.org', new_site: 'www.charity.org/donate' })
+		);
 		expect(failure).toBeUndefined();
 		expect(redirect?.status).toBe(303);
-		expect(await readForms(db)).toHaveLength(1);
+		const [stored] = await readForms(db);
+		expect(stored?.allowedOrigins).toEqual(['https://acme.org', 'https://www.charity.org']);
 	});
 
-	it('still refuses a body naming a site a deployment that lists none does not have', async () => {
-		// the rule that survives: a set of tick boxes is markup, so a stale tab or a hand-built body
-		// still reaches the action carrying an address the deployment stopped listing.
-		await listSites();
-
-		const stale = await save(submission());
-		expect(stale.redirect).toBeUndefined();
-		expect(stale.failure?.errors.allowed_origins?.at(-1)).toContain('`https://acme.org`');
-		expect(await readForms(db)).toEqual([]);
+	it('adds a typed site already ticked once', async () => {
+		await save(submission({ allowed_origins: 'https://acme.org', new_site: 'ACME.org' }));
+		const [stored] = await readForms(db);
+		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
-	it('refuses a site this deployment has never listed, and makes nothing', async () => {
-		// unreachable from a drawn page — every box carries a listed value — so this is a stale tab or
-		// a hand-built body. the list is re-read in the action, because a set of tick boxes is markup
-		// and markup is not what stops a POST.
-		const { redirect, failure } = await save(
-			submission({ allowed_origins: ['https://acme.org', 'https://elsewhere.example'] })
-		);
+	it('refuses a typed site that is not https, under the add box, and makes nothing', async () => {
+		const { redirect, failure } = await save(submission({ new_site: 'http://example.org' }));
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
-		const message = failure?.errors.allowed_origins?.at(-1);
-		expect(message).toContain('`https://elsewhere.example`');
-		expect(message).not.toContain('`https://acme.org`');
+		expect(failure?.errors.new_site).toEqual([
+			'Use the site’s address that starts with https://, like https://www.example.org.'
+		]);
 		expect(await readForms(db)).toEqual([]);
+	});
+
+	it('registers Apple Pay and Google Pay for the deployment and every form’s sites', async () => {
+		// the trigger is the save itself (`levelFormWallets` in `$lib/server/payments/form-wallets.ts`),
+		// reading the union across every form rather than this form's own list.
+		await insertFormOn('frm_otherformtest11', ['https://give.acme.org']);
+		const { redirect } = await save(submission());
+		expect(redirect?.status).toBe(303);
+		expect(stub.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org', 'give.acme.org']);
+	});
+
+	it('registers nothing for a form made on no site', async () => {
+		const withoutSites = submission();
+		delete withoutSites.allowed_origins;
+		await save(withoutSites);
+		expect(stub.registered).toEqual([]);
+	});
+
+	it('refuses a member’s create that names a site, and makes nothing', async () => {
+		// a form's sites are the deployer's to change; a member's screen draws them read-only.
+		const member = await signInColleague();
+		const { refused } = await save(submission(), READY, member);
+		expect(refused?.status).toBe(404);
+		expect(await readForms(db)).toEqual([]);
+		expect(stub.registered).toEqual([]);
+	});
+
+	it('makes a member’s form that names no site', async () => {
+		const member = await signInColleague();
+		// a member's screen draws the sites read-only, so neither the boxes nor the add box post.
+		const withoutSites = submission();
+		delete withoutSites.allowed_origins;
+		delete withoutSites.new_site;
+		const { redirect } = await save(withoutSites, READY, member);
+		expect(redirect?.status).toBe(303);
+		expect(await readForms(db)).toHaveLength(1);
 	});
 });
 

@@ -3,9 +3,9 @@
 //
 // **the rules are here because two readers apply them to the same list.** the deployment parses
 // what it is sent (`packages/app/src/lib/forms/input-schema.ts`,
-// `packages/app/src/lib/server/sites/site-input.ts`) and the sites list on the donation forms
-// screen applies them in front of the person typing, under the box holding each offending row
-// (`packages/app/src/routes/_app.admin.forms._index.tsx`). a copy in the screen would be the cheaper
+// `packages/app/src/lib/server/forms/form-input.ts`) and the sites box on a donation form's own
+// screen applies them in front of the person typing, under the box they typed into
+// (`packages/app/src/lib/admin/forms/origins-fields.tsx`). a copy in the screen would be the cheaper
 // answer and is exactly how the two come to disagree: one end reading `acme.org` as the site the
 // operator meant and storing `https://acme.org`, and the other refusing the list. one module is
 // what makes both ends agree.
@@ -86,7 +86,22 @@ const TOO_LONG = `cannot exceed ${MAX_ORIGIN_LENGTH} characters`;
 const TOO_MANY = `cannot exceed ${MAX_ALLOWED_ORIGINS} sites`;
 
 /**
- * the site list as the repeating row editor submits it, and the one message about it.
+ * the same vocabulary by name, for a screen that puts its own sentence in front of a fundraiser.
+ *
+ * `/connector/v1` hands these words back as they are; the form screens say each one in plain words
+ * (`packages/app/src/lib/forms/input-schema.ts`), and they key on these so a renamed word cannot
+ * leave a screen matching nothing.
+ */
+export const ORIGIN_PROBLEMS = {
+	invalid: INVALID,
+	httpsOnly: HTTPS_ONLY,
+	duplicate: DUPLICATE,
+	tooLong: TOO_LONG,
+	tooMany: TOO_MANY
+} as const;
+
+/**
+ * a form's sites as its tick boxes submit them, and the one message about it.
  *
  * one row per origin, so what arrives is one form entry per box rather than one box holding
  * newlines. the trim and the blank-row skip are what a row an operator added and never typed into
@@ -109,10 +124,10 @@ export function readOriginList(rows: readonly string[]): {
 } {
 	// a repeat is named, and the list still comes back deduped. the two are for different callers:
 	// one that gates on the sentence refuses the whole list, and one reading only `origins` is
-	// asking what would be stored rather than whether to store it — `unlistedSites` in
-	// `packages/app/src/lib/forms/input-schema.ts` is the second and takes a set difference. a row
-	// that disappears on save is an edit the form ate with nothing said about it, which is worse
-	// than a row an operator is told to delete.
+	// asking what would be stored rather than whether to store it — the cap check on a form's add
+	// box in `packages/app/src/lib/forms/input-schema.ts` is the second. a row that disappears on
+	// save is an edit the form ate with nothing said about it, which is worse than a row an operator
+	// is told to delete.
 	//
 	// first-seen order is kept, because the order is the operator's and a list that comes back
 	// re-sorted reads as the form having eaten an edit of a different kind.
@@ -208,6 +223,18 @@ export function readOriginRows(rows: readonly string[]): {
 			return readRow(line).problem;
 		})
 	};
+}
+
+/**
+ * whether two rows are one site, by the rule {@link readOriginList} dedupes on.
+ *
+ * what the add box on a form's screen asks before it adds a row (a site already in the list is
+ * ticked rather than added twice), and what the save asks before it appends a site still typed in
+ * that box (`packages/app/src/lib/server/forms/form-input.ts`), so neither can call a repeat a new
+ * site.
+ */
+export function sameSite(a: string, b: string): boolean {
+	return siteKey(a.trim()) === siteKey(b.trim());
 }
 
 /**
@@ -333,9 +360,28 @@ function isLoopbackHttp(url: URL): boolean {
 }
 
 /**
+ * the words a screen names a stored site by: the address without its `https://`, which is how a
+ * fundraiser reads their own site in a browser bar, and the whole origin for a test address on
+ * the operator's own computer, where `http://` and the port are what says which one it is.
+ *
+ * `host` and not `hostname`, so a stored port stays on: two sites that differ only by it are two
+ * rows, and a label that dropped it would draw them as one. a line that is not an origin comes
+ * back as it was, so a screen never draws a blank row for one.
+ */
+export function siteLabel(origin: string): string {
+	let url: URL;
+	try {
+		url = new URL(origin);
+	} catch {
+		return origin;
+	}
+	return url.protocol === 'https:' ? url.host : url.origin;
+}
+
+/**
  * the host name inside one origin, or `null` where there is no host to read.
  *
- * the reader that turns a stored site list into host names — the wallet domains a processor is
+ * the reader that turns stored sites into host names — the wallet domains a processor is
  * registered with (`packages/app/src/lib/server/payments/wallet-hosts.ts`). it is beside the rules
  * above because the host it takes is only ever taken out of a line those rules accepted.
  * `./origins.hosts.json` holds the rows it must read each way, and `./origins.spec.ts` reads it.

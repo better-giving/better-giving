@@ -6,7 +6,7 @@ import type { MouseEvent } from 'react';
 import { Form, href, Link, redirect, useNavigation } from 'react-router';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormNameFields } from '$lib/admin/forms/name-fields';
-import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
+import { FormOriginsFields, FormOriginsRead } from '$lib/admin/forms/origins-fields';
 import { FormProgramFields } from '$lib/admin/forms/program-fields';
 import { FormsReadiness } from '$lib/admin/forms/readiness';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
@@ -16,20 +16,20 @@ import { insertWhenValid, useAdminForm } from '$lib/admin/use-admin-form';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
 import { FORM_TEXT_FIELDS } from '$lib/forms/fields';
-import { FORM_INPUT_FORM, unlistedSiteProblem, unlistedSites } from '$lib/forms/input-schema';
+import { FORM_INPUT_FORM, FORM_INPUT_FORM_UNSITED } from '$lib/forms/input-schema';
 import { NEW_FORM } from '$lib/forms/new-form';
 import { anyBlocker, LIVE_WITHHELD } from '$lib/forms/readiness';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
 import { invalid, parseForm } from '$lib/server/conform';
-import { loadFailed } from '$lib/server/db/load-failure';
+import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import { CREATED_FLASH, redirectWithFlash } from '$lib/server/flash';
 import { formInputValues, parseFormInput } from '$lib/server/forms/form-input';
-import { createForm } from '$lib/server/forms/queries';
+import { createForm, readFormSites } from '$lib/server/forms/queries';
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { readActivePrograms } from '$lib/server/programs/queries';
-import { readSites } from '$lib/server/sites/queries';
+import { levelFormWallets } from '$lib/server/payments/form-wallets';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.forms.new';
 
@@ -60,6 +60,9 @@ import type { Route } from './+types/_app.admin.forms.new';
  * and an id derived from a schema's shape would make two structurally identical forms one form.
  */
 const FORM_CREATE = defineForm({ id: 'form-create', schema: FORM_INPUT_FORM });
+// what a member's body is read against: the same id, so the reply lands on the same form, and no
+// sites, which a member's screen does not post.
+const FORM_CREATE_UNSITED = defineForm({ id: 'form-create', schema: FORM_INPUT_FORM_UNSITED });
 
 /** what a write that failed says, keyed to no box. */
 const WRITE_FAILED = 'Making this form failed and nothing was saved. Try again.';
@@ -77,6 +80,14 @@ const WRITE_FAILED = 'Making this form failed and nothing was saved. Try again.'
  * one state two ways.
  */
 const NO_SUCH_PROGRAM = 'Choose an active program.';
+
+/**
+ * the body of a member's not-found when a create carries sites. the panel ../root.tsx draws does
+ * not show it; an agent reads it.
+ */
+const NOT_HERE =
+	'No sites on a form made from a member’s session. A form’s sites are changed from the ' +
+	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
 
 /**
  * the ticked sites, as conform holds them after a submission.
@@ -128,7 +139,7 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, url }: Route.LoaderArgs) {
 	const db = context.get(database);
 
 	let profile: Awaited<ReturnType<typeof readOrgProfile>>;
@@ -141,11 +152,11 @@ export async function loader({ context }: Route.LoaderArgs) {
 		// nothing on this screen leaves the deployment, because neither of the two values that would
 		// need the processor is a form's to answer and both are the deployment's.
 		//
-		// the second is the deployment's own list of sites, which the tick boxes are drawn from. an
-		// empty one gates nothing: a form made ahead of the site it goes on is ordinary.
+		// the second is every site any form of this deployment is on, which the tick boxes are drawn
+		// from. an empty one gates nothing: a form made ahead of the site it goes on is ordinary.
 		[profile, sites, programs] = await Promise.all([
 			readOrgProfile(db),
-			readSites(db),
+			readFormSites(db),
 			readActivePrograms(db)
 		]);
 	} catch (e) {
@@ -174,16 +185,18 @@ export async function loader({ context }: Route.LoaderArgs) {
 		// than in each page's markup.
 		readiness: formsReadiness(profile, readConfigEnv(context.get(platform).env)),
 		// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
-		// is worded for who can fix each line.
+		// is worded for who can fix each line, and only the deployer puts a new form on a site — the
+		// action below refuses a member's body that carries one.
 		deployer: context.get(staff).id === STAFF_USER_ID,
-		// every site this deployment has listed, in the operator's own order — one tick box each,
-		// with none of them ticked on a form that does not exist yet. the values and not row ids,
-		// because `form.allowed_origins` holds the addresses themselves and there is deliberately no
-		// foreign key between the two.
+		// every site any form of this deployment is on, sorted — one tick box each, with none of them
+		// ticked on a form that does not exist yet.
 		//
 		// an empty list is a complete state rather than a fault: a form made ahead of the site it goes
 		// on is ordinary, so the group warns about nothing and the submit stays on.
 		sites,
+		// the deployment's own address, which the boxes lead with ticked and locked: a form loads
+		// there whatever it holds.
+		ownSite: url.origin,
 		// every cause this deployment still offers, as the two values the picker draws: the id a
 		// gift is recorded against and the name a fundraiser gave it. the archived ones are out —
 		// nothing newly pins to a retired cause, and `createForm` refuses one anyway.
@@ -215,12 +228,18 @@ export async function action({ context, request }: Route.ActionArgs) {
 	// would stand it in as its first member — `draft` — so a bare `curl -X POST` would arrive as a
 	// draft form nobody chose the status of rather than as a refusal. `$lib/server/conform.ts`'s
 	// header is where that rule is argued.
-	const submission = parseForm(body, FORM_CREATE);
+	const deployer = context.get(staff).id === STAFF_USER_ID;
+	const submission = deployer ? parseForm(body, FORM_CREATE) : parseForm(body, FORM_CREATE_UNSITED);
 
 	// run whether or not the schema was happy, so that a box the schema refused and an origin the
 	// parser refuses come back together.
 	const values = formInputValues(body);
 	const parsed = parseFormInput(values);
+
+	// a member is drawn the sites with nothing to tick, so a member's body carrying one is a body
+	// this screen could not have sent: the not-found, the same answer the editor's sites save gives
+	// (./_app.admin.forms.$id.tsx).
+	if (!deployer && (values.allowed_origins ?? []).length > 0) notFound(NOT_HERE);
 
 	// `!submission.ok` is half of this condition and it is not redundant, which is the trap worth
 	// naming: the parser reads a blank box and an absent one alike, so a body carrying no `status` at
@@ -247,9 +266,8 @@ export async function action({ context, request }: Route.ActionArgs) {
 	// stops a POST. read here rather than carried from the loader, because what a page was drawn
 	// against is not what is true when the button is pressed — a row can be emptied in between.
 	let profile: Awaited<ReturnType<typeof readOrgProfile>>;
-	let listed: string[];
 	try {
-		[profile, listed] = await Promise.all([readOrgProfile(db), readSites(db)]);
+		profile = await readOrgProfile(db);
 	} catch (e) {
 		// the same banner a failed create gets, and it is the truthful one: nothing was made and
 		// nothing an operator can do to a box would change that.
@@ -262,18 +280,6 @@ export async function action({ context, request }: Route.ActionArgs) {
 		// keyed to the status box, which is the one an operator can change: the same form saves as a
 		// draft.
 		return invalid(400, submission.reject({ fieldErrors: { status: [LIVE_WITHHELD] } }));
-	}
-
-	// a site this deployment does not list, which on this screen is only ever a stale tab or a
-	// hand-built body: the boxes carry the listed values, and a form that does not exist yet cannot
-	// be holding one that has left. it is read here rather than carried from the loader because a set
-	// of tick boxes is markup, and markup is not what stops a POST.
-	//
-	// keyed by the group's own input name, which is where a repeated input's message goes: the box to
-	// untick is on the screen, so it is not a banner.
-	const unlisted = unlistedSiteProblem(unlistedSites(parsed.value.allowedOrigins, listed));
-	if (unlisted !== null) {
-		return invalid(400, submission.reject({ fieldErrors: { allowed_origins: [unlisted] } }));
 	}
 
 	let record: Awaited<ReturnType<typeof createForm>>;
@@ -294,6 +300,13 @@ export async function action({ context, request }: Route.ActionArgs) {
 	// it — a retired cause is still a row.
 	if (record === null) {
 		return invalid(400, submission.reject({ fieldErrors: { program_id: [NO_SUCH_PROGRAM] } }));
+	}
+
+	// a new form on a site may be the first form on it, so the processor's wallet registrations are
+	// brought level behind every form's sites — after the write, which stands whatever the processor
+	// says. a form on no site changes nothing to register.
+	if (parsed.value.allowedOrigins.length > 0) {
+		await levelFormWallets(context.get(platform).env, db, request.url);
 	}
 
 	// POST-redirect-GET, to the list. a re-post of a create is not an overwrite, it is a second form
@@ -323,7 +336,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 // none of them is given a footer — the single submit sits at the foot of all four, which is still
 // the foot of the form it submits.
 export default function NewDonationForm({ loaderData, actionData }: Route.ComponentProps) {
-	const { readiness, deployer, sites, programs, values, currency } = loaderData;
+	const { readiness, deployer, sites, ownSite, programs, values, currency } = loaderData;
 	const [form, fields] = useAdminForm(FORM_CREATE, actionData, { defaultValue: values });
 	const navigation = useNavigation();
 	// the whole navigation this form started, and not its `submitting` half: the action answers with
@@ -403,19 +416,31 @@ export default function NewDonationForm({ loaderData, actionData }: Route.Compon
 					/>
 				</Section>
 				<Section>
-					<FormOriginsFields
-						box={{
-							id: fields.allowed_origins.id,
-							name: fields.allowed_origins.name,
-							errors: fields.allowed_origins.errors,
-							// a repeated input's value arrives as a list, and as the bare string where exactly
-							// one box was ticked — so it is read back as a list either way rather than
-							// asserted to be one.
-							ticked: tickedSites(fields.allowed_origins.initialValue)
-						}}
-						sites={sites}
-						deployer={deployer}
-					/>
+					{/* a member reads where the form will load and has nothing to tick: the action
+					    refuses a member's body that carries a site. */}
+					{deployer ? (
+						<FormOriginsFields
+							box={{
+								id: fields.allowed_origins.id,
+								name: fields.allowed_origins.name,
+								errors: fields.allowed_origins.errors,
+								// a repeated input's value arrives as a list, and as the bare string where
+								// exactly one box was ticked — so it is read back as a list either way rather
+								// than asserted to be one.
+								ticked: tickedSites(fields.allowed_origins.initialValue)
+							}}
+							newSite={{
+								id: fields.new_site.id,
+								name: fields.new_site.name,
+								errors: fields.new_site.errors,
+								initialValue: fields.new_site.initialValue
+							}}
+							sites={sites}
+							ownSite={ownSite}
+						/>
+					) : (
+						<FormOriginsRead ticked={[]} ownSite={ownSite} />
+					)}
 				</Section>
 
 				{/* keyed to no field, deliberately: a write that failed is not something an operator

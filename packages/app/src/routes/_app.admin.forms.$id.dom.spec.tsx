@@ -82,6 +82,7 @@ function record(
 		readiness,
 		deployer: true,
 		sites: ['https://example.org'],
+		ownSite: 'https://give.example.org',
 		programs: [],
 		retiredProgram: null,
 		programMode: 'none',

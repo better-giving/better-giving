@@ -1,6 +1,8 @@
 import { RouterContextProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { FormInputField } from '$lib/forms/fields';
+import { STAFF_USER_ID } from '$lib/server/auth';
+import { staff } from '../context';
 import { action } from './_app.admin.forms.new';
 
 // a node spec, not a workers one, and the split is CLAUDE.md's: what is asserted here is the half
@@ -98,10 +100,11 @@ async function save(fields: Record<string, string | string[]>) {
 		body: bodyOf(fields)
 	});
 
-	const returned = (await action({
-		request,
-		context: new RouterContextProvider()
-	} as never)) as unknown as Rejection;
+	// the deployer, who is drawn every box this screen has, sites included.
+	const context = new RouterContextProvider();
+	context.set(staff, { id: STAFF_USER_ID } as never);
+
+	const returned = (await action({ request, context } as never)) as unknown as Rejection;
 
 	const keyed = returned.data.form.result.error ?? {};
 	const banner = returned.init.status >= 500 ? keyed['']?.at(-1) : undefined;
@@ -131,6 +134,7 @@ function submission(
 		min_minor: '5.00',
 		max_minor: '10000.00',
 		allowed_origins: ['https://acme.org'],
+		new_site: '',
 		program_mode: 'none',
 		program_id: '',
 		...over
@@ -234,7 +238,9 @@ describe('/admin/forms/new save — what never reaches the database', () => {
 		);
 		expect(status).toBe(400);
 		// a scheme with no address after it, which is the one thing `readRow` cannot repair.
-		expect(under(data, 'allowed_origins')).toBe('invalid url');
+		expect(under(data, 'allowed_origins')).toBe(
+			'Type the site’s address as it shows in your browser, like www.example.org.'
+		);
 		// below this form's own smallest gift of $5.00, which no rule about one box can know — under
 		// the row holding the figure, because each row is an input with a name of its own.
 		expect(under(data, 'suggested_amounts[0]')).toContain('$5');

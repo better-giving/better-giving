@@ -6,16 +6,17 @@ import {
 	hostOf,
 	hostsOf,
 	readOriginList,
-	readOriginRows
+	readOriginRows,
+	sameSite,
+	siteLabel
 } from './origins';
 
 // node pool, no database and no browser: every rule here is decidable from the submitted text, and
 // the whole module reads a string with the platform's own `URL`.
 //
 // it is asserted here rather than only through a caller because two readers call it. the app's
-// specs put these rules through the parsers that wrap them
-// (`packages/app/src/lib/server/forms/form-input.spec.ts`,
-// `packages/app/src/lib/server/sites/site-input.spec.ts`) — so a rule that changed shape would be
+// specs put these rules through the parser that wraps them
+// (`packages/app/src/lib/server/forms/form-input.spec.ts`) — so a rule that changed shape would be
 // answerable through a caller and stated in neither.
 
 describe('a list of typed rows, read', () => {
@@ -347,5 +348,37 @@ describe('the stored origins the fixture pins, read as hosts', () => {
 		expect(fixture.rows.length).toBeGreaterThan(0);
 		const hosts = fixture.rows.map((row) => row.host).filter((host) => host !== null);
 		expect(hostsOf(fixture.rows.map((row) => row.origin))).toEqual([...new Set(hosts)]);
+	});
+});
+
+describe('one site, however it was typed', () => {
+	it('is one site with or without its scheme, case or a path', () => {
+		expect(sameSite('acme.org', 'https://acme.org')).toBe(true);
+		expect(sameSite(' ACME.org ', 'https://acme.org/donate')).toBe(true);
+	});
+
+	it('is two sites on two hosts', () => {
+		expect(sameSite('acme.org', 'give.acme.org')).toBe(false);
+	});
+
+	it('is one site on two ports of one host, the rule the save dedupes on', () => {
+		// `siteKey` keys on the host name alone, so the add box cannot call a row new that the save
+		// would then refuse as a repeat.
+		expect(sameSite('https://acme.org', 'https://acme.org:8443')).toBe(true);
+	});
+});
+
+describe('the words a screen names a site by', () => {
+	it('drops `https://` and keeps a port', () => {
+		expect(siteLabel('https://www.charity.org')).toBe('www.charity.org');
+		expect(siteLabel('https://acme.org:8443')).toBe('acme.org:8443');
+	});
+
+	it('keeps the whole address of a test site on this computer', () => {
+		expect(siteLabel('http://localhost:5173')).toBe('http://localhost:5173');
+	});
+
+	it('gives back a line that is not an address as it was', () => {
+		expect(siteLabel('not a site')).toBe('not a site');
 	});
 });

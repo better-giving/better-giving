@@ -1,24 +1,22 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
-import { FormOriginsFields } from './origins-fields';
+import { FormOriginsFields, FormOriginsRead } from './origins-fields';
 
-// where a form loads, as the group states it: the sites an operator ticked, which may be none.
+// where a form loads, as the group states it: the donation page first, ticked and locked, then one
+// box per site any form is on, and a box that adds a site to this form.
 //
-// what it covers is that nothing ticked is said, as an empty state rather than a fault, and that
-// the group only asks for a tick where there is a box to tick. a form is for embedding and has no
-// page of its own, so no address is stated beside the boxes.
+// what it covers is which boxes exist and which are ticked, what Add does with a new site, a site
+// already a row and a site it refuses, and that the read-only view draws no control at all.
 //
-// in the dom pool because what is asserted is which boxes exist beside what the group says, and
-// which boxes the sentence describes. the sentence carries a react router link, so the group is
-// mounted under a router.
-//
+// in the dom pool because what is asserted is which boxes exist and what a press does to them.
 // nothing here reads a class or asks how any of it looks, which is what keeps it clear of
-// CLAUDE.md's ban on a browser spec over a dashboard screen.
+// AGENTS.md's ban on a browser spec over a dashboard screen.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const OWN = 'https://give.example.org';
 
 function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
@@ -32,75 +30,110 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-/** the group as a form screen mounts it, with nothing refused, for the deployer unless said. */
-function group(options: { sites: string[]; ticked?: string[]; deployer?: boolean }): HTMLElement {
-	const Stub = createRoutesStub([
-		{
-			path: '/admin/forms/f1',
-			Component: () =>
-				createElement(FormOriginsFields, {
-					box: { id: 'origins', name: 'allowed_origins', ticked: options.ticked ?? [] },
-					sites: options.sites,
-					deployer: options.deployer ?? true
-				})
-		}
+/** the group as a form screen mounts it, with nothing refused. */
+function group(options: { sites: string[]; ticked?: string[] }): HTMLElement {
+	return mount(
+		createElement(FormOriginsFields, {
+			box: { id: 'origins', name: 'allowed_origins', ticked: options.ticked ?? [] },
+			newSite: { id: 'new-site', name: 'new_site' },
+			sites: options.sites,
+			ownSite: OWN
+		})
+	);
+}
+
+/** every tick box, in the order drawn. */
+function boxes(root: HTMLElement): HTMLInputElement[] {
+	return [...root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+}
+
+/** what each submitting box would send, and whether it is ticked. */
+function rows(root: HTMLElement): [string, boolean][] {
+	return boxes(root)
+		.filter((box) => box.name === 'allowed_origins')
+		.map((box) => [box.value, box.checked]);
+}
+
+/** types a site into the add box and presses Add. */
+function addSite(root: HTMLElement, typed: string) {
+	const input = root.querySelector<HTMLInputElement>('#new-site');
+	const press = [...root.querySelectorAll('button')].find((each) => each.textContent === 'Add');
+	if (!input || !press) throw new Error('the add box or its button is missing');
+	input.value = typed;
+	act(() => press.click());
+}
+
+it('leads with the donation page, ticked, locked and submitting nothing', () => {
+	const root = group({ sites: ['https://example.org'] });
+	const [own] = boxes(root);
+	expect(own?.checked).toBe(true);
+	expect(own?.disabled).toBe(true);
+	expect(own?.name).toBe('');
+	expect(own?.closest('label')?.textContent).toContain('give.example.org');
+	expect(own?.closest('label')?.textContent).toContain('Your donation page, always included.');
+});
+
+it('offers every site any form is on, sorted, with this form’s own ticked', () => {
+	const root = group({
+		sites: ['https://zeta.example.org', 'https://alpha.example.org'],
+		ticked: ['https://zeta.example.org']
+	});
+	expect(rows(root)).toEqual([
+		['https://alpha.example.org', false],
+		['https://zeta.example.org', true]
 	]);
-	return mount(createElement(Stub, { initialEntries: ['/admin/forms/f1'] }));
-}
-
-/** every value a box would submit. */
-function boxValues(root: HTMLElement): string[] {
-	return [...root.querySelectorAll('input[type="checkbox"]')].map(
-		(box) => (box as HTMLInputElement).value
+	expect(root.querySelector('#origins-hint')?.textContent).toBe(
+		'Tick each site you’ll paste this form on. Unticking one changes only this form.'
 	);
-}
-
-/** the group's standing sentence, which is what says whether the form is on any site. */
-function hint(root: HTMLElement): string {
-	return root.querySelector('#origins-hint')?.textContent ?? '';
-}
-
-const WHERE_A_SITE_COMES_FROM =
-	'A site that is not here is added under Which sites your forms go on.';
-
-it('says a form with nothing ticked is on no site, and asks for a tick', () => {
-	const root = group({ sites: ['https://example.org'] });
-	expect(hint(root)).toBe(
-		`Not on any site yet. Tick the sites you’ll paste this form on. ${WHERE_A_SITE_COMES_FROM}`
-	);
-	expect(boxValues(root)).toEqual(['https://example.org']);
-	// the hint describes every box, so the empty state is read where the operator is about to tick.
-	const box = root.querySelector('input[type="checkbox"]');
-	expect(box?.getAttribute('aria-describedby')).toContain('origins-hint');
 });
 
-it('asks for no tick where there is no box to tick', () => {
+it('asks for a site to be added where no form is on one yet', () => {
 	const root = group({ sites: [] });
-	expect(hint(root)).toBe(`Not on any site yet. ${WHERE_A_SITE_COMES_FROM}`);
-	expect(boxValues(root)).toEqual([]);
-});
-
-it('says only where a site comes from once one is ticked', () => {
-	const root = group({ sites: ['https://example.org'], ticked: ['https://example.org'] });
-	expect(hint(root)).toBe(WHERE_A_SITE_COMES_FROM);
-});
-
-it('states no donation page beside the sites', () => {
-	const root = group({ sites: ['https://example.org'] });
-	expect(root.textContent ?? '').not.toContain('Donation page');
-});
-
-it('links where a site comes from to the sites card on the forms list', () => {
-	const root = group({ sites: ['https://example.org'] });
-	const link = root.querySelector('#origins-hint a');
-	expect(link?.textContent).toBe('Which sites your forms go on');
-	expect(link?.getAttribute('href')).toBe('/admin/forms#sites');
-});
-
-it('tells a member to ask the person who deployed this site, with no link to a card they cannot open', () => {
-	const root = group({ sites: ['https://example.org'], deployer: false });
-	expect(hint(root)).toBe(
-		'Not on any site yet. Tick the sites you’ll paste this form on. To use a site that is not here, ask the person who deployed this site to add it.'
+	expect(rows(root)).toEqual([]);
+	expect(root.querySelector('#origins-hint')?.textContent).toBe(
+		'Add each site you’ll paste this form on.'
 	);
-	expect(root.querySelector('#origins-hint a')).toBeNull();
+});
+
+it('adds a typed site as a ticked row and empties the box', () => {
+	const root = group({ sites: ['https://example.org'] });
+	addSite(root, 'www.charity.org/donate');
+	expect(rows(root)).toEqual([
+		['https://example.org', false],
+		['https://www.charity.org', true]
+	]);
+	expect(root.querySelector<HTMLInputElement>('#new-site')?.value).toBe('');
+});
+
+it('ticks and focuses a typed site that is already a row rather than adding it twice', () => {
+	const root = group({ sites: ['https://example.org'] });
+	addSite(root, 'EXAMPLE.org');
+	expect(rows(root)).toEqual([['https://example.org', true]]);
+	expect(document.activeElement).toBe(boxes(root)[1]);
+});
+
+it('refuses an address it cannot read, under the box, and adds nothing', () => {
+	const root = group({ sites: [] });
+	addSite(root, 'not a site');
+	expect(rows(root)).toEqual([]);
+	expect(root.textContent).toContain(
+		'Type the site’s address as it shows in your browser, like www.example.org.'
+	);
+});
+
+it('says Apple Pay and Google Pay never show on a test address', () => {
+	const root = group({ sites: ['http://localhost:5173'] });
+	expect(boxes(root)[1]?.closest('label')?.textContent).toContain(
+		'A test address on this computer. Apple Pay and Google Pay never show here.'
+	);
+});
+
+it('reads the sites with no control for whoever may not change them', () => {
+	const root = mount(
+		createElement(FormOriginsRead, { ticked: ['https://example.org'], ownSite: OWN })
+	);
+	expect(root.querySelectorAll('input, button')).toHaveLength(0);
+	expect(root.textContent).toContain('Only an admin can change these.');
+	expect(root.textContent).toContain('give.example.org');
+	expect(root.textContent).toContain('example.org');
 });

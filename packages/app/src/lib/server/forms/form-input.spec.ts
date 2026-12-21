@@ -8,6 +8,7 @@ import { MAX_SUGGESTED_AMOUNTS } from '../../forms/amounts';
 import { MAX_FORM_NAME, REQUIRED } from '../../forms/input-schema';
 import {
 	MIN_AMOUNT_MINOR,
+	formInputValues,
 	formInputValuesFrom,
 	parseFormInput,
 	type FormRecord
@@ -78,7 +79,7 @@ function problem(...rows: string[]): string | undefined {
 	return rejectedForm(sites(rows)).allowed_origins;
 }
 
-describe('parseFormInput — the sites list', () => {
+describe('parseFormInput — the sites', () => {
 	it('accepts a bare origin and hands it back unchanged', () => {
 		expect(stored('https://acme.org')).toEqual(['https://acme.org']);
 	});
@@ -213,7 +214,7 @@ describe('parseFormInput — the sites list', () => {
 	});
 
 	it('refuses a repeat rather than storing the list one site shorter', () => {
-		// the tick boxes carry the sites this deployment lists, so a repeat here is a stale tab or
+		// the tick boxes carry one row per site, so a repeat here is a stale tab or
 		// a hand-built body rather than an operator's own paste — and it is refused all the same,
 		// because the rule is `readOriginList`'s and both surfaces read the one rule. what makes
 		// that reach this parse is the clean stage above leaving the repeats in.
@@ -698,5 +699,33 @@ describe('the program group', () => {
 		// `null` is the column and `''` is the box: the select's first line is a word rather than a
 		// value, and a record rendered as `null` would put the string `null` in it.
 		expect(formInputValuesFrom(RECORD)).toMatchObject({ program_mode: 'none', program_id: '' });
+	});
+});
+
+/** a body as the sites group posts it: one entry per ticked box, then the add box. */
+function sitesBody(ticked: string[], typed: string): FormData {
+	const body = new FormData();
+	for (const site of ticked) body.append('allowed_origins', site);
+	body.set('new_site', typed);
+	return body;
+}
+
+describe('formInputValues — a site still typed in the add box', () => {
+	it('is added to the ticked sites, never dropped, when save is pressed before Add', () => {
+		const values = formInputValues(sitesBody(['https://acme.org'], '  www.charity.org  '));
+		expect(values.allowed_origins).toEqual(['https://acme.org', 'www.charity.org']);
+	});
+
+	it('adds nothing for a site already ticked, however it was typed', () => {
+		// `sameSite` in `@better-giving/operator/origins` is the rule: a scheme left off and a
+		// different case are the same site, so the save is not refused as a repeat.
+		const values = formInputValues(sitesBody(['https://acme.org'], 'ACME.org'));
+		expect(values.allowed_origins).toEqual(['https://acme.org']);
+	});
+
+	it('adds nothing for an empty box', () => {
+		expect(formInputValues(sitesBody(['https://acme.org'], ' ')).allowed_origins).toEqual([
+			'https://acme.org'
+		]);
 	});
 });

@@ -9,7 +9,7 @@ import {
 } from '../../forms/fields';
 import { FORM_FIELD_RULES, INVERTED_BOUNDS, pinnedProgramRule } from '../../forms/input-schema';
 import type { ProgramMode } from '../../forms/program-modes';
-import { readOriginList } from '@better-giving/operator/origins';
+import { readOriginList, sameSite } from '@better-giving/operator/origins';
 import type { EditableFormStatus } from '../../forms/statuses';
 import type { Form } from '../db/schema';
 import { fieldErrorsFrom } from '@better-giving/operator/zod-issues';
@@ -597,6 +597,12 @@ const AMOUNT_ROW = /^suggested_amounts\[(\d+)\]$/;
  *
  * the text boxes come off `FORM_TEXT_FIELDS` rather than being listed again, so a box added there
  * arrives here without anyone having to remember to add it.
+ *
+ * a site still typed in the add box (`new_site`) is added to the ticked sites rather than dropped:
+ * whoever typed it and pressed save meant it to be on the form. one already ticked is not added
+ * again, by the rule the parse dedupes on (`sameSite`), so it cannot turn a save into a refusal
+ * about a repeat. what it may be is `newSiteRule` in ../../forms/input-schema.ts, which the screen
+ * schemas run before this list is parsed.
  */
 export function formInputValues(body: FormData): FormInputValues {
 	const text: Record<string, string> = {};
@@ -613,9 +619,16 @@ export function formInputValues(body: FormData): FormInputValues {
 		if (at?.[1] !== undefined && typeof value === 'string') rows[Number(at[1])] = value;
 	}
 
+	const ticked = body.getAll('allowed_origins').filter((v) => typeof v === 'string');
+	const typed = body.get('new_site');
+	const adding =
+		typeof typed === 'string' &&
+		typed.trim() !== '' &&
+		!ticked.some((site) => sameSite(site, typed));
+
 	return {
 		...text,
-		allowed_origins: body.getAll('allowed_origins').filter((v) => typeof v === 'string'),
+		allowed_origins: adding ? [...ticked, typed.trim()] : ticked,
 		suggested_amounts: Array.from(rows, (row) => row ?? '')
 	};
 }
