@@ -128,11 +128,16 @@ it('filters the other forms’ sites, names their forms and picks a highlighted 
 	expect(selected(form)).toEqual([BLOG, SHOP]);
 });
 
-it('keeps refused text, links the error and clears it on the next edit', async () => {
+it('displays a refused submission with the address intact', () => {
 	const form = group({ sites, refused: 'Main website' });
 	const input = field(form);
 	expect(input.value).toBe('Main website');
 	expect(form.textContent).toContain('Correct this address.');
+});
+
+it('links an invalid entry to its error and clears it on the next edit', async () => {
+	const form = group({ sites });
+	const input = field(form);
 	await type(input, 'http://charity.org');
 	await key(input, 'Enter');
 	expect(input.getAttribute('aria-invalid')).toBe('true');

@@ -76,14 +76,9 @@ function hint(member: boolean, suggestions: boolean) {
 }
 
 export function FormOriginsFields(props: FormOriginsFieldsProps) {
-	// seed from the saved list or the refused submission. re-rendering the form while an operator
-	// edits another field must leave the pending picks and the text in place.
-	const seed = JSON.stringify([
-		props.box.selected,
-		props.newSite?.initialValue,
-		props.box.errors,
-		props.newSite?.errors
-	]);
+	// Validation changes the errors while the saved values stay put. Remounting on an
+	// error would restore the old list and discard the address the operator needs to fix.
+	const seed = JSON.stringify([props.box.selected, props.newSite?.initialValue]);
 	return (
 		<>
 			<h2>{ORIGINS_TITLE}</h2>
@@ -106,7 +101,8 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const [open, setOpen] = useState(false);
 	const [highlight, setHighlight] = useState<string | null>();
 	const [message, setMessage] = useState('');
-	const [error, setError] = useState(newSite?.errors?.[0] ?? box.errors?.[0]);
+	const [localError, setError] = useState<string>();
+	const error = localError ?? newSite?.errors?.[0] ?? box.errors?.[0];
 	const member = newSite === null;
 	const labelId = `${box.id}-label`;
 	const hintId = `${box.id}-hint`;
@@ -215,7 +211,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 		setTyped(value);
 		setHighlight(undefined);
 		setMessage('');
-		setError(box.errors?.[0]);
+		setError(undefined);
 	}
 
 	const inputProps = {

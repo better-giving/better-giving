@@ -379,3 +379,33 @@ it('lets the deployer type a new site without the member hint', () => {
 	expect(root.querySelector('input[name="new_site"]')).not.toBeNull();
 	expect(root.textContent).not.toContain('Only an admin can add a new site.');
 });
+
+it('keeps unsaved sites and the invalid address when Save asks for a correction', async () => {
+	const { root, bodies } = screen();
+	const site = () => root.querySelector<HTMLInputElement>('input[name="new_site"]');
+	const input = site();
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	type(root, 'new_site', 'blog.example.org');
+	await act(async () => {
+		input.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+		);
+	});
+	type(root, 'new_site', 'Main website');
+	await press(buttonReading(root, 'Save where it may be used'));
+
+	expect(bodies).toHaveLength(0);
+	expect(site()?.getAttribute('aria-invalid')).toBe('true');
+	expect(site()?.value).toBe('Main website');
+	expect(document.activeElement).toBe(site());
+	expect(root.querySelector('button[aria-label*="blog.example.org"]')).not.toBeNull();
+
+	type(root, 'new_site', 'www.example.org');
+	await press(buttonReading(root, 'Save where it may be used'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
+		'https://example.org',
+		'https://blog.example.org'
+	]);
+	expect(bodies[0]?.get('new_site')).toBe('www.example.org');
+});
