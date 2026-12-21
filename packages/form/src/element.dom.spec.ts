@@ -11783,6 +11783,115 @@ describe('the deductibility statement', () => {
 			}
 		);
 
+		/** whether `first` comes before `then` in the card, as a donor reading down meets them. */
+		const above = (first: Element, then: Element) =>
+			(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+		// a wallet's or the fund's own button is the press, drawn in the payment box with no Donate
+		// under it, so terms standing above Donate would be read only after the gift was committed.
+		it.each([
+			['apple_pay', { wallets: ['apple_pay'] }],
+			['google_pay', { wallets: ['google_pay'] }],
+			['daf', {}]
+		] as const)(
+			'states them above the payment box holding the %s button',
+			async (method, options) => {
+				const card = await atReview({ config: SPONSORED, method, ...options });
+				const note = shownNote(card);
+
+				expect(note).not.toBeNull();
+				expect(above(note as Element, card.find('.step-give [part~="payment"]'))).toBe(true);
+				expect(above(card.find('.step-give [part~="summary"]'), note as Element)).toBe(true);
+			}
+		);
+
+		it.each(['card', 'ach', 'paypal', 'venmo'] as const)(
+			'states them under the payment box and above Donate on the %s review step',
+			async (method) => {
+				const card = await atReview({ config: SPONSORED, method });
+				const note = shownNote(card);
+
+				expect(note).not.toBeNull();
+				expect(above(card.find('.step-give [part~="payment"]'), note as Element)).toBe(true);
+				expect(above(note as Element, card.find('[part~="submit"]'))).toBe(true);
+			}
+		);
+
+		// with no terms to agree to, the statement is the deduction alone and keeps its place by the
+		// receipt line on every rail.
+		it('leaves an unsponsored statement under the payment box on a wallet rail', async () => {
+			const card = await atReview({
+				config: EVERY_RAIL,
+				method: 'apple_pay',
+				wallets: ['apple_pay']
+			});
+			const note = card.find('.step-give .ds-block-note');
+
+			expect(note.textContent).toBe(CONFIG.deductibilityStatement);
+			expect(above(card.find('.step-give [part~="payment"]'), note)).toBe(true);
+		});
+
+		// a donor sent back from the changed total meets the review step in the order they left it:
+		// the gift, then the terms, then the box whose button commits it.
+		it('keeps the gift above the terms after the changed total on a wallet rail', async () => {
+			const card = await atCorrection({
+				config: SPONSORED,
+				method: 'apple_pay',
+				wallets: ['apple_pay']
+			});
+			expect(card.text('.takeover [part~="heading"]')).toBe('The total changed');
+			expect(card.find('[part~="summary"]').closest('.takeover')).not.toBeNull();
+			secondary(card).click();
+			const note = shownNote(card);
+
+			expect(note).not.toBeNull();
+			expect(above(card.find('.step-give [part~="summary"]'), note as Element)).toBe(true);
+			expect(above(note as Element, card.find('.step-give [part~="payment"]'))).toBe(true);
+		});
+
+		const MANDATED = {
+			quote: async () => ({
+				paymentToken: 'pi_1',
+				feeMinor: 106,
+				totalMinor: 2606,
+				mandate: { text: 'By clicking, you authorize the debit of your account.' }
+			})
+		};
+
+		// the changed total and the bank mandate are each committed by a press of their own, after
+		// the review step's, so each states the terms again above it.
+		it('states them, both linked, above the press on the changed total', async () => {
+			const card = await atCorrection({ config: SPONSORED });
+			const notes = card.all('.takeover .ds-block-note');
+
+			expect(card.text('.takeover [part~="heading"]')).toBe('The total changed');
+			expect(notes).toHaveLength(1);
+			expect(readTerms(notes[0] ?? null)).toEqual(termsFor(CONFIG.orgLegalName));
+			expect(above(notes[0] as Element, primary(card))).toBe(true);
+		});
+
+		it('states them, both linked, above the press on the bank mandate', async () => {
+			const card = await atSubmitted({ config: SPONSORED, ports: MANDATED });
+			const notes = card.all('.takeover .ds-block-note');
+
+			expect(card.text('.mandate')).toBe('By clicking, you authorize the debit of your account.');
+			expect(notes).toHaveLength(1);
+			expect(readTerms(notes[0] ?? null)).toEqual(termsFor(CONFIG.orgLegalName));
+			expect(above(notes[0] as Element, primary(card))).toBe(true);
+		});
+
+		it('states nothing on the changed total or the mandate of an unsponsored form', async () => {
+			const changed = await atCorrection();
+			const mandate = await atSubmitted({ ports: MANDATED });
+
+			expect(changed.text('.takeover [part~="heading"]')).toBe('The total changed');
+			expect(mandate.text('.mandate')).toBe(
+				'By clicking, you authorize the debit of your account.'
+			);
+			expect(changed.all('.takeover .ds-block-note')).toEqual([]);
+			expect(mandate.all('.takeover .ds-block-note')).toEqual([]);
+		});
+
 		// the sponsor is who is paid and who holds the gift, so the sentences saying so name it, and
 		// none says the organisation already has the gift the terms leave the sponsor to grant.
 		describe('who the card says receives the gift', () => {

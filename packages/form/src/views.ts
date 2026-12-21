@@ -666,7 +666,10 @@ type Takeover = {
 	 * sponsor's terms: the screens a gift in kind is committed from (the address a coin is sent to, a
 	 * pledge's transfer instructions). the review step that states them for the other rails
 	 * (`giveStep`, in this file) is not where a coin or pledge gift is committed, and a stock gift
-	 * pressed from the details step never reaches it.
+	 * pressed from the details step never reaches it. on a sponsored form also the two screens a
+	 * gift reaches after the review step's press and is committed from by a press of their own: the
+	 * changed total and the bank mandate, since every press that commits a gift stands under the
+	 * terms it is given under.
 	 */
 	readonly statement: boolean;
 	/** the program page's sentence sending the donor to the donate page (`PROGRAM_STOPPED` below). */
@@ -992,7 +995,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// what going back actually offers. the step behind this one is the payment step, and
 				// a control naming the amount would send a donor looking for a figure they cannot
 				// change there.
-				secondary: { label: 'Change payment method' }
+				secondary: { label: 'Change payment method' },
+				statement: config.sponsor !== undefined
 			};
 		}
 
@@ -1011,7 +1015,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// stated beside the provider's text rather than inside it, so nothing here reads as
 				// part of the authorization.
 				primaryNote: `Pressing this authorizes ${donee} to take ${money(state.quote.totalMinor)} from the account you entered.`,
-				secondary: { label: 'Use a different payment method' }
+				secondary: { label: 'Use a different payment method' },
+				statement: config.sponsor !== undefined
 			};
 
 		case 'redirecting':
@@ -3384,12 +3389,15 @@ export function createCard(
 	// a sponsored form's sentence naming the sponsor as the donee, and the agreement to its terms
 	// after it (./terms.ts), close the same paragraph, in its words and at its size, so the donor reads the donee and its terms where they read the
 	// deduction, before the press. `withTerms` above draws it, here and on the takeover's
-	// `statementNote`. the review step's press is where the donor agrees: the screens after it that
-	// confirm a changed total or a bank mandate commit the same gift and repeat neither.
+	// `statementNote`, which the changed total and the bank mandate state again before their own
+	// press. on the rails pressed in the payment box (`PRESSED_IN_BOX`) the processor's button is
+	// the press, so the paragraph stands above the box rather than above a Donate that is not drawn
+	// (`placeTerms` below): the donor reads it before every press that commits the gift.
 	const deductibility =
 		config.deductibilityStatement === ''
 			? []
 			: [make(doc, 'p', { class: 'ds-block-note' }, withTerms(config.deductibilityStatement))];
+	const termsNote = deductibility[0];
 
 	const giveHead = stepHead();
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
@@ -4183,6 +4191,7 @@ export function createCard(
 		const offerArrived = updateOneTimeOffer(api);
 		updateStockSummary(api.state);
 		placePayment(api.state);
+		placeTerms(api.state);
 		// what a numbered step was refused for, said out loud, and one sentence however many steps
 		// there are: the three are mutually exclusive, because a press is refused on the step it was
 		// made on. every missing decision at once, for the reason `missingDecisions` above gives
@@ -4505,6 +4514,20 @@ export function createCard(
 			setHidden(primaryButton, true);
 			if (payment.parentElement !== takeover) takeover.insertBefore(payment, primaryButton);
 		} else if (payment.parentElement !== paymentGroup) paymentGroup.append(payment);
+	}
+
+	/**
+	 * the review step's statement and terms above the press that commits the gift: above the payment
+	 * box on a rail pressed there (`PRESSED_IN_BOX`), where the processor's button is the press, and
+	 * above the receipt line and Donate on every other. moved rather than copied, so the links under a
+	 * donor's pointer or focus are never replaced. an unsponsored form has no terms to agree to, so
+	 * its statement keeps its place above the receipt line.
+	 */
+	function placeTerms(state: State): void {
+		if (termsNote === undefined || config.sponsor === undefined) return;
+		const rail = pickedRail(state);
+		const before = rail !== undefined && PRESSED_IN_BOX.includes(rail) ? paymentGroup : receiptTo;
+		if (termsNote.nextSibling !== before) giveStep.insertBefore(termsNote, before);
 	}
 
 	/**
