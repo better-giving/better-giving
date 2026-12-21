@@ -187,5 +187,5 @@ it('tells a member with no site to tick only that an admin adds one', () => {
 	const root = group({ sites: [], member: true });
 	expect(rows(root)).toEqual([]);
 	expect(root.textContent).toContain('Only an admin can add a new site.');
-	expect(root.textContent).not.toContain('Add each site you’ll paste this form on.');
+	expect(root.querySelector('#origins-hint')).toBeNull();
 });
