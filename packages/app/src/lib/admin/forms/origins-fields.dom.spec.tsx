@@ -11,8 +11,9 @@ import { FormOriginsFields } from './origins-fields';
 // add box and, with no site to tick, no hint asking for one.
 //
 // in the dom pool because what is asserted is which boxes exist and what a press does to them.
-// nothing here reads a class or asks how any of it looks, which is what keeps it clear of
-// AGENTS.md's ban on a browser spec over a dashboard screen.
+// nothing here asks how any of it looks, which is what keeps it clear of AGENTS.md's ban on a
+// browser spec over a dashboard screen. the one class read is the locked marker, as the pin that the
+// donation page row is handed to CheckboxGroup as locked.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,7 +73,8 @@ it('leads with the donation page, ticked, locked and submitting nothing', () => 
 	expect(own?.name).toBe('');
 	expect(own?.closest('label')?.textContent).toContain('give.example.org');
 	expect(own?.closest('label')?.textContent).toContain('Your donation page, always included.');
-	// read at the ink of the rows beside it rather than quieted (`locked` in CheckboxGroup).
+	// pins that this group passes `locked: true` for the row: the class is CheckboxGroup's marker for
+	// it, read at the rows' own ink rather than quieted, and its own spec owns how it is drawn.
 	expect(own?.closest('label')?.classList.contains('adm-check--locked')).toBe(true);
 });
 

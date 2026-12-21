@@ -95,11 +95,14 @@ const FILLED_FORM = {
  * the evidence. the list a created form redirects to is routed with a loader that never settles
  * either, so an answer that redirects holds the screen in the `loading` phase the landing is read
  * in.
+ *
+ * `deployer` is whose session draws it: the deployer's by default, a member's when false.
  */
 function screen(
 	values: Record<string, unknown> = EMPTY_FORM,
 	answer: () => unknown = () => new Promise<never>(() => {}),
-	readiness: unknown = null
+	readiness: unknown = null,
+	deployer = true
 ): {
 	root: HTMLElement;
 	posted: string[];
@@ -112,7 +115,7 @@ function screen(
 				createElement(NewDonationForm as never, {
 					loaderData: {
 						readiness,
-						deployer: true,
+						deployer,
 						sites: ['https://example.org'],
 						ownSite: 'https://give.example.org',
 						programs: [],
@@ -456,4 +459,16 @@ it('keeps its own submit on a deployment ready to publish', () => {
 	expect(root.textContent).not.toContain('saved as a draft');
 	const submits = [...root.querySelectorAll('button')].filter((b) => b.type === 'submit');
 	expect(submits.map((b) => b.textContent)).toContain('Add donation form');
+});
+
+it('draws a member the site boxes and no add box, and says who adds a site', () => {
+	// the action answers a member's typed site with the not-found, so an add box drawn for one is a
+	// site typed and saved into a missing page.
+	const { root } = screen(EMPTY_FORM, undefined, null, false);
+
+	expect(root.querySelector('input[name="new_site"]')).toBeNull();
+	expect(root.textContent).toContain('Only an admin can add a new site.');
+	expect(
+		root.querySelector('input[name="allowed_origins"][value="https://example.org"]')
+	).not.toBeNull();
 });
