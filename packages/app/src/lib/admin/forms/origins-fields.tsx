@@ -107,8 +107,11 @@ function isTestSite(origin: string): boolean {
 }
 
 /**
- * the rows under the donation page: every site offered, every site this form holds and every site
- * added on this screen, once each by the rule the save dedupes on, sorted, and never the page.
+ * the rows under the donation page: every site this form holds, every site added on this screen and
+ * every site offered, once each by the rule the save dedupes on, sorted, and never the page. where
+ * two spellings name one site, the first met is the row, so this form's own lists go first: a row
+ * drawn as another form's port of the same host would show unticked, and the next save would drop
+ * this form's own.
  */
 function siteRows(ownSite: string, lists: readonly (readonly string[])[]): string[] {
 	const rows: string[] = [];
@@ -139,7 +142,7 @@ export function FormOriginsFields({
 	const added = held.seed === seed ? held.sites : [];
 	const [refusal, setRefusal] = useState<string | null>(null);
 
-	const rows = siteRows(ownSite, [sites, box.ticked, added]);
+	const rows = siteRows(ownSite, [box.ticked, added, sites]);
 	const typedError = refusal ?? newSite?.errors?.[0];
 	const originsError = box.errors?.[0];
 

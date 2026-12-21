@@ -90,6 +90,16 @@ it('offers every site any form is on, sorted, with this form’s own ticked', ()
 	);
 });
 
+it('draws a site this form holds as its own, ticked, where another form holds it on another port', () => {
+	// every form's sites, as the loader reads them, hold this form's own address and another form's
+	// address on the same host. the row is the one this form saves, so a save keeps it.
+	const root = group({
+		sites: ['http://localhost:3000', 'http://localhost:5173'],
+		ticked: ['http://localhost:5173']
+	});
+	expect(rows(root)).toEqual([['http://localhost:5173', true]]);
+});
+
 it('asks for a site to be added where no form is on one yet', () => {
 	const root = group({ sites: [] });
 	expect(rows(root)).toEqual([]);
