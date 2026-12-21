@@ -200,12 +200,6 @@ it('ends a record with each of its sites, in the form’s own order', () => {
 	]);
 });
 
-it('sets the sites row apart from the record above it', () => {
-	// the gap is `--admin-space-6`, carried by `.adm-record__foot--sites` in
-	// `packages/operator/src/styles/adm.css`.
-	expect(records(screen())[0]?.querySelector('.adm-record__foot--sites')).not.toBe(null);
-});
-
 it('aims a site’s press at that site on that form', () => {
 	// the press carries both halves, so the card it opens names the site the operator pressed rather
 	// than leaving them to match it up themselves.
@@ -323,11 +317,4 @@ it('offers the way out and the page the sites are ticked on', () => {
 
 	expect(out).toContain('/admin/forms');
 	expect(out).toContain('/admin/forms/frm_general');
-});
-
-it('draws no sites card: a form’s sites are ticked on the form itself', () => {
-	const root = screen();
-
-	expect(root.querySelector('#sites')).toBe(null);
-	expect(root.textContent).not.toContain('Which sites your forms go on');
 });

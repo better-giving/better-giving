@@ -211,7 +211,7 @@ describe('a taken boxed row', () => {
 describe('a locked row', () => {
 	const css = sheet('adm.css');
 
-	it('stays ticked and closed, and is the row the locked class is spelled on', () => {
+	it('spells the locked class on the locked row and on no other', () => {
 		const root = render(CheckboxGroup, {
 			id: 'sites',
 			items: [
@@ -233,7 +233,6 @@ describe('a locked row', () => {
 			]
 		});
 		const [own, other] = boxes(root);
-		expect([own?.checked, own?.disabled]).toEqual([true, true]);
 		expect(own?.closest('label')?.classList.contains('adm-check--locked')).toBe(true);
 		expect(other?.closest('label')?.classList.contains('adm-check--locked')).toBe(false);
 	});

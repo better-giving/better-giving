@@ -96,6 +96,8 @@ beforeAll(async () => {
 // the next. every case starts from one form and nothing else, so the table is emptied and the
 // primary row re-made rather than patched back into shape.
 beforeEach(async () => {
+	// ahead of the forms, because `page.form_id` points at them and nothing carries an ON DELETE.
+	await run(stmt('delete from page'));
 	await run(stmt('delete from form'));
 	// after the forms, because `form.program_id` points here and nothing carries an ON DELETE.
 	await run(stmt('delete from program'));
@@ -379,6 +381,22 @@ describe('readFormSites', () => {
 		await storeRawOrigins(other, '["https://retired.acme.org"]');
 		await run(stmt('update form set archived_at = 1, status = ? where id = ?', 'archived', other));
 		expect(await readFormSites(db)).toEqual(['https://acme.org']);
+	});
+
+	it('takes in a campaign’s own form, which copies the donation page’s sites', async () => {
+		// `readForms` leaves a page's form out by default; a campaign's form loads on those sites
+		// too (../pages/campaign.ts), so they stay ticked on every form and registered for wallets.
+		const campaignForm = await insertSecondForm();
+		await storeRawOrigins(PRIMARY_FORM_ID, '["https://acme.org"]');
+		await storeRawOrigins(campaignForm, '["https://coats.acme.org"]');
+		await run(
+			stmt(
+				`insert into page (id, type, name, slug, state, form_id, draft, published, created_at, updated_at)
+			 values ('pge_coats', 'campaign', 'Winter coats', 'winter-coats', 'live', ?, '{}', '{}', 0, 0)`,
+				campaignForm
+			)
+		);
+		expect(await readFormSites(db)).toEqual(['https://acme.org', 'https://coats.acme.org']);
 	});
 });
 

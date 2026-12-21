@@ -303,12 +303,16 @@ describe('/admin/forms/[id] the sites group — what never reaches the database'
 		);
 	});
 
-	it('stores a site ticked twice once, with no refusal', async () => {
-		const { status } = await post(ORIGINS_FORM, {
+	it('takes a site ticked twice with no refusal, and goes on to the write', async () => {
+		// a 500 with no field error is the shape of "it got that far"; the one row it keeps is
+		// `$lib/server/forms/form-input.spec.ts`'s.
+		const { status, data } = await post(ORIGINS_FORM, {
 			allowed_origins: ['https://ok.example', 'https://OK.example'],
 			new_site: ''
 		});
-		expect(status).not.toBe(400);
+		expect(status).toBe(500);
+		expect(data.form.errors).toEqual({});
+		expect(data.form.message).toBeTypeOf('string');
 	});
 
 	it('carries a body that never mentions the sites past every rule the schema states', async () => {

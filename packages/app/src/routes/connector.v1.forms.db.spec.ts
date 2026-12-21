@@ -353,6 +353,20 @@ describe('forms.update', () => {
 		expect(wallets.levelled).toBe(1);
 	});
 
+	it('registers nothing for a write that names no sites', async () => {
+		const key = await connect();
+		const form = await made(key);
+
+		const response = await call('form', `/forms/${form.id}`, {
+			method: 'PATCH',
+			key,
+			body: { name: 'Spring appeal 2027' }
+		});
+
+		expect(response.status).toBe(200);
+		expect(wallets.levelled).toBe(0);
+	});
+
 	it('registers every form’s sites for wallets when a new form names one', async () => {
 		const key = await connect();
 		await made(key, { allowed_origins: ['https://www.example.org'] });

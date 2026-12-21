@@ -279,6 +279,10 @@ describe('the sites', () => {
 			expect(errors.new_site).toEqual(['Use the address that starts with https://']);
 		});
 
+		it(`takes a typed test address on this computer over http://, in ${label}`, () => {
+			expect(refusals(schema, { ...FORM_BOXES, new_site: 'http://localhost:5173' })).toEqual({});
+		});
+
 		it(`takes a typed site with a path, which the save cuts back to the site, in ${label}`, () => {
 			expect(refusals(schema, { ...FORM_BOXES, new_site: 'www.example.org/give' })).toEqual({});
 		});

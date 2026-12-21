@@ -1476,6 +1476,18 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://new.example.org']);
 	});
 
+	it('still saves when Stripe cannot be read, and logs what it could not do', async () => {
+		stub.ports = { stripe: refusing('stripe', 'unreachable', 'Stripe did not answer') };
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://new.example.org']
+		});
+		expect(failure).toBeUndefined();
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://new.example.org']);
+		expect(logged).toHaveBeenCalledWith(expect.any(String), 'Stripe did not answer');
+	});
+
 	it('saves a member’s ticks of sites some form is on, and registers every form’s sites', async () => {
 		// a member ticks from the rows the screen draws, which are the union of every form's sites.
 		const member = await signInColleague();

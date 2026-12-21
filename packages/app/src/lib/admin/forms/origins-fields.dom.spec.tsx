@@ -6,9 +6,9 @@ import { FormOriginsFields } from './origins-fields';
 // where a form loads, as the group states it: the donation page first, ticked and locked, then one
 // box per site any form is on, and a box that adds a site to this form.
 //
-// what it covers is which boxes exist and which are ticked, what Add does with a new site, a site
-// already a row and a site it refuses, and that a member's view keeps the boxes and draws no add
-// box.
+// what it covers is which boxes exist and which are ticked, what Add or Enter does with a new site,
+// a site already a row and a site it refuses, and that a member's view keeps the boxes and draws no
+// add box.
 //
 // in the dom pool because what is asserted is which boxes exist and what a press does to them.
 // nothing here reads a class or asks how any of it looks, which is what keeps it clear of
@@ -116,6 +116,22 @@ it('adds a typed site as a ticked row and empties the box', () => {
 		['https://www.charity.org', true]
 	]);
 	expect(root.querySelector<HTMLInputElement>('#new-site')?.value).toBe('');
+});
+
+it('adds a typed site on Enter and keeps the Enter from submitting the form', () => {
+	const root = group({ sites: ['https://example.org'] });
+	const input = root.querySelector<HTMLInputElement>('#new-site');
+	if (!input) throw new Error('the add box is missing');
+	input.value = 'www.charity.org';
+	// a browser submits a text box's form on Enter unless the keydown is cancelled. happy-dom does
+	// no implicit submission, so the cancelled default is the submit that did not happen.
+	const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+	act(() => input.dispatchEvent(enter));
+	expect(enter.defaultPrevented).toBe(true);
+	expect(rows(root)).toEqual([
+		['https://example.org', false],
+		['https://www.charity.org', true]
+	]);
 });
 
 it('ticks and focuses a typed site that is already a row rather than adding it twice', () => {
