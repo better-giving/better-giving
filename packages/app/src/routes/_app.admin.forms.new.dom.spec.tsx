@@ -22,7 +22,8 @@ import NewDonationForm from './_app.admin.forms.new';
 // pressing one does, which is the whole of the behaviour.
 //
 // it is not the `/admin` browser spec AGENTS.md bans: it mounts in happy-dom, and nothing here reads
-// a computed style or a class. what is asserted is which boxes exist, what each is named and what
+// a computed style, and the one class named is read to find the draft band's sentence, never as
+// appearance. what is asserted is which boxes exist, what each is named and what
 // each holds — the form state the submitted body is built out of — and the few sentences that say
 // what a press will do: the draft band while a blocker stands, and who adds a site on a member's
 // screen.
