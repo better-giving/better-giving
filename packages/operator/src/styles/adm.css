@@ -2596,19 +2596,6 @@
 		cursor: not-allowed;
 	}
 
-	/* the locked row: held taken and part of the answer, so its words keep the ink the rows around
-	   it read in and only the box says it cannot be changed. quieted, the label and its line fall
-	   under the contrast a sentence the reader has to take in needs. the same specificity as the
-	   disabled rule above, standing after it.
-	   packages/operator/src/components/forms/CheckboxGroup.jsx writes the class from `locked`. */
-	.adm-check--locked:has(input:disabled) .adm-check__text {
-		color: var(--admin-ink);
-	}
-
-	.adm-check--locked:has(input:disabled) .adm-check__sub {
-		color: var(--admin-ink-2);
-	}
-
 	/* ---------- choices drawn as chips ---------------------------------------------------------
 
 	   a question answered by pressing one of a few short words. each chip is a `<label>` round a
@@ -4835,6 +4822,18 @@
 
 	.adm-section + .adm-section {
 		border-block-start: var(--admin-rule);
+	}
+
+	/* the tags of a chips field set under its box rather than inside it: the tags-under placement,
+	   held here until the registry draws one. `ds-multi-tags` draws no box (`display: contents`,
+	   ../registry/styles/multi-select-css.css), so this is the row its tags wrap in, 8px apart and
+	   8px under the box, the registry's spacing step. the tags themselves are the registry's
+	   (packages/app/src/lib/admin/forms/origins-fields.tsx draws them). */
+	.adm-tags-under {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--admin-space-4);
+		margin-block-start: var(--admin-space-4);
 	}
 
 	/* a fold's body is a section mounted straight into a status panel

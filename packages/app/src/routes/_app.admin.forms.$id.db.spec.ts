@@ -91,7 +91,7 @@ const PASSWORD = 'a-long-enough-password';
 /** the form these cases edit, written by this file: no migration seeds one. */
 const FORM_ID = 'frm_editformtest111';
 
-/** a second form, on the sites this one is not, so the boxes have more to offer than its own. */
+/** a second form, on the sites this one is not, so the picker has sites to suggest. */
 const OTHER_FORM_ID = 'frm_otherformtest11';
 
 /** the address this screen answers on, which is also where its own redirects leave a marker. */
@@ -175,7 +175,7 @@ beforeEach(async () => {
 			revenueAccountId
 		)
 	);
-	// a second form on two more sites, so the boxes offer three and this form is ticked on one.
+	// a second form on two more sites, so neither suggested site belongs to the form being edited.
 	await run(
 		stmt(
 			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
@@ -302,7 +302,7 @@ type Loaded = {
 	values: FormInputValues;
 	snippet: string | null;
 	readiness: FormReadinessLine[] | null;
-	sites: string[];
+	sites: { site: string; forms: string[] }[];
 	ownSite: string;
 	programs: { value: string; label: string }[];
 	retiredProgram: { value: string; label: string } | null;
@@ -361,8 +361,8 @@ function readinessLine(loaded: Loaded, job: FormReadinessLine['job']): FormReadi
 /**
  * a body as this screen's markup writes it, naming the form it was submitted from.
  *
- * the amounts are a repeating row editor, so each row carries its own indexed name; the sites are a
- * checkbox group, so each ticked box repeats one name.
+ * the amounts are a repeating row editor, so each row carries its own indexed name; each selected
+ * site repeats one name.
  */
 function bodyOf(
 	form: string,
@@ -372,8 +372,7 @@ function bodyOf(
 	const body = new FormData();
 	body.set(WHICH_FORM, form);
 	body.set(RECORD_VERSION, version);
-	// the deployer's sites group draws an add box, so its body carries one, empty or typed; a
-	// member's is drawn none, and the member's schema reads past an empty one.
+	// the deployer sends the site input even when empty. the member's schema ignores it.
 	if (form === ORIGINS_FORM && !('new_site' in fields)) body.set('new_site', '');
 	for (const [field, value] of Object.entries(fields)) {
 		if (field === 'suggested_amounts') {
@@ -841,29 +840,22 @@ describe('/admin/forms/[id] load', () => {
 		expect(loaded.values.name).toBe('General Fund');
 	});
 
-	/**
-	 * every site any form is on, which is what the tick boxes are drawn from.
-	 *
-	 * the whole union rather than the ticked ones: an operator adding a site to this form has to see
-	 * the ones another form is on. sorted, so the order is the same on every form's screen.
-	 */
-	it('publishes every site any form is on, sorted, and the deployment’s own address', async () => {
+	it('suggests other forms’ sites with their names and keeps this form’s own sites separate', async () => {
 		const { sites, ownSite } = await runLoad();
-		expect(sites).toEqual(['https://acme.org', 'https://events.acme.org', 'https://give.acme.org']);
+		expect(sites).toEqual([
+			{ site: 'https://events.acme.org', forms: ['Events'] },
+			{ site: 'https://give.acme.org', forms: ['Events'] }
+		]);
 		expect(ownSite).toBe(ORIGIN);
-		// and the form's own set is what the boxes are ticked from, which is a different list.
 		expect((await boxes()).originsBoxes.allowed_origins).toEqual(['https://acme.org']);
 	});
 
-	it('seeds no blank site, because a tick box has nothing to type into', async () => {
-		// the amounts are seeded with one blank row when a form has none and the sites are not: the
-		// boxes are drawn from every form's sites, so a blank entry would be a box the screen has
-		// nothing to draw for.
+	it('seeds no blank chip when the form has no sites', async () => {
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 		expect((await boxes()).originsBoxes.allowed_origins).toEqual([]);
 	});
 
-	it('says nothing under the boxes on a form that is ticked against nothing yet', async () => {
+	it('opens without an error on a form with no sites', async () => {
 		// a form seeded from a record reports no error until it is submitted, and the seam is what
 		// gives it: a message reaches a form only through the result an action returned
 		// (`$lib/admin/use-admin-form.ts`). so this screen publishes boxes and no error channel at
@@ -888,8 +880,11 @@ describe('/admin/forms/[id] load', () => {
 		const loaded = await runLoad();
 		expect(loaded.archived).toBe(true);
 		// the other form's two: an archived form loads nowhere, so its own site is on no list
-		// (`readFormSites` in `$lib/server/forms/queries.ts`).
-		expect(loaded.sites).toEqual(['https://events.acme.org', 'https://give.acme.org']);
+		// (`readSiteUses` in `$lib/server/forms/queries.ts`).
+		expect(loaded.sites).toEqual([
+			{ site: 'https://events.acme.org', forms: ['Events'] },
+			{ site: 'https://give.acme.org', forms: ['Events'] }
+		]);
 	});
 });
 
@@ -1328,8 +1323,8 @@ describe('/admin/forms/[id] — a read a save makes that could not be answered',
 	});
 });
 
-describe('/admin/forms/[id] — the sites tick boxes', () => {
-	it('ticks a second listed site and leaves the first where it was', async () => {
+describe('/admin/forms/[id] — the sites field', () => {
+	it('selects a second listed site and leaves the first where it was', async () => {
 		await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org', 'https://give.acme.org']
 		});
@@ -1340,8 +1335,8 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 	});
 
 	it('lands two saves made from one mounted screen, with no reload between them', async () => {
-		// the screen is drawn once and saved twice, which is an operator ticking a site, seeing the
-		// tick, and then ticking another. the one thing on the body that ages is the version, and the
+		// the screen is drawn once and saved twice, which is an operator adding a site, saving,
+		// and then removing another. the one thing on the body that ages is the version, and the
 		// first save's redirect revalidates the loader, so the second carries the one that landing
 		// published rather than the one the screen was first drawn with.
 		const drawn = await runLoad();
@@ -1371,14 +1366,14 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		// a form stands on no site while the site it goes on is still being made, so this group states
 		// no rule at all about the empty list and neither does the status group.
 		//
-		// the group with nothing ticked submits no key at all, which is the body this posts.
+		// the group with nothing selected submits no key at all, which is the body this posts.
 		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {});
 		expect(failure).toBeUndefined();
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([]);
 	});
 
-	it('saves a site no form was on yet, which every form’s boxes then offer', async () => {
+	it('saves a site no form was on yet, which other forms then suggest', async () => {
 		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org', 'https://new.example.org']
 		});
@@ -1387,10 +1382,13 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 			'https://acme.org',
 			'https://new.example.org'
 		]);
-		expect((await runLoad({ id: OTHER_FORM_ID })).sites).toContain('https://new.example.org');
+		expect((await runLoad({ id: OTHER_FORM_ID })).sites).toContainEqual({
+			site: 'https://new.example.org',
+			forms: ['General Fund']
+		});
 	});
 
-	it('adds a site still typed in the add box when the form is saved, cut back to the site', async () => {
+	it('saves the origin of an address typed just before Save', async () => {
 		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org'],
 			new_site: 'www.charity.org/donate'
@@ -1402,7 +1400,7 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		]);
 	});
 
-	it('adds a typed site that is already ticked once, not twice', async () => {
+	it('adds a typed site that is already selected once, not twice', async () => {
 		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org'],
 			new_site: 'ACME.org'
@@ -1411,7 +1409,7 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
-	it('adds nothing for the deployment’s own site typed in the add box', async () => {
+	it('skips the deployment’s own address when typed', async () => {
 		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org'],
 			new_site: ORIGIN
@@ -1420,7 +1418,7 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
-	it('refuses a typed site it cannot read, under the add box, and saves nothing', async () => {
+	it('refuses a typed site it cannot read, under the site input, and saves nothing', async () => {
 		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org', 'https://give.acme.org'],
 			new_site: 'http://example.org'
@@ -1489,8 +1487,8 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		expect(logged).toHaveBeenCalledWith(expect.any(String), 'Stripe did not answer');
 	});
 
-	it('saves a member’s ticks of sites some form is on, and registers every form’s sites', async () => {
-		// a member ticks from the rows the screen draws, which are the union of every form's sites.
+	it('saves a member’s selection of sites some form is on, and registers every form’s sites', async () => {
+		// a member may select any site a form already uses.
 		const member = await signInColleague();
 		const { redirect } = await post(
 			ORIGINS_FORM,
@@ -1513,7 +1511,7 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 	});
 
 	it('answers a member’s typed site no form is on with the not-found, and writes nothing', async () => {
-		// a member is drawn no add box, so the body is one the screen could not have sent them.
+		// a member can only pick, so the body is one the screen could not have sent them.
 		const member = await signInColleague();
 		const answered = await post(
 			ORIGINS_FORM,
@@ -1527,8 +1525,8 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		expect(stub.registered).toEqual([]);
 	});
 
-	it('answers a member’s ticked site no form is on with the not-found, and writes nothing', async () => {
-		// only the deployer adds a site, so a new one ticked by a member is a hand-built body.
+	it('answers a member’s selected site no form is on with the not-found, and writes nothing', async () => {
+		// only the deployer adds a site, so a new one selected by a member is a hand-built body.
 		const member = await signInColleague();
 		const answered = await post(
 			ORIGINS_FORM,

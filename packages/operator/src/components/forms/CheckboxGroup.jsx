@@ -23,11 +23,6 @@ import { FieldMessage } from './FieldMessage.jsx';
  *   its own edge would draw the ring the sheet gives the box and not the one the keyboard does.
  *   `hover` reaches a boxed row and no other — packages/operator/src/styles/adm.css draws the twin
  *   on `.adm-check--boxed`, and a bare row has no hover of its own to pin.
- * @property {boolean | undefined} [locked] a row held taken that the reader still has to read: a
- *   disabled box whose words keep the ink of a row they can use. a plain disabled row quiets its
- *   words, which says the row is out of reach; a locked one says the choice is made for them and is
- *   part of the answer (the donation page every form is on, in
- *   packages/app/src/lib/admin/forms/origins-fields.tsx). set it with `disabled` and `checked`.
  */
 
 /**
@@ -104,7 +99,7 @@ export function CheckboxGroup({
 				</p>
 			) : null}
 			<div className="adm-checkgroup">
-				{items.map(({ id: box, label, note, sub, state, locked, className, ...rest }) => {
+				{items.map(({ id: box, label, note, sub, state, className, ...rest }) => {
 					// a second line is a description of the choice and never part of its name: wrapped
 					// in the label, the accessible name would be the choice followed by a sentence
 					// about it, and a voice user cannot say a control whose name is a sentence. so the
@@ -118,8 +113,8 @@ export function CheckboxGroup({
 					return (
 						<label
 							className={`adm-check${boxed ? ' adm-check--boxed' : ''}${
-								locked ? ' adm-check--locked' : ''
-							}${state && state !== 'focus' ? ` is-${state}` : ''}`}
+								state && state !== 'focus' ? ` is-${state}` : ''
+							}`}
 							key={box}
 						>
 							<input

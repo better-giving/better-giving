@@ -16,7 +16,7 @@ import { readFormSites } from '../forms/queries';
 // screens store it on no form (`formInputValues` in ../forms/form-input.ts), and a form that holds
 // it anyway is deduplicated by `walletHosts` below. the donation page a deployment serves is at its
 // own address (AGENTS.md → Product surface), so it is a hostname a donor is shown a payment element
-// on whether or not any form lists a site — and it is the one hostname nothing an operator unticks
+// on whether or not any form lists a site — and it is the one hostname no site removal
 // can take away.
 //
 // hostnames and not origins. Stripe registers a hostname
@@ -41,7 +41,7 @@ export interface WalletHosts {
 /**
  * every hostname this deployment wants wallet buttons on, in the order a screen draws them.
  *
- * the own address is deduplicated rather than repeated: a form ticked on the address the
+ * the own address is deduplicated rather than repeated: a form listing the address the
  * deployment answers on holds one hostname the account holds once, and a second line for it would
  * be a row a press could report as changed while nothing moved.
  */

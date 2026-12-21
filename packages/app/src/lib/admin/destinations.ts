@@ -13,7 +13,7 @@ import zapierImage from '@better-giving/operator/brand/zapier.png';
  * other one is a collection. Settings holds what the organisation holds one of — its profile with
  * its mission, logo and brand colour, and the address this deployment reaches it at — and shows the
  * mail values it sends with. Payments reads where each processor's account stands and never holds a
- * key. a form's sites are ticked on the form itself and spam protection is set in `.env`, so neither
+ * key. a form's sites are chosen on the form itself and spam protection is set in `.env`, so neither
  * is a destination here (AGENTS.md → Boundaries). the colleagues who may sign in are the one thing
  * about access that is a collection rather than a singleton, which is why Members is on this rail
  * and the sign-in password is not.

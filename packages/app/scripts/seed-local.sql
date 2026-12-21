@@ -21,8 +21,7 @@
 -- that is the whole of what is left.
 --
 -- **no form is put on a site, and none needs to be.** a checkout serves its own donation page on
--- the app's own route at `/` (src/routes/_index.tsx), which takes gifts without being ticked onto
--- any site.
+-- the app's own route at `/` (src/routes/_index.tsx), which takes gifts without an external site.
 --
 -- **three campaigns, one in each layout** the page picks from its content (src/lib/page/shape.ts):
 -- Coat drive, a short story and nothing else, draws as the card at /coat-drive; Winter pantry, a

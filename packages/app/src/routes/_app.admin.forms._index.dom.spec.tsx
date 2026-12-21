@@ -219,7 +219,7 @@ it('aims a site’s press at that site on that form', () => {
 });
 
 it('gives a form with no sites no foot', () => {
-	// `APPEAL` is ticked on no site, so the record has no ways out to list and draws no empty list.
+	// `APPEAL` is on no site, so the record has no ways out to list and draws no empty list.
 	expect(records(screen())[1]?.querySelector('.adm-record__foot')).toBe(null);
 });
 
@@ -313,7 +313,7 @@ it('names the site the press carried, and the list alone when there was none', (
 	expect(plain.textContent).not.toContain('Paste this into');
 });
 
-it('offers the way out and the page the sites are ticked on', () => {
+it('offers the way out and the page where sites are selected', () => {
 	// one leaves the question behind, and the other is where the requirement the card states is
 	// acted on.
 	const out = [...cardOn(screen(ASKED)).querySelectorAll('a')].map((link) =>

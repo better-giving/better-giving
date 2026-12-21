@@ -33,7 +33,7 @@
  *   included).
  * - this deployment's own origin, taken off the request URL, on every form and whether or not a row
  *   was found. every form served here loads on this deployment's own donation page, which is not a
- *   site anyone can untick and is stored on no form — a page an operator can untick is a page they
+ *   site anyone can remove and is stored on no form — a page an operator can remove is a page they
  *   can break. the request is the source of truth rather than anything stored: the host a request
  *   arrived on is one this worker answers on. the challenge check reads it the same way
  *   (`acceptableHostnames` in ../donations/quote.ts).

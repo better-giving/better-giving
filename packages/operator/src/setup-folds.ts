@@ -7,7 +7,7 @@
  * offers no control, and the mail and form refusals under packages/app/src/lib/server/ name
  * {@link IDENTITY_FOLD}.
  *
- * a form's sites are no fold and no job: they are ticked on the form itself, and a deployment with
+ * a form's sites are no fold and no job: they are chosen on the form itself, and a deployment with
  * no website of its own still takes gifts on the donation page it serves at `/` (AGENTS.md →
  * Product surface).
  *

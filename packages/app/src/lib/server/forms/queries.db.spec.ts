@@ -16,6 +16,7 @@ import {
 	readFormOrigins,
 	readForms,
 	readFormSites,
+	readSiteUses,
 	updateFormGiving,
 	updateFormName,
 	updateFormOrigins
@@ -363,8 +364,8 @@ describe('readForm', () => {
 
 describe('readFormSites', () => {
 	it('is every site any form is on, once each and sorted', async () => {
-		// there is no list of sites apart from the forms: this union is what every form's tick boxes
-		// offer and what `../payments/wallet-hosts.ts` registers.
+		// there is no list of sites apart from the forms: this union is what a member's save is
+		// checked against and what `../payments/wallet-hosts.ts` registers.
 		const other = await insertSecondForm();
 		await storeRawOrigins(PRIMARY_FORM_ID, '["https://give.acme.org","https://acme.org"]');
 		await storeRawOrigins(other, '["https://acme.org","http://localhost:5173"]');
@@ -385,7 +386,7 @@ describe('readFormSites', () => {
 
 	it('takes in a campaign’s own form, which copies the donation page’s sites', async () => {
 		// `readForms` leaves a page's form out by default; a campaign's form loads on those sites
-		// too (../pages/campaign.ts), so they stay on every form's tick list and registered for wallets.
+		// too (../pages/campaign.ts), so they stay suggested on every form and registered for wallets.
 		const campaignForm = await insertSecondForm();
 		await storeRawOrigins(PRIMARY_FORM_ID, '["https://acme.org"]');
 		await storeRawOrigins(campaignForm, '["https://coats.acme.org"]');
@@ -397,6 +398,37 @@ describe('readFormSites', () => {
 			)
 		);
 		expect(await readFormSites(db)).toEqual(['https://acme.org', 'https://coats.acme.org']);
+	});
+});
+
+describe('readSiteUses', () => {
+	it('names every form on each site, oldest first, sorted by site', async () => {
+		// the suggestion's second line names these forms, so a site two forms share carries both.
+		const other = await insertSecondForm();
+		await storeRawOrigins(PRIMARY_FORM_ID, '["https://give.acme.org","https://acme.org"]');
+		await storeRawOrigins(other, '["https://acme.org","http://localhost:5173"]');
+		expect(await readSiteUses(db)).toEqual([
+			{ site: 'http://localhost:5173', forms: ['Building Fund'] },
+			{ site: 'https://acme.org', forms: ['Building Fund', 'General Fund'] },
+			{ site: 'https://give.acme.org', forms: ['General Fund'] }
+		]);
+	});
+
+	it('leaves the form being edited out, and a site only it is on with it', async () => {
+		const other = await insertSecondForm();
+		await storeRawOrigins(PRIMARY_FORM_ID, '["https://give.acme.org","https://acme.org"]');
+		await storeRawOrigins(other, '["https://acme.org"]');
+		expect(await readSiteUses(db, PRIMARY_FORM_ID)).toEqual([
+			{ site: 'https://acme.org', forms: ['Building Fund'] }
+		]);
+	});
+
+	it('leaves an archived form out, since that form loads nowhere', async () => {
+		const other = await insertSecondForm();
+		await storeRawOrigins(PRIMARY_FORM_ID, '["https://acme.org"]');
+		await storeRawOrigins(other, '["https://acme.org","https://retired.acme.org"]');
+		await run(stmt('update form set archived_at = 1, status = ? where id = ?', 'archived', other));
+		expect(await readSiteUses(db)).toEqual([{ site: 'https://acme.org', forms: ['General Fund'] }]);
 	});
 });
 

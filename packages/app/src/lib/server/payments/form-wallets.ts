@@ -4,7 +4,7 @@ import { levelWalletDomains } from './wallet-domains';
 import { walletHosts } from './wallet-hosts';
 
 // what saving a form's sites does on the processor: every hostname this deployment's forms are on,
-// registered for Apple Pay and Google Pay, so a donor on a site just ticked is offered them.
+// registered for Apple Pay and Google Pay, so a donor on a newly added site is offered them.
 //
 // called after the form's write and never in front of it: the sites are saved whatever Stripe says.
 // the hostnames are the request's own and every form's stored sites (./wallet-hosts.ts), never

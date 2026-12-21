@@ -102,12 +102,8 @@ export const ORIGIN_PROBLEMS = {
 } as const;
 
 /**
- * a form's sites as its tick boxes submit them, and the one message about it.
- *
- * one row per origin, so what arrives is one form entry per box rather than one box holding
- * newlines. the trim and the blank-row skip are what a row an operator added and never typed into
- * needs: it is a blank entry rather than a value, so it is dropped. one site written into two boxes
- * is not that: it is an edit the operator made and meant, and it is named rather than dropped.
+ * each removable chip on a form submits one origin. blank values are ignored and repeats are
+ * reported separately so callers can decide how to handle them.
  *
  * plain typescript rather than a schema, and the count cap is why: it is an early return that
  * deliberately says nothing about any individual line, where an array schema with a `.max()` on
@@ -182,10 +178,8 @@ export function readOriginList(rows: readonly string[]): {
 /**
  * whether two rows are one site, by the rule {@link readOriginList} dedupes on.
  *
- * what the add box on a form's screen asks before it adds a row (a site already in the list is
- * ticked rather than added twice), and what the save asks before it appends a site still typed in
- * that box (`packages/app/src/lib/server/forms/form-input.ts`), so neither can call a repeat a new
- * site.
+ * the picker and the save both check a typed address against the selected sites
+ * (`packages/app/src/lib/server/forms/form-input.ts`).
  */
 export function sameSite(a: string, b: string): boolean {
 	return siteKey(a.trim()) === siteKey(b.trim());
@@ -324,12 +318,8 @@ function isLoopbackHttp(url: URL): boolean {
  * fundraiser reads their own site in a browser bar, and the whole origin for a test address on
  * the operator's own computer, where `http://` and the port are what says which one it is.
  *
- * `host` and not `hostname`, so a stored port stays on: the label names the origin a box ticks or a
- * button embeds on, port included. the form screens draw one row per host name, the form's own
- * origin winning its host's row (`siteRows` in
- * `packages/app/src/lib/admin/forms/origins-fields.tsx`), and the forms list draws one button per
- * origin a form stores. a line that is not an origin comes back as it was, so a screen never draws
- * a blank row for one.
+ * using `host` keeps the port in both the chip and the snippet button. an unreadable
+ * address keeps its text so the operator can identify it.
  */
 export function siteLabel(origin: string): string {
 	let url: URL;
@@ -382,7 +372,7 @@ export function hostOf(origin: string): string | null {
  * were typed, and a row an operator added and never filled in is a value with no host in it.
  *
  * the repeats come out even though {@link siteKey} is what makes a list holding two of them
- * refusable: this takes whatever list it is handed — a stored one, a form's ticked subset — and a
+ * refusable: this takes whatever list it is handed — a stored one, a form's selected sites — and a
  * domain list carrying one host twice is a list the processor and this repository would describe
  * differently.
  */

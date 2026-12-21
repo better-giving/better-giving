@@ -200,7 +200,7 @@ const SAMPLE = (
 // own site, and a way to reach the screen that configures one. it writes no form: every change to a
 // form happens on its own page.
 //
-// each record ends in the sites an operator has ticked for that form, and every one of them is a
+// each record ends in the sites an operator has selected for that form, and every one of them is a
 // press. a site's press opens the embed card aimed at that site, because what an operator came for
 // is the block to paste into that page rather than a list of where the form is allowed. what the
 // card hands over is two placements rather than one block — the runtime, once per page, and the
@@ -213,7 +213,7 @@ const SAMPLE = (
 // that leads the list is a plain link that is never switched off.
 //
 // a value a form has not been given is stated as a fact about that form and never as a warning
-// about it. a form nobody has ticked a site on has no foot and no sentence about it, because a
+// about it. a form nobody has selected a site on has no foot and no sentence about it, because a
 // line that reads as a blocker on the one screen that cannot act on one sends an operator looking
 // for the button that clears it.
 export default function DonationForms({ loaderData }: Route.ComponentProps) {
@@ -313,7 +313,7 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 								<StatusWord tone={standing.tone}>{standing.word}</StatusWord>
 							</div>
 
-							{/* the foot: the sites an operator ticked, in the form's own order.
+							{/* the foot: the sites an operator selected, in the form's own order.
 
 						    each site is the registry's small soft button, as the forms list frame in the
 						    design draws it, and its `<li>` is written here, one per site.

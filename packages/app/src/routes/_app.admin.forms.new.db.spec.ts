@@ -179,18 +179,19 @@ async function saveIdentity(): Promise<void> {
 }
 
 /**
- * a form already on `origins`, which is where the tick boxes are drawn from.
+ * a form already on `origins`, which supplies the site suggestions.
  *
  * written past drizzle for the reason the identity fixture is: what the route reads is a column,
  * and a fixture going through `createForm` would be testing the write this screen owns.
  */
-async function insertFormOn(id: string, origins: string[]): Promise<void> {
+async function insertFormOn(id: string, origins: string[], name = 'Events'): Promise<void> {
 	await run(
 		stmt(
 			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
 			                   suggested_amounts, allowed_origins, created_at, updated_at)
-			 values (?, 'Events', 'draft', ?, 'USD', 500, 1000000, '[2500]', ?, 0, 0)`,
+			 values (?, ?, 'draft', ?, 'USD', 500, 1000000, '[2500]', ?, 0, 0)`,
 			id,
+			name,
 			revenueAccountId,
 			JSON.stringify(origins)
 		)
@@ -241,7 +242,7 @@ function envOf(vars: Record<string, string>): Env {
 type Loaded = {
 	readiness: FormReadinessLine[] | null;
 	deployer: boolean;
-	sites: string[];
+	sites: { site: string; forms: string[] }[];
 	ownSite: string;
 	programs: { value: string; label: string }[];
 	values: Record<string, unknown>;
@@ -257,7 +258,7 @@ async function load(vars: Record<string, string> = READY, cookie = session): Pro
 }
 
 /**
- * a body as this screen's markup writes it: one indexed name per amount row, one repeat per ticked
+ * a body as this screen's markup writes it: one indexed name per amount row, one repeat per selected
  * site.
  */
 function bodyOf(fields: Record<string, string[]>): FormData {
@@ -283,7 +284,7 @@ function submission(over: Record<string, string | string[]> = {}): Record<string
 		min_minor: '5.00',
 		max_minor: '10000.00',
 		allowed_origins: 'https://acme.org',
-		// the add box, which the deployer's screen always draws and so always posts.
+		// the site input, which the deployer's screen always draws and so always posts.
 		new_site: '',
 		program_mode: 'none',
 		program_id: '',
@@ -385,8 +386,7 @@ describe('/admin/forms/new load', () => {
 		// three suggestions in the amounts row editor, which is what the form's tray shows before
 		// anyone decides otherwise; the operator edits or clears them.
 		expect(values.suggested_amounts).toEqual(['25', '50', '100']);
-		// and no blank site, because a tick box has nothing to type into: a new form is ticked against
-		// none of the deployment's list, which is the empty list rather than one blank entry.
+		// a new form starts with no sites selected, even on a deployment with other forms.
 		expect(values.allowed_origins).toEqual([]);
 	});
 
@@ -447,19 +447,19 @@ describe('/admin/forms/new load', () => {
 		expect((await load(READY, member)).deployer).toBe(false);
 	});
 
-	it('offers every site any form is on, sorted, after the deployment’s own address', async () => {
-		// none of them ticked: a form that does not exist yet is on no site. the list is the union of
-		// every form's sites (`readFormSites` in `$lib/server/forms/queries.ts`), and the deployment's
-		// own address rides beside it because the screen draws it first, ticked and locked.
+	it('suggests each site once and names every form that uses it', async () => {
 		await insertFormOn('frm_otherformtest11', ['https://give.acme.org', 'https://acme.org']);
-		await insertFormOn('frm_otherformtest12', ['https://acme.org']);
+		await insertFormOn('frm_otherformtest12', ['https://acme.org'], 'Gala');
 		const loaded = await load();
-		expect(loaded.sites).toEqual(['https://acme.org', 'https://give.acme.org']);
+		expect(loaded.sites).toEqual([
+			{ site: 'https://acme.org', forms: ['Events', 'Gala'] },
+			{ site: 'https://give.acme.org', forms: ['Events'] }
+		]);
 		expect(loaded.ownSite).toBe(ORIGIN);
 	});
 
 	it('offers no site before any form is on one, rather than hiding the group', async () => {
-		// the empty list is a real state: the add box is where the first site goes.
+		// the empty list is a real state: the site input is where the first site goes.
 		expect((await load()).sites).toEqual([]);
 	});
 });
@@ -613,15 +613,15 @@ describe('/admin/forms/new save', () => {
 	});
 });
 
-describe('/admin/forms/new — the sites tick boxes', () => {
-	it('stores every ticked site and nothing else', async () => {
+describe('/admin/forms/new — the sites field', () => {
+	it('stores every selected site and nothing else', async () => {
 		await save(submission({ allowed_origins: ['https://acme.org', 'https://give.acme.org'] }));
 		const [stored] = await readForms(db);
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org', 'https://give.acme.org']);
 	});
 
-	it('makes a form with no site ticked, ahead of the site it goes on', async () => {
-		// the group with nothing ticked submits no key at all, which is the body a drawn page actually
+	it('makes a form with no site selected, ahead of the site it goes on', async () => {
+		// the group with nothing selected submits no key at all, which is the body a drawn page actually
 		// sends — `.prefault([])` is what feeds that absence through the rule, and the rule has nothing
 		// to say about it. a form is made ahead of the site it goes on, so a form on no site is an
 		// ordinary form.
@@ -634,8 +634,8 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(stored?.allowedOrigins).toEqual([]);
 	});
 
-	it('adds the site still typed in the add box, cut back to the site', async () => {
-		// a site typed and never pressed Add is not dropped at save (`formInputValues` in
+	it('saves the origin of an address typed just before submission', async () => {
+		// saving before pressing Enter keeps the pending site (`formInputValues` in
 		// `$lib/server/forms/form-input.ts`); a path is cut back to the site it is on.
 		const { redirect, failure } = await save(
 			submission({ allowed_origins: 'https://acme.org', new_site: 'www.charity.org/donate' })
@@ -646,13 +646,13 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org', 'https://www.charity.org']);
 	});
 
-	it('adds a typed site already ticked once', async () => {
+	it('adds a typed site already selected once', async () => {
 		await save(submission({ allowed_origins: 'https://acme.org', new_site: 'ACME.org' }));
 		const [stored] = await readForms(db);
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
-	it('adds nothing for the deployment’s own site typed in the add box', async () => {
+	it('skips the deployment’s own address when typed', async () => {
 		const { redirect } = await save(
 			submission({ allowed_origins: 'https://acme.org', new_site: ORIGIN })
 		);
@@ -661,7 +661,7 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
-	it('refuses a typed site that is not https, under the add box, and makes nothing', async () => {
+	it('refuses a typed site that is not https, under the site input, and makes nothing', async () => {
 		const { redirect, failure } = await save(submission({ new_site: 'http://example.org' }));
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
@@ -669,12 +669,12 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(await readForms(db)).toEqual([]);
 	});
 
-	it('refuses a typed site that would be the 51st, under the add box, and makes nothing', async () => {
+	it('refuses a typed site that would be the 51st, under the site input, and makes nothing', async () => {
 		// the parser refuses the 51 as a list, which this route keys under no box, so the sentence under
-		// the add box is the schema's alone and has to survive the rejection.
-		const ticked = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
+		// the site input is the schema's alone and has to survive the rejection.
+		const selected = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
 		const { redirect, failure } = await save(
-			submission({ allowed_origins: ticked, new_site: 'www.charity.org' })
+			submission({ allowed_origins: selected, new_site: 'www.charity.org' })
 		);
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
@@ -698,8 +698,8 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(stub.registered).toEqual([]);
 	});
 
-	it('refuses a member’s create that ticks a site no form is on, and makes nothing', async () => {
-		// only the deployer adds a site; a member ticks from the sites forms already use.
+	it('refuses a member’s create that selects a site no form is on, and makes nothing', async () => {
+		// only the deployer adds a site; a member picks from the sites forms already use.
 		const member = await signInColleague();
 		const fromMember = submission();
 		delete fromMember.new_site;
@@ -710,7 +710,7 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 	});
 
 	it('refuses a member’s create carrying a typed site no form is on, and makes nothing', async () => {
-		// a member is drawn no add box, so a typed site is a body the screen could not have sent.
+		// a member can only pick, so a typed site is a body the screen could not have sent.
 		await insertFormOn('frm_otherformtest11', ['https://acme.org']);
 		const member = await signInColleague();
 		const { refused } = await save(submission({ new_site: 'www.new.example.org' }), READY, member);
@@ -719,10 +719,10 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(stub.registered).toEqual([]);
 	});
 
-	it('makes a member’s form ticking a site another form is on', async () => {
+	it('creates a member’s form on a site another form uses', async () => {
 		await insertFormOn('frm_otherformtest11', ['https://acme.org']);
 		const member = await signInColleague();
-		// a member's screen draws the boxes and no add box, so no `new_site` posts.
+		// a member's picker only filters suggestions, so no `new_site` posts.
 		const fromMember = submission();
 		delete fromMember.new_site;
 		const { redirect } = await save(fromMember, READY, member);
@@ -734,7 +734,7 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 
 	it('makes a member’s form that names no site', async () => {
 		const member = await signInColleague();
-		// nothing ticked submits no key, and a member's screen draws no add box.
+		// nothing selected submits no key, and a member's screen posts no typed site.
 		const withoutSites = submission();
 		delete withoutSites.allowed_origins;
 		delete withoutSites.new_site;

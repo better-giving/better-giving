@@ -90,7 +90,7 @@ const FILLED_FORM = {
 /**
  * the screen as a deployment that is ready to make a form serves it, opened on `values`.
  *
- * one site, which is the least that leaves the submit pressable: no site only switches it off.
+ * one suggested site and none selected. a form can be made before it has a site.
  * nothing here is a blocker unless `readiness` says so, which turns the form into a draft.
  *
  * `answer` is what the action returns once it has counted the press. by default it never settles,
@@ -119,7 +119,7 @@ function screen(
 					loaderData: {
 						readiness,
 						deployer,
-						sites: ['https://example.org'],
+						sites: [{ site: 'https://example.org', forms: ['Gala'] }],
 						ownSite: 'https://give.example.org',
 						programs: [],
 						values,
@@ -464,14 +464,20 @@ it('keeps its own submit on a deployment ready to publish', () => {
 	expect(submits.map((b) => b.textContent)).toContain('Add donation form');
 });
 
-it('draws a member the site boxes and no add box, and says who adds a site', () => {
-	// the action answers a member's typed site that no form holds with the not-found, so an add box
-	// drawn for one is a new site typed and saved into a missing page.
+it('offers a member existing sites and says who can add a new site', async () => {
 	const { root } = screen(EMPTY_FORM, undefined, null, false);
-
 	expect(root.querySelector('input[name="new_site"]')).toBeNull();
 	expect(root.textContent).toContain('Only an admin can add a new site.');
-	expect(
-		root.querySelector('input[name="allowed_origins"][value="https://example.org"]')
-	).not.toBeNull();
+	const input = root.querySelector<HTMLInputElement>(
+		'input[role="combobox"][placeholder="Pick a site"]'
+	);
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	await act(async () => {
+		input.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+		);
+	});
+	const suggestions = document.getElementById(input.getAttribute('aria-controls') ?? '');
+	expect(suggestions?.querySelector('[role="option"]')?.textContent).toContain('example.org');
 });

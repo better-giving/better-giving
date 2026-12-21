@@ -106,8 +106,8 @@ export function amountBound() {
  * a form screen says the same refusal in the words the design draws for each (the site problems
  * frame), and nothing else.
  *
- * a repeat has no sentence here: on a form screen it is not a refusal. the add box ticks and
- * focuses the row already there, and a save that carries one site twice stores it once
+ * a repeat has no sentence here: on a form screen it is not a refusal. the field announces the repeat.
+ * a save that carries one site twice stores it once
  * (`formInputValues` in `$lib/server/forms/form-input.ts`). `screenProblem` below drops the word.
  */
 const SITE_SENTENCES: Record<string, string> = {
@@ -229,34 +229,12 @@ export const FORM_FIELD_RULES = {
 			return chosen === '' ? null : chosen;
 		}),
 	/**
-	 * the sites box, which is one `<input type="checkbox" name="allowed_origins">` per site any form
-	 * of this deployment is on (`readFormSites` in `$lib/server/forms/queries.ts`) and per site added
-	 * on the screen, read with `getAll`.
+	 * each removable chip submits one hidden input named `allowed_origins`. no chips means
+	 * no key, so `.prefault([])` supplies the empty list. the fixed donation page submits
+	 * nothing because the deployment's own address is always allowed (`$lib/server/api/cors.ts`).
 	 *
-	 * a browser submits the ticked boxes and nothing else, so what arrives is a list either way and
-	 * the rules below are unchanged by the control that feeds them. a group with nothing ticked
-	 * submits no key at all, which `.prefault([])` on the field block below is what stands in for.
-	 *
-	 * nothing ticked is a form and not a refusal, which is the rule this block does not state. every
-	 * form this deployment serves loads on the donation page it serves on its own address, accepted
-	 * from the origin a request arrived on rather than from any form's own list — so a form on no
-	 * site loads there and takes real gifts there, and there is no arrangement in which a form loads
-	 * nowhere.
-	 *
-	 * so the whole of what is stated here is the shape rule, `readOriginList` in
-	 * `@better-giving/operator/origins`, which stays plain typescript there for the reasons stated on
-	 * it — the count cap must say nothing about the individual rows, and `readRow` is a sequence in
-	 * which the `*` test has to run before the parse, which accepts one. what is added here is the
-	 * way its message reaches a screen.
-	 *
-	 * it reaches the screen from inside the schema, because it is a rule the schema can state.
-	 * pushed from a `.check()`, the issue takes this key's own path and arrives keyed by
-	 * `allowed_origins` — the input's own name, which is how a repeated input's message is keyed
-	 * (`$lib/server/conform.ts`). the words are `siteSentence`'s above, not the module's.
-	 *
-	 * one message for the whole group and none per box, which is where this group and the amounts
-	 * part company: a tick box is not a field with a name of its own, so a per-box message would be
-	 * one keyed to nothing, where an amount row carries an indexed name and takes its own.
+	 * the chips share one name, so `siteSentence` reports the result of `readOriginList`
+	 * once for the group. amount rows have individual indexed names.
 	 */
 	allowed_origins: z.array(z.string()).check((ctx) => {
 		const problem = screenProblem(readOriginList(ctx.value).problem);
@@ -270,12 +248,8 @@ export const FORM_FIELD_RULES = {
 		}
 	}),
 	/**
-	 * the add box under the sites, which is never stored as itself.
-	 *
-	 * the screen's Add press turns what is typed into a ticked row, and a site still typed here when
-	 * the form is saved is added the same way rather than dropped (`formInputValues` in
-	 * `$lib/server/forms/form-input.ts`). so what is stated about it is `newSiteRule` below, which
-	 * reads it beside the ticked sites; blank is nothing to add.
+	 * the deployer's pending address. saving before pressing Enter still adds it to the selected
+	 * sites (`formInputValues` in `$lib/server/forms/form-input.ts`).
 	 */
 	new_site: z.string().optional(),
 	/**
@@ -432,7 +406,7 @@ export function pinnedProgramRule(ctx: z.core.ParsePayload<ProgramBoxes>): void 
  * authority on what may be stored.
  *
  * an issue per offending row rather than one sentence naming them all, which the sites group beside
- * it cannot do: a tick box has no name of its own, where a row is an input with an indexed one. a
+ * it cannot do: a chip shares its input name, where a row is an input with an indexed one. a
  * row's own message is what lets an operator read the refusal off the box they have to edit, and
  * `readSuggestedAmounts` numbers its rows by their position in the submitted list — blanks and
  * repeats skipped rather than renumbered — so the key names the box the figure is actually in.
@@ -469,9 +443,9 @@ type OriginBoxes = { allowed_origins: string[]; new_site?: string | undefined };
 /**
  * a site still typed in the add box, read the way the save will read it.
  *
- * object-level because the cap counts the ticked sites and the typed one together, and a `.check()`
+ * object-level because the cap counts the selected sites and the typed one together, and a `.check()`
  * on the key cannot see a sibling. keyed `new_site`, the box the fundraiser typed into, so the
- * sentence stands under it. a site already ticked is not a problem — the save adds nothing — so
+ * sentence stands under it. a site already selected is not a problem — the save adds nothing — so
  * the cap reads the list `readOriginList` would store, which counts it once.
  */
 export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
@@ -526,7 +500,7 @@ export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
  * editor rather than a box, argued on its own field block above.
  *
  * the two list fields take `.prefault([])` and not `.default([])`, and the difference is the whole
- * rule. a group with nothing in it — no ticked box, no typed row — is absent from a submitted body
+ * rule. a group with nothing in it — no selected site, no typed row — is absent from a submitted body
  * rather than empty, so something has to stand in; but `.default()` hands its value back without
  * ever running the check above it, so a rule that could refuse the empty list would never see it.
  * `.prefault([])` feeds it through the same check a rendered page's empty group meets.
@@ -588,25 +562,24 @@ export const FORM_INPUT_FORM = z
 export type FormInputForm = z.infer<typeof FORM_INPUT_FORM>;
 
 /**
- * the sites as a member submits them: the tick boxes and no add box, which only the deployer is
- * drawn (`$lib/admin/forms/origins-fields.tsx`). the add box is a text box, so `defineForm` counts
- * it as one that must arrive, and a member's body carrying none would be refused as incomplete
+ * a member submits selected sites only. their search text must never become a new site.
+ * including `new_site` would make `defineForm` require a field the member never submits
  * (`$lib/server/conform.ts`).
  */
-const FORM_TICKED_ORIGINS_FIELDS = {
+const FORM_MEMBER_ORIGINS_FIELDS = {
 	allowed_origins: FORM_ORIGINS_FIELDS.allowed_origins
 } as const;
 
 /**
- * the create screen as a member submits it: the same boxes less the add box. the rules are the
+ * the create screen as a member submits it: the same fields without `new_site`. the rules are the
  * whole-form schema's, so the two cannot drift.
  */
-export const FORM_INPUT_FORM_TICKED = z
+export const FORM_INPUT_FORM_MEMBER = z
 	.object({
 		...FORM_NAME_FIELDS,
 		...FORM_PROGRAM_FIELDS,
 		...FORM_GIVING_FIELDS,
-		...FORM_TICKED_ORIGINS_FIELDS
+		...FORM_MEMBER_ORIGINS_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)
@@ -638,8 +611,8 @@ export const FORM_GIVING_INPUT = z
 	.check(boundsRule)
 	.check(suggestedAmountsRule);
 export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS).check(newSiteRule);
-/** the sites group as a member saves it, with no add box: `FORM_INPUT_FORM_TICKED` says why. */
-export const FORM_ORIGINS_TICKED_INPUT = z.object(FORM_TICKED_ORIGINS_FIELDS);
+/** the sites group as a member saves it, without `new_site`: `FORM_INPUT_FORM_MEMBER` says why. */
+export const FORM_ORIGINS_MEMBER_INPUT = z.object(FORM_MEMBER_ORIGINS_FIELDS);
 
 /** where a page's donation box opens, one checkbox each, absent when unticked. */
 export const PAGE_SWITCH_FIELDS = {

@@ -367,7 +367,7 @@ export type WalletHostStanding = (typeof WALLET_HOST_STANDINGS)[number];
  *
  * `own` is the address the deployment answers on, and exactly one line carries it: the donation
  * page a deployment serves is stored on no form (AGENTS.md), so the console draws that line as the
- * donation page and every other as a site a form is ticked on. it is a flag rather than a separate
+ * donation page and every other as a site selected on a form. it is a flag rather than a separate
  * member of the reading because it is the same registration on the same account either way — what
  * differs is only the words a screen puts beside it.
  *

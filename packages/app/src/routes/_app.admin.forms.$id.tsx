@@ -41,7 +41,7 @@ import {
 	FORM_GIVING_INPUT,
 	FORM_NAME_INPUT,
 	FORM_ORIGINS_INPUT,
-	FORM_ORIGINS_TICKED_INPUT,
+	FORM_ORIGINS_MEMBER_INPUT,
 	FORM_PROGRAM_INPUT
 } from '$lib/forms/input-schema';
 import { PROGRAM_MODE_LABELS } from '$lib/forms/program-modes';
@@ -75,6 +75,7 @@ import {
 	readForm,
 	readFormSites,
 	readOwningPage,
+	readSiteUses,
 	updateFormGiving,
 	updateFormName,
 	updateFormOrigins,
@@ -114,7 +115,7 @@ import type { Route } from './+types/_app.admin.forms.$id';
 //
 // a form screen carries only what that form decides. how often a gift may repeat and what a donor
 // may pay by are the deployment's — neither is read here and neither is drawn. the sites are this
-// form's own: the boxes offer every site any form is on, and a save changes this form's list and
+// form's own: the field suggests sites other forms use, and a save changes this form's list and
 // no other (`$lib/admin/forms/origins-fields.tsx`).
 //
 // this screen reports the writes its own buttons performed and no others. a create is not one of
@@ -156,14 +157,14 @@ const FORM_EDIT_PROGRAM = defineForm({ id: PROGRAM_FORM_ID, schema: FORM_PROGRAM
 const FORM_EDIT_GIVING = defineForm({ id: GIVING_FORM_ID, schema: FORM_GIVING_INPUT });
 const FORM_EDIT_ORIGINS = defineForm({ id: ORIGINS_FORM_ID, schema: FORM_ORIGINS_INPUT });
 /**
- * the same group as a member submits it: the ticks alone, because a member is drawn no add box.
+ * the same group as a member submits it: the selected sites alone, since a member can only pick.
  * a `new_site` in a member's body passes this schema unread, and `saveOrigins` below reads it into
- * the sites like a tick: the not-found when no form holds its host, and saved when some form does —
+ * the sites like a selection: the not-found when no form holds its host, and saved when some form does —
  * unless the parser refuses the line, which is a bare 400 (`saveOrigins` gives examples).
  */
-const FORM_EDIT_ORIGINS_TICKED = defineForm({
+const FORM_EDIT_ORIGINS_MEMBER = defineForm({
 	id: ORIGINS_FORM_ID,
-	schema: FORM_ORIGINS_TICKED_INPUT
+	schema: FORM_ORIGINS_MEMBER_INPUT
 });
 const FORM_ARCHIVE = defineForm({ id: ARCHIVE_FORM_ID, schema: z.object({}) });
 
@@ -281,7 +282,7 @@ const WRITE_FAILED = 'Saving this group failed and nothing was changed. Try agai
  * an agent reads it.
  */
 const NOT_HERE =
-	'No new sites save for a member’s session. A member ticks the sites a form already uses; a new ' +
+	'No new sites save for a member’s session. A member picks the sites a form already uses; a new ' +
 	'site is added from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
 
 /** what a refused archive says when the write threw. */
@@ -353,9 +354,7 @@ function isEditableStatus(value: string): value is EditableFormStatus {
  * the amounts open on one blank row where the form suggests none, and the blank is not a value:
  * `readSuggestedAmounts` in `$lib/forms/amounts.ts` drops a row nobody typed into. what it buys is a
  * box to type in on a form with no tiles yet, instead of a group whose only control is an Add. the
- * sites take no such padding and must not — they are tick boxes drawn from every form's sites, so a
- * blank entry would be a box the screen has nothing to draw for. the add box under them opens
- * empty.
+ * sites need no padding: each chip is a complete address and the input opens empty.
  */
 function editorBoxes(values: FormInputValues) {
 	const status = values.status;
@@ -444,7 +443,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	let record: Awaited<ReturnType<typeof readForm>>;
 	let owner: Awaited<ReturnType<typeof readOwningPage>>;
 	let profile: Awaited<ReturnType<typeof readOrgProfile>>;
-	let sites: string[];
+	let sites: Awaited<ReturnType<typeof readSiteUses>>;
 	let programs: Awaited<ReturnType<typeof readActivePrograms>>;
 
 	try {
@@ -461,8 +460,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		// on this screen — it is read because this is where a form is set live, and publishing one
 		// while those columns are blank produces a form that serves nothing.
 		//
-		// the third is every site any form of this deployment is on, which the tick boxes are drawn
-		// from. it is read for an archived form too, which that reading of the screen does not draw:
+		// the third read pairs sites with the other forms using them. it runs even for an archived form:
 		// whether this form is archived is `record`'s to say and `record` is read in the same batch,
 		// so the only way to skip it would be to await the row first and the list after — a second
 		// round trip on every reading of the page that is not archived.
@@ -474,7 +472,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		[record, profile, sites, programs, owner] = await Promise.all([
 			readForm(db, params.id),
 			readOrgProfile(db),
-			readFormSites(db),
+			readSiteUses(db, params.id),
 			readActivePrograms(db),
 			readOwningPage(db, params.id, Date.now())
 		]);
@@ -573,11 +571,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// read on Payments, and ./_app.admin.forms._index.tsx's header states that in full.
 			snippet: formSnippet(url.origin, record.id),
 			readiness,
-			// every site any form of this deployment is on, sorted — one tick box each, with this form's
-			// own set ticked. the whole union rather than the ticked ones: a site another form is on is
-			// one tick away from this one.
 			sites,
-			// the deployment's own address, which the boxes lead with ticked and locked: a form loads
+			// the deployment's own address, shown as a fixed chip: a form loads
 			// there whatever it holds.
 			ownSite: url.origin,
 			// every cause this deployment still offers, as the two values the picker draws. the
@@ -606,7 +601,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			giftsBlocked: anyBlocker(lines),
 			// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
 			// is worded for who can fix each line, and only the deployer adds a site no form is on yet —
-			// `saveOrigins` below refuses one from anyone else, who is drawn the boxes and no add box.
+			// `saveOrigins` below refuses one from anyone else, whose picker submits no typed site.
 			deployer: context.get(staff).id === STAFF_USER_ID,
 			// which group's save just landed here, so the confirmation is drawn on the button that did
 			// it rather than in a banner four buttons would share. `null` for a marker no group
@@ -712,7 +707,7 @@ export async function action(args: Route.ActionArgs) {
 			// filtered `<option>` list is markup and markup is not what stops a POST.
 			//
 			// a form on no site is not one of them. a form is made ahead of the site it goes on, so an
-			// empty list publishes and the form serves wherever a site is ticked later.
+			// empty list publishes and the form serves wherever a site is selected later.
 			//
 			// they withhold the move to Live and not Live itself, so the row's stored status is read
 			// beside them. that read can stand in for the status the submitted version was drawn
@@ -848,10 +843,10 @@ export async function action(args: Route.ActionArgs) {
 	 * save the sites this form may be loaded from, then bring the processor's wallet registrations
 	 * level behind every form's sites.
 	 *
-	 * a member ticks and unticks the sites some form already uses. a site no form is on yet is **the
+	 * a member selects and removes the sites some form already uses. a site no form is on yet is **the
 	 * deployer's session's and no other's**, the predicate Payments gates on
 	 * (./_app.admin.payments.tsx): a new site is one this deployment then serves and registers for
-	 * Apple Pay and Google Pay. a member is drawn no add box, so a POST from one naming any other site
+	 * Apple Pay and Google Pay. a member can only pick, so a POST from one naming any other site
 	 * is a body this screen could not have sent, and it gets the not-found rather than a refusal
 	 * naming a box.
 	 *
@@ -865,9 +860,9 @@ export async function action(args: Route.ActionArgs) {
 		const db = context.get(database);
 		const submission = deployer
 			? parseForm(body, FORM_EDIT_ORIGINS)
-			: parseForm(body, FORM_EDIT_ORIGINS_TICKED);
+			: parseForm(body, FORM_EDIT_ORIGINS_MEMBER);
 		// a site typed in `new_site` is in here already (`formInputValues`), so a member's typed site
-		// is read against the known ones like a ticked one.
+		// is read against the known ones like a selected one.
 		const values = formInputValues(body, new URL(request.url).origin);
 
 		if (!deployer && (values.allowed_origins ?? []).length > 0) {
@@ -875,7 +870,7 @@ export async function action(args: Route.ActionArgs) {
 			try {
 				known = await readFormSites(db);
 			} catch (e) {
-				console.error('reading the sites a member may tick failed:', e);
+				console.error('reading the sites a member may pick failed:', e);
 				return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
 			}
 			if (newSitesIn(values.allowed_origins ?? [], known).length > 0) notFound(NOT_HERE);
@@ -888,7 +883,7 @@ export async function action(args: Route.ActionArgs) {
 			// names a host some form holds, so the check above passes it, but is a line the parser will
 			// not store — such as an `http://` spelling of a held `https://` host, or a site that takes
 			// the list over the cap. the member schema has no `newSiteRule` to read that line. a member's
-			// screen draws no add box to send that body, so it gets a bare 400.
+			// screen cannot send that body, so it gets a bare 400.
 			return invalid(400, submission.reject());
 		}
 
@@ -1094,11 +1089,7 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 			{/* a section with no form of its own: what an operator takes away from this screen. */}
 			<Section card>
 				<h2>Snippet</h2>
-				<p className="adm-prose">
-					{deployer
-						? 'Paste this into any page on one of the sites ticked above.'
-						: 'Paste this into any page on one of the sites ticked above.'}
-				</p>
+				<p className="adm-prose">Paste this into any page on one of the sites above.</p>
 				{/* captioned because this screen's slab stands under a heading naming the record and
 				    not the thing in the box, and `record` beside it is what tells one form's snippet
 				    from another's at the copy control. */}
@@ -1300,7 +1291,7 @@ function Editor({
 				</Section>
 			</Form>
 
-			{/* a member ticks from the sites a form already uses and is drawn no add box: `saveOrigins`
+			{/* a member can only pick sites that a form already uses: `saveOrigins`
 			    refuses a member's body naming any other site. */}
 			<Form method="post" {...getFormProps(originsForm)}>
 				<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
@@ -1312,9 +1303,9 @@ function Editor({
 							name: originsFields.allowed_origins.name,
 							errors: originsFields.allowed_origins.errors,
 							// a repeated input's value arrives as a list, and as the bare string where
-							// exactly one box was ticked — so it is read back as a list either way rather
+							// exactly one site was selected — so it is read back as a list either way rather
 							// than asserted to be one.
-							ticked: tickedSites(originsFields.allowed_origins.initialValue)
+							selected: selectedSites(originsFields.allowed_origins.initialValue)
 						}}
 						newSite={
 							data.deployer
@@ -1343,12 +1334,12 @@ function Editor({
 }
 
 /**
- * the ticked sites, as conform holds them after a submission.
+ * the selected sites, as conform holds them after a submission.
  *
- * a group of one ticked box arrives as the bare string rather than as a list of one, and a group
- * with none arrives absent — so both are read back as the list the boxes are drawn from.
+ * a group of one selected site arrives as the bare string rather than as a list of one, and a group
+ * with none arrives absent — so both are read back as the list the chips are drawn from.
  */
-function tickedSites(value: string | (string | undefined)[] | undefined): string[] {
+function selectedSites(value: string | (string | undefined)[] | undefined): string[] {
 	if (value === undefined) return [];
 	if (typeof value === 'string') return [value];
 	return value.filter((site): site is string => typeof site === 'string');
@@ -1464,9 +1455,7 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 				<div className="adm-setting">
 					<dt className="adm-setting__label">Sites</dt>
 					{/* the one row that reads as a sentence rather than a dash, because a form with no
-					    site is the reason this record is worth reading at all. the same words the sites
-					    group's hint leads with ($lib/admin/forms/origins-fields.tsx): a form is pageless,
-					    so one with nothing ticked is on no page. */}
+					    site is the reason this record is worth reading at all. a form is pageless, so one with no sites is on no page. */}
 					{origins.length === 0 ? (
 						<dd className="adm-setting__value">Not on any site yet.</dd>
 					) : (

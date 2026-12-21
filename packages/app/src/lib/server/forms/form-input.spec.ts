@@ -195,9 +195,6 @@ describe('parseFormInput — the sites', () => {
 	});
 
 	it('skips blank and whitespace-only boxes rather than calling them errors', () => {
-		// a row an operator added and never typed into is the state "Add another origin" leaves
-		// the group in every time. rejecting one would mean pressing Add and immediately being
-		// told off for it.
 		expect(stored('', ' https://acme.org ', '\t', 'https://give.acme.org')).toEqual([
 			'https://acme.org',
 			'https://give.acme.org'
@@ -206,8 +203,7 @@ describe('parseFormInput — the sites', () => {
 
 	it('accepts no sites at all as an empty list', () => {
 		// a valid state, not a missing value: no site may embed this form yet, which is
-		// exactly what a form is born as. all three spellings of it — one blank box, which is
-		// what a fresh create screen draws; no boxes; and no key in the body at all.
+		// exactly what a form is born as. a new form submits no key for the sites.
 		expect(stored('')).toEqual([]);
 		expect(stored()).toEqual([]);
 		const { allowed_origins: _absent, ...withoutTheBox } = complete();
@@ -215,10 +211,7 @@ describe('parseFormInput — the sites', () => {
 	});
 
 	it('refuses a repeat rather than storing the list one site shorter', () => {
-		// the tick boxes carry one row per site, so a repeat here is a stale tab or
-		// a hand-built body rather than an operator's own paste — and it is refused all the same,
-		// because the rule is `readOriginList`'s and both surfaces read the one rule. what makes
-		// that reach this parse is the clean stage above leaving the repeats in.
+		// the parser itself rejects duplicates even though `formInputValues` deduplicates a screen submission.
 		expect(problem('https://b.example', 'https://a.example', 'https://b.example')).toBe(
 			'duplicate site'
 		);
@@ -703,21 +696,21 @@ describe('the program group', () => {
 	});
 });
 
-/** a body as the sites group posts it: one entry per ticked box, then the add box. */
-function sitesBody(ticked: string[], typed: string): FormData {
+/** a body as the sites group posts it: one entry per selected site, then the site input. */
+function sitesBody(selected: string[], typed: string): FormData {
 	const body = new FormData();
-	for (const site of ticked) body.append('allowed_origins', site);
+	for (const site of selected) body.append('allowed_origins', site);
 	body.set('new_site', typed);
 	return body;
 }
 
-describe('formInputValues — a site still typed in the add box', () => {
-	it('is added to the ticked sites, never dropped, when save is pressed before Add', () => {
+describe('formInputValues — a site typed but not yet added', () => {
+	it('is added to the selected sites, never dropped, when save is pressed before Enter', () => {
 		const values = formInputValues(sitesBody(['https://acme.org'], '  www.charity.org  '));
 		expect(values.allowed_origins).toEqual(['https://acme.org', 'www.charity.org']);
 	});
 
-	it('adds nothing for a site already ticked, however it was typed', () => {
+	it('adds nothing for a site already selected, however it was typed', () => {
 		// `sameSite` in `@better-giving/operator/origins` is the rule: a scheme left off and a
 		// different case are the same site, so the save is not refused as a repeat.
 		const values = formInputValues(sitesBody(['https://acme.org'], 'ACME.org'));
@@ -731,7 +724,7 @@ describe('formInputValues — a site still typed in the add box', () => {
 	});
 
 	it('adds nothing for the deployment’s own site, however it was typed', () => {
-		// the add box drops it the same way (`add` in $lib/admin/forms/origins-fields.tsx).
+		// the site input drops it the same way (`add` in $lib/admin/forms/origins-fields.tsx).
 		const values = formInputValues(
 			sitesBody(['https://acme.org'], 'Donations.example.workers.dev/give'),
 			'https://donations.example.workers.dev'
@@ -740,7 +733,7 @@ describe('formInputValues — a site still typed in the add box', () => {
 	});
 });
 
-describe('formInputValues — a site ticked twice', () => {
+describe('formInputValues — a site selected twice', () => {
 	it('keeps the first and drops the repeat, so a save is not refused for it', () => {
 		const values = formInputValues(
 			sitesBody(['https://acme.org', 'https://www.charity.org', 'https://ACME.org'], '')

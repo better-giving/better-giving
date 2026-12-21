@@ -76,13 +76,13 @@ function record(
 			nameBoxes: { name: values.name, status },
 			programBoxes: { program_mode: 'none', program_id: '' },
 			givingBoxes: { min_minor: '5', max_minor: '100', suggested_amounts: ['25'] },
-			originsBoxes: { allowed_origins: ['https://example.org'] }
+			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
 		},
 		values,
 		snippet: '<script src="https://example.org/embed.js"></script>',
 		readiness,
 		deployer,
-		sites: ['https://example.org', 'https://www.charity.org'],
+		sites: [{ site: 'https://www.charity.org', forms: ['Gala'] }],
 		ownSite: 'https://give.example.org',
 		programs: [],
 		retiredProgram: null,
@@ -112,8 +112,10 @@ function screen({
 } = {}): {
 	root: HTMLElement;
 	posted: string[];
+	bodies: FormData[];
 } {
 	const posted: string[] = [];
+	const bodies: FormData[] = [];
 	const Stub = createRoutesStub([
 		{
 			id: 'record',
@@ -129,7 +131,9 @@ function screen({
 					matches: []
 				}),
 			action: async ({ request }) => {
-				posted.push(String((await request.formData()).get(WHICH_FORM)));
+				const body = await request.formData();
+				bodies.push(body);
+				posted.push(String(body.get(WHICH_FORM)));
 				return redirect(RECORD);
 			}
 		}
@@ -140,7 +144,7 @@ function screen({
 			hydrationData: { loaderData: { record: null } }
 		})
 	);
-	return { root, posted };
+	return { root, posted, bodies };
 }
 
 /** the button reading `label`, found the way an operator finds it. */
@@ -324,7 +328,9 @@ it('shows Live in the status box of a live form while nothing blocks', () => {
 it('draws no readiness band and no status note on a deployment ready to publish', () => {
 	const { root } = screen();
 
-	expect(root.querySelector('[role="alert"]')).toBe(null);
+	for (const alert of root.querySelectorAll('[role="alert"]')) {
+		expect(alert.textContent).toBe('');
+	}
 	expect(root.textContent).not.toContain('Live is unavailable');
 });
 
@@ -336,22 +342,39 @@ function statusBoxId(root: HTMLElement): string {
 	return id;
 }
 
-it('lets a member tick a site and save, with no add box and a line saying who adds one', async () => {
-	// `saveOrigins` takes a member's ticks of sites some form is on; only the deployer adds one.
-	const { root, posted } = screen({ deployer: false });
+it('lets a member pick a suggested site and save without posting a typed address', async () => {
+	const { root, bodies } = screen({ deployer: false });
 	expect(root.querySelector('input[name="new_site"]')).toBeNull();
 	expect(root.textContent).toContain('Only an admin can add a new site.');
 
-	const charity = root.querySelector<HTMLInputElement>(
-		'input[name="allowed_origins"][value="https://www.charity.org"]'
-	);
-	if (charity === null) throw new Error('the screen drew no box for a site another form is on');
-	act(() => charity.click());
+	const input = root.querySelector<HTMLInputElement>('#form-edit-origins input[role="combobox"]');
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	for (const key of ['ArrowDown', 'Enter']) {
+		await act(async () => {
+			input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		});
+	}
 	await press(buttonReading(root, 'Save where it may be used'));
-	expect(posted).toEqual(['form-edit-origins']);
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
+		'https://example.org',
+		'https://www.charity.org'
+	]);
+	expect(bodies[0]?.has('new_site')).toBe(false);
 });
 
-it('draws the deployer the add box and no line about who adds a site', () => {
+it('lets a member remove the last selected site and save', async () => {
+	const { root, bodies } = screen({ deployer: false });
+	const remove = root.querySelector<HTMLButtonElement>(
+		'#form-edit-origins button[aria-label*="example.org"]'
+	);
+	if (!remove) throw new Error('the site has no remove button');
+	await press(remove);
+	await press(buttonReading(root, 'Save where it may be used'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([]);
+});
+
+it('lets the deployer type a new site without the member hint', () => {
 	const { root } = screen();
 	expect(root.querySelector('input[name="new_site"]')).not.toBeNull();
 	expect(root.textContent).not.toContain('Only an admin can add a new site.');

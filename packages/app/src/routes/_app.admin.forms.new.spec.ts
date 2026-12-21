@@ -69,9 +69,8 @@ type Rejection = {
  * a body as this screen's markup writes it.
  *
  * the amounts are a repeating row editor, so each row carries its own indexed name — the one
- * bracket a submitted body may hold (`$lib/server/conform.ts`) — and the sites are a checkbox group,
- * so each ticked box repeats one name. a value stated as an empty list is a box the browser did not
- * send at all, which is what an unticked group and a box with no control are.
+ * bracket a submitted body may hold (`$lib/server/conform.ts`) — and the sites all repeat one name.
+ * a form with no sites submits no key for the group.
  */
 function bodyOf(fields: Record<string, string | string[]>): FormData {
 	const body = new FormData();
@@ -156,7 +155,7 @@ describe('/admin/forms/new save — what never reaches the database', () => {
 		expect(data.form.valid).toBe(false);
 		// a write that failed is a banner, and there was no write.
 		expect(data.form.message).toBeUndefined();
-		// the sites are deliberately not on this list. a group with nothing ticked submits no key at
+		// the sites are deliberately not on this list. a group with nothing selected submits no key at
 		// all and `.prefault([])` feeds that absence through the schema, which states nothing about an
 		// empty list: a form is made ahead of the site it goes on.
 		expect(Object.keys(data.form.errors).sort()).toEqual([

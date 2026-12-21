@@ -1,6 +1,5 @@
-import { Button } from '@better-giving/operator/components/controls/Button';
-import { CheckboxGroup } from '@better-giving/operator/components/forms/CheckboxGroup';
-import { Field } from '@better-giving/operator/components/forms/Field';
+import { Combobox, createListCollection } from '@ark-ui/react/combobox';
+import { Mark } from '@better-giving/operator/components/status/Mark';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import {
 	MAX_ALLOWED_ORIGINS,
@@ -9,265 +8,348 @@ import {
 	sameSite,
 	siteLabel
 } from '@better-giving/operator/origins';
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useMemo, type ReactNode, useRef, useState } from 'react';
 import { FORM_FIELD_LABELS } from '$lib/forms/fields';
 import { siteSentence } from '$lib/forms/input-schema';
 
-// where a donation form may be used: one tick box per site any form of this deployment is on, with
-// this form's own set ticked, and a box that adds a site to this form.
+// a form's allowed_origins is the only list there is. the suggestions come from the other
+// forms (readSiteUses in $lib/server/forms/queries.ts). removing a tag changes only this form.
 //
-// a form's own `allowed_origins` is the only list there is. the boxes are drawn from the union of
-// every form's list (`readFormSites` in `$lib/server/forms/queries.ts`), so a site added to one form
-// is offered on the next, and unticking it here takes it off this form and no other.
-//
-// the deployment's own donation page leads, ticked and locked: a form loads on the address the
-// deployment serves whatever it holds (`allowed_origins` in `$lib/forms/input-schema.ts`), so the
-// box says so rather than offering a choice it cannot keep. it carries no name, so it submits
-// nothing and the page is never stored as a site. its words keep the ink of the rows beside it
-// (`locked` in `@better-giving/operator/components/forms/CheckboxGroup`): it is part of the answer,
-// and quieted it fell under the contrast a line the operator reads needs.
+// the deployment's donation page works whatever the list holds, so its fixed tag submits nothing.
+// the admin's input submits as new_site even before Enter, so saving a typed address keeps it
+// (formInputValues in $lib/server/forms/form-input.ts). a member's search has no name. newSitesIn
+// in the same file checks their picks on save.
 //
 // one of the group components — see ./name-fields.tsx for why each takes its own boxes rather than
 // a form.
-//
-// the add box submits as `new_site`, and Add turns what is typed into a ticked row without a round
-// trip. the rules are `readOriginList` in `@better-giving/operator/origins` and their words are
-// `siteSentence`, the same pair the save runs, so a site Add takes is one the save takes. a site
-// still typed in the box when the form is saved is added rather than dropped (`formInputValues` in
-// `$lib/server/forms/form-input.ts`), and a refusal about it comes back under the box.
-//
-// a site typed that is already a row is not added twice: its box is ticked and focused, so the
-// press answers with the row it meant, and no refusal is drawn. the save does the same with a list
-// that names a site twice (`formInputValues` in `$lib/server/forms/form-input.ts`).
-//
-// a member ticks from the rows and saves like the deployer does, and is drawn no add box: in its
-// place a line says who adds a new site, and the actions refuse a member's body that names a site
-// no form is on yet (`newSitesIn` in `$lib/server/forms/form-input.ts`).
 
-/**
- * what the hint over the boxes says to the deployer where this form is the first to name a site. a
- * member there is drawn no hint, only `ADMIN_ADDS_SITES`: the hint asks for what they cannot do.
- */
-const FIRST_SITE = 'Add each site you’ll paste this form on.';
-/** what it says where there are sites to tick. */
-const TICK_SITES =
-	'Tick each site you’ll paste this form on. Unticking one changes only this form.';
-/** the second line under the donation page, which is ticked and locked. */
-const OWN_SITE_NOTE = 'Your donation page, always included.';
-/** the second line under a test address on the operator's own computer. */
-const TEST_SITE_NOTE = 'A test address on this computer. Apple Pay and Google Pay never show here.';
-/** where Apple Pay and Google Pay show, under the sites. */
 const WALLETS_AFTER_SAVE =
 	'A few minutes after you save, donors see Apple Pay in Safari on an Apple device with a card in Wallet, and Google Pay in Chrome with a card saved in Google.';
 
-/** the group's heading. */
 export const ORIGINS_TITLE = 'Where it may be used';
-/** what a member is told where the deployer is drawn the add box. */
 export const ADMIN_ADDS_SITES = 'Only an admin can add a new site.';
 
-type OriginsBox = {
-	/** the group's own id, which the message under it is named from. */
-	readonly id: string;
-	/** the name every tick box carries, which is what the browser repeats per ticked value. */
-	readonly name: string;
-	/** whatever the last save refused the group with. one sentence for the whole group. */
-	readonly errors?: string[] | undefined;
-	/** the sites this form is on, as the form holds them. */
-	readonly ticked: readonly string[];
-};
-
-type NewSiteBox = {
-	readonly id: string;
-	readonly name: string;
-	/** whatever the last save refused the typed site with. */
-	readonly errors?: string[] | undefined;
-	/** what the box held when the last save was refused, so a refused site is still there to fix. */
-	readonly initialValue?: string | undefined;
-};
+type SiteUse = { site: string; forms: string[] };
 
 type FormOriginsFieldsProps = {
-	/** the sites box, which is a group of controls rather than one. */
-	readonly box: OriginsBox;
-	/** the add box under it, or `null` for a member, who ticks from the rows and adds none. */
-	readonly newSite: NewSiteBox | null;
-	/** every site any form of this deployment is on, sorted, as the loader read it. */
-	readonly sites: readonly string[];
-	/** the deployment's own address, which leads the list ticked and locked. */
+	readonly box: {
+		readonly id: string;
+		readonly name: string;
+		readonly errors?: string[] | undefined;
+		readonly selected: readonly string[];
+	};
+	readonly newSite: {
+		readonly id: string;
+		readonly name: string;
+		readonly errors?: string[] | undefined;
+		readonly initialValue?: string | undefined;
+	} | null;
+	readonly sites: readonly SiteUse[];
 	readonly ownSite: string;
-	/**
-	 * the group's own submit, at the foot of the group it saves. absent on the create screen, which
-	 * has one submit for all four groups.
-	 */
+	/** the edit screen saves this group separately. create has one submit for all four groups. */
 	readonly footer?: ReactNode;
 };
 
-/**
- * whether a stored site is a test address on the operator's own computer: the rules take `http://`
- * for those and nothing else (`isLoopbackHttp` in `@better-giving/operator/origins`).
- */
-function isTestSite(origin: string): boolean {
-	return origin.startsWith('http://');
+function otherForms(names: string[]) {
+	if (names.length === 0) return null;
+	if (names.length === 1) return `On your ${names[0]} form`;
+	if (names.length === 2) return `On your ${names[0]} and ${names[1]} forms`;
+	return `On your ${names[0]}, ${names[1]} and ${names.length - 2} more forms`;
 }
 
-/**
- * the rows under the donation page: every site this form holds, every site added on this screen and
- * every site offered, once each by the rule the save dedupes on, sorted, and never the page. where
- * two spellings name one site, the first met is the row, so this form's own lists go first: a row
- * drawn as another form's port of the same host would show unticked, and the next save would drop
- * this form's own.
- */
-function siteRows(ownSite: string, lists: readonly (readonly string[])[]): string[] {
-	const rows: string[] = [];
-	for (const site of lists.flat()) {
-		if (sameSite(site, ownSite) || rows.some((row) => sameSite(row, site))) continue;
-		rows.push(site);
-	}
-	return rows.sort();
+function hint(member: boolean, suggestions: boolean) {
+	if (member)
+		return suggestions ? `Pick a site your other forms use. ${ADMIN_ADDS_SITES}` : ADMIN_ADDS_SITES;
+	return suggestions
+		? 'Pick a site your other forms use, or type a new one and press Enter.'
+		: 'Type each site you’ll paste this form on and press Enter.';
 }
 
-export function FormOriginsFields({
-	box,
-	newSite,
-	sites,
-	ownSite,
-	footer
-}: FormOriginsFieldsProps) {
-	const group = useRef<HTMLFieldSetElement>(null);
-	// the rows' ids are stated from `useId`, because a second mount would otherwise give two boxes
-	// one id and name the wrong note.
-	const uid = useId();
-
-	// the sites added on this screen since the boxes were last seeded, held against the seed they
-	// were added under: a landed save, whose seed now holds them, starts the screen over rather than
-	// keeping a row the save left out.
-	const seed = box.ticked.join('\n');
-	const [held, setHeld] = useState<{ seed: string; sites: string[] }>({ seed, sites: [] });
-	const added = held.seed === seed ? held.sites : [];
-	const [refusal, setRefusal] = useState<string | null>(null);
-
-	const rows = siteRows(ownSite, [box.ticked, added, sites]);
-	const typedError = refusal ?? newSite?.errors?.[0];
-	const originsError = box.errors?.[0];
-
-	/** the tick box drawn for a site, if there is one. */
-	function boxFor(site: string): HTMLInputElement | undefined {
-		const boxes = group.current?.querySelectorAll<HTMLInputElement>(`input[name="${box.name}"]`);
-		return [...(boxes ?? [])].find((each) => sameSite(each.value, site));
-	}
-
-	function add() {
-		if (newSite === null) return;
-		// found by its name inside the group rather than held by a ref: `Field` takes none.
-		const input = group.current?.querySelector<HTMLInputElement>(`input[name="${newSite.name}"]`);
-		const typed = input?.value.trim() ?? '';
-		if (input == null || typed === '') return;
-
-		const read = readOriginList([typed]);
-		const origin = read.origins[0];
-		if (read.problem !== null || origin === undefined) {
-			setRefusal(siteSentence(read.problem ?? ORIGIN_PROBLEMS.invalid));
-			return;
-		}
-
-		setRefusal(null);
-		if (sameSite(origin, ownSite)) {
-			input.value = '';
-			return;
-		}
-
-		// a site already a row is ticked and focused rather than added twice. `click` and not a
-		// write to `checked`, so the form hears the change as it hears a press.
-		const existing = boxFor(origin);
-		if (existing !== undefined) {
-			if (!existing.checked) existing.click();
-			existing.focus();
-			input.value = '';
-			return;
-		}
-
-		const ticked = group.current?.querySelectorAll(`input[name="${box.name}"]:checked`).length ?? 0;
-		if (ticked >= MAX_ALLOWED_ORIGINS) {
-			setRefusal(siteSentence(ORIGIN_PROBLEMS.tooMany));
-			return;
-		}
-
-		setHeld({ seed, sites: [...added, origin] });
-		input.value = '';
-	}
-
-	// Enter in the box adds the site rather than saving the form, which is what the button beside
-	// it says the box is for.
-	function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-		if (event.key !== 'Enter') return;
-		event.preventDefault();
-		add();
-	}
-
-	const items = [
-		{
-			id: `${uid}-own`,
-			label: siteLabel(ownSite),
-			sub: OWN_SITE_NOTE,
-			checked: true,
-			readOnly: true,
-			disabled: true,
-			locked: true
-		},
-		...rows.map((site) => ({
-			id: `${uid}-${site}`,
-			label: siteLabel(site),
-			...(isTestSite(site) ? { sub: TEST_SITE_NOTE } : {}),
-			name: box.name,
-			value: site,
-			defaultChecked: box.ticked.includes(site) || added.includes(site)
-		}))
-	];
-
+export function FormOriginsFields(props: FormOriginsFieldsProps) {
+	// seed from the saved list or the refused submission. re-rendering the form while an operator
+	// edits another field must leave the pending picks and the text in place.
+	const seed = JSON.stringify([
+		props.box.selected,
+		props.newSite?.initialValue,
+		props.box.errors,
+		props.newSite?.errors
+	]);
 	return (
 		<>
 			<h2>{ORIGINS_TITLE}</h2>
-
-			<fieldset className="adm-fieldset" ref={group}>
-				<legend className="adm-fieldset__legend">{FORM_FIELD_LABELS.allowed_origins}</legend>
-
-				{/* the group without its own legend, because the fieldset above already names it and a
-				    group nested in a group tells a reader there are two. each row names itself rather
-				    than taking a name from the group, so the locked page row submits nothing. */}
-				<CheckboxGroup
-					id={box.id}
-					items={items}
-					hint={rows.length > 0 ? TICK_SITES : newSite === null ? undefined : FIRST_SITE}
-					error={originsError === undefined ? undefined : <MarkedText text={originsError} />}
-				/>
-
-				{newSite === null ? (
-					<p className="adm-hint">{ADMIN_ADDS_SITES}</p>
-				) : (
-					<Field
-						id={newSite.id}
-						name={newSite.name}
-						label="Add a site"
-						defaultValue={newSite.initialValue ?? ''}
-						placeholder="www.example.org"
-						inputMode="url"
-						autoCapitalize="none"
-						autoComplete="off"
-						spellCheck={false}
-						error={typedError === undefined ? undefined : <MarkedText text={typedError} />}
-						onInput={() => setRefusal(null)}
-						onKeyDown={onKeyDown}
-						beside={
-							<Button type="button" size="field" onClick={add}>
-								Add
-							</Button>
-						}
-					/>
-				)}
-
+			<div className="adm-fieldset">
+				<Sites key={seed} {...props} />
 				<p className="adm-hint">{WALLETS_AFTER_SAVE}</p>
-			</fieldset>
-
-			{footer ? <div className="adm-actions">{footer}</div> : null}
+			</div>
+			{props.footer ? <div className="adm-actions">{props.footer}</div> : null}
 		</>
+	);
+}
+
+function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
+	const input = useRef<HTMLInputElement>(null);
+	const tags = useRef<HTMLUListElement>(null);
+	const [selected, setSelected] = useState(() =>
+		box.selected.filter((site) => !sameSite(site, ownSite))
+	);
+	const [typed, setTyped] = useState(newSite?.initialValue ?? '');
+	const [open, setOpen] = useState(false);
+	const [message, setMessage] = useState('');
+	const [error, setError] = useState(newSite?.errors?.[0] ?? box.errors?.[0]);
+	const member = newSite === null;
+	const labelId = `${box.id}-label`;
+	const hintId = `${box.id}-hint`;
+	const errorId = `${box.id}-error`;
+	const inputId = newSite?.id ?? box.id;
+
+	// a removed input has no form by the time conform observes it. notify through the first
+	// hidden input, disabled when the last tag goes so the group submits no key.
+	const first = useRef<HTMLInputElement>(null);
+	const previous = useRef(selected);
+	useEffect(() => {
+		if (previous.current === selected) return;
+		previous.current = selected;
+		first.current?.dispatchEvent(new Event('input', { bubbles: true }));
+	}, [selected]);
+
+	// members can undo a removal before saving even when no other form uses that address.
+	// keep the saved port on the tag if another form uses the same host on a different port.
+	const choices = useMemo(() => {
+		const others = sites.filter(({ site }) => !sameSite(site, ownSite));
+		if (!member) return others;
+		const saved = box.selected.filter(
+			(site) => !sameSite(site, ownSite) && !others.some((row) => row.site === site)
+		);
+		return [...others, ...saved.map((site) => ({ site, forms: [] }))].sort((a, b) =>
+			a.site.localeCompare(b.site)
+		);
+	}, [sites, member, box.selected, ownSite]);
+
+	const query = typed.trim().toLowerCase();
+	const collection = useMemo(
+		() =>
+			createListCollection({
+				items: choices.filter(
+					({ site }) =>
+						siteLabel(site).toLowerCase().includes(query) &&
+						!selected.some((value) => sameSite(site, value))
+				),
+				itemToString: (row) => siteLabel(row.site),
+				itemToValue: (row) => row.site
+			}),
+		[query, choices, selected]
+	);
+	const hasChoices = choices.length > 0;
+	const showInput = !member || hasChoices;
+	const expanded = open && hasChoices;
+
+	function add(value: string) {
+		if (!value) return;
+		setOpen(false);
+		const read = readOriginList([value]);
+		const site = read.origins[0];
+		if (read.problem !== null || site === undefined) {
+			setError(siteSentence(read.problem ?? ORIGIN_PROBLEMS.invalid));
+			return;
+		}
+		const existing = [ownSite, ...selected].find((item) => sameSite(item, site));
+		if (existing !== undefined) {
+			setMessage(`${siteLabel(existing)} is already added`);
+		} else if (selected.length >= MAX_ALLOWED_ORIGINS) {
+			setError(siteSentence(ORIGIN_PROBLEMS.tooMany));
+			return;
+		} else {
+			setSelected([...selected, site]);
+			setMessage(`Added ${siteLabel(site)}`);
+		}
+		setTyped('');
+		setError(undefined);
+	}
+
+	function remove(site: string) {
+		setSelected(selected.filter((item) => item !== site));
+		setMessage(`Removed ${siteLabel(site)}`);
+		setError(undefined);
+		input.current?.focus();
+	}
+
+	function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+		if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+		const { key, currentTarget } = event;
+		if (key === 'Enter' || (key === ',' && !member)) {
+			// ark handles Enter on a highlighted row. otherwise keep Enter from submitting the form.
+			if (
+				!event.ctrlKey &&
+				!event.shiftKey &&
+				key === 'Enter' &&
+				expanded &&
+				currentTarget.hasAttribute('aria-activedescendant')
+			)
+				return;
+			event.preventDefault();
+			if (!member) add(currentTarget.value.trim());
+		} else if (key === 'Backspace' && !currentTarget.value) {
+			const last = tags.current?.querySelector<HTMLButtonElement>('li:last-child button');
+			if (!last) return;
+			event.preventDefault();
+			setOpen(false);
+			last.focus();
+		}
+	}
+
+	function type(value: string) {
+		setTyped(value);
+		setMessage('');
+		setError(box.errors?.[0]);
+	}
+
+	const inputProps = {
+		className: 'ds-multi-input',
+		ref: input,
+		'aria-describedby': error ? `${hintId} ${errorId}` : hintId,
+		'aria-invalid': error ? true : undefined,
+		autoComplete: 'off',
+		autoCapitalize: 'none',
+		spellCheck: false,
+		placeholder: member ? 'Pick a site' : 'Pick or type a site',
+		onKeyDown
+	};
+
+	return (
+		<Combobox.Root
+			className="ds-field"
+			ids={{ input: inputId, label: labelId }}
+			collection={collection}
+			open={expanded}
+			openOnClick
+			onOpenChange={(details) => setOpen(details.open)}
+			value={[]}
+			allowCustomValue
+			selectionBehavior="preserve"
+			inputBehavior="autohighlight"
+			inputValue={typed}
+			onInputValueChange={(details) => type(details.inputValue)}
+			onValueChange={(details) => {
+				const row = details.items[0];
+				if (row) add(row.site);
+			}}
+		>
+			{showInput ? (
+				<Combobox.Label className="ds-label">{FORM_FIELD_LABELS.allowed_origins}</Combobox.Label>
+			) : (
+				<span className="ds-label" id={labelId}>
+					{FORM_FIELD_LABELS.allowed_origins}
+				</span>
+			)}
+			<p className="ds-field-hint" id={hintId}>
+				{hint(member, hasChoices)}
+			</p>
+			{showInput && (
+				<div className="ds-multi-anchor">
+					<Combobox.Control className="ds-field-input-container ds-multi">
+						<div className="ds-multi-body">
+							{hasChoices ? (
+								<Combobox.Input {...inputProps} name={newSite?.name} />
+							) : (
+								<input
+									{...inputProps}
+									id={inputId}
+									name={newSite?.name}
+									inputMode="url"
+									value={typed}
+									onChange={(event) => type(event.currentTarget.value)}
+								/>
+							)}
+						</div>
+						{hasChoices && (
+							<Combobox.Trigger
+								className="ds-icon-bare ds-multi-chevron"
+								tabIndex={-1}
+								aria-label="Toggle suggestions"
+							>
+								<Mark name="chevron-down" />
+							</Combobox.Trigger>
+						)}
+					</Combobox.Control>
+					{hasChoices && (
+						<Combobox.Content className="ds-listbox ds-multi-popup">
+							{collection.size > 0 ? (
+								<div className="ds-multi-list">
+									{collection.items.map((row) => {
+										const meta = otherForms(row.forms);
+										return (
+											<Combobox.Item
+												key={row.site}
+												item={row}
+												className="ds-option"
+												data-value={row.site}
+												persistFocus
+											>
+												<span>
+													<Combobox.ItemText className="ds-option-label">
+														{siteLabel(row.site)}
+													</Combobox.ItemText>
+													{meta && <span className="ds-option-meta">{meta}</span>}
+												</span>
+											</Combobox.Item>
+										);
+									})}
+								</div>
+							) : (
+								<div className="ds-multi-status">
+									<p className="ds-combobox-message">
+										{query ? `No site matches “${typed}”.` : 'All sites are selected.'}
+									</p>
+								</div>
+							)}
+						</Combobox.Content>
+					)}
+				</div>
+			)}
+			<div className="adm-tags-under">
+				{/* biome-ignore lint/a11y/noRedundantRoles: the registry removes list markers, which drops the implicit list in Safari. */}
+				<ul role="list" ref={tags} className="ds-multi-tags" aria-labelledby={labelId}>
+					<li className="ds-tag ds-tag-fixed" data-value={ownSite}>
+						<span className="ds-tag-label">{siteLabel(ownSite)}</span>
+					</li>
+					{selected.map((site) => (
+						<li key={site} className="ds-tag" data-value={site}>
+							<span className="ds-tag-label" title={siteLabel(site)}>
+								{siteLabel(site)}
+							</span>
+							<button
+								type="button"
+								className="ds-icon-bare ds-icon-bare-sm"
+								aria-label={`Remove ${siteLabel(site)}`}
+								onClick={() => remove(site)}
+								onKeyDown={(event) => {
+									if (event.key !== 'Backspace' && event.key !== 'Delete') return;
+									event.preventDefault();
+									remove(site);
+								}}
+							>
+								<Mark name="x" />
+							</button>
+						</li>
+					))}
+				</ul>
+			</div>
+			<p className="ds-field-err" id={errorId} role="alert">
+				{error && <MarkedText text={error} />}
+			</p>
+			<input
+				type="hidden"
+				ref={first}
+				name={box.name}
+				disabled={!selected.length}
+				value={selected[0] ?? ''}
+			/>
+			{selected.slice(1).map((site) => (
+				<input key={site} type="hidden" name={box.name} value={site} />
+			))}
+			<p className="ds-sr-only" role="status" aria-live="polite">
+				{message}
+			</p>
+		</Combobox.Root>
 	);
 }

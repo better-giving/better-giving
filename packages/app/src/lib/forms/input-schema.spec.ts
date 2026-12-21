@@ -5,9 +5,9 @@ import { MAX_SUGGESTED_AMOUNTS } from './amounts';
 import {
 	FORM_GIVING_INPUT,
 	FORM_INPUT_FORM,
-	FORM_INPUT_FORM_TICKED,
+	FORM_INPUT_FORM_MEMBER,
 	FORM_ORIGINS_INPUT,
-	FORM_ORIGINS_TICKED_INPUT,
+	FORM_ORIGINS_MEMBER_INPUT,
 	FORM_PROGRAM_INPUT,
 	INVERTED_BOUNDS,
 	REQUIRED,
@@ -288,10 +288,10 @@ describe('the sites', () => {
 		});
 
 		it(`refuses a typed site that would be the 51st, under the add box, in ${label}`, () => {
-			const ticked = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
+			const selected = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
 			const errors = refusals(schema, {
 				...FORM_BOXES,
-				allowed_origins: ticked,
+				allowed_origins: selected,
 				new_site: 'www.example.org'
 			});
 			expect(errors.new_site).toEqual(['A form can go on up to 50 sites']);
@@ -302,15 +302,15 @@ describe('the sites', () => {
 		});
 	}
 
-	// the ticks alone, as a member's session submits them, against the same rules.
-	const TICKED_SCHEMAS = [
+	// the selected sites alone, as a member's session submits them, against the same rules.
+	const SITE_SCHEMAS = [
 		...ORIGIN_SCHEMAS,
-		['the whole form from a member', FORM_INPUT_FORM_TICKED],
-		['the sites group from a member', FORM_ORIGINS_TICKED_INPUT]
+		['the whole form from a member', FORM_INPUT_FORM_MEMBER],
+		['the sites group from a member', FORM_ORIGINS_MEMBER_INPUT]
 	] as const;
 
-	for (const [label, schema] of TICKED_SCHEMAS) {
-		it(`refuses a ticked site too long to store, in ${label}`, () => {
+	for (const [label, schema] of SITE_SCHEMAS) {
+		it(`refuses a selected site too long to store, in ${label}`, () => {
 			const errors = refusals(schema, {
 				...FORM_BOXES,
 				allowed_origins: [`https://${'a'.repeat(MAX_ORIGIN_LENGTH)}.example`]
@@ -318,7 +318,7 @@ describe('the sites', () => {
 			expect(errors.allowed_origins).toEqual(['This address is too long']);
 		});
 
-		it(`takes a site ticked twice without a word, in ${label}`, () => {
+		it(`takes a site selected twice without a word, in ${label}`, () => {
 			// a repeat is not a refusal on a form screen: the save stores it once
 			// (`formInputValues` in $lib/server/forms/form-input.ts).
 			expect(
