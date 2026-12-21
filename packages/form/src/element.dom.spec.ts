@@ -4772,7 +4772,7 @@ describe('the correction screen', () => {
 		expect(steps.map((step) => step.hidden)).toEqual([true, true, true, false]);
 	});
 
-	// not "Confirm your gift". the donor pressed Donate on the step behind this screen and believes
+	// not "Confirm your gift". the donor pressed to give on the step behind this screen and believes
 	// they have already confirmed; a heading that asked again reads as the form having lost the
 	// press rather than as the figure having moved.
 	it('names the thing that happened rather than asking for a confirmation again', async () => {
@@ -4803,9 +4803,8 @@ describe('the correction screen', () => {
 	});
 
 	it('restates the authoritative total on the control that authorizes it', async () => {
-		// a different verb from the press that reached here, and the aside is why: it says "since
-		// you pressed Donate", which names a control that has to still be the one on the step
-		// behind this screen.
+		// a different verb from the press that reached here, so this press reads as consent to the new
+		// figure and not as the first press asked for again.
 		const card = await atCorrection();
 
 		expect(card.text('.takeover > [part~="submit"]')).toContain('Give $26.50');
@@ -4815,7 +4814,7 @@ describe('the correction screen', () => {
 		const card = await atCorrection();
 
 		expect(shows(card, '.takeover .aside')).toBe(
-			'The total changed since you pressed Donate. It is now $26.50, not $26.06.'
+			'The total changed from the one you were shown. It is now $26.50, not $26.06.'
 		);
 		expect(card.find('.row.total .figure').hasAttribute('data-changed')).toBe(true);
 	});

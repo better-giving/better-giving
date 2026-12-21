@@ -340,11 +340,13 @@ export type ReconciliationKind = (typeof RECONCILIATION_KINDS)[number];
  * keyed by `ReconciliationKind` rather than `string`, so a fourth kind is a type error here
  * rather than an empty line on the one screen whose job is to state the money. `adjusted` is the
  * one with a render site today (./views.ts); the other two are kept because a kind without a
- * sentence is a kind nobody can put back on a screen.
+ * sentence is a kind nobody can put back on a screen. none names the control the donor pressed: on
+ * a wallet rail that is the wallet's own button, not Donate, so the sentences speak of the total
+ * shown instead.
  */
 export const RECONCILIATION_LABELS: Record<ReconciliationKind, string> = {
 	as_estimated: 'This is the total you were shown.',
-	adjusted: 'The total changed since you pressed Donate.',
+	adjusted: 'The total changed from the one you were shown.',
 	unestimated: 'This is the total you will be charged.'
 };
 

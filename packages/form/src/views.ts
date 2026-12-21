@@ -975,9 +975,10 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 			const aside = `${RECONCILIATION_LABELS.adjusted} It is now ${money(seen.totalMinor)}, not ${money(seen.shownTotalMinor)}.`;
 			return {
 				...BLANK,
-				// not "Confirm your gift". the donor pressed Donate on the step before this one and
-				// believes they have already confirmed; a heading that asked again would read as the
-				// form having lost their press rather than as the figure having moved.
+				// not "Confirm your gift". the donor pressed to give on the step before this one, on
+				// Donate or on a wallet's own button, and believes they have already confirmed; a
+				// heading that asked again would read as the form having lost their press rather than
+				// as the figure having moved.
 				heading: 'The total changed',
 				receipt: 'charged',
 				totalLabel: 'Charged today',
@@ -987,9 +988,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// always announced. this screen renders only where the figure moved, so its existence
 				// is the news and there is no match left for an announcement to teach distrust of.
 				announce: aside,
-				// a different verb from the press that reached here, and the aside is why: it says
-				// "since you pressed Donate", which names a control that has to still be the one on
-				// the step behind this screen.
+				// a different verb from the press that reached here, so this press reads as consent to
+				// the new figure and not as the first press asked for again.
 				primary: { label: `Give ${money(state.quote.totalMinor)}`, submit: true },
 				// what going back actually offers. the step behind this one is the payment step, and
 				// a control naming the amount would send a donor looking for a figure they cannot
@@ -4183,7 +4183,7 @@ export function createCard(
 		toggleAttribute(submitButton, 'part', partWhen('action', { submit: true, busy }));
 
 		// the one figure the flow is entitled to draw a donor's eye back to: a total that is not the
-		// one they pressed Donate on. it is exactly the correction screen, which is the only screen
+		// one they pressed to give at. it is exactly the correction screen, which is the only screen
 		// reached where the two differ — so the mark and the screen say the same thing once.
 		//
 		// and the one screen where the figure is drawn to the eye is the one where it is taken off the
