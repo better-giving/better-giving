@@ -4183,7 +4183,7 @@ export function createCard(
 		toggleAttribute(submitButton, 'part', partWhen('action', { submit: true, busy }));
 
 		// the one figure the flow is entitled to draw a donor's eye back to: a total that is not the
-		// one they pressed to give at. it is exactly the correction screen, which is the only screen
+		// one they were shown. it is exactly the correction screen, which is the only screen
 		// reached where the two differ — so the mark and the screen say the same thing once.
 		//
 		// and the one screen where the figure is drawn to the eye is the one where it is taken off the

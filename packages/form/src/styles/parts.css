@@ -1801,7 +1801,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a total that is not the one the donor pressed Donate on. the block is marked rather than the
+ * a total that is not the one the donor was shown. the block is marked rather than the
  * figure alone, and it stays marked: the news is on the screen for as long as the figure is, so a
  * donor who looked away at the wrong moment has not missed it. attention rather than danger —
  * nothing has gone wrong, a figure was corrected.

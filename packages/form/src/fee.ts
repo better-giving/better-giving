@@ -342,7 +342,7 @@ export type ReconciliationKind = (typeof RECONCILIATION_KINDS)[number];
  * one with a render site today (./views.ts); the other two are kept because a kind without a
  * sentence is a kind nobody can put back on a screen. none names the control the donor pressed: on
  * a wallet rail that is the wallet's own button, not Donate, so the sentences speak of the total
- * shown instead.
+ * alone.
  */
 export const RECONCILIATION_LABELS: Record<ReconciliationKind, string> = {
 	as_estimated: 'This is the total you were shown.',
