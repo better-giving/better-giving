@@ -611,7 +611,12 @@ describe('the currencies a form offers', () => {
 });
 
 /** a fiscal sponsor as the response names one, its `ein` the one `RESPONSE` states. */
-const SPONSOR = { legalName: 'Better Giving Fiscal Sponsorship Inc.', ein: '12-3456789' };
+const SPONSOR = {
+	legalName: 'Better Giving Fiscal Sponsorship Inc.',
+	ein: '12-3456789',
+	termsUrl: 'https://example.org/terms-of-use/',
+	privacyUrl: 'https://example.org/privacy-policy/'
+};
 
 /** a contribution offered beside it, starting on the middle rate. */
 const CONTRIBUTION = { options: [0.05, 0.1, 0.15], startsAt: 0.1 };
@@ -656,7 +661,14 @@ describe('a fiscal sponsor and the contribution offered beside it', () => {
 		['a sponsor with a blank legal name', { ...SPONSOR, legalName: '  ' }],
 		['a sponsor with no legal name', { ein: SPONSOR.ein }],
 		['a sponsor with no ein', { legalName: SPONSOR.legalName }],
-		['a sponsor whose ein is not the config’s', { ...SPONSOR, ein: '98-7654321' }]
+		['a sponsor whose ein is not the config’s', { ...SPONSOR, ein: '98-7654321' }],
+		['a sponsor with no terms url', { ...SPONSOR, termsUrl: undefined }],
+		['a sponsor with no privacy url', { ...SPONSOR, privacyUrl: undefined }],
+		[
+			'a sponsor whose terms url is not https',
+			{ ...SPONSOR, termsUrl: 'http://example.org/terms/' }
+		],
+		['a sponsor whose privacy url is relative', { ...SPONSOR, privacyUrl: '/privacy-policy/' }]
 	])('refuses a config carrying %s', (_, sponsor) => {
 		expect(readFormConfig({ ...RESPONSE, sponsor, contribution: CONTRIBUTION })).toBeNull();
 		expect(readFormConfig({ ...RESPONSE, sponsor })).toBeNull();

@@ -1192,7 +1192,12 @@ describe('the pledge projection', () => {
 describe('the contribution projection', () => {
 	const SPONSORED: FormConfig = {
 		...CONFIG,
-		sponsor: { legalName: 'Better Giving, Inc.', ein: '12-3456789' },
+		sponsor: {
+			legalName: 'Better Giving, Inc.',
+			ein: '12-3456789',
+			termsUrl: 'https://example.org/terms-of-use/',
+			privacyUrl: 'https://example.org/privacy-policy/'
+		},
 		contribution: { options: [0.1, 0.125], startsAt: 0.1 }
 	};
 

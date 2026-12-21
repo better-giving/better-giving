@@ -96,6 +96,7 @@ import {
 } from './v1';
 import type { PledgeRow } from './pledge';
 import type { PaymentReading } from './ports';
+import { sponsorShortName } from './terms';
 import {
 	continueLabel,
 	methodRows,
@@ -516,19 +517,8 @@ export type ContributionView = {
 /** the custom chip's name, which is the group's last option. */
 const CUSTOM_CONTRIBUTION_LABEL = 'Custom amount';
 
-/** a corporate designation closing a legal name, with the comma before it. */
-const CORPORATE_SUFFIX =
-	/,?\s+(?:inc\.?|incorporated|corp\.?|corporation|llc|l\.l\.c\.|ltd\.?|limited)$/i;
-
-/**
- * the name a sponsor goes by on the card: its legal name less one closing corporate designation —
- * "Better Giving, Inc." is "Better Giving". the legal name itself where nothing is left without it.
- */
-export function sponsorShortName(legalName: string): string {
-	const name = legalName.trim();
-	const short = name.replace(CORPORATE_SUFFIX, '').trim();
-	return short === '' ? name : short;
-}
+// the name a sponsor goes by on the card, kept with the words naming it (./terms.ts).
+export { sponsorShortName };
 
 /**
  * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads

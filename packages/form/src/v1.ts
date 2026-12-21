@@ -129,8 +129,18 @@ export const NO_PROGRAM_LABEL = 'Where it’s needed most';
  * the sponsor is the donee, and the recipient of any `Contribution` below. where `FormConfig.sponsor`
  * is present, `FormConfig.ein` and `FormConfig.deductibilityStatement` are the sponsor's, and
  * `FormConfig.orgLegalName` stays the organisation the gift supports.
+ *
+ * `termsUrl` and `privacyUrl` are the sponsor's donor terms and privacy policy, as absolute `https:`
+ * addresses. the gift is made under those terms, so the card states the donor's agreement to both,
+ * linked, beside the deductibility statement on every screen a gift is committed from (./terms.ts),
+ * and ./config.ts refuses a sponsor missing either, as it refuses one missing its name.
  */
-export type Sponsor = { readonly legalName: string; readonly ein: string };
+export type Sponsor = {
+	readonly legalName: string;
+	readonly ein: string;
+	readonly termsUrl: string;
+	readonly privacyUrl: string;
+};
 
 /**
  * a contribution to the `Sponsor` above, asked beside the gift, as rates of it.

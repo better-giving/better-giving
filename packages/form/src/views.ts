@@ -25,6 +25,7 @@ import {
 } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
 import { asPriced } from './currency';
+import { doneeName, donorTerms } from './terms';
 import { createSelect } from './select';
 import { glyph } from './glyph';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
@@ -527,7 +528,7 @@ function processingTotalLabel(method: PaymentMethod | undefined): string {
 	return waitingOn(method).kind === 'fund' ? 'Grant requested' : 'To be charged';
 }
 
-function processingBody(org: string, method: PaymentMethod | undefined): string {
+function processingBody(org: string, donee: string, method: PaymentMethod | undefined): string {
 	const told = `${org} has been told your gift is coming.`;
 	const waiting = waitingOn(method);
 	switch (waiting.kind) {
@@ -536,7 +537,7 @@ function processingBody(org: string, method: PaymentMethod | undefined): string 
 		case 'window':
 			return `${waiting.name} has your approval and the payment has not finished clearing. ${told}`;
 		case 'fund':
-			return `Your fund has your grant request and pays ${org} directly. ${told}`;
+			return `Your fund has your grant request and pays ${donee} directly. ${told}`;
 		case 'issuer':
 		case 'unknown':
 			return `This payment has not finished clearing. ${told}`;
@@ -963,6 +964,8 @@ function employerAskScreen(ask: EmployerAsk | undefined): EmployerAskScreen | nu
  */
 function takeoverFor(state: State, config: FormConfig, money: (minor: number) => string): Takeover {
 	const org = config.orgLegalName;
+	// who is paid, takes and holds the gift, as distinct from who it is for (`doneeName` in ./terms.ts).
+	const donee = doneeName(config);
 	const recurring = (amountMinor: number, frequency: keyof typeof FREQUENCY_LABELS): string =>
 		recurringNote(amountMinor, frequency, money);
 
@@ -1012,7 +1015,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				primary: { label: `Authorize ${money(state.quote.totalMinor)}`, submit: true },
 				// stated beside the provider's text rather than inside it, so nothing here reads as
 				// part of the authorization.
-				primaryNote: `Pressing this authorizes ${org} to take ${money(state.quote.totalMinor)} from the account you entered.`,
+				primaryNote: `Pressing this authorizes ${donee} to take ${money(state.quote.totalMinor)} from the account you entered.`,
 				secondary: { label: 'Use a different payment method' }
 			};
 
@@ -1030,7 +1033,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				receipt: 'pending',
 				totalLabel: processingTotalLabel(state.method),
 				receiptNote: processingNote(state.method),
-				body: processingBody(org, state.method)
+				body: processingBody(org, donee, state.method)
 			};
 
 		case 'indeterminate':
@@ -1124,8 +1127,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 					heading: 'Thank you',
 					body:
 						config.receipts === true
-							? `Your gift arrived. A receipt is on its way to your email. ${org} has your gift.`
-							: `Your gift arrived. ${org} has your gift.`,
+							? `Your gift arrived. A receipt is on its way to your email. ${donee} has your gift.`
+							: `Your gift arrived. ${donee} has your gift.`,
 					...said('Your gift arrived.'),
 					secondary: asking ? null : { label: 'Back to start' }
 				};
@@ -1138,8 +1141,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				receiptNote: '',
 				body:
 					config.receipts === true
-						? `A receipt is on its way to your email. ${org} has your gift.`
-						: `${org} has your gift.`,
+						? `A receipt is on its way to your email. ${donee} has your gift.`
+						: `${donee} has your gift.`,
 				...said('Your gift went through.'),
 				// the quiet control rather than the primary the two recovery screens use. this donor
 				// is owed no act — a gift was made — and a loud control over a thank-you asks for
@@ -2750,6 +2753,25 @@ export function createCard(
 	// one.
 	// whether the group stands at all is `contribution` on the projection (./connect.ts).
 	const sponsorShort = sponsorShortName(config.sponsor?.legalName ?? '');
+	// the statement a gift is committed under, followed on a sponsored form by the donor's agreement
+	// to the sponsor's terms with its two links. the links open a tab of their own: the card holds a
+	// gift in progress, and following the terms must not cost the donor what they have filled in.
+	function withTerms(statement: string): (Node | string)[] {
+		const sponsor = config.sponsor;
+		if (sponsor === undefined) return [statement];
+		const terms = donorTerms(sponsorShort, config.orgLegalName);
+		const link = (href: string, words: string) =>
+			make(doc, 'a', { href, target: '_blank', rel: 'noopener noreferrer' }, [words]);
+		return [
+			statement,
+			' ',
+			terms.lead,
+			link(sponsor.termsUrl, terms.terms),
+			terms.join,
+			link(sponsor.privacyUrl, terms.privacy),
+			terms.end
+		];
+	}
 	const contributionName = make(doc, 'span', { class: 'row-label', id: 'contribution-label' }, [
 		'Support free fundraising tools'
 	]);
@@ -3363,10 +3385,15 @@ export function createCard(
 	// built any other way. it stands above `receiptTo` because that line and the press are adjacent
 	// by rule (`.aside:has(+ [part~='submit'])` in ./styles/layout.css). the hosted page draws the
 	// same node in its own `GiveStep`.
+	//
+	// a sponsored form's agreement to the sponsor's terms (./terms.ts) closes the same paragraph, in
+	// its words and at its size, so the donor reads the donee and its terms where they read the
+	// deduction, before the press. `withTerms` above draws it, here and on the takeover's
+	// `statementNote`, the two places a gift is committed from.
 	const deductibility =
 		config.deductibilityStatement === ''
 			? []
-			: [make(doc, 'p', { class: 'ds-block-note' }, [config.deductibilityStatement])];
+			: [make(doc, 'p', { class: 'ds-block-note' }, withTerms(config.deductibilityStatement))];
 
 	const giveHead = stepHead();
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
@@ -3435,6 +3462,8 @@ export function createCard(
 	// is committed from, as `giveStep` draws it over the press for every other rail. it is in the
 	// tree only while a screen states one: an empty statement draws no node.
 	const statementNote = make(doc, 'p', { class: 'ds-block-note' });
+	// the statement `statementNote` holds, as `withTerms` drew it.
+	let drawnStatement: string | null = null;
 	// a Copy's outcome is said on the card's region, again on every press: the words do not change.
 	// it is `held` under the heading it was pressed under, because the reading loop patches the
 	// card every few seconds.
@@ -4575,7 +4604,12 @@ export function createCard(
 		setHidden(failureMessage, screen.failure === '');
 		if (screen.statement === '') statementNote.remove();
 		else {
-			setText(statementNote, screen.statement);
+			// rebuilt only when the statement changes, so a repaint does not replace the links under a
+			// donor's pointer or focus.
+			if (drawnStatement !== screen.statement) {
+				statementNote.replaceChildren(...withTerms(screen.statement));
+				drawnStatement = screen.statement;
+			}
 			if (statementNote.parentElement !== takeover)
 				takeover.insertBefore(statementNote, depositBlock.root);
 		}
@@ -4871,8 +4905,8 @@ export function createCard(
 					: !feeShown
 						? ''
 						: contributed > 0
-							? `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)} and ${sponsorShort} the full ${money(contributed)}.`
-							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`;
+							? `You add ${money(feeMinor)} so ${sponsorShort} receives the full ${money(fv.amountMinor)} gift and the full ${money(contributed)} contribution.`
+							: `You add ${money(feeMinor)} so ${doneeName(config)} receives the full ${money(fv.amountMinor)}.`;
 		updateFeeDecision(api, changeable, changeable ? consequence : '');
 		setText(totalFigure, coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:
