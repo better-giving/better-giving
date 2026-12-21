@@ -5,6 +5,7 @@ import {
 	MAX_ALLOWED_ORIGINS,
 	ORIGIN_PROBLEMS,
 	readOriginList,
+	sameOrigin,
 	sameSite,
 	siteLabel
 } from '@better-giving/operator/origins';
@@ -57,6 +58,15 @@ function otherForms(names: string[]) {
 	return `On your ${names[0]}, ${names[1]} and ${names.length - 2} more forms`;
 }
 
+// readOriginList accepts single labels too. keep "bl" as a search while typing,
+// but never substitute a suggested subdomain for a whole address on Enter.
+function completeSite(query: string) {
+	return (
+		(query.includes('.') || query.includes(':') || query.includes('/') || query === 'localhost') &&
+		readOriginList([query]).problem === null
+	);
+}
+
 function hint(member: boolean, suggestions: boolean) {
 	if (member)
 		return suggestions ? `Pick a site your other forms use. ${ADMIN_ADDS_SITES}` : ADMIN_ADDS_SITES;
@@ -90,10 +100,11 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const input = useRef<HTMLInputElement>(null);
 	const tags = useRef<HTMLUListElement>(null);
 	const [selected, setSelected] = useState(() =>
-		box.selected.filter((site) => !sameSite(site, ownSite))
+		box.selected.filter((site) => !sameOrigin(site, ownSite))
 	);
 	const [typed, setTyped] = useState(newSite?.initialValue ?? '');
 	const [open, setOpen] = useState(false);
+	const [highlight, setHighlight] = useState<string | null>();
 	const [message, setMessage] = useState('');
 	const [error, setError] = useState(newSite?.errors?.[0] ?? box.errors?.[0]);
 	const member = newSite === null;
@@ -115,10 +126,10 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	// members can undo a removal before saving even when no other form uses that address.
 	// keep the saved port on the tag if another form uses the same host on a different port.
 	const choices = useMemo(() => {
-		const others = sites.filter(({ site }) => !sameSite(site, ownSite));
+		const others = sites.filter(({ site }) => !sameOrigin(site, ownSite));
 		if (!member) return others;
 		const saved = box.selected.filter(
-			(site) => !sameSite(site, ownSite) && !others.some((row) => row.site === site)
+			(site) => !sameOrigin(site, ownSite) && !others.some((row) => row.site === site)
 		);
 		return [...others, ...saved.map((site) => ({ site, forms: [] }))].sort((a, b) =>
 			a.site.localeCompare(b.site)
@@ -142,6 +153,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const hasChoices = choices.length > 0;
 	const showInput = !member || hasChoices;
 	const expanded = open && hasChoices;
+	const suggested = query && (member || !completeSite(query)) ? collection.firstValue : null;
 
 	function add(value: string) {
 		if (!value) return;
@@ -152,7 +164,9 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 			setError(siteSentence(read.problem ?? ORIGIN_PROBLEMS.invalid));
 			return;
 		}
-		const existing = [ownSite, ...selected].find((item) => sameSite(item, site));
+		const existing = sameOrigin(ownSite, site)
+			? ownSite
+			: selected.find((item) => sameSite(item, site));
 		if (existing !== undefined) {
 			setMessage(`${siteLabel(existing)} is already added`);
 		} else if (selected.length >= MAX_ALLOWED_ORIGINS) {
@@ -199,6 +213,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 
 	function type(value: string) {
 		setTyped(value);
+		setHighlight(undefined);
 		setMessage('');
 		setError(box.errors?.[0]);
 	}
@@ -226,7 +241,8 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 			value={[]}
 			allowCustomValue
 			selectionBehavior="preserve"
-			inputBehavior="autohighlight"
+			highlightedValue={highlight === undefined ? suggested : highlight}
+			onHighlightChange={({ highlightedValue }) => setHighlight(highlightedValue)}
 			inputValue={typed}
 			onInputValueChange={(details) => type(details.inputValue)}
 			onValueChange={(details) => {

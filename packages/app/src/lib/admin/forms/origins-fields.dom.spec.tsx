@@ -80,6 +80,8 @@ async function key(element: Element, key: string) {
 it('keeps the donation page fixed and out of the submission', async () => {
 	const form = group({});
 	const input = field(form);
+	const tags = form.querySelector('[role=list]');
+	expect(tags && input.compareDocumentPosition(tags)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	expect(form.querySelector('li')?.textContent).toBe('give.example.org');
 	expect(form.querySelector('li button')).toBeNull();
 	expect(input.getAttribute('role')).toBeNull();
@@ -181,6 +183,17 @@ it('lets a member undo a removal before saving but never submits their search', 
 	expect(selected(form)).toEqual([SHOP]);
 });
 
+it('keeps a different port on the donation host available for embedding', async () => {
+	const address = `${OWN}:8443`;
+	const form = group({ selected: [address] });
+	expect(selected(form)).toEqual([address]);
+	const fresh = group({});
+	const input = field(fresh);
+	await type(input, 'give.example.org:8443');
+	await key(input, 'Enter');
+	expect(selected(fresh)).toEqual([address]);
+});
+
 it('keeps the saved port when another form uses the same host', async () => {
 	const form = group({
 		sites: [{ site: 'http://localhost:3000', forms: ['Summer gala'] }],
@@ -219,4 +232,29 @@ it('lets a member move between suggestions, dismiss and pick without leaving the
 	expect(selected(form)).toEqual([SHOP]);
 	expect(document.activeElement).toBe(input);
 	expect(form.querySelector('[role=status]')?.textContent).toBe('Added shop.example.org');
+});
+
+it('keeps a complete typed site distinct from matching subdomains and skips a repeat', async () => {
+	const form = group({ sites });
+	const input = field(form);
+	await type(input, 'ex');
+	await type(input, 'example.org');
+	expect(await key(input, 'Enter')).toBe(true);
+	expect(selected(form)).toEqual(['https://example.org']);
+	await type(input, 'example.org');
+	await key(input, 'Enter');
+	expect(selected(form)).toEqual(['https://example.org']);
+	expect(form.querySelector('[role=status]')?.textContent).toBe('example.org is already added');
+});
+
+it('lets an admin explicitly choose a matching subdomain with the keyboard or pointer', async () => {
+	const form = group({ sites });
+	const input = field(form);
+	await type(input, 'example.org');
+	await key(input, 'ArrowDown');
+	await key(input, 'Enter');
+	expect(selected(form)).toEqual([BLOG]);
+	await type(input, 'example.org');
+	await act(async () => form.querySelector<HTMLElement>('[role=option]')?.click());
+	expect(selected(form)).toEqual([BLOG, SHOP]);
 });

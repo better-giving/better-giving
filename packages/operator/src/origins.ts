@@ -185,6 +185,12 @@ export function sameSite(a: string, b: string): boolean {
 	return siteKey(a.trim()) === siteKey(b.trim());
 }
 
+/** The browser grants access by scheme, host and port, even when wallet registration shares a host. */
+export function sameOrigin(a: string, b: string): boolean {
+	const origin = parse(a.trim())?.origin;
+	return origin !== undefined && origin !== 'null' && origin === parse(b.trim())?.origin;
+}
+
 /**
  * what two rows have to share to be the same site, which is the host name and not the line.
  *

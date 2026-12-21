@@ -723,6 +723,14 @@ describe('formInputValues — a site typed but not yet added', () => {
 		]);
 	});
 
+	it('keeps an address on a different port from the donation page', () => {
+		const values = formInputValues(
+			sitesBody([], 'https://donations.example.org:8443'),
+			'https://donations.example.org'
+		);
+		expect(values.allowed_origins).toEqual(['https://donations.example.org:8443']);
+	});
+
 	it('adds nothing for the deployment’s own site, however it was typed', () => {
 		// the site input drops it the same way (`add` in $lib/admin/forms/origins-fields.tsx).
 		const values = formInputValues(

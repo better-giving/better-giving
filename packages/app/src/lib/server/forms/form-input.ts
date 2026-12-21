@@ -9,7 +9,7 @@ import {
 } from '../../forms/fields';
 import { FORM_FIELD_RULES, INVERTED_BOUNDS, pinnedProgramRule } from '../../forms/input-schema';
 import type { ProgramMode } from '../../forms/program-modes';
-import { readOriginList, sameSite } from '@better-giving/operator/origins';
+import { readOriginList, sameOrigin, sameSite } from '@better-giving/operator/origins';
 import type { EditableFormStatus } from '../../forms/statuses';
 import type { Form } from '../db/schema';
 import { fieldErrorsFrom } from '@better-giving/operator/zod-issues';
@@ -635,7 +635,7 @@ export function formInputValues(body: FormData, ownSite?: string): FormInputValu
 	const adding =
 		typeof typed === 'string' &&
 		typed.trim() !== '' &&
-		!(ownSite !== undefined && sameSite(ownSite, typed)) &&
+		!(ownSite !== undefined && sameOrigin(ownSite, typed)) &&
 		!selected.some((site) => sameSite(site, typed));
 
 	return {
@@ -646,11 +646,11 @@ export function formInputValues(body: FormData, ownSite?: string): FormInputValu
 }
 
 /**
- * the sites in `list` that no form of this deployment is on yet, by the rule the save dedupes on.
+ * the origins no form of this deployment allows. CORS checks the scheme and port as well as the host.
  *
  * what a member's save is read against: a member picks from the sites any form already uses and
  * adds none (`saveOrigins` in src/routes/_app.admin.forms.$id.tsx and the create action beside it).
  */
 export function newSitesIn(list: readonly string[], known: readonly string[]): string[] {
-	return list.filter((site) => !known.some((each) => sameSite(each, site)));
+	return list.filter((site) => !known.some((each) => sameOrigin(each, site)));
 }

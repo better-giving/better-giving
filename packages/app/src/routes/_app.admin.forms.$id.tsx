@@ -879,11 +879,8 @@ export async function action(args: Route.ActionArgs) {
 		const parsed = parseFormOrigins(values);
 
 		if (!parsed.ok || !submission.ok) {
-			// the parser refuses what the schema passed for one body alone: a member's whose typed site
-			// names a host some form holds, so the check above passes it, but is a line the parser will
-			// not store — such as an `http://` spelling of a held `https://` host, or a site that takes
-			// the list over the cap. the member schema has no `newSiteRule` to read that line. a member's
-			// screen cannot send that body, so it gets a bare 400.
+			// a member's schema has no `newSiteRule`. a hand-built body adding a known origin
+			// beyond the cap through `new_site` therefore gets a bare 400 from the parser.
 			return invalid(400, submission.reject());
 		}
 
