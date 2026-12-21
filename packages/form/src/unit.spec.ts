@@ -259,7 +259,7 @@ describe('a coin gift’s review step', () => {
 		});
 	});
 
-	it('names who pays the fee and adds nothing, with the switch off', () => {
+	it('states no fee and no fee line with the switch off', () => {
 		expect(
 			coinReview(ORG, {
 				quantity: '0.025',
@@ -271,33 +271,9 @@ describe('a coin gift’s review step', () => {
 			})
 		).toMatchObject({
 			fee: null,
-			feeLine: 'Cedar Fork Community Pantry Inc. pays the processing fee out of your gift.',
+			feeLine: null,
 			total: 'About $2,250.00'
 		});
-	});
-
-	it('names the sponsor as who pays the fee on a sponsored form', () => {
-		expect(
-			coinReview(
-				{
-					...ORG,
-					sponsor: {
-						legalName: 'Better Giving, Inc.',
-						ein: ORG.ein,
-						termsUrl: 'https://sponsor.example/terms-of-use/',
-						privacyUrl: 'https://sponsor.example/privacy-policy/'
-					}
-				},
-				{
-					quantity: '0.025',
-					ticker: 'btc',
-					giftMinor: 225_000,
-					covers: false,
-					feeMinor: null,
-					totalMinor: 225_000
-				}
-			).feeLine
-		).toBe('Better Giving pays the processing fee out of your gift.');
 	});
 
 	it('states no fee and no fee line where the switch is on and the rail prices no fee', () => {

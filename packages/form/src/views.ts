@@ -16,16 +16,10 @@
 // covered — every one of those is answered by ./connect.ts and read here. a predicate recomputed
 // in this file is the same answer derived twice, on a page nobody here can reach.
 
-import {
-	sponsorShortName,
-	type CheckoutApi,
-	type EmployerAsk,
-	type PropTypes,
-	type State
-} from './connect';
+import type { CheckoutApi, EmployerAsk, PropTypes, State } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
 import { asPriced } from './currency';
-import { doneeName, donorTerms } from './terms';
+import { doneeName, donorTerms, sponsorShortName } from './terms';
 import { createSelect } from './select';
 import { glyph } from './glyph';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
@@ -791,7 +785,7 @@ function pledgedScreen(
 		},
 		secondaryLink: {
 			label: 'Email these instructions',
-			href: instructionsMailto(pledge, config.orgLegalName, money)
+			href: instructionsMailto(pledge, doneeName(config), money)
 		}
 	};
 }
@@ -874,7 +868,6 @@ function depositScreen(
 	money: (minor: number) => string
 ): DepositScreen {
 	const { deposit } = state;
-	const org = config.orgLegalName;
 	const coin = config.coins?.find((offered) => offered.coin === deposit.coin);
 	// the gift in coin is stated only where the quote stated it. the fee is then the difference
 	// between the two figures rather than a third one, so the three rows cannot disagree.
@@ -889,7 +882,7 @@ function depositScreen(
 		// both dangers of a crypto send, behind the one mark: the chain it goes out on, and — on a
 		// payment carrying a memo — the string that is the whole of how it is matched to this donor.
 		networkWarning:
-			`Send on this network only, or your gift may not reach ${org}.` +
+			`Send on this network only, or your gift may not reach ${doneeName(config)}.` +
 			(deposit.memo === null ? '' : ' Include the memo, or it cannot be matched to you.'),
 		gift: gift === null ? null : { figure: gift, worth: money(state.totalMinor - state.feeMinor) },
 		fee:
@@ -3383,13 +3376,13 @@ export function createCard(
 	// never reworded here. an empty statement draws no node rather than an empty line; the parse
 	// (`readFormConfig` in ./config.ts) already refuses a blank one, so this holds for a config
 	// built any other way. it stands above `receiptTo` because that line and the press are adjacent
-	// by rule (`.aside:has(+ [part~='submit'])` in ./styles/layout.css). the hosted page draws the
-	// same node in its own `GiveStep`.
+	// by rule (`.aside:has(+ [part~='submit'])` in ./styles/layout.css).
 	//
 	// a sponsored form's agreement to the sponsor's terms (./terms.ts) closes the same paragraph, in
 	// its words and at its size, so the donor reads the donee and its terms where they read the
 	// deduction, before the press. `withTerms` above draws it, here and on the takeover's
-	// `statementNote`, the two places a gift is committed from.
+	// `statementNote`. the review step's press is where the donor agrees: the screens after it that
+	// confirm a changed total or a bank mandate commit the same gift and repeat neither.
 	const deductibility =
 		config.deductibilityStatement === ''
 			? []
@@ -3460,10 +3453,15 @@ export function createCard(
 	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
 	// the statement the served config carries, drawn as served over the instructions a gift in kind
 	// is committed from, as `giveStep` draws it over the press for every other rail. it is in the
-	// tree only while a screen states one: an empty statement draws no node.
-	const statementNote = make(doc, 'p', { class: 'ds-block-note' });
-	// the statement `statementNote` holds, as `withTerms` drew it.
-	let drawnStatement: string | null = null;
+	// tree only while a screen states one: an empty statement draws no node. a screen states the
+	// config's statement or none, so the node is built once and only attached or removed, and a
+	// repaint never replaces the links under a donor's pointer or focus.
+	const statementNote = make(
+		doc,
+		'p',
+		{ class: 'ds-block-note' },
+		withTerms(config.deductibilityStatement)
+	);
 	// a Copy's outcome is said on the card's region, again on every press: the words do not change.
 	// it is `held` under the heading it was pressed under, because the reading loop patches the
 	// card every few seconds.
@@ -4603,16 +4601,8 @@ export function createCard(
 		setText(failureMessage, screen.failure);
 		setHidden(failureMessage, screen.failure === '');
 		if (screen.statement === '') statementNote.remove();
-		else {
-			// rebuilt only when the statement changes, so a repaint does not replace the links under a
-			// donor's pointer or focus.
-			if (drawnStatement !== screen.statement) {
-				statementNote.replaceChildren(...withTerms(screen.statement));
-				drawnStatement = screen.statement;
-			}
-			if (statementNote.parentElement !== takeover)
-				takeover.insertBefore(statementNote, depositBlock.root);
-		}
+		else if (statementNote.parentElement !== takeover)
+			takeover.insertBefore(statementNote, depositBlock.root);
 		depositBlock.update(screen.deposit);
 		setText(primaryNote, screen.primaryNote);
 		setHidden(primaryNote, screen.primaryNote === '');

@@ -10,7 +10,6 @@ import type { CoinRefusal, coinEstimate } from './checkout.machine';
 import { railGifts } from './methods';
 import { givesOnce, isInKind, type AmountDraft, type GiftUnit } from './value';
 import type { FormConfig } from './v1';
-import { doneeName } from './terms';
 
 /** what a figure is written with: the config's locale and the `FormCurrency.code` it is in. */
 type Priced = { readonly locale: string; readonly currency: string };
@@ -73,9 +72,9 @@ export const TOTAL = 'Total';
 /**
  * a coin gift's review step as it reads: the money step's receipt with its fee switch, naming the
  * coin amount and ticker on the gift line and stating every currency figure as "about" because the
- * coin is valued when it arrives. `fee` stands beside the switch only while it is on; `feeLine`
- * says what the switch does either way, and both are `null` where it is on and the rail prices no
- * fee, which leaves nothing true to add.
+ * coin is valued when it arrives. `fee` stands beside the switch and `feeLine` says what it adds,
+ * both only while it is on: a declined fee states nothing (`consequence` in ./views.ts). both are
+ * `null` where it is off, or on and the rail prices no fee, which leaves nothing true to add.
  */
 export type CoinReview = {
 	readonly heading: typeof REVIEW;
@@ -95,7 +94,7 @@ export type CoinReview = {
  * ./checkout.machine.ts), passed in rather than summed here so the receipt and the press state one.
  */
 export function coinReview(
-	config: Priced & Pick<FormConfig, 'orgLegalName' | 'sponsor'>,
+	config: Priced,
 	figures: {
 		readonly quantity: string;
 		readonly ticker: string;
@@ -114,11 +113,7 @@ export function coinReview(
 		gift: aboutEstimate(figures.giftMinor, config),
 		feeSwitch: COVER_THE_FEE,
 		fee: added === null ? null : `+ about ${added}`,
-		feeLine: !covers
-			? `${doneeName(config)} pays the processing fee out of your gift.`
-			: added === null
-				? null
-				: `You add about ${added} toward the processing fee.`,
+		feeLine: added === null ? null : `You add about ${added} toward the processing fee.`,
 		totalLabel: TOTAL,
 		total: aboutEstimate(figures.totalMinor, config),
 		action: CONTINUE

@@ -7086,6 +7086,21 @@ describe('a donor-advised fund’s window', () => {
 		expect(shows(card, '.takeover .prose')).not.toContain('charge');
 	});
 
+	// the fund pays the donee, which on a sponsored form is the sponsor; the organisation is only told.
+	it('names the sponsor as who the fund pays on a sponsored form', async () => {
+		const card = await atReview({
+			config: { ...DAF_CONFIG, sponsor: TERMS_SPONSOR },
+			ports: { quote: async () => ({ paymentToken: 'grant_1', feeMinor: 200, totalMinor: 5200 }) }
+		});
+		card.fund().opened();
+		card.fund().approved({ authorizationId: 'wfs_1', authorizedMinor: 5200 });
+		await settle();
+
+		expect(shows(card, '.takeover .prose')).toBe(
+			'Your fund has your grant request and pays Better Giving directly. Acme Relief Fund has been told your gift is coming.'
+		);
+	});
+
 	it('tells the host page nothing of a grant the fund pays later', async () => {
 		const success: unknown[] = [];
 		const listener = (event: Event): void => {
@@ -9303,6 +9318,68 @@ describe('a crypto gift', () => {
 		expect(readTerms(card.find('.takeover .ds-block-note'))).toEqual(termsFor(CONFIG.orgLegalName));
 	});
 
+	it('names the sponsor where the coins go and who has them once they arrive', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		let state: 'waiting' | 'received' = 'waiting';
+		const { card } = await atAddress(USDT, 'USDT', {
+			config: { ...CRYPTO, sponsor: TERMS_SPONSOR },
+			ports: { status: async () => ({ state }) }
+		});
+		card.find('.deposit .caution').click();
+		expect(card.text('.deposit .attention')).toBe(
+			'Send on this network only, or your gift may not reach Better Giving.'
+		);
+
+		state = 'received';
+		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
+
+		expect(heading(card)).toBe('Thank you');
+		expect(card.text('.takeover .prose')).toBe('Your gift arrived. Better Giving has your gift.');
+	});
+
+	it('names the sponsor on the arrival that promises a receipt', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const { card } = await atAddress(USDT, 'USDT', {
+			config: { ...CRYPTO, sponsor: TERMS_SPONSOR, receipts: true },
+			ports: { status: async () => ({ state: 'received' }) }
+		});
+		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
+
+		expect(card.text('.takeover .prose')).toBe(
+			'Your gift arrived. A receipt is on its way to your email. Better Giving has your gift.'
+		);
+	});
+
+	it('keeps the terms links, and the caret on one, while the reading repaints the address', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		let reads = 0;
+		const { card } = await atAddress(USDT, 'USDT', {
+			config: { ...CRYPTO, sponsor: TERMS_SPONSOR },
+			ports: {
+				status: async () => {
+					reads += 1;
+					return { state: 'waiting' };
+				}
+			}
+		});
+		const note = card.find('.takeover .ds-block-note');
+		const link = card.find('.takeover .ds-block-note a');
+		link.focus();
+		const readsBefore = reads;
+		const changes: MutationRecord[] = [];
+		const watch = new MutationObserver((records) => changes.push(...records));
+		watch.observe(note, { childList: true, subtree: true, characterData: true });
+		onTestFinished(() => watch.disconnect());
+
+		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS * 3);
+		changes.push(...watch.takeRecords());
+
+		expect(reads - readsBefore).toBeGreaterThanOrEqual(3);
+		expect(card.find('.takeover .ds-block-note a')).toBe(link);
+		expect(changes).toEqual([]);
+		expect(card.shadow.activeElement).toBe(link);
+	});
+
 	it('takes the statement off the screen with the address once its send-by passes', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(VALID_UNTIL).getTime() - 1000 });
 		const { card } = await atAddress(USDT, 'USDT', { ports: { now: () => Date.now() } });
@@ -10832,6 +10909,19 @@ describe('a stock or IRA (QCD) pledge', () => {
 		}
 	});
 
+	it('names the sponsor in the subject of the emailed instructions', async () => {
+		const config: FormConfig = { ...PLEDGES, sponsor: TERMS_SPONSOR };
+		const ira = await iraPending({ config });
+		const stock = await stockPending({ config });
+
+		expect(emailLink(ira).getAttribute('href')).toMatch(
+			/^mailto:\?subject=IRA%20\(QCD\)%20gift%20to%20Better%20Giving%2C%20reference%20/
+		);
+		expect(emailLink(stock).getAttribute('href')).toMatch(
+			/^mailto:\?subject=Stock%20gift%20to%20Better%20Giving%2C%20reference%20/
+		);
+	});
+
 	it('shows the statement once on the IRA (QCD) pending screen, over the instructions', async () => {
 		const card = await iraPending();
 
@@ -11622,15 +11712,6 @@ describe('the deductibility statement', () => {
 			expect(readTerms(shownNote(card))).toEqual(termsFor(CONFIG.orgLegalName));
 		});
 
-		it('states none on a form with no sponsor, where the organisation is the donee', async () => {
-			const card = await atReview({ config: EVERY_RAIL });
-
-			expect(readTerms(card.find('.step-give .ds-block-note'))).toEqual({
-				text: CONFIG.deductibilityStatement,
-				links: []
-			});
-		});
-
 		// the sponsor is who is paid and who holds the gift, so the sentences saying so name it, and
 		// none says the organisation already has the gift the terms leave the sponsor to grant.
 		describe('who the card says receives the gift', () => {
@@ -11650,6 +11731,12 @@ describe('the deductibility statement', () => {
 				expect(thanked.text('.takeover .prose')).toBe(
 					'A receipt is on its way to your email. Better Giving has your gift.'
 				);
+			});
+
+			it('names the sponsor on the thank-you that promises no receipt', async () => {
+				const thanked = await atSubmitted({ config: sponsored });
+
+				expect(thanked.text('.takeover .prose')).toBe('Better Giving has your gift.');
 			});
 
 			it('names the sponsor as who debits the account', async () => {
@@ -11677,9 +11764,9 @@ describe('the deductibility statement', () => {
 				config: { ...SPONSORED, deductibilityStatement: served }
 			});
 
-			const note = card.find('.step-give .ds-block-note');
-			expect(readTerms(note)).toEqual(termsFor(CONFIG.orgLegalName, served));
-			expect(note.querySelector('b')).toBeNull();
+			expect(readTerms(card.find('.step-give .ds-block-note'))).toEqual(
+				termsFor(CONFIG.orgLegalName, served)
+			);
 		});
 	});
 

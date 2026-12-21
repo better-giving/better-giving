@@ -1,8 +1,10 @@
-// the sponsor's donor terms, as the card states them before every gift a sponsor receives.
+// the sponsor's donor terms, as the card states them before every gift a sponsor receives, and the
+// name of the donee every sentence about who is paid uses.
 //
 // a fiscal sponsor is the donee (`Sponsor` in ./v1.ts), and the gift is the donor's to the sponsor,
 // which then decides the grant. what makes that true is the donor agreeing to the sponsor's own
-// terms in the act of giving, so the agreement is stated beside the press on every rail, linked to
+// terms in the act of giving, so the agreement is stated on every rail's review step beside the
+// deductibility statement, and on the screens a coin or a pledge ends on, linked to
 // the terms and the privacy policy the sponsor serves (`Sponsor.termsUrl`, `Sponsor.privacyUrl`).
 // a form with no sponsor states none: the organisation is the donee, and its terms are its own.
 //
@@ -12,7 +14,7 @@
 // what would take the decision away from the sponsor.
 //
 // no DOM: ./views.ts draws these parts, the two links as links. nothing imported but a type, so
-// every module that words a screen (./unit.ts, ./connect.ts, ./views.ts) can name the donee from here.
+// every module that words a screen (./unit.ts, ./connect.ts, ./views.ts) can import from here.
 
 import type { FormConfig } from './v1';
 

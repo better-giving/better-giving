@@ -517,9 +517,6 @@ export type ContributionView = {
 /** the custom chip's name, which is the group's last option. */
 const CUSTOM_CONTRIBUTION_LABEL = 'Custom amount';
 
-// the name a sponsor goes by on the card, kept with the words naming it (./terms.ts).
-export { sponsorShortName };
-
 /**
  * an amount as the contribution box holds it: every minor digit the currency has, so `$10` reads
  * `10.00` as the row's figures do, latin digits and no grouping for the reasons `formatFigure` in

@@ -2215,6 +2215,16 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
+ * the sponsor's terms and privacy links that close the deductibility statement (../terms.ts): the
+ * statement's own ink, underlined as every link on the card is, so the agreement reads as the
+ * sentence it ends rather than as an accent, and an opened link leaves no visited colour behind.
+ */
+.ds-block-note a {
+	color: inherit;
+	border-radius: var(--_r-in);
+}
+
+/*
  * on a pledge's pending screen the sentence introduces the lists under it rather than being the
  * screen's news, so it steps down to the small size in the quiet ink, at the registry's own leading
  * for that size: `calc(1.25 / 0.875)`, which it states on its classes alone (`--ds-text-sm-lh` in

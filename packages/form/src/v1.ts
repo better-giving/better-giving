@@ -132,7 +132,8 @@ export const NO_PROGRAM_LABEL = 'Where it’s needed most';
  *
  * `termsUrl` and `privacyUrl` are the sponsor's donor terms and privacy policy, as absolute `https:`
  * addresses. the gift is made under those terms, so the card states the donor's agreement to both,
- * linked, beside the deductibility statement on every screen a gift is committed from (./terms.ts),
+ * linked, beside the deductibility statement on every rail's review step and on the screens a coin
+ * or a pledge ends on (./terms.ts),
  * and ./config.ts refuses a sponsor missing either, as it refuses one missing its name.
  */
 export type Sponsor = {
