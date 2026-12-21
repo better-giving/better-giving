@@ -662,12 +662,13 @@ type Takeover = {
 	/** the thank-you's employer ask under the receipt (./employer-ask.ts), on the one screen that has it. */
 	readonly employer: EmployerAskScreen | null;
 	/**
-	 * the served deductibility statement, as served, on the screens a gift in kind is committed from
-	 * (the address a coin is sent to, a pledge's transfer instructions). the review step that draws it
-	 * for the other rails (`giveStep`, in this file) is not the last screen of a coin or IRA gift
-	 * and is never reached by a stock gift; `''` draws no node.
+	 * whether this screen states the served deductibility statement and, on a sponsored form, the
+	 * sponsor's terms: the screens a gift in kind is committed from (the address a coin is sent to, a
+	 * pledge's transfer instructions). the review step that states them for the other rails
+	 * (`giveStep`, in this file) is not the last screen of a coin or pledge gift, and a stock gift
+	 * pressed from the details step never reaches it.
 	 */
-	readonly statement: string;
+	readonly statement: boolean;
 	/** the program page's sentence sending the donor to the donate page (`PROGRAM_STOPPED` below). */
 	readonly programStopped: boolean;
 };
@@ -705,7 +706,7 @@ const BLANK: Takeover = {
 	employer: null,
 	pledge: null,
 	secondaryLink: null,
-	statement: '',
+	statement: false,
 	programStopped: false
 };
 
@@ -768,7 +769,7 @@ function pledgedScreen(
 			: 'Ask your custodian to send this gift using the details below. Your gift counts when it arrives.',
 		// not while the next press is in flight, so a second refusal arrives into a cleared region.
 		announce: notice === null || state.phase === 'telling' ? '' : spoken(notice),
-		statement: config.deductibilityStatement,
+		statement: true,
 		pledge: {
 			notice,
 			summary,
@@ -1051,7 +1052,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				receipt: 'pending',
 				totalLabel: 'To be charged',
 				receiptNote: 'Nothing has been charged yet.',
-				body: `Two small deposits are on their way to your account. They usually arrive in 1 to 2 business days. Enter the amounts using the link in the email from ${org} to finish your gift.`,
+				body: `Two small deposits are on their way to your account. They usually arrive in 1 to 2 business days. Enter the amounts using the link in the email from ${donee} to finish your gift.`,
 				// stated as a date, never as a window, and the date is the server's. a donor may
 				// read this page days after it was painted, and "within 10 days" names nothing they
 				// can check by then. a deadline the flow does not have is a block that does not
@@ -1076,7 +1077,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 			return {
 				...BLANK,
 				heading: 'Send your gift',
-				statement: config.deductibilityStatement,
+				statement: true,
 				deposit: depositScreen(state, config, money),
 				secondary: { label: CHANGE_WHAT_YOU_GIVE },
 				secondaryNote: `Also sent to ${state.email}.`
@@ -4600,7 +4601,7 @@ export function createCard(
 		setHidden(deadlineBlock, screen.deadline === '');
 		setText(failureMessage, screen.failure);
 		setHidden(failureMessage, screen.failure === '');
-		if (screen.statement === '') statementNote.remove();
+		if (!screen.statement || config.deductibilityStatement === '') statementNote.remove();
 		else if (statementNote.parentElement !== takeover)
 			takeover.insertBefore(statementNote, depositBlock.root);
 		depositBlock.update(screen.deposit);
@@ -4872,11 +4873,11 @@ export function createCard(
 		);
 		// what covering does to the money, said only while the fee is covered.
 		//
-		// the covered reading says the org receives the whole gift. the rule states one percentage and
-		// one flat charge, and a card priced above it — issued outside the account's country, or
-		// settled through a currency conversion — is charged more, so on such a gift the org receives
-		// less than the sentence names. the sentence stands over that: the org is receiving rather
-		// than disbursing, and the donor's receipt is for what they paid either way (./fee.ts).
+		// the covered reading says the donee (`doneeName` in ./terms.ts) receives the whole gift. the
+		// rule states one percentage and one flat charge, and a card priced above it — issued outside
+		// the account's country, or settled through a currency conversion — is charged more, so on such
+		// a gift the donee receives less than the sentence names. the sentence stands over that: the
+		// donee is receiving rather than disbursing, and the donor's receipt is for what they paid either way (./fee.ts).
 		//
 		// a covered fee the rail has not priced states nothing: "receives the full $25.00" is true of
 		// the decision at that moment and reads as false, because the total beside it also says

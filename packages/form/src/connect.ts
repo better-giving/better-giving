@@ -506,7 +506,7 @@ export type GiftView = {
  * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
  * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
  * `contributionMinor` once one is minted. `refusal` is why a left box or a pressed Donate refused
- * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` below.
+ * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` in ./terms.ts.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };

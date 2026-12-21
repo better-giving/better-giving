@@ -5499,6 +5499,19 @@ describe('the waiting screens, per rail', () => {
 		expect(said[1]).toContain('The window for verifying your bank account has closed');
 		expect(said.slice(2)).toEqual(said.slice(0, 2));
 	});
+
+	// the deposits come from the account that debits the donor, which on a sponsored form is the
+	// sponsor's, so the email to look for is the sponsor's too.
+	it('names the sponsor as who sends the microdeposit email on a sponsored form', async () => {
+		const card = await atSubmittedOn('ach', {
+			config: { ...EVERY_RAIL, sponsor: TERMS_SPONSOR },
+			ports: { confirm: async () => ({ kind: 'awaiting_microdeposits' as const }) }
+		});
+
+		expect(shows(card, '.takeover .prose')).toContain(
+			'Enter the amounts using the link in the email from Better Giving to finish your gift.'
+		);
+	});
 });
 
 describe('the resume', () => {
@@ -7082,8 +7095,9 @@ describe('a donor-advised fund’s window', () => {
 		expect(card.text('.takeover [part~="heading"]')).toBe('Your gift is on its way');
 		expect(card.text('.row.total .figure')).toBe('$52.00');
 		expect(card.text('.row.total .row-label')).toBe('Grant requested');
-		expect(shows(card, '.takeover .prose')).toContain('Your fund has your grant request');
-		expect(shows(card, '.takeover .prose')).not.toContain('charge');
+		expect(shows(card, '.takeover .prose')).toBe(
+			'Your fund has your grant request and pays Acme Relief Fund directly. Acme Relief Fund has been told your gift is coming.'
+		);
 	});
 
 	// the fund pays the donee, which on a sponsored form is the sponsor; the organisation is only told.
