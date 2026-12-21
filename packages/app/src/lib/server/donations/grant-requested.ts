@@ -3,8 +3,7 @@ import {
 	SEND_THIS_TO_WHOEVER_SET_IT_UP,
 	TEST_THE_SMTP_SETTINGS
 } from '../email/alert';
-import type { grantRequested } from '@better-giving/emails';
-import { renderGrantRequested, type GrantNoticeInput } from '../email/grant';
+import { renderGrantRequested, type GrantRequestedInput } from '../email/grant';
 import { readOrgProfile } from '../org/queries';
 import { alert, type MailDeps } from './delivery';
 
@@ -19,12 +18,7 @@ import { alert, type MailDeps } from './delivery';
 // before this runs, and the quote's answer to the donor is already decided by that commit.
 
 /** one grant request to tell a donor about. */
-export type GrantRequestedTarget = Omit<GrantNoticeInput, 'org'> & {
-	/**
-	 * the fiscal sponsor the fund pays, on a deployment whose gifts are made to one, and `null` where
-	 * the organisation takes the grant itself.
-	 */
-	readonly sponsor: grantRequested.GrantSponsor | null;
+export type GrantRequestedTarget = Omit<GrantRequestedInput, 'org'> & {
 	/** the gift it is about, named in anything an operator is told. */
 	readonly donationId: string;
 	/** `null` is a donor nobody has an address for, and nothing is sent. */

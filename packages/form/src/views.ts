@@ -3455,7 +3455,7 @@ export function createCard(
 	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
 	// the statement the served config carries, drawn as served over the instructions a gift in kind
 	// is committed from, as `giveStep` draws it over the press for every other rail. it is in the
-	// tree only while a screen states it (`TakeoverScreen.statement`). a screen states the config's
+	// tree only while a screen states it (`Takeover.statement` above). a screen states the config's
 	// statement or none, so the node is built once and only attached or removed, and a repaint never
 	// replaces the links under a donor's pointer or focus.
 	const statementNote = make(

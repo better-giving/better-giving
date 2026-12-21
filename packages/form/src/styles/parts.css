@@ -1383,9 +1383,10 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * selects it and the total sets its size and weight — so a name wearing it would be
  * drawn as an amount by every one of those rules.
  *
- * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
- * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
- * unbroken cause name from overflowing that track and taking the receipt with it.
+ * the label column stays `auto` (`programLabel` in ../terms.ts; `overflow-wrap: normal` on
+ * `.row.program .row-label` so its words never break inside) while the cause takes
+ * `minmax(0, 1fr)`; `anywhere` keeps a single unbroken cause name from overflowing that track and
+ * taking the receipt with it.
  */
 .row.program {
 	grid-template-columns: auto minmax(0, 1fr);

@@ -1,5 +1,6 @@
-// the sponsor's donor terms, as the card states them before every gift a sponsor receives, and the
-// name of the donee every sentence about who is paid uses.
+// the sponsor's donor terms, as the card states them before every gift a sponsor receives, the
+// name of the donee every sentence about who is paid uses, and what the program a gift names is
+// called on a sponsored form.
 //
 // a fiscal sponsor is the donee (`Sponsor` in ./v1.ts), and the gift is the donor's to the sponsor,
 // which then decides the grant. what makes that true is the donor agreeing to the sponsor's own
@@ -50,7 +51,7 @@ export function doneeName(config: Pick<FormConfig, 'orgLegalName' | 'sponsor'>):
 
 /**
  * what the program a gift names is called, on the picker and the review step. on a sponsored form
- * the donor recommends it, as the terms below say any designation is, and the sponsor decides the
+ * it is a recommendation, as the terms below say any designation is, and the sponsor decides the
  * grant; elsewhere the organisation applies the gift to it.
  */
 export function programLabel(config: Pick<FormConfig, 'sponsor'>): string {
