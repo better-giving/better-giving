@@ -192,12 +192,17 @@ it('carries a form’s mark on the line its name is on, with its status word', (
 
 it('ends a record with each of its sites, in the form’s own order', () => {
 	// the foot is the record's ways out, and the order is the form's: the sites as the form lists them.
-	const presses = foot(records(screen())[0]);
+	const card = records(screen())[0];
+	const presses = foot(card);
 
 	expect(presses.map((press) => press.textContent?.trim())).toEqual([
 		'riverbanktrust.org',
 		'give.riverbanktrust.org'
 	]);
+	// the foot is a list named for what it holds, so a reader entering it hears what the presses are
+	// before the first one.
+	const sites = card?.querySelector('[role="list"][aria-label="Sites"]');
+	expect([...(sites?.querySelectorAll('a') ?? [])]).toEqual(presses);
 });
 
 it('aims a site’s press at that site on that form', () => {

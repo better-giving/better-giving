@@ -329,6 +329,7 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 								<ul
 									// biome-ignore lint/a11y/noRedundantRoles: no marker and a flex row, as above.
 									role="list"
+									aria-label="Sites"
 									className="adm-record__origins adm-record__foot adm-record__foot--sites"
 								>
 									{form.origins.map((origin) => (
