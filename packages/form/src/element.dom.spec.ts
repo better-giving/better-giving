@@ -11814,6 +11814,7 @@ describe('the deductibility statement', () => {
 				expect(note).not.toBeNull();
 				expect(above(card.find('.step-give [part~="payment"]'), note as Element)).toBe(true);
 				expect(above(note as Element, card.find('[part~="submit"]'))).toBe(true);
+				expect(note?.nextElementSibling?.classList.contains('aside')).toBe(true);
 			}
 		);
 
@@ -11834,13 +11835,23 @@ describe('the deductibility statement', () => {
 		// a donor sent back from the changed total meets the review step in the order they left it:
 		// the gift, then the terms, then the box whose button commits it.
 		it('keeps the gift above the terms after the changed total on a wallet rail', async () => {
-			const card = await atCorrection({
+			const card = await atReview({
 				config: SPONSORED,
 				method: 'apple_pay',
-				wallets: ['apple_pay']
+				wallets: ['apple_pay'],
+				ports: {
+					quote: async () => ({ paymentToken: 'pi_2_secret_x', feeMinor: 150, totalMinor: 2650 })
+				}
 			});
+			card.pressWallet();
+			await settle();
+			const stated = card.all('.takeover .ds-block-note');
+
 			expect(card.text('.takeover [part~="heading"]')).toBe('The total changed');
 			expect(card.find('[part~="summary"]').closest('.takeover')).not.toBeNull();
+			expect(stated).toHaveLength(1);
+			expect(readTerms(stated[0] ?? null)).toEqual(termsFor(CONFIG.orgLegalName));
+			expect(above(stated[0] as Element, card.find('.takeover [part~="payment"]'))).toBe(true);
 			secondary(card).click();
 			const note = shownNote(card);
 

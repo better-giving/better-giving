@@ -1318,6 +1318,12 @@ function pickedRail(state: State): PaymentMethod | undefined {
  */
 const PRESSED_IN_BOX: readonly PaymentMethod[] = ['apple_pay', 'google_pay', 'daf'];
 
+/** whether the first step picked a rail pressed in the payment box (`PRESSED_IN_BOX`). */
+function pressedInBox(state: State): boolean {
+	const rail = pickedRail(state);
+	return rail !== undefined && PRESSED_IN_BOX.includes(rail);
+}
+
 /**
  * the rails that draw nothing in the payment box: PayPal's and Venmo's, whose window Donate opens
  * (./embed/paypal.ts), and a stock gift's, whose Continue saves its pledge.
@@ -3463,7 +3469,8 @@ export function createCard(
 	// here as well is the same decline read out twice.
 	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
 	// the statement the served config carries, drawn as served over the instructions a gift in kind
-	// is committed from, as `giveStep` draws it over the press for every other rail. it is in the
+	// is committed from, as `giveStep` draws it over the press for every other rail, and on a
+	// sponsored form over the press of the changed total and the bank mandate. it is in the
 	// tree only while a screen states it (`Takeover.statement` above). a screen states the config's
 	// statement or none, so the node is built once and only attached or removed, and a repaint never
 	// replaces the links under a donor's pointer or focus.
@@ -4525,8 +4532,7 @@ export function createCard(
 	 */
 	function placeTerms(state: State): void {
 		if (termsNote === undefined || config.sponsor === undefined) return;
-		const rail = pickedRail(state);
-		const before = rail !== undefined && PRESSED_IN_BOX.includes(rail) ? paymentGroup : receiptTo;
+		const before = pressedInBox(state) ? paymentGroup : receiptTo;
 		if (termsNote.nextSibling !== before) giveStep.insertBefore(termsNote, before);
 	}
 
@@ -4552,7 +4558,7 @@ export function createCard(
 				coinReviewOf(state) !== undefined ||
 				(rail !== undefined && NOTHING_IN_BOX.includes(rail))
 		);
-		setHidden(submitButton, offered || (rail !== undefined && PRESSED_IN_BOX.includes(rail)));
+		setHidden(submitButton, offered || pressedInBox(state));
 		const arrived = offered && !offerDrawn;
 		offerDrawn = offered;
 		return arrived ? words : '';
