@@ -1097,7 +1097,7 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 				<p className="adm-prose">
 					{deployer
 						? 'Paste this into any page on one of the sites ticked above.'
-						: 'Paste this into any page on one of the sites above.'}
+						: 'Paste this into any page on one of the sites ticked above.'}
 				</p>
 				{/* captioned because this screen's slab stands under a heading naming the record and
 				    not the thing in the box, and `record` beside it is what tells one form's snippet

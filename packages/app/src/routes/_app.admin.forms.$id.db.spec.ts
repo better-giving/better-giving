@@ -372,7 +372,8 @@ function bodyOf(
 	const body = new FormData();
 	body.set(WHICH_FORM, form);
 	body.set(RECORD_VERSION, version);
-	// the sites group always draws its add box, so its body always carries one, empty or typed.
+	// the deployer's sites group draws an add box, so its body carries one, empty or typed; a
+	// member's is drawn none, and the member's schema reads past an empty one.
 	if (form === ORIGINS_FORM && !('new_site' in fields)) body.set('new_site', '');
 	for (const [field, value] of Object.entries(fields)) {
 		if (field === 'suggested_amounts') {

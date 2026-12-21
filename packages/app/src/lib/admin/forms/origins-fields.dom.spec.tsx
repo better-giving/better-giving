@@ -12,8 +12,9 @@ import { FormOriginsFields } from './origins-fields';
 //
 // in the dom pool because what is asserted is which boxes exist and what a press does to them.
 // nothing here asks how any of it looks, which is what keeps it clear of AGENTS.md's ban on a
-// browser spec over a dashboard screen. the one class read is the locked marker, as the pin that the
-// donation page row is handed to CheckboxGroup as locked.
+// browser spec over a dashboard screen. two classes are read, neither for how it looks: the locked
+// marker, as the pin that the donation page row is handed to CheckboxGroup as locked, and the
+// field's error class, to find a refusal.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

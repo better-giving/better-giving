@@ -322,7 +322,8 @@ describe('/admin/forms/[id] the sites group — what never reaches the database'
 		// on no site while the site it goes on is being made. so the save goes on to the write,
 		// which is where it meets the handle this spec deliberately does not have — a 500 with no
 		// field error is the shape of "it got that far".
-		// the add box is always drawn, so an empty one is what arrives beside nothing ticked.
+		// the deployer's screen always draws the add box, so an empty one is what arrives beside
+		// nothing ticked.
 		const { status, data } = await post(ORIGINS_FORM, { new_site: '' });
 		expect(status).toBe(500);
 		expect(data.form.errors).toEqual({});

@@ -124,11 +124,11 @@ export function readOriginList(rows: readonly string[]): {
 	problem: string | null;
 } {
 	// a repeat is named, and the list still comes back deduped. the two are for different callers:
-	// one that gates on the sentence refuses the whole list, and one reading only `origins` is
+	// one that gates on the sentence refuses the whole list, and one that reads past the repeat is
 	// asking what would be stored rather than whether to store it — the cap check on a form's add
-	// box in `packages/app/src/lib/forms/input-schema.ts` is the second. a row that disappears on
-	// save is an edit the form ate with nothing said about it, which is worse than a row an operator
-	// is told to delete.
+	// box in `packages/app/src/lib/forms/input-schema.ts` is the second, and asks only whether the
+	// deduped list is over the cap. a row that disappears on save is an edit the form ate with
+	// nothing said about it, which is worse than a row an operator is told to delete.
 	//
 	// first-seen order is kept, because the order is the operator's and a list that comes back
 	// re-sorted reads as the form having eaten an edit of a different kind.
