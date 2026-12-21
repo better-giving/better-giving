@@ -6,7 +6,6 @@ import {
 	hostOf,
 	hostsOf,
 	readOriginList,
-	readOriginRows,
 	sameSite,
 	siteLabel
 } from './origins';
@@ -168,6 +167,14 @@ describe('what one row is repaired into, or turned down for', () => {
 		expect(problem('*')).toBe('invalid url');
 	});
 
+	it('refuses a name with a space in it, which chromium would read as a host', () => {
+		// chromium parses `https://Main website` to the host `main%20website`; node throws. the
+		// refusal is the row's own, so both read it the same way.
+		expect(problem('Main website')).toBe('invalid url');
+		expect(problem('https://www.example.org /donate')).toBe('invalid url');
+		expect(stored('Main website')).toEqual([]);
+	});
+
 	it('refuses a host no browser resolves, however well it parses', () => {
 		for (const line of [
 			'https://.example.org',
@@ -208,113 +215,6 @@ describe('what one row is repaired into, or turned down for', () => {
 		for (const line of ['https:', 'https://*.example.org', 'http://example.org']) {
 			expect(problem(line)).not.toContain(line);
 		}
-	});
-});
-
-describe('the same list read one row at a time', () => {
-	it('hands back a sentence per row at the position the row was in', () => {
-		const { problem, rows } = readOriginRows(['https://good.example', 'https:']);
-
-		expect(problem).toBeNull();
-		expect(rows[0]).toBeNull();
-		expect(rows[1]).toBe('invalid url');
-	});
-
-	it('leaves a row nobody has typed into unmarked, wherever it stands', () => {
-		// the fold opens on one empty box over a deployment holding no site, and the Add leaves
-		// another behind it — marking either would refuse a form nobody has filled in.
-		expect(readOriginRows(['', '  ', 'https://good.example']).rows).toEqual([null, null, null]);
-	});
-
-	it('leaves a row it can repair unmarked', () => {
-		expect(readOriginRows(['acme.org', 'https://give.acme.org/donate']).rows).toEqual([null, null]);
-	});
-
-	it('marks every box holding an address written above it, and not the first of them', () => {
-		const { rows } = readOriginRows([
-			'https://a.example',
-			'https://b.example',
-			'https://a.example',
-			'https://a.example'
-		]);
-
-		expect(rows[0]).toBeNull();
-		expect(rows[1]).toBeNull();
-		expect(rows[2]).toBe('duplicate site');
-		expect(rows[3]).toBe('duplicate site');
-	});
-
-	it('marks the second spelling of one host at its own box, before the shape is read', () => {
-		// the pair an operator meets: `http://` is refused everywhere but the loopback, and
-		// the repeat is the sentence that stands, because deleting the box is the whole of the fix.
-		const { rows } = readOriginRows(['https://x.example', 'http://x.example']);
-
-		expect(rows[0]).toBeNull();
-		expect(rows[1]).toBe('duplicate site');
-	});
-
-	it('marks the second of a bare hostname and the address it normalises to', () => {
-		// the box that has to go is the second one, whichever spelling it holds: the first is a site
-		// the deployment can store.
-		expect(readOriginRows(['acme.org', 'https://acme.org']).rows).toEqual([null, 'duplicate site']);
-		expect(readOriginRows(['https://acme.org', 'acme.org']).rows).toEqual([null, 'duplicate site']);
-	});
-
-	it('never echoes the address a repeated box is already showing', () => {
-		const { rows } = readOriginRows(['https://a.example', 'https://a.example']);
-
-		expect(rows[1]).not.toContain('a.example');
-	});
-
-	it('tells the second box of a bad address to go and marks the first for what it is', () => {
-		const { rows } = readOriginRows(['https:', 'https:']);
-
-		expect(rows[0]).toBe('invalid url');
-		expect(rows[1]).toBe('duplicate site');
-	});
-
-	it('says one thing about a list over the count cap and nothing about any row', () => {
-		const rows = Array.from(
-			{ length: MAX_ALLOWED_ORIGINS + 1 },
-			(_, index) => `https://site-${index}.example.org`
-		);
-		const read = readOriginRows(rows);
-
-		expect(read.problem).toBe(`cannot exceed ${MAX_ALLOWED_ORIGINS} sites`);
-		expect(read.rows.filter((row) => row !== null)).toEqual([]);
-	});
-
-	it('counts what would be stored, so a repeat is never refused as an extra row', () => {
-		// the same agreement `readOriginList` keeps: fifty sites and one repeat is a repeat to
-		// delete, named at the box holding it, rather than a list one row too long.
-		const rows = Array.from(
-			{ length: MAX_ALLOWED_ORIGINS },
-			(_, index) => `https://site-${index}.example.org`
-		);
-		const read = readOriginRows([...rows, rows[0]!]);
-
-		expect(read.problem).toBeNull();
-		expect(read.rows[MAX_ALLOWED_ORIGINS]).toBe('duplicate site');
-	});
-
-	it('words the cap exactly as the list reading does', () => {
-		// one sentence and two readers: a cap raised in one is never a cap left standing in the
-		// other's words.
-		const rows = Array.from(
-			{ length: MAX_ALLOWED_ORIGINS + 1 },
-			(_, index) => `https://site-${index}.example.org`
-		);
-
-		expect(readOriginRows(rows).problem).toBe(readOriginList(rows).problem);
-	});
-
-	it('turns a row down for everything one row is turned down for', () => {
-		expect(readOriginRows(['https://*.example.org']).rows[0]).toBe('invalid url');
-		expect(readOriginRows(['https://-acme.org']).rows[0]).toBe('invalid url');
-		expect(readOriginRows(['http://example.org']).rows[0]).toBe('https only');
-		expect(readOriginRows([`https://${'a'.repeat(MAX_ORIGIN_LENGTH)}.example`]).rows[0]).toBe(
-			`cannot exceed ${MAX_ORIGIN_LENGTH} characters`
-		);
 	});
 });
 

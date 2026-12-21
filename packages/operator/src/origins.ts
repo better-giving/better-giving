@@ -48,7 +48,8 @@
 // **two rows are one site when their host names match.** `x.example`, `https://x.example`,
 // `http://x.example` and `https://x.example:8443` are four lines and one site to the fundraiser
 // typing them, so the second and every one after it is named as a repeat and the first is stored as
-// whatever it normalised to. the trade is deliberate and the cost of the other way round is what
+// whatever it normalised to. a donation form's screen drops the repeat rather than naming it
+// (`formInputValues` in `packages/app/src/lib/server/forms/form-input.ts`). the trade is deliberate and the cost of the other way round is what
 // decides it: everything downstream keys on the host ({@link hostsOf} feeds Stripe's wallet
 // domains), so a list keyed on the whole origin takes both, collapses them to
 // one host on the save, and the operator watches an entry they typed evaporate with nothing said
@@ -179,53 +180,6 @@ export function readOriginList(rows: readonly string[]): {
 }
 
 /**
- * the same list read one row at a time: what is true of the list, and what is wrong with each row.
- *
- * the reading a surface that draws one box per site takes, where {@link readOriginList} is the
- * reading a surface that stores the list takes. both are the same rules over the same rows, which
- * is the whole reason they are one module: a screen marking a row its own deployment would accept
- * is the same disagreement a copy causes, arrived at from the other side.
- *
- * **`rows` comes back at the length it was handed**, at the same positions, so a caller keys a
- * sentence to the box it is about by index alone. a row with nothing wrong with it is `null`, and
- * so is a blank one: a box an operator added and has not typed into yet is not a mistake, and
- * marking it would refuse a form nobody has filled in.
- *
- * **{@link problem} and a row's sentence never both stand.** the count cap deliberately says
- * nothing about any individual line ({@link readOriginList}), so when it fires every row comes back
- * `null` — an operator meeting it has one list to shorten rather than two hundred boxes to read.
- *
- * **a repeat is the row's own sentence and the first occurrence carries none.** the repeat is
- * checked ahead of the shape, so of two boxes holding one site the second is told it is a repeat
- * whatever else is wrong with it: the box has to go either way, and the first box is where the
- * address is read.
- */
-export function readOriginRows(rows: readonly string[]): {
-	problem: string | null;
-	rows: (string | null)[];
-} {
-	const lines = rows.map((row) => row.trim());
-	// what would be stored, which is what the cap counts: a list that would store fifty sites is
-	// never refused for holding fifty-one rows, the same reading `readOriginList` takes.
-	const stored = new Set(lines.filter((line) => line.length > 0).map(siteKey));
-	if (stored.size > MAX_ALLOWED_ORIGINS) {
-		return { problem: TOO_MANY, rows: lines.map(() => null) };
-	}
-
-	const seen = new Set<string>();
-	return {
-		problem: null,
-		rows: lines.map((line) => {
-			if (line.length === 0) return null;
-			const key = siteKey(line);
-			if (seen.has(key)) return DUPLICATE;
-			seen.add(key);
-			return readRow(line).problem;
-		})
-	};
-}
-
-/**
  * whether two rows are one site, by the rule {@link readOriginList} dedupes on.
  *
  * what the add box on a form's screen asks before it adds a row (a site already in the list is
@@ -240,8 +194,8 @@ export function sameSite(a: string, b: string): boolean {
 /**
  * what two rows have to share to be the same site, which is the host name and not the line.
  *
- * the one statement of the rule this file's header argues, read by both readings above so that a
- * box the screen marks as a repeat is a box the deployment would have refused.
+ * the one statement of the rule this file's header argues, read by {@link readOriginList} and
+ * {@link sameSite} so that a site the screen calls a repeat is one the deployment stores once.
  *
  * it is taken off the normalised row rather than off the text, which is what makes `acme.org` and
  * `https://acme.org` the one site they are to the person typing them. a row nothing can be read out
@@ -273,6 +227,12 @@ function readRow(line: string): RowRead {
 	// literally, so it would then be a list entry that matches nothing on earth. there is no repair
 	// for it either: which sites a wildcard stands for is not knowable from the line.
 	if (line.includes('*')) return { origin: null, problem: INVALID };
+
+	// a space inside the line makes it a name rather than an address. it is refused here rather than
+	// left to `parse`: node's `new URL('https://Main website')` throws, but chromium reads it as the
+	// host `main%20website`, so a form's add box took a name as a site that the server then refused
+	// ("refuses a name with a space in it" in ./origins.spec.ts).
+	if (/\s/.test(line)) return { origin: null, problem: INVALID };
 
 	const url = parse(line);
 	// past the scheme repair and still not an address. `https:`, `mailto:someone` and anything with

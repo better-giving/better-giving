@@ -2596,6 +2596,19 @@
 		cursor: not-allowed;
 	}
 
+	/* the locked row: held taken and part of the answer, so its words keep the ink the rows around
+	   it read in and only the box says it cannot be changed. quieted, the label and its line fall
+	   under the contrast a sentence the reader has to take in needs. the same specificity as the
+	   disabled rule above, standing after it.
+	   packages/operator/src/components/forms/CheckboxGroup.jsx writes the class from `locked`. */
+	.adm-check--locked:has(input:disabled) .adm-check__text {
+		color: var(--admin-ink);
+	}
+
+	.adm-check--locked:has(input:disabled) .adm-check__sub {
+		color: var(--admin-ink-2);
+	}
+
 	/* ---------- choices drawn as chips ---------------------------------------------------------
 
 	   a question answered by pressing one of a few short words. each chip is a `<label>` round a

@@ -206,3 +206,46 @@ describe('a taken boxed row', () => {
 		);
 	});
 });
+
+// the locked row: disabled and ticked, and still read at the ink of a row the reader can use.
+describe('a locked row', () => {
+	const css = sheet('adm.css');
+
+	it('stays ticked and closed, and is the row the locked class is spelled on', () => {
+		const root = render(CheckboxGroup, {
+			id: 'sites',
+			items: [
+				{
+					id: 'site-own',
+					label: 'donate.example.org',
+					sub: 'Always included.',
+					locked: true,
+					checked: true,
+					readOnly: true,
+					disabled: true
+				},
+				{
+					id: 'site-other',
+					label: 'www.example.org',
+					name: 'sites',
+					value: 'https://www.example.org'
+				}
+			]
+		});
+		const [own, other] = boxes(root);
+		expect([own?.checked, own?.disabled]).toEqual([true, true]);
+		expect(own?.closest('label')?.classList.contains('adm-check--locked')).toBe(true);
+		expect(other?.closest('label')?.classList.contains('adm-check--locked')).toBe(false);
+	});
+
+	it('keeps the label and its line at the ink of an open row rather than the closed one', () => {
+		// the disabled rule quiets both, so the locked pair restates the inks `.adm-check__text` and
+		// `.adm-check__sub` state in packages/operator/src/styles/adm.css.
+		expect(
+			ruleOf(css, '.adm-check--locked:has(input:disabled) .adm-check__text').get('color')
+		).toBe('var(--admin-ink)');
+		expect(ruleOf(css, '.adm-check--locked:has(input:disabled) .adm-check__sub').get('color')).toBe(
+			'var(--admin-ink-2)'
+		);
+	});
+});
