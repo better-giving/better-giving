@@ -160,10 +160,10 @@ export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
 					<Notice
 						tone="warning"
 						title={copy.GIFT_REFUNDED_TITLE}
-						body={copy.giftRefundedBody(orgName, day(gift.refundedAt))}
+						body={copy.giftRefundedBody(day(gift.refundedAt))}
 					/>
 				) : gift.voidedAt !== null ? (
-					<Notice tone="info" title={copy.GIFT_CLOSED_TITLE} body={copy.giftClosedBody(orgName)} />
+					<Notice tone="info" title={copy.GIFT_CLOSED_TITLE} body={copy.GIFT_CLOSED_BODY} />
 				) : null}
 				{refunded ? null : <FilingCard gift={gift} orgName={orgName} />}
 				{live && (gift.matchedAt === null || gift.employer !== null) ? (

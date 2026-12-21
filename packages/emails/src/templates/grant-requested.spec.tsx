@@ -13,6 +13,7 @@ function data(overrides: Partial<GrantRequestedData> = {}): GrantRequestedData {
 		amountMinor: 50_000,
 		currency: 'USD',
 		dedication: null,
+		sponsor: null,
 		...overrides
 	};
 }
@@ -66,6 +67,37 @@ describe('grantRequested.template — what the donor is told when their fund has
 			expect(arm).toContain('The gift is in memory of Grace Hopper.');
 		}
 		for (const arm of await arms()) expect(arm).not.toContain('The gift is');
+	});
+
+	// a sponsored gift is a grant to the sponsor, recommended for the organisation: the fund pays the
+	// sponsor under its EIN, and the mail never says the organisation is paid.
+	describe('on a sponsored gift', () => {
+		const SPONSOR = { legalName: 'Better Giving', ein: '87-3758939' };
+
+		it('names the sponsor as the grant’s recipient and the organisation as its recommendation', async () => {
+			expect(grantRequested.template(data({ sponsor: SPONSOR })).subject).toBe(
+				'Your grant request to Better Giving for Hope Foundation is on its way'
+			);
+			for (const arm of await arms({ sponsor: SPONSOR })) {
+				expect(arm).toContain(
+					'Your donor-advised fund has your request to give USD 500.00 to Better Giving, recommended for Hope Foundation.'
+				);
+			}
+		});
+
+		it('says the fund pays the sponsor, under its EIN, and the sponsor decides the grant', async () => {
+			for (const arm of await arms({ sponsor: SPONSOR })) {
+				expect(arm).toContain(
+					'Your fund pays Better Giving (EIN 87-3758939), usually within a few weeks. Better Giving makes the final decision on grants to Hope Foundation, as its Terms of Service explain. There is nothing more you need to do.'
+				);
+				expect(arm).not.toContain('pays Hope Foundation');
+			}
+		});
+
+		it('signs off as the sponsor', async () => {
+			const message = await renderEmail(grantRequested.template(data({ sponsor: SPONSOR })));
+			expect(message.text.trim().endsWith('Better Giving')).toBe(true);
+		});
 	});
 
 	/** fundraiser words only: the processor behind the fund's window is never the donor's business. */

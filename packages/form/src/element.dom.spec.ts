@@ -2920,6 +2920,23 @@ describe('the cause a gift is credited to', () => {
 		expect(card.text('.row.program .program-name')).toBe('Clean water');
 	});
 
+	// on a sponsored form a program is the donor's recommendation, as the sponsor's terms say.
+	it('calls the program a recommendation on a sponsored form, on the picker and the review step', async () => {
+		const picking = await mount({ config: { ...CONFIG, program: CHOICE, sponsor: TERMS_SPONSOR } });
+		expect(picking.text('.field-row.program label')).toBe('Recommended program');
+
+		const card = await mount({ config: { ...CONFIG, program: PINNED, sponsor: TERMS_SPONSOR } });
+		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		proceed(card);
+		type(card.find('#email'), 'donor@example.org');
+		type(card.find('#first-name'), 'Ada');
+		type(card.find('#last-name'), 'Lovelace');
+		proceed(card);
+
+		expect(card.text('.row.program .row-label')).toBe('Recommended program');
+	});
+
 	it('names the cause the donor chose on the review step', async () => {
 		const card = await reviewing(CHOICE, 'Schools');
 
@@ -5495,7 +5512,9 @@ describe('the waiting screens, per rail', () => {
 			said.push(shows(verifying, '.takeover .prose'), shows(expired, '.takeover .prose'));
 		}
 
-		expect(said[0]).toContain('Two small deposits are on their way to your account.');
+		expect(said[0]).toBe(
+			'Two small deposits are on their way to your account. They usually arrive in 1 to 2 business days. Enter the amounts using the link in the email from Acme Relief Fund to finish your gift.'
+		);
 		expect(said[1]).toContain('The window for verifying your bank account has closed');
 		expect(said.slice(2)).toEqual(said.slice(0, 2));
 	});
@@ -5508,8 +5527,8 @@ describe('the waiting screens, per rail', () => {
 			ports: { confirm: async () => ({ kind: 'awaiting_microdeposits' as const }) }
 		});
 
-		expect(shows(card, '.takeover .prose')).toContain(
-			'Enter the amounts using the link in the email from Better Giving to finish your gift.'
+		expect(shows(card, '.takeover .prose')).toBe(
+			'Two small deposits are on their way to your account. They usually arrive in 1 to 2 business days. Enter the amounts using the link in the email from Better Giving to finish your gift.'
 		);
 	});
 });

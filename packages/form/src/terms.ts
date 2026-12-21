@@ -4,8 +4,8 @@
 // a fiscal sponsor is the donee (`Sponsor` in ./v1.ts), and the gift is the donor's to the sponsor,
 // which then decides the grant. what makes that true is the donor agreeing to the sponsor's own
 // terms in the act of giving, so the agreement is stated on every rail's review step beside the
-// deductibility statement, and on the screens a coin or a pledge ends on, linked to
-// the terms and the privacy policy the sponsor serves (`Sponsor.termsUrl`, `Sponsor.privacyUrl`).
+// deductibility statement, and on the screens a coin or a pledge is committed from, linked to the
+// terms and the privacy policy the sponsor serves (`Sponsor.termsUrl`, `Sponsor.privacyUrl`).
 // a form with no sponsor states none: the organisation is the donee, and its terms are its own.
 //
 // the words are the sponsor's legal position and are not reworded per rail or per screen. the
@@ -46,6 +46,15 @@ export function doneeName(config: Pick<FormConfig, 'orgLegalName' | 'sponsor'>):
 	return config.sponsor === undefined
 		? config.orgLegalName
 		: sponsorShortName(config.sponsor.legalName);
+}
+
+/**
+ * what the program a gift names is called, on the picker and the review step. on a sponsored form
+ * the donor recommends it, as the terms below say any designation is, and the sponsor decides the
+ * grant; elsewhere the organisation applies the gift to it.
+ */
+export function programLabel(config: Pick<FormConfig, 'sponsor'>): string {
+	return config.sponsor === undefined ? 'Program' : 'Recommended program';
 }
 
 /** the agreement's words, cut where its two links stand. */

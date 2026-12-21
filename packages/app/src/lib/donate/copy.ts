@@ -63,14 +63,18 @@ export function giftSummary(amount: string, day: string): string {
 }
 export const GIFT_REFUNDED_BADGE = 'Refunded';
 export const GIFT_REFUNDED_TITLE = 'This gift was refunded';
-export function giftRefundedBody(org: string, day: string): string {
-	return `${org} refunded this gift on ${day}. Don’t submit it to an employer for matching.`;
+/**
+ * the refund and the void name no actor: on a site whose gifts are made to a fiscal sponsor, it is
+ * the sponsor that holds the money and refunds it, so "{org} refunded this gift" would name the
+ * wrong party.
+ */
+export function giftRefundedBody(day: string): string {
+	return `This gift was refunded on ${day}. Don’t submit it to an employer for matching.`;
 }
 /** the one thing a donor is told of a void: never the reason, which is staff's. */
 export const GIFT_CLOSED_TITLE = 'This match request is closed';
-export function giftClosedBody(org: string): string {
-	return `${org} closed it, so there is nothing more to file. Your receipt is unchanged.`;
-}
+export const GIFT_CLOSED_BODY =
+	'This request was closed, so there is nothing more to file. Your receipt is unchanged.';
 
 export const FILING_HEADING = 'Details to ask your employer to match';
 export function filingHint(org: string): string {

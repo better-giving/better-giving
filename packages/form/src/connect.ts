@@ -96,7 +96,7 @@ import {
 } from './v1';
 import type { PledgeRow } from './pledge';
 import type { PaymentReading } from './ports';
-import { sponsorShortName } from './terms';
+import { programLabel, sponsorShortName } from './terms';
 import {
 	continueLabel,
 	methodRows,
@@ -506,7 +506,8 @@ export type GiftView = {
  * picked. `minor` is what the row adds to the charge — the pick's amount while it counts on the
  * review step (`contributionMinor` in ./checkout.machine.ts), and the quote's own
  * `contributionMinor` once one is minted. `refusal` is why a left box or a pressed Donate refused
- * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` in ./terms.ts.
+ * the custom amount. `sponsor` names who receives it, the short name off `sponsorShortName` in
+ * ./terms.ts.
  */
 export type ContributionView = {
 	readonly sponsor: { readonly legalName: string; readonly shortName: string };
@@ -823,7 +824,7 @@ function stockSummaryOf(config: FormConfig, fv: FormValue): readonly PledgeRow[]
 		program.mode === 'pinned'
 			? program.name
 			: (program.options.find((option) => option.id === fv.programId)?.name ?? NO_PROGRAM_LABEL);
-	return [gift, { label: 'Program', value: name }];
+	return [gift, { label: programLabel(config), value: name }];
 }
 
 /** the coin review projection, where the gift is in crypto. */

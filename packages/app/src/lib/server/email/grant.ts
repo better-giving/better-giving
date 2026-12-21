@@ -37,8 +37,14 @@ export type GrantNoticeResult =
 			readonly detail: string;
 	  };
 
-export function renderGrantRequested(input: GrantNoticeInput): Promise<GrantNoticeResult> {
-	return render(input, grantRequested.template);
+/**
+ * the request notice. `sponsor` is the fiscal sponsor the fund pays on a sponsored gift, and `null`
+ * where the organisation takes the grant itself.
+ */
+export function renderGrantRequested(
+	input: GrantNoticeInput & { readonly sponsor: grantRequested.GrantSponsor | null }
+): Promise<GrantNoticeResult> {
+	return render(input, (data) => grantRequested.template({ ...data, sponsor: input.sponsor }));
 }
 
 export function renderGrantReceived(input: GrantNoticeInput): Promise<GrantNoticeResult> {
@@ -47,7 +53,7 @@ export function renderGrantReceived(input: GrantNoticeInput): Promise<GrantNotic
 
 async function render(
 	input: GrantNoticeInput,
-	template: typeof grantRequested.template | typeof grantReceived.template
+	template: typeof grantReceived.template
 ): Promise<GrantNoticeResult> {
 	const legalName = input.org?.legalName ?? null;
 	if (!present(legalName)) {

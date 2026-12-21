@@ -261,7 +261,9 @@ describe('the cards a gift’s stamps stand', () => {
 		expect(cards(root)).toEqual([copy.GIFT_REFUNDED_TITLE]);
 		expect(root.querySelector('dl')).toBeNull();
 		expect(root.querySelector('form')).toBeNull();
-		expect(root.textContent).toContain(copy.giftRefundedBody(ORG, 'November 20, 2026'));
+		expect(root.textContent).toContain(
+			'This gift was refunded on November 20, 2026. Don’t submit it to an employer for matching.'
+		);
 		expect(root.querySelector('.ds-badge')?.textContent).toBe(copy.GIFT_REFUNDED_BADGE);
 	});
 
@@ -281,7 +283,9 @@ describe('the cards a gift’s stamps stand', () => {
 
 		expect(cards(root)).toEqual([copy.GIFT_CLOSED_TITLE, copy.FILING_HEADING]);
 		expect(root.querySelector('form')).toBeNull();
-		expect(root.textContent).toContain(copy.giftClosedBody(ORG));
+		expect(root.textContent).toContain(
+			'This request was closed, so there is nothing more to file. Your receipt is unchanged.'
+		);
 		expect(root.textContent).not.toContain(EMPLOYER);
 	});
 

@@ -1143,7 +1143,9 @@ async function mintGrant(
 				// the gift portion the form's bounds held, never the total with a covered fee in it.
 				amountMinor: gift,
 				currency: submission.currency,
-				tribute: submission.tribute
+				tribute: submission.tribute,
+				// a gift here is made to the organisation itself, so its fund pays it directly.
+				sponsor: null
 			})
 		);
 		return { ok: true, quote: { ...quote, ...giftPageOf(deps, attempt, giftToken) }, form };

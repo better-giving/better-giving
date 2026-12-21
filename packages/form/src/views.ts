@@ -19,7 +19,7 @@
 import type { CheckoutApi, EmployerAsk, PropTypes, State } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
 import { asPriced } from './currency';
-import { doneeName, donorTerms, sponsorShortName } from './terms';
+import { doneeName, donorTerms, programLabel, sponsorShortName } from './terms';
 import { createSelect } from './select';
 import { glyph } from './glyph';
 import { createEmployerAsk, type EmployerAskScreen } from './employer-ask';
@@ -665,7 +665,7 @@ type Takeover = {
 	 * whether this screen states the served deductibility statement and, on a sponsored form, the
 	 * sponsor's terms: the screens a gift in kind is committed from (the address a coin is sent to, a
 	 * pledge's transfer instructions). the review step that states them for the other rails
-	 * (`giveStep`, in this file) is not the last screen of a coin or pledge gift, and a stock gift
+	 * (`giveStep`, in this file) is not where a coin or pledge gift is committed, and a stock gift
 	 * pressed from the details step never reaches it.
 	 */
 	readonly statement: boolean;
@@ -958,7 +958,8 @@ function employerAskScreen(ask: EmployerAsk | undefined): EmployerAskScreen | nu
  */
 function takeoverFor(state: State, config: FormConfig, money: (minor: number) => string): Takeover {
 	const org = config.orgLegalName;
-	// who is paid, takes and holds the gift, as distinct from who it is for (`doneeName` in ./terms.ts).
+	// who is paid, takes and holds the gift, as distinct from who it is for (`doneeName` in
+	// ./terms.ts).
 	const donee = doneeName(config);
 	const recurring = (amountMinor: number, frequency: keyof typeof FREQUENCY_LABELS): string =>
 		recurringNote(amountMinor, frequency, money);
@@ -2314,7 +2315,7 @@ export function createCard(
 	/** whether the org left the cause to the donor, which is the one shape that draws a control. */
 	const choosesProgram = config.program?.mode === 'choice';
 
-	const programSelect = createSelect(doc, 'program', 'Program');
+	const programSelect = createSelect(doc, 'program', programLabel(config));
 	const programField = make(doc, 'div', { class: 'field-row program inset-label' }, [
 		programSelect.label,
 		programSelect.trigger,
@@ -3013,7 +3014,7 @@ export function createCard(
 		config.program?.mode === 'pinned' ? config.program.name : NO_PROGRAM_LABEL
 	]);
 	const programLine = make(doc, 'div', { class: 'row program' }, [
-		make(doc, 'span', { class: 'row-label' }, ['Program']),
+		make(doc, 'span', { class: 'row-label' }, [programLabel(config)]),
 		programName
 	]);
 
@@ -3454,9 +3455,9 @@ export function createCard(
 	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
 	// the statement the served config carries, drawn as served over the instructions a gift in kind
 	// is committed from, as `giveStep` draws it over the press for every other rail. it is in the
-	// tree only while a screen states one: an empty statement draws no node. a screen states the
-	// config's statement or none, so the node is built once and only attached or removed, and a
-	// repaint never replaces the links under a donor's pointer or focus.
+	// tree only while a screen states it (`TakeoverScreen.statement`). a screen states the config's
+	// statement or none, so the node is built once and only attached or removed, and a repaint never
+	// replaces the links under a donor's pointer or focus.
 	const statementNote = make(
 		doc,
 		'p',
@@ -4601,7 +4602,7 @@ export function createCard(
 		setHidden(deadlineBlock, screen.deadline === '');
 		setText(failureMessage, screen.failure);
 		setHidden(failureMessage, screen.failure === '');
-		if (!screen.statement || config.deductibilityStatement === '') statementNote.remove();
+		if (!screen.statement) statementNote.remove();
 		else if (statementNote.parentElement !== takeover)
 			takeover.insertBefore(statementNote, depositBlock.root);
 		depositBlock.update(screen.deposit);
@@ -4877,7 +4878,8 @@ export function createCard(
 		// rule states one percentage and one flat charge, and a card priced above it — issued outside
 		// the account's country, or settled through a currency conversion — is charged more, so on such
 		// a gift the donee receives less than the sentence names. the sentence stands over that: the
-		// donee is receiving rather than disbursing, and the donor's receipt is for what they paid either way (./fee.ts).
+		// donee is receiving rather than disbursing, and the donor's receipt is for what they paid
+		// either way (./fee.ts).
 		//
 		// a covered fee the rail has not priced states nothing: "receives the full $25.00" is true of
 		// the decision at that moment and reads as false, because the total beside it also says
