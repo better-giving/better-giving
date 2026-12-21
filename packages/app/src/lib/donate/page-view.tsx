@@ -161,7 +161,8 @@ const area = (name: string) => ({ 'data-area': name });
 
 /**
  * "How your gift works" in a section of its own, a section's step under the layout before it, for
- * a layout with no questions of its own for it to follow.
+ * the layouts that never draw the page's questions: the card, the profile layouts and the Donation
+ * page.
  */
 function GiftFaqArea({ faq }: { readonly faq: GiftFaq | null | undefined }) {
 	return faq === null || faq === undefined ? null : (
