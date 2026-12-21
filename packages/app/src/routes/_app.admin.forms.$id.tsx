@@ -158,7 +158,8 @@ const FORM_EDIT_ORIGINS = defineForm({ id: ORIGINS_FORM_ID, schema: FORM_ORIGINS
 /**
  * the same group as a member submits it: the ticks alone, because a member is drawn no add box.
  * a `new_site` in a member's body passes this schema unread, and `saveOrigins` below reads it into
- * the sites like a tick: the not-found when no form holds it, saved when some form does.
+ * the sites like a tick: the not-found when no form holds its host, and saved when some form does —
+ * unless the parser refuses the line, which is a bare 400 (`saveOrigins` says which lines).
  */
 const FORM_EDIT_ORIGINS_TICKED = defineForm({
 	id: ORIGINS_FORM_ID,
@@ -883,9 +884,11 @@ export async function action(args: Route.ActionArgs) {
 		const parsed = parseFormOrigins(values);
 
 		if (!parsed.ok || !submission.ok) {
-			// the parser refuses what the schema passed for one body alone: a member's, whose typed site
-			// some form holds takes a full list over the cap — the member schema has no `newSiteRule` to
-			// count it. a member's screen draws no add box to send that body, so it gets a bare 400.
+			// the parser refuses what the schema passed for one body alone: a member's whose typed site
+			// names a host some form holds, so the check above passes it, but is a line the parser will
+			// not store — an `http://` spelling of a held `https://` host, or a site that takes the list
+			// over the cap. the member schema has no `newSiteRule` to read that line. a member's screen
+			// draws no add box to send that body, so it gets a bare 400.
 			return invalid(400, submission.reject());
 		}
 

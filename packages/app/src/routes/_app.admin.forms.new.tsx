@@ -185,8 +185,9 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		// than in each page's markup.
 		readiness: formsReadiness(profile, readConfigEnv(context.get(platform).env)),
 		// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
-		// is worded for who can fix each line, and only the deployer puts a new form on a site — the
-		// action below refuses a member's body that carries one.
+		// is worded for who can fix each line, and only the deployer adds a site no form is on yet — a
+		// member makes a form on the sites some form already holds, and the action below refuses a
+		// member's body that carries any other.
 		deployer: context.get(staff).id === STAFF_USER_ID,
 		// every site any form of this deployment is on, sorted — one tick box each, with none of them
 		// ticked on a form that does not exist yet.

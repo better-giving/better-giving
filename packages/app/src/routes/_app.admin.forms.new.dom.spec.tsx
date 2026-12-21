@@ -21,9 +21,11 @@ import NewDonationForm from './_app.admin.forms.new';
 // nothing else. a `renderToStaticMarkup` can read the attributes the controls carry and never what
 // pressing one does, which is the whole of the behaviour.
 //
-// it is not the browser spec CLAUDE.md bans over a dashboard screen. nothing here reads a computed
-// style, a class or a sentence: what is asserted is which boxes exist, what each is named and what
-// each holds — the form state the submitted body is built out of.
+// it is not the `/admin` browser spec AGENTS.md bans: it mounts in happy-dom, and nothing here reads
+// a computed style or a class. what is asserted is which boxes exist, what each is named and what
+// each holds — the form state the submitted body is built out of — and the few sentences that say
+// what a press will do: the draft band while a blocker stands, and who adds a site on a member's
+// screen.
 //
 // the action never settles unless a case answers it, so a press that does reach it leaves the
 // screen mid-flight rather than re-rendering over the evidence — which is what the pending-state
@@ -462,8 +464,8 @@ it('keeps its own submit on a deployment ready to publish', () => {
 });
 
 it('draws a member the site boxes and no add box, and says who adds a site', () => {
-	// the action answers a member's typed site with the not-found, so an add box drawn for one is a
-	// site typed and saved into a missing page.
+	// the action answers a member's typed site that no form holds with the not-found, so an add box
+	// drawn for one is a new site typed and saved into a missing page.
 	const { root } = screen(EMPTY_FORM, undefined, null, false);
 
 	expect(root.querySelector('input[name="new_site"]')).toBeNull();

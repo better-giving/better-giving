@@ -26,9 +26,10 @@ export type SetupFoldId = 'password' | 'organisation' | 'payments' | 'smtp' | 'n
 /**
  * the five jobs a deployment's set-up is read as, in the order it reads them.
  *
- * a list rather than a subtraction from {@link SetupFoldId}, because the order is what the
- * deployment reads its lines in and a union carries none. `satisfies` is what holds the two lists
- * level: a job that is no fold has no label to be drawn under, and fails here.
+ * the same five as {@link SetupFoldId}, stated again as a list because the order is what the
+ * deployment reads its lines in and a union carries none. `satisfies` checks one way only: a job
+ * that is no fold has no label to be drawn under, and fails here, while a fold left off this list
+ * is not caught.
  */
 export const SETUP_JOBS = [
 	'password',
