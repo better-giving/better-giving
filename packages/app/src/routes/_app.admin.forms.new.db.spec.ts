@@ -669,6 +669,19 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(await readForms(db)).toEqual([]);
 	});
 
+	it('refuses a typed site that would be the 51st, under the add box, and makes nothing', async () => {
+		// the parser refuses the 51 as a list, which this route keys under no box, so the sentence under
+		// the add box is the schema's alone and has to survive the rejection.
+		const ticked = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
+		const { redirect, failure } = await save(
+			submission({ allowed_origins: ticked, new_site: 'www.charity.org' })
+		);
+		expect(redirect).toBeUndefined();
+		expect(failure?.status).toBe(400);
+		expect(failure?.errors.new_site).toEqual(['A form can go on up to 50 sites']);
+		expect(await readForms(db)).toEqual([]);
+	});
+
 	it('registers Apple Pay and Google Pay for the deployment and every form’s sites', async () => {
 		// the trigger is the save itself (`levelFormWallets` in `$lib/server/payments/form-wallets.ts`),
 		// reading the union across every form rather than this form's own list.
