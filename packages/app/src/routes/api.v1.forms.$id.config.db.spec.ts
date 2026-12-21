@@ -598,7 +598,7 @@ describe('OPTIONS /api/v1/forms/:id/config', () => {
  *
  * the donation page is a route on this deployment, so the call the page makes is same-origin — and
  * a browser still needs the echo on it, because the endpoint sets one or sets none and never
- * distinguishes. it is not a site an operator ticks and it has no `site` row — untickable is the
+ * distinguishes. it is not a site an operator can untick and no form stores it — untickable is the
  * point, since a page an operator can untick is a page they can break — so the value comes off the
  * request's own url and is compared as literally as a stored line is.
  */

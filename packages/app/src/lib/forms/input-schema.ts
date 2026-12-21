@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AMOUNT_TEXT, FORM_CURRENCY, readAmount, readSuggestedAmounts } from './amounts';
-import { readOriginList } from '@better-giving/operator/origins';
+import { ORIGIN_PROBLEMS, readOriginList } from '@better-giving/operator/origins';
 import { PROGRAM_MODES, type ProgramMode } from './program-modes';
 import { EDITABLE_FORM_STATUSES } from './statuses';
 
@@ -23,8 +23,8 @@ import { EDITABLE_FORM_STATUSES } from './statuses';
 // imports from `$lib/server/**`.
 //
 // what a site allowed to embed a form may be is not in this folder at all, and sits one step
-// further out than that: `@better-giving/operator/origins` holds those rules, because the site list
-// under Donation forms applies the same ones in front of the operator typing a site. the
+// further out than that: `@better-giving/operator/origins` holds those rules, because the add box
+// on a form's own screen applies the same ones in front of the operator typing a site. the
 // constraint above is what the leaf package satisfies: it imports nothing of the app's, so
 // the schema below still reaches the rules from a browser where `$lib/server/**` is closed to it.
 //
@@ -100,52 +100,32 @@ export function amountBound() {
 }
 
 /**
- * the ticked sites this deployment no longer has listed.
+ * what a fundraiser reads about a site, for each word `@better-giving/operator/origins` returns.
  *
- * the one rule about the sites group that cannot be a schema rule: what a deployment has listed is
- * a table, and this schema runs in a browser. so the check is the two form actions' — each re-reads
- * the list through `readSites` in `$lib/server/sites/queries.ts` and refuses there — and what lives
- * here is the comparison and the sentence, once, so the screens and the actions cannot word it
- * differently.
- *
- * it is a real state rather than a guard against one. both invariants over these two lists are
- * read-then-write and `Db` has no interactive transaction (see `$lib/server/db/client.ts`), so a site
- * can leave the shared list between a form screen being drawn and its save being pressed. the
- * residue is a form holding a site the list no longer has, which is harmless on the public path —
- * `corsHeaders` in `$lib/server/api/cors.ts` reads the form's own column and knows nothing about the
- * shared list — and has to be visible and clearable all the same.
- *
- * read through `readOriginList` rather than compared raw, so the trim and the dedupe are the same
- * ones the parse does: a body carrying a padded copy of a listed site would otherwise slip past a
- * literal comparison and be stored as a site the list does not have.
- *
- * only `origins` is read, and the sentence beside it is deliberately dropped: this asks what the
- * ticked list would come to, not whether it may be stored. a repeated site is turned down by the
- * same rule at the field's own check below and again in the parse, so what is wanted here is the
- * set difference and nothing else.
+ * the module's own words are short and technical because `/connector/v1` hands them to a program;
+ * a form screen says the same refusal in plain words. the first is the sentence the design draws
+ * under the add box; the rest are said the same way, and name the fix rather than the rule.
  */
-export function unlistedSites(ticked: readonly string[], listed: readonly string[]): string[] {
-	return readOriginList(ticked).origins.filter((origin) => !listed.includes(origin));
-}
+const SITE_SENTENCES: Record<string, string> = {
+	[ORIGIN_PROBLEMS.invalid]:
+		'Type the site’s address as it shows in your browser, like www.example.org.',
+	[ORIGIN_PROBLEMS.httpsOnly]:
+		'Use the site’s address that starts with https://, like https://www.example.org.',
+	[ORIGIN_PROBLEMS.duplicate]: 'That site is in the list already.',
+	[ORIGIN_PROBLEMS.tooLong]: 'That address is too long. Type just the site, like www.example.org.',
+	[ORIGIN_PROBLEMS.tooMany]: 'A form can go on at most 50 sites. Untick one to add another.'
+};
 
 /**
- * what a save is refused with while it still ticks a site this deployment no longer lists.
+ * the plain sentence for what `readOriginList` said, one per word it joined.
  *
- * one sentence per site rather than one naming them all, for the reason `readOriginList` gives
- * about its own lines: a sentence per offending thing is what lets an operator clear a list in one
- * pass. `null` is nothing in the way, which is what the caller acts on.
- *
- * it names the two ways out, because either is a real answer: the site can be unticked here, or it
- * can be listed again in the sites card on /admin/forms and stay on this form.
+ * exported because the add box on the screen (`$lib/admin/forms/origins-fields.tsx`) reads a typed
+ * site the same way before it adds a row, and has to say the same thing the save would.
  */
-export function unlistedSiteProblem(unlisted: readonly string[]): string | null {
-	if (unlisted.length === 0) return null;
-	return unlisted
-		.map(
-			(origin) =>
-				`\`${origin}\` is no longer listed for this deployment. Untick it, or list it again ` +
-				'under Which sites your forms go on, on Donation forms.'
-		)
+export function siteSentence(problem: string): string {
+	return problem
+		.split(', ')
+		.map((word) => SITE_SENTENCES[word] ?? word)
 		.join(' ');
 }
 
@@ -235,8 +215,9 @@ export const FORM_FIELD_RULES = {
 			return chosen === '' ? null : chosen;
 		}),
 	/**
-	 * the sites box, which is one `<input type="checkbox" name="allowed_origins">` per site this
-	 * deployment has listed, read with `getAll`.
+	 * the sites box, which is one `<input type="checkbox" name="allowed_origins">` per site any form
+	 * of this deployment is on (`readFormSites` in `$lib/server/forms/queries.ts`) and per site added
+	 * on the screen, read with `getAll`.
 	 *
 	 * a browser submits the ticked boxes and nothing else, so what arrives is a list either way and
 	 * the rules below are unchanged by the control that feeds them. a group with nothing ticked
@@ -257,9 +238,7 @@ export const FORM_FIELD_RULES = {
 	 * it reaches the screen from inside the schema, because it is a rule the schema can state.
 	 * pushed from a `.check()`, the issue takes this key's own path and arrives keyed by
 	 * `allowed_origins` — the input's own name, which is how a repeated input's message is keyed
-	 * (`$lib/server/conform.ts`). an action reaches the same key: the ticked-but-unlisted refusal in
-	 * both form routes is a rejection keyed `allowed_origins`, because which sites this deployment
-	 * lists is a table and no schema running in a browser can read it. the two arrive at one place.
+	 * (`$lib/server/conform.ts`). the words are `siteSentence`'s above, not the module's.
 	 *
 	 * one message for the whole group and none per box, which is where this group and the amounts
 	 * part company: a tick box is not a field with a name of its own, so a per-box message would be
@@ -268,9 +247,23 @@ export const FORM_FIELD_RULES = {
 	allowed_origins: z.array(z.string()).check((ctx) => {
 		const { problem } = readOriginList(ctx.value);
 		if (problem !== null) {
-			ctx.issues.push({ code: 'custom', input: ctx.value, message: problem, continue: true });
+			ctx.issues.push({
+				code: 'custom',
+				input: ctx.value,
+				message: siteSentence(problem),
+				continue: true
+			});
 		}
 	}),
+	/**
+	 * the add box under the sites, which is never stored as itself.
+	 *
+	 * the screen's Add press turns what is typed into a ticked row, and a site still typed here when
+	 * the form is saved is added the same way rather than dropped (`formInputValues` in
+	 * `$lib/server/forms/form-input.ts`). so what is stated about it is `newSiteRule` below, which
+	 * reads it beside the ticked sites; blank is nothing to add.
+	 */
+	new_site: z.string().optional(),
 	/**
 	 * the suggested amounts box, which is one `<input>` per amount in a repeating row editor.
 	 *
@@ -456,6 +449,36 @@ export function suggestedAmountsRule(ctx: z.core.ParsePayload<GivingBoxes>): voi
 	}
 }
 
+/** the boxes the add-a-site rule reads. */
+type OriginBoxes = { allowed_origins: string[]; new_site?: string | undefined };
+
+/**
+ * a site still typed in the add box, read the way the save will read it.
+ *
+ * object-level because the cap counts the ticked sites and the typed one together, and a `.check()`
+ * on the key cannot see a sibling. keyed `new_site`, the box the fundraiser typed into, so the
+ * sentence stands under it. a site already ticked is not a problem — the save adds nothing — so
+ * the cap reads the list `readOriginList` would store, which counts it once.
+ */
+export function newSiteRule(ctx: z.core.ParsePayload<OriginBoxes>): void {
+	const typed = ctx.value.new_site?.trim() ?? '';
+	if (typed === '') return;
+	const problem =
+		readOriginList([typed]).problem ??
+		(readOriginList([...ctx.value.allowed_origins, typed]).problem === ORIGIN_PROBLEMS.tooMany
+			? ORIGIN_PROBLEMS.tooMany
+			: null);
+	if (problem !== null) {
+		ctx.issues.push({
+			code: 'custom',
+			input: ctx.value.new_site,
+			path: ['new_site'],
+			message: siteSentence(problem),
+			continue: true
+		});
+	}
+}
+
 /**
  * the four blocks a donation form's boxes are grouped into, each one exactly the fields its own
  * heading covers.
@@ -515,7 +538,8 @@ export const FORM_GIVING_FIELDS = {
 } as const;
 
 const FORM_ORIGINS_FIELDS = {
-	allowed_origins: FORM_FIELD_RULES.allowed_origins.prefault([])
+	allowed_origins: FORM_FIELD_RULES.allowed_origins.prefault([]),
+	new_site: FORM_FIELD_RULES.new_site
 } as const;
 
 /**
@@ -544,9 +568,26 @@ export const FORM_INPUT_FORM = z
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)
-	.check(suggestedAmountsRule);
+	.check(suggestedAmountsRule)
+	.check(newSiteRule);
 
 export type FormInputForm = z.infer<typeof FORM_INPUT_FORM>;
+
+/**
+ * the create screen as a member submits it: the same boxes less the sites, which a member is drawn
+ * read-only and so never posts. the add box is a text box, so `defineForm` counts it as one that
+ * must arrive, and a member's body carrying none would be refused as incomplete
+ * (`$lib/server/conform.ts`). the three rules are the whole-form schema's, so the two cannot drift.
+ */
+export const FORM_INPUT_FORM_UNSITED = z
+	.object({
+		...FORM_NAME_FIELDS,
+		...FORM_PROGRAM_FIELDS,
+		...FORM_GIVING_FIELDS
+	})
+	.check(pinnedProgramRule)
+	.check(boundsRule)
+	.check(suggestedAmountsRule);
 
 /**
  * the four groups the screen that edits a form saves one at a time, as four schemas.
@@ -573,7 +614,7 @@ export const FORM_GIVING_INPUT = z
 	.object(FORM_GIVING_FIELDS)
 	.check(boundsRule)
 	.check(suggestedAmountsRule);
-export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS);
+export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS).check(newSiteRule);
 
 /** where a page's donation box opens, one checkbox each, absent when unticked. */
 export const PAGE_SWITCH_FIELDS = {

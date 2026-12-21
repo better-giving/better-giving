@@ -16,10 +16,10 @@ import { MAIL_SMTP_VARS } from './env';
 // of either is spelled here.** a deployment calling the same job two things is a reader working out
 // whether they are two jobs or one.
 //
-// **the site list is no job here.** this deployment takes gifts on the donation page it serves at
-// `/` on its own address whether or not an organisation has a website of its own, so a line
+// **a form's sites are no job here.** this deployment takes gifts on the donation page it serves
+// at `/` on its own address whether or not an organisation has a website of its own, so a line
 // waiting on a typed site would call a deployment that is taking gifts unfinished. an operator who
-// does have a website lists it under Donation forms; nothing on this side reads it.
+// does have a website ticks it on a form; nothing on this side reads it.
 //
 // **every fact is read on this deployment, from the values it was started with and its own rows.**
 // nothing here reaches Stripe, dials a mail host or asks any third party anything: a page that

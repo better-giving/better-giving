@@ -3,8 +3,8 @@ import seedSql from '../../../../scripts/seed-local.sql?raw';
 import { createDb, type Db } from '../db/client';
 import { identityMissing } from '../org/identity';
 import { writeOrgRow } from '../org/org-row.testing';
+import { readFormSites } from '../forms/queries';
 import { readOrgProfile } from '../org/queries';
-import { readSites } from '../sites/queries';
 import { parsePage } from '../../page/catalog';
 import { campaignShape } from '../../page/shape';
 import { readSetupState } from './setup-state';
@@ -39,11 +39,10 @@ beforeAll(() => {
 	db = createDb(client);
 });
 
-// storage is isolated per test file rather than per test, so both tables are emptied between
-// them — the seed writes `org_profile`, and `site` is cleared so the empty-list case below reads
-// what this seed left rather than what an earlier test did.
+// storage is isolated per test file rather than per test, so the profile is emptied between
+// them — the seed writes `org_profile`, and a rerun has to meet the state the seed starts from.
 beforeEach(async () => {
-	await client.batch([stmt('delete from org_profile'), stmt('delete from site')]);
+	await client.batch([stmt('delete from org_profile')]);
 });
 
 describe('the local seed', () => {
@@ -87,12 +86,12 @@ describe('the local seed', () => {
 		expect(profile?.taxId).toBe('12-3456789');
 	});
 
-	// a checkout gives on its own donation page at `/` (../../../routes/_index.tsx), which is
-	// on no `site` row, so the seed leaves the list empty and a gift needs no site to be given.
-	it('leaves the site list empty', async () => {
+	// a checkout gives on its own donation page at `/` (../../../routes/_index.tsx), which no
+	// form has to name, so the seed puts no form on a site and a gift needs none to be given.
+	it('puts no form on a site', async () => {
 		await applySeed();
 
-		await expect(readSites(db)).resolves.toEqual([]);
+		await expect(readFormSites(db)).resolves.toEqual([]);
 	});
 
 	it('puts a live campaign in each layout, each one the page rule reads', async () => {

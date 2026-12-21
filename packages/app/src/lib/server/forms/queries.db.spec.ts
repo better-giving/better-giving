@@ -15,6 +15,7 @@ import {
 	updateFormProgram,
 	readFormOrigins,
 	readForms,
+	readFormSites,
 	updateFormGiving,
 	updateFormName,
 	updateFormOrigins
@@ -355,6 +356,29 @@ describe('readForm', () => {
 		const made = await created(submitted());
 		await archiveForm(db, made.id);
 		expect((await readForm(db, made.id))?.status).toBe('archived');
+	});
+});
+
+describe('readFormSites', () => {
+	it('is every site any form is on, once each and sorted', async () => {
+		// there is no list of sites apart from the forms: this union is what every form's tick boxes
+		// offer and what `../payments/wallet-hosts.ts` registers.
+		const other = await insertSecondForm();
+		await storeRawOrigins(PRIMARY_FORM_ID, '["https://give.acme.org","https://acme.org"]');
+		await storeRawOrigins(other, '["https://acme.org","http://localhost:5173"]');
+		expect(await readFormSites(db)).toEqual([
+			'http://localhost:5173',
+			'https://acme.org',
+			'https://give.acme.org'
+		]);
+	});
+
+	it('leaves an archived form’s sites out, since that form loads nowhere', async () => {
+		const other = await insertSecondForm();
+		await storeRawOrigins(PRIMARY_FORM_ID, '["https://acme.org"]');
+		await storeRawOrigins(other, '["https://retired.acme.org"]');
+		await run(stmt('update form set archived_at = 1, status = ? where id = ?', 'archived', other));
+		expect(await readFormSites(db)).toEqual(['https://acme.org']);
 	});
 });
 

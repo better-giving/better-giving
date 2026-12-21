@@ -1,13 +1,15 @@
+import { ORIGIN_PROBLEMS } from '@better-giving/operator/origins';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { MAX_SUGGESTED_AMOUNTS } from './amounts';
 import {
 	FORM_GIVING_INPUT,
 	FORM_INPUT_FORM,
+	FORM_ORIGINS_INPUT,
 	FORM_PROGRAM_INPUT,
 	INVERTED_BOUNDS,
 	REQUIRED,
-	unlistedSiteProblem
+	siteSentence
 } from './input-schema';
 
 // what a donation form's boxes may hold, checked with no database and no browser — these are the
@@ -256,15 +258,51 @@ describe('the program group', () => {
 	});
 });
 
-describe('a ticked site this deployment no longer lists', () => {
-	it('names the site and the card on Donation forms where it is listed again', () => {
-		expect(unlistedSiteProblem(['https://acme.org'])).toBe(
-			'`https://acme.org` is no longer listed for this deployment. Untick it, or list it again ' +
-				'under Which sites your forms go on, on Donation forms.'
-		);
-	});
+describe('the sites', () => {
+	const ORIGIN_SCHEMAS = [
+		['the whole form', FORM_INPUT_FORM],
+		['the sites group', FORM_ORIGINS_INPUT]
+	] as const;
 
-	it('says nothing when every ticked site is listed', () => {
-		expect(unlistedSiteProblem([])).toBe(null);
+	for (const [label, schema] of ORIGIN_SCHEMAS) {
+		it(`refuses a typed site it cannot read, under the add box, in ${label}`, () => {
+			const errors = refusals(schema, { ...FORM_BOXES, new_site: 'not a site' });
+			expect(errors.new_site).toEqual([
+				'Type the site’s address as it shows in your browser, like www.example.org.'
+			]);
+		});
+
+		it(`refuses a typed site starting http:// that is not this computer, in ${label}`, () => {
+			const errors = refusals(schema, { ...FORM_BOXES, new_site: 'http://example.org' });
+			expect(errors.new_site).toEqual([
+				'Use the site’s address that starts with https://, like https://www.example.org.'
+			]);
+		});
+
+		it(`takes a typed site with a path, which the save cuts back to the site, in ${label}`, () => {
+			expect(refusals(schema, { ...FORM_BOXES, new_site: 'www.example.org/give' })).toEqual({});
+		});
+
+		it(`refuses a typed site that would be the 51st, under the add box, in ${label}`, () => {
+			const ticked = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
+			const errors = refusals(schema, {
+				...FORM_BOXES,
+				allowed_origins: ticked,
+				new_site: 'www.example.org'
+			});
+			expect(errors.new_site).toEqual([
+				'A form can go on at most 50 sites. Untick one to add another.'
+			]);
+		});
+
+		it(`says nothing about an empty add box, in ${label}`, () => {
+			expect(refusals(schema, { ...FORM_BOXES, new_site: '' })).toEqual({});
+		});
+	}
+
+	it('words every problem the site rules name, so none reaches the screen as a code', () => {
+		for (const problem of Object.values(ORIGIN_PROBLEMS)) {
+			expect(siteSentence(problem)).not.toBe(problem);
+		}
 	});
 });

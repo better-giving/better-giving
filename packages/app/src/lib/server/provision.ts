@@ -1,5 +1,4 @@
 import { parseArgs } from 'node:util';
-import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { readAuthEnv, readPin } from './auth/env';
 import { normaliseEmail, prepareInvitation } from './auth/invitations';
 import {
@@ -17,7 +16,6 @@ import { ownedFormInsert } from './forms/queries';
 import { parseOrgProfile } from './org/org-input';
 import { newOrgProfileStatement, readOrgProfile } from './org/queries';
 import { STARTER_GIVING, websiteOrigins } from './provision-core';
-import { addSitesStatements, readSites } from './sites/queries';
 
 // the provision command: the facts a person types on the setup screens, written in one go with
 // nobody at a terminal, so a deploy script can make a deployment's first organisation. the entry
@@ -28,8 +26,8 @@ import { addSitesStatements, readSites } from './sites/queries';
 //
 // what a run writes, in one `batch()` so a throw leaves nothing half-made: the organisation's
 // details (the same parse the Organisation details screen runs, written as an insert that fails
-// where a profile exists), the starter form, the website's two sites added to the deployment's list
-// and on that form's `allowed_origins`, the first member's invitation (the same refusals and the
+// where a profile exists), the starter form with the website's two sites on its `allowed_origins`,
+// the first member's invitation (the same refusals and the
 // same two statements `inviteMember` makes), and the one connector key a setup mints
 // (`setupKeyInsert` in ./connector/keys.ts).
 //
@@ -182,17 +180,6 @@ export async function provisionSite(
 	});
 	if (!form.ok) refuse(form.errors);
 
-	// the website's origins after the deployment's own list, and only those: the stored sites are
-	// read for where the new ones go and how many there are, never written back, so a site the
-	// Sites screen adds or removes while this runs keeps that change.
-	const stored = await readSites(db);
-	const added = origins.filter((origin) => !stored.includes(origin));
-	if (stored.length + added.length > MAX_ALLOWED_ORIGINS) {
-		refuse({
-			allowed_origins: `the sites list holds ${stored.length} already and cannot exceed ${MAX_ALLOWED_ORIGINS}`
-		});
-	}
-
 	const email = normaliseEmail(request.memberEmail);
 	const invitation = await prepareInvitation(db, { email, now, invitedBy: null });
 	if (!invitation.ok) {
@@ -211,7 +198,6 @@ export async function provisionSite(
 			// fails here on the primary key, and its whole batch rolls back with it.
 			newOrgProfileStatement(db, org.value),
 			formInsert.statement,
-			...addSitesStatements(db, added, stored.length),
 			...invitation.statements,
 			key.statement
 		]);
@@ -432,7 +418,7 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 		ok: true,
 		lines: [
 			`Set up ${outcome.organisation}.`,
-			`Created: the organisation's details; a donation form (${outcome.formId}) allowed on ${outcome.origins.join(' and ')}; those sites on the sites list; an invitation for ${outcome.invitation.email}; one connector key.`,
+			`Created: the organisation's details; a donation form (${outcome.formId}) allowed on ${outcome.origins.join(' and ')}; an invitation for ${outcome.invitation.email}; one connector key.`,
 			'Left alone: payments, mail and Turnstile keys, which are set in .env.',
 			`Invitation link (shown once, good until ${outcome.invitation.expiresAt.toISOString()}): ${outcome.invitation.link}`,
 			`Connector key (shown once, keep it): ${outcome.connectorKey}`

@@ -20,9 +20,9 @@
 -- `password` is one too. so a checkout that has run this still meets the gate on those three, and
 -- that is the whole of what is left.
 --
--- **no `site` row is seeded and none is needed.** a checkout serves its own donation page on the
--- app's own route at `/` (src/routes/_index.tsx), which takes gifts without being ticked
--- onto any site.
+-- **no form is put on a site, and none needs to be.** a checkout serves its own donation page on
+-- the app's own route at `/` (src/routes/_index.tsx), which takes gifts without being ticked onto
+-- any site.
 --
 -- **three campaigns, one in each layout** the page picks from its content (src/lib/page/shape.ts):
 -- Coat drive, a short story and nothing else, draws as the card at /coat-drive; Winter pantry, a

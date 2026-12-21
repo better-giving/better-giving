@@ -2439,108 +2439,6 @@ export const orgProfile = sqliteTable(
 );
 
 /**
- * the sites this deployment's donation forms may be loaded on — one row per site, typed once
- * for the whole deployment rather than per form.
- *
- * a site is a full origin with its scheme, `https://give.example.org`, because that is what a
- * browser puts in an `Origin` header and what `../api/cors.ts` compares against literally. a bare
- * host name would be a stored value that matches nothing and refuses every donation with no message
- * attached, which is the failure `@better-giving/operator/origins` exists to catch at the parse and
- * the scheme check below is the floor under.
- *
- * `form.allowed_origins` above holds the values a form was ticked on to, not references into
- * this table, and there is deliberately no foreign key between them. `readFormOrigins` in
- * ../forms/queries.ts answers a CORS preflight from that one column on a public,
- * unauthenticated, edge-cached path, and a foreign key would put a join there to answer a
- * question the row already answers. so this table is a source of options and a rule the two
- * write points keep, never a constraint the database enforces — a form left holding a site
- * this table no longer has is a stale row a screen clears, not a broken reference.
- *
- * rows rather than a JSON column on a singleton, unlike `form.allowed_origins` one table up.
- * the two are the same list read at different scales and the difference is what each has to
- * answer: a form's column is read whole, on every `/api/v1` request, by an id the request
- * carries, and never asked anything about an individual entry. this list is edited a row at a
- * time on a screen, has to refuse a duplicate rather than tidy one away at read time, and is
- * the one a check constraint can stand under — `site_origin_scheme_check` is a property of one
- * site, and a JSON array can only be asserted to be an array (see
- * `form_allowed_origins_array_check`, which says nothing about what is in it). modelling past
- * what the UI renders points the same way: a site is a thing this deployment holds, so it gets
- * a row with a `created_at` saying when it was first listed rather than a string in a blob.
- *
- * no `archived_at`. a site is removed rather than retired, and the removal is refused while any
- * form still lists it — nothing points at this row, so there is no history to keep and no
- * reference to leave dangling.
- */
-export const site = sqliteTable(
-	'site',
-	{
-		id: id(),
-		/**
-		 * the address, stored exactly as it was typed and trimmed — never lower-cased and never
-		 * otherwise rewritten. `new URL(...).origin` has already lower-cased the host by the time
-		 * `readOriginList` accepts the line, and rewriting it further here would move the stored
-		 * value away from the one a browser sends.
-		 */
-		origin: text('origin').notNull(),
-		/**
-		 * where this site sits in the operator's own list, from 0.
-		 *
-		 * the list is re-rendered from this table on the screen that types it and as the tick
-		 * boxes on every form screen, so an order derived from anything else — the address, the
-		 * write time — is a list that comes back re-sorted, which reads as the form having eaten
-		 * an edit. that is the same rule `@better-giving/operator/origins` keeps about first-seen order
-		 * within one parse; this is where it survives the round trip.
-		 *
-		 * no unique index on it, deliberately. sqlite enforces a unique index per statement, so
-		 * two sites swapping places inside one `batch()` would fail on the first of the two
-		 * writes — and the property worth having is an order, not a bijection.
-		 */
-		position: integer('position').notNull(),
-		createdAt: createdAt(),
-		updatedAt: updatedAt()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		/**
-		 * the scheme is the whole value of the column: `../api/cors.ts` compares a browser's
-		 * `Origin` header to this list literally, so an entry without one is an entry that can
-		 * never match. the parse refuses it in front of the operator who typed it; this is the
-		 * floor under a statement run by hand, which predates and outlives any parser.
-		 *
-		 * lower-case literals and not `lower(origin)`, because a stored value's scheme is already
-		 * lower case by construction: `readOriginList` accepts a line only when
-		 * `new URL(line).origin === line`, and `new URL` lower-cases the protocol — so
-		 * `HTTPS://give.example.org` is refused at the parse rather than normalised, and a row
-		 * carrying one is a row nothing in this app wrote.
-		 *
-		 * `substr` and never `origin like 'https://%'`: `_` is a like wildcard, so the like form
-		 * accepts `httpsX//…` and proves nothing (the same trap `form_id_length_check` names).
-		 */
-		check(
-			'site_origin_scheme_check',
-			sql`substr(${t.origin}, 1, 8) = 'https://' or substr(${t.origin}, 1, 7) = 'http://'`
-		),
-		/**
-		 * subsumed by the scheme check above — nothing blank starts with a scheme — and kept
-		 * anyway, because each check here names one property the column has and this table is
-		 * read far from the constraint. dropping either later is the table rebuild rule 2
-		 * describes rather than an edit, so they are stricter than the minimum on purpose.
-		 */
-		check('site_origin_not_blank_check', notBlank(t.origin)),
-		check('site_position_check', sql`${t.position} >= 0`),
-		/**
-		 * the list is a set. a site listed twice says nothing an allowlist can act on — the
-		 * comparison is a membership test — and it renders as two identical boxes and two
-		 * identical tick boxes with no way to tell which one a `Remove` was aimed at.
-		 *
-		 * it is also what the whole-list write conflicts on, so a save can re-position a site
-		 * that was already listed instead of minting a second row for it.
-		 */
-		uniqueIndex('site_origin_idx').on(t.origin)
-	]
-);
-
-/**
  * the one QuickBooks Online company this deployment's books are sent to.
  *
  * exactly one row, ever, and the check below is what makes that true rather than a habit —
@@ -2977,7 +2875,7 @@ export const zapierSubscription = sqliteTable(
 		check('zapier_subscription_trigger_check', enumCheck(t.trigger, ZAPIER_TRIGGERS)),
 		/**
 		 * `substr` and never `like 'https://%'`: like folds ASCII case, so it admits `HTTPS://`,
-		 * which no hook this app accepts carries. `site_origin_scheme_check` is the precedent.
+		 * which no hook this app accepts carries.
 		 */
 		check('zapier_subscription_hook_url_check', sql`substr(${t.hookUrl}, 1, 8) = 'https://'`),
 		check(
@@ -4210,8 +4108,6 @@ export type RecurringPlan = typeof recurringPlan.$inferSelect;
 export type NewRecurringPlan = typeof recurringPlan.$inferInsert;
 export type OrgProfile = typeof orgProfile.$inferSelect;
 export type NewOrgProfile = typeof orgProfile.$inferInsert;
-export type Site = typeof site.$inferSelect;
-export type NewSite = typeof site.$inferInsert;
 export type QuickbooksConnection = typeof quickbooksConnection.$inferSelect;
 export type NewQuickbooksConnection = typeof quickbooksConnection.$inferInsert;
 export type QuickbooksSync = typeof quickbooksSync.$inferSelect;

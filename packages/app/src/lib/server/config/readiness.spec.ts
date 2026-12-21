@@ -159,13 +159,6 @@ describe('one job at a time left undone', () => {
 		expect(line({ config: noHook }, 'payments').state).toBe('ready');
 	});
 
-	// a deployment with no website of its own gives on the donation page it serves on its own
-	// address, so there is no site to wait on and nothing here reads the `site` table at all
-	// (./setup-state.ts). the site list stays under Donation forms for the operator who has one.
-	it('draws no line for the site list, which is no job here', () => {
-		expect(setupReadiness(facts()).map((one) => one.id)).not.toContain('sites');
-	});
-
 	it('holds mail incomplete on any one of the four it cannot send without', () => {
 		for (const name of ['SMTP_HOST', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'MAIL_FROM'] as const) {
 			const { [name]: _dropped, ...rest } = allSet;

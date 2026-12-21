@@ -1331,7 +1331,7 @@ describe('mintQuote() — the challenge', () => {
 
 		// `allowed_origins` are whole origins and Cloudflare reports a bare host. the deployment's
 		// own host is on every form: every form served here loads on the donation page this
-		// deployment answers on its own address, and that page is on no `site` row.
+		// deployment answers on its own address, and that page is stored on no form.
 		expect(checked.checks[0]?.allowedHostnames).toEqual(['acme.org', 'give.example.workers.dev']);
 		expect(checked.checks[0]?.token).toBe('tok');
 		expect(checked.checks[0]?.secretKey).toBe('0xSECRET');
@@ -2747,7 +2747,7 @@ describe('mintQuote() — contributionMinor rejected', () => {
 
 /**
  * a gift from a donor-facing page, which mounts the form element on this deployment's own origin
- * against its own settings row: no `site` row and no `allowed_origins` names it, so the request's
+ * against its own settings row: no `allowed_origins` names it, so the request's
  * own host is what the challenge accepts (`acceptableHostnames` in ./quote.ts), and the gift is
  * attributed to no site (`attributedOrigin`). one case per frame a donor-facing page mounts the
  * form in.
