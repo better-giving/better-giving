@@ -1,0 +1,255 @@
+/* the registry's multi-select as plain css, no tailwind: picks as removable
+   tags in the field edge, a search input after them, and a popup of rows
+   under a bar of Select all, Clear and Reset, with the loading, failed and
+   no-match lines in the rows' place. it draws the React `MultiSelect` item's
+   control, tag, bar, rows and statuses, and multi-select-css.test.tsx renders
+   the two side by side and asserts the same computed look, in light and
+   dark, for the default and example themes.
+
+   .ds-tag-fixed and .ds-multi-tags have no React side to compare against:
+   the React item draws neither fixed tags nor a list of tags. they carry the
+   chips input's two modes, free-typed and pick-only, whose keys the page
+   owns (the usage note has the script).
+
+   it is built on other items' classes and restyles none of them:
+   .ds-field-input-container (field-css) is the control's edge, fill, hover,
+   ring, invalid and disabled; .ds-tag's remove and the chevron are
+   .ds-icon-bare (bare-icon-button-css); the popup is select-css's .ds-listbox
+   and its rows .ds-option; the bar's actions are .ds-text-btn primary sm
+   (text-button-css); the status line holds .ds-spinner (spinner-css) and
+   combobox-css's .ds-combobox-message; the body's edge fade is tabs-css's
+   ds-tabs-fade keyframes over --ds-fade-start and --ds-fade-end.
+
+   the page owns open state, the picks and the search: the usage note has the
+   markup. the spacing step, the weights and the floating layer's z-index live
+   only in tailwind's theme; they are declared here under ds- names with the
+   same values, and the test holds them equal. the sizes are rem on --ds-rem,
+   as in every ds- sheet. */
+
+/* the control and its popup: the popup hangs 8px under the control at its
+   width */
+.ds-multi-anchor {
+  position: relative;
+}
+
+/* the control: .ds-field-input-container plus this. the chevron is pinned to
+   the first row, outside the scrolling body */
+.ds-multi {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  position: relative;
+}
+
+/* the tags and the input: wraps, and past 12.5rem scrolls on its own under a
+   28px fade on the side with more. its inline-end padding keeps the tags
+   clear of the chevron, and its scroll padding is the fade, so a tag
+   scrolled to stops clear of it */
+.ds-multi-body {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  /* the fade's rest; while it scrolls, ds-tabs-fade drives both */
+  --ds-fade-start: 0px;
+  --ds-fade-end: 0px;
+  box-sizing: border-box;
+  display: flex;
+  /* its width is its container's, never its tags': a long name is cut at the
+     control's width rather than widening the column the field sits in */
+  contain: inline-size;
+  flex-wrap: wrap;
+  align-items: safe center;
+  gap: calc(2 * var(--ds-spacing));
+  min-block-size: calc(10 * var(--ds-spacing));
+  max-block-size: calc(50 * var(--ds-spacing));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: calc(7 * var(--ds-spacing));
+  padding-block: var(--ds-spacing);
+  padding-inline: calc(2.5 * var(--ds-spacing)) calc(10.5 * var(--ds-spacing));
+  scrollbar-width: thin;
+  scrollbar-color: var(--ring) var(--gray-6);
+}
+/* no chevron to keep clear of (a free-typed chips input with no
+   suggestions): the end pads as the start does */
+.ds-multi:not(:has(> .ds-multi-chevron)) > .ds-multi-body {
+  padding-inline-end: calc(2.5 * var(--ds-spacing));
+}
+@media (pointer: coarse) {
+  .ds-multi-body {
+    scrollbar-width: none;
+  }
+}
+/* with nothing to scroll the timeline is inactive and both stay 0px; without
+   animation-timeline there is no fade, and the body scrolls as it is */
+@supports (animation-timeline: scroll()) {
+  .ds-multi-body {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black var(--ds-fade-start),
+      black calc(100% - var(--ds-fade-end)),
+      transparent
+    );
+    animation: ds-tabs-fade linear both;
+    animation-timeline: scroll(self block);
+  }
+}
+@media (forced-colors: active) {
+  .ds-multi-body {
+    mask-image: none;
+  }
+}
+
+/* a pick: 32px, the neutral fill inside a hairline, its name cut at the
+   control's width */
+.ds-tag {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-font-weight-medium: 500;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: safe center;
+  gap: var(--ds-spacing);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  block-size: calc(8 * var(--ds-spacing));
+  padding-inline: calc(2.5 * var(--ds-spacing)) calc(2 * var(--ds-spacing));
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background-color: var(--gray-3);
+  font-weight: var(--ds-font-weight-medium);
+}
+/* a pick the reader can't remove: no button, so its padding is the same on
+   both sides. the same hairline edge as a removable one, a step quieter fill
+   and text: the card's own fill and the muted text step */
+.ds-tag-fixed {
+  padding-inline: calc(2.5 * var(--ds-spacing));
+  background-color: var(--gray-2);
+  color: var(--gray-11);
+}
+
+/* the tags as a list, so a reader hears how many there are: a <ul
+   role="list"> of li.ds-tag. it draws no box of its own, so its tags and the
+   input after it wrap as one flow in .ds-multi-body. role="list" keeps the
+   list in engines that drop an unmarked one from the tree */
+.ds-multi-tags {
+  display: contents;
+  list-style: none;
+}
+
+.ds-tag-label {
+  min-inline-size: 0;
+  /* hidden, not clip: engines before chrome 150 and safari 27 draw no
+     ellipsis on clipped text */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the search input after the tags: 32px, flexible from 4.5rem */
+.ds-multi-input {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  box-sizing: border-box;
+  display: block;
+  flex: 1 1 calc(18 * var(--ds-spacing));
+  min-inline-size: 0;
+  block-size: calc(8 * var(--ds-spacing));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  outline: none;
+}
+.ds-multi-input::placeholder {
+  color: var(--gray-11);
+  opacity: 1;
+}
+.ds-multi-input:disabled {
+  cursor: not-allowed;
+}
+
+/* the chevron: a .ds-icon-bare pinned 10px from the top and 10px from the
+   end, turned over while the popup is open (aria-expanded) */
+.ds-multi > .ds-multi-chevron {
+  position: absolute;
+  inset-block-start: calc(2.5 * var(--ds-spacing));
+  inset-inline-end: calc(2.5 * var(--ds-spacing));
+}
+.ds-multi-chevron > svg {
+  --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  transition-property: transform, translate, scale, rotate;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-in-out);
+}
+.ds-multi-chevron[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+
+/* the popup: .ds-listbox plus this, a column whose bar and status stay put
+   while the rows scroll. 8px under the control, its width, over what is
+   below it */
+.ds-listbox.ds-multi-popup {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-z-index-floating: 60;
+  position: absolute;
+  inset-block-start: calc(100% + 2 * var(--ds-spacing));
+  inset-inline: 0;
+  z-index: var(--ds-z-index-floating);
+  gap: normal;
+  padding: 0;
+  overflow: clip;
+}
+.ds-listbox.ds-multi-popup[hidden] {
+  display: none;
+}
+
+/* Select all, Clear and Reset over the rows, a hairline under them */
+.ds-multi-bar {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: safe center;
+  gap: var(--ds-spacing) calc(4 * var(--ds-spacing));
+  padding: calc(3 * var(--ds-spacing)) calc(4 * var(--ds-spacing));
+  border-block-end: 1px solid var(--hairline);
+}
+.ds-multi-reset {
+  margin-inline-start: auto;
+}
+
+/* the rows' listbox, scrolling inside the popup */
+.ds-multi-list {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.5 * var(--ds-spacing));
+  min-block-size: 0;
+  margin: 0;
+  padding: var(--ds-spacing);
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ring) var(--gray-6);
+}
+
+/* one line in the rows' place: loading (a .ds-spinner first), failed (Try
+   again at the end) or no match */
+.ds-multi-status {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  display: flex;
+  align-items: safe center;
+  gap: calc(3 * var(--ds-spacing));
+  padding: calc(3 * var(--ds-spacing)) calc(4 * var(--ds-spacing));
+  color: var(--gray-11);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+}
+.ds-multi-status > .ds-combobox-message {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0;
+}
