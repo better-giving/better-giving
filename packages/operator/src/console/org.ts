@@ -15,9 +15,9 @@
 // a name over its cap or a value that is not an EIN is answered at the box rather than after a
 // round trip. a copy on either side would be a second opinion about whether a receipt may be
 // printed, and the half that drifts is the one nothing reports — which is what one module removes.
-// the deployment stays the authority, exactly as ../origins.ts's second paragraph puts it for a
-// form's sites: this surface is reachable by anything holding a console session, so the worker parses
-// whatever it is sent.
+// the deployment stays the authority, exactly as ../origins.ts's header puts it for a form's sites
+// ("the deployment's parse stays the authority"): this surface is reachable by anything holding a
+// console session, so the worker parses whatever it is sent.
 //
 // so this file is the names and the order, and nothing else. the split is worth keeping: what
 // crosses the wire is a vocabulary every reader of the envelope needs, and the rules are a schema

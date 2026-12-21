@@ -8,9 +8,11 @@ import { walletHosts } from './wallet-hosts';
 //
 // called after the form's write and never in front of it: the sites are saved whatever Stripe says.
 // the hostnames are the request's own and every form's stored sites (./wallet-hosts.ts), never
-// anything the body named, and `levelWalletDomains` leaves a finished hostname untouched, so a save
-// that changed nothing spends one read of the account. nothing is shown on the form screen about
-// how it went: what did not land goes to the logs, and Payments' Register all sites press
+// anything the body named. `levelWalletDomains` (./wallet-domains.ts) leaves a hostname untouched
+// once Stripe holds it switched on with every wallet active, so a save spends one read of the
+// account when every hostname is there; a hostname Stripe holds inactive or refuses is pressed
+// again on every save until it gets there. nothing is shown on the form screen about how it went:
+// what did not land goes to the logs, and Payments' Register all sites press
 // (src/routes/_app.admin.payments.tsx) reads the account and acts on the same set.
 //
 // a deployment holding no Stripe key does nothing here. it draws no wallet button anywhere, so there

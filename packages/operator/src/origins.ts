@@ -49,11 +49,11 @@
 // `http://x.example` and `https://x.example:8443` are four lines and one site to the fundraiser
 // typing them, so the second and every one after it is named as a repeat and the first is stored as
 // whatever it normalised to. a donation form's screen drops the repeat rather than naming it
-// (`formInputValues` in `packages/app/src/lib/server/forms/form-input.ts`). the trade is deliberate and the cost of the other way round is what
-// decides it: everything downstream keys on the host ({@link hostsOf} feeds Stripe's wallet
-// domains), so a list keyed on the whole origin takes both, collapses them to
-// one host on the save, and the operator watches an entry they typed evaporate with nothing said
-// about it.
+// (`formInputValues` in `packages/app/src/lib/server/forms/form-input.ts`). the trade is
+// deliberate and the cost of the other way round is what decides it: everything downstream keys on
+// the host ({@link hostsOf} feeds Stripe's wallet domains), so a list keyed on the whole origin
+// takes both, collapses them to one host on the save, and the operator watches an entry they typed
+// evaporate with nothing said about it.
 //
 // all of it is plain typescript rather than zod, and each block below says why it has to be. a
 // schema runs its checks in whatever order it likes and reports all of them at once, which is the
@@ -324,9 +324,12 @@ function isLoopbackHttp(url: URL): boolean {
  * fundraiser reads their own site in a browser bar, and the whole origin for a test address on
  * the operator's own computer, where `http://` and the port are what says which one it is.
  *
- * `host` and not `hostname`, so a stored port stays on: two sites that differ only by it are two
- * rows, and a label that dropped it would draw them as one. a line that is not an origin comes
- * back as it was, so a screen never draws a blank row for one.
+ * `host` and not `hostname`, so a stored port stays on: the label names the origin a box ticks or a
+ * button embeds on, port included. the form screens draw one row per host name, the form's own
+ * origin winning its host's row (`siteRows` in
+ * `packages/app/src/lib/admin/forms/origins-fields.tsx`), and the forms list draws one button per
+ * origin a form stores. a line that is not an origin comes back as it was, so a screen never draws
+ * a blank row for one.
  */
 export function siteLabel(origin: string): string {
 	let url: URL;

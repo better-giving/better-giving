@@ -461,10 +461,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		// while those columns are blank produces a form that serves nothing.
 		//
 		// the third is every site any form of this deployment is on, which the tick boxes are drawn
-		// from. it is read for an archived form too, which that reading of the screen does not draw: whether
-		// this form is archived is `record`'s to say and `record` is read in the same batch, so the
-		// only way to skip it would be to await the row first and the list after — a second round trip
-		// on every reading of the page that is not archived.
+		// from. it is read for an archived form too, which that reading of the screen does not draw:
+		// whether this form is archived is `record`'s to say and `record` is read in the same batch,
+		// so the only way to skip it would be to await the row first and the list after — a second
+		// round trip on every reading of the page that is not archived.
 		//
 		// the fourth is the active programs list for the form's designation chooser.
 		//

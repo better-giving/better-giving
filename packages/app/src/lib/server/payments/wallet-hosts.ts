@@ -12,10 +12,12 @@ import { readFormSites } from '../forms/queries';
 // why it is assembled once here: two derivations of "our hostnames" is a screen reporting one set
 // and a press acting on another.
 //
-// the deployment's own address is first and is on no form's `allowed_origins`. the donation page a
-// deployment serves is at its own address (AGENTS.md → Product surface), so it is a hostname a donor
-// is shown a payment element on whether or not any form lists a site — and it is the one hostname
-// nothing an operator unticks can take away.
+// the deployment's own address is first, read from the request rather than from a form: the form
+// screens store it on no form (`formInputValues` in ../forms/form-input.ts), and a form that holds
+// it anyway is deduplicated by `walletHosts` below. the donation page a deployment serves is at its
+// own address (AGENTS.md → Product surface), so it is a hostname a donor is shown a payment element
+// on whether or not any form lists a site — and it is the one hostname nothing an operator unticks
+// can take away.
 //
 // hostnames and not origins. Stripe registers a hostname
 // (https://docs.stripe.com/payments/payment-methods/pmd-registration), the sites are stored as
@@ -28,7 +30,11 @@ import { readFormSites } from '../forms/queries';
 export interface WalletHosts {
 	/** the address this request reached, which is the hostname a donor is served a form on. */
 	readonly own: string;
-	/** the own address first, then every form's sites, sorted (`readFormSites`). */
+	/**
+	 * the own address first, then the host names of every form's sites without repeats, in the order
+	 * `readFormSites` sorts their origins: by the whole origin, so an `http://` test address comes
+	 * before the `https://` sites.
+	 */
 	readonly hosts: readonly string[];
 }
 
