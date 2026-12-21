@@ -7,8 +7,8 @@ import { FormOriginsFields } from './origins-fields';
 // box per site any form is on, and a box that adds a site to this form.
 //
 // what it covers is which boxes exist and which are ticked, what Add or Enter does with a new site,
-// a site already a row and a site it refuses, and that a member's view keeps the boxes and draws no
-// add box.
+// a site already a row and a site it refuses, and that a member's view keeps the boxes, draws no
+// add box and, with no site to tick, no hint asking for one.
 //
 // in the dom pool because what is asserted is which boxes exist and what a press does to them.
 // nothing here reads a class or asks how any of it looks, which is what keeps it clear of
@@ -179,4 +179,11 @@ it('keeps the boxes for a member and says who adds a new site in place of the ad
 	expect(root.querySelector('#new-site')).toBeNull();
 	expect([...root.querySelectorAll('button')].map((each) => each.textContent)).not.toContain('Add');
 	expect(root.textContent).toContain('Only an admin can add a new site.');
+});
+
+it('tells a member with no site to tick only that an admin adds one', () => {
+	const root = group({ sites: [], member: true });
+	expect(rows(root)).toEqual([]);
+	expect(root.textContent).toContain('Only an admin can add a new site.');
+	expect(root.textContent).not.toContain('Add each site you’ll paste this form on.');
 });

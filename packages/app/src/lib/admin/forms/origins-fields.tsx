@@ -44,7 +44,10 @@ import { siteSentence } from '$lib/forms/input-schema';
 // place a line says who adds a new site, and the actions refuse a member's body that names a site
 // no form is on yet (`newSitesIn` in `$lib/server/forms/form-input.ts`).
 
-/** what the hint over the boxes says where this form is the first to name a site. */
+/**
+ * what the hint over the boxes says to the deployer where this form is the first to name a site. a
+ * member there is drawn no hint, only `ADMIN_ADDS_SITES`: the hint asks for what they cannot do.
+ */
 const FIRST_SITE = 'Add each site you’ll paste this form on.';
 /** what it says where there are sites to tick. */
 const TICK_SITES =
@@ -233,7 +236,7 @@ export function FormOriginsFields({
 				<CheckboxGroup
 					id={box.id}
 					items={items}
-					hint={rows.length === 0 ? FIRST_SITE : TICK_SITES}
+					hint={rows.length > 0 ? TICK_SITES : newSite === null ? undefined : FIRST_SITE}
 					error={originsError === undefined ? undefined : <MarkedText text={originsError} />}
 				/>
 
