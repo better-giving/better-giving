@@ -652,6 +652,15 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
+	it('adds nothing for the deployment’s own site typed in the add box', async () => {
+		const { redirect } = await save(
+			submission({ allowed_origins: 'https://acme.org', new_site: ORIGIN })
+		);
+		expect(redirect?.status).toBe(303);
+		const [stored] = await readForms(db);
+		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
+	});
+
 	it('refuses a typed site that is not https, under the add box, and makes nothing', async () => {
 		const { redirect, failure } = await save(submission({ new_site: 'http://example.org' }));
 		expect(redirect).toBeUndefined();

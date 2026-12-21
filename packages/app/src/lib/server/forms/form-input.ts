@@ -603,8 +603,13 @@ const AMOUNT_ROW = /^suggested_amounts\[(\d+)\]$/;
  * again, by the rule the parse dedupes on (`sameSite`), so it cannot turn a save into a refusal
  * about a repeat. what it may be is `newSiteRule` in ../../forms/input-schema.ts, which the screen
  * schemas run before this list is parsed.
+ *
+ * nor is the deployment's own site added, `ownSite` being the request's origin: every form is
+ * allowed on it already and it is stored on no form (../api/cors.ts), and the add box drops it the
+ * same way (`add` in ../../admin/forms/origins-fields.tsx). a save that reads `allowed_origins`
+ * passes it; the group saves that read other boxes leave it off.
  */
-export function formInputValues(body: FormData): FormInputValues {
+export function formInputValues(body: FormData, ownSite?: string): FormInputValues {
 	const text: Record<string, string> = {};
 	for (const box of FORM_TEXT_FIELDS) {
 		const value = body.get(box);
@@ -630,6 +635,7 @@ export function formInputValues(body: FormData): FormInputValues {
 	const adding =
 		typeof typed === 'string' &&
 		typed.trim() !== '' &&
+		!(ownSite !== undefined && sameSite(ownSite, typed)) &&
 		!ticked.some((site) => sameSite(site, typed));
 
 	return {

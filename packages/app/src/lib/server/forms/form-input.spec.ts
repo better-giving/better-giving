@@ -729,6 +729,15 @@ describe('formInputValues — a site still typed in the add box', () => {
 			'https://acme.org'
 		]);
 	});
+
+	it('adds nothing for the deployment’s own site, however it was typed', () => {
+		// the add box drops it the same way (`add` in $lib/admin/forms/origins-fields.tsx).
+		const values = formInputValues(
+			sitesBody(['https://acme.org'], 'Donations.example.workers.dev/give'),
+			'https://donations.example.workers.dev'
+		);
+		expect(values.allowed_origins).toEqual(['https://acme.org']);
+	});
 });
 
 describe('formInputValues — a site ticked twice', () => {

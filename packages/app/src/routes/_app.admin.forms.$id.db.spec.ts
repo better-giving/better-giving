@@ -1410,6 +1410,15 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
+	it('adds nothing for the deployment’s own site typed in the add box', async () => {
+		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://acme.org'],
+			new_site: ORIGIN
+		});
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+	});
+
 	it('refuses a typed site it cannot read, under the add box, and saves nothing', async () => {
 		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org', 'https://give.acme.org'],

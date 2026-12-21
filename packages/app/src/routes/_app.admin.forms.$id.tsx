@@ -156,8 +156,9 @@ const FORM_EDIT_PROGRAM = defineForm({ id: PROGRAM_FORM_ID, schema: FORM_PROGRAM
 const FORM_EDIT_GIVING = defineForm({ id: GIVING_FORM_ID, schema: FORM_GIVING_INPUT });
 const FORM_EDIT_ORIGINS = defineForm({ id: ORIGINS_FORM_ID, schema: FORM_ORIGINS_INPUT });
 /**
- * the same group as a member submits it: the ticks alone, because a member is drawn no add box and
- * a body naming `new_site` from one is refused before this is read (`saveOrigins` below).
+ * the same group as a member submits it: the ticks alone, because a member is drawn no add box.
+ * a `new_site` in a member's body passes this schema unread, and `saveOrigins` below reads it into
+ * the sites like a tick: the not-found when no form holds it, saved when some form does.
  */
 const FORM_EDIT_ORIGINS_TICKED = defineForm({
 	id: ORIGINS_FORM_ID,
@@ -866,7 +867,7 @@ export async function action(args: Route.ActionArgs) {
 			: parseForm(body, FORM_EDIT_ORIGINS_TICKED);
 		// a site typed in `new_site` is in here already (`formInputValues`), so a member's typed site
 		// is read against the known ones like a ticked one.
-		const values = formInputValues(body);
+		const values = formInputValues(body, new URL(request.url).origin);
 
 		if (!deployer && (values.allowed_origins ?? []).length > 0) {
 			let known: string[];
@@ -882,9 +883,9 @@ export async function action(args: Route.ActionArgs) {
 		const parsed = parseFormOrigins(values);
 
 		if (!parsed.ok || !submission.ok) {
-			// the parser's arm is unreachable: the schema above ran the same `readOriginList` and refused
-			// anything this could refuse. answered rather than asserted away, because the alternative is a
-			// non-null claim about two call sites staying in step.
+			// the parser refuses what the schema passed for one body alone: a member's, whose typed site
+			// some form holds takes a full list over the cap — the member schema has no `newSiteRule` to
+			// count it. a member's screen draws no add box to send that body, so it gets a bare 400.
 			return invalid(400, submission.reject());
 		}
 

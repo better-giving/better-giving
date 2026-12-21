@@ -233,7 +233,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 	// run whether or not the schema was happy, so that a box the schema refused and an origin the
 	// parser refuses come back together.
-	const values = formInputValues(body);
+	const values = formInputValues(body, new URL(request.url).origin);
 	const parsed = parseFormInput(values);
 
 	// a member ticks from the sites a form already uses and is drawn no add box, so a member's body
