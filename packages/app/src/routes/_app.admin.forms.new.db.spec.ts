@@ -1,17 +1,11 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import type { FormReadinessLine } from '$lib/forms/readiness';
 import { CREATED_FLASH, takeFlash } from '$lib/server/flash';
 import { readForm, readForms } from '$lib/server/forms/queries';
-import {
-	type PaymentProvider,
-	type PaymentResult,
-	type ProcessorName,
-	refusing,
-	type WalletDomain
-} from '$lib/server/payments/provider';
+import { wallets } from '../form-wallets.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
@@ -29,48 +23,6 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 //
 // the deploy-time half is a per-request `env` rather than a value a case builds, so what a case
 // exercises is the deployment an operator can actually be in rather than a shape assembled here.
-
-// the payment port is mounted over the factory rather than passed in: a create with sites builds its
-// provider from the request's env (`levelFormWallets` in `$lib/server/payments/form-wallets.ts`),
-// so nothing on the wire can hand one through. the real module is delegated to, so `configured`
-// stays the deployment's own answer about which keys are set, and no case reaches Stripe.
-const stub = vi.hoisted(() => ({
-	ports: {} as Partial<Record<ProcessorName, PaymentProvider>>,
-	/** every hostname a case's Stripe port was asked to register, in order. */
-	registered: [] as string[]
-}));
-
-vi.mock('$lib/server/payments/factory', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/server/payments/factory')>();
-	return {
-		...actual,
-		createPaymentProviders: (platformEnv: Env) => {
-			const processors = actual.createPaymentProviders(platformEnv);
-			return {
-				...processors,
-				for: (name: ProcessorName) => stub.ports[name] ?? processors.for(name)
-			};
-		}
-	};
-});
-
-/** a Stripe account holding no hostname, which registers whatever it is asked to. */
-function walletPort(): PaymentProvider {
-	return {
-		...refusing('stripe', 'not_configured', 'no case here asks this arm'),
-		async listWalletDomains(): Promise<PaymentResult<readonly WalletDomain[]>> {
-			return { ok: true, value: [] };
-		},
-		async registerWalletDomain(host: string): Promise<PaymentResult<WalletDomain>> {
-			stub.registered.push(host);
-			const active = { state: 'active', detail: null } as const;
-			return {
-				ok: true,
-				value: { host, enabled: true, wallets: { apple_pay: active, google_pay: active } }
-			};
-		}
-	};
-}
 
 /** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://donations.example.workers.dev';
@@ -135,8 +87,6 @@ beforeEach(async () => {
 	// after the forms, because `form.program_id` points here and nothing carries an ON DELETE.
 	await run(stmt('delete from program'));
 	await saveIdentity();
-	stub.ports = { stripe: walletPort() };
-	stub.registered = [];
 	bindings = await finishSetup(PASSWORD);
 });
 
@@ -688,14 +638,14 @@ describe('/admin/forms/new — the sites field', () => {
 		await insertFormOn('frm_otherformtest11', ['https://give.acme.org']);
 		const { redirect } = await save(submission());
 		expect(redirect?.status).toBe(303);
-		expect(stub.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org', 'give.acme.org']);
+		expect(wallets.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org', 'give.acme.org']);
 	});
 
 	it('registers nothing for a form made on no site', async () => {
 		const withoutSites = submission();
 		delete withoutSites.allowed_origins;
 		await save(withoutSites);
-		expect(stub.registered).toEqual([]);
+		expect(wallets.registered).toEqual([]);
 	});
 
 	it('refuses a member’s create that selects a site no form is on, and makes nothing', async () => {
@@ -706,7 +656,7 @@ describe('/admin/forms/new — the sites field', () => {
 		const { refused } = await save(fromMember, READY, member);
 		expect(refused?.status).toBe(404);
 		expect(await readForms(db)).toEqual([]);
-		expect(stub.registered).toEqual([]);
+		expect(wallets.registered).toEqual([]);
 	});
 
 	it('refuses a member’s create carrying a typed site no form is on, and makes nothing', async () => {
@@ -716,7 +666,7 @@ describe('/admin/forms/new — the sites field', () => {
 		const { refused } = await save(submission({ new_site: 'www.new.example.org' }), READY, member);
 		expect(refused?.status).toBe(404);
 		expect(await readForms(db)).toHaveLength(1);
-		expect(stub.registered).toEqual([]);
+		expect(wallets.registered).toEqual([]);
 	});
 
 	it('creates a member’s form on a site another form uses', async () => {
@@ -729,7 +679,7 @@ describe('/admin/forms/new — the sites field', () => {
 		expect(redirect?.status).toBe(303);
 		const made = (await readForms(db)).filter((form) => form.id !== 'frm_otherformtest11');
 		expect(made.map((form) => form.allowedOrigins)).toEqual([['https://acme.org']]);
-		expect(stub.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org']);
+		expect(wallets.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org']);
 	});
 
 	it('makes a member’s form that names no site', async () => {

@@ -1,29 +1,15 @@
 import { eq, sql } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { page } from '$lib/server/db/schema';
 import { archiveForm } from '$lib/server/forms/queries';
 import { createCampaign } from '$lib/server/pages/campaign';
-import { connectorHarness, under } from '../connector-routes.testing';
+import { wallets } from '../form-wallets.testing';
+import { connectorHarness, ORIGIN, under } from '../connector-routes.testing';
 import * as form from './connector.v1.forms.$id';
 import * as forms from './connector.v1.forms._index';
 import * as hello from './connector.v1.hello';
 
 // the form actions of `/connector/v1`: the dashboard's Forms screens in the connector's terms.
-
-// the wallet registration a sites write ends in is stood in for: the harness's deployment holds a
-// Stripe key, so the real one would reach Stripe. what it registers is asserted in
-// ./_app.admin.forms.$id.db.spec.ts; what is asserted here is that a write of a
-// form's sites calls it and a write of anything else does not.
-const wallets = vi.hoisted(() => ({ levelled: 0 }));
-vi.mock('$lib/server/payments/form-wallets', () => ({
-	levelFormWallets: async () => {
-		wallets.levelled += 1;
-	}
-}));
-
-beforeEach(() => {
-	wallets.levelled = 0;
-});
 
 const h = connectorHarness(() => ({
 	forms: under('forms', forms),
@@ -340,7 +326,9 @@ describe('forms.update', () => {
 	it('sets the sites a form loads on, and registers every form’s sites for wallets', async () => {
 		const key = await connect();
 		const form = await made(key);
-		expect(wallets.levelled).toBe(0);
+		expect(wallets.registered).toEqual([]);
+		await made(key, { name: 'Other', allowed_origins: ['https://events.example.org'] });
+		wallets.registered = [];
 
 		const response = await call('form', `/forms/${form.id}`, {
 			method: 'PATCH',
@@ -350,7 +338,11 @@ describe('forms.update', () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toMatchObject({ allowed_origins: ['https://www.example.org'] });
-		expect(wallets.levelled).toBe(1);
+		expect(wallets.registered).toEqual([
+			new URL(ORIGIN).hostname,
+			'events.example.org',
+			'www.example.org'
+		]);
 	});
 
 	it('registers nothing for a write that names no sites', async () => {
@@ -364,13 +356,13 @@ describe('forms.update', () => {
 		});
 
 		expect(response.status).toBe(200);
-		expect(wallets.levelled).toBe(0);
+		expect(wallets.registered).toEqual([]);
 	});
 
 	it('registers every form’s sites for wallets when a new form names one', async () => {
 		const key = await connect();
 		await made(key, { allowed_origins: ['https://www.example.org'] });
-		expect(wallets.levelled).toBe(1);
+		expect(wallets.registered).toEqual([new URL(ORIGIN).hostname, 'www.example.org']);
 	});
 
 	it('writes nothing when one field of several is refused, naming it', async () => {

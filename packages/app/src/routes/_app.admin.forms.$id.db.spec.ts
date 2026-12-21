@@ -8,13 +8,8 @@ import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import { CREATED_FLASH, redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
 import { readForm } from '$lib/server/forms/queries';
-import {
-	type PaymentProvider,
-	type PaymentResult,
-	type ProcessorName,
-	refusing,
-	type WalletDomain
-} from '$lib/server/payments/provider';
+import { refusing } from '$lib/server/payments/provider';
+import { wallets } from '../form-wallets.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
@@ -39,48 +34,6 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 // the save offering itself — is the form layer's own reading, mounted by `useAdminForm` in
 // `$lib/admin/use-admin-form.ts` and asserted over a real document in
 // `../lib/admin/use-admin-form.dom.spec.tsx`.
-
-// the payment port is mounted over the factory rather than passed in: a sites save builds its
-// provider from the request's env (`levelFormWallets` in `$lib/server/payments/form-wallets.ts`),
-// so nothing on the wire can hand one through. the real module is delegated to, so `configured`
-// stays the deployment's own answer about which keys are set, and no case reaches Stripe.
-const stub = vi.hoisted(() => ({
-	ports: {} as Partial<Record<ProcessorName, PaymentProvider>>,
-	/** every hostname a case's Stripe port was asked to register, in order. */
-	registered: [] as string[]
-}));
-
-vi.mock('$lib/server/payments/factory', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/server/payments/factory')>();
-	return {
-		...actual,
-		createPaymentProviders: (platformEnv: Env) => {
-			const processors = actual.createPaymentProviders(platformEnv);
-			return {
-				...processors,
-				for: (name: ProcessorName) => stub.ports[name] ?? processors.for(name)
-			};
-		}
-	};
-});
-
-/** a Stripe account holding no hostname, which registers whatever it is asked to. */
-function walletPort(): PaymentProvider {
-	return {
-		...refusing('stripe', 'not_configured', 'no case here asks this arm'),
-		async listWalletDomains(): Promise<PaymentResult<readonly WalletDomain[]>> {
-			return { ok: true, value: [] };
-		},
-		async registerWalletDomain(host: string): Promise<PaymentResult<WalletDomain>> {
-			stub.registered.push(host);
-			const active = { state: 'active', detail: null } as const;
-			return {
-				ok: true,
-				value: { host, enabled: true, wallets: { apple_pay: active, google_pay: active } }
-			};
-		}
-	};
-}
 
 /** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://donations.example.workers.dev';
@@ -187,8 +140,6 @@ beforeEach(async () => {
 			revenueAccountId
 		)
 	);
-	stub.ports = { stripe: walletPort() };
-	stub.registered = [];
 	// last, so the set-up jobs are read off the identity this case starts from.
 	bindings = await finishSetup(PASSWORD);
 });
@@ -372,8 +323,6 @@ function bodyOf(
 	const body = new FormData();
 	body.set(WHICH_FORM, form);
 	body.set(RECORD_VERSION, version);
-	// the deployer sends the site input even when empty. the member's schema ignores it.
-	if (form === ORIGINS_FORM && !('new_site' in fields)) body.set('new_site', '');
 	for (const [field, value] of Object.entries(fields)) {
 		if (field === 'suggested_amounts') {
 			const rows = typeof value === 'string' ? [value] : value;
@@ -459,11 +408,14 @@ async function post(
 	vars: Record<string, string> = READY,
 	{ version, cookie = session }: { version?: string; cookie?: string } = {}
 ): Promise<{ redirect?: Redirected; failure?: Failure; status?: number }> {
+	// only the deployer sends a named site input, even when empty.
+	const submitted =
+		form === ORIGINS_FORM && cookie === session ? { new_site: '', ...fields } : fields;
 	const response = await request(
 		new Request(`${ORIGIN}/admin/forms/${id}`, {
 			method: 'POST',
 			headers: { cookie },
-			body: bodyOf(form, version ?? (await drawnNow(id)), fields)
+			body: bodyOf(form, version ?? (await drawnNow(id)), submitted)
 		}),
 		{ env: envOf(vars) }
 	);
@@ -1454,7 +1406,7 @@ describe('/admin/forms/[id] — the sites field', () => {
 			allowed_origins: ['https://acme.org', 'https://new.example.org']
 		});
 		expect(redirect?.status).toBe(303);
-		expect(stub.registered).toEqual([
+		expect(wallets.registered).toEqual([
 			new URL(ORIGIN).hostname,
 			'acme.org',
 			'events.acme.org',
@@ -1471,12 +1423,12 @@ describe('/admin/forms/[id] — the sites field', () => {
 			{ ...READY, STRIPE_SECRET_KEY: '', STRIPE_PUBLISHABLE_KEY: '' }
 		);
 		expect(redirect?.status).toBe(303);
-		expect(stub.registered).toEqual([]);
+		expect(wallets.registered).toEqual([]);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://new.example.org']);
 	});
 
 	it('still saves when Stripe cannot be read, and logs what it could not do', async () => {
-		stub.ports = { stripe: refusing('stripe', 'unreachable', 'Stripe did not answer') };
+		wallets.stripe = refusing('stripe', 'unreachable', 'Stripe did not answer');
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://new.example.org']
@@ -1485,6 +1437,34 @@ describe('/admin/forms/[id] — the sites field', () => {
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://new.example.org']);
 		expect(logged).toHaveBeenCalledWith(expect.any(String), 'Stripe did not answer');
+	});
+
+	it('keeps the save and warns about the one site Stripe refuses to register', async () => {
+		const stripe = wallets.stripe;
+		wallets.stripe = {
+			...stripe,
+			async registerWalletDomain(host) {
+				if (host === 'appeal.example.org') {
+					return { ok: false, reason: 'unreachable', detail: 'Registration failed' };
+				}
+				return stripe.registerWalletDomain(host);
+			}
+		};
+		const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://appeal.example.org']
+		});
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://appeal.example.org']);
+		expect(warned).toHaveBeenCalledWith(
+			expect.stringContaining('appeal.example.org'),
+			'Registration failed'
+		);
+		expect(wallets.registered).toEqual([
+			new URL(ORIGIN).hostname,
+			'events.acme.org',
+			'give.acme.org'
+		]);
 	});
 
 	it('saves a member’s selection of sites some form is on, and registers every form’s sites', async () => {
@@ -1502,7 +1482,7 @@ describe('/admin/forms/[id] — the sites field', () => {
 			'https://acme.org',
 			'https://give.acme.org'
 		]);
-		expect(stub.registered).toEqual([
+		expect(wallets.registered).toEqual([
 			new URL(ORIGIN).hostname,
 			'acme.org',
 			'events.acme.org',
@@ -1522,7 +1502,21 @@ describe('/admin/forms/[id] — the sites field', () => {
 		);
 		expect(answered.status).toBe(404);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
-		expect(stub.registered).toEqual([]);
+		expect(wallets.registered).toEqual([]);
+	});
+
+	it('refuses a member’s different port on a known host without changing the form', async () => {
+		const member = await signInColleague();
+		const answered = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://give.acme.org:8443'] },
+			READY,
+			{ cookie: member }
+		);
+		expect(answered.status).toBe(404);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+		expect(wallets.registered).toEqual([]);
 	});
 
 	it('answers a member’s selected site no form is on with the not-found, and writes nothing', async () => {
@@ -1537,7 +1531,7 @@ describe('/admin/forms/[id] — the sites field', () => {
 		);
 		expect(answered.status).toBe(404);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
-		expect(stub.registered).toEqual([]);
+		expect(wallets.registered).toEqual([]);
 	});
 });
 
