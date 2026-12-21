@@ -72,7 +72,7 @@ export function giftRefundedBody(day: string): string {
 }
 /** the one thing a donor is told of a void: never the reason, which is staff's. */
 export const GIFT_CLOSED_TITLE = 'This match request is closed';
-/** says nothing of where the gift went, only that there is nothing left to file. */
+/** says nothing of where the gift went, only that nothing is left to file and the receipt stands. */
 export const GIFT_CLOSED_BODY =
 	'This request was closed, so there is nothing more to file. Your receipt is unchanged.';
 

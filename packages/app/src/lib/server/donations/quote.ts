@@ -1144,7 +1144,7 @@ async function mintGrant(
 				amountMinor: gift,
 				currency: submission.currency,
 				tribute: submission.tribute,
-				// a gift here is made to the organisation itself, so its fund pays it directly.
+				// a gift here is made to the organisation itself, so the donor's fund pays the organisation.
 				sponsor: null
 			})
 		);

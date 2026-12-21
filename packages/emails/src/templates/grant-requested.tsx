@@ -21,8 +21,9 @@ import { greetingFor } from './greeting';
 //
 // a sponsored gift is a grant to the fiscal sponsor, recommended for the organisation: the fund
 // pays the sponsor, under its EIN, and the sponsor decides the grant on. the mail says so, because
-// it is the one place a donor is told whom their fund pays, and a fund's portal that reads the
-// sponsor's name beside a mail that reads the organisation's invites a grant sent to the wrong one.
+// it is what a donor keeps of whom their fund pays (the form says it once, in `processingBody` in
+// packages/form/src/views.ts), and a fund's portal that reads the sponsor's name beside a mail that
+// reads the organisation's invites a grant sent to the wrong one.
 
 export interface GrantRequestedData {
 	/** `org_profile.legal_name`, proven non-blank by the caller. */

@@ -322,8 +322,8 @@ function coins(value: unknown): readonly PayableCoin[] {
  * ways and not a disagreement, and the sponsor is stated with the config's `ein` as it arrived,
  * which keeps `FormConfig.sponsor.ein` equal to `FormConfig.ein` as ./v1.ts says. a sponsor whose
  * `termsUrl` or `privacyUrl` is not an `https:` address is refused too, because the card states the
- * donor's agreement to both before the gift and a link that cannot open is an agreement to nothing
- * the donor can read. an absent sponsor is the ordinary form.
+ * donor's agreement to both before the gift, and a document the donor agrees to is linked only over
+ * `https:`. an absent sponsor is the ordinary form.
  *
  * the contribution is the opposite judgement, dropped rather than refused: a form read without it
  * asks for the gift alone. it is read only beside a sponsor, because the sponsor is who receives it,

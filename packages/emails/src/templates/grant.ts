@@ -9,7 +9,7 @@ import type { Dedication } from './receipt';
  *
  * a gift from a donor-advised fund was deducted when the donor put the money into the fund, and
  * the fund's provider issued the receipt for that. "provider", not "sponsor", because a sponsored
- * site's fiscal sponsor is a sponsor too, and the donor should not take one for the other. a
+ * form's fiscal sponsor is a sponsor too, and the donor should not take one for the other. a
  * second document reading like one, from whoever signs these mails, is a second deduction
  * somebody's return claims, so both mails say plainly what they are not, and neither carries the
  * receipt's goods-or-services statement or keep-this line.

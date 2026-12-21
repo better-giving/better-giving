@@ -9404,7 +9404,7 @@ describe('a crypto gift', () => {
 		);
 	});
 
-	it('keeps the terms links, and the caret on one, while the reading repaints the address', async () => {
+	it('keeps the terms links, and the focus on one, while the reading repaints the address', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		let reads = 0;
 		const { card } = await atAddress(USDT, 'USDT', {
