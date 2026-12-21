@@ -1,13 +1,14 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, onTestFinished } from 'vitest';
-import { FormOriginsFields, FormOriginsRead } from './origins-fields';
+import { FormOriginsFields } from './origins-fields';
 
 // where a form loads, as the group states it: the donation page first, ticked and locked, then one
 // box per site any form is on, and a box that adds a site to this form.
 //
 // what it covers is which boxes exist and which are ticked, what Add does with a new site, a site
-// already a row and a site it refuses, and that the read-only view draws no control at all.
+// already a row and a site it refuses, and that a member's view keeps the boxes and draws no add
+// box.
 //
 // in the dom pool because what is asserted is which boxes exist and what a press does to them.
 // nothing here reads a class or asks how any of it looks, which is what keeps it clear of
@@ -31,11 +32,11 @@ function mount(tree: ReactNode): HTMLElement {
 }
 
 /** the group as a form screen mounts it, with nothing refused. */
-function group(options: { sites: string[]; ticked?: string[] }): HTMLElement {
+function group(options: { sites: string[]; ticked?: string[]; member?: boolean }): HTMLElement {
 	return mount(
 		createElement(FormOriginsFields, {
 			box: { id: 'origins', name: 'allowed_origins', ticked: options.ticked ?? [] },
-			newSite: { id: 'new-site', name: 'new_site' },
+			newSite: options.member ? null : { id: 'new-site', name: 'new_site' },
 			sites: options.sites,
 			ownSite: OWN
 		})
@@ -71,6 +72,8 @@ it('leads with the donation page, ticked, locked and submitting nothing', () => 
 	expect(own?.name).toBe('');
 	expect(own?.closest('label')?.textContent).toContain('give.example.org');
 	expect(own?.closest('label')?.textContent).toContain('Your donation page, always included.');
+	// read at the ink of the rows beside it rather than quieted (`locked` in CheckboxGroup).
+	expect(own?.closest('label')?.classList.contains('adm-check--locked')).toBe(true);
 });
 
 it('offers every site any form is on, sorted, with this form’s own ticked', () => {
@@ -110,6 +113,8 @@ it('ticks and focuses a typed site that is already a row rather than adding it t
 	addSite(root, 'EXAMPLE.org');
 	expect(rows(root)).toEqual([['https://example.org', true]]);
 	expect(document.activeElement).toBe(boxes(root)[1]);
+	// a repeat is answered by the row it meant and never by a refusal.
+	expect(root.querySelector('[role="alert"], .adm-field__error')).toBeNull();
 });
 
 it('refuses an address it cannot read, under the box, and adds nothing', () => {
@@ -128,12 +133,24 @@ it('says Apple Pay and Google Pay never show on a test address', () => {
 	);
 });
 
-it('reads the sites with no control for whoever may not change them', () => {
-	const root = mount(
-		createElement(FormOriginsRead, { ticked: ['https://example.org'], ownSite: OWN })
-	);
-	expect(root.querySelectorAll('input, button')).toHaveLength(0);
-	expect(root.textContent).toContain('Only an admin can change these.');
-	expect(root.textContent).toContain('give.example.org');
-	expect(root.textContent).toContain('example.org');
+it('refuses an address that does not start with https://', () => {
+	const root = group({ sites: [] });
+	addSite(root, 'http://www.charity.org');
+	expect(rows(root)).toEqual([]);
+	expect(root.textContent).toContain('Use the address that starts with https://');
+});
+
+it('keeps the boxes for a member and says who adds a new site in place of the add box', () => {
+	const root = group({
+		sites: ['https://alpha.example.org', 'https://zeta.example.org'],
+		ticked: ['https://zeta.example.org'],
+		member: true
+	});
+	expect(rows(root)).toEqual([
+		['https://alpha.example.org', false],
+		['https://zeta.example.org', true]
+	]);
+	expect(root.querySelector('#new-site')).toBeNull();
+	expect([...root.querySelectorAll('button')].map((each) => each.textContent)).not.toContain('Add');
+	expect(root.textContent).toContain('Only an admin can add a new site.');
 });

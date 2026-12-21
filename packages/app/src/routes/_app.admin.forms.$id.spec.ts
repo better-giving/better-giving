@@ -289,17 +289,26 @@ describe('/admin/forms/[id] the sites group — what never reaches the database'
 		);
 	});
 
-	it('says each thing that is wrong with the list once, and names no address', async () => {
+	it('says the first thing that is wrong with the list, and names no address', async () => {
 		// the boxes are on the screen holding what was ticked, so the sentence says what is wrong
-		// rather than repeating a value the operator is looking at.
+		// rather than repeating a value the operator is looking at. one sentence: the design's are
+		// drawn one under a box (`siteSentence` in $lib/forms/input-schema.ts).
 		const { data } = await post(ORIGINS_FORM, {
 			allowed_origins: ['https:', 'http://a.example', 'https://ok.example'],
 			new_site: ''
 		});
 		const message = under(data, 'allowed_origins');
 		expect(message).toBe(
-			`${'Type the site’s address as it shows in your browser, like www.example.org.'} ${'Use the site’s address that starts with https://, like https://www.example.org.'}`
+			'Type the site’s address as it shows in your browser, like www.example.org.'
 		);
+	});
+
+	it('stores a site ticked twice once, with no refusal', async () => {
+		const { status } = await post(ORIGINS_FORM, {
+			allowed_origins: ['https://ok.example', 'https://OK.example'],
+			new_site: ''
+		});
+		expect(status).not.toBe(400);
 	});
 
 	it('carries a body that never mentions the sites past every rule the schema states', async () => {

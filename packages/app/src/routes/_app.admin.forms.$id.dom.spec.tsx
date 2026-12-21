@@ -50,7 +50,8 @@ type Loaded = Parameters<typeof DonationForm>[0]['loaderData'];
 function record(
 	confirmArchive: boolean,
 	blocked = false,
-	status: 'draft' | 'live' = 'draft'
+	status: 'draft' | 'live' = 'draft',
+	deployer = true
 ): Loaded {
 	const readiness: FormReadinessLine[] | null = blocked
 		? [{ job: 'organisation', severity: 'blocker' }]
@@ -80,8 +81,8 @@ function record(
 		values,
 		snippet: '<script src="https://example.org/embed.js"></script>',
 		readiness,
-		deployer: true,
-		sites: ['https://example.org'],
+		deployer,
+		sites: ['https://example.org', 'https://www.charity.org'],
 		ownSite: 'https://give.example.org',
 		programs: [],
 		retiredProgram: null,
@@ -106,7 +107,8 @@ function record(
 function screen({
 	confirmArchive = false,
 	blocked = false,
-	status = 'draft' as 'draft' | 'live'
+	status = 'draft' as 'draft' | 'live',
+	deployer = true
 } = {}): {
 	root: HTMLElement;
 	posted: string[];
@@ -121,7 +123,7 @@ function screen({
 			loader: () => new Promise<never>(() => {}),
 			Component: () =>
 				createElement(DonationForm as never, {
-					loaderData: record(confirmArchive, blocked, status),
+					loaderData: record(confirmArchive, blocked, status, deployer),
 					actionData: undefined,
 					params: { id: FORM_ID },
 					matches: []
@@ -333,3 +335,24 @@ function statusBoxId(root: HTMLElement): string {
 	if (!id) throw new Error('the screen drew no status box');
 	return id;
 }
+
+it('lets a member tick a site and save, with no add box and a line saying who adds one', async () => {
+	// `saveOrigins` takes a member's ticks of sites some form is on; only the deployer adds one.
+	const { root, posted } = screen({ deployer: false });
+	expect(root.querySelector('input[name="new_site"]')).toBeNull();
+	expect(root.textContent).toContain('Only an admin can add a new site.');
+
+	const charity = root.querySelector<HTMLInputElement>(
+		'input[name="allowed_origins"][value="https://www.charity.org"]'
+	);
+	if (charity === null) throw new Error('the screen drew no box for a site another form is on');
+	act(() => charity.click());
+	await press(buttonReading(root, 'Save where it may be used'));
+	expect(posted).toEqual(['form-edit-origins']);
+});
+
+it('draws the deployer the add box and no line about who adds a site', () => {
+	const { root } = screen();
+	expect(root.querySelector('input[name="new_site"]')).not.toBeNull();
+	expect(root.textContent).not.toContain('Only an admin can add a new site.');
+});

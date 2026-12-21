@@ -619,7 +619,13 @@ export function formInputValues(body: FormData): FormInputValues {
 		if (at?.[1] !== undefined && typeof value === 'string') rows[Number(at[1])] = value;
 	}
 
-	const ticked = body.getAll('allowed_origins').filter((v) => typeof v === 'string');
+	// one site ticked twice is stored once, the first of them kept: on a form screen a repeat is not
+	// a refusal (`screenProblem` in ../../forms/input-schema.ts).
+	const ticked: string[] = [];
+	for (const site of body.getAll('allowed_origins')) {
+		if (typeof site !== 'string' || ticked.some((kept) => sameSite(kept, site))) continue;
+		ticked.push(site);
+	}
 	const typed = body.get('new_site');
 	const adding =
 		typeof typed === 'string' &&
@@ -631,4 +637,14 @@ export function formInputValues(body: FormData): FormInputValues {
 		allowed_origins: adding ? [...ticked, typed.trim()] : ticked,
 		suggested_amounts: Array.from(rows, (row) => row ?? '')
 	};
+}
+
+/**
+ * the sites in `list` that no form of this deployment is on yet, by the rule the save dedupes on.
+ *
+ * what a member's save is read against: a member ticks from the sites any form already uses and
+ * adds none (`saveOrigins` in src/routes/_app.admin.forms.$id.tsx and the create action beside it).
+ */
+export function newSitesIn(list: readonly string[], known: readonly string[]): string[] {
+	return list.filter((site) => !known.some((each) => sameSite(each, site)));
 }

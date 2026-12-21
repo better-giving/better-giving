@@ -103,30 +103,44 @@ export function amountBound() {
  * what a fundraiser reads about a site, for each word `@better-giving/operator/origins` returns.
  *
  * the module's own words are short and technical because `/connector/v1` hands them to a program;
- * a form screen says the same refusal in plain words. the first is the sentence the design draws
- * under the add box; the rest are said the same way, and name the fix rather than the rule.
+ * a form screen says the same refusal in the words the design draws for each (the site problems
+ * frame), and nothing else.
+ *
+ * a repeat has no sentence here: on a form screen it is not a refusal. the add box ticks and
+ * focuses the row already there, and a save that carries one site twice stores it once
+ * (`formInputValues` in `$lib/server/forms/form-input.ts`). `screenProblem` below drops the word.
  */
 const SITE_SENTENCES: Record<string, string> = {
 	[ORIGIN_PROBLEMS.invalid]:
 		'Type the site’s address as it shows in your browser, like www.example.org.',
-	[ORIGIN_PROBLEMS.httpsOnly]:
-		'Use the site’s address that starts with https://, like https://www.example.org.',
-	[ORIGIN_PROBLEMS.duplicate]: 'That site is in the list already.',
-	[ORIGIN_PROBLEMS.tooLong]: 'That address is too long. Type just the site, like www.example.org.',
-	[ORIGIN_PROBLEMS.tooMany]: 'A form can go on at most 50 sites. Untick one to add another.'
+	[ORIGIN_PROBLEMS.httpsOnly]: 'Use the address that starts with https://',
+	[ORIGIN_PROBLEMS.tooLong]: 'This address is too long',
+	[ORIGIN_PROBLEMS.tooMany]: 'A form can go on up to 50 sites'
 };
 
 /**
- * the plain sentence for what `readOriginList` said, one per word it joined.
+ * what `readOriginList` said, less the repeat a form screen does not refuse, or `null` where that
+ * was all it said.
+ */
+export function screenProblem(problem: string | null): string | null {
+	if (problem === null) return null;
+	const words = problem.split(', ').filter((word) => word !== ORIGIN_PROBLEMS.duplicate);
+	return words.length === 0 ? null : words.join(', ');
+}
+
+/**
+ * the plain sentence for the first thing `readOriginList` said.
+ *
+ * the first and not one per word it joined: the design's sentences are drawn one under a box, and
+ * two of them end in no stop, so a pair run together would read as one. a list wrong two ways
+ * shows the second once the first is fixed.
  *
  * exported because the add box on the screen (`$lib/admin/forms/origins-fields.tsx`) reads a typed
  * site the same way before it adds a row, and has to say the same thing the save would.
  */
 export function siteSentence(problem: string): string {
-	return problem
-		.split(', ')
-		.map((word) => SITE_SENTENCES[word] ?? word)
-		.join(' ');
+	const [first = problem] = problem.split(', ');
+	return SITE_SENTENCES[first] ?? first;
 }
 
 /**
@@ -245,7 +259,7 @@ export const FORM_FIELD_RULES = {
 	 * one keyed to nothing, where an amount row carries an indexed name and takes its own.
 	 */
 	allowed_origins: z.array(z.string()).check((ctx) => {
-		const { problem } = readOriginList(ctx.value);
+		const problem = screenProblem(readOriginList(ctx.value).problem);
 		if (problem !== null) {
 			ctx.issues.push({
 				code: 'custom',
@@ -574,16 +588,25 @@ export const FORM_INPUT_FORM = z
 export type FormInputForm = z.infer<typeof FORM_INPUT_FORM>;
 
 /**
- * the create screen as a member submits it: the same boxes less the sites, which a member is drawn
- * read-only and so never posts. the add box is a text box, so `defineForm` counts it as one that
- * must arrive, and a member's body carrying none would be refused as incomplete
- * (`$lib/server/conform.ts`). the three rules are the whole-form schema's, so the two cannot drift.
+ * the sites as a member submits them: the tick boxes and no add box, which only the deployer is
+ * drawn (`$lib/admin/forms/origins-fields.tsx`). the add box is a text box, so `defineForm` counts
+ * it as one that must arrive, and a member's body carrying none would be refused as incomplete
+ * (`$lib/server/conform.ts`).
  */
-export const FORM_INPUT_FORM_UNSITED = z
+const FORM_TICKED_ORIGINS_FIELDS = {
+	allowed_origins: FORM_ORIGINS_FIELDS.allowed_origins
+} as const;
+
+/**
+ * the create screen as a member submits it: the same boxes less the add box. the rules are the
+ * whole-form schema's, so the two cannot drift.
+ */
+export const FORM_INPUT_FORM_TICKED = z
 	.object({
 		...FORM_NAME_FIELDS,
 		...FORM_PROGRAM_FIELDS,
-		...FORM_GIVING_FIELDS
+		...FORM_GIVING_FIELDS,
+		...FORM_TICKED_ORIGINS_FIELDS
 	})
 	.check(pinnedProgramRule)
 	.check(boundsRule)
@@ -615,6 +638,8 @@ export const FORM_GIVING_INPUT = z
 	.check(boundsRule)
 	.check(suggestedAmountsRule);
 export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS).check(newSiteRule);
+/** the sites group as a member saves it, with no add box: `FORM_INPUT_FORM_TICKED` says why. */
+export const FORM_ORIGINS_TICKED_INPUT = z.object(FORM_TICKED_ORIGINS_FIELDS);
 
 /** where a page's donation box opens, one checkbox each, absent when unticked. */
 export const PAGE_SWITCH_FIELDS = {

@@ -1,11 +1,13 @@
-import { ORIGIN_PROBLEMS } from '@better-giving/operator/origins';
+import { MAX_ORIGIN_LENGTH, ORIGIN_PROBLEMS } from '@better-giving/operator/origins';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { MAX_SUGGESTED_AMOUNTS } from './amounts';
 import {
 	FORM_GIVING_INPUT,
 	FORM_INPUT_FORM,
+	FORM_INPUT_FORM_TICKED,
 	FORM_ORIGINS_INPUT,
+	FORM_ORIGINS_TICKED_INPUT,
 	FORM_PROGRAM_INPUT,
 	INVERTED_BOUNDS,
 	REQUIRED,
@@ -274,9 +276,7 @@ describe('the sites', () => {
 
 		it(`refuses a typed site starting http:// that is not this computer, in ${label}`, () => {
 			const errors = refusals(schema, { ...FORM_BOXES, new_site: 'http://example.org' });
-			expect(errors.new_site).toEqual([
-				'Use the site’s address that starts with https://, like https://www.example.org.'
-			]);
+			expect(errors.new_site).toEqual(['Use the address that starts with https://']);
 		});
 
 		it(`takes a typed site with a path, which the save cuts back to the site, in ${label}`, () => {
@@ -290,9 +290,7 @@ describe('the sites', () => {
 				allowed_origins: ticked,
 				new_site: 'www.example.org'
 			});
-			expect(errors.new_site).toEqual([
-				'A form can go on at most 50 sites. Untick one to add another.'
-			]);
+			expect(errors.new_site).toEqual(['A form can go on up to 50 sites']);
 		});
 
 		it(`says nothing about an empty add box, in ${label}`, () => {
@@ -300,9 +298,44 @@ describe('the sites', () => {
 		});
 	}
 
-	it('words every problem the site rules name, so none reaches the screen as a code', () => {
+	// the ticks alone, as a member's session submits them, against the same rules.
+	const TICKED_SCHEMAS = [
+		...ORIGIN_SCHEMAS,
+		['the whole form from a member', FORM_INPUT_FORM_TICKED],
+		['the sites group from a member', FORM_ORIGINS_TICKED_INPUT]
+	] as const;
+
+	for (const [label, schema] of TICKED_SCHEMAS) {
+		it(`refuses a ticked site too long to store, in ${label}`, () => {
+			const errors = refusals(schema, {
+				...FORM_BOXES,
+				allowed_origins: [`https://${'a'.repeat(MAX_ORIGIN_LENGTH)}.example`]
+			});
+			expect(errors.allowed_origins).toEqual(['This address is too long']);
+		});
+
+		it(`takes a site ticked twice without a word, in ${label}`, () => {
+			// a repeat is not a refusal on a form screen: the save stores it once
+			// (`formInputValues` in $lib/server/forms/form-input.ts).
+			expect(
+				refusals(schema, {
+					...FORM_BOXES,
+					allowed_origins: ['https://example.org', 'https://EXAMPLE.org']
+				})
+			).toEqual({});
+		});
+	}
+
+	it('words every problem a form screen refuses, so none reaches the screen as a code', () => {
 		for (const problem of Object.values(ORIGIN_PROBLEMS)) {
+			if (problem === ORIGIN_PROBLEMS.duplicate) continue;
 			expect(siteSentence(problem)).not.toBe(problem);
 		}
+	});
+
+	it('draws one sentence for a list wrong two ways, the first', () => {
+		expect(siteSentence(`${ORIGIN_PROBLEMS.httpsOnly}, ${ORIGIN_PROBLEMS.tooLong}`)).toBe(
+			'Use the address that starts with https://'
+		);
 	});
 });

@@ -656,9 +656,7 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		const { redirect, failure } = await save(submission({ new_site: 'http://example.org' }));
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
-		expect(failure?.errors.new_site).toEqual([
-			'Use the site’s address that starts with https://, like https://www.example.org.'
-		]);
+		expect(failure?.errors.new_site).toEqual(['Use the address that starts with https://']);
 		expect(await readForms(db)).toEqual([]);
 	});
 
@@ -678,18 +676,43 @@ describe('/admin/forms/new — the sites tick boxes', () => {
 		expect(stub.registered).toEqual([]);
 	});
 
-	it('refuses a member’s create that names a site, and makes nothing', async () => {
-		// a form's sites are the deployer's to change; a member's screen draws them read-only.
+	it('refuses a member’s create that ticks a site no form is on, and makes nothing', async () => {
+		// only the deployer adds a site; a member ticks from the sites forms already use.
 		const member = await signInColleague();
-		const { refused } = await save(submission(), READY, member);
+		const fromMember = submission();
+		delete fromMember.new_site;
+		const { refused } = await save(fromMember, READY, member);
 		expect(refused?.status).toBe(404);
 		expect(await readForms(db)).toEqual([]);
 		expect(stub.registered).toEqual([]);
 	});
 
+	it('refuses a member’s create carrying a typed site no form is on, and makes nothing', async () => {
+		// a member is drawn no add box, so a typed site is a body the screen could not have sent.
+		await insertFormOn('frm_otherformtest11', ['https://acme.org']);
+		const member = await signInColleague();
+		const { refused } = await save(submission({ new_site: 'www.new.example.org' }), READY, member);
+		expect(refused?.status).toBe(404);
+		expect(await readForms(db)).toHaveLength(1);
+		expect(stub.registered).toEqual([]);
+	});
+
+	it('makes a member’s form ticking a site another form is on', async () => {
+		await insertFormOn('frm_otherformtest11', ['https://acme.org']);
+		const member = await signInColleague();
+		// a member's screen draws the boxes and no add box, so no `new_site` posts.
+		const fromMember = submission();
+		delete fromMember.new_site;
+		const { redirect } = await save(fromMember, READY, member);
+		expect(redirect?.status).toBe(303);
+		const made = (await readForms(db)).filter((form) => form.id !== 'frm_otherformtest11');
+		expect(made.map((form) => form.allowedOrigins)).toEqual([['https://acme.org']]);
+		expect(stub.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org']);
+	});
+
 	it('makes a member’s form that names no site', async () => {
 		const member = await signInColleague();
-		// a member's screen draws the sites read-only, so neither the boxes nor the add box post.
+		// nothing ticked submits no key, and a member's screen draws no add box.
 		const withoutSites = submission();
 		delete withoutSites.allowed_origins;
 		delete withoutSites.new_site;

@@ -10,6 +10,7 @@ import {
 	MIN_AMOUNT_MINOR,
 	formInputValues,
 	formInputValuesFrom,
+	newSitesIn,
 	parseFormInput,
 	type FormRecord
 } from './form-input';
@@ -727,5 +728,28 @@ describe('formInputValues — a site still typed in the add box', () => {
 		expect(formInputValues(sitesBody(['https://acme.org'], ' ')).allowed_origins).toEqual([
 			'https://acme.org'
 		]);
+	});
+});
+
+describe('formInputValues — a site ticked twice', () => {
+	it('keeps the first and drops the repeat, so a save is not refused for it', () => {
+		const values = formInputValues(
+			sitesBody(['https://acme.org', 'https://www.charity.org', 'https://ACME.org'], '')
+		);
+		expect(values.allowed_origins).toEqual(['https://acme.org', 'https://www.charity.org']);
+	});
+});
+
+describe('newSitesIn — what a member may not save', () => {
+	const KNOWN = ['https://acme.org', 'https://www.charity.org'];
+
+	it('finds nothing new in sites some form is on, however they are written', () => {
+		expect(newSitesIn(['https://acme.org', 'ACME.org', 'https://www.charity.org'], KNOWN)).toEqual(
+			[]
+		);
+	});
+
+	it('names the sites no form is on yet', () => {
+		expect(newSitesIn(['https://acme.org', 'www.other.org'], KNOWN)).toEqual(['www.other.org']);
 	});
 });

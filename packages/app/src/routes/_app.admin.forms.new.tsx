@@ -6,7 +6,7 @@ import type { MouseEvent } from 'react';
 import { Form, href, Link, redirect, useNavigation } from 'react-router';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormNameFields } from '$lib/admin/forms/name-fields';
-import { FormOriginsFields, FormOriginsRead } from '$lib/admin/forms/origins-fields';
+import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
 import { FormProgramFields } from '$lib/admin/forms/program-fields';
 import { FormsReadiness } from '$lib/admin/forms/readiness';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
@@ -16,7 +16,7 @@ import { insertWhenValid, useAdminForm } from '$lib/admin/use-admin-form';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
 import { FORM_TEXT_FIELDS } from '$lib/forms/fields';
-import { FORM_INPUT_FORM, FORM_INPUT_FORM_UNSITED } from '$lib/forms/input-schema';
+import { FORM_INPUT_FORM, FORM_INPUT_FORM_TICKED } from '$lib/forms/input-schema';
 import { NEW_FORM } from '$lib/forms/new-form';
 import { anyBlocker, LIVE_WITHHELD } from '$lib/forms/readiness';
 import { STAFF_USER_ID } from '$lib/server/auth';
@@ -24,7 +24,7 @@ import { readConfigEnv } from '$lib/server/config/env';
 import { invalid, parseForm } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import { CREATED_FLASH, redirectWithFlash } from '$lib/server/flash';
-import { formInputValues, parseFormInput } from '$lib/server/forms/form-input';
+import { formInputValues, newSitesIn, parseFormInput } from '$lib/server/forms/form-input';
 import { createForm, readFormSites } from '$lib/server/forms/queries';
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
@@ -61,8 +61,8 @@ import type { Route } from './+types/_app.admin.forms.new';
  */
 const FORM_CREATE = defineForm({ id: 'form-create', schema: FORM_INPUT_FORM });
 // what a member's body is read against: the same id, so the reply lands on the same form, and no
-// sites, which a member's screen does not post.
-const FORM_CREATE_UNSITED = defineForm({ id: 'form-create', schema: FORM_INPUT_FORM_UNSITED });
+// add box, which a member's screen does not draw.
+const FORM_CREATE_TICKED = defineForm({ id: 'form-create', schema: FORM_INPUT_FORM_TICKED });
 
 /** what a write that failed says, keyed to no box. */
 const WRITE_FAILED = 'Making this form failed and nothing was saved. Try again.';
@@ -82,12 +82,12 @@ const WRITE_FAILED = 'Making this form failed and nothing was saved. Try again.'
 const NO_SUCH_PROGRAM = 'Choose an active program.';
 
 /**
- * the body of a member's not-found when a create carries sites. the panel ../root.tsx draws does
- * not show it; an agent reads it.
+ * the body of a member's not-found when a create carries a site no form is on yet. the panel
+ * ../root.tsx draws does not show it; an agent reads it.
  */
 const NOT_HERE =
-	'No sites on a form made from a member’s session. A form’s sites are changed from the ' +
-	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
+	'No new sites on a form made from a member’s session. A member ticks the sites a form already ' +
+	'uses; a new site is added from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
 
 /**
  * the ticked sites, as conform holds them after a submission.
@@ -229,17 +229,26 @@ export async function action({ context, request }: Route.ActionArgs) {
 	// draft form nobody chose the status of rather than as a refusal. `$lib/server/conform.ts`'s
 	// header is where that rule is argued.
 	const deployer = context.get(staff).id === STAFF_USER_ID;
-	const submission = deployer ? parseForm(body, FORM_CREATE) : parseForm(body, FORM_CREATE_UNSITED);
+	const submission = deployer ? parseForm(body, FORM_CREATE) : parseForm(body, FORM_CREATE_TICKED);
 
 	// run whether or not the schema was happy, so that a box the schema refused and an origin the
 	// parser refuses come back together.
 	const values = formInputValues(body);
 	const parsed = parseFormInput(values);
 
-	// a member is drawn the sites with nothing to tick, so a member's body carrying one is a body
-	// this screen could not have sent: the not-found, the same answer the editor's sites save gives
-	// (./_app.admin.forms.$id.tsx).
-	if (!deployer && (values.allowed_origins ?? []).length > 0) notFound(NOT_HERE);
+	// a member ticks from the sites a form already uses and is drawn no add box, so a member's body
+	// carrying any other site is a body this screen could not have sent: the not-found, the same
+	// answer the editor's sites save gives (./_app.admin.forms.$id.tsx).
+	if (!deployer && (values.allowed_origins ?? []).length > 0) {
+		let known: string[];
+		try {
+			known = await readFormSites(context.get(database));
+		} catch (e) {
+			console.error('reading the sites a member may tick failed:', e);
+			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+		}
+		if (newSitesIn(values.allowed_origins ?? [], known).length > 0) notFound(NOT_HERE);
+	}
 
 	// `!submission.ok` is half of this condition and it is not redundant, which is the trap worth
 	// naming: the parser reads a blank box and an absent one alike, so a body carrying no `status` at
@@ -416,31 +425,31 @@ export default function NewDonationForm({ loaderData, actionData }: Route.Compon
 					/>
 				</Section>
 				<Section>
-					{/* a member reads where the form will load and has nothing to tick: the action
-					    refuses a member's body that carries a site. */}
-					{deployer ? (
-						<FormOriginsFields
-							box={{
-								id: fields.allowed_origins.id,
-								name: fields.allowed_origins.name,
-								errors: fields.allowed_origins.errors,
-								// a repeated input's value arrives as a list, and as the bare string where
-								// exactly one box was ticked — so it is read back as a list either way rather
-								// than asserted to be one.
-								ticked: tickedSites(fields.allowed_origins.initialValue)
-							}}
-							newSite={{
-								id: fields.new_site.id,
-								name: fields.new_site.name,
-								errors: fields.new_site.errors,
-								initialValue: fields.new_site.initialValue
-							}}
-							sites={sites}
-							ownSite={ownSite}
-						/>
-					) : (
-						<FormOriginsRead ticked={[]} ownSite={ownSite} />
-					)}
+					{/* a member ticks from the sites a form already uses and is drawn no add box: the
+					    action refuses a member's body that carries any other site. */}
+					<FormOriginsFields
+						box={{
+							id: fields.allowed_origins.id,
+							name: fields.allowed_origins.name,
+							errors: fields.allowed_origins.errors,
+							// a repeated input's value arrives as a list, and as the bare string where
+							// exactly one box was ticked — so it is read back as a list either way rather
+							// than asserted to be one.
+							ticked: tickedSites(fields.allowed_origins.initialValue)
+						}}
+						newSite={
+							deployer
+								? {
+										id: fields.new_site.id,
+										name: fields.new_site.name,
+										errors: fields.new_site.errors,
+										initialValue: fields.new_site.initialValue
+									}
+								: null
+						}
+						sites={sites}
+						ownSite={ownSite}
+					/>
 				</Section>
 
 				{/* keyed to no field, deliberately: a write that failed is not something an operator

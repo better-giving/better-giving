@@ -1,8 +1,6 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { CheckboxGroup } from '@better-giving/operator/components/forms/CheckboxGroup';
 import { Field } from '@better-giving/operator/components/forms/Field';
-import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
-import { List } from '@better-giving/operator/components/shell/Layout';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import {
 	MAX_ALLOWED_ORIGINS,
@@ -25,7 +23,9 @@ import { siteSentence } from '$lib/forms/input-schema';
 // the deployment's own donation page leads, ticked and locked: a form loads on the address the
 // deployment serves whatever it holds (`allowed_origins` in `$lib/forms/input-schema.ts`), so the
 // box says so rather than offering a choice it cannot keep. it carries no name, so it submits
-// nothing and the page is never stored as a site.
+// nothing and the page is never stored as a site. its words keep the ink of the rows beside it
+// (`locked` in `@better-giving/operator/components/forms/CheckboxGroup`): it is part of the answer,
+// and quieted it fell under the contrast a line the operator reads needs.
 //
 // one of the group components — see ./name-fields.tsx for why each takes its own boxes rather than
 // a form.
@@ -37,10 +37,12 @@ import { siteSentence } from '$lib/forms/input-schema';
 // `$lib/server/forms/form-input.ts`), and a refusal about it comes back under the box.
 //
 // a site typed that is already a row is not added twice: its box is ticked and focused, so the
-// press answers with the row it meant.
+// press answers with the row it meant, and no refusal is drawn. the save does the same with a list
+// that names a site twice (`formInputValues` in `$lib/server/forms/form-input.ts`).
 //
-// whoever may not change a form's sites reads them in `FormOriginsRead` below instead, with no box
-// and no press: the actions refuse their save, so a control there would have one answer.
+// a member ticks from the rows and saves like the deployer does, and is drawn no add box: in its
+// place a line says who adds a new site, and the actions refuse a member's body that names a site
+// no form is on yet (`newSitesIn` in `$lib/server/forms/form-input.ts`).
 
 /** what the hint over the boxes says where this form is the first to name a site. */
 const FIRST_SITE = 'Add each site you’ll paste this form on.';
@@ -51,17 +53,14 @@ const TICK_SITES =
 const OWN_SITE_NOTE = 'Your donation page, always included.';
 /** the second line under a test address on the operator's own computer. */
 const TEST_SITE_NOTE = 'A test address on this computer. Apple Pay and Google Pay never show here.';
-/** where Apple Pay and Google Pay show, under the add box on a screen that changes the sites. */
+/** where Apple Pay and Google Pay show, under the sites. */
 const WALLETS_AFTER_SAVE =
 	'A few minutes after you save, donors see Apple Pay in Safari on an Apple device with a card in Wallet, and Google Pay in Chrome with a card saved in Google.';
-/** the same, on the screen that only reads them. */
-const WALLETS_ON_SITES =
-	'On each of these sites, donors see Apple Pay in Safari on an Apple device with a card in Wallet, and Google Pay in Chrome with a card saved in Google.';
 
-/** the heading both views draw. */
+/** the group's heading. */
 export const ORIGINS_TITLE = 'Where it may be used';
-/** what a reader who may not change the sites is told under it. */
-export const ORIGINS_READ_ONLY = 'Only an admin can change these.';
+/** what a member is told where the deployer is drawn the add box. */
+export const ADMIN_ADDS_SITES = 'Only an admin can add a new site.';
 
 type OriginsBox = {
 	/** the group's own id, which the message under it is named from. */
@@ -86,8 +85,8 @@ type NewSiteBox = {
 type FormOriginsFieldsProps = {
 	/** the sites box, which is a group of controls rather than one. */
 	readonly box: OriginsBox;
-	/** the add box under it. */
-	readonly newSite: NewSiteBox;
+	/** the add box under it, or `null` for a member, who ticks from the rows and adds none. */
+	readonly newSite: NewSiteBox | null;
 	/** every site any form of this deployment is on, sorted, as the loader read it. */
 	readonly sites: readonly string[];
 	/** the deployment's own address, which leads the list ticked and locked. */
@@ -141,7 +140,7 @@ export function FormOriginsFields({
 	const [refusal, setRefusal] = useState<string | null>(null);
 
 	const rows = siteRows(ownSite, [sites, box.ticked, added]);
-	const typedError = refusal ?? newSite.errors?.[0];
+	const typedError = refusal ?? newSite?.errors?.[0];
 	const originsError = box.errors?.[0];
 
 	/** the tick box drawn for a site, if there is one. */
@@ -151,6 +150,7 @@ export function FormOriginsFields({
 	}
 
 	function add() {
+		if (newSite === null) return;
 		// found by its name inside the group rather than held by a ref: `Field` takes none.
 		const input = group.current?.querySelector<HTMLInputElement>(`input[name="${newSite.name}"]`);
 		const typed = input?.value.trim() ?? '';
@@ -204,7 +204,8 @@ export function FormOriginsFields({
 			sub: OWN_SITE_NOTE,
 			checked: true,
 			readOnly: true,
-			disabled: true
+			disabled: true,
+			locked: true
 		},
 		...rows.map((site) => ({
 			id: `${uid}-${site}`,
@@ -233,59 +234,34 @@ export function FormOriginsFields({
 					error={originsError === undefined ? undefined : <MarkedText text={originsError} />}
 				/>
 
-				<Field
-					id={newSite.id}
-					name={newSite.name}
-					label="Add a site"
-					defaultValue={newSite.initialValue ?? ''}
-					placeholder="www.example.org"
-					inputMode="url"
-					autoCapitalize="none"
-					autoComplete="off"
-					spellCheck={false}
-					error={typedError === undefined ? undefined : <MarkedText text={typedError} />}
-					onInput={() => setRefusal(null)}
-					onKeyDown={onKeyDown}
-					beside={
-						<Button type="button" size="field" onClick={add}>
-							Add
-						</Button>
-					}
-				/>
+				{newSite === null ? (
+					<p className="adm-hint">{ADMIN_ADDS_SITES}</p>
+				) : (
+					<Field
+						id={newSite.id}
+						name={newSite.name}
+						label="Add a site"
+						defaultValue={newSite.initialValue ?? ''}
+						placeholder="www.example.org"
+						inputMode="url"
+						autoCapitalize="none"
+						autoComplete="off"
+						spellCheck={false}
+						error={typedError === undefined ? undefined : <MarkedText text={typedError} />}
+						onInput={() => setRefusal(null)}
+						onKeyDown={onKeyDown}
+						beside={
+							<Button type="button" size="field" onClick={add}>
+								Add
+							</Button>
+						}
+					/>
+				)}
 
 				<p className="adm-hint">{WALLETS_AFTER_SAVE}</p>
 			</fieldset>
 
 			{footer ? <div className="adm-actions">{footer}</div> : null}
-		</>
-	);
-}
-
-/**
- * the same sites as a reader who may not change them sees them: the donation page, then every
- * site this form is on, and nothing to press.
- */
-export function FormOriginsRead({
-	ticked,
-	ownSite
-}: {
-	readonly ticked: readonly string[];
-	readonly ownSite: string;
-}) {
-	return (
-		<>
-			<h2>{ORIGINS_TITLE}</h2>
-			<p className="adm-hint">{ORIGINS_READ_ONLY}</p>
-			<h3>{FORM_FIELD_LABELS.allowed_origins}</h3>
-			<List>
-				<StatedValue value={siteLabel(ownSite)}>{OWN_SITE_NOTE}</StatedValue>
-				{siteRows(ownSite, [ticked]).map((site) => (
-					<StatedValue key={site} value={siteLabel(site)}>
-						{isTestSite(site) ? TEST_SITE_NOTE : null}
-					</StatedValue>
-				))}
-			</List>
-			<p className="adm-hint">{WALLETS_ON_SITES}</p>
 		</>
 	);
 }

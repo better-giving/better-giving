@@ -1417,9 +1417,7 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		});
 		expect(redirect).toBeUndefined();
 		expect(failure?.status).toBe(400);
-		expect(failure?.errors.new_site).toEqual([
-			'Use the site’s address that starts with https://, like https://www.example.org.'
-		]);
+		expect(failure?.errors.new_site).toEqual(['Use the address that starts with https://']);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
@@ -1469,9 +1467,46 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://new.example.org']);
 	});
 
-	it('answers a member’s sites save with the not-found, and writes nothing', async () => {
-		// a member is drawn the sites with nothing to press, so the body is one the screen could not
-		// have sent them.
+	it('saves a member’s ticks of sites some form is on, and registers every form’s sites', async () => {
+		// a member ticks from the rows the screen draws, which are the union of every form's sites.
+		const member = await signInColleague();
+		const { redirect } = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://acme.org', 'https://give.acme.org'] },
+			READY,
+			{ cookie: member }
+		);
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([
+			'https://acme.org',
+			'https://give.acme.org'
+		]);
+		expect(stub.registered).toEqual([
+			new URL(ORIGIN).hostname,
+			'acme.org',
+			'events.acme.org',
+			'give.acme.org'
+		]);
+	});
+
+	it('answers a member’s typed site no form is on with the not-found, and writes nothing', async () => {
+		// a member is drawn no add box, so the body is one the screen could not have sent them.
+		const member = await signInColleague();
+		const answered = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://acme.org'], new_site: 'www.new.example.org' },
+			READY,
+			{ cookie: member }
+		);
+		expect(answered.status).toBe(404);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+		expect(stub.registered).toEqual([]);
+	});
+
+	it('answers a member’s ticked site no form is on with the not-found, and writes nothing', async () => {
+		// only the deployer adds a site, so a new one ticked by a member is a hand-built body.
 		const member = await signInColleague();
 		const answered = await post(
 			ORIGINS_FORM,
