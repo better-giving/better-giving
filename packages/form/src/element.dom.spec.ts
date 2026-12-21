@@ -4803,8 +4803,8 @@ describe('the correction screen', () => {
 	});
 
 	it('restates the authoritative total on the control that authorizes it', async () => {
-		// a different verb from the press that reached here, so this press reads as consent to the new
-		// figure and not as the first press asked for again.
+		// a different verb from Donate, the press that reached here on this card gift, so this press
+		// reads as consent to the new figure and not as the first press asked for again.
 		const card = await atCorrection();
 
 		expect(card.text('.takeover > [part~="submit"]')).toContain('Give $26.50');

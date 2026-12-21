@@ -976,7 +976,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 			return {
 				...BLANK,
 				// not "Confirm your gift". the donor pressed to give on the step before this one, on
-				// Donate or on a wallet's own button, and believes they have already confirmed; a
+				// Donate or on a wallet's own button, and believes they have already confirmed once; a
 				// heading that asked again would read as the form having lost their press rather than
 				// as the figure having moved.
 				heading: 'The total changed',
@@ -988,8 +988,10 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// always announced. this screen renders only where the figure moved, so its existence
 				// is the news and there is no match left for an announcement to teach distrust of.
 				announce: aside,
-				// a different verb from the press that reached here, so this press reads as consent to
-				// the new figure and not as the first press asked for again.
+				// a different verb from Donate, the press that reached here, so this press reads as
+				// consent to the new figure and not as the first press asked for again. on a wallet
+				// rail this button is hidden and the wallet's own button stands in its place
+				// (placePayment), because only that button opens the wallet's sheet.
 				primary: { label: `Give ${money(state.quote.totalMinor)}`, submit: true },
 				// what going back actually offers. the step behind this one is the payment step, and
 				// a control naming the amount would send a donor looking for a figure they cannot
