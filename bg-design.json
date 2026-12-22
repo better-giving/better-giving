@@ -4,10 +4,10 @@
   "registryVersion": "8.7.0",
   "items": {
     "app-shell-css": {
-      "version": "3.1.0",
+      "version": "4.0.0",
       "files": {
-        "styles/app-shell-css.css": "ab259fbcd568dea35131cc0d360c1ad61f8e9d4d6451bc07304a4466b38c2652",
-        "styles/app-shell-css.usage.md": "2072782e91b43f7b76e04f95e73047051585848d8ec423a4364a43ac273d0b0e"
+        "styles/app-shell-css.css": "95c220da00ab26945321887d7201f0e9ab00ddd59e51be4efe6a0c7327ac1b0f",
+        "styles/app-shell-css.usage.md": "6a3df045c288cefba72df8a9e006afd83f771d9302eac28f574b1393da57b6dc"
       }
     },
     "avatar-css": {
@@ -39,10 +39,10 @@
       }
     },
     "card-css": {
-      "version": "1.2.3",
+      "version": "1.2.4",
       "files": {
         "styles/card-css.css": "ac06cdb52b106e2a991e7f288a5ba6b037434c8b99f0d6399e197f3104d4efea",
-        "styles/card-css.usage.md": "b94b45ed6ff72e8991a29521d29df7db4be5e4690bc6283ee764f3b5211269d9"
+        "styles/card-css.usage.md": "17ec1710b54d53562abde291b9326a8a22e4b4566d65ffa0909ece757a6e98a2"
       }
     },
     "checkbox-css": {
@@ -165,10 +165,10 @@
       }
     },
     "page-state-css": {
-      "version": "1.3.0",
+      "version": "1.3.1",
       "files": {
         "styles/page-state-css.css": "753e0fa1cd60a600e4563af13e55731315c7f3dfcfb27694f7b221c71e58a3c5",
-        "styles/page-state-css.usage.md": "831b50b3ac310d5eb527c011e128db01554014577826bee582d611afaa3cd9b3"
+        "styles/page-state-css.usage.md": "40176182f4829d563837844119a8c09fce110448dd0b8c660c37340f36482bf1"
       }
     },
     "payment-logos": {
@@ -254,10 +254,10 @@
       }
     },
     "state-card-css": {
-      "version": "1.1.1",
+      "version": "1.1.3",
       "files": {
         "styles/state-card-css.css": "b94c39a5e8b7d1f01aab4c6794fefdc091f3ae0a0a935ae81ef6e6175217e450",
-        "styles/state-card-css.usage.md": "b6ce1d1f0298ebb37fd0f002fcdd4ce5d78dbf39290e6a1ba78abc572f8de272"
+        "styles/state-card-css.usage.md": "9ad69fad1d3a1c2c8cc4552e1bd8fb3a53c04a16d0fd64a3553fb84612218929"
       }
     },
     "switch-css": {
@@ -268,10 +268,10 @@
       }
     },
     "table-css": {
-      "version": "1.2.6",
+      "version": "1.2.7",
       "files": {
-        "styles/table-css.css": "f088b8a6144350f737894f4af83fd23172d369bf3d672df6d2596d715445fe8d",
-        "styles/table-css.usage.md": "7b5e1655b90fdaca90f99756d1642c1534425e7e16a712d92f90a43dc8ade070"
+        "styles/table-css.css": "0ff7e2f77a079267bbda2aa649114a6a895103d0e98d9237d10a853cd429a164",
+        "styles/table-css.usage.md": "1bc52130ccd4273fa812431db671fee72eb1554dbd8150d7f1b35ce7422d7194"
       }
     },
     "tabs-css": {

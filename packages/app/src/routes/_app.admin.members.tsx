@@ -71,6 +71,13 @@ import type { Route } from './+types/_app.admin.members';
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Members';
 
+/**
+ * what joining signs a colleague up to: every operational email goes to all of them, through
+ * `mailOperator` ($lib/server/email/alert.ts).
+ */
+const MEMBERS_EMAIL_NOTE =
+	'Every member who has joined gets emails about gifts, refunds and anything that goes wrong.';
+
 /** the address this screen answers on, and the one a write redirects back to. */
 const SCREEN = '/admin/members';
 
@@ -427,6 +434,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 		// plane and the pinned column goes with it.
 		<Column wide>
 			<ScreenHeading title={SCREEN_TITLE} />
+			<p className="adm-hint">{MEMBERS_EMAIL_NOTE}</p>
 			{mayManage ? (
 				<InviteSection sentTo={loaderData.sentTo} actionData={actionData} />
 			) : loaderData.ownPassword ? (

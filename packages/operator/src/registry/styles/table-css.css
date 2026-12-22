@@ -179,10 +179,11 @@
   color: var(--gray-11);
 }
 
-/* a table already inside a card or a dialog is content of that surface. the
-   plain dialog and sheet are the browser's <dialog>, which has no role
-   attribute: they match by their surface's class */
-:where(.ds-card, [role="dialog"], .ds-dialog-surface, .ds-sheet) .ds-table {
+/* a table inside a dialog or sheet is content of that overlay surface. data
+   tables stand as their own card on the page and are never enclosed in an
+   outer card. the plain dialog and sheet are the browser's <dialog>, which
+   has no role attribute: they match by their surface's class */
+:where([role="dialog"], .ds-dialog-surface, .ds-sheet) .ds-table {
   --ds-table-fill: transparent;
   --ds-table-corner: 0;
   border-width: 0;
@@ -209,18 +210,14 @@
   --ds-table-corner: 0;
   border-width: 0;
 }
-:where(.ds-card, [role="dialog"], .ds-dialog-surface, .ds-sheet)
+:where([role="dialog"], .ds-dialog-surface, .ds-sheet)
   .ds-table-scroll:has(> .ds-table) {
   background-color: transparent;
   border-radius: 0;
   border-width: 0;
 }
-/* the fill the pinned columns paint: each surface sets its own and the frame
-   inherits the nearest, so a card in a dialog paints --card and a dialog in a
-   card (a <dialog> written inside a ds-card) --popover; outside both, --card */
-:where(.ds-card) {
-  --ds-table-pin-fill: var(--card);
-}
+/* the fill the pinned columns paint inside a dialog or sheet; outside one,
+   the cells fall back to --card */
 :where([role="dialog"], .ds-dialog-surface, .ds-sheet) {
   --ds-table-pin-fill: var(--popover);
 }

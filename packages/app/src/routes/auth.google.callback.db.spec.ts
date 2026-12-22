@@ -998,8 +998,8 @@ describe('Google auth callback route', () => {
 	it('hides ownPassword on /admin/members and blocks /admin/members/password for Google-only members', async () => {
 		await run(
 			stmt(
-				`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-				 values ('default', 'Riverbank Trust', '12-3456789', 'alerts@example.org', 0, 0)`
+				`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+				 values ('default', 'Riverbank Trust', '12-3456789', 0, 0)`
 			)
 		);
 
@@ -1093,8 +1093,8 @@ describe('Google auth callback route', () => {
 	it('keeps ownPassword true on /admin/members and allows /admin/members/password for dual-auth members', async () => {
 		await run(
 			stmt(
-				`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-				 values ('default', 'Riverbank Trust', '12-3456789', 'alerts@example.org', 0, 0)`
+				`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+				 values ('default', 'Riverbank Trust', '12-3456789', 0, 0)`
 			)
 		);
 

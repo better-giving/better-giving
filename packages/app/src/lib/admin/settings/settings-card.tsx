@@ -8,8 +8,9 @@ import { WHICH_FORM } from '$lib/forms/definition';
 import { buttonState } from '../save-button-state';
 import { type Box, boxProps } from '../use-admin-form';
 
-// what the three Settings sections share: the sentences a refused save is told, and the parts of a
-// card's form (../../../routes/_app.admin.settings_.organisation.tsx and the two beside it).
+// the parts of a Settings card's form, and the sentences a refused save is told. only `marked` is
+// read by both sections: Mail saves nothing, so the rest is Organisation details' alone
+// (../../../routes/_app.admin.settings_.mail.tsx and _app.admin.settings_.organisation.tsx).
 
 /** what a save from a page drawn before another save of the profile is told. */
 export const STALE_SAVE =

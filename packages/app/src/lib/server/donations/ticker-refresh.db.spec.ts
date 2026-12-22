@@ -49,6 +49,11 @@ async function holdOldList(ago: number): Promise<void> {
 }
 
 beforeEach(async () => {
+	await run(stmt('delete from auth_user'));
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Alerts', 'alerts@example.org', 1, 0, 0)`)
+	);
 	await saveProfile(db);
 	await holdOldList(2 * 24 * HOUR);
 	await run(stmt('delete from pledge_rail'));
@@ -199,8 +204,8 @@ describe('refreshTickers', () => {
 		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
 	});
 
-	it('logs a failure where no notifications address is saved, mailing nobody', async () => {
-		await saveProfile(db, { notification_email: '' });
+	it('logs a failure where no members have joined, mailing nobody', async () => {
+		await run(stmt('delete from auth_user'));
 		const sec = secStandIn({ exchange: { status: 403, body: {} }, fund: ok(fundFile(15_000)) });
 		const { email, sent } = recordingEmail();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -231,7 +236,7 @@ describe('refreshTickers', () => {
 		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
 		expect(sec.requests.map((r) => r.url)).toEqual([EXCHANGE_FILE_URL, FUND_FILE_URL]);
 		for (const request of sec.requests) {
-			expect(request.headers.get('user-agent')).toBe('better-giving alerts@example.org');
+			expect(request.headers.get('user-agent')).toBe(`better-giving ${MAIL_FROM}`);
 		}
 		expect(sent).toEqual([]);
 	});
@@ -295,8 +300,8 @@ describe('refreshTickers', () => {
 		expect(sent[0]?.text).toContain('100');
 	});
 
-	it('logs a refused shrink where no notifications address is saved, mailing nobody', async () => {
-		await saveProfile(db, { notification_email: '' });
+	it('logs a refused shrink where no members have joined, mailing nobody', async () => {
+		await run(stmt('delete from auth_user'));
 		await holdList(100);
 		const sec = secStandIn({ exchange: ok(exchangeFile(10)), fund: ok(fundFile(1)) });
 		const { email, sent } = recordingEmail();
@@ -420,7 +425,7 @@ describe('refreshTickers', () => {
 		);
 
 		expect(sec.requests).toEqual([]);
-		expect(asked).toEqual(['better-giving alerts@example.org']);
+		expect(asked).toEqual([`better-giving ${MAIL_FROM}`]);
 		expect((await searchTickers(db, 'Z', 8)).map((row) => row.symbol)).toEqual(['ZED']);
 		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
 	});
@@ -602,21 +607,7 @@ describe('refreshTickers', () => {
 		expect(sent[0]?.text).toContain(EXCHANGE_FILE_URL);
 	});
 
-	it('names MAIL_FROM as the contact where no notifications address is saved', async () => {
-		await saveProfile(db, { notification_email: '' });
-		const sec = wholeFiles();
-
-		await refresh(sec, recordingEmail().email);
-
-		expect(sec.requests.map((r) => r.headers.get('user-agent'))).toEqual([
-			`better-giving ${MAIL_FROM}`,
-			`better-giving ${MAIL_FROM}`
-		]);
-		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
-	});
-
-	it('still asks, naming no contact, where neither a notifications address nor MAIL_FROM is set', async () => {
-		await saveProfile(db, { notification_email: '' });
+	it('still asks, naming no contact, where MAIL_FROM is not set', async () => {
 		const sec = wholeFiles();
 
 		await refreshTickers(
@@ -643,6 +634,7 @@ describe('refreshTickers', () => {
 
 		expect(logged.mock.calls.map(([line]) => line)).toEqual([
 			'The stock ticker list did not refresh:',
+			'operator email to alerts@example.org failed:',
 			'the alert that the ticker list did not refresh was not sent'
 		]);
 	});
@@ -705,7 +697,7 @@ describe('refreshTickersIfStale', () => {
 
 	it('fetches nothing and resolves where the list cannot be read', async () => {
 		// a real database with no tables: the read of the list throws, and so does the alert's read of
-		// the notification address.
+		// joined members.
 		const unmigrated = createDb(await openUnmigrated());
 		const sec = wholeFiles();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

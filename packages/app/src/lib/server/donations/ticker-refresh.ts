@@ -3,7 +3,6 @@ import type { Db } from '../db/client';
 import { alert } from '../email/alert';
 import type { EmailProvider } from '../email/provider';
 import type { Deferred } from '../runtime/deferred';
-import { readOrgProfile } from '../org/queries';
 import { readPledgeRails } from '../payments/pledge-rails';
 import {
 	listedOnce,
@@ -22,11 +21,11 @@ import {
 // files once and hands every site the same list as `source`.
 //
 // sec.gov answers 403 to a request whose User-Agent names no contact
-// (https://www.sec.gov/os/accessing-edgar-data), so the contact is the notification address saved
-// in Settings, else `MAIL_FROM` (docs/configuration.md → Stock tickers). with neither the run still
-// asks, and a 403 is a failure like any other, logged by `alert` (../email/alert.ts) and mailed
-// to nobody. its fair-access limit is ten requests a second; this run makes two, one after the
-// other.
+// (https://www.sec.gov/os/accessing-edgar-data), so the contact is `MAIL_FROM`
+// (docs/configuration.md → Stock tickers). with none set the run still asks, and a 403 is a failure
+// like any other: `alert` (../email/alert.ts) logs it, and mails nobody because no email sends
+// without `MAIL_FROM`. its fair-access limit is ten requests a second; this run makes two, one after
+// the other.
 
 export const EXCHANGE_FILE_URL = 'https://www.sec.gov/files/company_tickers_exchange.json';
 export const FUND_FILE_URL = 'https://www.sec.gov/files/company_tickers_mf.json';
@@ -35,7 +34,7 @@ export type TickerRefreshDeps = {
 	readonly db: Db;
 	readonly fetch: typeof globalThis.fetch;
 	readonly email: EmailProvider;
-	/** the env's `MAIL_FROM`, read per run: sec.gov's contact where Settings saves no address. */
+	/** the env's `MAIL_FROM`, read per run: the contact named to sec.gov. */
 	readonly mailFrom: string | null;
 	/**
 	 * where the list comes from, given the User-Agent sec.gov asks for. absent, the two SEC files
@@ -143,9 +142,7 @@ async function refresh(deps: TickerRefreshDeps, now: Date, onFailure: OnFailure)
 		// not its last fetch, so this never skips on account of a fetch that changed nothing.
 		const newestAt = await tickersNewestAt(deps.db);
 		if (newestAt !== null && now.getTime() - newestAt.getTime() < FRESH_FOR_MS) return;
-		const profile = await readOrgProfile(deps.db);
-		const contact = profile?.notificationEmail ?? deps.mailFrom;
-		const userAgent = contact === null ? 'better-giving' : `better-giving ${contact}`;
+		const userAgent = deps.mailFrom === null ? 'better-giving' : `better-giving ${deps.mailFrom}`;
 		const fetched = listedOnce(await (deps.source?.(userAgent) ?? fetchTickers(deps, userAgent)));
 		// a truncated copy parses as well as a whole one: a list under half the one held is refused,
 		// and a first fill, beside nothing, takes whatever the files list.

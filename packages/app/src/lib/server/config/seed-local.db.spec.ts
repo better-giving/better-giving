@@ -49,41 +49,39 @@ describe('the local seed', () => {
 	it('fills the identity a donation form is refused without', async () => {
 		await applySeed();
 
-		const profile = await readOrgProfile(db);
-		expect(identityMissing(profile)).toEqual([]);
-		expect(profile?.notificationEmail).not.toBeNull();
+		expect(identityMissing(await readOrgProfile(db))).toEqual([]);
 	});
 
-	it('finishes the two jobs that are rows and leaves payments to `.env`', async () => {
+	it('finishes the organisation and leaves payments to `.env`', async () => {
 		await applySeed();
 
 		await expect(jobStates(db)).resolves.toMatchObject({
 			organisation: 'ready',
-			notifications: 'ready',
 			payments: 'todo'
 		});
 	});
 
-	it('runs twice and keeps an address typed between the runs', async () => {
+	it('runs twice and keeps an EIN typed between the runs', async () => {
 		await applySeed();
-		await run(stmt("update org_profile set notification_email = 'gifts@example.org'"));
+		await run(stmt("update org_profile set tax_id = '98-7654321'"));
 
 		await applySeed();
 
 		const profile = await readOrgProfile(db);
-		expect(profile?.notificationEmail).toBe('gifts@example.org');
+		expect(profile?.taxId).toBe('98-7654321');
 	});
 
-	// a row written before the seed: the legal name it requires, every other box left empty.
+	// a row written before the seed: the legal name it requires and a mission, every other box empty.
 	it('fills only what a row already there is missing', async () => {
-		await writeOrgRow(client, { notification_email: 'gifts@example.org' });
+		await writeOrgRow(client, {});
+		await run(stmt("update org_profile set mission = 'Feed every neighbour'"));
 
 		await applySeed();
 
 		const profile = await readOrgProfile(db);
 		expect(profile?.legalName).toBe('Hope Foundation');
-		expect(profile?.notificationEmail).toBe('gifts@example.org');
 		expect(profile?.taxId).toBe('12-3456789');
+		expect(profile?.mission).toBe('Feed every neighbour');
 	});
 
 	// a checkout gives on its own donation page at `/` (../../../routes/_index.tsx), which no

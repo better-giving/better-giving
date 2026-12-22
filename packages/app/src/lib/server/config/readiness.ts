@@ -8,7 +8,7 @@ import { MAIL_SMTP_VARS } from './env';
 
 // how far this deployment's own set-up has got, as a reading and never as a control.
 //
-// **it reports and repairs nothing.** every one of the five is settled where its value lives — a
+// **it reports and repairs nothing.** every one of the four is settled where its value lives — a
 // row on Settings, or a line in `.env` — and this says which of them are done, in the fold labels
 // `@better-giving/operator/setup-folds` spells.
 //
@@ -23,7 +23,7 @@ import { MAIL_SMTP_VARS } from './env';
 //
 // **every fact is read on this deployment, from the values it was started with and its own rows.**
 // nothing here reaches Stripe, dials a mail host or asks any third party anything: a page that
-// made five network calls to say five words would take seconds to draw and would report a third
+// made four network calls to say four words would take seconds to draw and would report a third
 // party's bad afternoon as this deployment's fault. so what it answers is whether a job has been
 // set up, which is what an operator can act on, and never whether the third party behind it is up
 // right now.
@@ -45,7 +45,7 @@ export type SetupLine = {
 };
 
 /**
- * everything the five are read off, gathered by the caller.
+ * everything the four are read off, gathered by the caller.
  *
  * handed in rather than read here, so the whole of this module is looked at in ./readiness.spec.ts
  * with no database and no platform env — the arrangement every pure reader in this app is under.
@@ -108,26 +108,21 @@ export function chargingProcessors(config: ConfigEnv): ProcessorName[] {
 	);
 }
 
-/** whether each of the five is done, from the facts alone. */
+/** whether each of the four is done, from the facts alone. */
 function states(facts: SetupFacts): Record<SetupJobId, boolean> {
-	const profile = facts.profile;
 	return {
 		password: facts.password,
 		// the same list the block on the two screens that write a form is drawn from
 		// (../forms/readiness.ts), so a deployment serving no form and a row reading `Incomplete`
 		// are one fact stated twice rather than two readings that can disagree.
-		organisation: identityMissing(profile).length === 0,
+		organisation: identityMissing(facts.profile).length === 0,
 		payments: chargingProcessors(facts.config).length > 0,
-		smtp: allSet(facts.config, MAIL_SMTP_VARS),
-		// the column is nullable and carries a not-blank check when it is set
-		// (`org_profile_notification_email_not_blank_check` in ../db/schema.ts), so a row holding
-		// anything at all is holding an address.
-		notifications: profile?.notificationEmail != null
+		smtp: allSet(facts.config, MAIL_SMTP_VARS)
 	};
 }
 
 /**
- * the five lines, in the order both operator surfaces read them.
+ * the four lines, in the order both operator surfaces read them.
  *
  * the order is `SETUP_JOBS`'s own, which is what keeps the two surfaces listing them the same way
  * without either one restating it.
@@ -142,7 +137,7 @@ export function setupReadiness(facts: SetupFacts): SetupLine[] {
 			state,
 			word: JOB_WORDS[state],
 			// a done job has no sentence, and neither has an unfinished one whose label already names
-			// what the job is for — which is four of the five.
+			// what the job is for — which is three of the four.
 			note: state === 'ready' ? null : (JOB_NOTES[id] ?? null)
 		};
 	});

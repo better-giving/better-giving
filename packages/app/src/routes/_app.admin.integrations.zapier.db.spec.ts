@@ -61,10 +61,10 @@ beforeEach(async () => {
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
-	// the one row the five set-up jobs are read off, so the layout serves its children.
+	// the one row set-up is read off; the rest is bindings.
 	await run(
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		 values ('default', 'Riverbank Trust', '12-3456789', 'alerts@example.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		 values ('default', 'Riverbank Trust', '12-3456789', 0, 0)`)
 	);
 	deployer = await signInAsDeployer(db, DEPLOYMENT);
 	caller += 1;

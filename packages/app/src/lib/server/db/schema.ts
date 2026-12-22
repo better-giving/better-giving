@@ -2333,11 +2333,6 @@ export const orgProfile = sqliteTable(
 		 */
 		country: text('country'),
 
-		/**
-		 * receives operational mail. SMTP credentials stay in the deployment environment.
-		 */
-		notificationEmail: text('notification_email'),
-
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 		// append new columns below this line — see rule 1 at the top of this file.
@@ -2418,7 +2413,6 @@ export const orgProfile = sqliteTable(
 		check('org_profile_region_not_blank_check', optionalNotBlank(t.region)),
 		check('org_profile_postal_code_not_blank_check', optionalNotBlank(t.postalCode)),
 		check('org_profile_country_not_blank_check', optionalNotBlank(t.country)),
-		check('org_profile_notification_email_not_blank_check', optionalNotBlank(t.notificationEmail)),
 		check(
 			'org_profile_deductibility_statement_not_blank_check',
 			optionalNotBlank(t.deductibilityStatement)

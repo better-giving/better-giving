@@ -4792,7 +4792,8 @@
 	   page's reference link and its agent prompt copy under the key form — and the quiet rank draws
 	   no ground, so what a reader takes for the start of the control is the first letter of its
 	   label, and that sits inside the inline padding and the edge. the pull is exactly those two,
-	   which puts the word on the column's edge under the labels' own first letters.
+	   which puts the word on the column's edge under the labels' own first letters. a dashboard card's
+	   row is pulled the same, under the card's own words.
 
 	   it spends `--admin-space-5`, what the registry's small ghost press pads itself by, and
 	   `--ds-btn-edge`, the transparent edge every registry rank draws (the note at the rule). a
@@ -4811,13 +4812,14 @@
 	   `--ds-btn-edge` is declared on the press (`.ds-btn`), so the row cannot read it: the row is
 	   pulled by the padding and each of its controls is set back by its own edge, which moves every
 	   line's word together and leaves the gaps between controls as they were. */
-	.adm-grouped > .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh))) {
+	:is(.adm-grouped, .adm-dash__card)
+	> .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh))) {
 		/* the registry's ghost small press is three of its spacing steps in from its word
 		   (`.ds-btn-sm`, ../registry/styles/button-css.css), which is this step. */
 		margin-inline-start: calc(-1 * var(--admin-space-5));
 	}
 
-	.adm-grouped
+	:is(.adm-grouped, .adm-dash__card)
 		> .adm-actions:not(:has(> :not(.adm-btn--quiet.adm-btn--sm, .adm-vh)))
 		> .adm-btn--quiet.adm-btn--sm {
 		/* a `.ds-btn` is `position: relative` (`:where(.ds-btn)` in ../registry/styles/button-css.css),
@@ -4943,8 +4945,8 @@
 		gap: var(--admin-space-4);
 	}
 
-	/* a block of the page an address names in its fragment. the shell's bar is sticky and would cover
-	   its top, so it stops a column gap under the bar. */
+	/* a block of the page an address names in its fragment. under 48rem the shell's bar is sticky
+	   and would cover its top, so it stops a gap under the bar. */
 	.adm-anchor {
 		scroll-margin-block-start: calc(var(--ds-bar-h, 0px) + var(--admin-space-6));
 	}
@@ -5035,12 +5037,12 @@
 
 	/* ---------- the dashboard ------------------------------------------------------------
 
-	   the dashboard is two columns of registry cards (card-css's `ds-card`, state-card-css's empty
-	   card, list-row-css's rows, split-bar-css's track, month-bars-css and delta-css), and what
-	   is written here is only how they are arranged: the columns, the head of each card, the stat
-	   rows and By form's ranked row. nothing here redraws a part the registry draws. one column at
-	   the floor and two from the wide breakpoint, stated in the query at the foot of this layer,
-	   where the left column takes the larger share.
+	   the dashboard is two columns of registry cards (card-css's `ds-card`, list-row-css's rows,
+	   split-bar-css's track, month-bars-css and delta-css), and what is written here is only how they
+	   are arranged: the columns, the head of each card, the stat rows and By form's ranked row.
+	   nothing here redraws a part the registry draws. one column at the floor and two from the wide
+	   breakpoint, stated in the query at the foot of this layer, where the left column takes the
+	   larger share.
 
 	   the card's own padding is the card body's step, and its gap the step between blocks. */
 	.adm-dash {
@@ -5126,50 +5128,20 @@
 		color: var(--admin-tone-attention-ink);
 	}
 
-	/* the header's two presses in the one slot the page header gives its primary, which stretches
-	   its single child across the row under 40rem: the presses stay their own width at its end. */
-	.adm-dash__actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--admin-space-4);
-	}
-
 	/* where the clipboard refused, the address on a line of its own at the width of what it stands
-	   in: under a header, or under the press of an empty card. nothing in the row of the press that
-	   was refused moves or is covered. */
+	   in: under a card's head, a page editor's presses, or the press of an empty card. nothing in
+	   the row of the press that was refused moves or is covered. */
 	.adm-dash__link {
 		inline-size: 100%;
 		min-inline-size: 0;
 	}
 
 	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
-	   for the words "Copy blocked", which a square cannot hold: they ran past the box, and past the
-	   page's edge from the header. with no mark in it the press takes the width its words need. */
-	:is(.adm-dash__actions, .adm-dash__aside) .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
+	   for the words "Copy blocked", which a square cannot hold: they ran past the box. with no mark
+	   in it the press takes the width its words need. */
+	.adm-dash__aside .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
 		inline-size: auto;
 		padding-inline: var(--admin-space-4);
-	}
-
-	/* the registry state card centres its action at the action's own width, which is the press's.
-	   an action holding the box takes the card's width so the address is not squeezed to the press,
-	   and is then a centred column of its own: the press keeps the place and the look it had before
-	   it was refused, and the box stands under it a gap away, the one the card puts between its title
-	   and its action. */
-	.adm-dash__action:has(> .adm-dash__link) {
-		inline-size: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--admin-space-4);
-	}
-
-	/* the refused words stand over the resting face, which is wider, and start at its leading edge as
-	   the tick does: in a centred action that reads as the words jumping left. they centre in the
-	   press instead, where the resting words were. */
-	.adm-dash__action .adm-copyface__outcome:not(:has(> svg)) {
-		justify-self: center;
 	}
 
 	.adm-dash__flag {

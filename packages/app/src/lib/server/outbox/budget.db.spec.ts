@@ -234,10 +234,15 @@ describe('the webhook run', () => {
 		await run(stmt('delete from webhook_delivery'));
 		await run(stmt('delete from webhook_destination_event'));
 		await run(stmt('delete from webhook_destination'));
+		await run(stmt('delete from auth_user'));
+		await run(
+			stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+			 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+		);
 		await run(stmt('delete from org_profile'));
 		await run(
-			stmt(`insert into org_profile (id, legal_name, notification_email, created_at, updated_at)
-			 values ('default', 'Hope Foundation', 'ops@hope.example', 0, 0)`)
+			stmt(`insert into org_profile (id, legal_name, created_at, updated_at)
+			 values ('default', 'Hope Foundation', 0, 0)`)
 		);
 	});
 
@@ -343,13 +348,18 @@ describe('the QuickBooks run', () => {
 			'donation',
 			'recurring_plan',
 			'contact',
+			'auth_user',
 			'org_profile'
 		]) {
 			await run(stmt(`delete from ${table}`));
 		}
 		await run(
-			stmt(`insert into org_profile (id, legal_name, notification_email, created_at, updated_at)
-			 values ('default', 'Hope Foundation', 'ops@hope.example', 0, 0)`)
+			stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+			 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
+		);
+		await run(
+			stmt(`insert into org_profile (id, legal_name, created_at, updated_at)
+			 values ('default', 'Hope Foundation', 0, 0)`)
 		);
 	});
 

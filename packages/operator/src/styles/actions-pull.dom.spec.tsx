@@ -40,9 +40,9 @@ function quiet(tag: 'a' | 'button') {
 }
 
 /** a row standing where the pull applies, holding the items handed in. */
-function row(items: readonly Element[]) {
+function row(items: readonly Element[], holder = 'adm-grouped') {
 	const outer = document.createElement('div');
-	outer.className = 'adm-grouped';
+	outer.className = holder;
 	const actions = document.createElement('div');
 	actions.className = 'adm-actions';
 	actions.append(...items);
@@ -113,6 +113,13 @@ describe("an actions row's lines start on the column's edge by their word", () =
 
 		expect(moved(actions)).toBe('padding');
 		expect(items.map(moved)).toEqual(['edge', 'edge', '', 'edge']);
+	});
+
+	it('pulls the same row in a dashboard card, under the card’s own words', () => {
+		const press = quiet('button');
+
+		expect(moved(row([press], 'ds-card adm-dash__card'))).toBe('padding');
+		expect(moved(press)).toBe('edge');
 	});
 
 	it('pulls the first control of a row that holds a control with a ground', () => {

@@ -6,10 +6,10 @@ import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { BannerState } from '$lib/page/edit-forms';
 import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-page';
 
-// the Home page's edit page as the route mounts it: its three section cards under the publish
-// banner, each Save held until its card changes, no Unpublish, and Reset to default while there is
-// something to reset. the loader and the server's action are stand-ins; what the real ones do is
-// ./_app.admin.donation-page.db.spec.ts's.
+// the Home page's edit page as the route mounts it: its section cards under the presses that open
+// and copy the live page, each Save held until its card changes, no Unpublish, and Reset to default
+// while there is something to reset. the loader and the server's action are stand-ins; what the
+// real ones do is ./_app.admin.donation-page.db.spec.ts's.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,7 +18,7 @@ type Loaded = Extract<Drawn, { unreadable: false }>;
 
 function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
 	return {
-		host: 'give.example.org/',
+		copyUrl: 'https://give.example.org/',
 		version: 1,
 		takingGifts: true,
 		banner: {
@@ -130,41 +130,33 @@ describe('the Home page edit page', () => {
 
 		expect(document.querySelector('iframe')).toBeNull();
 		expect(headings()).toEqual(['General', 'Videos', 'Donation settings', 'Settings']);
-		const banner = document.querySelector('.adm-banner') as HTMLElement;
-		expect(banner.textContent).toContain('Your Home page is public');
-		expect(banner.textContent).not.toContain('Donation page');
-		expect([...banner.querySelectorAll('button')].map((one) => one.textContent?.trim())).toEqual(
-			[]
-		);
-		expect(banner.textContent).toContain('Donors can see it at give.example.org/.');
+		// always public, so with nothing waiting the presses stand alone and no banner says it is.
+		expect(document.querySelector('.adm-banner')).toBeNull();
+		const presses = [...document.querySelectorAll('button')].map((one) => one.textContent?.trim());
+		expect(presses).toContain('Copy link');
+		expect(presses).not.toContain('Unpublish');
 	});
 
-	// this screen is the one place that opens the live home page in a new tab: the top bar and the
-	// account menu carry no press for it, and the rail's head opens it in place only once it can
-	// show, going to the dashboard until then.
+	// this screen is the one place that opens the live home page in a new tab: the rail's
+	// head opens it in place only once it can show, going to the dashboard until then.
 	//
 	// the page is made live and has no Unpublish or End (`editBanner` in
 	// $lib/server/pages/section-seeds.ts reads those off campaigns only), so public and changed are
 	// the only states this loader reaches; no other state is drawn here.
 	it.each([
-		['public', 'public', false, 'Your Home page is public'],
-		['waiting on saved changes', 'changed', true, 'Changes not public yet']
-	])(
-		'offers only Open donation page in its banner while it is %s',
-		async (_, state, hasEdits, word) => {
-			drawn = fixture(state as BannerState, hasEdits);
-			await screen();
+		['public', 'public', false],
+		['waiting on saved changes', 'changed', true]
+	])('offers one link to the live page while it is %s', async (_, state, hasEdits) => {
+		drawn = fixture(state as BannerState, hasEdits);
+		await screen();
 
-			const banner = document.querySelector('.adm-banner') as HTMLElement;
-			expect(banner.textContent).toContain(word);
-			const links = [...banner.querySelectorAll('a')].map((one) => [
-				one.textContent?.trim(),
-				one.getAttribute('href'),
-				one.getAttribute('target')
-			]);
-			expect(links).toEqual([['Open donation page', '/', '_blank']]);
-		}
-	);
+		const links = [...document.querySelectorAll('a[target="_blank"]')].map((one) => [
+			one.textContent?.trim(),
+			one.getAttribute('href'),
+			one.getAttribute('target')
+		]);
+		expect(links).toEqual([['Open donation page', '/', '_blank']]);
+	});
 
 	it('is titled Home page, heading and tab alike', async () => {
 		await screen();

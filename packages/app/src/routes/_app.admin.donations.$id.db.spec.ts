@@ -81,8 +81,8 @@ async function profile({ address }: { address: boolean }) {
 	await run(stmt('delete from org_profile'));
 	await run(
 		stmt(
-			`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, notification_email, created_at, updated_at)
-			 values ('default', 'Greenfield Food Bank', '12-3456789', ?, ?, ?, 'alerts@example.org', 0, 0)`,
+			`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, created_at, updated_at)
+			 values ('default', 'Greenfield Food Bank', '12-3456789', ?, ?, ?, 0, 0)`,
 			address ? '1 Main St' : null,
 			address ? 'Springfield' : null,
 			address ? 'US' : null
