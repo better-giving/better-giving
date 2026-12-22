@@ -251,11 +251,10 @@ it('puts nothing over the list and no labelled value inside a card, on either re
 		expect(list(root).querySelector('.adm-hint')).toBe(null);
 		// the sites are presses at the foot of the record rather than a value read beside a label.
 		expect(list(root).textContent).not.toContain('Sites');
-		expect(root.textContent).not.toContain('View donation page');
 	}
 });
 
-it('leaves the snippet off the card: it is behind a press at the foot now', () => {
+it('keeps the snippet off the list until a site is pressed', () => {
 	const root = screen();
 
 	expect(root.querySelector('pre')).toBe(null);
@@ -317,10 +316,15 @@ it('titles the card with the form’s name alone', () => {
 	expect(cardOn(screen(ASKED)).querySelector('h2')?.textContent).toBe('General Fund');
 });
 
-it('closes on where the snippet loads', () => {
-	expect(cardOn(screen(ASKED)).textContent).toContain(
-		'It loads only on the sites this form lists.'
+it('says where the snippet loads before the first block to copy', () => {
+	const card = cardOn(screen(ASKED));
+	const where = [...card.querySelectorAll('p')].find((line) =>
+		line.textContent?.startsWith('It loads only on the sites this form lists.')
 	);
+	const slab = card.querySelector('pre');
+	if (where === undefined || slab === null) throw new Error('the card drew no sentence or no slab');
+
+	expect(where.compareDocumentPosition(slab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('offers the way out and the page where sites are selected', () => {

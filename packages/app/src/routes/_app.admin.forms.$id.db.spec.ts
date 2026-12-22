@@ -1324,6 +1324,22 @@ describe('/admin/forms/[id] — the sites field', () => {
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([]);
 	});
 
+	it('names the pinned address as the default site, and stores it on no form', async () => {
+		const vars = { ...READY, BETTER_AUTH_URL: 'https://donate.example.org' };
+		const { ownSite, snippet } = await runLoad({ vars });
+		expect(ownSite).toBe('https://donate.example.org');
+		expect(snippet).toContain('src="https://donate.example.org/embed.js"');
+
+		const { redirect } = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://acme.org'], new_site: 'donate.example.org' },
+			vars
+		);
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+	});
+
 	it('saves a site no form was on yet, which other forms then suggest', async () => {
 		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org', 'https://new.example.org']

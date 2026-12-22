@@ -16,6 +16,7 @@ import { screenTitle } from '$lib/admin/screen-title';
 import { ORIGINS_FORM_ID } from '$lib/forms/fields';
 import { anyBlocker } from '$lib/forms/readiness';
 import { formSites } from '$lib/forms/sites';
+import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
 import { loadFailed } from '$lib/server/db/load-failure';
 import { CREATED_FLASH, takeFlash } from '$lib/server/flash';
@@ -94,7 +95,9 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const burned = new Headers();
 	if (landed !== null) burned.append('Set-Cookie', landed.clear);
 
-	const origin = new URL(request.url).origin;
+	// the one address this deployment is known by, so the default site and the pasted block name the
+	// same host whichever of its hosts this list is read at.
+	const origin = publishedOrigin(url, readPin(readAuthEnv(context.get(platform).env)));
 
 	// an explicit projection rather than the rows. `revenue_account_id`, the timestamps and the two
 	// other JSON columns are none of this page's business — the screen that edits one reads those.
@@ -202,7 +205,6 @@ const SAMPLE = (
 // Not taking gifts beside its name, which is the one report this list makes of that state. the
 // block that says which line stands stays on the screens under `new` and `[id]`, and the card
 // that leads the list is a plain link that is never switched off.
-//
 export default function DonationForms({ loaderData }: Route.ComponentProps) {
 	const { created, embedding, forms, giftsBlocked } = loaderData;
 
@@ -364,7 +366,7 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
  * the numbers are text inside the sentences rather than an `<ol>`, so the card stays one flat stack
  * of prose and slabs under the dialog's own spacing. `.adm-steps` in
  * packages/operator/src/styles/adm.css is the ordered list an operator screen draws markers on, and
- * taking it here would put each slab inside a list item and the closing sentence — which is no step
+ * taking it here would put each slab inside a list item and the opening sentence — which is no step
  * — outside them.
  *
  * neither string is spelled on this screen. both are built in the loader from `runtimeSnippet` and
@@ -375,7 +377,8 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
  * address the card was opened from.
  *
  * the requirement is stated rather than checked: the snippet loads on the sites the form lists, and
- * this card writes nothing, so the sentence points at the page that does.
+ * this card writes nothing, so the sentence points at the page that does. it stands before the steps,
+ * because a block pasted on a site the form does not list draws nothing there.
  */
 function EmbedCard({
 	form
@@ -397,6 +400,13 @@ function EmbedCard({
 			onDismiss={() => navigate(SCREEN)}
 		>
 			<p className="adm-prose">
+				It loads only on the sites this form lists. Add another on{' '}
+				<Link to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}>
+					the form&rsquo;s own page
+				</Link>
+				.
+			</p>
+			<p className="adm-prose">
 				1. Add this once per page, just before <InlineCode>&lt;/body&gt;</InlineCode>.
 			</p>
 			{/* the two slabs are told apart by what each takes rather than by the record they are both
@@ -405,13 +415,6 @@ function EmbedCard({
 			<CodeSlab label="script" record={form.name} content={form.runtime} copyable />
 			<p className="adm-prose">2. Put this where the form should appear.</p>
 			<CodeSlab label="element" record={form.name} content={form.element} copyable />
-			<p className="adm-prose">
-				It loads only on the sites this form lists. Add another on{' '}
-				<Link to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}>
-					the form&rsquo;s own page
-				</Link>
-				.
-			</p>
 		</Modal>
 	);
 }

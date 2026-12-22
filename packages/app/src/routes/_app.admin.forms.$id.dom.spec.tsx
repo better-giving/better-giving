@@ -600,7 +600,14 @@ it('says in the sites card why the sites were not saved', () => {
 	expect(root.textContent?.split('This form has changed.')).toHaveLength(2);
 });
 
-it('names the default site on an archived form that listed none', () => {
+it.each([
+	['that listed none', [], ['give.example.org']],
+	[
+		'before the sites it listed',
+		['https://acme.org', 'https://events.acme.org'],
+		['give.example.org', 'acme.org', 'events.acme.org']
+	]
+])('names the default site on an archived form %s', (_name, listed, drawn) => {
 	const loaded = record(false);
 	const Stub = createRoutesStub([
 		{
@@ -613,7 +620,7 @@ it('names the default site on an archived form that listed none', () => {
 						status: 'archived',
 						archived: true,
 						editor: null,
-						values: { ...loaded.values, status: 'archived', allowed_origins: [] }
+						values: { ...loaded.values, status: 'archived', allowed_origins: listed }
 					},
 					actionData: undefined,
 					params: { id: FORM_ID },
@@ -626,7 +633,5 @@ it('names the default site on an archived form that listed none', () => {
 	const sites = [...root.querySelectorAll('.adm-setting')].find(
 		(row) => row.querySelector('dt')?.textContent === 'Sites'
 	);
-	expect([...(sites?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
-		'https://give.example.org'
-	]);
+	expect([...(sites?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual(drawn);
 });

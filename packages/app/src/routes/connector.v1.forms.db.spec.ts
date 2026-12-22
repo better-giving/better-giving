@@ -371,6 +371,66 @@ describe('forms.update', () => {
 		expect(JSON.parse(stored?.allowed_origins ?? '')).toEqual(['https://www.example.org']);
 	});
 
+	/** the sites the row holds, which is what the default site must never be among. */
+	async function storedSites(id: string): Promise<string[]> {
+		const stored = await h.db.get<{ allowed_origins: string }>(
+			sql`select allowed_origins from form where id = ${id}`
+		);
+		return JSON.parse(stored?.allowed_origins ?? '');
+	}
+
+	it.each([
+		['with a trailing slash', `${ORIGIN}/`],
+		['with a page on it', `${ORIGIN}/admin/forms`],
+		['in capitals', ORIGIN.toUpperCase()]
+	])('stores no default site sent %s, on a new form or a saved one', async (_name, spelled) => {
+		const key = await connect();
+		const form = await made(key, { allowed_origins: [spelled, 'https://www.example.org'] });
+		expect(await storedSites(form.id)).toEqual(['https://www.example.org']);
+
+		const response = await call('form', `/forms/${form.id}`, {
+			method: 'PATCH',
+			key,
+			body: { allowed_origins: [spelled] }
+		});
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ allowed_origins: [ORIGIN] });
+		expect(await storedSites(form.id)).toEqual([]);
+	});
+
+	it('answers the pinned address as the default site, whichever host is called', async () => {
+		const env = { BETTER_AUTH_URL: 'https://donate.example.org' };
+		const PINNED = 'https://donate.example.org';
+		const key = await connect();
+		const created = (await (
+			await call('forms', '/forms', {
+				method: 'POST',
+				key,
+				env,
+				body: { name: 'Pinned', allowed_origins: [PINNED] }
+			})
+		).json()) as { id: string; allowed_origins: string[] };
+		expect(created.allowed_origins).toEqual([PINNED]);
+
+		const listed = (await (await call('forms', '/forms', { key, env })).json()) as {
+			data: { id: string; allowed_origins: string[] }[];
+		};
+		expect(listed.data.find((form) => form.id === created.id)?.allowed_origins).toEqual([PINNED]);
+		const read = await call('form', `/forms/${created.id}`, { key, env });
+		expect(await read.json()).toMatchObject({ allowed_origins: [PINNED] });
+		const saved = await call('form', `/forms/${created.id}`, {
+			method: 'PATCH',
+			key,
+			env,
+			body: { allowed_origins: [PINNED, 'https://www.example.org'] }
+		});
+		expect(await saved.json()).toMatchObject({
+			allowed_origins: [PINNED, 'https://www.example.org']
+		});
+		expect(await storedSites(created.id)).toEqual(['https://www.example.org']);
+	});
+
 	it('registers nothing for a write that names no sites', async () => {
 		const key = await connect();
 		const form = await made(key);

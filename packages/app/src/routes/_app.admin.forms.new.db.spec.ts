@@ -609,6 +609,17 @@ describe('/admin/forms/new — the sites field', () => {
 		const [stored] = await readForms(db);
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
 	});
+	it('names the pinned address as the default site, and stores it on no form', async () => {
+		const vars = { ...READY, BETTER_AUTH_URL: 'https://donate.example.org' };
+		expect((await load(vars)).ownSite).toBe('https://donate.example.org');
+
+		await save(
+			submission({ allowed_origins: 'https://acme.org', new_site: 'donate.example.org' }),
+			vars
+		);
+		const [stored] = await readForms(db);
+		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
+	});
 
 	it('refuses a typed site that is not https, under the site input, and makes nothing', async () => {
 		const { redirect, failure } = await save(submission({ new_site: 'http://example.org' }));

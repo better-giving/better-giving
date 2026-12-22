@@ -27,6 +27,7 @@ import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
 import { FormProgramFields } from '$lib/admin/forms/program-fields';
 import { FormsReadiness } from '$lib/admin/forms/readiness';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
+import { siteLabel } from '@better-giving/operator/origins';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
@@ -64,7 +65,7 @@ import {
 } from '$lib/forms/statuses';
 import { formatMinor } from '$lib/donations/money';
 import { redactPublicId } from '$lib/redact';
-import { STAFF_USER_ID } from '$lib/server/auth';
+import { publishedOrigin, readAuthEnv, readPin, STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
 import { invalid, parseForm, submittedForm, submittedVersion, unread } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
@@ -576,6 +577,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// every refusal above, so a screen that could not be drawn burns no marker.
 	const landed = await takeFlash(request, SAVED_FLASH);
 
+	const ownSite = publishedOrigin(url, readPin(readAuthEnv(context.get(platform).env)));
+
 	return data(
 		{
 			id: record.id,
@@ -593,12 +596,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			values,
 			// every form gets one, whatever this deployment can charge: what stands behind the key is
 			// read on Payments, and ./_app.admin.forms._index.tsx's header states that in full.
-			snippet: formSnippet(url.origin, record.id),
+			snippet: formSnippet(ownSite, record.id),
 			readiness,
 			sites,
 			// the deployment's own address, shown as a fixed chip: a form loads
 			// there whatever it holds.
-			ownSite: url.origin,
+			ownSite,
 			// every cause this deployment still offers, as the two values the picker draws. the
 			// archived ones are out — nothing newly pins to a retired cause, and `updateFormProgram`
 			// refuses one anyway.
@@ -887,7 +890,11 @@ export async function action(args: Route.ActionArgs) {
 			: parseForm(body, FORM_EDIT_ORIGINS_MEMBER);
 		// a site typed in `new_site` is in here already (`formInputValues`), so a member's typed site
 		// is read against the known ones like a selected one.
-		const values = formInputValues(body, new URL(request.url).origin);
+		const ownSite = publishedOrigin(
+			new URL(request.url),
+			readPin(readAuthEnv(context.get(platform).env))
+		);
+		const values = formInputValues(body, ownSite);
 
 		if (!deployer && (values.allowed_origins ?? []).length > 0) {
 			let known: string[];
@@ -1164,7 +1171,7 @@ function Editor({
 		defaultValue: editor.originsBoxes
 	});
 
-	// Get the snippet on the forms list lands on the sites. the router scrolls to a fragment and
+	// the link in a form's snippet card on the forms list lands on the sites. the router scrolls to a fragment and
 	// leaves focus on `<body>`, so the field takes it, or the heading where a member has nothing to
 	// pick and no field is drawn. a frame later, because strict mode's second mount restarts the
 	// picker, which then ignores the keyboard under a focus it took before that.
@@ -1504,7 +1511,7 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 						<ul>
 							{origins.map((origin) => (
 								<li key={origin}>
-									<CodeChip>{origin}</CodeChip>
+									<CodeChip>{siteLabel(origin)}</CodeChip>
 								</li>
 							))}
 						</ul>

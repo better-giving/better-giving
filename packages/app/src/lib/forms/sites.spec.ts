@@ -15,6 +15,11 @@ it('leads with the deployment’s own address, then the row’s sites in their o
 	]);
 });
 
+it('keeps a listed site on the same host at another port', () => {
+	// a browser reads another port as another site.
+	expect(formSites(OWN, [`${OWN}:8443`])).toEqual([OWN, `${OWN}:8443`]);
+});
+
 it('names the deployment’s own address once when a row holds it too', () => {
 	expect(formSites(OWN, ['https://a.example', OWN])).toEqual([OWN, 'https://a.example']);
 });

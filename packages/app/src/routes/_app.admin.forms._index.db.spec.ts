@@ -430,7 +430,7 @@ describe('/admin/forms load — the form the address asks to embed', () => {
 
 	it('hands the card the two placements, built against this request’s own origin', async () => {
 		// no hostname is committed to this repo — a fork inheriting a hardcoded one would inherit a
-		// pointer at a domain it does not own. so the host is the request's.
+		// pointer at a domain it does not own. so with no address pinned the host is the request's.
 		//
 		// the reservation is spelled by the module that owns it rather than copied in here: what this
 		// case is about is the origin and the split, and a second copy of the block would be one more
@@ -441,6 +441,16 @@ describe('/admin/forms load — the form the address asks to embed', () => {
 			`<script src="${ORIGIN}/embed.js" async></script>\n${PRE_UPGRADE_RESERVATION}`
 		);
 		expect(embedding?.element).toBe(`<bg-donate-form form="${FORM_ID}"></bg-donate-form>`);
+	});
+
+	it('names the pinned address in the snippet and as the default site, whichever host is read', async () => {
+		const response = await request(
+			new Request(`${ORIGIN}${LIST}${embedQuestion(FORM_ID)}`, { headers: { cookie: session } }),
+			{ env: { ...bindings, BETTER_AUTH_URL: 'https://donate.example.org' } as Env }
+		);
+		const { embedding, forms: listed } = await payload(response);
+		expect(embedding?.runtime).toContain('src="https://donate.example.org/embed.js"');
+		expect(listed.map((form) => form.origins)).toEqual([['https://donate.example.org']]);
 	});
 
 	it('asks about nothing on a plain visit', async () => {

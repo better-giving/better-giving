@@ -19,7 +19,7 @@ import { FORM_TEXT_FIELDS } from '$lib/forms/fields';
 import { FORM_INPUT_FORM, FORM_INPUT_FORM_MEMBER } from '$lib/forms/input-schema';
 import { NEW_FORM } from '$lib/forms/new-form';
 import { anyBlocker, LIVE_WITHHELD } from '$lib/forms/readiness';
-import { STAFF_USER_ID } from '$lib/server/auth';
+import { publishedOrigin, readAuthEnv, readPin, STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
 import { invalid, parseForm } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
@@ -193,7 +193,7 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		sites,
 		// the deployment's own address, shown as a fixed chip: a form loads
 		// there whatever it holds.
-		ownSite: url.origin,
+		ownSite: publishedOrigin(url, readPin(readAuthEnv(context.get(platform).env))),
 		// every cause this deployment still offers, as the two values the picker draws: the id a
 		// gift is recorded against and the name a fundraiser gave it. the archived ones are out —
 		// nothing newly pins to a retired cause, and `createForm` refuses one anyway.
@@ -230,7 +230,11 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 	// run whether or not the schema was happy, so that a box the schema refused and an origin the
 	// parser refuses come back together.
-	const values = formInputValues(body, new URL(request.url).origin);
+	const ownSite = publishedOrigin(
+		new URL(request.url),
+		readPin(readAuthEnv(context.get(platform).env))
+	);
+	const values = formInputValues(body, ownSite);
 	const parsed = parseFormInput(values);
 
 	// a member can only pick sites that a form already uses, so a member's body

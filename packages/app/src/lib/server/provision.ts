@@ -1,4 +1,6 @@
 import { parseArgs } from 'node:util';
+import { sameOrigin } from '@better-giving/operator/origins';
+import { formSites } from '../forms/sites';
 import { readAuthEnv, readPin } from './auth/env';
 import { normaliseEmail, prepareInvitation } from './auth/invitations';
 import {
@@ -27,7 +29,8 @@ import { STARTER_GIVING, websiteOrigins } from './provision-core';
 // what a run writes, in one `batch()` so a throw leaves nothing half-made: the organisation's
 // details (the same parse the Organisation details screen runs, written as an insert that fails
 // where a profile exists), the starter form with the website's sites on its `allowed_origins` (its
-// address and its `www.` twin, `websiteOrigins` in ./provision-core.ts), the first member's
+// address and its `www.` twin, `websiteOrigins` in ./provision-core.ts; none where the website is this
+// deployment's own address, the default site every form is on and none stores), the first member's
 // invitation (the same refusals and the same two statements `inviteMember` makes), and the one
 // connector key a setup mints (`setupKeyInsert` in ./connector/keys.ts).
 //
@@ -168,13 +171,15 @@ export async function provisionSite(
 
 	const website = websiteOrigins(request.website);
 	if ('problem' in website) refuse({ allowed_origins: website.problem });
-	const origins = 'origins' in website ? website.origins : [];
+	const named = 'origins' in website ? website.origins : [];
+	const atOwnSite = named[0] !== undefined && sameOrigin(named[0], linkOrigin);
+	const listed = atOwnSite ? [] : named.filter((site) => !sameOrigin(site, linkOrigin));
 
 	const form = parseFormInput({
 		name: request.registeredName,
 		status: 'live',
 		...STARTER_GIVING,
-		allowed_origins: origins,
+		allowed_origins: listed,
 		program_mode: 'none',
 		program_id: ''
 	});
@@ -212,7 +217,7 @@ export async function provisionSite(
 		kind: 'created',
 		organisation: org.value.legalName,
 		formId: formInsert.id,
-		origins,
+		origins: formSites(linkOrigin, listed),
 		invitation: {
 			email: invitation.email,
 			// `/join` is the page the Members screen's invitation link opens too

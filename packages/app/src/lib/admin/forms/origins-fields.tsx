@@ -334,7 +334,9 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 			{/* biome-ignore lint/a11y/noRedundantRoles: the registry removes list markers, which drops the implicit list in Safari. */}
 			<ul role="list" ref={chips} className="ds-chip-list" aria-labelledby={labelId}>
 				<li className="ds-chip ds-chip-fixed" data-value={ownSite}>
-					<span className="ds-chip-label">{siteLabel(ownSite)}</span>
+					<span className="ds-chip-label" title={siteLabel(ownSite)}>
+						{siteLabel(ownSite)}
+					</span>
 				</li>
 				{selected.map((site) => (
 					<li key={site} className="ds-chip" data-value={site}>
