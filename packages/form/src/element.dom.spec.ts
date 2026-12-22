@@ -3291,34 +3291,15 @@ describe('the review step', () => {
 		expect(card.text('[part~="submit"]')).toBe('Donate $26.06');
 	});
 
-	// the step shows nothing else the donor typed. `receipts: true` is the served config promising
-	// mail (./v1.ts), so the line names the address and the mark for the details step is the way
-	// to change it.
-	it('names the address the receipt is going to', async () => {
-		const card = await atReview({ config: { ...CONFIG, receipts: true } });
+	// the donor typed the address one step earlier, and the thank-you says a receipt is on its way
+	// where the deployment emails one, so the step repeats neither.
+	it.each([true, undefined])('names no receipt address when `receipts` is %s', async (receipts) => {
+		const card = await atReview({
+			config: receipts === undefined ? CONFIG : { ...CONFIG, receipts }
+		});
 
-		expect(shows(card, '.step-give .aside')).toBe('Receipt to donor@example.org');
-	});
-
-	// absent `receipts`, the served config did not set it (./v1.ts). whether this deployment sends
-	// mail is its owner's to know, so the donor is told nothing about it.
-	it('draws no receipt line when the config does not promise a receipt', async () => {
-		const card = await atReview();
-
-		expect(shows(card, '.step-give .aside')).toBe('');
-	});
-
-	// and it stands against the control it is about, so the last thing read before the press is
-	// that line. the sheet closes the gap on that pair by adjacency
-	// (`.aside:has(+ [part~='submit'])` in ./styles/layout.css), so a step assembled in any other
-	// order leaves the rule matching nothing and the line standing as a block of its own — which is
-	// a defect no sheet can see and this pool can.
-	it('stands that line against the control that spends the money', async () => {
-		const card = await atReview({ config: { ...CONFIG, receipts: true } });
-
-		const line = card.find('.step-give .aside');
-
-		expect(line.nextElementSibling?.getAttribute('part')).toContain('submit');
+		expect(card.text('.step-give')).not.toContain('donor@example.org');
+		expect(card.text('.step-give')).not.toContain('Receipt to');
 	});
 
 	// the sentence renders on every screen that states a total, and this is the one where a
@@ -5439,11 +5420,8 @@ describe('the card carries no identity of its own', () => {
 
 		expect(drawn).not.toContain('12-3456789');
 		expect(drawn).not.toContain('EIN');
-		// the one exception is the config's deductibility statement, which a gift solicited as
-		// tax-deductible must carry: it is drawn once, in the review step's block note, and nowhere else.
-		expect(card.all('.ds-block-note').map((note) => note.textContent)).toEqual([
-			CONFIG.deductibilityStatement
-		]);
+		// the statement is the tax receipt's to print, and the config carrying it draws nothing here.
+		expect(drawn).not.toContain(CONFIG.deductibilityStatement);
 		expect(drawn).not.toContain('501(c)');
 	});
 
@@ -7554,19 +7532,7 @@ describe('what the donor gives, on the first step', () => {
 		expect(steps.slice(-2)).toEqual(['give', 'step takeover']);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Send your gift');
 		expect(quotes.map((request) => [request.method, request.coin])).toEqual([['crypto', 'btc']]);
-		// the statement stands once on the address screen, over the address the coin is sent to.
-		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
-			CONFIG.deductibilityStatement
-		]);
-		expect(
-			card.find('.takeover .ds-block-note').nextElementSibling?.classList.contains('deposit')
-		).toBe(true);
-
-		// leaving the address takes the one reused node out of the screen.
-		card.find('.takeover > .foot > [part~="action-quiet"]').click();
-		await settle();
-
-		expect(card.all('.takeover .ds-block-note')).toEqual([]);
+		expect(card.text('[part~="card"]')).not.toContain(CONFIG.deductibilityStatement);
 	});
 
 	it('goes back to step 1 from the address on Change what you give, with the caret on the pill', async () => {
@@ -7657,21 +7623,13 @@ describe('what the donor gives, on the first step', () => {
 		expect(card.find('.step-give').hidden).toBe(true);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
 		expect(saved).toEqual([expect.objectContaining({ ticker: 'AAPL', shares: '50' })]);
-		// the pending screen states the statement once, over the transfer instructions.
-		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
-			CONFIG.deductibilityStatement
-		]);
-		const note = card.find('.takeover .ds-block-note');
-		expect(note.compareDocumentPosition(card.find('.takeover .pledge'))).toBe(
-			Node.DOCUMENT_POSITION_FOLLOWING
-		);
+		expect(card.text('[part~="card"]')).not.toContain(CONFIG.deductibilityStatement);
 
-		// telling the organisation commits the gift, and the thank-you states no statement.
+		// telling the organisation commits the gift.
 		primary(card).click();
 		await settle();
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
-		expect(card.all('.takeover .ds-block-note')).toEqual([]);
 	});
 
 	describe('a stock press held on a widget asking the donor', () => {
@@ -8518,7 +8476,7 @@ describe('a crypto gift', () => {
 	opensTheUnitPanel();
 
 	it('reaches step 3 with the coin named in the receipt, the fee switch, and no payment box or method row', async () => {
-		const card = await onCoin('USDT', { config: { ...CRYPTO, receipts: true } });
+		const card = await onCoin('USDT', { config: CRYPTO });
 		await throughDetails(card);
 		const step = card.find('.step-give');
 
@@ -8536,7 +8494,6 @@ describe('a crypto gift', () => {
 		expect(card.find('.fee-decision').textContent).toBe('Cover the processing fee');
 		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
 		expect(card.all('.step-give .ds-list-row-static')).toEqual([]);
-		expect(drawn(card.find('.step-give .aside'))).toBe(false);
 		expect(action(card).textContent).toBe('Continue');
 	});
 
@@ -8553,9 +8510,9 @@ describe('a crypto gift', () => {
 		expect(card.text('.step-give .row.total .figure')).toBe('About $25.00');
 	});
 
-	it('keeps the coin label, Continue and hidden receipt line steady while minting', async () => {
+	it('keeps the coin label and Continue steady while minting', async () => {
 		const card = await onCoin('USDT', {
-			config: { ...CRYPTO, receipts: true },
+			config: CRYPTO,
 			ports: { quote: () => new Promise<never>(() => {}) }
 		});
 		await throughDetails(card);
@@ -8569,7 +8526,6 @@ describe('a crypto gift', () => {
 			'25 USDT giftAbout $25.00'
 		);
 		expect(drawn(card.find('[part~="payment"]'))).toBe(false);
-		expect(drawn(card.find('.step-give .aside'))).toBe(false);
 	});
 
 	it('mints the address on the review step’s Continue, and not before', async () => {
@@ -9174,58 +9130,6 @@ describe('a crypto gift', () => {
 		);
 		expect(card.find('.deposit').hidden).toBe(true);
 		expect(card.find('.takeover > .foot > [part~="action-quiet"]').hidden).toBe(true);
-	});
-
-	it('takes the statement off the screen with the address once its send-by passes', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(VALID_UNTIL).getTime() - 1000 });
-		const { card } = await atAddress(USDT, 'USDT', { ports: { now: () => Date.now() } });
-		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
-			CONFIG.deductibilityStatement
-		]);
-
-		await vi.advanceTimersByTimeAsync(1000);
-
-		expect(heading(card)).toBe('Checking for your gift');
-		expect(card.all('.takeover .ds-block-note')).toEqual([]);
-	});
-
-	it('keeps the one statement node, unmoved, while the reading repaints an unchanged address', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		let reads = 0;
-		const { card } = await atAddress(USDT, 'USDT', {
-			ports: {
-				status: async () => {
-					reads += 1;
-					return { state: 'waiting' };
-				}
-			}
-		});
-		const note = card.find('.takeover .ds-block-note');
-		const readsBefore = reads;
-		const moves: MutationRecord[] = [];
-		const watch = new MutationObserver((records) => moves.push(...records));
-		watch.observe(card.find('.takeover'), { childList: true });
-		onTestFinished(() => watch.disconnect());
-
-		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS * 3);
-		moves.push(...watch.takeRecords());
-
-		// the poll did read, so the empty `moves` is a repaint that left the node alone.
-		expect(reads - readsBefore).toBeGreaterThanOrEqual(3);
-		expect(heading(card)).toBe('Send your gift');
-		expect(card.all('.takeover .ds-block-note')).toEqual([note]);
-		expect(moves).toEqual([]);
-	});
-
-	it('draws the statement on the address screen as served, padding kept', async () => {
-		const served = '  Gifts & grants <b>are</b> deductible.  ';
-		const { card } = await atAddress(USDT, 'USDT', {
-			config: { ...CRYPTO, deductibilityStatement: served }
-		});
-
-		const note = card.find('.takeover .ds-block-note');
-		expect(note.textContent).toBe(served);
-		expect(note.querySelector('b')).toBeNull();
 	});
 
 	it('says the address closing, and the address expiring, to a caret on the heading', async () => {
@@ -10539,12 +10443,11 @@ describe('a stock or IRA (QCD) pledge', () => {
 	});
 
 	it('shows the gift alone in the receipt, the custodian box and the benefits, and Continue', async () => {
-		const card = await onIra({ config: { ...PLEDGES, receipts: true } });
+		const card = await onIra({ config: PLEDGES });
 
 		expect(shows(card, '.step-give .row:first-child')).toBe('One-time gift$25.00');
 		expect(card.find('.step-give .row.fee').hidden).toBe(true);
 		expect(card.find('.step-give .row.total').hidden).toBe(true);
-		expect(shows(card, '.step-give .aside')).toBe('');
 		expect(shows(card, '[part~="submit"] .action-label')).toBe('Continue');
 		expect(panel(card).querySelector('label[for="custodian"]')?.textContent).toBe('Custodian');
 		expect(custodian(card).closest('.ds-float-box')).not.toBeNull();
@@ -10567,9 +10470,9 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(shows(card, '[part~="submit"] .action-label')).toBe('Donate $26.06');
 	});
 
-	it('keeps Continue, with no total and no receipt line, while the save is in flight', async () => {
+	it('keeps Continue, with no total, while the save is in flight', async () => {
 		const card = await onIra({
-			config: { ...PLEDGES, receipts: true },
+			config: PLEDGES,
 			ports: {
 				pledges: { id: () => 'pledge-1', save: () => new Promise(() => {}), told: async () => {} }
 			}
@@ -10582,7 +10485,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(shows(card, '[part~="submit"] .action-label')).toBe('Continue');
 		expect(card.find('.step-give .row.fee').hidden).toBe(true);
 		expect(card.find('.step-give .row.total').hidden).toBe(true);
-		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	// the box stands in a root of its own with no form around it, so Enter there reaches no button;
@@ -10690,50 +10592,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 		);
 		expect(card.find('.receipt-slot').hidden).toBe(true);
 		expect(disabled(card)).toEqual([]);
-	});
-
-	it('shows the statement once on the IRA (QCD) pending screen, over the instructions', async () => {
-		const card = await iraPending();
-
-		expect(card.all('.takeover .ds-block-note').map((note) => note.textContent)).toEqual([
-			CONFIG.deductibilityStatement
-		]);
-		expect(
-			card.find('.takeover .ds-block-note').compareDocumentPosition(card.find('.takeover .pledge'))
-		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-	});
-
-	// the one node stands through the telling press and a refused one on a mount, and the thank-you
-	// that follows takes it away.
-	it('keeps the statement through telling and a refused press, and drops it on the thank-you', async () => {
-		let refuse: (reason: Error) => void = () => {};
-		let answer: () => Promise<void> = () =>
-			new Promise<void>((_resolve, reject) => {
-				refuse = reject;
-			});
-		const card = await iraPending({ told: () => answer() });
-		const statement = () => card.all('.takeover .ds-block-note').map((note) => note.textContent);
-		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
-
-		// in flight: the press is held and the told call has not answered. settle first, so the card has
-		// drawn the telling phase rather than the pending screen the click left.
-		primary(card).click();
-		await settle();
-		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
-		expect(heading(card)).toBe('Your IRA (QCD) gift is pending');
-
-		// the in-flight press is refused: the notice stands over the same screen.
-		refuse(new TypeError('Failed to fetch'));
-		await settle();
-		expect(notice(card)).toHaveLength(1);
-		expect(statement()).toEqual([CONFIG.deductibilityStatement]);
-
-		answer = async () => {};
-		primary(card).click();
-		await settle();
-
-		expect(heading(card)).toBe('Thank you');
-		expect(statement()).toEqual([]);
 	});
 
 	it('copies a value and says so on its control and on the region', async () => {
@@ -11402,55 +11260,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 				expect(faces.filter((selector) => !pledged.matches(selector))).toEqual([]);
 			}
 		});
-	});
-});
-
-// the served config's deductibility statement, drawn once on the review step in the registry's block
-// note and by no wording of the element's own.
-describe('the deductibility statement', () => {
-	it('draws the sentence the config carries, above the receipt line and the press', async () => {
-		const card = await atReview();
-
-		const notes = card.all('.ds-block-note');
-		expect(notes.map((note) => note.textContent)).toEqual([CONFIG.deductibilityStatement]);
-		expect(notes[0]?.closest('.step-give')).not.toBeNull();
-		expect(notes[0]?.nextElementSibling?.classList.contains('aside')).toBe(true);
-	});
-
-	it('stands in the review section, which is hidden until the donor walks to it', async () => {
-		const card = await mount();
-
-		expect(card.find('.ds-block-note').closest('.step-give')?.hasAttribute('hidden')).toBe(true);
-
-		const review = await atReview();
-
-		expect(review.find('.ds-block-note').closest('.step-give')?.hasAttribute('hidden')).toBe(false);
-	});
-
-	it('draws the statement as served: padding kept, an entity and a tag as literal text', async () => {
-		const served = '  Gifts & grants <b>are</b> &amp; deductible.  ';
-		const card = await atReview({ config: { ...CONFIG, deductibilityStatement: served } });
-
-		const note = card.find('.ds-block-note');
-		expect(note.textContent).toBe(served);
-		expect(note.querySelector('b')).toBeNull();
-	});
-
-	it('is followed by the receipt line itself, not by another aside', async () => {
-		const card = await atReview({ config: { ...CONFIG, receipts: true } });
-
-		const next = card.find('.ds-block-note').nextElementSibling;
-		expect(next?.classList.contains('aside')).toBe(true);
-		expect(next?.textContent).toBe('Receipt to donor@example.org');
-	});
-
-	// the parse in ./config.ts refuses a blank statement, so the element never reaches the review
-	// step with one: the card is the unavailable one and no note, empty or otherwise, stands in it.
-	it('draws the unavailable card and no note where the config carries a blank statement', async () => {
-		const card = await mount({ config: { ...CONFIG, deductibilityStatement: '' } });
-
-		expect(card.text('.unavailable-fix')).toContain('deductibilityStatement');
-		expect(card.all('.ds-block-note')).toHaveLength(0);
 	});
 });
 
@@ -12376,13 +12185,12 @@ describe('the review step, per way to pay', () => {
 	const box = (card: Mounted) => card.find('.step-give .group:has(> [part~="payment"])');
 	const NO_FEES = 'charges no platform fees';
 
-	it('draws card with its fields, the receipt line and Donate stating the total, and no method row', async () => {
-		const card = await atReview({ config: { ...CONFIG, receipts: true } });
+	it('draws card with its fields and Donate stating the total, and no method row', async () => {
+		const card = await atReview();
 
 		expect(methodRows(card)).toEqual([]);
 		expect(box(card).hidden).toBe(false);
 		expect(card.text('.step-give .row.total .row-label')).toBe('Total');
-		expect(shows(card, '.step-give .aside')).toBe('Receipt to donor@example.org');
 		expect(submit(card).hidden).toBe(false);
 		expect(submit(card).textContent).toBe('Donate $26.06');
 	});
@@ -12415,13 +12223,12 @@ describe('the review step, per way to pay', () => {
 	});
 
 	it('shows the bank fields without a payment method row', async () => {
-		const card = await atReview({ config: { ...EVERY_RAIL, receipts: true }, method: 'ach' });
+		const card = await atReview({ config: EVERY_RAIL, method: 'ach' });
 
 		expect(methodRows(card)).toEqual([]);
 		expect(box(card).hidden).toBe(false);
-		// the bank's flow starts from Donate, and the receipt line is card's alone.
+		// the bank's flow starts from Donate.
 		expect(submit(card).textContent).toBe('Donate $25.21');
-		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	it('lets a donor switch payment method through step 1', async () => {
@@ -12466,7 +12273,7 @@ describe('the review step, per way to pay', () => {
 	it('draws no Donate and no method row beside a wallet’s own button, and makes that button’s press its own', async () => {
 		const asked: QuoteRequest[] = [];
 		const card = await atReview({
-			config: { ...EVERY_RAIL, receipts: true },
+			config: EVERY_RAIL,
 			wallets: ['apple_pay'],
 			method: 'apple_pay',
 			ports: {
@@ -12486,7 +12293,6 @@ describe('the review step, per way to pay', () => {
 
 		expect(asked.map((request) => request.method)).toEqual(['apple_pay']);
 		expect(submit(card).hidden).toBe(true);
-		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	// the server moved the total the wallet's sheet stated, so the sheet was refused
@@ -12599,9 +12405,9 @@ describe('the review step, per way to pay', () => {
 		expect(submit(venmo).textContent).toBe('Donate $26.42 with Venmo');
 	});
 
-	it('keeps PayPal’s label, hidden payment box and hidden receipt line steady while quoting', async () => {
+	it('keeps PayPal’s label and hidden payment box steady while quoting', async () => {
 		const card = await atReview({
-			config: { ...EVERY_RAIL, receipts: true },
+			config: EVERY_RAIL,
 			method: 'paypal',
 			ports: { quote: () => new Promise<never>(() => {}) }
 		});
@@ -12612,7 +12418,6 @@ describe('the review step, per way to pay', () => {
 		expect(submit(card).getAttribute('aria-busy')).toBe('true');
 		expect(submit(card).textContent).toBe('Donate $26.42 with PayPal');
 		expect(box(card).hidden).toBe(true);
-		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	it('tells the payment surface the rail, the currency and the lines the receipt states', async () => {

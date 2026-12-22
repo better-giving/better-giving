@@ -157,7 +157,7 @@ function shadow(host: HTMLElement): ShadowRoot {
 }
 
 /** the donor walked from the amount step to the review, typing what the details step asks. */
-function review(root: ShadowRoot, email = 'donor@example.org'): void {
+function review(root: ShadowRoot): void {
 	const forward = () =>
 		root
 			.querySelector<HTMLElement>('.step:not([hidden]) [part~="action"]:not([part~="submit"])')
@@ -171,7 +171,7 @@ function review(root: ShadowRoot, email = 'donor@example.org'): void {
 	root.querySelector<HTMLElement>('[part~="frequency-option"] input')?.click();
 	root.querySelector<HTMLElement>('[part~="amount-option"] input')?.click();
 	forward();
-	type('#email', email);
+	type('#email', 'donor@example.org');
 	type('#first-name', 'Ada');
 	type('#last-name', 'Lovelace');
 	forward();
@@ -678,34 +678,34 @@ describe('the first step’s height, reckoned before it mounts', () => {
 // line on it cannot wrap. a host may pad it, which is what the part is named for; this holds the
 // floor under that rule.
 describe('the interior a host may pad', () => {
-	it('holds the review step to a 375px card under a host’s inset, the address unwrapped', async () => {
-		// a deployment that sends receipts names the address on the line over the press.
-		const host = await mount({ ...CONFIG, receipts: true });
+	it('holds the review step to a 375px card under a host’s inset, over a line that cannot wrap', async () => {
+		const host = await mount(CONFIG);
 		host.style.inlineSize = '375px';
 		const style = document.createElement('style');
 		style.textContent = `${host.localName}::part(body) { padding: 4px; }`;
 		document.head.appendChild(style);
 		onTestFinished(() => style.remove());
 		const root = shadow(host);
-		review(root, 'christopher.wainwright@northumberlandcountycouncil.org.uk');
+		review(root);
 		await settle();
 		// the review step slides in from the side (`screen-enter` in ./styles/motion.css).
 		await Promise.all(root.getAnimations().map((running) => running.finished));
 		const body = root.querySelector<HTMLElement>('[part~="body"]');
 		const step = root.querySelector<HTMLElement>('.step:not([hidden])');
 		const submit = step?.querySelector<HTMLElement>('[part~="submit"]');
-		const receipt = step?.querySelector<HTMLElement>(".aside:has(+ [part~='submit'])");
-		if (body === null || step === null || !submit || !receipt) throw new Error('no review step');
-		// the sheet wraps the address anywhere (`.aside` in ./styles/parts.css); taken back here, the
-		// line is one token as wide as the address, which is what the column has to hold against.
-		receipt.style.whiteSpace = 'nowrap';
+		if (body === null || step === null || !submit) throw new Error('no review step');
+		// planted: every line the step draws wraps, and the column has to hold against one that does not.
+		const line = document.createElement('p');
+		line.textContent = 'christopher.wainwright@northumberlandcountycouncil.org.uk';
+		line.style.whiteSpace = 'nowrap';
+		submit.before(line);
 		const inside =
 			body.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(body).paddingRight);
 
 		expect(getComputedStyle(body).paddingInlineStart).toBe('4px');
 		expect(step.getBoundingClientRect().right).toBeLessThanOrEqual(inside);
 		expect(submit.getBoundingClientRect().right).toBeLessThanOrEqual(inside);
-		expect(receipt.scrollWidth).toBeGreaterThan(receipt.clientWidth);
+		expect(line.scrollWidth).toBeGreaterThan(line.clientWidth);
 	});
 });
 

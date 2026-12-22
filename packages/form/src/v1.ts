@@ -406,10 +406,10 @@ export type PayableCoin = {
  * every reader in this directory degrades on that rather than throwing, because an exception here
  * stops a donation form from working at all.
  *
- * the legal identity fields are neither optional nor cosmetic. `orgLegalName`, `ein` and
- * `deductibilityStatement` are the one thing the form cannot know and is not allowed to omit
- * from a screen that solicits a tax-deductible gift, which is why they are required strings
- * here rather than `?`.
+ * the legal identity fields are not optional. `orgLegalName`, `ein` and `deductibilityStatement`
+ * are what a tax-deductible gift is solicited under, which is why they are required strings here
+ * rather than `?`, and `readFormConfig` in ./config.ts refuses a response missing one. the element
+ * states no `ein` and no `deductibilityStatement` on a screen of its own.
  */
 export type FormConfig = {
 	readonly formId: string;
@@ -463,7 +463,7 @@ export type FormConfig = {
 	 *
 	 * present only when the response's `receipts` is boolean true (`readFormConfig` in ./config.ts).
 	 * absent, the thank-you in ./views.ts names who has the gift and does not say a receipt is on
-	 * its way, and the review step does not name the address one would go to.
+	 * its way.
 	 */
 	readonly receipts?: boolean;
 	readonly turnstileSiteKey?: string;

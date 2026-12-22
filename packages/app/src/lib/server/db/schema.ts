@@ -2343,7 +2343,7 @@ export const orgProfile = sqliteTable(
 		// append new columns below this line — see rule 1 at the top of this file.
 
 		/**
-		 * the sentence a donation form states about what the donor got back, where this
+		 * the sentence a served config carries about what the donor got back, where this
 		 * organization words it differently from the standard one.
 		 *
 		 * **empty is the ordinary state and means the standard wording.** this product is for US
@@ -2354,9 +2354,7 @@ export const orgProfile = sqliteTable(
 		 * declared, and nothing is refused while it is null.
 		 *
 		 * **no screen writes it.** `saveOrgProfile` in `../org/queries.ts` leaves it out of the
-		 * columns it states, so a value survives every profile save an operator makes. an
-		 * organization whose gifts carry a benefit is one fork of this repository with an engineer
-		 * on it, and `DEPLOY.md` is where changing the wording is written down.
+		 * columns it states, so a value survives every profile save an operator makes.
 		 *
 		 * an org-level fact and not a per-form one, which is why it is here and not on `form`:
 		 * every form a deployment serves solicits under the same registration.

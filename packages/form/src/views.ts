@@ -667,13 +667,6 @@ type Takeover = {
 	readonly secondaryNote: string;
 	/** the thank-you's employer ask under the receipt (./employer-ask.ts), on the one screen that has it. */
 	readonly employer: EmployerAskScreen | null;
-	/**
-	 * the served deductibility statement, as served, on the screens a gift in kind is committed from
-	 * (the address a coin is sent to, a pledge's transfer instructions). the review step that draws it
-	 * for the other rails (`giveStep`, in this file) is not the last screen of a coin or IRA gift
-	 * and is never reached by a stock gift; `''` draws no node.
-	 */
-	readonly statement: string;
 	/** the program page's sentence sending the donor to the donate page (`PROGRAM_STOPPED` below). */
 	readonly programStopped: boolean;
 };
@@ -710,7 +703,6 @@ const BLANK: Takeover = {
 	employer: null,
 	pledge: null,
 	secondaryLink: null,
-	statement: '',
 	programStopped: false
 };
 
@@ -773,7 +765,6 @@ function pledgedScreen(
 			: 'Ask your custodian to send this gift using the details below. Your gift counts when it arrives.',
 		// not while the next press is in flight, so a second refusal arrives into a cleared region.
 		announce: notice === null || state.phase === 'telling' ? '' : spoken(notice),
-		statement: config.deductibilityStatement,
 		pledge: {
 			notice,
 			summary,
@@ -1076,7 +1067,6 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 			return {
 				...BLANK,
 				heading: 'Send your gift',
-				statement: config.deductibilityStatement,
 				deposit: depositScreen(state, config, money),
 				secondary: { label: CHANGE_WHAT_YOU_GIVE },
 				secondaryNote: `Also sent to ${state.email}.`
@@ -3333,32 +3323,9 @@ export function createCard(
 		if (after.step === 'give' && after.method === 'ira_qcd') iraPanel.focus();
 	}
 
-	// the line that closes the gap the split opens: the step that takes the money shows no field
-	// the donor filled in. `config.receipts === true` (present only when the served config set it,
-	// ./v1.ts) names the address the receipt is going to. it is empty and hidden with no address
-	// typed, or on a deployment that sends no receipt. the step head's mark for the details step is
-	// the way to change the address. it reuses the aside role rather than naming a surface of its own.
-	//
-	// it stands directly over the button: the last thing a donor takes in before the press is this
-	// line, and a line standing at the step's own rhythm between two blocks reads as a third block
-	// rather than as part of either. the sheet closes the gap on that pair by
-	// adjacency (`.aside:has(+ [part~='submit'])` in ./styles/layout.css), so the order here is what
-	// that rule is written against and nothing may stand between the two.
-	const receiptTo = make(doc, 'p', { class: 'aside', hidden: true });
-
 	// after the press rather than before it, for the reason `challenge` is last on its own step,
 	// and because what it holds is the thing that press is waiting on.
 	const heldChallenge = make(doc, 'div', { class: 'challenge' });
-
-	// the statement the served config carries, drawn as served on the step that takes the money and
-	// never reworded here. an empty statement draws no node rather than an empty line; the parse
-	// (`readFormConfig` in ./config.ts) already refuses a blank one, so this holds for a config
-	// built any other way. it stands above `receiptTo` because that line and the press are adjacent
-	// by rule (`.aside:has(+ [part~='submit'])` in ./styles/layout.css).
-	const deductibility =
-		config.deductibilityStatement === ''
-			? []
-			: [make(doc, 'p', { class: 'ds-block-note' }, [config.deductibilityStatement])];
 
 	const giveHead = stepHead();
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
@@ -3368,8 +3335,6 @@ export function createCard(
 		paymentGroup,
 		oneTimeGroup,
 		paymentMessage,
-		...deductibility,
-		receiptTo,
 		submitButton,
 		heldChallenge
 	]);
@@ -3426,10 +3391,6 @@ export function createCard(
 	// card's one region (`announce` on the `failed` screen above), and a sentence that speaks from
 	// here as well is the same decline read out twice.
 	const failureMessage = make(doc, 'p', { class: 'message', hidden: true });
-	// the statement the served config carries, drawn as served over the instructions a gift in kind
-	// is committed from, as `giveStep` draws it over the press for every other rail. it is in the
-	// tree only while a screen states one: an empty statement draws no node.
-	const statementNote = make(doc, 'p', { class: 'ds-block-note' });
 	// a Copy's outcome is said on the card's region, again on every press: the words do not change.
 	// it is `held` under the heading it was pressed under, because the reading loop patches the
 	// card every few seconds.
@@ -4555,12 +4516,6 @@ export function createCard(
 		setHidden(deadlineBlock, screen.deadline === '');
 		setText(failureMessage, screen.failure);
 		setHidden(failureMessage, screen.failure === '');
-		if (screen.statement === '') statementNote.remove();
-		else {
-			setText(statementNote, screen.statement);
-			if (statementNote.parentElement !== takeover)
-				takeover.insertBefore(statementNote, depositBlock.root);
-		}
 		depositBlock.update(screen.deposit);
 		setText(primaryNote, screen.primaryNote);
 		setHidden(primaryNote, screen.primaryNote === '');
@@ -4842,20 +4797,6 @@ export function createCard(
 				? `Donate ${money(totalMinor)} with ${PAYMENT_METHOD_LABELS[rail]}`
 				: `Donate ${money(totalMinor)}`;
 		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
-
-		// `receipts === true` names the address the receipt is going to. without it, or with no
-		// address typed, the line stays empty and hidden.
-		// a pledge's receipt is sent when staff mark it received, which its thank-you's notice says, so
-		// the line promising one now is not drawn over it. nor over a coin gift's press, which mints an
-		// address rather than making the gift, nor on non-card picks: the design draws the line on
-		// card's review step alone, over the fields the donor types the card into.
-		const email =
-			pledging || coin !== undefined || (rail !== undefined && rail !== 'card')
-				? ''
-				: api.emailField.value.trim();
-		const receiptLine = email !== '' && config.receipts === true ? `Receipt to ${email}` : '';
-		setText(receiptTo, receiptLine);
-		setHidden(receiptTo, receiptLine === '');
 
 		return `${totalName} is ${money(totalMinor)}.`;
 	}

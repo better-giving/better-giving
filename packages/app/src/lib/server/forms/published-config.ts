@@ -542,7 +542,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	const legalName = profile?.legalName ?? null;
 	const taxId = profile?.taxId ?? null;
 	// the organisation's own wording where it holds one and the standard sentence otherwise, so a
-	// served config always carries the claim the form states while asking (../org/deductibility.ts).
+	// served config always carries one (../org/deductibility.ts).
 	const deductibilityStatement = servedDeductibilityStatement(
 		profile?.deductibilityStatement ?? null
 	);

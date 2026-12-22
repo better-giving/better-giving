@@ -2182,9 +2182,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a quiet line, such as the one naming where the receipt goes.
+ * a quiet line, such as the one naming where a coin's address was also sent.
  *
- * a receipt address is one token: an email carries no break opportunity at the dot or at the at, so
+ * a donor's address is one token: an email carries no break opportunity at the dot or at the at, so
  * without `anywhere` the line is as wide as whatever the donor typed and widens the column it stands
  * in rather than breaking inside it. `.row .program-name` above is the same rule for the same reason.
  */
