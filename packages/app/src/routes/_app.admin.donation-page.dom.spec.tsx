@@ -130,11 +130,11 @@ describe('the Home page edit page', () => {
 
 		expect(document.querySelector('iframe')).toBeNull();
 		expect(headings()).toEqual(['General', 'Videos', 'Donation settings', 'Settings']);
-		// always public, so with nothing waiting the presses stand alone and nothing says it is.
+		// always public, so with nothing waiting the presses stand alone and no banner says it is.
 		expect(document.querySelector('.adm-banner')).toBeNull();
-		expect(
-			[...document.querySelectorAll('button')].map((one) => one.textContent?.trim())
-		).not.toContain('Unpublish');
+		const presses = [...document.querySelectorAll('button')].map((one) => one.textContent?.trim());
+		expect(presses).toContain('Copy link');
+		expect(presses).not.toContain('Unpublish');
 	});
 
 	// this screen is the one place that opens the live home page in a new tab: the rail's

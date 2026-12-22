@@ -23,8 +23,8 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // public is the done tone; the others are the attention tone, since something stands between the
 // draft and donors. the home page is always public and has no Unpublish, so with nothing waiting
 // it draws the presses alone and no banner to say what is always true; the status line still tells a
-// screen reader once a Publish lands. its presses stand under the banner and not in it, so the one
-// pressed keeps the focus when the banner comes or goes. the presses post to the
+// screen reader once a Publish lands. its presses stand under the banner and not in it, so Undo
+// publish keeps the focus when the banner comes or goes. the presses post to the
 // screen's action ($lib/server/pages/publish.ts's `answerPublishPress`) against the version drawn.
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
 // campaign, and Open donation page on the home page's screen. the rail's head opens `/` too, in

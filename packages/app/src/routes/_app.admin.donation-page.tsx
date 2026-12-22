@@ -36,7 +36,7 @@ import type { Route } from './+types/_app.admin.donation-page';
 
 // the home page's edit page, reached from the rail's Home page row, directly above Campaigns
 // ($lib/admin/destinations.ts): a plain form of section cards — General, Videos, Donation settings,
-// Settings — under the presses that open and copy the live page, which stand in a banner while
+// Settings — under the presses that open and copy the live page, with a banner over them while
 // saved changes wait to be published, and Reset to default at the foot while there is something to
 // reset. the page is always at the deployment's own address (`/`) and always public, so it has no
 // name, no link and no Unpublish. its Open donation page opens the live page in a new tab, the one
