@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -156,6 +159,22 @@ it('links an invalid entry to its error and clears it on the next edit', async (
 		'Type the site’s address as it shows in your browser, like www.example.org.'
 	);
 	expect(selected(form)).toEqual([]);
+});
+
+// packages/operator/src/styles/adm.css spaces this sentence by its place after the heading, so
+// markup that moved would lose the rule without an error.
+it('draws the sentence and the box where the sheet spaces them under the heading', () => {
+	const here = dirname(fileURLToPath(import.meta.url));
+	const css = readFileSync(join(here, '../../../../../operator/src/styles/adm.css'), 'utf8');
+	const [sentence, box, ...others] = [
+		...css.matchAll(/^\s*(\.adm-fieldset > h2 \+ \.adm-hint[^{,]*?)\s*\{/gm)
+	].map(([, selector = '']) => selector);
+	if (!sentence || !box) throw new Error('adm.css spaces no sentence under a heading');
+	expect(others).toEqual([]);
+	const hint = group({ sites }).querySelector('#origins-hint');
+	expect(hint?.matches(sentence)).toBe(true);
+	expect(hint?.nextElementSibling?.matches(box)).toBe(true);
+	expect(hint?.nextElementSibling?.querySelector('input')).not.toBeNull();
 });
 
 it('refuses a site beyond the limit without clearing the text', async () => {

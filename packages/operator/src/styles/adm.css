@@ -2367,9 +2367,9 @@
 		margin-block-start: var(--admin-gap-inside);
 	}
 
-	/* a group named by a heading (a form's Sites) keeps the heading's size, so it cannot take the
-	   legend's class, but its sentence belongs to it the same way: close under the name, and the
-	   head's close step down to what it describes. */
+	/* a group named by a heading (packages/app/src/lib/admin/forms/origins-fields.tsx) keeps the
+	   heading's size, so it cannot take the legend's class, but its sentence belongs to it the same
+	   way: close under the name, and the head's close step down to what it describes. */
 	.adm-fieldset > h2 + .adm-hint {
 		margin-block-start: var(--admin-space-1);
 	}
