@@ -619,8 +619,8 @@ function Stats({ data }: { data: DashboardData }) {
 
 // ---------- the page --------------------------------------------------------------------------
 
-/** the cards, in the order a phone stacks them. a wide screen fills the primary column with the
- *  first two and stands the last two beside them. */
+/** the cards, in the order a phone stacks them. where the sheet draws two columns, the first two
+ *  fill the primary one and the last two stand beside it. */
 function Cards({ data }: { data: DashboardData }) {
 	return (
 		<div className="adm-dash">
