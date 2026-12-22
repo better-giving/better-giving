@@ -5,7 +5,7 @@ import type { FormInputField } from '$lib/forms/fields';
 import { MAX_FORM_NAME } from '$lib/forms/input-schema';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import type { Db } from '$lib/server/db/client';
-import { database, staff } from '../context';
+import { database, platform, staff } from '../context';
 import { action } from './_app.admin.forms.$id';
 
 // a node spec, not a workers one, and the split is CLAUDE.md's: what is asserted here is the half
@@ -120,6 +120,7 @@ async function post(form: string, fields: Record<string, string | string[]>) {
 	});
 	const context = new RouterContextProvider();
 	context.set(database, NO_HANDLE);
+	context.set(platform, { env: {} } as never);
 	context.set(staff, { id: STAFF_USER_ID } as never);
 
 	const returned = (await action({

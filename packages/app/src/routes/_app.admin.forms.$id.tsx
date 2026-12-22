@@ -1171,10 +1171,10 @@ function Editor({
 		defaultValue: editor.originsBoxes
 	});
 
-	// the link in a form's snippet card on the forms list lands on the sites. the router scrolls to a fragment and
-	// leaves focus on `<body>`, so the field takes it, or the heading where a member has nothing to
-	// pick and no field is drawn. a frame later, because strict mode's second mount restarts the
-	// picker, which then ignores the keyboard under a focus it took before that.
+	// the link in a form's snippet card on the forms list lands on the sites. the router scrolls to a
+	// fragment and leaves focus on `<body>`, so the field takes it, or the heading where a member has
+	// nothing to pick and no field is drawn. a frame later, because strict mode's second mount restarts
+	// the picker, which then ignores the keyboard under a focus it took before that.
 	const { hash } = useLocation();
 	const originsGroup = useRef<HTMLFormElement>(null);
 	useEffect(() => {

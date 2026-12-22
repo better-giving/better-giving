@@ -605,8 +605,8 @@ const AMOUNT_ROW = /^suggested_amounts\[(\d+)\]$/;
  * schemas run before this list is parsed.
  *
  * nor is the deployment's own site added, `ownSite` being what `publishedOrigin`
- * (../auth/env.ts) answers: every form is on it already and it is stored on no form, and the picker drops it the
- * same way (../../admin/forms/origins-fields.tsx). a save that reads `allowed_origins`
+ * (../auth/env.ts) answers: every form is on it already and it is stored on no form, and the picker
+ * drops it the same way (../../admin/forms/origins-fields.tsx). a save that reads `allowed_origins`
  * passes it; the group saves that read other boxes leave it off.
  */
 export function formInputValues(body: FormData, ownSite?: string): FormInputValues {

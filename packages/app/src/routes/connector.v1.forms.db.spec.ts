@@ -399,6 +399,13 @@ describe('forms.update', () => {
 		expect(await storedSites(form.id)).toEqual([]);
 	});
 
+	it('stores the default host on another port, which is a site of its own', async () => {
+		const otherPort = `https://${new URL(ORIGIN).hostname}:8443`;
+		const form = await made(await connect(), { allowed_origins: [ORIGIN, otherPort] });
+
+		expect(await storedSites(form.id)).toEqual([otherPort]);
+	});
+
 	it('answers the pinned address as the default site, whichever host is called', async () => {
 		const env = { BETTER_AUTH_URL: 'https://donate.example.org' };
 		const PINNED = 'https://donate.example.org';
@@ -429,6 +436,7 @@ describe('forms.update', () => {
 			allowed_origins: [PINNED, 'https://www.example.org']
 		});
 		expect(await storedSites(created.id)).toEqual(['https://www.example.org']);
+		expect(wallets.registered).toEqual(['donate.example.org', 'www.example.org']);
 	});
 
 	it('registers nothing for a write that names no sites', async () => {

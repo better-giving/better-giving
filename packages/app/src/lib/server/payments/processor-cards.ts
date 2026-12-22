@@ -132,7 +132,7 @@ export async function readPaymentsScreen(
 	// the address a processor answers this deployment on is the request's own: no hostname is
 	// committed to this repository (AGENTS.md).
 	const origin = new URL(requestUrl).origin;
-	const asked = await walletHosts(db, requestUrl);
+	const asked = await walletHosts(env, db, requestUrl);
 	// a processor whose keys are set and to which no rail routes takes no gift here, so it is no card.
 	const routed = new Set(OFFERED_PAYMENT_METHODS.map((rail) => processors.forRail(rail).processor));
 	const drawn = charging.filter((name) => routed.has(name));
