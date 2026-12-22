@@ -515,16 +515,16 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// shared with the donation path, and an empty rail list must narrow what a later form offers
 	// without refusing a gift already in flight.
 
-	// the identity a gift is solicited under, and the one thing the form cannot know and is not
-	// allowed to omit from a screen soliciting a tax-deductible gift. `readFormConfig` in
-	// packages/form/src/config.ts drops the whole config over either of them, so a config served short
-	// of them is a donation form that does not appear on a site nobody here can see.
+	// the identity a gift is solicited under, and the one thing the form cannot know.
+	// `readFormConfig` in packages/form/src/config.ts drops the whole config over either of them, so a
+	// config served short of them is a donation form that does not appear on a site nobody here can
+	// see.
 	//
 	// two fields, and a different two from `RECEIPT_FIELDS` in ../org/receipt-fields.ts, because
 	// the two answer different questions: that list is what a receipt prints after the gift, this
-	// is what the screen asking for the gift has to state while asking. the address is on one and
-	// not the other. the deductibility statement is on neither — it is served whatever the column
-	// holds (../org/deductibility.ts), so nothing is refused over it.
+	// is what a config is refused without. the address is on one and not the other. the
+	// deductibility statement is on neither — it is served whatever the column holds
+	// (../org/deductibility.ts), so nothing is refused over it.
 	//
 	// `tax_id` is legitimately absent on a fresh deployment — the column is nullable and nothing
 	// seeds the row — which makes this the likeliest of the six refusals rather than an exotic one.

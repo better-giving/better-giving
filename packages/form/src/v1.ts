@@ -409,7 +409,8 @@ export type PayableCoin = {
  * the legal identity fields are not optional. `orgLegalName`, `ein` and `deductibilityStatement`
  * are what a tax-deductible gift is solicited under, which is why they are required strings here
  * rather than `?`, and `readFormConfig` in ./config.ts refuses a response missing one. the element
- * states no `ein` and no `deductibilityStatement` on a screen of its own.
+ * draws no `deductibilityStatement`, and states an EIN only in the IRA (QCD) transfer details
+ * (`Pledge` below).
  */
 export type FormConfig = {
 	readonly formId: string;

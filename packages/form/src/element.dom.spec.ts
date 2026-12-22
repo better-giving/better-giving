@@ -5420,7 +5420,7 @@ describe('the card carries no identity of its own', () => {
 
 		expect(drawn).not.toContain('12-3456789');
 		expect(drawn).not.toContain('EIN');
-		// the statement is the tax receipt's to print, and the config carrying it draws nothing here.
+		// the config carries the statement and the card draws it nowhere.
 		expect(drawn).not.toContain(CONFIG.deductibilityStatement);
 		expect(drawn).not.toContain('501(c)');
 	});

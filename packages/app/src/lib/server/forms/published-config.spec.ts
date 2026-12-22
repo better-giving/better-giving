@@ -295,11 +295,11 @@ describe('publishedConfig — refusals', () => {
 	});
 
 	/**
-	 * the identity a gift is solicited under, which the form is not allowed to omit from a screen
-	 * asking for a tax-deductible donation. `readFormConfig` in packages/form/src/config.ts drops the
-	 * whole config over any one of these, so serving one short is serving a form that will not
-	 * render — and two of the three are legitimately absent on a fresh deployment, which is what
-	 * makes this the likeliest refusal of the six rather than an exotic one.
+	 * the identity a gift is solicited under, which a served config may not omit. `readFormConfig` in
+	 * packages/form/src/config.ts drops the whole config over any one of these, so serving one short
+	 * is serving a form that will not render — and two of the three are legitimately absent on a
+	 * fresh deployment, which is what makes this the likeliest refusal of the six rather than an
+	 * exotic one.
 	 *
 	 * a blank string counts as absent, not just `null`. `org_profile`'s per-column `not_blank`
 	 * checks make one unstorable, so these two rows are not a hole in the table — they are the
