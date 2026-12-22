@@ -165,10 +165,10 @@
       }
     },
     "page-state-css": {
-      "version": "1.3.0",
+      "version": "1.3.1",
       "files": {
         "styles/page-state-css.css": "753e0fa1cd60a600e4563af13e55731315c7f3dfcfb27694f7b221c71e58a3c5",
-        "styles/page-state-css.usage.md": "831b50b3ac310d5eb527c011e128db01554014577826bee582d611afaa3cd9b3"
+        "styles/page-state-css.usage.md": "40176182f4829d563837844119a8c09fce110448dd0b8c660c37340f36482bf1"
       }
     },
     "payment-logos": {
@@ -268,10 +268,10 @@
       }
     },
     "table-css": {
-      "version": "1.2.6",
+      "version": "1.2.7",
       "files": {
-        "styles/table-css.css": "f088b8a6144350f737894f4af83fd23172d369bf3d672df6d2596d715445fe8d",
-        "styles/table-css.usage.md": "7b5e1655b90fdaca90f99756d1642c1534425e7e16a712d92f90a43dc8ade070"
+        "styles/table-css.css": "0ff7e2f77a079267bbda2aa649114a6a895103d0e98d9237d10a853cd429a164",
+        "styles/table-css.usage.md": "1bc52130ccd4273fa812431db671fee72eb1554dbd8150d7f1b35ce7422d7194"
       }
     },
     "tabs-css": {
