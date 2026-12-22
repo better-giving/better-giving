@@ -63,10 +63,10 @@ export type ReceiptReadyProfile = OrgProfile & { readonly [K in ReceiptRowKey]: 
  * the fields a receipt prints, and nothing else off the row.
  *
  * narrower than `ReceiptReadyProfile`, which is a whole `OrgProfile` with its receipt fields
- * proven — `id`, the timestamps and the deductibility wording come with
- * that and none of them belongs on a receipt. this is what a template is
- * handed instead: the five required fields as strings, and the three plenty of countries do
- * not have as stored. every `ReceiptReadyProfile` is one.
+ * proven — `id`, the timestamps and the deductibility wording come with that and none of them
+ * belongs on a receipt. this is what a template is handed instead: the five required fields as
+ * strings, and the three plenty of countries do not have as stored. every `ReceiptReadyProfile`
+ * is one.
  *
  */
 export type ReceiptIdentity = { readonly [K in ReceiptRowKey]: string } & {

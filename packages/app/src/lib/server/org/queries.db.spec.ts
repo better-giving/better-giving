@@ -50,10 +50,10 @@ async function save(values: OrgProfileFormValues) {
 }
 
 /**
- * the six boxes the save refuses blank, and nothing else — the smallest thing `save` accepts.
+ * the five boxes the save refuses blank, and nothing else — the smallest thing `save` accepts.
  *
  * `legal_name`, the three address parts a receipt is printed from, and the EIN no donation form is
- * served without; the other four columns may be emptied, which is what the cases below spread this
+ * served without; the other three in `FULL` may be emptied, which is what the cases below use this
  * one to show.
  */
 const REQUIRED: OrgProfileFormValues = {
@@ -130,9 +130,9 @@ describe('saveOrgProfile', () => {
 
 	it('clears a field the operator emptied', async () => {
 		// the update names every writable column, so a field left blank on the form is
-		// written back as null rather than keeping the value it used to have. every column that
-		// may be emptied at all is here — the six in `REQUIRED` are refused blank by the parser,
-		// so a save can never be the thing that clears one.
+		// written back as null rather than keeping the value it used to have. every column of
+		// `FULL` that may be emptied is here — the five in `REQUIRED` are refused blank by the
+		// parser, so a save can never be the thing that clears one.
 		await save(FULL);
 		const row = await save(REQUIRED);
 		expect(row).toMatchObject({
@@ -175,7 +175,7 @@ describe('saveOrgProfile', () => {
 });
 
 /**
- * a parsed `FULL` with the four values the Settings save states beside the nine, set over the
+ * a parsed `FULL` with the four values the Settings save states beside its eight, set over the
  * parse rather than through it so each case states them directly.
  */
 async function saveWithPresence(presence: {

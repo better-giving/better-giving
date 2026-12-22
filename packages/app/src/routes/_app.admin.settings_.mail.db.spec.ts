@@ -109,7 +109,7 @@ describe('sending a test email', () => {
 		expect((await refusal(response))['']?.join(' ')).toContain('SMTP_HOST');
 	});
 
-	it('sends where the press said, not where the organisation row points', async () => {
+	it('sends where the press said', async () => {
 		const answer = (await (await sendTest('someone.else@hope.example')).json()) as TestSent;
 
 		expect(answer.testSend?.to).toBe('someone.else@hope.example');

@@ -2899,7 +2899,7 @@ describe('recordReversal() — a dispute the books cannot take, on a monthly gif
 	});
 });
 
-/** what reached the donor of the fixture gift, as opposed to the staff address alerts go to. */
+/** what reached the donor of the fixture gift, as opposed to the joined member alerts go to. */
 function toDonor(sent: readonly EmailMessage[]) {
 	return sent.filter((m) => m.to === 'ada@example.org');
 }

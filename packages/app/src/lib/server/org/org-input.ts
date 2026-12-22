@@ -13,14 +13,14 @@ import { z } from 'zod';
 //
 // split from ./queries.ts for the same reason `contacts/contact-input.ts` is: every rule
 // about what an org profile may be — which fields the row cannot exist without, what counts
-// as an email, what a blank means — is decidable from the submitted values alone. keeping
+// as an EIN, what a blank means — is decidable from the submitted values alone. keeping
 // the parse here means it is testable with no database and no browser, and it means the action
 // that takes a profile over the wire (../../../routes/_app.admin.settings_.organisation.tsx) stays a translation
 // layer rather than the place the rules live.
 //
 // how the rules are stated. every rule an org profile has is a property of a single value —
-// trim, blank becomes `null`, the length caps, the fields that must be filled in, the
-// email pattern — so all of them are zod schemas and nothing is left as a hand-written check
+// trim, blank becomes `null`, the length caps, the fields that must be filled in, the EIN and
+// colour patterns — so all of them are zod schemas and nothing is left as a hand-written check
 // underneath. they are stated in `@better-giving/operator/console/org-rules` rather than here,
 // along with what is deliberately not checked and why, because the Organisation details form on
 // Settings runs the same rules in the browser in front of the person typing — and that package is

@@ -22,8 +22,7 @@ const env = readEnv({}, specRateLimiters());
 // and whose session is holding the request is what every decision on this screen turns on — a
 // loader called on its own would run with nothing on the router context to read.
 //
-// the deployment is set up in every case below, because the layout above this screen refuses to
-// serve any child while a set-up job is outstanding (./_app.tsx).
+// the deployment is set up in every case below.
 //
 // whether a password actually changed is asserted by signing in with it — `signInMember` against
 // the same auth instance the deployment builds — rather than by reading `auth_account`. the hash
@@ -89,13 +88,7 @@ beforeEach(async () => {
 	staffSession = await signInAsDeployer();
 });
 
-/**
- * the one row set-up is read off, the rest being bindings, so this deployment reads as finished.
- *
- * the same shape ./_app.admin.members.db.spec.ts states, and for the same reason: a screen
- * that is only served behind the gate has to be tested on a deployment somebody finished setting
- * up.
- */
+/** the one row set-up is read off, the rest being bindings, so this deployment reads as finished. */
 async function finished(): Promise<void> {
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)

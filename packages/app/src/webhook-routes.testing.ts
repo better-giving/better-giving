@@ -57,10 +57,10 @@ export async function freshDeployment(): Promise<void> {
  * wants an organisation, processor keys and mail in place.
  *
  * answers the bindings to send each request with, `password` being the staff password the spec
- * signs in with, and writes the one row set-up is read off: the registered name and EIN,
- * the EIN filled only where the spec's own profile left it blank. a profile the
- * spec wrote first keeps every column it set, so a case about what a screen shows of the identity
- * still reads its own values. call it after the spec has emptied and refilled `org_profile`.
+ * signs in with, and writes the one row set-up is read off: the registered name and EIN, the EIN
+ * filled only where the spec's own profile left it blank. a profile the spec wrote first keeps
+ * every column it set, so a case about what a screen shows of the identity still reads its own
+ * values. call it after the spec has emptied and refilled `org_profile`.
  */
 export async function finishSetup(password: string): Promise<Env> {
 	await run(

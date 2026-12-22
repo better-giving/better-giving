@@ -68,9 +68,8 @@ const at = (name: string) => integer(name, { mode: 'timestamp_ms' });
  * stores a hash of it.
  *
  * every other row is a member, created when a colleague redeems an invitation, by
- * `src/lib/server/auth/invitations.ts` with a password or by
- * `src/lib/server/auth/google.ts` with Google. a member's password hash is on
- * their `auth_account` row below, never here.
+ * `src/lib/server/auth/invitations.ts` with a password or by `src/lib/server/auth/google.ts` with
+ * Google. a member's password hash is on their `auth_account` row below, never here.
  */
 export const authUser = sqliteTable(
 	'auth_user',

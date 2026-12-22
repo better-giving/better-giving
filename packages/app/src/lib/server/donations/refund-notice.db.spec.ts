@@ -11,7 +11,7 @@ import {
 import { all, client, run, stmt } from '$lib/server/db/database.testing';
 
 // the one sender of the refund notice, against a real database for the donor it reads off the gift, the
-// organisation's details and the staff address an alert goes to. driven directly rather than
+// organisation's details and the joined members an alert goes to. driven directly rather than
 // through ./reverse.ts, the same as ./tribute-notice.db.spec.ts: which deliveries reach it is
 // that writer's to prove, and what one call does is this file's.
 
@@ -220,7 +220,7 @@ describe('sendRefundNotice()', () => {
 	/**
 	 * a registered name is what the notice cannot be written without, so no donor mail goes out;
 	 * with no members joined yet, the alert reaches the logs and nowhere else — `alert`'s floor in
-	 * ./delivery.ts.
+	 * ../email/alert.ts.
 	 */
 	it('writes to nobody where the organisation is not saved and no members have joined, and says so in the logs', async () => {
 		await run(stmt('delete from auth_user'));

@@ -260,8 +260,8 @@ export async function renderReceipt(input: ReceiptInput): Promise<ReceiptResult>
 
 	/**
 	 * the eight fields a receipt prints and nothing else off the row. `profile.org` is a whole
-	 * `OrgProfile` with its receipt fields proven, and the deductibility
-	 * wording and the timestamps come with it — none of which belongs on a document a donor files.
+	 * `OrgProfile` with its receipt fields proven, and the deductibility wording and the timestamps
+	 * come with it — none of which belongs on a document a donor files.
 	 */
 	const org: receipt.ReceiptOrg = {
 		legalName: profile.org.legalName,

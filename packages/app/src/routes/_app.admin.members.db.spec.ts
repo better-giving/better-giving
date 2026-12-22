@@ -20,9 +20,8 @@ const env = readEnv({}, specRateLimiters());
 // ./_app.tsx, and who is signed in is what this screen's every decision turns on — a loader called
 // on its own would run with nothing on the router context to read.
 //
-// the deployment is set up in every case below, because the layout above this screen refuses to
-// serve any child while a set-up job is outstanding (./_app.tsx). `smtp` decides what the mail
-// variables hold, which is the one deploy-time value this screen's own action spends.
+// the deployment is set up in every case below. `smtp` decides what the mail variables hold, which
+// is the one deploy-time value this screen's own action spends.
 
 /** the origin every request in this file arrives on. not loopback, so the cookie is `__Host-`. */
 const ORIGIN = 'https://give.example';
@@ -91,12 +90,7 @@ beforeEach(async () => {
 	staffSession = await signInAsDeployer();
 });
 
-/**
- * the one row set-up is read off, the rest being bindings, so this deployment reads as finished.
- *
- * the same shape ./login.db.spec.ts states, and for the same reason: a screen that is only
- * served behind the gate has to be tested on a deployment somebody finished setting up.
- */
+/** the one row set-up is read off, the rest being bindings, so this deployment reads as finished. */
 async function finished(): Promise<void> {
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)

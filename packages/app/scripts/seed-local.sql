@@ -1,5 +1,5 @@
--- the one row a contributor's local database needs before the dashboard is served and a donation form
--- can be added, applied by hand with `pnpm db:seed` (./seed.ts).
+-- the organisation's row a live donation form needs, and three sample campaigns, for a contributor's
+-- local database. applied by hand with `pnpm db:seed` (./seed.ts).
 --
 -- **not a migration, and it runs on no deployment.** migrations/ is applied by the two paths
 -- CLAUDE.md → Bans names and this is neither of them; the values below are invented, so a
@@ -29,8 +29,8 @@
 -- Donation page, which the dashboard makes on first need with its one fixed layout.
 --
 -- **re-running it is safe.** the row is a singleton pinned to `default` by `org_profile_id_check`,
--- and the conflict arm fills only a column that is still empty — an EIN typed on the
--- console since the first run survives every later one. `legal_name` is NOT NULL, so a row that
+-- and the conflict arm fills only a column that is still empty — an EIN typed on the console
+-- since the first run survives every later one. `legal_name` is NOT NULL, so a row that
 -- exists already has one and the arm leaves it alone. every photo, form and campaign is written
 -- under a fixed id and skipped where any unique key of its table is already held, so a campaign a
 -- checkout already keeps at one of these addresses stays and the seeded one is not written (its
