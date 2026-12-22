@@ -28,7 +28,7 @@ function mountBanner(initial: { state: BannerState; copyUrl?: string }) {
 			state: props.state,
 			version: 1,
 			noun: 'Home page',
-			address: 'give.example.org/',
+			address: null,
 			livePath: '/',
 			preview: '/preview/d1',
 			unpublishable: false,
@@ -53,6 +53,19 @@ function mountBanner(initial: { state: BannerState; copyUrl?: string }) {
 		}
 	};
 }
+
+describe('PublishBanner on the home page', () => {
+	it('draws the presses with no banner while it is public, and the banner while changes wait', () => {
+		const mounted = mountBanner({ state: 'public' });
+		expect(mounted.root.querySelector('.adm-banner')).toBeNull();
+		expect(mounted.root.textContent).toBe('Open donation page');
+
+		mounted.update({ state: 'changed' });
+		expect(mounted.root.querySelector('.adm-banner__word')?.textContent).toBe(
+			'Changes not public yet'
+		);
+	});
+});
 
 describe('PublishBanner copy link', () => {
 	it.each(['public', 'changed'] as const)(
@@ -101,7 +114,7 @@ describe('PublishBanner copy link', () => {
 		expect(shown?.value).toBe('https://give.example.org/');
 		expect(shown?.readOnly).toBe(true);
 		expect(mounted.root.querySelector('[aria-live="polite"]')?.textContent).toContain(
-			'The link is shown below this banner, to copy by hand.'
+			'The link is shown below, to copy by hand.'
 		);
 		shown?.focus();
 		expect(shown?.selectionStart).toBe(0);

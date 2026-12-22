@@ -1,11 +1,9 @@
-import { eq } from 'drizzle-orm';
 import { createStaticHandler, type LoaderFunction, type MiddlewareFunction } from 'react-router';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAuth, inviteMember } from '$lib/server/auth';
+import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { donationRevenueAccount, postableId } from '$lib/server/db/accounts';
-import { authMemberInvitation, authUser } from '$lib/server/db/auth-schema';
 import { createDb, type Db } from '$lib/server/db/client';
 import { post, postingStatements, type PostingInput } from '$lib/server/ledger/posting';
 import { SERIES_MONTHS } from '$lib/server/months';
@@ -146,8 +144,6 @@ type Loaded = {
 	};
 	donateUrl: string;
 	donors: { total: number; thisMonth: number };
-	hasForms: boolean;
-	hasMembers: boolean;
 	currency: string;
 	monthToDate: {
 		raisedMinor: number;
@@ -285,23 +281,6 @@ async function commitment(status: 'active' | 'cancelled' | 'lapsed'): Promise<vo
 			status === 'active' ? null : 0
 		)
 	);
-}
-
-/** a donation form, archived or not; its id. */
-async function donationForm(archived = false): Promise<string> {
-	const id = nextId();
-	await run(
-		stmt(
-			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
-		                   suggested_amounts, allowed_origins, created_at, updated_at, archived_at)
-		 values (?, 'General Fund', ?, ?, 'USD', 500, 1000000, '[]', '[]', 0, 0, ?)`,
-			id,
-			archived ? 'archived' : 'draft',
-			revenueAccountId,
-			archived ? 0 : null
-		)
-	);
-	return id;
 }
 
 /** the first instant of the month the deployment's clock is in, and of one `offset` from it. */
@@ -466,44 +445,6 @@ describe('/admin load — a screen read that fails', () => {
 	);
 });
 
-describe('/admin load — whether the deployment has a donation form', () => {
-	it('says it has none on a deployment nobody has made one on', async () => {
-		expect((await runLoad()).hasForms).toBe(false);
-	});
-
-	it('says it has one once a form is made', async () => {
-		await donationForm();
-
-		expect((await runLoad()).hasForms).toBe(true);
-	});
-
-	it('does not count a form that was archived', async () => {
-		await donationForm(true);
-
-		expect((await runLoad()).hasForms).toBe(false);
-	});
-
-	it('does not count a form a page owns, and counts one beside it that no page owns', async () => {
-		// a campaign's donation settings are a form row the forms list leaves out, so a deployment
-		// whose only form is one has none to show and the lead to make one stays.
-		const owned = await donationForm();
-		await run(
-			stmt(
-				`insert into page (id, type, state, form_id, draft, published, created_at, updated_at)
-			 values (?, 'donation_page', 'live', ?, '{}', '{}', 0, 0)`,
-				nextId(),
-				owned
-			)
-		);
-
-		expect((await runLoad()).hasForms).toBe(false);
-
-		await donationForm();
-
-		expect((await runLoad()).hasForms).toBe(true);
-	});
-});
-
 /** a form with a name, and the id. */
 async function namedForm(name: string): Promise<string> {
 	const id = nextId();
@@ -635,33 +576,6 @@ async function disputeOn(donationId: string, outcome: 'won' | null = null): Prom
 
 /** the instant `days` before the clock. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
-
-describe('/admin load — whether an alert reaches anyone', () => {
-	afterEach(async () => {
-		await db.delete(authMemberInvitation);
-		await db.delete(authUser).where(eq(authUser.id, 'member-1'));
-	});
-
-	// the deployer is signed in for every case, so each starts as a site where they alone have a row.
-	it('does not count an invitation nobody has taken up', async () => {
-		await inviteMember(db, { email: 'pending@example.org', now: NOW, invitedBy: null });
-
-		expect((await runLoad()).hasMembers).toBe(false);
-	});
-
-	it('counts a member once they join', async () => {
-		await db.insert(authUser).values({
-			id: 'member-1',
-			name: 'Amara',
-			email: 'amara@example.org',
-			emailVerified: true,
-			createdAt: NOW,
-			updatedAt: NOW
-		});
-
-		expect((await runLoad()).hasMembers).toBe(true);
-	});
-});
 
 describe('/admin load — this month against the same days of the last', () => {
 	it('sums the raised figure and the gifts of each side and judges them', async () => {

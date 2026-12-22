@@ -1,7 +1,5 @@
-import { Button } from '@better-giving/operator/components/controls/Button';
 import { CopyControl } from '@better-giving/operator/components/controls/CopyControl';
 import { Column } from '@better-giving/operator/components/shell/Layout';
-import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { type CSSProperties, type ReactNode, useId, useState } from 'react';
 import { href, Link } from 'react-router';
@@ -17,10 +15,10 @@ import { useViewerZone } from './viewer-time.react';
 // never a dot, a slash or a pipe.
 //
 // the parts are the registry's, written against its copied sheets (packages/operator/src/registry
-// /styles): the split bar's track, the month bars, the delta and the list rows, with state-card
-// for an empty card and card for the cards themselves. none is drawn locally. what is composed
-// here is only the arrangement: the stat rows and the ranked share row of By form, which the
-// registry has no part for.
+// /styles): the split bar's track, the month bars, the delta, the list rows and the cards
+// themselves. none is drawn locally, and no card holds another: an empty one says so in a line of
+// text. what is composed here is only the arrangement: the stat rows and the ranked share row of
+// By form, which the registry has no part for.
 //
 // a tip is a registry tip (tooltip-css): a `popover` beside its control, opened by the script
 // `useTips` loads. a control that already carries its words in an `aria-label` names its tip with
@@ -67,16 +65,10 @@ export type DashboardData = {
 	};
 	readonly donateUrl: string;
 	readonly donors: { readonly total: number; readonly thisMonth: number };
-	readonly hasForms: boolean;
-	/** whether anyone has joined as a member, which is who alert emails go to. */
-	readonly hasMembers: boolean;
 };
 
 /** the screen's name, in its heading and in the document title. */
 export const SCREEN_TITLE = 'Dashboard';
-
-/** where New campaign asks, on the campaigns screen's own address. */
-const NEW_CAMPAIGN = '/admin/campaigns?new';
 
 /** a stated figure the page could not read, in place of a nought. */
 const MISSING = '—';
@@ -278,16 +270,6 @@ function MonthBars({
 	);
 }
 
-/** state-card: a card that says what will appear, with the one action that fills it. */
-function EmptyCard({ title, action }: { title: string; action: ReactNode }) {
-	return (
-		<div className="ds-state-card">
-			<p className="ds-state-card-title">{title}</p>
-			<div className="ds-state-card-action adm-dash__action">{action}</div>
-		</div>
-	);
-}
-
 // ---------- the raised card -----------------------------------------------------------------
 
 /** 'Dec 1–5' for this month so far, 'Nov 1–5' for the same days of the last. */
@@ -325,7 +307,6 @@ function raisedDelta(data: DashboardData) {
 
 function RaisedCard({ data }: { data: DashboardData }) {
 	const { span, series } = data;
-	const flagged = isFlagged(data.monthToDate);
 	const empty = series.points.every((points) => points === 0);
 	const running = `${spanText(span.month, span.through)}: ${formatMinor(data.monthToDate.raisedMinor, data.currency)} so far`;
 	return (
@@ -335,14 +316,7 @@ function RaisedCard({ data }: { data: DashboardData }) {
 					<Mark name="hand-heart" />
 					{`Raised in ${data.month}`}
 				</h2>
-				<span className="adm-dash__aside">
-					{raisedDelta(data)}
-					{flagged ? (
-						<Button as={Link} to={NEW_CAMPAIGN} size="sm">
-							New campaign
-						</Button>
-					) : null}
-				</span>
+				<span className="adm-dash__aside">{raisedDelta(data)}</span>
 			</div>
 			<Described
 				tip={`${spanText(span.month, span.through)}, ${span.year}`}
@@ -350,16 +324,7 @@ function RaisedCard({ data }: { data: DashboardData }) {
 			>
 				{data.raisedMonth}
 			</Described>
-			{empty ? (
-				<EmptyCard
-					title="Raised per month appears here"
-					action={
-						<Button as={Link} to={NEW_CAMPAIGN}>
-							New campaign
-						</Button>
-					}
-				/>
-			) : (
+			{empty ? null : (
 				<MonthBars
 					label="Raised by month"
 					points={series.points}
@@ -391,10 +356,7 @@ function ByFormCard({ data }: { data: DashboardData }) {
 				</span>
 			</div>
 			{rows.length === 0 ? (
-				<EmptyCard
-					title="Forms with a gift in the last 30 days appear here"
-					action={<CopyWithBox url={data.donateUrl} />}
-				/>
+				<p className="adm-hint">No gifts</p>
 			) : (
 				<ul className="adm-dash__ranked" aria-label="Raised by form over 30 days">
 					{rows.map((row) => {
@@ -470,21 +432,12 @@ function CopyPress({
 	);
 }
 
-/** the worded press of an empty card, with the box under it where the clipboard refuses. */
-function CopyWithBox({ url }: { url: string }) {
-	const [refused, setRefused] = useState(false);
-	return (
-		<>
-			<CopyPress url={url} worded onBlocked={() => setRefused(true)} />
-			{refused ? <LinkBox url={url} label="Donation page link" /> : null}
-		</>
-	);
-}
-
 function RecentGifts({ data }: { data: DashboardData }) {
 	const day = useDay();
-	// the refused press is in the head's row, so its box stands under the head, on its own line.
+	// a refused press shows the address on a line of its own: under the head whose row holds the
+	// press, or under the empty card's own.
 	const [refused, setRefused] = useState(false);
+	const linkBox = <LinkBox url={data.donateUrl} label="Donation page link" />;
 	const tipBase = useId();
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-recent">
@@ -508,14 +461,15 @@ function RecentGifts({ data }: { data: DashboardData }) {
 					) : null}
 				</span>
 			</div>
-			{refused && data.noGiftInSevenDays ? (
-				<LinkBox url={data.donateUrl} label="Donation page link" />
-			) : null}
+			{refused && data.noGiftInSevenDays ? linkBox : null}
 			{data.recentGifts.length === 0 ? (
-				<EmptyCard
-					title="Gifts appear here after the first one"
-					action={<CopyWithBox url={data.donateUrl} />}
-				/>
+				<>
+					<p className="adm-hint">No gifts yet</p>
+					<div className="adm-actions">
+						<CopyPress url={data.donateUrl} worded onBlocked={() => setRefused(true)} />
+					</div>
+					{refused ? linkBox : null}
+				</>
 			) : (
 				<ul className="ds-list-rows" aria-label="Recent gifts">
 					{data.recentGifts.map((gift) => {
@@ -679,41 +633,14 @@ function Cards({ data }: { data: DashboardData }) {
 	);
 }
 
-/** the screen: its heading with the page's primary action, and the cards. */
+/** the screen: its name, read and not drawn, and the cards. */
 export function DashboardScreen({ data }: { data: DashboardData }) {
 	useTips();
 	return (
 		// one column and the column is what spaces it: every block below carries no margin of its own.
 		// the wide measure, because two columns of cards stand side by side in it.
 		<Column wide>
-			<ScreenHeading
-				title={SCREEN_TITLE}
-				primary={
-					isFlagged(data.monthToDate) ? undefined : (
-						<Button as={Link} to={NEW_CAMPAIGN}>
-							New campaign
-						</Button>
-					)
-				}
-			/>
-			{data.hasMembers ? null : (
-				<Banner
-					tone="attention"
-					word="Alerts reach nobody"
-					actions={
-						<Button as={Link} to={href('/admin/members')}>
-							Open Members
-						</Button>
-					}
-				>
-					Email alerts go to members, and nobody has joined yet.
-				</Banner>
-			)}
-			{data.hasForms ? null : (
-				<p>
-					No donation forms yet. <Link to={href('/admin/forms/new')}>Create a donation form</Link>
-				</p>
-			)}
+			<ScreenHeading title={SCREEN_TITLE} />
 			<Cards data={data} />
 		</Column>
 	);

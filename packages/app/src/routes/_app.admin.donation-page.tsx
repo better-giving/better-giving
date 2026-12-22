@@ -36,12 +36,11 @@ import type { Route } from './+types/_app.admin.donation-page';
 
 // the home page's edit page, reached from the rail's Home page row, directly above Campaigns
 // ($lib/admin/destinations.ts): a plain form of section cards — General, Videos, Donation settings,
-// Settings — under the banner that says whether donors see the draft, and Reset to default at the
-// foot while there is something to reset. the page is always at the deployment's own address (`/`)
-// and always public, so it has no name, no link and no Unpublish. its banner's Open donation page
-// opens the live page in a new tab, the one press on this surface that does: the rail's head opens
-// it in place once it can show (./_app.tsx), and the top bar and account menu carry none
-// (@better-giving/operator's Shell.jsx).
+// Settings — under the presses that open and copy the live page, which stand in a banner while
+// saved changes wait to be published, and Reset to default at the foot while there is something to
+// reset. the page is always at the deployment's own address (`/`) and always public, so it has no
+// name, no link and no Unpublish. its Open donation page opens the live page in a new tab, the one
+// press on this surface that does: the rail's head opens it in place once it can show (./_app.tsx).
 //
 // **the loader makes the page on first need** (`ensureDonationPage` in
 // $lib/server/pages/donation-page.ts), so on a fresh deployment the Home page row opens this page
@@ -94,7 +93,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	}
 	const published = new URL('/', publishedOrigin(url, readPin(readAuthEnv(env))));
 	const frame = {
-		host: `${published.host}/`,
 		copyUrl: published.href,
 		version: row.updatedAt.getTime(),
 		banner: editBanner(row, now),
@@ -146,7 +144,7 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 export default function DonationPageEditPage({ loaderData }: Route.ComponentProps) {
-	const { host, copyUrl, version, banner, takingGifts } = loaderData;
+	const { copyUrl, version, banner, takingGifts } = loaderData;
 	return (
 		<Column>
 			<ScreenHeading title={SCREEN_TITLE} />
@@ -154,7 +152,7 @@ export default function DonationPageEditPage({ loaderData }: Route.ComponentProp
 				state={banner.state}
 				version={version}
 				noun="Home page"
-				address={host}
+				address={null}
 				livePath="/"
 				preview={banner.preview}
 				unpublishable={false}

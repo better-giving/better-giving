@@ -49,7 +49,7 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @property {string | undefined} [child]
  *
  * @typedef {object} ShellProps
- * @property {string} orgName drawn as the top bar's title, under the staff name in the account, and
+ * @property {string} orgName the phone bar's title, under the staff name in the account, and
  *   as the head's mark when `orgLogo` is absent.
  * @property {string | undefined} [orgLogo] the organisation's logo image, the sidebar's mark. absent,
  *   the head names the organisation in words. on the rail the head holds the toggle alone, either
@@ -62,7 +62,7 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @property {{ name: string; email: string }} staff who is signed in.
  * @property {() => void} onSignOut
  * @property {boolean | undefined} [navigating] a navigation is running; draws the route-progress
- *   line across the top bar.
+ *   line across the top of the page.
  * @property {ComponentType<ShellLinkProps> | undefined} [link] what every internal link is drawn
  *   as. this package declares no router, so the surface that has one hands it in; unstated, plain
  *   anchors, which load the whole document.
@@ -133,8 +133,9 @@ function useRailTip(rail) {
 }
 
 /* the operator shell, drawn with app-shell-css and the sheets it reads: the sidebar (mark,
-   rail toggle, destinations, account), the top bar (menu button on a phone, the organisation's
-   name), the page, and on a phone the same destinations in a modal `<dialog>` drawer. no script
+   rail toggle, destinations, account), the page, and on a phone a bar over it (the menu button and
+   the organisation's name) whose button opens the same destinations in a modal `<dialog>` drawer.
+   from 48rem the sheet hides the bar and nothing stands over the page. no script
    ships with the registry item; what its note asks the page to wire is here: the toggle and its
    storage, the drawer, the account menu, the rail's tooltip and a parent's flyout.
 
@@ -286,24 +287,22 @@ export function Shell({
 					{railTip.shown?.label}
 				</div>
 			</aside>
-			<header className="ds-topbar">
-				{navigating === undefined ? null : <RouteProgress busy={navigating} />}
-				<div className="ds-topbar-lead">
-					<button
-						ref={menuButton}
-						type="button"
-						className="ds-btn ds-btn-ghost ds-btn-icon ds-shell-menu"
-						aria-label="Menu"
-						aria-expanded={drawerOpen}
-						aria-controls={drawerId}
-						onClick={openDrawer}
-					>
-						<Mark name="menu" />
-					</button>
-					<p className="ds-topbar-title">{orgName}</p>
-				</div>
+			<header className="ds-shell-bar">
+				<button
+					ref={menuButton}
+					type="button"
+					className="ds-btn ds-btn-ghost ds-btn-icon"
+					aria-label="Menu"
+					aria-expanded={drawerOpen}
+					aria-controls={drawerId}
+					onClick={openDrawer}
+				>
+					<Mark name="menu" />
+				</button>
+				<p className="ds-shell-bar-title">{orgName}</p>
 			</header>
 			<main ref={main} className="ds-shell-main" id={mainId} tabIndex={-1}>
+				{navigating === undefined ? null : <RouteProgress busy={navigating} />}
 				{children}
 			</main>
 			{/* the scrim is the dialog's own `::backdrop`, so it sits behind the drawer. a press on it

@@ -111,7 +111,7 @@ it('draws the screen inside the shell’s main region, under the organisation’
 	const root = await frameAt('/admin/donation-page');
 
 	expect(root.querySelector('main')?.textContent).toBe('the Donation page');
-	expect(root.querySelector('.ds-topbar-title')?.textContent).toBe('Riverbank Trust');
+	expect(root.querySelector('.ds-shell-bar-title')?.textContent).toBe('Riverbank Trust');
 });
 
 it('names who is signed in at the foot of the rail', async () => {
@@ -135,19 +135,6 @@ it.each([
 	const root = await mount(<Stub initialEntries={['/admin/forms']} />);
 
 	expect(root.querySelector('.ds-shell')?.getAttribute('data-collapsed')).toBe(marked);
-});
-
-// the top bar is its title and the phone's menu button, as app-shell-css 3.0.0 (bg-design.json)
-// gives it, with no press of its own: the home page is opened from the sidebar's head (the specs
-// below) and from the banner of its own editor, where the draft is worked on.
-it.each([
-	['the deployer', true],
-	['a member', false]
-])('draws %s a top bar naming the organisation and opening nothing', async (_, deployer) => {
-	const root = await frameAt('/admin/forms', deployer);
-
-	expect(root.querySelector('.ds-topbar')?.textContent).toContain('Riverbank Trust');
-	expect([...root.querySelectorAll('.ds-topbar a')].map((a) => a.textContent)).toEqual([]);
 });
 
 // the rail's deployer rows: every page behind them answers a member with not-found, and
@@ -378,11 +365,11 @@ it('draws no line at rest', async () => {
 	expect(line(root)).toBeNull();
 });
 
-it('draws the line across the top bar while a move to another page is read', async () => {
+it('draws the line across the top of the page while a move to another page is read', async () => {
 	const root = await frameWithLinkTo('/admin/donors?wait');
 	await follow(root, 'go');
 
-	expect(line(root)?.closest('.ds-topbar')).not.toBeNull();
+	expect(line(root)?.parentElement).toBe(root.querySelector('main'));
 });
 
 it('draws no line over a reading of the page already drawn', async () => {

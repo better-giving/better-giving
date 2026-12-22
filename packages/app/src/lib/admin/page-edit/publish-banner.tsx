@@ -21,11 +21,12 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // - ended: the campaign's page shows its ended screen; Publish puts it back up as drafted.
 //
 // public is the done tone; the others are the attention tone, since something stands between the
-// draft and donors. the home page is always public and has no Unpublish. the presses post to the
+// draft and donors. the home page is always public and has no Unpublish, so with nothing waiting
+// it draws the presses alone and no banner to say what is always true. the presses post to the
 // screen's action ($lib/server/pages/publish.ts's `answerPublishPress`) against the version drawn.
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
-// campaign, and Open donation page in the home page's banner. the rail's head opens `/` too, in
-// place, once the page can show (../../../routes/_app.tsx); the top bar and account menu do not.
+// campaign, and Open donation page on the home page's screen. the rail's head opens `/` too, in
+// place, once the page can show (../../../routes/_app.tsx).
 // `copyUrl` puts Copy link beside it while the page is public; the home page passes one.
 
 type PublishBannerProps = {
@@ -34,7 +35,7 @@ type PublishBannerProps = {
 	readonly version: number;
 	/** what the page is called in the banner's words: "campaign", "Home page". */
 	readonly noun: 'campaign' | 'Home page';
-	/** where donors reach it, host included — `example.org/winter-coats`. */
+	/** where donors reach a public campaign, host included — `example.org/winter-coats`. */
 	readonly address: string | null;
 	/** the path the live page answers on. */
 	readonly livePath: string | null;
@@ -123,21 +124,27 @@ export function PublishBanner({
 				text={copyUrl}
 				wording="Copy link"
 				copied="Link copied"
-				wayOut="The link is shown below this banner, to copy by hand."
+				wayOut="The link is shown below, to copy by hand."
 				onBlocked={() => setCopyBlocked(true)}
 			/>
 		);
 	}
 
+	const row = <div className="adm-actions">{actions}</div>;
+
 	return (
 		<div className="adm-stack adm-stack--tight">
-			<Banner
-				tone={state === 'public' ? 'done' : state === 'ended' ? 'note' : 'attention'}
-				word={WORDS[state](noun)}
-				actions={<div className="adm-actions">{actions}</div>}
-			>
-				{sentence(state, noun, address)}
-			</Banner>
+			{noun === 'Home page' && state === 'public' ? (
+				row
+			) : (
+				<Banner
+					tone={state === 'public' ? 'done' : state === 'ended' ? 'note' : 'attention'}
+					word={WORDS[state](noun)}
+					actions={row}
+				>
+					{sentence(state, noun, address)}
+				</Banner>
+			)}
 			{copyBlocked && canCopy ? <LinkBox url={copyUrl} label={`${noun} link`} /> : null}
 			<p role="status" className={refusal === null ? 'adm-vh' : undefined}>
 				{refusal === null ? null : (
