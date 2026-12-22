@@ -1453,10 +1453,11 @@ describe('the part vocabulary as rendered', () => {
 			'Step 3 of 3'
 		]);
 		// the takeover's own surfaces, and the two that carry semantic colour: a host who could
-		// restyle the block naming a deadline, or the sentence saying a total changed, could
-		// restyle either into something a donor does not read.
+		// restyle the block naming a deadline, or the replaced total struck through, could restyle
+		// either into something a donor does not read.
 		expect(card.find('.takeover').hasAttribute('part')).toBe(false);
 		expect(card.find('.attention').hasAttribute('part')).toBe(false);
+		expect(card.find('.shown-total').hasAttribute('part')).toBe(false);
 		expect(card.find('.mandate').hasAttribute('part')).toBe(false);
 		expect(card.find('.receipt-slot').hasAttribute('part')).toBe(false);
 	});
@@ -4809,16 +4810,16 @@ describe('the correction screen', () => {
 		expect(card.text('.takeover > [part~="submit"]')).toContain('Give $26.50');
 	});
 
-	it('strikes the total the donor was shown beside the one that replaced it', async () => {
-		const card = await atReview({
-			ports: { quote: async () => ({ paymentToken: 'pi_1', feeMinor: 150, totalMinor: 2650 }) }
-		});
-		expect(card.find('.shown-total').hidden).toBe(true);
-
-		card.find('[part~="submit"]').click();
-		await settle();
+	it('strikes the replaced total beside the new one, and only on this screen', async () => {
+		const card = await atCorrection();
 
 		expect(shows(card, '.row.total > s.shown-total')).toBe('Was $26.06');
+
+		dot(card, 2).click();
+		dot(card, 3).click();
+
+		expect(card.find('.step-give').hidden).toBe(false);
+		expect(card.find('.step-give .shown-total').hidden).toBe(true);
 	});
 
 	// always. this screen is reached only where the figure moved, so its existence is the news and
