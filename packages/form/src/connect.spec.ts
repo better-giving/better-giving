@@ -231,10 +231,9 @@ describe('the state projection', () => {
 		expect(state.fv.amountMinor).toBe(2500);
 	});
 
-	it('names the rail on the correction step, taken off the payer the quote was minted for', async () => {
-		// this form draws no rail control, so the word on the screen that authorizes the charge
-		// cannot come from one. it comes off the committed payer, which is the rail the intent was
-		// actually minted on — a screen echoing anything else would be describing a different gift.
+	it('carries the rail on the correction step, taken off the payer the quote was minted for', async () => {
+		// the correction screen gives by its own button or by the wallet's off this rail, so it is
+		// the committed payer's: the rail the intent was actually minted on.
 		const { get } = api(
 			(send) => {
 				send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
@@ -265,10 +264,10 @@ describe('the state projection', () => {
 	});
 
 	it('carries the committed rail onto every screen a donor waits under', async () => {
-		// the correction screen is not the only one whose words name a rail, and the three below
-		// cannot reach the payer the quote was minted for. a consumer threading a reading of its own
-		// alongside the state it already holds is the same answer derived twice, on pages we cannot
-		// reach — so the projection carries it once.
+		// the words on these three screens depend on the rail, and none of the three can reach the
+		// payer the quote was minted for. a consumer threading a reading of its own alongside the
+		// state it already holds is the same answer derived twice, on pages we cannot reach — so the
+		// projection carries it once.
 		for (const step of ['redirecting', 'processing', 'indeterminate'] as const) {
 			const { get } = api(submittedOn('paypal'), {
 				config: EVERY_RAIL,
