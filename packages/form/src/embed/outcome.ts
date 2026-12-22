@@ -94,8 +94,9 @@ function authenticationFailed(error: StripeErrorLike): boolean {
  * `requires_payment_method` is two states wearing one name and the same distinction the server
  * adapter draws (`settlementStatus` in `src/lib/server/payments/stripe.ts`): before anything has
  * been tried it means the confirmation never got as far as the rail, and after a refusal it
- * means the rail said no. `last_payment_error` is what separates them, and here the second
- * reading is the one that matters — it is the only status this app ever reads as a decline.
+ * means the rail said no. `last_payment_error`, or a setup intent's `last_setup_error`, is what
+ * separates them, and here the second reading is the one that matters — it is the only status this
+ * app ever reads as a decline.
  */
 export function outcomeOfIntent(intent: IntentLike): ConfirmOutcome {
 	switch (intent.status) {

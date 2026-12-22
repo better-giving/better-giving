@@ -1112,7 +1112,7 @@ export function createPaymentSurface(
 		 * the cadence the gift is committed to, which is what the provider's own fields are drawn
 		 * for.
 		 *
-		 * a repeat is confirmed against the first collection of a commitment, and a group told it is
+		 * a repeat commits the donor to a schedule, and a group told it is
 		 * collecting once renders none of the terms a schedule is authorized under and collects a
 		 * method that may not be chargeable again. the rail that legally requires those terms refuses
 		 * outright; a card confirms anyway, which leaves a donor committed to a repeating gift they
