@@ -45,6 +45,8 @@ type FormOriginsFieldsProps = {
 	readonly footer?: ReactNode;
 };
 
+const SITES_HINT = 'The form will only load on sites listed here.';
+
 function otherForms(names: string[]) {
 	if (names.length <= 2) return names.join(' and ');
 	return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
@@ -86,6 +88,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const member = newSite === null;
 	const labelId = `${box.id}-label`;
 	const errorId = `${box.id}-error`;
+	const hintId = `${box.id}-hint`;
 	const inputId = newSite?.id ?? box.id;
 
 	// a removed input has no form by the time conform observes it. notify through the first
@@ -196,7 +199,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const inputProps = {
 		className: 'ds-multi-input',
 		ref: input,
-		'aria-describedby': error ? errorId : undefined,
+		'aria-describedby': error ? `${hintId} ${errorId}` : hintId,
 		'aria-invalid': error ? true : undefined,
 		autoComplete: 'off',
 		autoCapitalize: 'none',
@@ -233,6 +236,9 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 				) : (
 					<h2 id={labelId}>{FORM_FIELD_LABELS.allowed_origins}</h2>
 				)}
+				<p className="adm-hint" id={hintId}>
+					{SITES_HINT}
+				</p>
 				{showInput && (
 					<div className="ds-multi-anchor">
 						<Combobox.Control className="ds-field-input-container ds-multi">

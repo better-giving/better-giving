@@ -142,12 +142,15 @@ it('links an invalid entry to its error and clears it on the next edit', async (
 	await key(input, 'Enter');
 	expect(input.getAttribute('aria-invalid')).toBe('true');
 	const error = form.querySelector('[role=alert]');
-	expect(input.getAttribute('aria-describedby')).toBe(error?.id);
+	expect(input.getAttribute('aria-describedby')).toBe(`origins-hint ${error?.id}`);
 	expect(error?.textContent).toBe('Use the address that starts with https://');
 	expect(input.value).toBe('http://charity.org');
 	await type(input, 'Main website');
 	expect(input.hasAttribute('aria-invalid')).toBe(false);
-	expect(input.hasAttribute('aria-describedby')).toBe(false);
+	expect(input.getAttribute('aria-describedby')).toBe('origins-hint');
+	expect(form.querySelector('#origins-hint')?.textContent).toBe(
+		'The form will only load on sites listed here.'
+	);
 	await key(input, 'Enter');
 	expect(form.textContent).toContain(
 		'Type the site’s address as it shows in your browser, like www.example.org.'
