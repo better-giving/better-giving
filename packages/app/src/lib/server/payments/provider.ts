@@ -2107,8 +2107,8 @@ export interface PaymentProvider {
 	 * the mode those credentials are in, the way `listWebhookEndpoints` above is.
 	 *
 	 * the caller matches on `host`, because this app knows no hostname of its own to match on: a
-	 * deployment's sites are the operator's own rows and its own address comes off the request that
-	 * asked (CLAUDE.md).
+	 * deployment's sites are the operator's own rows and its own address is `publishedOrigin`'s
+	 * (../auth/env.ts).
 	 */
 	listWalletDomains(): Promise<PaymentResult<readonly WalletDomain[]>>;
 

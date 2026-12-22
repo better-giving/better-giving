@@ -158,7 +158,7 @@ describe('/admin/forms/new save — what never reaches the database', () => {
 		expect(data.form.message).toBeUndefined();
 		// the sites are deliberately not on this list. a group with nothing selected submits no key at
 		// all and `.prefault([])` feeds that absence through the schema, which states nothing about an
-		// empty list: a form is made ahead of the site it goes on.
+		// empty list: a new form is on its default site already.
 		expect(Object.keys(data.form.errors).sort()).toEqual([
 			'max_minor',
 			'min_minor',

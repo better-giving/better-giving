@@ -188,8 +188,8 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		// member makes a form on the sites some form already holds, and the action below refuses a
 		// member's body that carries any other.
 		deployer: context.get(staff).id === STAFF_USER_ID,
-		// an empty list is a complete state rather than a fault: a form made ahead of the site it goes
-		// on is ordinary, so the group warns about nothing and the submit stays on.
+		// an empty list is a complete state rather than a fault: a new form is on its default site
+		// already, so the group warns about nothing and the submit stays on.
 		sites,
 		// the deployment's own address, shown as a fixed chip: a form loads
 		// there whatever it holds.

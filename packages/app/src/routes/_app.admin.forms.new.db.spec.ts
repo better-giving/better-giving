@@ -409,7 +409,7 @@ describe('/admin/forms/new load', () => {
 	});
 
 	it('offers no site before any form is on one, rather than hiding the group', async () => {
-		// the empty list is a real state: the site input is where the first site goes.
+		// the empty list is a real state: the site input is where the first listed site goes.
 		expect((await load()).sites).toEqual([]);
 	});
 });
