@@ -3300,13 +3300,12 @@ describe('the review step', () => {
 		expect(shows(card, '.step-give .aside')).toBe('Receipt to donor@example.org');
 	});
 
-	// absent `receipts`, the served config did not set it (./v1.ts). the line says no email will
-	// be sent, and it does not name a receipt.
-	it('says no email will be sent when the config does not promise a receipt', async () => {
+	// absent `receipts`, the served config did not set it (./v1.ts). whether this deployment sends
+	// mail is its owner's to know, so the donor is told nothing about it.
+	it('draws no receipt line when the config does not promise a receipt', async () => {
 		const card = await atReview();
 
-		expect(shows(card, '.step-give .aside')).toBe('No email will be sent.');
-		expect(card.text('.step-give .aside')).not.toContain('Receipt to');
+		expect(shows(card, '.step-give .aside')).toBe('');
 	});
 
 	// and it stands against the control it is about, so the last thing read before the press is
@@ -3315,7 +3314,7 @@ describe('the review step', () => {
 	// order leaves the rule matching nothing and the line standing as a block of its own — which is
 	// a defect no sheet can see and this pool can.
 	it('stands that line against the control that spends the money', async () => {
-		const card = await atReview();
+		const card = await atReview({ config: { ...CONFIG, receipts: true } });
 
 		const line = card.find('.step-give .aside');
 

@@ -234,10 +234,10 @@ form {
  * one is exact.
  *
  * the length is carried by the line rather than by the button, and that is what the card with no
- * address turns on: the line is hidden where the donor gave none (`receiptTo` in ../views.ts), a
- * hidden box spends no margin, and the button keeps the step's own rhythm under whatever stands
- * above it. the same length on the button would lift it toward the payment box on every one of
- * those cards.
+ * receipt line turns on: the line is hidden where the donor gave no address or the deployment
+ * emails no receipt (`receiptTo` in ../views.ts), a hidden box spends no margin, and the button
+ * keeps the step's own rhythm under whatever stands above it. the same length on the button would
+ * lift it toward the payment box on every one of those cards.
  *
  * the pair rather than the line by name, because `.aside` is the role every quiet line on a
  * takeover takes as well (../views.ts) and only this one stands against the press: `submit` is on

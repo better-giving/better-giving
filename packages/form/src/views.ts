@@ -3334,11 +3334,10 @@ export function createCard(
 	}
 
 	// the line that closes the gap the split opens: the step that takes the money shows no field
-	// the donor filled in. an empty address leaves it empty and hidden. `config.receipts === true`
-	// (present only when the served config set it, ./v1.ts) names the address the receipt is going
-	// to; otherwise the line says no email will be sent, so a deployment that cannot mail one does
-	// not promise it. the step head's mark for the details step is the way to change the address.
-	// it reuses the aside role rather than naming a surface of its own.
+	// the donor filled in. `config.receipts === true` (present only when the served config set it,
+	// ./v1.ts) names the address the receipt is going to. it is empty and hidden with no address
+	// typed, or on a deployment that sends no receipt. the step head's mark for the details step is
+	// the way to change the address. it reuses the aside role rather than naming a surface of its own.
 	//
 	// it stands directly over the button: the last thing a donor takes in before the press is this
 	// line, and a line standing at the step's own rhythm between two blocks reads as a third block
@@ -4845,9 +4844,8 @@ export function createCard(
 				: `Donate ${money(totalMinor)}`;
 		setText(submitLabel, coin?.action ?? (pledging ? CONTINUE : donateLabel));
 
-		// an empty address stays empty and hidden. `receipts === true` names the address the receipt
-		// is going to. otherwise the line says no email will be sent, so the step does not promise
-		// a receipt this deployment cannot send.
+		// `receipts === true` names the address the receipt is going to. without it, or with no
+		// address typed, the line stays empty and hidden.
 		// a pledge's receipt is sent when staff mark it received, which its thank-you's notice says, so
 		// the line promising one now is not drawn over it. nor over a coin gift's press, which mints an
 		// address rather than making the gift, nor on non-card picks: the design draws the line on
@@ -4856,12 +4854,7 @@ export function createCard(
 			pledging || coin !== undefined || (rail !== undefined && rail !== 'card')
 				? ''
 				: api.emailField.value.trim();
-		const receiptLine =
-			email === ''
-				? ''
-				: config.receipts === true
-					? `Receipt to ${email}`
-					: 'No email will be sent.';
+		const receiptLine = email !== '' && config.receipts === true ? `Receipt to ${email}` : '';
 		setText(receiptTo, receiptLine);
 		setHidden(receiptTo, receiptLine === '');
 
