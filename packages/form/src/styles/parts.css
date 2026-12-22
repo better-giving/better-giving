@@ -1377,8 +1377,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * than an amount. it takes the figures' alignment, because it stands in the same column and a
  * value starting at that column's left edge reads as a second label.
  *
- * `.figure` is deliberately not reused for it: that class is what the money is in — the total
- * sets its size and weight — so a name wearing it would be drawn as an amount by those rules.
+ * `.figure` is deliberately not reused for it: that class is what the money is in, and this is a
+ * name.
  *
  * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
  * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
@@ -2242,9 +2242,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * with the floor `.mandate` below carries, and for its reason: it is the whole of what the card says
- * about where a donor's money goes, so a reader who cannot make out 11.25px at the smallest root
- * this component allows is a reader deciding on a contribution without the sentence explaining it.
+ * a 12px floor, as `.mandate` below has: this is the sentence that explains the contribution, and a
+ * reader who cannot make out 11.25px at the smallest root this component allows would be deciding
+ * on one without it.
  */
 .contribution-note {
 	/* raw-length-ok: the floor, for the reason above. */

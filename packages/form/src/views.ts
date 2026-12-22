@@ -3399,8 +3399,8 @@ export function createCard(
 		PROGRAM_STOPPED.after
 	]);
 	// where the receipt block is moved to, so there is one of it rather than a copy per screen.
-	// the same node carrying the same figure across the two-phase confirm is what makes the total
-	// the donor authorizes recognisably the one they were shown.
+	// the same node across the two-phase confirm is what makes the receipt the donor authorizes
+	// recognisably the one they were shown, with a new total in it where the total changed.
 	const receiptSlot = make(doc, 'div', { class: 'receipt-slot', hidden: true });
 	const mandateText = make(doc, 'p', { class: 'mandate-text' });
 	// scrollable and never a gate on the button. requiring a scroll to the bottom before the
@@ -4567,10 +4567,9 @@ export function createCard(
 		setText(primaryNote, screen.primaryNote);
 		setHidden(primaryNote, screen.primaryNote === '');
 
-		// the receipt is moved rather than copied. one node carrying one figure from the review step
-		// through a correction and on into whatever the donor leaves on is what makes the total
-		// being authorized recognisably the one just seen — a second block rendered from the same
-		// numbers would not be.
+		// the receipt is moved rather than copied. one node from the review step through a correction
+		// and on into whatever the donor leaves on is what makes the receipt being authorized
+		// recognisably the one just seen — a second block rendered from the same numbers would not be.
 		const wanted = screen.receipt !== 'none' && receiptWritten;
 		setHidden(receiptSlot, !wanted);
 		const home = wanted ? receiptSlot : giveStep;

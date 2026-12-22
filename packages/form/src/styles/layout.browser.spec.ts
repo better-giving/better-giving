@@ -485,12 +485,11 @@ describe('the review step at the narrowest card', () => {
 		expect(between(receipt, submit)).toBeLessThan(between(group, receipt));
 	});
 
-	// an arithmetic in the sheet can get this length wrong without moving the reading: the sentence
-	// is meant to stand off the box at the gap a refusal takes under the box it is about on every
-	// other row of the card (`.field-row` and the rule under it in ../styles/layout.css). a length
-	// spent in `em` resolves on the element spending it, and the sentence is drawn a step smaller than
-	// the card — so the same expression means one thing on the box above it and a shorter one on the
-	// sentence itself.
+	// the refusal's sentence is meant to stand off the box at the gap a refusal takes under the box it
+	// is about on every other row of the card (`.field-row` and the rule under it in
+	// ../styles/layout.css). a length spent in `em` resolves on the element spending it, and the
+	// sentence is drawn a step smaller than the card — so the same expression means one thing on the
+	// box above it and a shorter one on the sentence itself.
 	it('leaves a refused payment\u2019s sentence at the gap a refusal takes under its box', () => {
 		const { give, group, message } = review(
 			'donor@example.org',
