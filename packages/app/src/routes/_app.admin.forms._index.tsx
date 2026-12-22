@@ -201,8 +201,8 @@ const SAMPLE = (
 //
 // a value a form has not been given is stated as a fact about that form and never as a warning
 // about it. a form nobody has selected a site on ends in one press, Get the snippet, which goes to
-// the sites on the form's own page: the snippet loads nowhere else until a site is listed, and that
-// page holds the field and the snippet together.
+// the sites on the form's own page: the snippet loads on no outside site until one is listed, and
+// that page holds the field and the snippet together.
 export default function DonationForms({ loaderData }: Route.ComponentProps) {
 	const { created, embedding, forms, giftsBlocked } = loaderData;
 
