@@ -13,9 +13,9 @@ import zapierImage from '@better-giving/operator/brand/zapier.png';
  * other one is a collection. Settings holds what the organisation holds one of — its profile with
  * its mission, logo and brand colour — and shows the mail values it sends with. Payments reads where
  * each processor's account stands and never holds a key. a form's sites are chosen on the form itself
- * and spam protection is set in `.env`, so neither is a destination here (AGENTS.md → Boundaries). the colleagues who may sign in are the one thing
- * about access that is a collection rather than a singleton, which is why Members is on this rail
- * and the sign-in password is not.
+ * and spam protection is set in `.env`, so neither is a destination here (AGENTS.md → Boundaries).
+ * the colleagues who may sign in are the one thing about access that is a collection rather than a
+ * singleton, which is why Members is on this rail and the sign-in password is not.
  *
  * a `label` is the word a fundraiser says and a path is the word the domain uses, and the two need
  * not be one: `/admin/donations` is Gifts. AGENTS.md → Product surface is the rule, and it is why a
@@ -46,7 +46,8 @@ import zapierImage from '@better-giving/operator/brand/zapier.png';
  *
  * `children` are the pages a destination is split into, drawn under it as its sections: Settings'
  * two (../../routes/_app.admin.settings_.organisation.tsx and _app.admin.settings_.mail.tsx
- * beside it). they share their parent's `deployer` mark, since a section is drawn only where its parent is.
+ * beside it). they share their parent's `deployer` mark, since a section is drawn only where its
+ * parent is.
  */
 export const DESTINATION_GROUPS = [
 	{
@@ -94,8 +95,9 @@ export const DESTINATION_GROUPS = [
 			// who may sign in to this rail, which is no record of giving. a colleague is a row
 			// somebody adds and removes, which is what makes it a collection.
 			{ href: '/admin/members', label: 'Members', mark: 'shield-check' },
-			// the organisation's own details and its mail check, beside who may sign in: both are about the deployment rather than about a gift. `/admin/settings` itself
-			// redirects to the first section (../../routes/_app.admin.settings.tsx).
+			// the organisation's own details and its mail check, beside who may sign in: both are about
+			// the deployment rather than about a gift. `/admin/settings` itself redirects to the first
+			// section (../../routes/_app.admin.settings.tsx).
 			{
 				href: '/admin/settings',
 				label: 'Settings',

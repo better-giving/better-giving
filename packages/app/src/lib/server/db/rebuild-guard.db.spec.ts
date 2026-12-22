@@ -412,7 +412,7 @@ describe('the rule over migrations/', () => {
 		).toContain(CUT_OFF);
 	});
 
-	it('holds for every rebuild file after the cut-off (vacuous until one exists)', () => {
+	it('holds for every rebuild file after the cut-off', () => {
 		expect(unguardedAfterCutOff(MIGRATIONS)).toEqual([]);
 	});
 

@@ -73,14 +73,15 @@ describe('the local seed', () => {
 
 	// a row written before the seed: the legal name it requires, every other box left empty.
 	it('fills only what a row already there is missing', async () => {
-		await writeOrgRow(client, { tax_id: '98-7654321' });
+		await writeOrgRow(client, {});
+		await run(stmt("update org_profile set mission = 'Feed every neighbour'"));
 
 		await applySeed();
 
 		const profile = await readOrgProfile(db);
 		expect(profile?.legalName).toBe('Hope Foundation');
-		expect(profile?.taxId).toBe('98-7654321');
-		expect(profile?.mission).not.toBeNull();
+		expect(profile?.taxId).toBe('12-3456789');
+		expect(profile?.mission).toBe('Feed every neighbour');
 	});
 
 	// a checkout gives on its own donation page at `/` (../../../routes/_index.tsx), which no

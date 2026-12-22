@@ -1107,7 +1107,7 @@ describe('settleDelivery() — a settlement with no gift behind it', () => {
 
 		const result = await settleDelivery(deps({ email: mail.port }), DELIVERY);
 
-		// there is nowhere to send it, and an alert nobody configured must not become an exception
+		// there is nowhere to send it, and an alert with no reader must not become an exception
 		// on the money path.
 		expect(result.ok).toBe(true);
 		expect(mail.sent).toHaveLength(0);
@@ -1701,7 +1701,7 @@ describe('settleDelivery() — the notice that a gift settled', () => {
 
 		const result = await settleDelivery(deps({ email: mail.port }), DELIVERY);
 
-		// there is nowhere to send it, and a message nobody configured must not become an exception
+		// there is nowhere to send it, and a message with no reader must not become an exception
 		// on the money path. the sentence is logged before the transport is reached (./delivery.ts),
 		// so a fresh deployment still has a record of the gift landing.
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });

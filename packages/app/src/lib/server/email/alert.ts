@@ -38,10 +38,7 @@ function logError(...args: unknown[]): void {
 export async function alert(deps: MailDeps, input: adminAlert.AdminAlertData): Promise<void> {
 	logError(`${input.headline}:`, JSON.stringify(input.facts));
 
-	const sent = await mailOperator(deps, adminAlert.template(input));
-	if (sent !== 'no_address' && !sent.ok) {
-		logError('operator alert email did not send:', sent.reason, sent.detail);
-	}
+	await mailOperator(deps, adminAlert.template(input));
 }
 
 // an alert goes to every joined member, and only the deployer can open Settings (`STAFF_USER_ID`,
@@ -71,8 +68,9 @@ export const NO_RESEND =
 
 /**
  * one message to every joined member, which every operational alert goes to. `no_address` where no
- * member has joined yet (pending invitations do not receive mail until they join). sends to every
- * member even if an earlier address fails or throws; what to do about a failure is the caller's.
+ * member has joined yet (pending invitations do not receive mail until they join). one address
+ * failing stops none of the others, and each failure is logged with its address. a message that
+ * reached anyone was sent; the first failure is answered, or thrown, only where it reached nobody.
  */
 export async function mailOperator(
 	deps: MailDeps,
@@ -81,33 +79,23 @@ export async function mailOperator(
 	const recipients = await listJoinedMemberEmails(deps.db);
 	if (recipients.length === 0) return 'no_address';
 	const rendered = await renderEmail(message);
-	let firstSuccess: SendResult | null = null;
-	let firstFailure: SendResult | null = null;
-	let thrown: unknown;
-	let threw = false;
+	let reached: SendResult | null = null;
+	let failure: (() => SendResult) | null = null;
 	for (const to of recipients) {
 		try {
 			const sent = await deps.email.send({ to, ...rendered });
 			if (sent.ok) {
-				firstSuccess ??= sent;
-			} else if (firstFailure === null) {
-				firstFailure = sent;
-			} else {
-				logError(`operator email to ${to} did not send:`, sent.reason, sent.detail);
+				reached ??= sent;
+				continue;
 			}
+			logError(`operator email to ${to} did not send:`, sent.reason, sent.detail);
+			failure ??= () => sent;
 		} catch (error) {
-			if (!threw) {
-				threw = true;
-				thrown = error;
-			} else {
-				logError(`operator email to ${to} failed:`, error);
-			}
+			logError(`operator email to ${to} failed:`, error);
+			failure ??= () => {
+				throw error;
+			};
 		}
 	}
-	if (firstFailure !== null) {
-		if (threw) logError('operator email failed:', thrown);
-		return firstFailure;
-	}
-	if (threw) throw thrown;
-	return firstSuccess as SendResult;
+	return reached ?? (failure as () => SendResult)();
 }

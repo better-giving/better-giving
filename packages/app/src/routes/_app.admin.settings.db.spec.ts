@@ -4,7 +4,7 @@ import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { deployedBindings, signInAsDeployer, signInAsMember } from '../staff-session.testing';
 import * as layout from './_app';
 import * as screen from './_app.admin.settings';
-import { client, first, run, stmt } from '$lib/server/db/database.testing';
+import { client, run, stmt } from '$lib/server/db/database.testing';
 
 // /admin/settings, which is no page of its own: Settings' sections sit beside it.
 
@@ -39,27 +39,6 @@ function get(cookie: string): Promise<Response> {
 	});
 }
 
-/** a save from a tab still drawn as one combined Settings form. */
-function post(cookie: string): Promise<Response> {
-	const body = new FormData();
-	body.set('legal_name', 'Hope Foundation');
-	body.set('mission', 'Feed every neighbour');
-	return request(
-		new Request(`${ORIGIN}/admin/settings`, {
-			method: 'POST',
-			headers: { cookie, origin: ORIGIN },
-			body
-		}),
-		{ env: DEPLOYMENT.env }
-	);
-}
-
-function storedProfile() {
-	return first<Record<string, unknown>>(
-		stmt('select legal_name, mission, updated_at from org_profile')
-	);
-}
-
 describe('/admin/settings', () => {
 	it('sends the deployer on to Organisation details', async () => {
 		const response = await get(await signInAsDeployer(db, DEPLOYMENT));
@@ -73,25 +52,5 @@ describe('/admin/settings', () => {
 		const member = await signInAsMember(db, DEPLOYMENT);
 
 		expect((await get(member)).status).toBe(404);
-	});
-
-	it('sends the deployer’s save on to Organisation details, and writes nothing', async () => {
-		const deployer = await signInAsDeployer(db, DEPLOYMENT);
-		const before = await storedProfile();
-
-		const response = await post(deployer);
-
-		expect(response.status).toBe(303);
-		expect(response.headers.get('location')).toBe('/admin/settings/organisation');
-		expect(await storedProfile()).toEqual(before);
-	});
-
-	it('is not-found for a member’s save, as every section’s is', async () => {
-		await signInAsDeployer(db, DEPLOYMENT);
-		const member = await signInAsMember(db, DEPLOYMENT);
-		const before = await storedProfile();
-
-		expect((await post(member)).status).toBe(404);
-		expect(await storedProfile()).toEqual(before);
 	});
 });

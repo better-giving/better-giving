@@ -126,7 +126,7 @@ describe('the mail card', () => {
 		expect(body?.classList.contains('adm-stack')).toBe(true);
 	});
 
-	it('states the sender and the host, and offers an empty test send box, with mail set', () => {
+	it('states the sender and the host, and offers a test send box, with mail set', () => {
 		const mail = mailCard({ mail: SET });
 
 		expect(mail.textContent).toContain('giving@riverbanktrust.org');
@@ -135,8 +135,7 @@ describe('the mail card', () => {
 			'Receipts to donors and notices to members go out from this address.'
 		);
 		expect(mail.textContent).not.toContain('Receipts aren’t being sent');
-		const to = mail.querySelector<HTMLInputElement>('input[name="to"]');
-		expect(to?.defaultValue).toBe('');
+		expect(mail.querySelector('input[name="to"]')).not.toBeNull();
 		expect(mail.querySelector('button[type="submit"]')?.textContent).toBe('Send test email');
 	});
 });

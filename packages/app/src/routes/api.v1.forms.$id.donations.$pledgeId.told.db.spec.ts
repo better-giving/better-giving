@@ -307,6 +307,23 @@ describe('telling the organisation', () => {
 		}
 	);
 
+	it('says nothing more to the members it reached when one member’s send throws', async () => {
+		await run(
+			stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+			      values ('01900000-0000-7000-8000-00000000a002', 'Amara Diallo', 'amara@cedarfork.org', 1, 0, 0)`)
+		);
+		mail.throws = 1;
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const { response, settled } = press();
+		expect((await response).status).toBe(200);
+		await settled();
+
+		expect(mail.sent.map((m) => [m.to, m.subject])).toEqual([
+			['staff@cedarfork.org', 'Maya Okafor says 50 shares of AAPL are on the way']
+		]);
+	});
+
 	it('still answers ok when the transport throws, and alerts the operator with the reason', async () => {
 		mail.throws = 1;
 		vi.spyOn(console, 'error').mockImplementation(() => {});

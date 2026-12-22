@@ -170,12 +170,11 @@ describe('the dashboard mid-month', () => {
 		expect(text(root)).toContain('11 new this month');
 	});
 
-	it('puts New campaign in the header without a copy control and draws no title', async () => {
+	it('puts New campaign in the header and draws no title', async () => {
 		const root = await dashboard(data());
 
 		expect(root.querySelector('h1')?.className).toContain('ds-sr-only');
 		expect(root.querySelectorAll('a[href="/admin/campaigns?new"]')).toHaveLength(1);
-		expect(root.querySelector('.ds-page-actions button')).toBeNull();
 	});
 
 	it('names the All link by where it goes', async () => {

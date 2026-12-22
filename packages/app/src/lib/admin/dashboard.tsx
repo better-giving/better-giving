@@ -7,6 +7,7 @@ import { type CSSProperties, type ReactNode, useId, useState } from 'react';
 import { href, Link } from 'react-router';
 import { formatMinor } from '$lib/donations/money';
 import { ScreenHeading } from './crumbs';
+import { LinkBox } from './link-box';
 import { useTips } from './use-tips';
 import { useViewerZone } from './viewer-time.react';
 
@@ -469,27 +470,13 @@ function CopyPress({
 	);
 }
 
-/** the address in a readonly box that selects itself on focus, on a line of its own. */
-function LinkBox({ url }: { url: string }) {
-	return (
-		<input
-			type="text"
-			readOnly
-			value={url}
-			aria-label="Donation page link"
-			className="ds-field-input adm-field__box adm-dash__link"
-			onFocus={(event) => event.currentTarget.select()}
-		/>
-	);
-}
-
 /** the worded press of an empty card, with the box under it where the clipboard refuses. */
 function CopyWithBox({ url }: { url: string }) {
 	const [refused, setRefused] = useState(false);
 	return (
 		<>
 			<CopyPress url={url} worded onBlocked={() => setRefused(true)} />
-			{refused ? <LinkBox url={url} /> : null}
+			{refused ? <LinkBox url={url} label="Donation page link" /> : null}
 		</>
 	);
 }
@@ -521,7 +508,9 @@ function RecentGifts({ data }: { data: DashboardData }) {
 					) : null}
 				</span>
 			</div>
-			{refused && data.noGiftInSevenDays ? <LinkBox url={data.donateUrl} /> : null}
+			{refused && data.noGiftInSevenDays ? (
+				<LinkBox url={data.donateUrl} label="Donation page link" />
+			) : null}
 			{data.recentGifts.length === 0 ? (
 				<EmptyCard
 					title="Gifts appear here after the first one"

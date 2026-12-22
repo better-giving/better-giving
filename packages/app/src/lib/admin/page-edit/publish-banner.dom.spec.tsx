@@ -19,21 +19,15 @@ function stubClipboard(writeText: (text: string) => Promise<void>) {
 	});
 }
 
-function mountBanner(initial: {
-	state: BannerState;
-	copyUrl?: string;
-	noun?: 'campaign' | 'Home page';
-}) {
-	let setProps:
-		| ((next: { state: BannerState; copyUrl?: string; noun?: 'campaign' | 'Home page' }) => void)
-		| undefined;
+function mountBanner(initial: { state: BannerState; copyUrl?: string }) {
+	let setProps: ((next: { state: BannerState; copyUrl?: string }) => void) | undefined;
 	function Host() {
 		const [props, updateProps] = useState(initial);
 		setProps = updateProps;
 		return createElement(PublishBanner, {
 			state: props.state,
 			version: 1,
-			noun: props.noun ?? 'Home page',
+			noun: 'Home page',
 			address: 'give.example.org/',
 			livePath: '/',
 			preview: '/preview/d1',
@@ -54,7 +48,7 @@ function mountBanner(initial: {
 	});
 	return {
 		root,
-		update(next: { state: BannerState; copyUrl?: string; noun?: 'campaign' | 'Home page' }) {
+		update(next: { state: BannerState; copyUrl?: string }) {
 			act(() => setProps?.(next));
 		}
 	};
@@ -82,7 +76,7 @@ describe('PublishBanner copy link', () => {
 		}
 	);
 
-	it('reveals a monospace read-only URL box, announces wayOut, selects on focus, and hides on state leave', async () => {
+	it('reveals a read-only URL box, announces wayOut, selects on focus, and hides on state leave', async () => {
 		vi.useFakeTimers();
 		onTestFinished(() => {
 			vi.useRealTimers();
@@ -106,7 +100,6 @@ describe('PublishBanner copy link', () => {
 		);
 		expect(shown?.value).toBe('https://give.example.org/');
 		expect(shown?.readOnly).toBe(true);
-		expect(shown?.className).toContain('ds-field-input-mono');
 		expect(mounted.root.querySelector('[aria-live="polite"]')?.textContent).toContain(
 			'The link is shown below this banner, to copy by hand.'
 		);
@@ -128,38 +121,5 @@ describe('PublishBanner copy link', () => {
 		const { root } = mountBanner({ state: 'public' });
 
 		expect(root.querySelector('button[aria-label="Copy link"]')).toBeNull();
-	});
-
-	it('labels the fallback URL box as Campaign link for campaigns and hides it when copyUrl changes', async () => {
-		vi.useFakeTimers();
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
-		const writeText = vi.fn().mockRejectedValue(new Error('denied'));
-		stubClipboard(writeText);
-
-		const mounted = mountBanner({
-			state: 'public',
-			noun: 'campaign',
-			copyUrl: 'https://give.example.org/winter-coats'
-		});
-		const copyButton = mounted.root.querySelector<HTMLButtonElement>(
-			'button[aria-label="Copy link"]'
-		);
-
-		await act(async () => {
-			copyButton?.click();
-			await vi.advanceTimersByTimeAsync(10);
-		});
-
-		const shown = mounted.root.querySelector<HTMLInputElement>('input[aria-label="Campaign link"]');
-		expect(shown?.value).toBe('https://give.example.org/winter-coats');
-
-		mounted.update({
-			state: 'public',
-			noun: 'campaign',
-			copyUrl: 'https://give.example.org/spring-drive'
-		});
-		expect(mounted.root.querySelector('input[aria-label="Campaign link"]')).toBeNull();
 	});
 });

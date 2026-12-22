@@ -14,8 +14,8 @@ import type { ToldPledge } from './pledges';
 // sends nothing, so the stamp is the whole of "once".
 //
 // it goes to every joined member, as every operator mail does (`mailOperator` in
-// ../email/alert.ts). every failure is reported to an operator through `alert`, which logs the
-// facts before it tries the same addresses, and none of them is raised: the donor's answer was
+// ../email/alert.ts). a message that reached nobody is reported through `alert`, which logs the
+// facts before it tries the same addresses, and no failure is raised: the donor's answer was
 // decided by the stamp, and the pledge is on Gifts either way.
 
 const HEADLINE = 'The organisation wasn’t told about a pledge on its way';

@@ -79,7 +79,7 @@ A migration reaches a database through `pnpm db:migrate` or Compose's `migrate` 
   - Keep its `INSERT` plain: `OR IGNORE` skips the refused row and passes.
   - The check reads the whole database, so a foreign key already pointing at nothing before the file ran fails it too.
   - It cannot see a row a `CASCADE` deleted or a column a `SET NULL` cleared with the dropped table, since neither leaves an orphan; `strict.db.spec.ts` keeps every foreign key `NO ACTION` on delete except the `auth_session.user_id` and `auth_account.user_id` cascades.
-  - The files up to `0047` carry no guard. `rebuild-guard.db.spec.ts` gates it for every rebuild file after `0047`, found by `__new_` or `RENAME TO`.
+  - `0000_initial_schema.sql` carries no guard. `rebuild-guard.db.spec.ts` gates it for every rebuild file after that one, found by `__new_` or `RENAME TO`.
 - **Never drop a `.sql` into `migrations/` by hand.** Unregistered in `meta/_journal.json`, the next `generate` collides with it. Data-only → `drizzle-kit generate --custom`; DDL → schema change + plain `generate`, then hand-edit.
 - **Reference data ships as an idempotent migration, never a seed script**: the migration is the only path that always reaches a fork.
 - **Never renumber or rename an applied migration.** The migrate command records applied files by filename, no checksum. A rename re-runs an old file (`table … already exists`); reusing a recorded filename is worse: it no-ops, and the deployment silently keeps an unmigrated schema under a green deploy.

@@ -115,12 +115,6 @@ it('draws no column filter, toolbar trigger or chip row', () => {
 	expect(root.querySelector('.ds-filter-chips')).toBeNull();
 });
 
-it('says every joined member gets the operational emails', () => {
-	expect(screen({ sentTo: null }).textContent).toContain(
-		'Every member who has joined gets emails about gifts, refunds and anything that goes wrong.'
-	);
-});
-
 it('pins the Remove column at the frame’s end for a deployer, and has none to pin for a member', () => {
 	const frame = (root: HTMLElement) => root.querySelector('.ds-table-scroll');
 

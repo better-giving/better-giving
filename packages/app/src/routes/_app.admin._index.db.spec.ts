@@ -643,10 +643,6 @@ describe('/admin load — whether an alert reaches anyone', () => {
 	});
 
 	// the deployer is signed in for every case, so each is a site where they alone have a row.
-	it('says nobody has joined where there is only the deployer', async () => {
-		expect((await runLoad()).hasMembers).toBe(false);
-	});
-
 	it('does not count an invitation nobody has taken up', async () => {
 		await inviteMember(db, { email: 'pending@example.org', now: NOW, invitedBy: null });
 

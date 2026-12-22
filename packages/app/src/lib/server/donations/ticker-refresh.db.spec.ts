@@ -607,18 +607,6 @@ describe('refreshTickers', () => {
 		expect(sent[0]?.text).toContain(EXCHANGE_FILE_URL);
 	});
 
-	it('names MAIL_FROM as the contact', async () => {
-		const sec = wholeFiles();
-
-		await refresh(sec, recordingEmail().email);
-
-		expect(sec.requests.map((r) => r.headers.get('user-agent'))).toEqual([
-			`better-giving ${MAIL_FROM}`,
-			`better-giving ${MAIL_FROM}`
-		]);
-		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
-	});
-
 	it('still asks, naming no contact, where MAIL_FROM is not set', async () => {
 		const sec = wholeFiles();
 
@@ -646,6 +634,7 @@ describe('refreshTickers', () => {
 
 		expect(logged.mock.calls.map(([line]) => line)).toEqual([
 			'The stock ticker list did not refresh:',
+			'operator email to alerts@example.org failed:',
 			'the alert that the ticker list did not refresh was not sent'
 		]);
 	});

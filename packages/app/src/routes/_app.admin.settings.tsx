@@ -23,10 +23,3 @@ export function loader({ context }: Route.LoaderArgs) {
 	refuseMember(context);
 	throw redirect(FIRST_SECTION);
 }
-
-// a POST here names no section, so no section's action can own its boxes: the body is left
-// unread, nothing is written, and the 303 lands the tab on the first section as a GET.
-export function action({ context }: Route.ActionArgs) {
-	refuseMember(context);
-	throw redirect(FIRST_SECTION, 303);
-}

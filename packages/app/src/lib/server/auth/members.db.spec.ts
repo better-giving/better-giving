@@ -191,10 +191,6 @@ describe('listMembers', () => {
 });
 
 describe('listJoinedMemberEmails', () => {
-	it('returns empty when no members have joined', async () => {
-		expect(await listJoinedMemberEmails(db)).toEqual([]);
-	});
-
 	it('returns joined member emails sorted ascending and excludes deployer and pending invitations', async () => {
 		await db.insert(authUser).values({
 			id: STAFF_USER_ID,

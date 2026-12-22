@@ -4,6 +4,7 @@ import { Banner } from '@better-giving/operator/components/status/Banner';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { type ReactNode, useState } from 'react';
 import { Form } from 'react-router';
+import { LinkBox } from '../link-box';
 import { recordVersion, whichForm } from '../use-admin-form';
 import type { BannerState } from '$lib/page/edit-forms';
 import { PUBLISH_FORM_ID, UNDO_FORM_ID, UNPUBLISH_FORM_ID } from '$lib/page/publish-form';
@@ -25,6 +26,7 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
 // campaign, and Open donation page in the home page's banner. the rail's head opens `/` too, in
 // place, once the page can show (../../../routes/_app.tsx); the top bar and account menu do not.
+// `copyUrl` puts Copy link beside it while the page is public; the home page passes one.
 
 type PublishBannerProps = {
 	readonly state: BannerState;
@@ -44,7 +46,7 @@ type PublishBannerProps = {
 	readonly undoable: boolean;
 	/** whether the link to the live page is offered, and its word. */
 	readonly liveLink: false | string;
-	/** full URL to offer a labelled Copy link control for when the page is public. */
+	/** the full address Copy link copies; left out, no Copy link is drawn. */
 	readonly copyUrl?: string | undefined;
 };
 
@@ -71,13 +73,7 @@ export function PublishBanner({
 	const answer = useScreenAnswer();
 	const canCopy = copyUrl !== undefined && (state === 'public' || state === 'changed');
 	const [copyBlocked, setCopyBlocked] = useState(false);
-	const [blockedFor, setBlockedFor] = useState(copyUrl);
-	if ((!canCopy || copyUrl !== blockedFor) && copyBlocked) {
-		setCopyBlocked(false);
-		setBlockedFor(copyUrl);
-	} else if (copyUrl !== blockedFor) {
-		setBlockedFor(copyUrl);
-	}
+	if (!canCopy && copyBlocked) setCopyBlocked(false);
 	const refusal =
 		formRefusal({ id: PUBLISH_FORM_ID }, answer) ??
 		formRefusal({ id: UNPUBLISH_FORM_ID }, answer) ??
@@ -143,16 +139,7 @@ export function PublishBanner({
 			>
 				{sentence(state, noun, address)}
 			</Banner>
-			{copyBlocked && canCopy ? (
-				<input
-					type="text"
-					readOnly
-					value={copyUrl}
-					aria-label={noun === 'campaign' ? 'Campaign link' : `${noun} link`}
-					className="ds-field-input ds-field-input-mono adm-field__box"
-					onFocus={(event) => event.currentTarget.select()}
-				/>
-			) : null}
+			{copyBlocked && canCopy ? <LinkBox url={copyUrl} label={`${noun} link`} /> : null}
 			<p role="status" className={refusal === null ? 'adm-vh' : undefined}>
 				{refusal === null ? null : (
 					<StatusWord register="momentary" blocked mark="circle-alert">

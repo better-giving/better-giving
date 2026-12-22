@@ -294,8 +294,9 @@ export async function setupWebhook(
 	const url = webhookAddress(name, address.origin);
 
 	// before the subscription, so a refusal here leaves the one already delivering untouched. a
-	// deployment that holds its Connect skips it: the profile and the directory bear on the Connect,
-	// never on the subscription, and a re-run is the repair for a subscription (DEPLOY.md).
+	// deployment that holds its Connect skips it: the profile, `MAIL_FROM` and the directory bear on
+	// the Connect, never on the subscription, and a re-run is the repair for a subscription
+	// (DEPLOY.md).
 	const connectsFirst = name === 'chariot' && !env.CHARIOT_CONNECT_ID?.trim();
 	const before = connectsFirst ? await connectOrganisation(env, chariot) : null;
 	if (before?.ok === false) return { ok: false, status: 1, message: before.message };
