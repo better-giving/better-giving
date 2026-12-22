@@ -634,8 +634,6 @@ type Takeover = {
 	readonly receiptNote: string;
 	/** the line under the receipt: what the flow is saying about the figure it just stated. */
 	readonly aside: string;
-	/** the rail this gift is about to go down, echoed back before it is authorized. */
-	readonly method: string;
 	/** announced through the live region, for the reader who is not looking at the figure. */
 	readonly announce: string;
 	/**
@@ -702,7 +700,6 @@ const BLANK: Takeover = {
 	totalLabel: '',
 	receiptNote: '',
 	aside: '',
-	method: '',
 	announce: '',
 	arrival: '',
 	mandate: '',
@@ -990,7 +987,6 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				totalLabel: 'Charged today',
 				receiptNote: recurring(state.quote.totalMinor, state.fv.frequency),
 				aside,
-				method: PAYMENT_METHOD_LABELS[state.method],
 				// always announced. this screen renders only where the figure moved, so its existence
 				// is the news and there is no match left for an announcement to teach distrust of.
 				announce: aside,
@@ -3420,7 +3416,6 @@ export function createCard(
 	// the donor authorizes recognisably the one they were shown.
 	const receiptSlot = make(doc, 'div', { class: 'receipt-slot', hidden: true });
 	const takeoverAside = make(doc, 'p', { class: 'aside', hidden: true });
-	const takeoverMethod = make(doc, 'p', { class: 'aside', hidden: true });
 	const mandateText = make(doc, 'p', { class: 'mandate-text' });
 	// scrollable and never a gate on the button. requiring a scroll to the bottom before the
 	// control works is a keyboard trap, and what the provider requires is that the wording is
@@ -3529,7 +3524,6 @@ export function createCard(
 		takeoverStopped,
 		receiptSlot,
 		takeoverAside,
-		takeoverMethod,
 		mandateWell,
 		deadlineBlock,
 		failureMessage,
@@ -4574,8 +4568,6 @@ export function createCard(
 		setHidden(takeoverStopped, !screen.programStopped);
 		setText(takeoverAside, screen.aside);
 		setHidden(takeoverAside, screen.aside === '');
-		setText(takeoverMethod, screen.method === '' ? '' : `Paying by ${screen.method}`);
-		setHidden(takeoverMethod, screen.method === '');
 		setText(mandateText, screen.mandate);
 		setHidden(mandateWell, screen.mandate === '');
 		setText(deadlineBlock, screen.deadline);

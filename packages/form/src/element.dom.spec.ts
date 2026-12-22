@@ -4825,12 +4825,6 @@ describe('the correction screen', () => {
 		expect(card.text('[role="status"]')).toBe(shows(card, '.takeover .aside'));
 	});
 
-	it('echoes the rail the gift is about to go down', async () => {
-		const card = await atCorrection();
-
-		expect(shows(card, '.takeover .aside ~ .aside')).toBe('Paying by Card');
-	});
-
 	// the receipt is one node that travels, so anything inside it that only works on one screen
 	// has to be taken off on the others. the flow answers no fee decision past the review step, so
 	// what is left is the ledger reading of the same row: the fee as an entry in the account.

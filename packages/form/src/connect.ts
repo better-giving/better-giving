@@ -325,11 +325,12 @@ export type State =
 			readonly quote: Quote;
 			readonly reconciliation: AdjustedReconciliation;
 			/**
-			 * the rail this gift is about to go down, echoed back before it is authorized.
+			 * the rail this gift is about to go down, which decides whether this screen gives by its own
+			 * button or by the wallet's.
 			 *
 			 * off the committed payer, which stands on the first step's pick (`standOnGift` in
-			 * ./checkout.machine.ts). taken at the point the intent was minted for it, so the word on
-			 * this screen names the rail the quote was actually minted on.
+			 * ./checkout.machine.ts). taken at the point the intent was minted for it, so it is the rail
+			 * the quote was actually minted on.
 			 */
 			readonly method: PaymentMethod;
 	  }
