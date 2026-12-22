@@ -42,8 +42,9 @@ import { SettingRow } from '@better-giving/operator/components/data/SettingRow';
  *
  * the foot is the second, and it is the other reading of the same origins: taken rather than named
  * and read. there is no label in that reading, and stating one alongside `foot` is a type error
- * rather than a branch the card chooses at runtime. one press and several are both drawn, because what a run of them does at the foot of a card is only visible with a run
- * there — and the single one is what a form with one site looks like, which is most of them.
+ * rather than a branch the card chooses at runtime. one press and several are both drawn, because
+ * what a run of them does at the foot of a card is only visible with a run there — and the single
+ * one is what a form with one site looks like, which is most of them.
  */
 export default function DataRecordCardPreview() {
 	return (

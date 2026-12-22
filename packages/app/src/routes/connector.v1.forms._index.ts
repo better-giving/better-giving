@@ -40,7 +40,8 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 	if (!made.ok)
 		return connectorProblem(made.status, made.code, 'Refused', made.detail, made.errors);
 	// a new form's sites are registered for wallet buttons, as the dashboard's save does
-	// ($lib/server/payments/form-wallets.ts). the first is the default site, which names none.
+	// ($lib/server/payments/form-wallets.ts). the first is the default site on every form, so a list
+	// of one adds no site to register.
 	if (made.form.allowed_origins.length > 1)
 		await levelFormWallets(context.get(platform).env, db, request.url);
 	return connectorJson(made.form, 201);

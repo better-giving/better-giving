@@ -319,7 +319,7 @@ it('titles the card with the form’s name alone', () => {
 it('says where the snippet loads before the first block to copy', () => {
 	const card = cardOn(screen(ASKED));
 	const where = [...card.querySelectorAll('p')].find((line) =>
-		line.textContent?.startsWith('It loads only on the sites this form lists.')
+		line.textContent?.startsWith('This form loads only on the sites it lists.')
 	);
 	const slab = card.querySelector('pre');
 	if (where === undefined || slab === null) throw new Error('the card drew no sentence or no slab');

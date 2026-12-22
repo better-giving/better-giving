@@ -609,6 +609,7 @@ describe('/admin/forms/new — the sites field', () => {
 		const [stored] = await readForms(db);
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org']);
 	});
+
 	it('names the pinned address as the default site, and stores it on no form', async () => {
 		const vars = { ...READY, BETTER_AUTH_URL: 'https://donate.example.org' };
 		expect((await load(vars)).ownSite).toBe('https://donate.example.org');

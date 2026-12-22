@@ -95,8 +95,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const burned = new Headers();
 	if (landed !== null) burned.append('Set-Cookie', landed.clear);
 
-	// the one address this deployment is known by, so the default site and the pasted block name the
-	// same host whichever of its hosts this list is read at.
+	// where `BETTER_AUTH_URL` pins an address, the default site and the pasted block both name it,
+	// whichever host this list is read at.
 	const origin = publishedOrigin(url, readPin(readAuthEnv(context.get(platform).env)));
 
 	// an explicit projection rather than the rows. `revenue_account_id`, the timestamps and the two
@@ -378,7 +378,7 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
  *
  * the requirement is stated rather than checked: the snippet loads on the sites the form lists, and
  * this card writes nothing, so the sentence points at the page that does. it stands before the steps,
- * because a block pasted on a site the form does not list draws nothing there.
+ * because a block pasted on a site the form does not list says only that it could not be loaded.
  */
 function EmbedCard({
 	form
@@ -400,7 +400,7 @@ function EmbedCard({
 			onDismiss={() => navigate(SCREEN)}
 		>
 			<p className="adm-prose">
-				It loads only on the sites this form lists. Add another on{' '}
+				This form loads only on the sites it lists. Add another on{' '}
 				<Link to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}>
 					the form&rsquo;s own page
 				</Link>

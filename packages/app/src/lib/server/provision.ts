@@ -29,10 +29,11 @@ import { STARTER_GIVING, websiteOrigins } from './provision-core';
 // what a run writes, in one `batch()` so a throw leaves nothing half-made: the organisation's
 // details (the same parse the Organisation details screen runs, written as an insert that fails
 // where a profile exists), the starter form with the website's sites on its `allowed_origins` (its
-// address and its `www.` twin, `websiteOrigins` in ./provision-core.ts; none where the website is this
-// deployment's own address, the default site every form is on and none stores), the first member's
-// invitation (the same refusals and the same two statements `inviteMember` makes), and the one
-// connector key a setup mints (`setupKeyInsert` in ./connector/keys.ts).
+// address and its `www.` twin, `websiteOrigins` in ./provision-core.ts. a twin that is this
+// deployment's own address is left out, and so are both where the website is that address: it is the
+// default site every form is on and none stores), the first member's invitation (the same refusals
+// and the same two statements `inviteMember` makes), and the one connector key a setup mints
+// (`setupKeyInsert` in ./connector/keys.ts).
 //
 // what it leaves alone, and says so: payments, mail and Turnstile keys are `.env`'s, as AGENTS.md →
 // Boundaries has it. the starter form is made `live`, which is a status and not a claim that gifts

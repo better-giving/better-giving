@@ -14,7 +14,7 @@ import { readFormSites } from '../forms/queries';
 // and a press acting on another.
 //
 // the deployment's own address is first, read as `publishedOrigin` in ../auth/env.ts reads it, so
-// the hostname registered is the one a copied snippet and a form's default site name. it is on no
+// the hostname registered is the one in a copied snippet and in a form's default site. it is on no
 // form's stored list (`formInputValues` in ../forms/form-input.ts), and a form that holds
 // it anyway is deduplicated by `walletHosts` below. the donation page a deployment serves is at its
 // own address (AGENTS.md → Product surface), so it is a hostname a donor is shown a payment element
@@ -30,7 +30,7 @@ import { readFormSites } from '../forms/queries';
 
 /** the hostnames this deployment wants wallet buttons on, and which of them is its own address. */
 export interface WalletHosts {
-	/** the deployment's own hostname, which is the one a donor is served a form on. */
+	/** the deployment's own hostname, where its donation page and campaigns are served. */
 	readonly own: string;
 	/**
 	 * the own address first, then the host names of every form's sites without repeats, in the order
