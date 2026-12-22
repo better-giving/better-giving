@@ -54,7 +54,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * the unit is `px`, and that is the half of it those two ends cannot state between them: written
  * font-relative they agree with each other while both move under the card, because `rem` resolves
  * against the host document's root in the pasted rule and inside the shadow root alike, and the
- * card's own scale does not — it is `clamp(15px, 1rem, 18px)` in ../styles/tokens.css and stops
+ * card's own scale does not — it is `clamp(15px, 1rem, 16px)` in ../styles/tokens.css and stops
  * following a root below 15px. a host running `html { font-size: 62.5% }` would reserve 62.5% of a
  * box the card never shrank into, which is the reflow this rule exists to stop, delivered by the
  * rule itself. every other unit a host can move is out for the same reason: `em` takes the
@@ -80,7 +80,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a gap under a card the donor is looking at; a page that moves *down* pushes what they were
  * reading out from under them, which is why the taller end is the one fitted. the rest of the range
  * is the deployment's own configuration and settles once, when the card replaces the wait: more
- * suggestions, a program to pick (`program.mode: 'choice'`) or a host root past 16px stand taller
+ * suggestions or a program to pick (`program.mode: 'choice'`) stand taller
  * and move the page down by the difference; a form offering one-time alone, or card alone, stands
  * shorter and the page comes up.
  * a pasted snippet keeps whatever number it was copied with, so a change here reaches only the
@@ -89,7 +89,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '527px';
+export const RESERVED_MIN_HEIGHT = '524px';
 
 /**
  * the public custom property a page that knows its form's first step sets on the element, or on
@@ -198,8 +198,17 @@ function sheetLengths(): SheetLengths {
 
 /** the lengths the first step is drawn at, each off the rule that draws it. */
 function readSheets() {
-	/** the card's own custom properties, as its `:host` block declares them. */
-	const host = declarations(tokenSheet, ':host');
+	/**
+	 * the card's own custom properties, as its `:host` block declares them, with the card
+	 * node's own re-declarations over them: every length reckoned here is drawn inside
+	 * `[part~='card']`, where ../styles/tokens.css collapses `--_t-lg` and `--_t-xl` to the
+	 * base, so a step read off the shared ladder alone would reckon the head a step taller
+	 * than the card draws it.
+	 */
+	const host = {
+		...declarations(tokenSheet, ':host'),
+		...declarations(tokenSheet, "[part~='card']")
+	};
 	/** the card's font size, which is what every `em` on the step resolves against. */
 	const cardSize = px('var(--_root-size)', host, { em: ROOT, rem: ROOT });
 	const length = (value: string, scope: Scope = host): number =>

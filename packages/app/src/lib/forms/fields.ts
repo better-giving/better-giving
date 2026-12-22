@@ -29,7 +29,7 @@ export const FORM_TEXT_FIELDS = [
  * the fields submitted once per control, so each arrives as a list.
  *
  * each is a group of controls rather than one box: one `<input>` per value, read with `getAll` —
- * a checkbox per listed site for the first, a repeating row editor for the second.
+ * a hidden input per selected site for the first, a repeating row editor for the second.
  * either way the message belongs to the group and not to a row, so each rule emits its own issue
  * from inside the schema, keyed by the box's own name (`$lib/server/conform.ts`). see
  * `@better-giving/operator/origins` and `$lib/forms/amounts.ts`.

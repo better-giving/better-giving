@@ -98,22 +98,6 @@ describe('the Settings cell', () => {
 		]);
 	});
 
-	it('flattens straight to Organisation details on a hosted site, with no submenu', () => {
-		const settings = destinationGroupsFor(true, true)
-			.flatMap((group) => group.destinations)
-			.find((d) => d.label === 'Settings');
-
-		expect(settings).toEqual({
-			href: '/admin/settings/organisation',
-			label: 'Settings',
-			mark: 'settings'
-		});
-		expect(currentDestination('/admin/settings/organisation', true)).toEqual({
-			label: 'Settings',
-			kind: 'page'
-		});
-	});
-
 	it('is the deployer’s, children and all', () => {
 		const labels = destinationGroupsFor(false).flatMap((group) =>
 			group.destinations.map((d) => d.label)

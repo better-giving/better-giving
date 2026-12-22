@@ -8,18 +8,10 @@ import { EXCHANGE_FILE_URL, FUND_FILE_URL } from '$lib/server/donations/ticker-r
 import { secStandIn, wholeFiles } from '$lib/server/donations/ticker-refresh.testing';
 import { replaceTickers, tickerListed } from '$lib/server/donations/tickers';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
-import { recordReadiness } from '$lib/server/sponsor/readiness';
 import { SUBSCRIBED_EVENT_TYPES as PAYPAL_EVENTS } from '@better-giving/operator/paypal/webhook-listener';
 import { REQUIRED } from '@better-giving/operator/console/org-rules';
-import { WRITE_FAILED } from '$lib/admin/settings/settings-card';
 import { secretFingerprint } from '@better-giving/operator/stripe/secret-fingerprint';
 import { SUBSCRIBED_EVENT_TYPES as STRIPE_EVENTS } from '@better-giving/operator/stripe/webhook-endpoint';
-import {
-	HOSTED_PAYMENTS_FORM_ID,
-	NO_FREQUENCY,
-	NO_PAYMENT_METHOD
-} from '$lib/payments/hosted-payments-form';
-import { readGivingChoice, saveGivingChoice } from '$lib/server/payments/giving-choice';
 import { createNowpaymentsProvider } from '$lib/server/payments/nowpayments';
 import type { PaymentsScreen } from '$lib/server/payments/processor-cards';
 import { refusing } from '$lib/server/payments/provider';
@@ -29,7 +21,6 @@ import type {
 	PaymentResult,
 	ProcessorName,
 	RailSwitchboard,
-	ReadinessBody,
 	RecurringGiftStanding,
 	WalletDomain,
 	WebhookEndpointRegistry
@@ -101,7 +92,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
 	stub.ports = {};
-	for (const table of ['auth_member_invitation', 'auth_session', 'auth_user', 'site']) {
+	for (const table of ['auth_member_invitation', 'auth_session', 'auth_user']) {
 		await run(stmt(`delete from ${table}`));
 	}
 	deployer = await signInAsDeployer(db, DEPLOYMENT);
@@ -177,21 +168,6 @@ async function drawn(env: Env = deployed()): Promise<Drawn> {
 /** the loader's answer as it crosses the wire, which is JSON of exactly this. */
 type Drawn = Route.ComponentProps['loaderData'];
 
-/** the hosted screen as the loader draws it, on a deployment the sponsor takes the gifts of. */
-async function hostedDrawn(env: Env = deployed(SPONSOR_VALUES), cookie = deployer) {
-	const response = await get(cookie, env);
-	expect(response.status).toBe(200);
-	const answer = (await response.json()) as Drawn;
-	if (!answer.sponsored) throw new Error('the loader drew the self-hosted screen');
-	return answer.hosted;
-}
-
-/** the two values provisioning sets on a site whose gifts the sponsor takes. */
-const SPONSOR_VALUES = {
-	SPONSOR_API_KEY: 'spk_notarealkey',
-	SPONSOR_EVENTS_SECRET: 'whsec_bm90YXJlYWxzZWNyZXQ='
-};
-
 /** a deployment holding no processor key at all, which is every fork before payments are set up. */
 const NO_STRIPE = { STRIPE_SECRET_KEY: undefined, STRIPE_PUBLISHABLE_KEY: undefined };
 
@@ -206,254 +182,6 @@ describe('a deployment with no processor set up', () => {
 			{ processor: 'chariot', label: 'Chariot' },
 			{ processor: 'nowpayments', label: 'NOWPayments' }
 		]);
-		expect(screen.sponsored).toBe(false);
-	});
-});
-
-describe('a deployment whose gifts the sponsor takes', () => {
-	it('draws the sponsor alone, with no card for keys it routes nothing to and nothing to set up', async () => {
-		// the deployment still holds Stripe's keys, and no gift reaches Stripe while the sponsor is on.
-		const screen = await drawn(deployed(SPONSOR_VALUES));
-
-		expect(screen.sponsored).toBe(true);
-		expect(screen.cards).toEqual([]);
-		expect(screen.others).toEqual([]);
-	});
-
-	it('carries neither the sponsor’s key nor its events secret in its answer', async () => {
-		const said = await (await get(deployer, deployed(SPONSOR_VALUES))).text();
-
-		expect((JSON.parse(said) as Drawn).sponsored).toBe(true);
-		expect(said).not.toContain(SPONSOR_VALUES.SPONSOR_API_KEY);
-		expect(said).not.toContain(SPONSOR_VALUES.SPONSOR_EVENTS_SECRET);
-	});
-});
-
-describe('which payment methods and cadences a hosted site offers', () => {
-	const active = { state: 'active', offered: true };
-	const off = { state: 'unrequested', offered: false };
-	/** a sponsor offering the card and its wallets and PayPal, and nothing else. */
-	const CARD_AND_PAYPAL: Omit<ReadinessBody, 'revision'> = {
-		sponsor: {
-			legal_name: 'Sponsor Inc',
-			ein: '12-3456789',
-			deductibility_statement: 'Sponsor Inc is a 501(c)(3); gifts are deductible.'
-		},
-		contribution: null,
-		clients: [
-			{ name: 'stripe', publishable_key: 'pk_test_sponsored' },
-			{
-				name: 'paypal',
-				publishable_key: 'paypal_client',
-				sdk_url: 'https://www.paypal.com/web-sdk/v6/core'
-			}
-		],
-		rails: {
-			card: active,
-			ach: off,
-			apple_pay: active,
-			google_pay: active,
-			paypal: active,
-			venmo: off,
-			daf: off,
-			crypto: off
-		},
-		intervals: null,
-		feeRules: null,
-		coins: null
-	};
-
-	/** the same sponsor, the card stated at both repeating cadences and PayPal at monthly alone. */
-	const MONTHLY_CARD_AND_PAYPAL: Omit<ReadinessBody, 'revision'> = {
-		...CARD_AND_PAYPAL,
-		intervals: { card: ['monthly', 'yearly'], paypal: ['monthly'] }
-	};
-
-	let revision = 0;
-	async function sponsorOffers(body: Omit<ReadinessBody, 'revision'>) {
-		revision += 1;
-		await recordReadiness(
-			{ db },
-			{
-				kind: 'availability',
-				id: `evt_${revision}`,
-				type: 'availability.changed',
-				occurredAt: new Date(0),
-				readiness: { ...body, revision }
-			}
-		);
-	}
-
-	/** the Save, with each switch named the way a ticked box sends it: once per value. */
-	function save(
-		paymentMethods: readonly string[],
-		frequencies: readonly string[],
-		cookie = deployer,
-		env = deployed(SPONSOR_VALUES)
-	): Promise<Response> {
-		const body = bodyOf(HOSTED_PAYMENTS_FORM_ID);
-		for (const method of paymentMethods) body.append('payment_methods', method);
-		for (const cadence of frequencies) body.append('frequencies', cadence);
-		return post(cookie, body, env);
-	}
-
-	/** the field errors a rejected press carries, keyed by box. */
-	async function errorsOf(response: Response): Promise<Record<string, string[] | null>> {
-		const body = (await response.json()) as {
-			form: { result: { error: Record<string, string[] | null> } };
-		};
-		return body.form.result.error;
-	}
-
-	beforeEach(async () => {
-		await run(stmt('delete from sponsor_readiness'));
-		await run(stmt('delete from giving_choice'));
-	});
-
-	it('draws every switch on where the sponsor has stated nothing and nothing was saved', async () => {
-		expect(await hostedDrawn()).toEqual({
-			paymentMethods: [
-				{ method: 'card', on: true },
-				{ method: 'ach', on: true },
-				{ method: 'paypal', on: true },
-				{ method: 'venmo', on: true },
-				{ method: 'daf', on: true },
-				{ method: 'crypto', on: true }
-			],
-			frequencies: [
-				{ frequency: 'one_time', on: true },
-				{ frequency: 'monthly', on: true },
-				{ frequency: 'yearly', on: true }
-			],
-			landed: false
-		});
-	});
-
-	it('draws a switch for each method and cadence the sponsor offers, on as saved', async () => {
-		await sponsorOffers(MONTHLY_CARD_AND_PAYPAL);
-		await saveGivingChoice(db, {
-			paymentMethods: ['card', 'venmo'],
-			frequencies: ['one_time', 'yearly']
-		});
-
-		expect(await hostedDrawn()).toEqual({
-			paymentMethods: [
-				{ method: 'card', on: true },
-				{ method: 'paypal', on: false }
-			],
-			frequencies: [
-				{ frequency: 'one_time', on: true },
-				{ frequency: 'monthly', on: false }
-			],
-			landed: false
-		});
-	});
-
-	it('draws one-time alone where the sponsor states no cadence a gift repeats at', async () => {
-		await sponsorOffers(CARD_AND_PAYPAL);
-
-		expect((await hostedDrawn()).frequencies).toEqual([{ frequency: 'one_time', on: true }]);
-	});
-
-	it('saves what was switched, redirects back, and names the save on the page it lands on', async () => {
-		await sponsorOffers(MONTHLY_CARD_AND_PAYPAL);
-
-		const saved = await save(['paypal'], ['one_time']);
-
-		expect(saved.status).toBe(303);
-		expect(saved.headers.get('location')).toBe(SCREEN);
-		// the switches not drawn keep what they were, which with nothing saved is on.
-		expect(await readGivingChoice(db)).toEqual({
-			paymentMethods: ['ach', 'paypal', 'venmo', 'daf', 'crypto'],
-			frequencies: ['one_time', 'yearly']
-		});
-		const cookie = `${deployer}; ${saved.headers.get('set-cookie')?.split(';', 1)[0]}`;
-		expect((await hostedDrawn(deployed(SPONSOR_VALUES), cookie)).landed).toBe(true);
-	});
-
-	it('keeps a switch it did not draw as it was saved', async () => {
-		await sponsorOffers(CARD_AND_PAYPAL);
-		await saveGivingChoice(db, { paymentMethods: ['card', 'crypto'], frequencies: ['one_time'] });
-
-		expect((await save(['card', 'paypal'], ['one_time'])).status).toBe(303);
-		expect((await readGivingChoice(db))?.paymentMethods).toEqual(['card', 'paypal', 'crypto']);
-	});
-
-	it('refuses every payment method off, under that list, and saves nothing', async () => {
-		const refused = await save([], ['one_time']);
-
-		expect(refused.status).toBe(400);
-		expect((await errorsOf(refused)).payment_methods).toEqual([NO_PAYMENT_METHOD]);
-		expect(await readGivingChoice(db)).toBeNull();
-	});
-
-	it('refuses every drawn method off though a method it does not draw was named', async () => {
-		await sponsorOffers(CARD_AND_PAYPAL);
-
-		const refused = await save(['venmo'], ['one_time']);
-
-		expect(refused.status).toBe(400);
-		expect((await errorsOf(refused)).payment_methods).toEqual([NO_PAYMENT_METHOD]);
-		expect(await readGivingChoice(db)).toBeNull();
-	});
-
-	it('keeps a cadence it did not draw as it was saved, and on where nothing was', async () => {
-		await sponsorOffers(MONTHLY_CARD_AND_PAYPAL);
-
-		expect((await save(['card'], ['monthly'])).status).toBe(303);
-		expect((await readGivingChoice(db))?.frequencies).toEqual(['monthly', 'yearly']);
-
-		await saveGivingChoice(db, { paymentMethods: ['card'], frequencies: ['one_time'] });
-		expect((await save(['card'], ['one_time', 'monthly'])).status).toBe(303);
-		expect((await readGivingChoice(db))?.frequencies).toEqual(['one_time', 'monthly']);
-	});
-
-	it('refuses every drawn cadence off though a cadence it does not draw was named', async () => {
-		await sponsorOffers(MONTHLY_CARD_AND_PAYPAL);
-
-		const refused = await save(['card'], ['yearly']);
-
-		expect(refused.status).toBe(400);
-		expect((await errorsOf(refused)).frequencies).toEqual([NO_FREQUENCY]);
-		expect(await readGivingChoice(db)).toBeNull();
-	});
-
-	it('refuses every cadence off, under that list, and saves nothing', async () => {
-		const refused = await save(['card'], []);
-
-		expect(refused.status).toBe(400);
-		expect((await errorsOf(refused)).frequencies).toEqual([NO_FREQUENCY]);
-		expect(await readGivingChoice(db)).toBeNull();
-	});
-
-	it('answers a write that fails with a 500 naming it on the form, and no redirect', async () => {
-		// the read before the write still answers; only the write is refused.
-		await run(
-			stmt(`create trigger giving_choice_refused before insert on giving_choice
-			      begin select raise(abort, 'refused'); end`)
-		);
-		try {
-			const refused = await save(['card'], ['one_time']);
-
-			expect(refused.status).toBe(500);
-			expect(refused.headers.get('location')).toBeNull();
-			expect((await errorsOf(refused))['']).toEqual([WRITE_FAILED]);
-		} finally {
-			await run(stmt('drop trigger giving_choice_refused'));
-		}
-		expect(await readGivingChoice(db)).toBeNull();
-	});
-
-	it('answers not-found on a site the sponsor does not take the gifts of, and saves nothing', async () => {
-		expect((await save(['card'], ['one_time'], deployer, deployed())).status).toBe(404);
-		expect(await readGivingChoice(db)).toBeNull();
-	});
-
-	it('answers a member not-found, and saves nothing', async () => {
-		const member = await signInAsMember(db, DEPLOYMENT);
-
-		expect((await save(['card'], ['one_time'], member)).status).toBe(404);
-		expect(await readGivingChoice(db)).toBeNull();
 	});
 });
 
@@ -1053,21 +781,31 @@ describe('a deployment set up on Chariot', () => {
 	});
 });
 
-/** one site row, in the operator's own order. */
-function listSite(id: string, origin: string, position: number): Promise<unknown> {
+/** a form ticked on `origins`: the wallet buttons are owed on every site any form is on. */
+function putFormOn(id: string, origins: string[]): Promise<unknown> {
 	return run(
 		stmt(
-			`insert into site (id, origin, position, created_at, updated_at) values (?, ?, ?, 0, 0)`,
+			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
+			                   suggested_amounts, allowed_origins, created_at, updated_at)
+			 values (?, 'Events', 'draft',
+			         (select id from account where is_postable = 1 and code = '4110'),
+			         'USD', 500, 1000000, '[]', ?, 0, 0)`,
 			id,
-			origin,
-			position
+			JSON.stringify(origins)
 		)
 	);
 }
 
+/** the forms `putFormOn` made, so a case's sites end with it. */
+function clearFormsOn(): Promise<unknown> {
+	return run(stmt(`delete from form where id like 'frm_paysites%'`));
+}
+
 describe('where the wallet buttons are drawn', () => {
-	it('is everywhere where this address and every listed site are registered and drawing them', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
+	afterEach(clearFormsOn);
+
+	it('is everywhere where this address and every form’s site are registered and drawing them', async () => {
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		stub.ports.stripe = await stripeAccount({
 			domains: {
 				ok: true,
@@ -1081,8 +819,8 @@ describe('where the wallet buttons are drawn', () => {
 		expect((await cardOf('stripe')).wallets).toBe('everywhere');
 	});
 
-	it('is not everywhere where a listed site is not registered', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
+	it('is not everywhere where a form’s site is not registered', async () => {
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		stub.ports.stripe = await stripeAccount();
 
 		expect((await cardOf('stripe')).wallets).toBe('not_everywhere');
@@ -1195,6 +933,8 @@ describe('Set up recurring gifts', () => {
 });
 
 describe('Register all sites', () => {
+	afterEach(clearFormsOn);
+
 	/** a Stripe account holding `held`, recording every hostname it is asked to register. */
 	async function walletAccount(
 		held: readonly WalletDomain[],
@@ -1213,10 +953,9 @@ describe('Register all sites', () => {
 		};
 	}
 
-	it('registers this address and every listed site the account does not hold, once each', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
-		await listSite('ste_2', ORIGIN, 1);
-		await listSite('ste_3', 'https://hope.example:8443', 2);
+	it('registers this address and every form’s site the account does not hold, once each', async () => {
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example', ORIGIN]);
+		await putFormOn('frm_paysites00000002', ['https://hope.example:8443']);
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount([], registered);
 
@@ -1224,11 +963,11 @@ describe('Register all sites', () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ wallets: { state: 'levelled', failed: [] } });
-		expect(registered).toEqual(['give.example', 'www.hope.example', 'hope.example']);
+		expect(registered).toEqual(['give.example', 'hope.example', 'www.hope.example']);
 	});
 
 	it('leaves alone a site already registered and drawing everything', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount(
 			[{ host: 'give.example', enabled: true, wallets: DRAWING }],
@@ -1241,7 +980,7 @@ describe('Register all sites', () => {
 	});
 
 	it('names each site it could not register, with the processor’s sentence, and registers the rest', async () => {
-		await listSite('ste_1', 'https://www.hope.example', 0);
+		await putFormOn('frm_paysites00000001', ['https://www.hope.example']);
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount([], registered, 'give.example');
 
@@ -1299,7 +1038,6 @@ describe('the stock and IRA (QCD) rails', () => {
 	/** the rails as the loader draws them, on a deployment that reads no processor. */
 	async function railsDrawn() {
 		const answer = await drawn(deployed(NO_STRIPE));
-		if (answer.sponsored) throw new Error('the loader drew the hosted screen');
 		return answer.pledgeRails;
 	}
 
@@ -1381,21 +1119,6 @@ describe('the stock and IRA (QCD) rails', () => {
 		expect((await get(member, deployed(NO_STRIPE))).status).toBe(404);
 		const rails = await railsDrawn();
 		expect(rails.stock.enabled).toBe(false);
-		expect(rails.ira_qcd.enabled).toBe(true);
-	});
-
-	it('answers each press not-found on a site the sponsor takes the gifts of, and changes nothing', async () => {
-		const hosted = deployed(SPONSOR_VALUES);
-		const saves = [bodyOf('payments-stock', STOCK), bodyOf('payments-ira-qcd', IRA)];
-		for (const body of saves) expect((await post(deployer, body, hosted)).status).toBe(404);
-		expect(await first(stmt('select count(*) as n from pledge_rail'))).toEqual({ n: 0 });
-
-		await post(deployer, bodyOf('payments-stock', STOCK), deployed(NO_STRIPE));
-		await post(deployer, bodyOf('payments-ira-qcd', IRA), deployed(NO_STRIPE));
-		const offs = [bodyOf('payments-stock-off'), bodyOf('payments-ira-qcd-off')];
-		for (const body of offs) expect((await post(deployer, body, hosted)).status).toBe(404);
-		const rails = await railsDrawn();
-		expect(rails.stock.enabled).toBe(true);
 		expect(rails.ira_qcd.enabled).toBe(true);
 	});
 

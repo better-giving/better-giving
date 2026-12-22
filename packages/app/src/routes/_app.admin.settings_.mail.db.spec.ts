@@ -78,20 +78,6 @@ function withoutMail(): Env {
 	return rest as unknown as Env;
 }
 
-describe('a hosted site', () => {
-	const hosted = (): Env =>
-		({
-			...deployed(),
-			SPONSOR_API_KEY: 'sponsor-key',
-			SPONSOR_EVENTS_SECRET: 'sponsor-secret'
-		}) as Env;
-
-	it('answers not-found for GET and POST even for the deployer', async () => {
-		expect((await get(deployer, hosted())).status).toBe(404);
-		expect((await post(deployer, 'ops@hope.example', hosted())).status).toBe(404);
-	});
-});
-
 describe('a member’s session', () => {
 	it('gets not-found for the page, which the deployer is served', async () => {
 		const member = await signInAsMember(db, DEPLOYMENT);
@@ -190,9 +176,5 @@ describe('what the screen is drawn from', () => {
 
 	it('states no mail where its values are not all set', async () => {
 		expect((await drawn(withoutMail())).mail).toBeNull();
-	});
-
-	it('does not seed the test send from notification_email', async () => {
-		expect('notificationEmail' in (await drawn())).toBe(false);
 	});
 });

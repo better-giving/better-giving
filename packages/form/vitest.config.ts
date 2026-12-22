@@ -1,4 +1,7 @@
-import { defineConfig } from 'vitest/config';
+import { resolve } from 'node:path';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+const EXCLUDE_ARTIFACT_DIRS = ['**/archive/**', '**/backup/**', '**/scratch/**', '**/results/**'];
 
 // packages/form's own test config. this package mounts no react-router route and binds no D1, so
 // it needs neither the app's reactRouter plugin nor a cloudflareTest pool — two projects are the
@@ -12,10 +15,12 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
-		// a spy or fake one test installs is restored before the next runs; vitest 4 leaves this off
+		// a spy, stubbed global or stubbed env one test installs is restored before the next runs
 		restoreMocks: true,
-		// a stubbed global is restored before the next test runs too
 		unstubGlobals: true,
+		unstubEnvs: true,
+		setupFiles: [resolve(import.meta.dirname, '../../test-setup/scrub-env.ts')],
+		exclude: [...configDefaults.exclude, ...EXCLUDE_ARTIFACT_DIRS],
 		projects: [
 			{
 				extends: true,
@@ -24,6 +29,8 @@ export default defineConfig({
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}'],
 					exclude: [
+						...configDefaults.exclude,
+						...EXCLUDE_ARTIFACT_DIRS,
 						// no pool anywhere in the repo collects a `*.workers.spec.ts`: database specs
 						// are `*.db.spec.ts` (AGENTS.md → Tests), and the form touches no database.
 						// excluded here rather than left to fall into this pool by omission, so a file

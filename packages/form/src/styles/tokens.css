@@ -36,13 +36,14 @@
  * a control whose ground is transparent at rest takes 3 under the pointer and 4 under the press,
  * which is the one variation the radix page the registry's scales come from states.
  *
- * the button, the text box, the box a donor ticks, the busy ring, a saved pledge's notice card and
- * the unit pill's discs are the registry's own controls (`ds-btn`, `ds-field-input`, `ds-checkbox`,
- * `ds-spinner`, `ds-notice-card`, `ds-avatar`), drawn by its copied component sheets, and so is the
- * What you give panel, a coin's network badge included (`ds-combobox` on select-css's `ds-option`
- * rows, in its own shadow root: ../unit-panel.ts and ./units.css); ./parts.css
- * draws the controls the registry has none of — the amount tiles and chips, the cadence tray, the
- * floating-label name boxes, the fee switch, the step marks — from the aliases below.
+ * the button, the text box, the inset floating-label input group, the box a donor ticks, the busy
+ * ring, a saved pledge's notice card and the unit pill's discs are the registry's own controls
+ * (`ds-btn`, `ds-field-input`, `ds-input-group`, `ds-float-box`, `ds-checkbox`, `ds-spinner`,
+ * `ds-notice-card`, `ds-avatar`), drawn by its copied component sheets, and so is the What you give
+ * panel, a coin's network badge included (`ds-combobox` on select-css's `ds-option` rows, in its own
+ * shadow root: ../unit-panel.ts and ./units.css); ./parts.css draws the controls the registry has
+ * none of — the amount tiles and chips, the cadence tray, the fee switch, the step marks — from the
+ * aliases below.
  *
  * two public seeds are what a host page sets, and there is no third. `--donate-primary` takes a
  * value — the brand colour — and `--donate-corner` takes a preset: one of three corner pairs, so a
@@ -90,16 +91,18 @@
  * own, so a host that set `html { font-size: 62.5% }` must not be able to render the card at 10px,
  * while a reader's own browser zoom still moves type and spacing together. the registry's component
  * sheets read their `rem` figures through its `--ds-rem`, which the `:host` block below sets to the
- * clamped root, so every registry control on the card draws off it. eleven things the registry
+ * clamped root, so every registry control on the card draws off it. twelve things the registry
  * states that the form cannot take as stated, each a registry gap, the first three listed and the
  * rest numbered in the paragraphs after:
  *
  *   - its corner pair stays in `rem` with no `--ds-rem` (../registry/styles/variables.usage.md →
  *     Sizes in rem), which a host that shrank its root shrinks: the pair is re-declared off the
  *     clamped root in the colour layer below, at its own figures.
- *   - its text box's type is `0.875` of the base, 14px on a 16px root, under the 16px a focused
- *     control needs to keep iOS Safari from zooming a page this card is a guest on: held at 16px
- *     (`.ds-field-input` in ./parts.css).
+ *   - its standalone text box's type is `0.875` of the base, 14px on a 16px root, under the 16px
+ *     a focused control needs to keep iOS Safari from zooming a page this card is a guest on:
+ *     `.ds-field-input` is held at 16px (./parts.css), while `input-group-css`'s `.ds-float-input`
+ *     follows the registry's 14px fine / 16px coarse pointer rule
+ *     (../registry/styles/input-group-css.css).
  *   - its badge's type is `0.75` of the base, 11.25px at the clamp's floor, under the 12px floor the
  *     card's small print keeps: `.ds-badge` in ./parts.css holds badge-css's badge at 12px, and the
  *     card draws none. the What you give panel's network badge is combobox-css's own
@@ -153,6 +156,16 @@
  * this file into its document, so the registry's `:root` block reaches its panel already; the
  * restatement sits on the node under `[data-donate-root]` as well, so the panel reads one
  * declaration in either tree.
+ *
+ * the registry sets its large button and its bottom sheet's head and title at `1.125` of the
+ * base (`--ds-text-lg` in ../registry/styles/button-css.css and
+ * ../registry/styles/bottom-sheet-css.css), over the 16px no text the card draws renders
+ * above: the card-scoped `.ds-btn-lg`, `.ds-bottom-sheet-head` and `.ds-bottom-sheet-title`
+ * in ./parts.css hold those three at the card's base inside `[part~='card']` alone, and
+ * "draws nothing over 16px on a host whose root is 40px" in ./parts.browser.spec.ts holds
+ * it on the drawn card — a twelfth. the scope is the card's alone, as the ladder's collapse
+ * below is: ./parts.css is linked on pages outside the card, and a donor page's own large
+ * buttons there are not the card's to cap.
  *
  * no shade is ever made with alpha. a translucent fill takes on whatever the host's page put behind
  * it, and this component is painted onto a page it cannot see; the registry's alpha steps
@@ -262,7 +275,10 @@
 	 *
 	 * what this resets is the value the element inherits from the page around it, and only that. a
 	 * page rule that matches the element itself — `*`, its tag name — outranks every `:host` rule for
-	 * that one node, so its value is the one the card inherits, exactly as the page wrote it.
+	 * that one node, so its value is the one the card inherits, exactly as the page wrote it. the
+	 * size is the one exception the card takes back: the `[part~='card']` block below states
+	 * `--_root-size` on the card node itself, past any rule on the element; a deliberate
+	 * `::part(card)` size is the host's published surface and still reaches it.
 	 */
 	text-align: start;
 	text-transform: none;
@@ -277,7 +293,7 @@
 	word-break: normal;
 	hyphens: manual;
 
-	--_root-size: clamp(15px, 1rem, 18px);
+	--_root-size: clamp(15px, 1rem, 16px);
 
 	/*
 	 * the registry's base size for its plain-CSS controls (../registry/styles/variables.usage.md →
@@ -313,20 +329,29 @@
 	 * 11.25px at the bottom of the clamp band, and a consumer added under a parent already at
 	 * `--_t-sm` compounds to 10.5px before the band is counted at all.
 	 *
-	 * `--_t-md` is the base and it is the card's whole rule: only a heading goes above it, and only
-	 * an error and fine print go below it. every figure a donor reads — the presets, the amount they
+	 * `--_t-md` is the base. the ladder stated here is shared: this block sits on `:host` and
+	 * on a donor page's `[data-donate-root]` alike
+	 * (packages/app/src/lib/donate/page-root.tsx), so its upper steps are the page's and the
+	 * supporter area's headings besides the card's, and they keep their figures here. the
+	 * card's own rule — nothing the card draws goes above the base at any host root, and the
+	 * base itself stops at the clamped root's 16px ceiling — is stated on the
+	 * card node alone, in the `[part~='card']` block after this one, which collapses
+	 * `--_t-lg` and `--_t-xl` to the base for the card's descendants and for nothing outside
+	 * it. every figure a donor reads on the card — the presets, the amount they
 	 * type, the currency symbol beside it — sits on that base, because a figure set larger than the
 	 * field it is typed into is a size that ranks the two rather than a size that reads. the entry is
 	 * told apart from the shortcuts by its edge and its caret instead (`[part~='amount-input']` in
-	 * ./parts.css); the box is the one floor for both (`--_row-min` below). the exception is the label
-	 * on the button that sends the gift, which is the registry's large button and takes that
-	 * button's own `--ds-text-lg` (`.ds-btn-lg` in ../registry/styles/button-css.css), a step over
-	 * the base.
+	 * ./parts.css); the box is the one floor for both (`--_row-min` below). a heading on the card
+	 * and the label on the button that sends the gift stand at the base too, told apart by
+	 * weight, colour and spacing alone: the heading by `--_w-bold` below, and the button by
+	 * the card-scoped hold on `.ds-btn-lg` in ./parts.css (the twelfth gap above).
 	 *
-	 * the ladder stops at `--_t-xl`, which is the receipt's total once the takeover has it, and the
-	 * coin amount on the address screen that stands where that total would, and the largest thing
-	 * this card draws. a step above it is a step nothing on a donation form is ever
-	 * set at: the one figure that earns a size of its own already has one.
+	 * `--_t-lg` and `--_t-xl` stay as the names their card consumers already read — the
+	 * headings and the receipt's total — and inside the card both collapse to the base, so
+	 * no consumer of either step inside the card renders above it at any host root.
+	 * "caps every type step at 16px inside the card under a host that inflated it" in
+	 * ./tokens.browser.spec.ts pins that ladder inside the card; the rendered-text hold is
+	 * "draws nothing over 16px on a host whose root is 40px" in ./parts.browser.spec.ts.
 	 */
 	--_t-xs: 0.75em;
 	--_t-sm: 0.875em;
@@ -338,14 +363,13 @@
 	 * three weights, sized for an inherited host face: a host's face may ship 400 and 700 and
 	 * nothing between, as Arial does, and CSS weight matching resolves 500 down to 400 there while
 	 * resolving 600 up to 700. 600 (`--_w-bold`) is therefore the primary emphasis weight (headings,
-	 * group legends, standalone labels), and 300 appears nowhere.
+	 * standalone group legends, and standalone labels), while `Your name`'s registry
+	 * `.ds-input-group-legend` uses weight 500 per ../registry/styles/input-group-css.css; 300
+	 * appears nowhere.
 	 *
 	 * `--_w-medium` (500) sits between `--_w-normal` and `--_w-bold` for choice controls
 	 * (`[part~='frequency-option']` resting and chosen, `[part~='amount-option'][part~='selected']`,
-	 * payment rows' `.head`) and floated sub-field labels (`.floating > [part~='label']`), which
-	 * read a step lighter than the `--_w-bold` group legend over them. on a face that ships 500 it
-	 * separates from both 400 and 600; on one that maps 500 to 400, the floated label still sits
-	 * lighter than the 700 legend.
+	 * payment rows' `.head`). on a face that ships 500 it separates from both 400 and 600.
 	 *
 	 * the registry states its weights on its component classes (`--ds-font-weight-medium` on
 	 * `.ds-label`) and as no variable a local rule can read, so these are the form's own.
@@ -487,30 +511,6 @@
 	--_adorn-lead: calc(var(--_root-size) * 2.25);
 
 	/*
-	 * the floating label's geometry, and the whole of it is one length: the inline inset both a
-	 * box's own words and the label resting inside it start at (`.floating` in ./parts.css).
-	 *
-	 * the block axis is not here and is no omission. where the label stands is stated against the
-	 * box's own box in both states — centred in it, and half of it higher — so the only length that
-	 * construction spends is one the box already had. a token for it would be this file stating a
-	 * height the field's own rule is what settles.
-	 *
-	 * off the clamped root rather than in `em`, for the reason `--_adorn-trail` above is: the box
-	 * and the label standing inside it are drawn at two sizes — the words at `max(16px, 1em)` and
-	 * the label at `--_t-md` resting and `--_t-xs` floated — so an `em` resolves to a different
-	 * length on each of them, and this is the length the box and the resting label have to agree on
-	 * exactly. a resting label whose inline start missed the words' by a pixel is the one
-	 * misalignment a donor reads, because the label is what the words replace. the floated seat is
-	 * the box's own corner and reads nothing from here, so this length holds whatever step the label
-	 * shrinks to.
-	 *
-	 * it is `--_sp3`'s own step, off the root rather than off whatever box reads it, and a box in
-	 * one of these rows pads to it instead of to `--_sp3`: one length for the two rules rather than
-	 * one each, so they cannot come to disagree.
-	 */
-	--_label-lead: calc(var(--_root-size) * 0.75);
-
-	/*
 	 * how far each mark stands off the field's own border — not off the strip it stands in, which is
 	 * a box wide enough to hold it rather than a measurement of where it sits.
 	 *
@@ -523,8 +523,8 @@
 	 * be closed by nudging one of the two.
 	 *
 	 * off the clamped root like the strips above, and for the reason the strips are: a mark and its
-	 * inset are the same drawing, so an inset that stood still while the glyph beside it grew a fifth
-	 * across [15px, 18px] would read tighter to the border at one end of the band than at the other.
+	 * inset are the same drawing, so an inset that stood still while the glyph beside it grew
+	 * across [15px, 16px] would read tighter to the border at one end of the band than at the other.
 	 * one root and three quarters of one, which is 16px and 12px at the root a host who touched
 	 * nothing resolves to.
 	 */
@@ -598,7 +598,7 @@
 	 *
 	 * off the clamped root rather than in `em`, for the reason `--_adorn-trail` above is: it is a
 	 * drawn object standing beside words set at a size of their own, and an `em` would resolve it
-	 * against whichever row it was dropped into. the root is clamped into [15px, 18px], so no host
+	 * against whichever row it was dropped into. the root is clamped into [15px, 16px], so no host
 	 * root can shrink it.
 	 *
 	 * none of these is a target. the target is the label the switch sits inside, which carries
@@ -652,7 +652,7 @@
 	 *
 	 * off the clamped root rather than in `em`, for the reason the switch above is: a drawn object
 	 * sized in `em` resolves against whichever box it is dropped into, and a shape three of which
-	 * have to read as one row is the last thing that should. the root is clamped into [15px, 18px],
+	 * have to read as one row is the last thing that should. the root is clamped into [15px, 16px],
 	 * so no host root can shrink it either.
 	 *
 	 * a size of its own rather than a spacing step, because a drawn shape is not a gap: the spacing
@@ -758,6 +758,36 @@
 	--_move-state: var(--_dur-fast) var(--_ease-enter);
 	--_move-enter: var(--_dur-screen) var(--_ease-enter);
 	--_move-press: var(--_dur-fast) var(--_ease-exit);
+}
+
+/*
+ * the card's own cap, on the card node alone: inside `[part~='card']` the size is the clamped
+ * root and the ladder's two steps over the base collapse to it, so no consumer of either step
+ * there renders above the base, and the base stops at the clamped root's 16px ceiling. the
+ * size is restated here rather than taken from `:host` above, because a page rule matching
+ * the element itself outranks that block ("draws nothing over 16px under a host rule on the
+ * element itself" in ./parts.browser.spec.ts holds it). the card node carries that part
+ * in the shadow tree (../views.ts and ../element.ts), and this sheet is adopted in that
+ * tree, so the collapse reaches every descendant the card draws there — its headings, its
+ * receipt's total and the `block-size` sums in ./layout.css and ./parts.css that read the
+ * same steps — and, through inheritance across each nested root's host and each slot, the
+ * rows and panels standing inside it. on a donor page this sheet is also linked in the
+ * light DOM, where no node carries the part outside the element's shadow tree, so the
+ * page's and the supporter area's own text keeps the shared ladder above.
+ */
+[part~='card'] {
+	font-size: var(--_root-size);
+	--_t-lg: var(--_t-md);
+	--_t-xl: var(--_t-md);
+}
+
+/*
+ * every top node in the shadow tree at the same size, the spoken region beside the card
+ * included: it is the card's sibling rather than its child (../views.ts), so the card's
+ * own statement covers nothing that is said out loud.
+ */
+:host > * {
+	font-size: var(--_root-size);
 }
 
 /*
@@ -953,20 +983,12 @@
 	/*
 	 * the box a donor ticks, where the form draws it (the `[part~='checkbox']` rules in ./parts.css)
 	 * and where the registry does (`.ds-checkbox` there), takes the inner corner up to `soft`'s and no
-	 * further. it is 15px to 18px across the
+	 * further. it is 15px to 16px across the
 	 * clamp band, so `round`'s inner corner would draw it a circle — and a round box beside a sentence
 	 * reads as a radio, which is a second kind of control saying something this one does not. so
 	 * `round` holds it at the registry's control corner below.
 	 */
 	--_r-box: var(--_r-in);
-
-	/*
-	 * how far short of the box's inline end a floated label's band is cut
-	 * (`.floating > [part~='label']` in ./parts.css): the box's inner corner radius, so 0 under
-	 * `square`. the inline-start end takes no inset: the words start at the box's own edge, and the
-	 * band reaches `--_focus-width` past it, the width of every ring and outline a floating box takes.
-	 */
-	--_label-inset: var(--_r-in);
 }
 
 @container style(--donate-corner: square) {

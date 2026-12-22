@@ -1,0 +1,301 @@
+/* the registry's input group as plain css, no tailwind: a named fieldset of
+   separate 56px inset-floating-label boxes in an 8px grid, for both <input>
+   and <select>, with per-box errors via field-css's .ds-field-err. reads only
+   the variables the `variables` item declares, so a theme, `.dark` and
+   `.light` recolor it like the React InputGroup, FloatingField and
+   FloatingSelect it mirrors.
+
+   the spacing step, the type ladder, the font weights and the easing live only
+   in tailwind's theme; they are declared here under ds- names with the same
+   values, and input-group-css.test.tsx holds them equal. */
+
+/* block display on <fieldset> because browsers ignore flex gap after <legend>;
+   container-type: inline-size lets the grid breakpoints respond to the group's
+   own width rather than the viewport. */
+.ds-input-group-fieldset {
+  box-sizing: border-box;
+  display: block;
+  container-type: inline-size;
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+/* sits 4px above the grid, matching .ds-field > .ds-label */
+.ds-input-group-legend {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-medium: 500;
+  box-sizing: border-box;
+  display: block;
+  padding: 0;
+  margin-block: 0 calc(var(--ds-spacing) * 1);
+  margin-inline: 0;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-medium);
+  color: var(--gray-12);
+}
+
+/* align-items: flex-start keeps a per-box error from stretching its neighbor;
+   .ds-input-group-pair breaks at 20rem so it stays 2-column at 375px */
+.ds-input-group,
+.ds-input-group-pair {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: calc(var(--ds-spacing) * 2);
+  align-items: flex-start;
+}
+@container (width >= 36rem) {
+  .ds-input-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ds-group-span-2 {
+    grid-column: span 2 / span 2;
+  }
+}
+@container (width >= 20rem) {
+  .ds-input-group-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ds-group-item {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ds-spacing) * 1);
+  min-inline-size: 0;
+}
+.ds-group-item > .ds-field-err {
+  --ds-text-xs-lh: calc(1 / 0.75);
+  margin: 0;
+  line-height: var(--ds-text-xs-lh);
+}
+
+.ds-float-box {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  box-sizing: border-box;
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  min-block-size: calc(var(--ds-spacing) * 14);
+  border-radius: var(--radius);
+  border: 1px solid var(--input);
+  background-color: var(--surface);
+  transition-property: border-color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-float-box:has(> .ds-float-input:focus-visible),
+.ds-float-box:has(> .ds-float-select:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ds-float-box:has(> .ds-float-input:disabled),
+.ds-float-box:has(> .ds-float-input[aria-disabled="true"]),
+.ds-float-box:has(> .ds-float-select:disabled),
+.ds-float-box:has(> .ds-float-select[aria-disabled="true"]) {
+  pointer-events: none;
+  cursor: not-allowed;
+}
+.ds-float-box:has(> .ds-float-input:disabled),
+.ds-float-box:has(> .ds-float-input[aria-disabled="true"]),
+.ds-float-box:has(> .ds-float-input[readonly]),
+.ds-float-box:has(> .ds-float-select:disabled),
+.ds-float-box:has(> .ds-float-select[aria-disabled="true"]) {
+  background-color: var(--gray-3);
+}
+.ds-float-box:has(> .ds-float-input[aria-invalid="true"]),
+.ds-float-box:has(> .ds-float-select[aria-invalid="true"]) {
+  border-color: var(--destructive);
+}
+/* :user-invalid stays out of :not(), which is not forgiving; the :user-invalid
+   rule below has the same specificity and comes later, so it keeps its edge */
+@media (hover: hover) and (pointer: fine) {
+  .ds-float-box:hover:not(
+    :has(
+      > .ds-float-input:disabled,
+      > .ds-float-input[readonly],
+      > .ds-float-input[aria-disabled="true"],
+      > .ds-float-input[aria-invalid="true"],
+      > .ds-float-select:disabled,
+      > .ds-float-select[aria-disabled="true"],
+      > .ds-float-select[aria-invalid="true"]
+    )
+  ) {
+    border-color: var(--input-hover);
+  }
+}
+.ds-float-box:has(> .ds-float-input:user-invalid:not([data-manual-invalid])),
+.ds-float-box:has(> .ds-float-select:user-invalid:not([data-manual-invalid])) {
+  border-color: var(--destructive);
+}
+
+/* full-box hit area inside the 1px border (54px + 2px = 56px) */
+.ds-float-input,
+.ds-float-select {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  box-sizing: border-box;
+  display: block;
+  inline-size: 100%;
+  min-block-size: calc(var(--ds-spacing) * 14 - 2px);
+  margin: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 1px);
+  background-color: transparent;
+  padding-block: calc(var(--ds-spacing) * 6.25) calc(var(--ds-spacing) * 2.25);
+  padding-inline: calc(var(--ds-spacing) * 3);
+  font-family: inherit;
+  letter-spacing: inherit;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  color: var(--gray-12);
+  outline: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-float-input::placeholder {
+  color: transparent;
+}
+.ds-float-select {
+  appearance: none;
+  cursor: pointer;
+  padding-inline-end: calc(var(--ds-spacing) * 10);
+}
+.ds-float-select:disabled,
+.ds-float-select[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.ds-float-box:has(> .ds-float-input:disabled) > .ds-float-input,
+.ds-float-box:has(> .ds-float-input[aria-disabled="true"]) > .ds-float-input,
+.ds-float-box:has(> .ds-float-input[readonly]) > .ds-float-input,
+.ds-float-box:has(> .ds-float-select:disabled) > .ds-float-select,
+.ds-float-box:has(> .ds-float-select[aria-disabled="true"]) > .ds-float-select {
+  color: var(--gray-11);
+}
+
+.ds-float-label {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
+  --ds-text-xs-lh: calc(1 / 0.75);
+  --ds-font-weight-normal: 400;
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  box-sizing: border-box;
+  pointer-events: none;
+  position: absolute;
+  inset-block-start: calc(var(--ds-spacing) * 4.25);
+  inset-inline: calc(var(--ds-spacing) * 3);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-normal);
+  color: var(--gray-11);
+  transition-property: inset-block-start, font-size, line-height, color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-float-box:has(> .ds-float-select) > .ds-float-label {
+  inset-inline-end: calc(var(--ds-spacing) * 10);
+}
+.ds-float-box:focus-within > .ds-float-label {
+  inset-block-start: calc(var(--ds-spacing) * 1.75);
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
+  color: var(--accent-11);
+}
+.ds-float-box:has(> .ds-float-input[readonly]) > .ds-float-label {
+  color: var(--gray-11);
+}
+.ds-float-box:has(> .ds-float-input:not(:placeholder-shown)) > .ds-float-label {
+  inset-block-start: calc(var(--ds-spacing) * 1.75);
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
+}
+.ds-float-box:has(> .ds-float-input:-webkit-autofill) > .ds-float-label {
+  inset-block-start: calc(var(--ds-spacing) * 1.75);
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
+}
+.ds-float-box:has(> .ds-float-input[aria-invalid="true"]) > .ds-float-label,
+.ds-float-box:has(> .ds-float-select[aria-invalid="true"]) > .ds-float-label {
+  color: var(--destructive-subtle-fg);
+}
+.ds-float-box:has(> .ds-float-input:user-invalid:not([data-manual-invalid]))
+  > .ds-float-label,
+.ds-float-box:has(> .ds-float-select:user-invalid:not([data-manual-invalid]))
+  > .ds-float-label {
+  color: var(--destructive-subtle-fg);
+}
+.ds-float-box:has(> .ds-float-select):not(
+    :has(> .ds-float-select option[value=""]:checked)
+  )
+  > .ds-float-label {
+  inset-block-start: calc(var(--ds-spacing) * 1.75);
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-text-xs-lh);
+}
+/* 1em keeps (optional) at the 12px floor when floated; empty alt text keeps
+   both markers out of the accessible name */
+.ds-float-label[data-required="true"]::after {
+  content: " *" / "";
+  color: var(--destructive-subtle-fg);
+}
+.ds-float-label[data-required="false"]::after {
+  content: " (optional)" / "";
+  font-size: 1em;
+  font-weight: var(--ds-font-weight-normal);
+  color: var(--gray-11);
+}
+.ds-float-box:has(> .ds-float-input[aria-invalid="true"])
+  > .ds-float-label[data-required="false"]::after,
+.ds-float-box:has(> .ds-float-select[aria-invalid="true"])
+  > .ds-float-label[data-required="false"]::after {
+  color: var(--destructive-subtle-fg);
+}
+.ds-float-box:has(> .ds-float-input:user-invalid:not([data-manual-invalid]))
+  > .ds-float-label[data-required="false"]::after,
+.ds-float-box:has(> .ds-float-select:user-invalid:not([data-manual-invalid]))
+  > .ds-float-label[data-required="false"]::after {
+  color: var(--destructive-subtle-fg);
+}
+
+/* pointer-events: none lets a click on the chevron open the native select */
+.ds-float-chevron {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: block;
+  position: absolute;
+  inset-inline-end: calc(var(--ds-spacing) * 3);
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: calc(var(--ds-spacing) * 5);
+  block-size: calc(var(--ds-spacing) * 5);
+  pointer-events: none;
+  color: var(--gray-11);
+}
+
+/* a text control under 16px makes iOS Safari zoom on focus: on a coarse
+   pointer the value steps up to 16px while line-height stays 1.25rem so the
+   box holds its 56px height */
+@media (pointer: coarse) {
+  .ds-float-input,
+  .ds-float-select {
+    font-size: max(16px, var(--ds-rem, 1rem));
+    line-height: calc(1.25 * var(--ds-rem, 1rem));
+  }
+}

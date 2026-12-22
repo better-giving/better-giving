@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderEmail } from '../render';
-import { FONT_MONO, FONT_SANS, OUTLOOK_MONO, OUTLOOK_SANS } from '../tokens';
+import { FONT_MONO, FONT_SANS } from '../tokens';
 import * as receipt from '../templates/receipt';
 
 // Outlook for Windows reads the first name of a font-family list and sets Times New Roman when
@@ -46,11 +46,9 @@ describe('the Outlook font fallback', () => {
 		const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
 		expect(head).toContain(block);
 		expect(block).toMatch(/^<!--\[if mso\]><style>.*<\/style><!\[endif\]-->$/);
-		expect(block).toContain(`font-family:${OUTLOOK_SANS} !important`);
-		expect(block).toContain(`font-family:${OUTLOOK_MONO} !important`);
+		expect(block).toContain('font-family:Arial, sans-serif !important');
+		expect(block).toContain("font-family:Consolas, 'Courier New', monospace !important");
 		expect(block).toContain('mso-font-alt:Arial');
-		expect(OUTLOOK_SANS).toBe('Arial, sans-serif');
-		expect(OUTLOOK_MONO).toBe("Consolas, 'Courier New', monospace");
 	});
 
 	it('adds no web font and no link', async () => {
@@ -74,7 +72,6 @@ describe('the Outlook font fallback', () => {
 	it('keeps the title, escaped, in the head beside the block', async () => {
 		const { html, subject } = await MESSAGE;
 		const title = /<title>(.*?)<\/title>/.exec(html)?.[1];
-		expect(title).toBeDefined();
 		expect(title?.replaceAll('&#x27;', "'").replaceAll('&amp;', '&')).toBe(subject);
 	});
 

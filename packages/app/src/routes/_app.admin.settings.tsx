@@ -5,9 +5,8 @@ import { staff } from '../context';
 import type { Route } from './+types/_app.admin.settings';
 
 // Settings is no page of its own: its sections are ./_app.admin.settings_.organisation.tsx and
-// ./_app.admin.settings_.mail.tsx (organisation only on a hosted site), and the rail's Settings
-// row is their parent ($lib/admin/destinations.ts). an address that names Settings alone lands on
-// the first.
+// ./_app.admin.settings_.mail.tsx, and the rail's Settings row is their parent
+// ($lib/admin/destinations.ts). an address that names Settings alone lands on the first.
 //
 // a member is answered not-found here as on every section, rather than sent on to one, so the
 // redirect says nothing a member's session may not know.

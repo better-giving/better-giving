@@ -55,6 +55,7 @@ const COMPONENT_SHEETS = [
 	'badge-css',
 	'card-css',
 	'field-css',
+	'input-group-css',
 	'select-css',
 	'switch-css',
 	'state-card-css',
@@ -84,7 +85,9 @@ const COMPONENT_SHEETS = [
 	'list-row-css',
 	'sort-header-css',
 	'column-filter-css',
-	'filter-chips-css'
+	'filter-chips-css',
+	'combobox-css',
+	'multi-select-css'
 ];
 
 /** the specifiers a sheet `@import`s into the `registry` layer. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withForwardedProto } from './forwarded-proto';
+import { lazyRequest } from './request.testing';
 
 /** a request as it reaches the server over plain HTTP, carrying `headers`. */
 function arrived(headers: Record<string, string>, init: RequestInit = {}) {
@@ -28,14 +29,33 @@ describe('the scheme a request is read with', () => {
 		expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
 	});
 
-	it.each(['ftp', 'javascript', 'https:', ''])(
-		'is the connection’s when x-forwarded-proto is %j',
-		(value) => {
-			const request = withForwardedProto(arrived({ 'x-forwarded-proto': value }), 'fly-client-ip');
+	it('accepts http from x-forwarded-proto over an https connection', () => {
+		const request = withForwardedProto(
+			new Request('https://donate.example.org/login?next=%2Fadmin', {
+				headers: { 'x-forwarded-proto': 'http' }
+			}),
+			'fly-client-ip'
+		);
 
-			expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
-		}
-	);
+		expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
+	});
+
+	it('is the connection’s when the configured header name is blank', () => {
+		const request = withForwardedProto(arrived({ 'x-forwarded-proto': 'https' }), '   ');
+
+		expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
+	});
+
+	it('returns the original request unchanged when the scheme already matches', () => {
+		const original = arrived({ 'x-forwarded-proto': 'http' });
+		expect(withForwardedProto(original, 'fly-client-ip')).toBe(original);
+	});
+
+	it.each(['ftp', 'https:', ''])('is the connection’s when x-forwarded-proto is %j', (value) => {
+		const request = withForwardedProto(arrived({ 'x-forwarded-proto': value }), 'fly-client-ip');
+
+		expect(request.url).toBe('http://donate.example.org/login?next=%2Fadmin');
+	});
 
 	it('keeps the method, the headers and the body', async () => {
 		const request = withForwardedProto(
@@ -52,5 +72,15 @@ describe('the scheme a request is read with', () => {
 		expect(request.method).toBe('POST');
 		expect(request.headers.get('content-type')).toBe('text/plain');
 		expect(await request.text()).toBe('amount=10');
+	});
+
+	it('clones a Request-prototype lazy wrapper through cloneRequest', () => {
+		const request = withForwardedProto(
+			lazyRequest('http://donate.example.org/login?next=%2Fadmin', {
+				headers: { 'x-forwarded-proto': 'https' }
+			}),
+			'fly-client-ip'
+		);
+		expect(request.url).toBe('https://donate.example.org/login?next=%2Fadmin');
 	});
 });

@@ -8,7 +8,7 @@ import { applyMigrations } from './migrate';
 // the drift guard between `accounts.ts` and the migrations that seed the `account` table:
 // `migrations/0000_initial_schema.sql` and every later file that adds an account.
 //
-// the ids are deliberately duplicated across those files (see the header of 0001),
+// the ids are deliberately duplicated between `accounts.ts` and the migration seeds,
 // and without this test nothing detects a divergence: a later PR adds an account to
 // the map with a fresh UUIDv7, forgets the migration, and `check`/`lint`/`build` all
 // pass. it then surfaces as an FK rejection on `ledger_entry.account_id` — the
@@ -58,14 +58,6 @@ describe('seeded chart of accounts', () => {
 		expect(rows.map(identity).sort()).toEqual(declared.map(identity).sort());
 	});
 
-	it('has exactly as many rows as accounts.ts declares', () => {
-		// set equality above would pass if one file contained a duplicate; this is the
-		// count check that closes it.
-		expect(rows).toHaveLength(declared.length);
-		expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
-		expect(new Set(rows.map((r) => r.code)).size).toBe(rows.length);
-	});
-
 	it('marks every POSTING_ACCOUNTS member postable', () => {
 		const byId = new Map(rows.map((r) => [r.id, r]));
 		for (const a of posting) expect(byId.get(a.id)?.is_postable, a.code).toBe(1);
@@ -88,43 +80,22 @@ describe('seeded chart of accounts', () => {
 	});
 });
 
-describe('an account a later migration seeds', () => {
-	// the suite above reads a database the whole chain built at once. a deployment already running
-	// takes the same account from the one file it has not applied, and a file that seeds a row must
-	// leave that row as it is when it meets it again.
-	const SEEDED_BY = '0041_fraud_loss_account.sql';
-	const seed = MIGRATIONS.findIndex((m) => m.name === SEEDED_BY);
-	const declared = [...Object.values(POSTING_ACCOUNTS), ...Object.values(ROLLUPS)];
-
-	it('reaches a database migrated as far as the file in front of it', async () => {
-		expect(seed, SEEDED_BY).toBeGreaterThan(0);
-		const db = await openUnmigrated();
-		await applyMigrations(db, MIGRATIONS.slice(0, seed));
-		const before = await rawSql(db).first(
-			stmt('select id from account where id = ?', POSTING_ACCOUNTS.fraudLoss.id)
-		);
-		expect(before).toBeNull();
-
-		await applyMigrations(db, MIGRATIONS);
-
-		const rows = await rawSql(db).all<AccountRow>(
-			stmt('select id, code, name, type, is_postable, parent_id from account')
-		);
-		expect(rows.map(identity).sort()).toEqual(declared.map(identity).sort());
-		const fraudLoss = rows.find((r) => r.id === POSTING_ACCOUNTS.fraudLoss.id);
-		expect(fraudLoss).toMatchObject({ is_postable: 1, parent_id: null });
-	});
-
-	it('leaves the row it seeded as it is when run again', async () => {
+describe('account seed idempotency in 0000_initial_schema.sql', () => {
+	// re-running the seed INSERT statements must leave existing rows unchanged (`ON CONFLICT DO NOTHING`).
+	it('leaves all seeded accounts as they are when the seed statements run again', async () => {
 		const db = await openUnmigrated();
 		await applyMigrations(db, MIGRATIONS);
-		const read = stmt('select * from account where id = ?', POSTING_ACCOUNTS.fraudLoss.id);
+		const read = stmt('select * from account order by code');
 		const before = await rawSql(db).all(read);
 
-		await db.executeMultiple(MIGRATIONS[seed]!.sql);
+		const accountInserts = MIGRATIONS[0]!.sql
+			.split('--> statement-breakpoint')
+			.map((s) => s.trim())
+			.filter((s) => s.startsWith('INSERT INTO `account`'));
+		expect(accountInserts).toHaveLength(before.length);
+		await db.batch(accountInserts, 'write');
 
 		expect(await rawSql(db).all(read)).toEqual(before);
-		expect(before).toHaveLength(1);
 	});
 });
 

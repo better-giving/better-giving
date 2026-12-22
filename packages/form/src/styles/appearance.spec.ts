@@ -112,7 +112,11 @@ describe('stripeAppearance', () => {
 				backgroundColor: 'oklch(0.991 0.002 286)',
 				// the length `[part~='field']` in ./parts.css draws the card's own fields at, worn
 				// here a second time: the box a donor types into is one size wherever it is painted.
-				fontSize: '16px'
+				fontSize: '16px',
+				// and the registry text box's own sum around it, so the card fields stand at the
+				// height of the boxes beside them rather than the taller one the flat theme pads to.
+				padding: '10px',
+				lineHeight: '22.8571px'
 			},
 			// a refused field is drawn as the card's own refused field is: the danger edge and one
 			// pixel of it inside, at rest rather than only under the pointer.
@@ -187,15 +191,69 @@ describe('stripeAppearance', () => {
 
 	it("draws the typed field at the length the card's own fields carry", () => {
 		// both halves of `[part~='field']` in ./parts.css, which the root the provider is given sits
-		// under: the floor holds at the bottom of the clamp band, and the root wins at the top of it.
+		// under: the floor holds at the bottom of the clamp band, and the root holds at its top.
 		const floored = stripeAppearance(reader({ 'font-size': '15px' }));
-		const raised = stripeAppearance(reader({ 'font-size': '18px' }));
+		const raised = stripeAppearance(reader({ 'font-size': '16px' }));
 
 		expect(floored.rules['.Input']?.fontSize).toBe('16px');
-		expect(raised.rules['.Input']?.fontSize).toBe('18px');
+		expect(raised.rules['.Input']?.fontSize).toBe('16px');
 		// and the field is never dragged under that floor by the root the rows set: a base moved
 		// down here is a field a donor types into zooming the page it is painted on.
 		expect(floored.variables.fontSizeBase).toBe('13.125px');
+	});
+
+	it('pads and lines the typed field at a floored and a raised root', () => {
+		// `.ds-field-input` in ../registry/styles/field-css.css: two and a half spacing units of
+		// padding around a line 1.25 / 0.875 of the field's size, plus the edge. both halves follow
+		// the card's root, and the line follows the floored size rather than the root itself.
+		const floored = stripeAppearance(reader({ 'font-size': '15px' }));
+		const raised = stripeAppearance(reader({ 'font-size': '16px' }));
+
+		expect(floored.rules['.Input']).toMatchObject({ padding: '9.375px', lineHeight: '22.8571px' });
+		expect(raised.rules['.Input']).toMatchObject({ padding: '10px', lineHeight: '22.8571px' });
+	});
+
+	// the boundary pin: an 18px root cannot reach this module through the card's cascade, whose
+	// clamp stops at 16px (./tokens.css), but the probe that reads the root is a light-DOM node
+	// a host page can move past it (./resolve.ts), so the root is clamped here and every size
+	// derived from it — the rows' base, the spacing unit, the rails' pads, the field and its
+	// padding — stands at the 16px root's figures rather than at 18px ones.
+	it('clamps a root over the cap at the boundary, and every size derived from it with it', () => {
+		const over = stripeAppearance(reader({ 'font-size': '18px' }));
+
+		expect(over.variables.fontSizeBase).toBe('14px');
+		expect(over.variables.accordionItemLabelFontSize).toBe('14px');
+		expect(over.variables.spacingUnit).toBe('4px');
+		expect(over.variables.accordionItemSpacing).toBe('20px');
+		expect(over.rules['.Input']).toMatchObject({
+			fontSize: '16px',
+			padding: '10px',
+			lineHeight: '22.8571px'
+		});
+		expect(over.rules['.Label']?.fontSize).toBe('14px');
+		expect(over.rules['.AccordionItem']).toMatchObject({
+			paddingTop: '12px',
+			paddingBottom: '12px',
+			paddingLeft: '16px',
+			paddingRight: '16px'
+		});
+	});
+
+	// each half is sent on its own resolving, so each is dropped on its own.
+	it('sends the line but not the padding when the spacing unit did not resolve', () => {
+		// an `em` padding inside the frame resolves against whatever size the provider applied.
+		const appearance = stripeAppearance(reader({ '--_sp1': '' }));
+
+		expect(appearance.rules['.Input']).toMatchObject({ lineHeight: '22.8571px' });
+		expect(appearance.rules['.Input']).not.toHaveProperty('padding');
+	});
+
+	it('sends the padding but not the line when the root did not resolve', () => {
+		// a line with no field size under it has nothing to be a share of; an absolute unit still pads.
+		const appearance = stripeAppearance(reader({ '--_sp1': '4px', 'font-size': '' }));
+
+		expect(appearance.rules['.Input']).toMatchObject({ padding: '10px' });
+		expect(appearance.rules['.Input']).not.toHaveProperty('lineHeight');
 	});
 
 	it('converts em lengths against the root the form actually resolved to', () => {
@@ -291,7 +349,9 @@ describe('stripeAppearance', () => {
 		expect(appearance.rules['.Input']).toEqual({
 			borderRadius: '4px',
 			backgroundColor: 'oklch(0.991 0.002 286)',
-			fontSize: '16px'
+			fontSize: '16px',
+			padding: '10px',
+			lineHeight: '22.8571px'
 		});
 	});
 
@@ -303,7 +363,9 @@ describe('stripeAppearance', () => {
 		expect(appearance.rules['.Input']).toEqual({
 			borderRadius: '4px',
 			backgroundColor: 'oklch(0.991 0.002 286)',
-			fontSize: '16px'
+			fontSize: '16px',
+			padding: '10px',
+			lineHeight: '22.8571px'
 		});
 	});
 

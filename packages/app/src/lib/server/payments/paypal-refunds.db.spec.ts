@@ -625,6 +625,7 @@ describe('a PayPal refund of one monthly charge', () => {
 		const plans = await db.select({ status: recurringPlan.status }).from(recurringPlan);
 		expect(plans).toEqual([{ status: 'active' }]);
 		// only reads went out: nothing asked the commitment to stop or change.
+		expect(calls.length).toBeGreaterThan(0);
 		expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
 	});
 });

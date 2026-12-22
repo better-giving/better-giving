@@ -24,7 +24,6 @@ import { STAFF_USER_ID } from '$lib/server/auth';
 import { staffGate } from '$lib/server/auth/gate';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { identityMissing } from '$lib/server/org/identity';
-import { isSponsored } from '$lib/server/payments/factory';
 import { database, platform, staff } from '../context';
 import { UnframedError } from '../unframed-error';
 import type { Route } from './+types/_app';
@@ -112,7 +111,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 		orgLogo: logo === null ? null : imageSrc(logo),
 		staff: { name: user.name, email: user.email },
 		deployer: user.id === STAFF_USER_ID,
-		hosted: isSponsored(context.get(platform).env),
 		viewerZone: parseViewerZone(cookieValue(request.headers, VIEWER_ZONE_COOKIE)),
 		railCollapsed: parseRail(request.headers.get('cookie'))
 	};
@@ -150,8 +148,8 @@ function Frame({ data, children }: { readonly data: LayoutData; readonly childre
 			orgName={data.orgName ?? APP_NAME}
 			orgLogo={data.orgLogo ?? undefined}
 			home={data.homePage ? HOME : DASHBOARD}
-			groups={destinationGroupsFor(data.deployer, data.hosted)}
-			current={currentDestination(pathname, data.hosted)}
+			groups={destinationGroupsFor(data.deployer)}
+			current={currentDestination(pathname)}
 			staff={data.staff}
 			// a form post and not a call: writes are actions in this app (AGENTS.md → Boundaries). the
 			// action is a route of its own (./_app.admin.sign-out.ts) because the way out is on every

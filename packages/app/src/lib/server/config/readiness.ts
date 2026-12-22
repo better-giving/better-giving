@@ -3,7 +3,6 @@ import { FOLD_LABELS, JOB_NOTES, JOB_WORDS, SETUP_JOBS } from '@better-giving/op
 import { identityMissing } from '../org/identity';
 import type { OrgProfile } from '../db/schema';
 import type { ProcessorName } from '../payments/provider';
-import { sponsorTransport } from '../payments/sponsor-transport';
 import type { ConfigEnv } from './env';
 import { MAIL_SMTP_VARS } from './env';
 
@@ -17,10 +16,10 @@ import { MAIL_SMTP_VARS } from './env';
 // of either is spelled here.** a deployment calling the same job two things is a reader working out
 // whether they are two jobs or one.
 //
-// **the site list is no job here.** this deployment takes gifts on the donation page it serves at
-// `/` on its own address whether or not an organisation has a website of its own, so a line
+// **a form's sites are no job here.** this deployment takes gifts on the donation page it serves
+// at `/` on its own address whether or not an organisation has a website of its own, so a line
 // waiting on a typed site would call a deployment that is taking gifts unfinished. an operator who
-// does have a website lists it under Donation forms; nothing on this side reads it.
+// does have a website adds it to a form; nothing on this side reads it.
 //
 // **every fact is read on this deployment, from the values it was started with and its own rows.**
 // nothing here reaches Stripe, dials a mail host or asks any third party anything: a page that
@@ -91,17 +90,12 @@ const allSet = (config: ConfigEnv, names: readonly (keyof ConfigEnv)[]): boolean
  *
  * a pair rather than a flat list of everything payments needs, because the four are alternatives:
  * an organisation on any one of them alone holds no key for the other three and is set up.
- *
- * the sponsor's pair is the one that holds its events value: provisioning sets the key and the
- * secret together, and the sponsor is on only where both are (`PROCESSORS` in
- * ../payments/factory.ts).
  */
 const CHARGE_PAIRS: Readonly<Record<ProcessorName, readonly (keyof ConfigEnv)[]>> = {
 	stripe: ['STRIPE_SECRET_KEY', 'STRIPE_PUBLISHABLE_KEY'],
 	paypal: ['PAYPAL_CLIENT_ID', 'PAYPAL_CLIENT_SECRET'],
 	chariot: ['CHARIOT_API_KEY', 'CHARIOT_CONNECT_ID'],
-	nowpayments: ['NOWPAYMENTS_API_KEY', 'NOWPAYMENTS_OUTCOME_CURRENCY'],
-	sponsor: ['SPONSOR_API_KEY', 'SPONSOR_EVENTS_SECRET']
+	nowpayments: ['NOWPAYMENTS_API_KEY', 'NOWPAYMENTS_OUTCOME_CURRENCY']
 };
 
 /**
@@ -110,9 +104,7 @@ const CHARGE_PAIRS: Readonly<Record<ProcessorName, readonly (keyof ConfigEnv)[]>
  */
 export function chargingProcessors(config: ConfigEnv): ProcessorName[] {
 	return (Object.keys(CHARGE_PAIRS) as ProcessorName[]).filter((processor) =>
-		processor === 'sponsor' && sponsorTransport(config) !== null
-			? true
-			: allSet(config, CHARGE_PAIRS[processor])
+		allSet(config, CHARGE_PAIRS[processor])
 	);
 }
 

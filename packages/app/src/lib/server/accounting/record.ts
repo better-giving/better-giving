@@ -76,8 +76,6 @@ import {
  *   the two net-asset classes — closing entries, which a bookkeeper makes in their own books.
  *   fraudLoss          — a loss the company books against an expense account of its own choosing,
  *                        and never one the QuickBooks screen asks an operator to pick.
- *   grantIncome        — a hosted site's sponsor payouts, posted under `payout`, which ./outbox.ts
- *                        owes QuickBooks nothing for.
  *
  * an entry naming one of those is refused by name rather than posted to whichever role looked
  * closest: nothing the operator picked says where a tax liability belongs.
@@ -91,7 +89,6 @@ const ROLE_OF: Readonly<Record<PostingAccountKey, AccountRole | 'processor' | nu
 	netAssetsWithRestrictions: null,
 	donationsDeductible: 'income',
 	donationsNonDeductible: 'income',
-	grantIncome: null,
 	processorFees: 'fee',
 	fraudLoss: null
 };

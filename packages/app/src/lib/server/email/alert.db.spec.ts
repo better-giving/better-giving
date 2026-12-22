@@ -38,8 +38,7 @@ describe('mailOperator', () => {
 		await inviteMember(db, {
 			email: 'pending@example.org',
 			now: NOW,
-			actor: STAFF_USER_ID,
-			role: 'member'
+			invitedBy: null
 		});
 		const send = vi.fn<EmailProvider['send']>();
 
@@ -59,8 +58,7 @@ describe('mailOperator', () => {
 		await inviteMember(db, {
 			email: 'priya@example.org',
 			now: NOW,
-			actor: STAFF_USER_ID,
-			role: 'member'
+			invitedBy: null
 		});
 		const sent: EmailMessage[] = [];
 		const email: EmailProvider = {

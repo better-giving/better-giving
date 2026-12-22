@@ -1,193 +1,351 @@
-import { CodeChip } from '@better-giving/operator/components/data/CodeSlab';
-import { CheckboxGroup } from '@better-giving/operator/components/forms/CheckboxGroup';
-import { type ReactNode, useId } from 'react';
-import { href, Link } from 'react-router';
-import { FORM_FIELD_LABELS } from '$lib/forms/fields';
-import { unlistedSites } from '$lib/forms/input-schema';
+import { Combobox, createListCollection } from '@ark-ui/react/combobox';
+import { Mark } from '@better-giving/operator/components/status/Mark';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
+import {
+	MAX_ALLOWED_ORIGINS,
+	ORIGIN_PROBLEMS,
+	readOriginList,
+	sameOrigin,
+	sameSite,
+	siteLabel
+} from '@better-giving/operator/origins';
+import { type KeyboardEvent, useEffect, useMemo, type ReactNode, useRef, useState } from 'react';
+import { FORM_FIELD_LABELS } from '$lib/forms/fields';
+import { siteSentence } from '$lib/forms/input-schema';
 
-// where a donation form may be used: one tick box per site this deployment has listed, with this
-// form's own set ticked.
+// a form's allowed_origins is the only list there is. the suggestions come from the other
+// forms (readSiteUses in $lib/server/forms/queries.ts). removing a tag changes only this form.
 //
-// the ticked sites are the whole of where a form loads. a form is for pasting into a site and has
-// no page of its own — the deployment's donation page at `/` draws its donation box from the
-// page's own settings row, not from any form — so a form with nothing ticked loads nowhere, and the
-// group says so.
+// the deployment's donation page works whatever the list holds, so its fixed tag submits nothing.
+// the admin's input submits as new_site even before Enter, so saving a typed address keeps it
+// (formInputValues in $lib/server/forms/form-input.ts). a member's search has no name. newSitesIn
+// in the same file checks their picks on save.
 //
 // one of the group components — see ./name-fields.tsx for why each takes its own boxes rather than
 // a form.
-//
-// a form screen carries only what that form decides, and which sites exist is not one of those
-// things: the list is the deployment's and is typed on the forms list. so nothing here adds,
-// removes or edits an address — there is no Add, no Remove and no round trip, and a browser submits
-// the ticked boxes and nothing else. a group with nothing ticked submits no key at all, which
-// `.prefault([])` in `$lib/forms/input-schema.ts` is what stands in for.
-//
-// nothing here is a per-box message, and there is no per-box field to key one to. the rules live in
-// `@better-giving/operator/origins` and `$lib/forms/input-schema.ts` and their sentence comes out
-// of the schema, under the group — so what a refused save shows is one message for the group,
-// whether the schema pushed it or an action keyed it onto `allowed_origins`. that is exactly what
-// the library's `CheckboxGroup` draws: one message for the group, every box marked refused by it,
-// and every box pointed at it.
-//
-// the hint under the group says where a missing site is added, and nothing ever takes its place.
-// with nothing ticked it leads with that fact and, where there is a box to tick, what to do about
-// it. an empty state rather than a warning: a form made ahead of the site it goes on is ordinary.
-// it reads what the form holds, as the boxes are seeded, so a box ticked since is not reflected
-// until the save.
-//
-// what each box names is built from what is on the screen, because an `aria-describedby` naming a
-// hint that was not rendered describes nothing.
-//
-// for the deployer, that sentence links to the card the list is typed on — `SITES_ID` in
-// ../../../routes/_app.admin.forms._index.tsx is the fragment it lands on. that card is the
-// deployer's to change and a member's to read (its `sites` in the same file's loader), so a member
-// is told whom to ask instead, with no link.
-//
-// the fieldset is this file's and the group inside it is the library's: the legend is written here
-// and `CheckboxGroup` is mounted without one, which is the shape that component states for a group
-// already named by where it sits.
 
-const NOT_ON_ANY_SITE = 'Not on any site yet.';
-const TICK_THE_SITES = 'Tick the sites you’ll paste this form on.';
-const WHERE_A_SITE_COMES_FROM = (
-	<>
-		A site that is not here is added under{' '}
-		<Link to={`${href('/admin/forms')}#sites`}>Which sites your forms go on</Link>.
-	</>
-);
-const WHOM_A_MEMBER_ASKS =
-	'To use a site that is not here, ask the person who deployed this site to add it.';
-
-type OriginsBox = {
-	/** the group's own id, which the message under it is named from. */
-	readonly id: string;
-	/** the name every tick box carries, which is what the browser repeats per ticked value. */
-	readonly name: string;
-	/** whatever the last save refused the group with. one sentence for the whole group. */
-	readonly errors?: string[] | undefined;
-	/** the sites this form is on, as the form holds them. */
-	readonly ticked: readonly string[];
-};
+type SiteUse = { site: string; forms: string[] };
 
 type FormOriginsFieldsProps = {
-	/** the sites box, which is a group of controls rather than one. */
-	readonly box: OriginsBox;
-	/**
-	 * every site this deployment has listed, in the operator's own order, as the loader read it.
-	 *
-	 * the whole list rather than the ticked ones: an operator adding a site to this form has to see
-	 * the ones it is not on, and an empty list is a state this group says something about.
-	 */
-	readonly sites: readonly string[];
-	/** whether the viewer deployed the site, and so can add a site to the list. */
-	readonly deployer: boolean;
-	/**
-	 * the group's own submit, at the foot of the group it saves. absent on the create screen, which
-	 * has one submit for all four groups.
-	 */
+	readonly box: {
+		readonly id: string;
+		readonly name: string;
+		readonly errors?: string[] | undefined;
+		readonly selected: readonly string[];
+	};
+	readonly newSite: {
+		readonly id: string;
+		readonly name: string;
+		readonly errors?: string[] | undefined;
+		readonly initialValue?: string | undefined;
+	} | null;
+	readonly sites: readonly SiteUse[];
+	readonly ownSite: string;
+	/** the edit screen saves this group separately. create has one submit for all four groups. */
 	readonly footer?: ReactNode;
 };
 
-export function FormOriginsFields({ box, sites, deployer, footer }: FormOriginsFieldsProps) {
-	const originsError = box.errors?.[0];
+const SITES_HINT = 'The form will only load on sites listed here.';
 
-	// what makes a dropped site's box distinct from the listed box of the same address, and what
-	// names its second line. stated from `useId` rather than written down: this group is mounted
-	// once per screen today and a second mount would otherwise give two boxes one id, which names
-	// the wrong note.
-	const uid = useId();
+function otherForms(names: string[]) {
+	if (names.length <= 2) return names.join(' and ');
+	return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}
 
-	/**
-	 * the sites this form holds that the deployment no longer lists.
-	 *
-	 * a real state rather than a guard: both invariants over these two lists are read-then-write and
-	 * `Db` has no interactive transaction, so a site can leave the shared list between this page being
-	 * drawn and its save being pressed. the residue is benign on the public path — `corsHeaders` in
-	 * `$lib/server/api/cors.ts` reads the form's own column — and has to be visible and clearable.
-	 *
-	 * read off the form's own values rather than kept in state, and the seeding is what makes that
-	 * safe: conform re-renders the boxes from what was submitted, so a value arriving on a rejected
-	 * save has a box of its own — one the form holds with nothing to untick it with is a save
-	 * refused forever with nothing on the screen to act on.
-	 */
-	const orphans = unlistedSites(box.ticked, sites);
-
-	// one box per site, plus one per site the deployment has dropped.
-	//
-	// keyed by the address, which is what a box is: the value is what the browser submits, what the
-	// form holds and what `site_origin_idx` makes unique. the visible text is the address and
-	// nothing else — a name for it would be a second vocabulary for one string, and the string is
-	// what a browser sends in its `Origin` header, so it is what an operator checks their own site
-	// against.
-	//
-	// a dropped site's box carries the note as its second line. the library is what keeps the note
-	// out of the box's own name and points the box at it instead: wrapped into the label, the
-	// accessible name would be the address followed by a sentence about it, and a voice user cannot
-	// say a control whose name is a sentence.
-	//
-	// the note says what is true of this box and nothing about what to do. the two ways out are in
-	// the refusal under the group, which is where they are worth reading, and a sentence repeating
-	// them on every orphan would be the same instruction as many times as the deployment dropped a
-	// site.
-	const items = [
-		...sites.map((site) => ({
-			id: site,
-			label: <CodeChip>{site}</CodeChip>,
-			value: site,
-			defaultChecked: box.ticked.includes(site)
-		})),
-		...orphans.map((orphan) => ({
-			id: `${uid}-${orphan}`,
-			label: <CodeChip>{orphan}</CodeChip>,
-			note: 'No longer listed.',
-			value: orphan,
-			defaultChecked: true
-		}))
-	];
-
-	const onNoSite = box.ticked.length === 0;
-	const lead = [
-		onNoSite ? NOT_ON_ANY_SITE : null,
-		onNoSite && sites.length > 0 ? TICK_THE_SITES : null
-	]
-		.filter(Boolean)
-		.join(' ');
-	const hint = (
-		<>
-			{lead ? `${lead} ` : null}
-			{deployer ? WHERE_A_SITE_COMES_FROM : WHOM_A_MEMBER_ASKS}
-		</>
+// readOriginList accepts single labels too. keep "bl" as a search while typing,
+// but never substitute a suggested subdomain for a whole address on Enter.
+function completeSite(query: string) {
+	return (
+		(query.includes('.') || query.includes(':') || query.includes('/') || query === 'localhost') &&
+		readOriginList([query]).problem === null
 	);
+}
 
+export function FormOriginsFields(props: FormOriginsFieldsProps) {
+	// Validation changes the errors while the saved values stay put. Remounting on an
+	// error would restore the old list and discard the address the operator needs to fix.
+	const seed = JSON.stringify([props.box.selected, props.newSite?.initialValue]);
 	return (
 		<>
-			<h2>Where it may be used</h2>
-
-			<fieldset className="adm-fieldset">
-				<legend className="adm-fieldset__legend">{FORM_FIELD_LABELS.allowed_origins}</legend>
-
-				{/* the group without its own legend, because the fieldset above already names it and a
-				    group nested in a group tells a reader there are two. the hint, the refusal and
-				    every `aria-describedby` between them are the library's, named from the id handed
-				    over here.
-
-				    where a site comes from is owed here and is not owed everywhere: an operator who
-				    reads it comes back to this group and ticks something. a block that only states a
-				    value gets none — a note under every block is a screen of forwarding addresses.
-
-				    it is drawn with no box under it too, where it is the only thing saying a site is
-				    something this deployment can have. */}
-				<CheckboxGroup
-					id={box.id}
-					name={box.name}
-					items={items}
-					hint={hint}
-					error={originsError === undefined ? undefined : <MarkedText text={originsError} />}
-				/>
-			</fieldset>
-
-			{footer ? <div className="adm-actions">{footer}</div> : null}
+			<Sites key={seed} {...props} />
+			{props.footer ? <div className="adm-actions">{props.footer}</div> : null}
 		</>
+	);
+}
+
+function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
+	const input = useRef<HTMLInputElement>(null);
+	const tags = useRef<HTMLUListElement>(null);
+	const [selected, setSelected] = useState(() =>
+		box.selected.filter((site) => !sameOrigin(site, ownSite))
+	);
+	const [typed, setTyped] = useState(newSite?.initialValue ?? '');
+	const [open, setOpen] = useState(false);
+	const [highlight, setHighlight] = useState<string | null>();
+	const [message, setMessage] = useState('');
+	const [localError, setError] = useState<string>();
+	const error = localError ?? newSite?.errors?.[0] ?? box.errors?.[0];
+	const member = newSite === null;
+	const labelId = `${box.id}-label`;
+	const errorId = `${box.id}-error`;
+	const hintId = `${box.id}-hint`;
+	const inputId = newSite?.id ?? box.id;
+
+	// a removed input has no form by the time conform observes it. notify through the first
+	// hidden input, disabled when the last tag goes so the group submits no key.
+	const first = useRef<HTMLInputElement>(null);
+	const previous = useRef(selected);
+	useEffect(() => {
+		if (previous.current === selected) return;
+		previous.current = selected;
+		first.current?.dispatchEvent(new Event('input', { bubbles: true }));
+	}, [selected]);
+
+	// members can undo a removal before saving even when no other form uses that address.
+	// keep the saved port on the tag if another form uses the same host on a different port.
+	const choices = useMemo(() => {
+		const others = sites.filter(({ site }) => !sameOrigin(site, ownSite));
+		if (!member) return others;
+		const saved = box.selected.filter(
+			(site) => !sameOrigin(site, ownSite) && !others.some((row) => row.site === site)
+		);
+		return [...others, ...saved.map((site) => ({ site, forms: [] }))].sort((a, b) =>
+			a.site.localeCompare(b.site)
+		);
+	}, [sites, member, box.selected, ownSite]);
+
+	const query = typed.trim().toLowerCase();
+	const collection = useMemo(
+		() =>
+			createListCollection({
+				items: choices.filter(
+					({ site }) =>
+						siteLabel(site).toLowerCase().includes(query) &&
+						!selected.some((value) => sameSite(site, value))
+				),
+				itemToString: (row) => siteLabel(row.site),
+				itemToValue: (row) => row.site
+			}),
+		[query, choices, selected]
+	);
+	const hasChoices = choices.length > 0;
+	const showInput = !member || hasChoices;
+	const expanded = open && hasChoices;
+	const suggested = query && (member || !completeSite(query)) ? collection.firstValue : null;
+
+	function add(value: string) {
+		if (!value) return;
+		setOpen(false);
+		const read = readOriginList([value]);
+		const site = read.origins[0];
+		if (read.problem !== null || site === undefined) {
+			setError(siteSentence(read.problem ?? ORIGIN_PROBLEMS.invalid));
+			return;
+		}
+		const existing = sameOrigin(ownSite, site)
+			? ownSite
+			: selected.find((item) => sameSite(item, site));
+		if (existing !== undefined) {
+			setMessage(`${siteLabel(existing)} is already added`);
+		} else if (selected.length >= MAX_ALLOWED_ORIGINS) {
+			setError(siteSentence(ORIGIN_PROBLEMS.tooMany));
+			return;
+		} else {
+			setSelected([...selected, site]);
+			setMessage(`Added ${siteLabel(site)}`);
+		}
+		setTyped('');
+		setError(undefined);
+	}
+
+	function remove(site: string) {
+		setSelected(selected.filter((item) => item !== site));
+		setMessage(`Removed ${siteLabel(site)}`);
+		setError(undefined);
+		input.current?.focus();
+	}
+
+	function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+		if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+		const { key, currentTarget } = event;
+		if (key === 'Enter' || (key === ',' && !member)) {
+			// ark handles Enter on a highlighted row. otherwise keep Enter from submitting the form.
+			if (
+				!event.ctrlKey &&
+				!event.shiftKey &&
+				key === 'Enter' &&
+				expanded &&
+				currentTarget.hasAttribute('aria-activedescendant')
+			)
+				return;
+			event.preventDefault();
+			if (!member) add(currentTarget.value.trim());
+		} else if (key === 'Backspace' && !currentTarget.value) {
+			const last = tags.current?.querySelector<HTMLButtonElement>('li:last-child button');
+			if (!last) return;
+			event.preventDefault();
+			setOpen(false);
+			last.focus();
+		}
+	}
+
+	function type(value: string) {
+		setTyped(value);
+		setHighlight(undefined);
+		setMessage('');
+		setError(undefined);
+	}
+
+	const inputProps = {
+		className: 'ds-multi-input',
+		ref: input,
+		'aria-describedby': error ? `${hintId} ${errorId}` : hintId,
+		'aria-invalid': error ? true : undefined,
+		autoComplete: 'off',
+		autoCapitalize: 'none',
+		spellCheck: false,
+		placeholder: member ? 'Pick a site' : 'Pick or type a site',
+		onKeyDown
+	};
+
+	return (
+		<Combobox.Root
+			className="ds-field"
+			ids={{ input: inputId, label: labelId }}
+			collection={collection}
+			open={expanded}
+			openOnClick
+			onOpenChange={(details) => setOpen(details.open)}
+			value={[]}
+			allowCustomValue
+			selectionBehavior="preserve"
+			highlightedValue={highlight === undefined ? suggested : highlight}
+			onHighlightChange={({ highlightedValue }) => setHighlight(highlightedValue)}
+			inputValue={typed}
+			onInputValueChange={(details) => type(details.inputValue)}
+			onValueChange={(details) => {
+				const row = details.items[0];
+				if (row) add(row.site);
+			}}
+		>
+			<div className="adm-fieldset">
+				{showInput ? (
+					<h2>
+						<Combobox.Label>{FORM_FIELD_LABELS.allowed_origins}</Combobox.Label>
+					</h2>
+				) : (
+					<h2 id={labelId}>{FORM_FIELD_LABELS.allowed_origins}</h2>
+				)}
+				<p className="adm-hint" id={hintId}>
+					{SITES_HINT}
+				</p>
+				{showInput && (
+					<div className="ds-multi-anchor">
+						<Combobox.Control className="ds-field-input-container ds-multi">
+							<div className="ds-multi-body">
+								{hasChoices ? (
+									<Combobox.Input {...inputProps} name={newSite?.name} />
+								) : (
+									<input
+										{...inputProps}
+										id={inputId}
+										name={newSite?.name}
+										inputMode="url"
+										value={typed}
+										onChange={(event) => type(event.currentTarget.value)}
+									/>
+								)}
+							</div>
+							{hasChoices && (
+								<Combobox.Trigger
+									className="ds-icon-bare ds-multi-chevron"
+									tabIndex={-1}
+									aria-label="Toggle suggestions"
+								>
+									<Mark name="chevron-down" />
+								</Combobox.Trigger>
+							)}
+						</Combobox.Control>
+						{hasChoices && (
+							<Combobox.Content className="ds-listbox ds-multi-popup">
+								{collection.size > 0 ? (
+									<div className="ds-multi-list">
+										{collection.items.map((row) => {
+											const meta = otherForms(row.forms);
+											return (
+												<Combobox.Item
+													key={row.site}
+													item={row}
+													className="ds-option"
+													data-value={row.site}
+													persistFocus
+												>
+													<span>
+														<Combobox.ItemText className="ds-option-label">
+															{siteLabel(row.site)}
+														</Combobox.ItemText>
+														{meta && <span className="ds-option-meta">{meta}</span>}
+													</span>
+												</Combobox.Item>
+											);
+										})}
+									</div>
+								) : (
+									<div className="ds-multi-status">
+										<p className="ds-combobox-message">
+											{query ? `No site matches “${typed}”.` : 'All sites are selected.'}
+										</p>
+									</div>
+								)}
+							</Combobox.Content>
+						)}
+					</div>
+				)}
+			</div>
+			<div className="adm-tags-under">
+				{/* biome-ignore lint/a11y/noRedundantRoles: the registry removes list markers, which drops the implicit list in Safari. */}
+				<ul role="list" ref={tags} className="ds-multi-tags" aria-labelledby={labelId}>
+					<li className="ds-tag ds-tag-fixed" data-value={ownSite}>
+						<span className="ds-tag-label">{siteLabel(ownSite)}</span>
+					</li>
+					{selected.map((site) => (
+						<li key={site} className="ds-tag" data-value={site}>
+							<span className="ds-tag-label" title={siteLabel(site)}>
+								{siteLabel(site)}
+							</span>
+							<button
+								type="button"
+								className="ds-icon-bare ds-icon-bare-sm"
+								aria-label={`Remove ${siteLabel(site)}`}
+								onClick={() => remove(site)}
+								onKeyDown={(event) => {
+									if (event.key !== 'Backspace' && event.key !== 'Delete') return;
+									event.preventDefault();
+									remove(site);
+								}}
+							>
+								<Mark name="x" />
+							</button>
+						</li>
+					))}
+				</ul>
+			</div>
+			<p className="ds-field-err" id={errorId} role="alert">
+				{error && <MarkedText text={error} />}
+			</p>
+			<input
+				type="hidden"
+				ref={first}
+				name={box.name}
+				disabled={!selected.length}
+				value={selected[0] ?? ''}
+			/>
+			{selected.slice(1).map((site) => (
+				<input key={site} type="hidden" name={box.name} value={site} />
+			))}
+			<p className="ds-sr-only" role="status" aria-live="polite">
+				{message}
+			</p>
+		</Combobox.Root>
 	);
 }

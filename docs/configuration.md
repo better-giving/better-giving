@@ -13,6 +13,7 @@ One install serves one organisation. The profile below is that organisation's. A
 | Name | Where |
 | --- | --- |
 | `ADMIN_PASSWORD`, `BETTER_AUTH_SECRET` | [Sign-in](#sign-in) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. [Sign-in](#sign-in) |
 | `BETTER_GIVING_PORT` | Optional. The host port Compose publishes, 3000 when unset (`compose.yaml`) |
 | `BETTER_AUTH_URL`, `TRUSTED_PROXY_HEADER` | [Your address](#your-address) |
 | `NONPROFITS_API_KEY` | Optional. [Your organisation's profile](#your-organisations-profile) |
@@ -24,15 +25,19 @@ One install serves one organisation. The profile below is that organisation's. A
 | `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_OUTCOME_CURRENCY` | [NOWPayments](#nowpayments) |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional. [The spam check](#the-spam-check) |
 | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_API_URL` | Optional. [QuickBooks](#quickbooks) |
+| `QUICKBOOKS_REDIRECT_URI`, `QUICKBOOKS_SITE_LABEL` | Optional, set together. A shared return address ([QuickBooks](#quickbooks)) |
 
 ## Sign-in
 
 | Name | What it is |
 | --- | --- |
 | `ADMIN_PASSWORD` | The deployer's sign-in at `/login`, username `admin`. At least 12 characters (`packages/operator/src/admin-password.ts`): `openssl rand -base64 24` |
-| `BETTER_AUTH_SECRET` | The key that signs sign-in sessions: `openssl rand -base64 32`. Changing it signs everyone out, and on a hosted site also run `DELETE FROM auth_jwks` so Better Giving's sign-in keeps working |
+| `BETTER_AUTH_SECRET` | The key that signs sign-in sessions: `openssl rand -base64 32`. Changing it signs everyone out |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. OAuth 2.0 Web client credentials from Google Cloud for member sign-in with Google on `/login` and `/join` |
 
-The server refuses to start without either, or on a password under 12 characters, and says why. `ADMIN_PASSWORD` is the deployer's credential. Keep it in a password manager: recovery is whoever holds `.env`. Colleagues are invited from `/admin/members`, set their own, and reset a forgotten one from the sign-in page. That reset never reaches this credential. A colleague sees forms, gifts, donors, and the books. Settings, Payments, the sites list, and QuickBooks are the deployer's alone (`packages/app/src/lib/admin/destinations.ts`).
+The server refuses to start without `ADMIN_PASSWORD` or `BETTER_AUTH_SECRET`, or on a password under 12 characters, and says why. `ADMIN_PASSWORD` is the deployer's credential. Keep it in a password manager: recovery is whoever holds `.env`. Colleagues are invited from `/admin/members`, set their own, and reset a forgotten one from the sign-in page. That reset never reaches this credential. A colleague sees forms, gifts, donors, and the books. Settings, Payments, and QuickBooks are the deployer's alone (`packages/app/src/lib/admin/destinations.ts`), and so is adding a new site to a form: a colleague can select sites already used by a form.
+
+To let invited members sign in with Google, create a Web application OAuth 2.0 client in Google Cloud, add `<your-origin>/auth/google/callback` (using `BETTER_AUTH_URL` when set) as an authorized redirect URI, and set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then recreate the app. Google sign-in stays invite-only: only existing members and addresses with a live invitation can sign in, and the deployer's `admin` account remains password-only. While either variable is unset, the button stays hidden and `/auth/google/callback` answers 404.
 
 ## Your address
 
@@ -133,7 +138,7 @@ A donor giving stock picks it from the ticker list the deployment stores, so the
 
 ## The spam check
 
-A donation form solves a self-hosted proof of work (ALTCHA) before a gift is sent, and needs no account. To use Cloudflare Turnstile instead, create a widget at dash.cloudflare.com → Turnstile and set both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. With only one set, ALTCHA stays the check. The widget's hostname list names the deployment's own hostname and every site under Donation forms → Which sites your forms go on. A host the widget does not list renders the form and refuses every gift, because Cloudflare will not issue a challenge pass on an unauthorised host. The page that embeds the form also needs Turnstile's CSP entries ([Embed a form](embed.md)).
+A donation form solves a self-hosted proof of work (ALTCHA) before a gift is sent, and needs no account. To use Cloudflare Turnstile instead, create a widget at dash.cloudflare.com → Turnstile and set both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. With only one set, ALTCHA stays the check. The widget's hostname list names the deployment's own hostname and every site listed on a donation form. A host the widget does not list renders the form and refuses every gift, because Cloudflare will not issue a challenge pass on an unauthorised host. The page that embeds the form also needs Turnstile's CSP entries ([Embed a form](embed.md)).
 
 ## QuickBooks
 
@@ -144,6 +149,8 @@ Register an app with Intuit first. At [developer.intuit.com](https://developer.i
 Register the return address on that same app, under Redirect URIs: this deployment's address followed by `/quickbooks/callback`, for example `https://donate.example.org/quickbooks/callback`. Without it registered, Intuit refuses the round trip and no company can be connected: the address sent to Intuit has to match one on the app to the character. A Development pair accepts a localhost redirect, so connecting a sandbox company from `pnpm dev` needs no tunnel. A Production pair accepts only `https` and refuses localhost and an IP address. A rehearsal deployment answers at its own address, so register that one too, or use a second app for it.
 
 Then put the pair in `.env` and connect the company from Books. Set `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, and `QUICKBOOKS_API_URL`, recreate, then in `/admin` open Books → QuickBooks, where Setup shows the redirect address to copy, and press Choose a company. Intuit's consent screen opens. The callback stores the connection and shows its own page. Books is the Back to Books link on that page. The API address is which of Intuit's two this deployment talks to: `https://sandbox-quickbooks.api.intuit.com` for a sandbox company's Development pair, `https://quickbooks.api.intuit.com` for a real company's.
+
+One Intuit app can serve many deployments through a shared return address. Intuit matches redirect URIs exactly and takes no wildcard, so an app shared by many deployments registers one address, and that address sends each browser on to its own deployment's `/quickbooks/callback`. Set `QUICKBOOKS_REDIRECT_URI` to that registered address (an `http` or `https` URL with no `#` fragment, which Intuit refuses) and `QUICKBOOKS_SITE_LABEL` to this deployment's label there (lowercase letters, digits and inner hyphens, at most 63 characters). Set both or neither: with only one set, or either in the wrong form, no company can be connected until it is fixed. The address forwards each browser to the label's own host, and the `state` cookie belongs to the host Books started on, so `BETTER_AUTH_URL` has to be that same host: on any other, every return is refused. With both set, the consent screen and the code exchange both send the shared address, every OAuth `state` opens with the label and a `.`, and this deployment registers no address of its own. The client id, secret and API address all come from whoever runs the shared app: keys from a new app would not match the registered address. Whatever the address forwards, this deployment still checks the state's signature, label and expiry against the cookie it set before it exchanges the code.
 
 Back on Books, three things finish it:
 

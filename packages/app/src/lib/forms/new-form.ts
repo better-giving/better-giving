@@ -24,7 +24,7 @@ import type { FormInputValues } from './fields';
  * is born with: both are the deployment's.
  *
  * no sites either, and the empty list is the value rather than the absence of one: a new form is on
- * none of the deployment's sites, and its snippet loads nowhere until one is ticked.
+ * none of the deployment's sites, and its snippet needs a site before it can load elsewhere.
  *
  * every box is stated rather than left absent, because the new-form screen binds each box to its
  * value here, and a box conform was handed no value for is a box with nothing to bind to — the

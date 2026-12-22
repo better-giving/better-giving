@@ -46,15 +46,13 @@ const drawnFor = (
 	deployer: boolean,
 	railCollapsed = false,
 	orgLogo: string | null = null,
-	homePage = true,
-	hosted = false
+	homePage = true
 ): Drawn => ({
 	homePage,
 	orgName: 'Riverbank Trust',
 	orgLogo,
 	staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },
 	deployer,
-	hosted,
 	viewerZone: null,
 	railCollapsed
 });
@@ -85,7 +83,6 @@ function frameAt(
 	const Stub = createRoutesStub([
 		layoutRoute(drawn, [
 			{ path: '/admin/forms', Component: () => <p>the list</p> },
-			{ path: '/admin/settings/organisation', Component: () => <p>organisation</p> },
 			{ path: '/admin/members/password', Component: () => <h1>Your password</h1> },
 			{ path: '/admin/donation-page', Component: () => <p>the Donation page</p> },
 			{
@@ -287,7 +284,7 @@ it('draws the deployer Settings and Payments beside Members, and the Integration
 	).not.toBeNull();
 });
 
-it('draws Settings’ two sections under it for a self-hosted deployer, and flattens Settings on hosted', async () => {
+it('draws Settings’ two sections under it for the deployer', async () => {
 	const root = await frameAt('/admin/forms');
 	const sections = [...root.querySelectorAll('.ds-shell-sidebar .ds-nav-sub a.ds-nav-sublink')].map(
 		(a) => [a.getAttribute('href'), a.textContent]
@@ -297,18 +294,6 @@ it('draws Settings’ two sections under it for a self-hosted deployer, and flat
 		['/admin/settings/organisation', 'Organisation details'],
 		['/admin/settings/mail', 'Mail']
 	]);
-
-	const hostedRoot = await frameAt(
-		'/admin/settings/organisation',
-		true,
-		drawnFor(true, false, null, true, true)
-	);
-	expect(hostedRoot.querySelector('.ds-nav-sublink')).toBeNull();
-	const settingsLink = hostedRoot.querySelector(
-		'.ds-shell-sidebar a[href="/admin/settings/organisation"]'
-	);
-	expect(settingsLink?.textContent).toBe('Settings');
-	expect(settingsLink?.getAttribute('aria-current')).toBe('page');
 });
 
 it('draws a member no Settings or Payments row and no Integrations group, and the rest of the rail as it is', async () => {

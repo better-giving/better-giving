@@ -1,5 +1,6 @@
+import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // the gallery's dev server and its test pool, and nothing that produces an artifact.
 //
@@ -23,11 +24,21 @@ export default defineConfig({
 	plugins: [react()],
 	test: {
 		expect: { requireAssertions: true },
-		// a spy or fake one test installs is restored before the next runs; vitest 4 leaves this off
+		// a spy, stubbed global or stubbed env one test installs is restored before the next runs
 		restoreMocks: true,
+		unstubGlobals: true,
+		unstubEnvs: true,
+		setupFiles: [resolve(import.meta.dirname, '../../test-setup/scrub-env.ts')],
 		// one pool and no second one. every spec in this package is a sweep over files on disk, so
 		// there is nothing here that needs a DOM.
 		environment: 'node',
-		include: ['src/**/*.{test,spec}.ts']
+		include: ['src/**/*.{test,spec}.ts'],
+		exclude: [
+			...configDefaults.exclude,
+			'**/archive/**',
+			'**/backup/**',
+			'**/scratch/**',
+			'**/results/**'
+		]
 	}
 });

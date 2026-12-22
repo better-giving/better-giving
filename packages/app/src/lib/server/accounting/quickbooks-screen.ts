@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import { servedProcessors } from '../payments/factory';
 import type { Deferred } from '../runtime/deferred';
 import { readQuickbooksBacklog } from './backlog';
-import { connectFlowOrigin, QUICKBOOKS_CALLBACK_PATH } from './connect-link';
+import { readConnectReturn, sharedAddressSet, unusableReturnKeys } from './connect-link';
 import { type ChosenAccount, readQuickbooksConnection } from './connection';
 import { createAccountingProvider, type QuickbooksKeyName, unsetQuickbooksKeys } from './factory';
 import type { StartAtMoveSide } from './outbox';
@@ -44,14 +44,31 @@ type ChartLine = {
 type ChartRecourse = 'reconnect' | 'wait' | null;
 
 export type QuickbooksScreen = {
-	/** the variables Intuit cannot be reached without that are not set, and none once all are. */
+	/**
+	 * the variables Intuit cannot be reached without that are not set, then any shared-return
+	 * variable missing its other half or holding a value it cannot hold, and none once all are
+	 * usable.
+	 */
 	readonly unsetKeys: readonly QuickbooksKeyName[];
+	/** whether every key of the Intuit app is set, so any value {@link unsetKeys} names is a shared-return one. */
+	readonly appKeysSet: boolean;
+	/**
+	 * whether a shared return address is set in a usable form, whatever state the label is in, so
+	 * the app's keys are the shared app's own and a new app's would not match the address it
+	 * registered (`sharedAddressSet` in ./connect-link.ts).
+	 */
+	readonly shared: boolean;
 	/**
 	 * the redirect address to register at Intuit, at the address the round trip is made against. a
 	 * pin naming no address never gets this far: the dashboard's gate refuses it first
 	 * (`requirePin` in ../auth/pin.ts).
+	 *
+	 * null where the return address is a shared one (`readConnectReturn` in ./connect-link.ts): that
+	 * one is registered on an app this deployment's operator does not hold, so there is nothing here
+	 * for them to register. null too while that pair is half set or malformed, since no address
+	 * holds until it is fixed.
 	 */
-	readonly callback: string;
+	readonly callback: string | null;
 	readonly company: QuickbooksCompanyLine | null;
 	/** null where no company is connected, since there is no chart to have. */
 	readonly chart:
@@ -131,11 +148,18 @@ export async function readQuickbooksScreen(
 		readQuickbooksConnection(db),
 		readQuickbooksBacklog(db)
 	]);
-	const callback = `${connectFlowOrigin(readAuthEnv(env), new URL(requestUrl))}${QUICKBOOKS_CALLBACK_PATH}`;
+	const back = readConnectReturn(env, readAuthEnv(env), new URL(requestUrl));
+	const callback = back === null || back.label !== null ? null : back.redirectUri;
+	const unsetAppKeys = unsetQuickbooksKeys(env);
+	const unsetKeys = [...unsetAppKeys, ...unusableReturnKeys(env)];
+	const appKeysSet = unsetAppKeys.length === 0;
+	const shared = sharedAddressSet(env);
 
 	if (connection === null) {
 		return {
-			unsetKeys: unsetQuickbooksKeys(env),
+			unsetKeys,
+			appKeysSet,
+			shared,
 			callback,
 			company: null,
 			chart: null,
@@ -148,7 +172,9 @@ export async function readQuickbooksScreen(
 	const chart = await chartWithin(createAccountingProvider(env, db).listAccounts(), deferred);
 	const taken = new Set(servedProcessors(env).configured.map((name) => HOLDING_OF[name]));
 	return {
-		unsetKeys: unsetQuickbooksKeys(env),
+		unsetKeys,
+		appKeysSet,
+		shared,
 		callback,
 		company: {
 			name: connection.companyName ?? connection.realmId,

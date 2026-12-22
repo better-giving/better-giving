@@ -409,20 +409,17 @@ describe('the card the form draws for itself', () => {
 describe('the corner seed', () => {
 	// the card's corner, the corner of a control inside a box on it — the registry's own controls
 	// read it as `--radius` — and the tick box the form draws, which follows the inner corner up to
-	// `soft`'s and no further so it never rounds toward a radio. `--_label-inset` is the inner corner
-	// itself, which is where a floated name too long for its box is cut (`.floating` in ./parts.css).
+	// `soft`'s and no further so it never rounds toward a radio.
 	it.each([
-		['square', ['0px', '0px', '0px', '0px', '0px']],
-		['soft', ['12px', '6px', '6px', '6px', '6px']],
-		['round', ['24px', '12px', '12px', '6px', '12px']],
-		['a corner off the list', ['12px', '6px', '6px', '6px', '6px']]
+		['square', ['0px', '0px', '0px', '0px']],
+		['soft', ['12px', '6px', '6px', '6px']],
+		['round', ['24px', '12px', '12px', '6px']],
+		['a corner off the list', ['12px', '6px', '6px', '6px']]
 	])('draws %s', (name, corners) => {
 		const corner = name.includes(' ') ? 'pill' : name;
 		seed(`--donate-corner: ${corner};`);
 
-		expect(['--_r', '--_r-in', '--radius', '--_r-box', '--_label-inset'].map(lengthOf)).toEqual(
-			corners
-		);
+		expect(['--_r', '--_r-in', '--radius', '--_r-box'].map(lengthOf)).toEqual(corners);
 	});
 });
 
@@ -485,13 +482,34 @@ describe('the root size', () => {
 	it('holds the scale down under a host that inflated it', () => {
 		document.documentElement.style.fontSize = '40px';
 
-		expect(computed('', 'font-size')).toBe('18px');
+		expect(computed('', 'font-size')).toBe('16px');
 	});
 
 	it('follows the root inside the band', () => {
-		document.documentElement.style.fontSize = '17px';
+		document.documentElement.style.fontSize = '15.5px';
 
-		expect(computed('', 'font-size')).toBe('17px');
+		expect(computed('', 'font-size')).toBe('15.5px');
+	});
+
+	// a ladder pin, not the rendered-text hold: inside `[part~='card']` the ladder's steps
+	// above the base collapse to it (./tokens.css), while the shared ladder this probe
+	// stands on outside a card keeps its figures for the page's own text. the rendered hold
+	// is "draws nothing over 16px on a host whose root is 40px" in ./parts.browser.spec.ts.
+	it('caps every type step at 16px inside the card under a host that inflated it', () => {
+		document.documentElement.style.fontSize = '40px';
+
+		// outside a card the shared ladder keeps its steps over the base, at the clamped root.
+		expect(lengthOf('--_t-lg')).toBe('18px');
+		expect(lengthOf('--_t-xl')).toBe('22px');
+
+		probe.setAttribute('part', 'card');
+		const over = ['--_t-xs', '--_t-sm', '--_t-md', '--_t-lg', '--_t-xl'].filter(
+			(token) => parseFloat(lengthOf(token)) > 16
+		);
+
+		expect(over).toEqual([]);
+		expect(lengthOf('--_t-lg')).toBe(lengthOf('--_t-md'));
+		expect(lengthOf('--_t-xl')).toBe(lengthOf('--_t-md'));
 	});
 
 	it('scales spacing with it', () => {
@@ -506,7 +524,7 @@ describe('the root size', () => {
 	// either number.
 	it.each([
 		['the smallest root a host can force', '10px', 15],
-		['the largest', '40px', 18]
+		['the largest', '40px', 16]
 	])('sizes both currency strips off the clamped root at %s', (_name, rootSize, root) => {
 		document.documentElement.style.fontSize = rootSize;
 
@@ -519,7 +537,7 @@ describe('the root size', () => {
 	// did not would sit tighter to the border at one end of the band than at the other.
 	it.each([
 		['the smallest root a host can force', '10px', 15],
-		['the largest', '40px', 18]
+		['the largest', '40px', 16]
 	])('rides both mark insets on the clamped root at %s', (_name, rootSize, root) => {
 		document.documentElement.style.fontSize = rootSize;
 

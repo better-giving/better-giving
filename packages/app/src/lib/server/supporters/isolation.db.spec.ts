@@ -206,8 +206,7 @@ describe('the supporter cookie on an http pin', () => {
 	/** a request on an https url that the server entry stamped as pinned to http. */
 	function pinnedHttp(cookie?: string): Request {
 		const request = new Request(`${ORIGIN}/fundraise/pages`, cookie ? { headers: { cookie } } : {});
-		stampCookieScheme(request, 'http://give.example');
-		return request;
+		return stampCookieScheme(request, 'http://give.example');
 	}
 
 	it('keeps the bare name, and a __Host- cookie presented there signs nobody in', async () => {

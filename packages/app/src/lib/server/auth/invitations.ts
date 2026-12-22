@@ -1,21 +1,7 @@
 import { MIN_ADMIN_PASSWORD_LENGTH } from '@better-giving/operator/admin-password';
 import { APIError } from 'better-auth/api';
 import type { BatchItem } from 'drizzle-orm/batch';
-import {
-	and,
-	eq,
-	exists,
-	gt,
-	inArray,
-	isNull,
-	ne,
-	not,
-	notExists,
-	or,
-	type SQL,
-	sql
-} from 'drizzle-orm';
-import { uuidv7 } from 'uuidv7';
+import { and, eq, gt, inArray, isNull, notExists } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Db } from '$lib/server/db/client';
 import {
@@ -23,21 +9,8 @@ import {
 	authUser,
 	type AuthMemberInvitation
 } from '$lib/server/db/auth-schema';
-import { memberListChanged } from '$lib/server/sponsor/members-changed';
 import type { Auth } from './index';
-import {
-	type Actor,
-	anotherWith,
-	can,
-	FIRST_MEMBER_ROLE,
-	grantsAny,
-	grantsNothing,
-	hasPermission,
-	type Role,
-	type RoleRefusal,
-	UNRESTRICTED
-} from './roles';
-import { STAFF_USER_EMAIL, STAFF_USER_ID } from './staff-plugin';
+import { STAFF_USER_EMAIL } from './staff-plugin';
 
 // how a colleague becomes a member, from the invitation to the session.
 //
@@ -108,32 +81,16 @@ export function isAddress(email: string): boolean {
 	return ADDRESS.safeParse(email).success;
 }
 
-/**
- * `member` — the address already signs in here, so there is nothing to invite it to. it covers
- * the deployer's username as well as an existing `auth_user` row. a colleague who cannot get
- * in at that address asks for a reset link instead (./members.ts) rather than being invited
- * again.
- * `invalid_email` — not an address this deployment could ever create an account for.
- */
-type AddressRefusal = { readonly ok: false; readonly reason: 'member' | 'invalid_email' };
-
 export type InviteResult =
 	| { readonly ok: true; readonly token: string; readonly expiresAt: Date }
-	| AddressRefusal
 	/**
-	 * the actor's role does not grant `roles` (./roles.ts), and they asked for a role that grants
-	 * anything, or the address has a live invitation to one.
+	 * `member` — the address already signs in here, so there is nothing to invite it to. it covers
+	 * the deployer's username as well as an existing `auth_user` row. a colleague who cannot get
+	 * in at that address asks for a reset link instead (./members.ts) rather than being invited
+	 * again.
+	 * `invalid_email` — not an address this deployment could ever create an account for.
 	 */
-	| { readonly ok: false; readonly reason: Exclude<RoleRefusal, 'last-admin'> };
-
-interface InviteInput {
-	readonly email: string;
-	readonly now: Date;
-	readonly actor: Actor;
-	readonly role: Role;
-	/** whether the site has a sponsor key, so the change leaves a snapshot owed (`memberListChanged`). */
-	readonly sponsored?: boolean | undefined;
-}
+	| { readonly ok: false; readonly reason: 'member' | 'invalid_email' };
 
 /**
  * mints an invitation for one address and returns the token to put in the link.
@@ -141,125 +98,45 @@ interface InviteInput {
  * **one live token per address, always.** inviting an address that already has a live invitation
  * revokes the old one in the same `batch()` that writes the new — so a colleague who asks for
  * another link is not left with two, and a link that was forwarded somewhere it should not have
- * been stops working the moment a replacement is sent. where the old one may not be revoked, the
- * new one is refused instead.
+ * been stops working the moment a replacement is sent.
  *
  * `now` is a parameter rather than a `Date.now()` here for the reason every module in
  * `$lib/server` takes one: a function that reads the clock cannot be asserted about.
  *
- * **anyone may invite a member to a role that grants nothing; only an actor whose role grants
- * `roles` may invite to one that grants anything, or replace an invitation to one** — the same
- * rule as `revokeInvitation`. `actor` is the signed-in member's id or `STAFF_USER_ID`, who is never
- * an admin, or `UNRESTRICTED`, which skips the rule (./roles.ts). the question is asked inside the
- * `batch()`: the supersede revokes an invitation to a granting role only while the actor's role
- * grants `roles`, and the new row is taken back out in the same batch when the actor asked for a
- * granting role and no longer may, or when a live invitation survived the supersede. a refusal
- * leaves the old invitation as it was, answered `lost-admin` to an actor who was an admin when they
- * pressed and `not-admin` otherwise.
- * `invited_by` records the actor, `STAFF_USER_ID` for `UNRESTRICTED`, and is read for display and
- * never for a decision.
+ * `invitedBy` is recorded and never read for a decision. who may invite and revoke is the
+ * route's to say — `/admin/members` offers both presses to the deployer's session alone — and
+ * there are no roles here: adding one is a schema change rather than a check somebody forgot.
  */
-export async function inviteMember(db: Db, input: InviteInput): Promise<InviteResult> {
-	const { actor } = input;
-	const held = actor === UNRESTRICTED || (await hasPermission(db, actor, 'roles'));
-	const granting = grantsAny(input.role);
-	if (granting && !held) return { ok: false, reason: 'not-admin' };
-	const row = { ...input, invitedBy: actor === UNRESTRICTED ? STAFF_USER_ID : actor };
-
-	if (actor === UNRESTRICTED) {
-		const prepared = await prepare(db, row);
-		if (!prepared.ok) return prepared;
-		await db.batch([
-			...prepared.statements,
-			...memberListChanged(db, { sponsored: input.sponsored, now: input.now })
-		]);
-		return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
-	}
-
-	const actorMay = can(db, actor, 'roles');
-	const prepared = await prepare(
-		db,
-		row,
-		granting ? actorMay : or(grantsNothing(authMemberInvitation.role), actorMay)
-	);
-	if (!prepared.ok) return prepared;
-	const [, , takenBack] = await db.batch([
-		...prepared.statements,
-		db
-			.delete(authMemberInvitation)
-			.where(
-				and(
-					eq(authMemberInvitation.id, prepared.id),
-					granting ? not(actorMay) : anotherLive(db, prepared, input.now)
-				)
-			)
-			.returning({ id: authMemberInvitation.id }),
-		// after the take-back, so an invitation it removed is no change.
-		...memberListChanged(db, {
-			sponsored: input.sponsored,
-			now: input.now,
-			onlyIf: exists(
-				db
-					.select({ id: authMemberInvitation.id })
-					.from(authMemberInvitation)
-					.where(eq(authMemberInvitation.id, prepared.id))
-			)
-		})
-	]);
-	if (takenBack.length > 0) return { ok: false, reason: held ? 'lost-admin' : 'not-admin' };
-	return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
-}
-
-/** true inside a statement while the address has a live invitation other than the new one. */
-function anotherLive(
+export async function inviteMember(
 	db: Db,
-	invitation: { readonly id: string; readonly email: string },
-	now: Date
-) {
-	return exists(
-		db
-			.select({ id: authMemberInvitation.id })
-			.from(authMemberInvitation)
-			.where(and(liveFor(invitation.email, now), ne(authMemberInvitation.id, invitation.id)))
-	);
+	input: { readonly email: string; readonly now: Date; readonly invitedBy: string | null }
+): Promise<InviteResult> {
+	const prepared = await prepareInvitation(db, input);
+	if (!prepared.ok) return prepared;
+	await db.batch(prepared.statements);
+	return { ok: true, token: prepared.token, expiresAt: prepared.expiresAt };
 }
 
 export type PreparedInvitation =
 	| {
 			readonly ok: true;
-			/** the id the new row is written with. */
-			readonly id: string;
 			readonly token: string;
 			readonly expiresAt: Date;
 			/** the address as stored, after `normaliseEmail`, for a caller that reports it. */
 			readonly email: string;
 			readonly statements: readonly [BatchItem<'sqlite'>, BatchItem<'sqlite'>];
 	  }
-	| AddressRefusal;
-
-interface InvitationInput {
-	readonly email: string;
-	readonly now: Date;
-	readonly invitedBy: string | null;
-	readonly role: Role;
-}
+	| Extract<InviteResult, { ok: false }>;
 
 /**
  * `inviteMember` up to its write: the refusals it makes about the address, and otherwise the token
  * and the two statements, unexecuted and in the order they must run, for a caller whose `batch()`
  * lands them beside rows in other tables (`provisionSite` in ../provision.ts).
- *
- * no actor and no role check: `role` is written as given, and `redeemInvitation` makes a joining
- * member `FIRST_MEMBER_ROLE` while no joined member's role grants `roles`. every invitation sent
- * from /admin goes through `inviteMember`; this one is sent by provisioning (`pnpm db:provision`,
- * with `--member-email` or `--members`), a deploy-time command run by whoever runs the server.
  */
-export function prepareInvitation(db: Db, input: InvitationInput): Promise<PreparedInvitation> {
-	return prepare(db, input);
-}
-
-/** `prepareInvitation`, with the supersede revoking only while `guard` holds. */
-async function prepare(db: Db, input: InvitationInput, guard?: SQL): Promise<PreparedInvitation> {
+export async function prepareInvitation(
+	db: Db,
+	input: { readonly email: string; readonly now: Date; readonly invitedBy: string | null }
+): Promise<PreparedInvitation> {
 	const email = normaliseEmail(input.email);
 
 	// the deployer's identifier is a username and not an address (./staff-plugin.ts), so it would
@@ -278,11 +155,9 @@ async function prepare(db: Db, input: InvitationInput, guard?: SQL): Promise<Pre
 	const token = mintToken();
 	const tokenHash = await hashToken(token);
 	const expiresAt = new Date(input.now.getTime() + INVITATION_LIFETIME_MS);
-	const id = uuidv7();
 
 	return {
 		ok: true,
-		id,
 		token,
 		expiresAt,
 		email,
@@ -290,15 +165,13 @@ async function prepare(db: Db, input: InvitationInput, guard?: SQL): Promise<Pre
 			db
 				.update(authMemberInvitation)
 				.set({ revokedAt: input.now })
-				.where(and(liveFor(email, input.now), guard)),
+				.where(liveFor(email, input.now)),
 			db.insert(authMemberInvitation).values({
-				id,
 				email,
 				tokenHash,
 				expiresAt,
 				createdAt: input.now,
-				invitedBy: input.invitedBy,
-				role: input.role
+				invitedBy: input.invitedBy
 			})
 		]
 	};
@@ -328,97 +201,26 @@ export async function readInvitation(
 	return { ok: true, email: row.email, expiresAt: row.expiresAt };
 }
 
-export type RevokeResult =
-	| { readonly ok: true }
-	/**
-	 * `unknown` — already accepted, already revoked, or never minted. an accepted one became a
-	 *   member, who is on the list and is removed there.
-	 * `not-admin` / `lost-admin` — the invitation's role grants a permission and the actor's role
-	 *   does not grant `roles` (./roles.ts).
-	 */
-	| { readonly ok: false; readonly reason: 'unknown' | Exclude<RoleRefusal, 'last-admin'> };
-
 /**
- * revokes an invitation by id that is neither accepted nor revoked.
+ * revokes an invitation by id, and answers whether one was live to revoke.
  *
- * anyone may revoke one to a role that grants nothing; one to a role that grants anything only an
- * actor whose role grants `roles` may, asked inside the update, and `UNRESTRICTED` any. an
- * invitation never counts toward the last admin, so revoking one is never refused for that.
+ * `false` covers a row that was already accepted, already revoked, or never existed — the caller
+ * renders the same thing for all of them. every one but the first means the link has already
+ * stopped working; an accepted one became a member, who is on the list and is removed there.
  */
 export async function revokeInvitation(
 	db: Db,
-	input: {
-		readonly id: string;
-		readonly actor: Actor;
-		readonly now: Date;
-		readonly sponsored?: boolean | undefined;
-	}
-): Promise<RevokeResult> {
-	const { actor } = input;
-	const held = actor === UNRESTRICTED || (await hasPermission(db, actor, 'roles'));
-	const revocable = and(
-		unanswered(input.id),
-		actor === UNRESTRICTED
-			? undefined
-			: or(grantsNothing(authMemberInvitation.role), can(db, actor, 'roles'))
-	);
-	const results = await db.batch([
-		// before the update, so it reads the invitation as it was: a revoke that matches nothing
-		// leaves the version where it was.
-		...memberListChanged(db, {
-			sponsored: input.sponsored,
-			now: input.now,
-			onlyIf: exists(
-				db.select({ id: authMemberInvitation.id }).from(authMemberInvitation).where(revocable)
-			)
-		}),
-		db
-			.update(authMemberInvitation)
-			.set({ revokedAt: input.now })
-			.where(revocable)
-			.returning({ id: authMemberInvitation.id })
-	]);
-	if ((results[results.length - 1] as { id: string }[]).length > 0) return { ok: true };
-	return { ok: false, reason: await invitationRefusal(db, input.id, held) };
+	input: { readonly id: string; readonly now: Date }
+): Promise<boolean> {
+	const revoked = await db
+		.update(authMemberInvitation)
+		.set({ revokedAt: input.now })
+		.where(unanswered(input.id))
+		.returning({ id: authMemberInvitation.id });
+	return revoked.length > 0;
 }
 
-/**
- * whether `id` names an invitation, in any state. an invitation's role is the one it was sent with
- * and changes only by sending a new one, so a role change that names one is refused rather than
- * written (`setRole` in ./members.ts).
- */
-export async function isInvitation(db: Db, id: string): Promise<boolean> {
-	const found = await db
-		.select({ id: authMemberInvitation.id })
-		.from(authMemberInvitation)
-		.where(eq(authMemberInvitation.id, id))
-		.limit(1);
-	return found.length > 0;
-}
-
-/**
- * why a guarded write to an invitation matched nothing: no such open invitation, or an actor whose
- * role does not grant `roles`. an invitation is never the last admin, so `roles` granted when asked
- * and missing now is `lost-admin`.
- */
-export async function invitationRefusal(
-	db: Db,
-	id: string,
-	heldWhenAsked: boolean
-): Promise<'unknown' | Exclude<RoleRefusal, 'last-admin'>> {
-	const open = await db
-		.select({ id: authMemberInvitation.id })
-		.from(authMemberInvitation)
-		.where(unanswered(id))
-		.limit(1);
-	if (open.length === 0) return 'unknown';
-	return heldWhenAsked ? 'lost-admin' : 'not-admin';
-}
-
-/**
- * one invitation, while it is neither accepted nor revoked — what a revoke, a stamp and a role
- * change all need.
- */
+/** one invitation, while it is neither accepted nor revoked — what a revoke and a stamp both need. */
 function unanswered(id: string) {
 	return and(
 		eq(authMemberInvitation.id, id),
@@ -433,14 +235,11 @@ function unanswered(id: string) {
  * `batch()`. the revoke reads the address off the `auth_user` row, so it comes first: after the
  * delete it would match nothing and leave the invitation able to make the account again. the
  * delete answers the ids it removed.
- *
- * `guard` narrows the one `auth_user` row both statements act on, so it holds for both.
  */
 export function revokeInvitationsThenDeleteUser(
 	db: Db,
-	input: { readonly userId: string; readonly guard: SQL | undefined; readonly now: Date }
+	input: { readonly userId: string; readonly now: Date }
 ) {
-	const user = and(eq(authUser.id, input.userId), input.guard);
 	return [
 		db
 			.update(authMemberInvitation)
@@ -449,12 +248,12 @@ export function revokeInvitationsThenDeleteUser(
 				and(
 					inArray(
 						authMemberInvitation.email,
-						db.select({ email: authUser.email }).from(authUser).where(user)
+						db.select({ email: authUser.email }).from(authUser).where(eq(authUser.id, input.userId))
 					),
 					liveInvitations(input.now)
 				)
 			),
-		db.delete(authUser).where(user).returning({ id: authUser.id })
+		db.delete(authUser).where(eq(authUser.id, input.userId)).returning({ id: authUser.id })
 	] as const;
 }
 
@@ -514,7 +313,6 @@ export async function redeemInvitation(
 		readonly password: string;
 		readonly headers: Headers;
 		readonly now: Date;
-		readonly sponsored?: boolean | undefined;
 	}
 ): Promise<RedeemResult> {
 	const row = await findByToken(db, input.token);
@@ -555,24 +353,10 @@ export async function redeemInvitation(
 				)
 			)
 			.returning({ id: authUser.id }),
-		// unconditional: the account existed from the sign-up and a send may have listed it, so a
-		// redeem the take-back undoes changes the list as much as one that stamps.
-		...memberListChanged(db, { sponsored: input.sponsored, now: input.now }),
 		db.update(authMemberInvitation).set({ acceptedAt: input.now }).where(open),
 		db
 			.update(authUser)
-			.set({
-				emailVerified: true,
-				updatedAt: input.now,
-				// the invitation's role, or `FIRST_MEMBER_ROLE` while no other member's role grants
-				// `roles`, so a site with no admin gets one from its next member. both read inside the
-				// statement rather than off `row`: an admin may have changed the invitation's role
-				// while the colleague was on the form, and a racing redeem may have become the admin.
-				role: sql`case when ${anotherWith(db, created.id, 'roles')} then (${db
-					.select({ role: authMemberInvitation.role })
-					.from(authMemberInvitation)
-					.where(eq(authMemberInvitation.id, row.id))}) else ${FIRST_MEMBER_ROLE} end`
-			})
+			.set({ emailVerified: true, updatedAt: input.now })
 			.where(eq(authUser.id, created.id))
 	]);
 
@@ -632,10 +416,12 @@ function mintToken(): string {
 }
 
 /** SHA-256 of the token, as the 64 lowercase hex characters `token_hash` stores. */
-async function hashToken(token: string): Promise<string> {
+export async function hashInvitationToken(token: string): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+const hashToken = hashInvitationToken;
 
 /**
  * the row a token names, found by the unique index on `token_hash`.

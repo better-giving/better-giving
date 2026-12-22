@@ -12,8 +12,7 @@ import { client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // a db spec rather than a node one because every case here reads a row, and CLAUDE.md splits
 // the pools by what a spec needs. a form's sites, its status and its retirement are written on the
-// screens under `new` and `[id]`, each with a spec of its own. the one write this route takes, the
-// deployment's site list, is ./_app.admin.forms._index.sites.db.spec.ts's.
+// screens under `new` and `[id]`, each with a spec of its own. this route writes nothing.
 //
 // the chain is mounted rather than the loader called, which is ../route-request.testing.ts's
 // pattern: the session gate is a `middleware` on ./_app.tsx and the handle is on the request
@@ -329,19 +328,13 @@ describe('/admin/forms load', () => {
 		expect(Object.keys(form ?? {}).sort()).toEqual(['id', 'name', 'origins', 'status']);
 	});
 
-	it('publishes the forms, the create outcome, the embed question, the sites card and whether gifts are blocked, and nothing else', async () => {
+	it('publishes the forms, the create outcome, the embed question and whether gifts are blocked, and nothing else', async () => {
 		// the whole contract this screen publishes. the status ledger is not rendered here, so no
 		// readiness lines cross: `giftsBlocked` is the one boolean the status word reads, from
 		// `anyBlocker` over `formsReadiness`. a set-up deployment blocks nothing. asserted as the
 		// whole key set, so it is refused whatever puts one back.
 		const loaded = await runLoad();
-		expect(Object.keys(loaded).sort()).toEqual([
-			'created',
-			'embedding',
-			'forms',
-			'giftsBlocked',
-			'sites'
-		]);
+		expect(Object.keys(loaded).sort()).toEqual(['created', 'embedding', 'forms', 'giftsBlocked']);
 		expect(loaded.giftsBlocked).toBe(false);
 	});
 

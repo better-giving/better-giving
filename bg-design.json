@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "7.3.0",
+  "registryVersion": "8.5.0",
   "items": {
     "app-shell-css": {
       "version": "3.1.0",
@@ -32,10 +32,10 @@
       }
     },
     "button-css": {
-      "version": "1.4.1",
+      "version": "1.5.0",
       "files": {
-        "styles/button-css.css": "d0e8b21fece5d4425e98008325d7911ff971e05f4085c63865fcf1153651a6dc",
-        "styles/button-css.usage.md": "060ef96b02f53b524299924472033f68dbde823fb8aa278df6b01fe9d0f87eaf"
+        "styles/button-css.css": "9b5c32dd4c95ca3eeea12fcc171db8eb04c19f49fbd4821c4a4d00b5536a794a",
+        "styles/button-css.usage.md": "f6fc4c6f849a4dc5593578753d2f6fb2548ed060efb496f1a0e07e30195b4f14"
       }
     },
     "card-css": {
@@ -59,6 +59,13 @@
         "styles/column-filter-css.usage.md": "bcc14a71f6ea722f943d53fa5c2232ad73010c858d1a680e11004aed26782b34"
       }
     },
+    "combobox-css": {
+      "version": "1.1.0",
+      "files": {
+        "styles/combobox-css.css": "a195b19d8173c271d3e7374cfb6c6125b1f3c28f001241c871ec6367c3b4899d",
+        "styles/combobox-css.usage.md": "75c259ee89ef2e680c9683bf8c27ebf967228aab5d1f51822cb311d262ab7b47"
+      }
+    },
     "delta-css": {
       "version": "1.0.0",
       "files": {
@@ -67,17 +74,17 @@
       }
     },
     "dialog-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/dialog-css.css": "03c6df645de52daf3724a66e81033e9e67886e3b96c31a28eb53b9113a2dfc64",
-        "styles/dialog-css.usage.md": "bfc9e8ed1b7e692d764b06b707d0426d1f4b65b13de6d90d659d4ba69eacec56"
+        "styles/dialog-css.css": "21eeef7f1f2adf82eab71fa82aba342b0f68a225dd06db4175f22120fd7d0f4a",
+        "styles/dialog-css.usage.md": "9ab86b5785e929085d073e4ea6e7e98fe68a4bb597174fb89e300bc436cb7580"
       }
     },
     "field-css": {
-      "version": "1.6.0",
+      "version": "1.7.0",
       "files": {
-        "styles/field-css.css": "7622599362cb19de0d0cb1ac6b6bac94a2b3092b932c53e375a555adaa8f1639",
-        "styles/field-css.usage.md": "f6c7cac9962801693da1e4a63a228668339e47810f8a87e7706a13c3e715ddba"
+        "styles/field-css.css": "f41599e7ee51f0e2ad8d905cd9e756773d4dcbfa548c85faeeeb2ac96f590cb0",
+        "styles/field-css.usage.md": "728cf0e9dc8771e9922f7351e9b32bf47136c7f496b9d89de4efd4472db9ec1f"
       }
     },
     "file-dropzone-css": {
@@ -99,6 +106,13 @@
       "files": {
         "helpers/filter-params.ts": "43910878034f7bb2a25219eaed0a2ff2767d3249156223ec1141d5689d679fce",
         "helpers/filter-params.usage.md": "ccbbcf125be8c745558dccb74e5d5ea9933fe006c24d79ca55ceaa3688d60fe1"
+      }
+    },
+    "input-group-css": {
+      "version": "1.1.0",
+      "files": {
+        "styles/input-group-css.css": "8462a026b18b82527507e29eeae7be27140389d520b1603c6906ccccfdc28c13",
+        "styles/input-group-css.usage.md": "84cf3318fb6109f3bcfeac8b9c5469a396e099968c1a76e203a99e694598a172"
       }
     },
     "lead-css": {
@@ -129,6 +143,13 @@
         "styles/month-bars-css.usage.md": "f8c665c18f53bc6ee118e1a19a0c49278fbca8211a5475e502c5719ef8fa697c"
       }
     },
+    "multi-select-css": {
+      "version": "1.2.0",
+      "files": {
+        "styles/multi-select-css.css": "fab0e062ff9bc608eeaf4c8612ff07d378307471c6d3d1f6624c543f17c40bbb",
+        "styles/multi-select-css.usage.md": "5df3584395ea453e9717e0aed966a237cd4d60141af91264a8765961025e559e"
+      }
+    },
     "nav-list-css": {
       "version": "1.4.0",
       "files": {
@@ -151,10 +172,22 @@
       }
     },
     "page-state-css": {
-      "version": "1.2.1",
+      "version": "1.3.0",
       "files": {
-        "styles/page-state-css.css": "144de99d998cefbd56b7cc097d10239f79d1c1a8b12ae96d8e422dc9bb620fd6",
-        "styles/page-state-css.usage.md": "e5ab26b272933f4b148646648e9dc4071d3c11e659c80207b811e6f8d9421e80"
+        "styles/page-state-css.css": "753e0fa1cd60a600e4563af13e55731315c7f3dfcfb27694f7b221c71e58a3c5",
+        "styles/page-state-css.usage.md": "831b50b3ac310d5eb527c011e128db01554014577826bee582d611afaa3cd9b3"
+      }
+    },
+    "payment-logos": {
+      "version": "1.0.0",
+      "files": {
+        "styles/payment-logos.usage.md": "bee1eb4683edb0749e72f92b745e07f4a5d8a3f8677d5c41b75eee62a8cf1b55",
+        "styles/payment-logos/apple.svg": "45097e4ab0400046bd3defe35a64483bd900b3c8099c4cd5e21811243cf83b9d",
+        "styles/payment-logos/bitcoin.svg": "5f4e6918d1bac8f96f8afded5ee3db16e88f76f13f2bda64306898b5374886c2",
+        "styles/payment-logos/chariot.svg": "5ade52f4a73a058996c9d46a975953bc6b28d5651dce8cf7f89a64eb2d32b674",
+        "styles/payment-logos/google.svg": "0f5195cd03de435d94fa54b57ce5627a9f378aeb85559c1898304a1d0cb0ea9d",
+        "styles/payment-logos/paypal.svg": "9ef42e9249b7824d5d8b317a6ab5da5364a4a8d4e14540253f22fac6bb813c45",
+        "styles/payment-logos/venmo.svg": "0af744a6d3bb1ba3a3aaa23f5d7a3f79d48e713bbb2c48898d5f7ab7616682e6"
       }
     },
     "progress-css": {

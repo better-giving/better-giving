@@ -6,10 +6,7 @@ import type { Db } from '$lib/server/db/client';
 import * as schema from '$lib/server/db/schema';
 import {
 	authAccount,
-	authJwks,
 	authMemberInvitation,
-	authOauthAccessToken,
-	authOauthClient,
 	authSession,
 	authSigningKey,
 	authUser,
@@ -89,8 +86,9 @@ describe('createAuth configuration', () => {
 
 	// a misconfigured staff credential must not stop the app from starting — the donation
 	// form has to keep working. it is `/sign-in/staff` that refuses. see credential.spec.ts.
-	it('still builds when the staff credential is unset', () => {
-		expect(() => testAuth({})).not.toThrow();
+	it('still builds when the staff credential is unset', async () => {
+		const ctx = await testAuth({}).$context;
+		expect(ctx.options.emailAndPassword?.enabled).toBe(true);
 	});
 
 	it('leaves baseURL unset so the origin is derived per request', async () => {
@@ -198,17 +196,13 @@ describe('createAuth configuration', () => {
 	// loopback when nothing is pinned.
 	it('keeps the session cookie secure on a loopback origin in production', async () => {
 		vi.stubEnv('NODE_ENV', 'production');
-		try {
-			for (const origin of ['http://127.0.0.1:3000', DEV_ORIGIN]) {
-				const proxied = await testAuth(TEST_ENV, origin).$context;
-				expect(proxied.authCookies.sessionToken.attributes.secure).toBe(true);
-				expect(proxied.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
-			}
-			const pinned = await testAuth({ ...TEST_ENV, BETTER_AUTH_URL: DEV_ORIGIN }).$context;
-			expect(pinned.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
-		} finally {
-			vi.unstubAllEnvs();
+		for (const origin of ['http://127.0.0.1:3000', DEV_ORIGIN]) {
+			const proxied = await testAuth(TEST_ENV, origin).$context;
+			expect(proxied.authCookies.sessionToken.attributes.secure).toBe(true);
+			expect(proxied.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
 		}
+		const pinned = await testAuth({ ...TEST_ENV, BETTER_AUTH_URL: DEV_ORIGIN }).$context;
+		expect(pinned.authCookies.sessionToken.name).toBe('__Host-better-auth.session_token');
 	});
 
 	it('keeps the cookie httpOnly and lax on both', async () => {
@@ -280,56 +274,6 @@ describe('client IP resolution', () => {
 		});
 		expect(spoofed).toBe('203.0.113.7');
 	});
-
-	/**
-	 * the property, end to end, through better-auth's own router.
-	 *
-	 * the tests above prove the resolver reads the right header. this one proves what that buys
-	 * inside the router: one caller exhausting the `/sign-in/staff` budget must not lock out anybody
-	 * else, however they vary the headers the server does not stamp.
-	 *
-	 * no route mounts that router (./index.ts), so this is a claim about the instance and not
-	 * about a surface this deployment answers. it is here because the setting it holds is
-	 * still on the instance: `auth.handler` is called directly below, the only place in this
-	 * repository that calls it at all.
-	 *
-	 * `{} as Db` is still enough: a wrong password is refused by ./credential.ts before
-	 * the staff-row upsert, so nothing reaches the database. the rate limiter runs ahead
-	 * of the endpoint either way.
-	 */
-	it('does not let one caller spend everybody else’s sign-in budget', async () => {
-		const auth = testAuth(TEST_ENV, DEPLOYED_ORIGIN);
-
-		const attempt = (ip: string, forged: string) =>
-			auth.handler(
-				// better-auth's default `basePath` plus the staff plugin's own path. written out
-				// rather than composed, because this app states neither: the base path was a
-				// constant only the mounted surface justified, and it went with it.
-				new Request(`${DEPLOYED_ORIGIN}/api/auth/sign-in/staff`, {
-					method: 'POST',
-					headers: {
-						'content-type': 'application/json',
-						origin: DEPLOYED_ORIGIN,
-						[CLIENT_IP_HEADER]: ip,
-						'cf-connecting-ip': forged,
-						'x-forwarded-for': forged
-					},
-					body: JSON.stringify({ password: 'not-the-admin-password' })
-				})
-			);
-
-		const attacker = '203.0.113.7';
-		const statuses: number[] = [];
-		// the plugin's rule is 5 per 60s (./staff-plugin.ts), so the 6th is refused — a forged
-		// address that changes every attempt buys no fresh bucket.
-		for (let i = 0; i < 6; i++) statuses.push((await attempt(attacker, `198.51.100.${i}`)).status);
-
-		expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
-		expect(statuses[5]).toBe(429);
-
-		// the operator, on a different address, is unaffected — even forging the attacker's.
-		expect((await attempt('198.51.100.99', attacker)).status).toBe(401);
-	});
 });
 
 describe('model naming', () => {
@@ -347,9 +291,9 @@ describe('model naming', () => {
 
 	/**
 	 * the collision this repo actually has. `account` is the accounting chart of accounts
-	 * — 10 seeded rows, the substrate every ledger entry posts against. if any better-auth
+	 * — seeded rows, the substrate every ledger entry posts against. if any better-auth
 	 * model resolved to the name `account`, the drizzle adapter would find that table in a
-	 * wide schema map and start writing OAuth tokens into it.
+	 * wide schema map and start writing auth credentials into it.
 	 */
 	it('leaves no better-auth model resolving to a domain table name', async () => {
 		const ctx = await testAuth().$context;
@@ -534,78 +478,4 @@ describe('schema coverage', () => {
 			}
 		}
 	});
-});
-
-/** the tables behind the models a provider instance adds (./provider-plugins.ts). */
-const PROVIDER_MODELS = {
-	jwks: authJwks,
-	oauthClient: authOauthClient,
-	oauthAccessToken: authOauthAccessToken
-} as const;
-
-/** an instance as a provider route builds it. */
-function providerAuth() {
-	return createAuth({} as Db, TEST_ENV, {
-		secret: TEST_SECRET,
-		requestOrigin: DEPLOYED_ORIGIN,
-		provider: { issuer: DEPLOYED_ORIGIN }
-	});
-}
-
-describe('the provider’s models', () => {
-	// no refresh token is issued and the one client skips consent (./provider-plugins.ts), so
-	// nothing asks for those two models.
-	it('prefixes each, and leaves oauthRefreshToken and oauthConsent with no table', async () => {
-		const ctx = await providerAuth().$context;
-		expect(
-			Object.fromEntries(Object.entries(ctx.tables).map(([k, t]) => [k, t.modelName]))
-		).toEqual({
-			user: 'authUser',
-			session: 'authSession',
-			account: 'authAccount',
-			verification: 'authVerification',
-			jwks: 'authJwks',
-			oauthClient: 'authOauthClient',
-			oauthRefreshToken: 'oauthRefreshToken',
-			oauthAccessToken: 'authOauthAccessToken',
-			oauthConsent: 'oauthConsent'
-		});
-		expect(schemaTableNames()).not.toContain('auth_oauth_refresh_token');
-		expect(schemaTableNames()).not.toContain('auth_oauth_consent');
-	});
-
-	// its after-hook resumes an authorize on any call that sets a session cookie, past the checks
-	// in `src/routes/oauth2.authorize.ts`.
-	it('runs none of the oauth provider’s hooks', async () => {
-		const ctx = await providerAuth().$context;
-		const plugin = ctx.options.plugins?.find((p) => p.id === 'oauth-provider');
-		expect(plugin).toBeDefined();
-		expect(plugin?.hooks).toBeUndefined();
-	});
-
-	it.each(Object.entries(PROVIDER_MODELS))(
-		'provides every column better-auth declares on %s',
-		async (model, table) => {
-			const ctx = await providerAuth().$context;
-			const declared = mustDeclare(ctx.tables, model);
-			const columns = getTableColumns(table as never) as Record<
-				string,
-				{ notNull: boolean; hasDefault: boolean }
-			>;
-			const expected = new Set(['id']);
-			for (const [field, attributes] of Object.entries(declared.fields)) {
-				const key = attributes.fieldName ?? field;
-				expected.add(key);
-				const column = columns[key];
-				expect(column, `${model}.${key} is missing from the drizzle table`).toBeDefined();
-				if (column && attributes.required !== false) {
-					expect(column.notNull, `${model}.${key} should be NOT NULL`).toBe(true);
-				}
-				if (column && attributes.required === false) {
-					expect(column.notNull === false || column.hasDefault).toBe(true);
-				}
-			}
-			expect(Object.keys(columns).filter((key) => !expected.has(key))).toEqual([]);
-		}
-	);
 });

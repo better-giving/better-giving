@@ -11,7 +11,6 @@ import {
 	readGiftsByMonth,
 	readRecentGifts
 } from '$lib/server/donations/queries';
-import { readBalance } from '$lib/server/dashboard/balance';
 import {
 	byFormWindow,
 	judgeMonthToDate,
@@ -22,7 +21,6 @@ import {
 import { holdsAnyForm, readFormNames } from '$lib/server/forms/queries';
 import { readRaisedByFormWithin, readRaisedByMonth } from '$lib/server/ledger/queries';
 import { monthStart, overMonths, runMonths } from '$lib/server/months';
-import { sponsorCredentials } from '$lib/server/payments/factory';
 import { readActiveRecurringCount } from '$lib/server/recurring/queries';
 import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin._index';
@@ -38,25 +36,16 @@ import type { Route } from './+types/_app.admin._index';
 // no table of accounts here and no figure carries an account's name: the ledger's accounts for what
 // the processor kept and what is left after it are off this screen entirely. every figure the
 // database gives is a `SUM` or a `COUNT` taken on the request — no column, no cache, no stored
-// total (AGENTS.md → Ledger, gifts, and schema). a hosted site's balance is not the
-// database's: it is the sponsor's answer, read through the sponsor balance cache
-// ($lib/server/payments/sponsor.ts).
+// total (AGENTS.md → Ledger, gifts, and schema).
 //
-// three failure modes, which is the one thing on this screen that is not a projection. every
+// two failure modes, which is the one thing on this screen that is not a projection. every
 // database read but one is the screen: the money, the gifts, the donor summary, the donor count,
 // whether any form exists, the month so far against the same days of last month, the newest
-// completed gifts, the quiet-week instants and a self-hosted site's per-form split fail as one and
-// land the reader on the error boundary, because a card of noughts over a deployment that has taken
-// gifts is a figure an operator would act on. the commitments are a count over a table of their
-// own and are guarded alone — that read failing costs one figure, and the screen says which rather
-// than drawing a nought in its place. a hosted site's balance is the sponsor's answer and never the
-// database's, and a failed one is a value (`{ failed: true }`), never the error boundary.
-//
-// the loader returns `monthToDate`, `recentGifts` and `noGiftInSevenDays` on every site, `balance`
-// on a hosted site only and `byForm` on a self-hosted site only. `balance` is a promise the page
-// streams: the page is drawn at once and the balance card holds a skeleton until it lands. a
-// hosted site leads with the balance and a self-hosted one with what it raised in the month
-// ($lib/admin/dashboard.tsx draws both).
+// completed gifts, the quiet-week instants and the per-form split fail as one and land the reader
+// on the error boundary, because a card of noughts over a deployment that has taken gifts is a
+// figure an operator would act on. the commitments are a count over a table of their own and are
+// guarded alone — that read failing costs one figure, and the screen says which rather than
+// drawing a nought in its place.
 
 /**
  * the month the headline names, spelled out — 'September'.
@@ -92,17 +81,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	// whose last bucket is October is a screen disagreeing with itself, and it happens on exactly
 	// one request a month.
 	const now = new Date();
-	// hosted by the rule payments turns the sponsor rail on by, so the two never disagree.
-	const sponsor = sponsorCredentials(env);
-	const hosted = sponsor !== null;
 	const { current, previous } = sameDaysWindows(now);
 
-	// the balance of a hosted site, streamed: the page draws at once and the balance card holds its
-	// skeleton until this lands. it resolves to `{ failed: true }` on a timeout, a refusal, a body
-	// that is not the contract's and anything else thrown, and never rejects, so a slow or failed
-	// sponsor reaches neither the error boundary nor an unhandled rejection. minor units through, in
-	// the payload's own `currency`. absent for a self-hosted site, which makes no read.
-	const balance = sponsor === null ? null : readBalance(sponsor, now);
 	const screen = Promise.all([
 		readRaisedByMonth(db),
 		readGiftsByMonth(db),
@@ -117,8 +97,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		]),
 		readRecentGifts(db),
 		readGiftCollectedTimesWithin(db, quietWindow(now)),
-		hosted ? null : readRaisedByFormWithin(db, byFormWindow(now)),
-		hosted ? null : readFormNames(db)
+		readRaisedByFormWithin(db, byFormWindow(now)),
+		readFormNames(db)
 	]);
 	// guarded on its own, and the handler is attached in the same turn the read is started so the
 	// rejection is never an unhandled one when the screen's reads above throw first.
@@ -177,13 +157,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		gifts: sumOf(giftsBefore.map((row) => row.gifts))
 	};
 	return {
-		// minor units of `FORM_CURRENCY`, for every figure below that is not `balance`, whose own
-		// `currency` is the payload's and never this one.
+		// minor units of `FORM_CURRENCY` for every money figure below.
 		currency: FORM_CURRENCY,
-		// the sponsor's balance, a promise, only on a hosted site: the key is absent on a self-hosted
-		// one. `balanceAt` is the instant this load started the read, new on every load, so a
-		// revalidation reads to the page as a read of its own rather than the last one's answer.
-		...(balance === null ? {} : { balance, balanceAt: now.toISOString() }),
 		// this month so far against the same elapsed days of last month, and the two judgements the
 		// page only draws. the days are UTC, as the months are.
 		monthToDate: {
@@ -202,17 +177,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			repeating: gift.repeating
 		})),
 		noGiftInSevenDays: noGiftInSevenDays(collectedTimes, now),
-		// raised over `byFormWindow` ($lib/server/dashboard/comparison.ts) by form, on a self-hosted
-		// site only. a gift through no form carries a null name; an archived form keeps its own.
-		...(byFormRaised === null
-			? {}
-			: {
-					byForm: byFormRaised.map((row) => ({
-						formId: row.formId,
-						name: row.formId === null ? null : (formNames?.get(row.formId) ?? null),
-						raisedMinor: row.raisedMinor
-					}))
-				}),
+		// raised over `byFormWindow` ($lib/server/dashboard/comparison.ts) by form. a gift through
+		// no form carries a null name; an archived form keeps its own.
+		byForm: byFormRaised.map((row) => ({
+			formId: row.formId,
+			name: row.formId === null ? null : (formNames.get(row.formId) ?? null),
+			raisedMinor: row.raisedMinor
+		})),
 		// the month by name rather than the words "this month". a period nobody named is the one
 		// thing a screen of figures cannot show, and naming it costs no sentence.
 		month: MONTH_NAME.format(now),

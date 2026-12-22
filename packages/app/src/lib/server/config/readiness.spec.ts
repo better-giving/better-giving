@@ -141,15 +141,6 @@ describe('one job at a time left undone', () => {
 		expect(line({ config: { ...mailSet, ...noOutcome } }, 'payments').state).toBe('todo');
 	});
 
-	it("reads payments done on the sponsor's two values, and incomplete on either alone", () => {
-		const sponsor = { SPONSOR_API_KEY: 'spk_key', SPONSOR_EVENTS_SECRET: 'whsec_secret' };
-		const { SPONSOR_API_KEY: _key, ...noKey } = sponsor;
-		const { SPONSOR_EVENTS_SECRET: _secret, ...noSecret } = sponsor;
-		expect(line({ config: { ...mailSet, ...sponsor } }, 'payments').state).toBe('ready');
-		expect(line({ config: { ...mailSet, ...noKey } }, 'payments').state).toBe('todo');
-		expect(line({ config: { ...mailSet, ...noSecret } }, 'payments').state).toBe('todo');
-	});
-
 	it('holds payments incomplete where neither processor holds a whole pair', () => {
 		// half of each is not one of either, which is the case a flat list of everything payments
 		// needs would have read as done.
@@ -166,13 +157,6 @@ describe('one job at a time left undone', () => {
 		// on that deployment (`servedProcessors` in ../payments/factory.ts).
 		const { STRIPE_WEBHOOK_SECRET: _hook, ...noHook } = allSet;
 		expect(line({ config: noHook }, 'payments').state).toBe('ready');
-	});
-
-	// a deployment with no website of its own gives on the donation page it serves on its own
-	// address, so there is no site to wait on and nothing here reads the `site` table at all
-	// (./setup-state.ts). the site list stays under Donation forms for the operator who has one.
-	it('draws no line for the site list, which is no job here', () => {
-		expect(setupReadiness(facts()).map((one) => one.id)).not.toContain('sites');
 	});
 
 	it('holds mail incomplete on any one of the four it cannot send without', () => {

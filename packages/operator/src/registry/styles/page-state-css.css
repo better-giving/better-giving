@@ -79,6 +79,12 @@
   text-wrap: balance;
   outline: none;
 }
+/* the smaller title step, beside ds-page-state-title: 16px on a 24px line,
+   for a state inside a page whose text stops at 16px */
+.ds-page-state-title-sm {
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+}
 .ds-page-state-body {
   margin: 0;
   max-inline-size: calc(var(--ds-spacing) * 112);

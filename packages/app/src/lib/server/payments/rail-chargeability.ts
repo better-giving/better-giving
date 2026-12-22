@@ -239,29 +239,24 @@ export type RailChargeabilities = Readonly<Partial<Record<ProcessorName, RailCha
 /**
  * every processor's reading that decides a rail, made together.
  *
- * over `Processors.configured` and nothing wider (narrower on a sponsored site, below), which is
- * the whole reason that list is stricter than "the operator filled the boxes in": an unconfigured
- * processor asked here would answer `not_configured`, arrive as `unreadable`, and reach
- * `offeredRails` in ../forms/offered-rails.ts — whose unreadable arm widens — putting that processor's rails on a donation form served by a
+ * over `Processors.configured` and nothing wider, which is the whole reason that list is stricter
+ * than "the operator filled the boxes in": an unconfigured processor asked here would answer
+ * `not_configured`, arrive as `unreadable`, and reach `offeredRails` in ../forms/offered-rails.ts —
+ * whose unreadable arm widens — putting that processor's rails on a donation form served by a
  * deployment that holds none of its keys.
  *
  * issued together rather than one after another: no reading needs another's answer, and a caller
  * waiting on this is a donor's browser booting a form or an operator holding a screen open.
- *
- * the sponsor is never asked: it has no account read (`readAccountChargeability` in ./sponsor.ts),
- * so a reading keyed to it would only ever be `unreadable`. on a sponsored site every rail settles
- * through it (`forRail` in ./factory.ts) and its stored readiness decides them
- * (`withSponsorRails` in ../forms/offered-rails.ts), so no processor is asked at all.
  *
  * never throws and never rejects, for the reason the single read below does not.
  */
 export async function readRailChargeabilities(
 	processors: Processors
 ): Promise<RailChargeabilities> {
-	const sponsored = processors.configured.includes('sponsor');
-	const asked = sponsored ? [] : processors.configured;
 	const readings = await Promise.all(
-		asked.map(async (name) => [name, await readRailChargeability(processors.for(name))] as const)
+		processors.configured.map(
+			async (name) => [name, await readRailChargeability(processors.for(name))] as const
+		)
 	);
 	return Object.fromEntries(readings);
 }

@@ -6,6 +6,7 @@
 @import '@better-giving/operator/registry/styles/badge-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/card-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/field-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/input-group-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/select-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/switch-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/state-card-css.css' layer(registry);
@@ -36,11 +37,11 @@
 @import '@better-giving/operator/registry/styles/sort-header-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/column-filter-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/filter-chips-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/combobox-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/multi-select-css.css' layer(registry);
 @import '@better-giving/operator/styles/tokens.css';
 @import '@better-giving/operator/styles/base.css';
 @import '@better-giving/operator/styles/adm.css';
-/* one screen's own sheet, which wraps itself in `layout`. */
-@import './lib/admin/payments/hosted-payments.css';
 
 /* the whole of /admin's css, and the order it is read in. the sheets themselves live in
    packages/operator — fonts.css, tokens.css, base.css and adm.css in src/styles/, and the registry's

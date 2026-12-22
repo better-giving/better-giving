@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRows } from '../embed/rows';
 import { createSelect } from '../select';
+import fieldStyles from '../registry/styles/field-css.css?inline';
+import inputGroupStyles from '../registry/styles/input-group-css.css?inline';
 import layoutStyles from './layout.css?inline';
 import partStyles from './parts.css?inline';
 
@@ -1080,93 +1082,118 @@ describe('the tribute’s first line', () => {
 	}
 
 	/**
-	 * the same container, holding the pair of equals the recipient row is — as ../views.ts builds
-	 * it, which is a grid of rows inside the group that asks for both names at once. two boxes the
-	 * fixture cannot leave out: the fieldset, because the platform gives one its own
-	 * `min-inline-size` and ../styles/layout.css taking that back is what keeps the pair as wide as
-	 * the card rather than as wide as its content; and each box's own row, because a row whose
-	 * label stands inside it is a grid of its own (`.field-row.floating` there) and what is
-	 * measured here is the box at the bottom of all three.
-	 *
-	 * both sheets are adopted, in the order ../element.ts adopts them: the box's own floor and inset
-	 * are ../styles/parts.css's, and a column's height is what those and this file's own rules come
-	 * to together.
+	 * the same container, holding the pair of equals under `Your name` — as ../views.ts builds it,
+	 * using the registry's `input-group-css` pair grid (`.ds-input-group-fieldset`,
+	 * `.ds-input-group-legend`, `.ds-input-group.ds-input-group-pair`, `.ds-group-item`,
+	 * `.ds-float-box`).
 	 *
 	 * `refused` is which of the two is carrying a sentence, which is the state the pair is read at:
 	 * one column holding a box and a sentence, the other holding a box alone.
 	 */
 	function names(
 		width: string,
-		refused?: 'last'
-	): { first: HTMLElement; last: HTMLElement; refusal: HTMLElement } {
+		refused?: 'last',
+		rootFontSize = '16px',
+		cardFontSize = rootFontSize === '10px' ? '15px' : '16px'
+	): { first: HTMLElement; last: HTMLElement; refusal: HTMLElement; fieldset: HTMLElement } {
+		document.documentElement.style.fontSize = rootFontSize;
 		const wrapper = document.createElement('div');
 		wrapper.style.cssText =
 			`container-type: inline-size; container-name: donate; inline-size: ${width};` +
-			' font-size: 16px; --_root-size: 16px; --_sp1: 0.25em; --_sp2: 0.5rem;' +
-			' --_sp3: 0.75rem; --_t-xs: 0.75em; --_t-md: 1em; --_lh-tight: 1.25;' +
-			' --_border: 1px; --_r-in: 4px; --_row-min: 44px;' +
-			' --_label-lead: calc(var(--_root-size) * 0.75);';
+			` font-size: ${cardFontSize}; --_root-size: ${cardFontSize}; --ds-rem: ${cardFontSize};` +
+			' --_sp1: 0.25em; --_sp2: 0.5em; --_sp3: 0.75em; --_sp5: 1.25em;' +
+			' --_inset: calc(var(--_root-size) * 1.25); --_inset-wide: calc(var(--_root-size) * 1.75);' +
+			' --_t-xs: 0.75em; --_t-md: 1em; --_lh-tight: 1.25;' +
+			' --_border: 1px; --_r-in: 6px; --radius: 6px; --_row-min: 44px;';
+		const body = document.createElement('div');
+		body.className = 'card-body';
 		const group = document.createElement('fieldset');
-		group.className = 'group';
+		group.className = 'ds-input-group-fieldset';
 		const legend = document.createElement('legend');
+		legend.className = 'ds-input-group-legend';
+		legend.setAttribute('part', 'label');
 		legend.textContent = 'Your name';
 		group.appendChild(legend);
 		const node = document.createElement('div');
-		node.className = 'names';
-		const rows: HTMLElement[] = [];
+		node.className = 'ds-input-group ds-input-group-pair';
+		const items: HTMLElement[] = [];
 		const boxes = ['First name', 'Last name'].map((words) => {
-			const row = document.createElement('div');
-			row.className = 'field-row floating';
+			const item = document.createElement('div');
+			item.className = 'ds-group-item';
+			const floatBox = document.createElement('div');
+			floatBox.className = 'ds-float-box';
+			const input = document.createElement('input');
+			input.className = 'ds-float-input';
+			input.setAttribute('part', 'field');
+			input.setAttribute('placeholder', ' ');
+			input.setAttribute('data-manual-invalid', '');
 			const label = document.createElement('label');
+			label.className = 'ds-float-label';
 			label.setAttribute('part', 'label');
-			const span = document.createElement('span');
-			span.className = 'label-words';
-			span.textContent = words;
-			label.appendChild(span);
-			const box = document.createElement('input');
-			box.setAttribute('part', 'field');
-			// blank on purpose: `:placeholder-shown` is how the paint sheet asks whether the box is
-			// empty, and an empty box is the state the pair is measured in.
-			box.setAttribute('placeholder', ' ');
+			label.textContent = words;
+			floatBox.append(input, label);
 			const message = document.createElement('p');
-			message.className = 'message';
+			message.className = 'ds-field-err message';
 			message.textContent = 'required';
 			message.hidden = true;
-			row.append(label, box, message);
-			node.appendChild(row);
-			rows.push(row);
-			return box;
+			item.append(floatBox, message);
+			node.appendChild(item);
+			items.push(item);
+			return floatBox;
 		});
 		const first = boxes[0] as HTMLElement;
 		const last = boxes[1] as HTMLElement;
-		const refusal = (rows[1] as HTMLElement).lastElementChild as HTMLElement;
+		const refusal = (items[1] as HTMLElement).lastElementChild as HTMLElement;
 		if (refused === 'last') refusal.hidden = false;
 		group.appendChild(node);
-		wrapper.appendChild(group);
+		body.appendChild(group);
+		wrapper.appendChild(body);
 
+		const registry = new CSSStyleSheet();
+		registry.replaceSync(`${fieldStyles}\n${inputGroupStyles}`);
 		const paint = new CSSStyleSheet();
 		paint.replaceSync(partStyles);
 		const sheet = new CSSStyleSheet();
 		sheet.replaceSync(layoutStyles);
-		document.adoptedStyleSheets = [paint, sheet];
+		document.adoptedStyleSheets = [registry, paint, sheet];
 		document.body.appendChild(wrapper);
-		return { first, last, refusal };
+		return { first, last, refusal, fieldset: group };
 	}
 
-	// the pair's own legend, which is the third consumer of `.group > legend` and the first that is
-	// a grid rather than a track. a legend left to the platform is the fieldset's rendered legend,
-	// laid on that box's block-start border outside any flow the fieldset lays out — which puts the
-	// words on the pair's own edge at whatever width they happen to need. the rule floats it back
-	// into the column, and what says it landed there is that it spans the group and the pair starts
-	// under it.
-	it('stands the pair’s legend over it rather than on the group’s own edge', () => {
-		names(PAIRED);
-		const group = document.querySelector('fieldset.group') as HTMLElement;
-		const legend = (group.firstElementChild as HTMLElement).getBoundingClientRect();
-		const pair = (group.lastElementChild as HTMLElement).getBoundingClientRect();
+	/** the registry's own pair breakpoint, `20rem`, on a host root of `root`. */
+	const registryEdge = (root: string) => 20 * parseFloat(root);
 
-		expect(legend.width).toBeCloseTo(group.getBoundingClientRect().width, 0);
-		expect(pair.top).toBeGreaterThanOrEqual(legend.bottom);
+	// on a 375px viewport (335px card), `.card-body`'s `--_inset` puts `.ds-input-group-fieldset`
+	// under 20rem (320px); querying `donate` in `em` keeps `Your name` 2-column there while
+	// preventing a shrunk 10px host root from triggering 2 columns early. the edge is 20 times the
+	// card's clamped root (`--_root-size` in ./tokens.css): 320px on a 16px host root, and 300px on
+	// a 10px one, where the card stands at the clamp's 15px floor.
+	//
+	// `clears` is whether the fieldset is as wide as the registry's own `20rem` query: on a 16px root
+	// it never is, so a paired row there is this file's `em` rule at work; on a 10px root it always
+	// is, so a stacked row there is the reset by order holding.
+	it.each([
+		{ width: '320px', root: '16px', clears: false },
+		{ width: PHONE, root: '16px', clears: false },
+		{ width: '300px', root: '10px', clears: true },
+		{ width: PHONE, root: '10px', clears: true }
+	])('pairs the two name boxes at $width under a $root host root', ({ width, root, clears }) => {
+		const { first, last, fieldset } = names(width, undefined, root);
+
+		expect(fieldset.getBoundingClientRect().width >= registryEdge(root)).toBe(clears);
+		expect(last.getBoundingClientRect().top).toBe(first.getBoundingClientRect().top);
+		expect(last.getBoundingClientRect().left).toBeGreaterThan(first.getBoundingClientRect().right);
+	});
+
+	it.each([
+		{ width: '319px', root: '16px', clears: false },
+		{ width: '299px', root: '10px', clears: true }
+	])('stacks the two name boxes at $width under a $root host root', ({ width, root, clears }) => {
+		const { first, last, fieldset } = names(width, undefined, root);
+
+		expect(fieldset.getBoundingClientRect().width >= registryEdge(root)).toBe(clears);
+		expect(last.getBoundingClientRect().top).toBeGreaterThan(first.getBoundingClientRect().bottom);
+		expect(last.getBoundingClientRect().left).toBe(first.getBoundingClientRect().left);
 	});
 
 	// the remainder is what the name is left holding, and on a phone it is not worth a line: the
@@ -1205,8 +1232,8 @@ describe('the tribute’s first line', () => {
 	});
 
 	// the two are one sentence — `In honor of` starts it and the name finishes it — so where the
-	// card can hold both they share a line. `24em` is the width this file already states about that
-	// and `.names` above is what states it, which a lightweight DOM lays out as neither.
+	// card can hold both they share a line. `24em` is the width this file already states for the
+	// tribute's notify pair (`.names` in ./layout.css), which a lightweight DOM lays out as neither.
 	it('puts the two back on one line once the card can hold them', () => {
 		const { select, name } = dedication(PAIRED);
 		const kind = select.getBoundingClientRect();
@@ -1216,10 +1243,11 @@ describe('the tribute’s first line', () => {
 		expect(honoree.left).toBeGreaterThan(kind.right);
 	});
 
-	// the pair is unequal where `.names`' is not, so reusing its breakpoint is only sound if the
-	// name is never drawn narrower here than a `.names` field is at the same width. measured rather
-	// than reasoned about: the select's measure is the browser's and no arithmetic here predicts it.
-	it('never pairs the name narrower than the recipient row does at the same width', () => {
+	// the pair is unequal where `.ds-input-group-pair` is not, so keeping the 24em breakpoint is
+	// only sound if the name is never drawn narrower here than a `Your name` field is at the same
+	// width. measured rather than reasoned about: the select's measure is the browser's and no
+	// arithmetic here predicts it.
+	it('never pairs the name narrower than the Your name pair does at the same width', () => {
 		const { name } = dedication(PAIRED);
 		const honoree = name.getBoundingClientRect().width;
 		document.body.replaceChildren();
@@ -1228,16 +1256,16 @@ describe('the tribute’s first line', () => {
 		expect(honoree).toBeGreaterThanOrEqual(first.getBoundingClientRect().width);
 	});
 
-	// one of the pair refused and the other not. the sentence lands in the refused box's own column,
-	// under the box, and `.names` stretches both columns to the taller of the two — so what the row
-	// must not do is hand that height on to the box standing in it. the two are read as a pair, and a
-	// name box drawn taller than the one beside it is what this measures for.
+	// one of the pair refused and the other not. `align-items: flex-start` on `.ds-input-group-pair`
+	// keeps the sibling `.ds-float-box` fixed at 56px rather than stretching it to match the column
+	// carrying the per-box `.ds-field-err`.
 	it('leaves the pair level when one of the two is refused', () => {
 		const { first, last, refusal } = names(PAIRED, 'last');
 		const empty = first.getBoundingClientRect();
 		const marked = last.getBoundingClientRect();
 
 		expect(refusal.hidden).toBe(false);
+		expect(marked.height).toBeCloseTo(56, 1);
 		expect(marked.height).toBe(empty.height);
 		expect(marked.top).toBe(empty.top);
 	});
@@ -1340,5 +1368,83 @@ describe('the notify press under the honoree', () => {
 		});
 
 		expect(cards.filter((card) => card.into > 0)).toEqual([]);
+	});
+});
+
+// the tribute's notify pair (`#tribute-notify` in ../views.ts): stacked on a phone and sharing one
+// line from `24em` (`.names` in ./layout.css), which is 384px on the card's 16px root. a block box
+// in place of that grid stacks the two at every width, and a lightweight DOM lays out neither.
+describe('the tribute’s notify pair', () => {
+	/**
+	 * the pair as ../views.ts builds it: `.names` holding two ordinary rows, each a hidden label, the
+	 * registry's text box and the sentence under it, inside the card's own container.
+	 */
+	function notify(width: string): { name: HTMLElement; email: HTMLElement } {
+		const wrapper = document.createElement('div');
+		wrapper.style.cssText =
+			`container-type: inline-size; container-name: donate; inline-size: ${width};` +
+			' font-size: 16px; --_root-size: 16px; --ds-rem: 16px;' +
+			' --_sp1: 0.25em; --_sp2: 0.5em; --_sp3: 0.75em; --_t-xs: 0.75em; --_row-min: 44px;';
+		const pair = document.createElement('div');
+		pair.className = 'names';
+		pair.id = 'tribute-notify';
+		const [name, email] = [
+			{ id: 'tribute-notify-name', words: 'Name of the person to tell', hint: 'Name' },
+			{
+				id: 'tribute-notify-email',
+				words: 'Email address of the person to tell',
+				hint: 'Email'
+			}
+		].map(({ id, words, hint }) => {
+			const row = document.createElement('div');
+			row.className = 'field-row';
+			const label = document.createElement('label');
+			label.className = 'vh';
+			label.setAttribute('part', 'label');
+			label.htmlFor = id;
+			label.textContent = words;
+			const input = document.createElement('input');
+			input.id = id;
+			input.className = 'ds-field-input';
+			input.setAttribute('part', 'field');
+			input.placeholder = hint;
+			const message = document.createElement('p');
+			message.className = 'message';
+			message.id = `${id}-problem`;
+			message.hidden = true;
+			row.append(label, input, message);
+			pair.appendChild(row);
+			return input;
+		});
+		wrapper.appendChild(pair);
+
+		const registry = new CSSStyleSheet();
+		registry.replaceSync(fieldStyles);
+		const paint = new CSSStyleSheet();
+		paint.replaceSync(partStyles);
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(layoutStyles);
+		document.adoptedStyleSheets = [registry, paint, sheet];
+		document.body.appendChild(wrapper);
+		return { name: name as HTMLElement, email: email as HTMLElement };
+	}
+
+	// 335px is the interior a 375px page leaves the card.
+	it.each(['335px', '383px'])('stacks the email box under the name box at %s', (width) => {
+		const { name, email } = notify(width);
+		const named = name.getBoundingClientRect();
+		const addressed = email.getBoundingClientRect();
+
+		expect(addressed.top).toBeGreaterThan(named.bottom);
+		expect(addressed.left).toBe(named.left);
+	});
+
+	it.each(['384px', '400px'])('puts the email box beside the name box at %s', (width) => {
+		const { name, email } = notify(width);
+		const named = name.getBoundingClientRect();
+		const addressed = email.getBoundingClientRect();
+
+		expect(addressed.top).toBe(named.top);
+		expect(addressed.left).toBeGreaterThan(named.right);
 	});
 });

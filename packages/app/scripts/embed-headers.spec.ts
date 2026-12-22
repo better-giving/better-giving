@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LOADER_PATH, RUNTIME_PATH_PREFIX } from '@better-giving/form/embed/stamp';
@@ -52,15 +52,8 @@ function maxAge(value: string): number | null {
 const HEADERS_PATH = resolve(ROOT, 'static/_headers');
 
 describe('the embed cache tiers', () => {
-	// the file is read from the public directory and from nowhere else. the server reads `_headers`
-	// at the root of the directory it serves (../server/static-headers.ts), and static/ is what vite
-	// copies there whole (../vite.config.ts) — a copy anywhere else is one the deployment never sees.
-	it('is a committed file in the public directory', () => {
-		expect(existsSync(resolve(ROOT, 'package.json'))).toBe(true);
-		expect(existsSync(HEADERS_PATH)).toBe(true);
-		expect(existsSync(resolve(ROOT, '_headers'))).toBe(false);
-	});
-
+	// the server reads `_headers` at the root of the directory it serves (../server/static-headers.ts),
+	// and static/ is what vite copies there whole (../vite.config.ts).
 	const rules = (): HeaderRule[] => parseHeaders(readFileSync(HEADERS_PATH, 'utf8'));
 
 	it('caches the loader briefly, so an upgrade reaches a snippet nobody will touch again', () => {

@@ -8,4 +8,4 @@ alwaysApply: true
 - If `node_modules` is missing, follow the install fallback in `AGENTS.md`.
 - Before reporting done, the Commands section of `AGENTS.md` is green, including the form browser job.
 - Deploy, secrets, and migrations: the Never section of `AGENTS.md`.
-- Edit `.claude/` only when the task is agent setup.
+- Edit `.agents/` or `.claude/` only when the task is agent setup.

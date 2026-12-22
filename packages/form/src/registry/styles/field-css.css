@@ -26,10 +26,10 @@
   font-size: var(--ds-text-sm);
   font-weight: var(--ds-font-weight-medium);
 }
-.ds-field > .ds-label {
+:is(.ds-field, .ds-field-head) > .ds-label {
   margin-block-end: calc(var(--ds-spacing) * 1);
 }
-.ds-field > .ds-label:has(+ .ds-field-hint) {
+:is(.ds-field, .ds-field-head) > .ds-label:has(+ .ds-field-hint) {
   margin-block-end: 0;
 }
 /* data-required="true" draws a star, "false" draws (optional). the empty
@@ -414,6 +414,39 @@
 /* a done label ("Copied") is no wider than this, so the row never shifts */
 .ds-field-action > [data-done] {
   min-inline-size: calc(var(--ds-spacing) * 32);
+}
+
+/* side-by-side form fields: one column under 40rem, two from 40rem. each
+   `.ds-field` child takes two subgridded rows — head (`.ds-field-head` or a
+   bare `.ds-label`) and body (`.ds-field-body`, `.ds-field-row`, or a bare
+   control) — with `row-gap: 0`, so a wrapping or omitted hint in one column
+   never pushes its sibling's control out of line, while the parent's `row-gap`
+   still separates stacked rows of fields. `align-items: start` keeps a bare
+   control (an `<output>` beside an invalid field) at its own height. */
+.ds-field-grid {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: calc(var(--ds-spacing) * 4);
+  row-gap: calc(var(--ds-spacing) * 5);
+}
+@media (width >= 40rem) {
+  .ds-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ds-field-grid > .ds-field {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  align-items: start;
+  min-inline-size: 0;
+}
+.ds-field-grid > .ds-field > *,
+.ds-field-head,
+.ds-field-body {
+  min-inline-size: 0;
 }
 
 /* the same message laid over the field's bottom edge instead of in the flow;

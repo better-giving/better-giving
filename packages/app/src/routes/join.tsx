@@ -6,8 +6,9 @@ import { Stack } from '@better-giving/operator/components/shell/Layout';
 import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
+import googleLogo from '@better-giving/operator/registry/styles/payment-logos/google.svg';
 import { getFormProps } from '@conform-to/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { Form, Link, redirect, useFormAction, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { operatorLinks } from '$lib/admin/operator-links';
@@ -21,13 +22,27 @@ import {
 	signInRateLimitKey,
 	signInRateLimitMessage
 } from '$lib/server/api/rate-limit';
-import { createAuth, readAuthEnv, readInvitation, redeemInvitation } from '$lib/server/auth';
-import { clearAuthorizeResume, readAuthorizeResume } from '$lib/server/auth/authorize-resume';
+import {
+	createAuth,
+	hashInvitationToken,
+	readAuthEnv,
+	readInvitation,
+	readPin,
+	redeemInvitation
+} from '$lib/server/auth';
+import {
+	GOOGLE_ERROR_MESSAGES,
+	googleCallbackOrigin,
+	googleStateCookie,
+	mintGoogleNonce,
+	resolveGoogleAuthAdapter,
+	type StartGoogleAuthResult
+} from '$lib/server/auth/google';
+import { PIN_UNUSABLE } from '$lib/server/auth/pin';
 import { resolveAuthSecret, SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { invalid, parseForm, unread } from '$lib/server/conform';
-import { isSponsored } from '$lib/server/payments/factory';
 import { database, platform } from '../context';
 import type { Route } from './+types/join';
 
@@ -52,8 +67,10 @@ import type { Route } from './+types/join';
 // put it. the form posts to this same url with no `action` attribute, so the token travels with
 // the submission without this module writing it into the page.
 
-/** the screen's name, rendered as the document title and as the heading. */
+/** the screen's name when Google sign-in is off, rendered as the document title and as the heading. */
 const SCREEN_TITLE = 'Set your password';
+/** the screen's name when Google sign-in is enabled. */
+const ACCEPT_SCREEN_TITLE = 'Accept your invitation';
 
 /** this page's own address, which a dead link is sent back to. */
 const SCREEN = '/join';
@@ -129,12 +146,22 @@ const UNAVAILABLE =
 
 export const links = operatorLinks;
 
-export function meta(): Route.MetaDescriptors {
-	return [{ title: SCREEN_TITLE }];
+/** prevent bfcache from restoring a mid-submit screen on Back from Google OAuth. */
+export function headers(): Headers {
+	return new Headers({ 'cache-control': 'no-store' });
+}
+
+export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
+	const googleEnabled =
+		loaderData !== undefined && 'googleEnabled' in loaderData && loaderData.googleEnabled === true;
+	return [{ title: googleEnabled ? ACCEPT_SCREEN_TITLE : SCREEN_TITLE }];
 }
 
 export async function loader({ context, url }: Route.LoaderArgs) {
 	const db = context.get(database);
+	const { env } = context.get(platform);
+	const googleEnabled = resolveGoogleAuthAdapter(env) !== null;
+	const google = googleEnabled ? { googleEnabled: true as const } : {};
 
 	// which deployment this is. /join sits outside ./_app.tsx, so the name the identity band
 	// carries never reaches this page, and an invitation screen that cannot say whose it is looks
@@ -143,7 +170,7 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 	// the registered name and nothing else off that row: this page is served to anyone holding a
 	// link, and the EIN and the addresses are what a deployment tells a donor after a gift. a
 	// failure is swallowed to a null name, exactly as ./login.tsx's read is.
-	const state = await readSetupState(db, context.get(platform).env);
+	const state = await readSetupState(db, env);
 	const orgName = state?.profile?.legalName ?? null;
 
 	// expired, already used, revoked and never minted are one answer, and it is the invitations
@@ -153,9 +180,9 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		token: url.searchParams.get(TOKEN_PARAM) ?? '',
 		now: new Date()
 	});
-	if (!invitation.ok) return { shape: 'dead' as const, orgName };
+	if (!invitation.ok) return { shape: 'dead' as const, orgName, ...google };
 
-	return { shape: 'accept' as const, orgName, email: invitation.email };
+	return { shape: 'accept' as const, orgName, email: invitation.email, ...google };
 }
 
 /**
@@ -184,7 +211,69 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 	}
 	refuseWriteFromAnotherOrigin(request);
 
-	const submission = parseForm(await request.formData(), ACCEPT_FORM);
+	const formData = await request.formData();
+
+	if (formData.get('intent') === 'google') {
+		const adapter = resolveGoogleAuthAdapter(env);
+		if (adapter === null) {
+			return invalid(404, unread(ACCEPT_FORM, GOOGLE_ERROR_MESSAGES.failed));
+		}
+
+		const token = url.searchParams.get(TOKEN_PARAM) ?? '';
+		const invitation = await readInvitation(db, { token, now: new Date() });
+		if (!invitation.ok) return redirect(SCREEN, 303);
+
+		const signingKey = await resolveAuthSecret(db, authEnv);
+		if (!signingKey.ok) {
+			console.error('google invitation sign-in has no signing key:', signingKey.cause);
+			return invalid(500, unread(ACCEPT_FORM, SIGNING_KEY_UNREADABLE));
+		}
+
+		const pin = readPin(authEnv);
+		if (!pin.ok) {
+			console.error('google invitation sign-in has no usable pin:', pin.message);
+			return invalid(500, unread(ACCEPT_FORM, PIN_UNUSABLE));
+		}
+
+		const nonce = mintGoogleNonce();
+		let started: StartGoogleAuthResult;
+		try {
+			started = await adapter.start({
+				nonce,
+				origin: googleCallbackOrigin(authEnv, url)
+			});
+		} catch (error) {
+			console.error(
+				'google auth start threw on /join:',
+				error instanceof Error ? error.name : 'unknown error'
+			);
+			return invalid(500, unread(ACCEPT_FORM, GOOGLE_ERROR_MESSAGES.failed));
+		}
+		if (!started.ok) {
+			return invalid(500, unread(ACCEPT_FORM, GOOGLE_ERROR_MESSAGES.failed));
+		}
+
+		const joinTokenHash = await hashInvitationToken(token);
+		const stateCookie = await googleStateCookie(
+			{
+				flow: 'join',
+				nonce,
+				joinTokenHash,
+				...(started.adapterState !== undefined ? { adapterState: started.adapterState } : {})
+			},
+			signingKey.secret,
+			cookiesSecure(request)
+		);
+		return redirect(started.url, {
+			status: 303,
+			headers: {
+				'cache-control': 'no-store',
+				'set-cookie': stateCookie
+			}
+		});
+	}
+
+	const submission = parseForm(formData, ACCEPT_FORM);
 
 	// a blank box and one over the cap are both rejections the box itself explains, and both are
 	// refused before the token is looked up: a link is a credential and there is no reason to spend
@@ -210,8 +299,7 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 		name: submission.value.name,
 		password: submission.value.password,
 		headers: request.headers,
-		now: new Date(),
-		sponsored: isSponsored(env)
+		now: new Date()
 	});
 
 	if (!redeemed.ok) {
@@ -245,13 +333,9 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 	}
 
 	// to the dashboard rather than to a destination on the url: the link came from an email rather
-	// than from the gate. the one exception is Better Giving's sign-in, which a hosted site's
-	// authorize left in a cookie before sending this browser to sign in
-	// ($lib/server/auth/authorize-resume.ts): accepting finishes that sign-in.
+	// than from the gate.
 	const secure = cookiesSecure(request);
-	const resume = readAuthorizeResume(request.headers, secure);
-	const response = redirect(resume ?? '/admin', 303);
-	if (resume !== null) response.headers.append('set-cookie', clearAuthorizeResume(secure));
+	const response = redirect('/admin', 303);
 	for (const cookie of redeemed.cookies) response.headers.append('set-cookie', cookie);
 	// a colleague who sets a password is signed in by the same step, so this browser is staff's too
 	// ($lib/staff-marker.ts).
@@ -260,9 +344,12 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 }
 
 export default function Join({ loaderData, actionData }: Route.ComponentProps) {
+	const googleEnabled = 'googleEnabled' in loaderData && loaderData.googleEnabled === true;
+	const title = googleEnabled ? ACCEPT_SCREEN_TITLE : SCREEN_TITLE;
+
 	if (loaderData.shape === 'dead') {
 		return (
-			<Panel orgName={loaderData.orgName}>
+			<Panel orgName={loaderData.orgName} title={title}>
 				<Banner tone="blocker" word="This link no longer works">
 					Ask a colleague to invite you again. A new link will arrive by email.
 				</Banner>
@@ -271,8 +358,8 @@ export default function Join({ loaderData, actionData }: Route.ComponentProps) {
 	}
 
 	return (
-		<Panel orgName={loaderData.orgName}>
-			<AcceptForm email={loaderData.email} actionData={actionData} />
+		<Panel orgName={loaderData.orgName} title={title}>
+			<AcceptForm email={loaderData.email} googleEnabled={googleEnabled} actionData={actionData} />
 		</Panel>
 	);
 }
@@ -284,7 +371,15 @@ export default function Join({ loaderData, actionData }: Route.ComponentProps) {
  * navigate to — and the organisation's name is a caption above the heading, which is the shape
  * ./login.tsx's sign-in screen takes.
  */
-function Panel({ orgName, children }: { readonly orgName: string | null; children: ReactNode }) {
+function Panel({
+	orgName,
+	title,
+	children
+}: {
+	readonly orgName: string | null;
+	readonly title: string;
+	children: ReactNode;
+}) {
 	return (
 		<PanelRoute>
 			{/* the line above the heading and the heading are one block, at the tight step: the
@@ -293,7 +388,7 @@ function Panel({ orgName, children }: { readonly orgName: string | null; childre
 			    name. the name is not rendered at all when the row is missing or the read failed. */}
 			<Stack tight>
 				{orgName ? <p className="adm-caption">{orgName}</p> : null}
-				<h1>{SCREEN_TITLE}</h1>
+				<h1>{title}</h1>
 			</Stack>
 			{children}
 		</PanelRoute>
@@ -302,24 +397,96 @@ function Panel({ orgName, children }: { readonly orgName: string | null; childre
 
 function AcceptForm({
 	email,
+	googleEnabled,
 	actionData
 }: {
 	readonly email: string;
+	readonly googleEnabled: boolean;
 	readonly actionData: Route.ComponentProps['actionData'];
 }) {
 	const [form, fields] = useAdminForm(ACCEPT_FORM, actionData);
 	// the whole navigation the press started and not its `submitting` half: an accept answers with a
-	// redirect, and through the loading phase after it (authorize's `.data` fetch, then the hop to
-	// Better Giving) a second press posts a spent token, is answered `link`, and lands on the
-	// dead-link screen with the resume cookie already cleared. `useFormAction` is the address the
-	// form posts to, `?token=` included, and it stays on the navigation through that phase.
+	// redirect to /admin, and through the loading phase after it a second press would post a spent
+	// token, be answered `link`, and land on the dead-link screen. `useFormAction` is the address
+	// the form posts to, `?token=` included, and it stays on the navigation through that phase.
 	const navigation = useNavigation();
 	const here = useFormAction();
-	const setting = navigation.state !== 'idle' && navigation.formAction === here;
+	const submittingHere = navigation.state !== 'idle' && navigation.formAction === here;
+	const googleInFlight = submittingHere && navigation.formData?.get('intent') === 'google';
+	const setting = submittingHere && !googleInFlight;
+	const busy = submittingHere;
+
+	// a cross-origin redirect to Google short-circuits React Router's Single Fetch navigation
+	// before it settles, leaving `navigation.state` submitting if a browser restores this screen
+	// from bfcache on Back; reloading clears the stuck busy state.
+	useEffect(() => {
+		if (!submittingHere) return;
+		const onPageShow = (event: PageTransitionEvent) => {
+			if (event.persisted) window.location.reload();
+		};
+		window.addEventListener('pageshow', onPageShow);
+		return () => window.removeEventListener('pageshow', onPageShow);
+	}, [submittingHere]);
 
 	// what a refused attempt says about the attempt as a whole, above the form. the sentence about
 	// a box is under that box and is the field's own.
 	const refusal = form.errors?.[0];
+
+	const passwordForm = (
+		// no `action` attribute, so this posts to the current url and the token the mail put there
+		// travels with it.
+		<Form method="post" {...getFormProps(form)}>
+			<Stack tight>
+				{/* stated and not a box: the address is the invitation's, and a colleague invited at a
+				    work address reading the mail at a personal one needs to see which one they are signing
+				    up as. */}
+				{googleEnabled ? null : <StatedValue label="Email address" value={email} />}
+				<Field {...boxProps(fields.name)} label="Your name" autoComplete="name" required />
+				{/* the rule is stated over the box as well as under it: a screen that first mentions a
+				    minimum in a refusal is one somebody submits, corrects and submits again to find out
+				    what it wanted. */}
+				<Field
+					{...boxProps(fields.password)}
+					label="Password"
+					type="password"
+					autoComplete="new-password"
+					required
+					hint={PASSWORD_HINT}
+				/>
+				{/* busy and still reachable: a disabled control leaves the tab order, so switching this
+				    one off at the moment it is pressed throws the focus that pressed it to the document
+				    body. a second press while the first is in flight is stopped in the handler, because
+				    `aria-disabled` only announces the control as unavailable and stops no press. */}
+				{googleEnabled ? (
+					<Button
+						variant="primary"
+						size="field"
+						full
+						aria-disabled={busy || undefined}
+						aria-busy={setting || undefined}
+						onClick={(event) => {
+							if (busy) event.preventDefault();
+						}}
+					>
+						Set password and sign in
+					</Button>
+				) : (
+					<div className="adm-actions">
+						<Button
+							variant="primary"
+							aria-disabled={setting || undefined}
+							aria-busy={setting || undefined}
+							onClick={(event) => {
+								if (setting) event.preventDefault();
+							}}
+						>
+							Set password and sign in
+						</Button>
+					</div>
+				)}
+			</Stack>
+		</Form>
+	);
 
 	return (
 		<>
@@ -327,8 +494,8 @@ function AcceptForm({
 				<Banner
 					tone="blocker"
 					word="Not signed in"
-					// the one refusal that names somewhere to go, so the way there is a control
-					// rather than a sentence telling the reader to find it.
+					// the one refusal that names somewhere to go, so the way there is a control rather than
+					// a sentence telling the reader to find it.
 					actions={
 						refusal === ALREADY_A_MEMBER ? (
 							<Button as={Link} to="/login">
@@ -341,45 +508,36 @@ function AcceptForm({
 				</Banner>
 			) : null}
 
-			{/* no `action` attribute, so this posts to the current url and the token the mail put
-			    there travels with it. */}
-			<Form method="post" {...getFormProps(form)}>
-				<Stack tight>
-					{/* stated and not a box: the address is the invitation's, and a colleague invited
-					    at a work address reading the mail at a personal one needs to see which one
-					    they are signing up as. */}
+			{googleEnabled ? (
+				<>
 					<StatedValue label="Email address" value={email} />
-					<Field {...boxProps(fields.name)} label="Your name" autoComplete="name" required />
-					{/* the rule is stated over the box as well as under it: a screen that first
-					    mentions a minimum in a refusal is one somebody submits, corrects and submits
-					    again to find out what it wanted. */}
-					<Field
-						{...boxProps(fields.password)}
-						label="Password"
-						type="password"
-						autoComplete="new-password"
-						required
-						hint={PASSWORD_HINT}
-					/>
-					<div className="adm-actions">
-						{/* busy and still reachable: a disabled control leaves the tab order, so
-						    switching this one off at the moment it is pressed throws the focus that
-						    pressed it to the document body. a second press while the first is in
-						    flight is stopped in the handler, because `aria-disabled` only announces
-						    the control as unavailable and stops no press. */}
-						<Button
-							variant="primary"
-							aria-disabled={setting || undefined}
-							aria-busy={setting || undefined}
-							onClick={(event) => {
-								if (setting) event.preventDefault();
-							}}
-						>
-							Set password and sign in
-						</Button>
+					<div className="adm-auth-methods">
+						<Form method="post">
+							<input type="hidden" name="intent" value="google" />
+							<Button
+								type="submit"
+								variant="default"
+								size="field"
+								full
+								aria-disabled={busy || undefined}
+								aria-busy={googleInFlight || undefined}
+								onClick={(event) => {
+									if (busy) event.preventDefault();
+								}}
+							>
+								<img className="adm-auth-google__mark" src={googleLogo} alt="" aria-hidden="true" />
+								<span>Continue with Google</span>
+							</Button>
+						</Form>
+						<div className="adm-divider" aria-hidden="true">
+							<span>or</span>
+						</div>
+						{passwordForm}
 					</div>
-				</Stack>
-			</Form>
+				</>
+			) : (
+				passwordForm
+			)}
 		</>
 	);
 }

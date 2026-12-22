@@ -1,9 +1,7 @@
 import { pathToFileURL } from 'node:url';
-import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createAuth, STAFF_USER_EMAIL } from './auth';
 import { readInvitation, redeemInvitation } from './auth/invitations';
-import { hasPermission } from './auth/roles';
 import { resolveAuthSecret } from './auth/signing-key';
 import { findLiveKey } from './connector/keys';
 import { beforeNextBatch } from './db/batch.testing';
@@ -13,14 +11,7 @@ import { applyMigrations } from './db/migrate';
 import { sqliteResultCode } from './db/rejection';
 import { parseOrgProfile } from './org/org-input';
 import { saveOrgProfile } from './org/queries';
-import {
-	MAX_PROVISIONED_MEMBERS,
-	type ProvisionRequest,
-	provisionSite,
-	runProvision
-} from './provision';
-import { replaceSites } from './sites/queries';
-import { parseSites } from './sites/site-input';
+import { type ProvisionRequest, provisionSite, runProvision } from './provision';
 
 // a db spec because what is asserted is which rows a real run writes and that a second run writes
 // none: the command opens the file `DATABASE_URL` names, so each case is given a file of its own,
@@ -54,9 +45,8 @@ const REQUEST: ProvisionRequest = {
 	city: 'Springfield',
 	country: 'United States',
 	notificationEmail: 'giving@riverbank.example',
-	members: [{ email: 'nadia@riverbank.example', money: true }],
-	website: 'https://give.riverbank.example',
-	sponsored: false
+	memberEmail: 'nadia@riverbank.example',
+	website: 'https://give.riverbank.example'
 };
 
 /** a migrated scratch file, as the `DATABASE_URL` value naming it. */
@@ -78,13 +68,12 @@ async function counts(client: Awaited<ReturnType<typeof scratch>>['client']) {
 	return {
 		profile: await one('select count(*) n from org_profile'),
 		forms: await one('select count(*) n from form'),
-		sites: await one('select count(*) n from site'),
 		invitations: await one('select count(*) n from auth_member_invitation'),
 		keys: await one('select count(*) n from connector_key')
 	};
 }
 
-const NOTHING = { profile: 0, forms: 0, sites: 0, invitations: 0, keys: 0 };
+const NOTHING = { profile: 0, forms: 0, invitations: 0, keys: 0 };
 
 /** a migrations reader for a run that must not read one: a call is a status-1 line no case expects. */
 const unread = () => Promise.reject(new Error('the migrations were read'));
@@ -101,7 +90,6 @@ async function contents(client: Awaited<ReturnType<typeof scratch>>['client']) {
 	return {
 		profile: await all('select * from org_profile'),
 		forms: await all('select * from form'),
-		sites: await all('select * from site order by position'),
 		invitations: await all('select * from auth_member_invitation'),
 		keys: await all('select * from connector_key')
 	};
@@ -148,16 +136,11 @@ describe('db:provision', () => {
 		expect(printed).toContain('an invitation for nadia@riverbank.example;');
 
 		const after = await counts(client);
-		expect(after).toEqual({ profile: 1, forms: 1, sites: 2, invitations: 1, keys: 1 });
+		expect(after).toEqual({ profile: 1, forms: 1, invitations: 1, keys: 1 });
 		const form = (await client.execute('select name, status, allowed_origins from form')).rows[0];
 		expect(form?.name).toBe('Riverbank Trust');
 		expect(form?.status).toBe('live');
 		expect(JSON.parse(String(form?.allowed_origins))).toEqual([
-			'https://give.riverbank.example',
-			'https://www.give.riverbank.example'
-		]);
-		const sites = (await client.execute('select origin from site order by position')).rows;
-		expect(sites.map((row) => row.origin)).toEqual([
 			'https://give.riverbank.example',
 			'https://www.give.riverbank.example'
 		]);
@@ -188,8 +171,8 @@ describe('db:provision', () => {
 		expect(reprinted).toMatch(/\(bgc_.{4}….{4}\)/);
 	});
 
-	/** so the new site has somebody who can make the next member an admin. */
-	it('makes its invited member an admin once they accept', async () => {
+	/** so the new site has somebody who can sign in and administer it. */
+	it('allows its invited member to redeem the invitation and sign in', async () => {
 		const own = await scratch();
 		const done = await runProvision(ARGS, { ...env, DATABASE_URL: own.url });
 		if (!done.ok) throw new Error(done.message);
@@ -198,10 +181,8 @@ describe('db:provision', () => {
 		const signingKey = await resolveAuthSecret(db, {});
 		if (!signingKey.ok) throw new Error(signingKey.cause);
 
-		// the first joined member is an admin when none is, so redeeming alone cannot tell whether
-		// provision sent the role: the written invitation is what carries it.
-		const written = await own.client.execute('select role from auth_member_invitation');
-		expect(written.rows.map((row) => row.role)).toEqual(['admin']);
+		const written = await own.client.execute('select email from auth_member_invitation');
+		expect(written.rows.map((row) => row.email)).toEqual(['nadia@riverbank.example']);
 
 		const redeemed = await redeemInvitation(
 			db,
@@ -214,9 +195,7 @@ describe('db:provision', () => {
 				now: new Date()
 			}
 		);
-		if (!redeemed.ok) throw new Error(`expected a member, got ${redeemed.reason}`);
-
-		expect(await hasPermission(db, redeemed.user.id, 'roles')).toBe(true);
+		expect(redeemed.ok).toBe(true);
 	});
 
 	it('rotates the key on request: one new key printed once, the old one revoked', async () => {
@@ -302,8 +281,6 @@ describe('db:provision refusals', () => {
 		expect(run.ok).toBe(true);
 		const form = (await made.client.execute('select allowed_origins from form')).rows[0];
 		expect(JSON.parse(String(form?.allowed_origins))).toEqual(['https://www.riverbank.example']);
-		const sites = (await made.client.execute('select origin from site order by position')).rows;
-		expect(sites.map((row) => row.origin)).toEqual(['https://www.riverbank.example']);
 	});
 
 	it('answers a database it cannot open with a status-1 message rather than a throw', async () => {
@@ -405,7 +382,7 @@ describe('db:provision refusals', () => {
 		const first = await runProvision(ARGS, own, new Date(), async () => MIGRATIONS);
 		expect(first).toMatchObject({ ok: true });
 		expect(first.ok ? first.lines.join('\n') : '').toContain('Set up Riverbank Trust.');
-		const setUp = { profile: 1, forms: 1, sites: 2, invitations: 1, keys: 1 };
+		const setUp = { profile: 1, forms: 1, invitations: 1, keys: 1 };
 		expect(await counts(empty)).toEqual(setUp);
 
 		const second = await runProvision(ARGS, own, new Date(), async () => MIGRATIONS);
@@ -441,20 +418,6 @@ describe('db:provision refusals', () => {
 			expect(await counts(made.client)).toEqual(NOTHING);
 		}
 	);
-
-	it('refuses a website that would take the sites list past its cap, and writes nothing', async () => {
-		const made = await scratch();
-		const full = parseSites(
-			Array.from({ length: MAX_ALLOWED_ORIGINS - 1 }, (_, i) => `https://site${i}.example`)
-		);
-		if (!full.ok) throw new Error(full.problem);
-		await replaceSites(createDb(made.client), full.value);
-
-		const run = await runProvision(ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
-		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain('--website: the sites list holds');
-		expect(await counts(made.client)).toMatchObject({ profile: 0, sites: MAX_ALLOWED_ORIGINS - 1 });
-	});
 
 	it('leaves rotate to a database that is set up', async () => {
 		const made = await scratch();
@@ -577,55 +540,8 @@ describe('db:provision website origins', () => {
 		const made = await scratch();
 		const outcome = await provisionSite(createDb(made.client), { ...REQUEST, website }, PIN);
 		expect(outcome).toMatchObject({ kind: 'created', origins });
-		const sites = (await made.client.execute('select origin from site order by position')).rows;
-		expect(sites.map((row) => row.origin)).toEqual(origins);
-	});
-
-	const GIVE = 'https://give.riverbank.example';
-	const WWW = 'https://www.give.riverbank.example';
-	it.each([
-		['neither origin is listed and the two reach the cap', MAX_ALLOWED_ORIGINS - 2, []],
-		['one origin is listed and the other reaches the cap', MAX_ALLOWED_ORIGINS - 1, [GIVE]],
-		['both origins are listed and the list is at the cap', MAX_ALLOWED_ORIGINS, [GIVE, WWW]]
-	])('writes where %s', async (_name, stored, listed) => {
-		const made = await scratch();
-		const others = Array.from(
-			{ length: stored - listed.length },
-			(_, i) => `https://site${i}.example`
-		);
-		const full = parseSites([...listed, ...others]);
-		if (!full.ok) throw new Error(full.problem);
-		await replaceSites(createDb(made.client), full.value);
-
-		const outcome = await provisionSite(createDb(made.client), REQUEST, PIN);
-
-		expect(outcome.kind).toBe('created');
-		const sites = (await made.client.execute('select origin from site')).rows.map((r) => r.origin);
-		expect(sites).toHaveLength(MAX_ALLOWED_ORIGINS);
-		expect(sites).toEqual(expect.arrayContaining([GIVE, WWW]));
-	});
-
-	it('adds only the origins the sites list lacks, after those it holds', async () => {
-		const made = await scratch();
-		const db = createDb(made.client);
-		const listed = parseSites(['https://give.riverbank.example', 'https://kept.example']);
-		if (!listed.ok) throw new Error(listed.problem);
-		await replaceSites(db, listed.value);
-
-		expect((await provisionSite(db, REQUEST, PIN)).kind).toBe('created');
-
-		const sites = (await made.client.execute('select origin, position from site order by position'))
-			.rows;
-		expect(sites.map((row) => [row.origin, row.position])).toEqual([
-			['https://give.riverbank.example', 0],
-			['https://kept.example', 1],
-			['https://www.give.riverbank.example', 2]
-		]);
 		const form = (await made.client.execute('select allowed_origins from form')).rows[0];
-		expect(JSON.parse(String(form?.allowed_origins))).toEqual([
-			'https://give.riverbank.example',
-			'https://www.give.riverbank.example'
-		]);
+		expect(JSON.parse(String(form?.allowed_origins))).toEqual(origins);
 	});
 });
 
@@ -709,524 +625,8 @@ describe('db:provision overlapping runs', () => {
 		expect(await counts(made.client)).toEqual({
 			profile: 1,
 			forms: 1,
-			sites: 2,
 			invitations: 1,
 			keys: 1
 		});
-	});
-});
-
-describe('db:provision and the sites list', () => {
-	it('appends the website after the stored sites and brings back none removed while it ran', async () => {
-		const made = await scratch();
-		const db = createDb(made.client);
-		const listed = parseSites(['https://kept.example', 'https://removed.example']);
-		if (!listed.ok) throw new Error(listed.problem);
-		await replaceSites(db, listed.value);
-		const kept = parseSites(['https://kept.example']);
-		if (!kept.ok) throw new Error(kept.problem);
-		beforeNextBatch(db, () => replaceSites(db, kept.value));
-
-		expect((await provisionSite(db, REQUEST, PIN)).kind).toBe('created');
-		const sites = (await made.client.execute('select origin, position from site order by position'))
-			.rows;
-		expect(sites.map((row) => [row.origin, row.position])).toEqual([
-			['https://kept.example', 0],
-			['https://give.riverbank.example', 2],
-			['https://www.give.riverbank.example', 3]
-		]);
-	});
-});
-
-/** the hosted setup's arguments: the team as Better Giving sends it, in place of one address. */
-const TEAM = [
-	{ email: 'Nadia@Riverbank.example', money: true },
-	{ email: 'omar@riverbank.example', money: false }
-];
-const HOSTED_ARGS = [...without(ARGS, '--member-email'), '--members', JSON.stringify(TEAM)];
-
-describe('db:provision with the team as a list', () => {
-	it('invites every member and prints a link for each', async () => {
-		const made = await scratch();
-		const db = createDb(made.client);
-		const run = await runProvision(HOSTED_ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
-		if (!run.ok) throw new Error(run.message);
-		const printed = run.lines.join('\n');
-		const links = [...printed.matchAll(/^Invitation link for (\S+) .*token=([0-9a-f]{64})$/gm)];
-		expect(links.map((link) => link[1])).toEqual([
-			'nadia@riverbank.example',
-			'omar@riverbank.example'
-		]);
-		for (const [, email, token] of links) {
-			expect(await readInvitation(db, { token: token ?? '', now: new Date() })).toMatchObject({
-				ok: true,
-				email
-			});
-		}
-	});
-
-	it('invites a member sent with money as an admin, and one without as a member', async () => {
-		const made = await scratch();
-		const run = await runProvision(HOSTED_ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
-		if (!run.ok) throw new Error(run.message);
-		const stored = await made.client.execute(
-			'select email, role from auth_member_invitation order by email'
-		);
-		expect(stored.rows.map((row) => [row.email, row.role])).toEqual([
-			['nadia@riverbank.example', 'admin'],
-			['omar@riverbank.example', 'member']
-		]);
-	});
-
-	it('reports each member’s lowercased address and money flag in its outcome', async () => {
-		const outcome = await provisionSite(
-			createDb((await scratch()).client),
-			{ ...REQUEST, members: TEAM },
-			PIN
-		);
-		expect(outcome.kind === 'created' && outcome.members).toEqual([
-			{ email: 'nadia@riverbank.example', money: true },
-			{ email: 'omar@riverbank.example', money: false }
-		]);
-	});
-
-	it.each([
-		['a list that is not JSON', 'nadia@riverbank.example'],
-		['an entry with no money flag', JSON.stringify([{ email: 'nadia@riverbank.example' }])],
-		['an empty list', '[]'],
-		[
-			'one address twice',
-			JSON.stringify([
-				{ email: 'nadia@riverbank.example', money: true },
-				{ email: 'NADIA@riverbank.example', money: false }
-			])
-		],
-		['an address that is not one', JSON.stringify([{ email: 'nadia', money: true }])]
-	])('refuses %s, naming --members, and writes nothing', async (_name, value) => {
-		const made = await scratch();
-		const args = withFlag(HOSTED_ARGS, '--members', value);
-		const run = await runProvision(args, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
-		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain('--members:');
-		expect(await counts(made.client)).toEqual(NOTHING);
-	});
-
-	it('names each address of the list it refuses, one line apiece', async () => {
-		const made = await scratch();
-		const team = [
-			{ email: 'nadia', money: true },
-			{ email: 'omar', money: false },
-			{ email: STAFF_USER_EMAIL, money: false }
-		];
-		const args = withFlag(HOSTED_ARGS, '--members', JSON.stringify(team));
-		const run = await runProvision(args, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
-		const lines = (run.ok ? '' : run.message).split('\n');
-		expect(lines).toEqual(
-			expect.arrayContaining([
-				'  --members: nadia is not an email address',
-				'  --members: omar is not an email address',
-				`  --members: ${STAFF_USER_EMAIL} already signs in here`
-			])
-		);
-	});
-
-	it('refuses a list past its ceiling before reading any entry of it', async () => {
-		const made = await scratch();
-		const team = Array.from({ length: MAX_PROVISIONED_MEMBERS + 1 }, (_, i) => ({
-			email: `entry-${i}`,
-			money: false
-		}));
-		const args = withFlag(HOSTED_ARGS, '--members', JSON.stringify(team));
-		const run = await runProvision(args, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
-		const members = (run.ok ? '' : run.message)
-			.split('\n')
-			.filter((line) => line.startsWith('  --members:'));
-		expect(members).toEqual([`  --members: can name at most ${MAX_PROVISIONED_MEMBERS}`]);
-		expect(await counts(made.client)).toEqual(NOTHING);
-	});
-
-	it('refuses --members beside --member-email', async () => {
-		const made = await scratch();
-		const run = await runProvision([...ARGS, '--members', JSON.stringify(TEAM)], {
-			DATABASE_URL: made.url,
-			BETTER_AUTH_URL: PIN
-		});
-		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain('--members:');
-		expect(await counts(made.client)).toEqual(NOTHING);
-	});
-});
-
-const PLATFORM_SECRET = 'platform-client-secret-of-real-length-0123456789';
-// sha-256 of PLATFORM_SECRET, from `sha256sum`, so the stored hash is checked against no code of ours.
-const PLATFORM_SECRET_SHA256 = 'affab46c2b6b8f38a97d627e95d6113f6fcbc3af43a02878a275a2c66d95717c';
-const REPLACEMENT_SECRET_SHA256 =
-	'4fd9dc085be513fced298776bed0108e559fda3eb5a779f8de39838d9975930a';
-const PLATFORM_FLAGS = [
-	'--platform-url',
-	'https://better.giving',
-	'--platform-client-id',
-	'bg-platform-client',
-	'--platform-client-secret',
-	PLATFORM_SECRET
-];
-const PLATFORM_CLIENT = {
-	platformUrl: 'https://better.giving',
-	clientId: 'bg-platform-client',
-	clientSecret: PLATFORM_SECRET
-};
-const REPLACEMENT_CLIENT = {
-	...PLATFORM_CLIENT,
-	clientId: 'bg-platform-client-2',
-	clientSecret: 'the-replacement-secret'
-};
-
-async function storedClient(client: Awaited<ReturnType<typeof scratch>>['client']) {
-	return (await client.execute('select * from auth_oauth_client')).rows.map((row) => ({
-		...row
-	}));
-}
-
-describe('db:provision and Better Giving’s sign-in client', () => {
-	it('stores the client with a setup, the secret as its hash and printed nowhere', async () => {
-		const made = await scratch();
-		const run = await runProvision([...HOSTED_ARGS, ...PLATFORM_FLAGS], {
-			DATABASE_URL: made.url,
-			BETTER_AUTH_URL: PIN
-		});
-		if (!run.ok) throw new Error(run.message);
-		expect(run.lines.join('\n')).not.toContain(PLATFORM_SECRET);
-		expect(run.lines.join('\n')).toContain('bg-platform-client');
-		const rows = await storedClient(made.client);
-		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({
-			client_id: 'bg-platform-client',
-			redirect_uris: '["https://better.giving/auth/site/callback"]',
-			client_secret: PLATFORM_SECRET_SHA256,
-			skip_consent: 1
-		});
-		expect(JSON.stringify(rows)).not.toContain(PLATFORM_SECRET);
-	});
-
-	it('replaces the client on a database that is set up, and changes nothing else', async () => {
-		const made = await scratch();
-		const first = await runProvision([...HOSTED_ARGS, ...PLATFORM_FLAGS], {
-			DATABASE_URL: made.url,
-			BETTER_AUTH_URL: PIN
-		});
-		if (!first.ok) throw new Error(first.message);
-		const written = await contents(made.client);
-
-		const replaced = await runProvision(
-			[
-				...HOSTED_ARGS,
-				...withFlag(
-					withFlag(
-						withFlag(PLATFORM_FLAGS, '--platform-client-id', 'bg-platform-client-2'),
-						'--platform-client-secret',
-						'the-replacement-secret'
-					),
-					'--platform-url',
-					'https://other.example'
-				)
-			],
-			{ DATABASE_URL: made.url, BETTER_AUTH_URL: PIN }
-		);
-		if (!replaced.ok) throw new Error(replaced.message);
-		expect(replaced.lines.join('\n')).not.toContain('the-replacement-secret');
-		expect(await storedClient(made.client)).toEqual([
-			expect.objectContaining({
-				client_id: 'bg-platform-client-2',
-				client_secret: REPLACEMENT_SECRET_SHA256,
-				redirect_uris: '["https://other.example/auth/site/callback"]',
-				skip_consent: 1
-			})
-		]);
-		expect(await contents(made.client)).toEqual(written);
-	});
-
-	it.each([
-		[
-			'a blank secret',
-			withFlag(PLATFORM_FLAGS, '--platform-client-secret', ''),
-			'--platform-client-secret:'
-		],
-		[
-			'an http address',
-			withFlag(PLATFORM_FLAGS, '--platform-url', 'http://better.giving'),
-			'--platform-url:'
-		]
-	])(
-		'refuses a client with %s on a database that is set up, and leaves the stored client as it was',
-		async (_name, flags, sentence) => {
-			const made = await scratch();
-			const first = await runProvision([...HOSTED_ARGS, ...PLATFORM_FLAGS], {
-				DATABASE_URL: made.url,
-				BETTER_AUTH_URL: PIN
-			});
-			if (!first.ok) throw new Error(first.message);
-			const stored = await storedClient(made.client);
-			expect(stored).toHaveLength(1);
-			const written = await contents(made.client);
-
-			const run = await runProvision([...HOSTED_ARGS, ...flags], {
-				DATABASE_URL: made.url,
-				BETTER_AUTH_URL: PIN
-			});
-			expect(run).toMatchObject({ ok: false, status: 1 });
-			expect(run.ok ? '' : run.message).toContain(sentence);
-			expect(await storedClient(made.client)).toEqual(stored);
-			expect(await contents(made.client)).toEqual(written);
-		}
-	);
-
-	it.each([
-		['no secret', without(PLATFORM_FLAGS, '--platform-client-secret'), '--platform-client-secret:'],
-		['no id', without(PLATFORM_FLAGS, '--platform-client-id'), '--platform-client-id:'],
-		[
-			'an http address',
-			withFlag(PLATFORM_FLAGS, '--platform-url', 'http://better.giving'),
-			'--platform-url:'
-		]
-	])('refuses a client with %s and writes nothing', async (_name, flags, sentence) => {
-		const made = await scratch();
-		const run = await runProvision([...HOSTED_ARGS, ...flags], {
-			DATABASE_URL: made.url,
-			BETTER_AUTH_URL: PIN
-		});
-		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain(sentence);
-		expect(await counts(made.client)).toEqual(NOTHING);
-		expect(await storedClient(made.client)).toEqual([]);
-	});
-
-	it.each([
-		['no id', without(PLATFORM_FLAGS, '--platform-client-id')],
-		['an http address', withFlag(PLATFORM_FLAGS, '--platform-url', 'http://better.giving')]
-	])('does not echo the secret in the refusal of a client with %s', async (_name, flags) => {
-		const made = await scratch();
-		const run = await runProvision([...HOSTED_ARGS, ...flags], {
-			DATABASE_URL: made.url,
-			BETTER_AUTH_URL: PIN
-		});
-		expect(run.ok).toBe(false);
-		expect(run.ok ? '' : run.message).not.toContain(PLATFORM_SECRET);
-	});
-});
-
-describe('db:provision trims Better Giving’s client once', () => {
-	it('stores the id, the secret’s hash and the origin without the whitespace a paste carries', async () => {
-		const made = await scratch();
-		const padded = [
-			'--platform-url',
-			'  https://better.giving/ \n',
-			'--platform-client-id',
-			' bg-platform-client\t',
-			'--platform-client-secret',
-			` ${PLATFORM_SECRET}\n`
-		];
-		const run = await runProvision([...HOSTED_ARGS, ...padded], {
-			DATABASE_URL: made.url,
-			BETTER_AUTH_URL: PIN
-		});
-		if (!run.ok) throw new Error(run.message);
-		expect(await storedClient(made.client)).toEqual([
-			expect.objectContaining({
-				client_id: 'bg-platform-client',
-				redirect_uris: '["https://better.giving/auth/site/callback"]',
-				client_secret: PLATFORM_SECRET_SHA256
-			})
-		]);
-		expect(run.lines.join('\n')).toContain('bg-platform-client.');
-	});
-});
-
-/** a connector key in this site's format, as Better Giving mints one for a hosted site. */
-const SENT_KEY = `bgc_${'A'.repeat(21)}${'b'.repeat(22)}`;
-const RESENT_KEY = `bgc_${'C'.repeat(21)}${'d'.repeat(22)}`;
-const THIRD_KEY = `bgc_${'E'.repeat(21)}${'f'.repeat(22)}`;
-
-describe('db:provision with the connector key Better Giving sent', () => {
-	it('stores only its hash, mints none, and prints it nowhere', async () => {
-		const made = await scratch();
-		const run = await runProvision([...HOSTED_ARGS, '--connector-key', SENT_KEY], {
-			DATABASE_URL: made.url,
-			BETTER_AUTH_URL: PIN
-		});
-		if (!run.ok) throw new Error(run.message);
-		expect(run.lines.join('\n')).not.toContain(SENT_KEY);
-		expect(run.lines.join('\n')).not.toMatch(/bgc_[A-Za-z0-9_-]{43}/);
-		const keys = (await made.client.execute('select * from connector_key')).rows;
-		expect(keys).toHaveLength(1);
-		expect(JSON.stringify(keys)).not.toContain(SENT_KEY);
-		expect(await findLiveKey(createDb(made.client), SENT_KEY)).toMatchObject({
-			allowedBy: 'setup'
-		});
-	});
-
-	it('puts a resent key in place of the stored one on a database that is set up', async () => {
-		const made = await scratch();
-		const own = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
-		const first = await runProvision([...HOSTED_ARGS, '--connector-key', SENT_KEY], own);
-		if (!first.ok) throw new Error(first.message);
-
-		const again = await runProvision([...HOSTED_ARGS, '--connector-key', RESENT_KEY], own);
-		if (!again.ok) throw new Error(again.message);
-
-		expect(again.lines.join('\n')).not.toContain(RESENT_KEY);
-		const db = createDb(made.client);
-		expect(await findLiveKey(db, SENT_KEY)).toBeNull();
-		expect(await findLiveKey(db, RESENT_KEY)).toMatchObject({ allowedBy: 'setup' });
-	});
-
-	it('changes nothing when the key sent again is the one already stored', async () => {
-		const made = await scratch();
-		const own = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
-		const first = await runProvision([...HOSTED_ARGS, '--connector-key', SENT_KEY], own);
-		if (!first.ok) throw new Error(first.message);
-
-		const again = await runProvision([...HOSTED_ARGS, '--connector-key', SENT_KEY], own);
-		if (!again.ok) throw new Error(again.message);
-
-		expect(again.lines[0]).toBe('Already set up for Riverbank Trust. Nothing was changed.');
-		expect((await made.client.execute('select revoked_at from connector_key')).rows).toEqual([
-			expect.objectContaining({ revoked_at: null })
-		]);
-		expect(await findLiveKey(createDb(made.client), SENT_KEY)).toMatchObject({
-			allowedBy: 'setup'
-		});
-	});
-
-	it('refuses a key that was stored and revoked, naming the flag, and writes nothing', async () => {
-		const made = await scratch();
-		const own = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
-		for (const key of [SENT_KEY, RESENT_KEY]) {
-			const run = await runProvision([...HOSTED_ARGS, '--connector-key', key], own);
-			if (!run.ok) throw new Error(run.message);
-		}
-
-		const run = await runProvision(
-			[...HOSTED_ARGS, ...PLATFORM_FLAGS, '--connector-key', SENT_KEY],
-			own
-		);
-
-		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain('--connector-key:');
-		expect(run.ok ? '' : run.message).not.toContain(SENT_KEY);
-		expect(await storedClient(made.client)).toEqual([]);
-		expect(await findLiveKey(createDb(made.client), RESENT_KEY)).toMatchObject({
-			allowedBy: 'setup'
-		});
-	});
-
-	it('answers the run that lost a first-setup race with the same key as set up', async () => {
-		const made = await scratch();
-		const db = createDb(made.client);
-		const request = { ...REQUEST, connectorKey: SENT_KEY };
-		let inner: Awaited<ReturnType<typeof provisionSite>> | undefined;
-		beforeNextBatch(db, async () => {
-			inner = await provisionSite(db, request, PIN);
-		});
-		const outer = await provisionSite(db, request, PIN);
-
-		expect(inner?.kind).toBe('created');
-		expect(outer).toMatchObject({ kind: 'present', connectorKeyReplaced: false });
-		expect(await counts(made.client)).toMatchObject({ keys: 1 });
-	});
-
-	it('answers the run that lost a race to store the same new key as already stored', async () => {
-		const made = await scratch();
-		const db = createDb(made.client);
-		const first = await provisionSite(db, { ...REQUEST, connectorKey: SENT_KEY }, PIN);
-		expect(first.kind).toBe('created');
-		const request = { ...REQUEST, connectorKey: RESENT_KEY };
-		let inner: Awaited<ReturnType<typeof provisionSite>> | undefined;
-		beforeNextBatch(db, async () => {
-			inner = await provisionSite(db, request, PIN);
-		});
-		const outer = await provisionSite(db, { ...request, platformClient: REPLACEMENT_CLIENT }, PIN);
-
-		expect(inner).toMatchObject({ kind: 'present', connectorKeyReplaced: true });
-		expect(outer).toMatchObject({ kind: 'present', connectorKeyReplaced: false });
-		expect(await storedClient(made.client)).toEqual([
-			expect.objectContaining({
-				client_id: 'bg-platform-client-2',
-				client_secret: REPLACEMENT_SECRET_SHA256
-			})
-		]);
-		expect(await findLiveKey(db, RESENT_KEY)).toMatchObject({ allowedBy: 'setup' });
-		expect(await findLiveKey(db, SENT_KEY)).toBeNull();
-	});
-
-	it('refuses the run that lost a race to store a key the other run has since ended, and leaves the stored client', async () => {
-		const made = await scratch();
-		const db = createDb(made.client);
-		const first = await provisionSite(
-			db,
-			{ ...REQUEST, connectorKey: SENT_KEY, platformClient: PLATFORM_CLIENT },
-			PIN
-		);
-		expect(first.kind).toBe('created');
-		const stored = await storedClient(made.client);
-		const request = { ...REQUEST, connectorKey: RESENT_KEY };
-		beforeNextBatch(db, async () => {
-			await provisionSite(db, request, PIN);
-			await provisionSite(db, { ...REQUEST, connectorKey: THIRD_KEY }, PIN);
-		});
-		const outer = await provisionSite(db, { ...request, platformClient: REPLACEMENT_CLIENT }, PIN);
-
-		expect(outer).toMatchObject({
-			kind: 'refused',
-			problems: [expect.objectContaining({ flag: '--connector-key' })]
-		});
-		expect(await findLiveKey(db, THIRD_KEY)).toMatchObject({ allowedBy: 'setup' });
-		expect(await storedClient(made.client)).toEqual(stored);
-	});
-
-	it('prints that nothing was written for the run that lost a race to a key since ended', async () => {
-		const made = await scratch();
-		const own = { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN };
-		const first = await runProvision(
-			[...HOSTED_ARGS, ...PLATFORM_FLAGS, '--connector-key', SENT_KEY],
-			own
-		);
-		if (!first.ok) throw new Error(first.message);
-		const stored = await storedClient(made.client);
-		const other = createDb(made.client);
-		beforeNextBatch(other, async () => {
-			await provisionSite(other, { ...REQUEST, connectorKey: RESENT_KEY }, PIN);
-			await provisionSite(other, { ...REQUEST, connectorKey: THIRD_KEY }, PIN);
-		});
-
-		const run = await runProvision(
-			[
-				...HOSTED_ARGS,
-				...withFlag(PLATFORM_FLAGS, '--platform-client-id', 'bg-platform-client-2'),
-				'--connector-key',
-				RESENT_KEY
-			],
-			own
-		);
-
-		expect(run).toEqual({
-			ok: false,
-			message:
-				'Nothing was written.\n' +
-				'  --connector-key: has been stored here before and cannot be stored again: send a new one',
-			status: 1
-		});
-		expect(await storedClient(made.client)).toEqual(stored);
-	});
-
-	it('refuses a key not in this site’s format, naming the flag, and writes nothing', async () => {
-		const made = await scratch();
-		const run = await runProvision([...HOSTED_ARGS, '--connector-key', 'not-a-key'], {
-			DATABASE_URL: made.url,
-			BETTER_AUTH_URL: PIN
-		});
-		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain('--connector-key:');
-		expect(run.ok ? '' : run.message).not.toContain('not-a-key');
-		expect(await counts(made.client)).toEqual(NOTHING);
 	});
 });

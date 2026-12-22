@@ -1,5 +1,6 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Field } from '@better-giving/operator/components/forms/Field';
+import { FloatingField, InputGroup } from '@better-giving/operator/components/forms/InputGroup';
 import {
 	RepeatingRows,
 	type RowControl
@@ -353,6 +354,7 @@ function DetailsCard({
 				{finder.open ? <OrgFinder {...finder.props} onPick={pick} /> : null}
 				<div className="adm-pair adm-pair--side">
 					<Field
+						key={fields.tax_id.key}
 						{...marked(fields.tax_id)}
 						label="EIN"
 						placeholder="12-3456789"
@@ -360,45 +362,55 @@ function DetailsCard({
 						inputMode="numeric"
 					/>
 					<Field
+						key={fields.legal_name.key}
 						{...marked(fields.legal_name)}
 						label="Registered name"
 						placeholder="Better Giving"
 					/>
 				</div>
-				<fieldset className="adm-fieldset">
-					<legend className="adm-fieldset__legend">Address on receipts</legend>
-					<div className="adm-pair adm-pair--side">
-						<Field
-							{...marked(fields.address_line1)}
-							label="Street address"
-							placeholder="123 Example Street"
-						/>
-						<Field
-							{...marked(fields.address_line2)}
-							label="Suite, floor or unit"
-							optional
-							placeholder="Suite 400"
-						/>
-					</div>
-					<div className="adm-pair adm-pair--side">
-						<Field {...marked(fields.city)} label="City" placeholder="Anytown" />
-						<Field
-							{...marked(fields.region)}
-							label="State, province or county"
-							optional
-							placeholder="California"
-						/>
-					</div>
-					<div className="adm-pair adm-pair--side">
-						<Field
-							{...marked(fields.postal_code)}
-							label="Postal code"
-							optional
-							placeholder="12345"
-						/>
-						<Field {...marked(fields.country)} label="Country" placeholder="United States" />
-					</div>
-				</fieldset>
+				<InputGroup legend="Address on receipts">
+					<FloatingField
+						key={fields.address_line1.key}
+						{...marked(fields.address_line1)}
+						label="Street"
+						span={2}
+						autoComplete="address-line1"
+					/>
+					<FloatingField
+						key={fields.address_line2.key}
+						{...marked(fields.address_line2)}
+						label="Suite, floor or unit"
+						optional
+						span={2}
+						autoComplete="address-line2"
+					/>
+					<FloatingField
+						key={fields.city.key}
+						{...marked(fields.city)}
+						label="City"
+						autoComplete="address-level2"
+					/>
+					<FloatingField
+						key={fields.region.key}
+						{...marked(fields.region)}
+						label="State, province or county"
+						optional
+						autoComplete="address-level1"
+					/>
+					<FloatingField
+						key={fields.postal_code.key}
+						{...marked(fields.postal_code)}
+						label="Postal code"
+						optional
+						autoComplete="postal-code"
+					/>
+					<FloatingField
+						key={fields.country.key}
+						{...marked(fields.country)}
+						label="Country"
+						autoComplete="country-name"
+					/>
+				</InputGroup>
 				{/* mounted in every state, so the sentence arriving in it is a change a reader is told. */}
 				<p className="adm-hint adm-findnote" role="status">
 					{finder.filled === null ? null : (
@@ -408,12 +420,14 @@ function DetailsCard({
 					)}
 				</p>
 				<Field
+					key={fields.mission.key}
 					{...marked(fields.mission)}
 					as="textarea"
 					label="Mission"
 					placeholder="Help every nonprofit take gifts on forms it owns."
 				/>
 				<Field
+					key={fields.vision.key}
 					{...marked(fields.vision)}
 					as="textarea"
 					label="Vision"
@@ -421,6 +435,7 @@ function DetailsCard({
 					placeholder="A world where giving costs the giver nothing extra."
 				/>
 				<BrandColourField
+					key={fields.brand_colour.key}
 					{...marked(fields.brand_colour)}
 					defaultValue={fields.brand_colour.defaultValue ?? ''}
 					label="Brand colour"

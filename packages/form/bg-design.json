@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "7.2.0",
+  "registryVersion": "8.2.0",
   "items": {
     "avatar-css": {
       "version": "1.2.1",
@@ -61,10 +61,17 @@
       }
     },
     "field-css": {
-      "version": "1.6.0",
+      "version": "1.7.0",
       "files": {
-        "styles/field-css.css": "7622599362cb19de0d0cb1ac6b6bac94a2b3092b932c53e375a555adaa8f1639",
-        "styles/field-css.usage.md": "f6c7cac9962801693da1e4a63a228668339e47810f8a87e7706a13c3e715ddba"
+        "styles/field-css.css": "f41599e7ee51f0e2ad8d905cd9e756773d4dcbfa548c85faeeeb2ac96f590cb0",
+        "styles/field-css.usage.md": "728cf0e9dc8771e9922f7351e9b32bf47136c7f496b9d89de4efd4472db9ec1f"
+      }
+    },
+    "input-group-css": {
+      "version": "1.1.0",
+      "files": {
+        "styles/input-group-css.css": "8462a026b18b82527507e29eeae7be27140389d520b1603c6906ccccfdc28c13",
+        "styles/input-group-css.usage.md": "84cf3318fb6109f3bcfeac8b9c5469a396e099968c1a76e203a99e694598a172"
       }
     },
     "notice-card-css": {

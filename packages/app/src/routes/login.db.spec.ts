@@ -137,7 +137,6 @@ beforeEach(async () => {
 	await run(stmt('delete from auth_session'));
 	await run(stmt('delete from auth_user'));
 	await run(stmt('delete from org_profile'));
-	await run(stmt('delete from site'));
 });
 
 describe('GET /login — a visitor who is already signed in', () => {
@@ -437,7 +436,6 @@ describe('POST /login — where a sign-in ends up', () => {
 		const marker = answer.headers
 			.getSetCookie()
 			.find((value) => value.startsWith('bg_staff_seen='));
-		expect(marker).toBeDefined();
 		expect(marker).toContain('bg_staff_seen=1;');
 		expect(marker).toContain('Path=/');
 		expect(marker).toContain('Max-Age=31536000');
@@ -771,8 +769,7 @@ async function makeMember(email: string): Promise<void> {
 	const invited = await inviteMember(db, {
 		email,
 		now: new Date(),
-		actor: STAFF_USER_ID,
-		role: 'member'
+		invitedBy: STAFF_USER_ID
 	});
 	if (!invited.ok) throw new Error(`the fixture could not invite ${email}: ${invited.reason}`);
 	const redeemed = await redeemInvitation(db, auth, {

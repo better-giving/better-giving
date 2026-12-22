@@ -113,6 +113,26 @@ const PX = /^(-?(?:\d+\.?\d*|\.\d+))px$/;
 const FIELD_MIN_PX = 16;
 
 /**
+ * the figure no text the card draws renders above (./tokens.css), which is the clamped
+ * root's own ceiling. the root read here is clamped to it at this boundary, because the
+ * probe that reads it is a light-DOM node (./resolve.ts) whose size a host page can move
+ * past the card's clamp, and the frame has no clamped root of its own to stop at it. a
+ * token the probe already resolved to `px` passes as it was read; what this boundary
+ * holds is every size below derived from the root or from a relative token read here.
+ */
+const ROOT_CAP_PX = 16;
+
+/**
+ * the registry text box's padding, in spacing units, and its line height, as a share of its size.
+ *
+ * both restate `.ds-field-input` in ../registry/styles/field-css.css: `calc(var(--ds-spacing) *
+ * 2.5)` and `calc(1.25 / 0.875)`. the card fields are drawn from them so they stand at the height
+ * of the boxes beside them, which the provider has no way to read.
+ */
+const FIELD_PAD_UNITS = 2.5;
+const FIELD_LINE = 1.25 / 0.875;
+
+/**
  * whether a resolved value can be handed over at all.
  *
  * an unresolved `var()` is the one value that must not travel. Stripe drops these strings
@@ -180,8 +200,11 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	const value = (property: string) => usable(read(property));
 
 	// the root the `em` tokens are relative to. a standard property, so the browser has already
-	// resolved it to px — unlike the `--_` tokens, which have not been computed at all.
-	const basePx = pxNumber(value('font-size'));
+	// resolved it to px — unlike the `--_` tokens, which have not been computed at all. clamped
+	// to the card's ceiling here (`ROOT_CAP_PX` above), so what is derived from it below
+	// derives from a root the card itself could stand at.
+	const readPx = pxNumber(value('font-size'));
+	const basePx = readPx === undefined ? undefined : Math.min(readPx, ROOT_CAP_PX);
 
 	// what the provider sizes everything inside its frame from, and it is the row's size rather than
 	// the card's. the fields stand inside a payment row, and a row is drawn at `--_t-sm` — `.name` in
@@ -239,11 +262,21 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	put(frame, 'borderRadius', value(PAYMENT_ROW.radius));
 	put(frame, 'backgroundColor', n1);
 	// and the size, which is the one thing on these fields that is not the row's: a field is drawn at
-	// `FIELD_MIN_PX` above or at the card's root, whichever is larger, exactly as `[part~='field']` in
-	// ./parts.css draws the boxes beside it. the root is the card's and not the one sent above — the
+	// `FIELD_MIN_PX` above or at the card's root, whichever is larger, exactly as
+	// `[part~='field']` in ./parts.css draws the boxes beside it under the clamped root — the
+	// root here is already clamped to that ceiling (`ROOT_CAP_PX` above), so the larger of the
+	// two is the whole rule. the root is the card's and not the one sent above — the
 	// `em` half of that rule is converted here, where the base is known, like every other one.
 	const fieldSize = basePx === undefined ? undefined : `${Math.max(FIELD_MIN_PX, basePx)}px`;
 	put(frame, 'fontSize', fieldSize);
+	// and the height, which the flat theme pads taller than the boxes beside the frame: the registry
+	// text box's padding and line, `FIELD_PAD_UNITS` and `FIELD_LINE` above. `--_sp1` stands in for
+	// the registry's `--ds-spacing`, both a quarter of the card's clamped root in ./tokens.css. each
+	// half is sent only once it has resolved to `px`.
+	const unitPx = pxNumber(unit);
+	if (unitPx !== undefined) frame.padding = `${Number((unitPx * FIELD_PAD_UNITS).toFixed(4))}px`;
+	const fieldPx = pxNumber(fieldSize);
+	if (fieldPx !== undefined) frame.lineHeight = `${Number((fieldPx * FIELD_LINE).toFixed(4))}px`;
 
 	// each rail is a box of its own, drawn the way ./rows.css draws ours (`PAYMENT_ROW` above). it
 	// draws no shadow: the card is flat (the head of ./tokens.css). the edge

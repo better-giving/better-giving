@@ -1,5 +1,6 @@
 import { type Altcha, createAltcha } from '../api/altcha.ts';
 import type { ConfigCache } from '../api/config-cache.ts';
+import type { GoogleAuthAdapter } from '../auth/google.ts';
 import type { RateLimiters } from './rate-limiter';
 
 // `Env`: the configuration a request reads through `context.get(platform).env`, built once when the
@@ -17,6 +18,8 @@ export const ENV_VAR_NAMES = [
 	'BETTER_AUTH_SECRET',
 	'BETTER_AUTH_URL',
 	'ADMIN_PASSWORD',
+	'GOOGLE_CLIENT_ID',
+	'GOOGLE_CLIENT_SECRET',
 	'SMTP_HOST',
 	'SMTP_PORT',
 	'SMTP_USERNAME',
@@ -39,11 +42,11 @@ export const ENV_VAR_NAMES = [
 	'NOWPAYMENTS_API_KEY',
 	'NOWPAYMENTS_IPN_SECRET',
 	'NOWPAYMENTS_OUTCOME_CURRENCY',
-	'SPONSOR_API_KEY',
-	'SPONSOR_EVENTS_SECRET',
 	'QUICKBOOKS_CLIENT_ID',
 	'QUICKBOOKS_CLIENT_SECRET',
 	'QUICKBOOKS_API_URL',
+	'QUICKBOOKS_REDIRECT_URI',
+	'QUICKBOOKS_SITE_LABEL',
 	'NONPROFITS_API_KEY',
 	'YOUTUBE_API_KEY'
 ] as const;
@@ -76,9 +79,13 @@ declare global {
 		readonly ALTCHA: Altcha;
 		/** a host's shared cache for the config route, or none (../api/config-cache.ts). */
 		readonly CONFIG_CACHE?: ConfigCache;
+		/** an injected Google OAuth adapter, or none to read `GOOGLE_CLIENT_*` (../auth/google.ts). */
+		readonly GOOGLE_AUTH_ADAPTER?: GoogleAuthAdapter;
 		readonly BETTER_AUTH_SECRET?: string;
 		readonly BETTER_AUTH_URL?: string;
 		readonly ADMIN_PASSWORD?: string;
+		readonly GOOGLE_CLIENT_ID?: string;
+		readonly GOOGLE_CLIENT_SECRET?: string;
 		readonly SMTP_HOST?: string;
 		readonly SMTP_PORT?: string;
 		readonly SMTP_USERNAME?: string;
@@ -101,11 +108,11 @@ declare global {
 		readonly NOWPAYMENTS_API_KEY?: string;
 		readonly NOWPAYMENTS_IPN_SECRET?: string;
 		readonly NOWPAYMENTS_OUTCOME_CURRENCY?: string;
-		readonly SPONSOR_API_KEY?: string;
-		readonly SPONSOR_EVENTS_SECRET?: string;
 		readonly QUICKBOOKS_CLIENT_ID?: string;
 		readonly QUICKBOOKS_CLIENT_SECRET?: string;
 		readonly QUICKBOOKS_API_URL?: string;
+		readonly QUICKBOOKS_REDIRECT_URI?: string;
+		readonly QUICKBOOKS_SITE_LABEL?: string;
 		readonly NONPROFITS_API_KEY?: string;
 		readonly YOUTUBE_API_KEY?: string;
 	}
@@ -113,13 +120,14 @@ declare global {
 
 /**
  * `Env` from `source` — `process.env` in the server — and the process's limiters, issuer and, where
- * a host passes one, config cache.
+ * a host passes one, config cache and Google auth adapter.
  */
 export function readEnv(
 	source: Readonly<Record<string, string | undefined>>,
 	limiters: RateLimiters,
 	altcha: Altcha = createAltcha(),
-	configCache?: ConfigCache
+	configCache?: ConfigCache,
+	googleAuthAdapter?: GoogleAuthAdapter
 ): Env {
 	const vars: { -readonly [Name in EnvVarName]?: string } = {};
 	for (const name of ENV_VAR_NAMES) {
@@ -130,6 +138,7 @@ export function readEnv(
 		...vars,
 		...limiters,
 		ALTCHA: altcha,
-		...(configCache === undefined ? {} : { CONFIG_CACHE: configCache })
+		...(configCache === undefined ? {} : { CONFIG_CACHE: configCache }),
+		...(googleAuthAdapter === undefined ? {} : { GOOGLE_AUTH_ADAPTER: googleAuthAdapter })
 	};
 }

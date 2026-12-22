@@ -1,17 +1,16 @@
 import { type ReactNode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
-import Join from './join';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import Join, { headers as joinHeaders, meta } from './join';
 
 // the press on the invitation screen, through the whole navigation it starts.
 //
 // mounted rather than rendered to a string for ./login.dom.spec.tsx's reason: `useNavigation()` is
-// idle in a server render. an accept answers with a redirect, to /admin or to the authorize resume
-// ($lib/server/auth/authorize-resume.ts), whose loader the stub below never settles, so the case
-// reads the screen in the `loading` phase a second press would land in.
+// idle in a server render. an accept answers with a redirect to /admin, whose loader the stub below
+// never settles, so the case reads the screen in the `loading` phase a second press would land in.
 //
-// nothing here reads a sentence or a class: what is asserted is the state the screen is in.
+// what is asserted is the state and controls the screen exposes, never how it looks.
 
 // react refuses to flush work inside `act` without this, and says so rather than hanging.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,8 +18,8 @@ import Join from './join';
 /** the address the invitation mail links to; the form posts back to it, token and all. */
 const LINK = '/join?token=an-invitation-token';
 
-/** where an accept that resumes Better Giving's sign-in is sent. */
-const RESUME = '/oauth2/authorize?client_id=better-giving';
+/** where an accept is sent. */
+const ADMIN = '/admin';
 
 /**
  * mounts `tree` into a document that lives as long as the case, and hands back its root element.
@@ -40,7 +39,7 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-/** the accept screen whose action counts each press in `posted` and redirects to the resume. */
+/** the accept screen whose action counts each press in `posted` and redirects to /admin. */
 function screen(): { root: HTMLElement; posted: string[] } {
 	const posted: string[] = [];
 	const Stub = createRoutesStub([
@@ -55,10 +54,10 @@ function screen(): { root: HTMLElement; posted: string[] } {
 				}),
 			action: () => {
 				posted.push('accept');
-				return redirect(RESUME, 303);
+				return redirect(ADMIN, 303);
 			}
 		},
-		{ path: '/oauth2/authorize', loader: () => new Promise<never>(() => {}), Component: () => null }
+		{ path: ADMIN, loader: () => new Promise<never>(() => {}), Component: () => null }
 	]);
 	return { root: mount(createElement(Stub, { initialEntries: [LINK] })), posted };
 }
@@ -69,11 +68,7 @@ function submit(root: HTMLElement): HTMLButtonElement {
 	return found as HTMLButtonElement;
 }
 
-/** fills both boxes and presses the submit; the form validates on the client before it sends. */
-async function accept(root: HTMLElement): Promise<void> {
-	const form = root.querySelector('form');
-	if (form === null) throw new Error('the screen drew no form');
-
+async function fillAccept(root: HTMLElement): Promise<void> {
 	await act(async () => {
 		// through the prototype setter, which is what react's own change tracking reads.
 		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -87,6 +82,14 @@ async function accept(root: HTMLElement): Promise<void> {
 			filled.dispatchEvent(new Event('input', { bubbles: true }));
 		}
 	});
+}
+
+/** fills both boxes and presses the submit; the form validates on the client before it sends. */
+async function accept(root: HTMLElement): Promise<void> {
+	const form = root.querySelector('form');
+	if (form === null) throw new Error('the screen drew no form');
+
+	await fillAccept(root);
 	await act(async () => {
 		form.requestSubmit(submit(root));
 	});
@@ -104,9 +107,177 @@ it('ignores a second press while the accept redirect is loading', async () => {
 	});
 	expect(posted).toEqual(['accept']);
 
-	// the token is spent: a second post is answered `link` and lands on the dead-link screen with
-	// the resume cookie already cleared.
+	// the token is spent: a second post is answered `link` and lands on the dead-link screen.
 	expect(submit(root).getAttribute('aria-disabled')).toBe('true');
 	await act(async () => submit(root).click());
 	expect(posted).toEqual(['accept']);
+});
+
+it('draws Accept your invitation and Continue with Google when Google sign-in is enabled', () => {
+	const loaderData = {
+		shape: 'accept' as const,
+		orgName: 'Riverside Food Pantry',
+		email: 'maya@riversidepantry.org',
+		googleEnabled: true as const
+	};
+	expect(meta({ loaderData } as never)).toEqual([{ title: 'Accept your invitation' }]);
+	expect(
+		meta({
+			loaderData: { shape: 'accept', orgName: null, email: 'maya@riversidepantry.org' }
+		} as never)
+	).toEqual([{ title: 'Set your password' }]);
+
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: () =>
+				createElement(Join as never, {
+					loaderData,
+					actionData: undefined,
+					params: {},
+					matches: []
+				})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+
+	expect(root.querySelector('h1')?.textContent).toBe('Accept your invitation');
+	expect(root.textContent).toContain('maya@riversidepantry.org');
+	const buttons = [...root.querySelectorAll('button')];
+	expect(buttons[0]?.textContent).toBe('Continue with Google');
+	expect(buttons[0]?.classList.contains('ds-btn-field')).toBe(true);
+	expect(buttons[0]?.classList.contains('ds-btn-full')).toBe(true);
+	expect(root.querySelector('.adm-divider')?.textContent).toBe('or');
+	expect(buttons[1]?.textContent).toBe('Set password and sign in');
+	expect(buttons[1]?.classList.contains('ds-btn-field')).toBe(true);
+	expect(buttons[1]?.classList.contains('ds-btn-full')).toBe(true);
+});
+
+it('locks both buttons and marks only Continue with Google busy while Google accept is in flight', async () => {
+	const posted: string[] = [];
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: () =>
+				createElement(Join as never, {
+					loaderData: {
+						shape: 'accept',
+						orgName: 'Riverside Food Pantry',
+						email: 'maya@riversidepantry.org',
+						googleEnabled: true
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: async ({ request }) => {
+				const fd = await request.formData();
+				posted.push(String(fd.get('intent') ?? 'password'));
+				return new Promise<never>(() => {});
+			}
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+	const googleForm = root.querySelector('form') as HTMLFormElement;
+	const [googleButton, passwordButton] = [...root.querySelectorAll('button')];
+
+	await act(async () => {
+		googleForm.requestSubmit(googleButton);
+	});
+
+	expect(googleButton?.getAttribute('aria-busy')).toBe('true');
+	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-busy')).toBeNull();
+
+	await fillAccept(root);
+	await act(async () => passwordButton?.click());
+	await act(async () => googleButton?.click());
+	expect(posted).toEqual(['google']);
+});
+
+it('locks both buttons and marks only Set password and sign in busy while password accept is in flight', async () => {
+	const posted: string[] = [];
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: () =>
+				createElement(Join as never, {
+					loaderData: {
+						shape: 'accept',
+						orgName: 'Riverside Food Pantry',
+						email: 'maya@riversidepantry.org',
+						googleEnabled: true
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: async ({ request }) => {
+				const fd = await request.formData();
+				posted.push(String(fd.get('intent') ?? 'password'));
+				return new Promise<never>(() => {});
+			}
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+	const forms = [...root.querySelectorAll('form')];
+	const passwordForm = forms[1] as HTMLFormElement;
+	const [googleButton, passwordButton] = [...root.querySelectorAll('button')];
+
+	await fillAccept(root);
+	await act(async () => {
+		passwordForm.requestSubmit(passwordButton);
+	});
+
+	expect(passwordButton?.getAttribute('aria-busy')).toBe('true');
+	expect(passwordButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(googleButton?.getAttribute('aria-disabled')).toBe('true');
+	expect(googleButton?.getAttribute('aria-busy')).toBeNull();
+
+	await act(async () => googleButton?.click());
+	await act(async () => passwordButton?.click());
+	expect(posted).toEqual(['password']);
+});
+
+it('sets cache-control no-store and reloads on a persisted pageshow while submitting', async () => {
+	expect(joinHeaders().get('cache-control')).toBe('no-store');
+
+	const Stub = createRoutesStub([
+		{
+			path: '/join',
+			Component: () =>
+				createElement(Join as never, {
+					loaderData: {
+						shape: 'accept',
+						orgName: 'Riverside Food Pantry',
+						email: 'maya@riversidepantry.org',
+						googleEnabled: true
+					},
+					actionData: undefined,
+					params: {},
+					matches: []
+				}),
+			action: () => new Promise<never>(() => {})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [LINK] }));
+	const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+	onTestFinished(() => reload.mockRestore());
+
+	const googleForm = root.querySelector('form') as HTMLFormElement;
+	const googleButton = root.querySelector('button') as HTMLButtonElement;
+	await act(async () => {
+		googleForm.requestSubmit(googleButton);
+	});
+
+	const nonPersisted = new Event('pageshow');
+	Object.defineProperty(nonPersisted, 'persisted', { value: false });
+	window.dispatchEvent(nonPersisted);
+	expect(reload).not.toHaveBeenCalled();
+
+	const persisted = new Event('pageshow');
+	Object.defineProperty(persisted, 'persisted', { value: true });
+	window.dispatchEvent(persisted);
+	expect(reload).toHaveBeenCalledTimes(1);
 });

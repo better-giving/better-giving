@@ -1,12 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { PLEDGE_RAILS } from '@better-giving/form/embed/rails';
-import {
-	estimateDeductedFee,
-	estimateFee,
-	estimateWithContribution,
-	feeRuleIn
-} from '@better-giving/form/fee';
+import { estimateDeductedFee, estimateFee, feeRuleIn } from '@better-giving/form/fee';
 import {
 	type ApiErrorCode,
 	type Deposit,
@@ -52,10 +47,8 @@ import {
 	GIFT_MINOR_METADATA_KEY,
 	PROCESSOR_LABELS,
 	type QuotedRail,
-	type RecurringInterval,
-	type SponsoredGift
+	type RecurringInterval
 } from '../payments/provider';
-import { clientIp } from '../runtime/client-ip';
 import { alert } from './delivery';
 import { depositQr } from './deposit-qr';
 import { commitDonor } from './donor';
@@ -412,23 +405,14 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	const unusable = await unusablePageProgram(deps.db, form, attempt, submission.pageProgramId);
 	if (unusable !== null) return unusable;
 
-	// whether the donor was shown the contribution row: the sponsor takes the gift, the served config
-	// carried `contribution` (built from the stored readiness and the form's own switch), and a
-	// contribution is taken beside this gift. never read off the request. checked before the
-	// challenge, as the body is.
-	// never beside a coin: a crypto gift settles at what arrives, and the form asks no contribution on it.
-	const sponsorTakes =
-		deps.processors.forRail(submission.method).processor === 'sponsor' &&
-		submission.method !== 'crypto';
-	const offered =
-		sponsorTakes && config.contribution !== undefined && takesContributionBeside(submission);
-	const contributionRefused = refusedContribution(form, submission, sponsorTakes);
-	if (contributionRefused !== null) return contributionRefused;
-	// a contribution the sponsor can take but the config no longer serves, because the form's switch
-	// went off or the sponsor's stored readiness withdrew it, is one a page opened before then still
-	// showed: the gift is charged without it rather than turned away, as a withdrawn rail is above,
-	// and the quote names no `contributionMinor`.
-	const contributed = offered ? submission : { ...submission, contributionMinor: 0 };
+	if (submission.contributionMinor > 0) {
+		return refuse(
+			form,
+			'invalid_request',
+			`\`contributionMinor\` is ${submission.contributionMinor}, and this form offers no contribution.`,
+			'Leave `contributionMinor` out or send `0`.'
+		);
+	}
 
 	const challenged = await challengeRefusal(deps, form, submission, attempt, origin);
 	if (challenged !== null) return challenged;
@@ -445,8 +429,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	// has already been looked up against the form's bounds; nothing they sent is charged.
 	const rule = feeRuleIn(config.currencies, submission.currency, submission.method);
 	const priced = price(submission, rule);
-	const contribution = priceContribution(contributed, rule);
-	if (priced === null || contribution === null) {
+	if (priced === null) {
 		return refuse(
 			form,
 			'internal_error',
@@ -503,17 +486,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 			[GIFT_MINOR_METADATA_KEY]: String(priced.chargeMinor - priced.feeMinor),
 			[FEE_COVERED_METADATA_KEY]: submission.coversFee ? 'true' : 'false',
 			[FEE_RAIL_METADATA_KEY]: submission.method
-		},
-		...(await sponsoredFor(deps, provider.processor, {
-			donationId,
-			form,
-			submission,
-			attempt,
-			totalMinor: priced.chargeMinor,
-			feeMinor: priced.feeMinor,
-			contribution,
-			offered
-		}))
+		}
 	});
 	if (!intent.ok) {
 		return paymentRefusal(
@@ -530,13 +503,10 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	}
 
 	const deposit = intent.value.deposit;
-	// the whole charge and both covers, while the gift recorded below stays the gift and its own cover
-	// (`Quote.contributionMinor` in packages/form/src/v1.ts).
 	const quote: Quote = {
 		paymentToken: intent.value.paymentToken,
-		feeMinor: priced.feeMinor + contribution.feeCoverMinor,
-		totalMinor: priced.chargeMinor + contribution.minor + contribution.feeCoverMinor,
-		...(contribution.minor === 0 ? {} : { contributionMinor: contribution.minor }),
+		feeMinor: priced.feeMinor,
+		totalMinor: priced.chargeMinor,
 		...(deposit === undefined ? {} : { deposit: wireDeposit(deposit) })
 		// `mandate` is absent, and absent is its correct value. the wording that authorizes a bank
 		// debit is the provider's and never ours (packages/form/src/v1.ts), and none arrives at intent
@@ -591,10 +561,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		);
 	}
 
-	// the sponsor mails the donor for a gift it took and watches its address (it sends the receipt, the
-	// refund and the tribute notice, and reads the deposit back), so this site's own copy of the
-	// instructions would be a second mail for one gift.
-	if (deposit !== undefined && provider.processor !== 'sponsor') {
+	if (deposit !== undefined) {
 		later(
 			deps,
 			sendCryptoPending(deps, {
@@ -974,19 +941,7 @@ async function mintCommitment(
 			// charge is `amountMinor` above, and the donor's own figure is the difference.
 			giftMinor: priced.chargeMinor - priced.feeMinor,
 			coversFee: submission.coversFee
-		}),
-		// the sponsor is told the donor and the parts; no contribution is taken beside a gift that
-		// repeats, so none was offered (`takesContributionBeside`).
-		...(await sponsoredFor(deps, provider.processor, {
-			donationId,
-			form,
-			submission,
-			attempt,
-			totalMinor: priced.chargeMinor,
-			feeMinor: priced.feeMinor,
-			contribution: NO_CONTRIBUTION,
-			offered: false
-		}))
+		})
 	});
 	if (!gift.ok) {
 		return paymentRefusal(
@@ -1112,18 +1067,7 @@ async function mintGrant(
 		method: 'daf',
 		idempotencyKey: donationId,
 		deploymentOrigin: origin,
-		authorizedSessionId: authorization.id,
-		...(await sponsoredFor(deps, provider.processor, {
-			donationId,
-			form,
-			submission,
-			attempt,
-			totalMinor: total,
-			feeMinor: split.feeMinor,
-			contribution: NO_CONTRIBUTION,
-			// a fund's grant arrives authorized, and the form shows no contribution row beside one.
-			offered: false
-		}))
+		authorizedSessionId: authorization.id
 	});
 	if (!created.ok) {
 		// no answer settled whether Chariot created the grant. a donor who tries again records it,
@@ -1470,77 +1414,6 @@ function price(
 	return { chargeMinor: estimate.totalMinor, feeMinor: estimate.feeMinor };
 }
 
-/** the contribution charged beside a gift and the fee covered on it, in minor units. */
-type PricedContribution = { readonly minor: number; readonly feeCoverMinor: number };
-
-const NO_CONTRIBUTION: PricedContribution = { minor: 0, feeCoverMinor: 0 };
-
-/**
- * the contribution's two parts, or `null` where the rule cannot say. covered, its fee is the rule on
- * gift and contribution together less the gift's own (`estimateWithContribution` in
- * packages/form/src/fee.ts), so `price` above stays the gift's figures untouched; declined, it is
- * charged as chosen with no cover.
- */
-function priceContribution(
-	submission: {
-		readonly amountMinor: number;
-		readonly coversFee: boolean;
-		readonly contributionMinor: number;
-	},
-	rule: Parameters<typeof estimateFee>[1]
-): PricedContribution | null {
-	const minor = submission.contributionMinor;
-	if (minor === 0) return NO_CONTRIBUTION;
-	if (!submission.coversFee) return { minor, feeCoverMinor: 0 };
-	const estimate = estimateWithContribution(submission.amountMinor, minor, rule);
-	return estimate === null ? null : { minor, feeCoverMinor: estimate.contributionFeeMinor };
-}
-
-/**
- * a contribution the sponsor itself cannot take, refused rather than dropped
- * (`QuoteRequest.contributionMinor` in packages/form/src/v1.ts): one on a rail the sponsor does not
- * process or takes none beside, crypto among them, one beside a gift that repeats, and one beside a
- * donor-advised fund gift, whose grant total the fund's window has already fixed. neither the form's
- * own switch nor a stored readiness that states no contribution refuses anything here: `mintQuote`
- * drops such a contribution after this check, charging the gift without it. `null` where there is
- * none to refuse.
- */
-function refusedContribution(
-	form: FormRecord,
-	submission: ParsedQuoteRequest,
-	sponsorTakes: boolean
-): QuoteResult | null {
-	const minor = submission.contributionMinor;
-	if (minor === 0) return null;
-	if (!sponsorTakes) {
-		return refuse(
-			form,
-			'invalid_request',
-			`\`contributionMinor\` is ${minor}, and this form offers no contribution on \`method\` \`${submission.method}\`.`,
-			'Leave `contributionMinor` out or send `0`. A contribution is taken only where this form’s ' +
-				'config (`GET /api/v1/forms/:id/config`) serves `contribution`, and never on `method` `crypto`.'
-		);
-	}
-	if (!takesContributionBeside(submission)) {
-		return refuse(
-			form,
-			'invalid_request',
-			`\`contributionMinor\` is ${minor}, and a contribution is taken beside a one-time gift alone, never one from a donor-advised fund.`,
-			'Leave `contributionMinor` out or send `0` on a gift that repeats and on `method` `daf`.'
-		);
-	}
-	return null;
-}
-
-/**
- * whether the sponsor takes a contribution beside this gift at all: a one-time gift alone, and never
- * a donor-advised fund grant. `refusedContribution` refuses one anywhere else, so the sponsor is told
- * no row was offered there either.
- */
-function takesContributionBeside(submission: ParsedQuoteRequest): boolean {
-	return submission.authorization === null && submission.frequency === 'one_time';
-}
-
 /**
  * the least gift `price` charges at least `chargeMinor` for — `price` run backwards, so a floor the
  * processor states on the charge is named in the donor's own terms. with the fee covered that is a
@@ -1571,10 +1444,10 @@ function leastGiftCharging(
  * the bare hostnames a challenge for this form may have been solved on: the sites it is allowed to
  * be embedded on, and this deployment's own host.
  *
- * this deployment's own host is accepted on every form and is not something an operator ticks —
- * every form served here loads on this deployment's own donation page, which is on no `site` row.
+ * this deployment's own host is accepted on every form and is not something an operator selects —
+ * every form served here loads on this deployment's own donation page, which is stored on no form.
  * it comes off the request rather than off anything stored: the host a request arrived on is one
- * this server answers on. so a form ticked onto no site at all still has an acceptable host and can
+ * this server answers on. so a form with no external sites still has an acceptable host and can
  * be given to, which is what lets an organisation with no website of its own finish setting up and
  * take a gift, and the list is never empty.
  */
@@ -1614,67 +1487,6 @@ function hostnamesOf(origins: readonly string[]): string[] {
 function attributedOrigin(request: Request, allowedOrigins: readonly string[]): string | null {
 	const origin = request.headers.get('origin');
 	return origin !== null && allowedOrigins.includes(origin) ? origin : null;
-}
-
-/**
- * `IntentRequest.sponsored`, spread into the request for the sponsor's adapter and empty for every
- * other: a processor is told a pointer, and the sponsor, which is the donee and mails the receipt,
- * is told the donor and the four parts. `offered` is whether the form showed the contribution row,
- * whatever the donor did with it. a donor with no email address gets no `sponsored` part, and the
- * adapter refuses the payment.
- */
-async function sponsoredFor(
-	deps: QuoteDeps,
-	processor: ProcessorName,
-	gift: {
-		readonly donationId: string;
-		readonly form: FormRecord;
-		readonly submission: ParsedQuoteRequest;
-		readonly attempt: QuoteAttempt;
-		readonly totalMinor: number;
-		readonly feeMinor: number;
-		readonly contribution: PricedContribution;
-		readonly offered: boolean;
-	}
-): Promise<{ readonly sponsored?: SponsoredGift }> {
-	const { donationId, form, submission, attempt } = gift;
-	const { primaryEmail, firstName, lastName } = submission.donor;
-	if (processor !== 'sponsor' || primaryEmail === null) return {};
-	const programId = creditedProgram(form, submission);
-	const program = programId === null ? null : await readProgram(deps.db, programId);
-	const tribute = submission.tribute;
-	const pageOrigin = attributedOrigin(attempt.request, form.allowedOrigins);
-	const donorIp = clientIp(attempt.request);
-	return {
-		sponsored: {
-			giftId: donationId,
-			amount: {
-				gift: gift.totalMinor - gift.feeMinor,
-				giftFeeCover: gift.feeMinor,
-				contribution: gift.contribution.minor,
-				contributionFeeCover: gift.contribution.feeCoverMinor
-			},
-			contributionOffered: gift.offered,
-			donor: {
-				email: primaryEmail,
-				...(firstName === null ? {} : { firstName }),
-				...(lastName === null ? {} : { lastName })
-			},
-			form: { id: form.id, name: form.name },
-			...(program === null ? {} : { program: { id: program.id, name: program.name } }),
-			...(tribute === null
-				? {}
-				: {
-						tribute: {
-							kind: tribute.kind,
-							honoree: tribute.honoree,
-							...(tribute.notify === null ? {} : { notify: tribute.notify })
-						}
-					}),
-			...(pageOrigin === null ? {} : { pageOrigin }),
-			...(donorIp === null ? {} : { donorIp })
-		}
-	};
 }
 
 /** whether an unparsed body names a pledge rail. */

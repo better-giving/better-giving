@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { FormInputValues } from '$lib/forms/fields';
 import type { FormReadinessLine } from '$lib/forms/readiness';
@@ -7,7 +7,9 @@ import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { createDb, type Db } from '$lib/server/db/client';
 import { CREATED_FLASH, redirectWithFlash, SAVED_FLASH } from '$lib/server/flash';
-import { readForm, readFormAsksContribution } from '$lib/server/forms/queries';
+import { readForm } from '$lib/server/forms/queries';
+import { refusing } from '$lib/server/payments/provider';
+import { wallets } from '../form-wallets.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { signInAsMember } from '../staff-session.testing';
 import { finishSetup } from '../webhook-routes.testing';
@@ -42,6 +44,9 @@ const PASSWORD = 'a-long-enough-password';
 /** the form these cases edit, written by this file: no migration seeds one. */
 const FORM_ID = 'frm_editformtest111';
 
+/** a second form, on the sites this one is not, so the picker has sites to suggest. */
+const OTHER_FORM_ID = 'frm_otherformtest11';
+
 /** the address this screen answers on, which is also where its own redirects leave a marker. */
 const EDITOR_PATH = `/admin/forms/${FORM_ID}`;
 
@@ -50,7 +55,6 @@ const NAME_FORM = 'form-edit-name';
 const PROGRAM_FORM = 'form-edit-program';
 const GIVING_FORM = 'form-edit-giving';
 const ORIGINS_FORM = 'form-edit-origins';
-const CONTRIBUTION_FORM = 'form-edit-contribution';
 const ARCHIVE_FORM = 'form-archive';
 
 let db: Db;
@@ -88,6 +92,19 @@ beforeAll(async () => {
 	revenueAccountId = row.id;
 });
 
+/** the one address `signInAsMember` in ../staff-session.testing.ts invites. */
+const COLLEAGUE = 'nadia@riverbanktrust.org';
+
+/**
+ * a colleague signed in, after clearing the one an earlier case in this file invited: the fixture
+ * invites one fixed address, and a second invite to it is refused as already a member.
+ */
+async function signInColleague(): Promise<string> {
+	await run(stmt('delete from auth_member_invitation where email = ?', COLLEAGUE));
+	await run(stmt('delete from auth_user where email = ?', COLLEAGUE));
+	return signInAsMember(db, { env: bindings, password: PASSWORD, origin: ORIGIN });
+}
+
 beforeEach(async () => {
 	// before the forms, because `page.form_id` and `supporter_page.form_id` point there and nothing
 	// carries an ON DELETE.
@@ -111,9 +128,18 @@ beforeEach(async () => {
 			revenueAccountId
 		)
 	);
-	// the sites this deployment has listed. the fixture form is ticked against the first of them, so
-	// a case that says nothing about the list is one where every stored site is still listed.
-	await listSites('https://acme.org', 'https://give.acme.org', 'https://events.acme.org');
+	// a second form on two more sites, so neither suggested site belongs to the form being edited.
+	await run(
+		stmt(
+			`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
+		                   suggested_amounts, allowed_origins,
+		                   created_at, updated_at)
+		 values (?, 'Events', 'draft', ?, 'USD', 500, 1000000, '[2500]',
+		         '["https://give.acme.org","https://events.acme.org"]', 0, 0)`,
+			OTHER_FORM_ID,
+			revenueAccountId
+		)
+	);
 	// last, so the set-up jobs are read off the identity this case starts from.
 	bindings = await finishSetup(PASSWORD);
 });
@@ -168,27 +194,6 @@ async function saveIdentity(over: { taxId?: string | null } = {}): Promise<void>
 }
 
 /**
- * the deployment's own list of sites, which every case here starts from.
- *
- * written past drizzle for the reason the form fixture is: what the route reads is a table, and a
- * fixture going through `replaceSites` would be testing the write that the screen typing this list
- * owns rather than the one under test.
- */
-async function listSites(...origins: string[]): Promise<void> {
-	await run(stmt('delete from site'));
-	for (const [position, origin] of origins.entries()) {
-		await run(
-			stmt(
-				`insert into site (id, origin, position, created_at, updated_at) values (?, ?, ?, 0, 0)`,
-				`ste_test${position}`,
-				origin,
-				position
-			)
-		);
-	}
-}
-
-/**
  * runs `during` with `table` out of reach, and puts it back whatever happens.
  *
  * renamed rather than dropped, so the migrations' own constraints and the rows around it survive —
@@ -234,8 +239,7 @@ type EditorBoxes = {
 	nameBoxes: { name: string; status: string };
 	programBoxes: { program_mode: string; program_id: string };
 	givingBoxes: { min_minor: string; max_minor: string; suggested_amounts: string[] };
-	originsBoxes: { allowed_origins: string[] };
-	contributionBoxes: { ask_contribution: boolean };
+	originsBoxes: { allowed_origins: string[]; new_site: string };
 };
 
 /** what the screen is handed, off one request through the chain the deployment serves it under. */
@@ -249,7 +253,8 @@ type Loaded = {
 	values: FormInputValues;
 	snippet: string | null;
 	readiness: FormReadinessLine[] | null;
-	sites: string[];
+	sites: { site: string; forms: string[] }[];
+	ownSite: string;
 	programs: { value: string; label: string }[];
 	retiredProgram: { value: string; label: string } | null;
 	programMode: string;
@@ -257,7 +262,7 @@ type Loaded = {
 	liveOffered: boolean;
 	giftsBlocked: boolean;
 	deployer: boolean;
-	saved: 'name' | 'program' | 'giving' | 'origins' | 'contribution' | null;
+	saved: 'name' | 'program' | 'giving' | 'origins' | null;
 	archivedJustNow: boolean;
 	confirmArchive: boolean;
 	version: number;
@@ -307,8 +312,8 @@ function readinessLine(loaded: Loaded, job: FormReadinessLine['job']): FormReadi
 /**
  * a body as this screen's markup writes it, naming the form it was submitted from.
  *
- * the amounts are a repeating row editor, so each row carries its own indexed name; the sites are a
- * checkbox group, so each ticked box repeats one name.
+ * the amounts are a repeating row editor, so each row carries its own indexed name; each selected
+ * site repeats one name.
  */
 function bodyOf(
 	form: string,
@@ -346,9 +351,7 @@ const GROUP_BODIES: Record<string, () => Record<string, string | string[]>> = {
 		min_minor: '5.00',
 		max_minor: '10000.00'
 	}),
-	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] }),
-	// a ticked switch posts `on`; an unticked one posts no key at all.
-	[CONTRIBUTION_FORM]: () => ({ ask_contribution: 'on' })
+	[ORIGINS_FORM]: () => ({ allowed_origins: ['https://acme.org'] })
 };
 
 function submission(
@@ -356,15 +359,6 @@ function submission(
 	over: Record<string, string | string[]> = {}
 ): Record<string, string | string[]> {
 	return { ...(GROUP_BODIES[form]?.() ?? {}), ...over };
-}
-
-/**
- * the body a refused save posts. the contribution group posts unticked, since the row is seeded
- * asking and a ticked body would leave it as it was: only an unticked one shows a write that
- * reached the row.
- */
-function refusedSubmission(form: string): Record<string, string | string[]> {
-	return form === CONTRIBUTION_FORM ? {} : submission(form);
 }
 
 /**
@@ -412,13 +406,16 @@ async function post(
 	id: string,
 	fields: Record<string, string | string[]>,
 	vars: Record<string, string> = READY,
-	{ version }: { version?: string } = {}
-): Promise<{ redirect?: Redirected; failure?: Failure }> {
+	{ version, cookie = session }: { version?: string; cookie?: string } = {}
+): Promise<{ redirect?: Redirected; failure?: Failure; status?: number }> {
+	// only the deployer sends a named site input, even when empty.
+	const submitted =
+		form === ORIGINS_FORM && cookie === session ? { new_site: '', ...fields } : fields;
 	const response = await request(
 		new Request(`${ORIGIN}/admin/forms/${id}`, {
 			method: 'POST',
-			headers: { cookie: session },
-			body: bodyOf(form, version ?? (await drawnNow(id)), fields)
+			headers: { cookie },
+			body: bodyOf(form, version ?? (await drawnNow(id)), submitted)
 		}),
 		{ env: envOf(vars) }
 	);
@@ -432,16 +429,20 @@ async function post(
 			}
 		};
 	}
-
-	const body = (await response.json()) as {
-		form: {
-			result: {
-				status?: string;
-				error?: Record<string, string[]>;
-				initialValue?: Record<string, unknown>;
-			};
-		};
-	};
+	const body = (await response.json()) as
+		| string
+		| {
+				form: {
+					result: {
+						status?: string;
+						error?: Record<string, string[]>;
+						initialValue?: Record<string, unknown>;
+					};
+				};
+		  };
+	// a thrown not-found carries a sentence and no form result: the screen saying the save is not
+	// this session's.
+	if (typeof body === 'string') return { status: response.status };
 	const keyed = body.form.result.error ?? {};
 	const banner = keyed['']?.at(-1);
 	return {
@@ -587,19 +588,6 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 	);
 
 	it.each(['donation_page', 'campaign'] as const)(
-		'refuses the contribution switch on the row a %s owns, naming the page, and leaves it asking',
-		async (type) => {
-			const id = await pageOwned(type);
-			// an unticked box posts no key, so a write that reached the row would turn it off.
-			const { failure } = await post(CONTRIBUTION_FORM, id, {});
-			expect(failure?.status).toBe(404);
-			expect(failure?.message).toContain(OWNER_WORDS[type]);
-			expect(failure?.message).toContain('editor');
-			expect(await readFormAsksContribution(db, id)).toBe(true);
-		}
-	);
-
-	it.each(['donation_page', 'campaign'] as const)(
 		'refuses to archive the row a %s owns, naming the page, and leaves it serving',
 		async (type) => {
 			const id = await pageOwned(type);
@@ -615,17 +603,12 @@ describe('/admin/forms/[id] — a write aimed at a page’s own donation setting
 		const owned = [await pageOwned('donation_page'), await pageOwned('campaign')];
 		const before = await Promise.all(owned.map((id) => readForm(db, id)));
 
-		// unticked, so a write that reached a page's row too would turn that row off.
-		const off = await post(CONTRIBUTION_FORM, FORM_ID, {});
-		expect(off.redirect?.status).toBe(303);
 		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, ARCHIVE_FORM]) {
 			const { redirect } = await post(form, FORM_ID, submission(form));
 			expect(redirect?.status, form).toBe(303);
 		}
 		// the form's own writes landed, so the read below is of rows the same statements reached past.
 		expect((await readForm(db, FORM_ID))?.name).toBe('Gala 2026');
-		expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
-		for (const id of owned) expect(await readFormAsksContribution(db, id), id).toBe(true);
 		expect(await Promise.all(owned.map((id) => readForm(db, id)))).toEqual(before);
 	});
 });
@@ -674,8 +657,8 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 	it('refuses every save and the archive as the fundraiser’s, never as stale, and writes nothing', async () => {
 		const id = await fundraiserOwned();
 		const before = await readForm(db, id);
-		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
-			const { failure } = await post(form, id, refusedSubmission(form));
+		for (const form of [NAME_FORM, PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
+			const { failure } = await post(form, id, submission(form));
 			expect(failure?.status, form).toBe(404);
 			expect(failure?.message, form).toContain('the supporter fundraiser “Run for the shelter”');
 		}
@@ -683,7 +666,6 @@ describe('/admin/forms/[id] — a supporter fundraiser’s own donation settings
 		expect(failure?.status).toBe(404);
 		expect(failure?.message).toContain('the supporter fundraiser “Run for the shelter”');
 		expect(await readForm(db, id)).toEqual(before);
-		expect(await readFormAsksContribution(db, id)).toBe(true);
 	});
 });
 
@@ -766,7 +748,7 @@ describe('/admin/forms/[id] load', () => {
 		// the block is worded for who is reading: the deployer can fix every line, a member can only
 		// ask them to.
 		expect((await runLoad()).deployer).toBe(true);
-		const member = await signInAsMember(db, { env: bindings, password: PASSWORD, origin: ORIGIN });
+		const member = await signInColleague();
 		const response = await request(
 			new Request(`${ORIGIN}${EDITOR_PATH}`, { headers: { cookie: member } }),
 			{ env: envOf(READY) }
@@ -810,29 +792,22 @@ describe('/admin/forms/[id] load', () => {
 		expect(loaded.values.name).toBe('General Fund');
 	});
 
-	/**
-	 * the deployment's own list of sites, which is what the tick boxes are drawn from.
-	 *
-	 * the whole list rather than the ticked ones: an operator adding a site to this form has to see
-	 * the ones it is not on. in the operator's own order, which is `readSites`' — a list that came
-	 * back re-sorted reads as the screen having eaten an edit.
-	 */
-	it('publishes every site this deployment has listed, in the operator’s own order', async () => {
-		const { sites } = await runLoad();
-		expect(sites).toEqual(['https://acme.org', 'https://give.acme.org', 'https://events.acme.org']);
-		// and the form's own set is what the boxes are ticked from, which is a different list.
+	it('suggests other forms’ sites with their names and keeps this form’s own sites separate', async () => {
+		const { sites, ownSite } = await runLoad();
+		expect(sites).toEqual([
+			{ site: 'https://events.acme.org', forms: ['Events'] },
+			{ site: 'https://give.acme.org', forms: ['Events'] }
+		]);
+		expect(ownSite).toBe(ORIGIN);
 		expect((await boxes()).originsBoxes.allowed_origins).toEqual(['https://acme.org']);
 	});
 
-	it('seeds no blank site, because a tick box has nothing to type into', async () => {
-		// the amounts are seeded with one blank row when a form has none and the sites are not: the
-		// boxes are drawn from the deployment's list, so a blank entry would be a box the screen has
-		// nothing to draw for.
+	it('seeds no blank chip when the form has no sites', async () => {
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 		expect((await boxes()).originsBoxes.allowed_origins).toEqual([]);
 	});
 
-	it('says nothing under the boxes on a form that is ticked against nothing yet', async () => {
+	it('opens without an error on a form with no sites', async () => {
 		// a form seeded from a record reports no error until it is submitted, and the seam is what
 		// gives it: a message reaches a form only through the result an action returned
 		// (`$lib/admin/use-admin-form.ts`). so this screen publishes boxes and no error channel at
@@ -841,13 +816,12 @@ describe('/admin/forms/[id] load', () => {
 		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
 		const seeded = await boxes();
 		expect(Object.keys(seeded).sort()).toEqual([
-			'contributionBoxes',
 			'givingBoxes',
 			'nameBoxes',
 			'originsBoxes',
 			'programBoxes'
 		]);
-		expect(Object.keys(seeded.originsBoxes)).toEqual(['allowed_origins']);
+		expect(Object.keys(seeded.originsBoxes)).toEqual(['allowed_origins', 'new_site']);
 	});
 
 	it('publishes the list for an archived form too, which draws no boxes at all', async () => {
@@ -857,7 +831,12 @@ describe('/admin/forms/[id] load', () => {
 		await archiveInPlace();
 		const loaded = await runLoad();
 		expect(loaded.archived).toBe(true);
-		expect(loaded.sites).toHaveLength(3);
+		// the other form's two: an archived form loads nowhere, so its own site is on no list
+		// (`readSiteUses` in `$lib/server/forms/queries.ts`).
+		expect(loaded.sites).toEqual([
+			{ site: 'https://events.acme.org', forms: ['Events'] },
+			{ site: 'https://give.acme.org', forms: ['Events'] }
+		]);
 	});
 });
 
@@ -945,33 +924,6 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		expect(after?.suggestedAmounts).toEqual(before?.suggestedAmounts);
 	});
 
-	it('saves the contribution switch in both positions and leaves every other column alone', async () => {
-		const before = await readForm(db, FORM_ID);
-		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
-		expect((await boxes()).contributionBoxes).toEqual({ ask_contribution: true });
-
-		// unticked: the box submits no key, and absence is off.
-		const off = await post(CONTRIBUTION_FORM, FORM_ID, {});
-		expect(off.redirect?.status).toBe(303);
-		const after = await readForm(db, FORM_ID);
-		expect(await readFormAsksContribution(db, FORM_ID)).toBe(false);
-		expect((await boxes()).contributionBoxes).toEqual({ ask_contribution: false });
-		expect(after?.name).toBe(before?.name);
-		expect(after?.minMinor).toBe(before?.minMinor);
-		expect(after?.allowedOrigins).toEqual(before?.allowedOrigins);
-
-		const on = await post(CONTRIBUTION_FORM, FORM_ID, submission(CONTRIBUTION_FORM));
-		expect(on.redirect?.status).toBe(303);
-		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
-	});
-
-	it('refuses a switch posted as anything but `on`, and writes nothing', async () => {
-		const sent = await post(CONTRIBUTION_FORM, FORM_ID, { ask_contribution: 'off' });
-
-		expect(sent.failure?.status).toBe(400);
-		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
-	});
-
 	it('redirects each group back naming itself, so a reload does not re-post', async () => {
 		// the marker is the group's rather than a shared flag, because it is the group's own button
 		// that reports the save — one flag would put `Saved` on all three at once. the address the
@@ -980,8 +932,7 @@ describe('/admin/forms/[id] — a group saves on its own', () => {
 		const sections = [
 			[NAME_FORM, 'name'],
 			[GIVING_FORM, 'giving'],
-			[ORIGINS_FORM, 'origins'],
-			[CONTRIBUTION_FORM, 'contribution']
+			[ORIGINS_FORM, 'origins']
 		] as const;
 		for (const [form, section] of sections) {
 			const { redirect } = await post(form, FORM_ID, submission(form));
@@ -1012,8 +963,8 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 		await archiveInPlace();
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
-			const { failure } = await post(form, FORM_ID, refusedSubmission(form));
+		for (const form of [NAME_FORM, GIVING_FORM, ORIGINS_FORM]) {
+			const { failure } = await post(form, FORM_ID, submission(form));
 			expect(failure?.status, form).toBe(400);
 			// a banner rather than a field error: no box on this screen is what went wrong. and the
 			// form is marked invalid whatever made it so — a rejection that still claimed to be valid
@@ -1023,7 +974,6 @@ describe('/admin/forms/[id] — a group that cannot be saved', () => {
 			expect(failure?.errors, form).toEqual({});
 		}
 		expect(await readForm(db, FORM_ID)).toEqual(before);
-		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
 
 	it('writes nothing for a body with nothing in it', async () => {
@@ -1132,15 +1082,14 @@ describe('/admin/forms/[id] — a save from a page drawn before another save', (
 		await post(NAME_FORM, FORM_ID, submission(NAME_FORM));
 		const before = await readForm(db, FORM_ID);
 
-		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM, CONTRIBUTION_FORM]) {
-			const { failure } = await post(form, FORM_ID, refusedSubmission(form), READY, {
+		for (const form of [PROGRAM_FORM, GIVING_FORM, ORIGINS_FORM]) {
+			const { failure } = await post(form, FORM_ID, submission(form), READY, {
 				version: String(tab.version)
 			});
 			expect(failure?.status, form).toBe(409);
 			expect(failure?.message, form).toContain(STALE);
 		}
 		expect(await readForm(db, FORM_ID)).toEqual(before);
-		expect(await readFormAsksContribution(db, FORM_ID)).toBe(true);
 	});
 
 	it('still says an archived form is archived, rather than that the tab is behind', async () => {
@@ -1326,13 +1275,8 @@ describe('/admin/forms/[id] — a read a save makes that could not be answered',
 	});
 });
 
-describe('/admin/forms/[id] — the sites tick boxes', () => {
-	/** the group's message, which is the only channel a rule about the sites has. */
-	function underTheSites(failure: Failure | undefined): string | undefined {
-		return failure?.errors.allowed_origins?.at(-1);
-	}
-
-	it('ticks a second listed site and leaves the first where it was', async () => {
+describe('/admin/forms/[id] — the sites field', () => {
+	it('selects a second listed site and leaves the first where it was', async () => {
 		await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['https://acme.org', 'https://give.acme.org']
 		});
@@ -1343,8 +1287,8 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 	});
 
 	it('lands two saves made from one mounted screen, with no reload between them', async () => {
-		// the screen is drawn once and saved twice, which is an operator ticking a site, seeing the
-		// tick, and then ticking another. the one thing on the body that ages is the version, and the
+		// the screen is drawn once and saved twice, which is an operator adding a site, saving,
+		// and then removing another. the one thing on the body that ages is the version, and the
 		// first save's redirect revalidates the loader, so the second carries the one that landing
 		// published rather than the one the screen was first drawn with.
 		const drawn = await runLoad();
@@ -1374,87 +1318,220 @@ describe('/admin/forms/[id] — the sites tick boxes', () => {
 		// a form stands on no site while the site it goes on is still being made, so this group states
 		// no rule at all about the empty list and neither does the status group.
 		//
-		// the group with nothing ticked submits no key at all, which is the body this posts.
+		// the group with nothing selected submits no key at all, which is the body this posts.
 		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {});
 		expect(failure).toBeUndefined();
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([]);
 	});
 
-	/**
-	 * the orphan: a site this form still ticks that the deployment has stopped listing.
-	 *
-	 * both invariants over these two lists are read-then-write and the database has no interactive
-	 * transaction, so the state is reachable however the screen that types the list guards its own
-	 * removals. it is benign on the public path — the form's own column is what `corsHeaders` reads
-	 * — and it has to be visible and clearable, which is a box drawn ticked and a save refused.
-	 */
-	it('refuses a save that still ticks a site the deployment has stopped listing', async () => {
-		await run(
-			stmt(
-				'update form set allowed_origins = ? where id = ?',
-				'["https://acme.org","https://old.example.org"]',
-				FORM_ID
-			)
-		);
-
-		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {
-			allowed_origins: ['https://acme.org', 'https://old.example.org']
+	it('saves a site no form was on yet, which other forms then suggest', async () => {
+		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://acme.org', 'https://new.example.org']
 		});
-		expect(redirect).toBeUndefined();
-		expect(failure?.status).toBe(400);
-		// the sentence names the site and both ways out, and says nothing about the one still listed.
-		const message = underTheSites(failure);
-		expect(message).toContain('`https://old.example.org`');
-		expect(message).toContain('Untick it');
-		expect(message).not.toContain('`https://acme.org`');
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([
+			'https://acme.org',
+			'https://new.example.org'
+		]);
+		expect((await runLoad({ id: OTHER_FORM_ID })).sites).toContainEqual({
+			site: 'https://new.example.org',
+			forms: ['General Fund']
+		});
 	});
 
-	it('lets the same save through once the orphan is unticked', async () => {
-		await run(
-			stmt(
-				'update form set allowed_origins = ? where id = ?',
-				'["https://acme.org","https://old.example.org"]',
-				FORM_ID
-			)
-		);
-
+	it('saves the origin of an address typed just before Save', async () => {
 		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
-			allowed_origins: ['https://acme.org']
+			allowed_origins: ['https://acme.org'],
+			new_site: 'www.charity.org/donate'
+		});
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([
+			'https://acme.org',
+			'https://www.charity.org'
+		]);
+	});
+
+	it('adds a typed site that is already selected once, not twice', async () => {
+		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://acme.org'],
+			new_site: 'ACME.org'
 		});
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
-	it('refuses a stale body naming a site that has left the list since the page was drawn', async () => {
-		// the read is in the action rather than carried from the loader, and this is what that buys:
-		// the page was drawn while the site was listed, and the list changed before the button was
-		// pressed. a filtered set of tick boxes is markup, and markup is not what stops a POST.
-		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {
-			allowed_origins: ['https://acme.org', 'https://gone.example.org']
+	it('skips the deployment’s own address when typed', async () => {
+		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://acme.org'],
+			new_site: ORIGIN
 		});
-		expect(redirect).toBeUndefined();
-		expect(failure?.status).toBe(400);
-		expect(underTheSites(failure)).toContain('`https://gone.example.org`');
+		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
 	});
 
-	it('compares against the list what would be stored, not what the body carried', async () => {
+	it('refuses a typed site it cannot read, under the site input, and saves nothing', async () => {
+		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://acme.org', 'https://give.acme.org'],
+			new_site: 'http://example.org'
+		});
+		expect(redirect).toBeUndefined();
+		expect(failure?.status).toBe(400);
+		expect(failure?.errors.new_site).toEqual(['Use the address that starts with https://']);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+	});
+
+	it('takes a site off this form and no other', async () => {
+		await post(ORIGINS_FORM, FORM_ID, { allowed_origins: ['https://give.acme.org'] });
+		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {});
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([]);
+		expect((await readForm(db, OTHER_FORM_ID))?.allowedOrigins).toEqual([
+			'https://give.acme.org',
+			'https://events.acme.org'
+		]);
+	});
+
+	it('stores a padded site trimmed', async () => {
 		// the check reads through `readOriginList`, which is the same trim and dedupe the parse does.
-		// a body carrying a padded copy of a listed site is stored trimmed, so it has to be accepted
-		// — and the mirror of that is the one that matters: a padded copy of a site the deployment
-		// does not list must not slip past a literal comparison and reach the column.
 		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
 			allowed_origins: ['  https://acme.org  ']
 		});
 		expect(redirect?.status).toBe(303);
 		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+	});
 
-		const stale = await post(ORIGINS_FORM, FORM_ID, {
-			allowed_origins: ['https://acme.org', '  https://gone.example.org  ']
+	it('registers the deployment’s own address and every form’s sites for wallets after a save', async () => {
+		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://acme.org', 'https://new.example.org']
 		});
-		expect(stale.redirect).toBeUndefined();
-		expect(underTheSites(stale.failure)).toContain('`https://gone.example.org`');
+		expect(redirect?.status).toBe(303);
+		expect(wallets.registered).toEqual([
+			new URL(ORIGIN).hostname,
+			'acme.org',
+			'events.acme.org',
+			'give.acme.org',
+			'new.example.org'
+		]);
+	});
+
+	it('registers nothing on a deployment holding no Stripe key, and still saves', async () => {
+		const { redirect } = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://new.example.org'] },
+			{ ...READY, STRIPE_SECRET_KEY: '', STRIPE_PUBLISHABLE_KEY: '' }
+		);
+		expect(redirect?.status).toBe(303);
+		expect(wallets.registered).toEqual([]);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://new.example.org']);
+	});
+
+	it('still saves when Stripe cannot be read, and logs what it could not do', async () => {
+		wallets.stripe = refusing('stripe', 'unreachable', 'Stripe did not answer');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { failure, redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://new.example.org']
+		});
+		expect(failure).toBeUndefined();
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://new.example.org']);
+		expect(logged).toHaveBeenCalledWith(expect.any(String), 'Stripe did not answer');
+	});
+
+	it('keeps the save and warns about the one site Stripe refuses to register', async () => {
+		const stripe = wallets.stripe;
+		wallets.stripe = {
+			...stripe,
+			async registerWalletDomain(host) {
+				if (host === 'appeal.example.org') {
+					return { ok: false, reason: 'unreachable', detail: 'Registration failed' };
+				}
+				return stripe.registerWalletDomain(host);
+			}
+		};
+		const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { redirect } = await post(ORIGINS_FORM, FORM_ID, {
+			allowed_origins: ['https://appeal.example.org']
+		});
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://appeal.example.org']);
+		expect(warned).toHaveBeenCalledWith(
+			expect.stringContaining('appeal.example.org'),
+			'Registration failed'
+		);
+		expect(wallets.registered).toEqual([
+			new URL(ORIGIN).hostname,
+			'events.acme.org',
+			'give.acme.org'
+		]);
+	});
+
+	it('saves a member’s selection of sites some form is on, and registers every form’s sites', async () => {
+		// a member may select any site a form already uses.
+		const member = await signInColleague();
+		const { redirect } = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://acme.org', 'https://give.acme.org'] },
+			READY,
+			{ cookie: member }
+		);
+		expect(redirect?.status).toBe(303);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual([
+			'https://acme.org',
+			'https://give.acme.org'
+		]);
+		expect(wallets.registered).toEqual([
+			new URL(ORIGIN).hostname,
+			'acme.org',
+			'events.acme.org',
+			'give.acme.org'
+		]);
+	});
+
+	it('answers a member’s typed site no form is on with the not-found, and writes nothing', async () => {
+		// a member can only pick, so the body is one the screen could not have sent them.
+		const member = await signInColleague();
+		const answered = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://acme.org'], new_site: 'www.new.example.org' },
+			READY,
+			{ cookie: member }
+		);
+		expect(answered.status).toBe(404);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+		expect(wallets.registered).toEqual([]);
+	});
+
+	it('refuses a member’s different port on a known host without changing the form', async () => {
+		const member = await signInColleague();
+		const answered = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://give.acme.org:8443'] },
+			READY,
+			{ cookie: member }
+		);
+		expect(answered.status).toBe(404);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+		expect(wallets.registered).toEqual([]);
+	});
+
+	it('answers a member’s selected site no form is on with the not-found, and writes nothing', async () => {
+		// only the deployer adds a site, so a new one selected by a member is a hand-built body.
+		const member = await signInColleague();
+		const answered = await post(
+			ORIGINS_FORM,
+			FORM_ID,
+			{ allowed_origins: ['https://acme.org', 'https://new.example.org'] },
+			READY,
+			{ cookie: member }
+		);
+		expect(answered.status).toBe(404);
+		expect((await readForm(db, FORM_ID))?.allowedOrigins).toEqual(['https://acme.org']);
+		expect(wallets.registered).toEqual([]);
 	});
 });
 

@@ -56,6 +56,7 @@
 		"./components/forms/DateRangeField": "./src/components/forms/DateRangeField.jsx",
 		"./components/forms/Field": "./src/components/forms/Field.jsx",
 		"./components/forms/FieldMessage": "./src/components/forms/FieldMessage.jsx",
+		"./components/forms/InputGroup": "./src/components/forms/InputGroup.jsx",
 		"./components/forms/PairedFieldset": "./src/components/forms/PairedFieldset.jsx",
 		"./components/forms/RangeSlider": "./src/components/forms/RangeSlider.jsx",
 		"./components/forms/RepeatingRows": "./src/components/forms/RepeatingRows.jsx",
@@ -87,7 +88,10 @@
 		"./registry/styles/progress-css.css": "./src/registry/styles/progress-css.css",
 		"./registry/styles/card-css.css": "./src/registry/styles/card-css.css",
 		"./registry/styles/field-css.css": "./src/registry/styles/field-css.css",
+		"./registry/styles/input-group-css.css": "./src/registry/styles/input-group-css.css",
 		"./registry/styles/select-css.css": "./src/registry/styles/select-css.css",
+		"./registry/styles/combobox-css.css": "./src/registry/styles/combobox-css.css",
+		"./registry/styles/multi-select-css.css": "./src/registry/styles/multi-select-css.css",
 		"./registry/styles/dialog-css.css": "./src/registry/styles/dialog-css.css",
 		"./registry/styles/checkbox-css.css": "./src/registry/styles/checkbox-css.css",
 		"./registry/styles/menu-css.css": "./src/registry/styles/menu-css.css",
@@ -122,6 +126,7 @@
 		"./registry/styles/sort-header-css.css": "./src/registry/styles/sort-header-css.css",
 		"./registry/styles/column-filter-css.css": "./src/registry/styles/column-filter-css.css",
 		"./registry/styles/filter-chips-css.css": "./src/registry/styles/filter-chips-css.css",
+		"./registry/styles/payment-logos/google.svg": "./src/registry/styles/payment-logos/google.svg",
 		"./registry/helpers/filter-params": {
 			"types": "./src/registry-types/filter-params.d.ts",
 			"default": "./src/registry/helpers/filter-params.ts"

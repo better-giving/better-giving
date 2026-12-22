@@ -7,7 +7,7 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 <style>
 	bg-donate-form:not(:defined) {
 		display: block;
-		min-height: var(--donate-reserve, 527px);
+		min-height: var(--donate-reserve, 524px);
 	}
 </style>
 <bg-donate-form form="frm_…"></bg-donate-form>
@@ -15,13 +15,13 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 
 The script is `async`: the page lays out before the element exists, and an unknown element is an inline box of no size. Without the style block the page jumps by the height of the card. The rule stops applying once the element is defined. The height is the first step of a default form on a desktop card 480px wide; a form with more suggested amounts or a program to pick stands taller and moves the page down by the difference once, and a narrower card, on a phone, stands a little shorter.
 
-If you know how tall your form's first step stands on your page, set it as `--donate-reserve` on the element or anything above it, in `px` (`bg-donate-form { --donate-reserve: 612px; }`). The box before the script lands and the card the form shows while it reads its configuration both hold that height instead of 527px, so nothing moves as the form mounts. Loading content of your own taller than that height is cut at it. Whether you set it or not, the loading card cuts what your loading content paints outside the card, such as a shadow or a tooltip, and anything `position: fixed` in it is placed against the card rather than the window. It covers the wait only: every step after it stands at its own height.
+If you know how tall your form's first step stands on your page, set it as `--donate-reserve` on the element or anything above it, in `px` (`bg-donate-form { --donate-reserve: 612px; }`). The box before the script lands and the card the form shows while it reads its configuration both hold that height instead of 524px, so nothing moves as the form mounts. Loading content of your own taller than that height is cut at it. Whether you set it or not, the loading card cuts what your loading content paints outside the card, such as a shadow or a tooltip, and anything `position: fixed` in it is placed against the card rather than the window. It covers the wait only: every step after it stands at its own height.
 
 Pasting into a CMS content block: put the rule in the theme stylesheet and paste only the script tag and the element. `<style>` is not valid inside `<body>`, and a CMS sanitizer strips it, leaving the jump with nothing on screen to say why.
 
-`/admin` → Donation forms generates that snippet with the real form id, from the address you are reading it at. A form loads only on sites listed under Donation forms → Which sites your forms go on, and ticked on the form. List a site before pasting a snippet into it. Check which deployment a snippet came from before pasting it anywhere real: it points at the address you read it at ([a rehearsal deployment](../DEPLOY.md#a-rehearsal-deployment)).
+`/admin` → Donation forms generates that snippet with the real form id, from the address you are reading it at. Open the form and find **Sites**. Pick a site from the suggestions, or, as the deployer, type a new address and press Enter. Each site appears below the field. Remove a site with its × to take this form off that site alone. The donation page is always included. Save the form before pasting its snippet on a new site. Check which deployment a snippet came from before pasting it anywhere real: it points at the address you read it at ([a rehearsal deployment](../DEPLOY.md#a-rehearsal-deployment)).
 
-**Wallets** (Stripe only; PayPal and Venmo need no hostname registered): Stripe shows Apple Pay and Google Pay only on hostnames registered in Stripe's dashboard, under Settings → Payments → Payment method domains. Saving the sites list on Donation forms registers the deployment's own hostname and every listed site. Payments → Register all sites repairs a gap (a domain Stripe switched off, a save made while Stripe was unreachable). `www.example.org` is its own hostname: list it as its own site if donors reach the form there. Turning Link on in Stripe's dashboard does not add it to the form (`wallets.link` in `packages/form/src/embed/stripe.ts`).
+**Wallets** (Stripe only; PayPal and Venmo need no hostname registered): Stripe shows Apple Pay and Google Pay only on hostnames registered in Stripe's dashboard, under Settings → Payments → Payment method domains. Saving a form's sites registers the deployment's own hostname and every site listed on a form. Payments → Register all sites repairs a gap (a domain Stripe switched off, a save made while Stripe was unreachable). `www.example.org` is its own hostname: add it as its own site if donors reach the form there. Turning Link on in Stripe's dashboard does not add it to the form (`wallets.link` in `packages/form/src/embed/stripe.ts`).
 
 The form is refused until Settings has a registered name and an EIN ([Configuration](configuration.md#your-organisations-profile)).
 

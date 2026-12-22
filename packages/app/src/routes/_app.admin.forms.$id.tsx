@@ -12,7 +12,6 @@ import { getFormProps } from '@conform-to/react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { data, Form, href, Link, useFormAction, useNavigate, useNavigation } from 'react-router';
 import { z } from 'zod';
-import { FormContributionFields } from '$lib/admin/forms/contribution-fields';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormNameFields } from '$lib/admin/forms/name-fields';
 import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
@@ -42,9 +41,8 @@ import {
 	FORM_GIVING_INPUT,
 	FORM_NAME_INPUT,
 	FORM_ORIGINS_INPUT,
-	FORM_PROGRAM_INPUT,
-	unlistedSiteProblem,
-	unlistedSites
+	FORM_ORIGINS_MEMBER_INPUT,
+	FORM_PROGRAM_INPUT
 } from '$lib/forms/input-schema';
 import { PROGRAM_MODE_LABELS } from '$lib/forms/program-modes';
 import { anyBlocker, LIVE_WITHHELD, liveOffered } from '$lib/forms/readiness';
@@ -63,6 +61,7 @@ import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import {
 	formInputValues,
 	formInputValuesFrom,
+	newSitesIn,
 	parseFormGiving,
 	parseFormName,
 	parseFormOrigins,
@@ -74,9 +73,9 @@ import {
 	type ProgramSave,
 	type OwningPage,
 	readForm,
-	readFormAsksContribution,
+	readFormSites,
 	readOwningPage,
-	updateFormAskContribution,
+	readSiteUses,
 	updateFormGiving,
 	updateFormName,
 	updateFormOrigins,
@@ -85,7 +84,7 @@ import {
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
-import { readSites } from '$lib/server/sites/queries';
+import { levelFormWallets } from '$lib/server/payments/form-wallets';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.forms.$id';
 
@@ -97,7 +96,7 @@ import type { Route } from './+types/_app.admin.forms.$id';
 // `queries.ts`; the only job here is turning a request into the first and a failure into a
 // sentence.
 //
-// this screen saves one group at a time. five groups, five `<form>` elements, five writes that
+// this screen saves one group at a time. four groups, four `<form>` elements, four writes that
 // can each fail on their own, so a fundraiser fixing the amounts does not re-submit the sites and a
 // refused save marks up only the group it came from. the screen that makes a form keeps one form
 // and one submit — a form that does not exist yet cannot have a group saved against it — so
@@ -108,16 +107,16 @@ import type { Route } from './+types/_app.admin.forms.$id';
 // frame throughout. `.adm-card` in packages/operator/src/styles/adm.css argues the choice. the
 // banners, the readiness block and the status note stay on the page's own ground above them.
 //
-// **six submissions and one `action`, which is the whole of what react router gives a route.**
+// **five submissions and one `action`, which is the whole of what react router gives a route.**
 // what tells them apart is the box `whichForm` writes into each `<form>`, carrying the id that form
-// already states; `submittedForm` reads it before anything else and the switch below is the six
+// already states; `submittedForm` reads it before anything else and the switch below is the five
 // arms. the mechanism is the seam's rather than this screen's, and `$lib/server/conform.ts`'s
 // header is where it is argued.
 //
 // a form screen carries only what that form decides. how often a gift may repeat and what a donor
-// may pay by are the deployment's — neither is read here and neither is drawn — and so is the list
-// of sites a form may be ticked against, which this screen reads and never writes: the sites card
-// on Donation forms (./_app.admin.forms._index.tsx) is where that list is typed.
+// may pay by are the deployment's — neither is read here and neither is drawn. the sites are this
+// form's own: the field suggests sites other forms use, and a save changes this form's list and
+// no other (`$lib/admin/forms/origins-fields.tsx`).
 //
 // this screen reports the writes its own buttons performed and no others. a create is not one of
 // them and this screen never takes the create's marker: ./_app.admin.forms.new.tsx redirects to the
@@ -126,7 +125,7 @@ import type { Route } from './+types/_app.admin.forms.$id';
 // cookie is written at `/` — and `$lib/server/flash.ts` is where that is stated.
 
 /**
- * the six ids this screen's forms answer to.
+ * the five ids this screen's forms answer to.
  *
  * literals rather than derived, which is the rule `$lib/server/conform.ts` argues: a screen
  * carrying more than one form matches every result by id, and two structurally identical groups
@@ -140,14 +139,13 @@ const NAME_FORM_ID = 'form-edit-name';
 const PROGRAM_FORM_ID = 'form-edit-program';
 const GIVING_FORM_ID = 'form-edit-giving';
 const ORIGINS_FORM_ID = 'form-edit-origins';
-const CONTRIBUTION_FORM_ID = 'form-edit-contribution';
 
 /**
  * the archive, which states no box.
  *
  * a form all the same, and under one `action` that is the mechanism rather than a cost: the body
- * has to say which of this screen's six submissions it is, and a rejection has to come back under
- * an id the five groups do not answer to — otherwise a refused archive would render as a
+ * has to say which of this screen's five submissions it is, and a rejection has to come back under
+ * an id the four groups do not answer to — otherwise a refused archive would render as a
  * complaint about a box a fundraiser filled in correctly. the schema states nothing because there
  * is nothing on this form to validate: the id it acts on comes from the route, which is what keeps
  * a stale tab from retiring a form nobody was looking at.
@@ -158,11 +156,14 @@ const FORM_EDIT_NAME = defineForm({ id: NAME_FORM_ID, schema: FORM_NAME_INPUT })
 const FORM_EDIT_PROGRAM = defineForm({ id: PROGRAM_FORM_ID, schema: FORM_PROGRAM_INPUT });
 const FORM_EDIT_GIVING = defineForm({ id: GIVING_FORM_ID, schema: FORM_GIVING_INPUT });
 const FORM_EDIT_ORIGINS = defineForm({ id: ORIGINS_FORM_ID, schema: FORM_ORIGINS_INPUT });
-// one switch, which a native checkbox posts as `on` while ticked and as no key at all while not:
-// absence is off (`$lib/server/conform.ts`).
-const FORM_EDIT_CONTRIBUTION = defineForm({
-	id: CONTRIBUTION_FORM_ID,
-	schema: z.object({ ask_contribution: z.boolean().default(false) })
+/**
+ * the same group as a member submits it: the selected sites alone, since a member can only pick.
+ * `saveOrigins` checks a posted `new_site` like any other pick. A form must already use that
+ * origin, including the scheme and port. An unknown origin gets a 404 and malformed input a 400.
+ */
+const FORM_EDIT_ORIGINS_MEMBER = defineForm({
+	id: ORIGINS_FORM_ID,
+	schema: FORM_ORIGINS_MEMBER_INPUT
 });
 const FORM_ARCHIVE = defineForm({ id: ARCHIVE_FORM_ID, schema: z.object({}) });
 
@@ -172,28 +173,27 @@ const SCREEN_FORMS = [
 	PROGRAM_FORM_ID,
 	GIVING_FORM_ID,
 	ORIGINS_FORM_ID,
-	CONTRIBUTION_FORM_ID,
 	ARCHIVE_FORM_ID
 ] as const;
 
 /**
- * the five groups, as a save names itself to the page it redirects back to.
+ * the four groups, as a save names itself to the page it redirects back to.
  *
  * a marker per group and never one bare flag: each group is its own submission with its own button
  * at its own foot, and the confirmation is drawn on the button that did the write — so a flag all
- * five shared would report one save on five buttons. what reads it back is
+ * four shared would report one save on four buttons. what reads it back is
  * `$lib/admin/saved-section.ts`, and what a marker no group answers to means is stated there.
  *
  * they are their own names rather than the forms' ids, because what the marker picks out is the
  * group of boxes: an id is a value a rejection is matched by, and this is a word one redirect
  * leaves for the next GET.
  */
-const SAVED_SECTIONS = ['name', 'program', 'giving', 'origins', 'contribution'] as const;
+const SAVED_SECTIONS = ['name', 'program', 'giving', 'origins'] as const;
 
 /**
- * the marker an archive leaves, which is deliberately not one of the five above.
+ * the marker an archive leaves, which is deliberately not one of the four above.
  *
- * one redirect leaves one outcome, so the archive and the five saves share a marker rather than
+ * one redirect leaves one outcome, so the archive and the four saves share a marker rather than
  * needing two — and the value being outside `SAVED_SECTIONS` is what keeps `savedSection` from
  * lighting a button over a form that was retired.
  */
@@ -246,7 +246,7 @@ function pageOwnedRefusal(owner: OwningPage): string {
 /**
  * the sentence a group save answers with when the row is not there to be written.
  *
- * one string for five arms: `updateForm*` refuses an archived row as well as a missing one at its
+ * one string for four arms: `updateForm*` refuses an archived row as well as a missing one at its
  * `where`, and the page never offers a save for either — so this is a tab that was open when the
  * form was archived, or a bookmark to one that is gone. it is a rejected save an operator can read
  * rather than an error page, and it is answered by the update's own `returning()` rather than by a
@@ -275,6 +275,14 @@ const STALE_SAVE =
  * box: a write that failed is not something an operator can fix by editing an input.
  */
 const WRITE_FAILED = 'Saving this group failed and nothing was changed. Try again.';
+
+/**
+ * the body of a member's not-found on a sites save. the panel ../root.tsx draws does not show it;
+ * an agent reads it.
+ */
+const NOT_HERE =
+	'No new sites save for a member’s session. A member picks the sites a form already uses; a new ' +
+	'site is added from the deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
 
 /** what a refused archive says when the write threw. */
 const ARCHIVE_FAILED = 'Archiving this form failed and nothing was changed. Try again.';
@@ -328,9 +336,9 @@ function isEditableStatus(value: string): value is EditableFormStatus {
 }
 
 /**
- * the boxes each of the five groups is seeded with, or `null` for a form that draws no editor.
+ * the boxes each of the four groups is seeded with, or `null` for a form that draws no editor.
  *
- * one seed per group and never one seed for all five. each group is its own form, and what a group
+ * one seed per group and never one seed for all four. each group is its own form, and what a group
  * holds to save is its own boxes against its own seed, read by the form layer (`useAdminForm` in
  * `$lib/admin/use-admin-form.ts`) — so a seed carrying keys the group does not state would report
  * every group as changed forever, and every save button on the screen would offer itself over boxes
@@ -345,10 +353,9 @@ function isEditableStatus(value: string): value is EditableFormStatus {
  * the amounts open on one blank row where the form suggests none, and the blank is not a value:
  * `readSuggestedAmounts` in `$lib/forms/amounts.ts` drops a row nobody typed into. what it buys is a
  * box to type in on a form with no tiles yet, instead of a group whose only control is an Add. the
- * sites take no such padding and must not — they are tick boxes drawn from the deployment's own
- * list, so a blank entry would be a box the screen has nothing to draw for.
+ * sites need no padding: each chip is a complete address and the input opens empty.
  */
-function editorBoxes(values: FormInputValues, askContribution: boolean) {
+function editorBoxes(values: FormInputValues) {
 	const status = values.status;
 	if (status === undefined || !isEditableStatus(status)) return null;
 
@@ -367,8 +374,7 @@ function editorBoxes(values: FormInputValues, askContribution: boolean) {
 			max_minor: values.max_minor ?? '',
 			suggested_amounts: amounts.length > 0 ? [...amounts] : ['']
 		},
-		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])] },
-		contributionBoxes: { ask_contribution: askContribution }
+		originsBoxes: { allowed_origins: [...(values.allowed_origins ?? [])], new_site: '' }
 	};
 }
 
@@ -436,13 +442,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	let record: Awaited<ReturnType<typeof readForm>>;
 	let owner: Awaited<ReturnType<typeof readOwningPage>>;
 	let profile: Awaited<ReturnType<typeof readOrgProfile>>;
-	let sites: string[];
+	let sites: Awaited<ReturnType<typeof readSiteUses>>;
 	let programs: Awaited<ReturnType<typeof readActivePrograms>>;
-	let asksContribution: boolean | null;
 
 	try {
-		// six independent reads, so they go together: none is an input to another, and awaiting them
-		// in turn pays six round trips for one screen. every one of them is this deployment's own
+		// five independent reads, so they go together: none is an input to another, and awaiting them
+		// in turn pays five round trips for one screen. every one of them is this deployment's own
 		// database — nothing on this screen leaves the deployment, because neither of the two values
 		// that would need the processor is a form's to answer and both are the deployment's.
 		//
@@ -454,24 +459,21 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		// on this screen — it is read because this is where a form is set live, and publishing one
 		// while those columns are blank produces a form that serves nothing.
 		//
-		// the third is the deployment's own list of sites, which the tick boxes are drawn from. it
-		// is read for an archived form too, which that reading of the screen does not draw: whether
-		// this form is archived is `record`'s to say and `record` is one of the three, so the only way
-		// to skip it would be to await the row first and the list after — a second round trip on
-		// every reading of the page that is not archived.
+		// the third read pairs sites with the other forms using them. it runs even for an archived form:
+		// whether this form is archived is `record`'s to say and `record` is read in the same batch,
+		// so the only way to skip it would be to await the row first and the list after — a second
+		// round trip on every reading of the page that is not archived.
+		//
+		// the fourth is the active programs list for the form's designation chooser.
 		//
 		// the fifth is the page this id's row belongs to, if any: a page's donation settings are edited
 		// in its editor and never here.
-		//
-		// the sixth is the contribution switch, which is on no page's settings and so not on `record`
-		// (`readFormAsksContribution` in `$lib/server/forms/queries.ts`).
-		[record, profile, sites, programs, owner, asksContribution] = await Promise.all([
+		[record, profile, sites, programs, owner] = await Promise.all([
 			readForm(db, params.id),
 			readOrgProfile(db),
-			readSites(db),
+			readSiteUses(db, params.id),
 			readActivePrograms(db),
-			readOwningPage(db, params.id, Date.now()),
-			readFormAsksContribution(db, params.id)
+			readOwningPage(db, params.id, Date.now())
 		]);
 	} catch (e) {
 		console.error('reading a donation form failed:', e);
@@ -497,8 +499,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const archived = record.status === 'archived';
 
 	// the cause this form names, where it names one the active list no longer holds — a cause
-	// retired after this form was pinned to it. a seventh read rather than a sixth, because it takes
-	// the row's own `program_id` and there is nothing to read until the first six have landed; it
+	// retired after this form was pinned to it. a sixth read rather than a fifth, because it takes
+	// the row's own `program_id` and there is nothing to read until the first five have landed; it
 	// is skipped on every form that is not in that state, which is every form on a deployment that
 	// has retired nothing.
 	//
@@ -558,7 +560,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// the currency cannot tell what their form charges in.
 			currency: record.currency,
 			archived,
-			editor: archived ? null : editorBoxes(values, asksContribution === true),
+			editor: archived ? null : editorBoxes(values),
 			// the same stored form as plain values, which is what the read-only record an archived form
 			// renders is built from. deliberately not the editor's seed: those are the boxes and hold
 			// only what an editor may hold, while this is the row — including the `archived` status the
@@ -568,14 +570,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// read on Payments, and ./_app.admin.forms._index.tsx's header states that in full.
 			snippet: formSnippet(url.origin, record.id),
 			readiness,
-			// every site this deployment has listed, in the operator's own order — one tick box each,
-			// with this form's own set ticked. the values and not row ids, because
-			// `form.allowed_origins` holds the addresses themselves and there is deliberately no
-			// foreign key between the two (see the header on `site` in `$lib/server/db/schema.ts`).
-			//
-			// the whole list rather than the ticked ones: an operator adding a site to this form has to
-			// see the ones it is not on, and the empty list is a state the screen says something about.
 			sites,
+			// the deployment's own address, shown as a fixed chip: a form loads
+			// there whatever it holds.
+			ownSite: url.origin,
 			// every cause this deployment still offers, as the two values the picker draws. the
 			// archived ones are out — nothing newly pins to a retired cause, and `updateFormProgram`
 			// refuses one anyway.
@@ -601,13 +599,14 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// option is labelled Not taking gifts while its value stays `live`.
 			giftsBlocked: anyBlocker(lines),
 			// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
-			// is worded for who can fix each line.
+			// is worded for who can fix each line, and only the deployer adds a site no form is on yet —
+			// `saveOrigins` below refuses one from anyone else, whose picker submits no typed site.
 			deployer: context.get(staff).id === STAFF_USER_ID,
 			// which group's save just landed here, so the confirmation is drawn on the button that did
-			// it rather than in a banner five buttons would share. `null` for a marker no group
+			// it rather than in a banner four buttons would share. `null` for a marker no group
 			// answers to; `$lib/admin/saved-section.ts` states why.
 			saved: savedSection(landed?.marker ?? null, SAVED_SECTIONS),
-			// whether an archive just landed here. it rides in the same marker as the five saves
+			// whether an archive just landed here. it rides in the same marker as the four saves
 			// rather than a second one, because one redirect leaves one outcome and `archived` is a
 			// value no group answers to — so a save never reads as an archive and an archive never
 			// lights a button.
@@ -640,8 +639,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
  * **the request body is read exactly once, here, by the action that owns it** — `parseForm` reads
  * what it returns and nothing above this route may.
  *
- * one `action` and six submissions, told apart by the box `whichForm` writes into each `<form>`.
- * the archive is read the same way as the five saves, which is a change from the retired screen
+ * one `action` and five submissions, told apart by the box `whichForm` writes into each `<form>`.
+ * the archive is read the same way as the four saves, which is a change from the retired screen
  * and not a loosening of it: its body still carries no value this route reads, and the id it acts
  * on is still the route's, so there is still nothing on it a stale tab could aim elsewhere.
  */
@@ -657,8 +656,6 @@ export async function action(args: Route.ActionArgs) {
 			return saveGiving(args, body);
 		case ORIGINS_FORM_ID:
 			return saveOrigins(args, body);
-		case CONTRIBUTION_FORM_ID:
-			return saveContribution(args, body);
 		case ARCHIVE_FORM_ID:
 			return archive(args);
 	}
@@ -709,7 +706,7 @@ export async function action(args: Route.ActionArgs) {
 			// filtered `<option>` list is markup and markup is not what stops a POST.
 			//
 			// a form on no site is not one of them. a form is made ahead of the site it goes on, so an
-			// empty list publishes and the form serves wherever a site is ticked later.
+			// empty list publishes and the form serves wherever a site is selected later.
 			//
 			// they withhold the move to Live and not Live itself, so the row's stored status is read
 			// beside them. that read can stand in for the status the submitted version was drawn
@@ -842,49 +839,48 @@ export async function action(args: Route.ActionArgs) {
 	}
 
 	/**
-	 * save the sites this form may be loaded from, out of the deployment's own list.
+	 * save the sites this form may be loaded from, then bring the processor's wallet registrations
+	 * level behind every form's sites.
 	 *
-	 * every rule the schema can state comes out of the schema and never from here — both of the sites'
-	 * rules push their own issue from inside `FORM_FIELD_RULES`, keyed by the group's own input name.
+	 * a member selects and removes the sites some form already uses. a site no form is on yet is **the
+	 * deployer's session's and no other's**, the predicate Payments gates on
+	 * (./_app.admin.payments.tsx): a new site is one this deployment then serves and registers for
+	 * Apple Pay and Google Pay. a member can only pick, so a POST from one naming any other site
+	 * is a body this screen could not have sent, and it gets the not-found rather than a refusal
+	 * naming a box.
 	 *
-	 * the one rule that cannot be the schema's is which sites this deployment has listed, because that
-	 * is a table and the schema runs in a browser too. the list is re-read here rather than carried
-	 * from the loader for the reason the Live check above states — a filtered set of tick boxes is
-	 * markup, and a site can leave the list between a page being drawn and its save being pressed.
+	 * every rule about a site comes out of the schema and never from here — `allowed_origins` and
+	 * `newSiteRule` in `$lib/forms/input-schema.ts`, keyed by the box each is about.
 	 */
 	async function saveOrigins({ context, params, request }: Route.ActionArgs, body: FormData) {
+		const deployer = context.get(staff).id === STAFF_USER_ID;
+
 		const id = params.id;
-		const submission = parseForm(body, FORM_EDIT_ORIGINS);
-		const parsed = parseFormOrigins(formInputValues(body));
+		const db = context.get(database);
+		const submission = deployer
+			? parseForm(body, FORM_EDIT_ORIGINS)
+			: parseForm(body, FORM_EDIT_ORIGINS_MEMBER);
+		// a site typed in `new_site` is in here already (`formInputValues`), so a member's typed site
+		// is read against the known ones like a selected one.
+		const values = formInputValues(body, new URL(request.url).origin);
+
+		if (!deployer && (values.allowed_origins ?? []).length > 0) {
+			let known: string[];
+			try {
+				known = await readFormSites(db);
+			} catch (e) {
+				console.error('reading the sites a member may pick failed:', e);
+				return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
+			}
+			if (newSitesIn(values.allowed_origins ?? [], known).length > 0) notFound(NOT_HERE);
+		}
+
+		const parsed = parseFormOrigins(values);
 
 		if (!parsed.ok || !submission.ok) {
-			// the parser's arm is unreachable: the schema above ran the same `readOriginList` and refused
-			// anything this could refuse. answered rather than asserted away, because the alternative is a
-			// non-null claim about two call sites staying in step.
+			// a member's schema has no `newSiteRule`. a hand-built body adding a known origin
+			// beyond the cap through `new_site` therefore gets a bare 400 from the parser.
 			return invalid(400, submission.reject());
-		}
-
-		const db = context.get(database);
-
-		let listed: string[];
-		try {
-			listed = await readSites(db);
-		} catch (e) {
-			// the same banner a failed write gets, and it is the truthful one: nothing was saved and
-			// nothing an operator can do to a box would change that.
-			console.error('reading the sites this deployment has listed failed:', e);
-			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
-		}
-
-		// a site the deployment has stopped listing, still ticked on this form. the group is drawn with
-		// it ticked and noted, and refused here until it is unticked or listed again — the screen cannot
-		// be the control, because a set of tick boxes is markup.
-		//
-		// keyed by the group's own input name, which is where a repeated input's message goes: the box
-		// to untick is on the screen, so it is not a banner.
-		const unlisted = unlistedSiteProblem(unlistedSites(parsed.value.allowedOrigins, listed));
-		if (unlisted !== null) {
-			return invalid(400, submission.reject({ fieldErrors: { allowed_origins: [unlisted] } }));
 		}
 
 		const version = submittedVersion(body);
@@ -903,37 +899,11 @@ export async function action(args: Route.ActionArgs) {
 		if (saved === 'stale') {
 			return invalid(409, submission.reject({ formErrors: [STALE_SAVE] }));
 		}
+
+		// after the write and never in front of it: the sites are saved whatever the processor says,
+		// and `levelFormWallets` logs what did not land rather than undoing the save.
+		await levelFormWallets(context.get(platform).env, db, request.url);
 		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'origins');
-	}
-
-	/** save whether this form asks the donor for a contribution to the sponsor. */
-	async function saveContribution({ context, params, request }: Route.ActionArgs, body: FormData) {
-		const id = params.id;
-		const submission = parseForm(body, FORM_EDIT_CONTRIBUTION);
-		if (!submission.ok) return invalid(400, submission.reject());
-
-		const version = submittedVersion(body);
-		let saved: FormSave;
-		try {
-			saved = await updateFormAskContribution(
-				context.get(database),
-				id,
-				version,
-				submission.value.ask_contribution
-			);
-		} catch (e) {
-			console.error('saving whether a donation form asks for a contribution failed:', e);
-			return invalid(500, submission.reject({ formErrors: [WRITE_FAILED] }));
-		}
-
-		if (typeof saved === 'object') {
-			return invalid(404, submission.reject({ formErrors: [pageOwnedRefusal(saved.ownedBy)] }));
-		}
-		if (saved === 'gone') return invalid(400, submission.reject({ formErrors: [ROW_GONE] }));
-		if (saved === 'stale') {
-			return invalid(409, submission.reject({ formErrors: [STALE_SAVE] }));
-		}
-		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'contribution');
 	}
 
 	/**
@@ -949,7 +919,7 @@ export async function action(args: Route.ActionArgs) {
 	 * it rejects through `unread`, which is what a refusal with no submission behind it looks like: the
 	 * body carried no value to reply from, so nothing comes back in it and there is no box for a
 	 * message to sit under. the rejection carries this form's own id, which is what keeps a refused
-	 * archive off the five save buttons.
+	 * archive off the four save buttons.
 	 */
 	async function archive({ context, params, request }: Route.ActionArgs) {
 		const id = params.id;
@@ -975,7 +945,7 @@ function screen(id: string): string {
 	return href('/admin/forms/:id', { id });
 }
 
-// what this page owes is five groups that each save on their own, a rejected save that comes back
+// what this page owes is four groups that each save on their own, a rejected save that comes back
 // with what was typed still in the boxes of the group it came from, and an archived form that
 // renders as a record rather than as an editable screen.
 
@@ -1015,15 +985,9 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 	}, [announcing]);
 
 	// what a refused save said about the submission as a whole — a write that threw, a row that has
-	// gone. read off whichever of the five groups was submitted, because only one of them can have
+	// gone. read off whichever of the four groups was submitted, because only one of them can have
 	// an outcome to report: an action answers one request.
-	const saveRefusal = [
-		FORM_EDIT_NAME,
-		FORM_EDIT_PROGRAM,
-		FORM_EDIT_GIVING,
-		FORM_EDIT_ORIGINS,
-		FORM_EDIT_CONTRIBUTION
-	]
+	const saveRefusal = [FORM_EDIT_NAME, FORM_EDIT_PROGRAM, FORM_EDIT_GIVING, FORM_EDIT_ORIGINS]
 		.map((form) => formRefusal(form, actionData))
 		.find((sentence) => sentence !== undefined);
 
@@ -1056,7 +1020,7 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 			    later attempt comes back rejected: a confirmation sitting above a failure reads as one
 			    confused sentence.
 
-			    a save is not one of them and must not become one: the five groups below save on their
+			    a save is not one of them and must not become one: the four groups below save on their
 			    own, so a line up here saying a write happened cannot say which button did it. what is
 			    left is the one outcome with no button on this page to report on — an archive, after
 			    which there is no editor left at all. */}
@@ -1120,12 +1084,8 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 
 			{/* a section with no form of its own: what an operator takes away from this screen. */}
 			<Section card>
-				<h2>Snippet</h2>
-				<p className="adm-prose">Paste this into any page on one of the sites ticked above.</p>
-				{/* captioned because this screen's slab stands under a heading naming the record and
-				    not the thing in the box, and `record` beside it is what tells one form's snippet
-				    from another's at the copy control. */}
-				<CodeSlab label="snippet" record={name} content={snippet} copyable />
+				<h2 className="adm-vh">Snippet</h2>
+				<CodeSlab label="Snippet" record={name} content={snippet} copyable />
 			</Section>
 
 			{archived ? null : (
@@ -1149,10 +1109,10 @@ function formRefusal(
 }
 
 /**
- * the five groups, each its own `<form>` with its own save at its own foot.
+ * the four groups, each its own `<form>` with its own save at its own foot.
  *
  * a component of its own because the boxes are: an archived form has no editor, so there is no seed
- * for one, and the five `useAdminForm` calls have nothing to mount. it is what lets the seeds be
+ * for one, and the four `useAdminForm` calls have nothing to mount. it is what lets the seeds be
  * typed as the pair of statuses an operator may choose between rather than as the column's whole
  * union — and what keeps this file from inventing a status for a form nobody may edit.
  */
@@ -1177,16 +1137,13 @@ function Editor({
 	const [originsForm, originsFields] = useAdminForm(FORM_EDIT_ORIGINS, actionData, {
 		defaultValue: editor.originsBoxes
 	});
-	const [contributionForm, contributionFields] = useAdminForm(FORM_EDIT_CONTRIBUTION, actionData, {
-		defaultValue: editor.contributionBoxes
-	});
 
 	// whether a save from this screen is in flight, over the whole navigation the press started and
 	// not its `submitting` half, which is the create screens' test. `useFormAction` is the address
 	// these forms post to, query included, and it stays on the navigation through the loading phase
 	// the redirect starts.
 	//
-	// it holds all five presses and not only the pressed one. the version the forms carry is the
+	// it holds all four presses and not only the pressed one. the version the forms carry is the
 	// row's, so any second press before the landing renders carries the version the first moved past
 	// and is refused as stale — and that 4xx cuts off the landing's revalidation, leaving the screen
 	// on the old seed and the old version until a reload.
@@ -1195,10 +1152,10 @@ function Editor({
 	const writing = navigation.state !== 'idle' && navigation.formAction === here;
 
 	// which group that save is, read off the body the router is carrying: the dots go on the button
-	// that was pressed, and the other four are held without them.
+	// that was pressed, and the other three are held without them.
 	const submitting = writing ? navigation.formData?.get(WHICH_FORM) : null;
 
-	// `!actionData` on each, and the reason is the same for all five: a refused write is answered
+	// `!actionData` on each, and the reason is the same for all four: a refused write is answered
 	// with a rejection rather than a redirect, so the marker the last landing published may still be
 	// on the page — and a group that saved beside a later group that was refused would be two
 	// answers to one request. the whole screen reports the last request.
@@ -1230,17 +1187,12 @@ function Editor({
 		changed: originsForm.dirty,
 		pending: submitting === FORM_EDIT_ORIGINS.id
 	});
-	const contributionSave = useSaveState({
-		landed: data.saved === 'contribution' && !actionData,
-		changed: contributionForm.dirty,
-		pending: submitting === FORM_EDIT_CONTRIBUTION.id
-	});
 
 	const amountRows = givingFields.suggested_amounts.getFieldList();
 
 	return (
 		<>
-			{/* five groups, five `<form>` elements, one action. each one's submit is at the foot of
+			{/* four groups, four `<form>` elements, one action. each one's submit is at the foot of
 			    the group it submits, which is the rule a page-level "Save this form" breaks: an
 			    operator who fixed one amount would re-submit the sites as well, and a refusal keyed to
 			    any box would mark up the whole screen.
@@ -1331,31 +1283,8 @@ function Editor({
 				</Section>
 			</Form>
 
-			{/* right after what a donor may give, which is what the contribution is asked beside. */}
-			<Form method="post" {...getFormProps(contributionForm)}>
-				<input {...whichForm(FORM_EDIT_CONTRIBUTION.id)} />
-				<input {...recordVersion(data.version)} />
-				<Section card>
-					<h2>Contribution</h2>
-					<FormContributionFields
-						box={{
-							id: contributionFields.ask_contribution.id,
-							name: contributionFields.ask_contribution.name,
-							errors: contributionFields.ask_contribution.errors,
-							// conform holds a ticked box as `on`, the seed and a refused submission alike.
-							checked: contributionFields.ask_contribution.initialValue === 'on'
-						}}
-						footer={
-							<SaveButton
-								label="Save the contribution setting"
-								state={buttonState(contributionSave)}
-								disabled={writing}
-							/>
-						}
-					/>
-				</Section>
-			</Form>
-
+			{/* a member can only pick sites that a form already uses: `saveOrigins`
+			    refuses a member's body naming any other site. */}
 			<Form method="post" {...getFormProps(originsForm)}>
 				<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
 				<input {...recordVersion(data.version)} />
@@ -1365,19 +1294,25 @@ function Editor({
 							id: originsFields.allowed_origins.id,
 							name: originsFields.allowed_origins.name,
 							errors: originsFields.allowed_origins.errors,
-							// a repeated input's value arrives as a list, and as the bare string where exactly
-							// one box was ticked — so it is read back as a list either way rather than
-							// asserted to be one.
-							ticked: tickedSites(originsFields.allowed_origins.initialValue)
+							// a repeated input's value arrives as a list, and as the bare string where
+							// exactly one site was selected — so it is read back as a list either way rather
+							// than asserted to be one.
+							selected: selectedSites(originsFields.allowed_origins.initialValue)
 						}}
+						newSite={
+							data.deployer
+								? {
+										id: originsFields.new_site.id,
+										name: originsFields.new_site.name,
+										errors: originsFields.new_site.errors,
+										initialValue: originsFields.new_site.initialValue
+									}
+								: null
+						}
 						sites={data.sites}
-						deployer={data.deployer}
+						ownSite={data.ownSite}
 						footer={
-							<SaveButton
-								label="Save where it may be used"
-								state={buttonState(originsSave)}
-								disabled={writing}
-							/>
+							<SaveButton label="Save sites" state={buttonState(originsSave)} disabled={writing} />
 						}
 					/>
 				</Section>
@@ -1387,12 +1322,12 @@ function Editor({
 }
 
 /**
- * the ticked sites, as conform holds them after a submission.
+ * the selected sites, as conform holds them after a submission.
  *
- * a group of one ticked box arrives as the bare string rather than as a list of one, and a group
- * with none arrives absent — so both are read back as the list the boxes are drawn from.
+ * a group of one selected site arrives as the bare string rather than as a list of one, and a group
+ * with none arrives absent — so both are read back as the list the chips are drawn from.
  */
-function tickedSites(value: string | (string | undefined)[] | undefined): string[] {
+function selectedSites(value: string | (string | undefined)[] | undefined): string[] {
 	if (value === undefined) return [];
 	if (typeof value === 'string') return [value];
 	return value.filter((site): site is string => typeof site === 'string');
@@ -1508,9 +1443,7 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 				<div className="adm-setting">
 					<dt className="adm-setting__label">Sites</dt>
 					{/* the one row that reads as a sentence rather than a dash, because a form with no
-					    site is the reason this record is worth reading at all. the same words the sites
-					    group's hint leads with ($lib/admin/forms/origins-fields.tsx): a form is pageless,
-					    so one with nothing ticked is on no page. */}
+					    site is the reason this record is worth reading at all. a form is pageless, so one with no sites is on no page. */}
 					{origins.length === 0 ? (
 						<dd className="adm-setting__value">Not on any site yet.</dd>
 					) : (

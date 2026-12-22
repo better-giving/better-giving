@@ -1,60 +1,31 @@
 import { elementSnippet, runtimeSnippet } from '@better-giving/form/embed/snippet';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
-import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
+import { Button } from '@better-giving/operator/components/controls/Button';
 import { CodeSlab, InlineCode } from '@better-giving/operator/components/data/CodeSlab';
 import { CreateCard } from '@better-giving/operator/components/data/CreateCard';
-import { Press } from '@better-giving/operator/components/data/Press';
-import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
-import {
-	type RowControl,
-	RepeatingRows
-} from '@better-giving/operator/components/forms/RepeatingRows';
 import { Column, List } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { MarkedText } from '@better-giving/operator/marked-text.react';
-import { readOriginRows } from '@better-giving/operator/origins';
-import { useSaveState } from '@better-giving/operator/save-state.react';
-import { getFormProps } from '@conform-to/react';
+import { siteLabel } from '@better-giving/operator/origins';
 import { formStatusWord } from '$lib/admin/status-tones';
 import { useEffect, useRef } from 'react';
-import { data, Form, href, Link, useFormAction, useNavigate, useNavigation } from 'react-router';
-import { z } from 'zod';
-import { buttonState } from '$lib/admin/save-button-state';
+import { data, href, Link, useNavigate } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
-import {
-	type AdminActionData,
-	boxProps,
-	insertWhenValid,
-	listPress,
-	useAdminForm,
-	useHydrated,
-	whichForm
-} from '$lib/admin/use-admin-form';
-import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import { anyBlocker } from '$lib/forms/readiness';
-import { STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
-import { invalid, parseForm, submittedForm } from '$lib/server/conform';
-import { loadFailed, notFound } from '$lib/server/db/load-failure';
-import { CREATED_FLASH, redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import { loadFailed } from '$lib/server/db/load-failure';
+import { CREATED_FLASH, takeFlash } from '$lib/server/flash';
 import { readForms } from '$lib/server/forms/queries';
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
-import { createPaymentProviders } from '$lib/server/payments/factory';
-import { levelWalletDomains } from '$lib/server/payments/wallet-domains';
-import { walletHosts } from '$lib/server/payments/wallet-hosts';
-import { readSites, readSitesInUse, replaceSites } from '$lib/server/sites/queries';
-import { parseSites } from '$lib/server/sites/site-input';
-import { database, platform, staff } from '../context';
+import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.forms._index';
 
-// the forms a deployment has, the snippet an operator pastes into their own site, and the list of
-// sites those forms may go on. nothing about a form is written here — that is the screens under
-// `new` and `[id]` — and the one write this route's action makes is the site list, from the card
-// after the forms.
+// the forms a deployment has, the sites each one is on, and the snippet an operator pastes into
+// their own site. nothing is written here — every change to a form, its sites included, is made on
+// the screens under `new` and `[id]`.
 //
 // **every form on this list gets its snippet, and none is withheld over what this deployment can
 // charge.** a snippet is markup naming a form id; whether the key behind it can take a card is a
@@ -89,79 +60,16 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
 }
 
-/** the sites card's form, as the literal a body names itself with. */
-const SITES_FORM_ID = 'forms-sites';
-const SCREEN_FORMS = [SITES_FORM_ID] as const;
-
-/** the list field every row of the sites card belongs to, each row indexed under it. */
-const SITE_FIELD = 'sites';
-
-/** what a box left blank is told, under the box: the group's legend already names it. */
-const REQUIRED = 'required';
-
-/**
- * the deployment's list of sites, as the card states it.
- *
- * the rules are `readOriginRows` in `@better-giving/operator/origins` and none is stated here: the
- * trim, the dedupe, the count cap and the repair are the same ones `parseSites` stores by. what this
- * adds is the shape conform reads them through — a row's sentence keyed to that row's own box, and
- * the cap keyed to the bare field because it is about no one row.
- *
- * the one rule of its own is that a box holds something. conform drops an empty string before the
- * schema sees it, so a row nobody typed into arrives as `undefined` and is refused here rather than
- * quietly skipped. an emptied editor submits no key at all, and `.prefault([])` reads that as the
- * empty list it is (AGENTS.md → Forms).
- */
-const SITES_FORM = defineForm({
-	id: SITES_FORM_ID,
-	schema: z.object({
-		[SITE_FIELD]: z
-			.array(z.string().optional())
-			.prefault([])
-			.superRefine((rows, ctx) => {
-				const lines = rows.map((row) => row ?? '');
-				lines.forEach((line, at) => {
-					if (line.trim().length === 0)
-						ctx.addIssue({ code: 'custom', message: REQUIRED, path: [at] });
-				});
-				const read = readOriginRows(lines);
-				if (read.problem !== null) {
-					ctx.addIssue({ code: 'custom', message: read.problem });
-					return;
-				}
-				read.rows.forEach((problem, at) => {
-					if (problem !== null) ctx.addIssue({ code: 'custom', message: problem, path: [at] });
-				});
-			})
-	})
-});
-
-/**
- * the two ways a save can land, as the marker its redirect carries.
- *
- * `wallets_pending` is a list that saved while Stripe did not register every hostname on it, so the
- * card says the second half did not happen. a deployment holding no Stripe key lands on `saved`:
- * it draws no wallet button anywhere, so there is nothing for a new site to be short of.
- */
-const SITES_OUTCOMES = ['saved', 'wallets_pending'] as const;
-type SitesOutcome = (typeof SITES_OUTCOMES)[number];
-
-/** the body of a member's not-found. the panel ../root.tsx draws does not show it; an agent reads it. */
-const NOT_HERE =
-	`No write at ${SCREEN} for a member’s session. The list of sites is changed from the ` +
-	'deployer’s session: sign in with `ADMIN_PASSWORD` at /login.';
-
 export async function loader({ context, request, url }: Route.LoaderArgs) {
-	// the forms, the sites, and the organisation row `formsReadiness` reads for the status word.
+	// the forms and the organisation row `formsReadiness` reads for the status word.
 	// a missing row is a blocker, not a failed load: `readOrgProfile` answers null. the cause itself
 	// is logged, and the diagnostic is about the database rather than about the table, because what a
 	// fresh deployment actually hits here is a schema that was never migrated.
 	const db = context.get(database);
 	let forms: Awaited<ReturnType<typeof readForms>>;
-	let sites: string[];
 	let profile: Awaited<ReturnType<typeof readOrgProfile>>;
 	try {
-		[forms, sites, profile] = await Promise.all([readForms(db), readSites(db), readOrgProfile(db)]);
+		[forms, profile] = await Promise.all([readForms(db), readOrgProfile(db)]);
 	} catch (e) {
 		console.error('loading the donation forms page failed:', e);
 		loadFailed('This page');
@@ -181,15 +89,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const landed = await takeFlash(request, CREATED_FLASH);
 	const created = landed === null ? null : (forms.find((f) => f.id === landed.marker) ?? null);
 
-	// the site-list save this page's own action redirected from, burned the same way. the marker is
-	// one of the two outcomes the action writes and is matched rather than rendered, so a cookie
-	// naming anything else reports nothing.
-	const savedSites = await takeFlash(request, SAVED_FLASH);
-	const saved = SITES_OUTCOMES.find((outcome) => outcome === savedSites?.marker) ?? null;
 	const burned = new Headers();
-	for (const flash of [landed, savedSites]) {
-		if (flash !== null) burned.append('Set-Cookie', flash.clear);
-	}
+	if (landed !== null) burned.append('Set-Cookie', landed.clear);
 
 	const origin = new URL(request.url).origin;
 
@@ -259,138 +160,16 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 				site
 			},
 			forms: listed,
-			// the card after the list. the deployer edits it and a member reads it, and the
-			// predicate is the one the action refuses a member's POST by.
-			sites: {
-				// the donation page this deployment serves at its own address, which is on no `site`
-				// row and which no save can take away (AGENTS.md → Product surface).
-				donatePage: new URL(href('/'), request.url).href,
-				listed: sites,
-				mayEdit: context.get(staff).id === STAFF_USER_ID,
-				saved
-			},
 			// one boolean for the list: a stored live form says Not taking gifts while this holds.
 			// `anyBlocker` is the ladder the screens that write a form already use.
 			giftsBlocked: anyBlocker(formsReadiness(profile, readConfigEnv(context.get(platform).env)))
 		},
-		// the headers that burn the markers ride on the response that publishes them, so a reload of
+		// the header that burns the marker rides on the response that publishes it, so a reload of
 		// this list announces nothing. a `Set-Cookie` from a loader is sent without this route
 		// exporting `headers` — react router preserves that one header on its own
 		// (react-router/docs/how-to/headers.md).
 		{ headers: burned }
 	);
-}
-
-/**
- * the one write this screen takes: the deployment's list of sites, replaced whole.
- *
- * **the deployer's session and no other**, the predicate the integrations screens gate on
- * (./_app.admin.integrations.api.tsx). a member is drawn the list with no control on it, so a POST
- * from one is a body this app's markup could not have sent, and it gets the not-found those
- * screens answer with rather than a refusal naming a box. it is read before the body, so a member's
- * POST costs no parse.
- *
- * **the request body is read exactly once, here**, and the arm below is declared inside the action
- * for ./_app.admin.members.tsx's reason: react router strips `action` from the browser bundle and
- * nothing else, so a module-scope helper reaching `$lib/server/**` would ship it.
- */
-export async function action(args: Route.ActionArgs) {
-	if (args.context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
-
-	const body = await args.request.formData();
-	switch (submittedForm(body, SCREEN_FORMS)) {
-		case SITES_FORM_ID:
-			return saveSites(args, body);
-	}
-
-	/**
-	 * store the list, then bring Stripe's wallet registrations level behind it.
-	 *
-	 * the whole list, never one row: `replaceSites` deletes and inserts in one `batch()`, so a
-	 * removal cannot half-happen, and two saves at once is a lost write settled by saving again.
-	 *
-	 * **a site still ticked on a form is not removed**, and the refusal names every form in the way.
-	 * asked in front of the write rather than inside it, because `replaceSites` deliberately does not
-	 * ask; an archived form never blocks, because `readSitesInUse` reads through `readForms`, which
-	 * leaves one out.
-	 */
-	async function saveSites({ context, request }: Route.ActionArgs, body: FormData) {
-		const submission = parseForm(body, SITES_FORM);
-		if (!submission.ok) return invalid(400, submission.reject());
-
-		// the parse that brands the list for `replaceSites`. the schema ran the same rules, so a
-		// refusal here is the cap or a row read differently by a later release of those rules, and
-		// both are about the list rather than a box.
-		const listed = parseSites(submission.value[SITE_FIELD].map((row) => row ?? ''));
-		if (!listed.ok) {
-			return invalid(400, submission.reject({ fieldErrors: { [SITE_FIELD]: [listed.problem] } }));
-		}
-
-		const db = context.get(database);
-		const removals = (await readSites(db)).filter((site) => !listed.value.sites.includes(site));
-		const inUse = await readSitesInUse(db, removals);
-		if (inUse.length > 0) {
-			const one = inUse.length === 1;
-			const named = inUse
-				.map((entry) => `\`${entry.site}\` (${entry.forms.map((form) => form.name).join(', ')})`)
-				.join('; ');
-			return invalid(
-				409,
-				submission.reject({
-					formErrors: [
-						`Nothing was saved. ${one ? 'A site you removed is' : 'Sites you removed are'} still ` +
-							`switched on for a donation form: ${named}. Untick ${one ? 'it' : 'each one'} on ` +
-							'the forms named, then save the list again.'
-					]
-				})
-			);
-		}
-
-		await replaceSites(db, listed.value);
-
-		// POST-redirect-GET, so a reload does not save the list twice. the marker says how the wallet
-		// half went, and the loader turns it back into the card's outcome.
-		return redirectWithFlash(request, SAVED_FLASH, SCREEN, await levelWallets(context, request));
-	}
-
-	/**
-	 * register every hostname this deployment serves on Stripe, so a donor on a site just added is
-	 * offered Apple Pay and Google Pay.
-	 *
-	 * after the write and never in front of it: the list is saved whatever Stripe says, and what did
-	 * not land is reported on the card rather than undoing the save. the hostnames are the request's
-	 * own and the rows just stored, never anything the body named — `walletHosts` in
-	 * $lib/server/payments/wallet-hosts.ts argues why — and `levelWalletDomains` leaves a finished
-	 * hostname untouched, so a save that changed nothing spends one read of the account.
-	 */
-	async function levelWallets(
-		context: Route.ActionArgs['context'],
-		request: Request
-	): Promise<SitesOutcome> {
-		const processors = createPaymentProviders(context.get(platform).env);
-		if (!processors.configured.includes('stripe')) return 'saved';
-
-		const asked = await walletHosts(context.get(database), request.url);
-		const levelled = await levelWalletDomains(processors.for('stripe'), asked.hosts);
-		if (levelled.state === 'unreadable') {
-			console.error('the site list saved and Stripe could not be read:', levelled.detail);
-			return 'wallets_pending';
-		}
-
-		const short = levelled.hosts.filter(
-			(host) => !(host.standing.state === 'registered' && host.standing.complete)
-		);
-		if (short.length === 0) return 'saved';
-		// the card names no hostname, so each one short and the port's own sentence about it go to
-		// the logs for the operator reading them.
-		for (const host of short) {
-			console.warn(
-				`\`${host.standing.host}\` draws no wallet yet:`,
-				host.detail ?? host.standing.state
-			);
-		}
-		return 'wallets_pending';
-	}
 }
 
 /* the shape a form takes on this list, drawn hidden inside the create card so that card stands as
@@ -407,9 +186,11 @@ const SAMPLE = (
 			<span className="adm-record__title">Form name</span>
 			<StatusWord tone="done">Live</StatusWord>
 		</div>
-		<ul className="adm-record__origins adm-record__foot">
+		<ul className="adm-record__origins adm-record__foot adm-record__foot--sites">
 			<li>
-				<span className="adm-chip adm-press">example.org</span>
+				<Button as="span" variant="soft" size="sm">
+					example.org
+				</Button>
 			</li>
 		</ul>
 	</div>
@@ -417,10 +198,9 @@ const SAMPLE = (
 
 // what this page owes is the forms this deployment has, the snippet an operator pastes into their
 // own site, and a way to reach the screen that configures one. it writes no form: every change to a
-// form happens on its own page. the sites card after the list is the deployment's, and
-// `SitesCard` below says what it owes.
+// form happens on its own page.
 //
-// each record ends in the sites an operator has ticked for that form, and every one of them is a
+// each record ends in the sites an operator has selected for that form, and every one of them is a
 // press. a site's press opens the embed card aimed at that site, because what an operator came for
 // is the block to paste into that page rather than a list of where the form is allowed. what the
 // card hands over is two placements rather than one block — the runtime, once per page, and the
@@ -433,11 +213,11 @@ const SAMPLE = (
 // that leads the list is a plain link that is never switched off.
 //
 // a value a form has not been given is stated as a fact about that form and never as a warning
-// about it. a form nobody has ticked a site on has no foot and no sentence about it, because a
+// about it. a form nobody has selected a site on has no foot and no sentence about it, because a
 // line that reads as a blocker on the one screen that cannot act on one sends an operator looking
 // for the button that clears it.
-export default function DonationForms({ loaderData, actionData }: Route.ComponentProps) {
-	const { created, embedding, forms, giftsBlocked, sites } = loaderData;
+export default function DonationForms({ loaderData }: Route.ComponentProps) {
+	const { created, embedding, forms, giftsBlocked } = loaderData;
 
 	// the notice arrives already holding its text, and a live region that arrives carrying its own
 	// text is one insertion rather than a change: no reader announces it, and focus is still on
@@ -470,8 +250,8 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 			    one word and one name: what is worth saying about a form that has just been made is
 			    that it is made and which one it is. the record below says everything else.
 
-			    no guard against a rejected write sitting under it, and none is needed: the one write
-			    this route takes is the site list's, and its refusal is drawn in that card. */}
+			    no guard against a rejected write sitting under it, and none is needed: this route
+			    takes no write. */}
 			{created ? (
 				<div ref={notice} tabIndex={-1}>
 					<Banner tone="done" word="Added">
@@ -533,11 +313,10 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 								<StatusWord tone={standing.tone}>{standing.word}</StatusWord>
 							</div>
 
-							{/* the foot: the sites an operator ticked, in the form's own order.
+							{/* the foot: the sites an operator selected, in the form's own order.
 
-						    `Press` draws its own `<li>`, so the items are the part's and a screen
-						    assembling them itself is a screen that can drop the element a browser reports
-						    the run by.
+						    each site is the registry's small soft button, as the forms list frame in the
+						    design draws it, and its `<li>` is written here, one per site.
 
 						    every press is drawn on a draft as well. a draft's pasted snippet loads nothing —
 						    the served config refuses a draft — and that is not a state this screen can
@@ -547,8 +326,12 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 						    no marker and a flex row, either of which stops a browser reporting this as a
 						    list. removing the attribute re-opens the defect. */}
 							{form.origins.length === 0 ? null : (
-								// biome-ignore lint/a11y/noRedundantRoles: no marker and a flex row, as above.
-								<ul role="list" className="adm-record__origins adm-record__foot">
+								<ul
+									// biome-ignore lint/a11y/noRedundantRoles: no marker and a flex row, as above.
+									role="list"
+									aria-label="Sites"
+									className="adm-record__origins adm-record__foot adm-record__foot--sites"
+								>
 									{form.origins.map((origin) => (
 										// the site is what is pressed and the card it opens is aimed at it, so the
 										// snippet an operator is about to paste names the page it is going into.
@@ -557,14 +340,17 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 										// per-row control: a screenful of presses all reading as the same act is a
 										// list a reader has to walk to reach the one they came for. the site is in
 										// the name as well as in the press, so what is read out holds what is seen.
-										<Press
-											key={origin}
-											as={Link}
-											to={`${SCREEN}?embed=${encodeURIComponent(form.id)}&site=${encodeURIComponent(origin)}`}
-											aria-label={`Embed ${form.name} on ${origin}`}
-										>
-											{origin}
-										</Press>
+										<li key={origin}>
+											<Button
+												as={Link}
+												variant="soft"
+												size="sm"
+												to={`${SCREEN}?embed=${encodeURIComponent(form.id)}&site=${encodeURIComponent(origin)}`}
+												aria-label={`Embed ${form.name} on ${siteLabel(origin)}`}
+											>
+												{siteLabel(origin)}
+											</Button>
+										</li>
 									))}
 								</ul>
 							)}
@@ -572,14 +358,6 @@ export default function DonationForms({ loaderData, actionData }: Route.Componen
 					);
 				})}
 			</List>
-
-			{/* after the forms rather than over them: the list is what an operator comes here for, and
-			    the sites are the deployment's, set once and revisited when a site is added. */}
-			{sites.mayEdit ? (
-				<SitesEditor sites={sites} actionData={actionData} />
-			) : (
-				<SitesRead sites={sites} />
-			)}
 
 			{embedding ? <EmbedCard form={embedding} /> : null}
 		</Column>
@@ -667,166 +445,5 @@ function EmbedCard({
 			<CodeSlab label="element" record={form.name} content={form.element} copyable />
 			<p className="adm-prose">{closing}</p>
 		</Modal>
-	);
-}
-
-/** the card's name, which is also how the form editor's hint names where a site is added. */
-const SITES_TITLE = 'Which sites your forms go on';
-
-/** the card's id, which the form editor's hint links to as `/admin/forms#sites`. */
-const SITES_ID = 'sites';
-const SITES_HEADING_ID = 'sites-heading';
-
-/** what the list is for, said once under the card's name. */
-const SITES_LEAD =
-	'A form loads only on the sites listed here, and Apple Pay and Google Pay show only on them.';
-
-/** why a member is drawn the list with nothing to press. */
-const DEPLOYER_ONLY = 'Only the person who deployed this site can change the list.';
-
-/**
- * what a save says when the list landed and Stripe did not register every hostname on it. it names
- * the consequence rather than the mechanism: an operator who has just pressed Save sites is not
- * thinking about a registration.
- */
-const WALLETS_PENDING =
-	'Stripe draws Apple Pay and Google Pay only on sites registered on your account, so a donor on a ' +
-	'site you have just added is offered neither until it is registered. To try again, press ' +
-	'Register all sites on Payments.';
-
-type Sites = Route.ComponentProps['loaderData']['sites'];
-
-/** a row press as conform states it: its four attributes, and the guard `insertWhenValid` adds. */
-type RowPress = RowControl & { readonly form: string; readonly formNoValidate: boolean };
-
-/**
- * the deployment's list of sites, as the deployer edits it.
- *
- * the donation page leads and is read-only: it is served at this deployment's own address and is
- * on no `site` row, so nothing on this list can take it down and the row posts nothing (`fixed` in
- * `@better-giving/operator/components/forms/RepeatingRows`). every site under it carries a Remove,
- * the last one included — emptying the list is a save like any other, and the donation page is what
- * keeps the group from being an Add over nothing.
- *
- * adding and dropping a row are the form's own list intents, applied in the browser and posted
- * nowhere; Save sites is the one press that writes. its outcome is reported at the press: the tick on
- * the button for a save that landed, the banner under it for one whose wallet half did not, and the
- * sentence under it for one that was refused.
- */
-function SitesEditor({
-	sites,
-	actionData
-}: {
-	readonly sites: Sites;
-	readonly actionData: AdminActionData;
-}) {
-	const [form, fields] = useAdminForm(SITES_FORM, actionData, {
-		defaultValue: { [SITE_FIELD]: sites.listed }
-	});
-	const hydrated = useHydrated();
-
-	// held from the press until the redirect it answers with has rendered, so the button cannot be
-	// pressed again across the revalidation that follows the write.
-	const navigation = useNavigation();
-	const here = useFormAction();
-	const saving =
-		navigation.state !== 'idle' &&
-		navigation.formAction === here &&
-		navigation.formData?.get(WHICH_FORM) === SITES_FORM.id;
-
-	// `!actionData` for the reason ./_app.admin.members.tsx gives: a refused save is answered with a
-	// rejection rather than a redirect, so a tick over it would be two answers to one press.
-	const save = useSaveState({
-		landed: sites.saved !== null && !actionData,
-		changed: form.dirty,
-		pending: saving
-	});
-
-	const field = fields[SITE_FIELD];
-	const rows = field.getFieldList();
-	// what the press was refused for that belongs to no row: the cap on how many sites there may be,
-	// and a site still switched on for a form. conform's focus move finds no box for either, so both
-	// are said where the press was made.
-	const refusal = field.errors?.[0] ?? form.errors?.[0];
-
-	const drawn = (press: RowPress) => {
-		const as = listPress(press, hydrated);
-		return as.type === 'submit' ? { ...press, type: as.type } : { ...press, ...as };
-	};
-
-	return (
-		<Form method="post" preventScrollReset {...getFormProps(form)}>
-			<input {...whichForm(SITES_FORM.id)} />
-			<section id={SITES_ID} className="adm-card" aria-labelledby={SITES_HEADING_ID}>
-				<h2 id={SITES_HEADING_ID}>{SITES_TITLE}</h2>
-				<p className="adm-hint">{SITES_LEAD}</p>
-				<RepeatingRows
-					id={field.id}
-					// stated and not drawn: the card's heading names the list, and every box and every
-					// Remove takes its accessible name from this.
-					legend="Site"
-					legendHidden
-					addLabel="Add a site"
-					placeholder="https://example.org"
-					code
-					add={drawn(insertWhenValid(form, SITES_FORM, field.name))}
-					fixed={{
-						id: `${field.id}-donate-page`,
-						label: 'Your donation page',
-						value: sites.donatePage,
-						aside: 'Default'
-					}}
-					rows={rows.map((row, at) => ({
-						...boxProps(row),
-						key: row.key,
-						inputMode: 'url',
-						error: row.errors?.[0] === undefined ? undefined : <MarkedText text={row.errors[0]} />,
-						remove: drawn(form.remove.getButtonProps({ name: field.name, index: at }))
-					}))}
-				/>
-				<div className="adm-actions">
-					<SaveButton label="Save sites" doneLabel="Saved" state={buttonState(save)} />
-				</div>
-				{refusal === undefined ? null : (
-					<FieldMessage>
-						<MarkedText text={refusal} />
-					</FieldMessage>
-				)}
-				{sites.saved === 'wallets_pending' && !actionData && !saving ? (
-					<Banner tone="attention">Your sites were saved. {WALLETS_PENDING}</Banner>
-				) : null}
-			</section>
-		</Form>
-	);
-}
-
-/**
- * the same list as a member reads it: every row the deployer's card draws, and nothing to press.
- *
- * the action refuses a member's POST, so a box or a button here would be a control with one answer.
- * the sentence under the name says whose list it is instead.
- */
-function SitesRead({ sites }: { readonly sites: Sites }) {
-	return (
-		<section id={SITES_ID} className="adm-card" aria-labelledby={SITES_HEADING_ID}>
-			<h2 id={SITES_HEADING_ID}>{SITES_TITLE}</h2>
-			<p className="adm-hint">
-				{SITES_LEAD} {DEPLOYER_ONLY}
-			</p>
-			{/* the donation page leads, on the sunken ground, as the deployer's card leads with it as
-			    a locked box: it is on no `site` row and no save takes it away. */}
-			{/* biome-ignore lint/a11y/noRedundantRoles: base.css takes the marker off every list, which
-			    stops a browser reporting one as a list. */}
-			<ul role="list" className="adm-literals">
-				<li className="adm-literals__fixed">
-					<code>{sites.donatePage}</code> <span className="adm-literals__aside">Default</span>
-				</li>
-				{sites.listed.map((site) => (
-					<li key={site}>
-						<code>{site}</code>
-					</li>
-				))}
-			</ul>
-		</section>
 	);
 }

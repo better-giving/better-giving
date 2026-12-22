@@ -126,6 +126,14 @@ describe('what the element wears', () => {
 
 		expect(button.className).toBe('ds-btn ds-btn-secondary adm-btn adm-moresheet__close');
 	});
+
+	it('wears the field tier and full-width modifier when requested', () => {
+		const button = only(
+			render(Button, { variant: 'default', size: 'field', full: true, children: 'Continue' })
+		);
+
+		expect(button.className).toBe('ds-btn ds-btn-secondary ds-btn-field ds-btn-full adm-btn');
+	});
 });
 
 // a press drawn with a mark and no words is named by its `aria-label` and squared on its tier's

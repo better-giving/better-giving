@@ -24,7 +24,6 @@ import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import { mailDelivers } from '$lib/server/email/delivers';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { sendTestEmail } from '$lib/server/email/test-send';
-import { isSponsored } from '$lib/server/payments/factory';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.mail';
 
@@ -45,9 +44,6 @@ const SCREEN_TITLE = 'Mail';
 const NOT_HERE =
 	'No page at /admin/settings/mail for a member’s session. The mail check is the deployer’s: ' +
 	'sign in with `ADMIN_PASSWORD` at /login.';
-
-/** a hosted site sends through Better Giving rather than SMTP in `.env`, so this page is absent. */
-const NOT_HERE_HOSTED = 'No page at /admin/settings/mail on a hosted site.';
 
 const TEST_EMAIL_FORM_ID = 'settings-test-email';
 
@@ -74,10 +70,9 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 }
 
 export async function loader({ context }: Route.LoaderArgs) {
-	const env = context.get(platform).env;
-	if (isSponsored(env)) notFound(NOT_HERE_HOSTED);
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
 
+	const env = context.get(platform).env;
 	const state = await readSetupState(context.get(database), env);
 	if (state === null) loadFailed('Settings');
 
@@ -93,11 +88,9 @@ export async function loader({ context }: Route.LoaderArgs) {
 /**
  * the test message, over this request's own transport. a send that did not go is the form's
  * refusal carrying the port's sentence, which names the value to set; nothing is written either way.
- * **the request body is read exactly once, here** — and not at all for a member or on a hosted site.
+ * **the request body is read exactly once, here** — and not at all for a member.
  */
 export async function action({ context, request }: Route.ActionArgs) {
-	const env = context.get(platform).env;
-	if (isSponsored(env)) notFound(NOT_HERE_HOSTED);
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
 
 	const body = await request.formData();
@@ -105,7 +98,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 	const submission = parseForm(body, TEST_EMAIL_FORM);
 	if (!submission.ok) return invalid(400, submission.reject());
 
-	const mail = createEmailProvider(env);
+	const mail = createEmailProvider(context.get(platform).env);
 	const testSend = await sendTestEmail({
 		to: submission.value.to,
 		send: (message) => mail.send(message)

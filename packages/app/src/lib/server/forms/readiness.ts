@@ -4,7 +4,6 @@ import { chargingProcessors } from '../config/readiness';
 import type { OrgProfile } from '../db/schema';
 import { identityMissing } from '../org/identity';
 import { servedProcessors } from '../payments/factory';
-import { sponsorTransport } from '../payments/sponsor-transport';
 import { noticeVariable } from '../payments/webhook-secret';
 
 // what stands between this deployment and a donor giving through one of its forms, as the block
@@ -67,11 +66,7 @@ export function formsReadiness(
 	// ../payments/factory.ts), which is wider than settlement: a notice variable can still be unset.
 	const hearing = chargingProcessors(config).filter((name) => served.configured.includes(name));
 	if (hearing.length > 0) {
-		const unheard = hearing.some(
-			(processor) =>
-				!(processor === 'sponsor' && sponsorTransport(config) !== null) &&
-				config[noticeVariable(processor)] === undefined
-		);
+		const unheard = hearing.some((processor) => config[noticeVariable(processor)] === undefined);
 		lines.push({ job: 'notices', severity: unheard ? 'blocker' : 'resolved' });
 	}
 	return lines.every((line) => line.severity === 'resolved') ? null : lines;

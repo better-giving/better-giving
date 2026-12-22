@@ -1237,15 +1237,27 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 					label="Setup"
 					note={
 						steps.setup.done
-							? 'Your Intuit app’s keys are on the server.'
-							: 'Needs an Intuit app’s keys on the server'
+							? screen.shared
+								? 'The shared Intuit app’s keys are on the server.'
+								: 'Your Intuit app’s keys are on the server.'
+							: SETUP_NOTE[setupFault(screen)]
 					}
 					standing={steps.setup}
 				>
-					<Stack>
-						{steps.setup.done ? null : <ServerSteps unset={screen.unsetKeys} />}
-						<RedirectAddress address={screen.callback} />
-					</Stack>
+					{/* done behind a shared return address leaves nothing to show, and any element
+					    here would draw a caret that opens onto nothing. */}
+					{steps.setup.done && screen.callback === null ? null : (
+						<Stack>
+							{steps.setup.done ? null : (
+								<ServerSteps
+									unset={screen.unsetKeys}
+									fault={setupFault(screen)}
+									register={screen.callback !== null}
+								/>
+							)}
+							{screen.callback === null ? null : <RedirectAddress address={screen.callback} />}
+						</Stack>
+					)}
 				</Step>
 				<Step
 					name="connect"
@@ -1299,23 +1311,70 @@ function Quickbooks({ screen }: { readonly screen: QuickbooksRead }) {
 }
 
 /**
+ * what Setup is short of: `return` where every Intuit key is set and only the shared-return values
+ * are wrong, `shared` where the keys are missing behind a usable shared address, whatever state the
+ * label is in (so they are the shared app's own, and a new app's would not match the address it
+ * registered), `app` otherwise.
+ */
+type SetupFault = 'app' | 'shared' | 'return';
+
+function setupFault(screen: Pick<QuickbooksRead, 'appKeysSet' | 'shared'>): SetupFault {
+	if (screen.appKeysSet) return 'return';
+	return screen.shared ? 'shared' : 'app';
+}
+
+const SETUP_NOTE: Record<SetupFault, string> = {
+	app: 'Needs an Intuit app’s keys on the server',
+	shared: 'Needs the shared Intuit app’s keys on the server',
+	return: 'Needs the Intuit return address fixed on the server'
+};
+
+/**
  * the setup a deployment short of Intuit's keys needs, in two parts for two readers: the staff
  * sentence, and under it the steps for whoever runs the server, since no box here sets a key. the
- * `.env` lines are the unset keys' alone, so a deployment short of one is told that one.
+ * `.env` lines are the named values' alone, so a deployment short of one is told that one, and
+ * "set" covers a value that is missing and one that is there in the wrong form. only an `app`
+ * fault is told to create an app. `register` is false behind a shared return address, which is
+ * registered on an app this server does not hold, and while that pair is half set or malformed,
+ * so the steps name no address to add.
  */
-function ServerSteps({ unset }: { readonly unset: QuickbooksRead['unsetKeys'] }) {
+function ServerSteps({
+	unset,
+	fault,
+	register
+}: {
+	readonly unset: QuickbooksRead['unsetKeys'];
+	readonly fault: SetupFault;
+	readonly register: boolean;
+}) {
+	const lines = unset.length === 1 ? 'this line' : 'these lines';
+	const setLines = (
+		<>
+			Set {lines} in <InlineCode>.env</InlineCode> (DEPLOY.md, QuickBooks), then recreate the app:
+		</>
+	);
 	return (
 		<>
 			<p className="adm-prose">
-				To send gifts to QuickBooks, this site needs an Intuit app. Ask whoever set up this site to
-				add it. The steps below are for them.
+				{fault === 'return'
+					? 'To send gifts to QuickBooks, this site’s return address for Intuit needs fixing. Ask whoever set up this site to fix it.'
+					: fault === 'shared'
+						? 'To send gifts to QuickBooks, this site needs the keys of the Intuit app it shares. Ask whoever set up this site to add them.'
+						: 'To send gifts to QuickBooks, this site needs an Intuit app. Ask whoever set up this site to add it.'}{' '}
+				The steps below are for them.
 			</p>
 			<div className="adm-named">
 				<h4>For whoever runs the server</h4>
 				<p className="adm-prose">
-					Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a> and add the address below
-					to its redirect URIs. Add {unset.length === 1 ? 'this line' : 'these lines'} to{' '}
-					<InlineCode>.env</InlineCode> (DEPLOY.md, QuickBooks), then recreate the app:
+					{fault === 'app' ? (
+						<>
+							Create an app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>
+							{register ? ' and add the address below to its redirect URIs' : ''}.{' '}
+						</>
+					) : fault === 'shared' ? (
+						'Use the shared Intuit app’s keys, from whoever runs it, not a new app’s. '
+					) : null}
+					{setLines}
 				</p>
 				<CodeSlab label=".env" content={unset.map(envLine).join('\n')} copyable />
 				<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />

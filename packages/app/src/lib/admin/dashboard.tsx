@@ -2,55 +2,32 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CopyControl } from '@better-giving/operator/components/controls/CopyControl';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { type CSSProperties, type ReactNode, Suspense, useId, useRef, useState } from 'react';
-import { Await, href, Link, useRevalidator } from 'react-router';
+import { type CSSProperties, type ReactNode, useId, useState } from 'react';
+import { href, Link } from 'react-router';
 import { formatMinor } from '$lib/donations/money';
 import { ScreenHeading } from './crumbs';
 import { useTips } from './use-tips';
 import { useViewerZone } from './viewer-time.react';
 
-// the dashboard's page: a hosted site leads with its balance and a self-hosted one with what it
-// raised this month, and every other number is secondary to that one. each fact is its own element
-// with its own place, and no character is ever written between two of them — the spacing is the
-// registry's (delta-css, list-row-css, split-bar-css), never a dot, a slash or a pipe.
+// the dashboard's page: leads with what was raised this month, and every other number is secondary
+// to that one. each fact is its own element with its own place, and no character is ever written
+// between two of them — the spacing is the registry's (delta-css, list-row-css, split-bar-css),
+// never a dot, a slash or a pipe.
 //
 // the parts are the registry's, written against its copied sheets (packages/operator/src/registry
-// /styles): the split bar, the tick bar, the month bars, the delta, the skeleton and the list rows,
-// with state-card for an empty card and card for the cards themselves. none is drawn locally. what
-// is composed here is only the arrangement: the stat rows, the ranked share row of By form and the
-// hero's facts, which the registry has no part for.
+// /styles): the split bar's track, the month bars, the delta and the list rows, with state-card
+// for an empty card and card for the cards themselves. none is drawn locally. what is composed
+// here is only the arrangement: the stat rows and the ranked share row of By form, which the
+// registry has no part for.
 //
 // a tip is a registry tip (tooltip-css): a `popover` beside its control, opened by the script
 // `useTips` loads. a control that already carries its words in an `aria-label` names its tip with
 // `data-ds-tip`, so it is read once; a figure that adds words to its own text names it with
 // `aria-describedby`.
 
-/** the sponsor's balance as the loader hands it, or the failed state. */
-export type BalanceView =
-	| { readonly failed: true }
-	| {
-			readonly failed: false;
-			readonly currency: string;
-			readonly asOf: string;
-			readonly availableMinor: number;
-			readonly pendingMinor: number;
-			readonly savingsMinor: number;
-			readonly investmentsMinor: number;
-			readonly nextPayout: { readonly date: string; readonly amountMinor: number } | null;
-			readonly payoutMinimumMinor: number;
-			readonly manageUrl: string;
-			readonly stale: boolean;
-			readonly noNextPayout: boolean;
-	  };
-
-/**
- * what the loader hands the page. `balance` and `balanceAt`, the instant that load began the read,
- * are present on a hosted site only, `byForm` on a self-hosted one.
- */
+/** what the loader hands the page. */
 export type DashboardData = {
 	readonly currency: string;
-	readonly balance?: Promise<BalanceView>;
-	readonly balanceAt?: string;
 	readonly monthToDate: {
 		readonly raisedMinor: number;
 		readonly gifts: number;
@@ -68,7 +45,7 @@ export type DashboardData = {
 		readonly repeating: boolean;
 	}[];
 	readonly noGiftInSevenDays: boolean;
-	readonly byForm?: readonly {
+	readonly byForm: readonly {
 		readonly formId: string | null;
 		readonly name: string | null;
 		readonly raisedMinor: number;
@@ -99,9 +76,6 @@ const NEW_CAMPAIGN = '/admin/campaigns?new';
 
 /** a stated figure the page could not read, in place of a nought. */
 const MISSING = '—';
-
-/** the ticks a tick bar draws; the registry's default. */
-const TICKS = 50;
 
 /**
  * whether a month's figure is a problem the page flags: the same-days judgement, unless the base is
@@ -179,35 +153,6 @@ function useDay() {
 		);
 }
 
-/** the instant as 'Dec 5, 2026, 4:03 PM' and as '4:03 PM', in the viewer's zone. */
-function useClock() {
-	const zone = useViewerZone() ?? 'UTC';
-	return (at: string) => {
-		const date = new Date(at);
-		return {
-			time: new Intl.DateTimeFormat('en-US', {
-				hour: 'numeric',
-				minute: '2-digit',
-				timeZone: zone
-			}).format(date),
-			full: new Intl.DateTimeFormat('en-US', {
-				dateStyle: 'medium',
-				timeStyle: 'short',
-				timeZone: zone
-			}).format(date)
-		};
-	};
-}
-
-/** a payout's date, 'Dec 9': the sponsor's calendar day, written with no zone to move it. */
-function payoutDay(date: string) {
-	return new Intl.DateTimeFormat('en-US', {
-		month: 'short',
-		day: 'numeric',
-		timeZone: 'UTC'
-	}).format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
-}
-
 // ---------- the registry's small parts --------------------------------------------------------
 
 type DeltaProps = {
@@ -267,107 +212,6 @@ function Delta({ tone, direction, value, baseline, tip }: DeltaProps) {
 /** the share of `part` in `whole`, as a percentage to two places. */
 const shareOf = (part: number, whole: number) =>
 	whole <= 0 ? 0 : Math.round((part / whole) * 10_000) / 100;
-
-/** split-bar-css: segments that add up to a whole, each with its name and figure in a legend. */
-function SplitBar({
-	label,
-	segments
-}: {
-	label: string;
-	segments: readonly { name: string; value: number; figure: string; tone: 'strong' | 'soft' }[];
-}) {
-	const whole = segments.reduce((sum, segment) => sum + Math.max(segment.value, 0), 0);
-	return (
-		// biome-ignore lint/a11y/useSemanticElements: split-bar-css names a `div` with `role="group"`; a fieldset draws its own edge and legend.
-		<div className="ds-split-bar" role="group" aria-label={label}>
-			<div
-				className="ds-split-bar-track"
-				aria-hidden="true"
-				data-empty={whole <= 0 ? '' : undefined}
-			>
-				{segments
-					.filter((segment) => segment.value > 0)
-					.map((segment) => (
-						<i
-							key={segment.name}
-							className="ds-split-bar-seg"
-							data-tone={segment.tone}
-							style={{ '--ds-split': shareOf(segment.value, whole) } as CSSProperties}
-						/>
-					))}
-			</div>
-			<dl className="ds-split-bar-legend">
-				{segments.map((segment) => (
-					<div key={segment.name} className="ds-split-bar-item">
-						<dt className="ds-split-bar-name">
-							<i className="ds-split-bar-swatch" data-tone={segment.tone} aria-hidden="true" />
-							{segment.name}
-						</dt>
-						<dd className="ds-split-bar-figure">{segment.figure}</dd>
-					</div>
-				))}
-			</dl>
-		</div>
-	);
-}
-
-/**
- * how many of `count` ticks are reached by `value` of `max`: rounded, and never the last until the
- * value reaches the max, so 49.99 of 50 is 49 ticks and 99%. none for a value or a max of 0 or less.
- */
-export function ticksOn(value: number, max: number, count: number): number {
-	if (value <= 0 || max <= 0) return 0;
-	if (value >= max) return count;
-	return Math.min(count - 1, Math.round((value / max) * count));
-}
-
-/** tick-bar-css: progress toward a target as a row of ticks, the figure over it and the percent beside it. */
-function TickBar({
-	label,
-	text,
-	value,
-	max,
-	tip
-}: {
-	label: string;
-	text: string;
-	value: number;
-	max: number;
-	tip: string;
-}) {
-	const id = useId();
-	const on = ticksOn(value, max, TICKS);
-	return (
-		<div className="ds-tick-bar">
-			<p className="ds-tick-bar-text" aria-hidden="true">
-				{text}
-			</p>
-			<div className="ds-tick-bar-row">
-				<div
-					className="ds-tick-bar-ticks"
-					role="progressbar"
-					aria-label={label}
-					aria-valuemin={0}
-					aria-valuemax={max}
-					aria-valuenow={Math.min(Math.max(value, 0), max)}
-					aria-valuetext={text}
-					aria-describedby={id}
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so its tip opens from the keyboard, as the bars of month-bars-css are.
-					tabIndex={0}
-				>
-					{Array.from({ length: TICKS }, (_, tick) => (
-						// the tick's place is its identity: the row has no other name for one.
-						<i key={tick} className="ds-tick-bar-tick" data-on={tick < on ? '' : undefined} />
-					))}
-				</div>
-				<span className="ds-tick-bar-percent" aria-hidden="true">
-					{`${ticksOn(value, max, 100)}%`}
-				</span>
-			</div>
-			<Tip id={id}>{tip}</Tip>
-		</div>
-	);
-}
 
 /** month-bars-css: one bar per month on one scale; the last month is still running and drawn dashed. */
 function MonthBars({
@@ -437,218 +281,6 @@ function EmptyCard({ title, action }: { title: string; action: ReactNode }) {
 			<p className="ds-state-card-title">{title}</p>
 			<div className="ds-state-card-action adm-dash__action">{action}</div>
 		</div>
-	);
-}
-
-/** skeleton-css shapes, still and named by their container. */
-const Line = ({ chars }: { chars?: number }) => (
-	<span
-		className="ds-skeleton-line"
-		aria-hidden="true"
-		style={chars === undefined ? undefined : ({ '--ds-chars': chars } as CSSProperties)}
-	/>
-);
-const Figure = ({ chars }: { chars: number }) => (
-	<span
-		className="ds-skeleton-figure"
-		aria-hidden="true"
-		style={{ '--ds-chars': chars } as CSSProperties}
-	/>
-);
-
-// ---------- the balance card ----------------------------------------------------------------
-
-/**
- * the card's head: what it is and, where there is one, when it was read. its word is hidden from a
- * reader, who has heard it already as the card's heading: the heading stands outside the read, so
- * the skeleton, which draws no head, keeps it too.
- */
-function BalanceHead({ children }: { children?: ReactNode }) {
-	return (
-		<div className="adm-dash__head">
-			<span className="adm-dash__label" aria-hidden="true">
-				<Mark name="wallet" />
-				Balance
-			</span>
-			{children}
-		</div>
-	);
-}
-
-function BalanceSkeleton() {
-	return (
-		<div
-			className="ds-skeleton adm-dash__card-in"
-			role="status"
-			aria-busy="true"
-			aria-label="Loading the balance"
-		>
-			<Line chars={8} />
-			<Figure chars={9} />
-			<Line />
-			<div className="adm-dash__facts">
-				<Line chars={9} />
-				<Line chars={9} />
-				<Line chars={9} />
-			</div>
-		</div>
-	);
-}
-
-/** the card of a balance that could not be read: a dash, and Retry, which keeps the reader on the card. */
-function BalanceFailed({ keepFocus }: { keepFocus: () => void }) {
-	const revalidator = useRevalidator();
-	return (
-		<>
-			<BalanceHead />
-			<div className="adm-dash__retry">
-				<Described tip="Balance unavailable" className="adm-dash__figure" tone="attention" named>
-					<span role="img" aria-label="Balance unavailable">
-						{MISSING}
-					</span>
-				</Described>
-				<Button
-					type="button"
-					onClick={() => {
-						// the press is about to be replaced by the skeleton, and a focused element that leaves the
-						// page drops focus on the body: the card is the one thing that stays.
-						keepFocus();
-						void revalidator.revalidate();
-					}}
-					aria-busy={revalidator.state === 'loading' ? true : undefined}
-				>
-					Retry
-				</Button>
-			</div>
-		</>
-	);
-}
-
-function BalanceCard({ balance }: { balance: Extract<BalanceView, { failed: false }> }) {
-	const clock = useClock();
-	const { time, full } = clock(balance.asOf);
-	const money = (minor: number) => formatMinor(minor, balance.currency);
-	const belowMinimum =
-		balance.nextPayout === null &&
-		balance.availableMinor > 0 &&
-		balance.availableMinor < balance.payoutMinimumMinor;
-	const noPayout = balance.noNextPayout && balance.availableMinor > 0;
-	const facts = [
-		{ key: 'savings', label: 'Savings', minor: balance.savingsMinor },
-		{ key: 'investments', label: 'Investments', minor: balance.investmentsMinor }
-	].filter((fact) => fact.minor > 0);
-	return (
-		<>
-			<BalanceHead>
-				<Described tip={`As of ${full}`} tone={balance.stale ? 'attention' : undefined}>
-					<time dateTime={balance.asOf}>{time}</time>
-				</Described>
-			</BalanceHead>
-			<Described tip="Available for the next payout" className="adm-dash__figure adm-num">
-				{money(balance.availableMinor)}
-			</Described>
-			<SplitBar
-				label="Available and pending"
-				segments={[
-					{
-						name: 'Available',
-						value: balance.availableMinor,
-						figure: money(balance.availableMinor),
-						tone: 'strong'
-					},
-					{
-						name: 'Pending',
-						value: balance.pendingMinor,
-						figure: money(balance.pendingMinor),
-						tone: 'soft'
-					}
-				]}
-			/>
-			<div className="adm-dash__facts">
-				{belowMinimum ? (
-					<div className="adm-dash__fact adm-dash__fact--wide">
-						<span className="adm-dash__label">
-							<Mark name="calendar" />
-							Next payout
-						</span>
-						<TickBar
-							label="Progress to the payout minimum"
-							text={`${money(balance.availableMinor)} of ${money(balance.payoutMinimumMinor)}`}
-							value={balance.availableMinor}
-							max={balance.payoutMinimumMinor}
-							tip={`${money(balance.payoutMinimumMinor - balance.availableMinor)} more until the next payout`}
-						/>
-					</div>
-				) : (
-					<div className="adm-dash__fact">
-						<span className="adm-dash__label">
-							<Mark name="calendar" />
-							Next payout
-						</span>
-						{balance.nextPayout === null ? (
-							<Described
-								tip="No payout scheduled"
-								className="adm-dash__fact-value adm-dash__fact-value--strong adm-num"
-								tone={noPayout ? 'attention' : undefined}
-							>
-								{MISSING}
-							</Described>
-						) : (
-							<span className="adm-dash__fact-value adm-dash__fact-value--strong adm-num">
-								{payoutDay(balance.nextPayout.date)}
-							</span>
-						)}
-					</div>
-				)}
-				{facts.map((fact) => (
-					<div key={fact.key} className="adm-dash__fact">
-						<span className="adm-dash__label">{fact.label}</span>
-						<span className="adm-dash__fact-value adm-num">{money(fact.minor)}</span>
-					</div>
-				))}
-			</div>
-			<a
-				className="adm-dash__manage"
-				href={balance.manageUrl}
-				target="_blank"
-				rel="noopener noreferrer"
-			>
-				Manage payouts on better.giving
-				<span className="ds-sr-only"> (opens in a new tab)</span>
-				<Mark name="external-link" />
-			</a>
-		</>
-	);
-}
-
-/**
- * the hosted hero: the page is drawn and the card holds its skeleton until the sponsor answers. a
- * revalidation runs in a transition, and a boundary that has shown its content keeps it through one,
- * so the boundary is keyed on the read: each load's `at` mounts a new one, which shows its skeleton.
- */
-function Balance({ balance, at }: { balance: Promise<BalanceView>; at: string | undefined }) {
-	const card = useRef<HTMLElement>(null);
-	const keepFocus = () => card.current?.focus();
-	return (
-		// the card itself never remounts, so a focus placed on it survives a Retry's skeleton and the
-		// answer after it.
-		<section
-			ref={card}
-			tabIndex={-1}
-			className="ds-card adm-dash__card"
-			aria-labelledby="dashboard-balance"
-		>
-			<h2 id="dashboard-balance" className="ds-sr-only">
-				Balance
-			</h2>
-			<Suspense key={at} fallback={<BalanceSkeleton />}>
-				<Await resolve={balance} errorElement={<BalanceFailed keepFocus={keepFocus} />}>
-					{(read) =>
-						read.failed ? <BalanceFailed keepFocus={keepFocus} /> : <BalanceCard balance={read} />
-					}
-				</Await>
-			</Suspense>
-		</section>
 	);
 }
 
@@ -736,11 +368,9 @@ function RaisedCard({ data }: { data: DashboardData }) {
 	);
 }
 
-// ---------- by form (self-hosted) -----------------------------------------------------------
+// ---------- by form -------------------------------------------------------------------------
 
 function ByFormCard({ data }: { data: DashboardData }) {
-	// a hosted site has no list at all; a self-hosted one always has the card, empty or not.
-	if (data.byForm === undefined) return null;
 	const rows = [...data.byForm].sort((a, b) => b.raisedMinor - a.raisedMinor);
 	const total = rows.reduce((sum, row) => sum + row.raisedMinor, 0);
 	return (
@@ -1041,12 +671,11 @@ function Stats({ data }: { data: DashboardData }) {
 
 // ---------- the page --------------------------------------------------------------------------
 
-/** the cards: a hosted site leads with its balance, a self-hosted one with what it raised. */
+/** the cards: what was raised and by form in the primary column, recent gifts and totals beside them. */
 function Cards({ data }: { data: DashboardData }) {
 	return (
 		<div className="adm-dash">
 			<div className="adm-dash__col">
-				{data.balance === undefined ? null : <Balance balance={data.balance} at={data.balanceAt} />}
 				<RaisedCard data={data} />
 				<ByFormCard data={data} />
 			</div>

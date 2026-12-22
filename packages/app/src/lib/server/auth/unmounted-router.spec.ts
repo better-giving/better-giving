@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // the guard on "no module outside this directory reaches better-auth's router".
 //
-// why this test exists. this deployment serves no auth HTTP API (CLAUDE.md → product surface):
+// why this test exists. this deployment serves no auth HTTP API (AGENTS.md → Boundaries → Routes):
 // better-auth registers `/sign-in/email`, `/request-password-reset`, `/reset-password`,
 // `/get-session` and the rest whether or not the flow behind them is configured, and every one of
 // them is a 404 here because the router they live in is never asked. ./index.ts argues what that
@@ -24,17 +24,16 @@ import { describe, expect, it } from 'vitest';
 //
 // the tempting shortcut this exists to catch is a route file added to serve one endpoint the
 // server API does not expose — an email verification, an OAuth callback — by mounting the whole
-// router to get it. that mounts the other eight as well, including the ones whose flows are not
-// configured, and nothing reports them.
+// router to get it. that mounts every other endpoint better-auth registers as well, including the
+// ones whose flows are not configured, and nothing reports them.
 //
 // how it works: a source scan, not a runtime hook. a runtime one would only see the paths a test
 // happens to request, and the mounting that matters is exactly the one nobody wrote a test for. it
 // reads text and can be fooled by an instance renamed through a value the scan cannot follow —
 // accepted, because what it defends against is a shortcut taken in a hurry, not an adversary.
 //
-// what is exempt: this whole directory — the instance is built here, and ./auth.spec.ts calls the
-// router directly to assert a setting that is still on the instance — and this file, which
-// necessarily contains the patterns it searches for.
+// what is exempt: this whole directory — the instance is built here, and this file, which
+// necessarily contains the patterns it searches for, sits in it.
 
 const SRC = resolve(import.meta.dirname, '../../..');
 const AUTH_DIR = resolve(import.meta.dirname);
@@ -96,23 +95,20 @@ describe("better-auth's router is mounted by nothing", () => {
 		// router.
 		expect(
 			offenders,
-			`these modules reach better-auth's router: ${offenders.join(', ')}. nothing may — this deployment serves no auth HTTP API, and mounting the router serves nine endpoints to get the one you wanted, including the ones whose flows this deployment has not configured. call the server API instead: \`auth.api.signInStaff\`, \`auth.api.getSession\`, \`auth.api.signOut\` from your own action or middleware, which passes through no router at all. if the endpoint you need has no server-API twin, that is a surface to add out loud (CLAUDE.md → product surface).`
+			`these modules reach better-auth's router: ${offenders.join(', ')}. nothing may — this deployment serves no auth HTTP API, and mounting the router serves every endpoint better-auth registers to get the one you wanted, including the ones whose flows this deployment has not configured. call the server API instead: \`auth.api.signInStaff\`, \`auth.api.getSession\`, \`auth.api.signOut\` from your own action or middleware, which passes through no router at all. if the endpoint you need has no server-API twin, that is a surface to add out loud (AGENTS.md → Boundaries → Routes).`
 		).toEqual([]);
 	});
 
-	it('matches the one call in this directory, so the property pattern is known to work', () => {
-		// without this, a typo'd regex that matches nothing anywhere would report a clean tree
-		// forever. ./auth.spec.ts is the only module in this repository that calls the router.
-		const source = readFileSync(join(AUTH_DIR, 'auth.spec.ts'), 'utf8');
-		expect(MOUNTINGS.find((m) => m.label === 'auth.handler')?.re.test(source)).toBe(true);
-	});
-
-	it('matches the two spellings no module in this repository currently uses', () => {
-		// the other two patterns have nothing real to be checked against, and a rule nobody has
-		// broken yet is exactly the one that rots into a regex matching nothing. asserted against
-		// written-out shapes instead, one per pattern.
+	it('matches all three spellings a module outside the auth directory could use', () => {
+		// no module the sweep covers calls any of the three (./google.db.spec.ts calls
+		// `auth.handler` to prove `serverOnly` hides an endpoint, and sits inside the exempt
+		// directory), and a rule nobody has broken yet is exactly the one that rots into a regex
+		// matching nothing. asserted against written-out shapes instead, one per pattern.
+		const property = MOUNTINGS.find((m) => m.label === 'auth.handler')?.re;
 		const destructured = MOUNTINGS.find((m) => m.label === 'destructured handler')?.re;
 		const factory = MOUNTINGS.find((m) => m.label === 'createAuth().handler')?.re;
+		expect(property?.test('return auth.handler(request);')).toBe(true);
+		expect(property?.test('return serverAuth.handler(request);')).toBe(true);
 		expect(destructured?.test('const { handler } = auth;')).toBe(true);
 		expect(destructured?.test('const { handler } = createAuth(env, runtime);')).toBe(true);
 		expect(destructured?.test('export const { handler: loader } = serverAuth;')).toBe(true);

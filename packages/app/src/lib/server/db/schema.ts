@@ -1,4 +1,4 @@
-import { type SQL, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import {
 	blob,
 	check,
@@ -71,10 +71,8 @@ import type { PostableAccountId } from './postable';
 //             exceptions: `form.id` is a prefixed random string, for the reasons on the
 //             `formId` helper; `pledge.id` is the uuid the donor's form minted, which the
 //             gift a received pledge becomes takes as its `donation.id`
-//             (../donations/receive-pledge.ts); `org_profile`, `quickbooks_connection`,
-//             `sponsor_event_cursor`, `member_list`, `member_snapshot_outbox`,
-//             `notification_address_version` and `notification_address_outbox` are singletons
-//             with a fixed id; `dispute`,
+//             (../donations/receive-pledge.ts); `org_profile` and `quickbooks_connection`
+//             are singletons with a fixed id; `dispute`,
 //             `quickbooks_sync` and `image_bytes` are keyed by their parent row's id; and
 //             `webhook_delivery`, `supporter_link`, `supporter_session`, `pledge_rail` and
 //             `ticker` are keyed by a value of their own (a `msg_` id, a token hash, a
@@ -109,7 +107,7 @@ import type { PostableAccountId } from './postable';
 //             `donation.tribute_kind` and `pledge.tribute_kind`. the donation column
 //             arrived by `ADD COLUMN` on a table with children, where drizzle-kit
 //             generates a check as the rebuild rule 2 below describes. a hand-written
-//             `ADD COLUMN ... CHECK` adds one in place, as migrations/0025 does.
+//             `ADD COLUMN ... CHECK` adds one in place.
 //             `TRIBUTE_KINDS` is the donation form's
 //             own — `@better-giving/form/v1` — and is not imported here: the parse
 //             boundaries are the whole of the constraint, and the column says so at its
@@ -162,9 +160,8 @@ import type { PostableAccountId } from './postable';
 //    so the commit checks nothing and a rebuild that left child rows pointing at nothing
 //    — a copy step skipped, a row not copied — commits with them orphaned.
 //    `applyMigrations` checks foreign keys before its commit (./migrate.ts), and a
-//    rebuild file after 0047 carries a foreign key guard of its own (CONTRIBUTING.md →
-//    Migrations). a rebuild's rows are also read back by
-//    `newest-migration.db.spec.ts`'s "leaves no foreign key pointing at nothing".
+//    rebuild file after 0000_initial_schema.sql carries a foreign key guard of its own
+//    (CONTRIBUTING.md → Migrations, gated by ./rebuild-guard.db.spec.ts).
 //    two caveats on the deferral. it resets at every commit, so it covers one
 //    transaction and must be re-set if a rebuild is ever split across files. and
 //    `ON DELETE CASCADE` is never deferrable — a cascade is an action, not a violation,
@@ -626,11 +623,6 @@ export const account = sqliteTable(
  * at its close, keyed on its refund-direction row, or on the disputed payment where no opening was
  * recorded.
  *
- * `payout` is a hosted site's income: its fiscal sponsor is its only payment provider, and the site
- * books grant income when a payout settles, and takes it back when the payout is returned, in whole
- * or in parts. its gifts post nothing. it is keyed on the sponsor's payout or return id, not a
- * `payment.id`.
- *
  * the grain of every member is on `entry_group_source_idx` below, which is the constraint it is
  * part of.
  *
@@ -643,14 +635,7 @@ export const account = sqliteTable(
  * module this file imports needs it. /admin/books lists journal entries and draws a word for each
  * source from ../../ledger/sources.ts, which takes only this type.
  */
-export const ENTRY_SOURCE_TYPES = [
-	'payment',
-	'donation',
-	'refund',
-	'fee',
-	'adjustment',
-	'payout'
-] as const;
+export const ENTRY_SOURCE_TYPES = ['payment', 'donation', 'refund', 'fee', 'adjustment'] as const;
 export type EntrySourceType = (typeof ENTRY_SOURCE_TYPES)[number];
 
 /**
@@ -744,10 +729,6 @@ export const entryGroup = sqliteTable(
 		 *                   close collides — and, for a win whose opening was never recorded, the
 		 *                   disputed payment's `payment.id`, one per charge, which holds while a
 		 *                   processor opens one dispute per charge.
-		 *   'payout'     -> `settled:<payout_id>` when a fiscal sponsor's payout settles, and
-		 *                   `returned:<return_id>` for each return against one, the ids the sponsor
-		 *                   issues. one type, two prefixes: a payout books once and each part of it
-		 *                   returned books once, and a payout id and a return id cannot collide.
 		 *
 		 * refunds are why this is written down. keying a refund on `donation.id` looks
 		 * natural — the refund is "about" that gift — and it makes the second refund on one
@@ -988,10 +969,9 @@ export const form = sqliteTable(
 		//
 		// neither how a donor may pay nor how often a gift may repeat is one of them, and neither
 		// may become one: both are facts about this deployment rather than about one form. how a
-		// donor may pay is `OFFERED_PAYMENT_METHODS` in ../../forms/offered-rails.ts, how often a
+		// donor may pay is `OFFERED_PAYMENT_METHODS` in ../../forms/offered-rails.ts, and how often a
 		// gift may repeat is what this deployment's processor account can collect (`offeredCadences`
-		// in ../forms/offered-cadences.ts), and a hosted site's operator narrows both once for every
-		// form, in the one `giving_choice` row (`givingChoice` below). a column for either here is a
+		// in ../forms/offered-cadences.ts). a column for either here is a
 		// second copy of one of those. withdrawing one costs a table rebuild: sqlite will not
 		// `DROP COLUMN` a column named in a table CHECK, and every JSON column here is named in one.
 		suggestedAmounts: text('suggested_amounts').notNull().default('[]'),
@@ -1046,14 +1026,7 @@ export const form = sqliteTable(
 		 *
 		 * no `ON DELETE` action, and none is needed — see `program` above.
 		 */
-		programId: text('program_id').references(() => program.id),
-
-		/**
-		 * whether this form shows the donor the row asking for a contribution to the fiscal sponsor.
-		 * on unless staff turn it off. the sponsor's `contribution` in `sponsor_readiness` says what
-		 * the row offers; this says only whether this form asks.
-		 */
-		askContribution: integer('ask_contribution', { mode: 'boolean' }).notNull().default(true)
+		programId: text('program_id').references(() => program.id)
 		// append new columns below this line — see rule 1 at the top of this file.
 	},
 	(t) => [
@@ -1124,8 +1097,7 @@ export const form = sqliteTable(
 		check(
 			'form_program_pinned_check',
 			sql`(${t.programId} is not null) = (${t.programMode} = 'pinned')`
-		),
-		check('form_ask_contribution_bool_check', boolCheck(t.askContribution))
+		)
 		// no index. a deployment has forms in the low tens and every read of this table is
 		// either by primary key or a full list — and unlike a check, an index is a free
 		// `CREATE INDEX` the day a read proves slow.
@@ -1387,9 +1359,7 @@ export const donation = sqliteTable(
 		check('donation_note_anonymous_bool_check', boolCheck(t.noteAnonymous)),
 		/**
 		 * anonymous and hidden are both answers about a note on the page, so a private note carries
-		 * neither. migrations/0034 adds these on their columns by plain `ADD COLUMN`, which sqlite
-		 * tests against every gift already there: each of those reads private, anonymous 0, hidden
-		 * null. a check naming two columns blocks `DROP COLUMN` on both, which is the cost of
+		 * neither. a check naming two columns blocks `DROP COLUMN` on both, which is the cost of
 		 * keeping the pair honest here rather than in every writer.
 		 */
 		check(
@@ -1402,8 +1372,7 @@ export const donation = sqliteTable(
 		),
 		/**
 		 * a public note has a name to print and a private one keeps none, so the page never falls
-		 * back to the contact's name. migrations/0035 adds these on the column by plain
-		 * `ADD COLUMN`, which sqlite tests against every gift already there.
+		 * back to the contact's name.
 		 */
 		check('donation_note_shown_name_not_blank_check', optionalNotBlank(t.noteShownName)),
 		check(
@@ -1638,19 +1607,8 @@ export type PledgeMethod = (typeof PLEDGE_METHODS)[number];
  * `nowpayments` is the processor that carries a `crypto` gift; NOWPayments' `payment_id` is the
  * row's `provider_txn_id`, so a delivery naming it finds the row through
  * `payment_provider_txn_idx` like every other processor's.
- *
- * `sponsor` is a hosted site's fiscal sponsor, the only provider such a site has. it is no
- * exception to `payment_processor_needs_txn_id_check`: the sponsor's own id for the gift is the
- * row's `provider_txn_id`.
  */
-export const PAYMENT_PROVIDERS = [
-	'stripe',
-	'paypal',
-	'chariot',
-	'nowpayments',
-	'sponsor',
-	'manual'
-] as const;
+export const PAYMENT_PROVIDERS = ['stripe', 'paypal', 'chariot', 'nowpayments', 'manual'] as const;
 export type PaymentProviderName = (typeof PAYMENT_PROVIDERS)[number];
 
 /**
@@ -1662,13 +1620,12 @@ export type PaymentProviderName = (typeof PAYMENT_PROVIDERS)[number];
  *
  * a processor that does run commitments is added here and to `PAYMENT_PROVIDERS` in the same
  * change, and that migration rebuilds both tables. `satisfies` holds this list to names the
- * other one has. `sponsor` is one: a hosted site takes its repeating gifts through its sponsor too.
+ * other one has.
  */
 export const RECURRING_PLAN_PROVIDERS = [
 	'stripe',
 	'paypal',
 	'chariot',
-	'sponsor',
 	'manual'
 ] as const satisfies readonly PaymentProviderName[];
 
@@ -1730,12 +1687,9 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
  * `entry_group`" is cross-row; `posting.ts`'s caller is where it is kept.
  *
  * the corollary, for anyone writing a read: `select ... from payment` does not mean
- * "money that moved". every aggregate over this table needs `where status = 'succeeded'`,
- * and the reason that is a tolerable cost here — where a running balance is banned
- * outright — is that the only totals derived from this table are a sponsored gift's, which the
- * books hold none of (`sponsoredNet` and the sponsored arms of `readRaisedByMonth` in
- * ../ledger/queries.ts). those reads filter on `status` themselves, as do the status projection
- * and the gift counts, which also read `payment`.
+ * "money that moved". every read over this table that cares whether money arrived filters on
+ * `status = 'succeeded'` — as the status projection and the gift counts do — while every
+ * raised total is a `SUM` over `ledger_entry`, never over this table.
  */
 export const payment = sqliteTable(
 	'payment',
@@ -2112,40 +2066,6 @@ export const dispute = sqliteTable(
 );
 
 /**
- * when a settled gift last changed, for the gifts whose changes no posting records.
- *
- * the read API's `updated_at` on a gift is the latest of its postings, its own row and its
- * disputes (`changedAt` in ../integrations/gift.ts), and every write it counts lands in the same
- * `batch()` as a journal entry. a gift the sponsor took posts nothing (`paidOutByDonee` in
- * ../payments/provider.ts), so its settling would otherwise be a change no walk from
- * `updated_since` ever delivers. this row is that time: one per sponsored settling, written by
- * ../donations/settle.ts in the batch that makes it, and read by the walk as one more stream of
- * changes. a refund or dispute of the gift already moves the refund row's `created_at` and the
- * dispute's `updated_at`, which the walk reads.
- *
- * keyed on `payment_id`, the gift's own inbound row, so the gift's change time is the latest row
- * here for it. that row predates the batch: settle.ts updates it and does not insert it. `at` is
- * the server's clock when the write runs, never the processor's time for the change, so a change
- * applied late still lands after a cursor a client already holds; the other streams' times are that
- * clock too. no foreign key: the walk joins this row to its gift, so a row about a payment that is
- * no gift is never read.
- */
-export const giftChange = sqliteTable(
-	'gift_change',
-	{
-		paymentId: text('payment_id').notNull(),
-		at: at('at').notNull()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		// one gift's latest change (`changedAt` in ../integrations/gift.ts).
-		index('gift_change_payment_at_idx').on(t.paymentId, t.at),
-		// the read API's walk of changed gifts: `payment_settled_gift_created_at_idx` says how.
-		index('gift_change_at_idx').on(t.at, t.paymentId)
-	]
-);
-
-/**
  * how often a commitment repeats.
  *
  * the wire's `FREQUENCIES` (packages/form/src/v1.ts) minus `one_time`: a gift that does not repeat
@@ -2414,8 +2334,7 @@ export const orgProfile = sqliteTable(
 		country: text('country'),
 
 		/**
-		 * receives operational mail. hosted sites also share this address with the sponsor
-		 * for donor replies. SMTP credentials stay in the deployment environment.
+		 * receives operational mail. SMTP credentials stay in the deployment environment.
 		 */
 		notificationEmail: text('notification_email'),
 
@@ -2516,108 +2435,6 @@ export const orgProfile = sqliteTable(
 			'org_profile_supporter_fundraisers_enabled_bool_check',
 			boolCheck(t.supporterFundraisersEnabled)
 		)
-	]
-);
-
-/**
- * the sites this deployment's donation forms may be loaded on — one row per site, typed once
- * for the whole deployment rather than per form.
- *
- * a site is a full origin with its scheme, `https://give.example.org`, because that is what a
- * browser puts in an `Origin` header and what `../api/cors.ts` compares against literally. a bare
- * host name would be a stored value that matches nothing and refuses every donation with no message
- * attached, which is the failure `@better-giving/operator/origins` exists to catch at the parse and
- * the scheme check below is the floor under.
- *
- * `form.allowed_origins` above holds the values a form was ticked on to, not references into
- * this table, and there is deliberately no foreign key between them. `readFormOrigins` in
- * ../forms/queries.ts answers a CORS preflight from that one column on a public,
- * unauthenticated, edge-cached path, and a foreign key would put a join there to answer a
- * question the row already answers. so this table is a source of options and a rule the two
- * write points keep, never a constraint the database enforces — a form left holding a site
- * this table no longer has is a stale row a screen clears, not a broken reference.
- *
- * rows rather than a JSON column on a singleton, unlike `form.allowed_origins` one table up.
- * the two are the same list read at different scales and the difference is what each has to
- * answer: a form's column is read whole, on every `/api/v1` request, by an id the request
- * carries, and never asked anything about an individual entry. this list is edited a row at a
- * time on a screen, has to refuse a duplicate rather than tidy one away at read time, and is
- * the one a check constraint can stand under — `site_origin_scheme_check` is a property of one
- * site, and a JSON array can only be asserted to be an array (see
- * `form_allowed_origins_array_check`, which says nothing about what is in it). modelling past
- * what the UI renders points the same way: a site is a thing this deployment holds, so it gets
- * a row with a `created_at` saying when it was first listed rather than a string in a blob.
- *
- * no `archived_at`. a site is removed rather than retired, and the removal is refused while any
- * form still lists it — nothing points at this row, so there is no history to keep and no
- * reference to leave dangling.
- */
-export const site = sqliteTable(
-	'site',
-	{
-		id: id(),
-		/**
-		 * the address, stored exactly as it was typed and trimmed — never lower-cased and never
-		 * otherwise rewritten. `new URL(...).origin` has already lower-cased the host by the time
-		 * `readOriginList` accepts the line, and rewriting it further here would move the stored
-		 * value away from the one a browser sends.
-		 */
-		origin: text('origin').notNull(),
-		/**
-		 * where this site sits in the operator's own list, from 0.
-		 *
-		 * the list is re-rendered from this table on the screen that types it and as the tick
-		 * boxes on every form screen, so an order derived from anything else — the address, the
-		 * write time — is a list that comes back re-sorted, which reads as the form having eaten
-		 * an edit. that is the same rule `@better-giving/operator/origins` keeps about first-seen order
-		 * within one parse; this is where it survives the round trip.
-		 *
-		 * no unique index on it, deliberately. sqlite enforces a unique index per statement, so
-		 * two sites swapping places inside one `batch()` would fail on the first of the two
-		 * writes — and the property worth having is an order, not a bijection.
-		 */
-		position: integer('position').notNull(),
-		createdAt: createdAt(),
-		updatedAt: updatedAt()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		/**
-		 * the scheme is the whole value of the column: `../api/cors.ts` compares a browser's
-		 * `Origin` header to this list literally, so an entry without one is an entry that can
-		 * never match. the parse refuses it in front of the operator who typed it; this is the
-		 * floor under a statement run by hand, which predates and outlives any parser.
-		 *
-		 * lower-case literals and not `lower(origin)`, because a stored value's scheme is already
-		 * lower case by construction: `readOriginList` accepts a line only when
-		 * `new URL(line).origin === line`, and `new URL` lower-cases the protocol — so
-		 * `HTTPS://give.example.org` is refused at the parse rather than normalised, and a row
-		 * carrying one is a row nothing in this app wrote.
-		 *
-		 * `substr` and never `origin like 'https://%'`: `_` is a like wildcard, so the like form
-		 * accepts `httpsX//…` and proves nothing (the same trap `form_id_length_check` names).
-		 */
-		check(
-			'site_origin_scheme_check',
-			sql`substr(${t.origin}, 1, 8) = 'https://' or substr(${t.origin}, 1, 7) = 'http://'`
-		),
-		/**
-		 * subsumed by the scheme check above — nothing blank starts with a scheme — and kept
-		 * anyway, because each check here names one property the column has and this table is
-		 * read far from the constraint. dropping either later is the table rebuild rule 2
-		 * describes rather than an edit, so they are stricter than the minimum on purpose.
-		 */
-		check('site_origin_not_blank_check', notBlank(t.origin)),
-		check('site_position_check', sql`${t.position} >= 0`),
-		/**
-		 * the list is a set. a site listed twice says nothing an allowlist can act on — the
-		 * comparison is a membership test — and it renders as two identical boxes and two
-		 * identical tick boxes with no way to tell which one a `Remove` was aimed at.
-		 *
-		 * it is also what the whole-list write conflicts on, so a save can re-position a site
-		 * that was already listed instead of minting a second row for it.
-		 */
-		uniqueIndex('site_origin_idx').on(t.origin)
 	]
 );
 
@@ -2891,8 +2708,7 @@ export const quickbooksSync = sqliteTable(
 		 * connected by then. `remote_id` is an id inside one company and names nothing in another.
 		 *
 		 * null on a row that has left for Intuit (`remote_id` set, or `attempts > 0`) is a company
-		 * nobody recorded — a row the backfill in migrations/0011_quickbooks_sync_realm.sql could not
-		 * place. a row that migration did place names the company connected when it ran.
+		 * nobody recorded.
 		 */
 		realmId: text('realm_id')
 	},
@@ -3059,7 +2875,7 @@ export const zapierSubscription = sqliteTable(
 		check('zapier_subscription_trigger_check', enumCheck(t.trigger, ZAPIER_TRIGGERS)),
 		/**
 		 * `substr` and never `like 'https://%'`: like folds ASCII case, so it admits `HTTPS://`,
-		 * which no hook this app accepts carries. `site_origin_scheme_check` is the precedent.
+		 * which no hook this app accepts carries.
 		 */
 		check('zapier_subscription_hook_url_check', sql`substr(${t.hookUrl}, 1, 8) = 'https://'`),
 		check(
@@ -3900,7 +3716,7 @@ export function mintGiftMatchToken(): string {
 /**
  * one gift's employer match: the donor's own page for it at `/gift/{token}`, with no sign-in, and
  * the stamps of what has happened to the claim since. at most one row per donation, written by the
- * app; a gift recorded before migrations/0039 has none, since the row is written only in the batch that records the gift.
+ * app; a gift recorded before this table existed has none, since the row is written only in the batch that records the gift.
  *
  * status is the set of stamps, not a column: each `_at` is when, and each `_by` beside it is who,
  * as `'donor'`, `'system'` (the void of a refund or a lost dispute that left nothing of the gift),
@@ -4206,7 +4022,7 @@ export type TickerKind = (typeof TICKER_KINDS)[number];
  * every ticker a donor can pick on the stock step, from the SEC's public lists: a company or ETF
  * from company_tickers_exchange.json, a mutual fund class from company_tickers_mf.json. fetched
  * by the process itself (../donations/ticker-refresh.ts) and never shipped in a migration or a
- * seed (the header of migrations/0043_stock_tickers.sql), never typed by anyone, and searched here
+ * seed, never typed by anyone, and searched here
  * so a donor never reaches sec.gov.
  *
  * the list is only ever changed by `replaceTickers` in ../donations/tickers.ts, in one `batch()`;
@@ -4257,268 +4073,6 @@ export const jobDoorbell = sqliteTable('job_doorbell', {
 	ringsAt: at('rings_at').notNull()
 });
 
-/**
- * how far a hosted site's pull has applied its fiscal sponsor's event feed: the sponsor
- * numbers each site's events in commit order, and `seq` is the last one applied through.
- *
- * exactly one row, ever, and the check below is what makes that true rather than a habit —
- * `quickbooks_connection` is the precedent. one site, one sponsor, one feed.
- *
- * no seeded row: the pull writes it with an upsert the first time it applies anything, and a
- * reader takes an absent row as 0, where the sponsor's feed starts.
- */
-export const sponsorEventCursor = sqliteTable(
-	'sponsor_event_cursor',
-	{
-		// not a uuidv7 and deliberately not `$defaultFn`: the row is a singleton, and the check
-		// below is what keeps it one.
-		id: text('id').primaryKey(),
-		seq: integer('seq').notNull().default(0),
-		updatedAt: updatedAt()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		check('sponsor_event_cursor_id_check', sql`${t.id} = 'sponsor'`),
-		check('sponsor_event_cursor_seq_check', sql`${t.seq} >= 0`)
-	]
-);
-
-export type SponsorEventCursor = typeof sponsorEventCursor.$inferSelect;
-export type NewSponsorEventCursor = typeof sponsorEventCursor.$inferInsert;
-
-/**
- * how many times this site's member list has changed: the `version` the member list is sent to the
- * fiscal sponsor under, which keeps the highest it has seen and ignores an older or equal one
- * (../sponsor/members-send.ts).
- *
- * exactly one row, ever, by the check below, as `sponsor_event_cursor`. no seeded row: the first
- * change writes it with an upsert, and the change that writes it is `1`. it rises in the same
- * `batch()` as every write to the list (../sponsor/members-changed.ts), with or without a sponsor
- * key, so a key added later still sends a version above any the sponsor holds. an invitation
- * running out is no write: the daily sweep counts it, on a site with a key.
- */
-export const memberList = sqliteTable(
-	'member_list',
-	{
-		id: text('id').primaryKey(),
-		version: integer('version').notNull(),
-		updatedAt: updatedAt()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		check('member_list_id_check', sql`${t.id} = 'members'`),
-		check('member_list_version_check', sql`${t.version} >= 1`)
-	]
-);
-
-export type MemberList = typeof memberList.$inferSelect;
-
-/** the site's counter survives delivery so a restored address gets a new version. */
-export const notificationAddressVersion = sqliteTable(
-	'notification_address_version',
-	{
-		id: text('id').primaryKey(),
-		version: integer('version').notNull(),
-		updatedAt: updatedAt()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		check('notification_address_version_id_check', sql`${t.id} = 'default'`),
-		check('notification_address_version_version_check', sql`${t.version} >= 1`)
-	]
-);
-
-/** one pending address per site, including an explicit clear (null). */
-export const notificationAddressOutbox = sqliteTable(
-	'notification_address_outbox',
-	{
-		id: text('id').primaryKey(),
-		version: integer('version').notNull(),
-		email: text('email'),
-		status: text('status').$type<'pending'>().notNull().default('pending'),
-		attempts: integer('attempts').notNull().default(0),
-		nextAttemptAt: at('next_attempt_at').notNull(),
-		leasedUntil: at('leased_until'),
-		/** local failure code only. a remote error can contain the address. */
-		lastError: text('last_error'),
-		updatedAt: updatedAt()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		check('notification_address_outbox_id_check', sql`${t.id} = 'default'`),
-		check('notification_address_outbox_version_check', sql`${t.version} >= 1`),
-		check('notification_address_outbox_status_check', enumCheck(t.status, ['pending'])),
-		check('notification_address_outbox_attempts_check', sql`${t.attempts} >= 0`),
-		check('notification_address_outbox_last_error_not_blank_check', optionalNotBlank(t.lastError))
-	]
-);
-
-export const MEMBER_SNAPSHOT_STATUSES = ['pending'] as const;
-
-/**
- * the member list owed to the fiscal sponsor: at most one row, written or replaced by each change in
- * the `batch()` that makes it and deleted by the send that carried it (../sponsor/members-send.ts).
- * no row, no snapshot owed; a site with no sponsor key writes none and sends none.
- *
- * the row names no list: the send reads the members and invitations as they stand, and the
- * `version` it sends is `member_list.version` at that read. `version` here is the one the row was
- * last written at, so the send deletes the row only while it is still the one it took
- * (../outbox/lease.ts: a replacement gives the lease back, and a landing writes nothing without it).
- *
- * `status` has the one value a lease reads, and `next_attempt_at` and `leased_until` are
- * `zapier_delivery`'s. a row the sponsor refused (a bad key or a bad body) waits a day, for the next
- * change or the daily sweep, and never loops.
- */
-export const memberSnapshotOutbox = sqliteTable(
-	'member_snapshot_outbox',
-	{
-		id: text('id').primaryKey(),
-		version: integer('version').notNull(),
-		status: text('status').$type<'pending'>().notNull().default('pending'),
-		attempts: integer('attempts').notNull().default(0),
-		nextAttemptAt: at('next_attempt_at').notNull(),
-		leasedUntil: at('leased_until'),
-		/** the last failure: the sponsor's refusal, or what the transport said. */
-		lastError: text('last_error'),
-		updatedAt: updatedAt()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		check('member_snapshot_outbox_id_check', sql`${t.id} = 'members'`),
-		check('member_snapshot_outbox_version_check', sql`${t.version} >= 1`),
-		check('member_snapshot_outbox_status_check', enumCheck(t.status, MEMBER_SNAPSHOT_STATUSES)),
-		check('member_snapshot_outbox_attempts_check', sql`${t.attempts} >= 0`),
-		check('member_snapshot_outbox_last_error_not_blank_check', optionalNotBlank(t.lastError))
-	]
-);
-
-export type MemberSnapshotOutbox = typeof memberSnapshotOutbox.$inferSelect;
-
-/**
- * the stored copy of a hosted site's fiscal sponsor's readiness body: forms are served from it, so a
- * page view never calls the sponsor.
- *
- * exactly one row, ever, by the check below, as `sponsor_event_cursor`. no seeded row: no row means
- * no sponsor.
- */
-export const sponsorReadiness = sqliteTable(
-	'sponsor_readiness',
-	{
-		// not a uuidv7 and deliberately not `$defaultFn`: the row is a singleton, and the check
-		// below is what keeps it one.
-		id: text('id').primaryKey(),
-		/**
-		 * the body's revision, which rises with every change the sponsor makes. a body whose revision
-		 * is not above this one is not newer, and the writer's upsert, not this column, keeps it out.
-		 */
-		revision: integer('revision').notNull(),
-		/**
-		 * the body's `sponsor` object as received: `legal_name`, `ein`, `address`,
-		 * `deductibility_statement`, `terms_url`, `privacy_url` — the donee forms, match paperwork and
-		 * the contribution row name.
-		 */
-		sponsor: text('sponsor').notNull(),
-		/** the body's `contribution` object, `{ options, starts_at }`; null where the body states none. */
-		contribution: text('contribution'),
-		updatedAt: updatedAt(),
-		// append new columns below this line — see rule 1 at the top of this file.
-		/**
-		 * the body's `clients` list as received: `{ name, publishable_key, sdk_url? }` each, the browser
-		 * halves a form starts from its config. null where the body states no list. which entries a form
-		 * can start on is judged when read (`sponsorStanding` in ../sponsor/readiness.ts).
-		 */
-		clients: text('clients'),
-		/**
-		 * the body's `rails` object as received: `{ [method]: { state, offered } }`. null where the body
-		 * states no object. judged when read, like `clients`.
-		 */
-		rails: text('rails'),
-		/**
-		 * the body's `intervals` object as received: `{ [method]: ('monthly' | 'yearly' | 'weekly')[] }`,
-		 * the cadences each way to give takes. null where the body states no object. judged when read.
-		 */
-		intervals: text('intervals'),
-		/**
-		 * the body's `fee_rules` object as received: `{ [method]: { percent, fixed_minor, cap_minor?,
-		 * round_up_minor? } }`, what the sponsor charges on each way to give. null where the body states
-		 * no object. judged when read.
-		 */
-		feeRules: text('fee_rules'),
-		/**
-		 * the body's `coins` list as received: `{ coin, ticker, name, network, memo_required, logo?,
-		 * popular?, stablecoin? }` each, what a crypto gift may be sent in. null where the body states no
-		 * list. judged when read.
-		 */
-		coins: text('coins')
-	},
-	(t) => [
-		check('sponsor_readiness_id_check', sql`${t.id} = 'sponsor'`),
-		check('sponsor_readiness_revision_check', sql`${t.revision} >= 0`),
-		check('sponsor_readiness_sponsor_object_check', jsonObject(t.sponsor)),
-		check(
-			'sponsor_readiness_contribution_object_check',
-			sql`${t.contribution} is null or (${jsonObject(t.contribution)})`
-		),
-		check(
-			'sponsor_readiness_clients_array_check',
-			sql`${t.clients} is null or (${jsonArray(t.clients)})`
-		),
-		check(
-			'sponsor_readiness_rails_object_check',
-			sql`${t.rails} is null or (${jsonObject(t.rails)})`
-		),
-		check(
-			'sponsor_readiness_intervals_object_check',
-			sql`${t.intervals} is null or (${jsonObject(t.intervals)})`
-		),
-		check(
-			'sponsor_readiness_fee_rules_object_check',
-			sql`${t.feeRules} is null or (${jsonObject(t.feeRules)})`
-		),
-		check('sponsor_readiness_coins_array_check', sql`${t.coins} is null or (${jsonArray(t.coins)})`)
-	]
-);
-
-export type SponsorReadiness = typeof sponsorReadiness.$inferSelect;
-export type NewSponsorReadiness = typeof sponsorReadiness.$inferInsert;
-
-/**
- * which payment methods and which cadences a hosted site's operator lets donors pick, for every
- * form on the deployment at once — the Save on /admin/payments.
- *
- * exactly one row, ever, by the id check below, as `sponsor_readiness`. no row narrows nothing:
- * donors get every way to give and every cadence the sponsor offers. each list holds strings from
- * `HOSTED_PAYMENT_METHODS` and `HOSTED_FREQUENCIES` in ../../payments/hosted-payments-form.ts, and
- * the database checks only that each is a non-empty JSON array: the vocabulary is judged when read,
- * so a member the code stops knowing reads as absent rather than failing the row.
- * ../payments/giving-choice.ts is every read and write.
- */
-export const givingChoice = sqliteTable(
-	'giving_choice',
-	{
-		// not a uuidv7 and deliberately not `$defaultFn`: the row is a singleton, and the check
-		// below is what keeps it one.
-		id: text('id').primaryKey(),
-		/** the payment methods donors may pick, a JSON array of strings. */
-		paymentMethods: text('payment_methods').notNull(),
-		/** the cadences donors may pick, a JSON array of strings. */
-		frequencies: text('frequencies').notNull(),
-		updatedAt: updatedAt()
-		// append new columns below this line — see rule 1 at the top of this file.
-	},
-	(t) => [
-		check('giving_choice_id_check', sql`${t.id} = 'giving_choice'`),
-		check(
-			'giving_choice_payment_methods_array_check',
-			sql`${jsonArray(t.paymentMethods)} and json_array_length(${t.paymentMethods}) >= 1`
-		),
-		check(
-			'giving_choice_frequencies_array_check',
-			sql`${jsonArray(t.frequencies)} and json_array_length(${t.frequencies}) >= 1`
-		)
-	]
-);
-
 export type Supporter = typeof supporter.$inferSelect;
 export type NewSupporter = typeof supporter.$inferInsert;
 export type SupporterPage = typeof supporterPage.$inferSelect;
@@ -4554,8 +4108,6 @@ export type RecurringPlan = typeof recurringPlan.$inferSelect;
 export type NewRecurringPlan = typeof recurringPlan.$inferInsert;
 export type OrgProfile = typeof orgProfile.$inferSelect;
 export type NewOrgProfile = typeof orgProfile.$inferInsert;
-export type Site = typeof site.$inferSelect;
-export type NewSite = typeof site.$inferInsert;
 export type QuickbooksConnection = typeof quickbooksConnection.$inferSelect;
 export type NewQuickbooksConnection = typeof quickbooksConnection.$inferInsert;
 export type QuickbooksSync = typeof quickbooksSync.$inferSelect;

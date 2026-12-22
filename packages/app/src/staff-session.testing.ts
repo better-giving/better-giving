@@ -73,17 +73,13 @@ export async function signInAsDeployer(db: Db, deployment: StaffDeployment): Pro
 }
 
 /**
- * a colleague who accepted an invitation, through the real invite and redeem. invited as a
- * `member`, but on a database with no joined admin redeem makes them one anyway
- * (`redeemInvitation` in `lib/server/auth/invitations.ts`), so on a fresh spec database this member
- * is an admin.
+ * a colleague who accepted an invitation, through the real invite and redeem.
  */
 export async function signInAsMember(db: Db, deployment: StaffDeployment): Promise<string> {
 	const invited = await inviteMember(db, {
 		email: 'nadia@riverbanktrust.org',
 		now: new Date(),
-		actor: STAFF_USER_ID,
-		role: 'member'
+		invitedBy: STAFF_USER_ID
 	});
 	if (!invited.ok) throw new Error(`the fixture could not invite: ${invited.reason}`);
 	const redeemed = await redeemInvitation(db, await staffAuth(db, deployment), {

@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { FormInputField } from '$lib/forms/fields';
 import { MAX_FORM_NAME } from '$lib/forms/input-schema';
+import { STAFF_USER_ID } from '$lib/server/auth';
 import type { Db } from '$lib/server/db/client';
-import { database } from '../context';
+import { database, staff } from '../context';
 import { action } from './_app.admin.forms.$id';
 
 // a node spec, not a workers one, and the split is CLAUDE.md's: what is asserted here is the half
@@ -82,9 +83,8 @@ type Rejection = {
  * a body as this screen's markup writes it.
  *
  * the amounts are a repeating row editor, so each row carries its own indexed name — the one
- * bracket a submitted body may hold (`$lib/server/conform.ts`) — and the sites are a checkbox
- * group, so each ticked box repeats one name. a value stated as an empty list is a box the browser
- * did not send at all, which is what an unticked group is.
+ * bracket a submitted body may hold (`$lib/server/conform.ts`) — and the sites all repeat one name.
+ * a form with no sites submits no key for the group.
  *
  * every body names the form it was submitted from, because the screen's markup does: one `action`
  * serves four submissions and that box is what tells them apart. it carries a version for the same
@@ -120,6 +120,7 @@ async function post(form: string, fields: Record<string, string | string[]>) {
 	});
 	const context = new RouterContextProvider();
 	context.set(database, NO_HANDLE);
+	context.set(staff, { id: STAFF_USER_ID } as never);
 
 	const returned = (await action({
 		request,
@@ -268,51 +269,74 @@ describe('/admin/forms/[id] the sites group — what never reaches the database'
 	 * the message about the sites, which cannot come from the action and has to come from the
 	 * schema.
 	 *
-	 * `allowed_origins` is one `<input type="checkbox">` per listed site, so there is no per-box
+	 * `allowed_origins` is one hidden input per selected site, so there is no per-site
 	 * field to key a message to: the rules push their own issue from inside `FORM_FIELD_RULES` and
 	 * it lands under the group's own input name. an action that tried to attach it per box would
 	 * find nothing to hang it on and the operator would meet a rejected save with nothing said,
 	 * which is what these cases are pinned against.
 	 */
 	it('refuses a value there is no address in, and the sentence reaches the group', async () => {
-		// unreachable from a drawn page — every box carries a listed value — so this is a stale tab
+		// unreachable from a drawn page — each chip submits a valid site — so this is a stale tab
 		// or a hand-built body, and the shape rule still turns it down.
-		const { status, data } = await post(ORIGINS_FORM, { allowed_origins: ['https:'] });
+		const { status, data } = await post(ORIGINS_FORM, {
+			allowed_origins: ['https:'],
+			new_site: ''
+		});
 		expect(status).toBe(400);
-		expect(under(data, 'allowed_origins')).toBe('invalid url');
+		expect(under(data, 'allowed_origins')).toBe(
+			'Type the site’s address as it shows in your browser, like www.example.org.'
+		);
 	});
 
-	it('says each thing that is wrong with the list once, and names no address', async () => {
-		// the boxes are on the screen holding what was ticked, so the sentence says what is wrong
-		// rather than repeating a value the operator is looking at.
+	it('says the first thing that is wrong with the list, and names no address', async () => {
+		// the chips show the selected sites, so the sentence says what is wrong
+		// rather than repeating a value the operator is looking at. one sentence: the design's are
+		// drawn one under a box (`siteSentence` in $lib/forms/input-schema.ts).
 		const { data } = await post(ORIGINS_FORM, {
-			allowed_origins: ['https:', 'http://a.example', 'https://ok.example']
+			allowed_origins: ['https:', 'http://a.example', 'https://ok.example'],
+			new_site: ''
 		});
 		const message = under(data, 'allowed_origins');
-		expect(message).toBe('invalid url, https only');
+		expect(message).toBe(
+			'Type the site’s address as it shows in your browser, like www.example.org.'
+		);
 	});
 
-	it('carries a body that never mentions the sites past every rule the schema states', async () => {
-		// a group with nothing ticked submits no key rather than an empty one, so this is the
-		// submission a rendered page actually makes. `.prefault([])` in `$lib/forms/input-schema.ts`
-		// feeds that absence through the rule, and the rule has nothing to say about it: a form may be
-		// on no site while the site it goes on is being made. so the save goes on to the list read,
-		// which is where it meets the handle this spec deliberately does not have — a 500 with no
-		// field error is the shape of "it got that far".
-		const { status, data } = await post(ORIGINS_FORM, {});
+	it('takes a site selected twice with no refusal, and goes on to the write', async () => {
+		// a 500 with no field error is the shape of "it got that far"; the one row it keeps is
+		// `$lib/server/forms/form-input.spec.ts`'s.
+		const { status, data } = await post(ORIGINS_FORM, {
+			allowed_origins: ['https://ok.example', 'https://OK.example'],
+			new_site: ''
+		});
 		expect(status).toBe(500);
 		expect(data.form.errors).toEqual({});
 		expect(data.form.message).toBeTypeOf('string');
 	});
 
-	it('reaches the deployment’s own list once every box is a usable site', async () => {
-		// past every rule a schema can state, the save asks which sites this deployment has listed —
-		// which is where it meets the database handle this spec deliberately does not have. a 500
-		// with no field error is the shape of "it got that far"; a refused group is a 400 with a
-		// sentence under the sites. what the read itself decides is
-		// `_app.admin.forms.$id.db.spec.ts`'.
+	it('carries a body that never mentions the sites past every rule the schema states', async () => {
+		// a group with nothing selected submits no key rather than an empty one, so this is the
+		// submission a rendered page actually makes. `.prefault([])` in `$lib/forms/input-schema.ts`
+		// feeds that absence through the rule, and the rule has nothing to say about it: a form may be
+		// on no site while the site it goes on is being made. so the save goes on to the write,
+		// which is where it meets the handle this spec deliberately does not have — a 500 with no
+		// field error is the shape of "it got that far".
+		// the deployer's screen always draws the site input, so an empty one is what arrives beside
+		// nothing selected.
+		const { status, data } = await post(ORIGINS_FORM, { new_site: '' });
+		expect(status).toBe(500);
+		expect(data.form.errors).toEqual({});
+		expect(data.form.message).toBeTypeOf('string');
+	});
+
+	it('reaches the write once every box is a usable site', async () => {
+		// past every rule a schema can state, the save writes the form — which is where it meets the
+		// database handle this spec deliberately does not have. a 500 with no field error is the shape
+		// of "it got that far"; a refused group is a 400 with a sentence under the sites. what the
+		// write itself does is `_app.admin.forms.$id.db.spec.ts`'.
 		const { status, data } = await post(ORIGINS_FORM, {
-			allowed_origins: ['https://acme.org']
+			allowed_origins: ['https://acme.org'],
+			new_site: ''
 		});
 		expect(status).toBe(500);
 		expect(data.form.errors).toEqual({});
@@ -331,6 +355,7 @@ describe('/admin/forms/[id] a body that names no form on this screen', () => {
 		});
 		const context = new RouterContextProvider();
 		context.set(database, NO_HANDLE);
+		context.set(staff, { id: STAFF_USER_ID } as never);
 
 		try {
 			await action({ request, context, params: { id: 'frm_x' } } as never);

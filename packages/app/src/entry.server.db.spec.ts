@@ -38,7 +38,6 @@ import * as campaignPage from './routes/$slug';
 import * as donorPage from './routes/_index';
 import * as fundraiserPage from './routes/f.$slug';
 import * as stripeWebhook from './routes/api.stripe.webhook';
-import * as sponsorEvents from './routes/api.sponsor.events';
 import * as publicApi from './routes/api.v1';
 import * as servedConfig from './routes/api.v1.forms.$id.config';
 import * as startFundraiser from './routes/fundraise._index';
@@ -228,12 +227,6 @@ const handle = createRequestHandler(
 			parentId: 'root',
 			path: 'api/stripe/webhook',
 			module: stripeWebhook
-		},
-		{
-			id: 'routes/api.sponsor.events',
-			parentId: 'root',
-			path: 'api/sponsor/events',
-			module: sponsorEvents
 		}
 	]),
 	'production'
@@ -585,10 +578,10 @@ const STRIPE_KEYS = {
 };
 
 /**
- * every hosted page mounts the form element, whose `/embed.js` and the runtime it injects are
- * this deployment's own files, so `'self'` in `script-src` is what loads them; the processors the
- * runtime injects are allowed by origin. the Donation page is the case above; the previews and the
- * program pages are below.
+ * every donor-facing page mounts the form element, whose `/embed.js` and the runtime it injects
+ * are this deployment's own files, so `'self'` in `script-src` is what loads them; the processors
+ * the runtime injects are allowed by origin. the Donation page is the case above; the previews and
+ * the program pages are below.
  */
 describe('a campaign’s address and a supporter’s fundraiser', () => {
 	const paths: Record<'a campaign' | 'a fundraiser', string | null> = {
