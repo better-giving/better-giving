@@ -10,7 +10,7 @@
  *   - `max(16px, 1em)`, twice: on the text boxes this sheet draws and on the registry's,
  *     `.ds-field-input`. iOS Safari zooms the page when a focused control computes below 16px, and
  *     this form is on someone else's page.
- *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.fee-note`, the `.hint` under the
+ *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.contribution-note`, the `.hint` under the
  *     note's consent, the notify press inside the tribute, the benefits panel's `.benefits-fine`
  *     and the labels of a saved pledge's transfer details. `em` compounds against a parent already
  *     at `--_t-sm`, so the step documented as 12px draws at 10.5px and lower — the floor is what
@@ -1430,9 +1430,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the fee, which is the one line of the receipt a donor operates rather than reads. it takes two of
- * the ledger's rows: the decision in the label column with its figure beside it in the column every
- * other figure is in, and under the decision what it does to the money.
+ * the fee, which is the one line of the receipt a donor operates rather than reads: the decision in
+ * the label column, with its figure beside it in the column every other figure is in.
  *
  * set off by a rule of its own while it is a decision, and only then. past the review step the
  * control is gone, the row is an entry in the account like the gift above it, and a second rule
@@ -1441,14 +1440,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 .row.fee:has(.fee-decision:not([hidden])) {
 	padding-block-start: var(--_sp2);
 	border-block-start: var(--_border) solid var(--_n6);
-}
-
-/*
- * the label column, under the decision's words: the figure column holds figures and nothing else,
- * on this row as on every other.
- */
-.fee-note {
-	grid-column: 1;
 }
 
 /*
@@ -1488,10 +1479,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * it is the label's own box, so a press on it is a press on the label and flips the switch. it is
  * painted over the words and under the switch, which is positioned after it, so the track keeps its
- * own hover. the gift's row above is out of its reach. the sentence under the words is not: it
- * stands closer under them than half the floor, so it lets a press through to the target rather
- * than paint over its lower edge — it is text a donor reads, and a press on it lands on the switch
- * it describes or on nothing at all.
+ * own hover. the gift's row above is out of its reach.
  */
 .fee-decision::before {
 	content: '';
@@ -1500,10 +1488,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	inset-block-start: 50%;
 	block-size: var(--_row-min);
 	margin-block-start: calc(var(--_row-min) / -2);
-}
-
-.fee-decision:not([hidden]) ~ .fee-note {
-	pointer-events: none;
 }
 
 /*
@@ -2170,9 +2154,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * ── the takeover screens ──────────────────────────────────────────────────────────────────────
  *
  * the confirm, the mandate, the verification screens, success and failure. every surface below is
- * unnamed: they are prose and semantic colour, and a host who could restyle the replaced total
- * struck through beside the new one, or the block naming the date a gift expires, could restyle it
- * into something a donor does not read.
+ * unnamed: they are prose and semantic colour, and a host who could restyle the block naming the
+ * date a gift expires could restyle it into something a donor does not read.
  */
 
 /* what the donor is being told, at body size rather than as fine print. */
@@ -2253,11 +2236,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the quiet lines inside the receipt block: under the fee decision, what it does to the money, and
- * under the total, the ongoing obligation or what has not happened. quieter than the rows they
- * qualify and never louder, the way `.hint` above is.
+ * the quiet lines inside the receipt block: under the contribution, who receives it and what it is
+ * for, and under the total, the ongoing obligation or what has not happened. quieter than the rows
+ * they qualify and never louder, the way `.hint` above is.
  */
-.fee-note,
+.contribution-note,
 .receipt-note {
 	margin: 0;
 	color: var(--_n11);
@@ -2267,9 +2250,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * with the floor `.mandate` below carries, and for its reason: it is the whole of what the card says
  * about where a donor's money goes, so a reader who cannot make out 11.25px at the smallest root
- * this component allows is a reader deciding the fee without the sentence explaining it.
+ * this component allows is a reader deciding on a contribution without the sentence explaining it.
  */
-.fee-note {
+.contribution-note {
 	/* raw-length-ok: the floor, for the reason above. */
 	font-size: max(12px, var(--_t-xs));
 }
@@ -2282,25 +2265,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  */
 .takeover .row.total .figure {
 	font-size: var(--_t-xl);
-}
-
-/*
- * the replaced total beside the new one, quieter than the figure owed. a wrapping line rather than
- * a third column: where the card is too narrow for both, the new total drops under the old one at
- * the same edge, and a column would take that width out of the label instead.
- */
-.row.total:has(> .shown-total:not([hidden])) {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-}
-
-.row.total:has(> .shown-total:not([hidden])) .row-label {
-	margin-inline-end: auto;
-}
-
-.shown-total {
-	color: var(--_n11);
 }
 
 /*

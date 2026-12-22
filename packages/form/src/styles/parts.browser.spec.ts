@@ -3130,25 +3130,20 @@ describe('the target under the fee decision', () => {
 	);
 
 	// a host column narrow enough to wrap the decision's words, which then fill the target's height
-	// themselves and leave no room over them to take back: the rule stays where it stood, and so does
-	// the sentence under them.
-	it('keeps the rule and the sentence off the words once they wrap', async () => {
+	// themselves and leave no room over them to take back: the rule stays where it stood.
+	it('keeps the rule off the words once they wrap', async () => {
 		const { host, shadow } = await mount();
 		host.style.cssText = 'display: block; inline-size: 200px';
 		await atReview(shadow);
 		const { above, below, words } = aroundTheRule(shadow);
 		const range = document.createRange();
 		range.selectNodeContents(words);
-		const note = shadow.querySelector('.fee-note') as HTMLElement;
 
 		expect(range.getClientRects().length, 'wrapped').toBeGreaterThan(1);
 		expect(
 			Math.abs(above - below),
 			`${above} over the rule, ${below} under it`
 		).toBeLessThanOrEqual(DEVICE_PIXEL);
-		expect(note.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			words.getBoundingClientRect().bottom
-		);
 	});
 
 	// 44px is the floor this component lays every target against (`--_row-min` in ./tokens.css),
@@ -3161,15 +3156,10 @@ describe('the target under the fee decision', () => {
 		const decision = shadow.querySelector('.fee-decision') as HTMLElement;
 		expect(decision.hidden).toBe(false);
 
-		// the sentence under the words stands inside the target's reach and lets the press through.
-		const note = shadow.querySelector('.fee-note') as HTMLElement;
-		const drawn = note.getBoundingClientRect();
-		expect(decision.contains(shadow.elementFromPoint(drawn.left + 1, drawn.top + 1))).toBe(true);
-
 		// the target is what a press lands on, not the box the words are laid out in, so it is read
-		// by pressing: down the switch's column and the words'. read with the sentence and the figure
-		// under it drawn, because those take their own presses and the floor is what is left clear of
-		// them, and again with both taken off the page, so the target's own reach is counted too.
+		// by pressing: down the switch's column and the words'. read with the figure beside it drawn,
+		// because that takes its own presses and the floor is what is left clear of it, and again with
+		// it taken off the page, so the target's own reach is counted too.
 		const words = decision.querySelector('.row-label') as HTMLElement;
 		const gift = (decision.closest('.row.fee') as HTMLElement)
 			.previousElementSibling as HTMLElement;
@@ -3192,11 +3182,9 @@ describe('the target under the fee decision', () => {
 			}
 		};
 
-		reached('the sentence drawn');
-		for (const beside of shadow.querySelectorAll<HTMLElement>('.fee-note, .row.fee .figure')) {
-			beside.style.visibility = 'hidden';
-		}
-		reached('the sentence taken off');
+		reached('the figure drawn');
+		(shadow.querySelector('.row.fee .figure') as HTMLElement).style.visibility = 'hidden';
+		reached('the figure taken off');
 	});
 
 	// the thumb is placed with logical insets and moved with a physical `translate`, so which way it
@@ -3239,8 +3227,8 @@ describe('the target under the fee decision', () => {
 	});
 
 	// and the track is deliberately under it. a hit box grown around the switch itself would be a
-	// second target inside the first, overlapping the sentence under the row — the label is the
-	// target, and the drawn control is what the target contains.
+	// second target inside the first — the label is the target, and the drawn control is what the
+	// target contains.
 	it('leaves the track itself under the floor, because the label is the target', async () => {
 		document.documentElement.style.fontSize = '15px';
 		const { shadow } = await mount();
@@ -3257,8 +3245,8 @@ describe('the target under the fee decision', () => {
 });
 
 // the decision's one line, laid out the way the gift's and the total's are: the words, the switch
-// that answers to them straight after, and the figure at the row's far edge on the words' baseline,
-// with the sentence under the lot. where the switch lands is a line break only a real engine takes.
+// that answers to them straight after, and the figure at the row's far edge on the words' baseline.
+// where the switch lands is a line break only a real engine takes.
 describe('the fee decision’s line', () => {
 	const SIZES = [
 		['375px', '15px'],
@@ -3271,20 +3259,16 @@ describe('the fee decision’s line', () => {
 
 	type Decision = {
 		readonly row: HTMLElement;
-		readonly decision: HTMLElement;
 		readonly words: HTMLElement;
 		readonly track: HTMLElement;
-		readonly note: HTMLElement;
 		readonly figure: HTMLElement;
 	};
 
 	function decisionOf(shadow: ShadowRoot): Decision {
 		return {
 			row: shadow.querySelector('.row.fee') as HTMLElement,
-			decision: shadow.querySelector('.fee-decision') as HTMLElement,
 			words: shadow.querySelector('.fee-decision > .row-label') as HTMLElement,
 			track: shadow.querySelector('.fee-decision [part~="checkbox"]') as HTMLElement,
-			note: shadow.querySelector('.fee-note') as HTMLElement,
 			figure: shadow.querySelector('.row.fee .figure') as HTMLElement
 		};
 	}
@@ -3382,27 +3366,6 @@ describe('the fee decision’s line', () => {
 			);
 			const off = baseline(figure) - baseline(words);
 			expect(Math.abs(off), `${off} off the words' baseline`).toBeLessThanOrEqual(DEVICE_PIXEL);
-		}
-	);
-
-	// the sentence is the next line of the row, a row's own gap under the decision's line, while the
-	// fee is covered; declined, the row states no sentence at all (`feeNote` in ../views.ts).
-	it.each(SIZES)(
-		'stands the sentence a row’s gap under the words, then draws none once declined, %s wide at a %s root',
-		async (width, root) => {
-			const { row, decision, track, note } = await at(width, root);
-			const gap = parseFloat(getComputedStyle(row).rowGap);
-			const under = () =>
-				note.getBoundingClientRect().top - decision.getBoundingClientRect().bottom;
-
-			expect(gap).toBeGreaterThan(0);
-			expect(Math.abs(under() - gap), `${under()} under the words, covered`).toBeLessThanOrEqual(
-				DEVICE_PIXEL
-			);
-			track.click();
-			await settle();
-			expect(note.hidden, 'the declined reading states no sentence').toBe(true);
-			expect(note.getBoundingClientRect().height, 'and takes no room').toBe(0);
 		}
 	);
 

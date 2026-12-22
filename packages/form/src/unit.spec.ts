@@ -252,14 +252,13 @@ describe('a coin gift’s review step', () => {
 			gift: 'About $2,250.00',
 			feeSwitch: 'Cover the processing fee',
 			fee: '+ about $22.73',
-			feeLine: 'You add about $22.73 toward the processing fee.',
 			totalLabel: 'Total',
 			total: 'About $2,272.73',
 			action: 'Continue'
 		});
 	});
 
-	it('names who pays the fee and adds nothing, with the switch off', () => {
+	it('states no fee and adds nothing, with the switch off', () => {
 		expect(
 			coinReview(ORG, {
 				quantity: '0.025',
@@ -271,12 +270,11 @@ describe('a coin gift’s review step', () => {
 			})
 		).toMatchObject({
 			fee: null,
-			feeLine: 'Cedar Fork Community Pantry Inc. pays the processing fee out of your gift.',
 			total: 'About $2,250.00'
 		});
 	});
 
-	it('states no fee and no fee line where the switch is on and the rail prices no fee', () => {
+	it('states no fee where the switch is on and the rail prices no fee', () => {
 		expect(
 			coinReview(ORG, {
 				quantity: '0.025',
@@ -286,6 +284,6 @@ describe('a coin gift’s review step', () => {
 				feeMinor: null,
 				totalMinor: 225_000
 			})
-		).toMatchObject({ fee: null, feeLine: null, total: 'About $2,250.00' });
+		).toMatchObject({ fee: null, total: 'About $2,250.00' });
 	});
 });

@@ -630,8 +630,6 @@ type Takeover = {
 	readonly receipt: Receipt;
 	/** what the receipt's total is called on this screen. */
 	readonly totalLabel: string;
-	/** the total the donor was last shown, struck through beside the one that replaced it. */
-	readonly shownTotal: string;
 	/** the line inside the receipt block, under the total. */
 	readonly receiptNote: string;
 	/** announced through the live region, for the reader who is not looking at the figure. */
@@ -698,7 +696,6 @@ const BLANK: Takeover = {
 	body: '',
 	receipt: 'none',
 	totalLabel: '',
-	shownTotal: '',
 	receiptNote: '',
 	announce: '',
 	arrival: '',
@@ -981,14 +978,10 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				heading: 'The total changed',
 				receipt: 'charged',
 				totalLabel: 'Charged today',
-				// both figures, because a total that moved between what the donor pressed and what
-				// authority charges is the one thing this screen exists to state. they are drawn on the
-				// total's own row, and a sentence repeating them on the card would say nothing more.
-				shownTotal: money(seen.shownTotalMinor),
 				receiptNote: recurring(state.quote.totalMinor, state.fv.frequency),
-				// always announced, in words the card does not draw: a strike is not reliably spoken.
-				// this screen renders only where the figure moved, so its existence is the news and
-				// there is no match left for an announcement to teach distrust of.
+				// always announced, with both figures, in words the card does not draw. this screen renders
+				// only where the figure moved, so its existence is the news and there is no match left for
+				// an announcement to teach distrust of.
 				announce: `${RECONCILIATION_LABELS.adjusted} It is now ${money(seen.totalMinor)}, not ${money(seen.shownTotalMinor)}.`,
 				// a different verb from Donate, the press that reached here, so this press reads as
 				// consent to the new figure and not as the first press asked for again. on a wallet
@@ -1254,8 +1247,7 @@ type DetailsField = {
  * rather than a second string kept in step with it — which is what makes WCAG 2.5.3 structural here
  * instead of maintained (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html). the
  * control carries no `aria-label`: one would replace the name with something a speech-input donor
- * cannot see, and what the decision does to the money is a line on the card (`feeNote` below) rather
- * than an elaboration only a screen reader is given.
+ * cannot see.
  *
  * it names the decision rather than the row. the row is called `Processing fee` on every screen
  * past the review step, where the decision has been made and the line is an entry in the account.
@@ -2704,10 +2696,6 @@ export function createCard(
 		feeBox,
 		make(doc, 'span', { class: 'switch-thumb' })
 	]);
-	// what the decision does, in both readings, and it is on the card rather than only in the box's
-	// accessible name: a sighted donor never reads a name, and the fee is the one line of the receipt
-	// where the figure alone does not say what was decided.
-	const feeNote = make(doc, 'p', { class: 'fee-note', id: 'fee-note', hidden: true });
 	// the label's last word and the switch, held in one run that never breaks (`.fee-tail` in
 	// ./styles/parts.css). chromium breaks before an atomic inline that does not fit whatever the text
 	// before it or an ancestor's `white-space` says, so a switch set after the words alone lands on a
@@ -2722,14 +2710,13 @@ export function createCard(
 	]);
 	// the same row read as an account rather than operated as a decision, which is every screen past
 	// the review step. two nodes rather than one relabelled: only one of them is ever on screen, and
-	// the ledger reading is a label beside a figure where the other is a label, a switch and a
-	// sentence under both — one node moved between those two shapes is a patch rebuilding its own
-	// subtree, and a relabelled control is one a screen reader hears change identity under it.
+	// the ledger reading is a label beside a figure where the other is a label and a switch — one
+	// node moved between those two shapes is a patch rebuilding its own subtree, and a relabelled
+	// control is one a screen reader hears change identity under it.
 	const feeName = make(doc, 'span', { class: 'row-label' }, ['Processing fee']);
 	const feeRow = make(doc, 'div', { class: 'row fee', hidden: true }, [
 		feeName,
 		feeDecision,
-		feeNote,
 		feeFigureName,
 		feeFigure
 	]);
@@ -2814,7 +2801,7 @@ export function createCard(
 		id: 'contribution-problem',
 		hidden: true
 	});
-	const contributionNote = make(doc, 'p', { class: 'fee-note', id: 'contribution-note' });
+	const contributionNote = make(doc, 'p', { class: 'contribution-note', id: 'contribution-note' });
 	/** which of `contributionLine`'s readings the note holds, so a patch that keeps it writes nothing. */
 	let contributionNoteDrawn = '';
 	const contributionRow = make(doc, 'div', { class: 'row contribution', hidden: true }, [
@@ -3008,14 +2995,7 @@ export function createCard(
 		programName
 	]);
 
-	// the total this one replaced, on the correction screen alone. outside the `<output>`, so it is
-	// never part of what that region says, and named in words because a strike is not reliably spoken.
-	const shownTotalFigure = make(doc, 'span');
-	const shownTotal = make(doc, 's', { class: 'shown-total', hidden: true }, [
-		make(doc, 'span', { class: 'vh' }, ['Was ']),
-		shownTotalFigure
-	]);
-	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, shownTotal, totalFigure]);
+	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure]);
 	const summary = make(doc, 'div', { part: part('summary') }, [
 		make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]),
 		// on the card only where the config asks a contribution, which is beside a sponsor alone.
@@ -4571,8 +4551,6 @@ export function createCard(
 		setText(takeoverBody, screen.body);
 		setHidden(takeoverBody, screen.body === '');
 		setHidden(takeoverStopped, !screen.programStopped);
-		setText(shownTotalFigure, screen.shownTotal);
-		setHidden(shownTotal, screen.shownTotal === '');
 		setText(mandateText, screen.mandate);
 		setHidden(mandateWell, screen.mandate === '');
 		setText(deadlineBlock, screen.deadline);
@@ -4660,12 +4638,8 @@ export function createCard(
 	 * a function because both paths through `updateSummary` below take it, including the one reached
 	 * with no gift value at all: a control left un-hidden there, or holding a decision the flow does
 	 * not, is a defect that renders perfectly.
-	 *
-	 * `consequence` empty is the row saying nothing about what the decision does — the line comes off
-	 * the card and off the box's description together, so nothing is described by a sentence that is
-	 * not on screen.
 	 */
-	function updateFeeDecision(api: DomApi, changeable: boolean, consequence: string): void {
+	function updateFeeDecision(api: DomApi, changeable: boolean): void {
 		setHidden(feeDecision, !changeable);
 		setHidden(feeName, changeable);
 		// the figure's name follows the visible label it stands in for, so the row is named once
@@ -4674,9 +4648,6 @@ export function createCard(
 		// (`updateSummary` below). read off the column rather than passed in, so the name cannot
 		// announce a figure the column does not hold.
 		setHidden(feeFigureName, !changeable || feeFigure.textContent === '');
-		setText(feeNote, consequence);
-		setHidden(feeNote, consequence === '');
-		toggleAttribute(feeBox, 'aria-describedby', consequence === '' ? null : 'fee-note');
 		// the box is set from the flow's answer rather than left holding its own, which is the rule
 		// the note disclosure keeps: a donor who walked forward and came back finds the switch reading
 		// the decision the total beside it was computed from.
@@ -4780,7 +4751,7 @@ export function createCard(
 			// value is one the flow answers a fee decision on. said here as well as below rather than
 			// left to the branch that has figures: a control this branch never touched would render,
 			// and would render holding whatever the last screen with figures put in it.
-			updateFeeDecision(api, false, '');
+			updateFeeDecision(api, false);
 			updateContribution(api, false);
 			return '';
 		}
@@ -4834,9 +4805,8 @@ export function createCard(
 		// the column holds what the donor pays, which is what every figure in this receipt is: the
 		// gift above it and the total under it are both money leaving the donor's account, and the
 		// column adds up down the card. a declined fee adds nothing to that and so states nothing —
-		// the switch beside it is what says the decision was made, and the line under it prices both
-		// sides of it, so a blank here is a column with nothing to add rather than a figure that
-		// failed to arrive.
+		// the switch beside it is what says the decision was made, so a blank here is a column with
+		// nothing to add rather than a figure that failed to arrive.
 		//
 		// the covered reading is blank on the same rule for the opposite cause: the rail prices the
 		// fee (`feeMinor` above), and a config that publishes no rule for it leaves nothing to add
@@ -4852,34 +4822,7 @@ export function createCard(
 			feeFigure,
 			coin !== undefined ? (coin.fee ?? '') : feeShown ? `+ ${money(feeMinor)}` : ''
 		);
-		// what covering does to the money, said only while the fee is covered.
-		//
-		// the covered reading says the org receives the whole gift. the rule states one percentage and
-		// one flat charge, and a card priced above it — issued outside the account's country, or
-		// settled through a currency conversion — is charged more, so on such a gift the org receives
-		// less than the sentence names. the sentence stands over that: the org is receiving rather
-		// than disbursing, and the donor's receipt is for what they paid either way (./fee.ts).
-		//
-		// a covered fee the rail has not priced states nothing: "receives the full $25.00" is true of
-		// the decision at that moment and reads as false, because the total beside it also says
-		// $25.00 and the line is the only thing on the row claiming anything is being added.
-		//
-		// a declined fee states nothing either, on every rail, a coin's included: a sentence saying
-		// the nonprofit pays the fee out of the gift reads as the nonprofit charging one.
-		//
-		// a contribution beside the gift is priced in the same sentence, the fee switch covering both
-		// (`estimateWithContribution` in ./fee.ts), so the sponsor receives the whole of it too.
-		const consequence =
-			api.feeToggle.pressed !== true
-				? ''
-				: coin !== undefined
-					? (coin.feeLine ?? '')
-					: !feeShown
-						? ''
-						: contributed > 0
-							? `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)} and ${sponsorShort} the full ${money(contributed)}.`
-							: `You add ${money(feeMinor)} so ${config.orgLegalName} receives the full ${money(fv.amountMinor)}.`;
-		updateFeeDecision(api, changeable, changeable ? consequence : '');
+		updateFeeDecision(api, changeable);
 		setText(totalFigure, coin?.total ?? money(totalMinor));
 		// what the total is called is the one thing that changes about this block across screens:
 		// the gift is charged today, or it is one a bank has not moved yet.

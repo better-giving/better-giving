@@ -755,7 +755,6 @@ describe('the crypto projection', () => {
 				giftLabel: '19 XRP gift',
 				gift: 'About $19.00',
 				fee: '+ about $0.20',
-				feeLine: 'You add about $0.20 toward the processing fee.',
 				total: 'About $19.20',
 				action: 'Continue'
 			}
@@ -777,7 +776,6 @@ describe('the crypto projection', () => {
 		expect(get().state).toMatchObject({
 			coinReview: {
 				fee: null,
-				feeLine: 'Acme Relief Fund pays the processing fee out of your gift.',
 				total: 'About $19.00'
 			}
 		});

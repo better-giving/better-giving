@@ -1452,11 +1452,10 @@ describe('the part vocabulary as rendered', () => {
 			'Step 2 of 3',
 			'Step 3 of 3'
 		]);
-		// the takeover's own surfaces: a host who could restyle the block naming a deadline, or the
-		// replaced total struck through, could restyle either into something a donor does not read.
+		// the takeover's own surfaces: a host who could restyle the block naming a deadline could
+		// restyle it into something a donor does not read.
 		expect(card.find('.takeover').hasAttribute('part')).toBe(false);
 		expect(card.find('.attention').hasAttribute('part')).toBe(false);
-		expect(card.find('.shown-total').hasAttribute('part')).toBe(false);
 		expect(card.find('.mandate').hasAttribute('part')).toBe(false);
 		expect(card.find('.receipt-slot').hasAttribute('part')).toBe(false);
 	});
@@ -3385,45 +3384,22 @@ describe('the review step', () => {
 		expect(box.checked).toBe(true);
 	});
 
-	// what covering does is on the card rather than in an accessible name, which a sighted donor
-	// never reads. declined, the row says nothing: a sentence saying the nonprofit pays the fee out
-	// of the gift reads as the nonprofit charging fees.
-	it('says what covering adds while the fee is covered, and nothing while it is not', async () => {
-		const card = await atReview();
-		expect(shows(card, '.fee-note')).toBe(
-			'You add $1.06 so Acme Relief Fund receives the full $25.00.'
-		);
+	// what covering adds is the row's figure, priced on the rail picked: ach at 0.8% and no flat charge
+	// is a different number from a card's. a sentence under the switch would only repeat it.
+	it.each([
+		['card', '+ $1.06'],
+		['ach', '+ $0.21']
+	] as const)(
+		'states what covering adds as the row’s figure alone, on %s',
+		async (method, figure) => {
+			const card = await atReview({ method });
 
-		press(card.find('.row.fee [part~="checkbox"]'));
-
-		expect(shows(card, '.fee-note')).toBe('');
-		expect(card.find('.row.fee [part~="checkbox"]').hasAttribute('aria-describedby')).toBe(false);
-	});
-
-	// the fee is priced per rail, so covering adds what the picked rail charges. ach at 0.8% and no
-	// flat charge is a different number.
-	it('says what covering adds on the rail picked', async () => {
-		const card = await atReview({ method: 'ach' });
-
-		expect(shows(card, '.fee-note')).toBe(
-			'You add $0.21 so Acme Relief Fund receives the full $25.00.'
-		);
-
-		press(card.find('.row.fee [part~="checkbox"]'));
-
-		expect(shows(card, '.fee-note')).toBe('');
-	});
-
-	// read out with the control rather than found by looking for it, the way a field's own sentence
-	// is: the line is what the decision means, and a donor who hears the label alone hears a switch
-	// with no consequence attached to it.
-	it('ties that line to the control it is about', async () => {
-		const card = await atReview();
-
-		expect(card.find('.row.fee [part~="checkbox"]').getAttribute('aria-describedby')).toBe(
-			card.find('.fee-note').id
-		);
-	});
+			const drawn = Array.from(card.find('.row.fee').children).filter(
+				(node) => !(node as HTMLElement).hidden && !node.classList.contains('vh')
+			);
+			expect(drawn.map((node) => node.textContent)).toEqual(['Cover the processing fee', figure]);
+		}
+	);
 
 	// the figure column is named once however the row is being read. while the row is a decision the
 	// label beside it names the control rather than the money, so without this the figure is the one
@@ -3521,7 +3497,6 @@ describe('the review step', () => {
 		expect(card.find('.row.fee').hidden).toBe(false);
 		expect(card.find('.row.fee .figure').textContent).toBe('');
 		expect(card.text('.fee-decision')).toBe('Cover the processing fee');
-		expect(shows(card, '.fee-note')).toBe('');
 	});
 
 	// and back again, on the same control: a decision a donor can only make once is a decision they
@@ -3549,24 +3524,6 @@ describe('the review step', () => {
 		expect(card.find('.row.fee .vh').hidden).toBe(true);
 		expect((card.find('.row.fee [part~="checkbox"]') as HTMLInputElement).checked).toBe(true);
 		expect(card.text('[part~="submit"]')).toBe('Donate $25.00');
-	});
-
-	// the line is held to the same rule as the figure. "receives the full $25.00" is true of the
-	// decision at that moment and reads as false: the total beside it also says $25.00, so the only
-	// thing on the row claiming anything is being added is the sentence saying it is.
-	it('says nothing about what covering does where nothing priced it', async () => {
-		const card = await atUnpricedReview();
-
-		expect(shows(card, '.fee-note')).toBe('');
-		expect(card.find('.row.fee [part~="checkbox"]').hasAttribute('aria-describedby')).toBe(false);
-	});
-
-	it('says nothing about a declined fee where nothing priced it either', async () => {
-		const card = await atUnpricedReview();
-
-		press(card.find('.row.fee [part~="checkbox"]'));
-
-		expect(shows(card, '.fee-note')).toBe('');
 	});
 
 	// 2.5.3. a donor driving this form by voice says the words they can see, so the name has to be
@@ -4807,16 +4764,11 @@ describe('the correction screen', () => {
 		expect(card.text('.takeover > [part~="submit"]')).toContain('Give $26.50');
 	});
 
-	it('strikes the replaced total beside the new one, and only on this screen', async () => {
+	it('draws the new total alone', async () => {
 		const card = await atCorrection();
 
-		expect(shows(card, '.row.total > s.shown-total')).toBe('Was $26.06');
-
-		dot(card, 2).click();
-		dot(card, 3).click();
-
-		expect(card.find('.step-give').hidden).toBe(false);
-		expect(card.find('.step-give .shown-total').hidden).toBe(true);
+		expect(shows(card, '.row.total')).toBe('Charged today$26.50');
+		expect(shows(card, '.takeover')).not.toContain('$26.06');
 	});
 
 	// always. this screen is reached only where the figure moved, so its existence is the news and
@@ -4836,7 +4788,6 @@ describe('the correction screen', () => {
 		const card = await atCorrection();
 
 		expect(card.find('.fee-decision').hidden).toBe(true);
-		expect(card.find('.fee-note').hidden).toBe(true);
 		expect(shows(card, '.row.fee > .row-label')).toBe('Processing fee');
 		expect(card.find('.row.fee .figure').textContent).toBe('+ $1.50');
 	});
@@ -8609,20 +8560,6 @@ describe('a crypto gift', () => {
 		expect(drawn(card.find('.step-give .aside'))).toBe(false);
 	});
 
-	it('says nothing under the fee switch while the fee is not covered', async () => {
-		const card = await onCoin();
-		await throughDetails(card);
-		expect(shows(card, '.step-give .fee-note')).toMatch(/^You add about \$\d+\.\d\d toward/);
-
-		press(card.find('.step-give .row.fee [part~="checkbox"]'));
-		await settle();
-
-		expect(shows(card, '.step-give .fee-note')).toBe('');
-		expect(
-			card.find('.step-give .row.fee [part~="checkbox"]').hasAttribute('aria-describedby')
-		).toBe(false);
-	});
-
 	it('mints the address on the review step’s Continue, and not before', async () => {
 		const quotes: QuoteRequest[] = [];
 		const card = await onCoin('USDT', {
@@ -11616,8 +11553,6 @@ describe('the contribution row', () => {
 			'Donation for Acme Relief Fund'
 		);
 		expect(card.text('.row.total .figure')).toBe('$30.00');
-		// the fee is not covered, so the fee row says nothing.
-		expect(card.find('#fee-note').hidden).toBe(true);
 		expect(shows(card, '#contribution-note')).toBe(
 			'Your contribution to Better Giving 501(c)(3) is separate from payment processing fees and goes directly to keeping this platform free for nonprofits. Thank you.'
 		);
@@ -12110,9 +12045,6 @@ describe('the contribution row', () => {
 
 		// $25.00 and $2.50 grossed up at 2.9% + 30¢.
 		expect(card.text('.row.fee .figure')).toBe('+ $1.14');
-		expect(card.text('#fee-note')).toBe(
-			'You add $1.14 so Acme Relief Fund receives the full $25.00 and Better Giving the full $2.50.'
-		);
 		expect(card.text('.row.total .figure')).toBe('$28.64');
 		expect(card.text('[part~="submit"]')).toBe('Donate $28.64');
 	});
@@ -12314,19 +12246,6 @@ describe('the contribution row', () => {
 		press(tile(card, 0));
 		await settle();
 		expect(card.all('[part~="summary"] .recipient')).toEqual([]);
-	});
-
-	it('says what covering adds on the gift and the contribution, and nothing once it is off', async () => {
-		const card = await atReview({ config: SPONSORED });
-		press(tile(card, 1));
-		await settle();
-		expect(card.text('#fee-note')).toBe(
-			'You add $1.21 so Acme Relief Fund receives the full $25.00 and Better Giving the full $5.00.'
-		);
-
-		press(card.find('.row.fee [part~="checkbox"]'));
-		await settle();
-		expect(shows(card, '#fee-note')).toBe('');
 	});
 
 	// the chips are drawn short and pressed tall: 24px at the default root with a 44px target that
