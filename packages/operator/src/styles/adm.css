@@ -2367,6 +2367,17 @@
 		margin-block-start: var(--admin-gap-inside);
 	}
 
+	/* a group named by a heading (a form's Sites) keeps the heading's size, so it cannot take the
+	   legend's class, but its sentence belongs to it the same way: close under the name, and the
+	   head's close step down to what it describes. */
+	.adm-fieldset > h2 + .adm-hint {
+		margin-block-start: var(--admin-space-1);
+	}
+
+	.adm-fieldset > h2 + .adm-hint + * {
+		margin-block-start: var(--admin-gap-inside);
+	}
+
 	/* a group standing among other questions is moated, and the moat is what tells a reader where
 	   it ends. `.adm-stack` gaps its items by `--admin-space-6` and this group steps its own children
 	   by `--admin-gap-items`, a step wider — so without one the last row of a group and the name of
