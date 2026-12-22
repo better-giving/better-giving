@@ -138,6 +138,8 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	// typed can be added as it is.
 	const noMatch =
 		collection.size > 0 ? null : query ? `No site matches ${typed.trim()}` : 'No sites available';
+	// drawn on the input and the list, not told to ark: closing its machine mid-word moves the caret to
+	// the end of the text.
 	const expanded = open && hasChoices && (member || noMatch === null);
 	const suggested = member || (query && !completeSite(query)) ? collection.firstValue : null;
 
@@ -180,6 +182,14 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
 		if (event.nativeEvent.isComposing || event.keyCode === 229) return;
 		const { key, currentTarget } = event;
+		const modified = event.ctrlKey || event.shiftKey || event.metaKey || event.altKey;
+		if (!member && (key === 'Home' || key === 'End') && !modified) {
+			// ark gives these to the list. an admin edits an address here, so they move in the text.
+			event.preventDefault();
+			const at = key === 'Home' ? 0 : currentTarget.value.length;
+			currentTarget.setSelectionRange(at, at);
+			return;
+		}
 		if (key === 'Enter' || (key === ',' && !member)) {
 			// ark handles Enter on a highlighted row. otherwise keep Enter from submitting the form.
 			if (
@@ -218,7 +228,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 			className="ds-field"
 			ids={{ input: inputId, label: labelId }}
 			collection={collection}
-			open={expanded}
+			open={open && hasChoices}
 			openOnClick
 			onOpenChange={(details) => setOpen(details.open)}
 			value={[]}
@@ -249,9 +259,14 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 				{showInput &&
 					(hasChoices ? (
 						<Combobox.Control className="ds-field-input-container ds-select-combo">
-							<Combobox.Input {...inputProps} className="adm-siteinput" name={newSite?.name} />
+							<Combobox.Input
+								{...inputProps}
+								className="adm-siteinput"
+								name={newSite?.name}
+								aria-expanded={expanded}
+							/>
 							<Mark name="chevron-down" className="ds-select-chevron" />
-							<Combobox.Content className="ds-listbox">
+							<Combobox.Content className="ds-listbox" hidden={!expanded}>
 								{collection.items.map((row) => {
 									const meta = otherForms(row.forms);
 									return (

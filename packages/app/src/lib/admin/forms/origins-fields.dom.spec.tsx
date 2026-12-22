@@ -64,10 +64,11 @@ function field(form: HTMLFormElement) {
 	return input;
 }
 
-async function type(input: HTMLInputElement, text: string) {
+async function type(input: HTMLInputElement, text: string, caret = text.length) {
 	const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
 	await act(async () => {
 		setter?.call(input, text);
+		input.setSelectionRange(caret, caret);
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 	});
 }
@@ -264,6 +265,7 @@ it('tells a member when no site is left to pick', async () => {
 	const form = group({ sites, member: true, selected: [BLOG, SHOP] });
 	await key(field(form), 'ArrowDown');
 	expect(form.querySelector('[role=option]')?.textContent).toBe('No sites available');
+	expect(form.querySelector('[role=status]')?.textContent).toBe('No sites available');
 });
 
 it('shows only the fixed site when a member has nothing to pick', () => {
@@ -315,4 +317,42 @@ it('lets an admin explicitly choose a matching subdomain with the keyboard or po
 	await type(input, 'example.org');
 	await act(async () => form.querySelector<HTMLElement>('[role=option]')?.click());
 	expect(selected(form)).toEqual([BLOG, SHOP]);
+});
+
+it('keeps the caret where an admin is typing when the last suggestion drops out', async () => {
+	const form = group({ sites });
+	const input = field(form);
+	await type(input, 'shop.example.org');
+	expect(input.getAttribute('aria-expanded')).toBe('true');
+	await type(input, 'wshop.example.org', 1);
+	expect(input.getAttribute('aria-expanded')).toBe('false');
+	expect(form.querySelector<HTMLElement>('.ds-listbox')?.hidden).toBe(true);
+	await act(async () => {
+		await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+	});
+	expect(input.selectionStart).toBe(1);
+});
+
+it('moves to either end of the typed address, not of the list', async () => {
+	const form = group({ sites });
+	const input = field(form);
+	await type(input, 'example.org');
+	expect(input.getAttribute('aria-expanded')).toBe('true');
+	await key(input, 'Home');
+	expect(input.selectionStart).toBe(0);
+	expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+	await key(input, 'End');
+	expect(input.selectionStart).toBe('example.org'.length);
+});
+
+it('leaves the list shut when a removed site becomes a suggestion again', async () => {
+	const form = group({ sites, selected: [BLOG, SHOP] });
+	const input = field(form);
+	await act(async () => input.click());
+	await press(form, 'Remove blog.example.org');
+	await act(async () => {
+		await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+	});
+	expect(input.getAttribute('aria-expanded')).toBe('false');
+	expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove shop.example.org');
 });
