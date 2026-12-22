@@ -8518,7 +8518,7 @@ describe('a crypto gift', () => {
 	opensTheUnitPanel();
 
 	it('reaches step 3 with the coin named in the receipt, the fee switch, and no payment box or method row', async () => {
-		const card = await onCoin();
+		const card = await onCoin('USDT', { config: { ...CRYPTO, receipts: true } });
 		await throughDetails(card);
 		const step = card.find('.step-give');
 
@@ -10539,7 +10539,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 	});
 
 	it('shows the gift alone in the receipt, the custodian box and the benefits, and Continue', async () => {
-		const card = await onIra();
+		const card = await onIra({ config: { ...PLEDGES, receipts: true } });
 
 		expect(shows(card, '.step-give .row:first-child')).toBe('One-time gift$25.00');
 		expect(card.find('.step-give .row.fee').hidden).toBe(true);
@@ -12466,7 +12466,7 @@ describe('the review step, per way to pay', () => {
 	it('draws no Donate and no method row beside a wallet’s own button, and makes that button’s press its own', async () => {
 		const asked: QuoteRequest[] = [];
 		const card = await atReview({
-			config: EVERY_RAIL,
+			config: { ...EVERY_RAIL, receipts: true },
 			wallets: ['apple_pay'],
 			method: 'apple_pay',
 			ports: {
