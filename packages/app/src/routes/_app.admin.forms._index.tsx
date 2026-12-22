@@ -190,9 +190,10 @@ const SAMPLE = (
 //
 // each record ends in the sites an operator has selected for that form, and every one of them is a
 // press. a site's press opens the embed card, because what an operator came for is the block to
-// paste into that page rather than a list of where the form is allowed. what the card hands over is two placements rather than one block — the runtime, once per page, and the
-// element, wherever the form appears — because that is the instruction an integrator is following,
-// and both are a value somebody takes away rather than one they read down a list.
+// paste into that page rather than a list of where the form is allowed. what the card hands over is
+// two placements rather than one block — the runtime, once per page, and the element, wherever the
+// form appears — because that is the instruction an integrator is following, and both are a value
+// somebody takes away rather than one they read down a list.
 //
 // because it writes no form, it gates nothing. a live form whose deployment has a blocker says
 // Not taking gifts beside its name, which is the one report this list makes of that state. the
