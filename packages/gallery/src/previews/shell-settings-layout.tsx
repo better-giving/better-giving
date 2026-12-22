@@ -10,15 +10,15 @@ import {
  * the first card is live (type in it, Save runs a second's write, holds Saved for two seconds and
  * goes back to pristine), and the three under it pin dirty, saving and saved.
  */
-function Notifications() {
+function OrganisationDetails() {
 	const [state, setState] = useState<SettingsSaveState>('pristine');
 	return (
-		<section className="ds-card" aria-labelledby="gallery-notifications">
+		<section className="ds-card" aria-labelledby="gallery-organisation">
 			<header className="ds-card-header">
-				<h2 id="gallery-notifications">Notifications</h2>
+				<h2 id="gallery-organisation">Organisation details</h2>
 			</header>
 			<form
-				id="gallery-notifications-form"
+				id="gallery-organisation-form"
 				className="ds-card-body"
 				onSubmit={(event) => {
 					event.preventDefault();
@@ -28,14 +28,13 @@ function Notifications() {
 				}}
 			>
 				<div className="ds-field">
-					<label className="ds-label" htmlFor="gallery-notification-email">
-						Notification email
+					<label className="ds-label" htmlFor="gallery-legal-name">
+						Legal name
 					</label>
 					<input
 						className="ds-field-input"
-						id="gallery-notification-email"
-						type="email"
-						defaultValue="alerts@greenfieldfoodbank.org"
+						id="gallery-legal-name"
+						defaultValue="Greenfield Food Bank"
 						onInput={() => setState('dirty')}
 					/>
 				</div>
@@ -43,8 +42,8 @@ function Notifications() {
 			<footer className="ds-card-footer">
 				<SettingsSave
 					state={state}
-					form="gallery-notifications-form"
-					saveLabel="Save address"
+					form="gallery-organisation-form"
+					saveLabel="Save details"
 					onDiscard={() => setState('pristine')}
 				/>
 			</footer>
@@ -57,7 +56,7 @@ const PINNED: SettingsSaveState[] = ['dirty', 'saving', 'saved'];
 export default function ShellSettingsLayoutPreview() {
 	return (
 		<SettingsLayout>
-			<Notifications />
+			<OrganisationDetails />
 			{PINNED.map((state) => (
 				<section className="ds-card" key={state} aria-label={`Save row, ${state}`}>
 					<footer className="ds-card-footer">

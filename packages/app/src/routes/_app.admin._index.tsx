@@ -2,7 +2,7 @@ import { DashboardScreen, SCREEN_TITLE } from '$lib/admin/dashboard';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formatMinor } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
-import { publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
+import { listJoinedMemberEmails, publishedOrigin, readAuthEnv, readPin } from '$lib/server/auth';
 import { readDonorSummary, readUnarchivedContactCount } from '$lib/server/contacts/queries';
 import { loadFailed } from '$lib/server/db/load-failure';
 import {
@@ -40,7 +40,7 @@ import type { Route } from './+types/_app.admin._index';
 //
 // two failure modes, which is the one thing on this screen that is not a projection. every
 // database read but one is the screen: the money, the gifts, the donor summary, the donor count,
-// whether any form exists, the month so far against the same days of last month, the newest
+// whether any form exists, whether anyone has joined, the month so far against the same days of last month, the newest
 // completed gifts, the quiet-week instants and the per-form split fail as one and land the reader
 // on the error boundary, because a card of noughts over a deployment that has taken gifts is a
 // figure an operator would act on. the commitments are a count over a table of their own and are
@@ -98,7 +98,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		readRecentGifts(db),
 		readGiftCollectedTimesWithin(db, quietWindow(now)),
 		readRaisedByFormWithin(db, byFormWindow(now)),
-		readFormNames(db)
+		readFormNames(db),
+		listJoinedMemberEmails(db)
 	]);
 	// guarded on its own, and the handler is attached in the same turn the read is started so the
 	// rejection is never an unhandled one when the screen's reads above throw first.
@@ -120,6 +121,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	let collectedTimes: Awaited<typeof screen>[7];
 	let byFormRaised: Awaited<typeof screen>[8];
 	let formNames: Awaited<typeof screen>[9];
+	let memberEmails: Awaited<typeof screen>[10];
 	try {
 		[
 			raised,
@@ -131,7 +133,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			recent,
 			collectedTimes,
 			byFormRaised,
-			formNames
+			formNames,
+			memberEmails
 		] = await screen;
 	} catch (e) {
 		console.error('loading the dashboard failed:', e);
@@ -226,7 +229,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		donors: { total: donorCount, thisMonth: donors.thisMonth },
 		// the Donation forms list's own rows: an archived form, and the one a page owns, count for
 		// nothing here as they are listed nowhere there.
-		hasForms
+		hasForms,
+		// the list an alert is sent to ($lib/server/email/alert.ts), so the warning and the sending
+		// never disagree on who is reached. an invitation nobody has taken up is not on it.
+		hasMembers: memberEmails.length > 0
 	};
 }
 

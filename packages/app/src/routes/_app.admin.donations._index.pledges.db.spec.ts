@@ -124,9 +124,9 @@ beforeEach(async () => {
 	);
 	await run(
 		stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
-		                          city, country, notification_email, created_at, updated_at)
+		                          city, country, created_at, updated_at)
 		 values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 'No goods or services were provided.',
-		         '412 Alder Lane', 'Cedar Fork', 'US', 'staff@cedarfork.org', 0, 0)`)
+		         '412 Alder Lane', 'Cedar Fork', 'US', 0, 0)`)
 	);
 	await run(
 		stmt(

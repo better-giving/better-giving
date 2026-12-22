@@ -1158,8 +1158,7 @@ describe('the stock and IRA (QCD) rails', () => {
 			expect(await tickerListed(db, 'C0')).toBe(true);
 		});
 
-		it('names MAIL_FROM to sec.gov where Settings has saved no notification address', async () => {
-			await run(stmt('delete from org_profile'));
+		it('names MAIL_FROM to sec.gov', async () => {
 			const sec = wholeFiles();
 			vi.stubGlobal('fetch', sec.fetch);
 

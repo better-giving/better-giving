@@ -72,8 +72,7 @@ const FULL: OrgProfileFormValues = {
 	city: 'Kigali',
 	region: 'Kigali City',
 	postal_code: '00000',
-	country: 'Rwanda',
-	notification_email: 'giving@example.org'
+	country: 'Rwanda'
 };
 
 async function rowCount(): Promise<number> {
@@ -110,8 +109,7 @@ describe('saveOrgProfile', () => {
 			city: 'Kigali',
 			region: 'Kigali City',
 			postalCode: '00000',
-			country: 'Rwanda',
-			notificationEmail: 'giving@example.org'
+			country: 'Rwanda'
 		});
 	});
 
@@ -140,8 +138,7 @@ describe('saveOrgProfile', () => {
 		expect(row).toMatchObject({
 			addressLine2: null,
 			region: null,
-			postalCode: null,
-			notificationEmail: null
+			postalCode: null
 		});
 	});
 

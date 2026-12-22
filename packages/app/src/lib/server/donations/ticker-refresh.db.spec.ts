@@ -236,7 +236,7 @@ describe('refreshTickers', () => {
 		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
 		expect(sec.requests.map((r) => r.url)).toEqual([EXCHANGE_FILE_URL, FUND_FILE_URL]);
 		for (const request of sec.requests) {
-			expect(request.headers.get('user-agent')).toBe('better-giving alerts@example.org');
+			expect(request.headers.get('user-agent')).toBe(`better-giving ${MAIL_FROM}`);
 		}
 		expect(sent).toEqual([]);
 	});
@@ -425,7 +425,7 @@ describe('refreshTickers', () => {
 		);
 
 		expect(sec.requests).toEqual([]);
-		expect(asked).toEqual(['better-giving alerts@example.org']);
+		expect(asked).toEqual([`better-giving ${MAIL_FROM}`]);
 		expect((await searchTickers(db, 'Z', 8)).map((row) => row.symbol)).toEqual(['ZED']);
 		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
 	});
@@ -607,8 +607,7 @@ describe('refreshTickers', () => {
 		expect(sent[0]?.text).toContain(EXCHANGE_FILE_URL);
 	});
 
-	it('names MAIL_FROM as the contact where no notifications address is saved', async () => {
-		await saveProfile(db, { notification_email: '' });
+	it('names MAIL_FROM as the contact', async () => {
 		const sec = wholeFiles();
 
 		await refresh(sec, recordingEmail().email);
@@ -620,8 +619,7 @@ describe('refreshTickers', () => {
 		expect(await searchTickers(db, 'OLD', 8)).toEqual([]);
 	});
 
-	it('still asks, naming no contact, where neither a notifications address nor MAIL_FROM is set', async () => {
-		await saveProfile(db, { notification_email: '' });
+	it('still asks, naming no contact, where MAIL_FROM is not set', async () => {
 		const sec = wholeFiles();
 
 		await refreshTickers(

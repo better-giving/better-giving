@@ -82,6 +82,7 @@ function data(over: Partial<DashboardData> = {}): DashboardData {
 		donateUrl: 'https://give.example/',
 		donors: { total: 412, thisMonth: 11 },
 		hasForms: true,
+		hasMembers: true,
 		...over
 	};
 }
@@ -306,6 +307,16 @@ describe('the dashboard of a new site', () => {
 		const withForms = await dashboard(fresh);
 		expect(withForms.querySelector('a[href="/admin/forms/new"]')).toBeNull();
 		expect(withForms.textContent).not.toContain('No donation forms yet');
+	});
+
+	it('warns that alerts reach nobody only while no member has joined, with the way to Members', async () => {
+		const withoutMembers = await dashboard(data({ hasMembers: false }));
+		const warning = withoutMembers.querySelector('.adm-banner--attention');
+		expect(warning?.querySelector('.adm-banner__word')?.textContent).toBe('Alerts reach nobody');
+		expect(warning?.querySelector('a')?.getAttribute('href')).toBe('/admin/members');
+
+		const withMembers = await dashboard(data());
+		expect(withMembers.querySelector('.adm-banner')).toBeNull();
 	});
 
 	/** a clipboard that refuses, which happy-dom has none of, and a clock the announcement's zero timer runs on. */

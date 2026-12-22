@@ -1,9 +1,11 @@
+import { eq } from 'drizzle-orm';
 import { createStaticHandler, type LoaderFunction, type MiddlewareFunction } from 'react-router';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAuth } from '$lib/server/auth';
+import { createAuth, inviteMember } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { donationRevenueAccount, postableId } from '$lib/server/db/accounts';
+import { authMemberInvitation, authUser } from '$lib/server/db/auth-schema';
 import { createDb, type Db } from '$lib/server/db/client';
 import { post, postingStatements, type PostingInput } from '$lib/server/ledger/posting';
 import { SERIES_MONTHS } from '$lib/server/months';
@@ -145,6 +147,7 @@ type Loaded = {
 	donateUrl: string;
 	donors: { total: number; thisMonth: number };
 	hasForms: boolean;
+	hasMembers: boolean;
 	currency: string;
 	monthToDate: {
 		raisedMinor: number;
@@ -632,6 +635,37 @@ async function disputeOn(donationId: string, outcome: 'won' | null = null): Prom
 
 /** the instant `days` before the clock. */
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+
+describe('/admin load — whether an alert reaches anyone', () => {
+	afterEach(async () => {
+		await db.delete(authMemberInvitation);
+		await db.delete(authUser).where(eq(authUser.id, 'member-1'));
+	});
+
+	// the deployer is signed in for every case, so each is a site where they alone have a row.
+	it('says nobody has joined where there is only the deployer', async () => {
+		expect((await runLoad()).hasMembers).toBe(false);
+	});
+
+	it('does not count an invitation nobody has taken up', async () => {
+		await inviteMember(db, { email: 'pending@example.org', now: NOW, invitedBy: null });
+
+		expect((await runLoad()).hasMembers).toBe(false);
+	});
+
+	it('says someone has once one member joins', async () => {
+		await db.insert(authUser).values({
+			id: 'member-1',
+			name: 'Amara',
+			email: 'amara@example.org',
+			emailVerified: true,
+			createdAt: NOW,
+			updatedAt: NOW
+		});
+
+		expect((await runLoad()).hasMembers).toBe(true);
+	});
+});
 
 describe('/admin load — this month against the same days of the last', () => {
 	it('sums the raised figure and the gifts of each side and judges them', async () => {

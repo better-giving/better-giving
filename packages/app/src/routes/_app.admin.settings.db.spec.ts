@@ -28,8 +28,8 @@ beforeEach(async () => {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
-		stmt(`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, notification_email, created_at, updated_at)
-		 values ('default', 'Riverbank Trust', '12-3456789', '1 Main St', 'Springfield', 'US', 'alerts@example.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, address_line1, city, country, created_at, updated_at)
+		 values ('default', 'Riverbank Trust', '12-3456789', '1 Main St', 'Springfield', 'US', 0, 0)`)
 	);
 });
 
@@ -43,7 +43,7 @@ function get(cookie: string): Promise<Response> {
 function post(cookie: string): Promise<Response> {
 	const body = new FormData();
 	body.set('legal_name', 'Hope Foundation');
-	body.set('notification_email', 'new@example.org');
+	body.set('mission', 'Feed every neighbour');
 	return request(
 		new Request(`${ORIGIN}/admin/settings`, {
 			method: 'POST',
@@ -56,7 +56,7 @@ function post(cookie: string): Promise<Response> {
 
 function storedProfile() {
 	return first<Record<string, unknown>>(
-		stmt('select legal_name, notification_email, updated_at from org_profile')
+		stmt('select legal_name, mission, updated_at from org_profile')
 	);
 }
 

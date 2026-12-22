@@ -11,7 +11,7 @@ pnpm install
 cp .env.example packages/app/.env                       # fill in ADMIN_PASSWORD at minimum
 echo 'DATABASE_URL="file:local.db"' >> packages/app/.env
 pnpm db:migrate
-pnpm db:seed          # the registered name, EIN and notification address a live form needs
+pnpm db:seed          # the registered name and EIN a live form needs
 pnpm dev              # http://localhost:5321
 ```
 

@@ -10,7 +10,7 @@ import type { EmailTemplate } from '../template';
 // the last of those is not a fault, and the shape holds for it because nothing here assumes
 // one: `action` is nullable, and the message that reports good news passes null rather than
 // inventing something for the reader to do. what makes it the same template as the others is
-// the audience and the address — it goes where they go, in the same voice, and a second
+// the audience — it goes where they go, in the same voice, and a second
 // template would be a second set of rules about both.
 //
 // pure, the same as the receipt: a model in, a subject and a body out, no database and no clock.
@@ -72,8 +72,8 @@ export function template(data: AdminAlertData): EmailTemplate {
 	};
 }
 
-/** what the address is for, said on every message that arrives at it. */
-export const FOOTER = 'Sent by your donations app. This address receives operational mail only.';
+/** why it arrived, said on every message: a member is reading it in their own inbox. */
+export const FOOTER = 'Sent by your donations app to every member.';
 
 /** `label: value`, one per line, in both arms. */
 function factLines(facts: readonly AlertFact[]): string[] {

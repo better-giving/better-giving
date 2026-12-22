@@ -108,8 +108,8 @@ beforeEach(async () => {
 		stmt('delete from pledge_rail'),
 		stmt('delete from contact'),
 		stmt('delete from org_profile'),
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 'staff@cedarfork.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 0, 0)`)
 	]);
 	await enablePledgeRail(db, { rail: 'stock', details: STOCK_DETAILS });
 	await enablePledgeRail(db, { rail: 'ira_qcd', details: IRA_DETAILS });

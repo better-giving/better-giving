@@ -22,7 +22,6 @@ export type OrgColumn =
 	| 'region'
 	| 'postal_code'
 	| 'country'
-	| 'notification_email'
 	| 'deductibility_statement';
 
 /**

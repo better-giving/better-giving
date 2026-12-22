@@ -9,16 +9,13 @@
 -- cache: the local database file is deleted and rebuilt whenever the state goes stale, and this is
 -- what fills it again.
 --
--- **it finishes two of the five set-up jobs, both of them rows on `org_profile`**
--- (src/lib/server/config/readiness.ts): `organisation`, which is the registered name and the EIN
--- a donation form is refused without, and `notifications`, which is the address operational mail
--- goes to. the gate in src/routes/_app.tsx draws the set-up screen in place of every dashboard
--- screen until all five read done.
+-- **it finishes one of the four set-up jobs, `organisation`**
+-- (src/lib/server/config/readiness.ts): the registered name and the EIN a donation form is refused
+-- without, both on `org_profile`.
 --
 -- **the other three are nothing this file could write.** `payments` and `smtp` are deploy-time
 -- values a contributor puts in `.env` (src/lib/server/config/env.ts) and never rows, and
--- `password` is one too. so a checkout that has run this still meets the gate on those three, and
--- that is the whole of what is left.
+-- `password` is one too.
 --
 -- **no form is put on a site, and none needs to be.** a checkout serves its own donation page on
 -- the app's own route at `/` (src/routes/_index.tsx), which takes gifts without an external site.
@@ -32,7 +29,7 @@
 -- Donation page, which the dashboard makes on first need with its one fixed layout.
 --
 -- **re-running it is safe.** the row is a singleton pinned to `default` by `org_profile_id_check`,
--- and the conflict arm fills only a column that is still empty — an EIN or an address typed on the
+-- and the conflict arm fills only a column that is still empty — an EIN typed on the
 -- console since the first run survives every later one. `legal_name` is NOT NULL, so a row that
 -- exists already has one and the arm leaves it alone. every photo, form and campaign is written
 -- under a fixed id and skipped where any unique key of its table is already held, so a campaign a
@@ -47,12 +44,11 @@
 
 begin;
 
-insert into org_profile (id, legal_name, tax_id, notification_email, mission, vision, created_at, updated_at)
+insert into org_profile (id, legal_name, tax_id, mission, vision, created_at, updated_at)
 values (
 	'default',
 	'Example Foundation',
 	'12-3456789',
-	'ops@example.org',
 	'We get good food to every family in the valley. No forms, no questions, no one turned away.',
 	'A valley where no one wonders where their next meal is coming from.',
 	-- milliseconds, which is what `timestamp_ms` means on these two columns in
@@ -62,7 +58,6 @@ values (
 )
 on conflict(id) do update set
 	tax_id = coalesce(org_profile.tax_id, excluded.tax_id),
-	notification_email = coalesce(org_profile.notification_email, excluded.notification_email),
 	mission = coalesce(org_profile.mission, excluded.mission),
 	vision = coalesce(org_profile.vision, excluded.vision),
 	updated_at = excluded.updated_at;

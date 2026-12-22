@@ -97,8 +97,8 @@ beforeEach(async () => {
 		stmt('delete from org_profile'),
 		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
 		      values ('01900000-0000-7000-8000-00000000a001', 'Cedar Fork Staff', 'staff@cedarfork.org', 1, 0, 0)`),
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 'staff@cedarfork.org', 0, 0)`),
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		      values ('default', 'Cedar Fork Community Pantry Inc.', '47-3829105', 0, 0)`),
 		stmt(
 			`insert into pledge (id, method, contact_id, currency, reference, ticker, shares_millionths, form_id, created_at)
 			 values (?, 'stock', ?, 'USD', 'CFCP-AAPL-7Q2D', 'AAPL', 50000000, ?, 0)`,

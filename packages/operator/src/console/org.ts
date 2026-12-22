@@ -47,7 +47,6 @@ export const ORG_PROFILE_FIELDS = [
 	'region',
 	'postal_code',
 	'country',
-	'notification_email',
 	'mission',
 	'vision',
 	'brand_colour'

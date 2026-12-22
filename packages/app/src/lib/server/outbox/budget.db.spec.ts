@@ -241,8 +241,8 @@ describe('the webhook run', () => {
 		);
 		await run(stmt('delete from org_profile'));
 		await run(
-			stmt(`insert into org_profile (id, legal_name, notification_email, created_at, updated_at)
-			 values ('default', 'Hope Foundation', 'ops@hope.example', 0, 0)`)
+			stmt(`insert into org_profile (id, legal_name, created_at, updated_at)
+			 values ('default', 'Hope Foundation', 0, 0)`)
 		);
 	});
 
@@ -358,8 +358,8 @@ describe('the QuickBooks run', () => {
 			 values ('01900000-0000-7000-8000-00000000a001', 'Hope Ops', 'ops@hope.example', 1, 0, 0)`)
 		);
 		await run(
-			stmt(`insert into org_profile (id, legal_name, notification_email, created_at, updated_at)
-			 values ('default', 'Hope Foundation', 'ops@hope.example', 0, 0)`)
+			stmt(`insert into org_profile (id, legal_name, created_at, updated_at)
+			 values ('default', 'Hope Foundation', 0, 0)`)
 		);
 	});
 

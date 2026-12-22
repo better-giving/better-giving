@@ -25,8 +25,6 @@ const ORG_FLAGS = [
 	'Springfield',
 	'--country',
 	'United States',
-	'--notification-email',
-	'giving@riverbank.example',
 	'--member-email',
 	'nadia@riverbank.example'
 ];

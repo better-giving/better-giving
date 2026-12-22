@@ -42,7 +42,7 @@ const FORM_ID = 'frm_adminformstest1';
 
 let db: Db;
 let request: RouteRequester;
-/** the bindings of a deployment whose five set-up jobs are done. */
+/** the bindings of a deployment whose four set-up jobs are done. */
 let bindings: Env;
 let session: string;
 

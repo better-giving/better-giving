@@ -1,6 +1,7 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { CopyControl } from '@better-giving/operator/components/controls/CopyControl';
 import { Column } from '@better-giving/operator/components/shell/Layout';
+import { Banner } from '@better-giving/operator/components/status/Banner';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { type CSSProperties, type ReactNode, useId, useState } from 'react';
 import { href, Link } from 'react-router';
@@ -66,6 +67,8 @@ export type DashboardData = {
 	readonly donateUrl: string;
 	readonly donors: { readonly total: number; readonly thisMonth: number };
 	readonly hasForms: boolean;
+	/** whether anyone has joined as a member, which is who alert emails go to. */
+	readonly hasMembers: boolean;
 };
 
 /** the screen's name, in its heading and in the document title. */
@@ -704,6 +707,19 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
 					)
 				}
 			/>
+			{data.hasMembers ? null : (
+				<Banner
+					tone="attention"
+					word="Alerts reach nobody"
+					actions={
+						<Button as={Link} to={href('/admin/members')}>
+							Open Members
+						</Button>
+					}
+				>
+					Email alerts go to members, and nobody has joined yet.
+				</Banner>
+			)}
 			{data.hasForms ? null : (
 				<p>
 					No donation forms yet. <Link to={href('/admin/forms/new')}>Create a donation form</Link>

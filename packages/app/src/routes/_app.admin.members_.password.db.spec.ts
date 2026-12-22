@@ -90,7 +90,7 @@ beforeEach(async () => {
 });
 
 /**
- * the one row the five set-up jobs are read off, so this deployment reads as finished.
+ * the one row the four set-up jobs are read off, so this deployment reads as finished.
  *
  * the same shape ./_app.admin.members.db.spec.ts states, and for the same reason: a screen
  * that is only served behind the gate has to be tested on a deployment somebody finished setting
@@ -98,8 +98,8 @@ beforeEach(async () => {
  */
 async function finished(): Promise<void> {
 	await run(
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		 values ('default', 'Riverbank Trust', '12-3456789', 'alerts@example.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		 values ('default', 'Riverbank Trust', '12-3456789', 0, 0)`)
 	);
 }
 

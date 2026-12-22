@@ -5,7 +5,7 @@ import type { ConfigEnv } from './env';
 import type { SetupFacts } from './readiness';
 import { setupReadiness } from './readiness';
 
-// the five lines this deployment draws about its own set-up.
+// the four lines this deployment draws about its own set-up.
 //
 // every fact is handed in (./readiness.ts), so all of it is looked at with no database and no
 // platform env — which is what makes this a pure-value spec rather than a `*.db.spec.ts`
@@ -14,14 +14,13 @@ import { setupReadiness } from './readiness';
 // **the words are asserted through the shared record and never spelled here.** a case quoting
 // `Configured` would pass while `@better-giving/operator/setup-folds` said something else.
 
-/** a profile with both identity fields filled in and no address to reach anyone at. */
+/** a profile with both identity fields filled in. */
 const filledIn = {
 	legalName: 'Ridgeline Trust',
-	taxId: '12-3456789',
-	notificationEmail: null
+	taxId: '12-3456789'
 } as unknown as OrgProfile;
 
-/** every value the five read set, which is the deployment nothing is outstanding on. */
+/** every value the four read set, which is the deployment nothing is outstanding on. */
 const allSet: ConfigEnv = {
 	STRIPE_SECRET_KEY: 'sk_live_x',
 	STRIPE_PUBLISHABLE_KEY: 'pk_live_x',
@@ -60,7 +59,7 @@ const nowpaymentsPair: ConfigEnv = {
 
 const facts = (over: Partial<SetupFacts> = {}): SetupFacts => ({
 	password: true,
-	profile: { ...filledIn, notificationEmail: 'alerts@example.org' } as OrgProfile,
+	profile: filledIn,
 	config: allSet,
 	...over
 });
@@ -71,10 +70,10 @@ const line = (over: Partial<SetupFacts>, id: string) => {
 	return found;
 };
 
-describe('a deployment with all five done', () => {
+describe('a deployment with all four done', () => {
 	const lines = setupReadiness(facts());
 
-	it('draws the five in the order both surfaces read them', () => {
+	it('draws the four in the order both surfaces read them', () => {
 		expect(lines.map((one) => one.id)).toEqual([...SETUP_JOBS]);
 	});
 
@@ -85,7 +84,7 @@ describe('a deployment with all five done', () => {
 	it('has nothing outstanding and so draws no sentence on any line', () => {
 		expect(lines.every((one) => one.state === 'ready')).toBe(true);
 		expect(lines.every((one) => one.word === JOB_WORDS.ready)).toBe(true);
-		expect(lines.map((one) => one.note)).toEqual([null, null, null, null, null]);
+		expect(lines.map((one) => one.note)).toEqual([null, null, null, null]);
 	});
 });
 
@@ -170,21 +169,13 @@ describe('one job at a time left undone', () => {
 		expect(line({ config: allSet }, 'smtp').state).toBe('ready');
 	});
 
-	it('holds notifications incomplete while no address is stored', () => {
-		expect(line({ profile: filledIn }, 'notifications').state).toBe('todo');
-	});
-
-	it('holds every one of the five incomplete on a deployment set up for nothing', () => {
+	it('holds every one of the four incomplete on a deployment set up for nothing', () => {
 		const nothing = setupReadiness({ password: false, profile: null, config: {} });
 		expect(nothing.every((one) => one.state === 'todo')).toBe(true);
 		// a sentence is what a row adds where its label cannot say what the job is for, which is
-		// `SMTP` and `Notifications` and nothing else: three rows saying `Incomplete` over a
-		// sentence saying so would be the word spelled twice.
-		expect(nothing.filter((one) => one.note !== null).map((one) => one.id)).toEqual([
-			'smtp',
-			'notifications'
-		]);
+		// `SMTP` and nothing else: three rows saying `Incomplete` over a sentence saying so would
+		// be the word spelled twice.
+		expect(nothing.filter((one) => one.note !== null).map((one) => one.id)).toEqual(['smtp']);
 		expect(nothing.find((one) => one.id === 'smtp')?.note).toBe(JOB_NOTES.smtp);
-		expect(nothing.find((one) => one.id === 'notifications')?.note).toBe(JOB_NOTES.notifications);
 	});
 });

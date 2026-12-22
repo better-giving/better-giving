@@ -1,9 +1,9 @@
 /**
- * the names of the five set-up folds an operator meets, which are the five jobs a deployment's
+ * the names of the four set-up folds an operator meets, which are the four jobs a deployment's
  * set-up is read as.
  *
  * one spelling, so the place an operator is sent to and the sentence sending them there call it
- * the same thing: packages/app/src/lib/server/config/readiness.ts reads the five as a reading and
+ * the same thing: packages/app/src/lib/server/config/readiness.ts reads the four as a reading and
  * offers no control, and the mail and form refusals under packages/app/src/lib/server/ name
  * {@link IDENTITY_FOLD}.
  *
@@ -16,17 +16,17 @@
  */
 
 /**
- * one of the five folds.
+ * one of the four folds.
  *
  * an id is a slot rather than a label: the deployment reads one line for each of
  * {@link SETUP_JOBS} and takes each line's label from {@link FOLD_LABELS}.
  */
-export type SetupFoldId = 'password' | 'organisation' | 'payments' | 'smtp' | 'notifications';
+export type SetupFoldId = 'password' | 'organisation' | 'payments' | 'smtp';
 
 /**
- * the five jobs a deployment's set-up is read as, in the order it reads them.
+ * the four jobs a deployment's set-up is read as, in the order it reads them.
  *
- * the same five as {@link SetupFoldId}, stated again as a list because the order is what the
+ * the same four as {@link SetupFoldId}, stated again as a list because the order is what the
  * deployment reads its lines in and a union carries none. `satisfies` checks one way only: a job
  * that is no fold has no label to be drawn under, and fails here, while a fold left off this list
  * is not caught.
@@ -35,11 +35,10 @@ export const SETUP_JOBS = [
 	'password',
 	'organisation',
 	'payments',
-	'smtp',
-	'notifications'
+	'smtp'
 ] as const satisfies readonly SetupFoldId[];
 
-/** one of the five. */
+/** one of the four. */
 export type SetupJobId = (typeof SETUP_JOBS)[number];
 
 /**
@@ -54,12 +53,11 @@ export type SetupJobState = 'ready' | 'todo';
  * the fold an operator opens to find one of the organisation profile's boxes, in the words that
  * fold carries.
  *
- * two names rather than two entries in the record below, because a refusal on a profile box names
+ * a name rather than an entry in the record below, because a refusal on a profile box names
  * the fold to go and open, and a fold called one thing where it stands and another in the sentence
  * sending somebody to it is a scavenger hunt.
  */
 export const IDENTITY_FOLD = 'Organisation details';
-export const NOTIFICATIONS_FOLD = 'Notifications';
 
 /**
  * what each fold is called wherever it is drawn.
@@ -70,33 +68,29 @@ export const FOLD_LABELS: Record<SetupFoldId, string> = {
 	password: 'Dashboard password',
 	organisation: IDENTITY_FOLD,
 	payments: 'Donation processor',
-	// spelled here rather than beside the two above: those two name rows a refused profile box
-	// sends an operator to, and this job draws none of them. `SMTP` is a protocol and names no job,
+	// spelled here rather than beside the name above: that one names a row a refused profile box
+	// sends an operator to, and this job draws none. `SMTP` is a protocol and names no job,
 	// which is why the note below is the one that has to say which jobs wait on it.
-	smtp: 'SMTP',
-	notifications: NOTIFICATIONS_FOLD
+	smtp: 'SMTP'
 };
 
 /**
- * the sentence a row carries where its label cannot say what the job is for, and there are two.
+ * the sentence a row carries where its label cannot say what the job is for, and there is one.
  *
  * a note is drawn only beside `Incomplete`, so a sentence saying that the job is unfinished is the
  * word beside it spelled a second time. three labels above name what their job is for and stand
  * on their own. `SMTP` names a protocol, so the mail an operator is being asked to set up is the
- * one fact that row cannot carry by itself; `Notifications` names a kind of message and not who
- * it reaches, and the address behind the fold is the operator's own rather than a donor's.
+ * one fact that row cannot carry by itself.
  */
 export const JOB_NOTES: Partial<Record<SetupJobId, string>> = {
-	smtp: 'So this deployment can send email on your behalf: receipts to donors, and notice to you.',
-	notifications:
-		'Where this deployment reaches you about the donations it takes and anything that goes wrong.'
+	smtp: 'So this deployment can send email on your behalf: receipts to donors, and notice to members.'
 };
 
 /**
  * the word one job's state is read under: two words for two states, and not a word per job.
  *
  * **a status word has to read standing on its own.** a job's line is read on its own, and an
- * operator lands on it without the other four in front of them. `Not yet` and `None yet` only say
+ * operator lands on it without the other three in front of them. `Not yet` and `None yet` only say
  * anything while a reader is scanning top to bottom and can see they are the odd ones out; alone
  * beside a label, they are a word to work out rather than a state to act on. `Configured` and
  * `Incomplete` each say the whole thing on their own line.

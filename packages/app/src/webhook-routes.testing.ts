@@ -28,7 +28,7 @@ export function deployed(): Env {
 	return deployedBindings(PASSWORD);
 }
 
-/** every table these specs write emptied, and the one row the five set-up jobs are read off. */
+/** every table these specs write emptied, and the one row the four set-up jobs are read off. */
 export async function freshDeployment(): Promise<void> {
 	for (const table of [
 		'webhook_delivery',
@@ -46,29 +46,28 @@ export async function freshDeployment(): Promise<void> {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		 values ('default', 'Riverbank Trust', '12-3456789', 'alerts@example.org', 0, 0)`)
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		 values ('default', 'Riverbank Trust', '12-3456789', 0, 0)`)
 	);
 }
 
 /**
- * a deployment whose five set-up jobs are done (`SETUP_JOBS` in
+ * a deployment whose four set-up jobs are done (`SETUP_JOBS` in
  * `@better-giving/operator/setup-folds`), for a spec that mounts a screen under the layout and
  * wants an organisation, processor keys and mail in place.
  *
  * answers the bindings to send each request with, `password` being the staff password the spec
- * signs in with, and writes the one row the jobs are read off: the registered name and EIN and the
- * notifications address, each filled only where the spec's own profile left it blank. a profile the
+ * signs in with, and writes the one row the jobs are read off: the registered name and EIN,
+ * the EIN filled only where the spec's own profile left it blank. a profile the
  * spec wrote first keeps every column it set, so a case about what a screen shows of the identity
  * still reads its own values. call it after the spec has emptied and refilled `org_profile`.
  */
 export async function finishSetup(password: string): Promise<Env> {
 	await run(
-		stmt(`insert into org_profile (id, legal_name, tax_id, notification_email, created_at, updated_at)
-		 values ('default', 'Riverbank Trust', '12-3456789', 'alerts@example.org', 0, 0)
+		stmt(`insert into org_profile (id, legal_name, tax_id, created_at, updated_at)
+		 values ('default', 'Riverbank Trust', '12-3456789', 0, 0)
 		 on conflict (id) do update set
-		   tax_id = coalesce(tax_id, excluded.tax_id),
-		   notification_email = coalesce(notification_email, excluded.notification_email)`)
+		   tax_id = coalesce(tax_id, excluded.tax_id)`)
 	);
 	return deployedBindings(password);
 }

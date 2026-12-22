@@ -130,7 +130,6 @@ type BaseOrgProfile = {
 	readonly region: string | null;
 	readonly postalCode: string | null;
 	readonly country: string;
-	readonly notificationEmail: string | null;
 	readonly mission: string | null;
 	readonly vision: string | null;
 	/** lowercase `#rrggbb`. */
@@ -196,15 +195,14 @@ const CLEAN_FIELDS = z.object({
 	region: cleanText,
 	postal_code: cleanText,
 	country: cleanText,
-	notification_email: cleanText,
 	mission: cleanText,
 	vision: cleanText,
 	brand_colour: cleanText
 });
 
 /**
- * the check stage: the caps, the five fields that must be filled in, what an EIN must look like
- * and the one thing an email must look like.
+ * the check stage: the caps, the five fields that must be filled in, and what an EIN must look
+ * like.
  *
  * the keys are the form field names, which is what makes `issue.path[0]` an error key with
  * nothing to translate. every rule is `ORG_PROFILE_FIELD_RULES` in
@@ -241,7 +239,6 @@ function fieldLimits(optional: ReadonlySet<OptionalOrgField>) {
 		country: optional.has('country')
 			? ORG_PROFILE_FIELD_RULES.country.nullable()
 			: ORG_PROFILE_FIELD_RULES.country,
-		notification_email: ORG_PROFILE_FIELD_RULES.notification_email.nullable(),
 		mission: ORG_PROFILE_FIELD_RULES.mission.nullable(),
 		vision: ORG_PROFILE_FIELD_RULES.vision.nullable(),
 		brand_colour: ORG_PROFILE_FIELD_RULES.brand_colour.nullable()
@@ -312,7 +309,6 @@ export function parseOrgProfile<TOptional extends OptionalOrgField = never>(
 			region: limits.data.region,
 			postalCode: limits.data.postal_code,
 			country: limits.data.country,
-			notificationEmail: limits.data.notification_email,
 			mission: limits.data.mission,
 			vision: limits.data.vision,
 			brandColour: limits.data.brand_colour,
@@ -341,23 +337,6 @@ export function orgProfileValues(body: FormData): OrgProfileFormValues {
 		if (typeof value === 'string') values[field] = value;
 	}
 	return values;
-}
-
-/**
- * the notification address as its own save takes it: trimmed, a blank `null`, and otherwise held to
- * the one rule `FIELD_LIMITS` holds it to in a whole-profile save.
- */
-export function parseNotificationEmail(
-	value: string | undefined
-):
-	| { readonly ok: true; readonly value: string | null }
-	| { readonly ok: false; readonly error: string } {
-	const read = FIELD_LIMITS.shape.notification_email.safeParse(
-		CLEAN_FIELDS.shape.notification_email.parse(value)
-	);
-	return read.success
-		? { ok: true, value: read.data }
-		: { ok: false, error: read.error.issues.at(-1)?.message ?? read.error.message };
 }
 
 /**

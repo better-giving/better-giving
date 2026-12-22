@@ -38,7 +38,7 @@ const PASSWORD = 'a-long-enough-password';
 
 let db: Db;
 let request: RouteRequester;
-/** the bindings of a deployment whose five set-up jobs are done: what `request` is sent with. */
+/** the bindings of a deployment whose four set-up jobs are done: what `request` is sent with. */
 let bindings: Env;
 let session: string;
 

@@ -31,7 +31,6 @@ const groups: ShellProps['groups'] = [
 						label: 'Organisation details',
 						mark: 'building-2'
 					},
-					{ href: '/admin/settings/notifications', label: 'Notifications', mark: 'bell' },
 					{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
 				]
 			}
@@ -137,7 +136,7 @@ describe('the Settings parent', () => {
 		const root = render(
 			Shell,
 			props({
-				current: { label: 'Settings', kind: 'section', child: '/admin/settings/notifications' }
+				current: { label: 'Settings', kind: 'section', child: '/admin/settings/mail' }
 			})
 		);
 
@@ -149,7 +148,7 @@ describe('the Settings parent', () => {
 		expect(list?.getAttribute('aria-label')).toBe('Settings sections');
 		const marked = [...(list?.querySelectorAll('[aria-current]') ?? [])];
 		expect(marked.map((link) => [link.textContent, link.getAttribute('aria-current')])).toEqual([
-			['Notifications', 'page']
+			['Mail', 'page']
 		]);
 		expect(parent(root).hasAttribute('aria-current')).toBe(false);
 	});

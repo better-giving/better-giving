@@ -22,7 +22,6 @@ import { Shell, type ShellProps } from '@better-giving/operator/components/shell
  */
 const settings = [
 	{ href: '/admin/settings/organisation', label: 'Organisation details', mark: 'building-2' },
-	{ href: '/admin/settings/notifications', label: 'Notifications', mark: 'bell' },
 	{ href: '/admin/settings/mail', label: 'Mail', mark: 'mail' }
 ] as const;
 
@@ -71,9 +70,9 @@ export default function ShellShellPreview() {
 		<div className="adm-stack">
 			<Shell
 				{...common}
-				current={{ label: 'Settings', kind: 'section', child: '/admin/settings/notifications' }}
+				current={{ label: 'Settings', kind: 'section', child: '/admin/settings/mail' }}
 			>
-				<PageHeading title="Notifications" />
+				<PageHeading title="Mail" />
 			</Shell>
 			<Shell {...common} current={{ label: 'Gifts', kind: 'page' }}>
 				<PageHeading

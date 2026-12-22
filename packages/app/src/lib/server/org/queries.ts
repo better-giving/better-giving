@@ -7,7 +7,7 @@ import type { OptionalOrgField, ParsedOrgProfile } from './org-input';
 
 // every read and write of `org_profile`, so the table object never leaves this module — the same
 // boundary `contacts/queries.ts` and `ledger/posting.ts` draw, and it is what makes "all the writes
-// are here" true rather than aspirational. the one read elsewhere is ./directory-identity.ts, raw
+// are here" true rather than aspirational. the one read elsewhere is ./directory-ein.ts, raw
 // SQL for a script that cannot load the table object.
 //
 // ---------------------------------------------------------------------------
@@ -139,7 +139,7 @@ export function newOrgProfileStatement(db: Db, input: ParsedOrgProfile<OptionalO
 	return db.insert(orgProfile).values({ id: ORG_PROFILE_ID, ...orgProfileColumns(input) });
 }
 
-/** the columns `saveOrgProfile` and `newOrgProfileStatement` write, one field per column. */
+/** the columns `saveOrgProfile`, `newOrgProfileStatement` and `updateOrgDetails` write, one field per column. */
 function orgProfileColumns(input: ParsedOrgProfile<OptionalOrgField>) {
 	return {
 		legalName: input.legalName,
@@ -150,7 +150,6 @@ function orgProfileColumns(input: ParsedOrgProfile<OptionalOrgField>) {
 		region: input.region,
 		postalCode: input.postalCode,
 		country: input.country,
-		notificationEmail: input.notificationEmail,
 		mission: input.mission,
 		vision: input.vision,
 		brandColour: input.brandColour,
@@ -159,8 +158,8 @@ function orgProfileColumns(input: ParsedOrgProfile<OptionalOrgField>) {
 }
 
 /**
- * a save that `updateOrgDetails` or `updateOrgNotificationEmail` made: `saved`, `stale` where the
- * row moved since the page was drawn, and `no-profile` where there is no row for a column of its
+ * a save that `updateOrgDetails` or `setSupporterFundraisersEnabled` made: `saved`, `stale` where
+ * the row moved since the page was drawn, and `no-profile` where there is no row for a column of its
  * own to land on.
  */
 export type OrgSave = 'saved' | 'stale' | 'no-profile';
@@ -174,35 +173,19 @@ export function orgProfileVersion(row: OrgProfile | null): number {
 }
 
 /**
- * writes the organisation's details from the dashboard: every column `saveOrgProfile` names but the
- * notification address, which has a save of its own (`updateOrgNotificationEmail` below), and only
- * where the row still carries `version`.
+ * writes the organisation's details from the dashboard: every column `saveOrgProfile` names,
+ * and only where the row still carries `version`.
  *
  * one statement, as `saveOrgProfile` is: the insert the first time, and the guarded update after
  * it. the guard is the conflict arm's own `where`, so a tab drawn before another save is answered
- * `stale` with no read in front of the write for a race to fall between. an insert leaves the
- * notification address null, which is what a deployment with no profile holds.
+ * `stale` with no read in front of the write for a race to fall between.
  */
 export async function updateOrgDetails(
 	db: Db,
 	version: Date,
 	input: ParsedOrgProfile
 ): Promise<Exclude<OrgSave, 'no-profile'>> {
-	const columns = {
-		legalName: input.legalName,
-		taxId: input.taxId,
-		addressLine1: input.addressLine1,
-		addressLine2: input.addressLine2,
-		city: input.city,
-		region: input.region,
-		postalCode: input.postalCode,
-		country: input.country,
-		mission: input.mission,
-		vision: input.vision,
-		brandColour: input.brandColour,
-		socialLinks: input.socialLinks
-	};
-
+	const columns = orgProfileColumns(input);
 	const written = await db
 		.insert(orgProfile)
 		.values({ id: ORG_PROFILE_ID, ...columns })
@@ -214,30 +197,6 @@ export async function updateOrgDetails(
 		.returning({ id: orgProfile.id });
 
 	return written.length > 0 ? 'saved' : 'stale';
-}
-
-/**
- * updates only the notification address on the profile at `version`.
- *
- * an update and never an insert: a row cannot exist without a legal name
- * (`org_profile_legal_name_not_blank_check`), so an address saved ahead of the details has no row
- * to land on and is answered `no-profile`. which of the two a write that matched nothing met is
- * read after it, and picks the answer rather than guarding anything.
- */
-export async function updateOrgNotificationEmail(
-	db: Db,
-	version: Date,
-	email: string | null
-): Promise<OrgSave> {
-	const guard = and(eq(orgProfile.id, ORG_PROFILE_ID), eq(orgProfile.updatedAt, version));
-	const now = Date.now();
-	const written = await db
-		.update(orgProfile)
-		.set({ notificationEmail: email, updatedAt: new Date(Math.max(now, version.getTime() + 1)) })
-		.where(guard)
-		.returning({ id: orgProfile.id });
-	if (written.length > 0) return 'saved';
-	return (await readOrgProfile(db)) === null ? 'no-profile' : 'stale';
 }
 
 /**
@@ -269,8 +228,8 @@ export function supporterFundraisersEnabledSql(db: Db): SQL {
 
 /**
  * sets the supporter fundraisers setting, and nothing beside it. an update and never an insert,
- * for `updateOrgNotificationEmail`'s reason: with no profile there is no row to hold it, so turning
- * it off is `no-profile` and turning it on is already what no profile reads as. no version: the
+ * since a row cannot exist without a legal name (`org_profile_legal_name_not_blank_check`): with no
+ * profile there is no row to hold it, so turning it off is `no-profile` and turning it on is already what no profile reads as. no version: the
  * setting is one switch, and the press is the whole of what it says.
  */
 export async function setSupporterFundraisersEnabled(
