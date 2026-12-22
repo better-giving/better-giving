@@ -12,7 +12,7 @@ export default function ShellRouteProgressPreview() {
 	return (
 		<div
 			className="ds-shell-main"
-			style={{ '--ds-sidebar-w': '0px', contain: 'layout' } as CSSProperties}
+			style={{ '--ds-sidebar-w': 0, contain: 'layout' } as CSSProperties}
 		>
 			<RouteProgress busy={busy} />
 			<div>
