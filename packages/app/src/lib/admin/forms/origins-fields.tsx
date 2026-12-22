@@ -105,6 +105,21 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 		first.current?.dispatchEvent(new Event('input', { bubbles: true }));
 	}, [selected]);
 
+	// ark moves the caret to the end in the frame after the picker opens, so the rest of a fix made
+	// mid-address would land there. the caret is read before ark's callback in that frame and put back
+	// after it: across two frames, a key pressed between them would lose its place.
+	useEffect(() => {
+		const box = input.current;
+		if (!open || !box) return;
+		let start: number | null = null;
+		let end: number | null = null;
+		requestAnimationFrame(() => {
+			start = box.selectionStart;
+			end = box.selectionEnd;
+		});
+		queueMicrotask(() => requestAnimationFrame(() => box.setSelectionRange(start, end)));
+	}, [open]);
+
 	// members can undo a removal before saving even when no other form uses that address.
 	// keep the saved port on the chip if another form uses the same host on a different port.
 	const choices = useMemo(() => {

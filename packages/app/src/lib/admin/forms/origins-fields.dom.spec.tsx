@@ -333,6 +333,16 @@ it('keeps the caret where an admin is typing when the last suggestion drops out'
 	expect(input.selectionStart).toBe(1);
 });
 
+it('keeps the caret where an admin corrects a refused address', async () => {
+	const form = group({ sites, refused: 'http://charity.org' });
+	const input = field(form);
+	await type(input, 'https://charity.org', 5);
+	await act(async () => {
+		await new Promise((done) => setTimeout(done, 50));
+	});
+	expect(input.selectionStart).toBe(5);
+});
+
 it('moves to either end of the typed address, not of the list', async () => {
 	const form = group({ sites });
 	const input = field(form);
