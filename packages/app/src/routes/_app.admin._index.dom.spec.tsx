@@ -172,8 +172,6 @@ describe('the dashboard mid-month', () => {
 
 		expect(root.querySelector('h1')?.className).toContain('ds-sr-only');
 		expect(root.querySelector('.ds-page-actions, .adm-banner')).toBe(null);
-		// a card holds rows and figures, never another card.
-		expect(root.querySelector('.ds-card .ds-card, .ds-state-card')).toBe(null);
 	});
 
 	it('names the All link by where it goes', async () => {
@@ -279,7 +277,7 @@ describe('the dashboard of a new site', () => {
 		donors: { total: 0, thisMonth: 0 }
 	});
 
-	it('draws the figure with no chart, and one press on the page, which copies the link to share', async () => {
+	it('draws the figure with no chart, no card inside a card, and one copy press on the page', async () => {
 		const root = await dashboard(fresh);
 
 		expect(root.querySelector('.ds-month-bars')).toBe(null);
@@ -291,12 +289,14 @@ describe('the dashboard of a new site', () => {
 		);
 		expect(presses.map((one) => one.textContent)).toEqual(['Copy donation page link']);
 		expect(presses[0]?.closest('section')).toBe(recent);
+		expect(root.querySelector('.ds-card .ds-card, .ds-state-card')).toBe(null);
 	});
 
 	/** a clipboard that refuses, which happy-dom has none of, and a clock the announcement's zero timer runs on. */
 	function refusingClipboard() {
+		const writeText = vi.fn().mockRejectedValue(new Error('permission refused'));
 		Object.defineProperty(navigator, 'clipboard', {
-			value: { writeText: () => Promise.reject(new Error('permission refused')) },
+			value: { writeText },
 			configurable: true
 		});
 		vi.useFakeTimers();
@@ -304,6 +304,7 @@ describe('the dashboard of a new site', () => {
 			vi.useRealTimers();
 			Reflect.deleteProperty(navigator, 'clipboard');
 		});
+		return writeText;
 	}
 
 	/** presses a copy control and lets the refusal and the control's announcement land. */
@@ -315,7 +316,7 @@ describe('the dashboard of a new site', () => {
 	}
 
 	it('keeps the empty card’s press where it was and shows the link under it, when the clipboard refuses', async () => {
-		refusingClipboard();
+		const writeText = refusingClipboard();
 		const root = await dashboard(fresh);
 		const card = root.querySelector('section[aria-labelledby="dashboard-recent"]');
 		const row = card?.querySelector('.adm-actions');
@@ -324,6 +325,7 @@ describe('the dashboard of a new site', () => {
 
 		await press(copy);
 
+		expect(writeText).toHaveBeenCalledWith('https://give.example/');
 		const shown = card?.querySelector<HTMLInputElement>('input[aria-label="Donation page link"]');
 		expect(shown?.value).toBe('https://give.example/');
 		expect(shown?.readOnly).toBe(true);

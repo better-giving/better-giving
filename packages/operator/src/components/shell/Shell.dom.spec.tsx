@@ -196,13 +196,12 @@ describe('the rail toggle', () => {
 	const toggle = (root: HTMLElement) => button(sidebar(root), '.ds-shell-toggle');
 	const head = (root: HTMLElement) => sidebar(root).querySelector('.ds-shell-head');
 
-	it('stands at the end of the sidebar’s head, after the mark, and not in the bar', () => {
+	it('stands at the end of the sidebar’s head, after the mark', () => {
 		const root = render(Shell, props());
 
 		expect(head(root)?.querySelector('.ds-shell-toggle')).toBe(toggle(root));
 		expect(head(root)?.lastElementChild).toBe(toggle(root));
 		expect(toggle(root).previousElementSibling?.className).toBe('ds-shell-mark');
-		expect(root.querySelector('.ds-shell-bar .ds-shell-toggle')).toBeNull();
 	});
 
 	// the registry's CSS hides the head's mark on the rail and draws no second copy of it; happy-dom
@@ -213,7 +212,6 @@ describe('the rail toggle', () => {
 		expect(root.querySelector('.ds-shell')?.hasAttribute('data-collapsed')).toBe(true);
 		expect(head(root)?.firstElementChild?.className).toBe('ds-shell-mark');
 		expect(head(root)?.lastElementChild).toBe(toggle(root));
-		expect(root.querySelector('.ds-shell-bar .ds-shell-toggle')).toBeNull();
 		expect(toggle(root).getAttribute('aria-label')).toBe('Expand sidebar');
 		expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
 	});

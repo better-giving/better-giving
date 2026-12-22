@@ -132,7 +132,9 @@ describe('the Home page edit page', () => {
 		expect(headings()).toEqual(['General', 'Videos', 'Donation settings', 'Settings']);
 		// always public, so with nothing waiting the presses stand alone and nothing says it is.
 		expect(document.querySelector('.adm-banner')).toBeNull();
-		expect(button('Copy link')).toBeDefined();
+		expect(
+			[...document.querySelectorAll('button')].map((one) => one.textContent?.trim())
+		).not.toContain('Unpublish');
 	});
 
 	// this screen is the one place that opens the live home page in a new tab: the rail's

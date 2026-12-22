@@ -201,7 +201,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			previousMonth: SHORT_MONTH.format(monthStart(now, -1)),
 			previousThrough: Math.min(now.getUTCDate(), daysInMonth(monthStart(now, -1)))
 		},
-		// the donation page's address, which Recent gifts copies while it is empty or quiet: `/` on the published origin, never the request's own, which is plain http behind a
+		// the donation page's address, which Recent gifts copies while it is empty or quiet: `/` on
+		// the published origin, never the request's own, which is plain http behind a
 		// TLS-terminating proxy (`publishedOrigin` in $lib/server/auth/env.ts).
 		donateUrl: new URL('/', publishedOrigin(new URL(request.url), readPin(readAuthEnv(env)))).href,
 		// total is every unarchived contact, the donors screen's All donors count

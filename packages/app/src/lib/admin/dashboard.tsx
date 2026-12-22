@@ -77,7 +77,7 @@ const MISSING = '—';
  * whether a month's figure is a problem the page flags: the same-days judgement, unless the base is
  * too small to state a percentage against, which reads as `was` and flags nothing.
  */
-export const isFlagged = (month: DashboardData['monthToDate']) => month.problem && !month.tinyBase;
+const isFlagged = (month: DashboardData['monthToDate']) => month.problem && !month.tinyBase;
 
 /** a tip beside its control, named by that control. */
 function Tip({
@@ -437,6 +437,7 @@ function RecentGifts({ data }: { data: DashboardData }) {
 	// a refused press shows the address on a line of its own: under the head whose row holds the
 	// press, or under the empty card's own.
 	const [refused, setRefused] = useState(false);
+	const quiet = data.noGiftInSevenDays && data.recentGifts.length > 0;
 	const linkBox = <LinkBox url={data.donateUrl} label="Donation page link" />;
 	const tipBase = useId();
 	return (
@@ -447,12 +448,12 @@ function RecentGifts({ data }: { data: DashboardData }) {
 				</h2>
 				<span className="adm-dash__aside">
 					{data.noGiftInSevenDays ? (
-						<>
-							<Described tip="No gift in 7 days" tone="attention" className="adm-dash__flag" named>
-								<Mark name="triangle-alert" label="No gift in 7 days" />
-							</Described>
-							<CopyPress url={data.donateUrl} worded={false} onBlocked={() => setRefused(true)} />
-						</>
+						<Described tip="No gift in 7 days" tone="attention" className="adm-dash__flag" named>
+							<Mark name="triangle-alert" label="No gift in 7 days" />
+						</Described>
+					) : null}
+					{quiet ? (
+						<CopyPress url={data.donateUrl} worded={false} onBlocked={() => setRefused(true)} />
 					) : null}
 					{data.recentGifts.length > 0 ? (
 						<Link to={href('/admin/donations')} aria-label="All donations">
@@ -461,7 +462,7 @@ function RecentGifts({ data }: { data: DashboardData }) {
 					) : null}
 				</span>
 			</div>
-			{refused && data.noGiftInSevenDays ? linkBox : null}
+			{refused && quiet ? linkBox : null}
 			{data.recentGifts.length === 0 ? (
 				<>
 					<p className="adm-hint">No gifts yet</p>

@@ -413,7 +413,7 @@ describe('/admin load — a read that fails on its own', () => {
 });
 
 describe('/admin load — a screen read that fails', () => {
-	// the reads a card of noughts would hide: the books, the gifts, the donors, whether a form exists.
+	// the reads a card of noughts would hide: the books, the gifts, the donors, the forms' names.
 	it.each([
 		['the books', 'ledger_entry'],
 		['the payments', 'payment'],

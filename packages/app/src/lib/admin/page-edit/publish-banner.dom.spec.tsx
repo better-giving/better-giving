@@ -19,8 +19,10 @@ function stubClipboard(writeText: (text: string) => Promise<void>) {
 	});
 }
 
-function mountBanner(initial: { state: BannerState; copyUrl?: string }) {
-	let setProps: ((next: { state: BannerState; copyUrl?: string }) => void) | undefined;
+type Drawn = { state: BannerState; copyUrl?: string; undoable?: boolean };
+
+function mountBanner(initial: Drawn) {
+	let setProps: ((next: Drawn) => void) | undefined;
 	function Host() {
 		const [props, updateProps] = useState(initial);
 		setProps = updateProps;
@@ -32,7 +34,7 @@ function mountBanner(initial: { state: BannerState; copyUrl?: string }) {
 			livePath: '/',
 			preview: '/preview/d1',
 			unpublishable: false,
-			undoable: false,
+			undoable: props.undoable ?? false,
 			liveLink: 'Open donation page',
 			copyUrl: props.copyUrl
 		});
@@ -48,7 +50,7 @@ function mountBanner(initial: { state: BannerState; copyUrl?: string }) {
 	});
 	return {
 		root,
-		update(next: { state: BannerState; copyUrl?: string }) {
+		update(next: Drawn) {
 			act(() => setProps?.(next));
 		}
 	};
@@ -58,12 +60,37 @@ describe('PublishBanner on the home page', () => {
 	it('draws the presses with no banner while it is public, and the banner while changes wait', () => {
 		const mounted = mountBanner({ state: 'public' });
 		expect(mounted.root.querySelector('.adm-banner')).toBeNull();
-		expect(mounted.root.textContent).toBe('Open donation page');
+		expect(mounted.root.querySelector('.adm-actions')?.textContent).toBe('Open donation page');
 
 		mounted.update({ state: 'changed' });
 		expect(mounted.root.querySelector('.adm-banner__word')?.textContent).toBe(
 			'Changes not public yet'
 		);
+	});
+
+	it('keeps the focus on Undo publish as the banner comes and goes', () => {
+		const mounted = mountBanner({ state: 'public', undoable: true });
+		const undo = mounted.root.querySelector('button');
+		expect(undo?.textContent).toBe('Undo publish');
+		undo?.focus();
+
+		mounted.update({ state: 'changed', undoable: true });
+		expect(mounted.root.querySelector('.adm-banner')).not.toBeNull();
+		expect(document.activeElement).toBe(undo);
+
+		mounted.update({ state: 'public', undoable: true });
+		expect(document.activeElement).toBe(undo);
+	});
+
+	it('tells a screen reader the page is public once a Publish lands', () => {
+		const mounted = mountBanner({ state: 'changed' });
+		const status = mounted.root.querySelector('p[role="status"]');
+		expect(status?.textContent).toBe('');
+
+		mounted.update({ state: 'public' });
+		expect(mounted.root.querySelector('p[role="status"]')).toBe(status);
+		expect(status?.textContent).toBe('Your Home page is public');
+		expect(status?.className).toBe('adm-vh');
 	});
 });
 

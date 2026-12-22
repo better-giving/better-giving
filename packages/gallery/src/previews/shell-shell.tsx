@@ -9,9 +9,10 @@ import { Shell, type ShellProps } from '@better-giving/operator/components/shell
  * the first specimen stands on a Settings section, so the parent is open with its section marked
  * and the page header is the section's hidden h1 alone; the second on a gift under Gifts, so
  * Settings is shut, Gifts is the page, and the page header's trail names the gift while the
- * phone's bar shows only the organisation's name. both run with a navigation in flight, which draws the
- * route-progress line across the top of the page. the toggle at the end of each sidebar's head makes the
- * rail, and a press keeps the choice in this browser, which each specimen reads only as it mounts:
+ * phone's bar shows only the organisation's name. both run with a navigation in flight, which draws
+ * the route-progress line across the top of the page. the toggle at the end of each sidebar's head
+ * makes the rail, and a press keeps the choice in this browser, which each specimen reads only as
+ * it mounts:
  * the other specimen takes it up on a reload. on the rail, the head holds the toggle alone,
  * Settings opens its flyout on hover or keyboard focus, and the toggle and every other row show
  * their tooltip. below 48rem the sidebar leaves and the menu button opens the same rows in the
