@@ -255,6 +255,7 @@ type Loaded = {
 	readiness: FormReadinessLine[] | null;
 	sites: { site: string; forms: string[] }[];
 	ownSite: string;
+	walletsAvailable: boolean;
 	programs: { value: string; label: string }[];
 	retiredProgram: { value: string; label: string } | null;
 	programMode: string;
@@ -737,6 +738,18 @@ describe('/admin/forms/[id] load', () => {
 		// in `$lib/server/forms/readiness.spec.ts`; what this route owes is publishing the answer.
 		await clearOrgProfile();
 		expect(readinessLine(await runLoad(), 'organisation').severity).toBe('blocker');
+	});
+
+	it('offers wallet guidance only when Stripe can take gifts', async () => {
+		const vars = {
+			...READY,
+			STRIPE_WEBHOOK_SECRET: '',
+			PAYPAL_CLIENT_ID: 'notarealclientid',
+			PAYPAL_CLIENT_SECRET: 'notarealclientsecret',
+			PAYPAL_WEBHOOK_ID: 'WH-notareallistener'
+		};
+		expect((await runLoad()).walletsAvailable).toBe(true);
+		expect((await runLoad({ vars })).walletsAvailable).toBe(false);
 	});
 
 	it('publishes the processor blocker on a deployment holding no processor’s keys', async () => {

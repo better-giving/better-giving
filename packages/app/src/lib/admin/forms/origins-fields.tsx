@@ -47,6 +47,7 @@ type FormOriginsFieldsProps = {
 	} | null;
 	readonly sites: readonly SiteUse[];
 	readonly ownSite: string;
+	readonly walletsAvailable: boolean;
 	/** the edit screen saves this group separately. create has one submit for all four groups. */
 	readonly footer?: ReactNode;
 };
@@ -84,7 +85,7 @@ export function FormOriginsFields(props: FormOriginsFieldsProps) {
 			<h2>{ORIGINS_TITLE}</h2>
 			<div className="adm-fieldset">
 				<Sites key={seed} {...props} />
-				<p className="adm-hint">{WALLETS_AFTER_SAVE}</p>
+				{props.walletsAvailable && <p className="adm-hint">{WALLETS_AFTER_SAVE}</p>}
 			</div>
 			{props.footer ? <div className="adm-actions">{props.footer}</div> : null}
 		</>
@@ -254,7 +255,10 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 				</span>
 			)}
 			<p className="ds-field-hint" id={hintId}>
-				{hint(member, hasChoices)}
+				{hint(
+					member,
+					choices.some((row) => row.forms.length > 0)
+				)}
 			</p>
 			{showInput && (
 				<div className="ds-multi-anchor">

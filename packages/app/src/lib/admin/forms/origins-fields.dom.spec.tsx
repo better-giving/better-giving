@@ -19,6 +19,7 @@ function group(options: {
 	sites?: typeof sites;
 	selected?: string[];
 	member?: boolean;
+	walletsAvailable?: boolean;
 	refused?: string;
 }) {
 	const form = document.createElement('form');
@@ -40,6 +41,7 @@ function group(options: {
 				}
 				sites={options.sites ?? []}
 				ownSite={OWN}
+				walletsAvailable={options.walletsAvailable ?? false}
 			/>
 		)
 	);
@@ -76,6 +78,15 @@ async function key(element: Element, key: string) {
 	});
 	return event.defaultPrevented;
 }
+
+it('explains where wallets appear only when the form offers them', () => {
+	const available = group({ walletsAvailable: true });
+	const unavailable = group({ walletsAvailable: false });
+	for (const wallet of ['Apple Pay', 'Google Pay']) {
+		expect(available.textContent).toContain(wallet);
+		expect(unavailable.textContent).not.toContain(wallet);
+	}
+});
 
 it('keeps the donation page fixed and out of the submission', async () => {
 	const form = group({});
@@ -171,6 +182,9 @@ it('refuses a site beyond the limit without clearing the text', async () => {
 
 it('lets a member undo a removal before saving but never submits their search', async () => {
 	const form = group({ member: true, selected: [SHOP] });
+	expect(form.querySelector('#origins-hint')?.textContent).toBe(
+		'Only an admin can add a new site.'
+	);
 	const input = field(form);
 	await key(input, 'Backspace');
 	const remove = form.querySelector('li button');

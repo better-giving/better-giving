@@ -84,6 +84,7 @@ import {
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
+import { servedProcessors } from '$lib/server/payments/factory';
 import { levelFormWallets } from '$lib/server/payments/form-wallets';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.forms.$id';
@@ -158,9 +159,8 @@ const FORM_EDIT_GIVING = defineForm({ id: GIVING_FORM_ID, schema: FORM_GIVING_IN
 const FORM_EDIT_ORIGINS = defineForm({ id: ORIGINS_FORM_ID, schema: FORM_ORIGINS_INPUT });
 /**
  * the same group as a member submits it: the selected sites alone, since a member can only pick.
- * a `new_site` in a member's body passes this schema unread, and `saveOrigins` below reads it into
- * the sites like a selection: the not-found when no form holds its host, and saved when some form does —
- * unless the parser refuses the line, which is a bare 400 (`saveOrigins` gives examples).
+ * `saveOrigins` checks a posted `new_site` like any other pick. A form must already use that
+ * origin, including the scheme and port. An unknown origin gets a 404 and malformed input a 400.
  */
 const FORM_EDIT_ORIGINS_MEMBER = defineForm({
 	id: ORIGINS_FORM_ID,
@@ -542,7 +542,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// question with one wrong answer that the archive confirmation below is kept from asking.
 	// the boolean is the deployment's either way. a stored live form says Not taking gifts while
 	// `anyBlocker` holds, and an archived form's word does not read it.
-	const lines = formsReadiness(profile, readConfigEnv(context.get(platform).env));
+	const config = readConfigEnv(context.get(platform).env);
+	const lines = formsReadiness(profile, config);
 	const readiness = archived ? null : lines;
 
 	// the outcome of whichever write on this screen just redirected here, taken: read and cleared on
@@ -575,6 +576,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// the deployment's own address, shown as a fixed chip: a form loads
 			// there whatever it holds.
 			ownSite: url.origin,
+			walletsAvailable: servedProcessors(config).providers.some(({ name }) => name === 'stripe'),
 			// every cause this deployment still offers, as the two values the picker draws. the
 			// archived ones are out — nothing newly pins to a retired cause, and `updateFormProgram`
 			// refuses one anyway.
@@ -1316,6 +1318,7 @@ function Editor({
 						}
 						sites={data.sites}
 						ownSite={data.ownSite}
+						walletsAvailable={data.walletsAvailable}
 						footer={
 							<SaveButton
 								label="Save where it may be used"

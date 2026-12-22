@@ -84,6 +84,7 @@ function record(
 		deployer,
 		sites: [{ site: 'https://www.charity.org', forms: ['Gala'] }],
 		ownSite: 'https://give.example.org',
+		walletsAvailable: true,
 		programs: [],
 		retiredProgram: null,
 		programMode: 'none',

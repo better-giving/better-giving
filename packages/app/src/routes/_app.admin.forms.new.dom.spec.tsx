@@ -121,6 +121,7 @@ function screen(
 						deployer,
 						sites: [{ site: 'https://example.org', forms: ['Gala'] }],
 						ownSite: 'https://give.example.org',
+						walletsAvailable: true,
 						programs: [],
 						values,
 						currency: 'USD'
