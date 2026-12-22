@@ -5039,7 +5039,7 @@
 
 	   the dashboard is two columns of registry cards (card-css's `ds-card`, list-row-css's rows,
 	   split-bar-css's track, month-bars-css and delta-css), and what is written here is only how they
-	   are arranged: the columns, the head of each card, the stat rows and By form's ranked row.
+	   are arranged: the grid, the head of each card, the stat rows and By form's ranked row.
 	   nothing here redraws a part the registry draws. one column at the floor and two from the wide
 	   breakpoint, stated in the query at the foot of this layer, where the left column takes the
 	   larger share.
@@ -5048,17 +5048,12 @@
 	.adm-dash {
 		display: grid;
 		gap: var(--admin-space-6);
-		align-items: start;
 	}
 
-	.adm-dash__col {
-		display: grid;
-		gap: var(--admin-space-6);
-		min-inline-size: 0;
-	}
-
+	/* a card is as tall as the taller one in its row, and what it holds stays at its top. */
 	.adm-dash__card {
 		display: grid;
+		align-content: start;
 		gap: var(--admin-space-6);
 		padding: var(--admin-space-7);
 		min-inline-size: 0;
@@ -5542,8 +5537,12 @@
 	}
 
 	@media (min-width: 64rem) {
-		/* the dashboard's two columns, the larger share to the chart and By form. */
+		/* the dashboard's two columns, the larger share to the chart and By form. the cards fill one
+		   column and then the other, over two rows both columns share, so the cards in a row start
+		   and end on the same line. */
 		.adm-dash {
+			grid-auto-flow: column;
+			grid-template-rows: repeat(2, auto);
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		}
 

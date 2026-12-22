@@ -619,18 +619,15 @@ function Stats({ data }: { data: DashboardData }) {
 
 // ---------- the page --------------------------------------------------------------------------
 
-/** the cards: what was raised and by form in the primary column, recent gifts and totals beside them. */
+/** the cards, in the order a phone stacks them. a wide screen fills the primary column with the
+ *  first two and stands the last two beside them. */
 function Cards({ data }: { data: DashboardData }) {
 	return (
 		<div className="adm-dash">
-			<div className="adm-dash__col">
-				<RaisedCard data={data} />
-				<ByFormCard data={data} />
-			</div>
-			<div className="adm-dash__col">
-				<RecentGifts data={data} />
-				<Stats data={data} />
-			</div>
+			<RaisedCard data={data} />
+			<ByFormCard data={data} />
+			<RecentGifts data={data} />
+			<Stats data={data} />
 		</div>
 	);
 }
