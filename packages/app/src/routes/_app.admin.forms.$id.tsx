@@ -1084,11 +1084,8 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 
 			{/* a section with no form of its own: what an operator takes away from this screen. */}
 			<Section card>
-				<h2>Snippet</h2>
-				{/* captioned because this screen's slab stands under a heading naming the record and
-				    not the thing in the box, and `record` beside it is what tells one form's snippet
-				    from another's at the copy control. */}
-				<CodeSlab label="snippet" record={name} content={snippet} copyable />
+				<h2 className="adm-vh">Snippet</h2>
+				<CodeSlab label="Snippet" record={name} content={snippet} copyable />
 			</Section>
 
 			{archived ? null : (
@@ -1315,11 +1312,7 @@ function Editor({
 						sites={data.sites}
 						ownSite={data.ownSite}
 						footer={
-							<SaveButton
-								label="Save where it may be used"
-								state={buttonState(originsSave)}
-								disabled={writing}
-							/>
+							<SaveButton label="Save sites" state={buttonState(originsSave)} disabled={writing} />
 						}
 					/>
 				</Section>

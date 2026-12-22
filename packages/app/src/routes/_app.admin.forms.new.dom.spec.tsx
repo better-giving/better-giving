@@ -449,7 +449,7 @@ it('says the form will be saved as a draft while a blocker stands, and its submi
 		'Name and status',
 		'Program',
 		'What a donor may give',
-		'Where it may be used'
+		'Sites'
 	]);
 	const submits = [...root.querySelectorAll('button')].filter((b) => b.type === 'submit');
 	expect(submits.map((b) => b.textContent)).toContain('Save as draft');

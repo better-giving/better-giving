@@ -354,7 +354,7 @@ it('lets a member pick a suggested site and save without posting a typed address
 			input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 		});
 	}
-	await press(buttonReading(root, 'Save where it may be used'));
+	await press(buttonReading(root, 'Save sites'));
 	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
 		'https://example.org',
 		'https://www.charity.org'
@@ -369,7 +369,7 @@ it('lets a member remove the last selected site and save', async () => {
 	);
 	if (!remove) throw new Error('the site has no remove button');
 	await press(remove);
-	await press(buttonReading(root, 'Save where it may be used'));
+	await press(buttonReading(root, 'Save sites'));
 	expect(bodies[0]?.getAll('allowed_origins')).toEqual([]);
 });
 
@@ -386,7 +386,7 @@ it('keeps unsaved sites and the invalid address when Save asks for a correction'
 		);
 	});
 	type(root, 'new_site', 'Main website');
-	await press(buttonReading(root, 'Save where it may be used'));
+	await press(buttonReading(root, 'Save sites'));
 
 	expect(bodies).toHaveLength(0);
 	expect(site()?.getAttribute('aria-invalid')).toBe('true');
@@ -395,7 +395,7 @@ it('keeps unsaved sites and the invalid address when Save asks for a correction'
 	expect(root.querySelector('button[aria-label*="blog.example.org"]')).not.toBeNull();
 
 	type(root, 'new_site', 'www.example.org');
-	await press(buttonReading(root, 'Save where it may be used'));
+	await press(buttonReading(root, 'Save sites'));
 	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
 		'https://example.org',
 		'https://blog.example.org'

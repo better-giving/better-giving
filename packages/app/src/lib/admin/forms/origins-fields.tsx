@@ -24,8 +24,6 @@ import { siteSentence } from '$lib/forms/input-schema';
 // one of the group components — see ./name-fields.tsx for why each takes its own boxes rather than
 // a form.
 
-export const ORIGINS_TITLE = 'Where it may be used';
-
 type SiteUse = { site: string; forms: string[] };
 
 type FormOriginsFieldsProps = {
@@ -69,10 +67,7 @@ export function FormOriginsFields(props: FormOriginsFieldsProps) {
 	const seed = JSON.stringify([props.box.selected, props.newSite?.initialValue]);
 	return (
 		<>
-			<h2>{ORIGINS_TITLE}</h2>
-			<div className="adm-fieldset">
-				<Sites key={seed} {...props} />
-			</div>
+			<Sites key={seed} {...props} />
 			{props.footer ? <div className="adm-actions">{props.footer}</div> : null}
 		</>
 	);
@@ -232,75 +227,77 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 				if (row) add(row.site);
 			}}
 		>
-			{showInput ? (
-				<Combobox.Label className="ds-label">{FORM_FIELD_LABELS.allowed_origins}</Combobox.Label>
-			) : (
-				<span className="ds-label" id={labelId}>
-					{FORM_FIELD_LABELS.allowed_origins}
-				</span>
-			)}
-			{showInput && (
-				<div className="ds-multi-anchor">
-					<Combobox.Control className="ds-field-input-container ds-multi">
-						<div className="ds-multi-body">
-							{hasChoices ? (
-								<Combobox.Input {...inputProps} name={newSite?.name} />
-							) : (
-								<input
-									{...inputProps}
-									id={inputId}
-									name={newSite?.name}
-									inputMode="url"
-									value={typed}
-									onChange={(event) => type(event.currentTarget.value)}
-								/>
+			<div className="adm-fieldset">
+				{showInput ? (
+					<h2>
+						<Combobox.Label>{FORM_FIELD_LABELS.allowed_origins}</Combobox.Label>
+					</h2>
+				) : (
+					<h2 id={labelId}>{FORM_FIELD_LABELS.allowed_origins}</h2>
+				)}
+				{showInput && (
+					<div className="ds-multi-anchor">
+						<Combobox.Control className="ds-field-input-container ds-multi">
+							<div className="ds-multi-body">
+								{hasChoices ? (
+									<Combobox.Input {...inputProps} name={newSite?.name} />
+								) : (
+									<input
+										{...inputProps}
+										id={inputId}
+										name={newSite?.name}
+										inputMode="url"
+										value={typed}
+										onChange={(event) => type(event.currentTarget.value)}
+									/>
+								)}
+							</div>
+							{hasChoices && (
+								<Combobox.Trigger
+									className="ds-icon-bare ds-multi-chevron"
+									tabIndex={-1}
+									aria-label="Toggle suggestions"
+								>
+									<Mark name="chevron-down" />
+								</Combobox.Trigger>
 							)}
-						</div>
+						</Combobox.Control>
 						{hasChoices && (
-							<Combobox.Trigger
-								className="ds-icon-bare ds-multi-chevron"
-								tabIndex={-1}
-								aria-label="Toggle suggestions"
-							>
-								<Mark name="chevron-down" />
-							</Combobox.Trigger>
+							<Combobox.Content className="ds-listbox ds-multi-popup">
+								{collection.size > 0 ? (
+									<div className="ds-multi-list">
+										{collection.items.map((row) => {
+											const meta = otherForms(row.forms);
+											return (
+												<Combobox.Item
+													key={row.site}
+													item={row}
+													className="ds-option"
+													data-value={row.site}
+													persistFocus
+												>
+													<span>
+														<Combobox.ItemText className="ds-option-label">
+															{siteLabel(row.site)}
+														</Combobox.ItemText>
+														{meta && <span className="ds-option-meta">{meta}</span>}
+													</span>
+												</Combobox.Item>
+											);
+										})}
+									</div>
+								) : (
+									<div className="ds-multi-status">
+										<p className="ds-combobox-message">
+											{query ? `No site matches “${typed}”.` : 'All sites are selected.'}
+										</p>
+									</div>
+								)}
+							</Combobox.Content>
 						)}
-					</Combobox.Control>
-					{hasChoices && (
-						<Combobox.Content className="ds-listbox ds-multi-popup">
-							{collection.size > 0 ? (
-								<div className="ds-multi-list">
-									{collection.items.map((row) => {
-										const meta = otherForms(row.forms);
-										return (
-											<Combobox.Item
-												key={row.site}
-												item={row}
-												className="ds-option"
-												data-value={row.site}
-												persistFocus
-											>
-												<span>
-													<Combobox.ItemText className="ds-option-label">
-														{siteLabel(row.site)}
-													</Combobox.ItemText>
-													{meta && <span className="ds-option-meta">{meta}</span>}
-												</span>
-											</Combobox.Item>
-										);
-									})}
-								</div>
-							) : (
-								<div className="ds-multi-status">
-									<p className="ds-combobox-message">
-										{query ? `No site matches “${typed}”.` : 'All sites are selected.'}
-									</p>
-								</div>
-							)}
-						</Combobox.Content>
-					)}
-				</div>
-			)}
+					</div>
+				)}
+			</div>
 			<div className="adm-tags-under">
 				{/* biome-ignore lint/a11y/noRedundantRoles: the registry removes list markers, which drops the implicit list in Safari. */}
 				<ul role="list" ref={tags} className="ds-multi-tags" aria-labelledby={labelId}>
