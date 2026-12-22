@@ -1546,8 +1546,8 @@ describe('3DS and the cold return', () => {
 // ones before it would have let a press through.
 describe('moving between the numbered steps', () => {
 	it('takes a donor on the review step back to the amount step in one event', () => {
-		// the mark on the first step stands two screens away from the third, which is the move no
-		// `BACK` could carry: it moves one step and names no destination.
+		// the mark on the first step stands two screens away from the third. the event names the step
+		// it goes to, which `BACK` never does: its destination is written into its transition.
 		const { actor } = readyToSubmit();
 
 		actor.send({ type: 'GO_TO_STEP', step: 'amount' });

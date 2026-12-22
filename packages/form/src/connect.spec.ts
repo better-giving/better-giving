@@ -639,8 +639,8 @@ describe('the prop getters', () => {
 		expect(actor.getSnapshot().value).toBe('details');
 	});
 
-	it('shuts every mark on a screen that is not a numbered step', () => {
-		// the wait after Donate, while the total is being asked for: no step to stand on or go to.
+	it('shuts every mark while the total is being asked for', () => {
+		// the wait after Donate is no step to stand on or go to.
 		const { get, actor } = api(readyToSubmit);
 		actor.send({ type: 'SUBMIT' });
 

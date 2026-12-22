@@ -622,8 +622,8 @@ type Receipt = 'none' | 'charged' | 'pending';
 type Takeover = {
 	readonly heading: string;
 	/**
-	 * whether the step marks stand beside the heading, as on the last step's head: on the one takeover
-	 * a donor may walk back through the form from.
+	 * whether the step marks stand beside the heading, as on the last step's head. the correction
+	 * screen alone draws them; any other takeover that leads back does it by a control of its own.
 	 */
 	readonly marks: boolean;
 	readonly body: string;
@@ -999,8 +999,8 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// rail this button is hidden and the wallet's own button stands in its place
 				// (placePayment), because only that button opens the wallet's sheet.
 				primary: { label: `Give ${money(state.quote.totalMinor)}`, submit: true },
-				// the way back: the donor is still on the last step's press, so the marks they moved
-				// by to get here take them to either step behind it.
+				// the way back: this screen answers the last step's press, so it carries that step's
+				// marks, and the two behind open the steps behind it.
 				marks: true
 			};
 		}
@@ -1673,10 +1673,11 @@ export function createCard(
 
 	// ── the step heads ─────────────────────────────────────────────────────────────────────────
 	//
-	// one per numbered step, each the step's heading and the three marks beside it. the heading is
-	// where focus lands when the flow changes screen, which is why it takes `tabindex="-1"`: hiding
-	// a step hides the control that held focus, and focus falls to the document body with nothing
-	// said. three steps means that would happen twice per gift.
+	// one per numbered step, each the step's heading and the three marks beside it. the takeovers'
+	// own head is built with them below. the heading is where focus lands when the flow changes
+	// screen, which is why it takes `tabindex="-1"`: hiding a step hides the control that held
+	// focus, and focus falls to the document body with nothing said. three steps means that would
+	// happen twice per gift.
 	//
 	// the count is described rather than read after: a caret arriving on the heading announces the
 	// heading, and a donor arriving there would be told which screen they are on and not how far
@@ -1708,8 +1709,8 @@ export function createCard(
 	 * subtrees and only one is ever on screen, so a shared set would have to be re-parented on every
 	 * patch. it is also what lets the current mark be a `<span>` at build time — head `index` is
 	 * only ever drawn while the flow is on step `index`, so which of its marks is the current one
-	 * never changes, and a tag name is the one thing a patch cannot move. the correction screen's
-	 * head is the last step's: it is reached by that step's press.
+	 * never changes, and a tag name is the one thing a patch cannot move. the correction screen
+	 * has a head of its own, built at the last step's index because that step's press reached it.
 	 *
 	 * `type="button"` on every one of them, and it is not optional inside a `<form>`: a `<button>`
 	 * defaults to submitting, and on the review step the form's default button is Donate. a mark

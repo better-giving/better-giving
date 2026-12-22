@@ -512,11 +512,10 @@ function proceed(card: Mounted): void {
 }
 
 /**
- * the mark standing for step `step` on whichever numbered step is on screen.
+ * the mark standing for step `step` on whichever screen is up.
  *
- * the way back through the form, and the only one: every head draws all three, so the mark for a
- * step behind the donor is what a `Back` used to be and the one for a step ahead is a shortcut
- * past the screens between.
+ * a head that shows marks shows all three, so the mark for a step behind the donor is the way back
+ * to it and the one for a step ahead is a shortcut past the screens between.
  */
 function dot(card: Mounted, step: number): HTMLElement {
 	return card.all('.step:not([hidden]) .step-dot')[step - 1] as HTMLElement;
@@ -3659,7 +3658,7 @@ describe('the review step', () => {
 // accessibility tree rather than the ornament they were — each named for the screen it stands for,
 // and each drawn as available or not from the flow's own answer.
 describe('the step marks', () => {
-	/** the marks on whichever numbered step is on screen. */
+	/** the marks on whichever screen is up. */
 	function dots(card: Mounted): HTMLElement[] {
 		return card.all('.step:not([hidden]) .step-dot');
 	}
@@ -12600,6 +12599,7 @@ describe('the review step, per way to pay', () => {
 		});
 		card.pressWallet();
 		await settle();
+		expect(card.find('.takeover').contains(card.find('[part~="payment"]'))).toBe(true);
 
 		dot(card, 1).click();
 		dot(card, 3).click();
