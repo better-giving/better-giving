@@ -348,7 +348,7 @@ describe('telling the organisation', () => {
 		expect(logged).toHaveBeenCalledWith(`${HEADLINE}:`, expect.stringContaining('CFCP-AAPL-7Q2D'));
 	});
 
-	it('mails nobody where no members have joined, and the alert reaches the log', async () => {
+	it('mails nobody where no members have joined, and logs the pledge', async () => {
 		await run(stmt('delete from auth_user'));
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 

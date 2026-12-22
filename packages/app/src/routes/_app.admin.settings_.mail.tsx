@@ -51,8 +51,8 @@ const TEST_EMAIL_FORM_ID = 'settings-test-email';
 const NOT_AN_ADDRESS = 'That is not an address this deployment can send to. Nothing was sent.';
 
 /**
- * the test send's destination. the caller's own and not the organisation's row, so a mail host is
- * checked against an inbox somebody is watching ($lib/server/email/test-send.ts).
+ * the test send's destination. the caller's own, so a mail host is checked against an inbox
+ * somebody is watching ($lib/server/email/test-send.ts).
  */
 const TEST_EMAIL_FORM = defineForm({
 	id: TEST_EMAIL_FORM_ID,
@@ -164,8 +164,8 @@ function MailUnset() {
 				</>
 			}
 		>
-			Donors get no receipt and members get no notice of their gifts until mail is set up. Ask
-			whoever set up this site to add it. The steps below are for them.
+			Donors get no receipt and members get no notice of gifts until mail is set up. Ask whoever set
+			up this site to add it. The steps below are for them.
 		</Banner>
 	);
 }

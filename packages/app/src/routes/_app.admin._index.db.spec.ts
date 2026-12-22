@@ -642,14 +642,14 @@ describe('/admin load — whether an alert reaches anyone', () => {
 		await db.delete(authUser).where(eq(authUser.id, 'member-1'));
 	});
 
-	// the deployer is signed in for every case, so each is a site where they alone have a row.
+	// the deployer is signed in for every case, so each starts as a site where they alone have a row.
 	it('does not count an invitation nobody has taken up', async () => {
 		await inviteMember(db, { email: 'pending@example.org', now: NOW, invitedBy: null });
 
 		expect((await runLoad()).hasMembers).toBe(false);
 	});
 
-	it('says someone has once one member joins', async () => {
+	it('counts a member once they join', async () => {
 		await db.insert(authUser).values({
 			id: 'member-1',
 			name: 'Amara',

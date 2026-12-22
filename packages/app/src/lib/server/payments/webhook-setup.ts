@@ -148,7 +148,9 @@ function deliverableOrigin(
 
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/** what Chariot's run reads and asks before the subscription: the saved EIN, and Chariot's directory. */
+/**
+ * what Chariot's run reads and asks before the subscription: the saved EIN, and Chariot's directory.
+ */
 export type ChariotOnboarding = {
 	readonly readEin: (env: Env) => Promise<string | null>;
 	readonly directory: (env: Env) => ChariotDirectory;

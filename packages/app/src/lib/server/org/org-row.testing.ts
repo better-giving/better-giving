@@ -6,7 +6,7 @@ import type { Client } from '@libsql/client';
 // specs import rather than a third file of tests, the same arrangement `../db/rejection.testing.ts`
 // describes. nothing in the app imports it.
 //
-// it exists because `parseOrgProfile` (./org-input.ts) refuses a blank in six of the ten boxes, so
+// it exists because `parseOrgProfile` (./org-input.ts) refuses a blank in every box a receipt needs, so
 // the console can no longer save a profile that is missing one — while `missingForReceipt`
 // (./receipt-fields.ts) and `identityMissing` (./identity.ts) both still have an arm for a row that
 // is. that arm is not dead: a row can arrive from an importer or hand-run SQL without

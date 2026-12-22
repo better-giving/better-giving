@@ -71,7 +71,7 @@ describe('the local seed', () => {
 		expect(profile?.taxId).toBe('98-7654321');
 	});
 
-	// a row written before the seed: the legal name it requires, every other box left empty.
+	// a row written before the seed: the legal name it requires and a mission, every other box empty.
 	it('fills only what a row already there is missing', async () => {
 		await writeOrgRow(client, {});
 		await run(stmt("update org_profile set mission = 'Feed every neighbour'"));

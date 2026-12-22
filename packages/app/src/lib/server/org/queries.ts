@@ -139,7 +139,10 @@ export function newOrgProfileStatement(db: Db, input: ParsedOrgProfile<OptionalO
 	return db.insert(orgProfile).values({ id: ORG_PROFILE_ID, ...orgProfileColumns(input) });
 }
 
-/** the columns `saveOrgProfile`, `newOrgProfileStatement` and `updateOrgDetails` write, one field per column. */
+/**
+ * the columns `saveOrgProfile`, `newOrgProfileStatement` and `updateOrgDetails` write, one field per
+ * column.
+ */
 function orgProfileColumns(input: ParsedOrgProfile<OptionalOrgField>) {
 	return {
 		legalName: input.legalName,
@@ -229,8 +232,9 @@ export function supporterFundraisersEnabledSql(db: Db): SQL {
 /**
  * sets the supporter fundraisers setting, and nothing beside it. an update and never an insert,
  * since a row cannot exist without a legal name (`org_profile_legal_name_not_blank_check`): with no
- * profile there is no row to hold it, so turning it off is `no-profile` and turning it on is already what no profile reads as. no version: the
- * setting is one switch, and the press is the whole of what it says.
+ * profile there is no row to hold it, so turning it off is `no-profile` and turning it on is already
+ * what no profile reads as. no version: the setting is one switch, and the press is the whole of what
+ * it says.
  */
 export async function setSupporterFundraisersEnabled(
 	db: Db,

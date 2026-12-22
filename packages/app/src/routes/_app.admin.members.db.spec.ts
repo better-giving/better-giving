@@ -92,7 +92,7 @@ beforeEach(async () => {
 });
 
 /**
- * the one row the four set-up jobs are read off, so this deployment reads as finished.
+ * the one row set-up is read off, the rest being bindings, so this deployment reads as finished.
  *
  * the same shape ./login.db.spec.ts states, and for the same reason: a screen that is only
  * served behind the gate has to be tested on a deployment somebody finished setting up.

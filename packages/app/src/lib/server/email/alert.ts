@@ -67,7 +67,7 @@ export const NO_RESEND =
 	' The email won’t be resent, so contact whoever it was for if they need it.';
 
 /**
- * one message to every joined member, which every operational alert goes to. `no_address` where no
+ * one message to every joined member, the way every operational alert goes. `no_address` where no
  * member has joined yet (pending invitations do not receive mail until they join). one address
  * failing stops none of the others, and each failure is logged with its address. a message that
  * reached anyone was sent; the first failure is answered, or thrown, only where it reached nobody.

@@ -40,12 +40,12 @@ import type { Route } from './+types/_app.admin._index';
 //
 // two failure modes, which is the one thing on this screen that is not a projection. every
 // database read but one is the screen: the money, the gifts, the donor summary, the donor count,
-// whether any form exists, whether anyone has joined, the month so far against the same days of last month, the newest
-// completed gifts, the quiet-week instants and the per-form split fail as one and land the reader
-// on the error boundary, because a card of noughts over a deployment that has taken gifts is a
-// figure an operator would act on. the commitments are a count over a table of their own and are
-// guarded alone — that read failing costs one figure, and the screen says which rather than
-// drawing a nought in its place.
+// whether any form exists, whether anyone has joined, the month so far against the same days of
+// last month, the newest completed gifts, the quiet-week instants and the per-form split fail as
+// one and land the reader on the error boundary, because a card of noughts over a deployment that
+// has taken gifts is a figure an operator would act on. the commitments are a count over a table of
+// their own and are guarded alone — that read failing costs one figure, and the screen says which
+// rather than drawing a nought in its place.
 
 /**
  * the month the headline names, spelled out — 'September'.

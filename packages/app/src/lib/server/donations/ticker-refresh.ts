@@ -22,9 +22,10 @@ import {
 //
 // sec.gov answers 403 to a request whose User-Agent names no contact
 // (https://www.sec.gov/os/accessing-edgar-data), so the contact is `MAIL_FROM`
-// (docs/configuration.md → Stock tickers). with none set the run still asks, and a 403 is a failure like any other, logged by `alert` (../email/alert.ts) and mailed
-// to nobody. its fair-access limit is ten requests a second; this run makes two, one after the
-// other.
+// (docs/configuration.md → Stock tickers). with none set the run still asks, and a 403 is a failure
+// like any other: `alert` (../email/alert.ts) logs it, and mails nobody because no email sends
+// without `MAIL_FROM`. its fair-access limit is ten requests a second; this run makes two, one after
+// the other.
 
 export const EXCHANGE_FILE_URL = 'https://www.sec.gov/files/company_tickers_exchange.json';
 export const FUND_FILE_URL = 'https://www.sec.gov/files/company_tickers_mf.json';

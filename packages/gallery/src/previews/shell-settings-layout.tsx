@@ -29,7 +29,7 @@ function OrganisationDetails() {
 			>
 				<div className="ds-field">
 					<label className="ds-label" htmlFor="gallery-legal-name">
-						Legal name
+						Registered name
 					</label>
 					<input
 						className="ds-field-input"
