@@ -341,8 +341,6 @@ describe('the review step at the narrowest card', () => {
 	 * the refusal is built on every card and shown on the ones that pass words for it, the way
 	 * `paymentMessage` in ../views.ts is: a step assembled without it is the step in one of its two
 	 * states, and it is the state the line naming the receipt was moved past.
-	 *
-	 * at the narrowest card.
 	 */
 	function review(
 		email: string,

@@ -3385,7 +3385,7 @@ describe('the review step', () => {
 	});
 
 	// what covering adds is the row's figure, priced on the rail picked: ach at 0.8% and no flat charge
-	// is a different number from a card's. a sentence under the switch would only repeat it.
+	// is a different number from a card's. the row draws the switch and that figure, and nothing else.
 	it.each([
 		['card', '+ $1.06'],
 		['ach', '+ $0.21']
@@ -4744,8 +4744,8 @@ describe('the correction screen', () => {
 	});
 
 	it('carries the same receipt node it had on the review step', async () => {
-		// the claim the moved node makes: the total being authorized is recognisably the total just
-		// seen, which a second block rendered from the same numbers would not be.
+		// the donor reads the new total in the receipt they just had, which a second block rendered
+		// from the same numbers would not be.
 		const card = await atReview({
 			ports: { quote: async () => ({ paymentToken: 'pi_1', feeMinor: 150, totalMinor: 2650 }) }
 		});
@@ -8539,6 +8539,19 @@ describe('a crypto gift', () => {
 		expect(card.all('.step-give .ds-list-row-static')).toEqual([]);
 		expect(drawn(card.find('.step-give .aside'))).toBe(false);
 		expect(action(card).textContent).toBe('Continue');
+	});
+
+	it('adds the fee to the coin gift’s receipt while the switch is on, each figure as about', async () => {
+		const card = await onCoin();
+		await throughDetails(card);
+
+		expect(card.text('.step-give .row.fee .figure')).toBe('+ about $0.26');
+		expect(card.text('.step-give .row.total .figure')).toBe('About $25.26');
+
+		press(card.find('.fee-decision input'));
+
+		expect(card.text('.step-give .row.fee .figure')).toBe('');
+		expect(card.text('.step-give .row.total .figure')).toBe('About $25.00');
 	});
 
 	it('keeps the coin label, Continue and hidden receipt line steady while minting', async () => {
@@ -12479,7 +12492,7 @@ describe('the review step, per way to pay', () => {
 
 	// the server moved the total the wallet's sheet stated, so the sheet was refused
 	// (./embed/wallet-button.ts) and the corrected total is redrawn on the correction screen — with
-	// the wallet's own button where Confirm stands, since that button is the one press that opens its
+	// the wallet's own button where Give stands, since that button is the one press that opens its
 	// sheet. its press there confirms the quote already in hand.
 	it('redraws a corrected wallet total with the wallet’s own button in place of Confirm', async () => {
 		const card = await atReview({

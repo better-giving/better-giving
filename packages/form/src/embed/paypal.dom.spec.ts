@@ -963,7 +963,7 @@ describe('a donor’s gift through PayPal’s window', () => {
 		).toEqual([]);
 	});
 
-	// the correction screen's Confirm opens a window with no press behind it and the port carries no
+	// the correction screen's Give opens a window with no press behind it and the port carries no
 	// cadence, so the one the card last committed to says the token is a subscription.
 	it('opens a subscription session on a confirmation no press opened a window for', async () => {
 		const k = kit();
@@ -1257,7 +1257,7 @@ describe('the Donate press with PayPal chosen', () => {
 
 	// the correction screen is a page the donor has to read and press on, so no window may stand
 	// over it: the one opened on Donate is closed when the total lands corrected, and the screen's
-	// own Confirm — a press with its own activation — opens a fresh one on the order already minted.
+	// own Give — a press with its own activation — opens a fresh one on the order already minted.
 	it('closes the window on a corrected total and opens a fresh one on Confirm', async () => {
 		const { k, actor, quote } = await onReview('paypal');
 		actor.send({ type: 'SUBMIT' });

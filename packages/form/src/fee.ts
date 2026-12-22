@@ -127,10 +127,7 @@ function roundUp(feeMinor: number, step: number | undefined): number {
  * one flat charge, and a card priced above it — issued outside the account's country, or settled
  * through a currency conversion — is charged more than the rule says, leaving the org short of the
  * gift by the difference. that surcharge is proportional, so the shortfall grows with the gift and
- * at the top of `maxAmountMinor` it is dollars rather than cents. copy around this number may still
- * say the org receives the whole gift, and it does not rest on the size: the org is receiving rather
- * than disbursing, and the donor's receipt is for what they paid either way. the covered reading of
- * the fee row in ./views.ts is where that is said.
+ * at the top of `maxAmountMinor` it is dollars rather than cents.
  *
  * takes `undefined` as a first-class input. `feeRules` arrives as untrusted JSON keyed by rail,
  * and a response missing one key hands a caller `undefined` through a type that says otherwise;

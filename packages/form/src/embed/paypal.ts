@@ -1388,7 +1388,7 @@ export function createPaymentSurface(
 			return settled(press.attempt);
 		}
 
-		// no window waiting on this token — the correction screen's Confirm above all, whose press
+		// no window waiting on this token — the correction screen's Give above all, whose press
 		// carries an activation of its own and calls this port inside it, so a window opened here on
 		// the order or subscription already in hand is not blocked; any other caller opens without
 		// one. the port is handed no cadence, so the one `cadence` last carried says which it is.

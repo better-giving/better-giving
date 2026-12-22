@@ -1611,11 +1611,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	translate: calc(var(--_switch-travel) * -1) 0;
 }
 
-/* on the decision's line, beside the words, however far down the sentence under them runs. */
-.row.fee .figure {
-	grid-area: 1 / 2;
-}
-
 /*
  * the contribution to the sponsor (`contributionRow` in ../views.ts), on the review step alone: a
  * group between hairlines of its own, in the rule the total is read against, holding one line —
@@ -2188,7 +2183,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a quiet line about what stands above it.
+ * a quiet line, such as the one naming where the receipt goes.
  *
  * a receipt address is one token: an email carries no break opportunity at the dot or at the at, so
  * without `anywhere` the line is as wide as whatever the donor typed and widens the column it stands
@@ -2260,8 +2255,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 /*
  * the receipt is the takeover. the figure stands at the same size on the block on the review
  * step and on the block a donor is charged against — inside the card both steps collapse to
- * the base (./tokens.css) — which is what makes the total on a correction recognisably the
- * total they were shown rather than a new number on a new screen.
+ * the base (./tokens.css) — so a correction reads as the receipt the donor just had with a new
+ * total in it, rather than as a different block.
  */
 .takeover .row.total .figure {
 	font-size: var(--_t-xl);

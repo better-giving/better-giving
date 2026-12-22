@@ -4452,7 +4452,7 @@ export function createCard(
 
 	/**
 	 * the payment box in the review step, or on the correction screen of a wallet's gift in place of
-	 * its Confirm: a wallet's sheet is opened by the processor's own button alone, so that button is
+	 * its Give: a wallet's sheet is opened by the processor's own button alone, so that button is
 	 * the press that confirms the corrected total (./embed/wallet-button.ts). the box is moved rather
 	 * than copied, as the receipt is, and the slot inside it carries the provider's nodes with it.
 	 */

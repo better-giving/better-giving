@@ -234,11 +234,9 @@ describe('a coin refusal beside the entry', () => {
 });
 
 describe('a coin gift’s review step', () => {
-	const ORG = { ...CONFIG, orgLegalName: 'Cedar Fork Community Pantry Inc.' };
-
 	it('states the gift, the fee it adds and the total, each as about, with the switch on', () => {
 		expect(
-			coinReview(ORG, {
+			coinReview(CONFIG, {
 				quantity: '0.025',
 				ticker: 'btc',
 				giftMinor: 225_000,
@@ -260,7 +258,7 @@ describe('a coin gift’s review step', () => {
 
 	it('states no fee and adds nothing, with the switch off', () => {
 		expect(
-			coinReview(ORG, {
+			coinReview(CONFIG, {
 				quantity: '0.025',
 				ticker: 'btc',
 				giftMinor: 225_000,
@@ -276,7 +274,7 @@ describe('a coin gift’s review step', () => {
 
 	it('states no fee where the switch is on and the rail prices no fee', () => {
 		expect(
-			coinReview(ORG, {
+			coinReview(CONFIG, {
 				quantity: '0.025',
 				ticker: 'btc',
 				giftMinor: 225_000,

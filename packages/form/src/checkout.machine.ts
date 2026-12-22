@@ -3351,7 +3351,7 @@ export const checkoutMachine = setup({
 		 *
 		 * a state rather than a silently different number in the same receipt. the donor has
 		 * already pressed the button that spends the money, so the only honest thing left is to
-		 * stop, name both figures and ask again — which is why this screen's own control carries a
+		 * stop, show the new figure and ask again — which is why this screen's own control carries a
 		 * different verb from the one that reached it.
 		 *
 		 * it is not on the ordinary path. a quote that matches goes straight to the mandate or to
