@@ -1,13 +1,17 @@
+import { MAX_ORIGIN_LENGTH, ORIGIN_PROBLEMS } from '@better-giving/operator/origins';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { MAX_SUGGESTED_AMOUNTS } from './amounts';
 import {
 	FORM_GIVING_INPUT,
 	FORM_INPUT_FORM,
+	FORM_INPUT_FORM_MEMBER,
+	FORM_ORIGINS_INPUT,
+	FORM_ORIGINS_MEMBER_INPUT,
 	FORM_PROGRAM_INPUT,
 	INVERTED_BOUNDS,
 	REQUIRED,
-	unlistedSiteProblem
+	siteSentence
 } from './input-schema';
 
 // what a donation form's boxes may hold, checked with no database and no browser — these are the
@@ -256,15 +260,86 @@ describe('the program group', () => {
 	});
 });
 
-describe('a ticked site this deployment no longer lists', () => {
-	it('names the site and the card on Donation forms where it is listed again', () => {
-		expect(unlistedSiteProblem(['https://acme.org'])).toBe(
-			'`https://acme.org` is no longer listed for this deployment. Untick it, or list it again ' +
-				'under Which sites your forms go on, on Donation forms.'
-		);
+describe('the sites', () => {
+	const ORIGIN_SCHEMAS = [
+		['the whole form', FORM_INPUT_FORM],
+		['the sites group', FORM_ORIGINS_INPUT]
+	] as const;
+
+	for (const [label, schema] of ORIGIN_SCHEMAS) {
+		it(`refuses a typed site it cannot read, under the add box, in ${label}`, () => {
+			const errors = refusals(schema, { ...FORM_BOXES, new_site: 'not a site' });
+			expect(errors.new_site).toEqual([
+				'Type the site’s address as it shows in your browser, like www.example.org.'
+			]);
+		});
+
+		it(`refuses a typed site starting http:// that is not this computer, in ${label}`, () => {
+			const errors = refusals(schema, { ...FORM_BOXES, new_site: 'http://example.org' });
+			expect(errors.new_site).toEqual(['Use the address that starts with https://']);
+		});
+
+		it(`takes a typed test address on this computer over http://, in ${label}`, () => {
+			expect(refusals(schema, { ...FORM_BOXES, new_site: 'http://localhost:5173' })).toEqual({});
+		});
+
+		it(`takes a typed site with a path, which the save cuts back to the site, in ${label}`, () => {
+			expect(refusals(schema, { ...FORM_BOXES, new_site: 'www.example.org/give' })).toEqual({});
+		});
+
+		it(`refuses a typed site that would be the 51st, under the add box, in ${label}`, () => {
+			const selected = Array.from({ length: 50 }, (_, n) => `https://s${n}.example.org`);
+			const errors = refusals(schema, {
+				...FORM_BOXES,
+				allowed_origins: selected,
+				new_site: 'www.example.org'
+			});
+			expect(errors.new_site).toEqual(['A form can go on up to 50 sites']);
+		});
+
+		it(`says nothing about an empty add box, in ${label}`, () => {
+			expect(refusals(schema, { ...FORM_BOXES, new_site: '' })).toEqual({});
+		});
+	}
+
+	// the selected sites alone, as a member's session submits them, against the same rules.
+	const SITE_SCHEMAS = [
+		...ORIGIN_SCHEMAS,
+		['the whole form from a member', FORM_INPUT_FORM_MEMBER],
+		['the sites group from a member', FORM_ORIGINS_MEMBER_INPUT]
+	] as const;
+
+	for (const [label, schema] of SITE_SCHEMAS) {
+		it(`refuses a selected site too long to store, in ${label}`, () => {
+			const errors = refusals(schema, {
+				...FORM_BOXES,
+				allowed_origins: [`https://${'a'.repeat(MAX_ORIGIN_LENGTH)}.example`]
+			});
+			expect(errors.allowed_origins).toEqual(['This address is too long']);
+		});
+
+		it(`takes a site selected twice without a word, in ${label}`, () => {
+			// a repeat is not a refusal on a form screen: the save stores it once
+			// (`formInputValues` in $lib/server/forms/form-input.ts).
+			expect(
+				refusals(schema, {
+					...FORM_BOXES,
+					allowed_origins: ['https://example.org', 'https://EXAMPLE.org']
+				})
+			).toEqual({});
+		});
+	}
+
+	it('words every problem a form screen refuses, so none reaches the screen as a code', () => {
+		for (const problem of Object.values(ORIGIN_PROBLEMS)) {
+			if (problem === ORIGIN_PROBLEMS.duplicate) continue;
+			expect(siteSentence(problem)).not.toBe(problem);
+		}
 	});
 
-	it('says nothing when every ticked site is listed', () => {
-		expect(unlistedSiteProblem([])).toBe(null);
+	it('draws one sentence for a list wrong two ways, the first', () => {
+		expect(siteSentence(`${ORIGIN_PROBLEMS.httpsOnly}, ${ORIGIN_PROBLEMS.tooLong}`)).toBe(
+			'Use the address that starts with https://'
+		);
 	});
 });

@@ -33,9 +33,9 @@ import type { Route } from './+types/_index';
 //
 // **it exists so that set-up can finish without a website.** the spam protection is registered
 // against the sites a form is served on, and an organisation that has none had nothing to name.
-// it is on no `site` row, and the deployment accepts its own origin off the request instead —
-// $lib/server/pages/view.ts names where. and it is not a rehearsal surface: a gift made here is a
-// real gift on whatever keys the deployment holds, because nothing in this project reads
+// it is on no form's `allowed_origins`, and the deployment accepts its own origin off the request
+// instead — $lib/server/pages/view.ts names where. and it is not a rehearsal surface: a gift made
+// here is a real gift on whatever keys the deployment holds, because nothing in this project reads
 // test-versus-live but a Stripe dispute alert's dashboard link — rehearsing is a second deployment
 // (DEPLOY.md).
 //

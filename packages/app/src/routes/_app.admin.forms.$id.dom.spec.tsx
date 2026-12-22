@@ -50,7 +50,8 @@ type Loaded = Parameters<typeof DonationForm>[0]['loaderData'];
 function record(
 	confirmArchive: boolean,
 	blocked = false,
-	status: 'draft' | 'live' = 'draft'
+	status: 'draft' | 'live' = 'draft',
+	deployer = true
 ): Loaded {
 	const readiness: FormReadinessLine[] | null = blocked
 		? [{ job: 'organisation', severity: 'blocker' }]
@@ -75,13 +76,14 @@ function record(
 			nameBoxes: { name: values.name, status },
 			programBoxes: { program_mode: 'none', program_id: '' },
 			givingBoxes: { min_minor: '5', max_minor: '100', suggested_amounts: ['25'] },
-			originsBoxes: { allowed_origins: ['https://example.org'] }
+			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
 		},
 		values,
 		snippet: '<script src="https://example.org/embed.js"></script>',
 		readiness,
-		deployer: true,
-		sites: ['https://example.org'],
+		deployer,
+		sites: [{ site: 'https://www.charity.org', forms: ['Gala'] }],
+		ownSite: 'https://give.example.org',
 		programs: [],
 		retiredProgram: null,
 		programMode: 'none',
@@ -105,12 +107,15 @@ function record(
 function screen({
 	confirmArchive = false,
 	blocked = false,
-	status = 'draft' as 'draft' | 'live'
+	status = 'draft' as 'draft' | 'live',
+	deployer = true
 } = {}): {
 	root: HTMLElement;
 	posted: string[];
+	bodies: FormData[];
 } {
 	const posted: string[] = [];
+	const bodies: FormData[] = [];
 	const Stub = createRoutesStub([
 		{
 			id: 'record',
@@ -120,13 +125,15 @@ function screen({
 			loader: () => new Promise<never>(() => {}),
 			Component: () =>
 				createElement(DonationForm as never, {
-					loaderData: record(confirmArchive, blocked, status),
+					loaderData: record(confirmArchive, blocked, status, deployer),
 					actionData: undefined,
 					params: { id: FORM_ID },
 					matches: []
 				}),
 			action: async ({ request }) => {
-				posted.push(String((await request.formData()).get(WHICH_FORM)));
+				const body = await request.formData();
+				bodies.push(body);
+				posted.push(String(body.get(WHICH_FORM)));
 				return redirect(RECORD);
 			}
 		}
@@ -137,7 +144,7 @@ function screen({
 			hydrationData: { loaderData: { record: null } }
 		})
 	);
-	return { root, posted };
+	return { root, posted, bodies };
 }
 
 /** the button reading `label`, found the way an operator finds it. */
@@ -321,7 +328,9 @@ it('shows Live in the status box of a live form while nothing blocks', () => {
 it('draws no readiness band and no status note on a deployment ready to publish', () => {
 	const { root } = screen();
 
-	expect(root.querySelector('[role="alert"]')).toBe(null);
+	for (const alert of root.querySelectorAll('[role="alert"]')) {
+		expect(alert.textContent).toBe('');
+	}
 	expect(root.textContent).not.toContain('Live is unavailable');
 });
 
@@ -332,3 +341,64 @@ function statusBoxId(root: HTMLElement): string {
 	if (!id) throw new Error('the screen drew no status box');
 	return id;
 }
+
+it('lets a member pick a suggested site and save without posting a typed address', async () => {
+	const { root, bodies } = screen({ deployer: false });
+	expect(root.querySelector('input[name="new_site"]')).toBeNull();
+
+	const input = root.querySelector<HTMLInputElement>('#form-edit-origins input[role="combobox"]');
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	for (const key of ['ArrowDown', 'Enter']) {
+		await act(async () => {
+			input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		});
+	}
+	await press(buttonReading(root, 'Save sites'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
+		'https://example.org',
+		'https://www.charity.org'
+	]);
+	expect(bodies[0]?.has('new_site')).toBe(false);
+});
+
+it('lets a member remove the last selected site and save', async () => {
+	const { root, bodies } = screen({ deployer: false });
+	const remove = root.querySelector<HTMLButtonElement>(
+		'#form-edit-origins button[aria-label*="example.org"]'
+	);
+	if (!remove) throw new Error('the site has no remove button');
+	await press(remove);
+	await press(buttonReading(root, 'Save sites'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([]);
+});
+
+it('keeps unsaved sites and the invalid address when Save asks for a correction', async () => {
+	const { root, bodies } = screen();
+	const site = () => root.querySelector<HTMLInputElement>('input[name="new_site"]');
+	const input = site();
+	if (!input) throw new Error('the site picker is missing');
+	await act(async () => input.focus());
+	type(root, 'new_site', 'blog.example.org');
+	await act(async () => {
+		input.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+		);
+	});
+	type(root, 'new_site', 'Main website');
+	await press(buttonReading(root, 'Save sites'));
+
+	expect(bodies).toHaveLength(0);
+	expect(site()?.getAttribute('aria-invalid')).toBe('true');
+	expect(site()?.value).toBe('Main website');
+	expect(document.activeElement).toBe(site());
+	expect(root.querySelector('button[aria-label*="blog.example.org"]')).not.toBeNull();
+
+	type(root, 'new_site', 'www.example.org');
+	await press(buttonReading(root, 'Save sites'));
+	expect(bodies[0]?.getAll('allowed_origins')).toEqual([
+		'https://example.org',
+		'https://blog.example.org'
+	]);
+	expect(bodies[0]?.get('new_site')).toBe('www.example.org');
+});

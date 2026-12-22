@@ -215,7 +215,6 @@ describe('a rule drawn inside a plane is the page’s own', () => {
 		'.adm-section + .adm-section',
 		'.adm-setting',
 		'.adm-triggers > li + li',
-		'.adm-literals > li + li',
 		'.adm-disclosure[open]'
 	];
 

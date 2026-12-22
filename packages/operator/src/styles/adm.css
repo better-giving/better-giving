@@ -2367,6 +2367,17 @@
 		margin-block-start: var(--admin-gap-inside);
 	}
 
+	/* a group named by a heading (packages/app/src/lib/admin/forms/origins-fields.tsx) keeps the
+	   heading's size, so it cannot take the legend's class, but its sentence belongs to it the same
+	   way: close under the name, and the head's close step down to what it describes. */
+	.adm-fieldset > h2 + .adm-hint {
+		margin-block-start: var(--admin-space-1);
+	}
+
+	.adm-fieldset > h2 + .adm-hint + * {
+		margin-block-start: var(--admin-gap-inside);
+	}
+
 	/* a group standing among other questions is moated, and the moat is what tells a reader where
 	   it ends. `.adm-stack` gaps its items by `--admin-space-6` and this group steps its own children
 	   by `--admin-gap-items`, a step wider — so without one the last row of a group and the name of
@@ -3064,49 +3075,6 @@
 		block-size: 0.75em;
 	}
 
-	/* ---------- a read-only list of literals ----------------------------------------------
-
-	   literals a reader checks and cannot change, one per row inside one hairline box, a rule
-	   between rows: the sites a member reads on the forms list
-	   (packages/app/src/routes/_app.admin.forms._index.tsx). each row is a bare `<code>` rather
-	   than a chip, because the box and the rules already set one literal off the next and a chip's
-	   ground inside a ruled row is a box drawn inside a box.
-
-	   the fixed row is one the deployment holds rather than the list — the donation page — and it
-	   leads on the sunken ground with its word at the far end, as the deployer's editable list leads
-	   with it as a locked box. it wraps at any glyph for `.adm-chip`'s reason above. */
-	.adm-literals {
-		display: grid;
-		border: var(--admin-hairline);
-		border-radius: var(--admin-radius);
-		overflow: hidden;
-	}
-
-	.adm-literals > li {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--admin-space-4);
-		padding: var(--admin-space-4) var(--admin-space-5);
-		font-size: var(--admin-code-size);
-		overflow-wrap: anywhere;
-	}
-
-	.adm-literals > li + li {
-		border-block-start: var(--admin-rule);
-	}
-
-	.adm-literals__fixed {
-		background: var(--admin-surface-sunken);
-	}
-
-	.adm-literals__aside {
-		flex: none;
-		font-size: var(--admin-caption-size);
-		font-weight: var(--admin-aside-weight);
-		color: var(--admin-ink-2);
-	}
-
 	/* ---------- the code slab ----------------------------------------------------------
 
 	   a head and a block of code, stacked the way a field stacks its label over its box: the
@@ -3438,6 +3406,14 @@
 	.adm-record__foot {
 		gap: var(--admin-space-4);
 		margin-block-start: var(--admin-space-10);
+	}
+
+	/* a donation form's sites under its head on the forms list
+	   (packages/app/src/routes/_app.admin.forms._index.tsx). the head over them holds a name and a
+	   status word and nothing else, so the sites read as that head's own line rather than as a
+	   section after facts, and the step is shorter than the foot's. */
+	.adm-record__foot--sites {
+		margin-block-start: var(--admin-space-6);
 	}
 
 	/* a campaign on its list: the facts under the head — its goal and end date, in figures that line
@@ -4857,6 +4833,18 @@
 
 	.adm-section + .adm-section {
 		border-block-start: var(--admin-rule);
+	}
+
+	/* the tags of a chips field set under its box rather than inside it: the tags-under placement,
+	   held here until the registry draws one. `ds-multi-tags` draws no box (`display: contents`,
+	   ../registry/styles/multi-select-css.css), so this is the row its tags wrap in, 8px apart and
+	   8px under the box, the registry's spacing step. the tags themselves are the registry's
+	   (packages/app/src/lib/admin/forms/origins-fields.tsx draws them). */
+	.adm-tags-under {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--admin-space-4);
+		margin-block-start: var(--admin-space-4);
 	}
 
 	/* a fold's body is a section mounted straight into a status panel

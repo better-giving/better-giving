@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "8.2.0",
+  "registryVersion": "8.5.0",
   "items": {
     "app-shell-css": {
       "version": "3.1.0",
@@ -32,10 +32,10 @@
       }
     },
     "button-css": {
-      "version": "1.4.1",
+      "version": "1.5.0",
       "files": {
-        "styles/button-css.css": "d0e8b21fece5d4425e98008325d7911ff971e05f4085c63865fcf1153651a6dc",
-        "styles/button-css.usage.md": "060ef96b02f53b524299924472033f68dbde823fb8aa278df6b01fe9d0f87eaf"
+        "styles/button-css.css": "9b5c32dd4c95ca3eeea12fcc171db8eb04c19f49fbd4821c4a4d00b5536a794a",
+        "styles/button-css.usage.md": "f6fc4c6f849a4dc5593578753d2f6fb2548ed060efb496f1a0e07e30195b4f14"
       }
     },
     "card-css": {
@@ -57,6 +57,13 @@
       "files": {
         "styles/column-filter-css.css": "de5f808cce70de731aa82900ed3d62e32b9e4b4ef7cc28644e590d8134a50242",
         "styles/column-filter-css.usage.md": "bcc14a71f6ea722f943d53fa5c2232ad73010c858d1a680e11004aed26782b34"
+      }
+    },
+    "combobox-css": {
+      "version": "1.1.0",
+      "files": {
+        "styles/combobox-css.css": "a195b19d8173c271d3e7374cfb6c6125b1f3c28f001241c871ec6367c3b4899d",
+        "styles/combobox-css.usage.md": "75c259ee89ef2e680c9683bf8c27ebf967228aab5d1f51822cb311d262ab7b47"
       }
     },
     "delta-css": {
@@ -134,6 +141,13 @@
       "files": {
         "styles/month-bars-css.css": "e4347550fedcc44eb77672d71a1f5ba3006517948beb0cde992758945636aabb",
         "styles/month-bars-css.usage.md": "f8c665c18f53bc6ee118e1a19a0c49278fbca8211a5475e502c5719ef8fa697c"
+      }
+    },
+    "multi-select-css": {
+      "version": "1.2.0",
+      "files": {
+        "styles/multi-select-css.css": "fab0e062ff9bc608eeaf4c8612ff07d378307471c6d3d1f6624c543f17c40bbb",
+        "styles/multi-select-css.usage.md": "5df3584395ea453e9717e0aed966a237cd4d60141af91264a8765961025e559e"
       }
     },
     "nav-list-css": {

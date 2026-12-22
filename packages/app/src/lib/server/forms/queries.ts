@@ -124,9 +124,9 @@ function ownedByNoPage(db: Db) {
  * ../../forms/statuses.ts), so an archived row still has an id and a snippet — and listing it would
  * hand an operator something to paste into a site plus a live box that writes an allowlist for
  * a form staff have already retired. a page's own row is left out too (`ownedByNoPage` above),
- * unless `pageRows` is `include`: the Forms screen and the site list cannot edit that row
- * (`readSitesInUse` in ../sites/queries.ts), and `/connector/v1` `forms.list` answers every form
- * a gift can name, the donation page's and a campaign's included.
+ * unless `pageRows` is `include`: the Forms screen cannot edit that row, and `/connector/v1`
+ * `forms.list` and `readFormSites` below answer for every form a gift can name, the donation
+ * page's and a campaign's included.
  */
 export async function readForms(
 	db: Db,
@@ -157,6 +157,44 @@ export async function readForms(
 export async function readFormNames(db: Db): Promise<Map<string, string>> {
 	const rows = await db.select({ id: form.id, name: form.name }).from(form);
 	return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+/**
+ * every site a form of this deployment may be loaded on: the distinct `allowed_origins`
+ * across non-archived forms, a page's own row included, sorted.
+ *
+ * there is no list of sites apart from the forms. this is what a member's save is checked against
+ * and the set `../payments/wallet-hosts.ts` registers for wallet buttons, so a site no form holds
+ * any more drops out of both. the deployment's own address is the caller's to put first.
+ */
+export async function readFormSites(db: Db): Promise<string[]> {
+	const forms = await readForms(db, 'include');
+	const sites = new Set(forms.flatMap((row) => row.allowedOrigins));
+	return [...sites].sort();
+}
+
+/** one site some form is on, and the names of the forms on it, oldest form first. */
+type SiteUse = { site: string; forms: string[] };
+
+/**
+ * the sites a form screen suggests: sites on other non-archived forms, each with
+ * the names of those forms, sorted by site as `readFormSites` sorts.
+ *
+ * `except` omits the form being edited so its own name never appears and its exclusive
+ * sites stay out of its suggestions. a create screen has no form to omit.
+ */
+export async function readSiteUses(db: Db, except?: string): Promise<SiteUse[]> {
+	const forms = await readForms(db, 'include');
+	const uses = new Map<string, string[]>();
+	for (const row of forms) {
+		if (row.id === except) continue;
+		for (const site of new Set(row.allowedOrigins)) {
+			const names = uses.get(site);
+			if (names) names.push(row.name);
+			else uses.set(site, [row.name]);
+		}
+	}
+	return [...uses.keys()].sort().map((site) => ({ site, forms: uses.get(site) ?? [] }));
 }
 
 /** whether `readForms` would list anything, on its own predicate and with one row read. */
@@ -651,7 +689,7 @@ export async function updateFormGiving(
  * the sites this form may be loaded from, which is `/api/v1`'s CORS allowlist.
  *
  * the whole list every time, because the group is the whole list: a save replaces the column with
- * what the tick boxes held when the press was made.
+ * the selected sites and any address still in the input.
  */
 export async function updateFormOrigins(
 	db: Db,

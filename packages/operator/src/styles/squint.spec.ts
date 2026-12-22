@@ -51,7 +51,8 @@ const hints = {
 	),
 	'a group': length(
 		ruleOf(css, '.adm-fieldset > .adm-fieldset__legend + .adm-hint').get('margin-block-start')
-	)
+	),
+	'a group named by a heading': stated('.adm-fieldset > h2 + .adm-hint', 'margin-block-start')
 };
 
 const inside = {
@@ -65,6 +66,10 @@ const inside = {
 	),
 	'a group with a sentence and a hidden name': stated(
 		'.adm-fieldset > legend.adm-vh + .adm-hint + *',
+		'margin-block-start'
+	),
+	'a group named by a heading, with a sentence': stated(
+		'.adm-fieldset > h2 + .adm-hint + *',
 		'margin-block-start'
 	)
 };

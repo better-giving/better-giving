@@ -2,7 +2,6 @@ import { eq } from 'drizzle-orm';
 import { FORM_CURRENCY, majorText } from '../../forms/amounts';
 import type { FormInputField, FormInputFieldErrors, FormInputValues } from '../../forms/fields';
 import { NEW_FORM } from '../../forms/new-form';
-import { unlistedSiteProblem, unlistedSites } from '../../forms/input-schema';
 import type { ProgramMode } from '../../forms/program-modes';
 import { anyBlocker, type FormReadinessJob } from '../../forms/readiness';
 import type { ConfigEnv } from '../config/env';
@@ -29,7 +28,6 @@ import {
 } from '../forms/queries';
 import { formsReadiness } from '../forms/readiness';
 import { readOrgProfile } from '../org/queries';
-import { readSites } from '../sites/queries';
 import type { Refused } from './campaigns';
 
 // the form actions of `/connector/v1`: the dashboard's Forms screens in the contract's terms. a
@@ -268,17 +266,6 @@ const NO_SUCH_PROGRAM: Issue = {
 	message: 'is not a program this deployment still offers; ask the operator which program to use'
 };
 
-/** the issue a list naming a site this deployment does not list is refused with, or `null`. */
-async function unlistedIssue(db: Db, origins: readonly string[]): Promise<Issue | null> {
-	const problem = unlistedSiteProblem(unlistedSites(origins, await readSites(db)));
-	return problem === null
-		? null
-		: {
-				path: 'allowed_origins',
-				message: `${problem} Whoever runs the server lists sites under Donation forms → Which sites your forms go on.`
-			};
-}
-
 /** what a refusal of Live says of each line of the dashboard's block, by its job. */
 const WITHHELD_BY: Readonly<Record<FormReadinessJob, string>> = {
 	organisation:
@@ -325,8 +312,6 @@ export async function createConnectorForm(
 			code: 'not_ready',
 			detail: `No form was made: ${withheld}.`
 		};
-	const unlisted = await unlistedIssue(db, parsed.value.allowedOrigins);
-	if (unlisted !== null) return refusedFields('The form', [unlisted]);
 	const record = await createForm(db, parsed.value);
 	if (record === null) return refusedFields('The form', [NO_SUCH_PROGRAM]);
 	return { ok: true, form: wireOf(record, null) };
@@ -458,15 +443,12 @@ export async function updateConnectorForm(
 	if (groups.has('origins')) {
 		const parsed = parseFormOrigins(values);
 		if (!parsed.ok) issues.push(...issuesOf(parsed.errors));
-		else {
-			const unlisted = await unlistedIssue(db, parsed.value.allowedOrigins);
-			if (unlisted !== null) issues.push(unlisted);
+		else
 			writes.push({
 				fields: 'allowed_origins',
 				columns: { allowedOrigins: [...parsed.value.allowedOrigins] },
 				run: (version) => updateFormOrigins(db, id, version, parsed.value)
 			});
-		}
 	}
 	if (groups.has('name')) {
 		const parsed = parseFormName(values);

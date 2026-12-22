@@ -58,8 +58,8 @@ const ALLOWED = 'https://acme.org';
 /**
  * this deployment's own origin, which is the host every request in this file is made to.
  *
- * no form names it and none can: the donation page it serves has no `site` row and is not something
- * an operator ticks, so the value comes off the request's own url.
+ * no form names it and none can: the donation page it serves is stored on no form and is not something
+ * an operator can untick, so the value comes off the request's own url.
  */
 const OWN = 'https://give.example.workers.dev';
 

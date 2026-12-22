@@ -1,5 +1,4 @@
 import { pathToFileURL } from 'node:url';
-import { MAX_ALLOWED_ORIGINS } from '@better-giving/operator/origins';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createAuth, STAFF_USER_EMAIL } from './auth';
 import { readInvitation, redeemInvitation } from './auth/invitations';
@@ -13,8 +12,6 @@ import { sqliteResultCode } from './db/rejection';
 import { parseOrgProfile } from './org/org-input';
 import { saveOrgProfile } from './org/queries';
 import { type ProvisionRequest, provisionSite, runProvision } from './provision';
-import { replaceSites } from './sites/queries';
-import { parseSites } from './sites/site-input';
 
 // a db spec because what is asserted is which rows a real run writes and that a second run writes
 // none: the command opens the file `DATABASE_URL` names, so each case is given a file of its own,
@@ -71,13 +68,12 @@ async function counts(client: Awaited<ReturnType<typeof scratch>>['client']) {
 	return {
 		profile: await one('select count(*) n from org_profile'),
 		forms: await one('select count(*) n from form'),
-		sites: await one('select count(*) n from site'),
 		invitations: await one('select count(*) n from auth_member_invitation'),
 		keys: await one('select count(*) n from connector_key')
 	};
 }
 
-const NOTHING = { profile: 0, forms: 0, sites: 0, invitations: 0, keys: 0 };
+const NOTHING = { profile: 0, forms: 0, invitations: 0, keys: 0 };
 
 /** a migrations reader for a run that must not read one: a call is a status-1 line no case expects. */
 const unread = () => Promise.reject(new Error('the migrations were read'));
@@ -94,7 +90,6 @@ async function contents(client: Awaited<ReturnType<typeof scratch>>['client']) {
 	return {
 		profile: await all('select * from org_profile'),
 		forms: await all('select * from form'),
-		sites: await all('select * from site order by position'),
 		invitations: await all('select * from auth_member_invitation'),
 		keys: await all('select * from connector_key')
 	};
@@ -141,16 +136,11 @@ describe('db:provision', () => {
 		expect(printed).toContain('an invitation for nadia@riverbank.example;');
 
 		const after = await counts(client);
-		expect(after).toEqual({ profile: 1, forms: 1, sites: 2, invitations: 1, keys: 1 });
+		expect(after).toEqual({ profile: 1, forms: 1, invitations: 1, keys: 1 });
 		const form = (await client.execute('select name, status, allowed_origins from form')).rows[0];
 		expect(form?.name).toBe('Riverbank Trust');
 		expect(form?.status).toBe('live');
 		expect(JSON.parse(String(form?.allowed_origins))).toEqual([
-			'https://give.riverbank.example',
-			'https://www.give.riverbank.example'
-		]);
-		const sites = (await client.execute('select origin from site order by position')).rows;
-		expect(sites.map((row) => row.origin)).toEqual([
 			'https://give.riverbank.example',
 			'https://www.give.riverbank.example'
 		]);
@@ -291,8 +281,6 @@ describe('db:provision refusals', () => {
 		expect(run.ok).toBe(true);
 		const form = (await made.client.execute('select allowed_origins from form')).rows[0];
 		expect(JSON.parse(String(form?.allowed_origins))).toEqual(['https://www.riverbank.example']);
-		const sites = (await made.client.execute('select origin from site order by position')).rows;
-		expect(sites.map((row) => row.origin)).toEqual(['https://www.riverbank.example']);
 	});
 
 	it('answers a database it cannot open with a status-1 message rather than a throw', async () => {
@@ -394,7 +382,7 @@ describe('db:provision refusals', () => {
 		const first = await runProvision(ARGS, own, new Date(), async () => MIGRATIONS);
 		expect(first).toMatchObject({ ok: true });
 		expect(first.ok ? first.lines.join('\n') : '').toContain('Set up Riverbank Trust.');
-		const setUp = { profile: 1, forms: 1, sites: 2, invitations: 1, keys: 1 };
+		const setUp = { profile: 1, forms: 1, invitations: 1, keys: 1 };
 		expect(await counts(empty)).toEqual(setUp);
 
 		const second = await runProvision(ARGS, own, new Date(), async () => MIGRATIONS);
@@ -430,20 +418,6 @@ describe('db:provision refusals', () => {
 			expect(await counts(made.client)).toEqual(NOTHING);
 		}
 	);
-
-	it('refuses a website that would take the sites list past its cap, and writes nothing', async () => {
-		const made = await scratch();
-		const full = parseSites(
-			Array.from({ length: MAX_ALLOWED_ORIGINS - 1 }, (_, i) => `https://site${i}.example`)
-		);
-		if (!full.ok) throw new Error(full.problem);
-		await replaceSites(createDb(made.client), full.value);
-
-		const run = await runProvision(ARGS, { DATABASE_URL: made.url, BETTER_AUTH_URL: PIN });
-		expect(run).toMatchObject({ ok: false, status: 1 });
-		expect(run.ok ? '' : run.message).toContain('--website: the sites list holds');
-		expect(await counts(made.client)).toMatchObject({ profile: 0, sites: MAX_ALLOWED_ORIGINS - 1 });
-	});
 
 	it('leaves rotate to a database that is set up', async () => {
 		const made = await scratch();
@@ -566,55 +540,8 @@ describe('db:provision website origins', () => {
 		const made = await scratch();
 		const outcome = await provisionSite(createDb(made.client), { ...REQUEST, website }, PIN);
 		expect(outcome).toMatchObject({ kind: 'created', origins });
-		const sites = (await made.client.execute('select origin from site order by position')).rows;
-		expect(sites.map((row) => row.origin)).toEqual(origins);
-	});
-
-	const GIVE = 'https://give.riverbank.example';
-	const WWW = 'https://www.give.riverbank.example';
-	it.each([
-		['neither origin is listed and the two reach the cap', MAX_ALLOWED_ORIGINS - 2, []],
-		['one origin is listed and the other reaches the cap', MAX_ALLOWED_ORIGINS - 1, [GIVE]],
-		['both origins are listed and the list is at the cap', MAX_ALLOWED_ORIGINS, [GIVE, WWW]]
-	])('writes where %s', async (_name, stored, listed) => {
-		const made = await scratch();
-		const others = Array.from(
-			{ length: stored - listed.length },
-			(_, i) => `https://site${i}.example`
-		);
-		const full = parseSites([...listed, ...others]);
-		if (!full.ok) throw new Error(full.problem);
-		await replaceSites(createDb(made.client), full.value);
-
-		const outcome = await provisionSite(createDb(made.client), REQUEST, PIN);
-
-		expect(outcome.kind).toBe('created');
-		const sites = (await made.client.execute('select origin from site')).rows.map((r) => r.origin);
-		expect(sites).toHaveLength(MAX_ALLOWED_ORIGINS);
-		expect(sites).toEqual(expect.arrayContaining([GIVE, WWW]));
-	});
-
-	it('adds only the origins the sites list lacks, after those it holds', async () => {
-		const made = await scratch();
-		const db = createDb(made.client);
-		const listed = parseSites(['https://give.riverbank.example', 'https://kept.example']);
-		if (!listed.ok) throw new Error(listed.problem);
-		await replaceSites(db, listed.value);
-
-		expect((await provisionSite(db, REQUEST, PIN)).kind).toBe('created');
-
-		const sites = (await made.client.execute('select origin, position from site order by position'))
-			.rows;
-		expect(sites.map((row) => [row.origin, row.position])).toEqual([
-			['https://give.riverbank.example', 0],
-			['https://kept.example', 1],
-			['https://www.give.riverbank.example', 2]
-		]);
 		const form = (await made.client.execute('select allowed_origins from form')).rows[0];
-		expect(JSON.parse(String(form?.allowed_origins))).toEqual([
-			'https://give.riverbank.example',
-			'https://www.give.riverbank.example'
-		]);
+		expect(JSON.parse(String(form?.allowed_origins))).toEqual(origins);
 	});
 });
 
@@ -698,31 +625,8 @@ describe('db:provision overlapping runs', () => {
 		expect(await counts(made.client)).toEqual({
 			profile: 1,
 			forms: 1,
-			sites: 2,
 			invitations: 1,
 			keys: 1
 		});
-	});
-});
-
-describe('db:provision and the sites list', () => {
-	it('appends the website after the stored sites and brings back none removed while it ran', async () => {
-		const made = await scratch();
-		const db = createDb(made.client);
-		const listed = parseSites(['https://kept.example', 'https://removed.example']);
-		if (!listed.ok) throw new Error(listed.problem);
-		await replaceSites(db, listed.value);
-		const kept = parseSites(['https://kept.example']);
-		if (!kept.ok) throw new Error(kept.problem);
-		beforeNextBatch(db, () => replaceSites(db, kept.value));
-
-		expect((await provisionSite(db, REQUEST, PIN)).kind).toBe('created');
-		const sites = (await made.client.execute('select origin, position from site order by position'))
-			.rows;
-		expect(sites.map((row) => [row.origin, row.position])).toEqual([
-			['https://kept.example', 0],
-			['https://give.riverbank.example', 2],
-			['https://www.give.riverbank.example', 3]
-		]);
 	});
 });

@@ -1,44 +1,35 @@
 /**
- * the names of the six set-up folds an operator meets, and the five of them a deployment's set-up
- * is read as.
+ * the names of the five set-up folds an operator meets, which are the five jobs a deployment's
+ * set-up is read as.
  *
  * one spelling, so the place an operator is sent to and the sentence sending them there call it
  * the same thing: packages/app/src/lib/server/config/readiness.ts reads the five as a reading and
  * offers no control, and the mail and form refusals under packages/app/src/lib/server/ name
  * {@link IDENTITY_FOLD}.
  *
- * **the folds and the jobs are two lists, and {@link SETUP_JOBS} is the shorter one.** a fold is
- * somewhere an operator opens and edits; a job is something a deployment's set-up is read as
- * unfinished without. `sites` is a fold and no job: a deployment with no website of its own still
- * takes gifts, on the donation page it serves at `/` (AGENTS.md → Product surface). so an empty
- * list is a list nobody has added to rather than set-up left unfinished, and reaching for the six
- * where the five are meant reads a working deployment as unfinished for as long as the
- * organisation has no website.
+ * a form's sites are no fold and no job: they are chosen on the form itself, and a deployment with
+ * no website of its own still takes gifts on the donation page it serves at `/` (AGENTS.md →
+ * Product surface).
  *
  * what is not here is how a job's state is found out: the deployment reads the values it was
  * started with and its own rows. this module holds the vocabulary and no logic.
  */
 
 /**
- * one of the six folds.
+ * one of the five folds.
  *
  * an id is a slot rather than a label: the deployment reads one line for each of
  * {@link SETUP_JOBS} and takes each line's label from {@link FOLD_LABELS}.
  */
-export type SetupFoldId =
-	| 'password'
-	| 'organisation'
-	| 'payments'
-	| 'sites'
-	| 'smtp'
-	| 'notifications';
+export type SetupFoldId = 'password' | 'organisation' | 'payments' | 'smtp' | 'notifications';
 
 /**
  * the five jobs a deployment's set-up is read as, in the order it reads them.
  *
- * a list rather than a subtraction from {@link SetupFoldId}, because the order is what the
- * deployment reads its lines in and a union carries none. `satisfies` is what holds the two lists
- * level: a job that is no fold has no label to be drawn under, and fails here.
+ * the same five as {@link SetupFoldId}, stated again as a list because the order is what the
+ * deployment reads its lines in and a union carries none. `satisfies` checks one way only: a job
+ * that is no fold has no label to be drawn under, and fails here, while a fold left off this list
+ * is not caught.
  */
 export const SETUP_JOBS = [
 	'password',
@@ -48,7 +39,7 @@ export const SETUP_JOBS = [
 	'notifications'
 ] as const satisfies readonly SetupFoldId[];
 
-/** one of the five, which is every fold but `sites`. */
+/** one of the five. */
 export type SetupJobId = (typeof SETUP_JOBS)[number];
 
 /**
@@ -73,14 +64,12 @@ export const NOTIFICATIONS_FOLD = 'Notifications';
 /**
  * what each fold is called wherever it is drawn.
  *
- * all six, so a fold that is no job still has its one spelling. the deployment reads its lines off
- * {@link SETUP_JOBS} and takes each label from here.
+ * the deployment reads its lines off {@link SETUP_JOBS} and takes each label from here.
  */
 export const FOLD_LABELS: Record<SetupFoldId, string> = {
 	password: 'Dashboard password',
 	organisation: IDENTITY_FOLD,
 	payments: 'Donation processor',
-	sites: 'Which sites your forms go on',
 	// spelled here rather than beside the two above: those two name rows a refused profile box
 	// sends an operator to, and this job draws none of them. `SMTP` is a protocol and names no job,
 	// which is why the note below is the one that has to say which jobs wait on it.
@@ -96,9 +85,6 @@ export const FOLD_LABELS: Record<SetupFoldId, string> = {
  * on their own. `SMTP` names a protocol, so the mail an operator is being asked to set up is the
  * one fact that row cannot carry by itself; `Notifications` names a kind of message and not who
  * it reaches, and the address behind the fold is the operator's own rather than a donor's.
- *
- * keyed by job rather than by fold: the sites row is never `Incomplete`, so a sentence stated
- * against it would be one nothing could draw.
  */
 export const JOB_NOTES: Partial<Record<SetupJobId, string>> = {
 	smtp: 'So this deployment can send email on your behalf: receipts to donors, and notice to you.',
