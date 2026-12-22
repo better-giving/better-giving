@@ -46,10 +46,8 @@ type FormOriginsFieldsProps = {
 };
 
 function otherForms(names: string[]) {
-	if (names.length === 0) return null;
-	if (names.length === 1) return `On your ${names[0]} form`;
-	if (names.length === 2) return `On your ${names[0]} and ${names[1]} forms`;
-	return `On your ${names[0]}, ${names[1]} and ${names.length - 2} more forms`;
+	if (names.length <= 2) return names.join(' and ');
+	return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
 }
 
 // readOriginList accepts single labels too. keep "bl" as a search while typing,

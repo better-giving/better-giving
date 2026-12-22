@@ -117,13 +117,13 @@ it('filters the other forms’ sites, names their forms and picks a highlighted 
 	await type(input, 'bl');
 	const matches = form.querySelectorAll('[role=option]');
 	expect(matches).toHaveLength(1);
-	expect(matches[0]?.textContent).toContain('On your Summer gala form');
+	expect(matches[0]?.textContent).toContain('Summer gala');
 	expect(await key(input, 'Enter')).toBe(true);
 	expect(selected(form)).toEqual([BLOG]);
 	expect(input.value).toBe('');
 	await key(input, 'ArrowDown');
 	const option = form.querySelector<HTMLElement>('[role=option]');
-	expect(option?.textContent).toContain('On your Summer gala, Year-end and 2 more forms');
+	expect(option?.textContent).toContain('Summer gala, Year-end and 2 more');
 	await act(async () => option?.click());
 	expect(selected(form)).toEqual([BLOG, SHOP]);
 });
