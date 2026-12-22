@@ -18,7 +18,7 @@ import type { ConfirmOutcome } from '../ports';
 /**
  * the intent as much of it as this mapping reads.
  *
- * a structural subset rather than Stripe's `PaymentIntent`, so this module carries no import
+ * a structural subset of Stripe's `PaymentIntent` and `SetupIntent`, so this module carries no import
  * from the SDK and ./outcome.spec.ts can state a case as three fields instead of forty. the
  * adapter passes the real object, which satisfies this.
  */
@@ -26,17 +26,20 @@ export type IntentLike = {
 	readonly status: string;
 	readonly next_action?: { readonly type?: string } | null;
 	readonly last_payment_error?: { readonly message?: string } | null;
+	/** a setup intent's own name for the same refusal. */
+	readonly last_setup_error?: { readonly message?: string } | null;
 };
 
 /**
- * what `stripe.confirmPayment` and `stripe.retrievePaymentIntent` both resolve to.
+ * what confirming or reading an intent resolves to (./intent.ts).
  *
- * exactly one of the two fields is present, which is the shape of Stripe's own
- * `PaymentIntentResult`. an error may still carry the intent it was about, and where it does
+ * exactly one of the fields is present, which is the shape of Stripe's own `PaymentIntentResult`
+ * and `SetupIntentResult`. an error may still carry the intent it was about, and where it does
  * that intent is the better answer — see `outcomeOf`.
  */
 export type ConfirmResult = {
 	readonly paymentIntent?: IntentLike | null;
+	readonly setupIntent?: IntentLike | null;
 	readonly error?: StripeErrorLike | null;
 };
 
@@ -46,6 +49,7 @@ export type StripeErrorLike = {
 	readonly code?: string;
 	readonly message?: string;
 	readonly payment_intent?: IntentLike | null;
+	readonly setup_intent?: IntentLike | null;
 };
 
 /** what a donor is told when the rail refused without saying anything usable. */
@@ -110,12 +114,14 @@ export function outcomeOfIntent(intent: IntentLike): ConfirmOutcome {
 				? { kind: 'awaiting_microdeposits' }
 				: { kind: 'redirecting' };
 
-		case 'requires_payment_method':
+		case 'requires_payment_method': {
 			// the rail's own words where it left any. without them nothing refused this intent
 			// that can be named, so it is not reported as a refusal at all.
-			return intent.last_payment_error
-				? { kind: 'declined', message: intent.last_payment_error.message ?? UNSTATED_DECLINE }
+			const refusal = intent.last_payment_error ?? intent.last_setup_error;
+			return refusal
+				? { kind: 'declined', message: refusal.message ?? UNSTATED_DECLINE }
 				: { kind: 'indeterminate' };
+		}
 
 		default:
 			return { kind: 'indeterminate' };
@@ -192,12 +198,16 @@ export function donorsOwn(error: StripeErrorLike | null | undefined): boolean {
  * a confirmation or a resume, as one outcome.
  *
  * the intent is read before the error, and where an error carries one the intent wins. Stripe
- * attaches the PaymentIntent to most errors raised on a request about one, so the case where
+ * attaches the intent to most errors raised on a request about one, so the case where
  * nothing but an error type is available is the case where the answer genuinely never
  * arrived — which is what keeps `indeterminate` a rare state rather than the busy one.
  */
 export function outcomeOf(result: ConfirmResult): ConfirmOutcome {
-	const intent = result.paymentIntent ?? result.error?.payment_intent;
+	const intent =
+		result.paymentIntent ??
+		result.setupIntent ??
+		result.error?.payment_intent ??
+		result.error?.setup_intent;
 	if (intent) return outcomeOfIntent(intent);
 
 	const error = result.error;

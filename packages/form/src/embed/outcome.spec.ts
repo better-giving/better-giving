@@ -62,6 +62,18 @@ describe('a confirmation that came back with an intent', () => {
 		expect(outcome).toEqual({ kind: 'declined', message: 'Your card was declined.' });
 	});
 
+	it('reads a setup intent the way it reads a payment intent', () => {
+		expect(outcomeOf({ setupIntent: { status: 'succeeded' } })).toEqual({ kind: 'succeeded' });
+		expect(
+			outcomeOf({
+				setupIntent: {
+					status: 'requires_payment_method',
+					last_setup_error: { message: 'Your card has been declined.' }
+				}
+			})
+		).toEqual({ kind: 'declined', message: 'Your card has been declined.' });
+	});
+
 	// the same status before anything was tried. nothing refused it, so nothing may say one did.
 	it('refuses to call an untried intent a decline', () => {
 		expect(outcomeOf({ paymentIntent: { status: 'requires_payment_method' } })).toEqual({
@@ -125,6 +137,14 @@ describe('a confirmation that came back with an error', () => {
 				message: 'Something went wrong.',
 				payment_intent: { status: 'succeeded' }
 			}
+		});
+
+		expect(outcome).toEqual({ kind: 'succeeded' });
+	});
+
+	it('prefers the setup intent an error carries the same way', () => {
+		const outcome = outcomeOf({
+			error: { type: 'api_error', setup_intent: { status: 'succeeded' } }
 		});
 
 		expect(outcome).toEqual({ kind: 'succeeded' });

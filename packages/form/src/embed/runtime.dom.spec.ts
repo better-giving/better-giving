@@ -1041,6 +1041,15 @@ describe('a donor coming back from their bank', () => {
 		expect(input.resume).toEqual({ paymentToken: 'pi_1_secret_x' });
 	});
 
+	it('boots into a resume on a setup intent’s return and takes its parameters off too', () => {
+		const input = bootedWith(
+			`?campaign=spring&${stamped('frm_a8x2k9')}&setup_intent=seti_1&setup_intent_client_secret=seti_1_secret_x&redirect_status=succeeded`
+		);
+
+		expect(input.resume).toEqual({ paymentToken: 'seti_1_secret_x' });
+		expect(window.location.search).toBe('?campaign=spring');
+	});
+
 	// left in place they outlive the gift they name: a reload weeks later would paint a thank-you
 	// for a donation long since receipted, and the form on that page could never be used again. the
 	// stamp goes with them, because it is this project's own parameter and its work is done the
