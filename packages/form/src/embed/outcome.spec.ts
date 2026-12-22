@@ -62,8 +62,7 @@ describe('a confirmation that came back with an intent', () => {
 		expect(outcome).toEqual({ kind: 'declined', message: 'Your card was declined.' });
 	});
 
-	it('reads a setup intent the way it reads a payment intent', () => {
-		expect(outcomeOf({ setupIntent: { status: 'succeeded' } })).toEqual({ kind: 'succeeded' });
+	it("reads a refused setup intent as a decline, in the rail's words", () => {
 		expect(
 			outcomeOf({
 				setupIntent: {

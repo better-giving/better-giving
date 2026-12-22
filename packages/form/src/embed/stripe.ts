@@ -1003,7 +1003,10 @@ export function createPaymentSurface(
 			// can be read at all.
 			if (result.error && !donorsOwn(result.error)) report(UNCONFIRMED, result.error);
 
-			const outcome = outcomeOfConfirmation(result);
+			const answered = outcomeOfConfirmation(result);
+			// a setup intent succeeds once the bank account is saved, and the debit takes days.
+			const outcome: ConfirmOutcome =
+				method === 'ach' && answered.kind === 'succeeded' ? { kind: 'processing' } : answered;
 			// the narrowing above lasts one attempt. a refusal and an unfinished form are the two
 			// outcomes ../ports.ts describes as another try on this page load, and the picker that try
 			// is made in is the provider's own — so the rails this form offers come back with the form.

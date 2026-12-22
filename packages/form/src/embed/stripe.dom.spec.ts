@@ -623,11 +623,11 @@ describe('the element group this adapter asks for', () => {
 	});
 });
 
-// a repeat is confirmed against the first collection of a commitment, and the element group has to
-// be drawn for that: the mandate a donor authorizes a schedule under is rendered by the provider's
-// own fields, and only a group told it is collecting for a repeat renders one. the loud failure is
-// a rail that refuses without displayed terms; the quiet one is a card, which confirms anyway and
-// leaves a donor subscribed to something they were never shown.
+// a repeat commits the donor to a schedule, and the element group has to be drawn for that: the
+// mandate a donor authorizes a schedule under is rendered by the provider's own fields, and only a
+// group told it is collecting for a repeat renders one. the loud failure is a rail that refuses
+// without displayed terms; the quiet one is a card, which confirms anyway and leaves a donor
+// subscribed to something they were never shown.
 describe('the cadence the donor committed to', () => {
 	it('draws a gift collected once until a repeat is committed', async () => {
 		const kit = recorder();
@@ -894,9 +894,10 @@ describe('confirming', () => {
 		expect(kit.updates).toEqual([]);
 	});
 
-	it('confirms the intent the flow named and nothing it worked out itself', async () => {
+	it('confirms a repeat on the payment intent the flow named', async () => {
 		const kit = recorder();
 		const surface = surfaceOn(box(), kit);
+		surface.cadence('monthly');
 		await settle();
 
 		await surface.confirm({
@@ -910,7 +911,7 @@ describe('confirming', () => {
 
 	// a server that saves the card first and collects after hands back a setup intent's secret, and
 	// the provider throws on `confirmPayment` for one before anything leaves the page.
-	it('confirms a setup intent as one, on the same fields', async () => {
+	it('confirms a setup intent as one', async () => {
 		const kit = recorder();
 		const surface = surfaceOn(box(), kit);
 		surface.cadence('monthly');
@@ -927,6 +928,22 @@ describe('confirming', () => {
 			expect.objectContaining({ clientSecret: 'seti_1_secret_x', redirect: 'if_required' })
 		]);
 		expect(kit.confirmations).toEqual([]);
+	});
+
+	// the setup intent succeeds as soon as the bank account is saved, and the debit takes days.
+	it('says a bank gift is on its way where the account was only saved', async () => {
+		const kit = recorder();
+		const surface = surfaceOn(box(), kit);
+		surface.cadence('monthly');
+		await settle();
+
+		const outcome = await surface.confirm({
+			paymentToken: 'seti_1_secret_x',
+			method: 'ach',
+			mandateAccepted: true
+		});
+
+		expect(outcome).toEqual({ kind: 'processing' });
 	});
 
 	// the donor comes back to the page they left, whichever page that is: this package is handed

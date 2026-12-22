@@ -358,7 +358,7 @@ describe('the wallet button', () => {
 		expect(k.confirmations).toHaveLength(1);
 	});
 
-	it('confirms a setup intent as one, on the group the sheet opened from', async () => {
+	it('confirms a setup intent as one', async () => {
 		const k = kit();
 		const button = createWalletButton(k.stripe, document.createElement('div'), options());
 		button.show(SHEET);
@@ -371,7 +371,14 @@ describe('the wallet button', () => {
 		k.fire('confirm', authorized().event);
 
 		await expect(outcome).resolves.toEqual({ kind: 'succeeded' });
-		expect(k.setups).toEqual([expect.objectContaining({ clientSecret: 'seti_1_secret_x' })]);
+		expect(k.setups).toEqual([
+			{
+				elements: expect.anything(),
+				clientSecret: 'seti_1_secret_x',
+				confirmParams: { return_url: 'https://org.example/give' },
+				redirect: 'if_required'
+			}
+		]);
 		expect(k.confirmations).toEqual([]);
 	});
 
