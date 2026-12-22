@@ -1437,9 +1437,9 @@ describe('the part vocabulary as rendered', () => {
 		// end and no way back. counted before they are asked about: `some` and `every` over nothing both answer the way
 		// this test wants, so a renamed class would leave it green over an empty selection.
 		expect(card.all('.step-count')).toHaveLength(3);
-		expect(card.all('.step-dots')).toHaveLength(3);
-		expect(card.all('.step-dot')).toHaveLength(9);
-		expect(card.all('.step-mark')).toHaveLength(9);
+		expect(card.all('.step-dots')).toHaveLength(4);
+		expect(card.all('.step-dot')).toHaveLength(12);
+		expect(card.all('.step-mark')).toHaveLength(12);
 		expect(card.all('.step-count').some((node) => node.hasAttribute('part'))).toBe(false);
 		expect(card.all('.step-dots').some((node) => node.hasAttribute('part'))).toBe(false);
 		expect(card.all('.step-dot').some((node) => node.hasAttribute('part'))).toBe(false);
@@ -3839,11 +3839,11 @@ describe('the step marks', () => {
 		);
 	});
 
-	it('gives the takeover no marks, because it is not a numbered step', async () => {
+	it('shows no marks on a takeover there is no walking back from', async () => {
 		const card = await atSubmitted();
 
 		expect(card.find('.takeover').hidden).toBe(false);
-		expect(dots(card)).toEqual([]);
+		expect(card.find('.takeover .step-dots').hidden).toBe(true);
 	});
 });
 
@@ -4816,7 +4816,6 @@ describe('the correction screen', () => {
 		expect(shows(card, '.takeover .aside')).toBe(
 			'The total changed from the one you were shown. It is now $26.50, not $26.06.'
 		);
-		expect(card.find('.row.total .figure').hasAttribute('data-changed')).toBe(true);
 	});
 
 	// always. this screen is reached only where the figure moved, so its existence is the news and
@@ -4845,16 +4844,32 @@ describe('the correction screen', () => {
 		expect(card.find('.row.fee .figure').textContent).toBe('+ $1.50');
 	});
 
-	// the step behind this screen is the payment step, so a control naming the amount would send a
-	// donor looking for a figure they cannot change there.
-	it('goes back to the review step, and names the thing they can change on it', async () => {
+	it.each([
+		[1, 'amount', [false, true, true, true]],
+		[2, 'details', [true, false, true, true]]
+	] as const)('goes back by mark %i to the %s step', async (step, _name, hidden) => {
 		const card = await atCorrection();
 
-		expect(secondary(card).textContent).toBe('Change payment method');
+		expect(card.find('.takeover .step-dots').hidden).toBe(false);
+		expect(dot(card, step).hasAttribute('aria-disabled')).toBe(false);
 
-		secondary(card).click();
+		dot(card, step).click();
 
-		expect(card.all('.step').map((step) => step.hidden)).toEqual([true, true, false, true]);
+		expect(card.all('.step').map((node) => node.hidden)).toEqual(hidden);
+	});
+
+	it('stands on the last mark, and offers no way out but the marks', async () => {
+		const card = await atCorrection();
+
+		expect(dot(card, 3).getAttribute('aria-current')).toBe('step');
+		expect(secondary(card).hidden).toBe(true);
+	});
+
+	it('takes the marks away once the corrected total is being charged', async () => {
+		const card = await atCorrection({ ports: { confirm: () => new Promise(() => {}) } });
+		primary(card).click();
+
+		expect(card.find('.takeover .step-dots').hidden).toBe(true);
 	});
 
 	it('states the ongoing obligation in the same block as the first charge', async () => {

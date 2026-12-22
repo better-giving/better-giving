@@ -1801,26 +1801,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a total that is not the one the donor was shown. the block is marked rather than the
- * figure alone, and it stays marked: the news is on the screen for as long as the figure is, so a
- * donor who looked away at the wrong moment has not missed it. attention rather than danger —
- * nothing has gone wrong, a figure was corrected.
- *
- * this is the one state that paints around this block, and the block draws nothing at rest — which
- * is what makes the tint a signal rather than a recolouring. the tint is the whole of it, with no
- * line around it: the card groups by ground, and the band is the ground. the block has no pad, so
- * the tint is a spread shadow that stands a step outside its rows, and the rest of this file's rule
- * about state is why: a pad or a border appearing here would move every row of the receipt at the
- * moment a donor is being told their total changed. a ring with no offset and no blur, never an
- * outline: forced-colors drops the ring and the ground with it, where it would repaint an outline as
- * a frame in the user's text colour.
- */
-[part~='summary']:has([data-changed]) {
-	background: var(--_warn-tint);
-	box-shadow: 0 0 0 var(--_sp2) var(--_warn-tint);
-}
-
-/*
  * the provider paints inside its own frame on its own origin, so nothing here and nothing in the
  * host's page reaches the fields themselves. ./appearance.ts hands the provider the same edge every
  * other control on the card carries for the fields and draws each rail around them as a choice box

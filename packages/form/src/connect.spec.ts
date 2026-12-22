@@ -640,8 +640,8 @@ describe('the prop getters', () => {
 	});
 
 	it('shuts every mark on a screen that is not a numbered step', () => {
-		// a takeover draws no step head, and the marks it would carry stand for screens the donor
-		// cannot walk back to from a thank-you.
+		// the correction screen is the one takeover that draws the marks: from any other, they would
+		// stand for screens the donor cannot walk back to.
 		const { get, actor } = api(readyToSubmit);
 		actor.send({ type: 'SUBMIT' });
 
@@ -649,6 +649,23 @@ describe('the prop getters', () => {
 			false,
 			false,
 			false
+		]);
+	});
+
+	it('stands the correction screen on the last mark, with both steps behind it open', async () => {
+		const { get, actor } = api((send) => readyToSubmit(send), {
+			ports: {
+				quote: async () => ({ paymentToken: 'pi_1_secret_x', feeMinor: 150, totalMinor: 2650 })
+			}
+		});
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(actor.getSnapshot().value).toBe('confirm');
+		expect(get().stepButtons).toEqual([
+			expect.objectContaining({ step: 1, current: false, available: true }),
+			expect.objectContaining({ step: 2, current: false, available: true }),
+			expect.objectContaining({ step: 3, current: true })
 		]);
 	});
 

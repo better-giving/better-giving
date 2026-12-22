@@ -709,8 +709,7 @@ export type CheckoutEvent =
 	| { readonly type: 'TOGGLE_TRIBUTE' }
 	| { readonly type: 'CONTINUE' }
 	/**
-	 * backing off a screen the flow put the donor on: the correction screen, back to the review step,
-	 * and an open deposit address, back to the first step ("Change what you give").
+	 * backing off an open deposit address, to the first step ("Change what you give").
 	 *
 	 * the step it moves to is written into the transition, so it says nothing
 	 * about where the donor came from. that is enough for a screen with one way off it and is not
@@ -2090,6 +2089,7 @@ export const checkoutMachine = setup({
 		 * way back — backing out of the correction screen, declining a mandate, retrying a failure,
 		 * retrying an expired verification — leaves behind an intent that is spent or abandoned and
 		 * the decisions that were made about it. One place, so a fifth route in cannot forget one.
+		 * the amount step has no entry, so the correction screen's mark for it runs this itself.
 		 * it is idempotent, which is what lets a donor walking from the details step to the review
 		 * step run it twice without losing anything they typed.
 		 *
@@ -2842,7 +2842,7 @@ export const checkoutMachine = setup({
 				 * the marks: the amount step behind, the review step ahead.
 				 *
 				 * `BACK` is not handled here. the way back off a numbered step is a mark; `BACK` is
-				 * sent only by the correction screen and an open deposit address (`BACK` above).
+				 * sent only by an open deposit address (`BACK` above).
 				 *
 				 * the backwards branch is unguarded and the forwards one asks what this step's own
 				 * Continue asks, so the pair is the same gate a donor met walking here.
@@ -3361,10 +3361,22 @@ export const checkoutMachine = setup({
 			on: {
 				// the mandate arm first, for the reason the junction above states.
 				CONFIRM: [{ guard: 'quoteRequiresMandate', target: 'mandate' }, { target: 'confirming' }],
-				// backing out abandons the intent this screen was about: the review step's entry
-				// drops it, so the next press is an attempt of its own rather than a confirmation of
-				// this one under details the donor may have changed in between.
-				BACK: { target: 'give' }
+				// the marks, from the last step's place among them: this screen answers that step's
+				// press. leaving abandons the intent this screen was about, so the next press is an
+				// attempt of its own rather than a confirmation of this one under a gift the donor may
+				// have changed in between. the details step's entry drops it; the amount step has none,
+				// so its arm does.
+				GO_TO_STEP: [
+					{
+						guard: { type: 'stepIsReachable', params: { from: 'give', to: 'amount' } },
+						target: 'amount',
+						actions: 'beginAttempt'
+					},
+					{
+						guard: { type: 'stepIsReachable', params: { from: 'give', to: 'details' } },
+						target: 'details'
+					}
+				]
 			}
 		},
 

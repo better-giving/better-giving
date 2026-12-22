@@ -1070,7 +1070,7 @@ describe('the press that spends the money', () => {
 		expect(actor.getSnapshot().matches('success')).toBe(true);
 	});
 
-	it('lets the donor back out to the review step with the gift and their details intact', async () => {
+	it('lets the donor back out to a step behind with the gift and their details intact', async () => {
 		// backing out of the correction is a change of mind, not a reset. Losing the typed email
 		// here would be the form punishing hesitation on the screen that asks for money.
 		const { actor } = readyToSubmit({
@@ -1078,8 +1078,8 @@ describe('the press that spends the money', () => {
 		});
 		actor.send({ type: 'SUBMIT' });
 		await settle();
-		actor.send({ type: 'BACK' });
-		expect(actor.getSnapshot().value).toBe('give');
+		actor.send({ type: 'GO_TO_STEP', step: 'details' });
+		expect(actor.getSnapshot().value).toBe('details');
 		expect(actor.getSnapshot().context.payerDraft.email).toBe('donor@example.org');
 		expect(actor.getSnapshot().context.fv).toEqual({
 			amountMinor: 2500,
@@ -1658,34 +1658,39 @@ describe('moving between the numbered steps', () => {
 });
 
 describe('backing out of the correction screen', () => {
-	it('mints one intent per attempt the donor makes and confirms only the current one', async () => {
-		// backing out abandons the intent that screen was about. the review step's entry drops it,
-		// so the next press is an attempt of its own rather than a confirmation of the first one
-		// under details the donor may have changed in between — which is how a stale payment token
-		// gets charged for a gift nobody re-authorized.
-		let minted = 0;
-		const { actor, calls } = readyToSubmit({
-			quote: async () => {
-				minted += 1;
-				return { paymentToken: `pi_${minted}_secret_x`, feeMinor: 150, totalMinor: 2650 };
-			}
-		});
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-		expect(actor.getSnapshot().value).toBe('confirm');
-		actor.send({ type: 'BACK' });
-		expect(actor.getSnapshot().context.quote).toBeNull();
+	it.each(['amount', 'details'] as const)(
+		'mints a new intent after going back to the %s step, and confirms only that one',
+		async (step) => {
+			// backing out abandons the intent that screen was about, so the next press is an attempt of
+			// its own rather than a confirmation of the first one under a gift the donor may have changed
+			// in between — which is how a stale payment token gets charged for a gift nobody
+			// re-authorized.
+			let minted = 0;
+			const { actor, calls } = readyToSubmit({
+				quote: async () => {
+					minted += 1;
+					return { paymentToken: `pi_${minted}_secret_x`, feeMinor: 150, totalMinor: 2650 };
+				}
+			});
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			expect(actor.getSnapshot().value).toBe('confirm');
+			actor.send({ type: 'GO_TO_STEP', step });
+			expect(actor.getSnapshot().value).toBe(step);
+			expect(actor.getSnapshot().context.quote).toBeNull();
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-		actor.send({ type: 'CONFIRM' });
-		await settle();
-		expect(calls.quote).toHaveLength(2);
-		expect(calls.confirm).toEqual([
-			{ paymentToken: 'pi_2_secret_x', method: 'card', mandateAccepted: false }
-		]);
-	});
+			actor.send({ type: 'GO_TO_STEP', step: 'give' });
+			actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			actor.send({ type: 'CONFIRM' });
+			await settle();
+			expect(calls.quote).toHaveLength(2);
+			expect(calls.confirm).toEqual([
+				{ paymentToken: 'pi_2_secret_x', method: 'card', mandateAccepted: false }
+			]);
+		}
+	);
 });
 
 describe('a wallet rail', () => {
@@ -5055,7 +5060,8 @@ describe('the contribution row', () => {
 			totalMinor: 2606
 		});
 
-		actor.send({ type: 'BACK' });
+		actor.send({ type: 'GO_TO_STEP', step: 'details' });
+		actor.send({ type: 'GO_TO_STEP', step: 'give' });
 		expect(actor.getSnapshot().value).toBe('give');
 		expect(actor.getSnapshot().context.contribution).toBeNull();
 		expect(shownTotal(actor)).toBe(2606);

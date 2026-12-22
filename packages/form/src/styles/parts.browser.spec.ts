@@ -3602,33 +3602,6 @@ describe('the surfaces a donor operates', () => {
 		const total = shadow.querySelector('.row.total') as HTMLElement;
 		expect(Number.parseFloat(getComputedStyle(total).borderTopWidth)).toBe(1);
 	});
-
-	// a corrected total tints the block and a step past its rows. the step is a spread ring rather
-	// than an outline: forced-colors repaints an outline as a frame in the user's text colour and
-	// drops a ring, and the tint is a ground — the mode's own to take away.
-	it('tints a corrected receipt a step past its rows, and frames it in no mode', async () => {
-		const { shadow } = await mount();
-		await atReview(shadow);
-		const receipt = shadow.querySelector('[part~="summary"]') as HTMLElement;
-		(shadow.querySelector('.row.total .figure') as HTMLElement).setAttribute('data-changed', '');
-		const tint = used(shadow, '--_warn-tint');
-		const drawn = getComputedStyle(receipt);
-
-		expect(drawn.backgroundColor).toBe(tint);
-		expect(drawn.outlineStyle).toBe('none');
-		expect(drawn.boxShadow).toBe(`${tint} 0px 0px 0px ${step(shadow, '--_sp2')}px`);
-
-		const session = cdp();
-		await session.send('Emulation.setEmulatedMedia', {
-			features: [{ name: 'forced-colors', value: 'active' }]
-		});
-		try {
-			expect(matchMedia('(forced-colors: active)').matches, 'the mode is on').toBe(true);
-			expect(getComputedStyle(receipt).outlineStyle).toBe('none');
-		} finally {
-			await session.send('Emulation.setEmulatedMedia', { features: [] });
-		}
-	});
 });
 
 // the chip is the track's own `::before` rather than any option, drawn flat: the card's face inside

@@ -1060,13 +1060,16 @@ export function toState(snapshot: CheckoutSnapshot): State {
 /**
  * which of the three numbered steps the flow is on, or `null` where it is on none of them.
  *
+ * the correction screen counts as the last one, whose press it answers: its head draws the same marks
+ * (`takeoverFor` in ./views.ts).
+ *
  * the narrowing is a lookup in `NUMBERED_STEPS` rather than a list of its own, so the three names
  * this asks about are the three the machine moves between.
  */
 function numberedStepOf(snapshot: CheckoutSnapshot): NumberedStep | null {
 	const top = topLevelStateOf(snapshot);
 	const held = pressesOnDetails(snapshot.context) ? 'details' : 'give';
-	const step = top === 'holding' ? held : top;
+	const step = top === 'holding' ? held : top === 'confirm' ? 'give' : top;
 	return (NUMBERED_STEPS as readonly string[]).includes(step) ? (step as NumberedStep) : null;
 }
 

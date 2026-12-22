@@ -621,6 +621,11 @@ type Receipt = 'none' | 'charged' | 'pending';
  */
 type Takeover = {
 	readonly heading: string;
+	/**
+	 * whether the step marks stand beside the heading, as on the last step's head: on the one takeover
+	 * a donor may walk back through the form from.
+	 */
+	readonly marks: boolean;
 	readonly body: string;
 	readonly receipt: Receipt;
 	/** what the receipt's total is called on this screen. */
@@ -691,6 +696,7 @@ export const PROGRAM_STOPPED = {
 
 const BLANK: Takeover = {
 	heading: '',
+	marks: false,
 	body: '',
 	receipt: 'none',
 	totalLabel: '',
@@ -993,10 +999,9 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// rail this button is hidden and the wallet's own button stands in its place
 				// (placePayment), because only that button opens the wallet's sheet.
 				primary: { label: `Give ${money(state.quote.totalMinor)}`, submit: true },
-				// what going back actually offers. the step behind this one is the payment step, and
-				// a control naming the amount would send a donor looking for a figure they cannot
-				// change there.
-				secondary: { label: 'Change payment method' }
+				// the way back: the donor is still on the last step's press, so the marks they moved
+				// by to get here take them to either step behind it.
+				marks: true
 			};
 		}
 
@@ -1691,7 +1696,7 @@ export function createCard(
 	/**
 	 * every mark that is a control, kept so the patch can tell it whether the flow would take it.
 	 *
-	 * across all three heads rather than per head: `stepButtons` (./connect.ts) is one projection
+	 * across every head rather than per head: `stepButtons` (./connect.ts) is one projection
 	 * of one flow, and the head a donor is looking at is the only one whose marks are on screen.
 	 */
 	const stepMarks: { readonly at: number; readonly node: HTMLElement }[] = [];
@@ -1703,7 +1708,8 @@ export function createCard(
 	 * subtrees and only one is ever on screen, so a shared set would have to be re-parented on every
 	 * patch. it is also what lets the current mark be a `<span>` at build time — head `index` is
 	 * only ever drawn while the flow is on step `index`, so which of its marks is the current one
-	 * never changes, and a tag name is the one thing a patch cannot move.
+	 * never changes, and a tag name is the one thing a patch cannot move. the correction screen's
+	 * head is the last step's: it is reached by that step's press.
 	 *
 	 * `type="button"` on every one of them, and it is not optional inside a `<form>`: a `<button>`
 	 * defaults to submitting, and on the review step the form's default button is Donate. a mark
@@ -2973,7 +2979,7 @@ export function createCard(
 	//
 	// one screen turns it off, and it is the correction screen: the announcer states both figures
 	// there, so the region would say the new total a second time. `update` below is where that is
-	// written, off the same test as the mark on the figure.
+	// written.
 	//
 	// nothing about the drawing follows the tag: `.figure` carries no `::part()` name, the `summary`
 	// part is on the block below, and ./styles/parts.css and ./styles/motion.css both select this by
@@ -3395,6 +3401,11 @@ export function createCard(
 	// step that held focus, and a takeover the donor is never taken to is one a screen reader is
 	// never told about.
 	const takeoverHeading = make(doc, 'h2', { part: part('heading'), tabindex: -1 });
+	const takeoverMarks = stepDots(STEP_COUNT);
+	const takeoverHead = make(doc, 'header', { class: 'step-head' }, [
+		takeoverHeading,
+		takeoverMarks
+	]);
 	const takeoverBody = make(doc, 'p', { class: 'prose', hidden: true });
 	const takeoverStopped = make(doc, 'p', { class: 'prose stopped', hidden: true }, [
 		PROGRAM_STOPPED.before,
@@ -3510,7 +3521,7 @@ export function createCard(
 	});
 
 	const takeover = make(doc, 'section', { class: 'step takeover', hidden: true }, [
-		takeoverHeading,
+		takeoverHead,
 		takeoverBody,
 		takeoverStopped,
 		receiptSlot,
@@ -4184,19 +4195,11 @@ export function createCard(
 		toggleAttribute(submitButton, 'aria-busy', busy ? 'true' : null);
 		toggleAttribute(submitButton, 'part', partWhen('action', { submit: true, busy }));
 
-		// the one figure the flow is entitled to draw a donor's eye back to: a total that is not the
-		// one they were shown. it is exactly the correction screen, which is the only screen
-		// reached where the two differ — so the mark and the screen say the same thing once.
-		//
-		// and the one screen where the figure is drawn to the eye is the one where it is taken off the
-		// ear. `aria-live` overrides what the tag's own `role="status"` sets, so this turns the region
-		// off for exactly that screen: the announcer states both figures there — "It is now X, not Y" —
-		// and a total speaking under that sentence is the new figure read out twice, to the donor who
-		// has just been told it moved. off the same test as the mark, so the two cannot come to
-		// disagree about which screen they mean.
-		const corrected = api.state.step === 'confirm';
-		toggleAttribute(totalFigure, 'data-changed', corrected ? '' : null);
-		toggleAttribute(totalFigure, 'aria-live', corrected ? 'off' : null);
+		// `aria-live` overrides what the tag's own `role="status"` sets, so this turns the region off
+		// for exactly the correction screen: the announcer states both figures there — "It is now X,
+		// not Y" — and a total speaking under that sentence is the new figure read out twice, to the
+		// donor who has just been told it moved.
+		toggleAttribute(totalFigure, 'aria-live', api.state.step === 'confirm' ? 'off' : null);
 
 		const totalWords = updateSummary(api, screen);
 
@@ -4561,7 +4564,8 @@ export function createCard(
 	 */
 	function paintTakeover(screen: Takeover, busy: boolean): void {
 		setText(takeoverHeading, screen.heading);
-		setHidden(takeoverHeading, screen.heading === '');
+		setHidden(takeoverHead, screen.heading === '');
+		setHidden(takeoverMarks, !screen.marks);
 		setText(takeoverBody, screen.body);
 		setHidden(takeoverBody, screen.body === '');
 		setHidden(takeoverStopped, !screen.programStopped);
