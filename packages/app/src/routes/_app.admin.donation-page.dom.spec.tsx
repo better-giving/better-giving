@@ -6,10 +6,10 @@ import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { BannerState } from '$lib/page/edit-forms';
 import DonationPageEditPage, { clientAction, meta } from './_app.admin.donation-page';
 
-// the Home page's edit page as the route mounts it: its section cards under the presses
-// that open and copy the live page, each Save held until its card changes, no Unpublish, and Reset to default while there is
-// something to reset. the loader and the server's action are stand-ins; what the real ones do is
-// ./_app.admin.donation-page.db.spec.ts's.
+// the Home page's edit page as the route mounts it: its section cards under the presses that open
+// and copy the live page, each Save held until its card changes, no Unpublish, and Reset to default
+// while there is something to reset. the loader and the server's action are stand-ins; what the
+// real ones do is ./_app.admin.donation-page.db.spec.ts's.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

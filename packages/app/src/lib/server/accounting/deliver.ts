@@ -424,7 +424,7 @@ function quickbooksSection(origin: string | null): string {
 }
 
 /**
- * operational notices go to joined members, and a member's Books has no QuickBooks part
+ * the notice goes to every joined member, and a member's Books has no QuickBooks part
  * (`STAFF_USER_ID`, AGENTS.md → Boundaries) — so it says who can act on it.
  */
 const FORWARD_IF_HIDDEN =

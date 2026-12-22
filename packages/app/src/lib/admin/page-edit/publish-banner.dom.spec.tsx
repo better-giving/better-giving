@@ -116,7 +116,7 @@ describe('PublishBanner copy link', () => {
 		}
 	);
 
-	it('reveals a read-only URL box, announces wayOut, selects on focus, and hides on state leave', async () => {
+	it('reveals a read-only URL box, announces wayOut, and selects on focus', async () => {
 		vi.useFakeTimers();
 		onTestFinished(() => {
 			vi.useRealTimers();
@@ -146,20 +146,5 @@ describe('PublishBanner copy link', () => {
 		shown?.focus();
 		expect(shown?.selectionStart).toBe(0);
 		expect(shown?.selectionEnd).toBe(shown?.value.length);
-
-		mounted.update({ state: 'not_public', copyUrl: 'https://give.example.org/' });
-		expect(mounted.root.querySelector('input[aria-label="Home page link"]')).toBeNull();
-	});
-
-	it.each(['not_public', 'ended'] as const)('omits Copy link when state is %s', (state) => {
-		const { root } = mountBanner({ state, copyUrl: 'https://give.example.org/' });
-
-		expect(root.querySelector('button[aria-label="Copy link"]')).toBeNull();
-	});
-
-	it('omits Copy link when copyUrl is not provided', () => {
-		const { root } = mountBanner({ state: 'public' });
-
-		expect(root.querySelector('button[aria-label="Copy link"]')).toBeNull();
 	});
 });

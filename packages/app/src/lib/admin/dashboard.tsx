@@ -16,9 +16,10 @@ import { useViewerZone } from './viewer-time.react';
 //
 // the parts are the registry's, written against its copied sheets (packages/operator/src/registry
 // /styles): the split bar's track, the month bars, the delta, the list rows and the cards
-// themselves. none is drawn locally, and no card holds another: an empty one says so in a line of
-// text. what is composed here is only the arrangement: the stat rows and the ranked share row of
-// By form, which the registry has no part for.
+// themselves. none is drawn locally, and no card holds another. with nothing to show, By form and
+// Recent gifts say so in a line of text and Raised leaves its chart out. what is composed here is
+// only the arrangement: the stat rows and the ranked share row of By form, which the registry has
+// no part for.
 //
 // a tip is a registry tip (tooltip-css): a `popover` beside its control, opened by the script
 // `useTips` loads. a control that already carries its words in an `aria-label` names its tip with

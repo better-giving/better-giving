@@ -441,7 +441,7 @@ function isUnreachableIpv6(hextets: readonly number[]): boolean {
 const FROM_FIX = `Correct its line in \`.env\`, then recreate the app.`;
 
 /**
- * validates `MAIL_FROM` — the donor-facing From address.
+ * validates `MAIL_FROM` — the From address of every message.
  *
  * **what makes a value wrong is `mailFromFault`'s and what is said about it is this
  * function's.** the reason a display name is refused at all is written at `mailFromFault`.
@@ -452,8 +452,7 @@ const FROM_FIX = `Correct its line in \`.env\`, then recreate the app.`;
  * the address is authorised by the same third party that issued the SMTP password — the SPF
  * record and DKIM key are on the domain, registered with that provider — so an address the
  * operator can edit in /admin independently of the credential is an address that silently
- * stops delivering. it belongs beside the credential, and operational alerts go to joined
- * members rather than a donor-facing sender.
+ * stops delivering. it belongs beside the credential.
  */
 export function parseMailFrom(value: string): SmtpConfigResult<string> {
 	const address = value.trim();

@@ -31,7 +31,6 @@ export {
 } from './invitations';
 export {
 	changeMemberPassword,
-	listJoinedMemberEmails,
 	listMembers,
 	removeMember,
 	requestPasswordReset,

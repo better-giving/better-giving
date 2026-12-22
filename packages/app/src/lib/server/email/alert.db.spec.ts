@@ -152,7 +152,7 @@ describe('mailOperator', () => {
 		expect(logged).toHaveBeenCalledTimes(2);
 	});
 
-	it('alert delivers to every joined member in order', async () => {
+	it('alert delivers to every joined member', async () => {
 		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
 		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
 		const sent: string[] = [];

@@ -29,7 +29,7 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // `liveLink` is the word on the link to `livePath`, which opens in a new tab: View live page for a
 // campaign, and Open donation page on the home page's screen. the rail's head opens `/` too, in
 // place, once the page can show (../../../routes/_app.tsx).
-// `copyUrl` puts Copy link beside it while the page is public; the home page passes one.
+// `copyUrl` puts Copy link beside it; the home page passes one, since it is always live.
 
 type PublishBannerProps = {
 	readonly state: BannerState;
@@ -74,7 +74,6 @@ export function PublishBanner({
 }: PublishBannerProps) {
 	const { writing, posted } = useScreenWrite();
 	const answer = useScreenAnswer();
-	const canCopy = copyUrl !== undefined && (state === 'public' || state === 'changed');
 	const [copyBlocked, setCopyBlocked] = useState(false);
 	const refusal =
 		formRefusal({ id: PUBLISH_FORM_ID }, answer) ??
@@ -119,7 +118,7 @@ export function PublishBanner({
 	if (liveLink !== false && (state === 'public' || state === 'changed') && livePath !== null) {
 		actions.push(open(livePath, liveLink));
 	}
-	if (canCopy) {
+	if (copyUrl !== undefined) {
 		actions.push(
 			<CopyControl
 				key="copy-link"
@@ -147,7 +146,9 @@ export function PublishBanner({
 				</Banner>
 			)}
 			{home ? row : null}
-			{copyBlocked && canCopy ? <LinkBox url={copyUrl} label={`${noun} link`} /> : null}
+			{copyBlocked && copyUrl !== undefined ? (
+				<LinkBox url={copyUrl} label={`${noun} link`} />
+			) : null}
 			<p role="status" className={refusal === null ? 'adm-vh' : undefined}>
 				{refusal === null ? (
 					home && state === 'public' ? (

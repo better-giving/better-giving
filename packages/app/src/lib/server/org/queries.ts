@@ -161,9 +161,9 @@ function orgProfileColumns(input: ParsedOrgProfile<OptionalOrgField>) {
 }
 
 /**
- * a save that `updateOrgDetails` or `setSupporterFundraisersEnabled` made: `saved`, `stale` where
- * the row moved since the page was drawn, and `no-profile` where there is no row for a column of its
- * own to land on.
+ * what a save came to: `saved`; `stale`, from `updateOrgDetails` alone, where the row moved since
+ * the page was drawn; and `no-profile`, from `setSupporterFundraisersEnabled` alone, where there is
+ * no row to hold the setting.
  */
 export type OrgSave = 'saved' | 'stale' | 'no-profile';
 
