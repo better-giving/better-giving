@@ -148,8 +148,8 @@ export function listFields(fields: readonly ReceiptField[]): string {
  * and the wider answer is the one every caller gets.
  *
  * exported for ./identity.ts, ./deductibility.ts and ../forms/published-config.ts, which ask it of
- * the two a donation form is refused without and of the wording a form states, each gated on for a
- * different reason. one standard for "unset", or a blank row is unset to a receipt and filled in
+ * the two a donation form is refused without and of the wording a served config carries, each gated
+ * on for a different reason. one standard for "unset", or a blank row is unset to a receipt and filled in
  * to the screen asking whether a form may be served.
  *
  * a predicate rather than a `boolean`, which is what its callers outside this file need: the

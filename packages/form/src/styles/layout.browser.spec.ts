@@ -328,8 +328,9 @@ describe('the widths the card gives its screens', () => {
 
 // a line can carry an address the donor typed (a coin gift's address screen says where it was also
 // sent), and an email is one unbreakable token. the interior is a grid, so that token is its
-// column's automatic minimum unless the column and the line are both told otherwise — and a column wider than the card takes the total, the security code, the
-// button and the card's own right edge off a 375px screen, with nothing to scroll after them.
+// column's automatic minimum unless the column and the line are both told otherwise — and a column
+// wider than the card takes the end of every other row off a 375px screen, with nothing to scroll
+// after it.
 describe('the review step at the narrowest card', () => {
 	/**
 	 * the step that takes the money, as ../views.ts assembles it: the receipt block with the fee
@@ -477,11 +478,9 @@ describe('the review step at the narrowest card', () => {
 		expect(between(group, message)).toBeCloseTo(stepOf(give, '--_sp1'), 0);
 	});
 
-	// and the same claim with the step in the state a refused press puts it in, which is the question
-	// drawing that state was for: the sentence about the payment stands between the payment box and
-	// the press, so a donor squinting at the step has to still see three blocks and not four. the
-	// sentence belongs to the box it was refused in, and the space on either side of it is the whole
-	// of what says so.
+	// a refused press puts a sentence about the payment between the payment box and the press, and a
+	// donor squinting at the step has to still see three blocks and not four. the sentence belongs
+	// to the box it was refused in, and the space on either side of it is the whole of what says so.
 	it('leaves the three groups further apart than anything standing inside one, once a payment is refused', () => {
 		const { summary, gift, fee, group, heading, box, message, submit } = review(
 			'Choose how you would like to pay.'

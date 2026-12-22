@@ -8476,7 +8476,7 @@ describe('a crypto gift', () => {
 	opensTheUnitPanel();
 
 	it('reaches step 3 with the coin named in the receipt, the fee switch, and no payment box or method row', async () => {
-		const card = await onCoin('USDT', { config: CRYPTO });
+		const card = await onCoin();
 		await throughDetails(card);
 		const step = card.find('.step-give');
 
@@ -8512,7 +8512,6 @@ describe('a crypto gift', () => {
 
 	it('keeps the coin label and Continue steady while minting', async () => {
 		const card = await onCoin('USDT', {
-			config: CRYPTO,
 			ports: { quote: () => new Promise<never>(() => {}) }
 		});
 		await throughDetails(card);
@@ -10443,7 +10442,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 	});
 
 	it('shows the gift alone in the receipt, the custodian box and the benefits, and Continue', async () => {
-		const card = await onIra({ config: PLEDGES });
+		const card = await onIra();
 
 		expect(shows(card, '.step-give .row:first-child')).toBe('One-time gift$25.00');
 		expect(card.find('.step-give .row.fee').hidden).toBe(true);
@@ -10472,7 +10471,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 
 	it('keeps Continue, with no total, while the save is in flight', async () => {
 		const card = await onIra({
-			config: PLEDGES,
 			ports: {
 				pledges: { id: () => 'pledge-1', save: () => new Promise(() => {}), told: async () => {} }
 			}

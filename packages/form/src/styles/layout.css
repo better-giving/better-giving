@@ -196,8 +196,8 @@ form {
 	/*
 	 * the one column shrinks under its content, which is what the dedication row below promises of
 	 * every column in this file: left implicit the column is as wide as the widest min-content on the
-	 * step, and a line holding an address a donor typed sets that past the card at 375px —
-	 * the total, the security code and the button then stand outside a card that scrolls nowhere.
+	 * step, and a line holding an address a donor typed sets that past the card at 375px — whatever
+	 * else the step draws at its end then stands outside a card that scrolls nowhere.
 	 */
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--_sp5);

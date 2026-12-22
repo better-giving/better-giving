@@ -902,10 +902,10 @@ describe('publishedConfig — the config it serves', () => {
 	});
 
 	/**
-	 * the sentence a form states while asking, on a deployment that has never written one.
+	 * the sentence a served config carries, on a deployment that has never written one.
 	 *
 	 * the column is unseeded and no screen asks for it, so the standard 501(c)(3) wording is what
-	 * a served config carries — a form is refused for a missing legal name or EIN and never for
+	 * is served — a form is refused for a missing legal name or EIN and never for
 	 * this, and `SUGGESTED_DEDUCTIBILITY_STATEMENT` is the whole of what "unwritten" means.
 	 */
 	it.each([

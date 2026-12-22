@@ -35,8 +35,8 @@
  *
  * `org_profile.deductibility_statement` is deliberately not one of them. no operator screen asks
  * for a wording and no press posts one: the standard 501(c)(3) sentence is what a served config
- * carries, and a fork wanting different words edits ../deductibility.ts. a name on this list is a
- * box a console draws and a column a save states, and that column is neither.
+ * carries (../deductibility.ts). a name on this list is a box a console draws and a column a save
+ * states, and that column is neither.
  */
 export const ORG_PROFILE_FIELDS = [
 	'legal_name',
