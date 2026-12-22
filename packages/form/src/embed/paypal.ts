@@ -1313,9 +1313,9 @@ export function createPaymentSurface(
 	 *
 	 * every way the flow can leave a press without confirming it reaches here — a quote that failed,
 	 * one that landed and was not confirmed in its own task (a corrected total, a 2xx the flow refuses,
-	 * one that answered after the flow stopped waiting on it, Back from the correction screen behind
-	 * that), a second press on any rail, and the card letting go. its attempt is answered too, so
-	 * nothing it says afterwards is read.
+	 * one that answered after the flow stopped waiting on it, a step mark pressed on the correction
+	 * screen behind that), a second press on any rail, and the card letting go. its attempt is
+	 * answered too, so nothing it says afterwards is read.
 	 */
 	function abandon(reason: unknown): void {
 		const press = opened;

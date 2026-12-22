@@ -640,16 +640,12 @@ describe('the prop getters', () => {
 	});
 
 	it('shuts every mark on a screen that is not a numbered step', () => {
-		// the correction screen is the one takeover that draws the marks: from any other, they would
-		// stand for screens the donor cannot walk back to.
+		// the wait after Donate, while the total is being asked for: no step to stand on or go to.
 		const { get, actor } = api(readyToSubmit);
 		actor.send({ type: 'SUBMIT' });
 
-		expect(get().stepButtons.map((button) => (button as { current: boolean }).current)).toEqual([
-			false,
-			false,
-			false
-		]);
+		const shut = expect.objectContaining({ current: false, available: false });
+		expect(get().stepButtons).toEqual([shut, shut, shut]);
 	});
 
 	it('stands the correction screen on the last mark, with both steps behind it open', async () => {

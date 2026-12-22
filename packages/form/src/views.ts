@@ -1719,8 +1719,9 @@ export function createCard(
 	 * because they are reached by tab from anywhere on the step and a bare number tells a donor
 	 * arriving on one out of context nothing. the one they are standing on is named for the screen
 	 * and stops there: it is not somewhere to go, `aria-current` already says it is where they are,
-	 * and the ordinal is on this head twice over already — as the count, and as what the count
-	 * describes the heading with.
+	 * and on a numbered step the ordinal is on the head twice over already — as the count, and as
+	 * what the count describes the heading with. the correction screen's head has no count, because
+	 * its heading is not a step's name.
 	 *
 	 * that one is a `role="img"` rather than a bare `<span>`, so a screen reader walking the card by
 	 * control finds three marks on a head that draws three. an `img` takes its name from the author
@@ -1730,7 +1731,7 @@ export function createCard(
 	 * the drawn shape carries the step's number and no words, and the name of each mark a donor may
 	 * press holds that number as a word, so a donor speaking what they see still reaches it
 	 * (https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html). the one they stand on is no
-	 * control, and its number is the head's count.
+	 * control, and on a numbered step its number is the head's count.
 	 *
 	 * the press is read off the flow at press time rather than bound once: one landing after the flow
 	 * has moved on is an event the machine does not handle. a mark drawn unavailable is left able to
@@ -1744,7 +1745,8 @@ export function createCard(
 			'div',
 			{ class: 'step-dots' },
 			STEP_HEADINGS.map((heading, at) => {
-				// the number is drawn for the eye; a pressable mark's name and the head's count say it.
+				// the number is drawn for the eye. a pressable mark's name says it, and on a numbered
+				// step the head's count says the current one's.
 				const mark = make(doc, 'span', { class: 'step-mark', 'aria-hidden': 'true' }, [
 					String(at + 1)
 				]);

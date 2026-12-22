@@ -1283,7 +1283,10 @@ export function connect<
 	const { config, draft, payerDraft } = context;
 	const busy = isWorking(snapshot);
 	const selectedFrequency: Frequency | undefined = draft.frequency;
-	/** which numbered step the donor is standing on, or `null` on a screen that is not one. */
+	/**
+	 * which numbered step the donor is standing on, or `null` on a screen that is not one. the
+	 * correction screen counts as the last step, whose press reached it.
+	 */
 	const standingOn = numberedStepOf(snapshot);
 	const state = toState(snapshot);
 
@@ -1613,8 +1616,8 @@ export function connect<
 		// not answer the same question: `working` collapses many machine states into one screen
 		// (`toState` above), and the marks are drawn on the step underneath whichever of them the
 		// flow is passing through.
-		// a state that is not a numbered step at all — a takeover — leaves every mark unavailable,
-		// which is what no step being on screen looks like.
+		// every takeover but the correction screen leaves every mark unavailable, which is what no
+		// step being on screen looks like. that one counts as the last step.
 		stepButtons: NUMBERED_STEPS.map((step, at) =>
 			button({
 				step: at + 1,

@@ -4858,11 +4858,18 @@ describe('the correction screen', () => {
 		expect(card.all('.step').map((node) => node.hidden)).toEqual(hidden);
 	});
 
-	it('stands on the last mark, and offers no way out but the marks', async () => {
+	it('stands on the last mark', async () => {
 		const card = await atCorrection();
 
 		expect(dot(card, 3).getAttribute('aria-current')).toBe('step');
-		expect(secondary(card).hidden).toBe(true);
+	});
+
+	it('puts focus on the heading of the step a mark goes back to', async () => {
+		const card = await atCorrection();
+
+		dot(card, 2).click();
+
+		expect(card.shadow.activeElement).toBe(card.find('.step-details [part~="heading"]'));
 	});
 
 	it('takes the marks away once the corrected total is being charged', async () => {
@@ -12580,6 +12587,26 @@ describe('the review step, per way to pay', () => {
 		expect(primary(card).hidden).toBe(true);
 
 		expect(card.pressWallet()).toBe(true);
+	});
+
+	it('puts the wallet’s own button back on the review step when a mark walks back to it', async () => {
+		const card = await atReview({
+			config: EVERY_RAIL,
+			wallets: ['apple_pay'],
+			method: 'apple_pay',
+			ports: {
+				quote: async () => ({ paymentToken: 'pi_2_secret_x', feeMinor: 150, totalMinor: 2650 })
+			}
+		});
+		card.pressWallet();
+		await settle();
+
+		dot(card, 1).click();
+		dot(card, 3).click();
+		await settle();
+
+		expect(card.find('.step-give').hidden).toBe(false);
+		expect(card.find('.step-give').contains(card.find('[part~="payment"]'))).toBe(true);
 	});
 
 	// a wallet's sheet covers the page, so a challenge asking for the donor is drawn beside the

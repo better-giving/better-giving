@@ -1353,13 +1353,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * identifies nothing — a hairline around it reads as a box a donor is meant to do something with,
  * and a fill under it is a second block on the card whose pad pushes every label in off the seam the
  * fields above it sit on. the rules inside it are what the account is read against, and they are
- * the whole of what says where it starts and stops. the radius is read by the one state below that
- * does paint around it.
+ * the whole of what says where it starts and stops.
  */
 [part~='summary'] {
 	display: grid;
 	gap: var(--_sp2);
-	border-radius: var(--_r-in);
 	font-variant-numeric: tabular-nums lining-nums;
 }
 
