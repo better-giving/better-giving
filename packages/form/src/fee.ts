@@ -329,18 +329,18 @@ export function depositIsUsable(quote: Quote): boolean {
  *
  * only `adjusted` reaches a screen. the correction screen exists exactly where the figure moved
  * (`confirm` in ./checkout.machine.ts), and the other two are what "charge straight through"
- * is made of — so their labels below are carried rather than rendered.
+ * is made of — so their labels below are carried and never said.
  */
 export const RECONCILIATION_KINDS = ['as_estimated', 'adjusted', 'unestimated'] as const;
 export type ReconciliationKind = (typeof RECONCILIATION_KINDS)[number];
 
 /**
- * what a screen would call each outcome.
+ * what each outcome is called, in words.
  *
  * keyed by `ReconciliationKind` rather than `string`, so a fourth kind is a type error here
- * rather than an empty line on the one screen whose job is to state the money. `adjusted` is the
- * one with a render site today (./views.ts); the other two are kept because a kind without a
- * sentence is a kind nobody can put back on a screen. none names the control the donor pressed: on
+ * rather than silence on the one screen whose job is to state the money. `adjusted` is the one in
+ * use today, spoken by the correction screen's announcement and drawn nowhere (./views.ts); the
+ * other two are kept because a kind without a sentence is a kind nobody can put into words. none names the control the donor pressed: on
  * a wallet rail that is the wallet's own button, not Donate, so the sentences speak of the total
  * alone.
  */

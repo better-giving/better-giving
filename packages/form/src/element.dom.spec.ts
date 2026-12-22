@@ -4809,12 +4809,16 @@ describe('the correction screen', () => {
 		expect(card.text('.takeover > [part~="submit"]')).toContain('Give $26.50');
 	});
 
-	it('names both figures, because a silent correction is worse than never estimating', async () => {
-		const card = await atCorrection();
+	it('strikes the total the donor was shown beside the one that replaced it', async () => {
+		const card = await atReview({
+			ports: { quote: async () => ({ paymentToken: 'pi_1', feeMinor: 150, totalMinor: 2650 }) }
+		});
+		expect(card.find('.shown-total').hidden).toBe(true);
 
-		expect(shows(card, '.takeover .aside')).toBe(
-			'The total changed from the one you were shown. It is now $26.50, not $26.06.'
-		);
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(shows(card, '.row.total > s.shown-total')).toBe('Was $26.06');
 	});
 
 	// always. this screen is reached only where the figure moved, so its existence is the news and
@@ -4822,7 +4826,9 @@ describe('the correction screen', () => {
 	it('announces the change rather than leaving it to be noticed', async () => {
 		const card = await atCorrection();
 
-		expect(card.text('[role="status"]')).toBe(shows(card, '.takeover .aside'));
+		expect(card.text('[role="status"]')).toBe(
+			'The total changed from the one you were shown. It is now $26.50, not $26.06.'
+		);
 	});
 
 	// the receipt is one node that travels, so anything inside it that only works on one screen

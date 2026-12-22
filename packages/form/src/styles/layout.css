@@ -350,7 +350,7 @@ form {
 }
 
 /*
- * the takeovers are prose — a thank-you, an error, the correction screen — and past about 46
+ * the takeovers are prose — a thank-you, an error, an authorization — and past about 46
  * characters a line of prose stops being scannable. the numbered steps carry form controls rather
  * than prose and take the card's whole width at every size: a control stopping short of the card's
  * right edge reads as a defect rather than as a measure.

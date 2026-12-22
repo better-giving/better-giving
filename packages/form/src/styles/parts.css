@@ -2205,8 +2205,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * a line about the figure above it: the reconciliation sentence, the authorization — and on the
- * review step, where the receipt is going.
+ * a quiet line about what stands above it: under a button, what pressing it does, and on the review
+ * step, where the receipt is going.
  *
  * a receipt address is one token: an email carries no break opportunity at the dot or at the at, so
  * without `anywhere` the line is as wide as whatever the donor typed and widens the column it stands
@@ -2283,6 +2283,25 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  */
 .takeover .row.total .figure {
 	font-size: var(--_t-xl);
+}
+
+/*
+ * the replaced total beside the new one, quieter than the figure owed. a wrapping line rather than
+ * a third column: where the card is too narrow for both, the new total drops under the old one at
+ * the same edge, and a column would take that width out of the label instead.
+ */
+.row.total:has(> .shown-total:not([hidden])) {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
+.row.total:has(> .shown-total:not([hidden])) .row-label {
+	margin-inline-end: auto;
+}
+
+.shown-total {
+	color: var(--_n11);
 }
 
 /*

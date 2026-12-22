@@ -630,10 +630,10 @@ type Takeover = {
 	readonly receipt: Receipt;
 	/** what the receipt's total is called on this screen. */
 	readonly totalLabel: string;
+	/** the total the donor was last shown, struck through beside the one that replaced it. */
+	readonly shownTotal: string;
 	/** the line inside the receipt block, under the total. */
 	readonly receiptNote: string;
-	/** the line under the receipt: what the flow is saying about the figure it just stated. */
-	readonly aside: string;
 	/** announced through the live region, for the reader who is not looking at the figure. */
 	readonly announce: string;
 	/**
@@ -698,8 +698,8 @@ const BLANK: Takeover = {
 	body: '',
 	receipt: 'none',
 	totalLabel: '',
+	shownTotal: '',
 	receiptNote: '',
-	aside: '',
 	announce: '',
 	arrival: '',
 	mandate: '',
@@ -972,10 +972,6 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 	switch (state.step) {
 		case 'confirm': {
 			const { reconciliation: seen } = state;
-			// both figures, because a total that moved between what the donor pressed and what
-			// authority charges is the one thing this screen exists to say out loud — a silent
-			// correction here would be worse than never having estimated.
-			const aside = `${RECONCILIATION_LABELS.adjusted} It is now ${money(seen.totalMinor)}, not ${money(seen.shownTotalMinor)}.`;
 			return {
 				...BLANK,
 				// not "Confirm your gift". the donor pressed to give on the step before this one, on
@@ -985,11 +981,15 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				heading: 'The total changed',
 				receipt: 'charged',
 				totalLabel: 'Charged today',
+				// both figures, because a total that moved between what the donor pressed and what
+				// authority charges is the one thing this screen exists to state. they are drawn on the
+				// total's own row, and a sentence repeating them on the card would say nothing more.
+				shownTotal: money(seen.shownTotalMinor),
 				receiptNote: recurring(state.quote.totalMinor, state.fv.frequency),
-				aside,
-				// always announced. this screen renders only where the figure moved, so its existence
-				// is the news and there is no match left for an announcement to teach distrust of.
-				announce: aside,
+				// always announced, in words the card does not draw: a strike is not reliably spoken.
+				// this screen renders only where the figure moved, so its existence is the news and
+				// there is no match left for an announcement to teach distrust of.
+				announce: `${RECONCILIATION_LABELS.adjusted} It is now ${money(seen.totalMinor)}, not ${money(seen.shownTotalMinor)}.`,
 				// a different verb from Donate, the press that reached here, so this press reads as
 				// consent to the new figure and not as the first press asked for again. on a wallet
 				// rail this button is hidden and the wallet's own button stands in its place
@@ -3008,7 +3008,14 @@ export function createCard(
 		programName
 	]);
 
-	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure]);
+	// the total this one replaced, on the correction screen alone. outside the `<output>`, so it is
+	// never part of what that region says, and named in words because a strike is not reliably spoken.
+	const shownTotalFigure = make(doc, 'span');
+	const shownTotal = make(doc, 's', { class: 'shown-total', hidden: true }, [
+		make(doc, 'span', { class: 'vh' }, ['Was ']),
+		shownTotalFigure
+	]);
+	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, shownTotal, totalFigure]);
 	const summary = make(doc, 'div', { part: part('summary') }, [
 		make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]),
 		// on the card only where the config asks a contribution, which is beside a sponsor alone.
@@ -3415,7 +3422,6 @@ export function createCard(
 	// the same node carrying the same figure across the two-phase confirm is what makes the total
 	// the donor authorizes recognisably the one they were shown.
 	const receiptSlot = make(doc, 'div', { class: 'receipt-slot', hidden: true });
-	const takeoverAside = make(doc, 'p', { class: 'aside', hidden: true });
 	const mandateText = make(doc, 'p', { class: 'mandate-text' });
 	// scrollable and never a gate on the button. requiring a scroll to the bottom before the
 	// control works is a keyboard trap, and what the provider requires is that the wording is
@@ -3523,7 +3529,6 @@ export function createCard(
 		takeoverBody,
 		takeoverStopped,
 		receiptSlot,
-		takeoverAside,
 		mandateWell,
 		deadlineBlock,
 		failureMessage,
@@ -4566,8 +4571,8 @@ export function createCard(
 		setText(takeoverBody, screen.body);
 		setHidden(takeoverBody, screen.body === '');
 		setHidden(takeoverStopped, !screen.programStopped);
-		setText(takeoverAside, screen.aside);
-		setHidden(takeoverAside, screen.aside === '');
+		setText(shownTotalFigure, screen.shownTotal);
+		setHidden(shownTotal, screen.shownTotal === '');
 		setText(mandateText, screen.mandate);
 		setHidden(mandateWell, screen.mandate === '');
 		setText(deadlineBlock, screen.deadline);
