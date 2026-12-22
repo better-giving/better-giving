@@ -1,7 +1,7 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect, useLoaderData } from 'react-router';
-import { expect, it, onTestFinished } from 'vitest';
+import { createRoutesStub, Outlet, redirect, ScrollRestoration, useLoaderData } from 'react-router';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { type FormReadinessLine, liveOffered } from '$lib/forms/readiness';
 import DonationForm, { handle } from './_app.admin.forms.$id';
@@ -363,21 +363,27 @@ async function arrive(): Promise<void> {
 }
 
 it('puts focus on the site field when the address points at the sites', async () => {
-	for (const deployer of [true, false]) {
-		const { root } = screen({ deployer, fragment: '#form-edit-origins' });
-		await arrive();
-		const field = root.querySelector('#form-edit-origins input[role="combobox"]');
-		expect(field).not.toBeNull();
-		expect(document.activeElement).toBe(field);
+	const { root } = screen({ fragment: '#form-edit-origins' });
+	await arrive();
+	const field = root.querySelector('#form-edit-origins input[role="combobox"]');
+	expect(field).not.toBeNull();
+	expect(document.activeElement).toBe(field);
 
-		// the picker works from the keyboard on arrival, with no second press to wake it.
-		await act(async () => {
-			field?.dispatchEvent(
-				new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
-			);
-		});
-		expect(field?.getAttribute('aria-expanded')).toBe('true');
-	}
+	// the picker works from the keyboard on arrival, with no second press to wake it.
+	await act(async () => {
+		field?.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+		);
+	});
+	expect(field?.getAttribute('aria-expanded')).toBe('true');
+});
+
+it('puts focus on the plain site field where no form has a site to suggest', async () => {
+	const { root } = screen({ noSites: true, fragment: '#form-edit-origins' });
+	await arrive();
+	const field = root.querySelector('#form-edit-origins input[name="new_site"]');
+	expect(field).not.toBeNull();
+	expect(document.activeElement).toBe(field);
 });
 
 it('puts focus on the heading of the sites where a member has nothing to pick', async () => {
@@ -391,6 +397,66 @@ it('leaves focus alone when the address points at nothing', async () => {
 	screen();
 	await arrive();
 	expect(document.activeElement).toBe(document.body);
+});
+
+// the name save is the control: it does not keep the place, so its landing has to reach the spy, or
+// the sites case would pass whatever that form asked.
+it.each([
+	{
+		does: 'keeps the page where it is',
+		save: 'Save sites',
+		box: 'new_site',
+		value: 'blog.example.org',
+		scrolls: []
+	},
+	{
+		does: 'goes back to the top',
+		save: 'Save name and status',
+		box: 'name',
+		value: 'Spring appeal 2026',
+		scrolls: [[0, 0]]
+	}
+])('$does when $save lands', async ({ save, box, value, scrolls }) => {
+	let landings = 0;
+	const Stub = createRoutesStub([
+		{
+			Component: () =>
+				createElement(Fragment, null, createElement(ScrollRestoration), createElement(Outlet)),
+			children: [
+				{
+					id: 'record',
+					path: '/admin/forms/:id',
+					handle,
+					loader: () => {
+						landings += 1;
+						return null;
+					},
+					Component: () =>
+						createElement(DonationForm as never, {
+							loaderData: record(false),
+							actionData: undefined,
+							params: { id: FORM_ID },
+							matches: []
+						}),
+					action: () => redirect(RECORD)
+				}
+			]
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [RECORD],
+			hydrationData: { loaderData: { record: null } }
+		})
+	);
+	const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	onTestFinished(() => scrolled.mockRestore());
+
+	type(root, box, value);
+	await press(buttonReading(root, save));
+
+	expect(landings).toBe(1);
+	expect(scrolled.mock.calls).toEqual(scrolls);
 });
 
 it('lets a member pick a suggested site and save without posting a typed address', async () => {
