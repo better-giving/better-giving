@@ -1,9 +1,11 @@
+import { sameOrigin } from '@better-giving/operator/origins';
 import { eq } from 'drizzle-orm';
 import { FORM_CURRENCY, majorText } from '../../forms/amounts';
 import type { FormInputField, FormInputFieldErrors, FormInputValues } from '../../forms/fields';
 import { NEW_FORM } from '../../forms/new-form';
 import type { ProgramMode } from '../../forms/program-modes';
 import { anyBlocker, type FormReadinessJob } from '../../forms/readiness';
+import { formSites } from '../../forms/sites';
 import type { ConfigEnv } from '../config/env';
 import type { Db } from '../db/client';
 import { page } from '../db/schema';
@@ -48,7 +50,8 @@ export type ConnectorForm = {
 	readonly suggested_amounts: readonly Money[];
 	readonly minimum: Money | null;
 	readonly maximum: Money | null;
-	readonly allowed_origins: readonly string[];
+	/** the deployment's own address first, on every form (`formSites`, ../../forms/sites.ts). */
+	readonly allowed_origins: readonly [string, ...string[]];
 	readonly gifts_go_to: { readonly mode: ProgramMode; readonly program_id: string | null };
 	readonly campaign_id: string | null;
 	readonly updated_at: string;
@@ -61,7 +64,7 @@ const money = (minor: number, currency: string): Money => ({
 	currency
 });
 
-function wireOf(record: StoredForm, campaignId: string | null): ConnectorForm {
+function wireOf(record: StoredForm, ownSite: string, campaignId: string | null): ConnectorForm {
 	return {
 		id: record.id,
 		name: record.name,
@@ -70,7 +73,7 @@ function wireOf(record: StoredForm, campaignId: string | null): ConnectorForm {
 		suggested_amounts: record.suggestedAmounts.map((minor) => money(minor, record.currency)),
 		minimum: record.minMinor === null ? null : money(record.minMinor, record.currency),
 		maximum: record.maxMinor === null ? null : money(record.maxMinor, record.currency),
-		allowed_origins: record.allowedOrigins,
+		allowed_origins: formSites(ownSite, record.allowedOrigins),
 		gifts_go_to: { mode: record.programMode, program_id: record.programId },
 		campaign_id: campaignId,
 		updated_at: record.updatedAt.toISOString()
@@ -88,11 +91,15 @@ async function owner(db: Db, id: string) {
 }
 
 /** form `id` as the wire answers it, or `null` where there is none or it is archived. */
-export async function readConnectorForm(db: Db, id: string): Promise<ConnectorForm | null> {
+export async function readConnectorForm(
+	db: Db,
+	ownSite: string,
+	id: string
+): Promise<ConnectorForm | null> {
 	const record = await readForm(db, id);
 	if (record === null || record.status === 'archived') return null;
 	const owned = await owner(db, id);
-	return wireOf(record, owned?.type === 'campaign' ? owned.id : null);
+	return wireOf(record, ownSite, owned?.type === 'campaign' ? owned.id : null);
 }
 
 /**
@@ -103,6 +110,7 @@ export async function readConnectorForm(db: Db, id: string): Promise<ConnectorFo
  */
 export async function listConnectorForms(
 	db: Db,
+	ownSite: string,
 	from: number,
 	limit: number
 ): Promise<{ data: ConnectorForm[]; more: boolean }> {
@@ -112,7 +120,7 @@ export async function listConnectorForms(
 			const record = await readForm(db, row.id);
 			if (record === null) return null;
 			const owned = await owner(db, row.id);
-			return wireOf(record, owned?.type === 'campaign' ? owned.id : null);
+			return wireOf(record, ownSite, owned?.type === 'campaign' ? owned.id : null);
 		})
 	);
 	return {
@@ -183,10 +191,14 @@ type FormGroup = 'name' | 'giving' | 'origins' | 'program';
 /**
  * a wire body as the boxes it fills, laid over `base`, with the groups it touches; or every issue
  * with its shape. the rules about what the values may be are the parsers', not this.
+ *
+ * the deployment's own address is every form's default site and is stored on none, so one sent back
+ * from an answer is dropped here, and one left out changes nothing.
  */
 function boxesFrom(
 	body: unknown,
-	base: FormInputValues
+	base: FormInputValues,
+	ownSite: string
 ): { values: FormInputValues; groups: Set<FormGroup> } | { issues: Issue[] } {
 	if (typeof body !== 'object' || body === null || Array.isArray(body))
 		return { issues: [{ path: '', message: 'the body is a JSON object' }] };
@@ -237,7 +249,7 @@ function boxesFrom(
 		groups.add('origins');
 		const origins = input.allowed_origins;
 		if (Array.isArray(origins) && origins.every((origin) => typeof origin === 'string'))
-			values.allowed_origins = origins;
+			values.allowed_origins = origins.filter((origin) => !sameOrigin(origin, ownSite));
 		else
 			issues.push({
 				path: 'allowed_origins',
@@ -297,10 +309,11 @@ async function liveWithheld(db: Db, config: ConfigEnv): Promise<string | null> {
  */
 export async function createConnectorForm(
 	db: Db,
+	ownSite: string,
 	config: ConfigEnv,
 	body: unknown
 ): Promise<Done | Refused> {
-	const boxes = boxesFrom(body, NEW_FORM);
+	const boxes = boxesFrom(body, NEW_FORM, ownSite);
 	if ('issues' in boxes) return refusedFields('The form', boxes.issues);
 	const parsed = parseFormInput(boxes.values);
 	if (!parsed.ok) return refusedFields('The form', issuesOf(parsed.errors));
@@ -314,7 +327,7 @@ export async function createConnectorForm(
 		};
 	const record = await createForm(db, parsed.value);
 	if (record === null) return refusedFields('The form', [NO_SUCH_PROGRAM]);
-	return { ok: true, form: wireOf(record, null) };
+	return { ok: true, form: wireOf(record, ownSite, null) };
 }
 
 /** the columns a group write sets, as the parsed group carries them. */
@@ -401,6 +414,7 @@ function unconfirmed(stored: StoredForm): Refused {
  */
 export async function updateConnectorForm(
 	db: Db,
+	ownSite: string,
 	config: ConfigEnv,
 	id: string,
 	body: unknown
@@ -410,7 +424,7 @@ export async function updateConnectorForm(
 	const owned = await owner(db, id);
 	if (owned !== null) return pageOwned(id, owned, []);
 
-	const boxes = boxesFrom(body, formInputValuesFrom(record));
+	const boxes = boxesFrom(body, formInputValuesFrom(record), ownSite);
 	if ('issues' in boxes) return refusedFields('The edit', boxes.issues);
 	const { values, groups } = boxes;
 	if (groups.size === 0)
@@ -488,7 +502,7 @@ export async function updateConnectorForm(
 			return changed(saved, writes.slice(at + 1));
 		version = now.updatedAt;
 	}
-	const answered = await readConnectorForm(db, id);
+	const answered = await readConnectorForm(db, ownSite, id);
 	if (answered === null) return changed(saved, []);
 	return { ok: true, form: answered };
 }

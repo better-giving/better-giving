@@ -570,11 +570,10 @@ describe('/admin/forms/new — the sites field', () => {
 		expect(stored?.allowedOrigins).toEqual(['https://acme.org', 'https://give.acme.org']);
 	});
 
-	it('makes a form with no site selected, ahead of the site it goes on', async () => {
+	it('makes a form with no site selected, on its default site alone', async () => {
 		// the group with nothing selected submits no key at all, which is the body a drawn page actually
 		// sends — `.prefault([])` is what feeds that absence through the rule, and the rule has nothing
-		// to say about it. a form is made ahead of the site it goes on, so a form on no site is an
-		// ordinary form.
+		// to say about it: the default site is stored on no form.
 		const withoutSites = submission();
 		delete withoutSites.allowed_origins;
 		const { redirect, failure } = await save(withoutSites);
@@ -641,7 +640,7 @@ describe('/admin/forms/new — the sites field', () => {
 		expect(wallets.registered).toEqual([new URL(ORIGIN).hostname, 'acme.org', 'give.acme.org']);
 	});
 
-	it('registers nothing for a form made on no site', async () => {
+	it('registers nothing for a form made on its default site alone', async () => {
 		const withoutSites = submission();
 		delete withoutSites.allowed_origins;
 		await save(withoutSites);

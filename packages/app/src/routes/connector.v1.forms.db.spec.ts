@@ -106,7 +106,7 @@ describe('forms.create', () => {
 			suggested_amounts: [usd('25.00'), usd('50.00'), usd('100.00')],
 			minimum: usd('1.00'),
 			maximum: usd('10000.00'),
-			allowed_origins: [],
+			allowed_origins: [ORIGIN],
 			gifts_go_to: { mode: 'none', program_id: null },
 			campaign_id: null,
 			updated_at: expect.any(String)
@@ -218,7 +218,7 @@ describe('forms.update', () => {
 
 	it.each([
 		['its amounts', { suggested_amounts: [usd('15')] }, { suggested_amounts: [usd('15.00')] }],
-		['its sites', { allowed_origins: [] }, { allowed_origins: [] }],
+		['its sites', { allowed_origins: [] }, { allowed_origins: [ORIGIN] }],
 		['it to draft', { status: 'draft' }, { status: 'draft' }]
 	] as const)(
 		'refuses changing %s on a live form until confirm is true, then saves',
@@ -337,12 +337,38 @@ describe('forms.update', () => {
 		});
 
 		expect(response.status).toBe(200);
-		expect(await response.json()).toMatchObject({ allowed_origins: ['https://www.example.org'] });
+		expect(await response.json()).toMatchObject({
+			allowed_origins: [ORIGIN, 'https://www.example.org']
+		});
 		expect(wallets.registered).toEqual([
 			new URL(ORIGIN).hostname,
 			'events.example.org',
 			'www.example.org'
 		]);
+	});
+
+	it('takes its own answer back without storing the default site', async () => {
+		const key = await connect();
+		const form = await made(key, { allowed_origins: ['https://www.example.org'] });
+		const { allowed_origins } = (await (
+			await call('form', `/forms/${form.id}`, { key })
+		).json()) as {
+			allowed_origins: string[];
+		};
+		expect(allowed_origins).toEqual([ORIGIN, 'https://www.example.org']);
+
+		const response = await call('form', `/forms/${form.id}`, {
+			method: 'PATCH',
+			key,
+			body: { allowed_origins }
+		});
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ allowed_origins });
+		const stored = await h.db.get<{ allowed_origins: string }>(
+			sql`select allowed_origins from form where id = ${form.id}`
+		);
+		expect(JSON.parse(stored?.allowed_origins ?? '')).toEqual(['https://www.example.org']);
 	});
 
 	it('registers nothing for a write that names no sites', async () => {
@@ -356,6 +382,12 @@ describe('forms.update', () => {
 		});
 
 		expect(response.status).toBe(200);
+		expect(wallets.registered).toEqual([]);
+	});
+
+	it('registers nothing for a new form on the default site alone', async () => {
+		const key = await connect();
+		await made(key, { allowed_origins: [ORIGIN] });
 		expect(wallets.registered).toEqual([]);
 	});
 

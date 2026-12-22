@@ -15,6 +15,7 @@ import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
 import { ORIGINS_FORM_ID } from '$lib/forms/fields';
 import { anyBlocker } from '$lib/forms/readiness';
+import { formSites } from '$lib/forms/sites';
 import { readConfigEnv } from '$lib/server/config/env';
 import { loadFailed } from '$lib/server/db/load-failure';
 import { CREATED_FLASH, takeFlash } from '$lib/server/flash';
@@ -112,7 +113,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		// `$lib/server/forms/offered-rails.ts` and `offeredCadences` beside it read off the
 		// processor's account, so a per-form answer here would be a column read back as a decision
 		// nobody made.
-		origins: form.allowedOrigins
+		// the default site and then the form's own, so a record always has one to press.
+		origins: formSites(origin, form.allowedOrigins)
 	}));
 
 	// the form whose snippet the operator has asked to see, if any. the question is on the address
@@ -176,7 +178,7 @@ const SAMPLE = (
 		</div>
 		<ul className="adm-record__origins adm-record__foot adm-record__foot--sites">
 			<li>
-				<Button as="span" variant="soft" size="sm">
+				<Button as="span" variant="soft" size="sm" className="adm-record__site">
 					example.org
 				</Button>
 			</li>
@@ -188,8 +190,9 @@ const SAMPLE = (
 // own site, and a way to reach the screen that configures one. it writes no form: every change to a
 // form happens on its own page.
 //
-// each record ends in the sites an operator has selected for that form, and every one of them is a
-// press. a site's press opens the embed card, because what an operator came for is the block to
+// each record ends in the sites that form is on, and every one of them is a press. the deployment's
+// own address leads them on every form (`formSites` in $lib/forms/sites.ts), so no record is
+// without one. a site's press opens the embed card, because what an operator came for is the block to
 // paste into that page rather than a list of where the form is allowed. what the card hands over is
 // two placements rather than one block — the runtime, once per page, and the element, wherever the
 // form appears — because that is the instruction an integrator is following, and both are a value
@@ -200,10 +203,6 @@ const SAMPLE = (
 // block that says which line stands stays on the screens under `new` and `[id]`, and the card
 // that leads the list is a plain link that is never switched off.
 //
-// a value a form has not been given is stated as a fact about that form and never as a warning
-// about it. a form nobody has selected a site on ends in one press, Get the snippet, which goes to
-// the sites on the form's own page: the snippet loads on no outside site until one is listed, and
-// that page holds the field and the snippet together.
 export default function DonationForms({ loaderData }: Route.ComponentProps) {
 	const { created, embedding, forms, giftsBlocked } = loaderData;
 
@@ -301,8 +300,8 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 								<StatusWord tone={standing.tone}>{standing.word}</StatusWord>
 							</div>
 
-							{/* the foot: the sites an operator selected, in the form's own order, or the press
-						    that goes to where the first one is added.
+							{/* the foot: the default site, then the sites an operator selected in the form's own
+						    order.
 
 						    each site is the registry's small soft button, as the forms list frame in the
 						    design draws it, and its `<li>` is written here, one per site.
@@ -314,44 +313,31 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 						    the role is stated for the reason `RecordCard` states it on the foot it draws:
 						    no marker and a flex row, either of which stops a browser reporting this as a
 						    list. removing the attribute re-opens the defect. */}
-							{form.origins.length === 0 ? (
-								<div className="adm-record__origins adm-record__foot adm-record__foot--sites">
-									<Button
-										as={Link}
-										variant="soft"
-										size="sm"
-										to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}
-										aria-label={`Get the snippet for ${form.name}`}
-									>
-										Get the snippet
-									</Button>
-								</div>
-							) : (
-								<ul
-									// biome-ignore lint/a11y/noRedundantRoles: no marker and a flex row, as above.
-									role="list"
-									aria-label="Sites"
-									className="adm-record__origins adm-record__foot adm-record__foot--sites"
-								>
-									{form.origins.map((origin) => (
-										// named for the record it acts on, for the reason the members list names its
-										// per-row control: a screenful of presses all reading as the same act is a
-										// list a reader has to walk to reach the one they came for. the site is in
-										// the name as well as in the press, so what is read out holds what is seen.
-										<li key={origin}>
-											<Button
-												as={Link}
-												variant="soft"
-												size="sm"
-												to={`${SCREEN}?embed=${encodeURIComponent(form.id)}`}
-												aria-label={`Embed ${form.name} on ${siteLabel(origin)}`}
-											>
-												{siteLabel(origin)}
-											</Button>
-										</li>
-									))}
-								</ul>
-							)}
+							<ul
+								// biome-ignore lint/a11y/noRedundantRoles: no marker and a flex row, as above.
+								role="list"
+								aria-label="Sites"
+								className="adm-record__origins adm-record__foot adm-record__foot--sites"
+							>
+								{form.origins.map((origin) => (
+									// named for the record it acts on, for the reason the members list names its
+									// per-row control: a screenful of presses all reading as the same act is a
+									// list a reader has to walk to reach the one they came for. the site is in
+									// the name as well as in the press, so what is read out holds what is seen.
+									<li key={origin}>
+										<Button
+											as={Link}
+											variant="soft"
+											size="sm"
+											className="adm-record__site"
+											to={`${SCREEN}?embed=${encodeURIComponent(form.id)}`}
+											aria-label={`Embed ${form.name} on ${siteLabel(origin)}`}
+										>
+											{siteLabel(origin)}
+										</Button>
+									</li>
+								))}
+							</ul>
 						</section>
 					);
 				})}

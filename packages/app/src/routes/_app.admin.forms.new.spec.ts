@@ -70,7 +70,7 @@ type Rejection = {
  *
  * the amounts are a repeating row editor, so each row carries its own indexed name — the one
  * bracket a submitted body may hold (`$lib/server/conform.ts`) — and the sites all repeat one name.
- * a form with no sites submits no key for the group.
+ * a form that lists no site submits no key for the group.
  */
 function bodyOf(fields: Record<string, string | string[]>): FormData {
 	const body = new FormData();

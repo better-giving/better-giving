@@ -39,23 +39,26 @@ type Projected = {
 	origins: string[];
 };
 
+/** the deployment's own address, which the loader puts first on every form. */
+const OWN = 'https://give.riverbanktrust.org';
+
 /**
- * the two forms every case below is drawn over: one live and served on two sites, one draft served
- * on none. neither shares a word with the sample inside the create card, so no assertion below can
- * be satisfied by that sample standing in for a record.
+ * the two forms every case below is drawn over: one live and served on two sites, one draft on the
+ * default site alone. neither shares a word with the sample inside the create card, so no assertion
+ * below can be satisfied by that sample standing in for a record.
  */
 const GENERAL: Projected = {
 	id: 'frm_general',
 	name: 'General Fund',
 	status: 'live',
-	origins: ['https://riverbanktrust.org', 'https://give.riverbanktrust.org']
+	origins: [OWN, 'https://riverbanktrust.org']
 };
 
 const APPEAL: Projected = {
 	id: 'frm_appeal',
 	name: 'Winter Appeal',
 	status: 'draft',
-	origins: []
+	origins: [OWN]
 };
 
 /** the embed card as the loader hands it over, or `null` while the address asks about nothing. */
@@ -195,13 +198,27 @@ it('ends a record with each of its sites, in the form’s own order', () => {
 	const presses = foot(card);
 
 	expect(presses.map((press) => press.textContent?.trim())).toEqual([
-		'riverbanktrust.org',
-		'give.riverbanktrust.org'
+		'give.riverbanktrust.org',
+		'riverbanktrust.org'
 	]);
 	// the foot is a list named for what it holds, so a reader entering it hears what the presses are
 	// before the first one.
 	const sites = card?.querySelector('[role="list"][aria-label="Sites"]');
 	expect([...(sites?.querySelectorAll('a') ?? [])]).toEqual(presses);
+});
+
+it('hooks every site press, and the hidden sample’s, to the rule that lets its label wrap', () => {
+	// the registry's button holds its label on one line, and a long host is wider than a card at
+	// 375. `.adm-record__site` in packages/operator/src/styles/adm.css is what breaks it, and
+	// packages/operator/src/styles/site-press-wraps.spec.ts holds that rule to it.
+	const presses = foot(records(screen())[0]);
+	const sample = list(screen(null, [])).querySelector(
+		'[aria-hidden="true"] .adm-record__foot .ds-btn'
+	);
+
+	expect(presses).toHaveLength(2);
+	for (const press of presses) expect(press.classList.contains('adm-record__site')).toBe(true);
+	expect(sample?.classList.contains('adm-record__site')).toBe(true);
 });
 
 it('opens that form’s embed card from a site’s press', () => {
@@ -210,19 +227,17 @@ it('opens that form’s embed card from a site’s press', () => {
 	expect(press?.getAttribute('href')).toBe('/admin/forms?embed=frm_general');
 	// the accessible name carries the record, so a reader meeting the press out of the card it
 	// stands in is told which form it embeds.
-	expect(press?.getAttribute('aria-label')).toBe('Embed General Fund on riverbanktrust.org');
+	expect(press?.getAttribute('aria-label')).toBe('Embed General Fund on give.riverbanktrust.org');
 });
 
-it('ends a form with no sites in one press, to the sites on its own page', () => {
-	// ./_app.admin.forms.$id.dom.spec.tsx holds the other half: that address lands on the field.
-	const card = records(screen())[1];
-	const presses = foot(card);
+it('ends a form on the default site alone in that site’s press', () => {
+	const presses = foot(records(screen())[1]);
 
-	expect(presses.map((press) => press.textContent)).toEqual(['Get the snippet']);
-	expect(presses[0]?.getAttribute('href')).toBe('/admin/forms/frm_appeal#form-edit-origins');
-	expect(presses[0]?.getAttribute('aria-label')).toBe('Get the snippet for Winter Appeal');
-	// it is no site, so the list named Sites is not drawn around it.
-	expect(card?.querySelector('[aria-label="Sites"]')).toBe(null);
+	expect(presses.map((press) => press.textContent)).toEqual(['give.riverbanktrust.org']);
+	expect(presses[0]?.getAttribute('href')).toBe('/admin/forms?embed=frm_appeal');
+	expect(presses[0]?.getAttribute('aria-label')).toBe(
+		'Embed Winter Appeal on give.riverbanktrust.org'
+	);
 });
 
 it('puts nothing over the list and no labelled value inside a card, on either reading', () => {

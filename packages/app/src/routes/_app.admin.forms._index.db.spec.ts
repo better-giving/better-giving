@@ -291,12 +291,16 @@ describe('/admin/forms load', () => {
 		expect((await runLoad()).forms.map((f) => f.id)).toEqual([FORM_ID]);
 	});
 
+	it('puts a form that lists no site on this deployment’s own address', async () => {
+		expect((await runLoad()).forms[0]?.origins).toEqual([ORIGIN]);
+	});
+
 	it('hands the origins over decoded, never as the JSON the column holds', async () => {
 		await run(
 			stmt('update form set allowed_origins = ? where id = ?', '["https://acme.org"]', FORM_ID)
 		);
 		const [form] = (await runLoad()).forms;
-		expect(form?.origins).toEqual(['https://acme.org']);
+		expect(form?.origins).toEqual([ORIGIN, 'https://acme.org']);
 	});
 
 	it('hands the status over as the column holds it, for the page to put words to', async () => {

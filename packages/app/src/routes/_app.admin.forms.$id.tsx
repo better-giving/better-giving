@@ -56,6 +56,7 @@ import {
 } from '$lib/forms/input-schema';
 import { PROGRAM_MODE_LABELS } from '$lib/forms/program-modes';
 import { anyBlocker, LIVE_WITHHELD, liveOffered } from '$lib/forms/readiness';
+import { formSites } from '$lib/forms/sites';
 import {
 	EDITABLE_FORM_STATUSES,
 	type EditableFormStatus,
@@ -729,8 +730,8 @@ export async function action(args: Route.ActionArgs) {
 			// button is pressed. the select does not offer a draft Live while a blocker stands, but a
 			// filtered `<option>` list is markup and markup is not what stops a POST.
 			//
-			// a form on no site is not one of them. a form is made ahead of the site it goes on, so an
-			// empty list publishes and the form serves wherever a site is selected later.
+			// a form that lists no site is not one of them: it is on its default site
+			// (`formSites` in $lib/forms/sites.ts), so it publishes there.
 			//
 			// they withhold the move to Live and not Live itself, so the row's stored status is read
 			// beside them. that read can stand in for the status the submitted version was drawn
@@ -1434,7 +1435,7 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 	const min = values.min_minor ? money(values.min_minor) : null;
 	const max = values.max_minor ? money(values.max_minor) : null;
 	const amounts = (values.suggested_amounts ?? []).map(money);
-	const origins = values.allowed_origins ?? [];
+	const origins = formSites(data.ownSite, values.allowed_origins ?? []);
 
 	return (
 		<Section card>
@@ -1497,23 +1498,17 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 
 				<div className="adm-setting">
 					<dt className="adm-setting__label">Sites</dt>
-					{/* the one row that reads as a sentence rather than a dash, because a form with no
-					    site is the reason this record is worth reading at all. a form is pageless, so one with no sites is on no page. */}
-					{origins.length === 0 ? (
-						<dd className="adm-setting__value">Not on any site yet.</dd>
-					) : (
-						// a list and never the joined text, however few there are: an origin is an
-						// identifier, and a comma between two of them reads as part of one.
-						<dd className="adm-setting__value">
-							<ul>
-								{origins.map((origin) => (
-									<li key={origin}>
-										<CodeChip>{origin}</CodeChip>
-									</li>
-								))}
-							</ul>
-						</dd>
-					)}
+					{/* a list and never the joined text, however few there are: an origin is an
+					    identifier, and a comma between two of them reads as part of one. */}
+					<dd className="adm-setting__value">
+						<ul>
+							{origins.map((origin) => (
+								<li key={origin}>
+									<CodeChip>{origin}</CodeChip>
+								</li>
+							))}
+						</ul>
+					</dd>
 				</div>
 			</dl>
 		</Section>

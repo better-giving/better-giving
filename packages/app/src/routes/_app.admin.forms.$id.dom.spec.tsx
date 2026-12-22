@@ -97,7 +97,7 @@ function record(
 	} as unknown as Loaded;
 }
 
-/** `loaded` on no site, on a deployment where no other form is on one either. */
+/** `loaded` on its default site alone, on a deployment where no other form lists a site either. */
 function withoutSites(loaded: Loaded): Loaded {
 	const { editor } = loaded;
 	return {
@@ -598,4 +598,35 @@ it('says in the sites card why the sites were not saved', () => {
 
 	expect(root.querySelector('#form-edit-origins')?.textContent).toContain('This form has changed.');
 	expect(root.textContent?.split('This form has changed.')).toHaveLength(2);
+});
+
+it('names the default site on an archived form that listed none', () => {
+	const loaded = record(false);
+	const Stub = createRoutesStub([
+		{
+			path: '/admin/forms/:id',
+			handle,
+			Component: () =>
+				createElement(DonationForm as never, {
+					loaderData: {
+						...loaded,
+						status: 'archived',
+						archived: true,
+						editor: null,
+						values: { ...loaded.values, status: 'archived', allowed_origins: [] }
+					},
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [RECORD] }));
+
+	const sites = [...root.querySelectorAll('.adm-setting')].find(
+		(row) => row.querySelector('dt')?.textContent === 'Sites'
+	);
+	expect([...(sites?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
+		'https://give.example.org'
+	]);
 });

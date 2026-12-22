@@ -3392,6 +3392,17 @@
 		gap: var(--admin-space-2);
 	}
 
+	/* a site's press in that list breaks its label at any glyph, for `.adm-chip`'s reason: an address
+	   is one word with no break chance at its dots, and the registry holds a button's label on one
+	   line, so a long one runs past the card at 375
+	   (packages/app/src/routes/_app.admin.forms._index.tsx). the press stands alone in its `li`, and
+	   that item is what the row's wrap shrinks, down to the min-content this sets; the registry's
+	   `flex-shrink: 0` has no flex row around the press to act in. */
+	.adm-record__site {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
 	/* the presses at the foot of ../components/data/RecordCard.jsx, on the registry's card footer:
 	   the footer draws the row and its gap and does not wrap, and a foot holding several hosts is
 	   wider than the card at 375 (packages/gallery/src/previews/data-record-card.tsx draws one). */

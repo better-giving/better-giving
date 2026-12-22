@@ -202,7 +202,7 @@ describe('parseFormInput — the sites', () => {
 	});
 
 	it('accepts no sites at all as an empty list', () => {
-		// a valid state, not a missing value: no site may embed this form yet, which is
+		// a valid state, not a missing value: the form is on its default site alone, which is
 		// exactly what a form is born as. a new form submits no key for the sites.
 		expect(stored('')).toEqual([]);
 		expect(stored()).toEqual([]);

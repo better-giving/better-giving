@@ -310,7 +310,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 	// a new form on a site may be the first form on it, so the processor's wallet registrations are
 	// brought level behind every form's sites — after the write, which stands whatever the processor
-	// says. a form on no site changes nothing to register.
+	// says. a form that lists no site is on the default one alone, which changes nothing to register.
 	if (parsed.value.allowedOrigins.length > 0) {
 		await levelFormWallets(context.get(platform).env, db, request.url);
 	}
