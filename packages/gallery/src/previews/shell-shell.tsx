@@ -4,7 +4,7 @@ import { Shell, type ShellProps } from '@better-giving/operator/components/shell
 
 /*
  * the operator shell on app-shell-css: the sidebar with the deployer's destinations in their five
- * groups, Settings a parent over its three sections, the account at the foot, and the top bar.
+ * groups, Settings a parent over its two sections, the account at the foot, and the top bar.
  *
  * the first specimen stands on a Settings section, so the parent is open with its section marked
  * and the page header is the section's hidden h1 alone; the second on a gift under Gifts, so
