@@ -1452,9 +1452,8 @@ describe('the part vocabulary as rendered', () => {
 			'Step 2 of 3',
 			'Step 3 of 3'
 		]);
-		// the takeover's own surfaces, and the two that carry semantic colour: a host who could
-		// restyle the block naming a deadline, or the replaced total struck through, could restyle
-		// either into something a donor does not read.
+		// the takeover's own surfaces: a host who could restyle the block naming a deadline, or the
+		// replaced total struck through, could restyle either into something a donor does not read.
 		expect(card.find('.takeover').hasAttribute('part')).toBe(false);
 		expect(card.find('.attention').hasAttribute('part')).toBe(false);
 		expect(card.find('.shown-total').hasAttribute('part')).toBe(false);
