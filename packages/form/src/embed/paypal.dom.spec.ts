@@ -1258,7 +1258,7 @@ describe('the Donate press with PayPal chosen', () => {
 	// the correction screen is a page the donor has to read and press on, so no window may stand
 	// over it: the one opened on Donate is closed when the total lands corrected, and the screen's
 	// own Give — a press with its own activation — opens a fresh one on the order already minted.
-	it('closes the window on a corrected total and opens a fresh one on Confirm', async () => {
+	it('closes the window on a corrected total and opens a fresh one on Give', async () => {
 		const { k, actor, quote } = await onReview('paypal');
 		actor.send({ type: 'SUBMIT' });
 		const first = sessionFor(k, 'paypal');

@@ -12494,7 +12494,7 @@ describe('the review step, per way to pay', () => {
 	// (./embed/wallet-button.ts) and the corrected total is redrawn on the correction screen — with
 	// the wallet's own button where Give stands, since that button is the one press that opens its
 	// sheet. its press there confirms the quote already in hand.
-	it('redraws a corrected wallet total with the wallet’s own button in place of Confirm', async () => {
+	it('redraws a corrected wallet total with the wallet’s own button in place of Give', async () => {
 		const card = await atReview({
 			config: EVERY_RAIL,
 			wallets: ['apple_pay'],
