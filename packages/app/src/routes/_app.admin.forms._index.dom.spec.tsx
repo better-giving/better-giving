@@ -64,7 +64,6 @@ type Asked = {
 	name: string;
 	runtime: string;
 	element: string;
-	site: string | null;
 };
 
 /** the screen as it stands over whatever forms the deployment has, and whatever the address asks. */
@@ -205,22 +204,25 @@ it('ends a record with each of its sites, in the form’s own order', () => {
 	expect([...(sites?.querySelectorAll('a') ?? [])]).toEqual(presses);
 });
 
-it('aims a site’s press at that site on that form', () => {
-	// the press carries both halves, so the card it opens names the site the operator pressed rather
-	// than leaving them to match it up themselves.
+it('opens that form’s embed card from a site’s press', () => {
 	const press = foot(records(screen())[0])[0];
 
-	expect(press?.getAttribute('href')).toBe(
-		'/admin/forms?embed=frm_general&site=https%3A%2F%2Friverbanktrust.org'
-	);
+	expect(press?.getAttribute('href')).toBe('/admin/forms?embed=frm_general');
 	// the accessible name carries the record, so a reader meeting the press out of the card it
 	// stands in is told which form it embeds.
 	expect(press?.getAttribute('aria-label')).toBe('Embed General Fund on riverbanktrust.org');
 });
 
-it('gives a form with no sites no foot', () => {
-	// `APPEAL` is on no site, so the record has no ways out to list and draws no empty list.
-	expect(records(screen())[1]?.querySelector('.adm-record__foot')).toBe(null);
+it('ends a form with no sites in one press, to the sites on its own page', () => {
+	// ./_app.admin.forms.$id.dom.spec.tsx holds the other half: that address lands on the field.
+	const card = records(screen())[1];
+	const presses = foot(card);
+
+	expect(presses.map((press) => press.textContent)).toEqual(['Get the snippet']);
+	expect(presses[0]?.getAttribute('href')).toBe('/admin/forms/frm_appeal#form-edit-origins');
+	expect(presses[0]?.getAttribute('aria-label')).toBe('Get the snippet for Winter Appeal');
+	// it is no site, so the list named Sites is not drawn around it.
+	expect(card?.querySelector('[aria-label="Sites"]')).toBe(null);
 });
 
 it('puts nothing over the list and no labelled value inside a card, on either reading', () => {
@@ -257,8 +259,7 @@ const ASKED: Asked = {
 	id: GENERAL.id,
 	name: GENERAL.name,
 	runtime: '<script src="https://example.org/embed.js" async></script>\n<style>…</style>',
-	element: '<bg-donate-form form="frm_general"></bg-donate-form>',
-	site: null
+	element: '<bg-donate-form form="frm_general"></bg-donate-form>'
 };
 
 it('puts no card on the screen while the address asks about nothing', () => {
@@ -301,16 +302,10 @@ it('titles the card with the form’s name alone', () => {
 	expect(cardOn(screen(ASKED)).querySelector('h2')?.textContent).toBe('General Fund');
 });
 
-it('names the site the press carried, and the list alone when there was none', () => {
-	// the press said which site it was for, so the card says it back: an operator with three sites
-	// reads where this paste is going rather than checking the address bar for it.
-	const aimed = cardOn(screen({ ...ASKED, site: 'https://riverbanktrust.org' }));
-	expect(aimed.textContent).toContain('Paste this into https://riverbanktrust.org.');
-
-	// and with no site the sentence names what the snippet is allowed on, and where to widen that.
-	const plain = cardOn(screen(ASKED));
-	expect(plain.textContent).toContain('It loads only on the sites this form lists.');
-	expect(plain.textContent).not.toContain('Paste this into');
+it('closes on where the snippet loads', () => {
+	expect(cardOn(screen(ASKED)).textContent).toContain(
+		'It loads only on the sites this form lists.'
+	);
 });
 
 it('offers the way out and the page where sites are selected', () => {

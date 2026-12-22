@@ -10,7 +10,16 @@ import { formStatusWord } from '$lib/admin/status-tones';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
 import { type ReactNode, useEffect, useRef } from 'react';
-import { data, Form, href, Link, useFormAction, useNavigate, useNavigation } from 'react-router';
+import {
+	data,
+	Form,
+	href,
+	Link,
+	useFormAction,
+	useLocation,
+	useNavigate,
+	useNavigation
+} from 'react-router';
 import { z } from 'zod';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormNameFields } from '$lib/admin/forms/name-fields';
@@ -35,7 +44,8 @@ import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import {
 	FORM_TEXT_FIELDS,
 	type FormInputFieldErrors,
-	type FormInputValues
+	type FormInputValues,
+	ORIGINS_FORM_ID
 } from '$lib/forms/fields';
 import {
 	FORM_GIVING_INPUT,
@@ -133,12 +143,12 @@ import type { Route } from './+types/_app.admin.forms.$id';
  *
  * they are also what a body names itself with, so each one is a `const` of its own rather than only
  * a key on the form below: the switch in the action narrows on these literals, and an arm for a
- * form this screen does not state is then a type error rather than an arm nothing reaches.
+ * form this screen does not state is then a type error rather than an arm nothing reaches. the
+ * fifth is `ORIGINS_FORM_ID` in $lib/forms/fields.ts, because the forms list links to it.
  */
 const NAME_FORM_ID = 'form-edit-name';
 const PROGRAM_FORM_ID = 'form-edit-program';
 const GIVING_FORM_ID = 'form-edit-giving';
-const ORIGINS_FORM_ID = 'form-edit-origins';
 
 /**
  * the archive, which states no box.
@@ -1138,6 +1148,22 @@ function Editor({
 		defaultValue: editor.originsBoxes
 	});
 
+	// Get the snippet on the forms list lands on the sites. the router scrolls to a fragment and
+	// leaves focus on `<body>`, so the field takes it, or the heading where a member has nothing to
+	// pick and no field is drawn. a frame later, because strict mode's second mount restarts the
+	// picker, which then ignores the keyboard under a focus it took before that.
+	const { hash } = useLocation();
+	const originsGroup = useRef<HTMLFormElement>(null);
+	useEffect(() => {
+		if (hash !== `#${ORIGINS_FORM_ID}`) return;
+		const frame = requestAnimationFrame(() =>
+			originsGroup.current
+				?.querySelector<HTMLElement>('input:not([type="hidden"]), h2[tabindex]')
+				?.focus({ preventScroll: true })
+		);
+		return () => cancelAnimationFrame(frame);
+	}, [hash]);
+
 	// whether a save from this screen is in flight, over the whole navigation the press started and
 	// not its `submitting` half, which is the create screens' test. `useFormAction` is the address
 	// these forms post to, query included, and it stays on the navigation through the loading phase
@@ -1284,8 +1310,15 @@ function Editor({
 			</Form>
 
 			{/* a member can only pick sites that a form already uses: `saveOrigins`
-			    refuses a member's body naming any other site. */}
-			<Form method="post" {...getFormProps(originsForm)}>
+			    refuses a member's body naming any other site. the save keeps the page where it is,
+			    because the snippet to copy next is the card below. */}
+			<Form
+				method="post"
+				preventScrollReset
+				ref={originsGroup}
+				className="adm-anchor"
+				{...getFormProps(originsForm)}
+			>
 				<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
 				<input {...recordVersion(data.version)} />
 				<Section card>

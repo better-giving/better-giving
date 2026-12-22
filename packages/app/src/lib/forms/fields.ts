@@ -40,6 +40,12 @@ export const FORM_INPUT_FIELDS = [...FORM_TEXT_FIELDS, ...FORM_LIST_FIELDS] as c
 export type FormInputField = (typeof FORM_INPUT_FIELDS)[number];
 
 /**
+ * the id of the form on /admin/forms/[id] that holds a form's sites. the forms list links to it as a
+ * fragment, so both screens read it from here.
+ */
+export const ORIGINS_FORM_ID = 'form-edit-origins';
+
+/**
  * what each box is called on a screen.
  *
  * keyed by `FormInputField` rather than `string`, and the totality is doing work rather than

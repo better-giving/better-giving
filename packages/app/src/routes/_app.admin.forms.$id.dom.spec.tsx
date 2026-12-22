@@ -97,6 +97,16 @@ function record(
 	} as unknown as Loaded;
 }
 
+/** `loaded` on no site, on a deployment where no other form is on one either. */
+function withoutSites(loaded: Loaded): Loaded {
+	const { editor } = loaded;
+	return {
+		...loaded,
+		editor: editor && { ...editor, originsBoxes: { allowed_origins: [], new_site: '' } },
+		sites: []
+	};
+}
+
 /**
  * the record under a router whose action answers every press with a redirect back onto it, and
  * whose loader for it never settles — the `loading` phase a real write spends reading the record
@@ -108,7 +118,9 @@ function screen({
 	confirmArchive = false,
 	blocked = false,
 	status = 'draft' as 'draft' | 'live',
-	deployer = true
+	deployer = true,
+	fragment = '',
+	noSites = false
 } = {}): {
 	root: HTMLElement;
 	posted: string[];
@@ -116,6 +128,7 @@ function screen({
 } {
 	const posted: string[] = [];
 	const bodies: FormData[] = [];
+	const loaded = record(confirmArchive, blocked, status, deployer);
 	const Stub = createRoutesStub([
 		{
 			id: 'record',
@@ -125,7 +138,7 @@ function screen({
 			loader: () => new Promise<never>(() => {}),
 			Component: () =>
 				createElement(DonationForm as never, {
-					loaderData: record(confirmArchive, blocked, status, deployer),
+					loaderData: noSites ? withoutSites(loaded) : loaded,
 					actionData: undefined,
 					params: { id: FORM_ID },
 					matches: []
@@ -140,7 +153,7 @@ function screen({
 	]);
 	const root = mount(
 		createElement(Stub, {
-			initialEntries: [confirmArchive ? `${RECORD}?confirm=archive` : RECORD],
+			initialEntries: [confirmArchive ? `${RECORD}?confirm=archive` : `${RECORD}${fragment}`],
 			hydrationData: { loaderData: { record: null } }
 		})
 	);
@@ -341,6 +354,44 @@ function statusBoxId(root: HTMLElement): string {
 	if (!id) throw new Error('the screen drew no status box');
 	return id;
 }
+
+/** lets the arrival's focus happen: the screen moves it one frame after it draws. */
+async function arrive(): Promise<void> {
+	await act(async () => {
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+	});
+}
+
+it('puts focus on the site field when the address points at the sites', async () => {
+	for (const deployer of [true, false]) {
+		const { root } = screen({ deployer, fragment: '#form-edit-origins' });
+		await arrive();
+		const field = root.querySelector('#form-edit-origins input[role="combobox"]');
+		expect(field).not.toBeNull();
+		expect(document.activeElement).toBe(field);
+
+		// the picker works from the keyboard on arrival, with no second press to wake it.
+		await act(async () => {
+			field?.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+			);
+		});
+		expect(field?.getAttribute('aria-expanded')).toBe('true');
+	}
+});
+
+it('puts focus on the heading of the sites where a member has nothing to pick', async () => {
+	const { root } = screen({ deployer: false, noSites: true, fragment: '#form-edit-origins' });
+	await arrive();
+	expect(document.activeElement).toBe(root.querySelector('#form-edit-origins h2'));
+	expect(document.activeElement?.textContent).toBe('Sites');
+});
+
+it('leaves focus alone when the address points at nothing', async () => {
+	screen();
+	await arrive();
+	expect(document.activeElement).toBe(document.body);
+});
 
 it('lets a member pick a suggested site and save without posting a typed address', async () => {
 	const { root, bodies } = screen({ deployer: false });

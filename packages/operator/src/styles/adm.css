@@ -4947,6 +4947,12 @@
 		gap: var(--admin-space-4);
 	}
 
+	/* a block of the page an address names in its fragment. the shell's bar is sticky and would cover
+	   its top, so it stops a column gap under the bar. */
+	.adm-anchor {
+		scroll-margin-block-start: calc(var(--ds-bar-h, 0px) + var(--admin-space-6));
+	}
+
 	/* a labelled box on the closer stack, and whatever stands next to it. `.adm-stack--tight` gaps
 	   its items by `--admin-space-4` and a field steps its own parts by `--admin-space-3` — one rung
 	   of the scale apart, so two fields on that stack stand as far from each other as a label stands

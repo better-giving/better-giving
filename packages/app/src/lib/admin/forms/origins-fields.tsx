@@ -234,7 +234,9 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 						<Combobox.Label>{FORM_FIELD_LABELS.allowed_origins}</Combobox.Label>
 					</h2>
 				) : (
-					<h2 id={labelId}>{FORM_FIELD_LABELS.allowed_origins}</h2>
+					<h2 id={labelId} tabIndex={-1}>
+						{FORM_FIELD_LABELS.allowed_origins}
+					</h2>
 				)}
 				<p className="adm-hint" id={hintId}>
 					{SITES_HINT}
