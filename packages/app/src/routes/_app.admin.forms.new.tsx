@@ -29,7 +29,6 @@ import { createForm, readFormSites, readSiteUses } from '$lib/server/forms/queri
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { readActivePrograms } from '$lib/server/programs/queries';
-import { servedProcessors } from '$lib/server/payments/factory';
 import { levelFormWallets } from '$lib/server/payments/form-wallets';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.forms.new';
@@ -171,7 +170,6 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		loadFailed('This page');
 	}
 
-	const config = readConfigEnv(context.get(platform).env);
 	return {
 		// what stops the form about to be made from serving, in the same block the screen that edits
 		// one carries. the forms list carries none of this block — it makes no form, so it gates
@@ -184,7 +182,7 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		//
 		// `null` when there is nothing to say, which is what keeps the condition in one place rather
 		// than in each page's markup.
-		readiness: formsReadiness(profile, config),
+		readiness: formsReadiness(profile, readConfigEnv(context.get(platform).env)),
 		// whether the viewer deployed the site, the predicate ./_app.tsx reads: the readiness block
 		// is worded for who can fix each line, and only the deployer adds a site no form is on yet — a
 		// member makes a form on the sites some form already holds, and the action below refuses a
@@ -196,7 +194,6 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 		// the deployment's own address, shown as a fixed chip: a form loads
 		// there whatever it holds.
 		ownSite: url.origin,
-		walletsAvailable: servedProcessors(config).providers.some(({ name }) => name === 'stripe'),
 		// every cause this deployment still offers, as the two values the picker draws: the id a
 		// gift is recorded against and the name a fundraiser gave it. the archived ones are out —
 		// nothing newly pins to a retired cause, and `createForm` refuses one anyway.
@@ -449,7 +446,6 @@ export default function NewDonationForm({ loaderData, actionData }: Route.Compon
 						}
 						sites={sites}
 						ownSite={ownSite}
-						walletsAvailable={loaderData.walletsAvailable}
 					/>
 				</Section>
 

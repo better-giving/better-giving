@@ -84,7 +84,6 @@ import {
 import { formsReadiness } from '$lib/server/forms/readiness';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { readActivePrograms, readProgram } from '$lib/server/programs/queries';
-import { servedProcessors } from '$lib/server/payments/factory';
 import { levelFormWallets } from '$lib/server/payments/form-wallets';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.forms.$id';
@@ -542,8 +541,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// question with one wrong answer that the archive confirmation below is kept from asking.
 	// the boolean is the deployment's either way. a stored live form says Not taking gifts while
 	// `anyBlocker` holds, and an archived form's word does not read it.
-	const config = readConfigEnv(context.get(platform).env);
-	const lines = formsReadiness(profile, config);
+	const lines = formsReadiness(profile, readConfigEnv(context.get(platform).env));
 	const readiness = archived ? null : lines;
 
 	// the outcome of whichever write on this screen just redirected here, taken: read and cleared on
@@ -576,7 +574,6 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// the deployment's own address, shown as a fixed chip: a form loads
 			// there whatever it holds.
 			ownSite: url.origin,
-			walletsAvailable: servedProcessors(config).providers.some(({ name }) => name === 'stripe'),
 			// every cause this deployment still offers, as the two values the picker draws. the
 			// archived ones are out — nothing newly pins to a retired cause, and `updateFormProgram`
 			// refuses one anyway.
@@ -1088,7 +1085,6 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 			{/* a section with no form of its own: what an operator takes away from this screen. */}
 			<Section card>
 				<h2>Snippet</h2>
-				<p className="adm-prose">Paste this into any page on one of the sites above.</p>
 				{/* captioned because this screen's slab stands under a heading naming the record and
 				    not the thing in the box, and `record` beside it is what tells one form's snippet
 				    from another's at the copy control. */}
@@ -1318,7 +1314,6 @@ function Editor({
 						}
 						sites={data.sites}
 						ownSite={data.ownSite}
-						walletsAvailable={data.walletsAvailable}
 						footer={
 							<SaveButton
 								label="Save where it may be used"

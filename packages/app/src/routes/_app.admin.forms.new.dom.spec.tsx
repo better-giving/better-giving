@@ -121,7 +121,6 @@ function screen(
 						deployer,
 						sites: [{ site: 'https://example.org', forms: ['Gala'] }],
 						ownSite: 'https://give.example.org',
-						walletsAvailable: true,
 						programs: [],
 						values,
 						currency: 'USD'
@@ -465,10 +464,9 @@ it('keeps its own submit on a deployment ready to publish', () => {
 	expect(submits.map((b) => b.textContent)).toContain('Add donation form');
 });
 
-it('offers a member existing sites and says who can add a new site', async () => {
+it('offers a member only existing sites', async () => {
 	const { root } = screen(EMPTY_FORM, undefined, null, false);
 	expect(root.querySelector('input[name="new_site"]')).toBeNull();
-	expect(root.textContent).toContain('Only an admin can add a new site.');
 	const input = root.querySelector<HTMLInputElement>(
 		'input[role="combobox"][placeholder="Pick a site"]'
 	);

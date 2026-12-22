@@ -194,7 +194,6 @@ type Loaded = {
 	deployer: boolean;
 	sites: { site: string; forms: string[] }[];
 	ownSite: string;
-	walletsAvailable: boolean;
 	programs: { value: string; label: string }[];
 	values: Record<string, unknown>;
 	currency: string;
@@ -367,8 +366,7 @@ describe('/admin/forms/new load', () => {
 			'programs',
 			'readiness',
 			'sites',
-			'values',
-			'walletsAvailable'
+			'values'
 		]);
 	});
 
@@ -380,18 +378,6 @@ describe('/admin/forms/new load', () => {
 		await run(stmt('delete from org_profile'));
 		const { readiness } = await load();
 		expect(readiness?.find((line) => line.job === 'organisation')?.severity).toBe('blocker');
-	});
-
-	it('offers wallet guidance only when Stripe can take gifts', async () => {
-		const vars = {
-			...READY,
-			STRIPE_WEBHOOK_SECRET: '',
-			PAYPAL_CLIENT_ID: 'notarealclientid',
-			PAYPAL_CLIENT_SECRET: 'notarealclientsecret',
-			PAYPAL_WEBHOOK_ID: 'WH-notareallistener'
-		};
-		expect((await load()).walletsAvailable).toBe(true);
-		expect((await load(vars)).walletsAvailable).toBe(false);
 	});
 
 	it('publishes the processor blocker on a deployment holding no processor’s keys', async () => {

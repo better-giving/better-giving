@@ -84,7 +84,6 @@ function record(
 		deployer,
 		sites: [{ site: 'https://www.charity.org', forms: ['Gala'] }],
 		ownSite: 'https://give.example.org',
-		walletsAvailable: true,
 		programs: [],
 		retiredProgram: null,
 		programMode: 'none',
@@ -346,7 +345,6 @@ function statusBoxId(root: HTMLElement): string {
 it('lets a member pick a suggested site and save without posting a typed address', async () => {
 	const { root, bodies } = screen({ deployer: false });
 	expect(root.querySelector('input[name="new_site"]')).toBeNull();
-	expect(root.textContent).toContain('Only an admin can add a new site.');
 
 	const input = root.querySelector<HTMLInputElement>('#form-edit-origins input[role="combobox"]');
 	if (!input) throw new Error('the site picker is missing');
@@ -373,12 +371,6 @@ it('lets a member remove the last selected site and save', async () => {
 	await press(remove);
 	await press(buttonReading(root, 'Save where it may be used'));
 	expect(bodies[0]?.getAll('allowed_origins')).toEqual([]);
-});
-
-it('lets the deployer type a new site without the member hint', () => {
-	const { root } = screen();
-	expect(root.querySelector('input[name="new_site"]')).not.toBeNull();
-	expect(root.textContent).not.toContain('Only an admin can add a new site.');
 });
 
 it('keeps unsaved sites and the invalid address when Save asks for a correction', async () => {

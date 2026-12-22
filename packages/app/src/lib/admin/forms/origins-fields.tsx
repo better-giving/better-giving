@@ -24,11 +24,7 @@ import { siteSentence } from '$lib/forms/input-schema';
 // one of the group components — see ./name-fields.tsx for why each takes its own boxes rather than
 // a form.
 
-const WALLETS_AFTER_SAVE =
-	'A few minutes after you save, donors see Apple Pay in Safari on an Apple device with a card in Wallet, and Google Pay in Chrome with a card saved in Google.';
-
 export const ORIGINS_TITLE = 'Where it may be used';
-export const ADMIN_ADDS_SITES = 'Only an admin can add a new site.';
 
 type SiteUse = { site: string; forms: string[] };
 
@@ -47,7 +43,6 @@ type FormOriginsFieldsProps = {
 	} | null;
 	readonly sites: readonly SiteUse[];
 	readonly ownSite: string;
-	readonly walletsAvailable: boolean;
 	/** the edit screen saves this group separately. create has one submit for all four groups. */
 	readonly footer?: ReactNode;
 };
@@ -68,14 +63,6 @@ function completeSite(query: string) {
 	);
 }
 
-function hint(member: boolean, suggestions: boolean) {
-	if (member)
-		return suggestions ? `Pick a site your other forms use. ${ADMIN_ADDS_SITES}` : ADMIN_ADDS_SITES;
-	return suggestions
-		? 'Pick a site your other forms use, or type a new one and press Enter.'
-		: 'Type each site you’ll paste this form on and press Enter.';
-}
-
 export function FormOriginsFields(props: FormOriginsFieldsProps) {
 	// Validation changes the errors while the saved values stay put. Remounting on an
 	// error would restore the old list and discard the address the operator needs to fix.
@@ -85,7 +72,6 @@ export function FormOriginsFields(props: FormOriginsFieldsProps) {
 			<h2>{ORIGINS_TITLE}</h2>
 			<div className="adm-fieldset">
 				<Sites key={seed} {...props} />
-				{props.walletsAvailable && <p className="adm-hint">{WALLETS_AFTER_SAVE}</p>}
 			</div>
 			{props.footer ? <div className="adm-actions">{props.footer}</div> : null}
 		</>
@@ -106,7 +92,6 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const error = localError ?? newSite?.errors?.[0] ?? box.errors?.[0];
 	const member = newSite === null;
 	const labelId = `${box.id}-label`;
-	const hintId = `${box.id}-hint`;
 	const errorId = `${box.id}-error`;
 	const inputId = newSite?.id ?? box.id;
 
@@ -218,7 +203,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const inputProps = {
 		className: 'ds-multi-input',
 		ref: input,
-		'aria-describedby': error ? `${hintId} ${errorId}` : hintId,
+		'aria-describedby': error ? errorId : undefined,
 		'aria-invalid': error ? true : undefined,
 		autoComplete: 'off',
 		autoCapitalize: 'none',
@@ -254,12 +239,6 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 					{FORM_FIELD_LABELS.allowed_origins}
 				</span>
 			)}
-			<p className="ds-field-hint" id={hintId}>
-				{hint(
-					member,
-					choices.some((row) => row.forms.length > 0)
-				)}
-			</p>
 			{showInput && (
 				<div className="ds-multi-anchor">
 					<Combobox.Control className="ds-field-input-container ds-multi">

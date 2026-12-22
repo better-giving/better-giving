@@ -19,7 +19,6 @@ function group(options: {
 	sites?: typeof sites;
 	selected?: string[];
 	member?: boolean;
-	walletsAvailable?: boolean;
 	refused?: string;
 }) {
 	const form = document.createElement('form');
@@ -41,7 +40,6 @@ function group(options: {
 				}
 				sites={options.sites ?? []}
 				ownSite={OWN}
-				walletsAvailable={options.walletsAvailable ?? false}
 			/>
 		)
 	);
@@ -78,15 +76,6 @@ async function key(element: Element, key: string) {
 	});
 	return event.defaultPrevented;
 }
-
-it('explains where wallets appear only when the form offers them', () => {
-	const available = group({ walletsAvailable: true });
-	const unavailable = group({ walletsAvailable: false });
-	for (const wallet of ['Apple Pay', 'Google Pay']) {
-		expect(available.textContent).toContain(wallet);
-		expect(unavailable.textContent).not.toContain(wallet);
-	}
-});
 
 it('keeps the donation page fixed and out of the submission', async () => {
 	const form = group({});
@@ -152,13 +141,13 @@ it('links an invalid entry to its error and clears it on the next edit', async (
 	await type(input, 'http://charity.org');
 	await key(input, 'Enter');
 	expect(input.getAttribute('aria-invalid')).toBe('true');
-	expect(input.getAttribute('aria-describedby')).toContain('origins-error');
-	expect(form.querySelector('#origins-error')?.textContent).toBe(
-		'Use the address that starts with https://'
-	);
+	const error = form.querySelector('[role=alert]');
+	expect(input.getAttribute('aria-describedby')).toBe(error?.id);
+	expect(error?.textContent).toBe('Use the address that starts with https://');
 	expect(input.value).toBe('http://charity.org');
 	await type(input, 'Main website');
 	expect(input.hasAttribute('aria-invalid')).toBe(false);
+	expect(input.hasAttribute('aria-describedby')).toBe(false);
 	await key(input, 'Enter');
 	expect(form.textContent).toContain(
 		'Type the site’s address as it shows in your browser, like www.example.org.'
@@ -182,9 +171,6 @@ it('refuses a site beyond the limit without clearing the text', async () => {
 
 it('lets a member undo a removal before saving but never submits their search', async () => {
 	const form = group({ member: true, selected: [SHOP] });
-	expect(form.querySelector('#origins-hint')?.textContent).toBe(
-		'Only an admin can add a new site.'
-	);
 	const input = field(form);
 	await key(input, 'Backspace');
 	const remove = form.querySelector('li button');
@@ -224,13 +210,10 @@ it('keeps the saved port when another form uses the same host', async () => {
 	expect(form.querySelector('[role=option]')).toBeNull();
 });
 
-it('gives a member with nothing to pick the fixed site and the admin hint', () => {
+it('shows only the fixed site when a member has nothing to pick', () => {
 	const form = group({ member: true });
 	expect(form.querySelector('li')?.textContent).toBe('give.example.org');
 	expect(form.querySelector('input:not([type=hidden])')).toBeNull();
-	expect(form.querySelector('#origins-hint')?.textContent).toBe(
-		'Only an admin can add a new site.'
-	);
 });
 
 it('lets a member move between suggestions, dismiss and pick without leaving the input', async () => {
