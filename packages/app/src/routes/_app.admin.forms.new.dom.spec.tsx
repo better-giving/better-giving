@@ -23,10 +23,8 @@ import NewDonationForm from './_app.admin.forms.new';
 //
 // it is not the `/admin` browser spec AGENTS.md bans: it mounts in happy-dom, and nothing here reads
 // a computed style, and the one class named is read to find the draft band's sentence, never as
-// appearance. what is asserted is which boxes exist, what each is named and what
-// each holds — the form state the submitted body is built out of — and the few sentences that say
-// what a press will do: the draft band while a blocker stands, and who adds a site on a member's
-// screen.
+// appearance. The cases check the submitted fields, their labels and values, and the draft
+// notice when a blocker prevents publishing.
 //
 // the action never settles unless a case answers it, so a press that does reach it leaves the
 // screen mid-flight rather than re-rendering over the evidence — which is what the pending-state
