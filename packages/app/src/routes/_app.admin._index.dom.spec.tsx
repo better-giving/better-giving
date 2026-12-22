@@ -108,6 +108,16 @@ describe('the dashboard mid-month', () => {
 		expect(headings(root)).toEqual(['Raised in December', 'By form', 'Recent gifts']);
 	});
 
+	// the sheet places a card by its position in the grid, so a wrapper or a swap changes the rows.
+	it('stands the four cards straight in the grid, in the order a phone stacks them', async () => {
+		const root = await dashboard(data());
+
+		const cards = [...(root.querySelector('.adm-dash')?.children ?? [])].map(
+			(card) => card.getAttribute('aria-labelledby') ?? card.getAttribute('aria-label')
+		);
+		expect(cards).toEqual(['dashboard-raised', 'dashboard-by-form', 'dashboard-recent', 'Totals']);
+	});
+
 	it('draws the raised card with its change against the same days of last month', async () => {
 		const root = await dashboard(data());
 
