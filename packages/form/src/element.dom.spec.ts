@@ -3986,9 +3986,7 @@ describe('where focus goes when the screen changes', () => {
 		await settle();
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Confirming your gift…');
-		expect(card.text('.takeover .prose')).toBe(
-			'We are confirming your payment. Please do not close this page.'
-		);
+		expect(card.text('.takeover .prose')).toBe('Please do not close this page.');
 		expect(primary(card).hidden).toBe(true);
 		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
 	});
@@ -4985,9 +4983,7 @@ describe('the mandate', () => {
 		await settle();
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Confirming your gift…');
-		expect(card.text('.takeover .prose')).toBe(
-			'We are confirming your payment. Please do not close this page.'
-		);
+		expect(card.text('.takeover .prose')).toBe('Please do not close this page.');
 		expect(primary(card).hidden).toBe(true);
 		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
 	});

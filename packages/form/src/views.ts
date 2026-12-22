@@ -1202,7 +1202,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				: {
 						...BLANK,
 						heading: 'Confirming your gift…',
-						body: 'We are confirming your payment. Please do not close this page.'
+						body: 'Please do not close this page.'
 					};
 
 		// the three the card renders as a numbered step rather than as a takeover.
@@ -4755,8 +4755,8 @@ export function createCard(
 	 */
 	function updateSummary(api: DomApi, screen: Takeover): string {
 		const { state } = api;
-		// the total the takeover states is authority's, never the estimate: the correction screen
-		// and the mandate are where the server's own figure is consented to.
+		// the total the takeover asks the donor to pay is authority's, never the estimate: the
+		// correction screen and the mandate are where the server's own figure is consented to.
 		const authoritative =
 			state.step === 'confirm' || state.step === 'mandate' ? api.confirmButton.totalMinor : null;
 		const fv = 'fv' in state ? state.fv : undefined;
