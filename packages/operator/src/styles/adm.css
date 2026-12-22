@@ -4738,9 +4738,9 @@
 @layer layout {
 	/* the measured column, the panel route and the page's sections — and the two widths at which
 	   any of it changes. exactly two breakpoints, middle 44rem and wide 64rem, and two is a
-	   ceiling. a media condition cannot read a custom property, so those two numbers are the only
-	   values in this system spelled as literals at a call site. the one exception is a screen drawn
-	   to a registry part's own 40rem, which says so in a `raw-length-ok:` note above its query.
+	   ceiling. a media condition cannot read a custom property, so those two numbers are spelled as
+	   literals at a call site. a query at any other width is an exception, and gives its reason in a
+	   `raw-length-ok:` note above it.
 
 	   both queries are stated once, here, for every element that reflows. a screen carrying a
 	   pair or a setting row writes no query of its own, and a reader checking what happens at
@@ -5039,26 +5039,21 @@
 
 	   the dashboard is two columns of registry cards (card-css's `ds-card`, list-row-css's rows,
 	   split-bar-css's track, month-bars-css and delta-css), and what is written here is only how they
-	   are arranged: the columns, the head of each card, the stat rows and By form's ranked row.
-	   nothing here redraws a part the registry draws. one column at the floor and two from the wide
-	   breakpoint, stated in the query at the foot of this layer, where the left column takes the
-	   larger share.
+	   are arranged: the grid, the head of each card, the stat rows and By form's ranked row.
+	   nothing here redraws a part the registry draws. one column at the floor and two from
+	   80rem, stated in the query at the foot of this layer, where the left column takes the larger
+	   share.
 
 	   the card's own padding is the card body's step, and its gap the step between blocks. */
 	.adm-dash {
 		display: grid;
 		gap: var(--admin-space-6);
-		align-items: start;
 	}
 
-	.adm-dash__col {
-		display: grid;
-		gap: var(--admin-space-6);
-		min-inline-size: 0;
-	}
-
+	/* a card is as tall as the taller one in its row, and what it holds stays at its top. */
 	.adm-dash__card {
 		display: grid;
+		align-content: start;
 		gap: var(--admin-space-6);
 		padding: var(--admin-space-7);
 		min-inline-size: 0;
@@ -5542,16 +5537,24 @@
 	}
 
 	@media (min-width: 64rem) {
-		/* the dashboard's two columns, the larger share to the chart and By form. */
-		.adm-dash {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-		}
-
 		/* the one arrangement on a page that waits for this width rather than the middle one: two
 		   cards abreast are worth having only once the page has the width of a desk. both tracks may
 		   shrink past their content, so a long row inside either card wraps instead of pushing the
 		   pair wider than the page. */
 		.adm-cardpair {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		}
+	}
+
+	/* the dashboard's two columns, the larger share to the chart and By form. the cards fill one
+	   column and then the other, over two rows both columns share, so the cards in a row start and
+	   end on the same line.
+	   raw-length-ok: 80rem, because from the wide breakpoint to there the side rail leaves the
+	   smaller column too narrow for a donor's name beside its date and amount. */
+	@media (min-width: 80rem) {
+		.adm-dash {
+			grid-auto-flow: column;
+			grid-template-rows: repeat(2, auto);
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		}
 	}
