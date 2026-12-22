@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react';
 import { data, href, Link, useNavigate } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
+import { ORIGINS_FORM_ID } from '$lib/forms/fields';
 import { anyBlocker } from '$lib/forms/readiness';
 import { readConfigEnv } from '$lib/server/config/env';
 import { loadFailed } from '$lib/server/db/load-failure';
@@ -125,16 +126,6 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const asked = url.searchParams.get('embed');
 	const embedded = listed.find((form) => form.id === asked) ?? null;
 
-	// the site that form's card is aimed at, named by the press the operator made at the foot of the
-	// record. kept only when the matched form's own origins hold that exact string: the address is
-	// anybody's to type, and a card naming a site the form does not list would be telling an operator
-	// to paste into a page the served config refuses.
-	//
-	// taken off the row already in hand rather than read again, and the exact string rather than a
-	// parsed host — what the served config matches an `Origin` against is the stored string.
-	const aimed = url.searchParams.get('site');
-	const site = embedded?.origins.find((origin) => origin === aimed) ?? null;
-
 	return data(
 		{
 			// the outcome of the create next door: the new form's name, so the banner names it. `null`
@@ -142,8 +133,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 			// it.
 			created: created && { id: created.id, name: created.name },
 			// what the embed card is drawn from: the name it is titled with, the id the link out of it
-			// points at, the two placements the card hands over and the site it is aimed at — the row
-			// itself, so the card and the list can only ever agree about the form they are both naming.
+			// points at and the two placements the card hands over — the row itself, so the card and
+			// the list can only ever agree about the form they are both naming.
 			//
 			// built here rather than on the projection above, because the card is drawn over one form
 			// and a string on every row is a string the browser is sent once per form to draw none of.
@@ -154,10 +145,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 				id: embedded.id,
 				name: embedded.name,
 				runtime: runtimeSnippet(origin),
-				element: elementSnippet(embedded.id),
-				// the one site the card names in its closing sentence, or `null` for the sentence that
-				// names the form's list instead.
-				site
+				element: elementSnippet(embedded.id)
 			},
 			forms: listed,
 			// one boolean for the list: a stored live form says Not taking gifts while this holds.
@@ -201,11 +189,11 @@ const SAMPLE = (
 // form happens on its own page.
 //
 // each record ends in the sites an operator has selected for that form, and every one of them is a
-// press. a site's press opens the embed card aimed at that site, because what an operator came for
-// is the block to paste into that page rather than a list of where the form is allowed. what the
-// card hands over is two placements rather than one block — the runtime, once per page, and the
-// element, wherever the form appears — because that is the instruction an integrator is following,
-// and both are a value somebody takes away rather than one they read down a list.
+// press. a site's press opens the embed card, because what an operator came for is the block to
+// paste into that page rather than a list of where the form is allowed. what the card hands over is
+// two placements rather than one block — the runtime, once per page, and the element, wherever the
+// form appears — because that is the instruction an integrator is following, and both are a value
+// somebody takes away rather than one they read down a list.
 //
 // because it writes no form, it gates nothing. a live form whose deployment has a blocker says
 // Not taking gifts beside its name, which is the one report this list makes of that state. the
@@ -213,9 +201,9 @@ const SAMPLE = (
 // that leads the list is a plain link that is never switched off.
 //
 // a value a form has not been given is stated as a fact about that form and never as a warning
-// about it. a form nobody has selected a site on has no foot and no sentence about it, because a
-// line that reads as a blocker on the one screen that cannot act on one sends an operator looking
-// for the button that clears it.
+// about it. a form nobody has selected a site on ends in one press, Get the snippet, which goes to
+// the sites on the form's own page: the snippet loads on no outside site until one is listed, and
+// that page holds the field and the snippet together.
 export default function DonationForms({ loaderData }: Route.ComponentProps) {
 	const { created, embedding, forms, giftsBlocked } = loaderData;
 
@@ -313,7 +301,8 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 								<StatusWord tone={standing.tone}>{standing.word}</StatusWord>
 							</div>
 
-							{/* the foot: the sites an operator selected, in the form's own order.
+							{/* the foot: the sites an operator selected, in the form's own order, or the press
+						    that goes to where the first one is added.
 
 						    each site is the registry's small soft button, as the forms list frame in the
 						    design draws it, and its `<li>` is written here, one per site.
@@ -325,7 +314,19 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 						    the role is stated for the reason `RecordCard` states it on the foot it draws:
 						    no marker and a flex row, either of which stops a browser reporting this as a
 						    list. removing the attribute re-opens the defect. */}
-							{form.origins.length === 0 ? null : (
+							{form.origins.length === 0 ? (
+								<div className="adm-record__origins adm-record__foot adm-record__foot--sites">
+									<Button
+										as={Link}
+										variant="soft"
+										size="sm"
+										to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}
+										aria-label={`Get the snippet for ${form.name}`}
+									>
+										Get the snippet
+									</Button>
+								</div>
+							) : (
 								<ul
 									// biome-ignore lint/a11y/noRedundantRoles: no marker and a flex row, as above.
 									role="list"
@@ -333,9 +334,6 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 									className="adm-record__origins adm-record__foot adm-record__foot--sites"
 								>
 									{form.origins.map((origin) => (
-										// the site is what is pressed and the card it opens is aimed at it, so the
-										// snippet an operator is about to paste names the page it is going into.
-										//
 										// named for the record it acts on, for the reason the members list names its
 										// per-row control: a screenful of presses all reading as the same act is a
 										// list a reader has to walk to reach the one they came for. the site is in
@@ -345,7 +343,7 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
 												as={Link}
 												variant="soft"
 												size="sm"
-												to={`${SCREEN}?embed=${encodeURIComponent(form.id)}&site=${encodeURIComponent(origin)}`}
+												to={`${SCREEN}?embed=${encodeURIComponent(form.id)}`}
 												aria-label={`Embed ${form.name} on ${siteLabel(origin)}`}
 											>
 												{siteLabel(origin)}
@@ -392,10 +390,6 @@ export default function DonationForms({ loaderData }: Route.ComponentProps) {
  *
  * the requirement is stated rather than checked: the snippet loads on the sites the form lists, and
  * this card writes nothing, so the sentence points at the page that does.
- *
- * the site is named in that sentence when the press that opened the card carried one, and the
- * loader keeps it only when the form lists it: a card telling an operator to paste into a page the
- * served config refuses would be worse than one naming no page at all.
  */
 function EmbedCard({
 	form
@@ -403,24 +397,6 @@ function EmbedCard({
 	readonly form: NonNullable<Route.ComponentProps['loaderData']['embedding']>;
 }) {
 	const navigate = useNavigate();
-
-	const ownPage = (
-		<Link to={href('/admin/forms/:id', { id: form.id })}>the form&rsquo;s own page</Link>
-	);
-
-	// the site the press carried, said back: an operator with three sites reads where this paste is
-	// going rather than checking the address bar for it. with no site — the address typed, the card
-	// reloaded off a bookmark — the sentence names what the form is allowed on and where to widen
-	// that.
-	const closing =
-		form.site === null ? (
-			<>It loads only on the sites this form lists. Add the site on {ownPage}.</>
-		) : (
-			<>
-				Paste this into <InlineCode>{form.site}</InlineCode>. It loads only on the sites this form
-				lists. Add another on {ownPage}.
-			</>
-		);
 
 	return (
 		<Modal
@@ -443,7 +419,13 @@ function EmbedCard({
 			<CodeSlab label="script" record={form.name} content={form.runtime} copyable />
 			<p className="adm-prose">2. Put this where the form should appear.</p>
 			<CodeSlab label="element" record={form.name} content={form.element} copyable />
-			<p className="adm-prose">{closing}</p>
+			<p className="adm-prose">
+				It loads only on the sites this form lists. Add another on{' '}
+				<Link to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}>
+					the form&rsquo;s own page
+				</Link>
+				.
+			</p>
 		</Modal>
 	);
 }

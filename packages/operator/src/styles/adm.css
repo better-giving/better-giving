@@ -3015,8 +3015,8 @@
 	}
 
 	/* the chip as a press. what stands at the foot of a record is the literal the rule above draws
-	   with something to do about it — a site the form is served on, opening the embed card aimed at
-	   that site; where the form itself answers, opening the page. so the element under it is a link
+	   with something to do about it — a site the form is served on, opening the form's embed card;
+	   where the form itself answers, opening the page. so the element under it is a link
 	   where it navigates and a button where it does not, and both wear this class and are drawn the
 	   same, which is what the ring below is restated for.
 
@@ -3913,6 +3913,14 @@
 	   the registry's outline on focus, and ./base.css's shadow ring would stand a second ring around
 	   it; the toolbar trigger is a `ds-btn` and takes `.adm-btn` for the same reason. */
 	.adm-filterpress {
+		box-shadow: none;
+	}
+
+	/* the sites field and the × on each of its chips (packages/app/src/lib/admin/forms/origins-fields.tsx):
+	   the registry outlines the field's box and the press, so ./base.css's shadow ring would stand a
+	   second ring inside the one and around the other. */
+	.adm-siteinput,
+	.adm-chipremove {
 		box-shadow: none;
 	}
 
@@ -4835,18 +4843,6 @@
 		border-block-start: var(--admin-rule);
 	}
 
-	/* the tags of a chips field set under its box rather than inside it: the tags-under placement,
-	   held here until the registry draws one. `ds-multi-tags` draws no box (`display: contents`,
-	   ../registry/styles/multi-select-css.css), so this is the row its tags wrap in, 8px apart and
-	   8px under the box, the registry's spacing step. the tags themselves are the registry's
-	   (packages/app/src/lib/admin/forms/origins-fields.tsx draws them). */
-	.adm-tags-under {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--admin-space-4);
-		margin-block-start: var(--admin-space-4);
-	}
-
 	/* a fold's body is a section mounted straight into a status panel
 	   (packages/operator/src/components/shell/Layout.jsx, drawn by
 	   packages/operator/src/components/status/StatusLine.jsx). the padding above is what a section
@@ -4945,6 +4941,12 @@
 
 	.adm-stack--tight {
 		gap: var(--admin-space-4);
+	}
+
+	/* a block of the page an address names in its fragment. the shell's bar is sticky and would cover
+	   its top, so it stops a column gap under the bar. */
+	.adm-anchor {
+		scroll-margin-block-start: calc(var(--ds-bar-h, 0px) + var(--admin-space-6));
 	}
 
 	/* a labelled box on the closer stack, and whatever stands next to it. `.adm-stack--tight` gaps
