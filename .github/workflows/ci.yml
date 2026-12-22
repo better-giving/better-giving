@@ -156,7 +156,7 @@ jobs:
             -e BETTER_AUTH_URL=https://donate.example.org better-giving:ci \
             node scripts/provision.ts --registered-name 'Example Pantry' --tax-id 12-3456789 \
             --address '1 Example St' --city Springfield --country 'United States' \
-            --notification-email giving@example.org --member-email nadia@example.org \
+            --member-email nadia@example.org \
             --website https://give.example.org)"
           echo "$out" | sed -E 's/(token=|bgc_)[A-Za-z0-9_-]+/\1…/'
           grep -q '^Set up Example Pantry\.$' <<<"$out"
