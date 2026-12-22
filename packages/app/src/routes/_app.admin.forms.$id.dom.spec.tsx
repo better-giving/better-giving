@@ -519,3 +519,83 @@ it('keeps unsaved sites and the invalid address when Save asks for a correction'
 	]);
 	expect(bodies[0]?.get('new_site')).toBe('www.example.org');
 });
+
+// the redirect puts the form back on the record it reads, and that reset must not leave the group
+// holding a change nobody made: the sites save keeps the page where it is, so its button is the only
+// thing that says it landed.
+it.each([
+	{ holds: 'the first site', before: [] },
+	{ holds: 'a second site', before: ['https://example.org'] },
+	{ holds: 'a third site', before: ['https://example.org', 'https://blog.example.org'] }
+])('says Saved once $holds is typed and saved', async ({ before }) => {
+	let stored = before;
+	let saved: 'origins' | null = null;
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			handle,
+			loader: () => ({ stored, saved }),
+			Component: () => {
+				const held = useLoaderData() as { stored: string[]; saved: 'origins' | null };
+				const loaded = record(false);
+				return createElement(DonationForm as never, {
+					loaderData: {
+						...loaded,
+						editor: {
+							...loaded.editor,
+							originsBoxes: { allowed_origins: held.stored, new_site: '' }
+						},
+						saved: held.saved
+					},
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				});
+			},
+			action: async ({ request }) => {
+				const body = await request.formData();
+				stored = [...body.getAll('allowed_origins').map(String), `https://${body.get('new_site')}`];
+				saved = 'origins';
+				return redirect(RECORD);
+			}
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [RECORD],
+			hydrationData: { loaderData: { record: { stored, saved } } }
+		})
+	);
+
+	type(root, 'new_site', 'www.example.org');
+	await press(buttonReading(root, 'Save sites'));
+
+	expect(stored).toEqual([...before, 'https://www.example.org']);
+	expect(buttonReading(root, 'Saved')).toBeDefined();
+});
+
+it('says in the sites card why the sites were not saved', () => {
+	const Stub = createRoutesStub([
+		{
+			path: '/admin/forms/:id',
+			handle,
+			Component: () =>
+				createElement(DonationForm as never, {
+					loaderData: record(false),
+					actionData: {
+						form: {
+							id: 'form-edit-origins',
+							result: { status: 'error', error: { '': ['This form has changed.'] } }
+						}
+					},
+					params: { id: FORM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(createElement(Stub, { initialEntries: [RECORD] }));
+
+	expect(root.querySelector('#form-edit-origins')?.textContent).toContain('This form has changed.');
+	expect(root.textContent?.split('This form has changed.')).toHaveLength(2);
+});

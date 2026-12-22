@@ -14,9 +14,9 @@ import { FORM_FIELD_LABELS } from '$lib/forms/fields';
 import { siteSentence } from '$lib/forms/input-schema';
 
 // a form's allowed_origins is the only list there is. the suggestions come from the other
-// forms (readSiteUses in $lib/server/forms/queries.ts). removing a tag changes only this form.
+// forms (readSiteUses in $lib/server/forms/queries.ts). removing a chip changes only this form.
 //
-// the deployment's donation page works whatever the list holds, so its fixed tag submits nothing.
+// the deployment's donation page works whatever the list holds, so its fixed chip submits nothing.
 // the admin's input submits as new_site even before Enter, so saving a typed address keeps it
 // (formInputValues in $lib/server/forms/form-input.ts). a member's search has no name. newSitesIn
 // in the same file checks their picks on save.
@@ -46,10 +46,13 @@ type FormOriginsFieldsProps = {
 };
 
 const SITES_HINT = 'The form will only load on sites listed here.';
+const MEMBER_HINT = 'Only an admin can add a new site.';
 
 function otherForms(names: string[]) {
-	if (names.length <= 2) return names.join(' and ');
-	return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+	if (names.length === 0) return null;
+	if (names.length === 1) return `On your ${names[0]} form`;
+	if (names.length === 2) return `On your ${names[0]} and ${names[1]} forms`;
+	return `On your ${names[0]}, ${names[1]} and ${names.length - 2} more forms`;
 }
 
 // readOriginList accepts single labels too. keep "bl" as a search while typing,
@@ -75,7 +78,7 @@ export function FormOriginsFields(props: FormOriginsFieldsProps) {
 
 function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const input = useRef<HTMLInputElement>(null);
-	const tags = useRef<HTMLUListElement>(null);
+	const chips = useRef<HTMLUListElement>(null);
 	const [selected, setSelected] = useState(() =>
 		box.selected.filter((site) => !sameOrigin(site, ownSite))
 	);
@@ -91,8 +94,9 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	const hintId = `${box.id}-hint`;
 	const inputId = newSite?.id ?? box.id;
 
-	// a removed input has no form by the time conform observes it. notify through the first
-	// hidden input, disabled when the last tag goes so the group submits no key.
+	// react sets the picks without an input event, so conform is told by hand, through the one box
+	// that is always there: a removed one has no form by the time conform looks. it is disabled when
+	// the last chip goes, so the group submits no key.
 	const first = useRef<HTMLInputElement>(null);
 	const previous = useRef(selected);
 	useEffect(() => {
@@ -102,7 +106,7 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	}, [selected]);
 
 	// members can undo a removal before saving even when no other form uses that address.
-	// keep the saved port on the tag if another form uses the same host on a different port.
+	// keep the saved port on the chip if another form uses the same host on a different port.
 	const choices = useMemo(() => {
 		const others = sites.filter(({ site }) => !sameOrigin(site, ownSite));
 		if (!member) return others;
@@ -130,8 +134,12 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	);
 	const hasChoices = choices.length > 0;
 	const showInput = !member || hasChoices;
-	const expanded = open && hasChoices;
-	const suggested = query && (member || !completeSite(query)) ? collection.firstValue : null;
+	// a member's list stays open to say that nothing matches. an admin's closes, because what they
+	// typed can be added as it is.
+	const noMatch =
+		collection.size > 0 ? null : query ? `No site matches ${typed.trim()}` : 'No sites available';
+	const expanded = open && hasChoices && (member || noMatch === null);
+	const suggested = member || (query && !completeSite(query)) ? collection.firstValue : null;
 
 	function add(value: string) {
 		if (!value) return;
@@ -158,11 +166,15 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 		setError(undefined);
 	}
 
+	// focus moves to the next chip's ×, else the one before, else the field, so it never goes with
+	// the chip.
 	function remove(site: string) {
+		const at = selected.indexOf(site);
+		const presses = chips.current?.querySelectorAll('button');
+		(presses?.[at + 1] ?? presses?.[at - 1] ?? input.current)?.focus();
 		setSelected(selected.filter((item) => item !== site));
 		setMessage(`Removed ${siteLabel(site)}`);
 		setError(undefined);
-		input.current?.focus();
 	}
 
 	function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -180,12 +192,6 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 				return;
 			event.preventDefault();
 			if (!member) add(currentTarget.value.trim());
-		} else if (key === 'Backspace' && !currentTarget.value) {
-			const last = tags.current?.querySelector<HTMLButtonElement>('li:last-child button');
-			if (!last) return;
-			event.preventDefault();
-			setOpen(false);
-			last.focus();
 		}
 	}
 
@@ -197,7 +203,6 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 	}
 
 	const inputProps = {
-		className: 'ds-multi-input',
 		ref: input,
 		'aria-describedby': error ? `${hintId} ${errorId}` : hintId,
 		'aria-invalid': error ? true : undefined,
@@ -239,114 +244,101 @@ function Sites({ box, newSite, sites, ownSite }: FormOriginsFieldsProps) {
 					</h2>
 				)}
 				<p className="adm-hint" id={hintId}>
-					{SITES_HINT}
+					{member ? `${SITES_HINT} ${MEMBER_HINT}` : SITES_HINT}
 				</p>
-				{showInput && (
-					<div className="ds-multi-anchor">
-						<Combobox.Control className="ds-field-input-container ds-multi">
-							<div className="ds-multi-body">
-								{hasChoices ? (
-									<Combobox.Input {...inputProps} name={newSite?.name} />
-								) : (
-									<input
-										{...inputProps}
-										id={inputId}
-										name={newSite?.name}
-										inputMode="url"
-										value={typed}
-										onChange={(event) => type(event.currentTarget.value)}
-									/>
-								)}
-							</div>
-							{hasChoices && (
-								<Combobox.Trigger
-									className="ds-icon-bare ds-multi-chevron"
-									tabIndex={-1}
-									aria-label="Toggle suggestions"
-								>
-									<Mark name="chevron-down" />
-								</Combobox.Trigger>
-							)}
-						</Combobox.Control>
-						{hasChoices && (
-							<Combobox.Content className="ds-listbox ds-multi-popup">
-								{collection.size > 0 ? (
-									<div className="ds-multi-list">
-										{collection.items.map((row) => {
-											const meta = otherForms(row.forms);
-											return (
-												<Combobox.Item
-													key={row.site}
-													item={row}
-													className="ds-option"
-													data-value={row.site}
-													persistFocus
-												>
-													<span>
-														<Combobox.ItemText className="ds-option-label">
-															{siteLabel(row.site)}
-														</Combobox.ItemText>
-														{meta && <span className="ds-option-meta">{meta}</span>}
-													</span>
-												</Combobox.Item>
-											);
-										})}
-									</div>
-								) : (
-									<div className="ds-multi-status">
-										<p className="ds-combobox-message">
-											{query ? `No site matches “${typed}”.` : 'All sites are selected.'}
-										</p>
+				{showInput &&
+					(hasChoices ? (
+						<Combobox.Control className="ds-field-input-container ds-select-combo">
+							<Combobox.Input {...inputProps} className="adm-siteinput" name={newSite?.name} />
+							<Mark name="chevron-down" className="ds-select-chevron" />
+							<Combobox.Content className="ds-listbox">
+								{collection.items.map((row) => {
+									const meta = otherForms(row.forms);
+									return (
+										<Combobox.Item
+											key={row.site}
+											item={row}
+											className="ds-option"
+											data-value={row.site}
+											persistFocus
+										>
+											<span>
+												<Combobox.ItemText className="ds-option-label">
+													{siteLabel(row.site)}
+												</Combobox.ItemText>
+												{meta && <span className="ds-option-meta">{meta}</span>}
+											</span>
+										</Combobox.Item>
+									);
+								})}
+								{member && noMatch && (
+									<div
+										className="ds-option"
+										role="option"
+										tabIndex={-1}
+										aria-selected="false"
+										aria-disabled="true"
+									>
+										{noMatch}
 									</div>
 								)}
 							</Combobox.Content>
-						)}
-					</div>
-				)}
-			</div>
-			<div className="adm-tags-under">
-				{/* biome-ignore lint/a11y/noRedundantRoles: the registry removes list markers, which drops the implicit list in Safari. */}
-				<ul role="list" ref={tags} className="ds-multi-tags" aria-labelledby={labelId}>
-					<li className="ds-tag ds-tag-fixed" data-value={ownSite}>
-						<span className="ds-tag-label">{siteLabel(ownSite)}</span>
-					</li>
-					{selected.map((site) => (
-						<li key={site} className="ds-tag" data-value={site}>
-							<span className="ds-tag-label" title={siteLabel(site)}>
-								{siteLabel(site)}
-							</span>
-							<button
-								type="button"
-								className="ds-icon-bare ds-icon-bare-sm"
-								aria-label={`Remove ${siteLabel(site)}`}
-								onClick={() => remove(site)}
-								onKeyDown={(event) => {
-									if (event.key !== 'Backspace' && event.key !== 'Delete') return;
-									event.preventDefault();
-									remove(site);
-								}}
-							>
-								<Mark name="x" />
-							</button>
-						</li>
+						</Combobox.Control>
+					) : (
+						<div className="ds-field-input-container">
+							<input
+								{...inputProps}
+								className="adm-siteinput"
+								id={inputId}
+								name={newSite?.name}
+								inputMode="url"
+								value={typed}
+								onChange={(event) => type(event.currentTarget.value)}
+							/>
+						</div>
 					))}
-				</ul>
 			</div>
 			<p className="ds-field-err" id={errorId} role="alert">
 				{error && <MarkedText text={error} />}
 			</p>
+			{/* biome-ignore lint/a11y/noRedundantRoles: the registry removes list markers, which drops the implicit list in Safari. */}
+			<ul role="list" ref={chips} className="ds-chip-list" aria-labelledby={labelId}>
+				<li className="ds-chip ds-chip-fixed" data-value={ownSite}>
+					<span className="ds-chip-label">{siteLabel(ownSite)}</span>
+				</li>
+				{selected.map((site) => (
+					<li key={site} className="ds-chip" data-value={site}>
+						<span className="ds-chip-label" title={siteLabel(site)}>
+							{siteLabel(site)}
+						</span>
+						<button
+							type="button"
+							className="ds-icon-bare ds-chip-remove adm-chipremove"
+							aria-label={`Remove ${siteLabel(site)}`}
+							onClick={() => remove(site)}
+						>
+							<Mark name="circle-x" />
+						</button>
+					</li>
+				))}
+			</ul>
+			{/* checkboxes and not hidden inputs: conform's reset, which every save ends in, matches a
+			    checkbox by its value but writes a list's first value into every hidden input. */}
 			<input
-				type="hidden"
 				ref={first}
+				type="checkbox"
+				hidden
 				name={box.name}
-				disabled={!selected.length}
 				value={selected[0] ?? ''}
+				checked={selected.length > 0}
+				disabled={selected.length === 0}
+				readOnly
 			/>
 			{selected.slice(1).map((site) => (
-				<input key={site} type="hidden" name={box.name} value={site} />
+				<input key={site} type="checkbox" hidden name={box.name} value={site} checked readOnly />
 			))}
 			<p className="ds-sr-only" role="status" aria-live="polite">
-				{message}
+				{expanded && noMatch ? noMatch : message}
 			</p>
 		</Combobox.Root>
 	);

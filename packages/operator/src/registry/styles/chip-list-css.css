@@ -1,0 +1,116 @@
+/* the registry's chip list as plain css, no tailwind: the values a field
+   holds, as pills in a list under it. it has no React side to compare
+   against: chip-list-css.test.tsx holds the look to the tokens the usage note
+   names, in light and dark, for the default and example themes.
+
+   it reads only the variables the `variables` item declares. a chip's remove
+   button is .ds-icon-bare (bare-icon-button-css), the bare glyph with its 24px
+   hit area and its ring, and .ds-chip-remove rounds that ring and keeps
+   the touch target inside the list's width. the page owns what is added and removed: the usage note has
+   the markup and the script.
+
+   the spacing step, the type size and the weight live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. the sizes are rem on --ds-rem, as in every ds- sheet. */
+
+/* the list: a <ul role="list"> of li.ds-chip, 8px under what comes before it
+   (the field, or its message), wrapping 8px apart on a fine pointer. with no chip in it, it
+   takes no room. role="list" keeps the list in engines that drop an unmarked
+   one from the tree */
+.ds-chip-list {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--ds-spacing) * 2);
+  /* a 44px touch target needs 16px between rows of 28px pills */
+  row-gap: max(
+    calc(var(--ds-spacing) * 2),
+    calc(var(--ds-hit-target) - var(--ds-spacing) * 7)
+  );
+  min-inline-size: 0;
+  margin: 0;
+  margin-block-start: calc(var(--ds-spacing) * 2);
+  padding: 0;
+  list-style: none;
+}
+.ds-chip-list:not(:has(> .ds-chip)) {
+  display: none;
+}
+
+/* a chip: a pill at least 28px tall, 14px text on gray-3. the edge is there
+   but clear, so a removable chip and a fixed one are the same size, and
+   forced colors has an edge to draw. it never grows past the list: a long
+   value is cut short with an ellipsis */
+.ds-chip {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-medium: 500;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: safe center;
+  gap: var(--ds-spacing);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: calc(var(--ds-spacing) * 7);
+  margin: 0;
+  padding-block: 0;
+  padding-inline: calc(var(--ds-spacing) * 3);
+  border: 1px solid transparent;
+  border-radius: calc(infinity * 1px);
+  background-color: var(--gray-3);
+  color: var(--gray-12);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-medium);
+  white-space: nowrap;
+}
+/* with a remove button the end inset drops to 3px, so the glyph's circle sits
+   near the pill's round end */
+.ds-chip:has(> .ds-chip-remove) {
+  padding-inline-end: calc(var(--ds-spacing) * 0.75);
+}
+
+/* a value the reader can't remove: no button, so the same inset on both
+   sides, and a step quieter: a gray-2 fill inside a gray-6 edge, the muted
+   gray-11 text */
+.ds-chip-fixed {
+  border-color: var(--gray-6);
+  background-color: var(--gray-2);
+  color: var(--gray-11);
+}
+
+/* the value: the one part that shrinks, cut with an ellipsis */
+.ds-chip-label {
+  min-inline-size: 0;
+  /* hidden, not clip: engines before chrome 150 and safari 27 draw no
+     ellipsis on clipped text */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the remove button is .ds-icon-bare holding a circled x: its 20px glyph in
+   gray-11, gray-12 under hover and press, its 24px hit area and its 2px
+   --ring. the ring follows the glyph's circle */
+.ds-chip > .ds-chip-remove {
+  border-radius: calc(infinity * 1px);
+}
+
+/* a centered 44px target would extend 8px past a full-width chip. anchor
+   its end at the edge (the button's 3px inset plus the chip's 1px border) */
+@media (pointer: coarse) {
+  .ds-chip > .ds-chip-remove::after {
+    inline-size: var(--ds-hit-target);
+    inset-inline: auto calc(var(--ds-spacing) * -0.75 - 1px);
+  }
+}
+
+/* forced colors repaint the fill to Canvas: the edge carries the pill's
+   shape, in the text's own ink */
+@media (forced-colors: active) {
+  .ds-chip {
+    border-color: CanvasText;
+  }
+}

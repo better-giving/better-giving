@@ -421,7 +421,10 @@ function EmbedCard({
 			<CodeSlab label="element" record={form.name} content={form.element} copyable />
 			<p className="adm-prose">
 				It loads only on the sites this form lists. Add another on{' '}
-				<Link to={href('/admin/forms/:id', { id: form.id })}>the form&rsquo;s own page</Link>.
+				<Link to={`${href('/admin/forms/:id', { id: form.id })}#${ORIGINS_FORM_ID}`}>
+					the form&rsquo;s own page
+				</Link>
+				.
 			</p>
 		</Modal>
 	);

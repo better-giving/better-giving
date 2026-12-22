@@ -408,8 +408,7 @@ function programComparison(boxes: unknown): { program_mode: string; program_id: 
 }
 
 /**
- * whether the program group holds anything to save — the one group on either operator surface whose
- * button is not armed by the form layer's own reading.
+ * whether the program group holds anything to save, which is not the form layer's own reading.
  *
  * **it is not "anything differs from the seed", and the hidden select is why.** conform reads every
  * control the form states, so a group moved off a pin is dirty over an id the deployment will drop
@@ -426,6 +425,21 @@ export function programChanged(seed: unknown, held: unknown): boolean {
 	const was = programComparison(seed);
 	const now = programComparison(held);
 	return was.program_mode !== now.program_mode || was.program_id !== now.program_id;
+}
+
+/**
+ * whether the sites group holds anything to save.
+ *
+ * one site posts as a bare string and the seed holds a list, so conform's own reading calls a form
+ * with one saved site changed for as long as it is open.
+ */
+export function originsChanged(seed: unknown, held: unknown): boolean {
+	return originsComparison(seed) !== originsComparison(held);
+}
+
+function originsComparison(boxes: unknown): string {
+	const held = (boxes ?? {}) as Partial<Record<'allowed_origins' | 'new_site', string | string[]>>;
+	return JSON.stringify([[held.allowed_origins ?? []].flat(), held.new_site ?? '']);
 }
 
 /** the section this screen sits under, named first in the trail and in the tab. */
@@ -995,9 +1009,10 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 	}, [announcing]);
 
 	// what a refused save said about the submission as a whole — a write that threw, a row that has
-	// gone. read off whichever of the four groups was submitted, because only one of them can have
-	// an outcome to report: an action answers one request.
-	const saveRefusal = [FORM_EDIT_NAME, FORM_EDIT_PROGRAM, FORM_EDIT_GIVING, FORM_EDIT_ORIGINS]
+	// gone. read off whichever group was submitted, because only one of them can have an outcome to
+	// report: an action answers one request. the sites' own is read in their card, because that save
+	// keeps the page where it is and a banner up here would be out of view.
+	const saveRefusal = [FORM_EDIT_NAME, FORM_EDIT_PROGRAM, FORM_EDIT_GIVING]
 		.map((form) => formRefusal(form, actionData))
 		.find((sentence) => sentence !== undefined);
 
@@ -1199,7 +1214,7 @@ function Editor({
 	});
 	const programSave = useSaveState({
 		landed: data.saved === 'program' && !actionData,
-		// the one group with a reading of its own, and {@link programChanged} is why.
+		// a reading of this group's own, and {@link programChanged} is why.
 		changed: programChanged(editor.programBoxes, programForm.value),
 		pending: submitting === FORM_EDIT_PROGRAM.id
 	});
@@ -1210,9 +1225,11 @@ function Editor({
 	});
 	const originsSave = useSaveState({
 		landed: data.saved === 'origins' && !actionData,
-		changed: originsForm.dirty,
+		changed: originsChanged(editor.originsBoxes, originsForm.value),
 		pending: submitting === FORM_EDIT_ORIGINS.id
 	});
+
+	const originsRefusal = formRefusal(FORM_EDIT_ORIGINS, actionData);
 
 	const amountRows = givingFields.suggested_amounts.getFieldList();
 
@@ -1348,6 +1365,11 @@ function Editor({
 							<SaveButton label="Save sites" state={buttonState(originsSave)} disabled={writing} />
 						}
 					/>
+					{originsRefusal ? (
+						<Banner tone="blocker" word="Not saved">
+							<MarkedText text={originsRefusal} />
+						</Banner>
+					) : null}
 				</Section>
 			</Form>
 		</>

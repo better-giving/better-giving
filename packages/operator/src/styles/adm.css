@@ -3916,6 +3916,14 @@
 		box-shadow: none;
 	}
 
+	/* the sites field and the × on each of its chips (packages/app/src/lib/admin/forms/origins-fields.tsx):
+	   the registry outlines the field's box and the press, so ./base.css's shadow ring would stand a
+	   second ring inside the one and around the other. */
+	.adm-siteinput,
+	.adm-chipremove {
+		box-shadow: none;
+	}
+
 	/* the toolbar triggers' line in `.adm-tablelead`, under the sentence and the press, 8px apart as
 	   filter-chips-css sets its chips. */
 	.adm-tablefilters {
@@ -4833,18 +4841,6 @@
 
 	.adm-section + .adm-section {
 		border-block-start: var(--admin-rule);
-	}
-
-	/* the tags of a chips field set under its box rather than inside it: the tags-under placement,
-	   held here until the registry draws one. `ds-multi-tags` draws no box (`display: contents`,
-	   ../registry/styles/multi-select-css.css), so this is the row its tags wrap in, 8px apart and
-	   8px under the box, the registry's spacing step. the tags themselves are the registry's
-	   (packages/app/src/lib/admin/forms/origins-fields.tsx draws them). */
-	.adm-tags-under {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--admin-space-4);
-		margin-block-start: var(--admin-space-4);
 	}
 
 	/* a fold's body is a section mounted straight into a status panel

@@ -58,7 +58,7 @@ function selected(form: HTMLFormElement) {
 }
 
 function field(form: HTMLFormElement) {
-	const input = form.querySelector<HTMLInputElement>('input:not([type="hidden"])');
+	const input = form.querySelector<HTMLInputElement>('input:not([hidden])');
 	if (!input) throw new Error('no site field');
 	act(() => input.focus());
 	return input;
@@ -80,11 +80,18 @@ async function key(element: Element, key: string) {
 	return event.defaultPrevented;
 }
 
+async function press(form: HTMLFormElement, name: string) {
+	const button = form.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+	if (!button) throw new Error(`no button named ${name}`);
+	button.focus();
+	await act(async () => button.click());
+}
+
 it('keeps the donation page fixed and out of the submission', async () => {
 	const form = group({});
 	const input = field(form);
-	const tags = form.querySelector('[role=list]');
-	expect(tags && input.compareDocumentPosition(tags)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+	const chips = form.querySelector('[role=list]');
+	expect(chips && input.compareDocumentPosition(chips)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	expect(form.querySelector('li')?.textContent).toBe('give.example.org');
 	expect(form.querySelector('li button')).toBeNull();
 	expect(input.getAttribute('role')).toBeNull();
@@ -120,13 +127,13 @@ it('filters the other forms’ sites, names their forms and picks a highlighted 
 	await type(input, 'bl');
 	const matches = form.querySelectorAll('[role=option]');
 	expect(matches).toHaveLength(1);
-	expect(matches[0]?.textContent).toContain('Summer gala');
+	expect(matches[0]?.textContent).toContain('On your Summer gala form');
 	expect(await key(input, 'Enter')).toBe(true);
 	expect(selected(form)).toEqual([BLOG]);
 	expect(input.value).toBe('');
 	await key(input, 'ArrowDown');
 	const option = form.querySelector<HTMLElement>('[role=option]');
-	expect(option?.textContent).toContain('Summer gala, Year-end and 2 more');
+	expect(option?.textContent).toContain('On your Summer gala, Year-end and 2 more forms');
 	await act(async () => option?.click());
 	expect(selected(form)).toEqual([BLOG, SHOP]);
 });
@@ -194,14 +201,16 @@ it('refuses a site beyond the limit without clearing the text', async () => {
 it('lets a member undo a removal before saving but never submits their search', async () => {
 	const form = group({ member: true, selected: [SHOP] });
 	const input = field(form);
-	await key(input, 'Backspace');
-	const remove = form.querySelector('li button');
-	expect(document.activeElement).toBe(remove);
-	if (!remove) throw new Error('missing remove button');
-	await key(remove, 'Delete');
+	expect(form.querySelector('#origins-hint')?.textContent).toBe(
+		'The form will only load on sites listed here. Only an admin can add a new site.'
+	);
+	await press(form, 'Remove shop.example.org');
 	expect(selected(form)).toEqual([]);
-	expect(document.activeElement).toBe(input);
 	await type(input, 'new.org');
+	expect(form.querySelector('[role=option][aria-disabled=true]')?.textContent).toBe(
+		'No site matches new.org'
+	);
+	expect(form.querySelector('[role=status]')?.textContent).toBe('No site matches new.org');
 	expect(await key(input, 'Enter')).toBe(true);
 	expect(new FormData(form).has('new_site')).toBe(false);
 	expect(selected(form)).toEqual([]);
@@ -227,15 +236,40 @@ it('keeps the saved port when another form uses the same host', async () => {
 		selected: ['http://localhost:5173']
 	});
 	expect(selected(form)).toEqual(['http://localhost:5173']);
-	await key(field(form), 'ArrowDown');
-	expect(form.textContent).toContain('All sites are selected.');
+	const input = field(form);
+	await key(input, 'ArrowDown');
+	expect(input.getAttribute('aria-expanded')).toBe('false');
 	expect(form.querySelector('[role=option]')).toBeNull();
+});
+
+it('moves focus along the chips as they are removed, then to the field', async () => {
+	const NEWS = 'https://news.example.org';
+	const form = group({ sites, selected: [BLOG, SHOP, NEWS] });
+	const input = field(form);
+	await key(input, 'Backspace');
+	expect(selected(form)).toEqual([BLOG, SHOP, NEWS]);
+	expect(document.activeElement).toBe(input);
+	await press(form, 'Remove shop.example.org');
+	expect(selected(form)).toEqual([BLOG, NEWS]);
+	expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove news.example.org');
+	await press(form, 'Remove news.example.org');
+	expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove blog.example.org');
+	await press(form, 'Remove blog.example.org');
+	expect(selected(form)).toEqual([]);
+	expect(document.activeElement).toBe(input);
+	expect(form.querySelector('[role=status]')?.textContent).toBe('Removed blog.example.org');
+});
+
+it('tells a member when no site is left to pick', async () => {
+	const form = group({ sites, member: true, selected: [BLOG, SHOP] });
+	await key(field(form), 'ArrowDown');
+	expect(form.querySelector('[role=option]')?.textContent).toBe('No sites available');
 });
 
 it('shows only the fixed site when a member has nothing to pick', () => {
 	const form = group({ member: true });
 	expect(form.querySelector('li')?.textContent).toBe('give.example.org');
-	expect(form.querySelector('input:not([type=hidden])')).toBeNull();
+	expect(form.querySelector('input:not([hidden])')).toBeNull();
 });
 
 it('lets a member move between suggestions, dismiss and pick without leaving the input', async () => {

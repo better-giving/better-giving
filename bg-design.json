@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "8.5.0",
+  "registryVersion": "8.7.0",
   "items": {
     "app-shell-css": {
       "version": "3.1.0",
@@ -52,18 +52,18 @@
         "styles/checkbox-css.usage.md": "034d2e293fb6efe1944d1e48b08eb70812594eb85d77297fa6b8b790064270f5"
       }
     },
+    "chip-list-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/chip-list-css.css": "e4d5fa592f97605842424e892bdd496ecf213465067a623fa2ac9b01575f4dc4",
+        "styles/chip-list-css.usage.md": "ddcc9ac0350b89e039b6186263c18b659372b6e8b0a72c85f9b070597d76470b"
+      }
+    },
     "column-filter-css": {
       "version": "1.0.1",
       "files": {
         "styles/column-filter-css.css": "de5f808cce70de731aa82900ed3d62e32b9e4b4ef7cc28644e590d8134a50242",
         "styles/column-filter-css.usage.md": "bcc14a71f6ea722f943d53fa5c2232ad73010c858d1a680e11004aed26782b34"
-      }
-    },
-    "combobox-css": {
-      "version": "1.1.0",
-      "files": {
-        "styles/combobox-css.css": "a195b19d8173c271d3e7374cfb6c6125b1f3c28f001241c871ec6367c3b4899d",
-        "styles/combobox-css.usage.md": "75c259ee89ef2e680c9683bf8c27ebf967228aab5d1f51822cb311d262ab7b47"
       }
     },
     "delta-css": {
@@ -143,13 +143,6 @@
         "styles/month-bars-css.usage.md": "f8c665c18f53bc6ee118e1a19a0c49278fbca8211a5475e502c5719ef8fa697c"
       }
     },
-    "multi-select-css": {
-      "version": "1.2.0",
-      "files": {
-        "styles/multi-select-css.css": "fab0e062ff9bc608eeaf4c8612ff07d378307471c6d3d1f6624c543f17c40bbb",
-        "styles/multi-select-css.usage.md": "5df3584395ea453e9717e0aed966a237cd4d60141af91264a8765961025e559e"
-      }
-    },
     "nav-list-css": {
       "version": "1.4.0",
       "files": {
@@ -198,10 +191,10 @@
       }
     },
     "select-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/select-css.css": "1710fec5a23fec2a3071e4928da67bf32ac62a2aea23bbb6187187f10a0eb5eb",
-        "styles/select-css.usage.md": "ddf5f3b31f1a671e9a6053337362384a6cddd8f13a5e8a47dd981b7da9e37a4d"
+        "styles/select-css.css": "a86d9d7e14d6f020c459e0eaff99f01a04784572f0cf7ddc3cec7af3a78b3204",
+        "styles/select-css.usage.md": "595f73956dd0c6aa9ccf70583426b6bd70940817fc13c2270f6e2bfdc6c2bd69"
       }
     },
     "settings-layout-css": {

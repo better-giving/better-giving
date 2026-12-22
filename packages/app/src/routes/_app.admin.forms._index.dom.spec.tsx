@@ -316,5 +316,5 @@ it('offers the way out and the page where sites are selected', () => {
 	);
 
 	expect(out).toContain('/admin/forms');
-	expect(out).toContain('/admin/forms/frm_general');
+	expect(out).toContain('/admin/forms/frm_general#form-edit-origins');
 });

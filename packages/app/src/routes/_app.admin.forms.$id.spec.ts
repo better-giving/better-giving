@@ -269,7 +269,7 @@ describe('/admin/forms/[id] the sites group — what never reaches the database'
 	 * the message about the sites, which cannot come from the action and has to come from the
 	 * schema.
 	 *
-	 * `allowed_origins` is one hidden input per selected site, so there is no per-site
+	 * `allowed_origins` is one hidden checkbox per selected site, so there is no per-site
 	 * field to key a message to: the rules push their own issue from inside `FORM_FIELD_RULES` and
 	 * it lands under the group's own input name. an action that tried to attach it per box would
 	 * find nothing to hang it on and the operator would meet a rejected save with nothing said,
