@@ -86,8 +86,7 @@ const COMPONENT_SHEETS = [
 	'sort-header-css',
 	'column-filter-css',
 	'filter-chips-css',
-	'combobox-css',
-	'multi-select-css'
+	'chip-list-css'
 ];
 
 /** the specifiers a sheet `@import`s into the `registry` layer. */

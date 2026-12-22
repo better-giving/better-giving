@@ -29,7 +29,7 @@ export const FORM_TEXT_FIELDS = [
  * the fields submitted once per control, so each arrives as a list.
  *
  * each is a group of controls rather than one box: one `<input>` per value, read with `getAll` —
- * a hidden input per selected site for the first, a repeating row editor for the second.
+ * a hidden checkbox per selected site for the first, a repeating row editor for the second.
  * either way the message belongs to the group and not to a row, so each rule emits its own issue
  * from inside the schema, keyed by the box's own name (`$lib/server/conform.ts`). see
  * `@better-giving/operator/origins` and `$lib/forms/amounts.ts`.
@@ -38,6 +38,12 @@ export const FORM_LIST_FIELDS = ['allowed_origins', 'suggested_amounts'] as cons
 
 export const FORM_INPUT_FIELDS = [...FORM_TEXT_FIELDS, ...FORM_LIST_FIELDS] as const;
 export type FormInputField = (typeof FORM_INPUT_FIELDS)[number];
+
+/**
+ * the id of the form on /admin/forms/[id] that holds a form's sites. the forms list links to it as a
+ * fragment, so both screens read it from here.
+ */
+export const ORIGINS_FORM_ID = 'form-edit-origins';
 
 /**
  * what each box is called on a screen.

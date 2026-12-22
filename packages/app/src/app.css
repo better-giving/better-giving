@@ -37,8 +37,7 @@
 @import '@better-giving/operator/registry/styles/sort-header-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/column-filter-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/filter-chips-css.css' layer(registry);
-@import '@better-giving/operator/registry/styles/combobox-css.css' layer(registry);
-@import '@better-giving/operator/registry/styles/multi-select-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/chip-list-css.css' layer(registry);
 @import '@better-giving/operator/styles/tokens.css';
 @import '@better-giving/operator/styles/base.css';
 @import '@better-giving/operator/styles/adm.css';

@@ -10,7 +10,16 @@ import { formStatusWord } from '$lib/admin/status-tones';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
 import { type ReactNode, useEffect, useRef } from 'react';
-import { data, Form, href, Link, useFormAction, useNavigate, useNavigation } from 'react-router';
+import {
+	data,
+	Form,
+	href,
+	Link,
+	useFormAction,
+	useLocation,
+	useNavigate,
+	useNavigation
+} from 'react-router';
 import { z } from 'zod';
 import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormNameFields } from '$lib/admin/forms/name-fields';
@@ -35,7 +44,8 @@ import { defineForm, WHICH_FORM } from '$lib/forms/definition';
 import {
 	FORM_TEXT_FIELDS,
 	type FormInputFieldErrors,
-	type FormInputValues
+	type FormInputValues,
+	ORIGINS_FORM_ID
 } from '$lib/forms/fields';
 import {
 	FORM_GIVING_INPUT,
@@ -133,12 +143,12 @@ import type { Route } from './+types/_app.admin.forms.$id';
  *
  * they are also what a body names itself with, so each one is a `const` of its own rather than only
  * a key on the form below: the switch in the action narrows on these literals, and an arm for a
- * form this screen does not state is then a type error rather than an arm nothing reaches.
+ * form this screen does not state is then a type error rather than an arm nothing reaches. the
+ * fifth is `ORIGINS_FORM_ID` in $lib/forms/fields.ts, because the forms list links to it.
  */
 const NAME_FORM_ID = 'form-edit-name';
 const PROGRAM_FORM_ID = 'form-edit-program';
 const GIVING_FORM_ID = 'form-edit-giving';
-const ORIGINS_FORM_ID = 'form-edit-origins';
 
 /**
  * the archive, which states no box.
@@ -398,8 +408,7 @@ function programComparison(boxes: unknown): { program_mode: string; program_id: 
 }
 
 /**
- * whether the program group holds anything to save — the one group on either operator surface whose
- * button is not armed by the form layer's own reading.
+ * whether the program group holds anything to save, which is not the form layer's own reading.
  *
  * **it is not "anything differs from the seed", and the hidden select is why.** conform reads every
  * control the form states, so a group moved off a pin is dirty over an id the deployment will drop
@@ -416,6 +425,21 @@ export function programChanged(seed: unknown, held: unknown): boolean {
 	const was = programComparison(seed);
 	const now = programComparison(held);
 	return was.program_mode !== now.program_mode || was.program_id !== now.program_id;
+}
+
+/**
+ * whether the sites group holds anything to save.
+ *
+ * one site posts as a bare string and the seed holds a list, so conform's own reading calls a form
+ * with one saved site changed for as long as it is open.
+ */
+export function originsChanged(seed: unknown, held: unknown): boolean {
+	return originsComparison(seed) !== originsComparison(held);
+}
+
+function originsComparison(boxes: unknown): string {
+	const held = (boxes ?? {}) as Partial<Record<'allowed_origins' | 'new_site', string | string[]>>;
+	return JSON.stringify([[held.allowed_origins ?? []].flat(), held.new_site ?? '']);
 }
 
 /** the section this screen sits under, named first in the trail and in the tab. */
@@ -985,9 +1009,10 @@ export default function DonationForm({ loaderData, actionData }: Route.Component
 	}, [announcing]);
 
 	// what a refused save said about the submission as a whole — a write that threw, a row that has
-	// gone. read off whichever of the four groups was submitted, because only one of them can have
-	// an outcome to report: an action answers one request.
-	const saveRefusal = [FORM_EDIT_NAME, FORM_EDIT_PROGRAM, FORM_EDIT_GIVING, FORM_EDIT_ORIGINS]
+	// gone. read off whichever group was submitted, because only one of them can have an outcome to
+	// report: an action answers one request. the sites' own is read in their card, because that save
+	// keeps the page where it is and a banner up here would be out of view.
+	const saveRefusal = [FORM_EDIT_NAME, FORM_EDIT_PROGRAM, FORM_EDIT_GIVING]
 		.map((form) => formRefusal(form, actionData))
 		.find((sentence) => sentence !== undefined);
 
@@ -1138,6 +1163,22 @@ function Editor({
 		defaultValue: editor.originsBoxes
 	});
 
+	// Get the snippet on the forms list lands on the sites. the router scrolls to a fragment and
+	// leaves focus on `<body>`, so the field takes it, or the heading where a member has nothing to
+	// pick and no field is drawn. a frame later, because strict mode's second mount restarts the
+	// picker, which then ignores the keyboard under a focus it took before that.
+	const { hash } = useLocation();
+	const originsGroup = useRef<HTMLFormElement>(null);
+	useEffect(() => {
+		if (hash !== `#${ORIGINS_FORM_ID}`) return;
+		const frame = requestAnimationFrame(() =>
+			originsGroup.current
+				?.querySelector<HTMLElement>('input:not([type="hidden"]), h2[tabindex]')
+				?.focus({ preventScroll: true })
+		);
+		return () => cancelAnimationFrame(frame);
+	}, [hash]);
+
 	// whether a save from this screen is in flight, over the whole navigation the press started and
 	// not its `submitting` half, which is the create screens' test. `useFormAction` is the address
 	// these forms post to, query included, and it stays on the navigation through the loading phase
@@ -1173,7 +1214,7 @@ function Editor({
 	});
 	const programSave = useSaveState({
 		landed: data.saved === 'program' && !actionData,
-		// the one group with a reading of its own, and {@link programChanged} is why.
+		// a reading of this group's own, and {@link programChanged} is why.
 		changed: programChanged(editor.programBoxes, programForm.value),
 		pending: submitting === FORM_EDIT_PROGRAM.id
 	});
@@ -1184,9 +1225,11 @@ function Editor({
 	});
 	const originsSave = useSaveState({
 		landed: data.saved === 'origins' && !actionData,
-		changed: originsForm.dirty,
+		changed: originsChanged(editor.originsBoxes, originsForm.value),
 		pending: submitting === FORM_EDIT_ORIGINS.id
 	});
+
+	const originsRefusal = formRefusal(FORM_EDIT_ORIGINS, actionData);
 
 	const amountRows = givingFields.suggested_amounts.getFieldList();
 
@@ -1284,8 +1327,15 @@ function Editor({
 			</Form>
 
 			{/* a member can only pick sites that a form already uses: `saveOrigins`
-			    refuses a member's body naming any other site. */}
-			<Form method="post" {...getFormProps(originsForm)}>
+			    refuses a member's body naming any other site. the save keeps the page where it is,
+			    because the snippet to copy next is the card below. */}
+			<Form
+				method="post"
+				preventScrollReset
+				ref={originsGroup}
+				className="adm-anchor"
+				{...getFormProps(originsForm)}
+			>
 				<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
 				<input {...recordVersion(data.version)} />
 				<Section card>
@@ -1315,6 +1365,11 @@ function Editor({
 							<SaveButton label="Save sites" state={buttonState(originsSave)} disabled={writing} />
 						}
 					/>
+					{originsRefusal ? (
+						<Banner tone="blocker" word="Not saved">
+							<MarkedText text={originsRefusal} />
+						</Banner>
+					) : null}
 				</Section>
 			</Form>
 		</>

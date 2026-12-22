@@ -229,7 +229,7 @@ export const FORM_FIELD_RULES = {
 			return chosen === '' ? null : chosen;
 		}),
 	/**
-	 * each removable chip submits one hidden input named `allowed_origins`. no chips means
+	 * each removable chip submits one hidden checkbox named `allowed_origins`. no chips means
 	 * no key, so `.prefault([])` supplies the empty list. the fixed donation page submits
 	 * nothing because the deployment's own address is always allowed (`$lib/server/api/cors.ts`).
 	 *
