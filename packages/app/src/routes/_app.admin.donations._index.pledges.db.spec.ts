@@ -71,6 +71,11 @@ beforeAll(async () => {
 		{ path: 'admin/donations', module: donations }
 	]);
 	session = await signIn();
+	// a joined member, so a mail to the organisation would show in `sent` beside the donor's.
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Staff', 'staff@example.org', 1, 0, 0)`)
+	);
 });
 
 beforeEach(async () => {

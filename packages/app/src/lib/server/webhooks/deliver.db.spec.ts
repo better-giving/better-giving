@@ -882,7 +882,10 @@ describe('mailPause() — the paused-destination mail', () => {
 		await runAt(later(DESTINATION_PAUSE_AFTER_MS), receiving.fetch, onPaused);
 
 		expect(sent).toHaveLength(1);
-		expect(logged).toHaveBeenCalledWith(expect.stringContaining(target.id), expect.any(Error));
+		expect(logged.mock.calls).toEqual([
+			['operator email to ops@hope.example failed:', expect.any(Error)],
+			[expect.stringContaining(target.id), expect.any(Error)]
+		]);
 		const paused = await first<{ paused_at: number | null }>(
 			stmt('select paused_at from webhook_destination where id = ?', target.id)
 		);
@@ -904,9 +907,10 @@ describe('mailPause() — the paused-destination mail', () => {
 		await runAt(START, receivers(() => new Response('', { status: 410 })).fetch, onPaused);
 
 		expect(sent).toHaveLength(1);
-		expect(logged).toHaveBeenCalledWith(
-			expect.stringMatching(new RegExp(`${target.id}.*550 mailbox unavailable`))
-		);
+		expect(logged.mock.calls).toEqual([
+			['operator email to ops@hope.example did not send:', 'rejected', '550 mailbox unavailable'],
+			[expect.stringMatching(new RegExp(`${target.id}.*550 mailbox unavailable`))]
+		]);
 		logged.mockRestore();
 	});
 

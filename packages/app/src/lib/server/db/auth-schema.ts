@@ -132,13 +132,11 @@ export const authSession = sqliteTable(
 /**
  * the credential a member signs in with.
  *
- * better-auth's `account` model, whose whole job in this deployment is the one row per member that
- * `/sign-up/email` writes with `providerId = 'credential'` and the scrypt hash in `password`. the
- * other nine columns are OAuth's — no social provider is configured and none is reachable (no
- * route mounts the router that would run a callback), and they are declared anyway because this
- * table is better-auth's shape and not ours to trim: `src/lib/server/auth/auth.spec.ts` compares
- * the two on every `pnpm test`, and a column left out is an insert that fails the day a version
- * starts writing it.
+ * better-auth's `account` model. a member has a `'credential'` row, which `/sign-up/email` writes
+ * with the scrypt hash in `password`, a `'google'` row (`src/lib/server/auth/google.ts`), or both.
+ * the token columns are OAuth's and are declared because this table is better-auth's shape and not
+ * ours to trim: `src/lib/server/auth/auth.spec.ts` compares the two on every `pnpm test`, and a
+ * column left out is an insert that fails the day a version starts writing it.
  *
  * the deployer has no row here. `ADMIN_PASSWORD` is a deploy-time var and nothing hashes it —
  * see `src/lib/server/auth/credential.ts`, and the note at the top of this file for why a member's
@@ -158,7 +156,7 @@ export const authAccount = sqliteTable(
 		 * looks up.
 		 */
 		accountId: text('account_id').notNull(),
-		/** `'credential'` on every row this deployment writes. an OAuth link would name its provider. */
+		/** `'credential'` or `'google'`. */
 		providerId: text('provider_id').notNull(),
 		userId: text('user_id')
 			.notNull()
@@ -285,8 +283,8 @@ export const authSigningKey = sqliteTable(
  *
  * the row is the invitation, and there is no separate state column: `accepted_at`, `revoked_at`
  * and `expires_at` between them say what has become of it, and **live** means all three are clear
- * — unaccepted, unrevoked, and not yet past. `src/lib/server/auth/invitations.ts` is the only
- * module that writes this table and is where every one of those transitions is argued.
+ * — unaccepted, unrevoked, and not yet past. `src/lib/server/auth/invitations.ts` argues each of
+ * those transitions, and `src/lib/server/auth/google.ts` also stamps `accepted_at`.
  *
  * what is deliberately not here is the token. `token_hash` is a SHA-256 of it, so a stolen
  * database backup carries no working invitation link; the token itself exists in the mail and in

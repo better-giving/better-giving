@@ -73,7 +73,6 @@ export function PublishBanner({
 	const answer = useScreenAnswer();
 	const canCopy = copyUrl !== undefined && (state === 'public' || state === 'changed');
 	const [copyBlocked, setCopyBlocked] = useState(false);
-	if (!canCopy && copyBlocked) setCopyBlocked(false);
 	const refusal =
 		formRefusal({ id: PUBLISH_FORM_ID }, answer) ??
 		formRefusal({ id: UNPUBLISH_FORM_ID }, answer) ??
