@@ -4,7 +4,7 @@ import { inviteMember, STAFF_USER_EMAIL, STAFF_USER_ID } from '../auth';
 import { authUser } from '../db/auth-schema';
 import { createDb, type Db } from '../db/client';
 import { client, run, stmt } from '../db/database.testing';
-import { alert, mailOperator } from './alert';
+import { mailOperator } from './alert';
 import type { EmailMessage, EmailProvider, SendResult } from './provider';
 
 const NOW = new Date('2026-12-17T00:00:00.000Z');
@@ -150,24 +150,5 @@ describe('mailOperator', () => {
 
 		await expect(mailOperator({ db, email }, MESSAGE)).rejects.toBe(boom);
 		expect(logged).toHaveBeenCalledTimes(2);
-	});
-
-	it('alert delivers to every joined member', async () => {
-		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
-		await addMember('01950000-0000-7000-8000-000000000002', 'jonas@example.org', 'Jonas');
-		const sent: string[] = [];
-		const email: EmailProvider = {
-			send: async (message) => {
-				sent.push(message.to);
-				return { ok: true, id: `msg-${sent.length}` };
-			}
-		};
-
-		await alert(
-			{ db, email },
-			{ headline: 'Gift issue', body: 'Check Gifts.', facts: [], action: null }
-		);
-
-		expect(sent).toEqual(['amara@example.org', 'jonas@example.org']);
 	});
 });

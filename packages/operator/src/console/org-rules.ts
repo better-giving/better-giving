@@ -44,19 +44,19 @@ import { z } from 'zod';
 
 /**
  * generous, and only here to stop a pathological row rather than to model a real address.
- * 320 is the RFC 5321 maximum for an address; the rest is round-number headroom, sized so
- * that no real value is refused. `tax_id` has no cap among them and needs none: {@link EIN}
+ * round-number headroom, sized so that no real value is refused. `tax_id` has no cap among them and needs none: {@link EIN}
  * says it is nine digits, which bounds it at ten characters.
  */
 export const MAX_LEGAL_NAME = 200;
 export const MAX_ADDRESS_LINE = 200;
 export const MAX_LOCALITY = 100;
 export const MAX_POSTAL_CODE = 20;
-export const MAX_EMAIL = 320;
 /** a mission or a vision: a paragraph or a few, never a page. */
 export const MAX_STATEMENT = 2000;
 /** one social link's address, measured trimmed — far past any profile's, short of a pasted page. */
 export const MAX_SOCIAL_LINK = 2000;
+/** the address Settings › Mail sends its test to. 320 is the RFC 5321 maximum. */
+export const MAX_EMAIL = 320;
 /**
  * deliberately weak: something, `@`, something, no whitespace. lifted from
  * `packages/app/src/lib/contacts/input-schema.ts`, and the reasoning is that file's.

@@ -71,7 +71,10 @@ import type { Route } from './+types/_app.admin.members';
 /** the screen's name, in its heading and in the document title. */
 const SCREEN_TITLE = 'Members';
 
-/** what joining signs a colleague up to: `alert` in ../lib/server/email/alert.ts mails them all. */
+/**
+ * what joining signs a colleague up to: every operational email goes to all of them, through
+ * `mailOperator` ($lib/server/email/alert.ts).
+ */
 const MEMBERS_EMAIL_NOTE =
 	'Every member who has joined gets emails about gifts, refunds and anything that goes wrong.';
 

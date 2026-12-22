@@ -20,8 +20,8 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // - public with saved changes donors do not see yet: Publish changes, Unpublish, View live page.
 // - ended: the campaign's page shows its ended screen; Publish puts it back up as drafted.
 //
-// public is the done tone; the others are the attention tone, since something stands between the
-// draft and donors. the home page is always public and has no Unpublish, so with nothing waiting
+// public is the done tone and ended the note; the others are the attention tone, since something
+// stands between the draft and donors. the home page is always public and has no Unpublish, so with nothing waiting
 // it draws the presses alone and no banner to say what is always true; the status line still tells a
 // screen reader once a Publish lands. its presses stand under the banner and not in it, so Undo
 // publish keeps the focus when the banner comes or goes. the presses post to the
@@ -37,8 +37,9 @@ type PublishBannerProps = {
 	readonly version: number;
 	/** what the page is called in the banner's words: "campaign", "Home page". */
 	readonly noun: 'campaign' | 'Home page';
-	/** where donors reach a public campaign, host included — `example.org/winter-coats`. */
-	readonly address: string | null;
+	/** where donors reach a public campaign, host included — `example.org/winter-coats`. the home
+	 * page's banner names none. */
+	readonly address?: string | null;
 	/** the path the live page answers on. */
 	readonly livePath: string | null;
 	/** the preview route framing the draft. */
@@ -167,13 +168,13 @@ export function PublishBanner({
 function sentence(
 	state: BannerState,
 	noun: PublishBannerProps['noun'],
-	address: string | null
+	address: PublishBannerProps['address']
 ): ReactNode {
 	switch (state) {
 		case 'not_public':
 			return `Donors can’t see it. Everything you save stays in your draft until you publish.`;
 		case 'public':
-			return address === null ? 'Donors can see it.' : <>Donors can see it at {address}.</>;
+			return <>Donors can see it at {address}.</>;
 		case 'changed':
 			return `You’ve saved changes donors can’t see yet. They see the ${noun === 'campaign' ? 'campaign' : 'page'} as it was last published.`;
 		case 'ended':

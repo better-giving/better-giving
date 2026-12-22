@@ -12,11 +12,10 @@ import { Shell, type ShellProps } from '@better-giving/operator/components/shell
  * phone's bar shows only the organisation's name. both run with a navigation in flight, which draws
  * the route-progress line across the top of the page. the toggle at the end of each sidebar's head
  * makes the rail, and a press keeps the choice in this browser, which each specimen reads only as
- * it mounts:
- * the other specimen takes it up on a reload. on the rail, the head holds the toggle alone,
- * Settings opens its flyout on hover or keyboard focus, and the toggle and every other row show
- * their tooltip. below 48rem the sidebar leaves and the menu button opens the same rows in the
- * drawer.
+ * it mounts: the other specimen takes it up on a reload. on the rail, the head holds the toggle
+ * alone, Settings opens its flyout on hover or keyboard focus, and the toggle and every other row
+ * show their tooltip. below 48rem the sidebar leaves and the menu button opens the same rows in
+ * the drawer.
  *
  * neither specimen has a logo, so the head names the organisation in words: the gallery has no
  * organisation's image to draw.

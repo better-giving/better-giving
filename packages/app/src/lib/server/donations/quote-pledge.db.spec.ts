@@ -93,6 +93,11 @@ beforeAll(async () => {
 		{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' },
 		{ symbol: 'MSFT', name: 'Microsoft Corp', exchange: 'Nasdaq', kind: 'company' }
 	]);
+	// a joined member, so a mail to the organisation would reach the refusing `send` in `deps`.
+	await run(
+		stmt(`insert into auth_user (id, name, email, email_verified, created_at, updated_at)
+		 values ('01900000-0000-7000-8000-00000000a001', 'Staff', 'staff@example.org', 1, 0, 0)`)
+	);
 });
 
 beforeEach(async () => {

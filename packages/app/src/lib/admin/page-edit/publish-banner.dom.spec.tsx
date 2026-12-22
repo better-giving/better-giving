@@ -30,7 +30,6 @@ function mountBanner(initial: Drawn) {
 			state: props.state,
 			version: 1,
 			noun: 'Home page',
-			address: null,
 			livePath: '/',
 			preview: '/preview/d1',
 			unpublishable: false,

@@ -152,7 +152,6 @@ export default function DonationPageEditPage({ loaderData }: Route.ComponentProp
 				state={banner.state}
 				version={version}
 				noun="Home page"
-				address={null}
 				livePath="/"
 				preview={banner.preview}
 				unpublishable={false}

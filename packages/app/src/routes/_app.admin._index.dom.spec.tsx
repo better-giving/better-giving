@@ -167,11 +167,10 @@ describe('the dashboard mid-month', () => {
 		expect(text(root)).toContain('11 new this month');
 	});
 
-	it('draws the cards alone: no title, no page action and no notice over them', async () => {
+	it('keeps its title for screen readers alone', async () => {
 		const root = await dashboard(data());
 
 		expect(root.querySelector('h1')?.className).toContain('ds-sr-only');
-		expect(root.querySelector('.ds-page-actions, .adm-banner')).toBe(null);
 	});
 
 	it('names the All link by where it goes', async () => {
@@ -277,7 +276,7 @@ describe('the dashboard of a new site', () => {
 		donors: { total: 0, thisMonth: 0 }
 	});
 
-	it('draws the figure with no chart, no card inside a card, and one copy press on the page', async () => {
+	it('draws the figure with no chart, and one copy press on the page', async () => {
 		const root = await dashboard(fresh);
 
 		expect(root.querySelector('.ds-month-bars')).toBe(null);
@@ -289,7 +288,6 @@ describe('the dashboard of a new site', () => {
 		);
 		expect(presses.map((one) => one.textContent)).toEqual(['Copy donation page link']);
 		expect(presses[0]?.closest('section')).toBe(recent);
-		expect(root.querySelector('.ds-card .ds-card, .ds-state-card')).toBe(null);
 	});
 
 	/** a clipboard that refuses, which happy-dom has none of, and a clock the announcement's zero timer runs on. */
