@@ -170,7 +170,7 @@ describe('publishedConfig — refusals', () => {
 		if (result.ok) return;
 		expect(result.reason).toBe('form_not_published');
 		expect(result.error.message).toContain('draft');
-		expect(result.error.fix).toContain('Forms');
+		expect(result.error.fix).toContain('Donation forms');
 	});
 
 	it('refuses an unpublished campaign’s settings, saying it was taken down and how it comes back', () => {

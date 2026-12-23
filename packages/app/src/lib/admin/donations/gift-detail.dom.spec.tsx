@@ -436,7 +436,7 @@ describe('the missing mailing address', () => {
 		const open = shown?.querySelector('a');
 
 		expect(shown?.textContent).toContain('Matching details are missing a mailing address');
-		expect(open?.textContent).toBe('Open Settings');
+		expect(open?.textContent).toBe('Open Organization');
 		expect(open?.getAttribute('href')).toBe('/admin/settings/organisation');
 		expect(shown?.textContent).not.toContain('Ask whoever runs this server');
 	});
@@ -449,7 +449,7 @@ describe('the missing mailing address', () => {
 			"Donors' gift pages and emails leave the address line out until it's saved."
 		);
 		expect(shown?.textContent).toContain(
-			'Ask whoever runs this server to save the mailing address in Settings.'
+			'Ask whoever runs this server to save the mailing address on the Organization page.'
 		);
 		expect(shown?.querySelector('a, button')).toBeNull();
 	});
