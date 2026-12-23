@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { uuidv7 } from 'uuidv7';
 import { defaultCampaign, defaultDonationPage } from '../../page/defaults';
 import { createDb, type Db } from '../db/client';
@@ -117,6 +117,29 @@ describe('createNewProgram', () => {
 		const id = uuidv7();
 		await createNewProgram(db, id);
 		expect((await readProgram(db, id))?.name).toBe('New Program 3');
+	});
+
+	it('gives up on a name the database keeps refusing', async () => {
+		// a trigger's own `raise` carries another code, so this one breaks a unique column instead.
+		await run(stmt('create table taken (name text unique)'));
+		await run(stmt("insert into taken values ('x')"));
+		await run(
+			stmt(`create trigger refuse_name before insert on program
+			      begin insert into taken values ('x'); end`)
+		);
+		// one that never gave up would hold the event loop, so no timeout would end the case.
+		const insert = db.insert.bind(db);
+		const inserts = vi.spyOn(db, 'insert').mockImplementation((table) => {
+			if (inserts.mock.calls.length > 20) throw new Error('never gave up');
+			return insert(table);
+		});
+		try {
+			await expect(createNewProgram(db, uuidv7())).rejects.toThrow('insert into "program"');
+		} finally {
+			await run(stmt('drop trigger refuse_name'));
+			await run(stmt('drop table taken'));
+		}
+		expect(await readPrograms(db)).toEqual([]);
 	});
 });
 

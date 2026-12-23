@@ -22,8 +22,8 @@ import type { RecurringPlanStatus } from '$lib/recurring/statuses';
 //     and not by one ink step. `packages/operator/src/styles/state-in-a-cell.spec.ts` holds that
 //     split.
 //
-// a word that is not a record's own lifecycle status — a consent reading, a count, `Repeating`,
-// `Invited` — takes no tone at all and stays the hueless pill.
+// a word that is not a record's own lifecycle status — a consent reading, a count, `Repeating` —
+// takes no tone at all and stays the hueless pill.
 //
 // here and not beside the labels in `$lib/{programs,forms,recurring,donations}/statuses.ts`, for
 // the reason `./forms/readiness.tsx`'s `TONES` is where it is: those four modules are also the

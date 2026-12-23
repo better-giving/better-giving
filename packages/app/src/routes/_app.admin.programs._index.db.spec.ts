@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
@@ -84,6 +84,20 @@ async function refusal(response: Response): Promise<string | undefined> {
 	return answered.form.result.error?.['']?.at(-1);
 }
 
+/** `press` answered while the database refuses every `write` to a program. */
+async function refusing(write: 'insert' | 'delete', press: () => Promise<Response>) {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	await run(
+		stmt(`create trigger refuse_write before ${write} on program
+		      begin select raise(abort, 'refused'); end`)
+	);
+	try {
+		return await press();
+	} finally {
+		await run(stmt('drop trigger refuse_write'));
+	}
+}
+
 /** a campaign whose donation form is pinned to `programId`. */
 const campaignFor = (programId: string) =>
 	insertPage(db, 'campaign', {
@@ -142,6 +156,14 @@ describe('/admin/programs create', () => {
 		expect(await refusal(response)).toContain('Nothing was created');
 		expect(await readPrograms(db)).toEqual([]);
 	});
+
+	it('says a failed create saved nothing', async () => {
+		const response = await refusing('insert', () => create(NEW_ID));
+		expect(response.status).toBe(500);
+		expect(await refusal(response)).toBe(
+			'Creating a program failed and nothing was saved. Try again.'
+		);
+	});
 });
 
 describe('/admin/programs delete', () => {
@@ -181,6 +203,16 @@ describe('/admin/programs delete', () => {
 		expect(await refusal(response)).toBe(
 			'A gift, form or campaign uses this program, so it stays archived.'
 		);
+	});
+
+	it('says a failed delete changed nothing', async () => {
+		await insertProgram({ id: WATER, name: 'Clean Water' });
+		const response = await refusing('delete', () => remove(WATER));
+		expect(response.status).toBe(500);
+		expect(await refusal(response)).toBe(
+			'Deleting this program failed and nothing was changed. Try again.'
+		);
+		expect(await readProgram(db, WATER)).toMatchObject({ status: 'active' });
 	});
 
 	it('answers a second press as deleted, which is what it asked for', async () => {

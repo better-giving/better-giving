@@ -2,8 +2,9 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useActionData, useLocation } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { UNREACHED } from '$lib/admin/unreached';
 import { WHICH_FORM } from '$lib/forms/definition';
-import Programs from './_app.admin.programs._index';
+import Programs, { clientAction } from './_app.admin.programs._index';
 
 // what the programs list offers, and that a press on it is sent once.
 //
@@ -43,10 +44,11 @@ const LEGACY: Row = { id: 'prg_legacy', name: 'Legacy appeal', imageId: null, st
 
 /**
  * the screen over whatever the loader hands it, and the body of each press it sends. a press is never
- * answered, so it stays in flight, unless `refused` is what the action says to it. `address` is where
- * the reader stands, which starts on the question when there is one.
+ * answered, so it stays in flight, unless `refused` is what the action says to it or `offline` keeps
+ * it from the server. `address` is where the reader stands, which starts on the question when there
+ * is one.
  */
-function screen(over: Partial<Loaded> = {}, refused?: string) {
+function screen(over: Partial<Loaded> = {}, refused?: string, { offline = false } = {}) {
 	const posted: Record<string, string>[] = [];
 	let address = '';
 	const Stub = createRoutesStub([
@@ -68,17 +70,24 @@ function screen(over: Partial<Loaded> = {}, refused?: string) {
 					matches: []
 				});
 			},
-			action: async ({ request }) => {
-				const body = await request.formData();
-				posted.push(Object.fromEntries([...body].map(([name, value]) => [name, String(value)])));
-				if (refused === undefined) return new Promise<never>(() => {});
-				return {
-					form: {
-						id: body.get(WHICH_FORM),
-						result: { status: 'error', error: { '': [refused] } }
+			action: (args) =>
+				clientAction({
+					...args,
+					serverAction: async () => {
+						if (offline) throw new TypeError('Failed to fetch');
+						const body = await args.request.formData();
+						posted.push(
+							Object.fromEntries([...body].map(([name, value]) => [name, String(value)]))
+						);
+						if (refused === undefined) return new Promise<never>(() => {});
+						return {
+							form: {
+								id: body.get(WHICH_FORM),
+								result: { status: 'error', error: { '': [refused] } }
+							}
+						};
 					}
-				};
-			}
+				} as never)
 		},
 		{ path: '/admin/programs/:id', Component: () => null }
 	]);
@@ -128,6 +137,12 @@ describe('Create program', () => {
 		await press(named('Create program'));
 		expect(root.textContent).toContain('Not created');
 		expect(root.textContent).toContain('Creating a program failed.');
+	});
+
+	it('says so when the press never reached the server', async () => {
+		const { root } = screen({}, undefined, { offline: true });
+		await press(named('Create program'));
+		expect(root.textContent).toContain(UNREACHED);
 	});
 });
 
@@ -204,6 +219,12 @@ describe('the delete’s question', () => {
 		await press(named('Delete program'));
 		expect(dialog()?.textContent).toContain('Not deleted');
 		expect(dialog()?.textContent).toContain('It stays archived.');
+	});
+
+	it('keeps the question up when the press never reached the server', async () => {
+		screen({ deleting: WELLS }, undefined, { offline: true });
+		await press(named('Delete program'));
+		expect(dialog()?.textContent).toContain(UNREACHED);
 	});
 });
 
