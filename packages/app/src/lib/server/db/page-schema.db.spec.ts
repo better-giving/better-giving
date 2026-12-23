@@ -36,10 +36,10 @@ type PageRow = {
 	type: string;
 	name: string | null;
 	slug: string | null;
-	state: string;
-	draft: string;
-	published: string | null;
-	last_published: string | null;
+	content: string;
+	published: number;
+	first_published_at: number | null;
+	follows_programs: number;
 	campaign_type: string | null;
 };
 
@@ -47,10 +47,10 @@ const DONATION_PAGE: PageRow = {
 	type: 'donation_page',
 	name: null,
 	slug: null,
-	state: 'live',
-	draft: '{"blocks":[]}',
-	published: '{"blocks":[]}',
-	last_published: null,
+	content: '{"heading":""}',
+	published: 1,
+	first_published_at: 0,
+	follows_programs: 0,
 	campaign_type: null
 };
 
@@ -61,18 +61,18 @@ async function insertPage(row: PageRow): Promise<string> {
 	const id = `019fc400-0000-7000-8000-${String(pageSequence).padStart(12, '0')}`;
 	await run(
 		stmt(
-			`insert into page (id, type, name, slug, state, form_id, draft, published, last_published,
-		                   campaign_type, created_at, updated_at)
+			`insert into page (id, type, name, slug, form_id, content, published, first_published_at,
+		                   follows_programs, campaign_type, created_at, updated_at)
 		 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
 			id,
 			row.type,
 			row.name,
 			row.slug,
-			row.state,
 			await settingsRow(),
-			row.draft,
+			row.content,
 			row.published,
-			row.last_published,
+			row.first_published_at,
+			row.follows_programs,
 			row.campaign_type
 		)
 	);
@@ -105,10 +105,10 @@ const CAMPAIGN: PageRow = {
 	type: 'campaign',
 	name: 'Winter coat drive',
 	slug: 'winter-coat-drive',
-	state: 'never_published',
-	draft: '{"blocks":[],"goalMinor":1500000}',
-	published: null,
-	last_published: null,
+	content: '{"heading":"","goalMinor":1500000}',
+	published: 0,
+	first_published_at: null,
+	follows_programs: 0,
 	campaign_type: null
 };
 
@@ -134,27 +134,25 @@ describe('a campaign slug is unique; the Donation page has none', () => {
 		expect(message).toContain('page_slug_check');
 	});
 
-	it.each([['never_published'], ['live'], ['unpublished']])(
-		'refuses a %s campaign with no slug',
-		async (state) => {
-			const published = state === 'never_published' ? null : CAMPAIGN.draft;
-			const message = await rejectionCode(() =>
-				insertPage({ ...CAMPAIGN, slug: null, state, published })
-			);
-			expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
-			expect(message).toContain('page_slug_check');
-		}
-	);
+	it.each([
+		['never published', { published: 0, first_published_at: null }],
+		['published', { published: 1, first_published_at: 0 }]
+	])('refuses a %s campaign with no slug and no end', async (_, row) => {
+		const message = await rejectionCode(() => insertPage({ ...CAMPAIGN, ...row, slug: null }));
+		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
+		expect(message).toContain('page_slug_check');
+	});
 
 	it('accepts an ended campaign whose slug another campaign has taken', async () => {
 		const id = await insertPage({
 			...CAMPAIGN,
 			slug: null,
-			state: 'ended',
-			published: CAMPAIGN.draft
+			published: 1,
+			first_published_at: 0,
+			content: '{"heading":"","endsAt":1000}'
 		});
-		const row = await first(stmt(`select slug, state from page where id = ?`, id));
-		expect(row).toEqual({ slug: null, state: 'ended' });
+		const row = await first(stmt(`select slug, published from page where id = ?`, id));
+		expect(row).toEqual({ slug: null, published: 1 });
 	});
 });
 
@@ -178,118 +176,81 @@ describe('a campaign is named; the Donation page has no name of its own', () => 
 	});
 });
 
-describe('a page is never published, live, unpublished or ended', () => {
-	it('accepts an unpublished campaign, which keeps its published page and its slug', async () => {
-		const id = await insertPage({
-			...CAMPAIGN,
-			slug: 'unpublished-probe',
-			state: 'unpublished',
-			published: CAMPAIGN.draft
-		});
-		const row = await first(stmt(`select slug, state, published from page where id = ?`, id));
-		expect(row).toEqual({
-			slug: 'unpublished-probe',
-			state: 'unpublished',
-			published: CAMPAIGN.draft
-		});
+describe('a page is published or not, and keeps when it first was', () => {
+	it('accepts a campaign taken down again, which keeps when it was first published', async () => {
+		const id = await insertPage({ ...CAMPAIGN, slug: 'closed-probe', first_published_at: 1000 });
+		const row = await first(
+			stmt(`select published, first_published_at from page where id = ?`, id)
+		);
+		expect(row).toEqual({ published: 0, first_published_at: 1000 });
 	});
 
-	it.each([['draft'], ['published'], ['']])('refuses the state %j', async (state) => {
+	it('refuses a published campaign that does not say since when', async () => {
 		const message = await rejectionCode(() =>
-			insertPage({ ...CAMPAIGN, slug: 'state-probe', state })
+			insertPage({ ...CAMPAIGN, slug: 'published-probe', published: 1 })
 		);
 		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
-		expect(message).toContain('page_state_check');
+		expect(message).toContain('page_first_published_check');
 	});
 
-	it.each([['never_published'], ['unpublished'], ['ended']])(
-		'refuses a Donation page that is %s',
-		async (state) => {
-			const message = await refusedAsDonationPage({ ...DONATION_PAGE, state });
-			expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
-			expect(message).toContain('page_donation_page_live_check');
-		}
-	);
+	it('refuses a flag that is neither on nor off', async () => {
+		const message = await rejectionCode(() =>
+			insertPage({ ...CAMPAIGN, slug: 'published-probe', published: 2, first_published_at: 0 })
+		);
+		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
+		expect(message).toContain('page_published_bool_check');
+	});
+
+	it('refuses a Donation page that is not published', async () => {
+		const message = await refusedAsDonationPage({ ...DONATION_PAGE, published: 0 });
+		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
+		expect(message).toContain('page_donation_page_published_check');
+	});
 });
 
-describe('a published page exists exactly when the page has been live', () => {
-	it('refuses a never-published campaign holding a published page', async () => {
+describe('only the Donation page follows the active programs', () => {
+	it('accepts it on the Donation page and refuses it on a campaign', async () => {
+		await run(stmt(`update page set follows_programs = 1 where type = 'donation_page'`));
+		const row = await first(
+			stmt(`select follows_programs from page where type = 'donation_page'`)
+		);
+		expect(row).toEqual({ follows_programs: 1 });
 		const message = await rejectionCode(() =>
-			insertPage({ ...CAMPAIGN, slug: 'published-probe', published: CAMPAIGN.draft })
+			insertPage({ ...CAMPAIGN, slug: 'follows-probe', follows_programs: 1 })
 		);
 		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
-		expect(message).toContain('page_published_check');
+		expect(message).toContain('page_follows_programs_check');
 	});
+});
 
-	it.each([['live'], ['unpublished'], ['ended']])(
-		'refuses a %s campaign with no published page',
-		async (state) => {
+describe('a page document is a JSON object', () => {
+	it.each([['not json'], ['[]'], ['null'], ['"a string"'], ['{"heading":'], ['42']])(
+		'refuses %j',
+		async (content) => {
 			const message = await rejectionCode(() =>
-				insertPage({ ...CAMPAIGN, slug: 'published-probe', state, published: null })
+				insertPage({ ...CAMPAIGN, slug: 'json-probe', content })
 			);
 			expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
-			expect(message).toContain('page_published_check');
+			expect(message).toContain('page_content_object_check');
 		}
 	);
-
-	it('refuses a last published page with no published page after it', async () => {
-		const message = await rejectionCode(() =>
-			insertPage({ ...CAMPAIGN, slug: 'published-probe', last_published: CAMPAIGN.draft })
-		);
-		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
-		expect(message).toContain('page_last_published_check');
-	});
-});
-
-describe('each page document is a JSON object', () => {
-	const LIVE = { ...CAMPAIGN, slug: 'json-probe', state: 'live', published: CAMPAIGN.draft };
-
-	it.each([
-		['draft', 'not json'],
-		['draft', '[]'],
-		['draft', 'null'],
-		['published', '"a string"'],
-		['last_published', '{"blocks":'],
-		['last_published', '42']
-	] as const)('refuses %s holding %j', async (column, value) => {
-		const message = await rejectionCode(() => insertPage({ ...LIVE, [column]: value }));
-		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
-		expect(message).toContain(`page_${column}_object_check`);
-	});
 });
 
 describe('a goal or an end date belongs to a campaign, never to the Donation page', () => {
-	const GOAL = '{"blocks":[],"goalMinor":1500000}';
-	const END = '{"blocks":[],"endsAt":1798761599999}';
-
 	it.each([
-		['draft', 'a goal', GOAL],
-		['draft', 'an end date', END],
-		['published', 'a goal', GOAL],
-		['published', 'an end date', END],
-		['last_published', 'a goal', GOAL],
-		['last_published', 'an end date', END]
-	] as const)('refuses a Donation page whose %s carries %s', async (column, _, value) => {
-		const row = { ...DONATION_PAGE, last_published: DONATION_PAGE.published, [column]: value };
-		const message = await refusedAsDonationPage(row);
+		['a goal', '{"heading":"","goalMinor":1500000}'],
+		['an end date', '{"heading":"","endsAt":1798761599999}']
+	])('refuses a Donation page carrying %s', async (_, content) => {
+		const message = await refusedAsDonationPage({ ...DONATION_PAGE, content });
 		expect(message).toContain(SQLITE_CONSTRAINT_CHECK);
 		expect(message).toContain('page_campaign_only_settings_check');
 	});
 
-	it('accepts both on a campaign, in each of its documents', async () => {
-		const both = '{"blocks":[],"goalMinor":1500000,"endsAt":1798761599999}';
-		const id = await insertPage({
-			...CAMPAIGN,
-			slug: 'goal-probe',
-			state: 'live',
-			draft: both,
-			published: both,
-			last_published: both
-		});
-		const row = await first(
-			stmt(`select json_extract(published, '$.goalMinor') as goal from page where id = ?`, id)
-		);
-		expect(row).toEqual({ goal: 1500000 });
+	it('accepts both on a campaign', async () => {
+		const content = '{"heading":"","goalMinor":1500000,"endsAt":1798761599999}';
+		const id = await insertPage({ ...CAMPAIGN, slug: 'goal-probe', content });
+		const row = await first(stmt(`select content from page where id = ?`, id));
+		expect(row).toEqual({ content });
 	});
 });
 
@@ -327,9 +288,9 @@ describe('every page owns its own donation-settings row', () => {
 		const message = await rejectionCode(() =>
 			run(
 				stmt(
-					`insert into page (id, type, name, slug, state, form_id, draft, created_at, updated_at)
+					`insert into page (id, type, name, slug, form_id, content, published, created_at, updated_at)
 				 values ('019fc400-0000-7000-8000-00000000ffff', 'campaign', 'Borrowed', 'borrowed',
-				         'never_published', ?, '{}', 0, 0)`,
+				         ?, '{}', 0, 0, 0)`,
 					owned
 				)
 			)
