@@ -1,11 +1,11 @@
 import { groupedEntry } from '../../forms/amounts';
-import type { Page as PageDocument } from '../../page/catalog';
 import type {
 	BannerState,
 	CampaignGeneralSeed,
 	CampaignGoalSeed,
 	CampaignMediaSeed,
 	CampaignSettingsSeed,
+	DonationPageAboutSeed,
 	DonationPageGeneralSeed,
 	DonationPageGivingSeed,
 	DonationPageSettingsSeed,
@@ -33,8 +33,8 @@ const BLANK_STORY: RichTextDocument = { type: 'doc', content: [{ type: 'paragrap
 
 const DONATION_PAGE_ADDRESS = '/';
 
-const placed = (photo: PageDocument['hero']): PlacedPhoto | null =>
-	photo === undefined ? null : { imageId: photo.imageId, src: imageSrc(photo.imageId) };
+const placed = (imageId: string | undefined): PlacedPhoto | null =>
+	imageId === undefined ? null : { imageId, src: imageSrc(imageId) };
 
 /**
  * a campaign's four cards' seeds. whether monthly is offered is read as the box's served config
@@ -65,7 +65,7 @@ export async function readCampaignEditSeeds(
 			boxes: {
 				hero_image_id: draft.hero?.imageId ?? ''
 			},
-			hero: placed(draft.hero)
+			hero: placed(draft.hero?.imageId)
 		},
 		goal: {
 			boxes: {
@@ -97,7 +97,7 @@ export async function readCampaignEditSeeds(
 	};
 }
 
-/** the Donation page's four cards' seeds, `origin` read as `readCampaignEditSeeds` reads it. */
+/** the Donation page's cards' seeds, `origin` read as `readCampaignEditSeeds` reads it. */
 export async function readDonationPageEditSeeds(
 	db: Db,
 	env: unknown,
@@ -105,6 +105,7 @@ export async function readDonationPageEditSeeds(
 	origin: string
 ): Promise<{
 	general: DonationPageGeneralSeed;
+	about: DonationPageAboutSeed;
 	giving: DonationPageGivingSeed;
 	settings: DonationPageSettingsSeed;
 	videos: VideoCardSeed;
@@ -114,6 +115,14 @@ export async function readDonationPageEditSeeds(
 	const read = await readEditorSettings(db, env, row, origin);
 	return {
 		general: { boxes: { heading: draft.heading } },
+		about: {
+			boxes: {
+				mission: draft.mission ?? '',
+				vision: draft.vision ?? '',
+				banner_image_id: draft.bannerImageId ?? ''
+			},
+			banner: placed(draft.bannerImageId)
+		},
 		giving: {
 			boxes: read.boxes,
 			currency: read.currency,

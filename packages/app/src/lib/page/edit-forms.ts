@@ -34,7 +34,8 @@ import {
 	CAMPAIGN_AMOUNTS_MAX,
 	GOAL_MINOR_MAX,
 	HEADING_MAX,
-	SHARE_MESSAGE_MAX
+	SHARE_MESSAGE_MAX,
+	STATEMENT_MAX
 } from './catalog';
 
 export { AMOUNT_LABEL_MAX, CAMPAIGN_AMOUNTS_MAX };
@@ -49,6 +50,7 @@ export const EDIT_FORMS = {
 	campaignGoal: 'campaign-goal',
 	campaignSettings: 'campaign-settings',
 	donationPageGeneral: 'donation-page-general',
+	donationPageAbout: 'donation-page-about',
 	donationPageGiving: 'donation-page-giving',
 	donationPageSettings: 'donation-page-settings'
 } as const;
@@ -63,6 +65,7 @@ export type CampaignEditFormId = (typeof CAMPAIGN_EDIT_FORM_IDS)[number];
 
 export const DONATION_PAGE_EDIT_FORM_IDS = [
 	EDIT_FORMS.donationPageGeneral,
+	EDIT_FORMS.donationPageAbout,
 	EDIT_FORMS.donationPageGiving,
 	EDIT_FORMS.donationPageSettings
 ] as const;
@@ -101,7 +104,10 @@ export const EDIT_BOXES = {
 	shareMessage: 'share_message',
 	endDate: 'end_date',
 	timeZone: 'time_zone',
-	heading: 'heading'
+	heading: 'heading',
+	mission: 'mission',
+	vision: 'vision',
+	bannerImageId: 'banner_image_id'
 } as const;
 
 export const GOAL_MODES = ['none', 'fixed'] as const;
@@ -244,6 +250,24 @@ export const DONATION_PAGE_GENERAL_INPUT = z.object({
 });
 
 /**
+ * a mission or vision as its box posts it, blank for none. a posted form breaks its lines with
+ * CRLF, stored as the LF the box holds, so what was saved reads as unchanged.
+ */
+const statementBox = z
+	.string()
+	.overwrite((typed) => typed.replace(/\r\n?/g, '\n'))
+	.trim()
+	.max(STATEMENT_MAX, atMost(STATEMENT_MAX))
+	.optional();
+
+/** the Donation page's About us: the mission, the vision, and the banner by its upload's id. */
+export const DONATION_PAGE_ABOUT_INPUT = z.object({
+	[EDIT_BOXES.mission]: statementBox,
+	[EDIT_BOXES.vision]: statementBox,
+	[EDIT_BOXES.bannerImageId]: z.string().trim().optional()
+});
+
+/**
  * the Donation page's Donation settings: a form's program and giving groups under both groups'
  * rules, its suggested amounts up to `MAX_SUGGESTED_AMOUNTS` and with no labels. what a donor gets
  * back is not among them (`FORM_BENEFIT_FIELDS`).
@@ -318,6 +342,15 @@ export type CampaignSettingsSeed = ProgramChoices & {
 };
 
 export type DonationPageGeneralSeed = { readonly boxes: { readonly heading: string } };
+
+export type DonationPageAboutSeed = {
+	readonly boxes: {
+		readonly mission: string;
+		readonly vision: string;
+		readonly banner_image_id: string;
+	};
+	readonly banner: PlacedPhoto | null;
+};
 
 export type DonationPageGivingSeed = ProgramChoices & {
 	readonly boxes: {

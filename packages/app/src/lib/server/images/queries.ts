@@ -1,4 +1,4 @@
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { Db } from '../db/client';
 import { image, type NewImage } from '../db/schema';
@@ -24,6 +24,18 @@ export function newImageStatements(db: Db, meta: ImageMetadata, bytes: Uint8Arra
 
 /** the statements storing one new image, ahead of any that name it in the same `batch()`. */
 export type NewImageStatements = ReturnType<typeof newImageStatements>['statements'];
+
+/** a stored image's size in pixels, or null where no stored image has the id. */
+export async function readImageSize(
+	db: Db,
+	id: string
+): Promise<{ readonly width: number; readonly height: number } | null> {
+	const [found] = await db
+		.select({ width: image.width, height: image.height })
+		.from(image)
+		.where(eq(image.id, id));
+	return found ?? null;
+}
 
 /** the first of `ids` no stored image has, or `null` where every one is stored. */
 export async function firstMissingImage(db: Db, ids: readonly string[]): Promise<string | null> {

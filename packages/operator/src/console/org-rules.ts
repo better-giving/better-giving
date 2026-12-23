@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// what the organisation's profile may hold, its legal identity, mission, vision and brand colour —
+// what the organisation's profile may hold, its legal identity and brand colour —
 // the caps, which boxes refuse a blank, the EIN's shape and the brand colour's, and the one spelling
 // each is stored in — the whole of it, in the one module every surface reads them from. which
 // platform a social link is on is ./social-links.ts's.
@@ -51,8 +51,6 @@ export const MAX_LEGAL_NAME = 200;
 export const MAX_ADDRESS_LINE = 200;
 export const MAX_LOCALITY = 100;
 export const MAX_POSTAL_CODE = 20;
-/** a mission or a vision: a paragraph or a few, never a page. */
-export const MAX_STATEMENT = 2000;
 /** one social link's address, measured trimmed — far past any profile's, short of a pasted page. */
 export const MAX_SOCIAL_LINK = 2000;
 /** the address Settings › Mail sends its test to. 320 is the RFC 5321 maximum. */
@@ -196,10 +194,6 @@ export const ORG_PROFILE_FIELD_RULES = {
 	region: bounded(MAX_LOCALITY),
 	postal_code: bounded(MAX_POSTAL_CODE),
 	country: bounded(MAX_LOCALITY, REQUIRED).min(1, { error: REQUIRED }),
-	// what the organisation is for and what it wants the world to become, as a donor page tells it.
-	// line breaks are kept: a paragraph break is the one piece of shape plain text has.
-	mission: bounded(MAX_STATEMENT),
-	vision: bounded(MAX_STATEMENT),
 	// stored lowercase, so two spellings of one colour are one value — rewritten by the deployment
 	// as `tax_id` is, and read ahead of a press for its issues only.
 	brand_colour: z

@@ -10,14 +10,17 @@ import type { Page } from './catalog';
 export const imageSrc = (imageId: string) => `/image/${encodeURIComponent(imageId)}`;
 
 /**
- * the id of each stored image the page places: its cover photo's, each photo beside it, then each
- * video's poster.
+ * the id of each stored image the page places: its cover photo's, each photo beside it, each
+ * video's poster, then the Donation page's banner.
  */
-export function placedImageIds(page: Pick<Page, 'hero' | 'photos' | 'videos'>): string[] {
+export function placedImageIds(
+	page: Pick<Page, 'hero' | 'photos' | 'videos' | 'bannerImageId'>
+): string[] {
 	return [
 		...(page.hero === undefined ? [] : [page.hero.imageId]),
 		...(page.photos ?? []).map((photo) => photo.imageId),
-		...(page.videos ?? []).map((video) => video.posterImageId)
+		...(page.videos ?? []).map((video) => video.posterImageId),
+		...(page.bannerImageId === undefined ? [] : [page.bannerImageId])
 	];
 }
 

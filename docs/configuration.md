@@ -55,7 +55,7 @@ In `/admin`, Organization: find the organisation by name or EIN, which fills the
 
 The lookup calls Better Giving's nonprofit service at `nonprofits.better.giving`. Without a key it allows a request a minute and 25 a day. `NONPROFITS_API_KEY` raises that. When it can't answer, Organization says so and the boxes save as typed.
 
-Registered name, EIN, address, mission, vision, brand colour, social links, and logo are rows in the database. US 501(c)(3) only: the EIN is checked to the digit and stored `12-3456789`. Another jurisdiction forks and changes that rule.
+Registered name, EIN, address, brand colour, social links, and logo are rows in the database. Mission, vision, and banner are edited on Home page and go live when you publish it. US 501(c)(3) only: the EIN is checked to the digit and stored `12-3456789`. Another jurisdiction forks and changes that rule.
 
 If donors get something back for a gift (a gala ticket, member perks), fill in Benefit and Fair market value on the donation form, or in the campaign's settings. The receipt then names the benefit and its value, and the deductible part of the gift is what the donor gave above that value. Such a form takes one-time gifts only, none from stock, crypto, an IRA or a donor-advised fund, and its smallest gift can't be below the value. Every other receipt says that nothing was given in exchange, so fill the boxes in before the form takes its first gift. Your organisation makes the claim. A tax professional reviews it.
 

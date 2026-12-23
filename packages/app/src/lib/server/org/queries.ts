@@ -6,7 +6,6 @@ import type { NewImageStatements } from '../images/queries';
 import type {
 	OptionalOrgField,
 	ParsedOrgDetails,
-	ParsedOrgPage,
 	ParsedOrgProfile,
 	ParsedOrgSocialLinks
 } from './org-input';
@@ -91,13 +90,12 @@ export function orgProfileOf(rows: readonly OrgProfile[]): OrgProfile | null {
  * yesterday's value quietly surviving because the key was absent from the set. `ParsedOrgProfile`
  * is total over those columns, so there is no "unspecified" to confuse with "cleared".
  *
- * `deductibility_statement` is deliberately not among them, and it is one of three columns this
+ * `deductibility_statement` is deliberately not among them, and it is one of the columns this
  * function preserves rather than states: nothing posts it (./org-input.ts), a fork writes it on
  * its own deployment and ./deductibility.ts is what reads it — so naming it in the set would clear
  * a fork's own wording on the next identity save. its absence from `set` is what leaves it alone,
- * and an INSERT here leaves it null, which reads as the standard wording. the others are
- * `logo_image_id` and `banner_image_id`, which have writes of their own (the logo and banner
- * writes below) because a photo they replace is freed with it.
+ * and an INSERT here leaves it null, which reads as the standard wording. another is
+ * `logo_image_id`, which has writes of its own below because a photo it replaces is freed with it.
  *
  * `created_at` is left out of the update on purpose — it is the system time of the first
  * save and an upsert that refreshed it would erase when this deployment was set up.
@@ -159,8 +157,6 @@ function orgProfileColumns(input: ParsedOrgProfile<OptionalOrgField>) {
 		region: input.region,
 		postalCode: input.postalCode,
 		country: input.country,
-		mission: input.mission,
-		vision: input.vision,
 		brandColour: input.brandColour,
 		socialLinks: input.socialLinks
 	};
@@ -181,8 +177,8 @@ export function orgProfileVersion(row: OrgProfile | null): number {
 }
 
 /**
- * writes the Organization block of Settings: the name, the EIN and the address, and only where the
- * row still carries `version`. every other column has a save of its own below.
+ * writes the Organization block of Settings: the name, the EIN, the address and the brand color,
+ * and only where the row still carries `version`. every other column has a save of its own below.
  *
  * one statement, as `saveOrgProfile` is: the insert the first time, and the guarded update after
  * it. the guard is the conflict arm's own `where`, so a tab drawn before another save is answered
@@ -202,7 +198,8 @@ export async function updateOrgDetails(
 		city: input.city,
 		region: input.region,
 		postalCode: input.postalCode,
-		country: input.country
+		country: input.country,
+		brandColour: input.brandColour
 	};
 
 	const written = await db
@@ -218,33 +215,18 @@ export async function updateOrgDetails(
 	return written.length > 0 ? 'saved' : 'stale';
 }
 
-/** writes only the social links, on the profile at `version`. */
-export function updateOrgSocialLinks(
+/**
+ * writes only the social links, on the profile at `version`. an update and never an insert, for
+ * `setSupporterFundraisersEnabled`'s reason below.
+ */
+export async function updateOrgSocialLinks(
 	db: Db,
 	version: Date,
 	{ socialLinks }: ParsedOrgSocialLinks
 ): Promise<OrgSave> {
-	return updateOrgBlock(db, version, { socialLinks });
-}
-
-/** writes only what the public page shows, on the profile at `version`. */
-export function updateOrgPage(
-	db: Db,
-	version: Date,
-	{ mission, vision, brandColour }: ParsedOrgPage
-): Promise<OrgSave> {
-	return updateOrgBlock(db, version, { mission, vision, brandColour });
-}
-
-/** an update and never an insert, for `setSupporterFundraisersEnabled`'s reason below. */
-async function updateOrgBlock(
-	db: Db,
-	version: Date,
-	columns: Partial<Pick<OrgProfile, 'socialLinks' | 'mission' | 'vision' | 'brandColour'>>
-): Promise<OrgSave> {
 	const written = await db
 		.update(orgProfile)
-		.set({ ...columns, updatedAt: new Date(Math.max(Date.now(), version.getTime() + 1)) })
+		.set({ socialLinks, updatedAt: new Date(Math.max(Date.now(), version.getTime() + 1)) })
 		.where(and(eq(orgProfile.id, ORG_PROFILE_ID), eq(orgProfile.updatedAt, version)))
 		.returning({ id: orgProfile.id });
 	if (written.length > 0) return 'saved';
@@ -298,9 +280,9 @@ export async function setSupporterFundraisersEnabled(
 }
 
 // ---------------------------------------------------------------------------
-// the profile's logo, `org_profile.logo_image_id`, and its banner, `org_profile.banner_image_id`:
-// a new photo put on or taken off, and the photo it replaces freed in the same `batch()` where
-// nothing else names it (../images/free.ts). no undo: a freed image is gone.
+// the profile's logo, `org_profile.logo_image_id`: a new photo put on or taken off, and the photo it
+// replaces freed in the same `batch()` where nothing else names it (../images/free.ts). no undo: a
+// freed image is gone.
 //
 // the write is compare-and-set on the photo it read, so the photo it frees is the one it replaced; a
 // write landing between the two answers `stale`.
@@ -325,78 +307,45 @@ export async function readOrgProfileLogo(db: Db): Promise<OrgLogo | null> {
  * write landed. so a stale write or a failed batch leaves no photo behind, and `no-profile` is
  * answered before anything is written.
  */
-export function putNewOrgProfileLogo(
+export async function putNewOrgProfileLogo(
 	db: Db,
-	photo: NewPhoto
+	photo: { readonly id: string; readonly statements: NewImageStatements }
 ): Promise<'written' | 'stale' | 'no-profile'> {
-	return putNewProfileImage(db, 'logoImageId', photo);
-}
-
-/** take the profile's logo off, freeing it. no profile has no logo, so that is `written` too. */
-export function removeOrgProfileLogo(db: Db): Promise<'written' | 'stale'> {
-	return removeProfileImage(db, 'logoImageId');
-}
-
-/** `putNewOrgProfileLogo`, for the donate page's banner. */
-export function putNewOrgProfileBanner(
-	db: Db,
-	photo: NewPhoto
-): Promise<'written' | 'stale' | 'no-profile'> {
-	return putNewProfileImage(db, 'bannerImageId', photo);
-}
-
-/** `removeOrgProfileLogo`, for the donate page's banner. */
-export function removeOrgProfileBanner(db: Db): Promise<'written' | 'stale'> {
-	return removeProfileImage(db, 'bannerImageId');
-}
-
-type NewPhoto = { readonly id: string; readonly statements: NewImageStatements };
-
-/** a column of the profile that names one image. */
-type ProfileImage = 'logoImageId' | 'bannerImageId';
-
-async function putNewProfileImage(
-	db: Db,
-	slot: ProfileImage,
-	photo: NewPhoto
-): Promise<'written' | 'stale' | 'no-profile'> {
-	const read = await readProfileImage(db, slot);
+	const read = await readLogoId(db);
 	if (!read) return 'no-profile';
 	const [, , written] = await db.batch([
 		...photo.statements,
-		profileImageWrite(db, slot, read.id, photo.id),
+		logoWrite(db, read.id, photo.id),
 		...freeImageStatements(db, photo.id),
 		...(read.id === null ? [] : freeImageStatements(db, read.id))
 	]);
 	return written.length > 0 ? 'written' : 'stale';
 }
 
-async function removeProfileImage(db: Db, slot: ProfileImage): Promise<'written' | 'stale'> {
-	const read = await readProfileImage(db, slot);
+/** take the profile's logo off, freeing it. no profile has no logo, so that is `written` too. */
+export async function removeOrgProfileLogo(db: Db): Promise<'written' | 'stale'> {
+	const read = await readLogoId(db);
 	if (!read) return 'written';
-	const write = profileImageWrite(db, slot, read.id, null);
+	const write = logoWrite(db, read.id, null);
 	if (read.id === null) return (await write).length > 0 ? 'written' : 'stale';
 	const [written] = await db.batch([write, ...freeImageStatements(db, read.id)]);
 	return written.length > 0 ? 'written' : 'stale';
 }
 
-/** the image a write compares against; undefined where no profile is saved. */
-async function readProfileImage(
-	db: Db,
-	slot: ProfileImage
-): Promise<{ readonly id: string | null } | undefined> {
+/** the logo a write compares against; undefined where no profile is saved. */
+async function readLogoId(db: Db): Promise<{ readonly id: string | null } | undefined> {
 	const [row] = await db
-		.select({ id: orgProfile[slot] })
+		.select({ id: orgProfile.logoImageId })
 		.from(orgProfile)
 		.where(eq(orgProfile.id, ORG_PROFILE_ID));
 	return row;
 }
 
-/** the image set to `next` where it is still `read`, returning a row only where it landed. */
-function profileImageWrite(db: Db, slot: ProfileImage, read: string | null, next: string | null) {
+/** the logo set to `next` where it is still `read`, returning a row only where it landed. */
+function logoWrite(db: Db, read: string | null, next: string | null) {
 	return db
 		.update(orgProfile)
-		.set({ [slot]: next })
-		.where(and(eq(orgProfile.id, ORG_PROFILE_ID), sql`${orgProfile[slot]} is ${read}`))
+		.set({ logoImageId: next })
+		.where(and(eq(orgProfile.id, ORG_PROFILE_ID), sql`${orgProfile.logoImageId} is ${read}`))
 		.returning({ id: orgProfile.id });
 }

@@ -22,6 +22,7 @@ type Loaded = Extract<Drawn, { unreadable: false }>;
 function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
 	return {
 		copyUrl: 'https://give.example.org/',
+		donateUrl: 'https://give.example.org/donate',
 		version: 1,
 		takingGifts: true,
 		banner: {
@@ -37,6 +38,7 @@ function fixture(state: BannerState = 'public', hasEdits = false): Loaded {
 		hasEdits,
 		seeds: {
 			general: { boxes: { heading: '' } },
+			about: { boxes: { mission: '', vision: '', banner_image_id: '' }, banner: null },
 			giving: {
 				boxes: {
 					program_mode: 'none',
@@ -144,15 +146,15 @@ async function type(box: HTMLInputElement, text: string) {
 }
 
 describe('the Home page edit page', () => {
-	it('is a form of its cards, Videos after General, with no preview and no Unpublish', async () => {
+	it('is a form of its cards, About us after General, with no preview and no Unpublish', async () => {
 		await screen();
 
 		expect(document.querySelector('iframe')).toBeNull();
-		expect(headings()).toEqual(['General', 'Videos', 'Donation settings', 'Settings']);
+		expect(headings()).toEqual(['General', 'About us', 'Videos', 'Donation settings', 'Settings']);
 		// always public, so with nothing waiting the presses stand alone and no banner says it is.
 		expect(document.querySelector('.adm-banner')).toBeNull();
 		const presses = [...document.querySelectorAll('button')].map((one) => one.textContent?.trim());
-		expect(presses).toContain('Copy link');
+		expect(presses).toEqual(expect.arrayContaining(['Copy link', 'Copy donate link']));
 		expect(presses).not.toContain('Unpublish');
 	});
 
@@ -277,7 +279,7 @@ describe('the Home page edit page', () => {
 
 	it('holds each Save until its card changes, posts the card that changed, and says so in a toast', async () => {
 		await screen();
-		for (const name of ['general', 'donation settings', 'settings']) {
+		for (const name of ['general', 'about us', 'donation settings', 'settings']) {
 			expect(held(button(`Save ${name}`))).toBe(true);
 		}
 

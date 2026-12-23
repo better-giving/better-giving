@@ -1,9 +1,8 @@
 import { LONG_SIDE_MAX } from '@better-giving/operator/images/resize';
 
-// the donation page's banner: what shape and size of photo one may be, and what its address
-// answers. the crop dialog on Settings holds a crop to this before it posts, and the banner's
-// address (../../routes/_app.admin.settings_.banner.ts) holds whatever arrives to it again, since
-// that address takes a post from anything holding the deployer's session.
+// the donation page's banner: what shape and size of photo one may be. the crop dialog holds a crop
+// to this before it posts, and Home page's save holds the photo it is handed to it again
+// ($lib/server/pages/section-saves.ts), since it takes a post from anything holding a staff session.
 //
 // not under `$lib/server/**`, so the screen may name all of it.
 
@@ -49,8 +48,3 @@ export function bannerSourceRefusal(width: number, height: number): string | nul
 
 const tooNarrow = (width: number): string =>
 	`That image is only ${width} pixels wide. A banner needs at least ${BANNER_WIDTH_MIN}. Choose a larger one.`;
-
-/** what the banner's address answers: the banner it put on or took off, or why not. */
-export type BannerAnswer =
-	| { readonly banner: { readonly id: string; readonly src: string } | null }
-	| { readonly error: string; readonly reason?: 'failed' };

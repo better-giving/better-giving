@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 
-// the organisation's mission and vision, as plain text from the profile the console writes.
+// the organisation's mission and vision, as plain text from the Donation page's document.
 // the first of the two is set at heading size, with the other beneath it.
 //
 // a blank line starts a new paragraph and a single line break stays a break inside one, which is

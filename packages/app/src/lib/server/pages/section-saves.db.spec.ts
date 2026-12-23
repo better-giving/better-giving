@@ -737,4 +737,121 @@ describe('the Donation page’s cards', () => {
 		expect(draft.shareMessage).toBe('Join me');
 		expect(await untouched(pageId)).toEqual(before);
 	});
+
+	const banner = (width = 1600, height = 400) =>
+		createImage(
+			db,
+			{ kind: 'photo', contentType: 'image/webp', width, height, alt: null },
+			new Uint8Array([1, 2, 3])
+		);
+	const ABOUT = (
+		over: { mission?: string; vision?: string; banner?: string } = {}
+	): [string, string][] => [
+		['mission', over.mission ?? ''],
+		['vision', over.vision ?? ''],
+		['banner_image_id', over.banner ?? '']
+	];
+
+	it('writes the mission, the vision and the banner to the draft alone, and blank boxes take them off', async () => {
+		const pageId = await insertPage(db, 'donation_page', donationPage());
+		const before = await untouched(pageId);
+		const id = await banner();
+
+		const answer = await press(
+			pageId,
+			EDIT_FORMS.donationPageAbout,
+			ABOUT({ mission: ' Clean water.\r\nFor everyone. ', vision: 'No one thirsty.', banner: id })
+		);
+
+		expect(answer).toEqual({ saved: 'donation-page-about' });
+		expect((await stored(pageId)).draft).toEqual(
+			donationPage({
+				mission: 'Clean water.\nFor everyone.',
+				vision: 'No one thirsty.',
+				bannerImageId: id
+			})
+		);
+		expect(await untouched(pageId)).toEqual(before);
+
+		await press(pageId, EDIT_FORMS.donationPageAbout, ABOUT());
+		expect((await stored(pageId)).draft).toEqual(donationPage());
+	});
+
+	it('refuses a mission over 2,000 characters under its box, writing nothing', async () => {
+		const pageId = await insertPage(db, 'donation_page', donationPage());
+
+		const answer = await press(
+			pageId,
+			EDIT_FORMS.donationPageAbout,
+			ABOUT({ mission: 'x'.repeat(2001) })
+		);
+
+		expect(refusal(answer)).toMatchObject({
+			status: 400,
+			error: { mission: ['at most 2,000 characters'] }
+		});
+		expect((await stored(pageId)).draft).toEqual(donationPage());
+	});
+
+	it('refuses a banner no photo is stored for, and one of another shape, under its box', async () => {
+		const pageId = await insertPage(db, 'donation_page', donationPage());
+		const missing = crypto.randomUUID();
+
+		const unknown = await press(
+			pageId,
+			EDIT_FORMS.donationPageAbout,
+			ABOUT({ mission: 'Clean water.', banner: missing })
+		);
+		const square = await press(
+			pageId,
+			EDIT_FORMS.donationPageAbout,
+			ABOUT({ mission: 'Clean water.', banner: await banner(1600, 1600) })
+		);
+
+		expect(refusal(unknown)).toMatchObject({
+			status: 400,
+			error: { banner_image_id: [`no stored photo has the id "${missing}"`] }
+		});
+		expect(refusal(square)).toMatchObject({
+			status: 400,
+			error: { banner_image_id: [expect.any(String)] }
+		});
+		expect((await stored(pageId)).draft).toEqual(donationPage());
+	});
+
+	it('keeps a replaced banner while the live page or the one before it names it, then frees it', async () => {
+		const pageId = await insertPage(db, 'donation_page', {
+			...donationPage(),
+			settings: SETTINGS
+		});
+		const place = async (id: string) =>
+			press(pageId, EDIT_FORMS.donationPageAbout, ABOUT({ banner: id }));
+		const publishIt = async () =>
+			expect(
+				await publishPage(db, { type: 'donation_page' }, (await stored(pageId)).row.updatedAt, {
+					now: Date.now()
+				})
+			).toMatchObject({ kind: 'published' });
+		const kept = { row: true, bytes: true };
+		const freed = { row: false, bytes: false };
+		const first = await banner();
+		const second = await banner();
+		await place(first);
+		await publishIt();
+
+		await place(second);
+		expect(await imageStored(db, first)).toEqual(kept);
+		await publishIt();
+		expect(await imageStored(db, first)).toEqual(kept);
+
+		await place(await banner());
+		await publishIt();
+		expect(await imageStored(db, first)).toEqual(freed);
+		expect(await imageStored(db, second)).toEqual(kept);
+
+		const draftOnly = await banner();
+		await place(draftOnly);
+		await place('');
+		expect(await imageStored(db, draftOnly)).toEqual(freed);
+	});
 });

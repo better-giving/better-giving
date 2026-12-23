@@ -17,10 +17,10 @@ import { readOwnedRow, readTarget, settingsOfRow } from './queries';
 // a campaign has none: nothing here takes a page to name, and a campaign's editor names no such form.
 //
 // a Reset puts the current default Donation page (`defaultDonationPage` in ../../page/defaults.ts)
-// in the draft and the live page alike, so both hold no title or share message of their own and draw
-// the organisation's name and the title for them; and clears `last_published`, so Undo
-// has nothing to put back — in one write guarded on the version the editor was drawn at, as
-// ./publish.ts's presses are.
+// in the draft and the live page alike, so both hold no title, share message, mission, vision or
+// banner of their own and draw the organisation's name and the title for the first two; and clears
+// `last_published`, so Undo has nothing to put back — in one write guarded on the version the editor
+// was drawn at, as ./publish.ts's presses are.
 // - the live donation settings stay: the owned settings row is not written, and the document
 //   carries the live page's two switches and, where the live page carries settings of its own, that
 //   row's, so a settings or switch change not yet published goes with the draft. a live page with
@@ -31,8 +31,8 @@ import { readOwnedRow, readTarget, settingsOfRow } from './queries';
 // - a page with no edits (`hasEditsToReset`) is refused: a Reset there would only move its version.
 // - the default holds no videos, so a Reset takes every video off the draft and the live page, and
 //   a video alone is an edit to reset.
-// - a photo or video poster any of the three documents placed and the default does not is freed in
-//   the same `batch()`, where nothing else places it (../images/free.ts).
+// - a photo, video poster or banner any of the three documents placed and the default does not is
+//   freed in the same `batch()`, where nothing else places it (../images/free.ts).
 
 /** what a Reset to default did. */
 export type ResetOutcome =
@@ -84,7 +84,10 @@ function face(document: PageDocument) {
 	return {
 		heading: document.heading,
 		share: document.shareMessage ?? null,
-		videos: document.videos ?? []
+		videos: document.videos ?? [],
+		mission: document.mission ?? null,
+		vision: document.vision ?? null,
+		bannerImageId: document.bannerImageId ?? null
 	};
 }
 

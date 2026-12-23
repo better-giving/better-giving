@@ -16,7 +16,6 @@ import type { ProgramPageOrg } from '../../donate/program-page';
 import type { Page } from '../../page/catalog';
 import { pageDrawsChooser } from '../../page/chooser';
 import type { PageType } from '../../page/keys';
-import { writtenText } from '../../page/profile-shape';
 import type { FundraiserOrg } from '../../supporter/public/types';
 import type { Db } from '../db/client';
 import type { OrgProfile, Page as PageRow } from '../db/schema';
@@ -30,6 +29,7 @@ import { present } from '../org/receipt-fields';
 import { createPaymentProviders } from '../payments/factory';
 import { readActiveProgramPhotos } from '../programs/queries';
 import { readDocument } from './document';
+import { readDonationPage } from './donation-page';
 import { pageGoal } from './goal';
 import { type MessageCursor, readShownMessages } from './messages';
 import { type GiftFormReserve, giftFormReserve } from './reserve';
@@ -59,8 +59,10 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 // a page draws its own share message, its title where it holds none, and so moves it only at
 // Publish with the rest of its document. its only colour is the organisation's brand colour.
 //
-// the organisation's mission, vision, brand colour, social links and logo are its profile's, read
-// live on every draw, so a save in the console reaches every page at once, the preview included.
+// the organisation's mission, vision and banner are the Donation page's document's: `/` draws the
+// document it is handed, and a campaign the mission and vision of the Donation page's published one,
+// its own preview included. the brand colour, social links and logo are the organisation profile's,
+// read live on every draw, so a save in the console reaches every page at once, the preview included.
 // so are the programs' photos, handed beside the served config for the programs its chooser offers
 // and never on its `v1` options, and so is a campaign's raised figure (./goal.ts), a sum over the
 // books that is never cached. the Donation page alone is handed its profile head beside the view
@@ -191,16 +193,17 @@ export async function loadPageView(
 		};
 	}
 	const { page } = parsed;
+	const isDonationPage = source.type === 'donation_page';
 	// the name the document was drafted with, so a rename reaches donors at Publish.
 	const pageName = page.name ?? source.name;
 	const orgName = config.orgLegalName;
 	const money = { locale: config.locale, currency: giftCurrency(config).code };
-	const isDonationPage = source.type === 'donation_page';
 	// handed to the page, which mounts `open-tribute` off it (../../donate/page-with-card.tsx), and
 	// read for the reserve below, so the box holds the dedication open exactly where it opens.
 	const opens = openingOf(page.switches);
-	const [goal, messages] = await Promise.all([
+	const [goal, statements, messages] = await Promise.all([
 		pageGoal(db, source.formId, page, config.locale),
+		isDonationPage ? page : readPublishedStatements(db),
 		!isDonationPage
 			? null
 			: preview === undefined
@@ -217,8 +220,8 @@ export async function loadPageView(
 	]);
 	const org = {
 		name: orgName,
-		mission: writtenText(profile?.mission ?? null),
-		vision: writtenText(profile?.vision ?? null),
+		mission: statements.mission ?? null,
+		vision: statements.vision ?? null,
 		info: orgInfo(config, profile)
 	};
 
@@ -262,11 +265,22 @@ export async function loadPageView(
 				: donateProfile({
 						org,
 						logo,
-						bannerImageId: profile?.bannerImageId ?? null,
+						bannerImageId: page.bannerImageId ?? null,
 						messages,
 						videos: page.videos
 					})
 	};
+}
+
+/**
+ * the mission and vision `/` draws, for a campaign's About us: none where no Donation page has been
+ * made, or where its published document fails the read rule.
+ */
+async function readPublishedStatements(db: Db): Promise<Pick<Page, 'mission' | 'vision'>> {
+	const row = await readDonationPage(db);
+	if (row === null) return {};
+	const live = readDocument(row, 'published', row.published);
+	return live.ok ? live.page : {};
 }
 
 const NOTHING_LISTED: DonorMessages = { messages: [], total: 0, next: null };

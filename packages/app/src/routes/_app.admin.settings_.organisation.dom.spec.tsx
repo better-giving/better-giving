@@ -9,8 +9,6 @@ import {
 	useLoaderData
 } from 'react-router';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { CropRect, Cropped } from '$lib/admin/settings/crop-image';
-import { BANNER_REFUSED } from '$lib/admin/settings/banner-crop';
 import { type CropSquare, LOGO_REFUSED } from '$lib/admin/settings/logo-crop';
 import type { Squared } from '$lib/admin/settings/logo-square';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
@@ -21,12 +19,12 @@ import { shouldRevalidate as searchShouldRevalidate } from './_app.admin.setting
 import { shouldRevalidate as lookupShouldRevalidate } from './_app.admin.settings_.nonprofits_.$ein';
 import { settled } from '$lib/admin/settings/settled.testing';
 
-// what the Organization screen says, what each of its blocks saves, and what its logo, its banner,
-// its brand color and its charity finder do as they are used.
+// what the Organization screen says, what each of its blocks saves, and what its logo, its
+// brand color and its charity finder do as they are used.
 //
 // mounted rather than rendered to a string, inside a stub because the screen's forms and its
 // fetchers do not render without a router. what is asserted is the words a reader meets, scoped to
-// the card each belongs to, and what reaches the logo's and the banner's addresses.
+// the card each belongs to, and what reaches the logo's address.
 //
 // happy-dom lays nothing out and decodes no image, so the crop card's image is given the size a
 // browser would measure (`measure` below), and the crop and resize a save runs are
@@ -44,22 +42,8 @@ const squareLogo = vi.hoisted(() =>
 
 vi.mock('$lib/admin/settings/logo-square', () => ({ squareLogo }));
 
-// the banner's crop and resize are ../lib/admin/settings/logo-square.spec.ts's too, stood in for here
-// the same way.
-const cropBanner = vi.hoisted(() =>
-	vi.fn(
-		async (_file: File, _band: CropRect): Promise<Cropped> => ({
-			ok: true,
-			blob: new Blob(['band'], { type: 'image/png' })
-		})
-	)
-);
-
-vi.mock('$lib/admin/settings/banner-image', () => ({ cropBanner }));
-
 afterEach(() => {
 	squareLogo.mockClear();
-	cropBanner.mockClear();
 	vi.restoreAllMocks();
 });
 
@@ -89,7 +73,8 @@ const DETAILS = {
 	city: 'Springfield',
 	region: '',
 	postal_code: '',
-	country: 'US'
+	country: 'US',
+	brand_colour: ''
 };
 
 const SOCIAL = {
@@ -102,24 +87,14 @@ const SOCIAL = {
 	discord: ''
 };
 
-const PAGE = { mission: '', vision: '', brand_colour: '' };
-
-const LINKS = {
-	page: 'https://riverbank.example/',
-	donate: 'https://riverbank.example/donate'
-};
-
 type Drawn = {
 	readonly details?: Partial<typeof DETAILS> | undefined;
 	readonly social?: Partial<typeof SOCIAL> | undefined;
-	readonly page?: Partial<typeof PAGE> | undefined;
 	readonly logo?: { readonly id: string; readonly src: string } | null | undefined;
-	readonly banner?: { readonly id: string; readonly src: string } | null | undefined;
 };
 
-/** one request to the logo's or the banner's address: which, its method, and the body it carried. */
+/** one request to the logo's address: its method, and the body it carried. */
 type Sent = {
-	readonly address: string;
 	readonly method: string;
 	readonly body: FormData | null;
 };
@@ -142,21 +117,20 @@ type Reread = {
 	readonly details?: Partial<typeof DETAILS>;
 	readonly social?: Partial<typeof SOCIAL>;
 	readonly logo?: { readonly id: string; readonly src: string } | null;
-	readonly banner?: { readonly id: string; readonly src: string } | null;
 	readonly version?: number;
 	/** the marker of the block whose save landed. */
 	readonly saved?: string;
 };
 
 /**
- * the screen, with the logo's and the banner's addresses answering as `answer` says and the
+ * the screen, with the logo's address answering as `answer` says and the
  * nonprofit addresses as `nonprofits` does — each with its own module's `shouldRevalidate`, as
- * the app routes it. every request that reaches the logo's or the banner's address is recorded in
+ * the app routes it. every request that reaches the logo's address is recorded in
  * `sent`, every nonprofit call and every save of the screen's own in `asked`. the screen's loader
  * answers what it was drawn with until `reread` names what the next read answers in its place.
  */
 function screen(
-	{ details, social, page, logo, banner }: Drawn,
+	{ details, social, logo }: Drawn,
 	answer: (request: Request) => Promise<unknown> = async () => ({ logo: null }),
 	{ search = UNANSWERED, lookup = UNANSWERED }: Nonprofits = {},
 	save: (body: FormData) => unknown = () => null
@@ -171,11 +145,8 @@ function screen(
 	const drawn = {
 		details: { ...DETAILS, ...details },
 		social: { ...SOCIAL, ...social },
-		page: { ...PAGE, ...page },
 		countries: countriesByName(),
-		links: LINKS,
 		logo: logo ?? null,
-		banner: banner ?? null,
 		saved: null as string | null,
 		version: 0
 	};
@@ -202,14 +173,14 @@ function screen(
 				</>
 			)
 		},
-		...['/admin/settings/logo', '/admin/settings/banner'].map((path) => ({
-			path,
-			action: async ({ request }: { request: Request }) => {
+		{
+			path: '/admin/settings/logo',
+			action: async ({ request }) => {
 				const body = request.method === 'POST' ? await request.formData() : null;
-				sent.push({ address: path, method: request.method, body });
+				sent.push({ method: request.method, body });
 				return answer(request);
 			}
-		})),
+		},
 		{
 			path: '/admin/settings/nonprofits',
 			shouldRevalidate: searchShouldRevalidate,
@@ -312,17 +283,18 @@ describe('the Organization page', () => {
 
 		expect([...root.querySelectorAll('section h2')].map((h2) => h2.textContent)).toEqual([
 			'Organization',
-			'Social Media',
-			'Your public page',
-			'Links'
+			'Social Media'
 		]);
 	});
 
-	it('asks for the logo, the name, the EIN, the headquarters and then the address', () => {
+	it('asks for the logo, the brand color, the name, the EIN, the headquarters and then the address', () => {
 		const org = card(screen({}).root, 'Organization');
 
-		expect([...org.querySelectorAll('legend, label')].map((named) => named.textContent)).toEqual([
+		const names = [...org.querySelectorAll('legend, label')].map((named) => named.textContent);
+		// the color well's own label holds no words.
+		expect(names.filter((name) => name !== '')).toEqual([
 			'Logo of your organization',
+			'Brand color (optional)',
 			'Registered name',
 			'EIN',
 			'Headquarters',
@@ -343,8 +315,7 @@ describe('the Organization page', () => {
 
 	it.each([
 		['Organization', 'legal_name', 'Save organization'],
-		['Social Media', 'x', 'Save social media'],
-		['Your public page', 'mission', 'Save public page']
+		['Social Media', 'x', 'Save social media']
 	])('draws one Save in %s, closed until a box changes', (heading, name, said) => {
 		const block = card(screen({}).root, heading);
 		const saves = [...block.querySelectorAll('form button[type="submit"]')];
@@ -561,15 +532,15 @@ describe('the address on receipts', () => {
 });
 
 describe('the brand color', () => {
-	const page = (root: HTMLElement) => card(root, 'Your public page');
+	const details = (root: HTMLElement) => card(root, 'Organization');
 	const box = (root: HTMLElement) =>
-		page(root).querySelector<HTMLInputElement>('input[name="brand_colour"]');
+		details(root).querySelector<HTMLInputElement>('input[name="brand_colour"]');
 	const well = (root: HTMLElement) =>
-		page(root).querySelector<HTMLInputElement>('input[aria-label="Pick the brand color"]');
+		details(root).querySelector<HTMLInputElement>('input[aria-label="Pick the brand color"]');
 
 	it('draws the stored color in the well beside its box', () => {
 		const { root } = screen({
-			page: { brand_colour: '#1F6FEB' }
+			details: { brand_colour: '#1F6FEB' }
 		});
 
 		expect(well(root)?.type).toBe('color');
@@ -601,7 +572,7 @@ describe('the brand color', () => {
 
 	it('writes a color picked in the well into the box, as typing it would', () => {
 		const { root } = screen({
-			page: { brand_colour: '#1f6feb' }
+			details: { brand_colour: '#1f6feb' }
 		});
 		const picker = well(root);
 		if (picker === null) throw new Error('no brand color well');
@@ -669,8 +640,7 @@ describe('the blocks', () => {
 
 	it.each([
 		['Organization', 'legal_name', 'Save organization', Object.keys(DETAILS)],
-		['Social Media', 'x', 'Save social media', Object.keys(SOCIAL)],
-		['Your public page', 'mission', 'Save public page', Object.keys(PAGE)]
+		['Social Media', 'x', 'Save social media', Object.keys(SOCIAL)]
 	])('%s posts its own boxes and no other’s', async (heading, name, save, boxes) => {
 		const { root, asked } = screen({});
 		const block = card(root, heading);
@@ -684,8 +654,7 @@ describe('the blocks', () => {
 
 	it.each([
 		['Organization', 'legal_name', 'Save organization', 'settings-details'],
-		['Social Media', 'x', 'Save social media', 'settings-social'],
-		['Your public page', 'mission', 'Save public page', 'settings-page']
+		['Social Media', 'x', 'Save social media', 'settings-social']
 	])('%s says why its own save was refused, and no other does', async (heading, name, save, id) => {
 		const why = 'Someone else saved this while it was open.';
 		const { root } = screen({}, undefined, {}, () =>
@@ -705,18 +674,18 @@ describe('the blocks', () => {
 			reread({ social: { x: 'x.com/riverbank' }, version: 7 });
 			return null;
 		});
-		const page = card(root, 'Your public page');
+		const details = card(root, 'Organization');
 		const social = card(root, 'Social Media');
-		type(boxNamed(page, 'mission'), 'Shelter every family.');
+		type(boxNamed(details, 'legal_name'), 'Harbor Trust');
 		type(boxNamed(social, 'x'), 'x.com/riverbank');
 
 		await press(social, 'Save social media');
 
-		await vi.waitFor(() => expect(boxNamed(page, '__version__').value).toBe('7'));
+		await vi.waitFor(() => expect(boxNamed(details, '__version__').value).toBe('7'));
 		expect(asked.saves).toHaveLength(1);
 		expect(boxNamed(social, 'x').value).toBe('x.com/riverbank');
-		expect(boxNamed(page, 'mission').value).toBe('Shelter every family.');
-		expect(page.querySelector('button[type="submit"]')?.getAttribute('aria-disabled')).not.toBe(
+		expect(boxNamed(details, 'legal_name').value).toBe('Harbor Trust');
+		expect(details.querySelector('button[type="submit"]')?.getAttribute('aria-disabled')).not.toBe(
 			'true'
 		);
 	});
@@ -725,8 +694,7 @@ describe('the blocks', () => {
 describe('a save that lands', () => {
 	it.each([
 		['Organization', 'Save organization', 'legal_name', 'details'],
-		['Social Media', 'Save social media', 'x', 'social'],
-		['Your public page', 'Save public page', 'mission', 'page']
+		['Social Media', 'Save social media', 'x', 'social']
 	])('leaves the page where %s was saved, and says so', async (heading, save, name, saved) => {
 		const { root, asked, reread } = screen({}, undefined, {}, () => {
 			reread({ version: 7, saved });
@@ -743,24 +711,6 @@ describe('a save that lands', () => {
 		expect(asked.saves).toHaveLength(1);
 		expect(scrolled).not.toHaveBeenCalled();
 		expect(await toasts()).toEqual(['Organization updated']);
-	});
-});
-
-describe('the links', () => {
-	it('show the page’s and the donate form’s addresses, each with its own copy press', () => {
-		const links = card(screen({}).root, 'Links');
-
-		expect([...links.querySelectorAll('h3')].map((h3) => h3.textContent)).toEqual([
-			'Page link',
-			'Donate link'
-		]);
-		expect(links.textContent).toContain(LINKS.page);
-		expect(links.textContent).toContain(LINKS.donate);
-		expect(
-			[...links.querySelectorAll('button')].map(
-				(button) => button.getAttribute('aria-label') ?? button.textContent
-			)
-		).toEqual(['Copy page link', 'Copy donate link']);
 	});
 });
 
@@ -1001,202 +951,6 @@ describe('the logo', () => {
 		expect(remove?.textContent).toBe('Removing');
 		expect(remove?.getAttribute('aria-busy')).toBe('true');
 		expect(buttonNamed(logo(root), 'Replace logo')?.getAttribute('aria-disabled')).toBe('true');
-	});
-});
-
-describe('the banner', () => {
-	const PICKED = new File(['png'], 'harbor-banner.png', { type: 'image/png' });
-	const STORED = { id: 'img_2', src: '/image/img_2' };
-
-	const banner = (root: HTMLElement) => {
-		const found = [...card(root, 'Your public page').querySelectorAll('fieldset')].find(
-			(set) => set.querySelector('legend')?.textContent === 'Banner'
-		);
-		if (found === undefined) throw new Error('no banner fieldset');
-		return found;
-	};
-	const buttonNamed = (within: ParentNode, words: string) =>
-		[...within.querySelectorAll('button')].find((button) => button.textContent === words);
-	const cropCard = () => document.querySelector('dialog');
-
-	/** a file chosen at the banner's press, as the device's picker hands one back, and the crop card's read of it. */
-	async function pick(root: HTMLElement, file: File) {
-		const input = banner(root).querySelector<HTMLInputElement>('input[type="file"]');
-		if (input === null) throw new Error('no file input');
-		Object.defineProperty(input, 'files', { value: [file], configurable: true });
-		act(() => {
-			input.dispatchEvent(new Event('change', { bubbles: true }));
-		});
-		await cardDrawn();
-	}
-
-	/** the photo in the crop card laid out and decoded: drawn 600 × 400, `natural` of its own. */
-	async function measure(natural: { width: number; height: number }) {
-		const image = document.querySelector<HTMLImageElement>('.adm-cropper__image');
-		const viewport = document.querySelector<HTMLElement>('.adm-cropper__viewport');
-		if (image === null || viewport === null) throw new Error('the crop card drew no image');
-		vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(
-			DOMRect.fromRect({ x: 0, y: 0, width: 600, height: 400 })
-		);
-		Object.defineProperty(image, 'naturalWidth', { value: natural.width });
-		Object.defineProperty(image, 'naturalHeight', { value: natural.height });
-		await act(async () => {
-			image.dispatchEvent(new Event('load'));
-		});
-	}
-
-	it('stands in what the public page shows, before its save, saying what a banner is', () => {
-		const root = screen({}).root;
-		const legends = [...card(root, 'Your public page').querySelectorAll('legend')].map(
-			(legend) => legend.textContent
-		);
-		expect(legends).toEqual(['Banner']);
-		const field = banner(root);
-		expect(field.compareDocumentPosition(buttonNamed(root, 'Save public page') as Node)).toBe(
-			Node.DOCUMENT_POSITION_FOLLOWING
-		);
-		expect(field.querySelector('.adm-hint')?.textContent).toBe(
-			'The wide picture across the top of your donation page. At least 1200 pixels wide, as a PNG, JPEG or WebP. Keep faces and words in the middle: a phone shows the middle 3 to 1.'
-		);
-	});
-
-	it('draws the empty band and Add banner with none stored', () => {
-		const field = banner(screen({}).root);
-		expect(field.querySelector('.adm-placed__empty')).not.toBeNull();
-		expect(buttonNamed(field, 'Add banner')).toBeDefined();
-		expect(field.querySelector('button[aria-label="Remove the banner"]')).toBeNull();
-	});
-
-	it('draws the stored banner, Replace banner and Remove the banner with one', () => {
-		const field = banner(screen({ banner: STORED }).root);
-		expect(field.querySelector('img.adm-placed__art--banner')?.getAttribute('src')).toBe(
-			'/image/img_2'
-		);
-		expect(buttonNamed(field, 'Replace banner')).toBeDefined();
-		expect(field.querySelector('button[aria-label="Remove the banner"]')).not.toBeNull();
-	});
-
-	it('opens the crop card on a picked file, and sends nothing yet', async () => {
-		const { root, sent } = screen({});
-
-		await pick(root, PICKED);
-
-		expect(cropCard()?.querySelector('h2')?.textContent).toBe('Crop the banner');
-		expect(cropCard()?.querySelector('.adm-cropper__guide')?.getAttribute('aria-hidden')).toBe(
-			'true'
-		);
-		expect(sent).toEqual([]);
-	});
-
-	it('posts the widest centred 4:1 band, cropped, as the banner’s file at Save banner', async () => {
-		const { root, sent } = screen({});
-		await pick(root, PICKED);
-		await measure({ width: 2400, height: 1600 });
-		expect(cropCard()?.textContent).toContain(
-			'2400 pixels across, 0 from the left and 500 from the top'
-		);
-		const save = buttonNamed(cropCard() as HTMLElement, 'Save banner');
-
-		expect(save?.getAttribute('aria-disabled')).toBeNull();
-		await act(async () => save?.click());
-
-		expect(cropBanner).toHaveBeenCalledExactlyOnceWith(PICKED, {
-			x: 0,
-			y: 500,
-			width: 2400,
-			height: 600
-		});
-		await vi.waitFor(() => expect(sent).toHaveLength(1));
-		expect(sent[0]).toMatchObject({ address: '/admin/settings/banner', method: 'POST' });
-		const posted = sent[0]?.body?.get('file');
-		expect(posted).toBeInstanceOf(Blob);
-		expect(await (posted as Blob).text()).toBe('band');
-		expect(cropCard()).toBeNull();
-	});
-
-	it('closes the crop card at Cancel, and posts nothing', async () => {
-		const { root, sent } = screen({});
-		await pick(root, PICKED);
-		await measure({ width: 2400, height: 1600 });
-
-		await act(async () => buttonNamed(cropCard() as HTMLElement, 'Cancel')?.click());
-
-		expect(cropCard()).toBeNull();
-		expect(cropBanner).not.toHaveBeenCalled();
-		expect(sent).toEqual([]);
-	});
-
-	it.each([
-		[
-			'narrower than 1200',
-			{ width: 900, height: 600 },
-			'That image is only 900 pixels wide. A banner needs at least 1200. Choose a larger one.'
-		],
-		[
-			'wide enough but shorter than 300',
-			{ width: 2000, height: 250 },
-			'That image is only 250 pixels tall. A banner needs at least 300. Choose a taller one.'
-		]
-	])('refuses a photo %s in an alert, with Save banner closed', async (_, natural, said) => {
-		const { root, sent } = screen({});
-		await pick(root, PICKED);
-		await measure(natural);
-
-		const alert = cropCard()?.querySelector('[role="alert"]');
-		expect(alert?.textContent).toBe(said);
-		const save = buttonNamed(cropCard() as HTMLElement, 'Save banner');
-		expect(save?.getAttribute('aria-disabled')).toBe('true');
-		expect(save?.getAttribute('aria-describedby')).toBe(alert?.id);
-		await act(async () => save?.click());
-		expect(cropBanner).not.toHaveBeenCalled();
-		expect(sent).toEqual([]);
-	});
-
-	it('says the banner is being removed until the removal is answered', async () => {
-		const { root, sent } = screen({ banner: STORED }, () => new Promise(() => {}));
-		const remove = banner(root).querySelector<HTMLButtonElement>(
-			'button[aria-label="Remove the banner"]'
-		);
-
-		await act(async () => remove?.click());
-
-		await vi.waitFor(() => expect(sent).toHaveLength(1));
-		expect(sent[0]).toMatchObject({ address: '/admin/settings/banner', method: 'DELETE' });
-		expect(remove?.textContent).toBe('Removing');
-		expect(buttonNamed(banner(root), 'Replace banner')?.getAttribute('aria-disabled')).toBe('true');
-	});
-
-	it('says the crop step’s refusal under the press, and posts nothing', async () => {
-		cropBanner.mockResolvedValueOnce({ ok: false, refused: BANNER_REFUSED.unreadable });
-		const { root, sent } = screen({});
-		await pick(root, PICKED);
-		await measure({ width: 2400, height: 1600 });
-
-		await act(async () => buttonNamed(cropCard() as HTMLElement, 'Save banner')?.click());
-
-		await vi.waitFor(() =>
-			expect(banner(root).querySelector('[role="status"]')?.textContent).toBe(
-				BANNER_REFUSED.unreadable
-			)
-		);
-		expect(cropCard()).toBeNull();
-		expect(sent).toEqual([]);
-	});
-
-	it('says the address’s refusal under the press', async () => {
-		const { root } = screen({}, async () => ({
-			error: 'Save the Organization section first, then add the banner.'
-		}));
-		await pick(root, PICKED);
-		await measure({ width: 2400, height: 1600 });
-
-		await act(async () => buttonNamed(cropCard() as HTMLElement, 'Save banner')?.click());
-
-		await vi.waitFor(() =>
-			expect(banner(root).querySelector('[role="status"]')?.textContent).toBe(
-				'Save the Organization section first, then add the banner.'
-			)
-		);
 	});
 });
 
@@ -1518,20 +1272,20 @@ describe('find your charity', () => {
 		expect(asked.calls).toEqual(['lookup 95-1234567']);
 	});
 
-	it('stays open, with the note of what filled the boxes, when a photo goes on or comes off', async () => {
+	it('stays open, with the note of what filled the boxes, when the logo comes off', async () => {
 		const { root, sent, reread } = screen(
-			{ banner: { id: 'img_2', src: '/image/img_2' } },
-			async () => ({ banner: null }),
+			{ logo: { id: 'img_1', src: '/image/img_1' } },
+			async () => ({ logo: null }),
 			{ lookup: async () => FOUND }
 		);
 		await act(async () => buttonNamed(details(root), 'Pick a different organization')?.click());
 		await press(root, '95-1234567');
 		await vi.waitFor(() => expect(note(root)).toBe('Filled from the IRS list. '));
 
-		// a photo's write moves the profile's version and leaves every details box as it was stored.
-		reread({ banner: null, version: 1 });
+		// the logo's write moves the profile's version and leaves every details box as it was stored.
+		reread({ logo: null, version: 1 });
 		const remove = () =>
-			root.querySelector<HTMLButtonElement>('button[aria-label="Remove the banner"]');
+			root.querySelector<HTMLButtonElement>('button[aria-label="Remove the logo"]');
 		await act(async () => remove()?.click());
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		await vi.waitFor(() => expect(remove()).toBeNull());

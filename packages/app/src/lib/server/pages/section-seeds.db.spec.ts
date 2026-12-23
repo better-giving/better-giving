@@ -109,9 +109,13 @@ describe('a campaign’s card seeds', () => {
 });
 
 describe('the Donation page’s card seeds', () => {
-	it('seeds its title, its giving settings and its switches from the draft', async () => {
+	const BANNER = 'a1b2c3d4-0000-7000-8000-000000000001';
+
+	it('seeds its title, its About us, its giving settings and its switches from the draft', async () => {
 		const pageId = await insertPage(db, 'donation_page', {
 			heading: 'Give today',
+			mission: 'Clean water.',
+			bannerImageId: BANNER,
 			shareMessage: 'Join me',
 			switches: { openOnMonthly: false, dedicationOn: true },
 			settings: SETTINGS
@@ -120,6 +124,10 @@ describe('the Donation page’s card seeds', () => {
 		const seeds = await readDonationPageEditSeeds(db, {}, await row(pageId), ORIGIN);
 
 		expect(seeds.general).toEqual({ boxes: { heading: 'Give today' } });
+		expect(seeds.about).toEqual({
+			boxes: { mission: 'Clean water.', vision: '', banner_image_id: BANNER },
+			banner: { imageId: BANNER, src: `/image/${BANNER}` }
+		});
 		expect(seeds.giving).toMatchObject({
 			boxes: { min_minor: '5', max_minor: '1,000', suggested_amounts: ['25', '50'] },
 			currency: 'USD'

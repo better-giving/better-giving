@@ -6,7 +6,6 @@ import { sniffImage } from './sniff';
 // a photo posted as `multipart/form-data` with the photo in `file`, stored — the one intake every
 // route taking a photo runs (src/routes/_app.admin.images.ts for a page's photo,
 // src/routes/_app.admin.settings_.logo.ts for the organisation's logo,
-// src/routes/_app.admin.settings_.banner.ts for the donation page's banner,
 // src/routes/fundraise.photo.ts and src/routes/fundraise._index.tsx for a supporter's page photo),
 // so the bounds are written once.
 //

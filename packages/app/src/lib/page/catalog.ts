@@ -9,9 +9,10 @@
 // value is a plain string, a number, a photo's stored id, a YouTube video's id or a rich-text
 // document.
 //
-// a campaign holds every key but `videos`; the Donation page draws one fixed layout and holds only
-// its heading, its share message, its switches, its settings and its videos, so a key only the
-// other holds is refused on each. a section with nothing in it — no tiers, a blank story, no goal —
+// a campaign holds every key but the Donation page's own: `videos`, and the organisation's
+// `mission`, `vision` and `bannerImageId`. the Donation page draws one fixed layout and holds only
+// those, its heading, its share message, its switches and its settings, so a key only the other
+// holds is refused on each. a section with nothing in it — no tiers, a blank story, no goal —
 // is accepted and leaves itself out at render. top-level keys the database reads are ./keys.ts's;
 // `$lib/server/db/schema.ts` checks the same names. `settings` is the draft donation settings publish copies onto the page's owned
 // form row, read by ./settings.ts's rule.
@@ -46,6 +47,8 @@ export const AMOUNT_LABEL_MAX = 40;
 export const CAMPAIGN_AMOUNTS_MAX = 4;
 /** a video's title as YouTube states it, cut to this at add time; YouTube's own cap is 100. */
 export const VIDEO_TITLE_MAX = 200;
+/** a mission's length, and a vision's. */
+export const STATEMENT_MAX = 2000;
 
 const TIER_AMOUNT = 'a tier’s amount is a whole number of minor units above zero';
 
@@ -161,7 +164,20 @@ const CAMPAIGN_ONLY = [
 ] as const;
 
 /** the keys only the Donation page holds, as a refusal names each. */
-const DONATION_PAGE_ONLY = [['videos', 'videos']] as const;
+const DONATION_PAGE_ONLY = [
+	['videos', 'videos'],
+	['mission', 'mission'],
+	['vision', 'vision'],
+	['bannerImageId', 'wide banner']
+] as const;
+
+/** the organisation's mission or vision: plain text, absent where it has written none. */
+const statement = (what: 'mission' | 'vision') =>
+	z
+		.string()
+		.trim()
+		.min(1, { error: `a ${what} holds words` })
+		.max(STATEMENT_MAX, { error: `a ${what} holds at most ${STATEMENT_MAX} characters` });
 
 const LABEL_AMOUNT = 'a labelled amount is a whole number of minor units above zero';
 
@@ -226,6 +242,12 @@ const pageDocument = (type: PageType) =>
 			videos: z
 				.array(video)
 				.max(VIDEOS_MAX, { error: `the Home page holds at most ${VIDEOS_MAX} videos` })
+				.optional(),
+			mission: statement('mission').optional(),
+			vision: statement('vision').optional(),
+			// the 4:1 photo over the profile head; its shape is the save's to check ($lib/org/banner.ts).
+			bannerImageId: z
+				.uuid({ error: 'a banner is the id of a stored image, never an address' })
 				.optional()
 		})
 		.check((ctx) => {

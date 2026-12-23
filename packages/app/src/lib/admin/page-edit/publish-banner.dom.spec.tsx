@@ -19,7 +19,7 @@ function stubClipboard(writeText: (text: string) => Promise<void>) {
 	});
 }
 
-type Drawn = { state: BannerState; copyUrl?: string; undoable?: boolean };
+type Drawn = { state: BannerState; copyUrl?: string; donateUrl?: string; undoable?: boolean };
 
 function mountBanner(initial: Drawn) {
 	let setProps: ((next: Drawn) => void) | undefined;
@@ -35,7 +35,8 @@ function mountBanner(initial: Drawn) {
 			unpublishable: false,
 			undoable: props.undoable ?? false,
 			liveLink: 'Open Home page',
-			copyUrl: props.copyUrl
+			copyUrl: props.copyUrl,
+			donateUrl: props.donateUrl
 		});
 	}
 	const Stub = createRoutesStub([{ path: '/admin/donation-page', Component: Host }]);
@@ -134,5 +135,55 @@ describe('PublishBanner copy link', () => {
 		shown?.focus();
 		expect(shown?.selectionStart).toBe(0);
 		expect(shown?.selectionEnd).toBe(shown?.value.length);
+	});
+
+	const LINKS = {
+		copyUrl: 'https://give.example.org/',
+		donateUrl: 'https://give.example.org/donate'
+	};
+
+	it('offers Copy donate link after Copy link, copying the donate form’s address', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		stubClipboard(writeText);
+		const { root } = mountBanner({ state: 'public', ...LINKS });
+		const presses = [...root.querySelectorAll('button')];
+		expect(presses.map((one) => one.getAttribute('aria-label'))).toEqual([
+			'Copy link',
+			'Copy donate link'
+		]);
+
+		await act(async () => presses[1]?.click());
+
+		expect(writeText).toHaveBeenCalledExactlyOnceWith('https://give.example.org/donate');
+		expect(presses[1]?.getAttribute('aria-label')).toBe('Donate link copied');
+		expect(presses[0]?.getAttribute('aria-label')).toBe('Copy link');
+	});
+
+	it('shows each address whose copy was refused, under its own name', async () => {
+		vi.useFakeTimers();
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		stubClipboard(vi.fn().mockRejectedValue(new Error('denied')));
+		const { root } = mountBanner({ state: 'public', ...LINKS });
+
+		for (const name of ['Copy donate link', 'Copy link']) {
+			await act(async () => {
+				root.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)?.click();
+				await vi.advanceTimersByTimeAsync(10);
+			});
+		}
+
+		const shown = [...root.querySelectorAll('input')].map((box) => [
+			box.getAttribute('aria-label'),
+			box.value
+		]);
+		expect(shown).toHaveLength(2);
+		expect(shown).toEqual(
+			expect.arrayContaining([
+				['Home page link', LINKS.copyUrl],
+				['Donate link', LINKS.donateUrl]
+			])
+		);
 	});
 });

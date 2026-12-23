@@ -43,6 +43,9 @@ const EDITED: PageDocument = {
 	...defaultDonationPage(),
 	heading: 'Keep Elm Street warm',
 	shareMessage: 'Keep Elm Street warm.',
+	mission: 'A warm home for every family.',
+	vision: 'No family goes cold.',
+	bannerImageId: 'a1b2c3d4-0000-7000-8000-000000000001',
 	settings: SETTINGS
 };
 
@@ -208,6 +211,25 @@ describe('a Donation page’s edits', () => {
 		expect(outcome).toEqual({ kind: 'reset' });
 		expect(documentOf((await stored(pageId)).draft).heading).toBe('');
 	});
+
+	it.each([
+		['mission', 'A warm home for every family.'],
+		['vision', 'No family goes cold.'],
+		['bannerImageId', 'a1b2c3d4-0000-7000-8000-000000000001']
+	] as const)(
+		'include a %s a page holds, on a page that is otherwise the default',
+		async (key, value) => {
+			const pageId = await insertPage(db, 'donation_page', {
+				...defaultDonationPage(),
+				[key]: value
+			});
+
+			const outcome = await resetDonationPage(db, (await stored(pageId)).updatedAt);
+
+			expect(outcome).toEqual({ kind: 'reset' });
+			expect(documentOf((await stored(pageId)).draft)[key]).toBeUndefined();
+		}
+	);
 
 	it('leave out a settings or switch change alone, which Discard changes answers', async () => {
 		const pageId = await insertPage(db, 'donation_page', defaultDonationPage());

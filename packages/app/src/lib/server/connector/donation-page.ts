@@ -22,12 +22,13 @@ import {
 // every action here `not_found`, telling the operator to open it once.
 //
 // the donation page draws one fixed layout — its title, the program chooser, the donation box, About
-// us, the share buttons and the footer — so its content is its heading alone. a content edit is the
-// draft only, as a campaign's is. Reset writes the draft and the live page
-// together (../pages/reset.ts), so donors see the default at once; on a page already the default
-// it writes nothing and answers the page as it stands. with no Publish step between it and donors,
-// Reset takes `confirm: true` in its body, the JSON boolean and nothing else, which the chat sends
-// only once the operator has said yes; without it Reset is refused and writes nothing.
+// us, the share buttons and the footer — and of it the connector reads and writes the heading alone.
+// a content edit is the draft only, as a campaign's is, and keeps every other key the draft holds.
+// Reset writes the draft and the live page together (../pages/reset.ts), so donors see the default
+// at once; on a page already the default it writes nothing and answers the page as it stands. with
+// no Publish step between it and donors, Reset takes `confirm: true` in its body, the JSON boolean
+// and nothing else, which the chat sends only once the operator has said yes; without it Reset is
+// refused and writes nothing.
 
 /** the donation page as `donation_page.get` answers it. */
 export type DonationPage = {
