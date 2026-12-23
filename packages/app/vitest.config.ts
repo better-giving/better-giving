@@ -41,6 +41,9 @@ export default defineConfig({
 	plugins: [routeFiles(resolve(import.meta.dirname, 'src/routes'))],
 	test: {
 		expect: { requireAssertions: true },
+		// vitest's default of 5 seconds is too short on a busy machine for a spec that presses through a
+		// mounted screen or reads a real database. each project below extends this.
+		testTimeout: 20_000,
 		// a spy, stubbed global or stubbed env one test installs is restored before the next runs
 		restoreMocks: true,
 		unstubGlobals: true,

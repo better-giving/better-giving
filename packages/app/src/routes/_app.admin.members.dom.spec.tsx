@@ -7,8 +7,6 @@ import Members, { shouldRevalidate } from './_app.admin.members';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.setConfig({ testTimeout: 20_000 });
-
 function mount(tree: ReactNode): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
