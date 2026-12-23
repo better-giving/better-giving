@@ -35,7 +35,8 @@ export const GIFTS_FRAME_ID = 'gifts-frame';
  * the columns, in order. the first is the row's own header and what the frame pins to the leading edge: `DataTable`
  * decides both from position. a `kind` is the reading a cell takes
  * (packages/operator/src/components/data/DataTable.jsx): money is end-aligned tabular figures. the
- * registry's table keeps every cell on one line, the message included, and scrolls sideways.
+ * registry's table keeps every cell past the first on one line, the message included, and scrolls
+ * sideways.
  */
 const COLUMNS = [
 	{ key: 'date', label: 'Date', kind: 'date' },
@@ -67,7 +68,7 @@ export type GiftRow = Received & {
 	readonly donorEmail: string | null;
 	/**
 	 * formatted in the loader, which holds the currency that decides where the point goes: its code,
-	 * the figure without a mark, what a crypto gift was quoted at, and how often it is given, `null`
+	 * the figure without a mark, a crypto gift's dollar value, and how often it is given, `null`
 	 * on a repeating gift whose first charge has not settled.
 	 */
 	readonly amount: {
@@ -229,7 +230,7 @@ function originCell(origin: GiftRow['origin']): ReactNode {
 	);
 }
 
-/** a gift's currency code, its figure and what a coin was quoted at, over how often it is given. */
+/** a gift's currency code, its figure and a coin's dollar value, over how often it is given. */
 function GiftAmount({ currency, figure, quoted, frequency }: GiftRow['amount']) {
 	return (
 		<>

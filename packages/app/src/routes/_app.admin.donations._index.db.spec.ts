@@ -572,7 +572,7 @@ describe('/admin/donations load', () => {
 		);
 	});
 
-	it('states a crypto gift in the coin that arrived, with what it was quoted at', async () => {
+	it('states a crypto gift in the coin that arrived, with its dollar value', async () => {
 		// the code and never a name off NOWPayments' coin list: the loader asks the processor nothing.
 		const id = await gift();
 		await attempt(id, {
@@ -603,7 +603,7 @@ describe('/admin/donations load', () => {
 		expect(row?.amount).toMatchObject({ currency: 'USD', figure: '123.45', quoted: null });
 	});
 
-	it('leaves the fee the donor covered out of a crypto gift’s quote, and its coin as it arrived', async () => {
+	it('leaves the fee the donor covered out of a crypto gift’s dollar value, and its coin as it arrived', async () => {
 		const id = await gift({ feeMinor: 545 });
 		await attempt(id, {
 			method: 'crypto',

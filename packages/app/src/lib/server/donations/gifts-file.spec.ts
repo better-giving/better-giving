@@ -67,7 +67,7 @@ describe('giftsFile()', () => {
 		);
 	});
 
-	it('states a crypto gift in its coin, with the dollars it was quoted at', () => {
+	it('states a crypto gift in its coin, with its dollar value', () => {
 		expect(under({ coinReceived: { coin: 'xrp', amount: '19.36121163' } })).toMatchObject({
 			currency: 'XRP',
 			amount: '19.36121163',

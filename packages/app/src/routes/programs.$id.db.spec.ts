@@ -455,10 +455,13 @@ describe('a gift made on a program’s page', () => {
 		);
 		expect(listed.status).toBe(200);
 		const { donations } = (await listed.json()) as {
-			donations: { donorName: string; program: string | null }[];
+			donations: { donorName: string; program: { name: string } | null }[];
 		};
 		expect(donations).toEqual([
-			expect.objectContaining({ donorName: 'Ada Okafor', program: 'Winter coats' })
+			expect.objectContaining({
+				donorName: 'Ada Okafor',
+				program: expect.objectContaining({ name: 'Winter coats' })
+			})
 		]);
 		expect({ page: await db.select().from(page), form: await db.select().from(form) }).toEqual(
 			stored

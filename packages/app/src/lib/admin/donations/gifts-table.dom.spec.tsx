@@ -196,7 +196,7 @@ describe('what a gift came to', () => {
 		expect(said(cell(row({ amount }), 'Amount'))).toEqual(['USD', '50.00', 'Monthly']);
 	});
 
-	it('states a crypto gift in its coin, with what it was quoted at beside it', () => {
+	it('states a crypto gift in its coin, with its dollar value beside it', () => {
 		const amount = {
 			currency: 'XRP',
 			figure: '19.36121163',

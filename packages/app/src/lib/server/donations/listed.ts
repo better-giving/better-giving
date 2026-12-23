@@ -65,8 +65,8 @@ export async function listedGifts(
 		// goes and the stored value is an integer number of minor units, so a component
 		// rendering `giftMinor` renders a gift a hundred times its size.
 		//
-		// a crypto gift something arrived in is stated in its coin, with what the donor was quoted
-		// beside it. the code uppercased and never the coin's name: the name is NOWPayments' list,
+		// a crypto gift something arrived in is stated in its coin, with its dollar value when it
+		// arrived beside it. the code uppercased and never the coin's name: the name is NOWPayments' list,
 		// and this loader asks the processor nothing.
 		amount: {
 			...(d.coinReceived === null
