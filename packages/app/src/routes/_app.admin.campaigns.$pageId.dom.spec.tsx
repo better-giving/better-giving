@@ -3,6 +3,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { BENEFIT_LIMITS } from '$lib/admin/forms/benefit-fields';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { BannerState } from '$lib/page/edit-forms';
 import CampaignEditPage, { clientAction } from './_app.admin.campaigns.$pageId';
@@ -373,6 +374,30 @@ describe('a section’s Save', () => {
 		expect(card('Settings').textContent).toContain(
 			'Saved. Donors see your changes once you publish.'
 		);
+	});
+
+	it('posts what the donor gets back, whose value names its currency', async () => {
+		await screen();
+		const settings = card('Settings');
+		const benefit = box(settings, 'Benefit');
+		const value = box(settings, 'Fair market value');
+		expect(value.closest('.adm-affixed')?.textContent).toBe('USD');
+		expect(
+			document.getElementById(benefit.getAttribute('aria-describedby') ?? '')?.textContent
+		).toBe(BENEFIT_LIMITS);
+
+		await type(benefit, 'two gala tickets');
+		await type(value, '40');
+		await type(box(settings, 'Smallest gift'), '40');
+		expect(held(button('Save settings'))).toBe(false);
+		answers.push({ body: { saved: 'campaign-settings' }, drawn: fixture() });
+		await press(button('Save settings'));
+
+		expect(posted[0]).toMatchObject({
+			[WHICH_FORM]: 'campaign-settings',
+			benefit_description: 'two gala tickets',
+			benefit_value_minor: '40'
+		});
 	});
 });
 

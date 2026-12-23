@@ -38,7 +38,7 @@ export function BenefitFields({ id, boxes, currency, hint, affixed = false }: Be
 				label={FORM_FIELD_LABELS.benefit_description}
 				optional
 				placeholder="two gala tickets"
-				{...boxProps(description)}
+				{...boxProps(description, hint === undefined ? {} : { describedBy: `${id}-hint` })}
 				error={message(description)}
 			/>
 			{affixed ? (

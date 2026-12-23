@@ -38,6 +38,7 @@ function props(over: Partial<GiftDetailProps> = {}): GiftDetailProps {
 			donorEmail: 'maya.reyes@example.com',
 			amountMinor: 15_000,
 			currency: 'USD',
+			benefit: null,
 			receivedAt: '2026-11-12T16:12:00.000Z',
 			paidWith: 'Card',
 			status: 'completed',
@@ -358,6 +359,16 @@ describe('the gift card', () => {
 		// the value cell is a flex row with a gap, so the word and the day are one item in it.
 		expect(receipt.childNodes).toHaveLength(1);
 		expect(receipt.textContent).toBe('Sent 15 Nov 2026');
+	});
+
+	it('states what the donor got back and its worth, and draws no row where they got nothing', () => {
+		const { root } = screen({
+			gift: { ...props().gift, benefit: { description: 'two gala tickets', valueMinor: 4_000 } }
+		});
+		expect(value(root, 'Benefit').textContent).toBe('two gala tickets, worth $40.00');
+
+		const { root: plain } = screen();
+		expect([...plain.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('Benefit');
 	});
 
 	it('states a receipt not sent in words', () => {

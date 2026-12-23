@@ -84,6 +84,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 			donorEmail: gift.donorEmail,
 			amountMinor: gift.amountMinor,
 			currency: gift.currency,
+			benefit: gift.benefit,
 			// money arriving in hand, or a pledge marked received, is stored as the day typed, at that
 			// day's UTC midnight (`isDatedByDay`), so its day is UTC's and crosses as the ISO day, the gifts
 			// list's reading of the same column.

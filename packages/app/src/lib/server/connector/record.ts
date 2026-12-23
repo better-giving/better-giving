@@ -20,7 +20,7 @@ import {
 	type SubmittedGiftInHand
 } from '../donations/record-in-hand';
 import { readGifts } from '../integrations/gift';
-import type { ConnectorGift } from './reads';
+import { type ConnectorGift, connectorGifts } from './reads';
 
 // `donations.record`: a gift that arrived in hand, recorded from the chat. the body is translated
 // into what the dashboard's Add a donation submits (src/routes/_app.admin.donations.new.tsx) and
@@ -302,8 +302,7 @@ const WRITE_FAILED: RecordOutcome = {
 async function readBack(db: Db, paymentId: string): Promise<ConnectorGift> {
 	const gift = (await readGifts(db, [paymentId])).get(paymentId);
 	if (gift === undefined) throw new Error(`gift ${paymentId} was recorded and does not read back`);
-	// a gift in hand names no form, so no campaign.
-	return { ...gift, campaign_id: null };
+	return (await connectorGifts(db, [gift]))(gift);
 }
 
 /**

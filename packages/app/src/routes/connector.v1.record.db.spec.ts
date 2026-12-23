@@ -211,6 +211,7 @@ describe('donations.record', () => {
 		const changed = await record(key, CHEQUE, 'chat-turn-41');
 
 		expect(recorded.status).toBe(201);
+		expect(await recorded.json()).toMatchObject({ benefit });
 		expect(changed.status).toBe(409);
 		expect(
 			await first(stmt('select benefit_description, non_deductible_minor from donation'))
