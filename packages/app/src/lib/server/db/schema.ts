@@ -1036,9 +1036,8 @@ export const form = sqliteTable(
 		 *
 		 * written with `benefit_value_minor` or not at all, and that value is above zero and at most
 		 * `min_minor`, so no gift the form takes is worth less than what it hands over. the forms
-		 * parser (../forms/form-input.ts) settles all three rather than a check here: drizzle-kit
-		 * generates a check on an existing table as the rebuild rule 2 describes, and `donation`
-		 * points at this one.
+		 * parser (../forms/form-input.ts) settles all three together, and no check here repeats it: a
+		 * check across two columns has to be rebuilt away before either one can be dropped.
 		 */
 		benefitDescription: text('benefit_description'),
 
@@ -1376,9 +1375,9 @@ export const donation = sqliteTable(
 		 * that gave nothing back. stamped from the form when the gift is recorded, because a form's
 		 * benefit can change and a receipt sent again must still say what this donor got.
 		 *
-		 * set exactly when `non_deductible_minor` is above zero. the donation writer
-		 * (../donations/record.ts) settles that rather than a check here, for the reason the header
-		 * above gives.
+		 * set exactly when `non_deductible_minor` is above zero. `benefitColumns`
+		 * (../donations/gift-parts.ts) returns the two together, and whatever writes a benefit takes both
+		 * from it, so no check here repeats that.
 		 */
 		benefitDescription: text('benefit_description')
 	},

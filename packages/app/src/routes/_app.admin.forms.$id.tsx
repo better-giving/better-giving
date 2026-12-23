@@ -1506,7 +1506,9 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 					<>
 						<div className="adm-setting">
 							<dt className="adm-setting__label">Benefit</dt>
-							<dd className="adm-setting__value">{values.benefit_description}</dd>
+							<dd className="adm-setting__value adm-setting__value--wrap">
+								{values.benefit_description}
+							</dd>
 						</div>
 						<div className="adm-setting">
 							<dt className="adm-setting__label">Fair market value</dt>

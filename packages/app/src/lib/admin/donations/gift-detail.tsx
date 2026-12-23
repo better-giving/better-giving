@@ -197,7 +197,7 @@ export function GiftDetail({
 							<span className="adm-num">{amount}</span>
 						</Row>
 						{gift.benefit === null ? null : (
-							<Row label="Benefit">
+							<Row label="Benefit" wrap>
 								{/* one span, for the receipt row's reason below. */}
 								<span>
 									{gift.benefit.description}, worth{' '}
@@ -249,11 +249,22 @@ export function GiftDetail({
 }
 
 /** a label and its value, the house `dl` row. */
-function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+function Row({
+	label,
+	wrap = false,
+	children
+}: {
+	readonly label: string;
+	/** breaks a word too long for the row: set where staff wrote the value in their own words. */
+	readonly wrap?: boolean;
+	readonly children: ReactNode;
+}) {
 	return (
 		<div className="adm-setting">
 			<dt className="adm-setting__label">{label}</dt>
-			<dd className="adm-setting__value">{children}</dd>
+			<dd className={wrap ? 'adm-setting__value adm-setting__value--wrap' : 'adm-setting__value'}>
+				{children}
+			</dd>
 		</div>
 	);
 }

@@ -26,7 +26,8 @@ import type { Refused } from './campaigns';
 // ../ledger/queries.ts, `readGiftsByMonth`'s count in ../donations/queries.ts, `readDonorSummary`'s
 // donors in ../contacts/queries.ts), and each gift, donor and recurring gift is the read API's own
 // rendering (../integrations/gift.ts, donor.ts, recurring-gift.ts), so the connector and an
-// organisation's systems are never told two different things about one gift.
+// organisation's systems are never told two different things about one gift. a gift here adds what
+// that rendering leaves out: its campaign, and what the donor got back.
 //
 // a query parameter no read takes is refused rather than ignored: a misspelt filter left unread
 // would answer every gift as though it had filtered them, and the chat would report that figure.

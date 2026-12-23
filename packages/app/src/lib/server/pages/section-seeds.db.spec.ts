@@ -50,7 +50,7 @@ describe('a campaign’s card seeds', () => {
 			shareMessage: 'Keep a child warm',
 			endsAt: ends.endsAt,
 			endsZone: 'America/New_York',
-			settings: SETTINGS
+			settings: { ...SETTINGS, benefitDescription: 'two gala tickets', benefitValueMinor: 400 }
 		};
 		const pageId = await insertPage(db, 'campaign', draft);
 
@@ -79,6 +79,8 @@ describe('a campaign’s card seeds', () => {
 				program_id: '',
 				min_minor: '5',
 				max_minor: '1,000',
+				benefit_description: 'two gala tickets',
+				benefit_value_minor: '4',
 				open_on_monthly: false,
 				dedication_on: false,
 				share_message: 'Keep a child warm',

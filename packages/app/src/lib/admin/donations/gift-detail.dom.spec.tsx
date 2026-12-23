@@ -366,6 +366,8 @@ describe('the gift card', () => {
 			gift: { ...props().gift, benefit: { description: 'two gala tickets', valueMinor: 4_000 } }
 		});
 		expect(value(root, 'Benefit').textContent).toBe('two gala tickets, worth $40.00');
+		// staff's own words: one long word breaks instead of running off a phone.
+		expect(value(root, 'Benefit').className).toContain('adm-setting__value--wrap');
 
 		const { root: plain } = screen();
 		expect([...plain.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('Benefit');
